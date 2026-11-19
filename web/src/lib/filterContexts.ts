@@ -395,16 +395,17 @@ export function groupOfKey(groups: PickerGroup[], key: string): PickerGroup | un
 
 // ─── key-set extraction (the quick-chip connector rule, design §4.3) ──────
 
-import { fromRsqlChains, isChip } from '@/lib/rsql'
+import { fromRsqlChains, isChip, isGroup, tokenToRsql } from '@/lib/rsql'
 
 /** the set of field keys a filter expression references (raw parens
- *  recursed; raw text contributes nothing) */
+ *  and bracket groups recursed; raw text contributes nothing) */
 export function filterKeySet(filter: string): Set<string> {
   const keys = new Set<string>()
   const walk = (expr: string) => {
     for (const chain of fromRsqlChains(expr)) {
       for (const t of chain) {
         if (isChip(t)) keys.add(t.key)
+        else if (isGroup(t)) walk(tokenToRsql(t))
         else if (t.raw.startsWith('(') && t.raw.endsWith(')')) walk(t.raw.slice(1, -1))
       }
     }
@@ -431,26 +432,29 @@ export function normalizeRsql(filter: string): string {
   if (!inner) return ''
   if (inner.startsWith('(') && inner.endsWith(')')) return normalizeRsql(inner.slice(1, -1))
   return fromRsqlChains(inner)
-    .map((chain) => chain.map((t) => (isChip(t) ? t : { raw: t.raw })).map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)))
-    .map((parts) => parts.join(';'))
+    .map((chain) => chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : tokenToRsql(t))).join(';'))
     .join(',')
 }
 
 /** does `current` already carry `expr` as one of its top-level terms?
  *  (fix-filter-round-2, task 5 — the combine law's dedupe + the URL
  *  resolver's guard). TRUE when expr covers the whole query, one whole
- *  OR-chain, one parenthesized raw group, or one single-predicate term
- *  of a chain (a bare chip). Normalized equality, never string
- *  identity — quoting/order drift must not duplicate a template. */
+ *  OR-chain, one bracket group (raw or structured), or one
+ *  single-predicate term of a chain (a bare chip). Normalized equality,
+ *  never string identity — quoting/order drift must not duplicate a
+ *  template. */
 export function filterContains(current: string, expr: string): boolean {
   const target = normalizeRsql(expr)
   if (!expr.trim() || !target) return false
   if (normalizeRsql(current) === target) return true
   for (const chain of fromRsqlChains(current)) {
-    if (normalizeRsql(chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)).join(';')) === target) return true
+    if (normalizeRsql(chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : tokenToRsql(t))).join(';')) === target) return true
     for (const t of chain) {
       if (isChip(t) && normalizeRsql(`${t.key}${t.op}${t.value}`) === target) return true
-      if (!isChip(t) && t.raw.startsWith('(') && t.raw.endsWith(')') && normalizeRsql(t.raw) === target) return true
+      if (
+        (isGroup(t) || (!isChip(t) && t.raw.startsWith('(') && t.raw.endsWith(')'))) &&
+        normalizeRsql(tokenToRsql(t)) === target
+      ) return true
     }
   }
   return false

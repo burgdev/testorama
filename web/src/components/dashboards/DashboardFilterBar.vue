@@ -28,7 +28,7 @@ import {
   type FilterSelection,
   type MilestoneTokenOption,
 } from '@/lib/dashboardFilters'
-import { fromRsqlChains, isChip, toRsqlChains } from '@/lib/rsql'
+import { fromRsqlChains, isChip, toRsqlChains, tokenToRsql } from '@/lib/rsql'
 import type { DashboardDoc, FacetValue } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -106,7 +106,10 @@ const pinnedChips = computed<PinnedChip[]>(() => {
   for (const chain of chains) {
     for (const t of chain) {
       if (isChip(t)) chips.push({ key: t.key, op: t.op, values: t.value })
-      else chips.push({ key: t.raw, op: '', values: '', raw: t.raw })
+      else {
+        const text = tokenToRsql(t) // brackets and unknown shapes ride verbatim
+        chips.push({ key: text, op: '', values: '', raw: text })
+      }
     }
   }
   return chips

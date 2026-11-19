@@ -18,7 +18,7 @@ import {
   varRsql,
   type FilterSelection,
 } from '@/lib/dashboardFilters'
-import { fromRsqlChains, isChip } from '@/lib/rsql'
+import { fromRsqlChains, isChip, isGroup, tokenToRsql } from '@/lib/rsql'
 import type { DashboardDoc, Widget } from '@/api/types'
 
 const mkDoc = (filters: DashboardDoc['filters']): DashboardDoc => ({
@@ -46,14 +46,17 @@ describe('andCompose — pure AND of layers (never a cross-layer OR)', () => {
   it('parenthesizes EVERY layer (the unconditional law — no heuristic to get wrong)', () => {
     const out = andCompose(['verdict==failed,verdict==broken', 'lifecycle==finished'])
     expect(out).toBe('(verdict==failed,verdict==broken);(lifecycle==finished)')
-    // and it PARSES with the groups INTACT: every layer is ONE raw
-    // token (parenthesized groups never split into cross-layer OR
-    // branches) — the whole composition is a SINGLE and-chain
+    // and it PARSES with the groups INTACT: the OR layer stays one
+    // bracketed token (a structured group in the fix-filter-blocks
+    // model) and the single-predicate layer splices to a bare chip —
+    // every layer is ONE term, the whole composition is a SINGLE
+    // and-chain, and no layer ever splits into a cross-layer OR
     const chains = fromRsqlChains(out)
     expect(chains).toHaveLength(1)
     expect(chains[0]).toHaveLength(2)
-    expect(chains[0][0]).toMatchObject({ raw: '(verdict==failed,verdict==broken)' })
-    expect(chains[0][1]).toMatchObject({ raw: '(lifecycle==finished)' })
+    expect(isGroup(chains[0]![0]!)).toBe(true)
+    expect(tokenToRsql(chains[0]![0]!)).toBe('(verdict==failed,verdict==broken)')
+    expect(chains[0]![1]).toMatchObject({ key: 'lifecycle', op: '==', value: 'finished' })
     // the counterfactual: UNparenthesized, `a,b;c` splits on the top-level
     // , — the OR flips the AND (exactly what parenthesization prevents)
     expect(fromRsqlChains('verdict==failed,verdict==broken;lifecycle==finished')).toHaveLength(2)
@@ -278,13 +281,14 @@ describe('the CANNOT-WIDEN contract (design 7 risk)', () => {
     const doc = mkDoc({ pinned: 'verdict==failed,verdict==broken' })
     const widget = mkWidget({ query: { source: 'runs', groupBy: 'verdict', filters: 'lifecycle==finished' } })
     const q = composeWidgetQuery(widget, doc, { vars: {}, adhoc: '' })
-    // (a,b);(c) parses as (a OR b) AND c — the whole composition is ONE
-    // chain of raw parenthesized tokens; a run satisfying only
+    // (a,b);(c) parses as (a OR b) AND c — the OR layer stays ONE
+    // bracketed GROUP term (structured in the fix-filter-blocks
+    // model) beside the lifecycle layer; a run satisfying only
     // `verdict==broken` (not finished) stays excluded
     const chains = fromRsqlChains(q.filters!)
     expect(chains).toHaveLength(1)
-    expect(chains[0].some((t) => !isChip(t) && t.raw.includes('verdict'))).toBe(true)
-    expect(chains[0].some((t) => !isChip(t) && t.raw.includes('lifecycle'))).toBe(true)
+    expect(chains[0]!.some((t) => isGroup(t) && tokenToRsql(t).includes('verdict'))).toBe(true)
+    expect(chains[0]!.some((t) => isChip(t) && t.key === 'lifecycle')).toBe(true)
   })
 })
 

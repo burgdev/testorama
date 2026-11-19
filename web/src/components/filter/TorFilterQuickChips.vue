@@ -32,7 +32,7 @@ import {
   scopeWords,
   type FilterContext,
 } from '@/lib/filterContexts'
-import { fromRsqlChains, isChip, toRsqlChains } from '@/lib/rsql'
+import { cloneChains, fromRsqlChains, isChip, isGroup, toRsqlChains, tokenToRsql } from '@/lib/rsql'
 import TorIcon from '@/components/TorIcon.vue'
 
 const props = withDefaults(
@@ -128,10 +128,13 @@ function toggle(f: SavedFilter) {
     return
   }
   const conn = joinConnector(props.filter, f.filter)
-  const raw = `(${f.filter})`
-  const chains = fromRsqlChains(props.filter).map((c) => [...c])
-  if (conn === 'and' && chains.length) chains[chains.length - 1]!.push({ raw })
-  else chains.push([{ raw }])
+  // the PARSED body lands as terms (fix-filter-blocks): a real bracket
+  // block for a multi-chain expression, a bare chip for one predicate
+  const terms = fromRsqlChains(`(${f.filter})`).flatMap((chain) => chain)
+  const chains = cloneChains(fromRsqlChains(props.filter))
+  if (!terms.length) return
+  if (conn === 'and' && chains.length) chains[chains.length - 1]!.push(...terms)
+  else chains.push([...terms])
   emit('update:filter', toRsqlChains(chains))
   if (!annotatedIds.value.includes(f.id)) {
     emit('update:saved', [...annotatedIds.value, f.id].join(','))
@@ -139,25 +142,26 @@ function toggle(f: SavedFilter) {
 }
 
 /** remove ONLY the covered term — the whole query when it IS the
- *  template, else the covered chain / paren group / bare chip. The
- *  owner's filter terms beside the template stay put. */
+ *  template, else the covered chain / bracket group (structured or
+ *  raw) / bare chip. The owner's filter terms beside the template
+ *  stay put. */
 function removeFilter(f: SavedFilter) {
   const target = normalizeRsql(f.filter)
-  const chains = fromRsqlChains(props.filter).map((c) => [...c])
+  const chains = cloneChains(fromRsqlChains(props.filter))
   if (!target) return
   if (normalizeRsql(props.filter) === target) {
     emit('update:filter', '')
   } else {
     for (let ci = 0; ci < chains.length; ci++) {
       const chain = chains[ci]!
-      if (normalizeRsql(chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : t.raw)).join(';')) === target) {
+      if (normalizeRsql(chain.map((t) => (isChip(t) ? `${t.key}${t.op}${t.value}` : tokenToRsql(t))).join(';')) === target) {
         chains.splice(ci, 1)
         break
       }
       const ti = chain.findIndex(
         (t) =>
           (isChip(t) && normalizeRsql(`${t.key}${t.op}${t.value}`) === target) ||
-          (!isChip(t) && t.raw.startsWith('(') && t.raw.endsWith(')') && normalizeRsql(t.raw) === target),
+          ((isGroup(t) || (!isChip(t) && t.raw.startsWith('(') && t.raw.endsWith(')'))) && normalizeRsql(tokenToRsql(t)) === target),
       )
       if (ti >= 0) {
         chain.splice(ti, 1)

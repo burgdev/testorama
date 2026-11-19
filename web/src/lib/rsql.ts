@@ -4,17 +4,17 @@
  * A filter is either an AND (`;`) sequence of predicates (the flat
  * model) or OR-chains: a `,`-joined list of `;`-joined chains (the
  * server grammar: expr := andExpr (',' andExpr)* — AND binds tighter).
- * Each predicate is either a structured chip {key, op, value} or a raw
- * string the user typed that we deliberately do not understand (kept
+ * Each predicate is a structured chip {key, op, value}, a raw string
+ * the user typed that we deliberately do not understand (kept
  * verbatim — the server is the parser of record and reports precise
- * errors). The chained builder (add-query-builder-v2) works on
- * fromRsqlChains/toRsqlChains; the flat fromRsql/toRsql pair stays for
- * AND-only callers.
+ * errors), or a GROUP: a recursive bracketed block whose body is
+ * itself OR-chains (fix-filter-blocks; brackets bind a comma-OR under
+ * the surrounding AND). The chained builder (add-query-builder-v2)
+ * works on fromRsqlChains/toRsqlChains; the flat fromRsql/toRsql pair
+ * stays for AND-only callers.
  *
  * Grammar subset (spec 04): ops == != =gt= =ge= =lt= =le= =in= =out=,
  * values bare or quoted with '…' when containing spaces or specials.
- * Grouping with `()` is supported through raw chips only (advanced
- * authoring stays in text; chips are for the 95% case).
  */
 
 export const OPS = ['==', '!=', '=gt=', '=ge=', '=lt=', '=le=', '=in=', '=out=', '~='] as const
@@ -30,10 +30,45 @@ export interface RawChip {
   raw: string
 }
 
-export type FilterToken = Chip | RawChip
+/** A bracketed block (fix-filter-blocks): the body is OR-CHAINS — a
+ *  bracket's purpose is to bind a comma-OR under the surrounding AND
+ *  precedence (`(a,b);c`). An AND-only body (`(a;b)`) is a no-op the
+ *  parser unwraps and the serializer splices: the model never keeps
+ *  one. "Chains stay flat" holds at the TOP level only; inside a
+ *  bracket, nesting recurses. */
+export interface GroupChip {
+  group: FilterToken[][]
+}
 
-export function isChip(t: FilterToken): t is Chip {
-  return (t as Chip).key !== undefined
+export type FilterToken = Chip | RawChip | GroupChip
+
+export function isChip(t: FilterToken | undefined): t is Chip {
+  return (t as Chip | undefined)?.key !== undefined
+}
+
+export function isGroup(t: FilterToken | undefined): t is GroupChip {
+  return Array.isArray((t as GroupChip | undefined)?.group)
+}
+
+/** one hop down the model: the (chain, term) coordinates of a token
+ *  inside its container (the top chains, or a group's body) */
+export interface TermHop {
+  ci: number
+  ti: number
+}
+
+/** serialize ONE token (chip, raw, or group) to its RSQL text */
+export function tokenToRsql(t: FilterToken): string {
+  if (isChip(t)) return chipToRsql(t)
+  if (isGroup(t)) {
+    const inner = toRsqlChains(t.group)
+    // a bracket around ONE non-empty chain is a no-op: splice it (the
+    // parse side never produces one; edits can collapse into one —
+    // emptied chains don't count)
+    if (t.group.filter((c) => c.length).length <= 1) return inner
+    return `(${inner})`
+  }
+  return t.raw
 }
 
 /** Quote a value when it contains filter-special characters. */
@@ -67,23 +102,83 @@ function chipToRsql(t: Chip): string {
  *  Empty chains are dropped. */
 export function toRsqlChains(chains: FilterToken[][]): string {
   return chains
-    .map((chain) => chain.map((t) => (isChip(t) ? chipToRsql(t) : t.raw)).filter((s) => s.length > 0).join(';'))
+    .map((chain) => chain.map(tokenToRsql).filter((s) => s.length > 0).join(';'))
     .filter((s) => s.length > 0)
     .join(',')
 }
 
 /** Parse a filter into OR-chains (the chained builder's model):
  *  split top-level `,` first (OR binds loosest), then `;` within each
- *  or-part. Each piece chip-parses or stays raw, exactly like fromRsql. */
+ *  or-part. Each piece chip-parses, becomes a recursive GROUP when it
+ *  is a balanced parenthesized span (the body re-parsed by this same
+ *  rule), or stays raw, exactly like fromRsql. */
 export function fromRsqlChains(filter: string): FilterToken[][] {
   const trimmed = filter.trim()
   if (!trimmed) return []
   return splitTopLevel(trimmed, ',').map((orPart) =>
-    splitTopLevel(orPart, ';').map((part) => {
-      const parsed = findOp(part.trim())
-      return parsed && KEY_RE.test(parsed.key) ? parsed : { raw: part.trim() }
-    }),
+    splitTopLevel(orPart, ';').flatMap((part) => parseTerm(part.trim())),
   )
+}
+
+/** Parse one `;`-separated part into term token(s): a chip, a group
+ *  (recursively parsed), or a raw fallback. A balanced parenthesized
+ *  span with a NON-EMPTY body becomes a GroupChip; a body that parses
+ *  to a single chain splices inline (the AND-only bracket no-op);
+ *  anything unbalanced or empty stays raw (kept verbatim). */
+function parseTerm(part: string): FilterToken[] {
+  const span = groupSpan(part)
+  if (span !== null) {
+    const body = fromRsqlChains(span)
+    if (body.length >= 2) return [{ group: body }]
+    if (body.length === 1) return body[0]! // (a;b) ≡ a;b
+    return [{ raw: part }] // '()' and friends: degenerate, ride verbatim
+  }
+  const parsed = findOp(part)
+  return parsed && KEY_RE.test(parsed.key) ? [parsed] : [{ raw: part }]
+}
+
+/** the inner span when the WHOLE part is one balanced parenthesized
+ *  expression (`(a,b)` → `a,b`); null otherwise */
+function groupSpan(part: string): string | null {
+  if (!part.startsWith('(') || !part.endsWith(')') || part.length < 3) return null
+  let depth = 0
+  let quote: string | null = null
+  for (let i = 0; i < part.length; i++) {
+    const c = part[i]!
+    if (quote) {
+      if (c === '\\') i++
+      else if (c === quote) quote = null
+      continue
+    }
+    if (c === "'" || c === '"') quote = c
+    else if (c === '(') depth++
+    else if (c === ')') {
+      depth--
+      if (depth === 0 && i !== part.length - 1) return null // closes early: not one span
+      if (depth < 0) return null
+    }
+  }
+  return depth === 0 ? part.slice(1, -1) : null
+}
+
+/** deep-clone a chains model (group bodies included) — the edit paths
+ *  mutate freely without touching a shared parse */
+export function cloneChains(chains: FilterToken[][]): FilterToken[][] {
+  return chains.map((chain) =>
+    chain.map((t) => (isGroup(t) ? { group: cloneChains(t.group) } : t)),
+  )
+}
+
+/** walk every term in render order, descending into group bodies;
+ *  the address carries the hops down (the last hop is the term) */
+export function walkTerms(chains: FilterToken[][], visit: (t: FilterToken, addr: TermHop[]) => void, hops: TermHop[] = []) {
+  chains.forEach((chain, ci) => {
+    chain.forEach((t, ti) => {
+      const addr = [...hops, { ci, ti }]
+      visit(t, addr)
+      if (isGroup(t)) walkTerms(t.group, visit, addr)
+    })
+  })
 }
 
 /** Split an RSQL string on top-level `;` (respecting quotes and parens). */
@@ -149,10 +244,7 @@ export function findOp(pred: string): { key: string; op: Op; value: string } | n
 /** Parse an RSQL string into tokens; unknown shapes stay raw. */
 export function fromRsql(filter: string): FilterToken[] {
   if (!filter.trim()) return []
-  return splitTopLevel(filter, ';').map((part) => {
-    const parsed = findOp(part.trim())
-    return parsed && KEY_RE.test(parsed.key) ? parsed : { raw: part.trim() }
-  })
+  return splitTopLevel(filter, ';').flatMap((part) => parseTerm(part.trim()))
 }
 
 /**

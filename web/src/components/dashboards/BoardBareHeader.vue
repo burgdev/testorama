@@ -19,7 +19,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useBoardRefreshState } from './boardRefresh'
 import type { DashboardDoc } from '@/api/types'
 import type { FilterSelection } from '@/lib/dashboardFilters'
-import { fromRsqlChains, isChip } from '@/lib/rsql'
+import { fromRsqlChains, isChip, tokenToRsql } from '@/lib/rsql'
 import TorIcon from '@/components/TorIcon.vue'
 
 const props = defineProps<{
@@ -50,7 +50,7 @@ const chips = computed<SummaryChip[]>(() => {
     for (const chain of fromRsqlChains(pinned)) {
       for (const t of chain) {
         if (isChip(t)) out.push({ text: `${t.key} ${t.op === '==' ? '=' : t.op} ${t.value}`, pinned: true })
-        else out.push({ text: t.raw, pinned: true })
+        else out.push({ text: tokenToRsql(t), pinned: true })
       }
     }
   }

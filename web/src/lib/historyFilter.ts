@@ -28,7 +28,7 @@
  * UTC — the same filter can differ near day edges.
  */
 
-import { fromRsql, isChip, type Chip } from '@/lib/rsql'
+import { fromRsql, isChip, tokenToRsql, type Chip } from '@/lib/rsql'
 import type { HistoryItem } from '@/api/types'
 
 /** parse one date literal to [lo, hi, exact] — mirrors internal/query
@@ -175,11 +175,12 @@ function matchesRaw(row: HistoryItem, raw: string): boolean {
 }
 
 /** does the attempt match the whole client-side expression (AND)? An
- *  empty filter matches everything. */
+ *  empty filter matches everything. A bracket group rides verbatim
+ *  (the server is the parser of record for its structure). */
 export function matchesHistory(row: HistoryItem, filter: string): boolean {
   const tokens = fromRsql(filter)
   if (!tokens.length) return true
-  return tokens.every((t) => (isChip(t) ? matchesChip(row, t) : matchesRaw(row, t.raw)))
+  return tokens.every((t) => (isChip(t) ? matchesChip(row, t) : matchesRaw(row, tokenToRsql(t))))
 }
 
 /** honest parse feedback: the tokens whose literals cannot compare

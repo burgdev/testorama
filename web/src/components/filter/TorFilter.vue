@@ -47,11 +47,26 @@ import { builtinEnumValues,
   type PickerGroup,
 } from '@/lib/filterContexts'
 import { CASE_FIELDS, scalarComparable } from '@/lib/caseFields'
-import { fromRsqlChains, highlightRsql, isChip, toRsqlChains, type Chip, type FilterToken, type Op } from '@/lib/rsql'
+import {
+  cloneChains,
+  fromRsqlChains,
+  highlightRsql,
+  isChip,
+  isGroup,
+  toRsqlChains,
+  tokenToRsql,
+  walkTerms,
+  type Chip,
+  type FilterToken,
+  type Op,
+  type TermHop,
+} from '@/lib/rsql'
 import TorIcon from '@/components/TorIcon.vue'
 import FilterHelpDialog from '@/components/FilterHelpDialog.vue'
 import TorFilterPicker from './TorFilterPicker.vue'
 import TorFilterValueStep from './TorFilterValueStep.vue'
+import TorFilterLane from './TorFilterLane.vue'
+import type { FilterLaneOps, FilterLaneState } from './filterLaneTypes'
 
 const props = withDefaults(
   defineProps<{
@@ -121,6 +136,39 @@ type Connector = 'and' | 'or'
 
 const chains = computed<FilterToken[][]>(() => fromRsqlChains(props.filter))
 
+/** address helpers (fix-filter-blocks): a term's address is the hop
+ *  path from the top chains down (one {ci, ti} per level); the KEY
+ *  form ("0:0/1:0") rides the DOM (data-tok/data-grip/data-drop) */
+const keyOf = (a: TermHop[]) => a.map((h) => `${h.ci}:${h.ti}`).join('/')
+const hopsOf = (key: string): TermHop[] =>
+  key ? key.split('/').map((p) => ({ ci: Number(p.split(':')[0]), ti: Number(p.split(':')[1]) })) : []
+
+/** the chains container at a hop path (the top list, or a group body) */
+function containerAt(list: FilterToken[][], hops: TermHop[]): FilterToken[][] | null {
+  let cur = list
+  for (const h of hops) {
+    const t = cur[h.ci]?.[h.ti]
+    if (!t || !isGroup(t)) return null
+    cur = t.group
+  }
+  return cur
+}
+function resolveToken(list: FilterToken[][], addr: TermHop[]): FilterToken | undefined {
+  const c = containerAt(list, addr.slice(0, -1))
+  const h = addr[addr.length - 1]
+  return c?.[h.ci]?.[h.ti]
+}
+
+/** nesting depth cap (the design's depth cap): brackets within
+ *  brackets within brackets stop here */
+const MAX_GROUP_DEPTH = 2
+function treeDepth(chains: FilterToken[][]): number {
+  let max = 0
+  for (const chain of chains)
+    for (const t of chain) if (isGroup(t)) max = Math.max(max, 1 + treeDepth(t.group))
+  return max
+}
+
 interface TermRef { t: FilterToken; ci: number; ti: number }
 interface Segment { named?: SavedFilter; terms: TermRef[] }
 
@@ -169,14 +217,14 @@ function coverOf(f: SavedFilter): TermRef[] | null {
   }
   // one parenthesized raw token ANYWHERE (a top-level AND-term within
   // a chain: verdict==failed;(os==linux) collapses the group token)
+  // one bracket group ANYWHERE (a top-level term of a chain):
+  // a structured GroupChip or a raw paren token both match on their
+  // serialized form
   for (let ci = 0; ci < chains.value.length; ci++) {
     for (let ti = 0; ti < chains.value[ci]!.length; ti++) {
       const t = chains.value[ci]![ti]!
-      if (
-        !isChip(t) &&
-        t.raw.startsWith('(') && t.raw.endsWith(')') &&
-        normalizeRsql(t.raw) === target
-      ) {
+      const text = isGroup(t) ? tokenToRsql(t) : !isChip(t) ? t.raw : ''
+      if (text.startsWith('(') && text.endsWith(')') && normalizeRsql(text) === target) {
         return [{ t, ci, ti }]
       }
     }
@@ -266,7 +314,7 @@ watch(
 // ── edits: ONE update:filter per change ───────────────────────────────
 
 function update(mutate: (list: FilterToken[][]) => void) {
-  const list = chains.value.map((c) => [...c])
+  const list = cloneChains(chains.value)
   mutate(list)
   emit('update:filter', toRsqlChains(list))
 }
@@ -276,6 +324,30 @@ function removeCoords(coords: TermRef[]) {
     for (const { ci, ti } of [...coords].sort((a, b) => b.ci - a.ci || b.ti - a.ti)) {
       list[ci]?.splice(ti, 1)
       if (list[ci] && !list[ci]!.length) list.splice(ci, 1)
+    }
+  })
+}
+
+/** remove terms by ADDRESS (any depth — the lanes' inner chips) */
+function removeTerms(addrs: TermHop[][]) {
+  update((list) => {
+    const sorted = [...addrs].sort((a, b) => {
+      for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        const x = a[i]
+        const y = b[i]
+        if (!x) return 1
+        if (!y) return -1
+        if (x.ci !== y.ci) return y.ci - x.ci
+        if (x.ti !== y.ti) return y.ti - x.ti
+      }
+      return 0
+    })
+    for (const addr of sorted) {
+      const c = containerAt(list, addr.slice(0, -1))
+      const h = addr[addr.length - 1]
+      if (!c || !h) continue
+      c[h.ci]?.splice(h.ti, 1)
+      if (c[h.ci] && !c[h.ci]!.length) c.splice(h.ci, 1)
     }
   })
 }
@@ -307,19 +379,26 @@ const nextConn = ref<Connector>('and')
 //    popover (the listview, prefilled by openCondition); text, number
 //    and date fields edit IN PLACE: the pill's text becomes an input
 //    seeded with the current value. Enter/blur commit, Escape cancels.
-const valueEdit = ref<{ ci: number; ti: number; v: string; input: string } | null>(null)
+//    ADDRESS-KEYED (fix-filter-blocks): a value inside a bracket group
+//    edits exactly like a top-level one.
+const valueEdit = ref<{ addrKey: string; v: string; input: string } | null>(null)
 
-function onValueClick(term: TermRef, v: string) {
-  if (isChip(term.t) && closedVocab(term.t.key)) {
-    openCondition({ ci: term.ci, ti: term.ti }, term.t.key)
+function onValueClick(addr: TermHop[], v: string) {
+  const t = resolveToken(chains.value, addr)
+  if (isChip(t) && closedVocab(t.key)) {
+    openCondition(addr, t.key)
     return
   }
-  valueEdit.value = { ci: term.ci, ti: term.ti, v, input: v }
+  valueEdit.value = { addrKey: keyOf(addr), v, input: v }
   void nextTick(() => {
     const el = document.querySelector<HTMLInputElement>('[data-testid="filter-value-edit"]')
     el?.focus()
     el?.select()
   })
+}
+
+function editValueInput(v: string) {
+  if (valueEdit.value) valueEdit.value = { ...valueEdit.value, input: v }
 }
 
 function commitValueEdit() {
@@ -329,15 +408,11 @@ function commitValueEdit() {
   const next = w.input.trim()
   if (next === w.v || !next) return
   update((list) => {
-    const t = list[w.ci]?.[w.ti]
+    const t = resolveToken(list, hopsOf(w.addrKey))
     if (!isChip(t)) return
     const vals = valuesOf(t).map((x) => (x === w.v ? next : x)).filter(Boolean)
     const chip = chipOf(t.key, t.op, vals, false)
-    if (chip) list[w.ci]!.splice(w.ti, 1, chip)
-    else {
-      list[w.ci]!.splice(w.ti, 1)
-      if (!list[w.ci]!.length) list.splice(w.ci, 1)
-    }
+    replaceTerm(list, hopsOf(w.addrKey), chip)
   })
 }
 
@@ -373,16 +448,46 @@ function toggleGap(i: number) {
   })
 }
 
-function removeValue(ci: number, ti: number, v: string) {
+function removeValue(addr: TermHop[], v: string) {
   update((list) => {
-    const t = list[ci]?.[ti]
+    const t = resolveToken(list, addr)
     if (!isChip(t)) return
     const vals = valuesOf(t).filter((x) => x !== v)
     const next = chipOf(t.key, opOf(t), vals, false)
-    if (next) list[ci]!.splice(ti, 1, next)
-    else {
-      list[ci]!.splice(ti, 1)
-      if (!list[ci]!.length) list.splice(ci, 1)
+    replaceTerm(list, addr, next)
+  })
+}
+
+/** replace (or remove, on null) the term at an address, pruning the
+ *  empty chain above it; the container may be any depth */
+function replaceTerm(list: FilterToken[][], addr: TermHop[], next: FilterToken | null) {
+  const c = containerAt(list, addr.slice(0, -1))
+  const h = addr[addr.length - 1]
+  if (!c || !h) return
+  if (next) c[h.ci]!.splice(h.ti, 1, next)
+  else {
+    c[h.ci]!.splice(h.ti, 1)
+    if (!c[h.ci]!.length) c.splice(h.ci, 1)
+  }
+}
+
+/** the gap toggle for INNER lanes (fix-filter-blocks): the connector
+ *  after the term at (hops, {ci, ti}) — a chain tail merges with the
+ *  next chain (or → and), an inner boundary splits it (and → or) */
+function toggleTermGap(hops: TermHop[], at: TermHop) {
+  update((list) => {
+    const c = containerAt(list, hops)
+    if (!c) return
+    const chain = c[at.ci]
+    if (!chain) return
+    if (at.ti >= chain.length - 1) {
+      // the last term of its chain: merge with the NEXT chain (or → and)
+      const next = c[at.ci + 1]
+      if (!next) return
+      c.splice(at.ci, 2, [...chain, ...next])
+    } else {
+      // inside a chain: split after this term (and → or)
+      c.splice(at.ci, 1, chain.slice(0, at.ti + 1), chain.slice(at.ti + 1))
     }
   })
 }
@@ -391,17 +496,22 @@ function removeValue(ci: number, ti: number, v: string) {
  *  rule (same key set joins or, design §4.3) + its annotation.
  *  THE COMBINE LAW (fix 5): an expression already active (bare or
  *  wrapped) is annotated, never re-added — the bar keeps ONE named
- *  chip, no duplicate raw tokens beside it. */
+ *  chip, no duplicate raw tokens beside it. The pushed term is the
+ *  PARSED body (fix-filter-blocks): a multi-chain expression lands as
+ *  a real bracket block, a single predicate as a bare chip — never a
+ *  raw paren blob. */
 function addSavedFilter(f: SavedFilter) {
   if (!annotatedIds.value.includes(f.id)) {
     emit('update:saved', [...annotatedIds.value, f.id].join(','))
   }
   if (filterContains(props.filter, f.filter)) return
   const conn = joinConnector(props.filter, f.filter)
-  const raw = `(${f.filter})`
+  const body = fromRsqlChains(`(${f.filter})`)
+  const terms = body.flatMap((chain) => chain)
+  if (!terms.length) return
   update((list) => {
-    if (conn === 'and' && list.length) list[list.length - 1]!.push({ raw })
-    else list.push([{ raw }])
+    if (conn === 'and' && list.length) list[list.length - 1]!.push(...terms)
+    else list.push([...terms])
   })
 }
 
@@ -618,15 +728,18 @@ function pickerApplySaved(f: SavedFilter) {
 
 // ── the condition popover (a field chip's value step) ─────────────────
 
-const condWork = ref<{ key: string; op: Op; values: string[]; noValue: boolean; at: { ci: number; ti: number } | null } | null>(null)
+/** at is an ADDRESS now (fix-filter-blocks): a chip inside a bracket
+ *  group opens the same popover, prefilled from its own token */
+const condWork = ref<{ key: string; op: Op; values: string[]; noValue: boolean; at: TermHop[] | null } | null>(null)
 const condValues = ref<{ value: string; count?: number }[]>([])
 const condLoading = ref(false)
 let cseq = 0
+const condAtKey = computed(() => (condWork.value?.at ? keyOf(condWork.value.at) : null))
 
-async function openCondition(at: { ci: number; ti: number } | null, key: string) {
+async function openCondition(at: TermHop[] | null, key: string) {
   closePopovers(true)
   popKind.value = 'cond'
-  const t = at ? chains.value[at.ci]?.[at.ti] : null
+  const t = at ? resolveToken(chains.value, at) : null
   condWork.value = {
     key,
     op: t && isChip(t) ? t.op : '==',
@@ -653,11 +766,11 @@ function commitCond() {
   if (!w) return
   const chip = chipOf(w.key, w.op, w.values, w.noValue)
   if (!chip) {
-    if (w.at) removeCoords([{ t: { raw: '' }, ci: w.at.ci, ti: w.at.ti }])
+    if (w.at) removeTerms([w.at])
     return
   }
   if (w.at) {
-    update((list) => (list[w.at!.ci] ? list[w.at!.ci]!.splice(w.at!.ti, 1, chip) : undefined))
+    update((list) => replaceTerm(list, w.at!, chip))
   } else {
     addTerm(chip, nextConn.value)
   }
@@ -972,6 +1085,478 @@ function removeSegment(seg: Segment) {
   removeCoords(seg.terms)
 }
 
+// ── block moves: brackets + drag/keyboard reordering (fix-filter-blocks) ──
+
+/** a human summary for announcements and grip labels */
+function tokenLabel(t: FilterToken): string {
+  if (isChip(t)) return `${t.key} ${OP_SYMBOL[t.op] ?? t.op} ${t.value}`
+  if (isGroup(t)) return `group (${toRsqlChains(t.group)})`
+  return t.raw
+}
+
+/** the live region (WCAG 2.5.7): every move announces what moved and
+ *  where it landed */
+const moveLive = ref('')
+function announceMove(token: FilterToken, hops: TermHop[], list: FilterToken[][]) {
+  let pos = 0
+  let total = 0
+  let found = false
+  walkTerms(list, (_t, addr) => {
+    total++
+    if (!found && keyOf(addr) === keyOf(hops)) {
+      pos = total
+      found = true
+    }
+  })
+  moveLive.value = `${tokenLabel(token)}, position ${pos} of ${total}${hops.length > 1 ? ', inside brackets' : ''}`
+}
+
+/** THE MOVE (pointer and keyboard share it): lift the token at
+ *  `from`, re-insert relative to the anchor by mode —
+ *    before/after: an AND move inside the anchor's chain
+ *    or:          a new chain after the anchor's chain (an OR move)
+ *    into:        append at the end of the anchor group's last chain
+ *  Returns the new RSQL, or null when refused (dropping a bracket
+ *  into itself, past the depth cap, or onto its own slot). */
+function moveTerm(from: TermHop[], anchor: TermHop[], mode: 'before' | 'after' | 'or' | 'into'): string | null {
+  const same = keyOf(from) === keyOf(anchor)
+  if (same) return null // onto its own slot (before/after) or a self-drop
+  // (into/or): a clean no-op — the dragged block never swallows or
+  // re-chains itself
+  // the anchor inside the moved group (or the group itself) is a self-nest
+  const inside =
+    anchor.length >= from.length &&
+    from.every((h, i) => anchor[i] && anchor[i]!.ci === h.ci && anchor[i]!.ti === h.ti) &&
+    anchor.length > from.length
+  if (inside) return null
+  const list = cloneChains(chains.value)
+  // lift (no pruning: emptied chains drop at serialize; a 1-chain
+  // bracket body unwraps there too)
+  const fromContainer = containerAt(list, from.slice(0, -1))
+  const fh = from[from.length - 1]!
+  if (!fromContainer) return null
+  const token = fromContainer[fh.ci]?.[fh.ti]
+  if (!token) return null
+  fromContainer[fh.ci].splice(fh.ti, 1)
+  // adjust the anchor when its route passes through the lifted
+  // token's container: the lift shifts later terms down by one, and
+  // the anchor's hop at THAT level must follow — the final hop for a
+  // direct sibling, or the descent into a later sibling group at ANY
+  // level of the path (the review's repro: a dragged past a bracket
+  // left the anchor pointing one group too far)
+  const anchorPath = anchor.slice(0, -1).map((h) => ({ ...h }))
+  const a = { ...anchor[anchor.length - 1]! }
+  const liftPrefix = from.slice(0, -1)
+  const throughLift =
+    anchorPath.length >= liftPrefix.length &&
+    liftPrefix.every((h, i) => anchorPath[i]!.ci === h.ci && anchorPath[i]!.ti === h.ti)
+  if (throughLift) {
+    const hop = anchorPath.length > liftPrefix.length ? anchorPath[liftPrefix.length]! : a
+    if (hop.ci === fh.ci && hop.ti > fh.ti) hop.ti--
+  }
+  // place
+  const subtree = treeDepth([[token]])
+  if (mode === 'into') {
+    const g = resolveToken(list, [...anchorPath, a])
+    if (!g || !isGroup(g)) return null
+    // the token joins the group's body: its enclosing depth grows by one
+    if (anchorPath.length + 1 + subtree > MAX_GROUP_DEPTH) return null
+    if (g.group.length) g.group[g.group.length - 1]!.push(token)
+    else g.group.push([token])
+  } else {
+    const c = containerAt(list, anchorPath)
+    if (!c) return null
+    if (anchorPath.length + subtree > MAX_GROUP_DEPTH) return null
+    if (mode === 'or') {
+      if (!c[a.ci]) return null
+      c.splice(a.ci + 1, 0, [token])
+    } else {
+      const chain = c[a.ci]
+      if (!chain) return null
+      chain.splice(mode === 'after' ? a.ti + 1 : a.ti, 0, token)
+    }
+  }
+  return toRsqlChains(list)
+}
+
+/** attribute-value-safe form for [data-rsql="..."] selectors
+ *  (CSS.escape is unavailable in jsdom) */
+function attrSel(value: string): string {
+  return value.replace(/["\\]/g, '\\$&')
+}
+
+/** the drag in flight; `overKey` is the active zone's data-drop value */
+const drag = ref<{ from: TermHop[]; token: FilterToken; overKey: string | null } | null>(null)
+const dragFromKey = computed(() => (drag.value ? keyOf(drag.value.from) : ''))
+/** grips + zones render on the editing surfaces: the focus overlay
+ * (bar layout) and the block layout (the design: drag happens there
+ * and in the expand dialog, never in the resting one-line bar) */
+const gripsOn = computed(() => editing.value || props.layout === 'block')
+const dragZone = computed(() => !!drag.value && gripsOn.value)
+/** the key of chain ci's LAST term (the OR zone's anchor) */
+function chainLastKey(ci: number): string | null {
+  const chain = chains.value[ci]
+  if (!chain || !chain.length) return null
+  return `${ci}:${chain.length - 1}`
+}
+
+/** the live RSQL the drop would produce (the preview line under the bar) */
+const dragPreview = computed(() => {
+  const d = drag.value
+  if (!d || !d.overKey) return ''
+  const [anchorKey, mode] = d.overKey.split('|') as [string, 'before' | 'after' | 'or' | 'into']
+  return moveTerm(d.from, hopsOf(anchorKey), mode) ?? ''
+})
+
+function zoneAt(e: PointerEvent): Element | null {
+  // the FULL stack at the point: overlaying UI (the report's floating
+  // controls) must not shadow a zone that is visually beneath it
+  try {
+    if (typeof document.elementsFromPoint === 'function') {
+      const stack = document.elementsFromPoint(e.clientX, e.clientY)
+      const z = stack.find((el) => el.closest?.('[data-drop]'))
+      if (z) return z.closest('[data-drop]')
+    }
+  } catch {
+    /* jsdom without layout: the event's own target answers */
+  }
+  const el = (e.target as Element | null) ?? null
+  return el && el.closest ? el.closest('[data-drop]') : null
+}
+
+function onDragPointerMove(e: PointerEvent) {
+  if (!drag.value) return
+  const zone = zoneAt(e)
+  drag.value = { ...drag.value, overKey: zone?.getAttribute('data-drop') ?? null }
+}
+
+function onDragPointerUp(e: PointerEvent) {
+  const d = drag.value
+  endDrag()
+  if (!d) return
+  const zone = zoneAt(e)
+  const key = zone?.getAttribute('data-drop')
+  if (!key) return
+  applyDrop(d.from, key)
+}
+
+function endDrag() {
+  drag.value = null
+  window.removeEventListener('pointermove', onDragPointerMove)
+  window.removeEventListener('pointerup', onDragPointerUp)
+  window.removeEventListener('pointercancel', endDrag)
+}
+
+/** pointer twin: lift on grip pointerdown, drop on the zone under the
+ *  pointer (pointer capture keeps the events flowing; the zones
+ *  themselves stay decorative) */
+function gripDown(e: PointerEvent, addr: TermHop[]) {
+  if (!gripsOn.value || props.mode === 'text') return
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  const token = resolveToken(chains.value, addr)
+  if (!token) return
+  e.preventDefault()
+  drag.value = { from: addr, token, overKey: null }
+  try {
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  } catch {
+    /* jsdom: capture unavailable; the window listeners carry it */
+  }
+  window.addEventListener('pointermove', onDragPointerMove)
+  window.addEventListener('pointerup', onDragPointerUp)
+  window.addEventListener('pointercancel', endDrag)
+}
+
+function applyDrop(from: TermHop[], key: string) {
+  const [anchorKey, mode] = key.split('|') as [string, 'before' | 'after' | 'or' | 'into']
+  const anchor = hopsOf(anchorKey)
+  const next = moveTerm(from, anchor, mode)
+  if (next === null) {
+    moveLive.value = 'Cannot drop there'
+    return
+  }
+  emit('update:filter', next)
+  // re-locate the moved token (its serialized form survives the round
+  // trip) to announce position and keep keyboard flow on its grip.
+  // THE LANDED LIST IS THE EMITTED RSQL, never props.filter: URL-synced
+  // parents apply the update on a router round trip — a tick LATER —
+  // so re-parsing the prop can still show the PRE-move tree
+  const token = resolveToken(chains.value, from)
+  const label = token ? tokenToRsql(token) : ''
+  const list = fromRsqlChains(next)
+  let landed: TermHop[] | null = null
+  walkTerms(list, (t, addr) => {
+    if (!landed && tokenToRsql(t) === label) landed = addr
+  })
+  void nextTick(() => {
+    grabGrip(label)?.focus()
+    focusFollow.value = { label, rsql: next } // re-assert when the parent applies
+    if (landed) announceMove(resolveToken(list, landed)!, landed, list)
+  })
+}
+
+/** the keyboard twin (WCAG 2.5.7): Space/Enter arms the grip; ←/→
+ *  walk siblings (AND moves); ↑/↓ cross brackets and chains (OR moves
+ *  and bracket in/out); Escape disarms. Every move announces. */
+const armedKey = ref<string | null>(null)
+
+/** keep the moved token's grip focused across the parent's LATE apply:
+ *  URL-synced parents land the new filter on a router round trip — a
+ *  tick after the move — and the position-keyed lanes re-purpose the
+ *  focused element into the displaced token's grip; when the emitted
+ *  rsql finally arrives, hand focus back to the MOVED token */
+const focusFollow = ref<{ label: string; rsql: string } | null>(null)
+function grabGrip(label: string): HTMLElement | null {
+  return barEl.value?.querySelector<HTMLElement>(`[data-grip][data-rsql="${attrSel(label)}"]`) ?? null
+}
+watch(
+  () => props.filter,
+  (f) => {
+    const ff = focusFollow.value
+    if (ff && f === ff.rsql) {
+      focusFollow.value = null
+      grabGrip(ff.label)?.focus()
+    }
+  },
+  { flush: 'post' }, // AFTER the re-render — a pre-flush focus would grab the element before it is re-purposed
+)
+
+function keyboardTarget(addr: TermHop[], dir: 'left' | 'right' | 'up' | 'down'): { anchor: TermHop[]; mode: 'before' | 'after' | 'or' | 'into' } | { note: string } {
+  const hops = addr.slice(0, -1)
+  const h = addr[addr.length - 1]!
+  const container = containerAt(chains.value, hops)
+  if (!container) return { note: 'Nothing to move past' }
+  const chain = container[h.ci]
+  if (dir === 'left') {
+    if (!chain || h.ti === 0) return { note: 'Start of the list' }
+    return { anchor: [...hops, { ci: h.ci, ti: h.ti - 1 }], mode: 'before' }
+  }
+  if (dir === 'right') {
+    if (!chain || h.ti >= chain.length - 1) return { note: 'End of the list' }
+    return { anchor: [...hops, { ci: h.ci, ti: h.ti + 1 }], mode: 'after' }
+  }
+  if (dir === 'up') {
+    if (hops.length > 0) {
+      // pop out of the bracket: the sibling right before the group
+      return { anchor: hops, mode: 'before' }
+    }
+    const chain = container[h.ci] ?? []
+    if (h.ci === 0 && chain.length <= 1) return { note: 'First condition' }
+    if (h.ti < chain.length - 1) {
+      // inside its chain: split this term out as its own row — anchor
+      // the chain's LAST term (never the term itself: self-anchors are
+      // refused as clean no-ops)
+      return { anchor: [...hops, { ci: h.ci, ti: chain.length - 1 }], mode: 'or' }
+    }
+    if (h.ci === 0) {
+      // chain 0's last term: split it out ahead of the row's rest —
+      // anchor the term before it (same refusal: never itself)
+      return { anchor: [...hops, { ci: 0, ti: h.ti - 1 }], mode: 'or' }
+    }
+    const prev = container[h.ci - 1]!
+    return { anchor: [...hops, { ci: h.ci - 1, ti: Math.max(prev.length - 1, 0) }], mode: 'or' }
+  }
+  // down
+  const next = chain?.[h.ti + 1]
+  if (next && isGroup(next)) return { anchor: [...hops, { ci: h.ci, ti: h.ti + 1 }], mode: 'into' }
+  if (hops.length > 0 && h.ci === container.length - 1 && h.ti === (chain?.length ?? 1) - 1) {
+    // the last term of the bracket's last chain: pop out below the group
+    return { anchor: hops, mode: 'after' }
+  }
+  if (hops.length === 0 && container[h.ci + 1]) {
+    return { anchor: [...hops, { ci: h.ci + 1, ti: 0 }], mode: 'before' }
+  }
+  return { note: 'Nothing below' }
+}
+
+function gripKey(e: KeyboardEvent, addr: TermHop[]) {
+  const k = keyOf(addr)
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault()
+    armedKey.value = armedKey.value === k ? null : k
+    if (armedKey.value) moveLive.value = `${tokenLabel(resolveToken(chains.value, addr) ?? { raw: '' })} armed. Arrows move it, Escape releases.`
+    return
+  }
+  if (e.key === 'Escape') {
+    armedKey.value = null
+    endDrag()
+    return
+  }
+  const dirs: Record<string, 'left' | 'right' | 'up' | 'down'> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+  const dir = dirs[e.key]
+  if (!dir) return
+  e.preventDefault()
+  if (armedKey.value !== k) {
+    moveLive.value = 'Press Space to arm moving, then arrows'
+    return
+  }
+  const target = keyboardTarget(addr, dir)
+  if ('note' in target) {
+    moveLive.value = target.note
+    return
+  }
+  const next = moveTerm(addr, target.anchor, target.mode)
+  if (next === null) {
+    moveLive.value = 'Cannot move there'
+    return
+  }
+  emit('update:filter', next)
+  const token = resolveToken(chains.value, addr)
+  const label = token ? tokenToRsql(token) : ''
+  // THE LANDED ADDRESS comes from the EMITTED RSQL, never props.filter
+  // (URL-synced parents apply a tick later — the review's two-arrow
+  // scenario died on the stale re-parse); the armed state re-points
+  // SYNCHRONOUSLY so the next arrow moves again without a re-arm,
+  // and whatever token takes over the OLD address never shows pressed
+  const list = fromRsqlChains(next)
+  let landed: TermHop[] | null = null
+  walkTerms(list, (t, a) => {
+    if (!landed && tokenToRsql(t) === label) landed = a
+  })
+  armedKey.value = landed ? keyOf(landed) : null
+  void nextTick(() => {
+    grabGrip(label)?.focus()
+    focusFollow.value = { label, rsql: next } // re-assert when the parent applies
+    if (landed) announceMove(resolveToken(list, landed)!, landed, list)
+  })
+}
+
+// ── selection + wrap/ungroup (the bracket authoring) ─────────────────
+
+const selected = ref(new Set<string>())
+function toggleSelect(addrKey: string) {
+  const next = new Set(selected.value)
+  if (next.has(addrKey)) next.delete(addrKey)
+  else next.add(addrKey)
+  selected.value = next
+}
+function clearSelection() {
+  selected.value = new Set()
+}
+
+/** the wrap: selected terms become one bracketed block. Two shapes:
+ *  same-chain selection → an OR group at the first slot (the preview
+ *  title shows the connector flip); a contiguous run of ENTIRE chains
+ *  → brackets around the or-run, semantics preserved exactly. */
+function wrapSelection(): { rsql: string | null; why: string } {
+  const keys = [...selected.value]
+  if (keys.length < 2) return { rsql: null, why: 'Select two or more conditions to group' }
+  const list = cloneChains(chains.value)
+  const spots: Array<{ hops: TermHop[]; ci: number; ti: number; token: FilterToken }> = []
+  walkTerms(list, (t, addr) => {
+    if (selected.value.has(keyOf(addr))) spots.push({ hops: addr.slice(0, -1), ci: addr[addr.length-1]!.ci, ti: addr[addr.length-1]!.ti, token: t })
+  })
+  if (spots.length < 2) return { rsql: null, why: 'Select two or more conditions to group' }
+  // the depth cap: wrapping inside a bracket is depth 2 at most
+  if (spots.some((s) => s.hops.length > 1)) return { rsql: null, why: 'Brackets nest two levels deep at most' }
+  const first = spots[0]!
+  const allSameChain = spots.every((s) => keyOf(s.hops) === keyOf(first.hops) && s.ci === first.ci)
+  if (allSameChain) {
+    const c = containerAt(list, first.hops)
+    if (!c) return { rsql: null, why: 'Cannot group there' }
+    const chain = c[first.ci]!
+    const taken = new Set(spots.map((s) => s.ti))
+    const tokens = spots.map((s) => s.token)
+    chain.splice(first.ti, chain.length - first.ti, ...chain.slice(first.ti).filter((_, ti) => !taken.has(ti + first.ti)))
+    chain.splice(first.ti, 0, { group: tokens.map((t) => [t]) })
+    return { rsql: toRsqlChains(list), why: '' }
+  }
+  // cross-chain: the selected terms must cover ENTIRE contiguous chains
+  const byChain = new Map<number, { hopsKey: string; chain: FilterToken[] }>()
+  for (const s of spots) {
+    const key = keyOf(s.hops)
+    if (!byChain.has(s.ci)) {
+      const c = containerAt(list, s.hops)
+      if (!c) return { rsql: null, why: 'Cannot group there' }
+      byChain.set(s.ci, { hopsKey: key, chain: c[s.ci]! })
+    }
+  }
+  const chainIdxs = [...byChain.keys()].sort((a, b) => a - b)
+  const contiguous = chainIdxs.every((ci, i) => i === 0 || ci === chainIdxs[i - 1]! + 1)
+  if (!contiguous) return { rsql: null, why: 'Group needs conditions from one row or adjacent rows' }
+  const c = containerAt(list, first.hops)
+  if (!c) return { rsql: null, why: 'Cannot group there' }
+  for (const ci of chainIdxs) {
+    const covered = spots.filter((s) => s.ci === ci).length
+    if (covered !== byChain.get(ci)!.chain.length) {
+      return { rsql: null, why: 'Grouping across rows needs every condition of those rows selected' }
+    }
+  }
+  const taken = new Set(spots.map((s) => `${keyOf(s.hops)}|${s.ci}`))
+  const body = chainIdxs.map((ci) => byChain.get(ci)!.chain)
+  const lo = chainIdxs[0]!
+  c.splice(lo, chainIdxs.length, [{ group: body }])
+  void taken
+  return { rsql: toRsqlChains(list), why: '' }
+}
+
+const wrapResult = computed(() => (selected.value.size >= 2 ? wrapSelection() : { rsql: null, why: '' }))
+
+function applyWrap() {
+  const r = wrapResult.value
+  if (!r.rsql) return
+  clearSelection()
+  emit('update:filter', r.rsql)
+  moveLive.value = 'Grouped the selection with brackets'
+}
+
+/** ungroup: split the group's chains back into its container at the
+ *  group's slot (the title previews the resulting RSQL) */
+function ungroupAt(addr: TermHop[]) {
+  const next = ungroupRsql(addr)
+  if (next) emit('update:filter', next)
+}
+function ungroupRsql(addr: TermHop[]): string {
+  const list = cloneChains(chains.value)
+  const hops = addr.slice(0, -1)
+  const h = addr[addr.length - 1]!
+  const c = containerAt(list, hops)
+  const g = c?.[h.ci]?.[h.ti]
+  if (!c || !isGroup(g)) return ''
+  const chain = c[h.ci]!
+  const before = chain.slice(0, h.ti)
+  const after = chain.slice(h.ti + 1)
+  c.splice(h.ci, 1, ...[before, ...g.group, after].filter((ch) => ch.length > 0))
+  return toRsqlChains(list)
+}
+function ungroupTitle(addr: TermHop[]): string {
+  const next = ungroupRsql(addr)
+  return next ? `Ungroup to ${next}` : 'Ungroup'
+}
+
+// ── the lane state + controller (TorFilterLane's world) ─────────────
+
+const laneState = computed<FilterLaneState>(() => ({
+  editing: gripsOn.value,
+  offered: offered.value,
+  opSymbol: (op: Op) => OP_SYMBOL[op] ?? op,
+  valuesOf,
+  noValue,
+  closedVocab,
+  valueEdit: valueEdit.value,
+  condAtKey: condAtKey.value,
+  selected: selected.value,
+  drag: drag.value ? { fromKey: dragFromKey.value, overKey: drag.value.overKey } : null,
+  armedKey: armedKey.value,
+}))
+
+const laneOps: FilterLaneOps = {
+  openCondition,
+  valueClick: onValueClick,
+  editValueInput,
+  commitValueEdit,
+  cancelValueEdit,
+  removeValue,
+  removeTerms,
+  toggleTermGap,
+  tokenKeydown: onTokenKeydown,
+  gripDown,
+  gripKey,
+  toggleSelect,
+  ungroupAt,
+  ungroupTitle,
+}
+
 // ── the text mode shell (defects/milestones/space/manage) ─────────────
 
 const textEl = ref<HTMLInputElement | null>(null)
@@ -1085,6 +1670,14 @@ defineExpose({
           v-for="(item, i) in items.items"
           :key="item.id"
         >
+          <!-- the leading drop zone (an AND move ahead of the very first term) -->
+          <span
+            v-if="i === 0 && dragZone"
+            class="torf-dropzone"
+            :class="{ on: drag?.overKey === `${item.id}|before` }"
+            :data-drop="`${item.id}|before`"
+            aria-hidden="true"
+          />
           <!-- the named token: bookmark + name + scope glyph (§3.1) -->
           <button
             v-if="item.seg.named && !hiddenIds.has(item.id)"
@@ -1135,11 +1728,110 @@ defineExpose({
             v-for="term in item.seg.terms"
             :key="`${term.ci}:${term.ti}`"
           >
+            <!-- THE GROUP (fix-filter-blocks): a full bracketed block
+                 while editing (or in block layout); a compact chip in
+                 the resting one-line bar. The +N overflow counts it as
+                 ONE item either way. -->
             <span
-              v-if="!item.seg.named && !isChip(term.t) && !hiddenIds.has(item.id)"
+              v-if="!item.seg.named && isGroup(term.t) && (editing || layout === 'block') && !hiddenIds.has(item.id)"
+              class="tok grp"
+              :class="{ dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
+              :data-tok="`${term.ci}:${term.ti}`"
+              data-testid="filter-group"
+            >
+              <button
+                v-if="gripsOn"
+                class="tok-grip"
+                type="button"
+                :data-grip="`${term.ci}:${term.ti}`"
+                :data-rsql="tokenToRsql(term.t)"
+                :aria-label="`Move group (${toRsqlChains(term.t.group)})`"
+                :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
+                :title="`Group (${toRsqlChains(term.t.group)}). Drag, or focus and press Space to move with arrows`"
+                @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
+                @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
+              >
+                <TorIcon
+                  name="grip"
+                  :size="11"
+                />
+              </button>
+              <button
+                class="tok-xbtn grp-act"
+                type="button"
+                data-testid="filter-ungroup"
+                :aria-label="`Ungroup (${toRsqlChains(term.t.group)})`"
+                :title="ungroupTitle([{ ci: term.ci, ti: term.ti }])"
+                @click.stop="ungroupAt([{ ci: term.ci, ti: term.ti }])"
+              >
+                <TorIcon
+                  name="ungroup"
+                  :size="11"
+                />
+              </button>
+              <button
+                class="tok-xbtn"
+                type="button"
+                :aria-label="`Remove group (${toRsqlChains(term.t.group)})`"
+                @click.stop="removeCoords([term])"
+              >
+                <TorIcon
+                  name="x"
+                  :size="11"
+                />
+              </button>
+              <span
+                class="grp-bracket tor-mono"
+                aria-hidden="true"
+              >(</span>
+              <TorFilterLane
+                :chains="term.t.group"
+                :hops="[{ ci: term.ci, ti: term.ti }]"
+                :depth="1"
+                :state="laneState"
+                :ops="laneOps"
+              />
+              <span
+                class="grp-bracket tor-mono"
+                aria-hidden="true"
+              >)</span>
+            </span>
+            <button
+              v-else-if="!item.seg.named && isGroup(term.t) && !hiddenIds.has(item.id)"
+              class="tok grpcompact"
+              type="button"
+              :data-tok="`${term.ci}:${term.ti}`"
+              :aria-label="`Group (${toRsqlChains(term.t.group)}). Activate to edit its conditions`"
+              :title="`Group (${toRsqlChains(term.t.group)}). Click to edit`"
+              data-testid="filter-group-compact"
+              @click.stop="inputEl?.focus()"
+              @keydown="onTokenKeydown($event, `${term.ci}:${term.ti}`)"
+            >
+              <span class="tok-text tor-mono">({{ toRsqlChains(term.t.group) }})</span>
+            </button>
+            <span
+              v-else-if="!item.seg.named && !isChip(term.t) && !isGroup(term.t) && !hiddenIds.has(item.id)"
               class="tok raw"
+              :class="{ dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
               :data-tok="`${term.ci}:${term.ti}`"
             >
+              <button
+                v-if="gripsOn"
+                class="tok-grip"
+                type="button"
+                :data-grip="`${term.ci}:${term.ti}`"
+                :data-rsql="term.t.raw"
+                :aria-label="`Move ${term.t.raw}`"
+                :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
+                :title="`${term.t.raw}. Drag, or focus and press Space to move with arrows`"
+                @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
+                @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
+              >
+                <TorIcon
+                  name="grip"
+                  :size="11"
+                />
+              </button>
               <span class="tok-text tor-mono">{{ term.t.raw }}</span>
               <button
                 class="tok-xbtn"
@@ -1155,15 +1847,33 @@ defineExpose({
             </span>
             <template v-else-if="!item.seg.named && isChip(term.t) && !hiddenIds.has(item.id)">
               <button
+                v-if="gripsOn"
+                class="tok-grip"
+                type="button"
+                :data-grip="`${term.ci}:${term.ti}`"
+                :data-rsql="tokenToRsql(term.t)"
+                :aria-label="`Move ${term.t.key} ${OP_SYMBOL[term.t.op] ?? term.t.op} ${term.t.value}`"
+                :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
+                :title="`${term.t.key}. Drag, or focus and press Space to move with arrows. Shift-click the chip to select for grouping`"
+                @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
+                @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
+              >
+                <TorIcon
+                  name="grip"
+                  :size="11"
+                />
+              </button>
+              <button
                 class="tok field"
-                :class="{ unknown: !offered.has(term.t.key) }"
+                :class="{ unknown: !offered.has(term.t.key), dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
                 type="button"
                 :data-tok="`${term.ci}:${term.ti}`"
                 :aria-label="`Edit condition ${term.t.key} ${OP_SYMBOL[term.t.op] ?? term.t.op}`"
-                :aria-expanded="popKind === 'cond' && condWork?.at?.ci === term.ci && condWork?.at?.ti === term.ti"
+                :aria-expanded="condAtKey === `${term.ci}:${term.ti}`"
                 aria-haspopup="dialog"
-                :title="offered.has(term.t.key) ? undefined : 'Not defined in project settings'"
-                @click.stop="openCondition({ ci: term.ci, ti: term.ti }, term.t.key)"
+                :title="offered.has(term.t.key) ? `${term.t.key}. Shift-click to select for grouping` : 'Not defined in project settings'"
+                @click.stop.exact="openCondition([{ ci: term.ci, ti: term.ti }], term.t.key)"
+                @click.shift.prevent.stop="toggleSelect(`${term.ci}:${term.ti}`)"
                 @keydown="onTokenKeydown($event, `${term.ci}:${term.ti}`)"
               >
                 <span class="tok-text fieldkey">{{ term.t.key }}</span>
@@ -1183,7 +1893,7 @@ defineExpose({
                   class="tok-xbtn"
                   type="button"
                   :aria-label="`Remove ${term.t.key} no-value`"
-                  @click.stop="removeValue(term.ci, term.ti, '')"
+                  @click.stop="removeValue([{ ci: term.ci, ti: term.ti }], '')"
                 ><TorIcon
                   name="x"
                   :size="11"
@@ -1198,14 +1908,15 @@ defineExpose({
                      open the listview (the condition popover), text and
                      scalar fields swap to this input -->
                 <input
-                  v-if="valueEdit && valueEdit.ci === term.ci && valueEdit.ti === term.ti && valueEdit.v === v"
-                  v-model="valueEdit.input"
+                  v-if="valueEdit && valueEdit.addrKey === `${term.ci}:${term.ti}` && valueEdit.v === v"
                   class="tok-value-edit"
                   type="text"
+                  :value="valueEdit.input"
                   :style="{ width: `${Math.max(5, (valueEdit?.input.length ?? 8) + 2)}ch` }"
                   :aria-label="`Edit value ${v}`"
                   data-testid="filter-value-edit"
                   spellcheck="false"
+                  @input="editValueInput(($event.target as HTMLInputElement).value)"
                   @keydown.enter.prevent="commitValueEdit"
                   @keydown.esc.stop.prevent="cancelValueEdit"
                   @blur="commitValueEdit"
@@ -1216,7 +1927,8 @@ defineExpose({
                   type="button"
                   :aria-label="`Edit value ${v} of ${term.t.key}`"
                   :title="closedVocab(term.t.key) ? `Pick ${term.t.key} values` : `Edit ${v}`"
-                  @click.stop="onValueClick(term, v)"
+                  @click.stop.exact="onValueClick([{ ci: term.ci, ti: term.ti }], v)"
+                  @click.shift.prevent.stop="toggleSelect(`${term.ci}:${term.ti}`)"
                 >
                   <span class="tok-text">{{ v }}</span>
                 </button>
@@ -1224,7 +1936,7 @@ defineExpose({
                   class="tok-xbtn"
                   type="button"
                   :aria-label="`Remove value ${v} from ${term.t.key}`"
-                  @click.stop="removeValue(term.ci, term.ti, v)"
+                  @click.stop="removeValue([{ ci: term.ci, ti: term.ti }], v)"
                 >
                   <TorIcon
                     name="x"
@@ -1249,21 +1961,41 @@ defineExpose({
             </template>
           </template>
 
-          <!-- the connector pill between items (toggles and/or) -->
-          <button
-            v-if="i < items.items.length - 1 && !hiddenIds.has(item.id) && !(items.items[i + 1] && hiddenIds.has(items.items[i + 1]!.id))"
-            class="tok conn"
-            :class="items.gaps[i]"
-            type="button"
-            :data-testid="`filter-conn-${i}`"
-            :aria-label="items.gaps[i] === 'and'
-              ? 'Combine with the next condition using AND (activate for OR)'
-              : 'Combine with the next condition using OR (activate for AND)'"
-            :title="items.gaps[i] === 'and' ? 'AND. Activate to switch to OR' : 'OR. Activate to switch to AND'"
-            @click.stop="toggleGap(i)"
-          >
-            {{ items.gaps[i] }}
-          </button>
+          <!-- the connector pill between items (toggles and/or); while a
+               drag is live the zones replace the pills (the OR zone IS
+               the chain-boundary drop) -->
+          <template v-if="i < items.items.length - 1 && !dragZone && !hiddenIds.has(item.id) && !(items.items[i + 1] && hiddenIds.has(items.items[i + 1]!.id))">
+            <button
+              class="tok conn"
+              :class="items.gaps[i]"
+              type="button"
+              :data-testid="`filter-conn-${i}`"
+              :aria-label="items.gaps[i] === 'and'
+                ? 'Combine with the next condition using AND (activate for OR)'
+                : 'Combine with the next condition using OR (activate for AND)'"
+              :title="items.gaps[i] === 'and' ? 'AND. Activate to switch to OR' : 'OR. Activate to switch to AND'"
+              @click.stop="toggleGap(i)"
+            >
+              {{ items.gaps[i] }}
+            </button>
+          </template>
+          <!-- the drop zones behind item i: AFTER it (an AND move) and,
+           at a chain boundary, the OR move (a new chain between them) -->
+          <template v-if="dragZone && !hiddenIds.has(item.id)">
+            <span
+              class="torf-dropzone"
+              :class="{ on: drag?.overKey === `${item.id}|after` }"
+              :data-drop="`${item.id}|after`"
+              aria-hidden="true"
+            />
+            <span
+              v-if="items.gaps[i] === 'or' && chainLastKey(item.firstTerm.ci)"
+              class="torf-dropzone orz"
+              :class="{ on: drag?.overKey === `${chainLastKey(item.firstTerm.ci)}|or` }"
+              :data-drop="`${chainLastKey(item.firstTerm.ci)}|or`"
+              aria-hidden="true"
+            />
+          </template>
         </template>
 
         <!-- the next-connector pill (how the next term attaches) -->
@@ -1296,6 +2028,35 @@ defineExpose({
           @click.stop="inputEl?.focus()"
         >
           +{{ hiddenCount }}
+        </button>
+      </div>
+
+      <!-- the grouping toolbar (fix-filter-blocks): a multi-term
+           selection wraps into one bracketed block. The button's title
+           carries the resulting RSQL — the consequence is visible
+           BEFORE it lands (the design's honesty law). -->
+      <div
+        v-if="editing && selected.size >= 2"
+        class="torf-wrapbar"
+        data-testid="filter-wrapbar"
+      >
+        <span class="torf-wrapcount">{{ selected.size }} selected</span>
+        <button
+          class="named-btn primary"
+          type="button"
+          :disabled="!wrapResult.rsql"
+          :title="wrapResult.rsql ? `Group to ${wrapResult.rsql}` : wrapResult.why"
+          data-testid="filter-group-wrap"
+          @click.stop="applyWrap"
+        >
+          Group
+        </button>
+        <button
+          class="named-btn"
+          type="button"
+          @click.stop="clearSelection"
+        >
+          Clear
         </button>
       </div>
 
@@ -1376,6 +2137,26 @@ defineExpose({
         </button>
       </span>
     </div>
+
+    <!-- the drag preview (fix-filter-blocks): the RSQL the drop would
+         produce, live under the bar — a bracket move's consequence is
+         visible BEFORE it lands -->
+    <p
+      v-if="dragPreview"
+      class="torf-dragprev tor-mono"
+      data-testid="filter-drag-preview"
+      aria-hidden="true"
+    >
+      {{ dragPreview }}
+    </p>
+
+    <!-- the move announcements (WCAG 2.5.7): every block move names
+         the term and its landing position -->
+    <span
+      class="tor-sr"
+      aria-live="polite"
+      data-testid="filter-move-live"
+    >{{ moveLive }}</span>
 
     <!-- the error line: what happened + what to do (§7) -->
     <p
@@ -2588,11 +3369,161 @@ defineExpose({
   color: var(--color-text-primary);
 }
 
+/* ── bracket blocks + block moves (fix-filter-blocks) ───────────── */
+/* the full group block: the bracket chrome + the recursive inner
+ * lane. The one-height law caps the RESTING bar's chips; the block
+ * escapes it exactly like the wrapping lane does (editing/block). */
+.torf-tokens > .tok.grp {
+  height: auto;
+  min-height: var(--tor-filter-token-h);
+  align-self: stretch;
+}
+.tok.grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  animation: torf-reslot 120ms var(--tor-ease-out);
+}
+.grp-bracket {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+}
+.grp-act {
+  color: var(--color-text-muted);
+}
+.grp-act:hover {
+  color: var(--color-text-primary);
+}
+/* the compact group chip (the resting one-line bar): ONE item, the
+ * +N overflow counts it once */
+.tok.grpcompact {
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  font-family: var(--tor-font-mono);
+  padding: 0 6px;
+  cursor: pointer;
+}
+.tok.grpcompact:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+/* the drag handles: visible on hover/focus-within their token, always
+ * in the a11y tree (opacity only) */
+.tok-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: grab;
+  padding: 0;
+  font: inherit;
+  opacity: 0;
+}
+.tok:hover .tok-grip,
+.tok-grip:focus-visible,
+.tok-grip:hover {
+  opacity: 1;
+}
+.tok-grip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.tok-grip[aria-pressed='true'] {
+  opacity: 1;
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+}
+/* selection + drag ghost states (the ghost keeps its slot) */
+.tok.sel,
+.tok.value.sel {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+}
+.tok.dragging {
+  opacity: 0.4;
+}
+/* drop zones: thin carets between terms; the OR zone (the chain
+ * boundary) is pill-wide; the active zone carries the focus hue */
+.torf-dropzone {
+  width: 6px;
+  min-width: 6px;
+  align-self: stretch;
+  border-radius: 0;
+  background: var(--color-border-subtle);
+  transition:
+    background 120ms var(--tor-ease-out),
+    width 120ms var(--tor-ease-out);
+}
+.torf-dropzone.orz {
+  width: 18px;
+  min-width: 18px;
+}
+.torf-dropzone.on {
+  width: 10px;
+  background: var(--color-focus-ring);
+}
+/* the grouping toolbar */
+.torf-wrapbar {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  height: auto;
+}
+.torf-wrapcount {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+/* the drag preview: one quiet mono line under the bar */
+.torf-dragprev {
+  position: absolute;
+  top: calc(100% + 2px);
+  inset-inline: var(--tor-filter-pad-x);
+  z-index: 39;
+  margin: 0;
+  padding: 2px var(--tor-space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-overlay);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-2xs);
+  max-width: calc(100% - 2 * var(--tor-filter-pad-x));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes torf-reslot {
+  from {
+    transform: translateX(3px);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .torf-bar.editing,
   .torf-pop,
-  .tok.named {
+  .tok.named,
+  .tok.grp,
+  .torf-dropzone {
     animation: none;
+    transition: none;
   }
 }
 </style>
