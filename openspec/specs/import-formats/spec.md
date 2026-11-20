@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-import-formats. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: JUnit import format
 
 The import registry MUST classify and import JUnit XML sources
@@ -15,6 +16,7 @@ allure sources.
 - **WHEN** a URL serving `TEST-*.xml` JUnit reports is imported
 - **THEN** results enter the same batch lane as file-based JUnit
   uploads with matching counters
+
 
 ### Requirement: Allure 3 import formats
 
@@ -46,4 +48,3 @@ recorded provenance).
 - **AND** the clone read requires a non-zero shared start: two records
   with absent timing (0/0) never read as clones, because dropping a
   possible real retry is worse than counting a duplicate
-

@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-dashboards. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Dashboards as scoped JSON documents
 A dashboard SHALL be one stored document — `{version, name, widgets}` —
 where each widget carries a registered `type`, a `title`, a `gridPos`
@@ -20,6 +21,7 @@ mapping, kpi vocabulary, size caps) and refuse invalid documents with a
 #### Scenario: Normalization at save
 - **WHEN** a widget omits `query.source` or a kpi widget omits `query.metric`
 - **THEN** the stored document carries the defaults for its type (source; `pass_rate`) with free-text fields trimmed
+
 
 ### Requirement: Project|personal scoping on the saved-filter pattern
 Dashboards SHALL carry scope `project` or `personal`. Project dashboards
@@ -39,6 +41,7 @@ the project topic).
 - **WHEN** any user reads or lists dashboards and another user's personal dashboard exists
 - **THEN** that row appears in neither the list nor a direct read (404), for maintainers and admins-by-role too
 
+
 ### Requirement: Default templates served read-only
 Three default templates — Last test runs, Trends, Quality — SHALL ship
 as code constants and be served read-only; templates SHALL never be
@@ -48,6 +51,7 @@ template's document (the owner's personal copy).
 #### Scenario: Templates are always available and never rows
 - **WHEN** the templates endpoint is read on any project
 - **THEN** the three shipped templates answer with valid documents and the dashboard list stays unchanged
+
 
 ### Requirement: One batched widget-data surface
 Every widget type's data SHALL come through one endpoint — a batched
@@ -69,6 +73,7 @@ over the latest run).
 #### Scenario: Unknown label kind is a per-query error
 - **WHEN** a counts-bar query groups results by a kind missing from the project's label registry (or hidden, or draft)
 - **THEN** that query answers a 400-class group-by error and the batch's other queries still answer
+
 
 ### Requirement: Standing filters apply to every widget query
 Every widget-data query SHALL compose the widget's RSQL filter with the
@@ -94,6 +99,7 @@ through the same seam.
 - **WHEN** the stored standing predicate no longer parses or the auth store cannot resolve the boundary
 - **THEN** the whole widget-data batch refuses with a 500 visibility error and no partial, unbounded results
 
+
 ### Requirement: Dashboards lead the app; Projects lives in the navbar
 The left menu SHALL carry Dashboards · Test runs · Test cases · Defects
 (+ Storage below the fold, Settings below the separator) with NO Projects
@@ -114,6 +120,7 @@ disappear) on project-less routes.
   the projects overview, storage) or the first navigation into a project
 - **THEN** the target is the dashboards section of the new project
   (FIRST_SECTION), never a hard-coded section
+
 
 ### Requirement: The dashboard create flow offers scope
 The New-dashboard control SHALL open an inline popover (never a modal)
@@ -138,6 +145,7 @@ with no project boards yet, personal otherwise.
   editing a project board without maintain rights reads "Edit a copy"
   which forks a personal copy and opens it in edit mode
 
+
 ### Requirement: Edit mode is visible
 The dashboard builder SHALL paint the snap lattice behind the widgets in
 edit mode (lane and line tokens, neutral or accent, fading in over
@@ -154,6 +162,7 @@ grid units.
   without hover, the drop target is styled with the target tokens, and a
   size badge tracks the gesture in grid units (e.g. 8 × 5)
 
+
 ### Requirement: The dashboards shell owns the section IA
 The dashboards section SHALL live under one parent shell so the tab
 strip stays mounted across board switches; its nested routes SHALL be
@@ -163,7 +172,12 @@ strip stays mounted across board switches; its nested routes SHALL be
 stable so existing links keep working. Edit mode SHALL be a route with
 an `onBeforeRouteLeave` guard that raises an INLINE confirm bar (never
 `window.confirm`) when the draft is unsaved, offering Keep editing /
-Discard / Save.
+Discard / Save. The section landing SHALL resolve the session's
+last-viewed board (sessionStorage) when still visible, else defaultId;
+NO cross-session restore SHALL exist (user ruling 1, add-ux-overhaul:
+"Go to default view") — the `localStorage testorama.lastDashboard.<project>`
+mirror is never written or read, and stale copies an older build left
+behind are removed by the shell.
 
 #### Scenario: The section landing resolves the default board
 - **WHEN** a caller opens `/projects/{p}/dashboards` in a fresh session
@@ -172,25 +186,20 @@ Discard / Save.
   route; a project with no visible boards renders the template-picker
   empty state instead of redirecting
 
-#### Scenario: SUPERSEDED 2026-11-09 by the owner's ruling ("Go to
-default view" — ux-overhaul lane C): the cross-session localStorage
-mirror is REMOVED; a fresh session lands on the DEFAULT board view.
-The historical scenario text below is kept for the record only.
-
-#### Scenario: The landing remembers the last-viewed board (owner UX
-law, batch 5): the sessionStorage session restore stays FIRST; after
-it, the CROSS-SESSION `localStorage testorama.lastDashboard.<project>`
-mirror (written by the shell whenever a board route is active — view or
-edit) wins over defaultId when the id is still visible; a stale or
-invisible id falls through to defaultId. Reopening the app lands on
-the board the caller was last viewing, not always the default.
-
 #### Scenario: The session restores the last-viewed board
 - **WHEN** the caller returns to the dashboards section from another
   section within the same tab session
 - **THEN** the '' child lands on the session's last-viewed board when
   still visible (sessionStorage mirror); a stale mirror id never
   restores and a fresh session always lands on defaultId
+
+#### Scenario: No cross-session restore (user ruling 1)
+- **WHEN** a fresh session opens the section and a legacy
+  `testorama.lastDashboard.<project>` localStorage key names another
+  visible board
+- **THEN** the landing still resolves defaultId (the key is never
+  read), and the shell removes the stale key while mirroring the
+  session's last-viewed board
 
 #### Scenario: An unsaved draft blocks leaving edit mode
 - **WHEN** the caller navigates away from `:id/edit` with a dirty draft
@@ -219,6 +228,7 @@ null`. Stale ids SHALL be skipped at read and pruned on the next write.
 - **THEN** it is skipped at read (falling through the precedence) and
   the next preference write prunes it; no DELETE is ever required
 
+
 ### Requirement: Quick access is a tab strip
 The quick-access set SHALL render as tabs (router-driven anchors with
 real hrefs) under a `role=tablist` contract: `aria-selected` on the
@@ -241,6 +251,7 @@ toggle), and a footer of + New dashboard and Manage dashboards.
   (maintainers, personal), Make a personal copy (project boards), Open
   fullscreen (disabled until slice D), and Copy link
 
+
 ### Requirement: Dashboard preferences ride the KV planes
 The user default and tab order SHALL persist under the `dashboards`
 user-pref key (`{ [projectId]: { default?, tabs? } }`, self plane) and
@@ -256,6 +267,7 @@ is a NOTED follow-up (orgs-slice-2 owns internal/*).
 - **THEN** the preference plane moves local: reads consult the
   per-project mirror and writes persist there, with the session state
   standing in the UI
+
 
 ### Requirement: The dashboard document is v2 (24×40 grid)
 The dashboard document SHALL carry `version: 2` with a 24-column,
@@ -285,6 +297,7 @@ v1-bounds checks) and stores them migrated to v2, reads normalize v1
 - **WHEN** a caller saves a v1 doc that violates the v1 bounds (w=13)
 - **THEN** the save is refused with the v1 grid error, not silently
   clamped into v2
+
 
 ### Requirement: Filter layers compose client-side and cannot widen
 Dashboard filter layers SHALL compose client-side and MUST NOT widen
@@ -333,6 +346,7 @@ visibility: a dashboard MAY declare `filters.pinned` (RSQL over the
   LAST data (no layout jump), and a response from a superseded request
   is dropped by the sequence id
 
+
 ### Requirement: Keyboard, undo, and first-fit placement in the builder
 The grid editor SHALL be keyboard-operable per the a11y law: Tab
   reaches widgets (tabindex on grid items, aria geometry in the label),
@@ -377,6 +391,7 @@ The grid editor SHALL be keyboard-operable per the a11y law: Tab
   is selected with its config open, scrolls into view, and pulses once
   in the accent color
 
+
 ### Requirement: The fullscreen board (derived bare, ?nav=0)
 A board at `?nav=0` SHALL render with NO application chrome: App.vue
 serves the embed shell (no sidenav/topbar), the dashboards shell hides
@@ -405,6 +420,7 @@ keyboard focus brings it back).
 - **THEN** the board root carries --tor-dash-scale 1.25, the widget
   menus are gone, and the header auto-hides after 3s idle (returning
   on pointer movement, staying while focused)
+
 
 ### Requirement: Auto-refresh cadence and the live trigger
 The ⟳ control in the tab strip SHALL offer Off / 30s / 1m / 5m / On run
@@ -436,6 +452,7 @@ header and the single-widget surface read the same cadence.
   the cadence is interval or run-finish
 - **THEN** the widget batch refetches; with the cadence off nothing
   auto-refetches
+
 
 ### Requirement: Focus in place and the single-widget embed
 The widget `⋯` menu SHALL offer **View larger** (view mode; never in
@@ -469,6 +486,7 @@ SHALL navigate to `?nav=0` (the item is no longer disabled).
 
 #### (moved from MODIFIED: the base spec never carried this requirement)
 
+
 ### Requirement: Theme contrast and type scale
 `--color-text-secondary`/`--color-text-muted` on dark SHALL measure AA
 (4.5:1) on every surface they touch (overlay included); the UI type
@@ -488,6 +506,7 @@ no signal).
 - **THEN** every `--color-text-secondary`/`--color-text-muted` usage on
   those surfaces measures at least 4.5:1, and no composed report surface
   re-scales type outside `.tor-type-v1`
+
 
 ### Requirement: Trend charts link their runs
 Every dashboard chart that plots per-run data SHALL navigate to the
@@ -536,6 +555,7 @@ string.
   renders as a builder preview cell (no project context)
 - **THEN** no fallback list renders and chart clicks navigate nowhere
 
+
 ### Requirement: The project overview's pass curve links the latest run
 The projects landing's per-card pass-rate curve SHALL be a single link
 to the card project's LATEST run report. The curve link's accessible
@@ -562,6 +582,7 @@ link every point.
 - **THEN** no curve link renders (the honest "no runs yet" state
   stands)
 
+
 ### Requirement: Other trend surfaces follow the same law
 Every other per-run trend surface SHALL expose its runs the same way: the
 defect header's history dots already link their runs (FX-2); the defects
@@ -572,6 +593,7 @@ here so the ask's coverage is explicit, not silently dropped).
 #### Scenario: A linked chart clicks through to its run
 - **WHEN** a user clicks a bar of a verdict-trend chart that carries a run
 - **THEN** the app opens that run's report (named route, never a raw URL)
+
 
 ### Requirement: Label-value widget queries are project-scoped seeks
 
@@ -592,6 +614,7 @@ visits same-named labels of OTHER projects is a defect.
 - **WHEN** EXPLAIN QUERY PLAN runs the widget query on SQLite
 - **THEN** no label-side SCAN appears and no name=? seek without a
   project-bound index prefix appears
+
 
 ### Requirement: The board grouping re-points every groupable widget
 
@@ -640,3 +663,72 @@ empty.
 - **THEN** the kpis keep their own numbers and no "grouped by" mark
   appears on them
 
+
+
+### Requirement: The board view's edit surface (ux-overhaul lane C)
+The dashboards section SHALL offer exactly ONE primary Edit action per
+board: the tab strip's Edit button in view mode (which reads "Edit a
+copy" for a project board the caller cannot maintain), with the strip's
+right cluster (Edit, refresh cadence, fullscreen) replaced by the sticky
+edit bar while on the `board-edit` route. The viewer's filter bar SHALL
+render as one row directly under the tab strip, before the board title
+and the widget grid. A board with no widgets SHALL render the shared
+empty state with the edit verb ("Add widgets", or "Edit a copy" for a
+non-maintainer on a project board) instead of a blank grid, and widget
+counts SHALL pluralize ("1 widget", "2 widgets").
+
+#### Scenario: One Edit button, in the strip
+- **WHEN** a board renders in view mode
+- **THEN** exactly one primary Edit action exists (the tab strip's),
+  and while the `board-edit` route is active no Edit, refresh, or
+  fullscreen control renders in the strip (the edit bar owns the
+  surface)
+
+#### Scenario: The filter bar sits directly under the tabs
+- **WHEN** a board renders in view mode with filters declared or
+  applied
+- **THEN** the filter bar precedes the board title header and the
+  widget grid in the DOM and on screen (edit mode's draft-bound bar
+  keeps its place under the edit bar)
+
+#### Scenario: An empty board teaches
+- **WHEN** a board has zero widgets and renders in view mode
+- **THEN** the shared empty state renders with the edit verb, never a
+  blank grid; in bare/TV mode the state renders without the verb
+
+### Requirement: Leaving edit mode and the bare board (ux-overhaul lane C)
+The unsaved-draft leave bar's Save SHALL persist the draft exactly once
+(one request, one success toast, one navigation to the original leave
+target). A dirty draft SHALL also arm the browser's `beforeunload`
+guard while the builder is mounted. The leave bar SHALL take keyboard
+focus on its safe action (Keep editing) when it appears, and Escape on
+the bar SHALL mean Keep editing. Escape SHALL exit the bare (`?nav=0`)
+and TV (`&tv=1`) board back to the normal view (dropping the `nav`/`tv`
+query tokens, keeping every filter), with focus-in-place Escape taking
+precedence when a widget is focused; an Escape aimed at a text-entry
+surface (input, textarea, select, contenteditable) SHALL never exit
+bare or focus mode.
+
+#### Scenario: The leave bar saves once
+- **WHEN** the caller leaves `:id/edit` with a dirty draft and picks
+  Save on the inline confirm bar
+- **THEN** exactly one dashboard PUT is issued, one success toast
+  renders, and the navigation follows the original leave target
+
+#### Scenario: Escape and focus on the leave bar
+- **WHEN** the leave bar rises over a dirty draft
+- **THEN** focus lands on Keep editing, and Escape keeps editing (the
+  bar closes, the draft stays open)
+
+#### Scenario: Escape exits the bare board
+- **WHEN** the caller presses Escape on a bare or TV board outside a
+  text-entry surface
+- **THEN** the board returns to the normal view with the `nav` and `tv`
+  tokens removed and every filter preserved; a focused widget returns
+  to the grid first
+
+#### Scenario: The tab-close guard
+- **WHEN** the caller closes the tab or window while a builder draft
+  is dirty
+- **THEN** the browser's unsaved-changes prompt arms (the guard is
+  disarmed for a clean draft and when the builder unmounts)

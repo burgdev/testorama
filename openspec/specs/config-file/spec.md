@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-config-file. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: TOML config file
 The server and CLI SHALL load a `testorama.toml` when given `--config` or when discovered at
 `./testorama.toml`, `$XDG_CONFIG_HOME/testorama/config.toml`, or
@@ -20,4 +21,3 @@ overriding file values, and unknown keys failing startup with a suggested correc
 #### Scenario: Secrets rejected
 - **WHEN** the file contains any key/token/password field
 - **THEN** startup fails naming the field and pointing to env/settings-DB instead
-

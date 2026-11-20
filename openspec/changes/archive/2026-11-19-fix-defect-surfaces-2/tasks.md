@@ -12,5 +12,5 @@
 - [x] 4. C) the run tab: DefectPicker deleted; the flat unified list
       (same chips/filter as the main view) + the full DefectView detail
       with the run-scoped tests list
-- [ ] 5. Gates (demo evidence + full battery pending; vitest/typecheck/lint green on the touched families): vitest + typecheck + lint; the copy laws (DFC law per
-      AGENTS.md rule 9); demo DOM-verified evidence in _work/
+- [x] 5. Gates (demo evidence + full battery pending; vitest/typecheck/lint green on the touched families): vitest + typecheck + lint; the copy laws (DFC law per
+      AGENTS.md rule 9); demo DOM-verified evidence in _work/ (landed 67f66bd7)

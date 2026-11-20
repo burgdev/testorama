@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change fix-b2-tokens. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Status text meets AA on its fill
 
 The system SHALL render every status fill/text pair at a contrast ratio
@@ -12,6 +13,8 @@ of at least 4.5:1 in both themes.
 
 - **WHEN** a passed capsule renders its count on the Allure-parity green
 - **THEN** the text pair measures at least 4.5:1 (dark ink, not white)
+
+
 
 ### Requirement: Charts read the declared ramp
 
@@ -23,6 +26,8 @@ categorical ramp, never a library default palette.
 - **WHEN** a metric line chart renders three non-status series
 - **THEN** each series takes its color from the declared categorical
   ramp in declaration order
+
+
 
 ### Requirement: The status contrast gate fails closed
 
@@ -54,12 +59,12 @@ counted as passing.
   matrix and the skipped list equals the pinned allowlist — a change in
   either number fails the gate
 
-### Requirement: Status capsule rules pair fill and ink in one rule
 
-Every CSS rule that paints a `--color-status-<s>-bg` fill — in the
-package css or the app's seam files — SHALL carry the SAME status's
-`-on-bg` ink in the SAME declaration block, directly or through the
-rule's own -fg custom property.
+
+### Requirement: Status capsule rules pair fill and ink in one rule
+Every CSS rule that paints a `--color-status-<s>-bg` fill — in the package css or the app's seam files — SHALL carry
+the SAME status's `-on-bg` ink in the SAME declaration block, directly or through the rule's
+own -fg custom property.
 
 #### Scenario: A fill rule with no color declaration
 
@@ -93,4 +98,3 @@ style sheet.
   without tor-btn and without its own scoped rule for that class
 - **THEN** the gate fails naming the file and the class list (this is
   the UnassignedRunsLane and PropertyTypeRegistry fault class)
-

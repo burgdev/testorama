@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-ci-feedback. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: CI feedback is a report-only plugin on the event hook
 
 Check-run / commit-status posting SHALL be delivered as a
@@ -23,6 +24,7 @@ post SHALL NEVER mutate the run.
 
 - **WHEN** the named credential carries an unknown key, a malformed value, or no CI token at all
 - **THEN** the whole credential is rejected: health reports degraded with the reason, and event deliveries are refused (terminal) with that reason — a typo never reads as "poster off"
+
 
 ### Requirement: The verdict mapping is the proposal's table
 
@@ -45,6 +47,7 @@ at.
 - **WHEN** a testrun.finished delivery carries no verdict the mapping knows
 - **THEN** the delivery is refused terminally with the unsupported verdict named — no post, no guess
 
+
 ### Requirement: Violated gates become check-run annotations
 
 Every violated quality-gate rule SHALL map to one check-run
@@ -65,6 +68,7 @@ cap). The check run SHALL carry `external_id = testorama:<runId>`.
 
 - **WHEN** a violated gate's detail list exceeds the Checks API annotation cap or the event's detail cap
 - **THEN** the first 50 rules annotate and the summary states how many rules were dropped by which cap
+
 
 ### Requirement: The commit association is conventional and pinned
 
@@ -87,6 +91,7 @@ a run mutation.
 
 - **WHEN** a finished run carries no sha property
 - **THEN** the delivery settles with a "no commit sha" detail the audit shows, no CI call is made, and later runs are unaffected
+
 
 ### Requirement: Delivery is idempotent and honestly bounded
 
@@ -117,6 +122,7 @@ at once without retries.
 - **WHEN** the CI API answers 401
 - **THEN** the delivery refuses terminally (audited once), no transport retries are attempted, and no post exists
 
+
 ### Requirement: Only the proposal's named CI systems ride
 
 The posters SHALL be exactly GitHub Checks API and GitLab commit
@@ -134,4 +140,3 @@ Tokens SHALL travel only in request headers, never in URLs or logs.
 
 - **WHEN** any request, probe, error or log line is produced
 - **THEN** the CI tokens appear in none of them (headers only; error bodies never echo Authorization)
-

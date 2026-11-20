@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-core-data-plane. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Idempotent ingest
 Uploads SHALL be idempotent per (test run, filename) + content hash; changed content for the
 same filename stores a new immutable raw version without double counting.
@@ -10,6 +11,8 @@ same filename stores a new immutable raw version without double counting.
 #### Scenario: Re-upload identical batch
 - **WHEN** the same results directory is uploaded twice to the same test run
 - **THEN** counters are unchanged and the second response reports no-op per file
+
+
 
 ### Requirement: Format registry with allure2 and JUnit
 
@@ -29,6 +32,8 @@ two registries share result identities but not sniffing logic.
 - **WHEN** results arrive via remote import instead of batch upload
 - **THEN** they pass the same parsing, dedupe, and testrun-resolution
   path as batch results
+
+
 
 ### Requirement: Test run resolution and finish
 
@@ -95,6 +100,8 @@ dead tx; 6 of 8 concurrent first-sighting uploads answered 500.)
   `Retry-After` — any non-CLI client (curl, CI plugin, reporter) can
   retry honestly
 
+
+
 ### Requirement: Raw storage
 Uploaded file bytes SHALL be staged to the run's raw plane append-only (immutable
 versions, registry hash always matching bytes) — with the single-copy + single-record
@@ -149,6 +156,8 @@ blob plane's refcount sweep owns those bytes — one copy, one TTL).
   before; registry-skipped files contribute nothing to the sweep (no row, no
   object — nothing leaks)
 
+
+
 ### Requirement: Upload lease (the uploader handshake)
 
 A live test run SHALL support an upload lease — a per-run "an uploader
@@ -194,6 +203,8 @@ heartbeat timeout (one inactivity law, one knob).
   live-forever run; on a finished run nothing changes (straggler
   semantics unchanged)
 
+
+
 ### Requirement: Lease lapse is honest
 
 A lease that stops being refreshed SHALL go cold after the grace window
@@ -216,6 +227,8 @@ as long as its uploader keeps the lease refreshed.
 - **WHEN** a live leased run's last batch is older than the heartbeat
   timeout but its lease was refreshed within the grace
 - **THEN** the finisher leaves the run live (lease refresh is activity)
+
+
 
 ### Requirement: The result writer resolves failure texts through the dictionaries
 
@@ -246,6 +259,8 @@ tables).
 - **THEN** the dictionary insert conflicts away and both runs' results
   reference the one row
 
+
+
 ### Requirement: Per-run upload content dedup
 
 The direct upload path SHALL skip a result file whose content hash
@@ -264,6 +279,8 @@ response), and SHALL land files with new content normally.
 - **WHEN** a result file carries changed content (different status,
   timing, or message) for a case already in the run
 - **THEN** it lands as a new result and renders as a retry
+
+
 
 ### Requirement: The duplicate collapse repair
 
@@ -299,6 +316,8 @@ nothing, events included.
 
 - **WHEN** the repair runs in dry-run mode
 - **THEN** no rows are hidden and no outbox rows are written
+
+
 
 ### Requirement: File-derived properties land from every batch
 
@@ -340,6 +359,8 @@ import would. Wrapper executor context still claims its keys on arrival
 - **THEN** the `source=file` rows update in place (the existing DO
   UPDATE law), one row per (testRun, key, source)
 
+
+
 ### Requirement: Batch size cap
 
 The server SHALL cap the number of files one ingest batch may carry
@@ -379,6 +400,8 @@ on the instance, and grows the WAL un-checkpointable mid-transaction.
   retries once; a single result+attachment unit larger than the cap
   fails with guidance (raise the server cap or split the directory)
   instead of looping
+
+
 
 ### Requirement: Landed-hash probe (the resume seam)
 
@@ -432,6 +455,8 @@ chunks are transmitted.
   (server-side dedupe absorbs it) — resume is an optimization, never
   a requirement
 
+
+
 ### Requirement: Pushed projects resolve a space
 
 The system SHALL resolve a newly minted project's space at push time:
@@ -457,6 +482,8 @@ naming the spaces.
 - **WHEN** a user belonging to multiple spaces pushes without an
   explicit space
 - **THEN** the push fails with an error naming the spaces
+
+
 
 ### Requirement: SQLite lock contention surfaces as 503 Retry-After, never 500
 The ingest plane SHALL classify SQLite lock contention (SQLITE_BUSY, the
@@ -485,6 +512,8 @@ server fault.
 - **THEN** the pass retries in place, and a residual busy records a
   `busy` outcome (warn-level, counted) rather than `error` — the next
   tick retries naturally and operators do not page on lock contention
+
+
 
 ### Requirement: Lone re-send of linked attachment bytes is a blob-plane noop
 
@@ -521,22 +550,22 @@ hash collisions with linked attachments.
 - **THEN** it lands via the raw path with its registry row, exactly
   as before
 
-### Requirement: Batch retry-chain seeding is O(distinct cases), not O(run rows)
 
-The batch transaction's per-case retry-chain seeding (each new result's
-`retry_of` pointing at the case's current latest result in the same
-testrun) SHALL be resolved with queries whose cost is bounded by the
-batch's distinct cases — batched IN-list lookups on the case index —
-never with a per-case probe whose plan walks the run's accumulated
-result rows. At the 50k-result / 50k-distinct-case shape the per-case
-probe was 90.3% of ingest CPU and made chunk holds grow linearly with
-run size (8.7 s → 79 s per 2,000-file chunk); the batched seeding
-holds the per-chunk cost flat (~9 s) whatever the run's size.
+
+### Requirement: Batch retry-chain seeding is O(distinct cases), not O(run rows)
+The batch transaction's per-case retry-chain seeding (each new result's `retry_of` pointing at the case's current latest result in the same testrun) SHALL be
+resolved with queries whose cost is bounded by the batch's distinct cases — batched IN-list
+lookups on the case index — never with a per-case probe whose plan walks the run's
+accumulated result rows. At the 50k-result / 50k-distinct-case shape the per-case probe was
+90.3% of ingest CPU and made chunk holds grow linearly with run size (8.7 s → 79 s per
+2,000-file chunk); the batched seeding holds the per-chunk cost flat (~9 s) whatever the
+run's size.
 
 Rationale (Block 5 B5-01c, the FABLE-DECIDED correction): the
 per-testcase fan is the prime suspect behind the unchunked 50k batch's
 ~5.5× blowup at 50k distinct cases vs 9k; every seam slimmed compounds
 across every chunk of every upload.
+
 
 #### Scenario: A chunked 50k run holds a flat per-chunk budget
 
@@ -555,4 +584,3 @@ across every chunk of every upload.
   the per-case probe resolved it (the `is_latest` flag is the
   visible-chain law's marker — a hidden row never becomes the retry
   target)
-

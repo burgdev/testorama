@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change fix-dashboards-grouping. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Grouping presets — favorites and templates
 
 The grouping dimension picker (every surface that carries it) SHALL
@@ -38,6 +39,7 @@ and a position; the store SHALL follow the saved-filters pattern
   platform" rows (derived from the live registries, marked built-in),
   and a project without env properties offers no env template
 
+
 ### Requirement: Hidden properties leave the pickers, never the data
 
 The properties settings (Labels and properties section) SHALL offer a
@@ -61,4 +63,3 @@ an error). Inference scans SHALL preserve the hidden flag.
   references `env.region==eu`
 - **THEN** the filter composes and the board answers the narrowed
   population (no 400, no silent drop)
-

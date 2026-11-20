@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-documentation-site. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Guides-first documentation
 The site SHALL provide task-oriented how-to guides for the core flows (upload from CI,
 live watching, filtering, deploy, rebuild/restore) with copy-pasteable, tested snippets.
@@ -10,6 +11,7 @@ live watching, filtering, deploy, rebuild/restore) with copy-pasteable, tested s
 #### Scenario: New user quickstart
 - **WHEN** a reader follows the quickstart verbatim
 - **THEN** they get a running server, an uploaded result set, and a viewed test run
+
 
 ### Requirement: Generated API reference
 
@@ -25,6 +27,7 @@ truth); no per-tag generated pages SHALL exist. The binary SHALL serve
   build (the spec copy rides `just docs`); the spec drift gate keeps
   the artifact honest
 
+
 ### Requirement: The docs tree is the seven-tab, audience-ordered structure
 
 The documentation SHALL ship as the seven-tab tree (Get started, Guides,
@@ -38,6 +41,7 @@ every page reachable in the nav and the llms.txt index listing every page.
 - **THEN** the quick-start path reaches a working server without touching
   developer or maintainer content
 
+
 ### Requirement: Code samples embed from examples via the checked snippet seam
 
 Documentation prose SHALL embed runnable code from `examples/` through the
@@ -50,6 +54,7 @@ openspec reference.
 - **WHEN** an embedded example section marker is renamed or removed
 - **THEN** the strict docs build fails with the unresolved snippet path
 
+
 ### Requirement: Generated reference pages carry drift gates
 
 The CLI, configuration, and plugin reference pages SHALL be generated
@@ -61,6 +66,7 @@ regenerates at build time and hand edits fail.
 
 - **WHEN** a committed wrapper diverges from the generated template
 - **THEN** the drift test fails naming the file
+
 
 ### Requirement: The HTTP API page is the full-bleed explorer
 
@@ -77,6 +83,7 @@ telemetry), and the operation sidebar lists short names only.
 - **THEN** the standalone page opens with the explorer owning the
   viewport under the brand bar, and no docs chrome is present
 
+
 ### Requirement: OpenAPI summaries are short imperative names
 
 Every operation's summary SHALL be a short imperative verb phrase (at
@@ -90,6 +97,7 @@ the committed artifact in sync.
 - **THEN** the generator fails or the spec is regenerated with the
   short name and the sentence preserved in the description
 
+
 ### Requirement: The quick-start's first command works
 
 The system SHALL provision or document the provisioning of the testo
@@ -102,6 +110,7 @@ install.
 - **THEN** the first hands-on command runs without undefined-command
   errors
 
+
 ### Requirement: The query language reference exists
 
 The documentation SHALL carry a complete RSQL reference covering the
@@ -112,6 +121,7 @@ operators, the field kinds, and the literal laws.
 - **WHEN** any page links to the query-language reference
 - **THEN** the reference renders with the operator table and the
   per-kind semantics, not a stub
+
 
 ### Requirement: The API explorer is branded Testorama
 
@@ -137,6 +147,7 @@ explorer's internal color store override an explicit choice.
 - **WHEN** the visitor picks light or dark and the OS scheme changes
 - **THEN** the page keeps the visitor's choice
 
+
 ### Requirement: The docs build on Docusaurus
 
 The documentation SHALL build on Docusaurus with the trying-pan OpenAPI
@@ -149,6 +160,7 @@ the default and the external full-screen Scalar viewer linked.
 - **THEN** the internal plugin-rendered reference shows, with a
   prominent link opening the external full-screen Scalar explorer
 
+
 ### Requirement: Native docs versioning
 
 The documentation SHALL support native versioning, with the API version
@@ -160,3 +172,37 @@ set.
 - **WHEN** the registry carries a dated version (2026-11-09)
 - **THEN** the docs offer that version's pages and spec artifact
 
+
+
+### Requirement: The handbook reads as a guide
+The handbook SHALL lead each page with what it is for, keep the
+everyday path simple, and move guarantees and edge cases under
+Advanced headings, completing the host-it journey (auth to CI key)
+with every shipped page carrying real content.
+
+#### Scenario: The team-setup journey
+
+- **WHEN** a reader finishes Install and wants CI uploading to their
+  server
+- **THEN** one page carries the whole chain: auth on, the admin
+  token, the first user, a CI key with upload scope, a checked
+  upload, the CI secret
+
+### Requirement: The landing carries the product
+The docs site root SHALL present the product landing (the main
+Testorama page, designed under the impeccable skill), with the
+documentation as a part of it; screenshot pairs SHALL open full-size
+on click; handbook versions SHALL be semver while the API docs keep
+their dated views.
+
+#### Scenario: The capture opens large
+
+- **WHEN** a reader clicks a screenshot pair
+- **THEN** the full-size capture opens in a lightbox with keyboard and
+  focus handling
+
+#### Scenario: The handbook version is semver
+
+- **WHEN** a handbook version is cut
+- **THEN** its name is a semver, and dated names appear only in the
+  API reference's version set

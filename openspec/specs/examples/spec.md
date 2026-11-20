@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-example-suites. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: The examples tree is the gallery
 examples/ SHALL contain exactly: demo/ (THE demo app home — its test
 suites at tests/python, tests/js, tests/c, tests/large, and its
@@ -26,6 +27,7 @@ into the demo tree; the deploy wiring stays in examples/config/.)
   README.md, with every runner suite under demo/tests/ and no committed
   test-run output or state anywhere in the tree
 
+
 ### Requirement: The demo app home owns the suites and the config
 examples/demo/ SHALL be the demo app: its test suites under
 examples/demo/tests/ (python, js, c, large — the gallery runners are
@@ -38,6 +40,7 @@ engine) and the demo app's config at examples/demo/testorama.toml.
   tests/large, testorama.toml) — never in a sibling of demo/ except the
   deploy wiring that belongs to examples/config/
 
+
 ### Requirement: The reference config is schema-complete
 examples/demo/testorama.toml SHALL carry every knob the config schema
 ships, commented, grouped by section, naming the env-var twin where one
@@ -47,6 +50,7 @@ exists.
 - **WHEN** `testorama --config examples/demo/testorama.toml doctor` runs
 - **THEN** the file validates as shipped (all defaults) and every schema knob
   is present, commented, with its env-var twin named
+
 
 ### Requirement: Runner suites are format-parity twins
 The js and c suites SHALL emit the same status palette as the python
@@ -59,6 +63,7 @@ single Testorama project shows comparable reports across runners.
 - **THEN** each run shows the same palette and counters (9 passed, 2 failed,
   1 broken, 1 skipped, +1 flaky; total 13) with attachments of every flavor
 
+
 ### Requirement: The large suite scales the surfaces
 examples/demo/tests/large/ SHALL provide hundreds of tests across many
 hierarchy levels with seeded determinism (same seed = same report),
@@ -70,6 +75,7 @@ single-command.
 - **WHEN** the generator runs twice with the same seed
 - **THEN** the regenerated result files are byte-identical and the report
   carries hundreds of cases across six hierarchy levels
+
 
 ### Requirement: The zitadel stack ships a one-shot SSO setup
 `examples/compose/zitadel-postgres/` SHALL provide a one-shot helper
@@ -102,4 +108,3 @@ Testorama user creation call.
   the setup token provisioning (no /setup/pat in the shared volume)
 - **THEN** it fails with an explanation naming the recreate step
   instead of a stack trace
-

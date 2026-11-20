@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-offline-report. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: The result-document API
 
 GET /api/v1/projects/{p}/testruns/{run}/results/{rid}/document SHALL
@@ -16,6 +17,7 @@ viewer consumes them).
 - **WHEN** the TUI opens a result detail
 - **THEN** it fetches /api/v1/.../results/{rid}/document and .../attachments/{hash}; zero reads under /report/awesome/
 
+
 ### Requirement: Offline mode
 
 testo tui PATH SHALL ingest a local allure-results dir in-process
@@ -28,4 +30,3 @@ SIGTERM) and stale dirs swept on boot. RSS target: 16k results
 #### Scenario: run → browse, zero setup
 - **WHEN** testo tui ./allure-results runs
 - **THEN** results appear in the same views as the server mode; exiting (q or Ctrl-C) removes the scratch dir entirely
-

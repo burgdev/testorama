@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-virtual-projects. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Virtual projects as read-only member views
 
 A virtual project SHALL be an admin-created instance-level object: a
@@ -36,6 +37,8 @@ server-side from the members and stamped on the rows).
 - **WHEN** an admin saves a virtual project whose predicate does not parse as testRun RSQL
 - **THEN** the write refuses with the parse error, and no row is stored
 
+
+
 ### Requirement: Reads resolve at the WHERE seam, composed per member row
 
 Every project-scoped read on a virtual project id SHALL resolve to the
@@ -61,6 +64,8 @@ different totals on the same virtual project).
 
 - **WHEN** a principal with access to none of the members requests any virtual-project route
 - **THEN** the answer is the no-leak 404, byte-identical to an unknown project
+
+
 
 ### Requirement: Slice-1 read surface set, writes refused with guidance
 
@@ -92,6 +97,8 @@ project id, and grouping by member SHALL be available (the registry
 - **WHEN** a viewer requests metrics or a snapshot under a virtual project id
 - **THEN** the response is the same 400 refusal (slice 1 enumerates them bypassed-honest: their query planes are not virtualized)
 
+
+
 ### Requirement: Partial-visibility audit
 
 An admin-plane endpoint SHALL report, for one virtual project, the
@@ -107,6 +114,8 @@ exclamation markers.
 - **WHEN** a group holds a role in members A and B of virtual project over {A, B, C}
 - **THEN** the audit reports the group as seeing [A, B] and missing [C], and member C's gap list names the group
 
+
+
 ### Requirement: Projects list and identity
 
 GET /api/v1/projects SHALL include virtual projects the principal can
@@ -118,6 +127,8 @@ membership — hidden member existence is not leaked to non-admins).
 
 - **WHEN** a key scoped to project A lists projects and a virtual project spans A and B
 - **THEN** the virtual project is listed with memberCount 1 (A only), and a virtual project spanning only B and C is absent
+
+
 
 ### Requirement: The web member picker is space-first
 
@@ -162,6 +173,8 @@ member before any write leaves the browser.
 - **WHEN** the projects listing has not loaded yet and the admin clicks New or Edit
 - **THEN** the action is disabled with a loading note; once the listing lands the editor opens with the space preselected (never a space-less start from an empty index)
 
+
+
 ### Requirement: The space binding is displayed honestly
 
 Every surface that lists or edits a virtual project SHALL show its
@@ -202,15 +215,15 @@ absent, never guessed.
 - **WHEN** a virtual-project row carries spaceId/spaceName, even when the viewer's project index cannot resolve a single member (all deleted)
 - **THEN** every surface reads that space from the field, the public listing shows it to viewers without admin reach, and no member-derived guess (Mixed included) overrides it
 
-### Requirement: Scope-set resolution for project-keyed reads
 
-Reads that key rows by project but cannot host the WHERE seam's
-compiled predicate SHALL resolve through the scope's project id set:
-`[project]` for a real project, the EFFECTIVE member set for a
-virtual one (resolved live at every read — dynamic membership by
-construction: a member added or removed changes the view on the next
-request, with in-process cache invalidation on the mutation making it
-immediate on the serving node). This law SHALL cover:
+
+### Requirement: Scope-set resolution for project-keyed reads
+Reads that key rows by project but cannot host the WHERE seam's compiled predicate SHALL
+resolve through the scope's project id set: `[project]` for a real project, the EFFECTIVE
+member set for a virtual one (resolved live at every read — dynamic membership by
+construction: a member added or removed changes the view on the next request, with in-
+process cache invalidation on the mutation making it immediate on the serving node). This
+law SHALL cover:
 
 - the failure-reason census' first-occurrence probe (the `since`/
   `sinceRun` fields walk every member's results; a NON-member's
@@ -230,6 +243,7 @@ immediate on the serving node). This law SHALL cover:
   visibility gate proved the run viewable — the resolution redirects
   the build, never the access; a virtual-store failure on that path
   fails closed 503 like the query seam).
+
 
 #### Scenario: Failure census across members
 
@@ -255,4 +269,3 @@ immediate on the serving node). This law SHALL cover:
 
 - **WHEN** an admin PUTs a smaller member list and the same viewer re-reads the virtual project's run list
 - **THEN** the removed member's runs are gone from the list on that very read, and its runs answer 404 through the virtual URL while the remaining members keep serving
-

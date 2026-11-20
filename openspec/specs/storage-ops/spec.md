@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-storage-ops. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Mark-and-sweep GC
 GC SHALL delete unreferenced blobs only under the maintenance lock with pre-delete
 re-check and a grace period; blob delete time is max retention over referrers.
@@ -10,6 +11,7 @@ re-check and a grace period; blob delete time is max retention over referrers.
 #### Scenario: No live blob deletion
 - **WHEN** GC runs while a concurrent upload references an old unreferenced blob
 - **THEN** the blob survives (put-if-absent re-write + pre-delete re-check)
+
 
 ### Requirement: Layered retention ladder
 Retention SHALL be configurable as a monotonic ladder (large attachments, attachments,
@@ -44,6 +46,7 @@ only shorten retention; a longer override clamps to the org default with a loud 
   (or TESTORAMA_GC_CONFIRM) carries the confirmed sweep — a changed world invalidates the
   token and refuses again
 
+
 ### Requirement: Attachment pattern rules per project
 Attachment pruning SHALL honor per-project first-match-wins rules on name globs and type
 prefixes: `keep` exempts an attachment from attachment-layer pruning until its result row
@@ -54,6 +57,7 @@ follow the ladder.
 - **WHEN** a project configures `*.log` as keep and `type:video/*` as purge_after 1d
 - **THEN** after one day video attachments are tombstoned while log attachments survive
   attachment-layer pruning until their result rows expire
+
 
 ### Requirement: Transparent compression on by default
 Compressible blobs SHALL be zstd-compressed at write time (config: enabled + level),
@@ -70,6 +74,7 @@ behavior identical on fs and S3 backends.
 - **WHEN** a PNG screenshot or MP4 video is stored
 - **THEN** it is stored byte-identical without recompression (skip-list)
 
+
 ### Requirement: Rebuild
 `testorama rebuild` SHALL reconstruct the DB from storage (raw-internal timestamp order,
 deterministic-first transform replay, newest state snapshot) and emit a rebuild.report;
@@ -78,6 +83,7 @@ CI asserts rebuild equals steady-state incremental.
 #### Scenario: Rebuild parity
 - **WHEN** a scenario is ingested incrementally and also rebuilt
 - **THEN** rows and aggregates match the golden comparison
+
 
 ### Requirement: Run-purge tombstones and the purged state
 The retention sweep SHALL record a durable tombstone (run id, project, purged_at) in the
@@ -106,6 +112,7 @@ A re-import of the same external_ref SHALL land as a new run — never a resurre
 - **WHEN** a metricMaxDeltaPercent rule's most recent earlier carrier was purged
 - **THEN** the rule is skipped with a reason naming the purge (the run-purged state),
   never the "a first run cannot regress" reading
+
 
 ### Requirement: Usage snapshots and the storage analytics read
 A scheduled job SHALL snapshot the existing blobs-ledger usage (plus DB bytes and row
@@ -182,6 +189,7 @@ pinned runs before scanning attachments.
       failure never fails the analytics pass) alongside the quota job's existing
       write
 
+
 ### Requirement: Database pages return after retention purges
 The SQLite database SHALL run with auto_vacuum=INCREMENTAL (fresh databases from
 creation; existing databases converted once at migration, best-effort and retried on
@@ -198,6 +206,7 @@ through its own autovacuum; a reclaim failure SHALL NOT fail the sweep.
 - **WHEN** a database created before the change opens and migrates
 - **THEN** it is converted to auto_vacuum=INCREMENTAL one time, and later boots skip
   the conversion
+
 
 ### Requirement: Job run observability rows
 
@@ -219,4 +228,3 @@ default 180 d) bounds the audit_log table for everything that remains.
 
 - **WHEN** a job fails, even in the shape its QuietWhen would match
 - **THEN** its job.run audit row is written with the error payload
-

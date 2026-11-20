@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-query-live-api. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Multiplexed SSE stream
 GET /api/v1/events SHALL carry all subscribed topics on one stream with canonical event
 names (spec 01 registry), view-only progress events, and Last-Event-ID resume from the
@@ -18,6 +19,8 @@ event outbox.
 
 **Non-goal (this change):** multi-replica T2 fanout — single-node stream; the shared
 outbox/Redis constraint lands with T2 (spec 05).
+
+
 
 ### Requirement: Finish detection
 
@@ -44,6 +47,8 @@ no testrun.finished event, no spurious timeout finish).
 - **THEN** the claim matches zero rows, the run stays live, and no
   testrun.finished event is emitted; a still-stale run claimed with the
   same cutoff finishes with reason timeout
+
+
 
 ### Requirement: Per-batch summary event
 
@@ -100,15 +105,14 @@ per-chunk; one summary frame per batch carries the same information
 - **THEN** the frame is ignored (unknown event types never break the
   stream contract)
 
-### Requirement: The shared live transport defaults to the platform fetch
 
-The web client's shared live connection (the fetch-based SSE
-transport) SHALL use the platform `fetch` when no test fetcher is
-injected: a healthy deployment MUST reach the SSE stream on first
-connect, and the polling fallback MUST engage only after genuine
-transport failures (proxy-stripped streams, server down), never
-because no fetcher was provided. Injected fetchers keep precedence
-(tests and sandboxed environments).
+
+### Requirement: The shared live transport defaults to the platform fetch
+The web client's shared live connection (the fetch-based SSE transport) SHALL use
+the platform `fetch` when no test fetcher is injected: a healthy deployment MUST reach the
+SSE stream on first connect, and the polling fallback MUST engage only after genuine
+transport failures (proxy-stripped streams, server down), never because no fetcher was
+provided. Injected fetchers keep precedence (tests and sandboxed environments).
 
 Rationale (fix-list-performance F1): the store required an injected
 fetcher but no production caller passed one — every live page's
@@ -117,6 +121,7 @@ poll fallback within ~2s, and every open tab refetched the full runs
 list every 3s forever (38 identical list GETs measured in 64s on an
 idle page; at the review's bar scale each poll costs 347–625ms of DB
 time — PG-3).
+
 
 #### Scenario: SSE-first with no injected fetcher
 
@@ -130,4 +135,3 @@ time — PG-3).
 - **WHEN** the events endpoint genuinely fails repeatedly
 - **THEN** the fallback poll engages exactly as before (re-probing
   SSE every 5th tick), and recovers to SSE when the stream returns
-

@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-run-autodiscovery. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Project autodiscovery
 
 `testo run`/`watch` MUST resolve the project as `-p` > `TESTORAMA_PROJECT`
@@ -21,6 +22,7 @@ opted in.
 - **WHEN** `upload` has no `-p` and no settings and would fall back to
   the repo name
 - **THEN** it exits non-zero asking for `--project`
+
 
 ### Requirement: Results-dir latching
 
@@ -42,6 +44,7 @@ naming the stale candidates found.
   `out/allure-results/`
 - **THEN** the fresh dir wins; the stale one is ignored
 
+
 ### Requirement: Settings-sourced discovery root and env file
 
 The `[cli]` settings section MUST support `discovery_root` (results dir
@@ -61,4 +64,3 @@ ref/title). Flags MUST override settings.
   `ci-{VERSION}`
 - **THEN** the testrun carries property `VERSION=1.2.3` and ref
   `ci-1.2.3`
-

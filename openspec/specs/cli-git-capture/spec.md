@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-analytics-foundations. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: CI environment detection primary, zero spawns
 The upload CLI SHALL capture git context from CI environment variables
 first — GitHub (GITHUB_REF_NAME/GITHUB_REF_TYPE/GITHUB_SHA, with
@@ -20,6 +21,7 @@ its own ref.
 - **THEN** the run carries git.tag=v1.2.3, git.branch from the fallback
   resolution, and git.commit from GITHUB_SHA — zero subprocesses spawned
 
+
 ### Requirement: Direct .git file reads fallback, no git runtime
 When CI env vars are absent and a .git directory exists, the CLI SHALL
 read it as pure file access — `.git/HEAD` for the branch (or the
@@ -36,6 +38,7 @@ env-only (no .git of the local checkout leaking into a remote import).
 - **THEN** git.branch=release/1.2 resolves by reading files alone, and a
   tag pointing at HEAD's sha resolves through refs/tags/ or packed-refs
 
+
 ### Requirement: --milestone/--version flags with templates
 The CLI SHALL accept `--milestone`/`--version` flags and
 TESTORAMA_MILESTONE/TESTORAMA_VERSION env vars (both expanding `{KEY}`
@@ -48,4 +51,3 @@ through the section-1 source rules (key `milestone`).
 - **WHEN** TESTORAMA_MILESTONE is unset and the [cli] env_file defines
   `REL=1.4` with `--milestone {REL}` passed
 - **THEN** the run carries property milestone=1.4 with source=ci
-

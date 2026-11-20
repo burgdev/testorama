@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-tracker-integrations. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Defect triage workflow
 Failures SHALL fingerprint-match existing defects (attach, stop re-triage) or create triage
 suggestions; scope-based defects suggest links by label/RSQL-query match and never
@@ -11,6 +12,7 @@ silently mute.
 #### Scenario: Recurring failure auto-attached
 - **WHEN** the same failure signature arrives in a later test run
 - **THEN** the result attaches to the existing defect and appears as a known failure
+
 
 ### Requirement: Tracker definition layering
 
@@ -30,6 +32,7 @@ the operator's instance scope ("") sees all rows.
   name-normalized byte-identity with a nonexistent name) while a
   same-org def that exists but does not serve the project keeps the
   honest 409
+
 
 ### Requirement: Per-defect issue creation
 Confirmed defects SHALL file issues on configured trackers with title/body rendered
@@ -55,6 +58,7 @@ visible job status and never fail or slow a triage action.
 #### Scenario: Queue history is bounded
 - **WHEN** done jobs age past 7 days or webhook dedupe rows past 30 days
 - **THEN** the periodic sweep removes them while pending/failed jobs and recent rows stay
+
 
 ### Requirement: Tracker adapter sync
 
@@ -92,4 +96,3 @@ with the foreign def's credentials.
   name is re-created by another org before the job runs
 - **THEN** the job fails closed with the removal refusal and the
   foreign tracker endpoint is never called
-

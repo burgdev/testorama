@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-ci-release. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Label-driven changelogs
 Merged-PR titles SHALL populate CHANGELOG.md grouped by type:* labels
 with `BREAKING` entries first (domains rendered per entry); PRs labeled
@@ -32,6 +33,7 @@ that renders empty SHALL be removed.
 - **THEN** the command warns and requires confirmation (0.x: suggests
   minor)
 
+
 ### Requirement: Tag-triggered release automation
 A pushed tag matching a strict `vX.Y.Z` shape SHALL produce a GitHub Release with git-cliff notes, goreleaser binaries
 for linux/darwin/windows (amd64+arm64 where applicable) with checksums, a
@@ -55,4 +57,3 @@ a docs deploy; pushes to main SHALL update the edge image reporting
 - **THEN** the Changelog section renders one page per domain changelog
   (placeholder pages for domains that have not shipped changes) and links
   the main CHANGELOG.md to GitHub instead of embedding it
-

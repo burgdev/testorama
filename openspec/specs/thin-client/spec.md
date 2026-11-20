@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-thin-client. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Thin client binary
 
 The repo MUST ship a `testo-client` binary that registers only the
@@ -28,6 +29,8 @@ build contains no charm packages.
 
 - **WHEN** the thin client is built with release flags
 - **THEN** it is under 10 MB (target ~5 MB)
+
+
 
 ### Requirement: Chunked directory uploads
 
@@ -64,6 +67,8 @@ the classic lane did — one POST, zero wire change.
 - **THEN** the upload performs exactly one batch POST with the classic
   finish semantics
 
+
+
 ### Requirement: Chunked uploads resume after interruption
 
 A re-run of a chunked upload against the same testrun ref SHALL resume:
@@ -97,16 +102,16 @@ re-POST.
   testrun-scoped lane (never auto-finishing; the tus lane's explicit
   finish owns the lifecycle)
 
+
+
 ### Requirement: The response cap scales with the batch the client posted
-The shared API client's bounded-read guarantee (an explicit error on
-oversized responses, never silent truncation) SHALL hold, but the cap
-SHALL be per-client configurable, and the CLI upload lanes SHALL size it
-to the batch they just posted: a batch POST ack carries one per-file
-outcome per uploaded file, so the cap for that call is the default plus a
-per-file budget. A committed batch must never report upload failure
-because its own ack exceeded a fixed 4 MiB default — the false failure
-that made CI go red on landed data and triggered full re-POSTs (the
-upload_files shadow-row multiplier).
+The shared API client's bounded-read guarantee (an explicit error on oversized responses, never silent truncation) SHALL
+hold, but the cap SHALL be per-client configurable, and the CLI upload lanes SHALL size it
+to the batch they just posted: a batch POST ack carries one per-file outcome per uploaded
+file, so the cap for that call is the default plus a per-file budget. A committed batch must
+never report upload failure because its own ack exceeded a fixed 4 MiB default — the false
+failure that made CI go red on landed data and triggered full re-POSTs (the upload_files
+shadow-row multiplier).
 
 #### Scenario: A 56k-file batch ack reads through
 - **WHEN** the CLI posts a 56,250-file batch and the server answers 200
@@ -119,4 +124,3 @@ upload_files shadow-row multiplier).
 - **WHEN** any response exceeds the client's configured cap
 - **THEN** the read fails with the explicit cap error naming the limit
   — never silently truncated bytes
-

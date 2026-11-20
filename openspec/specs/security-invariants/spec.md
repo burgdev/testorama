@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-security-invariants. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Foreign-project isolation is swept, not per-route
 
 The repository SHALL carry a table-driven sweep that walks the ENTIRE
@@ -27,16 +28,24 @@ and unauthenticated; and that no foreign data markers surface.
 - **THEN** the sweep fails (or the shape is ledgered as an exact known
   finding that must be dropped when its fix lands)
 
-### Requirement: Standing-filter visibility is swept on both planes
 
+
+
+
+### Requirement: Standing-filter visibility is swept on both planes
 The repository SHALL carry a mux-driven sweep asserting that
 out-of-boundary rows are byte-indistinguishable from nonexistent rows
 on reads AND unreachable on writes for the bounded viewer, the bounded
 editor, and the viewer's PAT (the StandingResolver kindkey lane), with
 unbounded-admin control legs proving the seeds exist.
 
-### Requirement: PAT scope monotonicity is a property, not cases
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Standing-filter sweep runs in the suite
+- **WHEN** the sweep suite runs
+- **THEN** the mux-driven sweep asserts standing-filter visibility on both planes and fails on any regression
 
+
+### Requirement: PAT scope monotonicity is a property, not cases
 The repository SHALL carry a property test that, for every minter shape
 (direct/group/project-admin/service roles, mixed seniority) × the full
 scope grammar (the route-table vocabulary plus the wildcard families
@@ -46,8 +55,13 @@ an authorization decision the minter's own session fails. Refusals at
 the ceiling are the safe direction; known violations ride an exact
 ledger.
 
-### Requirement: Ref grammars hold under the standing attack table
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Scope monotonicity property holds for every minter shape
+- **WHEN** the property test runs over every minter shape
+- **THEN** a minted PAT's scope set stays monotone under the defined lattice and the property fails on any violation
 
+
+### Requirement: Ref grammars hold under the standing attack table
 The repository SHALL carry attack tables (files refs, tracker names,
 project segments, stored widget options) covering %-encodings, path
 normalization, traversal, suffix tricks, backslashes, unicode folds,
@@ -55,15 +69,25 @@ null bytes and overlong UTF-8 — each row declaring its honest answer
 class, with byte-identity to the canonical miss where applicable and
 over-blocking guards (legitimate refs still serve).
 
-### Requirement: A hostile snapshot corpus stands against the importer
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Attack table rejects every hostile ref
+- **WHEN** the standing attack table runs against the ref grammars (files refs, tracker names, and friends)
+- **THEN** every hostile entry is rejected by the grammar under test
 
+
+### Requirement: A hostile snapshot corpus stands against the importer
 The repository SHALL carry a corpus of malicious snapshot bundles run
 under both authorization postures (fail-closed and allow-all) asserting
 the standing invariant: refused imports leave victim and instance-global
 state byte-identical; accepted imports never mutate the victim project.
 
-### Requirement: Browser-driven security regressions run in CI
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Malicious snapshot bundles fail closed
+- **WHEN** the hostile snapshot corpus runs through the importer
+- **THEN** every malicious bundle fails closed without partial state or panic
 
+
+### Requirement: Browser-driven security regressions run in CI
 The repository SHALL run, in CI (chromium-only), real-browser
 regressions against the real web/src tree: ingestor-controlled URLs
 never bind javascript:/data: hrefs (and the payloads never execute,
@@ -72,12 +96,23 @@ tooltip options render richText with no injected DOM; and the served
 CSP is byte-equal to the shipped go and nginx policies (both carrying
 `script-src 'self'`, with inline execution actually blocked).
 
-### Requirement: Rate-limiter load properties are pinned
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Real-browser regressions gate CI
+- **WHEN** CI runs the chromium-only security browser suite
+- **THEN** the real-browser regressions execute and fail the build on regression
 
+
+### Requirement: Rate-limiter load properties are pinned
 The repository SHALL pin that the pre-auth limiter stays O(1)-amortized
 per Allow past its cardinality threshold (bounded wall budget under
 synthetic IP cardinality), retains its hard map bound under floods, and
 stays correct under concurrent Allow calls (race-detector-backed).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Pre-auth limiter stays O(1)-amortized under load
+- **WHEN** the pinned load properties run
+- **THEN** the pre-auth limiter stays O(1)-amortized within its pinned bounds
+
 
 ### Requirement: The login rate limiter bounds every attempt
 
@@ -92,6 +127,10 @@ honest users, so password guessing is bounded.
 - **THEN** the attempts count toward the limiter bound and are
   eventually refused
 
+
+
+
+
 ### Requirement: Tracker egress is guarded by default
 
 The tracker client SHALL dial through the netguard allowlist by
@@ -103,6 +142,10 @@ base URL), with an operator allowlist for on-prem endpoints.
 - **WHEN** a tracker definition targets a private address outside the
   allowlist
 - **THEN** the egress is refused
+
+
+
+
 
 ### Requirement: Blob URLs check tenancy at serve time
 
@@ -116,6 +159,10 @@ answer 404.
   URL they previously saw
 - **THEN** the answer is 404
 
+
+
+
+
 ### Requirement: Auth mode none gates on Origin
 
 The none-mode insecure-bind path SHALL reject requests whose Host or
@@ -127,4 +174,3 @@ rebinding cannot drive a local instance.
 - **WHEN** a page on an external origin requests an admin endpoint of
   a loopback-bound none-mode instance
 - **THEN** the request is refused
-

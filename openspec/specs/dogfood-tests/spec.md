@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-dogfood-tests. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Opt-in allure-go adapter for the Go suites
 The Go test suites SHALL be able to emit genuine allure2 results through the
 allure-go adapter behind an opt-in environment switch, such that with the
@@ -39,6 +40,7 @@ counts.
   results, with CI context (build name/order/URL) in CI runs and a
   monotonic local fallback so external_ref derivation still resolves
 
+
 ### Requirement: Real-adapter drift guard
 The dogfood suite SHALL validate the ingest parser against output produced
 by the real allure-go library, not handcrafted fixtures: a spawned palette
@@ -58,6 +60,7 @@ nesting, attachments, containers and context-file semantics.
   raw-t.Fatal, fail-then-skip precedence), and each failed result's
   trace carries its error text
 
+
 ### Requirement: Dogfood CI lane
 A CI lane SHALL run the dogfood suite with allure output on, then exercise
 the product end-to-end on itself: ephemeral loopback server with auth
@@ -76,4 +79,3 @@ sanity check.
 - **WHEN** a contributor runs `just dogfood-loop`
 - **THEN** the identical pipeline runs locally (suite, ephemeral serve,
   upload, REST verify) and prints the report viewer URL
-

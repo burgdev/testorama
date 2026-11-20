@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-result-compare. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Side-by-side result comparison
 
 The UI MUST provide a compare view for any two results, rendering both
@@ -26,6 +27,7 @@ both sides carry the same series.
 - **THEN** the differing parameters are highlighted and step-status
   differences are marked inline
 
+
 ### Requirement: Compare entry points
 
 Compare MUST be reachable by: a "Compare with" picker on the detail
@@ -37,4 +39,3 @@ A two-row selection in a results list SHOULD offer a Compare action.
 
 - **WHEN** /projects/{p}/compare?left=A&right=B is opened
 - **THEN** the compare view renders for those two results directly
-

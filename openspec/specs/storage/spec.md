@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-core-data-plane. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Raw bytes persisted
 Every uploaded byte SHALL be stored unchanged under p/{project}/l/{test run}/raw/… and
 referenced from the DB; attachments are content-addressed and deduplicated put-if-absent.
@@ -11,6 +12,8 @@ referenced from the DB; attachments are content-addressed and deduplicated put-i
 - **WHEN** a test run with attachments is ingested
 - **THEN** raw files exist under the test run prefix and identical attachments share one blob
 
+
+
 ### Requirement: Disk hygiene floor
 M0 SHALL ship a disk-cap alarm and manual delete; full GC/rebuild/snapshots land in
 add-storage-ops (architecture §12 phasing).
@@ -18,6 +21,8 @@ add-storage-ops (architecture §12 phasing).
 #### Scenario: Disk pressure
 - **WHEN** storage exceeds the configured cap ratio
 - **THEN** ingest pauses with an alarm event rather than silently filling the disk
+
+
 
 ### Requirement: Blobs-ledger refcount exactness
 
@@ -53,6 +58,8 @@ count to exact.
 - **WHEN** the same attachment bytes are re-POSTed or re-declared
 - **THEN** the refcount does not move (the replace path must not
   bump)
+
+
 
 ### Requirement: S3 credentials resolve from env keys by default; the ambient chain is explicit opt-in
 
@@ -102,6 +109,8 @@ reduce-srv-binary: the chain is ~2.4 MB of the flavor's binary).
   appears in the dependency closure (pinned by srv_test.go's closure
   guard and the justfile `_build-srv` dep gate)
 
+
+
 ### Requirement: Labels stored as a project-scoped dictionary
 
 The system SHALL store result labels as integer-keyed pairs over a
@@ -126,6 +135,8 @@ stores a plain pair table with the same two unique indexes.
 - **THEN** the winner is the lowest TEXT value (byte-wise), never a
   dictionary-id order
 
+
+
 ### Requirement: test_labels compatibility view
 
 The system SHALL expose `test_labels(lid, org_id, result_id, name,
@@ -140,6 +151,8 @@ INSERT/UPDATE/DELETE triggers preserving the legacy writer contract
 - **THEN** the dictionary and pair rows appear and a duplicate insert
   is a no-op
 
+
+
 ### Requirement: steps compressed on the result row
 
 The system SHALL store step trees zstd-compressed in steps_json and
@@ -152,6 +165,8 @@ resumable, WAL-hygienic migration pass SHALL compress pre-existing rows.
 - **WHEN** a result detail is fetched
 - **THEN** the decompressed step tree is byte-identical to the JSON the
   parser produced at ingest
+
+
 
 ### Requirement: attachments_json keeps only the linking state
 
@@ -176,6 +191,8 @@ landed in the promote, add-storage-v3).
 - **THEN** the declared ref is retired from that result's
   attachments_json by the same chunked pass the batch lane runs — the
   tus and batch lanes leave identical linking state for identical input
+
+
 
 ### Requirement: Failure texts live in content-addressed dictionaries
 
@@ -203,6 +220,8 @@ dictionary back to resolve an id.
 - **THEN** dictionary inserts conflict away and result ids resolve to
   the same hashes with no new dictionary rows
 
+
+
 ### Requirement: Existing rows are backfilled chunked and resumable
 
 Pre-existing `test_results` rows SHALL have their dictionaries filled
@@ -220,6 +239,8 @@ with ids SHALL pass through untouched.
 - **THEN** the next boot resumes at chunk N+1's cursor and the final
   state is byte-identical to an uninterrupted pass
 
+
+
 ### Requirement: The SQLite full-text index covers the dictionary only
 
 On SQLite the dictionaries SHALL carry FTS5 external-content indexes
@@ -236,6 +257,8 @@ surface compiles a portable predicate (see query-api delta).
 - **WHEN** a new distinct message is ingested
 - **THEN** its dictionary insert fires the FTS trigger and the text is
   immediately searchable — no rebuild window
+
+
 
 ### Requirement: The upload registry carries no redundant full index
 
@@ -276,16 +299,15 @@ noop-anchor reshape.
   `(version, storage_key)` — the ownership probe and the version ceiling
   read landed rows only and answer identically
 
-### Requirement: The usage rollup keeps its covering project index
 
-The per-project DB-bytes estimate (`SELECT project_id, COUNT(*) FROM
-upload_files GROUP BY project_id` and its sibling scans) SHALL keep a
-narrow project-leading covering index on every wide data table it scans
-(`ix_upload_files_project`, `ix_results_project`): the rollup is the
-maintenance path's own cost, and dropping the index would send it back
-to wide heap scans. The covering-scan plan SHALL be pinned by the same
-EXPLAIN regression suite — the KEEP verdict is living evidence, not a
-comment.
+
+### Requirement: The usage rollup keeps its covering project index
+The per-project DB-bytes estimate (`SELECT project_id, COUNT(*) FROM upload_files GROUP BY project_id` and its sibling scans) SHALL keep
+a narrow project-leading covering index on every wide data table it scans
+(`ix_upload_files_project`, `ix_results_project`): the rollup is the maintenance path's own
+cost, and dropping the index would send it back to wide heap scans. The covering-scan plan
+SHALL be pinned by the same EXPLAIN regression suite — the KEEP verdict is living evidence,
+not a comment.
 
 #### Scenario: The rollup never scans the heap
 
@@ -308,6 +330,8 @@ with the requirement count.
 - **THEN** the service issues the same number of read queries (the old
   per-requirement loop paid one aggregate per requirement)
 
+
+
 ### Requirement: The failure census answers first occurrences in bounded batches
 
 The run's failure-reason census SHALL compute every message key's first
@@ -325,6 +349,8 @@ the read count does not grow with the group count.
 - **THEN** the service issues the same number of read queries, and each
   group's since/sinceRun still names the scope's earliest occurrence
 
+
+
 ### Requirement: Hot read paths are schema-optimized
 
 The report loading, aggregation, defect, and dashboard read paths SHALL
@@ -336,4 +362,3 @@ maintaining functionality and the millions-of-runs scale posture.
 - **WHEN** a run's report tree loads against a seeded scale fixture
 - **THEN** the hot scans run on covering/partial indexes with no heap
   row-loads beyond the data itself, EXPLAIN-evidenced
-

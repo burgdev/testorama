@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-analytics-foundations. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: One type system for property keys and label kinds
 
 One typed registry SHALL cover BOTH run property keys and label kinds:
@@ -30,6 +31,7 @@ confirmed type is never re-inferred.
 - **THEN** the confirmed date type wins; no re-inference ever runs on a
   confirmed key
 
+
 ### Requirement: Named-group regex derivation with the semver preset
 A typed key SHALL accept an optional regex with named groups; each group
 registers as a queryable derived field (parent key, group name, group
@@ -42,6 +44,7 @@ SHALL provide major/minor/patch int groups out of the box (so
 - **THEN** `version.major == 1` and `version.minor == 2` resolve as int
   comparisons in RSQL without any user-written regex
 
+
 ### Requirement: Typed RSQL comparisons
 RSQL SHALL honor the confirmed registry type for comparisons (`>`
 `<` `==` on typed keys and derived fields: semver-aware version
@@ -53,4 +56,3 @@ lexical text ordering.
   `version=1.10.0`
 - **THEN** the run matches (1.10 > 1.9 numerically), where lexical text
   ordering would have excluded it
-

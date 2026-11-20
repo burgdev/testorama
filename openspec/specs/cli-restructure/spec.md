@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-cli-restructure. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Verb-grouped CLI with two-level help
 The CLI SHALL organize commands into verb groups (get/set/triage) and an admin
 group with 12 top-level commands, keep prior flat spellings as hidden aliases,
@@ -22,4 +23,3 @@ POSIX long flags with curated short forms on every command.
 #### Scenario: Short and long flags
 - **WHEN** a user runs `testo get test run l04b9e78 -r` or `--results`
 - **THEN** both parse identically, and the group help documents `-r, --results`
-

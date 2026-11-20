@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-quality-gates. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Per-project gate policies of ordered rules
 
 A project SHALL carry at most one gate policy: an ordered list of
@@ -27,6 +28,7 @@ lists; the whole list SHALL be replaced atomically by one PUT.
 
 - **WHEN** a DELETE removes the policy
 - **THEN** subsequent runs finish without a gate outcome, and runs that already carry one keep it
+
 
 ### Requirement: Gates evaluate inside the finish transaction
 
@@ -65,6 +67,7 @@ evaluation.
 - **WHEN** a policy at an operator-raised `max_rules` produces more than 100 violated or skipped rules at finish
 - **THEN** the stored result carries the first 100 detail entries of each list and notes the dropped counts, and the `gate.outcome` event's `violatedCount`/`skippedCount` are the true totals
 
+
 ### Requirement: Metric rules read the run-anchored aggregates
 
 Metric rules SHALL be evaluated against the run's per-key mean over
@@ -101,6 +104,7 @@ it is `higher`.
 - **THEN** the rule is skipped with a reason naming the purge (the run-purged state),
   not the first-run reason
 
+
 ### Requirement: Outcomes surface on every read plane
 
 The run payload (finish response, detail, list rows) SHALL carry the
@@ -127,6 +131,7 @@ upsert-by-key like every other section.
 - **WHEN** the project plane is exported and re-imported
 - **THEN** the gate policy travels in the `gates` section and applies identically
 
+
 ### Requirement: The rule cap is a deployment knob
 
 The server configuration SHALL expose `gates.max_rules`
@@ -138,4 +143,3 @@ environment, and the published JSON Schema.
 
 - **WHEN** a PUT carries more rules than the configured cap
 - **THEN** the write refuses with a 400 naming the cap
-

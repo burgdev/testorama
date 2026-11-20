@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-ci-speed. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Three-tier verify ladder
 
 The repository SHALL expose exactly three verify tiers through `just`:
@@ -33,6 +34,8 @@ The version-cut flow SHALL be `just release cut [major|minor|patch]
 - **THEN** it runs in Tier 3; Tier 2 excludes at most the manifest-listed
   slow families; Tier 1 includes at least the smoke manifest
 
+
+
 ### Requirement: Smoke IT manifest
 
 Tier 1's server-package IT set SHALL be the committed manifest
@@ -50,6 +53,8 @@ the same change that removed the test).
   change replaces the entry with the removed test's merged target
   before landing
 
+
+
 ### Requirement: Slow-family valve
 
 Tier 2's carve-out SHALL be the committed manifest
@@ -66,6 +71,8 @@ families SHALL NOT be carved from Tier 2.
   skipped while every other test — security sweep families included —
   runs
 
+
+
 ### Requirement: Coverage in Tier 2
 
 Tier 2 SHALL run the Go tests with `-cover` and merge every battery
@@ -78,6 +85,8 @@ profile as an artifact.
 - **WHEN** Tier 2 completes its battery shards
 - **THEN** the shard profiles and the rest-packages profile merge into
   one file and the run prints the total coverage percentage
+
+
 
 ### Requirement: Per-process baseline DB
 
@@ -95,13 +104,13 @@ migration (the bisection valve).
   env receives a copy, keeping from-scratch test semantics without
   per-test migration
 
-### Requirement: Parallel where isolated
 
-ITs that own their state (isolated temp SQLite + fs storage, dynamic
-ports) SHALL carry `t.Parallel()`. ITs that mutate process environment
-variables or share process-global state (the upload-lease live plane,
-the login rate limiter) SHALL stay serial. The shard battery SHALL
-bound in-shard concurrency (`SERVER_SHARD_PARALLEL`, default 6).
+
+### Requirement: Parallel where isolated
+ITs that own their state (isolated temp SQLite + fs storage, dynamic ports) SHALL carry
+`t.Parallel()`. ITs that mutate process environment variables or share process-global state
+(the upload-lease live plane, the login rate limiter) SHALL stay serial. The shard battery
+SHALL bound in-shard concurrency (`SERVER_SHARD_PARALLEL`, default 6).
 
 #### Scenario: A new isolated IT
 - **WHEN** a new IT boots its own env via newEnv and does not mutate
@@ -115,14 +124,11 @@ bound in-shard concurrency (`SERVER_SHARD_PARALLEL`, default 6).
   shared state, not deleted from any tier
 
 ### Requirement: SPA initial payload budget
-
-The web SPA's initial JavaScript payload (the entry chunk plus its
-static vendor chunks, gzipped) SHALL stay under 300KB. The vendor
-split SHALL assign chunks from the entry's static node_modules
-closure (package identity from the last node_modules path segment,
-never substrings); a vendor module that statically imports app code
-SHALL disable the split (automatic chunking fallback) rather than
-risk a cross-chunk cycle.
+The web SPA's initial JavaScript payload (the entry chunk plus its static vendor chunks, gzipped) SHALL stay
+under 300KB. The vendor split SHALL assign chunks from the entry's static node_modules
+closure (package identity from the last node_modules path segment, never substrings); a
+vendor module that statically imports app code SHALL disable the split (automatic chunking
+fallback) rather than risk a cross-chunk cycle.
 
 #### Scenario: The budget holds on a web build
 
@@ -154,6 +160,8 @@ without any signal.
 - **THEN** the chore fails with an error naming the view and node — no
   screenshot is written for that pair
 
+
+
 ### Requirement: Unit-test subsumption trim
 
 The server suite SHALL drop non-server unit tests whose every
@@ -183,4 +191,3 @@ ruling.
 
 - **WHEN** the trim completes
 - **THEN** Tier 2 coverage remains at or above the 79.9% bar
-

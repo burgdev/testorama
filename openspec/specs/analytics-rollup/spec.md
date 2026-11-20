@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-analytics-foundations. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: analytics_daily slice replace
 `analytics_daily` SHALL aggregate project x UTC day x [optional promoted
 property] x milestone_id with status/verdict counts, duration sums,
@@ -28,6 +29,7 @@ transform:* > file with first-seen winning ties inside a tier.
   change between
 - **THEN** the second pass writes the same rows (replace, not append)
 
+
 ### Requirement: Late signals name their days
 The incremental walks (run finishes, result writes) SHALL return the
 affected (project, run-created-day) slices and the rollup SHALL recompute
@@ -41,6 +43,7 @@ SHALL stay the reconcile job's territory.
 - **THEN** the results walk names the run's created day and the rollup
   recomputes that day outside the trailing window
 
+
 ### Requirement: Watermarks only advance
 Analytics watermark cursors SHALL advance only in keyset order — an
 overlapping job pass and a manual CLI pass can never drag a cursor back;
@@ -53,6 +56,7 @@ deadlock; the loser errors and the next idempotent pass heals.
 - **THEN** the cursor keeps the newer position (the guarded upsert
   refuses the rewind)
 
+
 ### Requirement: Promoted-key switch re-rolls bounded history
 Changing a project's promoted key SHALL kick a bounded backfill — every
 day from the project's first run to today, oldest first, capped (~10
@@ -62,6 +66,7 @@ years); history past the cap waits for `job run analytics-reconcile`.
 - **WHEN** the promoted key changes from '' to 'env'
 - **THEN** existing day slices re-roll with the env value dimension and
   the ''-key slices are gone
+
 
 ### Requirement: The retention-tombstone interplay (delivered law)
 Retention purges and the analytics surfaces SHALL interact one way: a
@@ -93,4 +98,3 @@ SHALL clear on the next fill.
 - **WHEN** a case with a tombstoned stamp receives a newer live result in
   an assigned run
 - **THEN** the upsert replaces the stamp with the live final status
-

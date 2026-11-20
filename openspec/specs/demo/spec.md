@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-demo-examples. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Runnable example suite
 The repo SHALL contain `examples/demo/tests/python` (uv + pytest +
 allure-pytest) producing all result statuses
@@ -26,4 +27,3 @@ capability delta in this change.)
 - **WHEN** the demo test run is opened in the report viewer
 - **THEN** passed, failed, broken, skipped, and flaky-with-retry results are present, with
   attachments renderable on at least one result of each of text, JSON, CSV, and PNG
-

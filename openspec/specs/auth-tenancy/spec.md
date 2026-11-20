@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-auth-config. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Project-scoped API keys
 Keys SHALL carry resource:action scopes and a pinned API version, be stored hashed, and be
 revocable with immediate effect.
@@ -11,6 +12,7 @@ revocable with immediate effect.
 - **WHEN** a key with results:write read:* calls an admin endpoint
 - **THEN** the request is denied with 403 naming the missing scope
 
+
 ### Requirement: Single middleware enforcement
 Every request SHALL resolve (principal, project, action) in one middleware before handlers;
 handlers never scope-check themselves.
@@ -18,6 +20,7 @@ handlers never scope-check themselves.
 #### Scenario: Cross-project access
 - **WHEN** a key scoped to project A queries project B
 - **THEN** the response is 404-without-existence-leak semantics (no cross-project data)
+
 
 ### Requirement: Roles as per-project scope bundles
 Users SHALL hold one of five roles per project — viewer, editor,
@@ -53,6 +56,7 @@ flag or an unrestricted key opens it).
 - **WHEN** a project-admin-role user (or a PAT they minted) calls a no-project admin endpoint such as /api/v1/admin/keys
 - **THEN** the response is 403 naming the unrestricted-principal boundary, while the same wildcard keeps authorizing project routes inside the assigned projects
 
+
 ### Requirement: Personal access tokens capped at the minter
 Login users SHALL mint personal access tokens (ordinary API keys bound
 to the minter) through the me plane, with the token's scope set capped
@@ -77,6 +81,7 @@ audited with the user actor.
 - **WHEN** a PAT or login session is used as the Bearer for testo mcp
 - **THEN** it authorizes like any key principal with the same scopes
 
+
 ### Requirement: Global-admin flag
 The users table SHALL carry a global-admin flag granting every scope in
 every project (the user-plane equivalent of the bootstrap admin token),
@@ -85,6 +90,7 @@ independent of per-project assignment.
 #### Scenario: Global admin opens the management plane
 - **WHEN** a flagged user calls an admin-surface endpoint
 - **THEN** the request is authorized like the admin token
+
 
 ### Requirement: User and group management API
 Users, groups, membership, and per-project role assignment SHALL be
@@ -101,21 +107,51 @@ write time.
 - **WHEN** an admin assigns a role with a standing filter that does not parse as RSQL
 - **THEN** the write fails 400 and nothing is stored
 
+
 ### Requirement: Login with bcrypt and long-lived bearer sessions
-Users SHALL log in with login + bcrypt-verified password and receive a
-long-lived bearer session token (minted once, hashed at rest like API
-keys, revocable, no cookie/CSRF surface). Login SHALL be rate-capped
-per client IP (per instance, in-memory) and SHALL answer one honest 401
-for unknown login, wrong password, disabled account, and no-password
-accounts — every refusal shape costing one bcrypt-shaped comparison
-(timing-equalized). Passwords longer than bcrypt's 72-BYTE input limit
-SHALL be refused at validation with a clear error. In auth mode none
-the login surface SHALL refuse (503) — the anonymous/proxy-header path
-stays unchanged.
+Users SHALL log in with login + bcrypt-verified password. Sessions are
+minted once, hashed at rest like API keys, and revocable. How the
+session is delivered depends on the client:
+- **Browser (SPA)**: the session SHALL be delivered only as a
+  `__Host-session` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`,
+  `Path=/`, no `Domain`), and the response body SHALL NOT contain the
+  token. Cookie-authenticated state-changing requests are subject to
+  the Origin check (web-hardening "Origin check on cookie-authenticated
+  writes"). In the opt-in cross-site bearer mode, the token is returned
+  in the body for in-memory use, with a short idle timeout.
+- **Non-browser clients** (`testo login`, scripts) are login requests
+  that carry no `Origin` header. They SHALL receive the bearer token in
+  the body as today, and no cookie, so existing CLI versions keep
+  working. A request that carries an `Origin` header SHALL always get
+  the browser delivery. The only exception is opt-in bearer mode with
+  an allowlisted origin.
+
+Login SHALL be rate-capped per client IP (per instance, in-memory) and
+SHALL answer one honest 401 for unknown login, wrong password,
+disabled account, and no-password accounts — every refusal shape
+costing one bcrypt-shaped comparison (timing-equalized). Passwords
+longer than bcrypt's 72-BYTE input limit SHALL be refused at
+validation with a clear error. In auth mode none the login surface
+SHALL refuse (503) — the anonymous/proxy-header path stays unchanged.
 
 #### Scenario: Wrong password, no oracle
 - **WHEN** a login attempt uses an unknown login, a wrong password, a disabled account, or an account with no password set
 - **THEN** the response is an identical 401 (timing-equalized), audited as a failed login with a bounded actor
+
+#### Scenario: Browser login sets a cookie, not a token
+- **WHEN** the SPA logs in
+- **THEN** the response sets `__Host-session` and its body contains no
+  session token
+
+#### Scenario: CLI login gets a bearer token
+- **WHEN** `testo login` logs in (no `Origin` header)
+- **THEN** the response body carries the bearer session token and no
+  cookie is set
+
+#### Scenario: Browser cannot ask for a bearer token
+- **WHEN** a request with `Origin: https://acme.testorama.io` logs in
+  while bearer mode is off
+- **THEN** it gets the cookie, and the body contains no token
 
 #### Scenario: Password change revokes other devices
 - **WHEN** a user changes their password (current password required)
@@ -139,6 +175,7 @@ narrow it.
 #### Scenario: Me shows the boundary
 - **WHEN** a user whose group carries a standing filter calls GET /api/v1/me
 - **THEN** the response lists the effective roles, scopes, and the standing-filter boundary (read-only)
+
 
 ### Requirement: Standing filters as row-level visibility
 Effective visibility for a non-bypassing principal SHALL be
@@ -197,6 +234,7 @@ SHALL bypass; responses SHALL state when a boundary is active.
 - **WHEN** a boundary is granted, tightened or revoked while an SSE stream is connected
 - **THEN** the frame gate re-resolves within the standing-cache TTL window (no reconnect needed) and drops its per-run cache on every re-resolution, so tightening cannot keep serving cached runs; run-keyed frames with an empty project id pass through the same run-keyed check
 
+
 ### Requirement: Saved-filter scoping and per-viewer favorites
 Saved filters SHALL be scoped personal (owner), group (members), or
 project (everyone); editors SHALL save personal filters only
@@ -219,6 +257,7 @@ act stored in a per-viewer favorites table.
 #### Scenario: Invisible filters never leak
 - **WHEN** a viewer requests a foreign personal filter by id
 - **THEN** the response is a plain 404, indistinguishable from a missing filter
+
 
 ### Requirement: Explicit project creation
 
@@ -256,6 +295,7 @@ actor.
 - **WHEN** a key carrying a project-scoped wildcard calls the route
 - **THEN** the answer is `403` naming the unrestricted-principal boundary
   (the admin plane never opens to a project-bounded wildcard)
+
 
 ### Requirement: The login door redirects to SSO when configured
 When single sign-on is configured, `GET /login` SHALL answer a redirect
@@ -318,6 +358,7 @@ all.
   (GET /api/v1/auth/oidc/status), which answers configured only when
   the user login plane is on: the exact condition under which
   local password logins exist and the ?local=1 hatch is honored
+
 
 ### Requirement: Org stamps are enforced on every lane
 
@@ -382,6 +423,7 @@ shape (session, org-stamped key, wildcard PAT). Store seams key on
   closed event grammar — no tenant data can enter or leave the plane
   (the payload law is the enforcement, not a gate)
 
+
 ### Requirement: Storage accounting carries the owning org
 
 Blob registration, upload rows, and attachment references SHALL stamp the
@@ -397,6 +439,7 @@ owning org only.
   and deleting org A's stored object leaves org B's report serving
   byte-exact
 
+
 ### Requirement: Login limiters spend on failures only
 
 Login rate-limit buckets (per-account, per-org-hint, per-IP) SHALL consume
@@ -410,6 +453,7 @@ unknown accounts (no enumeration).
   then submits correct credentials with the hint
 - **THEN** the login succeeds with a token and the bucket resets
 
+
 ### Requirement: Known-good pairs outlive idle sessions
 
 The system SHALL keep a known-good address pair's account-block
@@ -422,4 +466,3 @@ oldest-first under map pressure, never by whole-map wipe.
   drained from address B, and a login arrives from A past the old
   30-minute TTL
 - **THEN** the login from A succeeds
-

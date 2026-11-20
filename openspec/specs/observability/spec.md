@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-observability. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Product metrics endpoint
 /metrics SHALL expose ingest/test run/system series with cardinality caps and require a
 global scrape token or admin scope — never a project-scoped key.
@@ -11,6 +12,7 @@ global scrape token or admin scope — never a project-scoped key.
 - **WHEN** a project-scoped key requests /metrics
 - **THEN** the request is denied (cross-project series leak prevented)
 
+
 ### Requirement: Health endpoints
 The server SHALL expose /healthz (liveness) and /readyz (readiness: db ping, storage HEAD,
 config valid, migrations current); readiness never writes to storage.
@@ -18,6 +20,7 @@ config valid, migrations current); readiness never writes to storage.
 #### Scenario: Storage down
 - **WHEN** the storage backend is unreachable
 - **THEN** /readyz fails with a reason code while /healthz stays green
+
 
 ### Requirement: Ingest counters count committed work
 The ingest metric series SHALL count committed work, not attempts:
@@ -46,4 +49,3 @@ batches counter.
 - **THEN** its results are counted exactly once (post-commit), the
   batch counts one `committed`, and `writer_hold_seconds` observed the
   retry seam's wall window
-

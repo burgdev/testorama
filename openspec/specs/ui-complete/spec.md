@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-ui-complete. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Operational UI surfaces
 The web UI SHALL theme all controls (no native select popovers), open a
 single-test report view from result rows (right pane/dialog, synthesized
@@ -19,6 +20,7 @@ actions, and show case history — closing the read-only gaps of the shell.
 - **WHEN** the grouping dropdown opens in dark theme
 - **THEN** the popover follows the app theme (no OS-default white panel)
 
+
 ### Requirement: Uploading state in the runs list
 
 The runs grid (table + card) SHALL render the live grammar for leased runs:
@@ -32,4 +34,3 @@ time, and the run's duration keeps ticking while uploading.
 - **WHEN** a live run carries a warm upload lease
 - **THEN** its grid row renders the pulsing dot + uploading instead of
   the bare live word, and the ended? flag stays suppressed
-

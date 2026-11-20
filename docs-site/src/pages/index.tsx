@@ -6,7 +6,7 @@
  * the three doors into the handbook.
  *
  * Copy is FINAL per the design's section 3 (no em dashes; testrun/
- * testcase vocabulary; no "launch"). Everything server-renders; JS
+ * testcase vocabulary; no banned wording). Everything server-renders; JS
  * only enhances (tour tabs, capsule fill, the lightbox inside <Shot/>).
  */
 import React, { useRef, useState } from 'react'

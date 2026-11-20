@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-tls. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Trusted-proxy client resolution and optional TLS
 The server SHALL resolve client IPs from X-Forwarded-For only when the direct
 peer matches the configured trusted-proxies list, and SHALL optionally serve
@@ -15,4 +16,3 @@ TLS directly from configured cert/key files.
 #### Scenario: Untrusted forwarded header
 - **WHEN** a direct (non-proxy) client sends a spoofed X-Forwarded-For
 - **THEN** the peer IP is used, as today
-

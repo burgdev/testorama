@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-scheduling. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Project schedules fire existing job shapes on a persisted cadence
 
 A schedule SHALL be a project-scoped entity carrying a name (unique
@@ -28,6 +29,8 @@ SHALL ride `schedules:read` (covered by the `read:*` wildcard).
 - **WHEN** a create or update carries both cron and every, neither, an interval below one minute, an anchor without every, an unknown action type, a non-absolute or userinfo-carrying URL, or a raw secret value anywhere in the body
 - **THEN** the write refuses with a 400 naming the violated rule, and no row is stored
 
+
+
 ### Requirement: The tick settles every fire from durable state
 
 The scheduler SHALL run as one DB-leased jobs-registry job
@@ -50,17 +53,16 @@ its schedule SHALL NOT fire again behind it.
 - **WHEN** a schedule with a failure streak next settles a successful import
 - **THEN** the streak resets to zero and no new alert event is emitted
 
-### Requirement: Missed slots SHALL follow the deployment catch-up policy
 
-A due slot more than one whole period stale (the server was down)
-SHALL be treated as missed: under the default `skip` policy the tick
-SHALL advance the slot to the next future time without firing (audited
-as a skip); under `run-once` it SHALL fire exactly once at the first
-tick after boot and then advance — never a burst replay of the missed
-slots. On-time slots SHALL fire and advance a full period from the
-fired slot (stable cadence, no drift from tick jitter). The policy
-SHALL come from `TESTORAMA_SCHEDULE_CATCHUP` (default `skip`); the
-alert threshold from `TESTORAMA_SCHEDULE_ALERT_AFTER` (default 3, 0
+
+### Requirement: Missed slots SHALL follow the deployment catch-up policy
+A due slot more than one whole period stale (the server was down) SHALL be
+treated as missed: under the default `skip` policy the tick SHALL advance the slot to the
+next future time without firing (audited as a skip); under `run-once` it SHALL fire exactly
+once at the first tick after boot and then advance — never a burst replay of the missed
+slots. On-time slots SHALL fire and advance a full period from the fired slot (stable
+cadence, no drift from tick jitter). The policy SHALL come from `TESTORAMA_SCHEDULE_CATCHUP`
+(default `skip`); the alert threshold from `TESTORAMA_SCHEDULE_ALERT_AFTER` (default 3, 0
 disables).
 
 #### Scenario: Skip policy after downtime
@@ -88,6 +90,8 @@ durable records intact (they are ordinary remote-import jobs).
 - **WHEN** a schedule is disabled while its fired import is still running
 - **THEN** no new slot fires, and the in-flight import still settles (ok or error) on the tick
 
+
+
 ### Requirement: The alert event joins the subscribable set
 
 `schedule.failed` SHALL be a subscribable event type in the notify
@@ -99,4 +103,3 @@ wildcard) receives the alert through the router like any other event.
 
 - **WHEN** a subscription on event type `schedule.failed` exists for the project and a schedule's streak reaches the threshold
 - **THEN** the router delivers the event through the subscribed channel per its digest mode
-

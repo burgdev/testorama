@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-triage-defects. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Fingerprint matching on ingest
 
 Failures SHALL fingerprint-match existing defects (attach the occurrence, suppress
@@ -66,6 +67,8 @@ overlap between an override and a computed fingerprint, the override SHALL win.
 - **THEN** occurrences the pattern no longer matches are detached and re-enter the matching order as fresh suggestions
 - **AND** future failures of the abandoned fingerprint shape produce suggestions instead of re-attaching
 
+
+
 ### Requirement: Mute with reason and expiry
 Mutes SHALL carry reason + expiry (manual or defect-driven), be visible in the UI-facing
 APIs, and lift automatically on expiry or defect resolution.
@@ -73,6 +76,8 @@ APIs, and lift automatically on expiry or defect resolution.
 #### Scenario: Defect-driven mute lifts
 - **WHEN** a defect transitions to fixed
 - **THEN** mutes it drove are lifted and affected cases re-evaluate on the next run
+
+
 
 ### Requirement: Signature transparency and editable patterns
 Defects and triage suggestions SHALL store the normalized signature lines
@@ -95,6 +100,8 @@ covers), and be audited.
 #### Scenario: Broadened override absorbs without duplicates
 - **WHEN** a human broadens a defect's override to cover a shape with an open suggestion
 - **THEN** the covered suggestion resolves confirmed and future failures of that shape attach via the override without opening duplicates
+
+
 
 ### Requirement: Evidence-based verification as a layered policy
 
@@ -135,6 +142,8 @@ written transitions are unchanged.
 - **WHEN** a deployment configured `verify_window_days` (triage.yaml or env)
 - **THEN** boot maps it to the global quietWindow policy once (an admin-set row wins) and the legacy behavior is unchanged
 
+
+
 ### Requirement: Human re-open exempts a defect from auto-verify
 
 The platform SHALL exempt a defect from automatic verification for its
@@ -152,6 +161,8 @@ SHALL be stated on the defect's effective-policy read.
 #### Scenario: The system reopen does not pin
 - **WHEN** a recurring failure re-opens a fixed defect through the consumer
 - **THEN** the defect is not exempt and a later fix can auto-verify
+
+
 
 ### Requirement: Resolution policy surfaces
 
@@ -172,6 +183,8 @@ never 500.
 #### Scenario: Junk refuses honestly
 - **WHEN** a policy write carries an unknown field, an unknown mode, or n outside 1-50
 - **THEN** the write refuses with a 400 naming the accepted vocabulary
+
+
 
 ### Requirement: Fingerprint knob planes and the flip law
 
@@ -246,6 +259,8 @@ recompute pass stamps the row. Boot-log surface only (no UI).
 - **WHEN** the `triage.fingerprint` settings row holds junk
 - **THEN** the row is ignored with a loud (rate-limited) log and the next plane (project override, then defaults) answers
 
+
+
 ### Requirement: The registry bulk MERGE verb
 
 The defect registry's bulk bar SHALL offer one Merge verb for a multi-selection
@@ -274,6 +289,8 @@ selection SHALL refuse honestly, as before.
 - **THEN** each attaches its occurrence and links its case to its own candidate defect
 - **AND** no fingerprint is rewritten anywhere
 
+
+
 ### Requirement: The root-cause signature surface and fast merge
 
 The bottom-anchored root-cause window SHALL be stored on every defect and suggestion
@@ -292,6 +309,8 @@ forward, and open suggestions the pattern covers absorb while the rest stay queu
 - **WHEN** a triager opens a per-test defect whose root-cause group lists the other tests failing on the same raise chain
 - **THEN** the card names the twin count and the open suggestions riding the chain
 - **AND** fast merge lands every twin's occurrences in the viewed defect, stating the consequence before it fires
+
+
 
 ### Requirement: One runs surface for every defect kind
 
@@ -339,6 +358,8 @@ follows its result link).
   →/← expand and collapse them, and Enter opens the focused stop
   (a band toggles its group, a row opens its result in the run report)
 
+
+
 ### Requirement: Pattern edits re-triage existing results
 
 Saving a defect pattern edit SHALL kick a re-triage pass that replays
@@ -356,6 +377,8 @@ a manual re-run.
 - **THEN** the occurrence moves to the edited defect, both sides'
   counters recompute, and the original first-match stamps are unchanged
 
+
+
 ### Requirement: The defects registry filters structurally
 
 The defects registry SHALL carry both the text search and the
@@ -366,6 +389,8 @@ dimension listing only one run's defects.
 
 - **WHEN** the owner filters the registry to a specific testrun
 - **THEN** only defects with occurrences in that run are listed
+
+
 
 ### Requirement: The run page carries a Defects tab
 
@@ -389,6 +414,8 @@ plane. Each row keeps an open-the-defect-page affordance.
 - **THEN** the tab's defect rows narrow to this run's defects with
   that status (the run scope stays ANDed)
 
+
+
 ### Requirement: Filter popups never clip behind the rail
 
 Quick-filter popups on the defects surface SHALL render above the
@@ -400,12 +427,12 @@ navigation rail at every viewport tier.
 - **THEN** the popup is fully visible, overlapping the rail, never
   clipped by it
 
-### Requirement: Defect deep links stay open beyond the registry's pages
 
-A defect-detail URL (the report's Defects tab links, pasted links,
-bookmarks) SHALL open the defect's detail pane regardless of whether
-the defect appears in the registry feed's loaded pages — the URL is
-the truth; registry page caps, searches and filters never clear a
+
+### Requirement: Defect deep links stay open beyond the registry's pages
+A defect-detail URL (the report's Defects tab links, pasted links, bookmarks) SHALL open
+the defect's detail pane regardless of whether the defect appears in the registry feed's
+loaded pages — the URL is the truth; registry page caps, searches and filters never clear a
 defect id the route names.
 
 #### Scenario: A defect past page one of the registry
@@ -451,3 +478,54 @@ boundary (an invisible run is the same honest empty list).
   failed/broken results
 - **THEN** the feed is the honest empty list
 
+
+
+
+### Requirement: The pattern web surface (popover, editor, merge, split)
+The defects view SHALL surface the defect-signature model on the existing
+triage API, without modals: popovers and inline confirm strips only.
+
+- **The signature popover** SHALL render, per defect AND per triage
+  suggestion, the stored normalized signature lines (status, message
+  lines, trace frames), the generated message/trace regex pair (from the
+  defect payload, or generated client-side from the suggestion's stored
+  lines), recent matching examples, and a plain-language token legend
+  (`<n>` numbers, `<uuid>`, `<ts>`, `<hex>`, `<dur>` durations).
+- **The pattern editor** SHALL offer the editable regex pair prefilled
+  from the defect's current effective pattern (override when set, else
+  generated); save SHALL PUT `/defects/{id}/pattern` with the consequence
+  stated in an inline confirm (rows that fall out re-enter triage as
+  fresh suggestions; open suggestions the pattern covers are absorbed;
+  while overridden the computed fingerprint is unclaimed); clear SHALL
+  DELETE the override with its consequence stated (computed matching
+  returns, previously split occurrences are never silently re-merged).
+- **Split preview**: while editing, the editor SHALL preview which recent
+  occurrences would re-enter triage under the draft pattern, evaluated
+  against each occurrence's real failure text (the per-result document
+  endpoint), before any save.
+- **Merge**: the message-tier suggestion's one-click merge SHALL be
+  surfaced in the queue lane (the confirm endpoint: attach + case link,
+  no fingerprint rewrite) with copy stating exactly that; a
+  merge-two-defects action SHALL compose the override API (broaden the
+  target's pattern to cover the source's shape, then void the source's
+  pattern so its occurrences re-link and its abandoned fingerprint stays
+  unclaimed per the no-resurrection rule), with the composition stated
+  in the confirm copy.
+- **match_source visibility**: overridden defects SHALL carry a marker in
+  the registry and the detail pane, with the popover explaining
+  precedence: overrides match first, computed fingerprints after; the
+  human edit is authoritative.
+
+#### Scenario: The popover explains the fingerprint in the UI
+- **WHEN** a maintainer opens the signature popover on a defect or a fingerprint suggestion
+- **THEN** the stored signature lines, the generated regex pair, and recent examples render, and no modal is used
+
+#### Scenario: The editor round-trips the override API
+- **WHEN** a maintainer narrows the pattern and confirms the inline save strip
+- **THEN** the client PUTs the override, states how many previewed rows will re-enter triage, and toasts the server's detached/absorbed counts
+- **AND** clear DELETEs the override back to computed matching
+
+#### Scenario: Merge two defects composes the override API
+- **WHEN** a maintainer merges defect A into target B
+- **THEN** B's pattern is broadened to cover A's shape first, then A's pattern is voided so its occurrences re-match (attaching to B where the broadened pattern claims them) and A's abandoned fingerprint stays unclaimed
+- **AND** the queue's message-tier merge reuses the suggestion confirm endpoint and never rewrites the fingerprint

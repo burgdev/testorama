@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-query-live-api. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: RSQL filtering
 List endpoints SHALL accept an RSQL `filter` with standard FIQL operators over built-in
 fields (lifecycle/verdict vocabulary) and test run properties; key-scoped predicates are
@@ -17,6 +18,8 @@ inner-join for every operator; malformed filters return 400 with token/position 
   offset exceeds 100k
 - **THEN** the API returns 400/413/400 respectively with guidance (use facet / cursor)
 
+
+
 ### Requirement: Export
 `&format=csv` SHALL bypass paging and stream the full filtered result (server cap 100k rows).
 
@@ -24,17 +27,15 @@ inner-join for every operator; malformed filters return 400 with token/position 
 - **WHEN** a filter matches 5 000 test runs and CSV is requested
 - **THEN** the response streams 5 000 rows ignoring limit/offset
 
-### Requirement: Case-history rows carry their labels
 
-Every item of a case's result history
-(`GET /projects/{p}/testcases/{case}/results`) SHALL carry the
-entry's label pairs as `labels: [{name, value}]` (name = the label
-kind), deterministically ordered by (name, value) — the same shape the
-result document carries, so kind-based badge display (the
-user-scoped badge selection) renders without a second fetch. Entries
-without labels SHALL carry an empty array, never null. The pairs add
-no new surface: the rows they attach to already passed the caller's
-visibility boundary.
+
+### Requirement: Case-history rows carry their labels
+Every item of a case's result history (`GET /projects/{p}/testcases/{case}/results`) SHALL carry
+the entry's label pairs as `labels: [{name, value}]` (name = the label kind),
+deterministically ordered by (name, value) — the same shape the result document carries, so
+kind-based badge display (the user-scoped badge selection) renders without a second fetch.
+Entries without labels SHALL carry an empty array, never null. The pairs add no new surface:
+the rows they attach to already passed the caller's visibility boundary.
 
 #### Scenario: The wire shape is pinned
 
@@ -42,15 +43,13 @@ visibility boundary.
 - **THEN** the labeled entry carries exactly those two pairs (kind-ordered) and the label-free entry carries `[]`
 
 ### Requirement: Case history answers the purged state
-The case-history listing (GET /projects/{p}/testcases/{c}/results)
-SHALL answer the explicit purged state — the state name is `purged` —
-when the case's every attempt was removed by retention: the 200
-listing carries page.state = "purged" alongside the honest zero, never
-a silently-empty page and never a 404 (the case row survives its runs
-unless the case itself was purge-deleted). View-shaped emptiness SHALL
-NOT claim the state: a surviving (even hidden) carrier run keeps the
-state silent — hidden is not purged — and a filter-shaped empty is the
-filter's answer.
+The case-history listing (GET /projects/{p}/testcases/{c}/results) SHALL answer
+the explicit purged state — the state name is `purged` — when the case's every attempt was
+removed by retention: the 200 listing carries page.state = "purged" alongside the honest
+zero, never a silently-empty page and never a 404 (the case row survives its runs unless the
+case itself was purge-deleted). View-shaped emptiness SHALL NOT claim the state: a surviving
+(even hidden) carrier run keeps the state silent — hidden is not purged — and a filter-
+shaped empty is the filter's answer.
 
 #### Scenario: every attempt died with its runs
 - **WHEN** a case's runs were purged by the retention sweep (or the result-row ladder
@@ -79,6 +78,8 @@ with `filter` and `order`.
 > server-side implementation belongs to the query-plane lane
 > (add-query-builder-v2 task 5.1, BLOCKED there).
 
+
+
 ### Requirement: Upload lease state on the run row
 
 The testRuns list and detail rows MUST expose the derived lease state
@@ -100,6 +101,8 @@ never for leased runs.
 - **WHEN** a live run's lease refresh is older than the grace window
 - **THEN** the row answers `uploading: false` (the finisher owns the
   honest lapse)
+
+
 
 ### Requirement: Full-text contains over failure texts
 
@@ -136,6 +139,8 @@ history) without per-surface wiring.
 - **THEN** the API returns 400 with the field's supported operator
   (`~=`) in the message
 
+
+
 ### Requirement: The report search box carries the message dimension
 
 The report search box's token grammar SHALL accept `message:` tokens —
@@ -161,6 +166,8 @@ full set. The client-side row filter SHALL apply the tokens as well
 - **THEN** it offers the run's top failure messages with counts (the
   failure census), click-to-add as a quoted `message:` chip
 
+
+
 ### Requirement: Numeric property filters use a write-time projection
 
 Numeric comparisons on properties SHALL read a maintained DOUBLE
@@ -176,6 +183,8 @@ comparison; ordering operators use the projection.
 - **THEN** both dialects return the same rows with no 500 and no
   silent zero-matching
 
+
+
 ### Requirement: The compile conformance matrix
 
 Every field kind × operator pair SHALL compile and execute on both
@@ -188,6 +197,8 @@ fail with a 400 naming the field and operator, never a 500.
 - **WHEN** a filter applies ~= to a property key
 - **THEN** the response is either the matched rows or a 400 naming
   the operator and field — never a 500 from broken SQL
+
+
 
 ### Requirement: Transform plugins run outside the write transaction
 
@@ -202,6 +213,8 @@ nothing.
 - **THEN** the other writes complete without blocking on the
   transform
 
+
+
 ### Requirement: The blob ledger has one owner
 
 The blob ledger SHALL be mutated only through its owning seam, and
@@ -215,6 +228,8 @@ run_artifacts SHALL keep its ledger row.
   run_artifacts row
 - **THEN** the blob's ledger row survives the reconcile
 
+
+
 ### Requirement: Confirmed-numeric fields compare numerically
 
 The system SHALL compare literals on confirmed-numeric fields (the field
@@ -225,6 +240,8 @@ non-finite or non-decimal literals with 400.
 
 - **WHEN** a filter compares build_order to a non-numeric literal
 - **THEN** the response is 400 naming the field
+
+
 
 ### Requirement: The finisher reads heartbeat-sourced activity only
 
@@ -238,6 +255,8 @@ run live forever.
   far future
 - **THEN** the run still times out once its real activity lapses
 
+
+
 ### Requirement: The conformance matrix sees real rows
 
 The system SHALL run the operator x field conformance matrix against a
@@ -249,11 +268,11 @@ dialect it can reach, and SHALL report dialects it skipped.
 - **WHEN** a populated row would break a query shape on one dialect
 - **THEN** the matrix fails naming the operator and field
 
-### Requirement: Tree responses cache only on a complete invalidation clock
 
-The grouped-tree response cache (keyed on the request shape plus the
-run's outbox marker) SHALL bypass — never store nor serve — any tree
-shape whose invalidation clock is incomplete:
+
+### Requirement: Tree responses cache only on a complete invalidation clock
+The grouped-tree response cache (keyed on the request shape plus the run's outbox marker) SHALL bypass
+— never store nor serve — any tree shape whose invalidation clock is incomplete:
 
 - defect grouping (defect state changes emit project-scoped events;
   no run marker moves);
@@ -270,6 +289,7 @@ run-scoped events, and every verdict-writing transaction (ingest,
 finish + gate, hide re-derive, repair, quota row deletes) moves the
 marker. The consistency law: any committed transaction that changes a
 run's classic-grouped tree shape moves the run's outbox marker.
+
 
 #### Scenario: A milestone-entity filter never populates the cache
 
@@ -324,4 +344,3 @@ collapses the round trips and scans the page's failing results once.
 - **WHEN** the page contains live runs (no finish snapshot)
 - **THEN** they are excluded from the batch and carry no badge, as
   before
-

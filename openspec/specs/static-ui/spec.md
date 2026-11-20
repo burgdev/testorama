@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-static-ui. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Runtime-configurable SPA
 
 The web dist MUST ship a runtime env.js (placeholder values) loaded
@@ -23,6 +24,7 @@ and report links through reportBase() from that env.
 - **THEN** the SPA calls that API origin and links report URLs there
   without any rebuild
 
+
 ### Requirement: UI container image
 
 The repo MUST build an nginx-based UI image: multi-stage (pnpm build →
@@ -35,6 +37,7 @@ report mounts to the server (same-origin, no config).
 - **WHEN** the container starts with env vars set
 - **THEN** env.js contains the values and clients see them on next
   visit (no-store)
+
 
 ### Requirement: Server CORS for split mode
 
@@ -50,6 +53,7 @@ no CORS headers) covering the API surface for cross-origin UIs.
 
 - **WHEN** no origins are configured
 - **THEN** no CORS headers are emitted
+
 
 ### Requirement: Compressed wire serving with named exclusions
 The server SHALL negotiate gzip content-coding on `Accept-Encoding: gzip`
@@ -81,4 +85,3 @@ including identity-served ones — so shared caches never mix encodings.
 #### Scenario: Brotli
 - **WHEN** no stdlib brotli implementation exists and the lane does not own go.mod
 - **THEN** gzip-only is shipped and brotli is recorded as deferred, not silently dropped
-

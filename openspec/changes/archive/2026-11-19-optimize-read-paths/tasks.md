@@ -35,5 +35,5 @@
 - [x] 6. THE LEDGERED ITEMS: noop-row persistence stopped (anchor
       invariant respected) or BLOCKED with reason; fat-column narrowing
       the same
-- [ ] 7. Gates: full suites green; no planner regressions (the 00048
-      pins still green); vocabulary; evidence.md complete
+- [x] 7. Gates: full suites green; no planner regressions (the 00048
+      pins still green); vocabulary; evidence.md complete (landed a1b3949e)

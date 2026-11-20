@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-case-collaboration. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Comments on test cases
 
 The platform SHALL provide comments on test CASES as relational rows
@@ -52,6 +53,8 @@ an append-only audit row targeting the case.
 
 - **AND** when the comment itself is deleted, its refs drop and the ledger refcounts decrement in the same transaction
 
+
+
 ### Requirement: Case membership and responsibility
 
 The platform SHALL provide per-case membership rows referencing the
@@ -90,6 +93,8 @@ by a set filter SHALL refuse with a clear 400.
 - **WHEN** the cases list is filtered `owner==<userId>` or `member=in=(a,b)`
 
 - **THEN** only cases carrying those members answer, and `owner!=<userId>` returns every case NOT owned by that user including owner-less ones
+
+
 
 ### Requirement: Per-case change log over the audit plane
 
@@ -131,13 +136,12 @@ deleted comment bodies never match).
 
 - **THEN** every surface answers the same 404 as a missing case — reads and writes alike, never an existence oracle
 
-### Requirement: Collaboration respects the visibility boundary
 
-All case-collaboration surfaces — comment reads and writes,
-attachment byte streams, membership reads and writes, and the
-changelog — SHALL apply the case-visibility boundary the cases
-surface applies: a case visible only in runs outside the caller's
-boundary behaves exactly like a missing case. Bypassing roles see the
+
+### Requirement: Collaboration respects the visibility boundary
+All case-collaboration surfaces — comment reads and writes, attachment byte streams, membership reads and writes, and the changelog — SHALL apply
+the case-visibility boundary the cases surface applies: a case visible only in runs outside
+the caller's boundary behaves exactly like a missing case. Bypassing roles see the
 unfiltered surfaces.
 
 #### Scenario: Bounded viewer
@@ -147,4 +151,3 @@ unfiltered surfaces.
 - **THEN** each request answers 404, identical to an unknown case
 
 - **AND** the same requests for an im910-run case succeed, while a bounded editor's write against the hidden case also answers 404
-

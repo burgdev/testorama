@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-plugin-system. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Registered sidecar plugins
 Plugins SHALL register via manifest and receive events as at-least-once webhooks with
 retries and a dead-letter queue with redelivery.
@@ -11,6 +12,7 @@ retries and a dead-letter queue with redelivery.
 - **WHEN** a registered plugin is unreachable when an event fires
 - **THEN** delivery retries with backoff and lands in the DLQ; the test run flow is unaffected
 
+
 ### Requirement: Sync transforms with backpressure
 Transform hooks SHALL run inline under a shared per-batch budget; exceeding it moves
 the batch to the async worker; fail policy is per plugin.
@@ -18,6 +20,7 @@ the batch to the async worker; fail policy is per plugin.
 #### Scenario: Slow transform
 - **WHEN** transforms exceed the batch budget
 - **THEN** ingest returns 202 and the batch completes via the worker without data loss
+
 
 ### Requirement: Bounded transform dispatch (per-plugin backpressure)
 Plugin transform hooks SHALL run behind per-plugin bounded queues with a global
@@ -44,6 +47,7 @@ stop drains admitted work.
 - **THEN** the plugin's status surfaces pending and dropped counters, and stop drains
   admitted jobs before the workers exit
 
+
 ### Requirement: Plugin registration tokens
 Plugin registration SHALL bind one live token per plugin id: minted tokens carry the
 plugin's scopes, only peppered digests are retained, and re-registering rotates the
@@ -59,6 +63,7 @@ token with immediate effect.
 token minted under a different pepper is presented
 - **THEN** verification fails without revealing anything about other identities
 
+
 ### Requirement: Periodic plugin heartbeats
 The host SHALL support an opt-in periodic health.check fan-out over running plugins,
 feeding the health surface and the audit trail at the probe cadence.
@@ -72,6 +77,7 @@ feeding the health surface and the audit trail at the probe cadence.
 - **WHEN** a probed plugin never answers its health check
 - **THEN** the probe is audited as failed and its timeouts count toward the existing
 circuit breaker; non-running plugins are not probed
+
 
 ### Requirement: Plugin core (manifest, lifecycle, version negotiation)
 The host SHALL discover plugins from the configured plugin dir via validated manifests,
@@ -97,4 +103,3 @@ breaker.
 - **THEN** its environment contains only injected identity variables and explicitly
   configured non-secret literals — never the host's environment — and hook payloads
   carry no server credentials
-

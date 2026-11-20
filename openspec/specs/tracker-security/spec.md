@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change fix-b4-23. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Tracker tokens resolve only on the declared host
 
 The system SHALL resolve a provisioned tracker token only when the
@@ -28,4 +29,3 @@ else, across process restarts.
 
 - **WHEN** a token-bearing request is refused
 - **THEN** the refusal message names no host
-

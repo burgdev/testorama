@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-metric-history. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Metric extraction from attachments
 Metric attachments in the three supported carrier formats SHALL be extracted at ingest
 into typed metric rows at result grain, behind a per-project toggle that is off by
@@ -31,6 +32,7 @@ default, with detection that never relies on ambiguous content sniffing.
 - **THEN** the rows are stored but flagged (quarantine), never silently merged into the
   existing series, and the metric registry surfaces the conflict
 
+
 ### Requirement: Series identity with dimension model
 A metric series SHALL be identified by case x metric name x identity-dims sourced from
 an explicit per-project dim allowlist that defaults to empty, where each allowlisted
@@ -47,6 +49,7 @@ test parameters already folded into case identity SHALL NOT be double-counted as
 - **THEN** the series continues with version annotating points (color-by/filter), not a
   new one-point series per release
 
+
 ### Requirement: Forever retention with rebuild safety
 Scalar metrics and per-run series summaries (min/max/mean/p95/count) SHALL be retained
 forever as a case_aggregates sibling, raw dense points SHALL prune with their attachment
@@ -58,6 +61,7 @@ state-snapshot sets so a rebuild preserves metric history beyond attachment rete
   rebuilt from raw + snapshot
 - **THEN** every scalar and per-run summary remains queryable and the case trend is
   unchanged
+
 
 ### Requirement: Query API and chart preferences
 The API SHALL expose a metric registry (names, types, units, quarantine flags) and
@@ -77,6 +81,7 @@ user-overridable with defaults when unset, restricted to the JSON-safe subset.
   test run properties, and the rendered chart (e.g. histogram) groups per serial without
   any denormalized storage
 
+
 ### Requirement: Viewer integration without forking
 The embedded Allure viewer SHALL remain byte-identical (golden fetch-contract guarded)
 while metric attachments in the viewer surface a same-origin mini-plot iframe and an
@@ -89,4 +94,3 @@ pruning.
   opened
 - **THEN** the attachment shows the standard missed placeholder while the injected
   series link and iframe still render the full history from the metrics table
-

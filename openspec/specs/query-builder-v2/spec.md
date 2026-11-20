@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change fix-filter-unification. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: One filter component, every surface
 
 The web SPA SHALL provide one filter component (TorFilter) used by
@@ -23,6 +24,7 @@ groups apply per surface, and SHALL NOT infer context from the route.
   label_kinds) are offered; unregistered keys typed raw render with a
   warning glyph and are never offered
 
+
 ### Requirement: The one-height token law
 
 Every inline item in the filter bar SHALL render at exactly the token
@@ -34,6 +36,7 @@ component test across both themes and the composed-report scope.
 - **WHEN** an and/or connector renders beside field and value chips
 - **THEN** its height equals every other token (no line-box drift,
   app font, no italic)
+
 
 ### Requirement: Named saved filters
 
@@ -58,6 +61,7 @@ within the dialog body.
 - **THEN** the overlay stays open and the picker or value step shows;
   the bar does not collapse
 
+
 ### Requirement: Quick favorite chips
 
 The testruns, cases, and dashboard surfaces SHALL offer quick
@@ -71,6 +75,7 @@ SHALL combine with or.
   chip, both filtering on the platform field
 - **THEN** the query joins them with or, visible as a connector
 
+
 ### Requirement: The dialog expert mode
 
 The expand dialog SHALL hide the raw RSQL lane behind an expert-mode
@@ -82,6 +87,7 @@ switch; when enabled the lane SHALL render syntax-highlighted RSQL
 - **WHEN** the viewer opens the expand dialog
 - **THEN** only the token builder shows; the RSQL lane is absent until
   the expert-mode switch is on
+
 
 ### Requirement: Templates combine and render as names
 
@@ -98,6 +104,7 @@ RSQL — never the template's raw tokens inline.
   existing tokens plus ONE named chip whose tooltip shows the
   template's RSQL
 
+
 ### Requirement: The filter on defects and inside a testrun
 
 The unified filter SHALL appear on the defects surface (text-mode
@@ -110,4 +117,3 @@ context run-results: result fields, labels, message text).
 - **THEN** the TorFilter surface offers the run-results groups (result
   status, name, labels, message text) and the tree search's parity
   behavior is preserved
-

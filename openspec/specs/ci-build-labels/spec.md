@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-ci-build-labels. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Label-gated PR builds
 PRs labeled BUILD:cli SHALL produce CLI binary artifacts attached to the run and
 a marker-based PR comment with download instructions, and PRs labeled
@@ -18,6 +19,7 @@ built only when the merged PR carried BUILD:docker.
 #### Scenario: Main merge without the label
 - **WHEN** a PR without BUILD:docker merges to main
 - **THEN** no edge image is built or pushed
+
 
 ### Requirement: Prerelease flow
 `just release --pre <channel>` SHALL create the next semver prerelease tag whose
@@ -36,4 +38,3 @@ prerelease sections into one stable section.
 - **WHEN** rc.2 is cut (new section, rc.1 untouched) and later v0.3.0 stable lands
 - **THEN** all v0.3.0-rc.* sections are folded into the single `## [0.3.0]`
   section (entries unioned, deduped by PR number) and the auto notes are gone
-

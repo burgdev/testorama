@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-link-templates. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Template engine with settings-backed variables
 The platform SHALL render `{ns.key}` templates over test run context with locked-vs-editable
 variable origins and an allowlisted env namespace, reporting unresolvable placeholders at
@@ -29,3 +30,24 @@ test runs and reports.
 - **WHEN** the tracker-integrations change ports prefill/issue templates onto the shared engine
 - **THEN** the engine is the single substitution surface (namespaces, filters, save-time validation); until then the triage prefill surface keeps its minimal substitution and is unaffected by run-link configuration
 
+
+
+### Requirement: Link scheme allowlist
+When a link template is saved, the server SHALL accept it only if its
+literal prefix (before the first variable) is a URL with an `http`,
+`https` or `mailto` scheme. When a template is rendered, the server
+SHALL drop any resulting link whose scheme is outside that allowlist,
+after variable substitution. A variable value therefore cannot turn a
+link into `javascript:`/`data:`. Links that are already stored and
+fail the rule SHALL be reported by `testorama doctor` (or an
+equivalent admin check) and rendered as text.
+
+#### Scenario: Script scheme on save
+- **WHEN** an admin saves the template `javascript:alert(1)`
+- **THEN** the API responds 400 naming the disallowed scheme
+
+#### Scenario: Scheme injected through a variable
+- **WHEN** the template `{props.link}` renders with
+  `props.link = "javascript:alert(1)"`
+- **THEN** the rendered link is omitted, and the value is available
+  only as text

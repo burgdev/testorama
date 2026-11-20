@@ -3,18 +3,14 @@
 ## Purpose
 TBD - created by archiving change add-settings-ux. Update Purpose after archive.
 ## Requirements
-### Requirement: Traceability sources are named, multi-entry, two-plane
 
-The single per-project extraction config row is REPLACED by a named
-sources list (`requirement_sources`): each source carries a name,
-`labelName`, `linkType` (independent toggles — empty disables that
-seam), `keyPattern`, `urlTemplate`, `enabled` and `position`. Source
-names SHALL be unique within their plane (global or project) and
-duplicated names SHALL be refused with 409. Positions SHALL order the
-list within a plane; equal positions are legal and resolve
-deterministically by (position, name). All CRUD rides the API with the
-full-replace patch semantics (`name` + the four extraction fields;
-`enabled`/`position` optional — nil keeps the current value).
+### Requirement: Traceability sources are named, multi-entry, two-plane
+The single per-project extraction config row is REPLACED by a named sources list (`requirement_sources`): each source carries a name, `labelName`, `linkType` (independent toggles — empty disables that seam), `keyPattern`, `urlTemplate`, `enabled` and `position`. Source names SHALL be
+unique within their plane (global or project) and duplicated names SHALL be refused with
+409. Positions SHALL order the list within a plane; equal positions are legal and resolve
+deterministically by (position, name). All CRUD rides the API with the full-replace patch
+semantics (`name` + the four extraction fields; `enabled`/`position` optional — nil keeps
+the current value).
 
 #### Scenario: Duplicate name in one plane refuses
 
@@ -40,6 +36,8 @@ plane by (position, name) — the same order the extraction engine walks.
 - **WHEN** a project with one own source reads its sources list while two global sources exist
 - **THEN** the list carries three entries: the two globals first (origin `global`), then the project's own (origin `project`)
 
+
+
 ### Requirement: Projects hide or add — never modify a global
 
 A project SHALL add its own sources freely, and its ONLY power over a
@@ -60,6 +58,8 @@ project-plane source SHALL NOT create hide rows.
 
 - **WHEN** a hide is posted for an id that is no source at all, or for a project-plane source
 - **THEN** the nonexistent id answers 404 and the project-plane id answers 400; no hide row exists
+
+
 
 ### Requirement: Default-empty — extraction never runs silently
 
@@ -88,6 +88,8 @@ SHALL behave identically across the upgrade for every project.
 - **WHEN** a project had no config row on the legacy deployment
 - **THEN** after the upgrade its effective list is exactly the seeded global `requirement` source — the same single-source world as before
 
+
+
 ### Requirement: The engine walks the effective source list
 
 Requirement extraction at ingest SHALL read the project's EFFECTIVE
@@ -105,6 +107,8 @@ their existing semantics per source.
 - **WHEN** a global source extracted a claim and the project then hides it
 - **THEN** the next ingest touching that case deletes the source='code' link (the stub survives, enrichable) while manual/import links stay untouched
 
+
+
 ### Requirement: The single-config surface is a compat layer
 
 `GET/PUT /projects/{p}/requirements/config` SHALL stay mounted for the
@@ -119,6 +123,8 @@ named-sources surface supersedes it.
 
 - **WHEN** the seeded global `requirement` default is visible for a project and the compat PUT stores a custom config
 - **THEN** the project's effective extraction is exactly the PUT body — the global default is hidden in the same transaction
+
+
 
 ### Requirement: Settings export/import carries the sources world
 
@@ -141,4 +147,3 @@ sections SHALL warn that sources win.
 
 - **WHEN** a pre-sources export document (`requirements_config` only) imports
 - **THEN** the project's `requirement` source carries the legacy fields and the global default is hidden — the 00025 mapping, re-applied
-

@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-remote-import. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: URL as an upload source
 The `testo upload` command MUST accept an HTTP(S) URL as the source. The
 client MUST resolve the location shape — single archive (zip/tar.gz),
@@ -61,6 +62,8 @@ zip.
 - **THEN** the command exits non-zero with a classification error naming
   what was probed
 
+
+
 ### Requirement: Pluggable import formats
 
 Import formats MUST live in a registry keyed by format ID. Core MUST
@@ -83,6 +86,8 @@ API body field stays `format`.)
 - **THEN** `--format <id>` resolves to it and its results ingest like any
   other format
 
+
+
 ### Requirement: Attachment size gate
 
 Imports MUST accept a max-attachment size in human units (b/kb/mb/gb/tb,
@@ -102,6 +107,8 @@ gate alone.
 - **WHEN** `--max-attachment 10` is given
 - **THEN** the cap is 10 MiB
 
+
+
 ### Requirement: Report snapshot artifact
 
 `--include-report` MUST preserve the fetched location as a zip artifact
@@ -117,6 +124,8 @@ document).
 - **THEN** the testrun exposes a downloadable report-snapshot artifact
   whose bytes round-trip to the original location
 
+
+
 ### Requirement: Server-side remote import job
 
 The run-scoped route (`POST /api/v1/projects/{p}/testruns/{ref}/remote-import`, `{ref}` = external_ref of an existing run) SHALL keep its existing behavior; both routes SHALL share the enqueue validation, the job machinery (late `TestRunID` binding), and the finish semantics (default finish, reason implicit-batch; `finish:false` keeps the run live — the job, never a mid-stream batch, owns the finish).
@@ -125,6 +134,8 @@ The run-scoped route (`POST /api/v1/projects/{p}/testruns/{ref}/remote-import`, 
 
 - **WHEN** a remote import is enqueued on the run-scoped route
 - **THEN** the job binds the named run exactly as before (explicit-bind path), and its status answers on both the run-scoped and project-scoped status routes while the serving process owns the job in memory
+
+
 
 ### Requirement: SSRF guard on server-side fetches
 
@@ -168,6 +179,8 @@ explicitly allows private hosts.
 - **THEN** the API rejects it with the known-field list instead of
   silently dropping them
 
+
+
 ### Requirement: Idempotent re-import
 
 Re-importing the same URL MUST re-produce identical result identities;
@@ -179,6 +192,8 @@ state imported/deduped counts.
 - **WHEN** the same location imports twice
 - **THEN** no duplicate results appear and the second report counts them
   as deduped
+
+
 
 ### Requirement: Project-scoped import identity
 
@@ -213,6 +228,8 @@ The enqueue's project gate SHALL carry the same auto-create awareness the batch-
 - **WHEN** the same executor-less URL is imported twice with no ref
 - **THEN** both jobs resolve the same `UP-<8hex>` ref and land on ONE run, the second import deduping every file
 
+
+
 ### Requirement: Returned-ref contract
 
 The project-scoped job status GET (`GET /api/v1/projects/{p}/remote-import/{id}`, ownership bound by project — the run id is not knowable before the first batch resolves it) and the final SSE `import.progress` done frame SHALL carry the resolved-or-assigned `ref` explicitly; the 202 SHALL carry it when the explicit tier made it known at enqueue. The CLI ref-less URL upload SHALL print the completion line naming the ref and the `--testrun-ref` reuse.
@@ -222,6 +239,8 @@ The project-scoped job status GET (`GET /api/v1/projects/{p}/remote-import/{id}`
 - **WHEN** a project-scoped import reaches done
 - **THEN** the project-scoped status GET and the done frame both answer the same `ref` (and `testrunId`), and a wrong-project status read answers the same 404 envelope as an unknown job id
 
+
+
 ### Requirement: URL normalization for assigned identity
 
 The assigned-ref hash input SHALL normalize the URL: scheme and host lowercased, default ports (`:80`/`:443`) dropped and non-default ports kept, the path kept as-is (case-sensitive, never slash-folded), the query re-encoded with sorted keys and values, and the fragment dropped.
@@ -230,6 +249,8 @@ The assigned-ref hash input SHALL normalize the URL: scheme and host lowercased,
 
 - **WHEN** two URLs differ only by host case, default port, or query parameter order
 - **THEN** they mint the same `UP-` ref; URLs differing by path case, trailing slash, or query values mint different refs
+
+
 
 ### Requirement: Ref-optional CLI URL uploads
 
@@ -245,6 +266,8 @@ The assigned-ref hash input SHALL normalize the URL: scheme and host lowercased,
 - **WHEN** the server job stays `running` past `--job-timeout`
 - **THEN** the CLI exits naming the job id and the status route to re-check, stating that the server job continues — never implying the import died
 
+
+
 ### Requirement: Ref salting opt-in
 
 The server SHALL support a boot-time imports.ref_salt_url (default false) and a per-project override: when active, tier-2 (executor-derived) refs are salted as <job>#<order>@<8hex> (the normalized-URL sha256 prefix - the same hash tier 3 mints). Explicit refs and UP- assignments SHALL NOT be salted. Same-URL imports converge under the salt; distinct artifact URLs split branch collisions.
@@ -256,6 +279,8 @@ The server SHALL support a boot-time imports.ref_salt_url (default false) and a 
 - WHEN the same URL is re-imported
 - THEN the runs converge (deterministic salt)
 
+
+
 ### Requirement: Failed imports finalize landed work
 
 A remote-import job that fails after at least one batch landed SHALL finalize its run (lifecycle finished, reason implicit-batch, honest landed counts). A failure before any batch landed SHALL leave no run. finish:false SHALL be honored on the failure path.
@@ -263,6 +288,8 @@ A remote-import job that fails after at least one batch landed SHALL finalize it
 #### Scenario: mid-stream failure finalizes with honest counts
 - WHEN a job fails after N batches landed
 - THEN the run is finished with those counts and a healed re-import converges to completeness
+
+
 
 ### Requirement: Static-host known path set
 Static report hosts MUST serve a discoverable report vocabulary: the location's listing
@@ -293,3 +320,121 @@ attachment bytes remain reachable by reference only.
   executor facts (executor source) and the environment keys (file
   source)
 
+
+
+
+### Requirement: Bounded concurrent walk fetches
+The import's walk-based fetches (directory listing walks and the report formats' per-file fetch passes) MUST fetch
+files through a bounded worker pool — default 6 workers, operator-tunable via
+`TESTORAMA_IMPORT_CONCURRENCY` (validated at boot, bounds 1..16; 1 restores the serial path)
+— while preserving every serial-path contract: results are emitted strictly in WALK order
+(the resume journal's keys, batch composition and report counters never see completion
+order), every worker fetch passes the same fetch boundary (per-request timeout, path safety
+checks, SSRF netguard), and a cancelled import drains in-flight fetches promptly without
+emitting.
+
+#### Scenario: Thousands of small files import in parallel
+
+- **WHEN** a listing location holds thousands of result files on a
+  high-latency host
+- **THEN** the import fetches up to the configured worker count
+  concurrently and emits every file in the same order a serial import
+  would have produced
+
+#### Scenario: A mis-tuned concurrency knob fails at boot
+
+- **WHEN** the server boots with `TESTORAMA_IMPORT_CONCURRENCY` set
+  outside 1..16 or not an integer
+- **THEN** startup fails with an error naming the knob and its bounds
+
+#### Scenario: Cancellation mid-walk
+
+- **WHEN** the import's context is cancelled while workers are
+  mid-fetch
+- **THEN** in-flight fetches abort through their request contexts and
+  the import returns the context error without hanging or leaking
+
+#### Scenario: Big bodies do not multiply unbounded
+
+- **WHEN** the walked files are large relative to the batch budget
+- **THEN** a byte-claim damper degrades the pool toward fewer
+  in-flight fetches (the streaming lane's batch-bounded memory story
+  holds; the per-file fetch cap remains absolute)
+
+### Requirement: Total-byte cap lanes
+The import total-byte cap (`imports.max_total_mb` / `--max-total`) MUST
+be SOFT for attachments: results and perf files always land; once the
+remaining budget cannot fit an attachment, that attachment and every
+subsequent attachment MUST be skipped and recorded in the ImportReport's
+`skipped_attachments` (name, size, and the remaining budget at the lane
+closure), never fatal, with one lane-closure warning naming the cap. The
+cap MUST stay HARD (`ErrTooManyBytes`) for non-attachment streams —
+result/perf/context bytes crossing the cap refuse the import. The
+preflight MUST distinguish the two wherever the transport carries
+names+sizes: a projection over the cap whose RESULT bytes stay in-cap
+proceeds (soft) with a warning in the preflight event; a result-byte
+overage refuses, carrying the projected figures; an unknown split keeps
+the conservative total refusal. Every total-cap failure envelope MUST
+carry guidance naming `imports.max_total_mb` and `--max-total`.
+
+#### Scenario: Attachments over the cap skip, the import lands
+
+- **WHEN** a source's attachments sum past the total cap but its result
+  bytes fit, on any transport
+- **THEN** the import succeeds, every result lands, each non-fitting
+  attachment (and every later one, smaller included) is recorded in
+  `skipped_attachments`, and the job summary carries the skipped count
+  and bytes
+
+#### Scenario: Results over the cap refuse with named knobs
+
+- **WHEN** a source's RESULT bytes alone project or cross past the cap
+- **THEN** the import refuses with `ErrTooManyBytes` carrying the
+  result-byte figures, and the failure envelope's guidance names
+  `imports.max_total_mb` and `--max-total`
+
+#### Scenario: Preflight warns and proceeds on the attachment-shaped overage
+
+- **WHEN** the preflight projects a total over the cap, the transport
+  measured the attachment split, and the result bytes stay in-cap
+- **THEN** the job proceeds, the preflight event carries the soft-cap
+  warning, and the import lands with soft attachment skipping
+
+
+### Requirement: Progress result dimension
+Preflight estimates and import progress MUST carry a RESULT dimension
+alongside the file/byte counters (transport truth): the estimate
+projects result records where the transport or the report's own index
+can know them, static-report branches NEVER project a result count as a
+file total (the file total stays unknown when attachment density is
+unmeasurable), and job progress carries the classified result count as
+batches land. Rendered lines show the file total only when it is a
+file-kind projection.
+
+#### Scenario: Results, not files, answer "how many tests"
+
+- **WHEN** a static-report source projects ~N results with an
+  unmeasurable attachment density
+- **THEN** the projection carries ~N as the RESULT dimension, the file
+  total stays unknown, and progress lines read `↓ N files · ~R test
+  results (B)` — never `↓ N/~R files`
+
+
+### Requirement: Transient fetch retry
+Per-file fetches MUST retry TRANSIENT transport failures a bounded
+number of times (default 3 attempts, exponential backoff, Retry-After
+honored and capped): connection refused/reset/aborted, EOF, and 429 /
+502 / 503 / 504. Non-transient failures — 404, 403, DNS, TLS, other
+statuses — MUST fail immediately without retry.
+
+#### Scenario: A throttling origin recovers mid-walk
+
+- **WHEN** an origin refuses the first connections for a file
+  mid-import and then serves it
+- **THEN** the import completes cleanly, having retried within bounds
+
+#### Scenario: A definitive absence never retries
+
+- **WHEN** a fetched file answers 404
+- **THEN** the fetch fails fast with the typed not-found error — exactly
+  one request, no retry

@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-analytics-foundations. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: The milestone entity with aliases and merge
 A milestone SHALL be a project-scoped entity (kind release|iteration,
 status planned|open|released|archived, dates, origin
@@ -25,6 +26,7 @@ shadow an existing name or alias SHALL be refused in both directions.
 - **THEN** the write is refused with a conflict error, never silently
   re-pointed
 
+
 ### Requirement: Source rules over run properties
 Milestone source rules SHALL mirror the requirement_sources pattern:
 global (`project_id=''`) and project planes with per-project hides, an
@@ -44,6 +46,7 @@ key SHALL be api > ci > executor > transform:* > file.
 - **WHEN** a source rule names a label kind as its property key
 - **THEN** the rule is refused at write time (labels are result-level and
   multi-valued per run)
+
 
 ### Requirement: Membership derivation with manual precedence
 `testruns.milestone_id` + `milestone_source` SHALL be derived on every
@@ -67,6 +70,7 @@ runs SHALL be first-class: `milestone=isnull=true` in RSQL and an
 - **THEN** only `milestone_source='source'` rows move, manual assignments
   are untouched, and the dry-run preview counts match the applied result
 
+
 ### Requirement: Auto-materialize with guard rails
 An unknown name yielded by a rule SHALL materialize a milestone with
 origin=ingest and status=open (no draft state). Guard rails SHALL apply:
@@ -79,6 +83,7 @@ and the project setting `milestones.auto_create` = auto|tracker_only|off.
   open ingest-origin milestone in a project
 - **THEN** the run stays unassigned, no milestone is created, and the
   ingest batch response carries the cap warning
+
 
 ### Requirement: milestone_cases census and the frozen verdict
 `milestone_cases` SHALL hold the per-milestone per-case final status
@@ -107,6 +112,7 @@ re-enables the live fill.
 - **THEN** the case stamps known=0 (resolved is not known), matching the
   run verdict's cnt_known_fails semantics
 
+
 ### Requirement: Defect milestone stamps
 `defects.introduced_milestone_id` + `fixed_milestone_id` SHALL be stamped
 at first occurrence and at the fixed transition respectively, so
@@ -117,6 +123,7 @@ repoints the stamps before the source row dies.
 - **WHEN** a defect's first occurrence lands in milestone 1.3 and it
   transitions to fixed while 1.4 is assigned
 - **THEN** the defect reads introduced_in 1.3 / fixed_in 1.4
+
 
 ### Requirement: RSQL milestone fields
 The query API SHALL accept `milestone==<name|alias>` (resolution through
@@ -130,4 +137,3 @@ fields through the testrun join.
   open milestone with an earlier due_at appears
 - **THEN** the filter resolves to that new milestone on the next read
   without editing the dashboard
-

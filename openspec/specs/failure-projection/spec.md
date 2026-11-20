@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-analytics-foundations. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: message_key frozen at result insert
 Every test_results row SHALL carry `message_key` written ONCE at insert —
 the hash of status + the first normalized message line, byte-identical to
@@ -28,6 +29,7 @@ for genuinely empty messages, never a synthetic catch-all.
 - **THEN** both values are identical (the projection is the same hash,
   stored at insert, not a second formula)
 
+
 ### Requirement: defect_id as the match-time snapshot
 `test_results.defect_id` SHALL be the match-time defect snapshot: written
 only into an empty prior value, frozen at match time like
@@ -42,6 +44,7 @@ closes makes the fail no longer known on every surface that computes it.
 - **THEN** the stored snapshot stays D1 (the guarded update touches only
   empty values)
 
+
 ### Requirement: The AI-verdict ingest contract
 Results SHALL accept an optional free-text AI verdict + next-action (one
 column, both wire forms accepted — JSON object or bare string, 4KiB bound
@@ -53,4 +56,3 @@ runner: Testorama never executes or interprets verdicts.
 - **WHEN** a results file carries aiVerdict as a JSON object
 - **THEN** the file ingests normally with the verdict stored, instead of
   being rejected the way a malformed payload would be
-

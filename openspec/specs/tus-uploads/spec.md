@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-tus-uploads. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Resumable large-artifact uploads
 Large artifacts SHALL upload through a tus-protocol endpoint (embedded tusd)
 with byte-level resume, checksum verification, and staged completion into the
@@ -18,6 +19,7 @@ files continue on the batch path.
 - **WHEN** a results batch of 30 small JSONs uploads
 - **THEN** it uses the existing batch POST unchanged (journal retry, idempotent
   upserts)
+
 
 ### Requirement: Completion-pool lifecycle
 The tus completion consumer SHALL run on the server's lifecycle context
@@ -43,6 +45,7 @@ canceled context.
 - **WHEN** the promote fully landed but the context is already canceled
 - **THEN** the staged file is removed anyway — the next boot must not
   re-feed a finished upload through recovery
+
 
 ### Requirement: Boot-time recovery of completed leftovers
 A server boot over an existing tus staging directory SHALL run a recovery
@@ -70,4 +73,3 @@ staging entries (the TTL sweep owns those).
   declared size
 - **THEN** recovery leaves it untouched; the client resumes it through
   the tus protocol (byte-exact HEAD offset across the restart)
-

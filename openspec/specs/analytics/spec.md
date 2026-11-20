@@ -3,6 +3,7 @@
 ## Purpose
 TBD - created by archiving change add-pluggable-analytics. Update Purpose after archive.
 ## Requirements
+
 ### Requirement: Zero telemetry by default
 A deployment with no analytics and no error DSN configured SHALL make
 exactly zero outbound requests the operator did not configure: no
@@ -16,6 +17,7 @@ load the SPA surface and assert zero unexpected connections.
 #### Scenario: Fresh boot phones home never
 - **WHEN** a server boots with default configuration and a client loads the SPA and the read endpoints
 - **THEN** no outbound connection is attempted anywhere, the served shell equals the embedded bundle document, and the CSP is the locked-down baseline
+
 
 ### Requirement: Global analytics config, native providers only
 Analytics SHALL be deployment-global configuration (`[analytics]` in
@@ -36,6 +38,7 @@ errors.
 - **WHEN** the config sets provider = "matomo"
 - **THEN** boot fails listing the native set and pointing at the plugin system
 
+
 ### Requirement: The provider seam mirrors the plugin protocol
 The provider seam SHALL match the plugin-platform protocol methods
 1:1 (openspec add-plugin-platform: plugins speak public JSON-RPC,
@@ -50,6 +53,7 @@ with zero reshaping.
 #### Scenario: The seam is liftable
 - **WHEN** the add-plugin-platform lane moves a provider behind stdio JSON-RPC
 - **THEN** the describe/forwardEvent method shapes and payload types are unchanged: only the transport moves
+
 
 ### Requirement: Auto-pageview disabled, route names only (data-content ban)
 Provider script tags injected into the SPA shell SHALL disable
@@ -71,6 +75,7 @@ content, no project/run/test names.
 - **WHEN** the SPA navigates to /projects/acme/testruns/42/report
 - **THEN** the tracked pageview is the route name "testrun-report", and nothing containing the project or run id is transmitted
 
+
 ### Requirement: Shell injection point + CSP extension in core
 The server SHALL own the generic `<head>` injection point: when a
 native provider is configured, its script tag is injected before
@@ -84,6 +89,7 @@ provider's beacon origin and the error-DSN ingest origin join
 #### Scenario: Unconfigured shell is untouched
 - **WHEN** no analytics and no error DSN are configured
 - **THEN** the shell document and CSP serve exactly as built
+
 
 ### Requirement: The TUI proxy lane (server forwards, closed grammar)
 The TUI SHALL NOT integrate an analytics SDK. The server SHALL expose
@@ -108,6 +114,7 @@ when analytics is configured.
 - **WHEN** a client posts a valid-grammar event with a non-whitelisted property key or an unknown event name
 - **THEN** the endpoint answers 204 and forwards only the whitelisted grammar (nothing else)
 
+
 ### Requirement: Sentry-compatible error tracking hard-wired in core
 Error tracking SHALL be core wiring (never part of the analytics
 plugin): a `[errors]` DSN (Sentry SaaS or the API-compatible
@@ -128,4 +135,3 @@ no sessions, no replays.
 #### Scenario: Empty DSN is a true no-op
 - **WHEN** a deployment leaves errors.dsn empty
 - **THEN** no SDK initializes, no outbound request is made, and the shell carries no error-DSN meta tag
-
