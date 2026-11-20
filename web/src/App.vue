@@ -15,12 +15,11 @@ import {
   NConfigProvider,
   NDropdown,
   NSelect,
-  NTooltip,
   darkTheme,
   type GlobalThemeOverrides,
 } from 'naive-ui'
 import TorIcon from '@/components/TorIcon.vue'
-import ThemeToggle from '@/components/ThemeToggle.vue'
+import IdentityCluster from '@/components/nav/IdentityCluster.vue'
 import ToastStack from '@/components/ToastStack.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
@@ -649,11 +648,8 @@ async function onUserMenu(key: string | number) {
   }
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (!parts.length) return '?'
-  return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase()
-}
+/* initials moved into IdentityCluster (the cluster's own grammar —
+ * fix-mobile-report ask 2's extraction) */
 </script>
 
 <template>
@@ -1074,86 +1070,16 @@ function initials(name: string): string {
           class="topbar-spacer"
         />
 
-        <div class="topbar-right">
-          <!-- the identity chip (M2): whoami-driven. Login session → avatar
-               + menu (whoami header, Settings, Sign out); key/admin bearer
-               → the keyed chip → Settings; auth=none → the neutral
-               anonymous chip with NO login prompt; signed out where the
-               plane is active → the sign-in door. -->
-          <NDropdown
-            v-if="auth.status === 'user'"
-            :options="userMenu"
-            trigger="click"
-            @select="onUserMenu"
-          >
-            <button
-              class="user-chip session"
-              type="button"
-              data-testid="identity-chip"
-            >
-              <span class="avatar tor-mono">{{ initials(auth.displayName) }}</span>
-              <span class="chip-name">{{ auth.displayName }}</span>
-              <TorIcon
-                name="chevron-down"
-                :size="12"
-              />
-            </button>
-          </NDropdown>
-          <NTooltip
-            v-else-if="auth.status === 'principal'"
-            placement="bottom"
-          >
-            <template #trigger>
-              <button
-                class="user-chip keyed"
-                type="button"
-                data-testid="user-chip"
-                @click="openSettings()"
-              >
-                <TorIcon
-                  name="user"
-                  :size="14"
-                />
-                <span class="tor-sr">API key identity: open settings</span>
-              </button>
-            </template>
-            Bearer credential {{ auth.profile?.name || 'API key' }} (Settings manages keys)
-          </NTooltip>
-          <NTooltip
-            v-else-if="auth.status === 'anonymous'"
-            placement="bottom"
-          >
-            <template #trigger>
-              <button
-                class="user-chip anon"
-                type="button"
-                data-testid="user-chip"
-                @click="openSettings()"
-              >
-                <TorIcon
-                  name="user"
-                  :size="14"
-                />
-                <span class="tor-sr">anonymous: open settings</span>
-              </button>
-            </template>
-            Auth is disabled on this server: every visitor is the anonymous admin
-          </NTooltip>
-          <button
-            v-else
-            class="user-chip signin"
-            type="button"
-            data-testid="signin-chip"
-            @click="router.push({ name: 'login' })"
-          >
-            <TorIcon
-              name="user"
-              :size="14"
-            />
-            <span>Sign in</span>
-          </button>
-          <ThemeToggle />
-        </div>
+        <IdentityCluster
+          class="topbar-right"
+          :status="auth.status"
+          :display-name="auth.displayName"
+          :key-name="auth.profile?.name"
+          :menu-options="userMenu"
+          @menu-select="onUserMenu"
+          @open-settings="openSettings()"
+          @sign-in="router.push({ name: 'login' })"
+        />
       </header>
 
       <main
@@ -1178,7 +1104,22 @@ function initials(name: string): string {
         :space-options="spaceOptions.length > 1 ? spaceOptions : []"
         :current-space="currentSpace"
         @select-space="switchSpace"
-      />
+      >
+        <!-- fix-mobile-report ask 2: the identity/theme cluster's
+             compact home (the More sheet) — the SAME chips the wide
+             topbar carries, one implementation (IdentityCluster) -->
+        <template #sheet-extra>
+          <IdentityCluster
+            :status="auth.status"
+            :display-name="auth.displayName"
+            :key-name="auth.profile?.name"
+            :menu-options="userMenu"
+            @menu-select="onUserMenu"
+            @open-settings="openSettings()"
+            @sign-in="router.push({ name: 'login' })"
+          />
+        </template>
+      </BottomBar>
     </div>
     <ToastStack />
   </NConfigProvider>
@@ -1886,6 +1827,21 @@ function initials(name: string): string {
   .content {
     padding: var(--tor-space-3);
   }
+  /* fix-mobile-report (the owner's ask 2, verbatim: "Remove the 2nd
+   * top header row with theme toggle and user, probably move it into
+   * more (bottom) or add a 3 dots menu"): the identity/theme cluster
+   * LEAVES the topbar — the bottom bar's More sheet carries it (the
+   * same controls, slotted by App.vue below BottomBar's list). The
+   * topbar collapses to the single crumb row; the cluster's old row
+   * dies with it (no ~75px of near-empty chrome over the report). */
+  .topbar-right {
+    display: none;
+  }
+  /* the detail-open chrome rules live in the UNSCOPED block below:
+   * :global(prefix) in a compound selector compiles to the PREFIX
+   * ALONE (the .shell .topbar tail silently dropped — the rule then
+   * hid <html> itself and the whole app), so the mixed selector is
+   * written plain there instead */
 }
 </style>
 
@@ -1966,5 +1922,25 @@ function initials(name: string): string {
 .switcher-all:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
+}
+
+/* fix-mobile-report (the owner's ask 4: "maybe even remove top navbar
+ * completely in test detail view") — UNSCOPED on purpose: the rule
+ * keys off <html>'s class (DetailSheet toggles it while a full-screen
+ * detail sheet is open) and :global(prefix) inside a compound SELECTED
+ * selector compiles to the prefix ALONE in the scoped block, which
+ * once hid <html> itself. The mixed selector is written PLAIN here.
+ * VISIBILITY, not display: display:none on the grid rows at the
+ * drawer-open instant made naive-ui's scroll-lock measure a 0-wide
+ * document (offsetWidth 0 → a 390px "scrollbar" margin-right on
+ * <html> → the app collapsed to 0×0, found live on the dev harness);
+ * visibility keeps the grid's geometry, kills the paint, and the
+ * sheet paints over it. */
+@media (max-width: 640px) {
+  html.tor-detail-open .shell .topbar,
+  html.tor-detail-open .shell .shell-bottombar {
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
 </style>

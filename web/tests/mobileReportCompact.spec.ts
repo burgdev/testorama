@@ -1,0 +1,286 @@
+/**
+ * fix-mobile-report — THE COMPACT LAWS of the mobile pass (the owner's
+ * nine asks, 2026-11-20): the tier is the repo's ONE compact literal
+ * ((max-width: 640px), lib/viewport); these specs pin the delivered
+ * rules where jsdom cannot lay out (the source-scan law — the
+ * treeStylesRevival precedent) and the real DOM where it can (the
+ * letter glyphs, the DetailSheet chrome class).
+ *
+ *   ask 1  headers collapse on scroll; the 2nd header row (theme+user)
+ *          moves into the More sheet; the navbar leaves the test
+ *          detail at compact
+ *   ask 3  quick filters touch-scroll; icon-only collapse
+ *   ask 5  T/P/B/F/S letters; dense rows; end-truncated names
+ *   ask 7  History 3-line rows; the detail padding diet
+ *   ask 8  the tree: tighter indent (desktop too), the guide below the
+ *          arrow, no-arrow rows keep the status icon at the arrow's x,
+ *          the fullscreen z fix
+ *   ask 9  the defect view: the same treatment
+ */
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { mount } from '@vue/test-utils'
+import StatusLetter from '@/components/report/StatusLetter.vue'
+import DetailSheet from '@/components/DetailSheet.vue'
+
+const read = (rel: string) => readFileSync(join(import.meta.dirname, '..', 'src', rel), 'utf8')
+const styleOf = (src: string) => src.slice(src.indexOf('<style'), src.lastIndexOf('</style>'))
+
+const TREE = read('components/report/TreeNodeRow.vue')
+const STEPS = read('components/report/StepRows.vue')
+const ATT = read('components/report/AttachmentChip.vue')
+const REPORT = read('views/TestRunReportView.vue')
+const SHELL = read('App.vue')
+const LANE = read('components/defects/RegistryLane.vue')
+const REGROW = read('components/defects/RegistryRow.vue')
+const CHROME = read('styles/detail-chrome.css').toString()
+const DETAIL = read('components/report/ComposedResultDetail.vue')
+const BOTTOMBAR = read('components/nav/BottomBar.vue')
+
+describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
+  const MAP: Record<string, string> = { total: 'T', passed: 'P', broken: 'B', failed: 'F', skipped: 'S' }
+  for (const [status, letter] of Object.entries(MAP)) {
+    it(`renders ${letter} for ${status} with the word as the accessible name`, () => {
+      const w = mount(StatusLetter, { props: { status } })
+      expect(w.text()).toBe(letter)
+      expect(w.attributes('aria-label')).toBe(status)
+      expect(w.attributes('role')).toBe('img')
+    })
+  }
+
+  it('never renders below the 12px floor and swaps itself in at the tier line', () => {
+    const css = styleOf(read('components/report/StatusLetter.vue'))
+    expect(css).toContain('font-size: var(--tor-text-2xs)')
+    expect(css).toContain('display: none')
+    expect(css).toContain('@media (max-width: 640px)')
+    expect(css.match(/@media \(max-width: 640px\)/g)).toHaveLength(1)
+  })
+
+  it('the report status row carries word+letter spans for every chip', () => {
+    expect(REPORT).toContain('rp-sbtn-word')
+    expect(REPORT).toContain("letter: 'F'")
+    expect(REPORT).toContain("letter: 'B'")
+    expect(REPORT).toContain("letter: 'P'")
+    expect(REPORT).toContain("letter: 'S'")
+    expect(REPORT).toContain('>T</span>')
+    // the letter is inert above the tier (the swap lives in detail-chrome)
+    expect(CHROME).toContain('.rp-sbtn .rp-sbtn-letter')
+    expect(CHROME).toContain('.rp-sbtn .rp-sbtn-word')
+  })
+})
+
+describe('ask 5: the tree rows densify and end-truncate at the tier', () => {
+  it('ONE leading column: no reserved arrow spacer — the leaf icon sits at the arrow x', () => {
+    expect(TREE).not.toContain('chev-spacer')
+    expect(TREE).toContain('StatusLetter :status')
+  })
+
+  it('the indent ladder reads --tor-tree-indent (24 default, 14 at compact)', () => {
+    expect(TREE).toContain('calc(${props.depth} * var(--tor-tree-indent, 24px) + 8px)')
+    expect(REPORT).toContain('--tor-tree-indent: 24px')
+    expect(REPORT).toContain('--tor-tree-indent: 14px')
+    expect(REPORT).toContain('@media (max-width: 640px)')
+  })
+
+  it('the compact block: 30px rows, the icon island hides, names clip the FRONT', () => {
+    const css = styleOf(TREE)
+    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
+    expect(compact).toContain('min-height: 30px')
+    expect(compact).toContain('display: none; /* the letter is the glyph on this tier */')
+    expect(compact).toContain('direction: rtl')
+    expect(compact).toContain('unicode-bidi: plaintext')
+  })
+
+  it('the name text rides the .end-bidi child (the rtl trick needs a plaintext child)', () => {
+    expect(TREE).toContain('<span class="end-bidi">')
+  })
+})
+
+describe('ask 8: the steps tree — indent, the guide below the arrow, alignment', () => {
+  it('indent decreased (20px, 16 at compact) and the guide sits at the arrow x', () => {
+    const css = styleOf(STEPS)
+    expect(css).toContain('--tor-step-guide-x: 18px')
+    expect(css).toContain('left: var(--tor-step-guide-x)')
+    expect(css).toContain('padding-left: 20px')
+    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
+    expect(compact).toContain('padding-left: 16px')
+  })
+
+  it('leaf steps carry no empty caret slot (padding 8px, the branch start)', () => {
+    const css = styleOf(STEPS)
+    expect(css).not.toContain('padding-left: 26px')
+    expect(css).toContain('padding-left: 8px')
+  })
+})
+
+describe('ask 8: the screenshot fullscreen opens above the sheet (the z fix)', () => {
+  it('the modal clears Naive drawer stack (z 2000+)', () => {
+    const css = styleOf(ATT)
+    expect(css).toContain('z-index: 3000')
+  })
+
+  it('the attachment controls keep 44px touch targets at the tier', () => {
+    const css = styleOf(ATT)
+    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
+    expect(compact).toContain('min-width: 44px')
+    expect(compact).toContain('min-height: 44px')
+  })
+})
+
+describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
+  it('the tests pane scroll drives the rp-scrolled fold (JS law)', () => {
+    expect(REPORT).toContain('const rpScrolled = ref(false)')
+    expect(REPORT).toContain("@scroll.passive=\"onTestsPaneScroll\"")
+    expect(REPORT).toContain("'rp-scrolled': rpScrolled")
+    const css = styleOf(REPORT)
+    expect(css).toContain('.rp-scrolled .rp-titleblock')
+    // motion-safe: the fold transitions and reduced motion kills it
+    expect(css).toMatch(/\.rp-titleblock \{[^}]*transition: max-height/s)
+    expect(css).toContain('max-height: 0')
+  })
+
+  it('FIX ROUND: the fold has a range guard + hysteresis (no short-list flip)', () => {
+    // the range guard: a short/filtered list (range below what the
+    // fold frees + margin) never folds — the flip loop died here
+    expect(REPORT).toContain('const RP_FOLD_AT = 32')
+    expect(REPORT).toContain('const RP_UNFOLD_AT = 8')
+    expect(REPORT).toContain('const RP_FOLD_FREES = 96')
+    expect(REPORT).toContain('el.scrollHeight - el.clientHeight <= RP_FOLD_FREES + RP_FOLD_AT')
+    // hysteresis: the fold and unfold thresholds differ
+    expect(REPORT).toContain('el.scrollTop > (rpScrolled.value ? RP_UNFOLD_AT : RP_FOLD_AT)')
+  })
+
+  it('the quick chips row and the compact status row scroll with snap + the edge fades', () => {
+    const css = styleOf(REPORT)
+    // FIX ROUND: the SCROLL lives on the INNER .rp-quick-scroll — the
+    // .rp-quick wrapper stays overflow:visible so the Transition/Sort
+    // menus (its absolute children) escape at EVERY width
+    const block = css.slice(css.indexOf('.rp-quick-scroll {'))
+    expect(block.slice(0, 600)).toContain('overflow-x: auto')
+    expect(block.slice(0, 700)).toContain('scroll-snap-type: x proximity')
+    expect(block.slice(0, 900)).toContain('-webkit-overflow-scrolling: touch')
+    const wrap = css.slice(css.indexOf('.rp-quick {'), css.indexOf('.rp-quick-scroll {'))
+    expect(wrap).not.toContain('overflow')
+    // the status row: WRAP at base (the "Skipp" cut on narrow-desktop
+    // panes died), nowrap + scroll ONLY at the compact tier
+    const base = css.slice(css.indexOf('.rp-statusrow {'), css.indexOf('.rp-statusrow {') + 400)
+    expect(base).toContain('flex-wrap: wrap')
+    expect(base).not.toContain('overflow-x: auto')
+    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
+    const srow = compact.slice(compact.indexOf('.rp-statusrow {'))
+    expect(srow.slice(0, 600)).toContain('flex-wrap: nowrap')
+    expect(srow.slice(0, 600)).toContain('overflow-x: auto')
+    expect(srow.slice(0, 900)).toContain('scroll-snap-type: x proximity')
+    expect(srow.slice(0, 1100)).toContain('-webkit-overflow-scrolling: touch')
+    expect(REPORT).toContain(':data-scroll="quickFade"')
+    expect(REPORT).toContain(':data-scroll="statusFade"')
+    expect(css).toContain(".rp-quick-scroll[data-scroll='start']")
+    expect(css).toContain(".rp-statusrow[data-scroll='middle']")
+  })
+
+  it('FIX ROUND: the popovers never live inside a scroll container', () => {
+    // the Transition + Sort menus are .rp-quick's direct children,
+    // SIBLINGS of .rp-quick-scroll — an absolute popover inside an
+    // overflow-x:auto row is clipped at every width (the sonnet
+    // review's 1280 repro: the 191px Sort menu inside a 26px row)
+    const quickOpen = REPORT.indexOf('class="rp-quick"')
+    const scrollOpen = REPORT.indexOf('class="rp-quick-scroll"', quickOpen)
+    const scrollClose = REPORT.indexOf('</div>', REPORT.indexOf('class="rp-trans"'))
+    // between the scroller's open and .rp-trans there is the scroller's
+    // OWN close: the chips end before the menus begin
+    const chipsZone = REPORT.slice(scrollOpen, REPORT.indexOf('class="rp-trans"'))
+    expect(chipsZone).not.toContain('rp-pop')
+    expect(chipsZone).not.toContain('rp-sortwrap')
+    // and the menus ARE inside .rp-quick (the wrapper owns them)
+    const quickZone = REPORT.slice(quickOpen, REPORT.indexOf('class="rp-statusrow"'))
+    expect(quickZone).toContain('class="rp-pop rp-pop-right"')
+    expect(quickZone).toContain('class="rp-pop rp-pop-right rp-sort-pop"')
+    void scrollClose
+  })
+
+  it('icon-only collapse: Failures/Retry are the low chips (text goes first)', () => {
+    expect(REPORT).toContain('rp-qbtn rp-qbtn-low')
+    expect(REPORT).toContain('.rp-qbtn-low .rp-qbtn-text')
+    expect(REPORT).toContain('@container (width < 430px)')
+    expect(REPORT).toContain('@container (width < 340px)')
+  })
+})
+
+describe('ask 1: the shell — the 2nd header row and the detail chrome', () => {
+  it('the identity/theme cluster leaves the compact topbar for the More sheet', () => {
+    expect(SHELL).toContain('topbar-right')
+    // the compact block (the tier literal) hides the cluster's topbar
+    // copy — the compact slice starts at the media query
+    const compact = SHELL.slice(SHELL.indexOf('@media (max-width: 640px)'))
+    const cluster = compact.slice(compact.indexOf('.topbar-right'))
+    expect(cluster.slice(0, 80)).toContain('display: none')
+    expect(SHELL).toContain('IdentityCluster')
+    expect(BOTTOMBAR).toContain('sheet-extra')
+  })
+
+  it('the shell chrome steps aside while a detail sheet is open (html.tor-detail-open)', () => {
+    expect(SHELL).toContain('html.tor-detail-open')
+    expect(SHELL).toContain('.shell-bottombar')
+  })
+})
+
+describe('ask 7: the history rows go three-line at the tier; the padding diet', () => {
+  it('the compact history row: wrap, the title truncates, meta+dims own lines', () => {
+    const css = styleOf(DETAIL)
+    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
+    expect(compact).toContain('flex-wrap: wrap')
+    expect(compact).toContain('white-space: nowrap')
+    expect(compact).toContain('overflow-wrap: normal')
+    expect(compact).toContain('flex-basis: 100%')
+  })
+
+  it('the detail padding diet: 24px sides halve at the tier', () => {
+    expect(CHROME).toContain('padding: 8px 12px 16px')
+    expect(CHROME).toContain('margin: 0 -12px')
+    expect(CHROME).toContain('.tabs {')
+  })
+})
+
+describe('ask 9: the defect view gets the same treatment', () => {
+  it('the lane quick row + chip row touch-scroll with fades; the count folds on scroll', () => {
+    const css = styleOf(LANE)
+    for (const row of ['.rl-quick', '.chiprow']) {
+      const block = css.slice(css.indexOf(`${row} {`))
+      expect(block.slice(0, 600)).toContain('overflow-x: auto')
+      expect(block.slice(0, 900)).toContain('scroll-snap-type: x proximity')
+    }
+    expect(LANE).toContain(':data-scroll="rlQuickFade"')
+    expect(LANE).toContain(':data-scroll="chipRowFade"')
+    expect(css).toContain('.lane-scrolled .rl-count')
+  })
+
+  it('the registry row diets and end-truncates at the tier', () => {
+    const css = styleOf(REGROW)
+    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
+    expect(compact).toContain('min-height: 44px')
+    expect(compact).toContain('direction: rtl')
+    expect(REGROW).toContain('<span class="end-bidi">')
+  })
+})
+
+describe('ask 1: DetailSheet toggles the chrome class (live DOM)', () => {
+  it('open adds html.tor-detail-open; close and unmount remove it', async () => {
+    const documentElement = document.documentElement
+    const w = mount(DetailSheet, {
+      props: { open: false, title: 't' },
+      global: { stubs: { teleport: true } },
+    })
+    expect(documentElement.classList.contains('tor-detail-open')).toBe(false)
+    // setProps' Partial<> typing cannot see SFC prop names (the
+    // analyzer's known gap — the caseCollab precedent); the runtime
+    // contract is the component's own defineProps
+    await w.setProps({ open: true } as never)
+    expect(documentElement.classList.contains('tor-detail-open')).toBe(true)
+    await w.setProps({ open: false } as never)
+    expect(documentElement.classList.contains('tor-detail-open')).toBe(false)
+    await w.setProps({ open: true } as never)
+    w.unmount()
+    expect(documentElement.classList.contains('tor-detail-open')).toBe(false)
+  })
+})

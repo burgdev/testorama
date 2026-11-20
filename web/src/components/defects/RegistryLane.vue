@@ -32,6 +32,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import TorIcon from '@/components/TorIcon.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
+import { useScrollFades } from '@/composables/useScrollFades'
 import { projectLabel } from '@/lib/nav'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useProjectsStore } from '@/stores/projects'
@@ -553,6 +554,23 @@ const searchModel = computed({
  *  defect fields (the recorded follow-up). */
 const searchFilter = ref<InstanceType<typeof TorFilter> | null>(null)
 
+/* ── fix-mobile-report (the owner's ask 9: "similar issues for defect
+ * view"): the compact filter band — the quick row and the status
+ * chip row become touch-scroll strips with the same edge-fade
+ * affordance the report's rows wear, and the head's count line
+ * folds away once the rows scroll (the report's rp-scrolled law;
+ * rows win the viewport). */
+const rlQuickEl = ref<HTMLElement | null>(null)
+const rlQuickFade = useScrollFades(rlQuickEl)
+const chipRowEl = ref<HTMLElement | null>(null)
+const chipRowFade = useScrollFades(chipRowEl)
+const laneScrollEl = ref<HTMLElement | null>(null)
+const laneScrolled = ref(false)
+function onLaneScroll() {
+  const past = (laneScrollEl.value?.scrollTop ?? 0) > 24
+  if (past !== laneScrolled.value) laneScrolled.value = past
+}
+
 /** THE structured filter beside the search (fix-defects-surfaces
  *  task 2): the server now exposes the defect fields — the same
  *  TorFilter in RSQL mode, context=defects (status, category, test
@@ -935,7 +953,11 @@ const showExplainer = computed(
       />
 
       <!-- 2. the quick row: select-all · Category ▾ · Override · Sort -->
-      <div class="rl-quick">
+      <div
+        ref="rlQuickEl"
+        class="rl-quick"
+        :data-scroll="rlQuickFade"
+      >
         <input
           v-if="view === 'list' && rows.length"
           type="checkbox"
@@ -1077,10 +1099,12 @@ const showExplainer = computed(
            advisor Q3: one control per dimension) -->
       <div
         v-if="groupBy !== 'status'"
+        ref="chipRowEl"
         class="chiprow"
         role="group"
         aria-label="Filter by status"
         data-testid="registry-chips"
+        :data-scroll="chipRowFade"
       >
         <button
           type="button"
@@ -1382,7 +1406,12 @@ const showExplainer = computed(
     <!-- the self-scrolling rows area: the head, the filter cluster and
          the strips stay put, the rows scroll under them (the report's
          per-pane law) -->
-    <div class="lane-scroll">
+    <div
+      ref="laneScrollEl"
+      class="lane-scroll"
+      :class="{ 'lane-scrolled': laneScrolled }"
+      @scroll.passive="onLaneScroll"
+    >
       <!-- R7: Group by ▾ at the head of the rows (the report's
            tree-menu-btn grammar); the control stays in flat mode too —
            it IS the mode selector -->
@@ -1747,6 +1776,24 @@ const showExplainer = computed(
   padding: 0 var(--tor-space-3) var(--tor-space-2);
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
+  /* fix-mobile-report (the report's rp-scrolled law, the owner's ask
+   * 9): the count line folds away once the rows scroll — rows win the
+   * viewport; back at the top it returns. Motion-safe only. */
+  overflow: hidden;
+  max-height: 40px;
+  transition: max-height var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    padding var(--tor-motion-base) var(--tor-ease-out);
+}
+.lane-scrolled .rl-count {
+  max-height: 0;
+  padding-bottom: 0;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rl-count {
+    transition: none;
+  }
 }
 /* the head's icon buttons (the rp-iconbtn grammar: 30×30, quiet) */
 .rl-iconbtn {
@@ -1792,13 +1839,41 @@ const showExplainer = computed(
 
 /* the quick row: NEVER wraps (the report's rp-quick law) — labels
  * keep one line and the Sort trigger collapses to icon + caret under
- * a 430px filter cluster */
+ * a 430px filter cluster. fix-mobile-report (the owner's ask 9,
+ * "similar issues for defect view"): the row TOUCH-SCROLLS with the
+ * pane tabs' own edge-fade affordance (data-scroll /
+ * useScrollFades) — nothing clips mid-word on a phone. */
 .rl-quick {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-padding-right: 24px;
+}
+.rl-quick::-webkit-scrollbar {
+  display: none;
+}
+.rl-quick > * {
+  scroll-snap-align: start;
+}
+.rl-quick[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+}
+.rl-quick[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+}
+.rl-quick[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 24px),
+    linear-gradient(to left, transparent 0, #fff 24px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
 }
 .rl-quick .checkbox {
   flex: none;
@@ -2010,12 +2085,40 @@ const showExplainer = computed(
 
 /* the STATUS CHIP row (U1): the report's rp-statusrow grammar — label +
  * FILLED count badge, the badge carries the status tone (no dot beside
- * the label), multi-select with the accent band ON per chip */
+ * the label), multi-select with the accent band ON per chip.
+ * fix-mobile-report: nowrap + touch-scroll + the same fades (the
+ * wrapped orphan line died with it) */
 .chiprow {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-padding-right: 20px;
+}
+.chiprow::-webkit-scrollbar {
+  display: none;
+}
+.chiprow > * {
+  scroll-snap-align: start;
+}
+.chiprow[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+}
+.chiprow[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+}
+.chiprow[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 20px),
+    linear-gradient(to left, transparent 0, #fff 20px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
 }
 .chipbtn {
   position: relative;
@@ -2419,6 +2522,29 @@ li.group[aria-expanded='true'] .chev {
 @media (prefers-reduced-motion: reduce) {
   .rl-group-caret {
     transition: none;
+  }
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
+ * the defects lane's own diet — tighter head rows, taller touch
+ * targets on the strips, the filter cluster's padding halves ══ */
+@media (max-width: 640px) {
+  .rl-headrow {
+    min-height: 40px;
+    padding: 2px var(--tor-space-1) 2px var(--tor-space-2);
+  }
+  .rl-qbtn {
+    min-height: 36px;
+  }
+  .rl-controls {
+    padding: var(--tor-space-1) var(--tor-space-2);
+    gap: var(--tor-space-1);
+  }
+  .chipbtn {
+    min-height: 36px;
+  }
+  .lane-scroll {
+    padding: var(--tor-space-1) 2px var(--tor-space-3);
   }
 }
 </style>

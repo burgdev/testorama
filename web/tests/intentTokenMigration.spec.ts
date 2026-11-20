@@ -123,6 +123,24 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.stag.new-fails': 'review-verified: new-failure staging counts',
     'td.num.ok': 'review-verified: pass-rate cell — green carries the run PASS verdict',
   },
+  // fix-mobile-report (the owner's ask 5): the compact tier's status
+  // LETTER — the letter IS the glyph and its hue names the status
+  // (never color-alone); the full word rides aria-label
+  'src/components/report/StatusLetter.vue': {
+    '.s-passed': 'the compact status letter: hue + letter name the result status',
+    '.s-broken': 'the compact status letter: hue + letter name the result status',
+    '.s-failed': 'the compact status letter: hue + letter name the result status',
+  },
+  // fix-mobile-report (gate repair): DefectTooltip.vue landed in
+  // 67f66bd7 with the defect-state tints never ledgered (red on
+  // main). Status-TRUE, same family as DefectStatusGlyph: the
+  // badge icon's tint carries the defect's state, paired with the
+  // state word in the title — never hue alone.
+  'src/components/report/DefectTooltip.vue': {
+    '.dtip-badge.st-new .dtip-ico': 'the defect badge icon: the new state tint beside the state word',
+    '.dtip-badge.st-known .dtip-ico': 'the defect badge icon: the known state tint beside the state word',
+    '.dtip-badge.st-verified .dtip-ico': 'the defect badge icon: the verified state tint beside the state word',
+  },
   'src/components/defects/DefectStatusGlyph.vue': {
     '.glyph.failed': "the defect's worst-status glyph",
     '.glyph.broken': "the defect's worst-status glyph",

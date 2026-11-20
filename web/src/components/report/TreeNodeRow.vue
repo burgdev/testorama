@@ -19,6 +19,7 @@ import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, TreeStatusBar, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import TorIcon from '@/components/TorIcon.vue'
+import StatusLetter from '@/components/report/StatusLetter.vue'
 import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import { treeRowKey } from '@/lib/treeMerge'
 import type { TreeNode } from '@/api/types'
@@ -225,7 +226,7 @@ function leafOrder(child: TreeNode): number | undefined {
   <div
     class="trow"
     :class="{ selected: isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch }"
-    :style="{ paddingLeft: `${props.depth * 30 + 8}px`, '--tor-row-accent': accentVar }"
+    :style="{ paddingLeft: `calc(${props.depth} * var(--tor-tree-indent, 24px) + 8px)`, '--tor-row-accent': accentVar }"
     role="treeitem"
     :aria-expanded="isBranch ? isExpanded : undefined"
     :aria-selected="isSelected"
@@ -237,7 +238,11 @@ function leafOrder(child: TreeNode): number | undefined {
     @keydown.space.prevent="onSelect(); if (isBranch) onToggle()"
     @click="onSelect(); if (isBranch) onToggle()"
   >
-    <!-- chevron: branches only, rotates 90° when expanded -->
+    <!-- chevron: branches only, rotates 90° when expanded. THE ONE
+         LEADING COLUMN (fix-mobile-report, the owner's alignment law):
+         a leaf does NOT reserve an empty arrow slot — its status icon
+         sits at the ARROW's x, exactly awesome's own leaf anatomy
+         (their tree puts TreeItemIcon first on test rows) -->
     <span
       v-if="isBranch"
       class="chev"
@@ -248,22 +253,21 @@ function leafOrder(child: TreeNode): number | undefined {
         :size="14"
       />
     </span>
-    <span
-      v-else
-      class="chev-spacer"
-    />
 
     <!-- status icon + markers: LEAVES only (Allure's exact anatomy);
          the ORDER NUMBER follows the icon (awesome's tree-leaf-order:
-         muted, centered, min 16px: ux-overhaul P1-9) -->
+         muted, centered, min 16px: ux-overhaul P1-9). The LETTER is the
+         compact tier's glyph (StatusLetter carries its own tier swap) -->
     <span
       v-if="isLeaf"
       class="sicon"
     >
       <PreactIsland
+        class="trow-sicon-svg"
         :comp="TreeItemIcon"
         :island-props="{ status: node.result?.status || 'unknown' }"
       />
+      <StatusLetter :status="node.result?.status || 'unknown'" />
     </span>
     <span
       v-if="isLeaf && order !== undefined"
@@ -311,17 +315,20 @@ function leafOrder(child: TreeNode): number | undefined {
     </span>
 
     <!-- label (+ the flat view's full-ID subtitle, item 8: small, muted,
-         truncated — the whole string rides the title) -->
+         truncated — the whole string rides the title). fix-mobile-report:
+         the name text rides the .end-bidi span so the compact tier can
+         clip the FRONT (...long_name, the owner's end-truncation law —
+         the rtl trick needs plaintext on a CHILD, verified in-browser) -->
     <span class="trow-main">
       <span
         class="label tnode-name"
         :title="node.name"
-      >{{ node.name }}</span>
+      ><span class="end-bidi">{{ node.name }}</span></span>
       <span
         v-if="subtitle"
         class="trow-sub tor-mono"
         :title="subtitle"
-      >{{ subtitle }}</span>
+      ><span class="end-bidi">{{ subtitle }}</span></span>
     </span>
 
     <!-- flex spacer -->
@@ -392,7 +399,7 @@ function leafOrder(child: TreeNode): number | undefined {
     <div
       v-if="cap && cap.loaded < cap.total"
       class="load-more-row"
-      :style="{ paddingLeft: `${(props.depth + 1) * 30 + 8}px` }"
+      :style="{ paddingLeft: `calc(${props.depth + 1} * var(--tor-tree-indent, 24px) + 8px)` }"
       :data-testid="`tree-node-cap-${props.depth}`"
     >
       <button
@@ -475,10 +482,6 @@ function leafOrder(child: TreeNode): number | undefined {
 }
 .chev.open {
   transform: rotate(90deg);
-}
-.chev-spacer {
-  width: 16px;
-  flex: none;
 }
 
 /* status icon: 16px, leaves only */
@@ -644,5 +647,51 @@ function leafOrder(child: TreeNode): number | undefined {
 }
 .leaf-marker :deep(svg) {
   display: inline-flex;
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal ══
+ * The owner's density + letter + end-truncation laws:
+ *  - rows go 36 → 30px, tighter right padding, the duration column
+ *    narrows (ms/s read at 12px);
+ *  - the icon island hides (StatusLetter's own tier rule shows the
+ *    letter in the same 20px slot — one leading column);
+ *  - long names clip the FRONT: direction rtl + a plaintext child
+ *    puts the ellipsis LEFT and the tail (...long_name) visible —
+ *    verified in-browser; the full name stays in the title.
+ * Indentation itself keys on --tor-tree-indent (set by the host
+ * surface), not on a width query here — the host owns the ladder. */
+@media (max-width: 640px) {
+  .trow {
+    min-height: 30px;
+    padding-right: 8px;
+  }
+  .trow .sicon {
+    width: 16px;
+  }
+  .trow .sicon :deep(.preact-island) {
+    display: none; /* the letter is the glyph on this tier */
+  }
+  .trow .ord {
+    min-width: 14px;
+  }
+  .label,
+  .trow-sub {
+    direction: rtl;
+    text-align: left;
+  }
+  .end-bidi {
+    unicode-bidi: plaintext;
+  }
+  .dur {
+    min-width: 34px;
+    margin-left: 4px;
+    font-size: var(--tor-text-2xs);
+  }
+  .statusbar {
+    margin-left: 4px;
+  }
+  .retry-count {
+    margin-left: 4px;
+  }
 }
 </style>

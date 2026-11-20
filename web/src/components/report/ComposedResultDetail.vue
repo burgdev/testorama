@@ -70,6 +70,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
+import StatusLetter from '@/components/report/StatusLetter.vue'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
@@ -2048,6 +2049,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :comp="TreeItemIcon"
                   :island-props="{ status: run.latest.status }"
                 />
+                <StatusLetter :status="run.latest.status" />
               </span>
               <span class="row-main">
                 <router-link
@@ -2164,6 +2166,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :comp="TreeItemIcon"
                   :island-props="{ status: h.status }"
                 />
+                <StatusLetter :status="h.status" />
               </span>
               <span class="row-main">
                 <router-link
@@ -3455,6 +3458,70 @@ button.dimchip.quick.active {
  * values ARE the row; the history dims stay secondary context) */
 .dimchip.param {
   color: var(--color-text-primary);
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal) ══
+ * The owner's history law ("History does not work, use 3 lines even?",
+ * image 3): the one-line flex row squeezed its title column to ZERO
+ * width and the run name wrapped per character (250px rows). The
+ * compact row is THREE deliberate lines, wrap-based, in DOM order:
+ *   line 1  [compare] [icon/letter] [run title …] [defects] [×N]
+ *   line 2  duration · date (never squeezed, always readable)
+ *   line 3  the label/property chips (when the run carries them)
+ * The title clips at the END (ellipsis); the per-character wrap dies
+ * (overflow-wrap: anywhere is the desktop nicety that collapsed
+ * here). The status letter swaps in inside .row-icon (StatusLetter's
+ * own tier rule). */
+@media (max-width: 640px) {
+  .rows .row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    column-gap: var(--tor-space-2);
+  }
+  .row-icon {
+    width: 18px;
+  }
+  .row-icon :deep(.preact-island) {
+    display: none; /* the letter is the glyph on this tier */
+  }
+  .row-main {
+    flex: 1 1 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .row-meta {
+    flex-basis: 100%;
+    order: 3;
+    white-space: normal;
+  }
+  .row-dims {
+    order: 4;
+    flex-basis: 100%;
+  }
+  .row-toggle {
+    order: 2;
+  }
+  .row.sub {
+    margin-left: var(--tor-space-3);
+    padding-left: var(--tor-space-1);
+  }
+  /* THE PADDING DIET (the owner: "too much padding for the test detail
+   * view on mobile"): the 24px side rhythm halves, the info block's
+   * 20px top drops, every section keeps its hairlines */
+  .info {
+    padding: 12px 12px 0;
+  }
+  .tags-below {
+    padding: 0 12px;
+  }
+  .chipbar {
+    gap: 4px;
+  }
+  .hfilter-torf {
+    min-width: 0;
+  }
 }
 </style>
 

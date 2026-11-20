@@ -232,6 +232,16 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
           </li>
           <NavInfoItem />
         </ul>
+        <!-- fix-mobile-report (the owner's ask 2): the identity/theme
+             cluster's compact home — App.vue slots the SAME chips the
+             wide topbar carries; the sheet row gives them the full
+             width and thumb-height targets -->
+        <div
+          v-if="$slots['sheet-extra']"
+          class="more-extra"
+        >
+          <slot name="sheet-extra" />
+        </div>
       </div>
     </NDrawer>
   </nav>
@@ -412,6 +422,18 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
 }
 .more-list :deep(.nav-info-text) {
   justify-content: flex-start;
+}
+/* the identity/theme cluster's compact home: a top-border row above
+ * the sheet's safe-area padding, the chips left-aligned (the cluster
+ * keeps its own grammar — IdentityCluster) */
+.more-extra {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 48px;
+  padding: var(--tor-space-2) 2px 0;
+  border-top: 1px solid var(--color-border-subtle);
+  margin-top: var(--tor-space-1);
 }
 </style>
 

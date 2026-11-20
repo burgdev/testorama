@@ -1286,11 +1286,18 @@ function prettyHtml(src: string): string {
 }
 
 /* the fullscreen overlay: body-level fixed (Teleported), outside every
- * scrolling pane (the established dialog pattern) */
+ * scrolling pane (the established dialog pattern). fix-mobile-report:
+ * the z MUST clear Naive's overlay stack (the drawer containers start
+ * at z-index 2000 and increment per open overlay) — at 1000 the modal
+ * opened INVISIBLY BEHIND the compact detail sheet, which is exactly
+ * "the screenshot open (fullscreen) doesn't work on mobile" (verified
+ * live: modal in DOM, elementFromPoint at its center = the drawer's
+ * step row). 3000 sits above every realistic drawer/mask stack while
+ * staying under nothing the app renders above it. */
 .att-modal {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 3000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1509,5 +1516,44 @@ function prettyHtml(src: string): string {
 .att-echarts-empty p {
   margin: 0;
   font-size: var(--tor-text-sm);
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640): the attachment row's
+ * controls obey the touch law (≥44px targets — the 24px icon buttons
+ * were the owner's unreachable taps once the row sat near the fold),
+ * the info column trims, and the fullscreen panel goes edge-to-edge ══ */
+@media (max-width: 640px) {
+  .att-row {
+    min-height: 44px;
+  }
+  .att-main {
+    min-height: 44px;
+  }
+  .att-actions {
+    gap: 0;
+    align-self: stretch;
+  }
+  .att-actions :deep(button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .att-mime {
+    max-width: 12ch;
+  }
+  .att-modal {
+    padding: var(--tor-space-2);
+  }
+  .att-modal-panel {
+    width: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .att-modal-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .att-modal-body {
+    max-height: none;
+  }
 }
 </style>

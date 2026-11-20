@@ -52,7 +52,10 @@ const LEDGER: Record<string, [number, number]> = {
   'src/components/report/ComposedResultDetail.vue': [2, 3], // +1 content (fix-defect-surfaces-2 B): the history row's +N defect overflow chip (a count the reader acts on)
   'src/components/report/compare/AttachmentPairView.vue': [2, 3],
   'src/components/report/RunGlobalsFold.vue': [2, 2],
-  'src/components/report/TreeNodeRow.vue': [2, 1],
+  // fix-mobile-report: +1 aux — the compact tier's duration column
+  // narrows to 2xs (the owner's density law; ms/s values stay tabular
+  // and the 12px floor holds)
+  'src/components/report/TreeNodeRow.vue': [3, 1],
   // fix-report-defects-ux task 1: +2 content — the LEVEL RAIL's
   // buttons (controls: the depth labels the reader clicks) and its
   // honest cap note (a line that says what happened); 2xs keeps the

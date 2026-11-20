@@ -23,7 +23,7 @@
  * on close; `prefers-reduced-motion` drops the slide for opacity; the
  * body pads the home-indicator band (env(safe-area-inset-bottom)).
  */
-import { watch } from 'vue'
+import { onBeforeUnmount, watch } from 'vue'
 import { NDrawer } from 'naive-ui'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -55,8 +55,20 @@ watch(
   () => props.open,
   (open) => {
     if (open) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    /* fix-mobile-report (the owner's ask 4: "maybe even remove top
+     * navbar completely in test detail view"): while a full-screen
+     * detail sheet is open, the app chrome (topbar + bottom bar)
+     * steps aside at the compact tier — the sheet IS the page, and
+     * the dimmed chrome behind the mask never shows through. The
+     * class rides <html> so the shell (App.vue, a different subtree)
+     * can key its compact rules off it without prop drilling. */
+    document.documentElement.classList.toggle('tor-detail-open', open)
   },
 )
+
+onBeforeUnmount(() => {
+  document.documentElement.classList.remove('tor-detail-open')
+})
 
 function onAfterLeave() {
   opener?.focus()

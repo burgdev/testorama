@@ -355,7 +355,7 @@ defineExpose({
           v-if="idChip"
           class="idc tor-mono"
         >{{ idChip }}</span>
-        <span class="dname">{{ title }}</span>
+        <span class="dname"><span class="end-bidi">{{ title }}</span></span>
         <span
           v-if="kindChip"
           class="kind"
@@ -747,6 +747,26 @@ defineExpose({
 @media (prefers-reduced-motion: reduce) {
   .mark .checkbox {
     transition: none;
+  }
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
+ * the owner's ask 9 ("similar issues for defect view"): the two-line
+ * row diets to 44px and the title clips the FRONT (...long_title —
+ * the same rtl/plaintext pair the tree rows use; the kind chip and
+ * the counts keep their slots) ══ */
+@media (max-width: 640px) {
+  .row {
+    min-height: 44px;
+    padding: 2px 8px 2px 0;
+    gap: 4px;
+  }
+  .dname {
+    direction: rtl;
+    text-align: left;
+  }
+  .end-bidi {
+    unicode-bidi: plaintext;
   }
 }
 </style>

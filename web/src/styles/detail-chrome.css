@@ -161,6 +161,47 @@
   padding: 12px 24px 24px;
 }
 
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
+ * the test detail's padding diet (the owner: "too much padding for the
+ * test detail view on mobile") — the 24px side rhythm halves, the
+ * tabs' bleed follows, and the STATUS CHIPS go letter-grade
+ * (T/P/B/F/S + count — the owner's list; the full word moves to the
+ * accessible name via the .rp-sbtn-letter/.rp-sbtn-word swap the
+ * consuming markup carries). The base letter rule (display:none)
+ * sits ABOVE this block ON PURPOSE: a media query adds no
+ * specificity, so the swap only wins by source order ══ */
+.rp-sbtn .rp-sbtn-letter {
+  display: none;
+}
+@media (max-width: 640px) {
+  .tabs {
+    margin: 0 -12px;
+    padding: 0 12px;
+  }
+  .tabpanel {
+    padding: 8px 12px 16px;
+    gap: 8px;
+  }
+  .rp-sbtn {
+    min-height: 36px; /* touch, still one line with the badge */
+  }
+  .rp-sbtn .rp-sbtn-word {
+    /* the word stays for screen readers (the sr law), the eye reads
+     * the letter + count */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .rp-sbtn .rp-sbtn-letter {
+    display: inline-flex;
+  }
+}
+
 /* ══ the LIST-PANE chrome (V3-0 follow-up micro-lane) ══════════════
  * Below: the rightbar/iconbtn and sbtn/badge families, moved
  * VERBATIM from TestRunReportView.vue's scoped styles (see the

@@ -1548,6 +1548,54 @@ const paneTabsEl = ref<HTMLElement | null>(null)
  *  so "A…" never clips with no sign more exists). Shared logic with
  *  the defect detail's tab strip: composables/useScrollFades. */
 const paneTabsFade = useScrollFades(paneTabsEl)
+
+/* ── fix-mobile-report: the compact filter band's touch-scroll rows ──
+ * The owner's ask 3: "The quick filters are cut off, make them
+ * scrollable with touch." The quick row and the status row become
+ * horizontal scroll strips (overflow-x auto + snap, the CSS below)
+ * and wear the SAME edge-fade affordance as the pane tabs — the
+ * cuts at 390px ("Transition…" clipped mid-word) become swipes. */
+const quickRowEl = ref<HTMLElement | null>(null)
+const quickFade = useScrollFades(quickRowEl)
+const statusRowEl = ref<HTMLElement | null>(null)
+const statusFade = useScrollFades(statusRowEl)
+
+/* ── fix-mobile-report ask 1: HEADER INFO COLLAPSES ON SCROLL ──
+ * "Not many tests visible, when scrolling down remove header info
+ * (2nd image)." The tests pane is the report's scroll surface; once
+ * the reader scrolls it past 24px the run's title/status/meta block
+ * folds away (max-height + opacity, never display — the sticky
+ * cluster below keeps its geometry) and the tree wins the viewport.
+ * Scrolling back to the top restores it. The OTHER panes (Meta /
+ * Defects / Attachments) never fold: they scroll their own bodies
+ * under the same header and their content is the info itself. */
+const testsPaneEl = ref<HTMLElement | null>(null)
+const rpScrolled = ref(false)
+/* FIX ROUND (the sonnet review): the fold once flipped three times
+ * on SHORT lists — folding frees ~75px of scrollHeight, the scroll
+ * range shrank under the fold threshold, scrollTop clamped back
+ * below it, the block unfolded, the range returned (repro: a 73px
+ * range at 390; scrollTop 40 then 50 jumped to 0). TWO guards kill
+ * the loop:
+ *   RANGE GUARD — fold only when the list's scroll range exceeds
+ *   what the fold can free plus margin (a short/filtered list, e.g.
+ *   the Failures quick filter, never folds; the header stays put);
+ *   HYSTERESIS — fold past 32px, unfold only back under 8px, so the
+ *   clamped scrollTop after a fold can never reach the unfold line. */
+const RP_FOLD_AT = 32
+const RP_UNFOLD_AT = 8
+const RP_FOLD_FREES = 96
+function onTestsPaneScroll() {
+  const el = testsPaneEl.value
+  if (!el) return
+  if (el.scrollHeight - el.clientHeight <= RP_FOLD_FREES + RP_FOLD_AT) {
+    if (rpScrolled.value) rpScrolled.value = false
+    return
+  }
+  const next = el.scrollTop > (rpScrolled.value ? RP_UNFOLD_AT : RP_FOLD_AT)
+  if (next !== rpScrolled.value) rpScrolled.value = next
+}
+
 function onPaneTabClick(key: PaneTab) {
   const from = paneTab.value
   const switching = from !== key
@@ -3050,7 +3098,7 @@ const durationText = computed(() => {
     v-else
     ref="rpEl"
     class="rp tor-type-v1"
-    :class="{ 'rp-bare': !shellPresent }"
+    :class="{ 'rp-bare': !shellPresent, 'rp-scrolled': rpScrolled }"
     data-testid="testrun-report"
   >
     <!-- ══ LEFT: the only header + summary + filters + tree ══ -->
@@ -3338,10 +3386,12 @@ const durationText = computed(() => {
           v-if="paneVisited.has('tests')"
           v-show="paneTab === 'tests'"
           id="pane-panel-tests"
+          ref="testsPaneEl"
           class="rp-tabpane rp-tests"
           role="tabpanel"
           data-testid="pane-panel-tests"
           aria-labelledby="pane-tab-tests"
+          @scroll.passive="onTestsPaneScroll"
         >
           <!-- the STICKY filter cluster (awesome pins its search+filters
              above the tree; ours does exactly that) -->
@@ -3437,76 +3487,90 @@ const durationText = computed(() => {
               </div>
             </div>
 
+            <!-- fix round (the sonnet review): the row SPLITS — the
+                 chips scroll in an INNER wrapper; the Transition/Sort
+                 MENUS stay outside it as .rp-quick's direct children.
+                 A position:absolute popover must never live inside a
+                 scroll container: overflow-x:auto forces overflow-y
+                 auto (CSS spec) and clips the menu at EVERY width —
+                 at 1280 the Sort menu (191px) sat clipped inside the
+                 26px row and never showed -->
             <div class="rp-quick">
-              <!-- THE FAILURES QUICK FILTER — the retired Failures tab's
-                 one-gesture equivalent (the owner: "failures we can
-                 just filter (and use flat view) which gives the same
-                 result"): failed+broken in one toggle, flat view on -->
-              <button
-                v-if="hasFailures"
-                type="button"
-                class="rp-qbtn"
-                :class="{ on: failuresQuick }"
-                :aria-pressed="failuresQuick"
-                title="Show this run’s failures: failed + broken, flat per-case view"
-                data-testid="quick-failures"
-                @click="toggleFailuresQuick"
+              <div
+                ref="quickRowEl"
+                class="rp-quick-scroll"
+                :data-scroll="quickFade"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineAlertsAlertCircle, size: 'xs' }"
-                />
-                Failures
-              </button>
-              <button
-                type="button"
-                class="rp-qbtn"
-                :class="{ on: retryOnly }"
-                :aria-pressed="retryOnly"
-                title="Show results that were rerun"
-                data-testid="quick-retry"
-                @click="toggleRetry"
-              >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
-                />
-                Retry
-              </button>
-              <button
-                type="button"
-                class="rp-qbtn"
-                :class="{ on: flakyOnly }"
-                :aria-pressed="flakyOnly"
-                title="Show unstable tests"
-                data-testid="quick-flaky"
-                @click="toggleFlaky"
-              >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
-                />
-                Flaky
-              </button>
-              <!-- THE DEFECT QUICK FILTER (task 3: "muted, confirmed or
-                   suggestion … Should be a quick filter access"): cases
-                   carrying a defect mark in this run — confirmed defect
-                   or pending suggestion — in the flat per-case view -->
-              <button
-                type="button"
-                class="rp-qbtn"
-                :class="{ on: defectOnly }"
-                :aria-pressed="defectOnly"
-                title="Show tests with a defect mark in this run (confirmed defect or pending suggestion)"
-                data-testid="quick-defect"
-                @click="toggleDefectOnly"
-              >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
-                />
-                Defect
-              </button>
+                <!-- THE FAILURES QUICK FILTER — the retired Failures tab's
+                   one-gesture equivalent (the owner: "failures we can
+                   just filter (and use flat view) which gives the same
+                   result"): failed+broken in one toggle, flat view on -->
+                <button
+                  v-if="hasFailures"
+                  type="button"
+                  class="rp-qbtn rp-qbtn-low"
+                  :class="{ on: failuresQuick }"
+                  :aria-pressed="failuresQuick"
+                  title="Show this run’s failures: failed + broken, flat per-case view"
+                  data-testid="quick-failures"
+                  @click="toggleFailuresQuick"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: allureIcons.lineAlertsAlertCircle, size: 'xs' }"
+                  />
+                  <span class="rp-qbtn-text">Failures</span>
+                </button>
+                <button
+                  type="button"
+                  class="rp-qbtn rp-qbtn-low"
+                  :class="{ on: retryOnly }"
+                  :aria-pressed="retryOnly"
+                  title="Show results that were rerun"
+                  data-testid="quick-retry"
+                  @click="toggleRetry"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                  />
+                  <span class="rp-qbtn-text">Retry</span>
+                </button>
+                <button
+                  type="button"
+                  class="rp-qbtn"
+                  :class="{ on: flakyOnly }"
+                  :aria-pressed="flakyOnly"
+                  title="Show unstable tests"
+                  data-testid="quick-flaky"
+                  @click="toggleFlaky"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                  />
+                  <span class="rp-qbtn-text">Flaky</span>
+                </button>
+                <!-- THE DEFECT QUICK FILTER (task 3: "muted, confirmed or
+                     suggestion … Should be a quick filter access"): cases
+                     carrying a defect mark in this run — confirmed defect
+                     or pending suggestion — in the flat per-case view -->
+                <button
+                  type="button"
+                  class="rp-qbtn"
+                  :class="{ on: defectOnly }"
+                  :aria-pressed="defectOnly"
+                  title="Show tests with a defect mark in this run (confirmed defect or pending suggestion)"
+                  data-testid="quick-defect"
+                  @click="toggleDefectOnly"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
+                  />
+                  <span class="rp-qbtn-text">Defect</span>
+                </button>
+              </div>
               <div
                 class="rp-trans"
                 @keydown="onPopoverKey"
@@ -3525,7 +3589,7 @@ const durationText = computed(() => {
                     :comp="SvgIcon"
                     :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
                   />
-                  {{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}
+                  <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
                   <span class="rp-caret">▾</span>
                 </button>
                 <div
@@ -3631,9 +3695,11 @@ const durationText = computed(() => {
                single sliding thumb could not represent two picks and
                was replaced). Sort by rides INLINE at the right end. -->
             <div
+              ref="statusRowEl"
               class="rp-statusrow"
               role="group"
               aria-label="Filter by status"
+              :data-scroll="statusFade"
               @keydown="onPopoverKey"
             >
               <button
@@ -3644,16 +3710,19 @@ const durationText = computed(() => {
                 :data-testid="'status-total'"
                 @click="toggleStatus('')"
               >
-                Total <b
+                <span class="rp-sbtn-word">Total</span><span
+                  class="rp-sbtn-letter"
+                  aria-hidden="true"
+                >T</span> <b
                   class="rp-badge tor-nums total"
                 >{{ counters?.total ?? resultsTotal }}</b>
               </button>
               <button
                 v-for="s in [
-                  { key: 'failed', label: 'Failed', n: counters?.failed ?? 0 },
-                  { key: 'broken', label: 'Broken', n: counters?.broken ?? 0 },
-                  { key: 'passed', label: 'Passed', n: counters?.passed ?? 0 },
-                  { key: 'skipped', label: 'Skipped', n: counters?.skipped ?? 0 },
+                  { key: 'failed', label: 'Failed', letter: 'F', n: counters?.failed ?? 0 },
+                  { key: 'broken', label: 'Broken', letter: 'B', n: counters?.broken ?? 0 },
+                  { key: 'passed', label: 'Passed', letter: 'P', n: counters?.passed ?? 0 },
+                  { key: 'skipped', label: 'Skipped', letter: 'S', n: counters?.skipped ?? 0 },
                 ]"
                 :key="s.key"
                 type="button"
@@ -3664,7 +3733,10 @@ const durationText = computed(() => {
                 :data-testid="`status-${s.key}`"
                 @click="toggleStatus(s.key as StatusKey)"
               >
-                {{ s.label }} <b
+                <span class="rp-sbtn-word">{{ s.label }}</span><span
+                  class="rp-sbtn-letter"
+                  aria-hidden="true"
+                >{{ s.letter }}</span> <b
                   class="rp-badge tor-nums"
                   :class="s.key"
                 >{{ s.n }}</b>
@@ -4575,6 +4647,12 @@ const durationText = computed(() => {
 .rp {
   display: grid;
   grid-template-columns: v-bind(rpColumns);
+  /* the tree's indent ladder (fix-mobile-report ask 8): the desktop
+   * step DROPPED 30 → 24 (the owner: "decrease indentation (also on
+   * desktop…)"), the compact tier tightens further below — the
+   * ladder lives here so every TreeNodeRow (inline calc) and the
+   * load-more row read the SAME var */
+  --tor-tree-indent: 24px;
   /* fix round (height overflow): under the app shell the report lives
    * in .content.uncapped (padding 0, no scroll of its own — App.vue)
    * and fills that box EXACTLY; 100dvh here overflowed by the topbar
@@ -4756,6 +4834,27 @@ const durationText = computed(() => {
 
 .rp-titleblock {
   padding: var(--tor-space-1) var(--tor-space-3) var(--tor-space-2);
+  /* fix-mobile-report ask 1 (the scrolled fold): the block folds to
+   * zero when the reader scrolls the tests list (tests win the
+   * viewport); the transition rides max-height + opacity — never
+   * display — so the sticky cluster's geometry never jumps and the
+   * reveal is instant under reduced motion (below) */
+  max-height: 120px;
+  overflow: hidden;
+  transition: max-height var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    padding var(--tor-motion-base) var(--tor-ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-titleblock {
+    transition: none;
+  }
+}
+.rp-scrolled .rp-titleblock {
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  opacity: 0;
 }
 .rp-title {
   margin: 0 0 4px;
@@ -5764,13 +5863,61 @@ const durationText = computed(() => {
 
 /* quick filters — NEVER wraps (after-walk N2): labels keep one line and
  * the Sort-by trigger collapses to icon+caret (see the container query
- * below) instead of stacking words into a 4-line row */
+ * below) instead of stacking words into a 4-line row.
+ * fix-mobile-report (the owner's ask 3): the chips row TOUCH-SCROLLS
+ * — overflow-x auto + proximity snap + momentum (native), the hidden
+ * scrollbar traded for the SAME edge-fade affordance the pane tabs
+ * wear (data-scroll / useScrollFades). At 390 the chips stopped
+ * being clipped mid-word ("Transition…") and became a swipe.
+ * FIX ROUND (the sonnet review): the SCROLL lives on the INNER
+ * .rp-quick-scroll only — the wrapper stays overflow:visible so the
+ * Transition/Sort MENUS (its absolute children, siblings of the
+ * scroller) escape and paint; overflow-x:auto on the wrapper forced
+ * overflow-y:auto and clipped both menus at EVERY width (the Sort
+ * menu, 191px tall in a 26px row, never showed even at 1280). */
 .rp-quick {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+.rp-quick-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  /* the scroller eats the row's slack; the pinned dropdown controls
+   * (Transition / Clear / Sort by) keep their width at the right end
+   * and never scroll away — their menus are the wrapper's children */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-padding-left: 4px;
+  scroll-padding-right: 24px;
+}
+.rp-quick-scroll::-webkit-scrollbar {
+  display: none;
+}
+.rp-quick-scroll > * {
+  scroll-snap-align: start;
+}
+.rp-quick-scroll[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+}
+.rp-quick-scroll[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+}
+.rp-quick-scroll[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 24px),
+    linear-gradient(to left, transparent 0, #fff 24px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
 }
 .rp-qbtn {
   display: inline-flex;
@@ -5878,7 +6025,14 @@ const durationText = computed(() => {
 /* status counts row (awesome parity): label + FILLED count badge per
  * status — borderless chips; MULTI-SELECT (item 10): each picked
  * status carries its OWN on-state (accent band) — the single sliding
- * thumb is gone (it cannot represent a set) */
+ * thumb is gone (it cannot represent a set).
+ * fix-mobile-report: at the COMPACT TIER ONLY (≤640 below) the row
+ * touch-scrolls like the quick row (the owner's "same for other
+ * views"; at 390 the wrapped "Skipped 8" orphan line died) and the
+ * chips go letter-grade via detail-chrome.css's compact block.
+ * FIX ROUND (the sonnet review): WRAP is restored at every width
+ * above 640 — the nowrap-at-all-widths cut "Skipped" to "Skipp" on
+ * ~440px narrow-desktop panes; desktop wraps, the phone scrolls */
 .rp-statusrow {
   position: relative;
   display: flex;
@@ -5926,6 +6080,9 @@ const durationText = computed(() => {
   .rp-quick {
     gap: 4px;
   }
+  .rp-quick-scroll {
+    gap: 4px;
+  }
   .rp-qbtn {
     padding-inline: 8px;
   }
@@ -5934,6 +6091,27 @@ const durationText = computed(() => {
   }
   .rp-sortbtn .rp-sort-ico {
     display: inline-flex;
+  }
+  /* fix-mobile-report (the owner's ask 3): "Some can hide when too
+   * small, like Failures and retry, or remove text when too small
+   * (only icon)" — the LOW chips lose their text FIRST (icon +
+   * tooltip keep the meaning); the rest hold until 340px below */
+  .rp-qbtn.rp-qbtn-low .rp-qbtn-text {
+    display: none;
+  }
+}
+@container (width < 340px) {
+  .rp-quick {
+    gap: 3px;
+  }
+  .rp-quick-scroll {
+    gap: 3px;
+  }
+  .rp-qbtn {
+    padding-inline: 6px;
+  }
+  .rp-qbtn .rp-qbtn-text {
+    display: none;
   }
 }
 .rp-sortbtn:hover {
@@ -6099,6 +6277,89 @@ const durationText = computed(() => {
   .rp-flat,
   .rp-detail-body {
     animation: none;
+  }
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal, ══
+ * ══ lib/viewport's compact ceiling; the owner's mobile pass) ══
+ * The space laws: the tree indents tighter (14px/level), the head's
+ * rows diet, and the sticky filter cluster keeps its touch rows
+ * (the quick/status strips above carry their own scroll + fades;
+ * StatusLetter swaps the glyphs; TreeNodeRow owns the 30px rows and
+ * the end-truncated names). */
+@media (max-width: 640px) {
+  .rp {
+    --tor-tree-indent: 14px;
+  }
+  /* the status row's phone law (fix round): nowrap + touch-scroll +
+   * the edge fades ONLY at this tier — above 640 it wraps (the
+   * "Skipp" cut on narrow-desktop panes died with the base rule) */
+  .rp-statusrow {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scroll-padding-right: 24px;
+  }
+  .rp-statusrow::-webkit-scrollbar {
+    display: none;
+  }
+  .rp-statusrow > * {
+    scroll-snap-align: start;
+  }
+  .rp-statusrow[data-scroll='start'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+  }
+  .rp-statusrow[data-scroll='end'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+  }
+  .rp-statusrow[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 20px),
+      linear-gradient(to left, transparent 0, #fff 20px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+  }
+  .rp-headrow {
+    min-height: 40px;
+    padding: 2px var(--tor-space-1);
+    gap: var(--tor-space-1);
+  }
+  .rp-back,
+  .rp-extchip {
+    min-height: 36px;
+    padding: 2px 8px;
+  }
+  .rp-title {
+    font-size: var(--tor-text-sm);
+    margin-bottom: 2px;
+    -webkit-line-clamp: 1;
+  }
+  .rp-meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rp-controls {
+    padding: var(--tor-space-1) var(--tor-space-2);
+    gap: var(--tor-space-1);
+  }
+  .rp-qbtn,
+  .rp-qclear {
+    min-height: 36px;
+  }
+  .rp-search {
+    min-height: 40px;
+  }
+  .rp-search-tags {
+    width: 36px;
+    height: 36px;
+  }
+  .rp-pane-tab {
+    padding: 6px 6px;
   }
 }
 </style>

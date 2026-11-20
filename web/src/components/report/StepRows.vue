@@ -29,6 +29,7 @@ import type { ViewerStep } from '@/api/types'
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { ArrowButton, TreeItemIcon, allureIcons, SvgIcon } from '@allurereport/web-components/core'
+import StatusLetter from '@/components/report/StatusLetter.vue'
 import AttachmentChip from './AttachmentChip.vue'
 import TracebackView from './TracebackView.vue'
 import { expansionOf } from './stepExpansion'
@@ -142,11 +143,14 @@ function toggleStep(step: ViewerStep, index: number) {
               :island-props="{ isOpened: row.open, iconSize: 'xs', buttonSize: 'xs' }"
             />
           </span>
-          <PreactIsland
-            class="step-icon"
-            :comp="TreeItemIcon"
-            :island-props="{ status: row.step.status || 'unknown' }"
-          />
+          <span class="step-ico-slot">
+            <PreactIsland
+              class="step-icon"
+              :comp="TreeItemIcon"
+              :island-props="{ status: row.step.status || 'unknown' }"
+            />
+            <StatusLetter :status="row.step.status || 'unknown'" />
+          </span>
           <!-- their TrStepHeader pattern: a sequential Code-style index
                after the status icon (user round 13: read their code) -->
           <span class="step-index tor-nums">{{ i + 1 }}</span>
@@ -220,22 +224,29 @@ function toggleStep(step: ViewerStep, index: number) {
         </div>
       </details>
 
-      <!-- leaf step (no children to collapse) -->
+      <!-- leaf step (no children to collapse) — THE ONE LEADING COLUMN
+           (fix-mobile-report, the owner's alignment law): no empty
+           caret slot is reserved; the status icon sits at the ARROW's
+           x exactly like the tree's leaves (awesome's own leaf rows
+           put TreeItemIcon first) -->
       <div
         v-else
         class="step-head leaf"
         data-testid="step-leaf"
       >
-        <PreactIsland
-          class="step-icon"
-          :comp="TreeItemIcon"
-          :island-props="{ status: row.step.status || 'unknown' }"
-        />
+        <span class="step-ico-slot">
+          <PreactIsland
+            class="step-icon"
+            :comp="TreeItemIcon"
+            :island-props="{ status: row.step.status || 'unknown' }"
+          />
+          <StatusLetter :status="row.step.status || 'unknown'" />
+        </span>
         <span class="step-index tor-nums">{{ i + 1 }}</span>
         <span
           class="step-name"
           :title="row.step.name"
-        >{{ row.step.name }}</span>
+        ><span class="end-bidi">{{ row.step.name }}</span></span>
         <span
           v-if="row.step.parameters?.length"
           class="step-params-inline"
@@ -277,7 +288,10 @@ function toggleStep(step: ViewerStep, index: number) {
 }
 .step-head.leaf {
   cursor: default;
-  padding-left: 26px; /* caret(14) + gap(4) + icon-offset — aligns with branches */
+  /* ONE LEADING COLUMN: the leaf's status icon starts at the same x
+   * as a branch's caret (the owner's alignment law, image 4) — no
+   * reserved empty slot */
+  padding-left: 8px;
 }
 .step-head:not(.leaf):hover {
   background: var(--color-row-bg-hover);
@@ -342,7 +356,13 @@ details.step > summary.step-head::-webkit-details-marker {
 /* the status-icon slot: sized at REST, never by hover (hover-law fix — a
  * dangling `.step-head:hover` left by the retired hover arrow had scoped
  * this whole rule to hover, so the icon box went 24x25 → 24x20 under the
- * cursor and every row below jumped 4-5px). Hover is visual-only. */
+ * cursor and every row below jumped 4-5px). Hover is visual-only.
+ * fix-mobile-report: the slot WRAPS icon + letter (the tier swap) */
+.step-ico-slot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
 .step-icon {
   flex: none;
   display: inline-flex;
@@ -395,16 +415,24 @@ details.step > summary.step-head::-webkit-details-marker {
   min-width: 0;
 }
 /* nested rows indent one step under their parent with a guide LINE
- * (user round 7: Awesome's steps show lines) */
+ * (user round 7: Awesome's steps show lines). fix-mobile-report, the
+ * owner's law: the line sits BELOW the arrow — its x IS the caret's
+ * center (it drops from beneath the arrow glyph, never through it,
+ * never orphaned left of it), and the indent itself tightened
+ * (24 → 20 desktop, 16 at the compact tier — the owner: "decrease
+ * indentation (also on desktop, more on mobile)"). */
 .step-content {
-  padding-left: 24px;
+  /* the caret column measured: summary pad 8 + ArrowButton xs
+   * (icon ~12px inside padding 0 4px) ≈ 18px to the glyph's center */
+  --tor-step-guide-x: 18px;
+  padding-left: 20px;
   min-width: 0;
   position: relative;
 }
 .step-content:before {
   content: '';
   position: absolute;
-  left: 10px;
+  left: var(--tor-step-guide-x);
   top: 0;
   bottom: 8px;
   width: 1px;
@@ -413,5 +441,40 @@ details.step > summary.step-head::-webkit-details-marker {
 .step-content > .rows {
   padding-top: 4px;
   padding-bottom: 8px;
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
+ * tighter indent, denser rows, the letter glyph (StatusLetter swaps
+ * itself in), and step names clip the FRONT (...long_name — the
+ * rtl/plaintext child pair, same law as the tree rows) ══ */
+@media (max-width: 640px) {
+  .step-content {
+    padding-left: 16px;
+    --tor-step-guide-x: 18px;
+  }
+  .step-head {
+    min-height: 28px;
+    padding: 4px 6px;
+  }
+  .step-head.leaf {
+    padding-left: 6px;
+  }
+  .step-icon {
+    width: 18px;
+    display: none; /* the letter is the glyph on this tier */
+  }
+  .step-name {
+    direction: rtl;
+    text-align: left;
+  }
+  .end-bidi {
+    unicode-bidi: plaintext;
+  }
+  .step-info-dur {
+    min-width: 40px;
+  }
+  .step-params {
+    padding: 0 8px 8px 28px;
+  }
 }
 </style>
