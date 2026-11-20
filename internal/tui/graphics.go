@@ -5,7 +5,9 @@
 // raw-mode round-trip with a hard deadline — a terminal that never
 // answers (pipes, plain ssh) reports no graphics, and every image
 // degrades to the browser fallback. STDLIB-ONLY on purpose: x/term is
-// an indirect dep and go.mod is a one-owner shared file.
+// an indirect dep and go.mod is a one-owner shared file. The termios
+// raw-mode pair is per-GOOS (fix-cross-build): termios_unix.go carries
+// the shared flips; linux/darwin/windows each own their identifiers.
 package tui
 
 import (
@@ -15,7 +17,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
 // graphicsCaps is what the terminal admitted.
@@ -91,48 +92,6 @@ func parseCaps(resp string) graphicsCaps {
 // isAgain reports a would-block read.
 func isAgain(err error) bool {
 	return err != nil && (os.IsTimeout(err) || strings.Contains(err.Error(), "again"))
-}
-
-// termios mirror (linux TCGETS/TCSETS) — the minimal raw-mode pair.
-type termios struct {
-	Iflag, Oflag, Cflag, Lflag uint32
-	Line                       uint8
-	Cc                         [32]uint8
-	Ispeed, Ospeed             uint32
-}
-
-func ioctl(fd uintptr, req uintptr, t *termios) error {
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, req, uintptr(unsafe.Pointer(t)))
-	if errno != 0 {
-		return errno
-	}
-	return nil
-}
-
-// rawMode flips the tty to raw and returns the saved state (ok=false
-// leaves the terminal untouched).
-func rawMode(tty *os.File) (termios, bool) {
-	var saved termios
-	if err := ioctl(tty.Fd(), syscall.TCGETS, &saved); err != nil {
-		return saved, false
-	}
-	raw := saved
-	raw.Iflag &^= syscall.IGNBRK | syscall.BRKINT | syscall.PARMRK | syscall.ISTRIP |
-		syscall.INLCR | syscall.IGNCR | syscall.ICRNL | syscall.IXON
-	raw.Lflag &^= syscall.ECHO | syscall.ECHONL | syscall.ICANON | syscall.ISIG | syscall.IEXTEN
-	raw.Cflag &^= syscall.CSIZE | syscall.PARENB
-	raw.Cflag |= syscall.CS8
-	raw.Cc[syscall.VMIN] = 0
-	raw.Cc[syscall.VTIME] = 0 // pure non-blocking; the poll loop paces
-	if err := ioctl(tty.Fd(), syscall.TCSETS, &raw); err != nil {
-		return saved, false
-	}
-	return saved, true
-}
-
-// restoreMode puts the saved state back.
-func restoreMode(tty *os.File, saved termios) {
-	_ = ioctl(tty.Fd(), syscall.TCSETS, &saved)
 }
 
 // kittyImage renders one PNG's bytes through the kitty graphics
