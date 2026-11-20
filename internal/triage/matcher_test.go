@@ -530,10 +530,16 @@ func TestSavePatternOverrideValidation(t *testing.T) {
 		t.Fatal("unknown defect must 404")
 	}
 	// Message-only and trace-only overrides are both legal (wildcards).
+	// Each legal save kicks an ASYNC re-triage pass; awaiting it keeps
+	// the goroutine inside THIS test's lifetime — the landed battery
+	// flaked with SQLITE_BUSY once later envs shared the run (the pass
+	// outliving its env is the same race pattern_preview_test.go's
+	// awaitRetriage pins: read the CONVERGED world, never race it).
 	for _, c := range [][2]string{{`boom`, ""}, {"", `at\s+own`}} {
 		if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", d.ID, c[0], c[1], ""); err != nil {
 			t.Fatalf("override %v must be legal: %v", c, err)
 		}
+		e.awaitRetriage(t, d.ID)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -491,13 +492,61 @@ type ConfirmOutcome struct {
 	Defect       *Defect `json:"defect,omitempty"`
 }
 
+// ConfirmPattern is an edited signature pattern riding a confirm
+// (openspec add-confirm-with-pattern: the draft editor's edit). The
+// server creates the defect AND its pattern in ONE transaction — the
+// defect is born match_source 'override' with the edited pair, so the
+// computed fingerprint is unclaimed from the first moment (the
+// ownership rule, the same law SavePatternOverride pins for edits on
+// existing defects). A bad regex rejects with 400 and NOTHING created.
+type ConfirmPattern struct {
+	Message string `json:"message"`
+	Trace   string `json:"trace"`
+}
+
+// validateConfirmPattern mirrors SavePatternOverride's law: at least
+// one non-empty side, and both sides must compile under RE2. Pure —
+// runs before any read or write so a rejection can leave nothing.
+func validateConfirmPattern(p *ConfirmPattern) error {
+	if p == nil {
+		return nil
+	}
+	if p.Message == "" && p.Trace == "" {
+		return badReq("a confirm pattern needs at least one non-empty regex (message or trace)")
+	}
+	for name, pat := range map[string]string{"message": p.Message, "trace": p.Trace} {
+		if pat == "" {
+			continue
+		}
+		if _, err := regexp.Compile(pat); err != nil {
+			return badReq("confirm pattern %s regex does not compile: %v", name, err)
+		}
+	}
+	return nil
+}
+
 // ConfirmSuggestion resolves a fingerprint suggestion by creating the
 // defect (state known - a human just confirmed it), linking the case,
 // attaching the triggering occurrence, and (policy) muting the case.
 // Scope suggestions confirm by LINKING the case to the suggested defect -
 // never by silent auto-attach at ingest, but a human confirm is explicit.
 func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, category, title, note string) (*ConfirmOutcome, error) {
-	return s.confirmSuggestion(ctx, actor, project, id, category, title, note, "")
+	return s.confirmSuggestion(ctx, actor, project, id, category, title, note, "", nil)
+}
+
+// ConfirmSuggestionWithPattern is the pattern-carrying confirm (the
+// draft editor's seam): the created defect is born with the edited
+// pair as its pattern override, atomically with the confirm itself.
+// The pattern rides ONLY the create branch — every other confirm
+// (merge into a target, verify, scope, message-tier merge, the
+// idempotence attach onto a duplicate that appeared meanwhile)
+// refuses it with an honest 400: those defects' matching is an
+// explicit later edit on the defect, never a side effect of a merge.
+func (s *Service) ConfirmSuggestionWithPattern(ctx context.Context, actor, project, id, category, title, note, messageRe, traceRe string) (*ConfirmOutcome, error) {
+	if err := validateConfirmPattern(&ConfirmPattern{Message: messageRe, Trace: traceRe}); err != nil {
+		return nil, err
+	}
+	return s.confirmSuggestion(ctx, actor, project, id, category, title, note, "", &ConfirmPattern{Message: messageRe, Trace: traceRe})
 }
 
 // ConfirmSuggestionInto is the explicit merge variant (V2-B1, Q6): the
@@ -513,10 +562,13 @@ func (s *Service) ConfirmSuggestionInto(ctx context.Context, actor, project, id,
 	if strings.TrimSpace(targetDefectID) == "" {
 		return nil, badReq("targetDefectId must not be empty (use the plain confirm to create a defect)")
 	}
-	return s.confirmSuggestion(ctx, actor, project, id, "", "", note, targetDefectID)
+	return s.confirmSuggestion(ctx, actor, project, id, "", "", note, targetDefectID, nil)
 }
 
-func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, category, title, note, target string) (*ConfirmOutcome, error) {
+func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, category, title, note, target string, pattern *ConfirmPattern) (*ConfirmOutcome, error) {
+	if target != "" && pattern != nil {
+		return nil, badReq("a confirm pattern rides only a confirm that creates a defect - the merge into %s never rewrites matching; edit the defect's signature after", target)
+	}
 	sg, err := s.GetSuggestion(ctx, project, id)
 	if err != nil {
 		return nil, err
@@ -529,6 +581,9 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 	}
 	if target != "" && sg.Kind != "fingerprint" {
 		return nil, badReq("suggestion %s is kind %s - only fingerprint suggestions confirm into an arbitrary defect (scope confirms link their own defect; verify confirms verify it)", id, sg.Kind)
+	}
+	if pattern != nil && (target != "" || sg.Kind != "fingerprint" || sg.DefectID != "") {
+		return nil, badReq("a confirm pattern rides only a confirm that creates a defect - suggestion %s resolves into an existing one; confirm without the pattern and edit that defect's signature after", id)
 	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -643,6 +698,13 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			return nil, err
 		}
 		if existing != nil {
+			// A pattern never rides the idempotence attach: the duplicate
+			// that appeared meanwhile is another human's defect — editing
+			// its matching is an explicit later edit on THAT defect, never
+			// a side effect of this confirm.
+			if pattern != nil {
+				return nil, badReq("an active defect with this fingerprint appeared since the suggestion opened; confirm without the pattern, then edit that defect's signature")
+			}
 			if _, err := s.attachTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
 				return nil, err
 			}
@@ -669,23 +731,58 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			// never fails the confirm over the optional column.
 			runID := testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID)
 			introduced := nullableMilestone(s.milestoneOfRun(ctx, runID))
+			// The confirm-carried pattern (add-confirm-with-pattern): the
+			// defect is BORN match_source 'override' with the edited pair —
+			// one INSERT, one transaction, no window where the computed
+			// fingerprint claims. The abandoned fingerprint is unclaimed
+			// from the first moment (the ownership rule).
+			matchSource, overriddenBy := MatchComputed, ""
+			// the override columns are NOT NULL: the computed path writes
+			// the empty pair (their DEFAULT shape), never NULL
+			var overrideMsg, overrideTrace any = "", ""
+			var overriddenAt any
+			if pattern != nil {
+				matchSource, overriddenBy = MatchOverride, actor
+				overrideMsg, overrideTrace, overriddenAt = pattern.Message, pattern.Trace, now
+			}
 			// ID grammar (the 4.2 finding class): defects.id is VARCHAR(30)
 			// and takes the dfc_-prefixed 26-char ULID body — ids.New()'s
 			// 32 hex chars overflow it on Postgres (SQLite ignores lengths).
 			d := &Defect{ID: model.NewID(model.PrefixDefect), ProjectID: project, Title: title, State: StateKnown,
 				Category: category, Fingerprint: sg.Fingerprint, Message: sg.SampleMessage,
 				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0,
-				Signature: &sig, MatchSource: MatchComputed}
-			if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, root_cause_key, match_source, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'computed', ?, ?, ?, ?, 0)`),
+				Signature: &sig, MatchSource: matchSource}
+			if pattern != nil {
+				d.OverrideMessage, d.OverrideTrace, d.OverriddenBy = pattern.Message, pattern.Trace, actor
+				d.OverriddenAt = &now
+				d.PatternOverride = &PatternOverride{Message: pattern.Message, Trace: pattern.Trace,
+					UpdatedBy: actor, UpdatedAt: now}
+			}
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, root_cause_key, match_source, override_message, override_trace, overridden_by, overridden_at, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`),
 				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, boundText(d.Message, 2000),
-				sigJSON, mk, RootCauseKeyOf(sig), introduced, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
+				sigJSON, mk, RootCauseKeyOf(sig), matchSource, overrideMsg, overrideTrace, overriddenBy, overriddenAt,
+				introduced, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
 				return nil, fmt.Errorf("create defect: %w", err)
 			}
 			if err := emit(tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
 				"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
 			}); err != nil {
 				return nil, err
+			}
+			if pattern != nil {
+				// The override's own event, the same shape applyOverrideTx
+				// emits for edits on existing defects — the audit plane can
+				// never tell a born-with pattern from a saved one apart by
+				// anything but the ordering with the created event.
+				if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+					"defectId": d.ID, "change": "pattern-override", "matchSource": MatchOverride,
+				}); err != nil {
+					return nil, err
+				}
+				if note == "" {
+					note = "confirmed with an edited signature pattern (match_source override)"
+				}
 			}
 			if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, runID, resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
 				return nil, err

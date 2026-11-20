@@ -69,6 +69,7 @@ import type {
   SignatureDefect,
   SignaturePattern,
   SignatureSuggestion,
+  DraftPatternState,
 } from '@/components/defects/signature'
 
 const props = defineProps<{
@@ -87,6 +88,11 @@ const props = defineProps<{
   openSuggestions?: SignatureSuggestion[]
   /** U2: a row-level tiered verb arms the confirm strip on open */
   arm?: 'confirm' | null
+  /** the suggestion confirm's carried pattern (add-confirm-with-
+   *  pattern): the Signature tab's draft editor edits it, every
+   *  confirm path for THAT suggestion reads it — owned by the shell
+   * (DefectsView) so the row verb and `c` see it too */
+  confirmDraft?: DraftPatternState | null
   /** id of the in-flight action (disables its controls) */
   acting?: string
   /** the just-attached occurrence (Q9's merge-tier landing): the Test
@@ -120,6 +126,8 @@ const emit = defineEmits<{
   next: []
   close: []
   'toggle-full': []
+  /** the draft editor's live answer, relayed up to the shell's owner */
+  'draft-change': [state: DraftPatternState]
 }>()
 
 const toast = useToastStore()
@@ -676,6 +684,16 @@ const confirmStripLines = computed(() => {
   ]
 })
 
+// --- the confirm-carried pattern (add-confirm-with-pattern): the draft
+//     editor's answer for THIS suggestion — the strip states what rides,
+//     refuses an edit that cannot, and links to the editor -------------
+
+const confirmDraft = computed(() =>
+  props.confirmDraft && props.confirmDraft.suggestionId === props.suggestion?.id ? props.confirmDraft : null,
+)
+const confirmCarriesPattern = computed(() => !!confirmDraft.value?.pattern && !confirmDraft.value.invalid)
+const confirmDraftInvalid = computed(() => !!confirmDraft.value?.invalid)
+
 /** §1.3 #2: the old callout's promise, as the strip */
 const mergeStripLines = computed(() => {
   const s = props.suggestion
@@ -966,6 +984,20 @@ const KEY_INTENTS: Record<string, string> = {
  *  true = the key was the map's to consume (even when the machine
  *  guard blocks the move, the press never leaks to the browser) */
 function detailKey(e: KeyboardEvent): boolean {
+  if (kind.value === 'suggestion') {
+    // the suggestion's own detail-context letters: `s` the Signature
+    // tab, `e` the DRAFT pattern editor (add-confirm-with-pattern —
+    // the same surface the defect carries, adapted to the draft)
+    if (e.key === 'e') {
+      openPatternSurface('editor')
+      return true
+    }
+    if (e.key === 's') {
+      setTab('signature')
+      return true
+    }
+    return false
+  }
   if (kind.value !== 'defect' || !defect.value) return false
   const d = defect.value
   const to = KEY_INTENTS[e.key]
@@ -1366,6 +1398,7 @@ function openStandalone() {
           verb-testid="queue-confirm-strip-ok"
           primary
           :busy="acting === suggestion.id"
+          :verb-disabled="confirmDraftInvalid"
           @confirm="confirmQStrip"
           @cancel="qStrip = ''"
         >
@@ -1377,6 +1410,31 @@ function openStandalone() {
             >
               {{ line }}
             </p>
+            <!-- the confirm-carried pattern (add-confirm-with-pattern):
+                 what rides, what refuses, and where to edit it -->
+            <p
+              v-if="confirmCarriesPattern"
+              class="t2-copy"
+              data-testid="queue-confirm-strip-pattern"
+            >
+              • The edited pattern rides the confirm: the defect is born with it as its pattern override, and its computed fingerprint stays unclaimed.
+            </p>
+            <p
+              v-else-if="confirmDraftInvalid"
+              class="t2-copy"
+              data-testid="queue-confirm-strip-pattern-invalid"
+              role="alert"
+            >
+              The edited pattern cannot ride this confirm: both sides are empty or the server rejects the syntax. Fix it below before confirming.
+            </p>
+            <button
+              type="button"
+              class="strip-link"
+              data-testid="queue-confirm-strip-edit-pattern"
+              @click="openPatternSurface('editor')"
+            >
+              {{ confirmCarriesPattern || confirmDraftInvalid ? 'Edit the pattern' : 'Edit the pattern before confirming' }}
+            </button>
           </template>
         </ConsequenceStrip>
         <ConsequenceStrip
@@ -1608,8 +1666,9 @@ function openStandalone() {
           :occurrences="[]"
           :merge-candidates="[]"
           :open-suggestions="[]"
-          :open-hint="0"
+          :open-hint="editorHint"
           :merge-hint="0"
+          @draft-change="(st: DraftPatternState) => emit('draft-change', st)"
           @confirm-merge="onConfirmClick"
         />
 
@@ -1823,6 +1882,28 @@ function openStandalone() {
   color: var(--tor-diff-text);
   font-size: var(--tor-text-xs);
   line-height: var(--tor-lh-body);
+}
+/* the confirm strip's quiet link to the draft pattern editor
+ * (add-confirm-with-pattern): a link-shaped verb, never a second
+ * accent button inside the strip */
+.strip-link {
+  align-self: flex-start;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.strip-link:hover,
+.strip-link:focus-visible {
+  text-decoration: underline;
+}
+.strip-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .dn-field {
   display: flex;

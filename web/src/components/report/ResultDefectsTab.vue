@@ -16,7 +16,9 @@
  * DFC short id + title + the one-click Confirm on T0 suggestion rows),
  * line 2 the facts (state · occurrences · category · updated). A row
  * click expands its inline detail (the consequence sentence, Dismiss,
- * Add issue, Open in Defects).
+ * Add issue, Open in Defects — and, for a plain-create suggestion, the
+ * DRAFT pattern editor: the edited pair rides the confirm request
+ * (add-confirm-with-pattern)).
  *
  * THE FILTERS (refinement 3a): only when the case carries MORE THAN 10
  * defects — the same chip grammar + the defects-context TorFilter the
@@ -34,8 +36,10 @@ import { useToastStore } from '@/stores/toast'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import IssueComposer from '@/components/defects/IssueComposer.vue'
+import PatternEditor from '@/components/defects/PatternEditor.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import { stateLabel } from '@/components/defects/workflow'
+import type { DraftPatternState, SignatureSuggestion } from '@/components/defects/signature'
 
 const props = defineProps<{
   project: string
@@ -170,10 +174,37 @@ function consequenceSentence(s: TriageSuggestion): string {
   return `Confirming creates the known defect, links the case, attaches its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} and policy-mutes it.`
 }
 
-// ── the inline actions (never leaving the test) ───────────────────────
+// ── the inline actions (never leaving the test) ─────────────────────
 
 const confirming = ref(false)
 const dismissing = ref(false)
+
+// --- the draft pattern (add-confirm-with-pattern): the expanded row's
+//     editor edits the generated pair; the Confirm verb carries it on
+//     the confirm request (defect + pattern land in one transaction) ---
+const draft = ref<DraftPatternState | null>(null)
+
+/** the queue feed's row IS the signature-bearing suggestion (the wire
+ *  carries signature/confidence; the type is the plain listing's) */
+const draftSuggestion = computed(() => suggestion.value as SignatureSuggestion | null)
+
+/** a plain-create suggestion is the draft's subject (the merge tier and
+ *  the scope/verify kinds keep their own verbs — the same law the
+ *  server pins) */
+function isPlainCreate(s: TriageSuggestion): boolean {
+  return s.kind === 'fingerprint' && s.confidence !== 'medium' && !s.defectId
+}
+/** the edit cannot ride (both sides empty / RE2-rejected): the Confirm
+ *  verb refuses until the draft is fixed */
+function draftInvalidFor(s: TriageSuggestion): boolean {
+  return !!draft.value && draft.value.suggestionId === s.id && draft.value.invalid
+}
+
+function draftPairFor(s: TriageSuggestion): { message: string; trace: string } | null {
+  const st = draft.value
+  if (!st || st.suggestionId !== s.id || st.invalid || !st.pattern) return null
+  return st.pattern
+}
 
 /** the confirm tier law (the registry's own): a T0 row (single
  *  occurrence, no merge candidate) confirms straight from here; a
@@ -198,16 +229,22 @@ function confirmSuggestion(s: TriageSuggestion) {
 
 async function confirmInPlace(s: TriageSuggestion) {
   if (confirming.value) return
+  if (draftInvalidFor(s)) {
+    toast.error('The pattern edit cannot ride this confirm: both sides are empty or the server rejects the syntax. Fix it in the pattern draft first.')
+    return
+  }
+  const carry = draftPairFor(s)
   confirming.value = true
   try {
     const res = await api<{
       data: { defectId?: string; defect?: { title?: string } }
     }>(`/api/v1/projects/${encodeURIComponent(props.project)}/triage/queue/${encodeURIComponent(s.id)}/confirm`, {
       method: 'POST',
-      body: {},
+      body: carry ? { pattern: { message: carry.message, trace: carry.trace } } : {},
     })
     const title = res.data.defect?.title ?? (s.sampleMessage ?? s.id).split('\n')[0]?.slice(0, 60) ?? s.id
     toast.success(`Defect "${title}" created. ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} attached.`)
+    if (draft.value?.suggestionId === s.id) draft.value = null // it rode
     emit('defects-changed')
     await load()
   } catch (err) {
@@ -220,6 +257,7 @@ async function confirmInPlace(s: TriageSuggestion) {
 async function dismissSuggestion(s: TriageSuggestion) {
   if (dismissing.value) return
   dismissing.value = true
+  if (draft.value?.suggestionId === s.id) draft.value = null // the row goes: its draft goes
   try {
     await api(`/api/v1/projects/${encodeURIComponent(props.project)}/triage/queue/${encodeURIComponent(s.id)}/dismiss`, {
       method: 'POST',
@@ -393,9 +431,13 @@ async function dismissSuggestion(s: TriageSuggestion) {
                 <button
                   type="button"
                   class="rdt-btn primary"
-                  :disabled="confirming"
+                  :disabled="confirming || draftInvalidFor(suggestion)"
                   data-testid="result-defects-confirm"
-                  :title="needsStrip(suggestion) ? 'Open the registry: the confirm strip states the consequence first' : `Confirm: create the defect, attach its ${suggestion.occurrences} failure${suggestion.occurrences === 1 ? '' : 's'}`"
+                  :title="draftInvalidFor(suggestion)
+                    ? 'The pattern edit cannot ride yet: both sides are empty or the server rejects the syntax'
+                    : needsStrip(suggestion)
+                      ? 'Open the registry: the confirm strip states the consequence first (the Signature tab there edits the pattern before the confirm)'
+                      : `Confirm: create the defect, attach its ${suggestion.occurrences} failure${suggestion.occurrences === 1 ? '' : 's'}${draftPairFor(suggestion) ? ', with the edited pattern' : ''}`"
                   @click="confirmSuggestion(suggestion)"
                 >
                   {{ confirming ? 'Confirming…' : 'Confirm' }}
@@ -409,7 +451,12 @@ async function dismissSuggestion(s: TriageSuggestion) {
               <span class="rdt-fact">seen {{ relTime(suggestion.lastSeenAt) }}</span>
             </span>
           </button>
-          <!-- the expanded row: the consequence sentence, Dismiss -->
+          <!-- the expanded row: the consequence sentence, the DRAFT
+               pattern editor (a T0 plain-create suggestion ONLY — the
+               one-click path that confirms IN PLACE and carries the
+               edit; a tiered row routes to the registry, where the
+               draft editor lives on its own confirm paths, so the
+               edit can never be dropped silently here), Dismiss -->
           <div
             v-if="expandedId === suggestion.id"
             class="rdt-detail"
@@ -418,6 +465,14 @@ async function dismissSuggestion(s: TriageSuggestion) {
             <p class="rdt-sentence">
               {{ consequenceSentence(suggestion) }}
             </p>
+            <PatternEditor
+              v-if="isPlainCreate(suggestion) && !needsStrip(suggestion) && draftSuggestion"
+              class="rdt-draft"
+              :project="project"
+              :draft="draftSuggestion"
+              :occurrences="[]"
+              @draft-change="draft = $event"
+            />
             <div class="rdt-actions">
               <button
                 type="button"

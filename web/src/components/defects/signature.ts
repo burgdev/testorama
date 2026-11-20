@@ -53,6 +53,18 @@ export interface DefectPatternFields {
   patternOverride?: PatternOverrideView
 }
 
+/** the draft editor's live answer for a confirm site (openspec
+ *  add-confirm-with-pattern): what a confirm for THIS suggestion would
+ *  carry — pattern stays null until the human edits the generated pair;
+ *  invalid is true when the edit cannot ride at all (both sides empty,
+ *  or RE2 rejects a construct). Id-scoped: a stale draft from another
+ *  suggestion never rides. */
+export interface DraftPatternState {
+  suggestionId: string
+  pattern: SignaturePattern | null
+  invalid: boolean
+}
+
 export type SignatureDefect = Defect & DefectPatternFields
 
 /** the signature-bearing fields triage suggestions carry */

@@ -354,6 +354,7 @@ defineExpose({
         <span
           v-if="idChip"
           class="idc tor-mono"
+          :title="row.defect!.id"
         >{{ idChip }}</span>
         <span class="dname"><span class="end-bidi">{{ title }}</span></span>
         <span

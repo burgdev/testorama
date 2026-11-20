@@ -131,16 +131,28 @@ func (s *Server) handleQueueList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleQueueConfirm(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Category       string `json:"category"`
-		Title          string `json:"title"`
-		Note           string `json:"note"`
-		TargetDefectID string `json:"targetDefectId"`
+		Category       string                 `json:"category"`
+		Title          string                 `json:"title"`
+		Note           string                 `json:"note"`
+		TargetDefectID string                 `json:"targetDefectId"`
+		Pattern        *triage.ConfirmPattern `json:"pattern"`
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 			return
 		}
+	}
+	// The two confirm variants are mutually exclusive and the seam says
+	// so loudly: a pattern edit never rides a merge (the target defect's
+	// matching is an explicit later edit on THAT defect — the same law
+	// ConfirmSuggestionWithPattern pins server-side, stated here so the
+	// client sees the conflict at the door, not as a surprise 400 from
+	// the domain).
+	if body.TargetDefectID != "" && body.Pattern != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "pattern-with-target",
+			Message: "targetDefectId and pattern are mutually exclusive: the merge never rewrites a fingerprint. Confirm without a pattern, then edit the defect's signature"})
+		return
 	}
 	var out any
 	var err error
@@ -149,6 +161,11 @@ func (s *Server) handleQueueConfirm(w http.ResponseWriter, r *http.Request) {
 		// defect (the Signature tab's "Merge into this defect").
 		out, err = s.tri.ConfirmSuggestionInto(r.Context(), actorOf(r), r.PathValue("project"),
 			r.PathValue("id"), body.TargetDefectID, body.Note)
+	} else if body.Pattern != nil {
+		// add-confirm-with-pattern: the draft editor's edit rides the
+		// confirm — defect + pattern land in ONE transaction.
+		out, err = s.tri.ConfirmSuggestionWithPattern(r.Context(), actorOf(r), r.PathValue("project"),
+			r.PathValue("id"), body.Category, body.Title, body.Note, body.Pattern.Message, body.Pattern.Trace)
 	} else {
 		out, err = s.tri.ConfirmSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
 			r.PathValue("id"), body.Category, body.Title, body.Note)

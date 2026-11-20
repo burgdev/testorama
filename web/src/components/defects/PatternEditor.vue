@@ -14,6 +14,15 @@
  * strip is stamped for the exact draft it checked, and ANY edit after
  * it disarms the strip (the copy never describes a different draft).
  * The A9 scope note sits under the editor permanently.
+ *
+ * DRAFT MODE (openspec add-confirm-with-pattern): mounted with `draft`
+ * (a suggestion) instead of `defect`, the SAME editor runs with NO
+ * defect id on a suggestion's confirm path — nothing stored exists to
+ * edit yet, so the browser preview evaluates the draft against the
+ * suggestion's own sample, the server layer and every save/clear verb
+ * stay away, and each edit is reported upward (draft-change) so the
+ * confirm site can carry the pair on the confirm request and refuse
+ * an edit that cannot ride (both sides empty / RE2-rejected).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -25,7 +34,9 @@ import {
   compileClient,
   effectivePattern,
   escapeLiteral,
+  generatePatterns,
   RE2_DIVERGENT,
+  type DraftPatternState,
   type OccurrenceRow,
   type SignatureDefect,
   type SignaturePattern,
@@ -41,7 +52,11 @@ import { re2Why } from './pattern/regexTokens'
 const props = withDefaults(
   defineProps<{
     project: string
-    defect: SignatureDefect
+    /** the defect under edit — absent in draft mode */
+    defect?: SignatureDefect | null
+    /** DRAFT MODE: a suggestion's confirm path runs the editor with NO
+     *  defect id (the edit rides the confirm request itself) */
+    draft?: SignatureSuggestion | null
     occurrences: OccurrenceRow['occ'][]
     /** the queue's open suggestions (the absorb bucket's feed) */
     openSuggestions?: SignatureSuggestion[]
@@ -57,13 +72,16 @@ const props = withDefaults(
     /** bump to focus the editor (the `e` key) */
     openHint?: number
   }>(),
-  { openSuggestions: () => [], prefill: null, splitOccurrences: () => [], openHint: 0 },
+  { defect: null, draft: null, openSuggestions: () => [], prefill: null, splitOccurrences: () => [], openHint: 0 },
 )
 const emit = defineEmits<{
   changed: []
   'prefill-consumed': []
   'review-queue': []
   'open-merge': []
+  /** draft mode: the live answer for the confirm site (what a confirm
+   *  would carry; id-scoped to the suggestion under edit) */
+  'draft-change': [state: DraftPatternState]
 }>()
 const toastStore = useToastStore()
 
@@ -124,10 +142,11 @@ function stopRetriagePoll() {
 }
 
 async function pollRetriage() {
+  if (isDraft.value) return // no defect exists yet: nothing to poll
   stopRetriagePoll()
   try {
     const res = await api<{ data: { retriage?: { state: string; total: number; scanned: number; attached: number; moved: number } } }>(
-      `/api/v1/projects/${props.project}/defects/${props.defect.id}`,
+      `/api/v1/projects/${props.project}/defects/${props.defect!.id}`,
     )
     const st = res.data.retriage ?? null
     retriage.value = st
@@ -142,10 +161,10 @@ async function pollRetriage() {
 /** the manual re-run: PUT the CURRENT pattern — the same verb as a
  *  save (idempotent for an unchanged pair) with the pass re-kicked */
 async function rerunRetriage() {
-  if (rerunning.value) return
+  if (rerunning.value || isDraft.value) return
   rerunning.value = true
   try {
-    await api(`/api/v1/projects/${props.project}/defects/${props.defect.id}/pattern`, {
+    await api(`/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern`, {
       method: 'PUT',
       body: { message: current.value.message, trace: current.value.trace },
     })
@@ -191,8 +210,26 @@ const selection = ref('')
  *  generalize chip's mid-word \b handling */
 const selectionCtx = ref<{ before: string; after: string }>({ before: '', after: '' })
 
-const current = computed(() => effectivePattern(props.defect))
-const overridden = computed(() => props.defect.matchSource === 'override')
+const current = computed(() => (isDraft.value ? draftCurrent.value : effectivePattern(props.defect!)))
+const overridden = computed(() => !isDraft.value && props.defect!.matchSource === 'override')
+
+// --- draft mode (add-confirm-with-pattern): the subject is a SUGGESTION
+//     — the generated pair from its stored signature is the starting
+//     point, the sample is the preview corpus, the edit rides the confirm
+
+/** draft mode: no defect id, the edit rides the confirm request */
+const isDraft = computed(() => !!props.draft)
+/** the draft's starting point: the generated pair from the suggestion's
+ *  stored signature (empty pair when the row predates transparency) */
+const draftCurrent = computed<SignaturePattern>(
+  () => (props.draft?.signature ? generatePatterns(props.draft.signature) : { message: '', trace: '' }),
+)
+/** the subject under edit (defect id or suggestion id): keys the resets
+ *  and the watchers on a subject switch */
+const subjectId = computed(() => (isDraft.value ? props.draft!.id : props.defect!.id))
+/** the reset-to-generated target (the defect's payload pair, or the
+ *  draft's generated pair in draft mode) */
+const generatedRef = computed(() => (isDraft.value ? draftCurrent.value : props.defect?.generatedPattern ?? null))
 const bothEmpty = computed(() => !draftMsg.value && !draftTrace.value)
 const msgInvalid = computed(() => draftMsg.value !== '' && compileClient(draftMsg.value).invalid)
 const traceInvalid = computed(() => draftTrace.value !== '' && compileClient(draftTrace.value).invalid)
@@ -204,8 +241,32 @@ const dirty = computed(
   () => draftMsg.value !== current.value.message || draftTrace.value !== current.value.trace,
 )
 const canSave = computed(
-  () => dirty.value && !bothEmpty.value && !re2Blocked.value && !saving.value && !checking.value,
+  () => !isDraft.value && dirty.value && !bothEmpty.value && !re2Blocked.value && !saving.value && !checking.value,
 )
+
+/** the draft's live answer for the confirm site: what a confirm would
+ *  carry — the pair once edited, and whether the edit can ride at all
+ *  (both sides empty or RE2-rejected cannot; the confirm refuses).
+ *  Declared AFTER the validity computeds it reads: its immediate watch
+ *  evaluates during setup, so a hoisted read would TDZ. */
+const draftState = computed<DraftPatternState | null>(() => {
+  const s = props.draft
+  if (!s) return null
+  const edited = dirty.value ? { message: draftMsg.value, trace: draftTrace.value } : null
+  return {
+    suggestionId: s.id,
+    pattern: edited,
+    invalid: !!edited && (bothEmpty.value || re2Blocked.value),
+  }
+})
+/** emitted only once the drafts are initialized (reset() at setup):
+ *  the immediate watch evaluates at REGISTRATION, before reset() has
+ *  prefilled the drafts — the pre-reset empty strings would emit one
+ *  transient invalid state on every draft-mode mount */
+let draftSettled = false
+watch(draftState, (st) => {
+  if (st && draftSettled) emit('draft-change', st)
+}, { immediate: true })
 
 /** the live layer's honest evidence base: suppressed while the browser
  *  cannot compile the draft (an RE2-valid/JS-invalid pattern would
@@ -239,9 +300,9 @@ const consequence = computed(() => {
   const a = serverPreview.value.wouldAbsorb.count
   const also = serverPreview.value.wouldAlsoMatch
   const bits: string[] = []
-  if (d > 0) bits.push(`Narrow the pattern of "${props.defect.title}".`)
-  else if (a > 0) bits.push(`Broaden the pattern of "${props.defect.title}".`)
-  else bits.push(`Change the pattern of "${props.defect.title}".`)
+  if (d > 0) bits.push(`Narrow the pattern of "${props.defect?.title ?? 'this defect'}".`)
+  else if (a > 0) bits.push(`Broaden the pattern of "${props.defect?.title ?? 'this defect'}".`)
+  else bits.push(`Change the pattern of "${props.defect?.title ?? 'this defect'}".`)
   if (d > 0)
     bits.push(
       `• ${d} occurrence${d === 1 ? '' : 's'} of this defect ${d === 1 ? 'no longer matches' : 'no longer match'} and ${d === 1 ? 'goes' : 'go'} back to the Queue as new suggestions.`,
@@ -262,9 +323,9 @@ const consequence = computed(() => {
   bits.push(
     'Saving re-triages the project’s failures through the updated pattern: unattached matches attach, and occurrences it now outranks move here with audit.',
   )
-  if (props.defect.occurrences > 5000)
+  if ((props.defect?.occurrences ?? 0) > 5000)
     bits.push(
-      `This defect has ${props.defect.occurrences} occurrences; saving may take a while and briefly delays imports.`,
+      `This defect has ${props.defect!.occurrences} occurrences; saving may take a while and briefly delays imports.`,
     )
   return bits.join(' ')
 })
@@ -299,9 +360,31 @@ function reset() {
   savedDraftTrace.value = ''
 }
 
-// --- the live corpus: one batched sample load per defect load ------------------
+// --- the live corpus: one batched sample load per subject load ---------------
+
+/** the draft's preview corpus: the suggestion's own sample — no fetch,
+ *  nothing else exists to evaluate against (the defect the confirm
+ *  would create has no occurrences yet) */
+function draftRows(): OccurrenceRow[] {
+  const s = props.draft
+  if (!s) return []
+  return [
+    {
+      occ: { resultId: s.resultId, caseId: s.caseId, testrunId: '', status: s.sampleStatus || 'unknown', createdAt: s.lastSeenAt },
+      message: s.sampleMessage ?? '',
+      trace: s.sampleTrace ?? '',
+      loaded: true,
+    },
+  ]
+}
 
 async function loadRows() {
+  if (isDraft.value) {
+    rowSeq++ // retire any in-flight defect fetch
+    rows.value = draftRows()
+    rowsLoading.value = false
+    return
+  }
   const mySeq = ++rowSeq
   const recent = corpus()
   rowsLoading.value = true
@@ -331,6 +414,7 @@ function schedulePreview() {
 
 // the always-on editor prefills at setup (no open step to reset it)
 reset()
+draftSettled = true // the drafts are real: draft-change may emit
 
 onMounted(() => {
   void loadRows()
@@ -342,20 +426,23 @@ onBeforeUnmount(() => {
 })
 
 watch(
-  () => props.defect.id,
+  subjectId,
   () => {
     reset()
-    savedResult.value = null // a different defect: the last save's strip goes
+    savedResult.value = null // a different subject: the last save's strip goes
     void loadRows().then(schedulePreview)
   },
 )
 
 // a reload of the SAME defect (our own save's emit('changed') among
 // them): the drafts re-sync to the fresh current, the post-save
-// RESULT STRIP stays in place until the human edits again (A9)
+// RESULT STRIP stays in place until the human edits again (A9).
+// Draft mode has no reload channel (the suggestion's answer is the
+// same row the parent already holds) — the watcher stays defect-only.
 watch(
-  () => props.defect.updatedAt,
+  () => props.defect?.updatedAt,
   () => {
+    if (isDraft.value || !props.defect) return
     draftMsg.value = current.value.message
     draftTrace.value = current.value.trace
     saveArmed.value = false
@@ -463,7 +550,7 @@ function draftOf() {
 // --- the server layer: exact preview + the save gate ----------------------------
 
 async function checkOnServer() {
-  if (checking.value || bothEmpty.value || re2Blocked.value) return
+  if (checking.value || bothEmpty.value || re2Blocked.value || isDraft.value) return
   checking.value = true
   serverError.value = null
   // stamp the draft THIS request checks, captured BEFORE the request:
@@ -474,7 +561,7 @@ async function checkOnServer() {
   const checkedDraft = { message: draftMsg.value, trace: draftTrace.value }
   try {
     const res = await api<{ data: ServerPreviewData }>(
-      `/api/v1/projects/${props.project}/defects/${props.defect.id}/pattern/preview`,
+      `/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern/preview`,
       { method: 'POST', body: { message: checkedDraft.message, trace: checkedDraft.trace } },
     )
     serverPreview.value = res.data
@@ -505,7 +592,7 @@ async function save() {
   saving.value = true
   try {
     const res = await api<{ data: { detached: number; absorbed: number; attached: number; retriageStarted?: boolean } }>(
-      `/api/v1/projects/${props.project}/defects/${props.defect.id}/pattern`,
+      `/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern`,
       { method: 'PUT', body: { message: draftMsg.value, trace: draftTrace.value } },
     )
     const { detached, absorbed, attached } = res.data
@@ -536,9 +623,10 @@ async function save() {
 }
 
 async function clearOverride() {
+  if (isDraft.value) return // nothing is overridden: the defect does not exist yet
   saving.value = true
   try {
-    await api(`/api/v1/projects/${props.project}/defects/${props.defect.id}/pattern`, {
+    await api(`/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern`, {
       method: 'DELETE',
     })
     toastStore.success('Override cleared: computed fingerprint matching is restored')
@@ -558,11 +646,19 @@ async function clearOverride() {
     data-testid="pattern-editor"
   >
     <p
-      v-if="!defect.signature && !overridden"
+      v-if="!isDraft && !defect?.signature && !overridden"
       class="pat-hint"
     >
       No stored signature on this defect: the pattern starts empty (an
       override can be written from scratch).
+    </p>
+    <p
+      v-else-if="isDraft && !draft?.signature"
+      class="pat-hint"
+      data-testid="draft-pattern-empty-hint"
+    >
+      No stored signature on this suggestion: the draft pattern starts
+      empty, and it needs at least one regex to ride the confirm.
     </p>
 
     <RegexField
@@ -606,15 +702,24 @@ async function clearOverride() {
       @generalize-selection="onGeneralizeSelection"
     />
 
-    <!-- A9: when patterns are evaluated, permanently in sight -->
+    <!-- A9: when patterns are evaluated, permanently in sight; in draft
+         mode the same slot carries the draft's own law (what the confirm
+         does with the edit) -->
     <p
       class="pat-scope"
       data-testid="pattern-scope-note"
     >
-      Applies to new uploads, this defect’s own occurrences, open Queue
-      suggestions, and, through the re-triage pass a save triggers, the
-      project’s failures: matches attach, and occurrences this pattern
-      now outranks move here (with audit).
+      <template v-if="isDraft">
+        Draft for the confirm: the edited pair rides the confirm request. The defect the
+        confirm creates is born with it as its pattern override, and its computed fingerprint
+        stays unclaimed. The preview below evaluates the draft against this suggestion’s sample.
+      </template>
+      <template v-else>
+        Applies to new uploads, this defect’s own occurrences, open Queue
+        suggestions, and, through the re-triage pass a save triggers, the
+        project’s failures: matches attach, and occurrences this pattern
+        now outranks move here (with audit).
+      </template>
     </p>
 
     <!-- LIVE layer: the browser's own evaluation, debounced -->
@@ -624,7 +729,9 @@ async function clearOverride() {
     >
       <h4>
         Browser preview
-        <span class="h3-note">client JS over the occurrences below · not the engine that saves</span>
+        <span class="h3-note">{{ isDraft
+          ? 'client JS over the suggestion’s sample · not the engine that saves'
+          : 'client JS over the occurrences below · not the engine that saves' }}</span>
       </h4>
       <p
         v-if="rowsLoading"
@@ -645,12 +752,15 @@ async function clearOverride() {
         v-else-if="!previewRows.length"
         class="pat-hint"
       >
-        No retained occurrences to preview.
+        {{ isDraft ? 'No sample retained to preview against.' : 'No retained occurrences to preview.' }}
       </p>
       <template v-else>
         <p class="pat-hint">
-          {{ matchCount }} of {{ evaluated.length }} previewed occurrences match the draft;
-          {{ detachCount }} {{ detachCount === 1 ? 'would fall out' : 'would fall out' }} on save.
+          {{ isDraft
+            ? (matchCount === evaluated.length
+              ? 'The suggestion’s sample matches the draft.'
+              : 'The suggestion’s sample does NOT match the draft: the confirm would create a defect whose pattern does not claim its own first failure.')
+            : `${matchCount} of ${evaluated.length} previewed occurrences match the draft; ${detachCount} ${detachCount === 1 ? 'would fall out' : 'would fall out'} on save.` }}
         </p>
         <ul
           class="pat-rows"
@@ -710,8 +820,13 @@ async function clearOverride() {
       </template>
     </div>
 
-    <!-- EXACT layer: the server check, on click -->
-    <div class="pat-server">
+    <!-- EXACT layer: the server check, on click (defect mode only — the
+         draft has no defect for the defect-scoped preview endpoint; the
+         confirm's own 400 is the server gate for a draft) -->
+    <div
+      v-if="!isDraft"
+      class="pat-server"
+    >
       <button
         class="btn"
         type="button"
@@ -747,8 +862,11 @@ async function clearOverride() {
     </div>
 
     <div class="pated-actions">
+      <!-- draft mode: no save — the edit rides the confirm (the server
+           writes defect + pattern in ONE transaction), so only the
+           reset-to-generated verb stays -->
       <button
-        v-if="!saveArmed"
+        v-if="!saveArmed && !isDraft"
         class="btn primary"
         type="button"
         :disabled="!canSave"
@@ -757,6 +875,15 @@ async function clearOverride() {
       >
         {{ checking ? 'Checking…' : 'Save pattern' }}
       </button>
+      <p
+        v-if="isDraft"
+        class="pat-hint"
+        data-testid="draft-pattern-rides-confirm"
+      >
+        The edit rides the confirm: nothing is saved until the defect
+        exists. Confirm from the row or the strip, with the pattern
+        applied the moment the defect is created.
+      </p>
       <button
         v-if="overridden && !clearArmed"
         class="btn"
@@ -768,11 +895,11 @@ async function clearOverride() {
         Clear
       </button>
       <button
-        v-if="defect.generatedPattern && (draftMsg !== defect.generatedPattern.message || draftTrace !== defect.generatedPattern.trace)"
+        v-if="generatedRef && (draftMsg !== generatedRef.message || draftTrace !== generatedRef.trace)"
         class="btn ghost"
         type="button"
         data-testid="pattern-reset-generated"
-        @click="draftMsg = defect.generatedPattern!.message; draftTrace = defect.generatedPattern!.trace"
+        @click="draftMsg = generatedRef!.message; draftTrace = generatedRef!.trace"
       >
         Reset to generated
       </button>
@@ -841,7 +968,7 @@ async function clearOverride() {
       v-if="clearArmed"
       label="Confirm clearing the pattern override"
       testid="pattern-clear-confirm"
-      :copy="`Return &quot;${defect.title}&quot; to computed fingerprint matching. Occurrences the override split off are not merged back; they stay in the Queue for a human.`"
+      :copy="`Return &quot;${defect?.title ?? 'this defect'}&quot; to computed fingerprint matching. Occurrences the override split off are not merged back; they stay in the Queue for a human.`"
       verb="Clear override"
       verb-testid="pattern-clear-confirm-ok"
       :busy="saving"

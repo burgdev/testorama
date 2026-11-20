@@ -55,6 +55,7 @@ import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import type { DefectOccurrence } from '@/api/types'
 import {
   generatePatterns,
+  type DraftPatternState,
   type RootCauseGroupView,
   type SignatureDefect,
   type SignaturePattern,
@@ -92,6 +93,9 @@ const emit = defineEmits<{
   /** fast merge armed: merge every listed root-cause twin into THIS
    *  defect (the atomic endpoint, one call per twin — the view owns it) */
   'fast-merge': [memberIds: string[]]
+  /** draft mode (add-confirm-with-pattern): the suggestion editor's
+   *  live answer, relayed to the confirm sites */
+  'draft-change': [state: DraftPatternState]
 }>()
 
 const toast = useToastStore()
@@ -513,8 +517,10 @@ const splitPhrase = computed(
               >Maintainers: Project settings › Triage. A change needs testorama admin fingerprint-recompute.</span>
             </dd>
           </div>
-          <!-- a suggestion has no pattern editor: its client-generated
-               regexes (what a confirm would claim) stay in the grid -->
+          <!-- a suggestion's pattern starts client-generated (nothing
+               stored exists to edit); the grid keeps the generated
+               regexes + Copy, and the DRAFT editor below (section 5's
+               suggestion twin) edits them onto the confirm -->
           <template v-if="!isDefect && generated">
             <div
               v-if="generated.message"
@@ -883,6 +889,55 @@ const splitPhrase = computed(
           :candidates="mergeCandidates"
           :open-hint="mergeHint + nudgeMerge"
           @merged="emit('changed')"
+        />
+      </div>
+    </div>
+
+    <!-- ══ 5 (a suggestion's twin): the DRAFT pattern disclosure
+         (add-confirm-with-pattern) — the SAME PatternEditor in draft
+         mode: no defect id, the browser preview runs against the
+         suggestion's own sample, no save verb (the edit rides the
+         confirm). The owner's ask: "Why can I only edit the signature
+         for confirmed defects and not suggested?" — this is the edit
+         surface for the not-yet-confirmed. The merge tier and the
+         scope/verify kinds keep their own verbs; the draft is for the
+         plain create (the same law the server pins) ══ -->
+    <div
+      v-else-if="suggestion && suggestion.kind === 'fingerprint' && suggestion.confidence !== 'medium' && !suggestion.defectId"
+      class="sec"
+      data-testid="suggestion-pattern"
+    >
+      <button
+        type="button"
+        class="pat-toggle"
+        :aria-expanded="patternOpen"
+        aria-controls="pattern-body"
+        data-testid="pattern-disclosure-toggle"
+        @click="setPatternOpen(!patternOpen)"
+      >
+        <span
+          class="pat-caret"
+          :class="{ open: patternOpen }"
+          aria-hidden="true"
+        ><TorIcon
+          name="chevron-down"
+          :size="12"
+        /></span>
+        <span class="pat-title">Pattern at confirm</span>
+        <span class="pat-byline">draft: the edit rides the confirm</span>
+        <span class="pat-hint">Edit pattern (e)</span>
+      </button>
+      <div
+        v-if="patternOpen"
+        id="pattern-body"
+        class="pat-body"
+      >
+        <PatternEditor
+          :project="project"
+          :draft="suggestion"
+          :occurrences="[]"
+          :open-hint="openHint"
+          @draft-change="(st) => emit('draft-change', st)"
         />
       </div>
     </div>

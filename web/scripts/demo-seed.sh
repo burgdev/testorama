@@ -1,3 +1,16 @@
+# NONSTANDARD_DEMO_GUARD: .demo sometimes carries OWNER data (uploads the
+# team imported). A seed/clean that would wipe it must be refused unless
+# DEMO_FORCE=1. Standard seed footprint: DB < 8MB, blobs < 64MB.
+GUARD_DIR="${DEMO_DIR:-.demo}"
+if [ -d "$GUARD_DIR" ] && [ -z "$DEMO_FORCE" ]; then
+  DBSZ=$(du -m "$GUARD_DIR/testorama.db" 2>/dev/null | cut -f1); DBSZ=${DBSZ:-0}
+  BLOBSZ=$(du -m "$GUARD_DIR/data" 2>/dev/null | cut -f1); BLOBSZ=${BLOBSZ:-0}
+  if [ "$DBSZ" -gt 8 ] || [ "$BLOBSZ" -gt 64 ]; then
+    echo "demo guard: .demo carries ${DBSZ}MB db + ${BLOBSZ}MB blobs (beyond the standard seed)."
+    echo "This looks like real data. Set DEMO_FORCE=1 to wipe it anyway."
+    exit 1
+  fi
+fi
 #!/usr/bin/env bash
 # Demo seed for the web UI (openspec: add-ui-shell — FIX R5).
 #

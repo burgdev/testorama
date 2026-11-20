@@ -885,6 +885,19 @@ _demo-clean:
     @for p in .demo/serve.pid .demo/agent.pid .demo/sse.pid; do \
         if [ -f $p ]; then kill $(cat $p) 2>/dev/null || true; fi; \
     done
+    # NONSTANDARD_DEMO_GUARD: .demo sometimes carries OWNER data (real
+    # uploads). Refuse to wipe beyond the standard seed footprint unless
+    # DEMO_FORCE=1 (the 2026-11-20 wipe lesson; web/scripts/demo-seed.sh
+    # carries the same guard).
+    @if [ -d .demo ] && [ -z "$DEMO_FORCE" ]; then \
+        DBSZ=$$(du -m .demo/testorama.db 2>/dev/null | cut -f1); DBSZ=$${DBSZ:-0}; \
+        BLOBSZ=$$(du -m .demo/data 2>/dev/null | cut -f1); BLOBSZ=$${BLOBSZ:-0}; \
+        if [ "$$DBSZ" -gt 8 ] || [ "$$BLOBSZ" -gt 64 ]; then \
+            echo "demo guard: .demo carries $${DBSZ}MB db + $${BLOBSZ}MB blobs (beyond the standard seed)."; \
+            echo "This looks like real data. Set DEMO_FORCE=1 to wipe it anyway."; \
+            exit 1; \
+        fi; \
+    fi
     @rm -rf .demo examples/demo/tests/python/.allure-results
     @echo "demo: removed .demo/ and examples/demo/tests/python/.allure-results"
 

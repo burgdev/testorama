@@ -70,6 +70,7 @@ import {
   effectivePattern,
   generatePatterns,
   mergePatterns,
+  type DraftPatternState,
   type SignatureDefect,
   type SignaturePattern,
   type SignatureSuggestion,
@@ -209,6 +210,28 @@ const patternPrefill = ref<SignaturePattern | null>(null)
 
 /** U2: a row-level tiered verb arms the strip in the detail it opens */
 const armStrip = ref<'confirm' | null>(null)
+
+// --- the confirm-carried pattern (add-confirm-with-pattern) ---------
+// The draft editor's live answer, owned HERE (not in DefectView) so
+// every confirm path for the suggestion reads it: the row verb, the
+// `c` key, the detail strip, the compact sheet. Id-scoped — a stale
+// draft from another suggestion never rides.
+const confirmDraft = ref<DraftPatternState | null>(null)
+
+function onDraftChange(st: DraftPatternState) {
+  confirmDraft.value = st
+}
+
+/** what a confirm for THIS suggestion would carry (null = no edit) */
+function carriedPattern(s: SignatureSuggestion): SignaturePattern | null {
+  const st = confirmDraft.value
+  if (!st || st.suggestionId !== s.id || st.invalid || !st.pattern) return null
+  return st.pattern
+}
+
+function clearDraftFor(s: SignatureSuggestion) {
+  if (confirmDraft.value?.suggestionId === s.id) confirmDraft.value = null
+}
 
 /** every loaded row, one array (the merged registry's universe) */
 const allRows = computed(() =>
@@ -569,6 +592,16 @@ const {
  *  merge tier lands on Test runs with the new occurrence marked and
  *  the Broaden-pattern hand-off still one click away. */
 async function confirmSuggestion(s: SignatureSuggestion) {
+  // an edit that cannot ride never fires: the strip's verb disables,
+  // the row paths land here and refuse with the reason in the open
+  const st = confirmDraft.value
+  if (st?.suggestionId === s.id && st.invalid) {
+    toast.error(
+      'The pattern edit cannot ride this confirm: both sides are empty or the server rejects the syntax. Fix it on the Signature tab.',
+    )
+    return
+  }
+  const carry = carriedPattern(s)
   acting.value = s.id
   const prev = queue.value
   confirming.value = s
@@ -580,7 +613,13 @@ async function confirmSuggestion(s: SignatureSuggestion) {
       data: { suggestionId: string; defectId?: string; attached?: boolean; defect?: SignatureDefect }
     }>(`/api/v1/projects/${project.value}/triage/queue/${s.id}/confirm`, {
       method: 'POST',
-      body: merging ? { note: 'merged from the triage queue: attach + case link' } : {},
+      // the pattern rides ONLY the create (the server pins the same
+      // law); the merge carries its note as before
+      body: merging
+        ? { note: 'merged from the triage queue: attach + case link' }
+        : carry
+          ? { pattern: { message: carry.message, trace: carry.trace } }
+          : {},
     })
     const out = res.data
     const title = out.defect?.title ?? s.sampleMessage?.split('\n')[0]?.slice(0, 60) ?? s.id
@@ -614,6 +653,7 @@ async function confirmSuggestion(s: SignatureSuggestion) {
       toast.success(`Case linked to "${title}".`)
       if (out.defectId) openDefect(out.defectId)
     }
+    clearDraftFor(s) // resolved: the draft rode (or never existed)
     void load() // defects registry grew
   } catch (err) {
     queue.value = prev // rollback
@@ -629,6 +669,7 @@ async function dismissSuggestion(s: SignatureSuggestion, note = '') {
   const prev = queue.value
   queue.value = prev.filter((x) => x.id !== s.id) // optimistic
   queueTotal.value = Math.max(0, queueTotal.value - 1) // badge follows
+  clearDraftFor(s) // the suggestion is gone: its draft goes with it
   try {
     await api(`/api/v1/projects/${project.value}/triage/queue/${s.id}/dismiss`, {
       method: 'POST',
@@ -1161,6 +1202,7 @@ onBeforeUnmount(() => {
         :pattern-prefill="patternPrefill"
         :open-suggestions="queue"
         :arm="armStrip"
+        :confirm-draft="confirmDraft"
         :acting="acting"
         :attached-result-id="attachedResultId"
         :full="full || standalone"
@@ -1170,6 +1212,7 @@ onBeforeUnmount(() => {
         :row-count="rows.length"
         @changed="() => void load()"
         @prefill-consumed="patternPrefill = null"
+        @draft-change="onDraftChange"
         @review-queue="setChips(new Set(['queue']))"
         @confirm="confirmSuggestion"
         @dismiss="dismissSuggestion"
@@ -1279,6 +1322,7 @@ onBeforeUnmount(() => {
         :pattern-prefill="patternPrefill"
         :open-suggestions="queue"
         :arm="armStrip"
+        :confirm-draft="confirmDraft"
         :acting="acting"
         :attached-result-id="attachedResultId"
         :full="full || standalone"
@@ -1289,6 +1333,7 @@ onBeforeUnmount(() => {
         :row-count="rows.length"
         @changed="() => void load()"
         @prefill-consumed="patternPrefill = null"
+        @draft-change="onDraftChange"
         @review-queue="setChips(new Set(['queue']))"
         @confirm="confirmSuggestion"
         @dismiss="dismissSuggestion"

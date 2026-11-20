@@ -358,7 +358,7 @@ func apiRoutes() []apiRoute {
 			Desc: "Suggestion detail (the v2 view's suggestion subject): the row plus its root-cause sibling defects (each a Merge-into-this-defect target, V2-B1) and the effective signature anchor (V2 minor)",
 			Tags: triage, RespRef: "SuggestionDetail"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/confirm", Summary: "Confirm a suggestion",
-			Desc: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs); targetDefectId (fingerprint kind only) → merge INTO that arbitrary defect (attach + link + mute, never a new defect, never a fingerprint rewrite) — the Signature tab's Merge into this defect",
+			Desc: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs); targetDefectId (fingerprint kind only) → merge INTO that arbitrary defect (attach + link + mute, never a new defect, never a fingerprint rewrite) — the Signature tab's Merge into this defect; pattern → the draft editor's edit rides the confirm: the created defect is born match_source override with the edited pair, defect AND pattern in ONE transaction (an invalid regex rejects 400 with nothing created; rides only the create — a merge refuses it, targetDefectId and pattern are mutually exclusive)",
 			Tags: triage, BodyRef: "QueueConfirm", RespRef: "ConfirmOutcome",
 			Example: `{"note": "same 500 as DEF-12", "targetDefectId": "DEF-12"}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/dismiss", Summary: "Dismiss a suggestion",
@@ -2407,6 +2407,7 @@ func buildSchemas() map[string]any {
 			"category": str("override the proposed category"), "title": str("override the generated title"),
 			"note":           str("triage-log note"),
 			"targetDefectId": str("confirm INTO this defect instead of creating one (fingerprint kind only; the explicit merge variant — attach + link + mute, never a fingerprint rewrite). An invalid target refuses 409"),
+			"pattern":        ref("ConfirmPattern"),
 		}),
 		"QueueDismiss": obj("Dismiss body", map[string]any{"note": str("triage-log note")}),
 		"QueueBulk": obj("Bulk queue action", map[string]any{
@@ -2452,6 +2453,9 @@ func buildSchemas() map[string]any {
 		}),
 		"PatternOverrideBody": obj("Save-override body (either regex may be empty = wildcard, not both; saving re-matches the defect's occurrences)", map[string]any{
 			"message": str("message regex"), "trace": str("trace regex"), "note": str("triage-log note"),
+		}),
+		"ConfirmPattern": obj("The draft editor's edit riding a confirm (openspec add-confirm-with-pattern): the created defect is born with this pair as its pattern override — one transaction, so an invalid regex rejects 400 with NOTHING created. At least one side non-empty; rides only a confirm that creates a defect (a merge refuses it)", map[string]any{
+			"message": str("message regex (empty = wildcard side)"), "trace": str("trace regex (empty = wildcard side)"),
 		}),
 		"PatternOverrideResult": obj("Save-override result", map[string]any{
 			"data": obj("", map[string]any{
