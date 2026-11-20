@@ -63,6 +63,12 @@
 
 /* ── light scheme: teal primary, olive accent (the brand.css port) ── */
 :root {
+  /* tinted neutrals (improve-docs-landing design 6.1): Infima's raw
+     #fff/#1b1b1d defaults break DESIGN.md's tinted-neutral law and
+     made the docs read like a different product than the app */
+  --ifm-background-color: #fcfdfd;
+  --ifm-background-surface-color: #fcfdfd;
+  --ifm-font-color-base: #15201f;
   --ifm-color-primary: #046c73;
   --ifm-color-primary-dark: #046168;
   --ifm-color-primary-darker: #035358;
@@ -79,6 +85,11 @@
 
 /* ── dark scheme: spring primary, lime accent ── */
 [data-theme='dark'] {
+  /* tinted neutrals, dark side (design 6.1): the canvas/raised pair
+     from brand.css */
+  --ifm-background-color: #141b1b;
+  --ifm-background-surface-color: #1b2424;
+  --ifm-font-color-base: #e8eeed;
   --ifm-color-primary: #27ca85;
   --ifm-color-primary-dark: #23b678;
   --ifm-color-primary-darker: #1e9b66;
@@ -87,7 +98,7 @@
   --ifm-color-primary-lighter: #57dda8;
   --ifm-color-primary-lightest: #8debc6;
   --ifm-link-color: var(--tor-spring-500);
-  --ifm-link-hover-color: var(--tor-spring-500);
+  --ifm-link-hover-color: #43d99d; /* spring-400: hover feedback on dark (design 6.3) */
   --ifm-menu-color-active: var(--tor-spring-500);
   --ifm-navbar-link-color-active: var(--tor-spring-500);
   --tor-accent: var(--tor-lime-400);
@@ -132,7 +143,16 @@ a:focus,
 /* ── screenshot figures (assets/shots.css port + the #only-light /
        #only-dark pair semantics via data-theme) ── */
 figure.shot {
-  margin: 1.75em 0;
+  margin: 1.75em auto;
+  /* the inline preview renders a bit smaller than the column (the
+     owner's ask: the pair is clickable and opens full-size since
+     improve-docs-landing; the preview no longer needs every pixel) */
+  max-width: min(100%, 720px);
+}
+/* bare: no caption, no margin, no size cap — the landing owns layout */
+figure.shot.shot--bare {
+  margin: 0;
+  max-width: none;
 }
 figure.shot img.shot__img {
   width: 100%;
@@ -140,10 +160,34 @@ figure.shot img.shot__img {
   border-radius: 12px;
   border: 1px solid var(--ifm-color-emphasis-300);
   box-shadow: 0 1px 2px rgb(9 30 30 / 0.06), 0 6px 20px rgb(9 30 30 / 0.05);
+  transition: box-shadow 120ms ease;
 }
 [data-theme='dark'] figure.shot img.shot__img {
   border-color: var(--ifm-color-emphasis-500);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
+}
+/* the clickable trigger: the pair sits in a button that opens the
+   lightbox (improve-docs-landing task 1) */
+button.shot__trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  text-align: inherit;
+  touch-action: manipulation; /* no double-tap-zoom delay before open */
+  border-radius: 12px; /* the ring hugs the capture */
+}
+figure.shot button.shot__trigger:hover img.shot__img {
+  box-shadow: 0 2px 4px rgb(9 30 30 / 0.08), 0 10px 32px rgb(9 30 30 / 0.09);
+}
+[data-theme='dark'] figure.shot button.shot__trigger:hover img.shot__img {
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.5), 0 12px 32px rgb(0 0 0 / 0.45);
+}
+button.shot__trigger:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
 }
 figure.shot figcaption {
   margin-top: 0.6em;
@@ -159,6 +203,88 @@ html:not([data-theme='dark']) .shot__img--dark {
 }
 html[data-theme='dark'] .shot__img--light {
   display: none;
+}
+
+/* ── the capture lightbox (improve-docs-landing task 1, design 5.3) ── */
+.shot-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1100; /* above the navbar (Infima stacks ~1000) */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(16px, 4vw, 48px);
+  background: rgb(9 30 30 / 0.86);
+  /* the scrim is dismissible surface, not content: taps close */
+  cursor: zoom-out;
+  overflow: auto; /* a tall capture pans on a small screen */
+  overscroll-behavior: contain;
+}
+.shot-lightbox__figure {
+  margin: 0;
+  max-width: 100%;
+  cursor: default; /* the capture itself is not the close target */
+}
+.shot-lightbox__figure img.shot__img {
+  max-width: 100%;
+  max-height: calc(100vh - clamp(32px, 8vw, 96px));
+  width: auto;
+  height: auto;
+  border: 1px solid rgb(232 238 237 / 0.14);
+  border-radius: 8px;
+  box-shadow: 0 16px 64px rgb(0 0 0 / 0.5);
+}
+/* the theme pair law INSIDE the lightbox: the rule above carries the
+   same specificity as the global pair rules and would show both
+   captures stacked — these out-rank it so exactly one rides */
+html:not([data-theme='dark']) .shot-lightbox .shot__img--dark {
+  display: none;
+}
+html[data-theme='dark'] .shot-lightbox .shot__img--light {
+  display: none;
+}
+.shot-lightbox__close {
+  position: fixed;
+  top: clamp(12px, 3vw, 24px);
+  right: clamp(12px, 3vw, 24px);
+  width: 44px; /* the touch target law */
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(232 238 237 / 0.28);
+  border-radius: 999px;
+  background: rgb(9 30 30 / 0.7);
+  color: #f8fbfa;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.shot-lightbox__close:hover {
+  background: rgb(9 30 30 / 0.9);
+  border-color: rgb(232 238 237 / 0.5);
+}
+.shot-lightbox__close:focus-visible {
+  outline: 2px solid #f8fbfa;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shot-lightbox {
+    animation: shot-lightbox-in 200ms cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .shot-lightbox__figure {
+    animation: shot-lightbox-rise 200ms cubic-bezier(0.25, 1, 0.5, 1);
+  }
+}
+@keyframes shot-lightbox-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shot-lightbox-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 /* the capture freshness note (the _freshness.md port) */
 .shot-freshness {
@@ -196,6 +322,18 @@ html[data-theme='dark'] .shot__img--light {
 }
 .door-card > p:last-child {
   margin-bottom: 0;
+}
+
+/* ── the footer rebind (improve-docs-landing design 6.2): Infima's
+       dark footer paints its blue-gray #303846, the only cool-blue
+       surface in the system — both themes bind it to the dark canvas
+       with the app's link/title colors ── */
+.footer--dark {
+  --ifm-footer-background-color: #0e1414; /* the dark canvas */
+  --ifm-footer-title-color: #e8eeed;
+  --ifm-footer-link-color: #b8c2c1;
+  --ifm-footer-link-hover-color: #43d99d; /* spring-400 */
+  --ifm-footer-color: #94a09f; /* the copyright line, muted */
 }
 
 /* ── the API sidebar version selector + explorer link (the html sidebar

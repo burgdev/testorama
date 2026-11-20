@@ -1,20 +1,14 @@
-import Shot from '@site/src/components/Shot'
+---
+slug: /docs
+title: Documentation
+---
 
-# Testorama
+# Documentation
 
-Self-hosted, Allure-native test results platform. One small Go binary
-keeps every test run from every CI job: the results, the history, and the
-workflow around them (triage, defects, mutes, issue links), on
-infrastructure you own.
-
-Built for teams whose test results die inside per-job report artifacts.
-Testorama ingests the Allure results format (plus JUnit and friends),
-stores the raw files immutably, and gives you the query, compare and
-triage surface a CI job never had.
-
-<Shot name="landing" alt="The projects overview: every project with its latest verdict">
-  The projects overview: every project with its latest verdict.
-</Shot>
+The Testorama handbook: everything from your first test run to running
+the server for a team. New here? The [quick start](quick-start.md) has
+your first test run in five minutes; the product page lives at the
+[site root](/).
 
 ## Three doors
 

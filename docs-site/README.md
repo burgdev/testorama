@@ -10,15 +10,20 @@ the justfile recipes carry the conventions.
 ## Shape
 
 - **The handbook** — `docs/`, served at the site root `/` with NATIVE
-  versioning: the rolling docs are the default (the apiversion model —
-  `latest` is the canonical edge), every dated registry version gets
-  `/2026-11-09/`-style subpaths and the navbar version dropdown. Cut a
-  version with `pnpm exec docusaurus docs:version <YYYY-MM-DD>`.
+  versioning under SEMVER names: the rolling docs are the default (the
+  apiversion model — `latest` is the canonical edge), every released
+  handbook version is a semver cut (`/0.1.0/`-style subpaths and the
+  navbar version dropdown). Cut one with `pnpm exec docusaurus
+  docs:version <semver>` at each release — the dated 2026-11-09
+  snapshot was a category error (no product version ever shipped under
+  a date) and is gone; DATED names live on the API axis only. The
+  handbook's index page lives at `/docs` (`slug: /docs`); the site
+  root `/` is the product landing (`src/pages/index.tsx`).
 - **The API reference** — `api/` (all generated), served at `/api` by a
   dedicated plugin-content-docs instance: the trying-pan/PaloAlto
   `docusaurus-plugin-openapi-docs` renders the OpenAPI spec — the
   DEFAULT internal reference. The version set comes from
-  `static/openapi-specs/` (one committed dated artifact per registry
+  `static/openapi-specs/` (one committed DATED artifact per registry
   version + the gitignored `current.json` rolling copy); the sidebar's
   version selector jumps between them.
 - **The Scalar standalone** — `static/api-reference/index.html`, the
@@ -65,9 +70,10 @@ build failure.
 ## API version artifacts — the shaper gap
 
 `internal/apiversion`'s registry is the truth; `just docs build` runs
-`scripts/docs-versions-check.mjs` to keep `static/openapi-specs/`,
-`versioned_docs/`, and `versions.json` in lockstep with it. The
-registry's dated versions will carry response shapers for
+`scripts/docs-versions-check.mjs` to keep `static/openapi-specs/`
+(the API axis, DATED names) and the handbook's `versions.json` +
+`versioned_docs/` (SEMVER names only) each in lockstep with its own
+axis. The registry's dated versions will carry response shapers for
 non-canonical views, but NO CLI emits a versioned spec artifact through
 them today (`testorama openapi` emits only the canonical rolling spec).
 While that is true, every dated artifact IS THE CANONICAL SPEC AS OF
@@ -76,13 +82,10 @@ ITS CUT DATE — not necessarily the release-date commit's file (the
 it carries more paths than the 2026-11-09 commit did; its dated VIEW is
 unaffected — 2026-11-09 registers no shapers, so the dated view and the
 canonical view coincide). The check therefore content-compares each
-dated artifact against `api/openapi-v1.json` and fails on drift. The
-same cut-date honesty applies to the 2026-11-09 docs snapshot: its
-CLI/config reference pages are FROZEN at cut time (see the banners in
-`versioned_docs/version-2026-11-09/reference/`), not the release-date
-commit's rendering. When a shaper-carrying version lands, cut its
-artifact through the shaper — never by copying the rolling spec — and
-replace the content-compare in docs-versions-check.mjs.
+dated artifact against `api/openapi-v1.json` and fails on drift. When a
+shaper-carrying version lands, cut its artifact through the shaper —
+never by copying the rolling spec — and replace the content-compare in
+docs-versions-check.mjs.
 
 ## Retired with Zensical
 

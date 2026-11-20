@@ -2,14 +2,16 @@
  * Testorama docs — Docusaurus 3 site config (the Zensical migration).
  *
  * Shape:
- *  - The classic preset's docs instance carries the handbook at /docs
- *    with NATIVE versioning: `lastVersion: 'current'` keeps the rolling
- *    docs on the default paths and every dated registry version on
- *    /docs/<dated>/ (2026-11-09 is the first snapshot).
+ *  - The classic preset's docs instance carries the handbook at the
+ *    site root with NATIVE versioning: `lastVersion: 'current'` keeps
+ *    the rolling docs on the default paths and every released SEMVER
+ *    cut on /<semver>/ (no version exists yet — dated names belong to
+ *    the API axis only). The handbook index lives at /docs (slug) and
+ *    the site root / is the product landing (src/pages/index.tsx).
  *  - A dedicated @docusaurus/plugin-content-docs instance (id "api")
  *    carries the OpenAPI-plugin-generated API reference at /api — the
  *    DEFAULT API surface — versioned by the plugin's own version set
- *    (openapi-specs/, one artifact per registry version).
+ *    (openapi-specs/, one DATED artifact per registry version).
  *  - The Scalar standalone (static/api-reference/) stays the linked
  *    full-screen explorer: /api-reference/, linked prominently from the
  *    API sidebar and the handbook's reference pages.
@@ -32,9 +34,12 @@ const repoRoot = path.resolve(here, '..')
 const explorerHref = 'pathname:///api-reference/'
 
 /** The handbook's native version config: `current` (the rolling edge)
- *  plus every released snapshot in versions.json — read dynamically so
- *  the config stays valid before the first `docusaurus docs:version`
- *  cut and grows with every dated registry version after it. */
+ *  plus every released SEMVER snapshot in versions.json — read
+ *  dynamically so the config stays valid before the first
+ *  `docusaurus docs:version <semver>` cut and grows with every release
+ *  after it. (The dated 2026-11-09 snapshot was a category error —
+ *  dated names belong to the API axis only;
+ *  scripts/docs-versions-check.mjs enforces the semver law.) */
 function handbookVersions(): Record<string, { label: string; banner: 'none' }> {
   const out: Record<string, { label: string; banner: 'none' }> = {
     current: { label: 'Latest', banner: 'none' },
@@ -105,8 +110,9 @@ const config: Config = {
           editUrl: 'https://github.com/burgdev/testorama/tree/main/docs-site/docs',
           showLastUpdateTime: true,
           // Native versioning: the rolling docs stay the default (the
-          // apiversion model — "latest" is the canonical edge), each
-          // dated registry version gets /docs/<dated>/.
+          // apiversion model — "latest" is the canonical edge); released
+          // handbook versions are SEMVER cuts (/0.1.0/-style subpaths),
+          // cut with `docusaurus docs:version <semver>` at each release.
           lastVersion: 'current',
           versions: handbookVersions(),
           remarkPlugins: [[snippetsPlugin, { baseDirs: [here, repoRoot] }]],
@@ -194,10 +200,13 @@ const config: Config = {
       title: 'Testorama',
       logo: { alt: 'Testorama', src: 'img/logo.svg' },
       items: [
-        { type: 'doc', docId: 'index', position: 'left', label: 'Get started' },
+        { type: 'doc', docId: 'index', position: 'left', label: 'Docs' },
         { type: 'doc', docId: 'guides/index', position: 'left', label: 'Guides' },
         { type: 'doc', docsPluginId: 'api', docId: 'testorama-api', position: 'left', label: 'HTTP API' },
-        { type: 'docsVersionDropdown', position: 'right' },
+        // no handbook version dropdown: versions.json carries no semver
+        // cut yet (the dated snapshot is gone; the API's dated versions
+        // have their own selector in the /api sidebar) — it comes back
+        // with the first `docusaurus docs:version <semver>` release.
         {
           href: 'https://github.com/burgdev/testorama',
           position: 'right',
@@ -212,7 +221,8 @@ const config: Config = {
         {
           title: 'Docs',
           items: [
-            { label: 'Get started', to: '/' },
+            { label: 'Documentation', to: '/docs' },
+            { label: 'Quick start', to: '/quick-start' },
             { label: 'Guides', to: '/guides' },
             { label: 'Self-hosting', to: '/self-hosting/install' },
           ],
@@ -226,14 +236,16 @@ const config: Config = {
           ],
         },
         {
-          title: 'More',
+          title: 'Project',
           items: [
-            { label: 'Changelog', href: 'https://github.com/burgdev/testorama/blob/main/CHANGELOG.md' },
             { label: 'GitHub', href: 'https://github.com/burgdev/testorama' },
+            { label: 'Changelog', href: 'https://github.com/burgdev/testorama/blob/main/CHANGELOG.md' },
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} Testorama contributors. Built with Docusaurus.`,
+      // the design's footer copy (2.6): factual, short, the AGPL +
+      // Allure trademark line said once where legal text belongs
+      copyright: `Copyright © ${new Date().getFullYear()} Testorama contributors. Testorama is AGPL-3.0 with a plugin exception. Allure is a trademark of Qameta Software; Testorama is Allure-compatible and not affiliated.`,
     },
     prism: {
       additionalLanguages: ['bash', 'json', 'toml', 'yaml', 'go', 'python', 'protobuf', 'sql'],
