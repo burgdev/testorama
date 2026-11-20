@@ -102,13 +102,14 @@ docs what="" *rest:
     #!/usr/bin/env bash
     case "{{ what }}" in
         ""|serve)   exec just _docs-serve {{ rest }} ;;
+        serve-prod) exec just _docs-serve-prod {{ rest }} ;;
         build)      exec just _docs-build ;;
         screenshots) exec just _docs-screenshots ;;
         changelogs) exec just _docs-changelogs ;;
         schemas)    exec just _docs-schemas ;;
         api)        exec just _docs-api ;;
         cli)        exec just _docs-cli ;;
-        *) echo "usage: just docs [serve [port]|build|screenshots|changelogs|schemas|api|cli]" >&2; exit 2 ;;
+        *) echo "usage: just docs [serve [port]|serve-prod [port]|build|screenshots|changelogs|schemas|api|cli]" >&2; exit 2 ;;
     esac
 
 # Demo tour: just demo [serve|tests|live|all|clean] [runs=N] (default all, one run)
@@ -601,6 +602,17 @@ _docs-api-gen:
 [group('docs')]
 _docs-serve port="": _docs-install _docs-changelogs _docs-schemas _docs-api _docs-api-gen _docs-cli _docs-screenshots-ensure
     @port="{{ port }}";     if [ -z "$port" ]; then port=$(node -e 'const s=require("node:net").createServer(); s.listen(0,"127.0.0.1",()=>{console.log(s.address().port); s.close()})'); fi;     echo "docs: serving on http://127.0.0.1:$port/testorama/";     cd docs-site && pnpm exec docusaurus start --host 127.0.0.1 --port "$port"
+
+# Docs: serve the PRODUCTION build (the dev server's API pages hit the
+# upstream theme's CJS dev bug; the built site serves them clean — use
+# this to browse what actually ships). Builds first if build/ is stale
+# or missing, then docusaurus serve (binds every interface so the
+# home-network hosts reach it).
+[group('docs')]
+_docs-serve-prod port="3000":
+    @port="{{ port }}";     if [ ! -f docs-site/build/index.html ] || [ docs-site/docusaurus.config.ts -nt docs-site/build/index.html ] || [ docs-site/sidebars.ts -nt docs-site/build/index.html ] || find docs-site/docs docs-site/src api examples scripts -newer docs-site/build/index.html -print -quit 2>/dev/null | grep -q .; then \
+        echo "docs: build/ stale or missing — building first"; just docs build; \
+    fi;     echo "docs: serving the production build on http://0.0.0.0:$port/testorama/";     cd docs-site && pnpm exec docusaurus serve --host 0.0.0.0 --port "$port"
 
 # Docs: strict build (CI gate, add-documentation-site). Broken links,
 # broken markdown links, and duplicate routes throw (the zensical
