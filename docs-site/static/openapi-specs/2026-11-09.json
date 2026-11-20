@@ -1192,6 +1192,20 @@
         },
         "type": "object"
       },
+      "ConfirmPattern": {
+        "description": "The draft editor's edit riding a confirm (openspec add-confirm-with-pattern): the created defect is born with this pair as its pattern override — one transaction, so an invalid regex rejects 400 with NOTHING created. At least one side non-empty; rides only a confirm that creates a defect (a merge refuses it)",
+        "properties": {
+          "message": {
+            "description": "message regex (empty = wildcard side)",
+            "type": "string"
+          },
+          "trace": {
+            "description": "trace regex (empty = wildcard side)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Counts": {
         "description": "TestRun counters",
         "properties": {
@@ -5960,6 +5974,9 @@
           "note": {
             "description": "triage-log note",
             "type": "string"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/ConfirmPattern"
           },
           "targetDefectId": {
             "description": "confirm INTO this defect instead of creating one (fingerprint kind only; the explicit merge variant — attach + link + mute, never a fingerprint rewrite). An invalid target refuses 409",
@@ -28102,7 +28119,7 @@
     },
     "/api/v1/projects/{project}/triage/queue/{id}/confirm": {
       "post": {
-        "description": "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs); targetDefectId (fingerprint kind only) → merge INTO that arbitrary defect (attach + link + mute, never a new defect, never a fingerprint rewrite) — the Signature tab's Merge into this defect",
+        "description": "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs); targetDefectId (fingerprint kind only) → merge INTO that arbitrary defect (attach + link + mute, never a new defect, never a fingerprint rewrite) — the Signature tab's Merge into this defect; pattern → the draft editor's edit rides the confirm: the created defect is born match_source override with the edited pair, defect AND pattern in ONE transaction (an invalid regex rejects 400 with nothing created; rides only the create — a merge refuses it, targetDefectId and pattern are mutually exclusive)",
         "parameters": [
           {
             "in": "path",
