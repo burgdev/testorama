@@ -287,6 +287,18 @@ func (s *Store) DefectOrg(ctx context.Context, defectID string) (org string, ok 
 // semantics). Locked names were refused by the caller (409) — defense in
 // depth: the delete skips nothing (the whole layer is replaced) and file
 // names win at read time anyway.
+//
+// DROPPED NAMES TAKE THEIR MAPPINGS (run-9 MED, fix-audit-run9): the
+// swap may drop names — each drop releases a GLOBAL primary key on
+// commit, and surviving tracker_issues rows would hand a re-registering
+// org the old owner's (tracker, issue_key) mappings (the webhook
+// mapped-lane opener). Every mapping under a name was written while
+// THAT name's row existed (all SaveLink lanes are org-consistent with
+// the def that created them), so dropped-name cleanup is by name, not
+// org — the same transaction as the swap, no window. One edge: a name
+// that gained a FILE-layer entry after its API row existed dies here
+// with its mappings; the file def re-adopts them through the marker
+// lane on the next event (adoption is org-open for the operator layer).
 func (s *Store) ReplaceAPI(ctx context.Context, org string, defs []Def, actor string) error {
 	tx, err := s.d.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -300,6 +312,36 @@ func (s *Store) ReplaceAPI(ctx context.Context, org string, defs []Def, actor st
 	if org != "" {
 		delWhere = " WHERE org_id = ?"
 		delArgs = append(delArgs, org)
+	}
+	// The names this swap drops (old set − new set) — collected inside
+	// the transaction so the cleanup binds the very rows this swap kills.
+	oldRows, err := tx.QueryContext(ctx, s.d.Rebind(
+		`SELECT name FROM trackers`+delWhere), delArgs...)
+	if err != nil {
+		return err
+	}
+	var oldNames []string
+	for oldRows.Next() {
+		var n string
+		if err := oldRows.Scan(&n); err != nil {
+			oldRows.Close()
+			return err
+		}
+		oldNames = append(oldNames, n)
+	}
+	oldRows.Close()
+	if err := oldRows.Err(); err != nil {
+		return err
+	}
+	kept := make(map[string]bool, len(defs))
+	for _, d := range defs {
+		kept[d.Name] = true
+	}
+	var dropped []string
+	for _, n := range oldNames {
+		if !kept[n] {
+			dropped = append(dropped, n)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, s.d.Rebind(`DELETE FROM trackers`+delWhere), delArgs...); err != nil {
 		return err
@@ -341,23 +383,55 @@ func (s *Store) ReplaceAPI(ctx context.Context, org string, defs []Def, actor st
 			return err
 		}
 	}
+	// The dropped names' mappings die with the swap (see the doc
+	// note): one fixed-literal DELETE per dropped name, inside the
+	// same transaction (the name list is a handful of operator-set
+	// defs — the loop is the cheap, bound-value shape).
+	for _, name := range dropped {
+		if _, err := tx.ExecContext(ctx, s.d.Rebind(
+			`DELETE FROM tracker_issues WHERE tracker = ?`), name); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
 // DeleteAPI drops one API row (locked names refused by the handler).
+// THE NAME DIES WITH ITS MAPPINGS (run-9 MED, fix-audit-run9):
+// trackers.name is a GLOBAL primary key — deleting the row releases
+// the name instance-wide, and surviving tracker_issues rows would arm
+// the webhook's mapped-lane opener for whichever org re-registers the
+// name next (the webhook secret is name-bound, so even a genuine
+// redelivery of an old event verifies against the new def). Mappings
+// can only ever belong to the deleted row's org (every SaveLink lane
+// is org-consistent with the def that created them), so the cleanup is
+// by name — no org predicate. One transaction: there is no window
+// where the name is free but its mappings live.
 func (s *Store) DeleteAPI(ctx context.Context, org, name string) (bool, error) {
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	where, args := "name = ?", []any{name}
 	if org != "" {
 		where += " AND org_id = ?"
 		args = append(args, org)
 	}
-	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+	res, err := tx.ExecContext(ctx, s.d.Rebind(
 		`DELETE FROM trackers WHERE `+where), args...)
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
-	return n > 0, nil
+	if n == 0 {
+		return false, nil // nothing died: no mapping cleanup owed
+	}
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM tracker_issues WHERE tracker = ?`), name); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
 // --- mapping (link-back) ---------------------------------------------------------

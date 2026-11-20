@@ -135,12 +135,17 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 		}
 		for i := range chunk {
 			it := &chunk[i]
+			// created_at rides the INSERT (migration 00050): the backfill
+			// writes the same DO NOTHING shape as the ingest writer, so its
+			// rows take the same GC grace window — a row an in-flight chunk
+			// re-uses cannot be swept from under it on Postgres.
+			stamp := time.Now().UnixMilli()
 			if it.message != "" {
 				it.wantMessageID = MessageHash(it.message)
 				if !msgMemo[it.wantMessageID] {
 					if _, err := tx.ExecContext(ctx, d.Rebind(
-						`INSERT INTO messages (hash, text) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING`),
-						it.wantMessageID, it.message); err != nil {
+						`INSERT INTO messages (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`),
+						it.wantMessageID, it.message, stamp); err != nil {
 						tx.Rollback()
 						slog.Warn("db: message_search backfill dictionary insert failed (retried at next boot)", "err", err.Error())
 						return -1, msgs, traces
@@ -153,8 +158,8 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 				it.wantTraceID = MessageHash(it.trace)
 				if !trMemo[it.wantTraceID] {
 					if _, err := tx.ExecContext(ctx, d.Rebind(
-						`INSERT INTO traces (hash, text) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING`),
-						it.wantTraceID, it.trace); err != nil {
+						`INSERT INTO traces (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`),
+						it.wantTraceID, it.trace, stamp); err != nil {
 						tx.Rollback()
 						slog.Warn("db: message_search backfill dictionary insert failed (retried at next boot)", "err", err.Error())
 						return -1, msgs, traces

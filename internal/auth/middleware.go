@@ -58,9 +58,16 @@ type MiddlewareConfig struct {
 	// handler query runs (design rule 7) and cross-checks it against the
 	// PRINCIPAL's org — a mismatch answers the same byte-identical
 	// no-leak 404 as a foreign project, so an org-B principal cannot
-	// even learn that an org-A project exists. nil = no org gate (bare
-	// tests, single-org none-mode servers).
+	// even learn that an org-A project exists. ok=false with nil error
+	// = the project does not exist; a non-nil error is a store failure
+	// and FAILS CLOSED. nil = no org gate (bare tests, single-org
+	// none-mode servers).
 	ResolveProjectOrg func(ctx context.Context, project string) (string, bool, error)
+	// ResolveTestRunOrg resolves a testRun id to its org (run-9 LOW,
+	// fix-audit-run9: the SSE testRun.<id> topic's org gate — the
+	// project-topic law for runs). Same contract as ResolveProjectOrg;
+	// nil = the run gate is off (bare tests, pre-tenancy embeddings).
+	ResolveTestRunOrg func(ctx context.Context, run string) (string, bool, error)
 	// OIDCBearer validates external-issuer access tokens (the OIDC
 	// resource-server lane, add-mcp-remote slice 2): the LAST credential
 	// lane, resolved after admin/session/key for tokens that are NOT
@@ -495,6 +502,40 @@ func (m *Middleware) orgGate(w http.ResponseWriter, r *http.Request, org, projec
 	return true
 }
 
+// orgGateRun is orgGate's law for testRun.<id> topics (run-9 LOW,
+// fix-audit-run9): the tenant in effect is the PRINCIPAL's org first
+// (the events lane resolves no project org — an unrestricted key
+// bound to org A is org A's tenant even on the default host), else
+// the request's org; "" is the operator lane and passes by design
+// (the existing admin-token law). A FOREIGN-org run — and an UNKNOWN
+// id equally: testRun ids are caller-chosen strings, and admitting
+// one would stream whichever org mints it after subscribe — answers
+// one uniform 404 that never echoes the id (no existence oracle;
+// byte-identical for foreign and unknown). A resolver failure fails
+// CLOSED (the orgGate law: a DB blip must not open the tenancy gate).
+func (m *Middleware) orgGateRun(w http.ResponseWriter, r *http.Request, org, run string, p *Principal) bool {
+	tenant := org
+	if p != nil && p.OrgID != "" {
+		tenant = p.OrgID
+	}
+	if tenant == "" || m.cfg.ResolveTestRunOrg == nil {
+		return true
+	}
+	ro, exists, rerr := m.cfg.ResolveTestRunOrg(r.Context(), run)
+	if rerr != nil {
+		writeAuthErr(w, http.StatusServiceUnavailable, "org-resolution-unavailable",
+			"the org for this request could not be resolved", "retry; if this persists, an operator must check the database")
+		return false
+	}
+	if !exists || ro != tenant {
+		writeAuthErr(w, http.StatusNotFound, "testrun-not-found",
+			"no such testRun in your org",
+			"subscribe with a run id from your own org, or use project.<id> topics")
+		return false
+	}
+	return true
+}
+
 // checkProject enforces isolation; it returns false when it wrote the
 // response (404-no-leak for foreign projects). vmembers/isVirtual carry
 // the KindProject virtual resolution from Wrap (one lookup, three
@@ -603,15 +644,26 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 				// subscribe. project.<id> topics carry the same frames for the
 				// key's own projects, so nothing legitimate is lost. The 403 is
 				// uniform for every testRun id - no existence oracle.
-				if isTestRunTopic(topic) && !p.AllProjects() {
-					m.denyAudit(r, p, org, routeTarget(r), map[string]any{
-						"reason": "testRun topics require an unrestricted key",
-						"topic":  boundedHeader(topic),
-					})
-					writeAuthErr(w, http.StatusForbidden, "forbidden",
-						"testRun topics require an unrestricted key",
-						"subscribe with project.<id> topics scoped to your key's projects instead")
-					return false
+				if isTestRunTopic(topic) {
+					if !p.AllProjects() {
+						m.denyAudit(r, p, org, routeTarget(r), map[string]any{
+							"reason": "testRun topics require an unrestricted key",
+							"topic":  boundedHeader(topic),
+						})
+						writeAuthErr(w, http.StatusForbidden, "forbidden",
+							"testRun topics require an unrestricted key",
+							"subscribe with project.<id> topics scoped to your key's projects instead")
+						return false
+					}
+					// ORG FIRST for the admitted class too (run-9 LOW,
+					// fix-audit-run9 — the run-3 replay sibling's law for runs):
+					// an unrestricted key is still a TENANT's key; the run's org
+					// must match before the stream opens (live frames AND
+					// Last-Event-ID replay both ride this subscribe-time gate).
+					// Unknown ids refuse like foreign ones (uniform, no oracle).
+					if !m.orgGateRun(w, r, org, topic[len("testrun."):], p) {
+						return false
+					}
 				}
 			}
 		}
@@ -739,8 +791,20 @@ func (m *Middleware) denyAudit(r *http.Request, p *Principal, org, target string
 	if m.cfg.DenyAudit == nil {
 		return
 	}
+	// TENANT STAMP (run-9 LOW, fix-audit-run9): the ACTING principal's
+	// org first — it is in hand at deny time, while the context stamp
+	// (WithOrg/WithPrincipal) rides the ACCEPT path only, so the
+	// orgPlane lookup callers pass is structurally context-empty here.
+	// The passed org plane is the fallback (the request's resolved org);
+	// empty stays empty — the writer's instance-scope law (DefaultOrgID
+	// stamp) then applies, which is correct for operator-lane rows.
+	tenant := org
+	if p != nil && p.OrgID != "" {
+		tenant = p.OrgID
+	}
 	m.cfg.DenyAudit.Record(r.Context(), AuditEntry{
 		Actor: p.Actor(), Action: AuditAuthzDeny, Target: target,
+		Org:      tenant,
 		After:    reason,
 		SourceIP: SourceIP(r.RemoteAddr),
 	})

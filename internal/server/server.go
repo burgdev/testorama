@@ -402,6 +402,9 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 			jobsCtx = s.baseCtx
 		}
 		s.jobs = s.startJobs(jobsCtx)
+		// Message/trace dictionary GC (run-9 LOW, fix-audit-run9): the
+		// global dictionaries reclaim orphans hourly behind the lease.
+		s.registerTextDictGC(jobsCtx) // fix-audit-run9 [FLAGGED shared-wiring: jobs lane]
 		// Staged-upload expiration rides the same registry (hourly sweep,
 		// default 24h TTL - tus.go). EnsureJob is the post-Start lane: the
 		// ops package's static table belongs to a parallel slice.

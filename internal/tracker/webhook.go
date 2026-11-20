@@ -301,6 +301,32 @@ func (p *Plane) applyWebhook(ctx context.Context, def *Def, ev *WebhookEvent) (b
 		}
 	}
 
+	// ORG GATE on the MAPPED branch (run-9 MED, fix-audit-run9): the
+	// link may predate the def. trackers.name is a GLOBAL primary key,
+	// released by DeleteAPI/ReplaceAPI — and a foreign org re-registering
+	// a released name used to inherit the first org's (tracker,
+	// issue_key) mappings, driving TouchLinkState, triage.Transition and
+	// defectNote on the FIRST org's defects through a signed delivery
+	// (the secret is name-bound, so genuine redeliveries qualify). The
+	// opener now takes a dead name's mappings with it (store.DeleteAPI,
+	// ReplaceAPI's dropped names); this gate is the defense in depth for
+	// whatever survives — pre-fix rows, crash windows, mappings re-added
+	// by hand. Same law as the adoption branch above: an API-layer def
+	// acts only on its OWN org's defects; a foreign mapping is
+	// not-ours — 200 applied=false, no mutation, no oracle. File-layer
+	// defs (Org "") stay the deployment-wide operator layer by design.
+	// (defect or project gone → !ok → fail closed; a store error
+	// propagates and must never be treated as "gone" — ProjectOrg law.)
+	if def.Org != "" {
+		lorg, lok, oerr := p.store.DefectOrg(ctx, link.DefectID)
+		if oerr != nil {
+			return false, false, oerr // store failure: fail closed
+		}
+		if !lok || lorg != def.Org {
+			return false, false, nil
+		}
+	}
+
 	switch ev.Kind {
 	case "comment":
 		note := fmt.Sprintf("tracker %s: comment on %s: %s", def.Name, ev.IssueKey, firstLine(ev.Comment, 500))

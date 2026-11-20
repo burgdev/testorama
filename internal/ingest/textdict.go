@@ -25,6 +25,15 @@ import (
 // is the batch-local collapse: the first sight of a text inserts once,
 // every repeat in the batch is a map hit (the specimen: 802 results
 // over 145 distinct messages attempt 145 inserts, not 802).
+//
+// created_at is stamped on INSERT (the GC grace window's clock —
+// migration 00050): ON CONFLICT DO NOTHING on a PRE-EXISTING row
+// leaves that row's original stamp untouched (its age is its true
+// age), and the GC never sweeps a row younger than the window — so
+// the row this re-uses cannot vanish from under this transaction on
+// Postgres (see textdict_gc.go's safety note: the DO NOTHING re-use
+// inserts and locks nothing; READ COMMITTED + a concurrent sweep was
+// the dangling-reference race the window closes).
 func (s *Service) textDictID(ctx context.Context, tx *sql.Tx, table, text string, memo map[string]bool) (string, error) {
 	if text == "" {
 		return "", nil
@@ -34,8 +43,8 @@ func (s *Service) textDictID(ctx context.Context, tx *sql.Tx, table, text string
 		return id, nil
 	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO `+table+` (hash, text) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING`),
-		id, text); err != nil {
+		`INSERT INTO `+table+` (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`),
+		id, text, nowMillis()); err != nil {
 		return "", fmt.Errorf("%s dictionary insert: %w", table, err)
 	}
 	memo[id] = true

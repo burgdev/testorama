@@ -50,11 +50,25 @@ live frames and replay alike.
 
 The messages/traces dictionaries (content-addressed, global) MUST
 reclaim rows whose last result reference died, at bounded per-pass
-cost — the write side never grows an unreferenced plane.
+cost — the write side never grows an unreferenced plane. Reclamation
+MUST honor a grace window on row age: a row younger than the window
+is never swept, so a concurrent ingest transaction re-using a
+pre-existing row (INSERT .. ON CONFLICT DO NOTHING — no insert, no
+lock) can never lose it mid-flight and dangle a committed result's
+message_id/trace_id (the Postgres READ COMMITTED race; SQLite's
+single write connection serializes it away).
 
 #### Scenario: Last reference dies
 
 - **WHEN** a dictionary row's every referencing test result is purged
-  (the retention ladder) and a GC pass runs
+  (the retention ladder), the row is older than the grace window, and
+  a GC pass runs
 - **THEN** the dictionary row (and its FTS index entry) is deleted,
   while referenced rows survive the same pass
+
+#### Scenario: Young orphan inside the grace window
+
+- **WHEN** an unreferenced dictionary row is younger than the grace
+  window when a GC pass runs
+- **THEN** the row is shielded for that pass (an in-flight batch may
+  hold it) and reclaimed by a later pass once the window elapses

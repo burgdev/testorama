@@ -8,6 +8,8 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -74,6 +76,10 @@ func (s *Server) initAuth() {
 			// principal is the operator, and project-bound routes still
 			// resolve their org through the project chain.
 			ResolveProjectOrg: s.db.ProjectOrg,
+			// Run topics org-gate in every mode too (run-9 LOW): the
+			// anonymous principal carries no org, so the gate is a no-op
+			// there — wired for the same uniformity as the project chain.
+			ResolveTestRunOrg: s.resolveTestRunOrg,
 		})
 		// HOST/ORIGIN GATE (fix-b4-musts B4-04): mode none's anonymous
 		// admin answers everything, so the gate — not auth — carries the
@@ -168,6 +174,7 @@ func (s *Server) initAuth() {
 		ResolveUploadProject:  s.resolveUploadProject,
 		ResolveVirtualProject: s.resolveVirtualMembers, // virtual ids (add-virtual-projects)
 		ResolveProjectOrg:     s.db.ProjectOrg,         // org resolution: the project chain (add-orgs-tenancy slice 2)
+		ResolveTestRunOrg:     s.resolveTestRunOrg,     // run topics: testRun→org (run-9, fix-audit-run9)
 		IPRatePerMin:          s.opt.IPRatePerMin,
 		TrustedProxies:        s.trust,
 		Log:                   s.log,
@@ -284,4 +291,22 @@ func orgOrDefault(org string) string {
 		return model.DefaultOrgID
 	}
 	return org
+}
+
+// resolveTestRunOrg resolves a testRun id to its owning org for the
+// SSE testRun.<id> topic gate (run-9 LOW, fix-audit-run9 — the
+// db.ProjectOrg contract for runs): ok=false with a nil error = the
+// run does not exist; a non-nil error is a store failure the
+// middleware fails CLOSED on (503, never a guessed open).
+func (s *Server) resolveTestRunOrg(ctx context.Context, run string) (string, bool, error) {
+	var org string
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT org_id FROM testruns WHERE id = ?`), run).Scan(&org)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return org, true, nil
 }
