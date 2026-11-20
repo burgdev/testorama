@@ -1,0 +1,23 @@
+# Tasks
+
+- [ ] 1. THE ROW: the [DFC-XXYYZZ] badge chip (the badge component,
+      not raw text), line 1 = badge + state + count + last-seen
+      facts, line 2 = the defect title/description as the subtitle
+- [ ] 2. THE ACTIVE LANGUAGE: the selected-row style extracted as the
+      ONE shared list-activation style (the test-selection law),
+      applied to defect rows, test rows, every list; DESIGN.md
+      records the token
+- [ ] 3. GROUP BY: buttons/rail when space allows (the tree rail
+      pattern), the dropdown only when it does not fit
+- [ ] 4. THE MERGE-STRAY: root-cause the post-merge suggestion
+      (hash-title + the uncovered occurrences); the suggestion title
+      derives from the message head never a bare hash; the merge flow
+      covers the union (absorb or ask); red-first repro
+- [ ] 5. TEST CASES UNDER A DEFECT: short-ULID badges (TSC-? or the
+      case name) + the case name + the hierarchy path; never a bare
+      id string
+- [ ] 6. THE ISSUE LIFECYCLE: open/closed state on manual issues
+      (close button beside remove; closed styling; the defect's
+      resolution unaffected by a closed issue)
+- [ ] 7. Gates: vitest + typecheck + lint; the copy laws; the ULID
+      law; DOM evidence in _work/defect-ux-2/
