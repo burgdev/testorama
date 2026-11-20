@@ -1,0 +1,805 @@
+# web-ui-reports Specification
+
+## Purpose
+
+The embedded Allure report viewer: tree, tabs, meta, history and attachments — the run-scoped results surface and its URL and selection laws.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `report-surface` — 28 requirements — the report page anatomy, tabs, selection and URL laws
+- `reports` — 10 requirements — the embedded Allure viewer and its contracts
+- `report-grouping` — 3 requirements — grouping tabs from settings and remembered choices
+
+## Requirements
+
+### Requirement: The report's selection back law
+
+Opening a test result SHALL push, from every open path (tree row,
+search hit, a defect's test row in the Defects tab), a browser history
+entry that carries the `#<resultId>` hash; browser Back from an open
+test detail SHALL deselect and return to the report's overview inside
+the report (never navigate away from it), and browser Forward SHALL
+re-open the detail. Rapid stepping between results (prev/next buttons
+and the arrow keys) SHALL replace the current selection entry instead
+of adding entries, so a walk of any length leaves Back landing on the
+unselected report. Dismissing the selection (the `(< back)` button,
+Overview, the close affordance) SHALL replace — a dismissal is not a
+navigation.
+
+#### Scenario: Back from a test detail returns to the overview
+
+- **WHEN** a test is opened from the tree and browser Back is pressed
+- **THEN** the report stays on screen with the selection cleared (the
+  overview pane) and the URL hash empty
+
+#### Scenario: Forward re-opens the detail
+
+- **WHEN** Back has returned to the overview from an opened detail and
+  browser Forward is pressed
+- **THEN** the same result is selected again (the hash watcher's
+  deep-link law)
+
+#### Scenario: Stepping never piles entries
+
+- **WHEN** a test is opened and the next/next stepping is used twice
+  before browser Back is pressed
+- **THEN** Back lands on the unselected report overview, not on an
+  intermediate stepped selection
+
+#### Scenario: A defect's test row is its own entry
+
+- **WHEN** a test is opened from the Defects tab's test list and
+  browser Back is pressed
+- **THEN** Back returns to the defect's test list inside the report,
+  never out of the report
+### Requirement: Selection hash writes preserve the URL query
+Every navigation that writes or clears the report's selection hash SHALL
+preserve the current URL query. The write paths cover select, step,
+dismiss, the detail's history-dot deep link, and the history-tab run
+links. A
+`?nav=0` bare embed SHALL stay bare across selecting and dismissing a
+test, and a `?show=hidden` deep link SHALL keep its flag for the
+session (subsequent list refetches and fetch-by-id resolutions keep
+querying with it).
+
+#### Scenario: Bare embed stays bare
+
+- **WHEN** the report is opened as `/report?nav=0` and a test is
+  selected, then dismissed with the `(< back)` button
+- **THEN** the URL keeps `?nav=0` throughout and the app shell never
+  renders
+
+#### Scenario: The maintainer deep link keeps its flag
+
+- **WHEN** the report is opened as `/report?show=hidden#<rid>` and the
+  selection changes
+- **THEN** `?show=hidden` remains in the URL and later result fetches
+  still carry it
+### Requirement: The report tree's styles stay live
+
+Every style rule the report tree ships SHALL render: an SFC's style
+block ends at its first closing tag (a literal end tag inside a CSS
+comment still closes it), so no rule SHALL sit past the block. The
+children reveal animation (opacity + 2px rise, instant under
+prefers-reduced-motion), the load-more row and its link-styled button,
+the reduced-motion chevron, and the leaf markers (flaky in the amber
+unstable family) SHALL live inside the scoped block of
+`TreeNodeRow.vue` — verified by a source-scan spec plus DOM presence
+of the consuming elements.
+
+#### Scenario: The revived styles stay inside the block
+
+- **WHEN** the tree row SFC is parsed
+- **THEN** exactly one style block exists and nothing but whitespace
+  follows its close
+- **AND** the children reveal keyframes, the load-more rules, both
+  reduced-motion rules, and the leaf-marker rules are inside it
+
+#### Scenario: The features render
+
+- **WHEN** an expanded branch with a capped level and a flaky leaf is
+  rendered
+- **THEN** the children container, the load-more row with its
+  "showing N of M: load more" button, and the flaky leaf marker all
+  exist in the DOM
+### Requirement: Per-run history collapse
+
+The History tab SHALL show at most one entry per testrun (the latest
+attempt of the case in that run), with the retry count as a marker
+and the current run's entry identified; per-attempt detail remains in
+the Retries tab. The collapsed set is the default view, and each
+run's earlier attempts SHALL be expandable in place (the attempt-count
+marker toggles them).
+
+#### Scenario: A retried case across two runs
+
+- **WHEN** a case has 8 attempts in the current run and 3 in the
+  prior run
+- **THEN** the History tab lists 2 entries (one per run), each
+  carrying its attempt count, and the tab badge reads the same count
+  as the list
+
+#### Scenario: The retries are sometimes of interest
+
+- **WHEN** the viewer clicks a run entry's attempt-count marker
+- **THEN** that run's earlier attempts expand inline under the entry
+  (collapsed again by re-clicking the marker)
+### Requirement: Per-variant matrix collapse with base highlight
+
+The Matrix tab SHALL show one row per parameter combination (the
+latest attempt), never a duplicate of the base combination, and the
+base/current combination's row SHALL be visually highlighted as the
+current version. The tab badge SHALL count the rendered rows.
+
+#### Scenario: A two-value parameter with retries
+
+- **WHEN** a case runs with fixation_light On and Off and the On
+  combination has retries
+- **THEN** the matrix shows exactly 2 rows, On highlighted as the
+  current version (a visible marker + row emphasis, never color
+  alone)
+### Requirement: The columns menu anchored in view
+
+The matrix columns picker SHALL anchor to its trigger and clamp
+within the content area, never rendering under the navigation sidebar
+or off-screen.
+
+#### Scenario: Opening the columns menu near the left edge
+
+- **WHEN** the viewer opens the columns menu at the table's left edge
+- **THEN** the picker renders fully visible, anchored below its
+  trigger, clear of the sidebar
+### Requirement: The report's tab sections own the full height
+
+The report's left pane SHALL carry the strip **Tests** / **Meta** /
+**Defects** / **Attachments**; the ACTIVE tab's content SHALL take the
+full height below the strip (its own scroll), and the filter cluster
+and the results tree SHALL render ONLY under Tests (the oracle's own
+section anatomy: Results, Metadata, Global Attachments, Global Errors
+each own the pane).
+
+#### Scenario: The tree only under Tests
+
+- **WHEN** the viewer picks Meta, Defects or Attachments
+- **THEN** the results tree and the filter cluster are not rendered;
+  the tab's content fills the pane's height below the strip
+
+#### Scenario: The Tests rename
+
+- **WHEN** the report renders
+- **THEN** the first tab reads Tests (not Summary)
+### Requirement: The Failures tab is retired for the filter equivalent
+
+The failures-by-reason tab SHALL NOT appear; the Tests tab's quick
+row SHALL carry a **Failures** toggle that sets the failed+broken
+status set (one gesture — the owner: "failures we can just filter
+(and use flat view) which gives the same result") and switches the
+flat per-case view on; untoggling returns to Total. The tags menu's
+message-suggestion lane keeps its lazy failure-groups feed (fetch on
+menu open; the not-mounted state stays honest on route-less servers).
+
+#### Scenario: The one-gesture failures filter
+
+- **WHEN** the viewer clicks Failures on the Tests tab
+- **THEN** the status set is exactly {failed, broken}, the flat
+  per-case list shows, and the Failed/Broken status buttons render
+  their own on-states; clicking Failures again returns to Total
+### Requirement: The Meta tab is the two-plane metadata surface
+
+The Meta tab's left plane SHALL render the run's properties full
+height in the MetadataSection anatomy, sectioned **Environments**
+(env.*/environment.*, prefix-stripped), **Executor**
+(executor.*/build.*), **Other** (the rest), plus the run's rendered
+report links; the right plane shows the run overview (a #rid deep
+link still wins — the URL's selection law).
+
+#### Scenario: Environments and Executor, full height
+
+- **WHEN** the Meta tab renders for a run carrying env.*, executor.*
+  and other properties
+- **THEN** the left plane lists the sections in order with their
+  counters, scrolling its own height, and the right plane shows the
+  overview
+### Requirement: The Defects tab is the run-scoped triage master-detail
+
+The Defects tab's left plane SHALL carry the defects-context
+structured filter (status/category/testcase/testrun) scoped
+`testrun==<this run>`, a defect PICKER (a combobox listing this run's
+defects; each option keeps an open-the-defect-page affordance) and,
+below it, the picked defect's tests in THIS run (the occurrence walk
+joined with the loaded results), plus the merge-candidate suggestions
+into this run's defects. Clicking a test SHALL open the report's own
+detail in the RIGHT plane under the #rid push law; the master-detail
+shall never be covered (switching defects always switches the test
+list, no close-first trap). When no test is open the right plane
+shows the run overview. When the defects feed lands with no defect
+picked, the first defect SHALL be picked (view state); a picked
+defect that leaves the list (filter, live settle) hands the pick to
+the first remaining defect, or clears it honestly when none remain.
+
+#### Scenario: The picker drives the test list
+
+- **WHEN** the viewer picks a defect from the picker and the run
+  carries three of its occurrences
+- **THEN** the picker names the defect and the left plane lists those
+  three tests by name; the right plane shows the run overview
+
+#### Scenario: A test opens right, the list stays
+
+- **WHEN** a test of the picked defect is clicked
+- **THEN** its detail opens in the right plane (the URL gains its
+  #rid hash) while the left plane still lists the defect's tests,
+  the open test's row marked selected
+
+#### Scenario: Switching defects never requires closing first
+
+- **WHEN** a test is open and the viewer picks another defect in the
+  picker
+- **THEN** the left plane's test list switches to the new defect's
+  tests immediately (no dialog, no close gesture needed)
+
+#### Scenario: The open test survives only as a member
+
+- **WHEN** a test is open and the viewer switches to a defect whose
+  tests (its occurrence walk in this run) do not include the open
+  test
+- **THEN** the selection is cleared honestly (a dismissal: the hash
+  is replaced away, no history entry), and the right plane returns
+  to the run overview
+
+#### Scenario: The suggestions ride the tab
+
+- **WHEN** the registry queue carries a merge candidate whose
+  defectId is one of this run's defects
+- **THEN** the Defects tab lists it below the test list, marked as a
+  suggestion with its occurrence count
+### Requirement: The Attachments tab is the globals master-detail
+
+The Attachments tab's left plane SHALL list ONLY the run's global
+attachments (the detail envelope's globals section: blob attachments
+plus stdout/stderr captures) and the Global errors fold, full height;
+clicking an attachment SHALL show it in the right plane preview (the
+shared AttachmentChip in the expanded pane posture). Per-result
+attachment fan-outs SHALL NOT run for this tab.
+
+#### Scenario: Clicking a global attachment previews it right
+
+- **WHEN** a global attachment is clicked on the Attachments tab
+- **THEN** the right plane renders that attachment's preview (the
+  same classification and viewers the detail's chips use) and the
+  left row carries its selected state
+### Requirement: The overview's trend bars are run links
+
+The run overview's Trend chart SHALL bind the dashboard's run-link
+interaction: each x position's bar carries the pointer cursor, a
+click navigates to that run's report (named route, session flags
+kept), and a visually-hidden anchor strip carries the same links for
+keyboard/screen-reader users.
+
+#### Scenario: Clicking a trend bar opens that run
+
+- **WHEN** a trend bar of an older run is clicked in the overview's
+  Trend card
+- **THEN** the app navigates to that run's report URL (its
+  testrunId), keeping ?nav=0/?show=hidden
+### Requirement: The report's tab rides the URL hash
+
+The active run-summary tab SHALL live in the URL hash, never in
+session storage; the per-project `tor.report.paneTab` pick SHALL NOT
+be read or written. The hash grammar SHALL extend the existing
+`#<resultId>` selection law with `&`-joined segments (result ids are
+`encodeURIComponent`-escaped, so `&` and `=` never collide):
+
+- `#<rid>` — that result selected, Tests active (the legacy deep
+  link, unchanged: every existing share link keeps its meaning)
+- `#tab=<key>` — that tab active, nothing selected
+- `#<rid>&tab=<key>` — both facts (a test opened from a non-Tests
+  tab keeps the tab beside the selection)
+
+An unknown `tab` value SHALL fall back to the no-param default. A tab
+interaction (click or the strip's arrow keys) SHALL push a history
+entry carrying the explicit `tab=` segment (even for Tests — an
+explicit pick must outrank the fresh-run default); with a result open
+the rid SHALL ride beside the tab segment. Dismissing a selection
+SHALL keep the hash's own tab segment (or none) — a dismissal never
+pins the fresh-run default into the URL.
+
+#### Scenario: Opening a run with no tab hash
+
+- **WHEN** the report opens on a run with results and the URL carries
+  no `tab=` segment
+- **THEN** Tests is the active tab, regardless of any tab an earlier
+  visit may have left in the session store
+
+#### Scenario: A shareable tab link
+
+- **WHEN** the report is opened at `#tab=defects`
+- **THEN** the Defects tab is active and the hash stays in the URL
+
+#### Scenario: The tab back law
+
+- **WHEN** the viewer clicks a second tab and presses browser Back
+- **THEN** the previous tab is active again inside the report — the
+  tab click pushed a history entry, Back popped it
+
+#### Scenario: Both facts in one hash
+
+- **WHEN** a test is opened from the Defects tab's test list and the
+  URL is shared and re-opened
+- **THEN** the report restores the Defects tab AND the selected test
+
+#### Scenario: The fresh-run Meta law under the hash
+
+- **WHEN** a run with zero results opens and the URL carries no
+  `tab=` segment
+- **THEN** Meta is the active tab and the hash is NOT written (the
+  auto-pick is the no-param default, never a navigation); when
+  results land, the default returns to Tests exactly once — unless
+  the viewer picked a tab (the `tab=` segment outranks the law, so
+  an explicit Tests pick stays Tests)
+### Requirement: The report surfaces show shape-matched loading skeletons
+
+Every report fetch that can blank-pause SHALL render a shape-matched
+skeleton (quiet rows on the pane surface, opacity shimmer, static
+under reduced motion, never a spinner-only pause): the Defects tab's
+defects feed and occurrence walk, the tests tree's and flat list's
+first load, the Meta tab while the run detail is in flight, the
+Attachments tab while the globals envelope is in flight, and the test
+detail's document fetch. A skeleton shows only while its surface is
+empty (a refresh or live settle never blanks loaded rows).
+
+#### Scenario: The defects feed skeleton
+
+- **WHEN** the Defects tab opens and the defects feed has not landed
+- **THEN** the picker and the test list area render skeleton rows,
+  and the feed's landing replaces them with the picker's options
+
+#### Scenario: The occurrence walk skeleton
+
+- **WHEN** a defect is picked and its occurrence walk is in flight
+- **THEN** the test list area renders test-row-shaped skeletons until
+  the walk lands
+
+#### Scenario: The document fetch skeleton
+
+- **WHEN** a test is opened and its document is in flight
+- **THEN** the right pane renders a detail-shaped skeleton (heading,
+  status chips, section blocks) until the document lands
+### Requirement: Selecting a testrun opens the report directly
+The app SHALL route every testrun-open action (runs lists, dashboards,
+defect provenance, case history) to the two-panel report at
+`/projects/{p}/testruns/{id}/report/`. The `#<result-hash>` SHALL be
+the report's selection semantic: selecting a test updates the hash
+without history spam, and hash changes (SPA pushes, back/forward,
+typed URLs) update the selection. The bare `/testruns/{id}/report/`
+SPA route SHALL NOT exist; SPA visits there (and at
+`/testruns/{id}/report/testorama/`) SHALL redirect onto the
+project-scoped report URL preserving the hash, with the old
+`?layout=single#rid` mapping onto the chrome-free external page. The
+server's `/testruns/{id}/report/awesome/` viewer and its data files
+stay untouched.
+
+#### Scenario: Run open
+- **WHEN** a user opens a testrun from any list
+- **THEN** the two-panel report renders immediately (no overview
+  interstitial); the URL is `/projects/{p}/testruns/{id}/report/` with
+  `#<result-hash>` when a result is selected
+
+#### Scenario: Same-run hash push
+- **WHEN** an in-report link pushes a new hash on the same run (a
+  history dot, a same-run history row)
+- **THEN** the selection follows the new hash
+
+#### Scenario: Legacy deep link
+- **WHEN** `/testruns/{id}/report/` (or `/report/testorama/`) is opened
+  in the app shell
+- **THEN** it redirects to `/projects/{p}/testruns/{id}/report/`,
+  preserving the `#<result-hash>`; `?layout=single#rid` redirects to
+  the external page
+### Requirement: Two-panel layout with left-only header
+The report SHALL render exactly two panels. Only the left panel SHALL
+carry a header (navigation collapsed into it, Allure nav style: a
+back-to-overview button, the theme toggle, and a 3-dot menu); no
+header shall span both panels. The right panel SHALL be full-height
+test details with prev/next and an `n / total` counter at the top
+right, or the big "Select a test" empty state when nothing is
+selected.
+
+#### Scenario: Header scope
+- **WHEN** the report renders
+- **THEN** the app shell's topbar never spans the report's panels (the
+  route is bare; the report owns its viewport)
+### Requirement: Left panel stack
+The left panel SHALL render, top to bottom: collapsible run-summary
+sections (test summary, global infos, result, defects, attachments) —
+Testorama's beyond-Allure addition; a full-width search/filter bar
+with tag chips inside the bar (never loose chips outside it); quick
+filters Retry, Flaky, and a Transition dropdown; the status-count row
+(Total, Failed, Broken, Passed, Skipped) as toggles; order-by
+defaulting to test run order; and the tree with a hierarchy-selection
+dropdown (reading grouping_options when that capability lands, else
+the API's fixed groupers plus any label key).
+
+#### Scenario: Filter composition
+- **WHEN** a status toggle, Retry, or Flaky is active
+- **THEN** the tree refetches with the composed server-side filter and
+  the flat browse set filters identically
+
+#### Scenario: Search and tags
+- **WHEN** the search bar carries words or `key:value` tokens
+- **THEN** the left panel switches to the flat match list; tag tokens
+  render as removable chips inside the bar
+### Requirement: Tree initial expansion
+The tree SHALL open level 1 on load, and when the run has a failed or
+broken result it SHALL auto-open down to the first failure.
+User-opened branches SHALL survive filter changes.
+
+#### Scenario: First failure
+- **WHEN** a run with failures opens
+- **THEN** the tree shows the failing path expanded down to the first
+  failed/broken leaf, with nothing selected
+### Requirement: Hide via 3-dot menu with confirmation
+The report's 3-dot menu SHALL hold Hide (never delete), hiding SHALL
+always require an explicit confirmation dialog, and on success the app
+SHALL navigate to the Test runs list (never the hidden run's own
+detail page) via history replacement so Back cannot return to the
+hidden report.
+
+#### Scenario: Hide flow
+- **WHEN** Hide is confirmed from the report
+- **THEN** the run is hidden, and the app lands on the project's Test
+  runs list with Back not returning to the hidden report
+### Requirement: History opens the same test
+History entries (the History tab's rows and the status dots) SHALL
+open the exact same test (its result id) in the target run's report —
+never just the run's page. Same-run entries update the current
+selection's hash.
+
+#### Scenario: History deep-link
+- **WHEN** a history entry for another run is clicked
+- **THEN** the target run's report opens with that exact test selected
+### Requirement: Full-size dialog, external view, open in Allure
+Full-size SHALL open a centered, max-width dialog rendering only the
+selected test's details. Open-external SHALL render one test's details
+on a chrome-free standalone route (`…/report/external/{resultId}`).
+Open-in-Allure SHALL target the vendored awesome viewer, and the
+viewer SHALL be served with the brand tokens kept in sync with the
+app's brand layer.
+
+#### Scenario: External page
+- **WHEN** an external link is opened
+- **THEN** the page renders only that test's details — no app chrome,
+  no report panels — with a link back to the full report
+### Requirement: Report styles namespace
+The SPA SHALL no longer resolve a style view at `/testruns/{id}/report/`; the server namespace SHALL stay and SPA visits SHALL redirect per the URL law. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+Modified from openspec/specs/ui-refactor/spec.md: the SPA no longer
+resolves a style view at `/testruns/{id}/report/` — the server
+namespace (testorama default, awesome, artifact negotiation) stays,
+and SPA visits redirect per the URL law above. The `#rid` hash
+semantics move to the project-scoped report route;
+`?layout=single#rid` is superseded by the external page.
+
+#### Scenario: Style routing
+- **WHEN** `/report/awesome/` is opened
+- **THEN** the vendored app renders as before; the testorama style and
+  base path boot the SPA shell and redirect onto the project-scoped
+  report
+### Requirement: Error body renders inside the test body
+A result's error SHALL render inside the Test body section as its final numbered row. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** a failed/broken result's detail renders and the result
+  carries an error (message or trace)
+- **THEN** the error renders INSIDE the Test body section as the FINAL
+  numbered step row — after any steps — counted in the section counter
+  (matching awesome's `__test-error__` body item), with the message's
+  first line as the row title and the traceback standing open beneath
+- **AND** the body section and its root rows (including the error item)
+  are OPEN by default, exactly as the vendored awesome report renders
+  the same data
+
+#### Scenario: Failed test with steps
+
+- **WHEN** a failed result has steps (incl. attachment steps)
+- **THEN** the Test body counter counts steps + 1 and the error row
+  carries the continuing index
+
+#### Scenario: Stepless failure
+
+- **WHEN** a failed result has no steps
+- **THEN** the error row is the only body item, numbered 1, and the
+  counter reads 1
+### Requirement: Detail tabs honesty and meta tabs
+The test detail tab set SHALL render honestly, with every contentless tab dimmed, native-disabled and aria-disabled. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** the test detail renders
+- **THEN** the tab set is Summary (default) / Parameters / Links /
+  Labels / Environment / History / Matrix / Retries / Metrics /
+  Attachments, every tab carrying an icon (allureIcons, Lucide fallback
+  where upstream lacks the concept)
+- **AND** a tab without content is dimmed, native-disabled (skipped by
+  keyboard focus) and aria-disabled, with per-tab emptiness: Parameters
+  0 rows, Links 0, Labels 0 rows, Environment absent, History 0,
+  Matrix 0 entries once its load lands, Retries 0, Metrics no data,
+  Attachments 0; a tab that empties while active falls back to Summary
+
+#### Scenario: Empty tabs dim and never take focus
+
+- **WHEN** a result carries no retries, metrics, or attachments
+- **THEN** those tabs render disabled + aria-disabled and receive no
+  keyboard focus
+
+#### Scenario: Default tab
+
+- **WHEN** a result is selected
+- **THEN** the detail opens on Summary with the error block first
+### Requirement: Severity and tags treatment
+Severity SHALL render as a plain icon + bold-text row (icon-only color, per severity, through intent tokens) with tag chips given breathing room. <!-- synthesized in sync-openspec-specs: normative lead + scenario — the archived body carries no SHALL/MUST -->
+- **WHEN** the detail header renders a severity
+- **THEN** severity renders as a plain icon + bold-text row (no chip
+  box), mirroring awesome's measured treatment: ONLY the icon carries a
+  color, per severity, through intent tokens (blocker=danger,
+  critical=warning, normal=icon-secondary, minor=primary,
+  trivial=success) — never a status hue and never a dedicated severity
+  ramp
+- **AND** tag chips render with breathing room (8px gaps)
+
+#### Scenario: Severity row mirrors awesome
+- **WHEN** the detail header renders a severity
+- **THEN** severity renders as a plain icon + bold text with only the icon colored per severity through intent tokens, never a status hue or a dedicated severity ramp
+- **AND** tag chips render with 8px gaps
+### Requirement: Report height fits its pane box under the shell
+The report's height SHALL be its content box under the shell, owning the whole viewport only when bare. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** the two-panel report renders inside the app shell (nav on,
+  the default)
+- **THEN** the report's height is its CONTENT box (`.content.uncapped`:
+  zero padding, no scrolling of its own) — `.rp` height ≤ the content
+  pane's client height at 1920px AND 2560px viewports, asserted by
+  journey measurement, and the content pane never grows a scrollbar;
+  the report's own columns are the scroll surfaces (per-pane law)
+- **WHEN** the report renders bare (`?nav=0`)
+- **THEN** the report owns the whole viewport (`100dvh`)
+
+#### Scenario: Shell on — the report fits the content box
+
+- **WHEN** `/projects/{p}/testruns/{id}/report` opens at 1920 or 2560px
+- **THEN** `.rp`'s rendered height ≤ `main.content`'s clientHeight and
+  `main.content` shows no overflow (scrollHeight ≤ clientHeight)
+
+#### Scenario: Bare keeps the viewport
+
+- **WHEN** the report URL carries `?nav=0`
+- **THEN** `.rp` renders at `100dvh` — no shell, no content box
+### Requirement: Draggable split bounds are pane-relative
+The tree-pane split bounds SHALL be computed against the report pane box, never `window.innerWidth`. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** the divider drag or keyboard resize moves the tree pane
+- **THEN** the bounds are computed against the report PANE (the `.rp`
+  box, live-measured via ResizeObserver — never `window.innerWidth`):
+  minimum 300px, maximum min(60% of the pane, pane − 360px detail
+  floor)
+- **AND** double-click reset FORGETS the stored width (the
+  localStorage key is removed) so the default stays live and follows
+  the pane across viewports
+
+#### Scenario: Detail floor on a narrow pane
+
+- **WHEN** the pane is 800px wide and the drag targets beyond the max
+- **THEN** the tree clamps at 440px (60% would allow 480, the 360px
+  detail floor binds)
+
+#### Scenario: Reset forgets
+
+- **WHEN** a stored width exists and the divider is double-clicked
+- **THEN** the default split applies and the stored key is gone — a
+  later pane resize moves the default with it
+### Requirement: Tag/label popup toggle semantics
+An open tag or label popup SHALL close when its anchor chip is clicked again, on outside pointerdown, or on Escape. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** a tag or label popup is open and its ANCHOR chip is clicked
+  again
+- **THEN** the popup CLOSES (toggle) — the anchor's pointerdown is
+  exempt from the outside-close path, so the close-then-reopen flicker
+  is impossible by mouse
+- **AND** a pointerdown outside the popup and its anchor closes the
+  popup; Escape closes it and returns focus to the chip
+
+#### Scenario: Click the same chip twice
+
+- **WHEN** a chip opens its popup and the same chip is clicked again
+- **THEN** the popup is closed and stays closed (no reopen)
+### Requirement: Embedded Allure viewer
+The system SHALL serve a vendored, pinned Allure 3 Awesome shell at a per-test run route and
+synthesize every data file it fetches from storage/DB, with no report build step anywhere.
+
+#### Scenario: Open embedded report
+- **WHEN** a user opens the Report tab of a test run that has results
+- **THEN** the vendored Awesome viewer renders inside the app with correct widgets, test
+  cases, attachments, and synthesized history per the project's policy
+### Requirement: Golden fetch contract
+Each vendored Awesome build SHALL be covered by a recorded fetch-contract fixture; the
+synthesizer SHALL satisfy every recorded path/shape, CI-enforced on every re-vendor.
+
+#### Scenario: Re-vendor with a synthesizer gap
+- **WHEN** a new Awesome build fetches a data file the synthesizer does not produce
+- **THEN** the golden contract test fails before release
+### Requirement: Link-only mode
+The system SHALL support link-only mode pointing at externally hosted reports (incl.
+allure2 CLI builds); embedded and link modes coexist per project.
+
+#### Scenario: Allure 2 report via link
+- **WHEN** a project sets report.mode=link with a report_url to an allure2 build
+- **THEN** the test run links out and nothing is synthesized
+### Requirement: Custom label hierarchies
+
+Users SHALL create custom grouping hierarchies from label KEYS (the
+user's wording: 'label.platform > label.subplatform'), multi-level
+(2-5 levels), each with a name and optionally an icon. The level
+picker SHALL offer autocomplete from the project's EXISTING label keys
+(the label registry). Nested unknown-level skipping applies per level
+(a result missing a mid-level key attaches to its nearest known
+ancestor, per the existing law). Custom hierarchies appear in the
+grouping dropdown alongside the built-ins and persist per project.
+
+#### Scenario: building a custom hierarchy
+- **WHEN** a user opens the custom-grouping editor and types 'plat'
+- **THEN** the level-1 picker autocompletes from the project's label registry (e.g. platform); adding level 2 offers the remaining keys (e.g. subplatform); the hierarchy gets a name, an optional icon, and appears in the grouping dropdown
+
+#### Scenario: mixed-level results
+- **WHEN** a custom hierarchy label.platform > label.subplatform renders a result with only platform
+- **THEN** the result attaches under its platform node at the level it has (no unknown-subplatform node)
+### Requirement: Detail meta anatomy (supersedes v2's meta tabs)
+The detail view SHALL render Summary/Parameters/Links/Labels/Environment
+as collapsible sections in the main body (open by default, show-more
+over 8 rows, rendered only when non-empty); the tab strip SHALL carry
+only the data tabs (History/Matrix/Retries/Metrics/Attachments) with
+icons + disable states.
+
+#### Scenario: meta sections return inline
+- **WHEN** a result with labels, parameters, links and environment renders
+- **THEN** each renders as an open collapsible section in the Summary body, hidden when empty, show-more over 8 rows
+### Requirement: List-view tabs
+The report's left pane SHALL offer Summary/Infos/Defects/Attachments
+tabs (icons + counts; no result tab), replacing v2's run-summary
+collapsibles.
+
+#### Scenario: tabs with counts
+- **WHEN** the report left pane renders with a run carrying 2 defects and 4 attachments
+- **THEN** the tabs show Defects (2) and Attachments (4); Summary is default
+### Requirement: Traceback clipping and title actions
+Tracebacks over the clip length SHALL render clipped with an expanding
+"..." row; download + fullscreen SHALL sit on the error-block title
+(inline variant keeps the in-body controls); a wrap toggle SHALL
+indicate its pressed state.
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Long traceback clips with actions on the title
+- **WHEN** a traceback renders over the clip length
+- **THEN** it renders clipped with an expanding "..." row, download + fullscreen sit on the error-block title (inline variant keeps the in-body controls), and the wrap toggle indicates its pressed state
+### Requirement: History mode power
+History SHALL show dates (absolute, relative tooltip); a filter input
+SHALL evaluate CLIENT-SIDE over the loaded attempts using the shared
+token parser (extracted to lib/), composing AND with the status RSQL;
+labels+properties per attempt SHALL come from the history API (backend
+delta, hidden-scoped); a picker over the UNION of keys across runs
+SHALL choose the rendered subset; chosen LABELS also render as quick
+filter chips; the picker choice persists (pinia + the user-pref plane).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: History filter evaluates client-side
+- **WHEN** history mode renders with attempts loaded and the user types in the filter input
+- **THEN** the filter evaluates client-side over the loaded attempts through the shared token parser, composing AND with the status RSQL
+- **AND** dates show absolute with a relative tooltip; labels+properties come from the history API (hidden-scoped); the picker chooses the rendered subset over the union of keys
+### Requirement: Run context in nav
+The breadcrumb SHALL reflect the report; a RunSwitcher dropdown
+(standalone component, role/exclude props) SHALL list runs with status
++ labels + a quick filter (keyboard-complete).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Breadcrumb and RunSwitcher carry the run context
+- **WHEN** the report renders under the shell
+- **THEN** the breadcrumb reflects the report and the RunSwitcher dropdown lists runs with status + labels + a quick filter, keyboard-complete
+### Requirement: Live ordering and flat view
+Order changes SHALL re-sort the tree live (no parent close/open); flat
+rows SHALL show the full-ID subtitle; retries SHALL collapse to the
+last attempt (start-time rule) with a retry icon+count (Allure-verified
+anatomy).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Order change re-sorts without collapsing
+- **WHEN** the user changes the ordering while the tree is open
+- **THEN** the tree re-sorts live with no parent close/open, flat rows show the full-ID subtitle, and retries collapse to the last attempt (start-time rule) with a retry icon+count
+### Requirement: Grouping tabs come from settings
+The hierarchy dropdown's grouping tabs SHALL come from the project's
+`grouping_options` setting — an ordered subset of
+`suites | behaviors | packages` (Files is no longer part of the
+vocabulary; the custom-label entry SHALL always remain) — rendered
+exactly as configured, in order. The Flat list mode SHALL always be
+offered and pinned first (a display mode, never a setting entry,
+never hide-able). An EMPTY `grouping_options` SHALL be the stored
+hide-all: only Flat (and the custom-label entry) renders. Only an
+ABSENT setting SHALL answer the default — Suites plus the always-on
+Flat.
+
+*(Evolved by add-report-refinements item 9 — the user's law, verbatim:
+"Flat must be selectable; drop Files from the dropdown; the hierarchy
+grouping is CONFIGURED IN SETTINGS (grouping by level):
+flat/package/behaviour/suites are the default set, every entry
+hide-able (and hide-all), only Flat + Suites visible by default; keep
+the custom-label option; REMEMBER the user's last choice (e.g. always
+show Flat after they enabled it)." Available-vs-visible are two
+concepts: the setting governs what EXISTS; Flat and the default
+visibility govern what RENDERS.)*
+
+#### Scenario: Settings-driven tab list
+
+- **WHEN** a project sets `grouping_options` to `["behaviors","suites"]`
+- **THEN** the report tree and run-detail tree offer exactly Behaviors
+  and Suites tabs, in that order, and no other grouping tabs render
+
+#### Scenario: Default is Flat + Suites visible
+
+- **WHEN** the setting is absent
+- **THEN** the hierarchy dropdown offers exactly the Flat entry and one
+  grouping tab: Suites
+
+#### Scenario: Hide-all
+
+- **WHEN** the setting is present but empty (`[]`)
+- **THEN** the dropdown offers only the Flat entry (plus custom label);
+  no grouping tab renders
+
+#### Scenario: Files is not a tab
+
+- **WHEN** the setting names `files`
+- **THEN** the settings write is refused — `files` is no longer in the
+  accepted list (`suites | behaviors | packages`)
+
+#### Scenario: Invalid values refused honestly
+
+- **WHEN** the setting names an unknown grouper or contains duplicates
+- **THEN** the settings write is refused with the accepted-grouper list
+### Requirement: Remembered grouping choice
+The user's last explicit grouping choice SHALL be remembered durably
+per user AND per project (the user-pref plane, `grouping_last`) — a
+tab, Flat, or a custom label — and SHALL restore as the opening
+choice. A remembered choice the settings no longer offer SHALL fall
+back to the first visible grouping; the project's default group_by
+SHALL apply only when no remembered choice exists. The session mirror
+SHALL win over the stored preference when the two disagree (a failed
+preference write must not strand a stale choice).
+
+#### Scenario: Durable remember-last
+
+- **WHEN** a user picks Flat (or any offered grouping) and later opens
+  the report in a fresh session
+- **THEN** the report opens with the remembered choice for that project
+
+#### Scenario: Hidden-remembered fallback
+
+- **WHEN** the remembered tab was hidden from the project's settings
+- **THEN** the report opens with the first visible grouping (never the
+  project default) for that project
+### Requirement: Unknown levels never render
+Tree building SHALL drop parent levels whose label is unknown or absent
+— matching the vendored Allure report's tree builder — instead of
+synthesizing "unknown" nodes.
+
+#### Scenario: Missing intermediate label
+
+- **WHEN** a result carries labels for a deeper level but not an
+  intermediate one of the active grouping (e.g. Behaviors with a story
+  but no feature)
+- **THEN** no node named "unknown" (any casing) is produced and the
+  result attaches to its nearest known ancestor
+
+#### Scenario: Pinned across groupers
+
+- **WHEN** the conformance fixture with missing intermediate labels runs
+- **THEN** zero unknown-named nodes exist in every grouping kind
+
+#### Scenario: Mixed same-level trees
+
+- **WHEN** one run mixes results that carry suite labels with results
+  that carry none
+- **THEN** the suite folder and the bare results render at the SAME
+  level (the Allure builder's root holds groups and leaves side by
+  side) — no wrapper is synthesized around either

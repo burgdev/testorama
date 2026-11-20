@@ -1,7 +1,18 @@
 # auth-tenancy Specification
 
 ## Purpose
-TBD - created by archiving change add-auth-config. Update Purpose after archive.
+
+Identity, roles and isolation: project-scoped API keys and personal tokens, sessions and SSO, org stamps, spaces as containers, and virtual projects as read-only member views.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `auth-tenancy` — 16 requirements — keys, PATs, roles, sessions, SSO, org stamps
+- `virtual-projects` — 8 requirements — read-only member views resolved at the WHERE seam
+- `spaces` — 4 requirements — single-level containers, grants, the admin surface — secondary: spaces URL and UI bits live in web-ui-shell
+
 ## Requirements
 
 ### Requirement: Project-scoped API keys
@@ -11,8 +22,6 @@ revocable with immediate effect.
 #### Scenario: Scoped key rejected
 - **WHEN** a key with results:write read:* calls an admin endpoint
 - **THEN** the request is denied with 403 naming the missing scope
-
-
 ### Requirement: Single middleware enforcement
 Every request SHALL resolve (principal, project, action) in one middleware before handlers;
 handlers never scope-check themselves.
@@ -20,8 +29,6 @@ handlers never scope-check themselves.
 #### Scenario: Cross-project access
 - **WHEN** a key scoped to project A queries project B
 - **THEN** the response is 404-without-existence-leak semantics (no cross-project data)
-
-
 ### Requirement: Roles as per-project scope bundles
 Users SHALL hold one of five roles per project — viewer, editor,
 maintainer, admin, service — assigned directly or through group
@@ -55,8 +62,6 @@ flag or an unrestricted key opens it).
 #### Scenario: Project-admin role stays off the admin plane
 - **WHEN** a project-admin-role user (or a PAT they minted) calls a no-project admin endpoint such as /api/v1/admin/keys
 - **THEN** the response is 403 naming the unrestricted-principal boundary, while the same wildcard keeps authorizing project routes inside the assigned projects
-
-
 ### Requirement: Personal access tokens capped at the minter
 Login users SHALL mint personal access tokens (ordinary API keys bound
 to the minter) through the me plane, with the token's scope set capped
@@ -80,8 +85,6 @@ audited with the user actor.
 #### Scenario: PAT as the agent Bearer
 - **WHEN** a PAT or login session is used as the Bearer for testo mcp
 - **THEN** it authorizes like any key principal with the same scopes
-
-
 ### Requirement: Global-admin flag
 The users table SHALL carry a global-admin flag granting every scope in
 every project (the user-plane equivalent of the bootstrap admin token),
@@ -90,8 +93,6 @@ independent of per-project assignment.
 #### Scenario: Global admin opens the management plane
 - **WHEN** a flagged user calls an admin-surface endpoint
 - **THEN** the request is authorized like the admin token
-
-
 ### Requirement: User and group management API
 Users, groups, membership, and per-project role assignment SHALL be
 managed through admin-scoped routes (users:/groups: scopes) that
@@ -106,8 +107,6 @@ write time.
 #### Scenario: Malformed boundary refused at write
 - **WHEN** an admin assigns a role with a standing filter that does not parse as RSQL
 - **THEN** the write fails 400 and nothing is stored
-
-
 ### Requirement: Login with bcrypt and long-lived bearer sessions
 Users SHALL log in with login + bcrypt-verified password. Sessions are
 minted once, hashed at rest like API keys, and revocable. How the
@@ -164,7 +163,6 @@ SHALL refuse (503) — the anonymous/proxy-header path stays unchanged.
 #### Scenario: Disable and delete kill the machine credentials too
 - **WHEN** an admin disables or deletes a user who holds personal access tokens
 - **THEN** every PAT of that user stops authenticating immediately, with a pat.revoke audit row per key naming the cause (revocation is terminal — re-enabling resurrects nothing)
-
 ### Requirement: Self plane
 Authenticated principals SHALL read their own identity
 (GET /api/v1/me — user profile with groups and effective per-project
@@ -175,8 +173,6 @@ narrow it.
 #### Scenario: Me shows the boundary
 - **WHEN** a user whose group carries a standing filter calls GET /api/v1/me
 - **THEN** the response lists the effective roles, scopes, and the standing-filter boundary (read-only)
-
-
 ### Requirement: Standing filters as row-level visibility
 Effective visibility for a non-bypassing principal SHALL be
 `(OR of the user's groups' standing predicates) AND (the user's standing
@@ -233,8 +229,6 @@ SHALL bypass; responses SHALL state when a boundary is active.
 #### Scenario: The SSE boundary follows assignment changes
 - **WHEN** a boundary is granted, tightened or revoked while an SSE stream is connected
 - **THEN** the frame gate re-resolves within the standing-cache TTL window (no reconnect needed) and drops its per-run cache on every re-resolution, so tightening cannot keep serving cached runs; run-keyed frames with an empty project id pass through the same run-keyed check
-
-
 ### Requirement: Saved-filter scoping and per-viewer favorites
 Saved filters SHALL be scoped personal (owner), group (members), or
 project (everyone); editors SHALL save personal filters only
@@ -257,8 +251,6 @@ act stored in a per-viewer favorites table.
 #### Scenario: Invisible filters never leak
 - **WHEN** a viewer requests a foreign personal filter by id
 - **THEN** the response is a plain 404, indistinguishable from a missing filter
-
-
 ### Requirement: Explicit project creation
 
 `POST /api/v1/projects` `{name, description?}` SHALL create a project
@@ -295,8 +287,6 @@ actor.
 - **WHEN** a key carrying a project-scoped wildcard calls the route
 - **THEN** the answer is `403` naming the unrestricted-principal boundary
   (the admin plane never opens to a project-bounded wildcard)
-
-
 ### Requirement: The login door redirects to SSO when configured
 When single sign-on is configured, `GET /login` SHALL answer a redirect
 into the OIDC flow (issuer + client id, auth mode keys or single-admin;
@@ -358,8 +348,6 @@ all.
   (GET /api/v1/auth/oidc/status), which answers configured only when
   the user login plane is on: the exact condition under which
   local password logins exist and the ?local=1 hatch is honored
-
-
 ### Requirement: Org stamps are enforced on every lane
 
 Every API lane that resolves a tenant-scoped resource SHALL enforce the
@@ -422,8 +410,6 @@ shape (session, org-stamped key, wildcard PAT). Store seams key on
   byte-identical per principal) and the event lane forwards only the
   closed event grammar — no tenant data can enter or leave the plane
   (the payload law is the enforcement, not a gate)
-
-
 ### Requirement: Storage accounting carries the owning org
 
 Blob registration, upload rows, and attachment references SHALL stamp the
@@ -438,8 +424,6 @@ owning org only.
 - **THEN** two org-keyed blob objects exist with org-stamped upload rows,
   and deleting org A's stored object leaves org B's report serving
   byte-exact
-
-
 ### Requirement: Login limiters spend on failures only
 
 Login rate-limit buckets (per-account, per-org-hint, per-IP) SHALL consume
@@ -452,8 +436,6 @@ unknown accounts (no enumeration).
 - **WHEN** failures have drained the per-org-hint bucket and the victim
   then submits correct credentials with the hint
 - **THEN** the login succeeds with a token and the bucket resets
-
-
 ### Requirement: Known-good pairs outlive idle sessions
 
 The system SHALL keep a known-good address pair's account-block
@@ -466,3 +448,336 @@ oldest-first under map pressure, never by whole-map wipe.
   drained from address B, and a login arrives from A past the old
   30-minute TTL
 - **THEN** the login from A succeeds
+### Requirement: Virtual projects as read-only member views
+
+A virtual project SHALL be an admin-created instance-level object: a
+name, an ordered list of member projects, an optional RSQL predicate
+over the testRun grammar, and a display position. Its id SHALL be
+minted with a `vp_` prefix (never colliding with caller-chosen project
+ids). Creation, update and deletion SHALL be admin-plane actions
+(`virtual-projects:write` scope; `read:*` SHALL NOT unlock them); a
+member SHALL be accepted only when it names an existing REAL project
+(virtual-of-virtual SHALL be refused with the cycle named), members
+SHALL be deduplicated preserving order, and a predicate that does not
+parse as testRun RSQL SHALL be refused at write time.
+
+SPACE BOUND (owner ruling 2026-11-09, verbatim: "We dont need space
+wide runs and dashboards, but virtual projects are space bound"): the
+create/edit surfaces SHALL constrain a virtual project's members to
+ONE space. The write-path server validation of the binding (members
+share a space, existing cross-space rows grandfathered until their
+next write) has landed (the server half of this change); the wire
+shape of the writes stays UNCHANGED (name, members, predicate,
+position: no space field is invented: the binding is derived
+server-side from the members and stamped on the rows).
+
+#### Scenario: Virtual-of-virtual refused
+
+- **WHEN** an admin creates a virtual project whose member list names another virtual project id
+- **THEN** the write refuses with an error naming the virtual member id
+
+#### Scenario: Bad predicate refused at write time
+
+- **WHEN** an admin saves a virtual project whose predicate does not parse as testRun RSQL
+- **THEN** the write refuses with the parse error, and no row is stored
+### Requirement: Reads resolve at the WHERE seam, composed per member row
+
+Every project-scoped read on a virtual project id SHALL resolve to the
+effective member set at the same WHERE seam the standing filters use:
+`project_id IN (effective members) AND <virtual predicate>`, composed
+with the caller's standing boundary PER MEMBER ROW — a member the
+principal has no access to SHALL contribute nothing (excluded, never
+unrestricted); an accessible member contributes its own standing
+boundary. By construction the viewer SHALL see exactly the union of
+what they may see in each member, narrowed by the virtual predicate.
+Resolution failures SHALL fail closed (refuse the read, never degrade
+to an unbounded or partially-bounded query); a zero-member effective
+set SHALL answer empty. Counts and totals SHALL be computed post-AND
+(the honest counts law: two viewers with different visibility see
+different totals on the same virtual project).
+
+#### Scenario: Per-member standing composition
+
+- **WHEN** a viewer bounded to `label.platform==web` in member A and unbounded in member B reads a virtual project's run list
+- **THEN** the list contains B's runs and only A's web runs, with totals computed over exactly that set
+
+#### Scenario: No access to any member
+
+- **WHEN** a principal with access to none of the members requests any virtual-project route
+- **THEN** the answer is the no-leak 404, byte-identical to an unknown project
+### Requirement: Slice-1 read surface set, writes refused with guidance
+
+On a virtual project the served surface SHALL be exactly the read set:
+testRun lists/groups/counts/CSV, run detail, results + results tree +
+counts/CSV, cases list/history/counts/CSV, properties, facets,
+suggestions, dashboards list/get (honestly empty — no dashboards exist
+for the id), report links (run-keyed, boundary-checked), and SSE
+`project.<vp>` topics fanned over the effective member topics. Every
+other project-scoped surface SHALL refuse 400 `virtual-project-readonly`
+with guidance naming the real-project path (uploads, triage, defects,
+mutes, requirements, saved filters, settings, metrics, snapshots,
+trackers, links, and every write). Rows SHALL render with their REAL
+project id, and grouping by member SHALL be available (the registry
+`group` key).
+
+#### Scenario: Upload to a virtual project
+
+- **WHEN** any principal POSTs results or an upload batch to a virtual project id
+- **THEN** the response is 400 with guidance to upload to a member (real) project
+
+#### Scenario: Triage queue on a virtual project
+
+- **WHEN** a viewer opens the triage queue path under a virtual project id
+- **THEN** the response is 400 `virtual-project-readonly` naming triage as a real-project surface
+
+#### Scenario: Metrics and snapshots enumerated as bypassed
+
+- **WHEN** a viewer requests metrics or a snapshot under a virtual project id
+- **THEN** the response is the same 400 refusal (slice 1 enumerates them bypassed-honest: their query planes are not virtualized)
+### Requirement: Partial-visibility audit
+
+An admin-plane endpoint SHALL report, for one virtual project, the
+effective member coverage per user and per group — which members each
+sees and which they are missing (group roles and direct assignments
+resolved per member project, the global-admin flag seeing all) — plus
+the inverted per-member gap list (which users and groups cannot see
+each member). This is the data behind the member and user/group
+exclamation markers.
+
+#### Scenario: Group sees only some members
+
+- **WHEN** a group holds a role in members A and B of virtual project over {A, B, C}
+- **THEN** the audit reports the group as seeing [A, B] and missing [C], and member C's gap list names the group
+### Requirement: Projects list and identity
+
+GET /api/v1/projects SHALL include virtual projects the principal can
+see (access to at least one member), each carrying `kind: "virtual"`
+and the count of members EFFECTIVE for that principal (never the full
+membership — hidden member existence is not leaked to non-admins).
+
+#### Scenario: Project-scoped key sees its slice
+
+- **WHEN** a key scoped to project A lists projects and a virtual project spans A and B
+- **THEN** the virtual project is listed with memberCount 1 (A only), and a virtual project spanning only B and C is absent
+### Requirement: The web member picker is space-first
+
+The virtual-project create/edit surface (Settings, global scope) SHALL
+require a SPACE selection before any member can be picked, and the
+member picker's options SHALL be exactly the chosen space's real
+projects: no project of another space, no ungrouped project, and no
+virtual project is ever offered. Switching the space SHALL drop from
+the draft every member the new space cannot hold, and members of the
+edited virtual project that fall outside the chosen space SHALL be
+named (never silently discarded); a member id no longer in the
+projects listing SHALL read as `deleted project <id>`, never a bare
+id, and the save SHALL PUT only the in-space member ids. The editor
+SHALL wait for the projects listing before opening an edit or create
+(an empty member index SHALL NOT preselect a space from it): until
+it loads the actions stay disabled with a loading note.
+Client-side validation SHALL refuse a save with no space or no
+member before any write leaves the browser.
+
+#### Scenario: Cross-space assembly is impossible
+
+- **WHEN** an admin opens the member picker after choosing the Payments space
+- **THEN** the offered projects are exactly Payments' real projects, and no interaction with the picker can select a Shop or ungrouped project
+
+#### Scenario: Switching the space prunes the draft
+
+- **WHEN** two members of one space are picked and the admin switches the space selector to another space
+- **THEN** both members leave the draft, and a save requires re-picking members of the new space
+
+#### Scenario: Grandfathered mixed set edited
+
+- **WHEN** an admin edits a virtual project whose members span several spaces
+- **THEN** no space is preselected, and after picking one the members outside it are listed by name as dropped on save
+
+#### Scenario: Deleted member named honestly, dropped on save
+
+- **WHEN** an admin edits a virtual project whose known members prove one space but whose list also carries an id the projects listing no longer has
+- **THEN** the space preselects, the gone member reads `deleted project <id>` in the outside list, and the save PUTs only the in-space member ids
+
+#### Scenario: The editor waits for the member world
+
+- **WHEN** the projects listing has not loaded yet and the admin clicks New or Edit
+- **THEN** the action is disabled with a loading note; once the listing lands the editor opens with the space preselected (never a space-less start from an empty index)
+### Requirement: The space binding is displayed honestly
+
+Every surface that lists or edits a virtual project SHALL show its
+space binding, taken from the WIRE FIELD first: the virtual-project
+wire rows (the admin CRUD rows and the public projects listing)
+carry spaceId/spaceName (stamped on every write, re-stamped when a
+member moves), and a stamped field IS the binding: it SHALL NOT be
+re-derived from members and 'Mixed' SHALL NOT override a stamp (a
+stamped empty value means ungrouped). Only when the field is absent
+SHALL the space be DERIVED from the member projects (old-server
+tolerance): all members in one space SHALL read as that space's name;
+members across several spaces (or a space member plus an ungrouped
+member) SHALL read as Mixed (this fallback path ONLY); no member in
+any space SHALL read as No space. The projects overview cards and
+list rows SHALL keep the `(view)` marker for virtual projects and add
+the binding; a stamped public-listing row SHALL show its space to
+every viewer (no admin reach needed). Where the viewer cannot know
+(no field, and no admin reach for the member ids), the space SHALL be
+absent, never guessed.
+
+#### Scenario: One-space view on the overview
+
+- **WHEN** an admin opens the projects overview and a virtual project's members all sit in the Payments space
+- **THEN** its card carries the (view) marker and the Payments space
+
+#### Scenario: Mixed view on the overview
+
+- **WHEN** an unstamped virtual project's members span two spaces (grandfathered) and the viewer derives them via the admin plane
+- **THEN** its card carries the (view) marker and the Mixed label
+
+#### Scenario: No derivation, no invention
+
+- **WHEN** a viewer without admin reach opens the projects overview and a listing row carries no space field
+- **THEN** virtual project cards carry the (view) marker and NO space label (nothing is fabricated)
+
+#### Scenario: A stamp binds, full stop
+
+- **WHEN** a virtual-project row carries spaceId/spaceName, even when the viewer's project index cannot resolve a single member (all deleted)
+- **THEN** every surface reads that space from the field, the public listing shows it to viewers without admin reach, and no member-derived guess (Mixed included) overrides it
+### Requirement: Scope-set resolution for project-keyed reads
+Reads that key rows by project but cannot host the WHERE seam's compiled predicate SHALL
+resolve through the scope's project id set: `[project]` for a real project, the EFFECTIVE
+member set for a virtual one (resolved live at every read — dynamic membership by
+construction: a member added or removed changes the view on the next request, with in-
+process cache invalidation on the mutation making it immediate on the serving node). This
+law SHALL cover:
+
+- the failure-reason census' first-occurrence probe (the `since`/
+  `sinceRun` fields walk every member's results; a NON-member's
+  earlier occurrence is never the answer);
+- the defect-grouped results tree's confirmed links (a member
+  project's defects group under the virtual URL exactly as under the
+  real one; a defect outside the member set never groups);
+- the RSQL typed-property registry (the typed semantics of the
+  aggregate view are the UNION of the members' confirmed
+  property_keys, first-wins in stored member order — a key typed
+  differently in two members keeps the earlier member's type, never a
+  mix, and no key silently degrades to text comparison under a
+  virtual URL);
+- the synthesis report endpoints (report status and per-result
+  attachments): when the URL project is a virtual id, the synthesis
+  SHALL key on the run's REAL member project (resolved after the
+  visibility gate proved the run viewable — the resolution redirects
+  the build, never the access; a virtual-store failure on that path
+  fails closed 503 like the query seam).
+
+
+#### Scenario: Failure census across members
+
+- **WHEN** a failure key's earliest occurrence lives in member A and the queried run lives in member B of the same virtual project, while an even earlier occurrence lives in a non-member project
+- **THEN** the census through the virtual URL reports member A's occurrence as `since`/`sinceRun`, never the non-member's
+
+#### Scenario: Defect tree through the virtual URL
+
+- **WHEN** a member run's results carry confirmed-defect links in their (member) project and the tree is requested with group=defect through the virtual URL
+- **THEN** the defect groups render exactly as under the real member URL, and a defect owned by a non-member project leaves its result a defectless leaf
+
+#### Scenario: Typed filter semantics survive the virtual URL
+
+- **WHEN** member A confirms `build.number` as int with runs carrying 10 and 9, and the filter `build.number=gt=9` runs through the virtual URL
+- **THEN** only the 10-run matches (numeric semantics held — a text comparison would match nothing, since '10' sorts before '9')
+
+#### Scenario: Report status through the virtual URL
+
+- **WHEN** a viewer opens a member run's report-status endpoint under the virtual project's URL
+- **THEN** the endpoint answers the run's synthesis (the mode envelope), byte-equivalent to the real member URL — not a 404 from a virtual-id project equality; a run outside the member set stays the honest 404
+
+#### Scenario: Removing a member drops its runs immediately
+
+- **WHEN** an admin PUTs a smaller member list and the same viewer re-reads the virtual project's run list
+- **THEN** the removed member's runs are gone from the list on that very read, and its runs answer 404 through the virtual URL while the remaining members keep serving
+### Requirement: Spaces in every project URL
+The web UI SHALL carry a space segment in EVERY project-scoped SPA URL —
+`/spaces/{space}/projects/{project}/…` — including the default space
+(the reserved `general` segment names ungrouped projects). Flat
+project paths (`/projects/{p}/…`) SHALL redirect TO their space-scoped
+form (resolving the project's own space from the visibility-scoped
+projects listing; unknown projects degrade to `general` — the server's
+URL grammar heals or misses honestly), never away from it. The rest of
+the path, the query and the hash SHALL ride the redirect verbatim. The
+segment grammar SHALL mirror the server's URL law: space id or slug
+interchangeably, `general` reserved; the SPA treats the segment as
+opaque and reuses the current URL's segment for same-project
+navigation. API calls SHALL NOT change (the space is URL routing
+only); the server's 301 project-URL redirect stays.
+
+#### Scenario: A grouped project's URL
+- **WHEN** a project belongs to space `sp1` and any project page opens
+- **THEN** the URL is `/spaces/sp1/projects/{p}/…` and every internal
+  link onto that project carries the same space segment
+
+#### Scenario: The default space is in the URL
+- **WHEN** a project belongs to no space
+- **THEN** its URLs use the reserved `general` segment
+  (`/spaces/general/projects/{p}/…`) like any other space
+
+#### Scenario: The reversed redirect
+- **WHEN** a flat project URL is visited (`/projects/{p}/testruns`,
+  an old bookmark or history entry)
+- **THEN** the SPA redirects to `/spaces/{space}/projects/{p}/testruns`
+  with `{space}` the project's own space, the query and hash preserved
+
+#### Scenario: Space-scoped URLs resolve directly
+- **WHEN** a space-scoped URL is visited or reloaded
+- **THEN** it resolves its route directly (no redirect strips the space
+  segment) and the server's canonical 301 heals stale shapes first
+### Requirement: Single-level project containers
+The platform SHALL keep spaces as single-level shared containers for
+projects: a project belongs to AT MOST one space (a nullable
+`space_id`; NULL = ungrouped, the root bucket), assignment to another
+space MOVES the project (no nesting, no inheritance chains — one hop
+everywhere), and project URLs SHALL stay flat — a space is an index,
+never a path prefix, so moving a project never breaks links. Deleting a
+space SHALL ungroup its member projects (nothing else changes); space
+role grants and settings cascade with the row.
+
+#### Scenario: One space per project
+- **WHEN** a project that already sits in space A is assigned to space B
+- **THEN** the project's membership is B (the previous space is replaced — there is never a second membership)
+
+#### Scenario: Delete ungroups
+- **WHEN** an operator deletes a space holding member projects
+- **THEN** every member project survives ungrouped, its runs and links untouched, and the space's role grants vanish from every effective resolution
+### Requirement: One-grant-covers-many roles, explicit beats inherited
+A user or user-group SHALL be able to hold one role ON A SPACE (the
+same five-role vocabulary as project grants, with the same standing
+filter semantics). The effective role in a member project SHALL be the
+project's explicit grant for that principal when present, ELSE the
+space grant — an explicit project role always wins over the space role.
+Space grants SHALL never widen powers beyond member projects (the
+resolution joins on `projects.space_id`, so ungrouped projects are out
+of reach by construction); only `users.is_admin` stays global.
+
+#### Scenario: The grant fills the gap
+- **WHEN** a group carries an editor grant on a space and a member project has no explicit grant for a member of that group
+- **THEN** that user's effective access in the project is the space grant's editor bundle (with the space standing predicates), and the project's effective-access answer names the filling space
+
+#### Scenario: Explicit beats inherited
+- **WHEN** the same principal also holds an explicit viewer role in the member project
+- **THEN** the project role answers (viewer) — the space grant stops mattering there, and clearing the space grant changes nothing for that project
+
+#### Scenario: Ungrouped is unreachable
+- **WHEN** a principal's only grants are space grants
+- **THEN** ungrouped projects answer 404 for that principal (no existence leak) regardless of the role strength on the space
+### Requirement: Admin-bundled space surface, audited
+Space CRUD, project membership and the space-grant role lanes SHALL be
+admin-plane routes guarded by the `spaces:read` / `spaces:write`
+scopes; the resource SHALL be admin-bundled so the viewer wildcard
+`read:*` and project-bounded role wildcards never unlock it. Project
+membership changes (assign/unassign) SHALL be audit-logged; space
+create/update/delete SHALL be audit-logged with the delete naming the
+ungrouped member projects.
+
+#### Scenario: read:* never unlocks spaces
+- **WHEN** a key holding only `read:*` calls any admin spaces route
+- **THEN** the call refuses with 403 while the same key reads projects fine
+
+#### Scenario: Assignments are audited
+- **WHEN** a project is assigned to or ungrouped from a space
+- **THEN** the audit log carries the actor, the space and the project for that mutation

@@ -1,7 +1,19 @@
 # analytics Specification
 
 ## Purpose
-TBD - created by archiving change add-pluggable-analytics. Update Purpose after archive.
+
+The analytics plane: opt-in product telemetry, usage rollups with watermarks, milestones over runs, and metric history with its trends and viewer integration.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `analytics` — 7 requirements — opt-in product telemetry providers — secondary: the TUI proxy lane serves the TUI
+- `milestones` — 7 requirements — the milestone entity, aliases and membership derivation
+- `metric-history` — 5 requirements — metric extraction, series identity, viewer integration
+- `analytics-rollup` — 5 requirements — usage rollups with watermarks and retention interplay
+
 ## Requirements
 
 ### Requirement: Zero telemetry by default
@@ -17,8 +29,6 @@ load the SPA surface and assert zero unexpected connections.
 #### Scenario: Fresh boot phones home never
 - **WHEN** a server boots with default configuration and a client loads the SPA and the read endpoints
 - **THEN** no outbound connection is attempted anywhere, the served shell equals the embedded bundle document, and the CSP is the locked-down baseline
-
-
 ### Requirement: Global analytics config, native providers only
 Analytics SHALL be deployment-global configuration (`[analytics]` in
 testorama.toml or `TESTORAMA_ANALYTICS_*` env; boot-time only), with
@@ -37,8 +47,6 @@ errors.
 #### Scenario: Unknown provider is not a config token
 - **WHEN** the config sets provider = "matomo"
 - **THEN** boot fails listing the native set and pointing at the plugin system
-
-
 ### Requirement: The provider seam mirrors the plugin protocol
 The provider seam SHALL match the plugin-platform protocol methods
 1:1 (openspec add-plugin-platform: plugins speak public JSON-RPC,
@@ -53,8 +61,6 @@ with zero reshaping.
 #### Scenario: The seam is liftable
 - **WHEN** the add-plugin-platform lane moves a provider behind stdio JSON-RPC
 - **THEN** the describe/forwardEvent method shapes and payload types are unchanged: only the transport moves
-
-
 ### Requirement: Auto-pageview disabled, route names only (data-content ban)
 Provider script tags injected into the SPA shell SHALL disable
 auto-pageview tracking: Umami's tag SHALL carry
@@ -74,8 +80,6 @@ content, no project/run/test names.
 #### Scenario: Route names, never paths
 - **WHEN** the SPA navigates to /projects/acme/testruns/42/report
 - **THEN** the tracked pageview is the route name "testrun-report", and nothing containing the project or run id is transmitted
-
-
 ### Requirement: Shell injection point + CSP extension in core
 The server SHALL own the generic `<head>` injection point: when a
 native provider is configured, its script tag is injected before
@@ -89,8 +93,6 @@ provider's beacon origin and the error-DSN ingest origin join
 #### Scenario: Unconfigured shell is untouched
 - **WHEN** no analytics and no error DSN are configured
 - **THEN** the shell document and CSP serve exactly as built
-
-
 ### Requirement: The TUI proxy lane (server forwards, closed grammar)
 The TUI SHALL NOT integrate an analytics SDK. The server SHALL expose
 `GET /api/v1/analytics/active` (the TUI's once-on-connect check;
@@ -113,8 +115,6 @@ when analytics is configured.
 #### Scenario: Smuggled payloads never forward
 - **WHEN** a client posts a valid-grammar event with a non-whitelisted property key or an unknown event name
 - **THEN** the endpoint answers 204 and forwards only the whitelisted grammar (nothing else)
-
-
 ### Requirement: Sentry-compatible error tracking hard-wired in core
 Error tracking SHALL be core wiring (never part of the analytics
 plugin): a `[errors]` DSN (Sentry SaaS or the API-compatible
@@ -135,3 +135,292 @@ no sessions, no replays.
 #### Scenario: Empty DSN is a true no-op
 - **WHEN** a deployment leaves errors.dsn empty
 - **THEN** no SDK initializes, no outbound request is made, and the shell carries no error-DSN meta tag
+### Requirement: The milestone entity with aliases and merge
+A milestone SHALL be a project-scoped entity (kind release|iteration,
+status planned|open|released|archived, dates, origin
+manual|ingest|tracker|api, an optional tracker binding, a computed sort
+key, and a verdict) with `UNIQUE (project_id, kind, name)`. A merge SHALL
+repoint assigned runs and defect stamps to the target milestone, keep the
+old name resolving as an alias, and delete the source row; alias lookups
+SHLL resolve in both name and RSQL contexts, and an alias that would
+shadow an existing name or alias SHALL be refused in both directions.
+
+#### Scenario: Merge keeps the old name resolving
+- **WHEN** milestone "1.2.3" (typo of "1.2") is merged into "1.2"
+- **THEN** its runs and defect stamps repoint to "1.2", the row "1.2.3"
+  disappears, and a later ingest naming "1.2.3" resolves to "1.2" through
+  the alias instead of materializing a new milestone
+
+#### Scenario: Alias shadowing is refused
+- **WHEN** an alias is added whose name equals an existing milestone name
+  or an existing alias of another milestone in the project
+- **THEN** the write is refused with a conflict error, never silently
+  re-pointed
+### Requirement: Source rules over run properties
+Milestone source rules SHALL mirror the requirement_sources pattern:
+global (`project_id=''`) and project planes with per-project hides, an
+ordered walk, each rule naming a run property key ONLY (labels are
+refused as a source), a ReDoS-bounded key pattern, and a name template
+with `{g0}`/`{gN}` group expansion. The absent-rows default SHALL be one
+rule: key `milestone`, whole value. Property value precedence within a
+key SHALL be api > ci > executor > transform:* > file.
+
+#### Scenario: The default rule needs no configuration
+- **WHEN** a run carries property `milestone=1.2` and no source rules
+  exist
+- **THEN** the run derives milestone name "1.2" exactly as if the default
+  rule were configured
+
+#### Scenario: Labels cannot be a source
+- **WHEN** a source rule names a label kind as its property key
+- **THEN** the rule is refused at write time (labels are result-level and
+  multi-valued per run)
+### Requirement: Membership derivation with manual precedence
+`testruns.milestone_id` + `milestone_source` SHALL be derived on every
+run-property write (idempotently; late properties re-derive), with
+`manual` assignments always winning over `source` derivation — ingest
+never overwrites a manual assignment, and clearing a manual assignment
+re-derives from the rules. A Re-derive action SHALL dry-run preview the
+move counts ("N runs would move, M become unassigned") and then run a
+bounded, audited job over `milestone_source='source'` rows only. Unassigned
+runs SHALL be first-class: `milestone=isnull=true` in RSQL and an
+"Unassigned runs" bucket on the milestones page.
+
+#### Scenario: Manual wins, always
+- **WHEN** a run is manually assigned to milestone X and a later property
+  write would derive milestone Y
+- **THEN** the run stays on X (0 rows updated by the guarded write) and
+  the source chip reads "manual"
+
+#### Scenario: Re-derive never touches manual rows
+- **WHEN** the re-derive job runs after source rules change
+- **THEN** only `milestone_source='source'` rows move, manual assignments
+  are untouched, and the dry-run preview counts match the applied result
+### Requirement: Auto-materialize with guard rails
+An unknown name yielded by a rule SHALL materialize a milestone with
+origin=ingest and status=open (no draft state). Guard rails SHALL apply:
+a per-project cap (default 100) on open origin=ingest milestones — beyond
+it the run stays unassigned and the ingest response carries a warning —
+and the project setting `milestones.auto_create` = auto|tracker_only|off.
+
+#### Scenario: The cardinality cap refuses loudly
+- **WHEN** a pattern like `.*` on `git.branch` would create the 101st
+  open ingest-origin milestone in a project
+- **THEN** the run stays unassigned, no milestone is created, and the
+  ingest batch response carries the cap warning
+### Requirement: milestone_cases census and the frozen verdict
+`milestone_cases` SHALL hold the per-milestone per-case final status
+(latest finished assigned run, latest seq within the run), the known flag
+aligned with the run verdict's open-defect law (an OPEN defect new|known
+linked through defect_occurrences OR defect_links; the bare match-time
+defect_id snapshot is NOT known; non-failing statuses are never known),
+and the stamping testrun_id with NO FK (rows may outlive the run). The
+milestone verdict SHALL be the ordered rule new-failed > broken > known >
+unknown/not-run > passed over that census, recomputed on run finish, and
+FROZEN at released: entering released/archived force-stamps once (the
+release transition's own write), the fill then no-ops for frozen
+milestones so runs assigned or merged after a release never make the
+census disagree with the frozen verdict, and a manual unrelease
+re-enables the live fill.
+
+#### Scenario: The freeze covers the census
+- **WHEN** a run is assigned to a released milestone after its verdict
+  froze
+- **THEN** FillMilestoneCases no-ops for that milestone and the frozen
+  verdict and census stay the pair they were stamped as
+
+#### Scenario: Known follows open defects, not the snapshot
+- **WHEN** a failing result's only defect evidence is a match-time
+  defect_id snapshot whose defect has since closed
+- **THEN** the case stamps known=0 (resolved is not known), matching the
+  run verdict's cnt_known_fails semantics
+### Requirement: Defect milestone stamps
+`defects.introduced_milestone_id` + `fixed_milestone_id` SHALL be stamped
+at first occurrence and at the fixed transition respectively, so
+"regressed in 1.4 after being fixed in 1.3" stays answerable; a merge
+repoints the stamps before the source row dies.
+
+#### Scenario: The regression question survives
+- **WHEN** a defect's first occurrence lands in milestone 1.3 and it
+  transitions to fixed while 1.4 is assigned
+- **THEN** the defect reads introduced_in 1.3 / fixed_in 1.4
+### Requirement: RSQL milestone fields
+The query API SHALL accept `milestone==<name|alias>` (resolution through
+aliases), `milestone.status==<status>`, `milestone=isnull=true`, and the
+relative tokens `@current`/`@previous` (latest open by due_at, then
+sort_key) on the testruns surface, with results and cases inheriting the
+fields through the testrun join.
+
+#### Scenario: The relative token follows the release
+- **WHEN** a dashboard filter carries `milestone==@current` and a new
+  open milestone with an earlier due_at appears
+- **THEN** the filter resolves to that new milestone on the next read
+  without editing the dashboard
+### Requirement: Metric extraction from attachments
+Metric attachments in the three supported carrier formats SHALL be extracted at ingest
+into typed metric rows at result grain, behind a per-project toggle that is off by
+default, with detection that never relies on ambiguous content sniffing.
+
+#### Scenario: Long CSV auto-detected
+- **WHEN** a test attaches a CSV whose first two header cells are exactly `metric,value`
+- **THEN** each row becomes a typed metric row (number/state/categorical) with unit,
+  optional t (anchored to result execution time) and allowlisted dim columns, attached
+  to the producing result/case/test run
+
+#### Scenario: Wide CSV by declared MIME marker
+- **WHEN** a test attaches a CSV declared `text/csv+metrics` whose first column is `t`
+  with one value column per metric
+- **THEN** each column fans out to series rows for that metric; a structurally identical
+  CSV without the declared marker is never extracted
+
+#### Scenario: Viewer sees plain types
+- **WHEN** an attachment declared `text/csv+metrics` is served to the embedded viewer or
+  downloaded via the raw endpoint
+- **THEN** the content type presented is `text/csv` (suffix dropped) and rendering is
+  identical to any other CSV attachment
+
+#### Scenario: Quarantine on unit drift
+- **WHEN** a metric that has always been reported in `ms` arrives reported in `s`
+- **THEN** the rows are stored but flagged (quarantine), never silently merged into the
+  existing series, and the metric registry surfaces the conflict
+### Requirement: Series identity with dimension model
+A metric series SHALL be identified by case x metric name x identity-dims sourced from
+an explicit per-project dim allowlist that defaults to empty, where each allowlisted
+dimension is classed identity (partitions series) or breakdown (annotates points), and
+test parameters already folded into case identity SHALL NOT be double-counted as dims.
+
+#### Scenario: Allowlist gates test run properties
+- **WHEN** test run properties include high-cardinality keys (build.order, external_ref)
+  and the allowlist is empty
+- **THEN** no property becomes a series dim; series stay case-grained
+
+#### Scenario: Breakdown dims annotate, not fragment
+- **WHEN** app_version is allowlisted as breakdown and a new release runs
+- **THEN** the series continues with version annotating points (color-by/filter), not a
+  new one-point series per release
+### Requirement: Forever retention with rebuild safety
+Scalar metrics and per-run series summaries (min/max/mean/p95/count) SHALL be retained
+forever as a case_aggregates sibling, raw dense points SHALL prune with their attachment
+blob, and the metrics table SHALL be registered in the rebuild-exclusion and
+state-snapshot sets so a rebuild preserves metric history beyond attachment retention.
+
+#### Scenario: History outlives attachments
+- **WHEN** an attachment with dense points prunes at 30d and the platform is later
+  rebuilt from raw + snapshot
+- **THEN** every scalar and per-run summary remains queryable and the case trend is
+  unchanged
+### Requirement: Query API and chart preferences
+The API SHALL expose a metric registry (names, types, units, quarantine flags) and
+filtered series queries (time window, dims, breakdown), and each metric SHALL carry an
+ECharts option JSON chart preference that is auto-proposed by value type and
+user-overridable with defaults when unset, restricted to the JSON-safe subset.
+
+#### Scenario: Default chart by type
+- **WHEN** a metric of type state has no user chart preference
+- **THEN** the API returns an auto-proposed timeline-lane ECharts option; a user
+  override is returned once set and falls back to the default if invalid
+
+#### Scenario: Grouping by point context
+- **WHEN** a user chart preference sets query.group_by to env.serial_number (a test run
+  property from environment.properties) on a numeric metric
+- **THEN** the series query returns one bucket per serial via joins over the result's
+  test run properties, and the rendered chart (e.g. histogram) groups per serial without
+  any denormalized storage
+### Requirement: Viewer integration without forking
+The embedded Allure viewer SHALL remain byte-identical (golden fetch-contract guarded)
+while metric attachments in the viewer surface a same-origin mini-plot iframe and an
+open-series deep link via a shell augmentation script riding the existing nonce
+injection, and the plot SHALL render from the metrics table so it survives attachment
+pruning.
+
+#### Scenario: Pruned attachment still plots
+- **WHEN** a test run's metric attachment has been pruned by retention and its viewer is
+  opened
+- **THEN** the attachment shows the standard missed placeholder while the injected
+  series link and iframe still render the full history from the metrics table
+### Requirement: analytics_daily slice replace
+`analytics_daily` SHALL aggregate project x UTC day x [optional promoted
+property] x milestone_id with status/verdict counts, duration sums,
+new/known fail counters and gate counters (`cnt_gate_runs` fed by a
+non-empty per-run gate outcome, `cnt_gate_passed` by outcome 'passed').
+milestone_id SHALL be a grouping key from day one; unassigned runs
+aggregate to the '' bucket; runs without the promoted property aggregate
+to the '' value bucket. Each (project, day, promoted key) slice SHALL be
+replaced atomically (DELETE+INSERT in one transaction) as a pure function
+of live, non-hidden testruns — re-runs never double, and promoted values
+SHALL cap at 256 characters in the bucket key (Postgres btree entry
+safety; longer values share a prefix bucket). The promoted-property
+winner per run SHALL follow the precedence api > ci > executor >
+transform:* > file with first-seen winning ties inside a tier.
+
+#### Scenario: Unassigned runs roll into the NULL bucket
+- **WHEN** a project's day contains one assigned and one unassigned run
+- **THEN** the day's slice carries two milestone buckets: the milestone's
+  id and the '' bucket — never a dropped run
+
+#### Scenario: The slice is idempotent
+- **WHEN** the same (project, day, key) slice rolls twice with no world
+  change between
+- **THEN** the second pass writes the same rows (replace, not append)
+### Requirement: Late signals name their days
+The incremental walks (run finishes, result writes) SHALL return the
+affected (project, run-created-day) slices and the rollup SHALL recompute
+them even outside the trailing window — a late batch on an 8-day-old run
+re-rolls its own day. Hide/unhide/purge write no created_at anywhere and
+SHALL stay the reconcile job's territory.
+
+#### Scenario: The 8-day-old late batch
+- **WHEN** results are re-uploaded into a finished run created 8 days ago
+  (finished_at never moves)
+- **THEN** the results walk names the run's created day and the rollup
+  recomputes that day outside the trailing window
+### Requirement: Watermarks only advance
+Analytics watermark cursors SHALL advance only in keyset order — an
+overlapping job pass and a manual CLI pass can never drag a cursor back;
+equal positions are no-ops. Concurrent same-slice rollups on Postgres MAY
+deadlock; the loser errors and the next idempotent pass heals.
+
+#### Scenario: The stale writer cannot rewind
+- **WHEN** an overlapping pass that walked an older chunk tries to write
+  its watermark after a newer pass already advanced past it
+- **THEN** the cursor keeps the newer position (the guarded upsert
+  refuses the rewind)
+### Requirement: Promoted-key switch re-rolls bounded history
+Changing a project's promoted key SHALL kick a bounded backfill — every
+day from the project's first run to today, oldest first, capped (~10
+years); history past the cap waits for `job run analytics-reconcile`.
+
+#### Scenario: The switch recomputes the new dimension
+- **WHEN** the promoted key changes from '' to 'env'
+- **THEN** existing day slices re-roll with the env value dimension and
+  the ''-key slices are gone
+### Requirement: The retention-tombstone interplay (delivered law)
+Retention purges and the analytics surfaces SHALL interact one way: a
+purged run's `milestone_cases` stamps are the milestone's surviving
+memory — the fill never erases rows whose testrun_id sits in
+`run_purge_tombstones`, only a live newer result may supersede them
+through the upsert; the rollup instead reflects live truth — any named
+day re-roll drops the purged run's contributions honestly (absence, not
+zeros). Because the reconcile walk anchors at the earliest surviving
+run's created_at, days entirely before that anchor keep their last-rolled
+rows: the sealed prefix IS the post-retention history the rollup exists
+to preserve. Non-tombstoned stale rows (a live run unassigned or hidden)
+SHALL clear on the next fill.
+
+#### Scenario: The purged run leaves the rollup, not the census
+- **WHEN** a milestone's only run is retention-purged (tombstone + row
+  delete) and the milestone re-fills and its day re-rolls
+- **THEN** the case stamps survive every re-fill (the post-retention
+  "what was in X" answer) while the day's slice loses the run's counts
+
+#### Scenario: The sealed prefix keeps pre-anchor history
+- **WHEN** retention has purged every run older than the earliest
+  surviving run and reconcile passes
+- **THEN** the older days' analytics_daily rows keep their last-rolled
+  counts (the walk starts at the anchor; sealed days are memory, not
+  staleness)
+
+#### Scenario: Live evidence supersedes the memory
+- **WHEN** a case with a tombstoned stamp receives a newer live result in
+  an assigned run
+- **THEN** the upsert replaces the stamp with the live final status

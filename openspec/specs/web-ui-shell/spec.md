@@ -1,0 +1,1359 @@
+# web-ui-shell Specification
+
+## Purpose
+
+The web application shell and shared front-end platform: navigation spine, app chrome, the test-runs list surface, spaces UI, and the button, token and glyph laws every surface inherits.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `ui-shell` — 43 requirements — the app shell, the test-runs list surface, spaces UI, shared component laws — secondary: report-surface laws live in web-ui-reports
+- `ui-refactor` — 18 requirements — navigation spine, chrome, report dialogs, projects landing — secondary: report surfaces live in web-ui-reports
+- `design-system` — 5 requirements — status, chart and button contrast and vocabulary laws
+- `ui-complete` — 2 requirements — operational UI surfaces and the uploading state
+- `web-brand` — 2 requirements — the brand token set v2 and the diff mark token
+- `ui-nav` — 1 requirement — TestOps-informed navigation and project flow
+
+## Requirements
+
+### Requirement: Live test run view
+The UI SHALL show a test run's live progress (counters, arriving results, known-failure
+badges) over SSE with automatic polling fallback, pausable by the user.
+
+#### Scenario: Watching a live run
+- **WHEN** results stream into a live test run while a user watches
+- **THEN** the grid updates in real time without manual refresh, and survives reconnects
+### Requirement: Filterable test run list
+The test run list SHALL support RSQL chip filtering (suggestions from /query/suggest),
+group-by with top-N, sortable configured columns, saved/favorite filters, and URL-state
+deep links.
+
+#### Scenario: Shareable filtered view
+- **WHEN** a user filters, groups, and copies the URL
+- **THEN** opening that URL restores the same view
+### Requirement: One shell, one trail
+
+The app shell's top-bar breadcrumb SHALL render on every app route.
+The split views (report, compare, defects) carry no second in-pane
+breadcrumb while the shell is present; their panes start below the
+top bar. Run-scoped trail tails live IN the top bar: the report route
+ends its trail in the run switcher (a control, the grammar of the
+project and dashboard selects beside it), the compare route in a link
+into the current run's report plus the Compare leaf. Bare mounts
+(`?nav=0`, no shell) keep their in-pane trail — there it is the
+surface's only navigation context — and a run switch from either
+surface carries the route query along explicitly (a bare mount never
+loses `nav=0`, a maintainer view never loses `show=hidden`).
+
+The run titles for these tails come from an id-keyed `runContext`
+store the report and compare views write on fetch and the shell reads:
+a stale detail can never render under another run's URL, and a failed
+fetch honestly leaves the raw id.
+
+#### Scenario: The report under the shell
+
+- **WHEN** a user opens a test run's report route (no `?nav=0`)
+- **THEN** the top bar reads Projects / [project select] / Test runs /
+  [run switcher carrying the run's loaded title], and the report's left
+  pane starts below it with no second breadcrumb
+
+#### Scenario: The bare report mount
+
+- **WHEN** the same report route carries `?nav=0` (no app shell)
+- **THEN** the pane's own trail renders (Projects / project / run
+  switcher) — the surface's only navigation context — and switching
+  runs from it keeps the bare query
+
+#### Scenario: An unknown run under the shell
+
+- **WHEN** the run detail fetch fails on the report route
+- **THEN** nothing is written to `runContext` and the shell's switcher
+  trigger shows the raw run id, never another run's title
+### Requirement: One h1 per page
+
+Every page SHALL carry exactly one `<h1>`. In split views the LEFT
+pane's title is the page's h1 (the report's run title, the registry's
+"Defects"); RIGHT pane titles are h2 (the run overview title, the
+selected test's heading). The compare page names itself with an h1
+("Compare") leading its selector row. A resource-state page (below)
+carries its state title as the h1; the router-level 404 adopts the
+same grammar.
+
+#### Scenario: The report's two panes
+
+- **WHEN** a user opens a test run's report with the overview selected
+- **THEN** the page carries exactly one h1 (the run's title in the left
+  pane) and the overview pane's title is an h2
+
+#### Scenario: The external result page
+
+- **WHEN** a bare external result mount hosts the composed detail as
+  the page's primary content
+- **THEN** its heading renders as the page's h1 (the `headingTag`
+  override); every split-pane mount keeps the h2 default
+### Requirement: Tab strips scroll with an overflow affordance
+
+Horizontally scrolling tab strips with hidden scrollbars SHALL share one overflow-affordance composable (the report's
+summary tabs, the defect detail's tabs) MUST share ONE composable
+(`useScrollFades`) keying a `data-scroll` state (`none` / `start` /
+`middle` / `end`) from the strip's live overflow position (scroll
+events plus a ResizeObserver on the strip and its children), with CSS
+gradient masks fading the edge(s) that hold more content. Smooth
+scrolling applies only when the user's motion preference allows it.
+
+#### Scenario: More tabs than fit
+
+- **WHEN** the report's summary tab strip overflows at the viewport
+  width
+- **THEN** the overflowing edge fades (data-scroll lights it) and a
+  scroll gesture reveals the hidden tabs, instead of a clipped label
+  with no sign more exist
+### Requirement: The project select exists only in project scope
+
+The top-bar project select SHALL render only on routes with a project
+in scope. Global pages (Settings, Storage, the spaces overview, the
+projects overview, the catch-all) render no placeholder select — their
+trail reads Projects / [section leaf] — removing the disabled-looking
+"Select project" placeholder at its root. Milestones joins the rail's
+project group (Dashboards / Test runs / Test cases / Defects /
+Milestones) so the page is reachable from the nav, not only from
+Settings' configuration.
+
+#### Scenario: A global page's trail
+
+- **WHEN** a user opens Settings or Storage
+- **THEN** the trail reads Projects / Settings (or Storage) with no
+  project select and no "Select project" placeholder
+
+#### Scenario: Milestones in the rail
+
+- **WHEN** a user is inside a project
+- **THEN** the rail lists Milestones beside its project-scoped
+  siblings, and switching projects from it keeps the milestones scope
+### Requirement: One shared not-found / error state for resources
+
+Every surface whose resource failed to load SHALL render the one shared
+component (a test run, a test case, a defect, a project are all in scope): the ONE shared `ResourceState`
+component instead of a per-surface variant: the EmptyState grammar
+(watermark, title, hint) with the page's h1 and a back link to the
+section list. The mode derives from the captured error's status
+(`errorStatus` in errorText.ts): a 404 renders "[Kind] not found"
+with an honest hint and NO retry (retrying a missing resource is
+pointless); any other failure renders "[Kind] did not load" with the
+message and guidance copy plus BOTH the retry and the back link. A
+declarative mount with no captured error (the router-level 404) renders
+the not-found posture with its explicit title and hint. List-level
+failures that are not missing resources keep their list error state
+with retry (a failed runs list is an outage, not a missing run).
+
+#### Scenario: An unknown test run
+
+- **WHEN** a user opens the report of an id no run matches
+- **THEN** the page renders the resource state with the h1 "Test run
+  not found", an honest hint, a back link to Test runs, and no Retry
+  button
+
+#### Scenario: A failed load that is not a miss
+
+- **WHEN** the run fetch fails at the network level
+- **THEN** the page renders "Test run did not load" with the message
+  and guidance, a Retry, and the back link
+### Requirement: Deterministic back affordances
+
+Every in-page back affordance on a test-detail surface SHALL navigate to a
+deterministic destination derived from the resource in view — never
+`router.back()`/history, which depends on how the page was entered and does
+nothing when a shareable URL is opened directly (a pasted link, a new tab, a
+bookmark). The sibling surfaces set the grammar: ResourceState's back link
+goes to the section list, the defect compare's back goes to the defect, the
+report's `(< back)` goes one level down — an open test selection closes, an
+open tab-local selection (a defect on the Defects tab, an attachment on the
+Attachments tab) closes, and otherwise it navigates to the project's runs
+list, session flags riding along. The report's back button SHALL never
+render disabled.
+
+#### Scenario: The direct-compare page opened by a shared link
+
+- **WHEN** a user opens `/projects/{p}/compare?left&right&run` directly (no
+  in-app history behind the entry) and clicks `< Back`
+- **THEN** the app navigates to the pair's run report (the `?run=` run),
+  never a no-op
+
+#### Scenario: No run context resolvable
+
+- **WHEN** the compare page renders a guidance or error state with no run
+  resolvable from the URL or the loaded pair and the user clicks `< Back`
+- **THEN** the app navigates to the project's runs list
+
+#### Scenario: The session flags survive the compare round trip
+
+- **WHEN** any test-detail-opening link navigates (the report's last-runs
+  strip cells, the case detail's history rows, the detail pane's vs links,
+  the compare page's back)
+- **THEN** `?nav=0` and `?show=hidden` ride along on the target URL, and
+  the compare's own pair params (`left/right/leftRun/rightRun/run/case`)
+  never leak onto the report URL
+
+#### Scenario: The report's back at the entry posture
+
+- **WHEN** the report is open with no test selected, no tab-local
+  selection, and the viewer clicks `(< back)`
+- **THEN** the app navigates to the project's runs list (the section-list
+  grammar), keeping `?show=hidden`; the button was never disabled
+
+#### Scenario: The report's back closes the tab-local selection first
+
+- **WHEN** a defect is selected on the Defects tab (no test open) and the
+  viewer clicks `(< back)`
+- **THEN** the defect's test list closes back to the tab's overview state
+  (no route change)
+### Requirement: Live uploads merge into the loaded tree
+
+An SSE wake SHALL merge into the loaded test tree: existing nodes
+update in place (keyed rows patch, never remount), the expanded and
+collapsed set survives every refresh (store-owned, scoped to the run
+and grouping, restoring on switch-back), new nodes inherit their
+group's state, and removals prune only on complete levels (a truncated
+fetch's absent tail is pagination, not removal). Boot and filter or
+grouper changes reset the tree (no stale rows from a filtered view);
+only live waves merge.
+
+#### Scenario: A collapse survives an upload wave
+
+- **WHEN** a live upload streams batches while a group is collapsed
+- **THEN** the group stays collapsed, its counts tick in place, mounted
+  row components are not recreated, and scroll position is preserved
+
+#### Scenario: A filter move resets honestly
+
+- **WHEN** the user changes a filter whose result set is truncated
+- **THEN** the tree shows exactly the fetched rows (no filtered-out
+  stragglers) while the expansion state survives for the refill
+### Requirement: The space selector
+The app rail SHALL show a space selector ABOVE the Dashboards group,
+exactly when the visibility-scoped projects listing spans more than one
+space (a real space or the reserved `general` segment each count as
+one). With one space there SHALL be no selector (the space still rides
+every URL). The selector SHALL mark the current space (the route's own
+segment, the current project's space for slug-healed URLs) and
+switching SHALL navigate to the new space's landing page (member
+projects + aggregate health). The collapsed (mini) rail keeps the
+selector reachable as an icon button opening the same options.
+
+#### Scenario: More than one space
+- **WHEN** the projects listing spans spaces `Platform` and `Payments`
+- **THEN** the rail shows the selector above Dashboards with the
+  current space selected, and choosing `Payments` opens the Payments
+  space landing
+
+#### Scenario: One space
+- **WHEN** every visible project lives in one space (or all are
+  ungrouped)
+- **THEN** no selector renders and project URLs still carry the space
+  segment
+### Requirement: Deep-linked test detail at every tier
+
+The system SHALL open a single test's detail (the mobile sheet on compact
+tiers, the panel on wide) when a URL selects that test, on every viewport
+tier.
+
+#### Scenario: Mobile deep link opens the test
+
+- **WHEN** a 390px viewport loads a report URL selecting one test
+- **THEN** that test's detail is visible (the sheet), with its History and
+  Retries tabs reachable
+### Requirement: The last-runs strip fits and identifies
+
+The system SHALL keep the last-runs strip within its pane, always show the
+current run, and label every cell with run-identifying text.
+
+#### Scenario: Newest run visible on overflow
+
+- **WHEN** the pane cannot fit all strip cells
+- **THEN** the current run's cell remains visible and no horizontal
+  overflow escapes the pane
+### Requirement: Space URLs resolve by id or slug
+
+The system SHALL render a space's member projects for both the id form
+and the slug form of the space URL segment, per the opaque-segment law.
+
+#### Scenario: The slug form after a reload
+
+- **WHEN** a space URL carries the slug segment (the server's canonical
+  form, e.g. after a 301 or F5)
+- **THEN** the space landing shows the space's member projects
+### Requirement: Actions render with the button system
+
+The system SHALL render every user-facing action control through the
+app's button classes with defined styles (tokens, states, focus), not
+browser defaults.
+
+#### Scenario: The Milestones tab's main actions
+
+- **WHEN** the Milestones tab renders its Re-derive and New milestone
+  actions and its archived toggle
+- **THEN** each carries the app's button or toggle styling with visible
+  focus states in both themes
+### Requirement: Compare values readable at compact
+
+The system SHALL keep base and current property values fully readable on
+compact viewports, stacked as labelled full-width rows when the side-by-
+side chips would truncate.
+
+#### Scenario: A long property value at 390
+
+- **WHEN** a compare properties diff renders a value longer than the
+  chip width at 390
+- **THEN** the base and current values render as full-width labelled
+  rows with no mid-value truncation
+### Requirement: The empty testruns state shows the ready-to-run upload command
+The no-filter empty state of a project's testruns page (a project with zero testruns) SHALL render
+the exact first-upload CLI command for THIS project in a copyable code block: the
+`testorama` binary name, the `--api-url` flag carrying the server URL the web client itself
+uses, the `--project` flag carrying the project's URL segment from the current route, a
+`--testrun-ref` value, and a `--results-dir` value — mirroring the command shape the quick
+start and the CLI reference teach.
+
+#### Scenario: A project with no testruns
+
+- **WHEN** the visitor opens a project's testruns page and the project
+  has zero testruns and no filter is active
+- **THEN** the empty state shows the upload command containing the
+  project's URL segment, next to a copy affordance, plus a link to the
+  CLI how-to documentation
+
+#### Scenario: A filter that matches nothing
+
+- **WHEN** a filter is active and matches no testruns
+- **THEN** the empty state keeps its filter-clearing shape and SHALL
+  NOT show the upload command (the project may hold runs)
+
+#### Scenario: Copying the command
+
+- **WHEN** the visitor activates the copy affordance
+- **THEN** the exact rendered command text is written to the clipboard
+  and the affordance confirms the copy
+
+#### Scenario: A server with a login
+
+- **WHEN** the server's auth mode is not none
+- **THEN** the empty state adds one line naming the login step
+  (`testorama login`, or CI's `TESTORAMA_API_KEY`), because the bare
+  command would be rejected there
+- **AND WHEN** the server runs auth=none
+- **THEN** no login note is shown
+### Requirement: Spaces loads commit monotonically
+
+The spaces management section's load flow SHALL guard its state commit
+with a monotonic sequence: only the latest in-flight load may write
+list state, loading flags, or error state.
+
+#### Scenario: A stale load resolves after a newer one
+
+- **WHEN** an older load's feed resolves after a mutation-triggered
+  load has already committed fresher state
+- **THEN** the stale response is dropped — its spaces never appear and
+  it cannot clear or set loading/error state owned by the newer load
+### Requirement: A failed members fetch surfaces honestly
+
+WHEN a space's detail fetch fails, the section SHALL show a per-row
+"Members did not load." line and SHALL NOT render the no-members copy
+under a nonzero project count; the rest of the table SHALL still load.
+
+#### Scenario: One space's detail read fails
+
+- **WHEN** the list feed succeeds but one space's detail request fails
+- **THEN** that row keeps its project count and says the members did
+  not load, while every other row renders its members normally
+### Requirement: The last-runs strip counts the true history
+
+The strip's count line SHALL name the true collapsed run total: the
+"N of M runs" form whenever the pane or limit clips a deeper history,
+and the "N runs so far" form ONLY when the entire history is thinner
+than the strip's limit. The "Last N runs" heading keeps its fitted-N
+meaning.
+
+#### Scenario: A deep history under a small pane
+
+- **WHEN** the history holds 12 runs and the pane fits 4 cells
+- **THEN** the count line reads "4 of 12 runs" — never "4 runs so far"
+
+#### Scenario: A young history
+
+- **WHEN** the whole history holds fewer runs than the limit
+- **THEN** the count line keeps the "N runs so far" form
+### Requirement: The last-runs labels disambiguate at compact
+
+The strip's cell labels SHALL drop the day on same-day neighbours (the
+day rides only the day-change cell or a window's unshared edge), and no
+two visible labels SHALL read identical — two runs inside one minute
+disambiguate by the run-identity tail.
+
+#### Scenario: Several runs share a day inside a multi-day window
+
+- **WHEN** consecutive cells run on the same day
+- **THEN** only the day-change cell carries the day; the same-day
+  cells keep the short time-only form, so a 76px cell never truncates
+  the minutes away into identical labels
+
+#### Scenario: Two runs inside one minute
+
+- **WHEN** two visible cells share the same formatted label
+- **THEN** the later cell prefixes its run identity (e.g. "#N ·"),
+  keeping every visible label distinct
+### Requirement: The button law reaches every vocabulary user
+
+The system SHALL render every button-vocabulary class user through the
+tor-btn carrier floor, and the embedded report SHALL meet the status
+ink law in both themes.
+
+#### Scenario: The unassigned lane's Load more
+
+- **WHEN** the unassigned runs lane renders its Load more action
+- **THEN** the button carries the app's button styling, not browser
+  defaults
+### Requirement: The run totals render one line
+
+The run overview SHALL render the run's totals as a single row of
+status chips (SVG status glyphs, optically centered, with counts),
+labeled "Run totals", without a second per-group visual line.
+
+#### Scenario: The overview's totals at a glance
+
+- **WHEN** the run overview renders its totals section
+- **THEN** one chip row shows every outcome with its count and a
+  centered icon, under the "Run totals" label
+### Requirement: The spaces management table shows membership
+
+The settings Spaces section SHALL show every space with its member
+projects listed inline by name, and SHALL offer assign, move, and
+unassign controls in place.
+
+#### Scenario: The owner asks which projects are in which spaces
+
+- **WHEN** the owner opens settings > Spaces
+- **THEN** every space row lists its member project names, and each
+  member carries unassign and move controls
+
+#### Scenario: The owner assigns or removes a project
+
+- **WHEN** the owner assigns, ungroups, or moves a project on the
+  management surface
+- **THEN** the member list updates in place, with no manual page
+  refresh (the owner, 2026-11-15: "when I add a new or remove it again
+  the list is not directly updated, I need to refresh the page")
+
+#### Scenario: The owner types into the assign picker
+
+- **WHEN** a large number of projects exists and the owner types into
+  the assign picker
+- **THEN** the options filter by name as typed and the selection is
+  keyboard navigable (the owner, 2026-11-15: "project adding might be
+  difficult if we have a large number of projects, maybe add a
+  autocomplete select")
+### Requirement: Grouping picks any dimension with autocomplete
+
+The test runs (and dashboards) grouping picker SHALL offer the
+property, label, and environment dimensions with typed autocomplete
+search, following the unified filter picker's patterns.
+
+#### Scenario: Grouping by an environment property
+
+- **WHEN** the owner types an environment property name in the grouping
+  picker
+- **THEN** the runs group by that property's values
+### Requirement: Grouped views align and reconcile
+
+The grouped list SHALL render the group summary on the same columns as
+its rows, with sums that reconcile with the rows shown and a rate that
+matches those sums; row badges SHALL not shift the data columns.
+
+#### Scenario: The group summary
+
+- **WHEN** a group of four runs renders
+- **THEN** its counts equal the rows' sums and its columns align with
+  the rows' columns
+### Requirement: Latest-per-group drives the statistics
+
+When latest-per-group is selected, the system SHALL make the group and
+global statistics reflect the selected runs, including when the last
+run was.
+
+#### Scenario: The global header under latest-per-group
+
+- **WHEN** latest-per-group is active
+- **THEN** the global count and the last-run recency describe the
+  selected latest runs only
+### Requirement: Cards and tables
+
+The test runs list SHALL offer card and table views, persisted per
+user; the dashboards SHALL support the same grouping dimension.
+
+#### Scenario: Switching to cards
+
+- **WHEN** the owner picks the card view on the test runs list
+- **THEN** the runs render as summary tiles and the choice persists
+### Requirement: Scrolling tables show the edge that holds more
+
+The scrolling list tables SHALL render a visible right-edge fade
+while more columns wait past it, and no fade at rest; the fade SHALL
+be visible over plain rows, not only over colored content (the
+Block-0 round-2 must B0R2-02: the mask keyed the right edge but
+revealed the pane's own background color under the rows).
+
+#### Scenario: A narrow table at scroll-0
+
+- **WHEN** a scrolling table overflows at scroll-left 0
+- **THEN** a right-edge fade renders over the scrolled content and
+  no fade renders when nothing waits past an edge
+### Requirement: The filter bar holds one height at rest
+
+An empty filter bar SHALL render exactly one control-height row,
+reserving no chip band (the Block-0 round-2 must B0R2-03: the ~40px
+empty band above the input on every filterable route).
+
+#### Scenario: The compact filter bar with no conditions
+
+- **WHEN** the block-layout filter bar renders with no filter tokens
+- **THEN** the bar occupies a single 32px row and grows only with
+  chips
+### Requirement: The rail centers and holds one grid
+
+The navigation rail SHALL center its icon column on the rail's true
+centerline, render every glyph on one size-and-stroke grid with one
+gap token, and keep each icon's size and position identical between
+the collapsed and expanded states — including through the width
+transition itself.
+
+#### Scenario: The collapsed rail
+
+- **WHEN** the rail is collapsed
+- **THEN** the logo mark, the space mark, every row icon and the
+  build-info button center on ONE vertical line (the slot column
+  [16..40] of the 56px rail), measured in the live DOM
+
+#### Scenario: The width transition
+
+- **WHEN** the rail collapses or expands
+- **THEN** no glyph changes size or horizontal position at any frame
+  (the row geometry does not flip between anchor modes mid-animation)
+### Requirement: Spaces show a letter or an operator icon
+
+A space without an operator icon SHALL render its first letter in the
+icon box; an uploaded icon (svg or png, cropped, downscaled, stored as a
+database blob) renders in its place.
+
+#### Scenario: The space without an icon
+
+- **WHEN** a space has no uploaded icon
+- **THEN** its selector entry shows the space's first letter
+### Requirement: The bottom bar holds five full labels
+
+At compact widths the bottom bar SHALL show five items with Milestones
+in More and no truncated label.
+
+#### Scenario: The 390 bottom bar
+
+- **WHEN** the viewport is 390 wide
+- **THEN** five items render with full labels
+### Requirement: The Meta panel follows the Allure metadata anatomy
+
+The run's metadata surface SHALL render through the shared
+MetadataSection component (the per-result Labels/Parameters anatomy):
+quiet section header with Counter island, the two-column
+`name → values` grid, values as quiet chips with copy affordance,
+show-more over 8 rows. The tab, the section titles, and every label
+read **Meta** (Allure calls the surface Metadata; the owner's word is
+Meta). The sections read **Environments** (env.*/environment.* keys,
+prefix-stripped), **Executor** (executor.*/build.*), and **Other**
+(the remaining properties), and the tab carries the run's rendered
+report links. The empty state SHALL name what lands here for a live
+run.
+
+#### Scenario: The metadata grid at a glance
+
+- **WHEN** the Meta tab renders for a run carrying 14 properties
+- **THEN** the sections show their counters, env.* rows prefix-stripped
+  under Environments, executor/build rows under Executor, values render
+  as chips whose full text rides the title attribute
+### Requirement: Every vendored glyph renders whole
+
+An icon rendered through the vendored SvgIcon SHALL draw with its
+native viewBox at every pixel size the shell renders. Icons the
+vendored set ships without a viewBox SHALL carry a patch whose grid
+matches the icon's true path grid.
+
+#### Scenario: An unpatched icon
+
+- **WHEN** TorIcon renders a concept with no patch entry
+- **THEN** the island props omit the viewBox key entirely (never
+  `undefined`, which would overwrite the vendored default and clip
+  the path to raw coordinate units)
+
+#### Scenario: A patched icon
+
+- **WHEN** TorIcon renders a patched concept
+- **THEN** the patch grid matches the icon's path grid in the
+  vendored bundle (16-grid icons patched to 16, 24-grid to 24)
+### Requirement: The space letter is a designed mark
+
+A space without an operator icon SHALL render its first letter as a
+monogram tile — the shell's identity grammar (intent-primary fill,
+control radius, 600 weight, optically centered ink), a distinct
+visual unit beside icon glyphs, not a bare character sharing the
+label's ink.
+
+#### Scenario: The letter mark
+
+- **WHEN** a space has no uploaded icon
+- **THEN** its letter renders inside a filled, rounded tile whose ink
+  center lands within 1px of the tile's geometric center, in the
+  selector trigger, every dropdown row, the mini rail and the
+  settings preview
+
+#### Scenario: The mini rail's switcher affordance
+
+- **WHEN** the rail is collapsed and more than one space exists
+- **THEN** the corner chevron renders on a positioned wrapper (it
+  must not participate in the mark's flex centering) with a lift-off
+  ring, and the mark stays on the rail's centerline
+### Requirement: The report's meta-tab law (fresh runs open on Meta)
+The run-summary tab strip SHALL open on **Meta** when the loaded run
+has zero results (the upload-start state: properties have landed, no
+results yet), regardless of the session-persisted tab pick; the
+auto-pick SHALL NOT persist to the session store. When the first
+results arrive on such a run, the panel SHALL return once to Summary
+unless the user has interacted with the strip since the auto-pick. A
+user's explicit tab choice (click or arrow key) SHALL always win over
+both, and SHALL persist session-scoped per project as before. Runs
+with results keep the existing law unchanged (session pick, Summary
+default).
+
+#### Scenario: A fresh upload opens on Meta
+
+- **WHEN** a viewer opens the report of a live run whose counters
+  total zero and whose properties carry `executor.name` and
+  `env.browser`
+- **THEN** the Meta tab is selected, its panel lists the properties
+  (env.* keys prefix-stripped first), and the session tab store is
+  unchanged by the auto-pick
+
+#### Scenario: Results land, the default returns
+
+- **WHEN** the panel sits on the auto-picked Meta tab and the run's
+  counters grow past zero through the live refresh
+- **THEN** the panel switches to Summary exactly once; a viewer who
+  clicked any tab in between keeps that tab
+
+#### Scenario: The user's pick is sovereign
+
+- **WHEN** the viewer clicks any tab on a resultless run
+- **THEN** that tab shows and persists (session-scoped, per project);
+  the auto-pick does not fire again for that visit
+### Requirement: The report tree loads without shifting
+The tests tree SHALL render once loaded (no visible reflow), with an
+open-to-level control beside the hierarchy picker that expands to the
+chosen level and marks contained levels active.
+
+#### Scenario: Open to Suites
+
+- **WHEN** the reader clicks the Suites level button
+- **THEN** the tree expands to that level and the contained level
+  buttons (e.g. Parent, Suite) show active
+### Requirement: Tab and collapse state persist in the report
+Tab switches SHALL preserve the tree and Meta panes' state (no
+rerender, collapse memory) while the report stays open.
+
+#### Scenario: Meta and back
+
+- **WHEN** the reader switches to Meta, collapses sections, returns to
+  Tests
+- **THEN** the tree renders identically to before the switch
+### Requirement: The test view carries the defect surface
+The test view SHALL show the same defect master-detail as the defects
+view (suggestions clickable with their tests, inline confirm and issue
+actions), list the selected test's run history on the left, and mark
+defect status (muted/confirmed/suggestion) as an icon in tree rows
+with quick-filter access.
+
+#### Scenario: A suggestion confirmed in place
+
+- **WHEN** the reader opens a test's Defects tab and confirms a
+  suggestion
+- **THEN** the defect updates in place without leaving the test, the
+  status icon updates, and no full reload occurs
+### Requirement: Filter tokens and quick filters agree
+Quick-filter selections SHALL insert real filter tokens; value pickers
+SHALL prefill current values; tokens SHALL be inline-editable;
+overflow pills SHALL only appear when space genuinely lacks; OR groups
+SHALL match the union of their terms.
+
+#### Scenario: The OR group
+
+- **WHEN** the filter is name ~ a or name ~ b
+- **THEN** results match either term
+### Requirement: The defect surfaces in the corrected shape
+The test detail's Defects tab SHALL be compact (collapsed defect and
+suggestion lists, no run history); the test's history rows SHALL carry
+the defect badge (the DFC short id, the reusable tooltip); and the
+run's Defects tab SHALL mirror the main defects view (the flat
+filterable list, the full detail with the run-scoped tests list).
+
+#### Scenario: The history badge
+
+- **WHEN** a history row's testrun result carried a defect
+- **THEN** the row shows the bug icon + DFC-2S4RW67 badge and the
+  tooltip carries the full state
+
+#### Scenario: The run tab list
+
+- **WHEN** the reader opens a testrun's Defects tab
+- **THEN** the flat list shows the run's defects and suggestions with
+  the main view's filters, and the detail pane lists the tests in this
+  testrun
+### Requirement: The filter groups and reorders blocks
+The filter SHALL express bracket grouping (an OR inside an AND) with
+drag-and-drop and keyboard block reordering, composed through every
+filter consumer recursively, with the RSQL grammar as the oracle.
+
+#### Scenario: A bracketed filter
+
+- **WHEN** the reader groups (name~=login,status==failed) and adds
+  duration=gt=1000
+- **THEN** the wire carries the bracket intact and the client
+  evaluation matches the grammar's semantics
+### Requirement: The report and defects surfaces serve mobile
+The report view and the defects view SHALL serve the mobile reader:
+tests win the viewport (headers collapse on scroll, the second header
+row and the navbar step aside), quick filters touch-scroll with
+icon-only collapse, rows densify (status letters, end-truncated
+names), the tree indents tighter with aligned guides and status icons,
+and the screenshot fullscreen opens on touch.
+
+#### Scenario: The tests list on a phone
+
+- **WHEN** the reader scrolls the tests list at 390px
+- **THEN** the header info collapses, the quick filters scroll under
+  the thumb, and each row stays small in height with a T/P/B/F/S
+  status letter and an end-truncated name
+### Requirement: Navigation spine
+The primary navigation MUST be `Projects · Dashboards · Test runs · Test
+cases · Defects · Settings`. The first item is named **Projects** (the
+promoted projects overview, formerly labeled "Dashboard"); Dashboards
+sits second. A standalone Reports entry MUST NOT exist; the report
+viewer MUST open from test-run surfaces.
+
+#### Scenario: Reports is not a destination
+
+- **WHEN** any navigation renders
+- **THEN** no Reports entry appears and the viewer is reachable from
+  test runs only
+
+#### Scenario: Projects leads, Dashboards second
+
+- **WHEN** the sidenav renders
+- **THEN** the first item is labeled Projects (route /projects), the
+  second is Dashboards, and the projects landing offers a cards/list
+  presentation toggle
+### Requirement: Standalone report URL renders the same viewer
+
+The standalone `/testruns/{id}/report/` URL MUST render the same
+wrapped viewer as the dialog and pane — UNLESS the testrun carries an
+uploaded pre-generated report (report-snapshot artifact), in which case
+that report MUST be served as-is at the URL.
+
+#### Scenario: Same render standalone
+
+- **WHEN** a testrun without an uploaded report is opened at its
+  `/report/` URL
+- **THEN** the page is the SPA shell mounting the wrapped viewer on
+  the run's synthesized datasets — identical rendering to the dialog
+
+#### Scenario: Uploaded custom report takes over
+
+- **WHEN** a testrun has a report-snapshot artifact (remote import with
+  `--include-report`)
+- **THEN** `/report/` serves the uploaded static report, not the
+  synthesized viewer
+### Requirement: Report dialog
+
+Opening a report from a test run MUST open the embedded viewer in an
+in-page dialog with a fullscreen toggle and an external-link button
+(target=_blank to the canonical report URL), without navigating away
+from the runs context.
+
+#### Scenario: Open in place
+
+- **WHEN** a user opens a run's report and then closes the dialog
+- **THEN** the runs context (filters, selection, scroll) is unchanged
+### Requirement: Hybrid report surfaces
+
+The report dialog MUST be the wrapped web-awesome viewer and MUST open
+in split view (docked beside the runs context) with a fullscreen
+toggle. The test-detail pane MUST be a custom view composed from
+`@allurereport/web-components` (no full-report boot per selection),
+rendering status header, properties, error, steps, and attachments via
+the package's components. The standalone `/report/` URL MUST carry the
+brand tokens in its served shell (no indigo without the SPA).
+
+#### Scenario: Pane is instant
+
+- **WHEN** a result row is selected
+- **THEN** the detail renders from one API fetch — no report boot
+
+#### Scenario: External viewer follows our colors
+
+- **WHEN** `/testruns/{id}/report/` is opened outside the SPA
+- **THEN** accents use the brand teal via the served shell's token block
+### Requirement: Viewer brand theming
+
+The embedded viewer mount MUST receive Testorama brand tokens (accent,
+elevation, fonts) via the existing nonce'd shell; failure-status colors
+stay Allure-true.
+
+#### Scenario: No indigo accents
+
+- **WHEN** the viewer renders
+- **THEN** selection/active accents use the brand teal, not Allure
+  indigo
+### Requirement: Per-pane scrolling
+
+The run-detail page MUST NOT produce a document-level scrollbar; each
+pane scrolls independently. A regression test MUST pin this.
+
+#### Scenario: Long run detail
+
+- **WHEN** a run's results exceed the viewport
+- **THEN** document.documentElement scrollHeight equals viewport height
+### Requirement: Results tree grouping
+
+The results API MUST expose grouped tree nodes for a run (`group_by`
+suite/behaviors/package/file/any-label) with per-node counts and verdict
+mix, children loaded lazily. The runs-detail results pane MUST offer a
+collapsible tree view driven by it, with flat mode as a toggle.
+
+#### Scenario: Large run navigates by suite
+
+- **WHEN** a 5k-result run is grouped by suite
+- **THEN** only node summaries load initially and expanding a node
+  fetches its children
+
+#### Scenario: Attachment opens inline
+
+- **WHEN** an attachment is opened from the pane's Attachments tab
+- **THEN** it renders through the served attachment mount with the
+  correct content type
+### Requirement: Extensible detail surfaces
+
+The pane's attachment rendering MUST dispatch through a registry:
+attachments carrying metric refs (per the snapshot metrics block) MUST
+render an inline chart with a raw-data toggle; unknown types fall
+through to the default renderer. The History tab MUST offer
+label/env/param dimension filters (shared vocabulary with the filter
+builder and metrics) driving server-side result filtering.
+
+#### Scenario: Metric attachment renders as a chart
+
+- **WHEN** a `text/csv` attachment carries metric refs on its result
+- **THEN** the Attachments tab renders it as an inline chart with a
+  raw-data toggle, not raw text
+
+#### Scenario: History filtered by platform
+
+- **WHEN** the History tab filters `platform=android`
+- **THEN** only results with that label are listed, filtered
+  server-side
+### Requirement: Report styles namespace
+
+The report mount MUST expose styles as route segments:
+`/report/testorama/` (composed view, the default) and
+`/report/awesome/` (the vendored app). The base path MUST serve an
+uploaded artifact when present, else the testorama style. The SPA's
+selection semantics live on the project-scoped report route
+(`add-report-redesign`): no hash -> full report with nothing selected;
+`#rid` -> full report with that test selected; the old
+`?layout=single#rid` detail-only mount is superseded by the
+chrome-free external page (SPA visits at the legacy style paths
+redirect there). The testorama style MUST render all three stage
+groups (setup, run steps, teardown) with attachments, and tabs for
+History (dimension-filtered), Retries, Metrics, and Attachments.
+
+#### Scenario: Style routing
+
+- **WHEN** `/report/testorama/` and `/report/awesome/` are opened
+- **THEN** each renders its style; future styles may join the namespace
+  without touching the others
+
+#### Scenario: Hash parity
+
+- **WHEN** the same `#rid` opens in both styles
+- **THEN** both show the full report with that test selected
+
+#### Scenario: Setup and teardown render
+
+- **WHEN** a result has beforeStages or afterStages
+- **THEN** the testorama style renders them as first-class sections
+  alongside run steps
+
+#### Scenario: History filtered by a status set
+
+- **WHEN** the History tab selects multiple status chips (e.g. failed
+  and broken)
+- **THEN** the server-side filter ORs the statuses — attempts matching
+  either status are listed, never zero rows
+
+#### Scenario: Truncated tree levels surface their cap
+
+- **WHEN** a tree level exceeds the children cap (200 default, 1000
+  max)
+- **THEN** both tree surfaces show a showing-N-of-M indicator with a
+  load-more affordance — never a silent truncation
+### Requirement: New-project action on the projects landing
+
+The projects landing SHALL offer a New project action, visible only to
+principals that may create projects (the global-admin flag, the admin
+key, auth=none's everyone-admin, an unrestricted key, or a key carrying
+`projects:write` — a project-scoped wildcard principal does NOT see it).
+The action opens a dialog with a required name and an optional
+description; submitting creates the project through
+`POST /api/v1/projects` and navigates into the (empty) project. The
+dialog SHALL show the id the server will derive from the name, keep
+focus management honest (focus starts in the name field, Esc closes, a
+create in flight owns the dialog), and surface failures inline with
+what-happened + what-to-do-next copy (a `409` names the taken name;
+submitting without a name never reaches the API).
+
+#### Scenario: Create and navigate
+
+- **WHEN** an entitled principal submits the dialog with a name
+- **THEN** the project is created through the API, the landing's project
+  list refreshes, and the app navigates to the new project's Test runs
+  section
+
+#### Scenario: Hidden without the right
+
+- **WHEN** a viewer key or a project-scoped wildcard principal renders
+  the landing
+- **THEN** no New project action appears (a dead button is never shown)
+
+#### Scenario: Collision is inline and honest
+
+- **WHEN** the create answers `409 project-name-taken`
+- **THEN** the dialog stays open with an inline error naming the
+  collision, and no navigation happens
+### Requirement: Projects landing view toggle
+The projects landing SHALL offer a persistent Card/List view toggle defaulting to cards. <!-- synthesized in sync-openspec-specs: normative lead + scenario — the archived body carries neither keyword nor scenario header -->
+- **WHEN** the projects landing renders with at least one project
+- **THEN** a segmented toggle offers Card view (default) and List view
+- **AND** the choice persists per user in localStorage
+  (`tor-projects-view`), defaulting to cards on first visit
+- **AND** both views open a project into its Test runs section
+
+#### Scenario: View toggle persists per user
+- **WHEN** the projects landing renders with at least one project
+- **THEN** a segmented toggle offers Card view (default) and List view, the choice persists per user in localStorage (tor-projects-view), and both views open a project into its Test runs section
+### Requirement: Parameterized run chrome
+A testrun report route SHALL keep the app shell on by default and render bare only under `?nav=0`. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** a testrun report route renders
+- **THEN** the app shell (sidenav + topbar) stays ON by default and the
+  report route carries NO `meta.bare`
+- **WHEN** the same route is opened with `?nav=0`
+- **THEN** the report renders bare (the `?embed=1` derived-bare
+  pattern, per-URL): no sidenav/topbar, no Overview back button in the
+  report header
+- **AND** the report view's own ThemeToggle renders ONLY when the shell
+  is absent — with the shell present the topbar's toggle is the one
+  control, never a duplicate
+
+#### Scenario: Shell on (default)
+
+- **WHEN** `/projects/{p}/testruns/{id}/report` opens
+- **THEN** the shell renders around the report, the Overview back
+  button is present, and no second theme toggle appears in the report
+  header
+
+#### Scenario: Shell off (?nav=0)
+
+- **WHEN** the report URL carries `?nav=0`
+- **THEN** the report owns its whole viewport, the Overview back button
+  is absent, and the report header carries its own theme toggle
+
+#### Scenario: Legacy bare routes unchanged
+
+- **WHEN** the dev compare harness, external view, login, or bare
+  attachment routes open
+- **THEN** their `meta.bare` behavior is exactly as before (embed shell
+  served, no sidenav/topbar)
+### Requirement: One split separator everywhere
+Every resizable split view (the report's list|detail split, the compare page's list|pair split) MUST use
+ONE shared separator treatment (a single component consuming `--tor-split-*` tokens from
+brand.css): the compare hover behavior the user picked ("move obvious" — the accent line on
+hover/drag/focus), a resting line thinner than the compare page's old 6px block, and a small
+centered drag handle (grip dots) revealed on hover, drag, and keyboard focus. The WAI-ARIA
+focusable-separator pattern is preserved: aria-orientation, aria-valuemin/max/now in the
+view's own units, arrow-key resizing, Home/End bounds, double-click AND Enter reset; pointer
+drags persist on release, never per move. Width bounds: the minimum pane width is LOWER for
+both panes (240px list / 280px content) and the list/left pane is capped at 560px (the
+500–600px band).
+
+#### Scenario: Same separator, both splits
+
+- **WHEN** a user hovers the report's list|detail separator and the
+  compare page's list|pair separator
+- **THEN** both show the identical accent line + grip handle treatment
+  (one component, one token set — no per-view separator CSS)
+
+#### Scenario: Keyboard resize and reset
+
+- **WHEN** the separator has keyboard focus and the user presses
+  ArrowLeft/ArrowRight, Home/End, or Enter
+- **THEN** the split steps in the view's units, hits its bounds, or
+  resets to its default — with aria-valuenow tracking every change
+### Requirement: The overview is the report's default pane
+Opening the report route with no `#<result-hash>` selection MUST
+render the run's OVERVIEW dashboard in the details pane (the same
+composed RunOverviewView the run-detail route rendered — composed,
+never duplicated; embedded mode drops its Show report button),
+matching the vendored AWESOME report, which opens on its overview.
+The header navigation is `(< back)` (closes the selected test,
+disabled when nothing is selected) plus an `(Overview)` button
+(explicit destination); both return to the overview pane. The bare
+run-detail route (`/projects/{p}/testruns/{run}` without `/report`)
+is RETIRED: it redirects to the report route preserving query and
+hash, and no in-app surface links to it anymore.
+
+#### Scenario: Report opens on the overview
+
+- **WHEN** a user opens `…/testruns/{run}/report` with no hash
+- **THEN** the right pane is the overview dashboard (summary donut,
+  trend, environment, executor) — no "Select a test" empty state
+
+#### Scenario: Back from a test
+
+- **WHEN** a test is selected and the user clicks `(< back)` or
+  `(Overview)`
+- **THEN** the selection closes (the hash empties) and the overview
+  pane returns; scroll, filters, and tree expansion survive
+
+#### Scenario: Legacy run URL
+
+- **WHEN** a user opens `/projects/{p}/testruns/{run}` (old bookmark,
+  link, or history entry), with any query and hash
+- **THEN** the route redirects to `…/testruns/{run}/report` with the
+  query and hash intact
+### Requirement: Background loading is cheap-check first and never rebuilds unchanged data
+FINISHED runs (lifecycle ≠ live) MUST NOT heavy-refetch on transport
+ticks: the live store's polling-fallback/resume advisories trigger a
+CHEAP summary-projection compare first (one light testrun-detail
+fetch; status/counters/resultSeq/finish/hidden fields — the dedicated
+server-side meta endpoint is the noted follow-up), and only a changed
+projection escalates to the heavy refetch (results list + tree). The
+finished-run background check cadence is 30–60s plus an immediate
+check on tab re-focus (visibilitychange). LIVE runs are unchanged:
+SSE arrivals still refresh on events. NO-FLICKER: when fetched data
+is unchanged, the view keeps the previous reactive identities (no
+results-array or run-object replacement), so the list is not rebuilt
+and scroll, selection, and expanded state survive every refresh.
+
+#### Scenario: Polling tick on a finished run
+
+- **WHEN** the 3s polling fallback ticks while the run's summary is
+  unchanged
+- **THEN** at most the light summary check ran — no results/tree
+  refetch, no list rebuild, no watcher re-fan-out
+
+#### Scenario: The run actually changed
+
+- **WHEN** a background check sees a changed summary projection
+- **THEN** the heavy true-up runs (results, tree, header counters) and
+  the pane reflects the new state
+
+#### Scenario: Live settle with identical data
+
+- **WHEN** a live run's debounced SSE settle refetches and the
+  payloads are byte-identical
+- **THEN** the previous state identities are kept — the derived
+  watchers do not re-fire and the visible rows are not rebuilt
+### Requirement: The nav rail's expanded layout (owner round 2026-11-09)
+The expanded navigation rail SHALL center the brand row horizontally in
+the rail's width, and every nav row (main items, tail items, the
+build-stamp row) SHALL be right-anchored: the label first, the badge
+chip beside the label, the icon in a right-hand column adjacent to the
+rail's divider. Expanded-mode icons SHALL render at 18px and labels at
+the 16px type token (`--tor-text-md`). The mini rail (56px, lane G's
+ratified grammar) keeps its centered icons, 16px glyphs, and dot
+badges, and the badge chip keeps its auto-margin-free placement (the
+row owns the right anchor).
+
+#### Scenario: The logo is centered, everything else is to the right
+
+- **WHEN** the rail renders expanded
+- **THEN** the brand row's center matches the rail's center (measured
+  delta ≤ 1px), and each nav row reads `[label][badge chip][icon]` with
+  the icons forming one right-aligned column at the divider
+
+#### Scenario: Icon and text sizes in normal mode
+
+- **WHEN** the rail renders expanded
+- **THEN** nav icons render at 18px and labels at `--tor-text-md`
+  (16px); in mini the icons stay 16px
+### Requirement: The build-stamp popover overlays, never pushes (owner round 2026-11-09)
+The rail's build-info popover (mini mode) SHALL size to its content
+(`width: max-content`, capped at `min(280px, calc(100vw - 80px))`) so it
+never collapses to a one-character-per-line vertical column (the bug:
+`left: calc(100% + 10px)` places the box beyond its containing block,
+making shrink-to-fit resolve to min-content, which `overflow-wrap:
+anywhere` reduces to one character). The popover SHALL render
+absolutely positioned out of flow: opening or closing it MUST NOT
+insert, remove, reorder, or move any node in the rail's tail (the
+Storage, Settings, and info rows stay byte-identical). The build-stamp
+concept SHALL use the `(i)` info icon, never a question mark.
+
+#### Scenario: The tooltip is never vertical
+
+- **WHEN** the popover opens in the mini rail
+- **THEN** it renders one horizontal mono line (measured 279px wide on
+  a 1440px viewport, capped at 280px), wrapping only at the cap
+
+#### Scenario: The three bottom icons do not move
+
+- **WHEN** the popover opens or closes (hover preview, pin, tap-away,
+  Escape)
+- **THEN** every tail row's and the info button's position is unchanged
+  (measured before/after: identical bounding boxes)
+### Requirement: The projects overview shows only project cards (owner round 2026-11-09)
+The projects overview (cards view) SHALL render ONLY project cards; the
+recent-runs rail SHALL NOT render on any install size. Each card SHALL
+carry the project NAME as its hero element (the largest text on the
+card), a pass-rate TREND CURVE derived from the project's recent runs
+list (the per-project `/testruns` probe, newest first, capped at the
+trend length; a lone dot when exactly one run plots; nothing before the
+first run), and a CIRCLE: an SVG ring whose arc length is the latest
+run's pass rate, whose hue is the latest run's verdict (status hues,
+never intent), with the pass-rate number centered; the ring's aria-label
+names the verdict so color is never the only signal. A project with no
+runs renders the empty ring and the honest "no runs yet" state. The
+list view (the projects table) keeps its columns unchanged.
+
+#### Scenario: No recent-run cards anywhere
+
+- **WHEN** the overview renders with two or more projects that have
+  runs
+- **THEN** no recent-runs section or recent-run card renders
+
+#### Scenario: The card anatomy (name hero, curve, circle)
+
+- **WHEN** a project with runs renders as a card
+- **THEN** the name is the hero text, the ring shows the latest pass
+  rate with the verdict hue class, and the curve plots one point per
+  run with a pass rate, oldest to newest
+
+#### Scenario: The trend derives from the runs list
+
+- **WHEN** the overview loads
+- **THEN** each project is probed once at `/testruns` with
+  `limit=12&order=created:desc`, and the plotted points are that list's
+  pass rates reversed (oldest → newest); runs with zero results never
+  plot
+### Requirement: Status text meets AA on its fill
+
+The system SHALL render every status fill/text pair at a contrast ratio
+of at least 4.5:1 in both themes.
+
+#### Scenario: The passed count on Allure green
+
+- **WHEN** a passed capsule renders its count on the Allure-parity green
+- **THEN** the text pair measures at least 4.5:1 (dark ink, not white)
+### Requirement: Charts read the declared ramp
+
+The system SHALL paint non-status chart series from the declared
+categorical ramp, never a library default palette.
+
+#### Scenario: A multi-series metric line chart
+
+- **WHEN** a metric line chart renders three non-status series
+- **THEN** each series takes its color from the declared categorical
+  ramp in declaration order
+### Requirement: The status contrast gate fails closed
+
+The contrast gate SHALL resolve every measured color through a parser
+that handles the hex (3/4/6/8-digit) and rgb()/rgba() shapes, composite
+alpha values over their base before measuring, and treat every other
+color shape (color-mix(), oklch(), named colors) as UNMEASURABLE —
+pinned in an explicit allowlist with count assertions, never silently
+counted as passing.
+
+#### Scenario: A token drifts to a non-hex shape
+
+- **WHEN** a status fill or ink binding resolves to a shape the parser
+  cannot measure (e.g. oklch() or color-mix())
+- **THEN** the gate fails loudly on its measured-count assertion — the
+  value is reported as skipped, never measured as NaN, and the pair
+  never counts as passing
+
+#### Scenario: An alpha fill is measured
+
+- **WHEN** a measured fill carries alpha (an 8-digit hex)
+- **THEN** the gate composites it over the canvas color before
+  measuring, so the alpha is never silently dropped
+
+#### Scenario: Every pair is measured or consciously skipped
+
+- **WHEN** the gate runs
+- **THEN** the measured-pair count equals the full status × theme
+  matrix and the skipped list equals the pinned allowlist — a change in
+  either number fails the gate
+### Requirement: Status capsule rules pair fill and ink in one rule
+Every CSS rule that paints a `--color-status-<s>-bg` fill — in the package css or the app's seam files — SHALL carry
+the SAME status's `-on-bg` ink in the SAME declaration block, directly or through the rule's
+own -fg custom property.
+
+#### Scenario: A fill rule with no color declaration
+
+- **WHEN** a rule paints a status fill but declares no text color
+- **THEN** the gate flags it (the numeral would inherit whatever the
+  parent sets)
+
+#### Scenario: A fill and its ink split across two selectors
+
+- **WHEN** the fill lives on one selector and the ink on another
+- **THEN** the gate flags the fill rule — the pairing must be visible
+  in one block
+
+#### Scenario: A hard-coded white ink inside the rule
+
+- **WHEN** a rule pairs a status fill with a hard-coded white color
+- **THEN** the gate flags it (same-rule pairing fails by construction;
+  the retired regex branch is no longer needed to catch it)
+### Requirement: The button vocabulary law walks every file
+
+The button-vocabulary law (primary/ghost/small) SHALL be enforced by a
+file-walking gate over every Vue component: each `<button>` whose class
+list uses the vocabulary either carries the tor-btn carrier or is
+styled by a rule for that vocabulary class in the component's own
+style sheet.
+
+#### Scenario: A new surface writes an unstyled vocabulary button
+
+- **WHEN** any component renders a `<button class="… primary|ghost|small …">`
+  without tor-btn and without its own scoped rule for that class
+- **THEN** the gate fails naming the file and the class list (this is
+  the UnassignedRunsLane and PropertyTypeRegistry fault class)
+### Requirement: Operational UI surfaces
+The web UI SHALL theme all controls (no native select popovers), open a
+single-test report view from result rows (right pane/dialog, synthesized
+per-result dataset, no viewer fork), list result attachments, perform triage
+actions, and show case history — closing the read-only gaps of the shell.
+
+#### Scenario: Test click opens its report
+- **WHEN** a user clicks a result row in test run detail
+- **THEN** a right pane (dialog on narrow screens) renders the embedded
+  report for exactly that test — steps, attachments, retry chain — without
+  the suite-selection view, and the URL deep-links back to it
+
+#### Scenario: Themed grouping popover
+- **WHEN** the grouping dropdown opens in dark theme
+- **THEN** the popover follows the app theme (no OS-default white panel)
+### Requirement: Uploading state in the runs list
+
+The runs grid (table + card) SHALL render the live grammar for leased runs:
+the pulsing dot + `uploading`, replacing both the bare `live` word and
+the `ended?` guess on those rows; the `ended?` inconsistency flag
+remains only for live rows with NO warm lease and a stale recorded end
+time, and the run's duration keeps ticking while uploading.
+
+#### Scenario: A leased run in the grid
+
+- **WHEN** a live run carries a warm upload lease
+- **THEN** its grid row renders the pulsing dot + uploading instead of
+  the bare live word, and the ended? flag stays suppressed
+### Requirement: Brand token set v2 and component redesign
+
+The web UI SHALL adopt the v2 brand tokens (teal ramp, elevation/border/radius/
+shadow/motion scales, both themes) and the component direction from the design
+direction document, honoring the keep-list. Status presentation (owner round
+2026-11-11, fix-status-styles): badges and count clusters wear the AWESOME
+filled-capsule grammar — saturated status fill, white numerals/labels, worst
+status first — in BOTH themes; the quiet dot+label stays the table-density
+presentation.
+
+#### Scenario: Broken is reddish, failed stays red
+
+- **WHEN** a broken and a failed result sit side by side in any view
+- **THEN** both read as reddish-family but are distinguishable by lightness AND
+  carry their label — never hue alone
+
+#### Scenario: Counts are white-on-fill everywhere they render
+
+- **WHEN** a status count renders in the report tree, the run summary strip,
+  the runs list, or a dashboard surface
+- **THEN** it is an opaque capsule in the status fill with white numerals
+  (total stays neutral), in light AND dark mode
+- **AND** the white-on-fill pair measures at least 4.5:1 on the composite
+  (the nearest AA-passing step of Allure's own ramp when a raw awesome fill
+  misses)
+
+#### Scenario: Count clusters read worst-first
+
+- **WHEN** several statuses share a cluster (tree bar, counter runs, summary)
+- **THEN** the order is failed, broken, passed, skipped, unknown — failures
+  never buried behind green
+
+#### Scenario: The active tree row carries its status accent
+
+- **WHEN** a tree row (leaf or group) is selected
+- **THEN** it reads as a subtle lighter fill plus a thin accent line on the
+  left edge colored by the row's own status (worst status for groups), with
+  the row text unchanged
+
+#### Scenario: Color is never the only signal
+
+- **WHEN** any status surface renders (capsule, disc icon, verdict pill)
+- **THEN** a label, glyph, or count rides along — fill plus white text is
+  redundancy, never hue alone
+### Requirement: Diff mark token (--tor-diff-*)
+"Changed" on a compare surface is a DATA MARK, not a status: the changed chips, one-sided/status-changed row tints, +/− gutter glyphs, renamed-step tokens and the "content changed" strip count SHALL read
+one dedicated golden-amber token set — `--tor-diff-text`, `--tor-diff-bg-subtle`, `--tor-
+diff-border` — defined in `brand.css` for both themes (light `#8a5a06`, dark `#facc15`, with
+oklab mixes), documented in DESIGN.md first (the token is a design decision before it is
+code).
+
+Rationale: the marks used to borrow `--color-status-broken-*`
+(salmon after the v2 override) — a "3 changed" chip beside real
+broken tests read as broken. The diff amber sits one step yellower
+than the unstable/flaky amber (`--tor-status-unstable-*`) so a
+changed chip never reads as a flaky verdict either.
+
+
+#### Scenario: changed is not broken
+
+- **WHEN** a compare list holds real broken tests and a changed-count
+  chip beside them
+- **THEN** the chip reads the diff amber and the broken statuses keep
+  the status hues — the two are distinguishable at a glance (and the
+  chip carries its text label, never hue alone)
+
+#### Scenario: both themes carry the token
+
+- **WHEN** the theme switches light ↔ dark
+- **THEN** every diff mark follows `--tor-diff-*` per theme; no
+  compare surface hard-codes a diff hue
+### Requirement: TestOps-informed navigation and project flow
+The web UI SHALL use user-facing vocabulary Test cases / Test runs / Defects with
+TestOps nav ordering, provide a project-selection landing and prominent top-bar
+selector, replace the filter affordance with a chip-pair builder popover, and
+deepen the defects overview with provenance and per-test run health bars.
+
+#### Scenario: First open with several projects
+- **WHEN** a user opens the UI with no project in the URL and multiple projects
+  exist
+- **THEN** a project-selection landing lists them (recent activity + counts) and
+  choosing one routes to Test cases
+
+#### Scenario: Chip filter builder
+- **WHEN** a user clicks + in the filter bar and picks field Status, then values
+- **THEN** the condition renders as a field chip + value chip pair, the popover
+  offers search + checkbox values + a No-value toggle, and the underlying RSQL
+  round-trips through saved filters and URL state as before

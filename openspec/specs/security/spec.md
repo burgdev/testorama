@@ -1,0 +1,717 @@
+# security Specification
+
+## Purpose
+
+The security plane: swept isolation invariants, browser-facing web hardening, scanning gates and dependency policy, the tenancy matrices, and the security review discipline.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `security-invariants` — 11 requirements — swept isolation and hardening invariants
+- `web-hardening` — 9 requirements — browser-facing web security laws
+- `security-scanning` — 8 requirements — the scanning gates, cadence and baselines
+- `tenancy-isolation` — 5 requirements — the cross-tenant and in-tenant role matrices
+- `dependency-policy` — 3 requirements — dependency selection criteria and supply-chain hardening
+- `security-audit-skill` — 3 requirements — the security-audit skill and the review-step security pass
+
+## Requirements
+
+### Requirement: Foreign-project isolation is swept, not per-route
+
+The repository SHALL carry a table-driven sweep that walks the ENTIRE
+mounted route table (the drift tests' mux walk) and asserts, for every
+route carrying a project path or derived ref, that a project-A-scoped
+principal's probe against project-B resources is byte-identical —
+modulo the request's own echoed tokens — to the same probe against
+nonexistent ids, across the viewer/editor/project-admin principal cast
+and unauthenticated; and that no foreign data markers surface.
+
+#### Scenario: The sweep cannot silently shrink
+
+- **WHEN** a new parameterized route is mounted without a seed in the
+  sweep's param table
+- **THEN** the sweep fails its completeness assertion (no silent skip)
+
+#### Scenario: A distinguishable refusal is a finding
+
+- **WHEN** a foreign-resource probe answers a different status or byte
+  body than the storage-miss control (a classification- or
+  validation-order oracle)
+- **THEN** the sweep fails (or the shape is ledgered as an exact known
+  finding that must be dropped when its fix lands)
+### Requirement: Standing-filter visibility is swept on both planes
+The repository SHALL carry a mux-driven sweep asserting that
+out-of-boundary rows are byte-indistinguishable from nonexistent rows
+on reads AND unreachable on writes for the bounded viewer, the bounded
+editor, and the viewer's PAT (the StandingResolver kindkey lane), with
+unbounded-admin control legs proving the seeds exist.
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Standing-filter sweep runs in the suite
+- **WHEN** the sweep suite runs
+- **THEN** the mux-driven sweep asserts standing-filter visibility on both planes and fails on any regression
+### Requirement: PAT scope monotonicity is a property, not cases
+The repository SHALL carry a property test that, for every minter shape
+(direct/group/project-admin/service roles, mixed seniority) × the full
+scope grammar (the route-table vocabulary plus the wildcard families
+and their case/space variants) × token-project selections, proves
+through the real middleware that a successfully minted PAT never passes
+an authorization decision the minter's own session fails. Refusals at
+the ceiling are the safe direction; known violations ride an exact
+ledger.
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Scope monotonicity property holds for every minter shape
+- **WHEN** the property test runs over every minter shape
+- **THEN** a minted PAT's scope set stays monotone under the defined lattice and the property fails on any violation
+### Requirement: Ref grammars hold under the standing attack table
+The repository SHALL carry attack tables (files refs, tracker names,
+project segments, stored widget options) covering %-encodings, path
+normalization, traversal, suffix tricks, backslashes, unicode folds,
+null bytes and overlong UTF-8 — each row declaring its honest answer
+class, with byte-identity to the canonical miss where applicable and
+over-blocking guards (legitimate refs still serve).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Attack table rejects every hostile ref
+- **WHEN** the standing attack table runs against the ref grammars (files refs, tracker names, and friends)
+- **THEN** every hostile entry is rejected by the grammar under test
+### Requirement: A hostile snapshot corpus stands against the importer
+The repository SHALL carry a corpus of malicious snapshot bundles run
+under both authorization postures (fail-closed and allow-all) asserting
+the standing invariant: refused imports leave victim and instance-global
+state byte-identical; accepted imports never mutate the victim project.
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Malicious snapshot bundles fail closed
+- **WHEN** the hostile snapshot corpus runs through the importer
+- **THEN** every malicious bundle fails closed without partial state or panic
+### Requirement: Browser-driven security regressions run in CI
+The repository SHALL run, in CI (chromium-only), real-browser
+regressions against the real web/src tree: ingestor-controlled URLs
+never bind javascript:/data: hrefs (and the payloads never execute,
+under the shipped CSP variants AND without any CSP); stored widget
+tooltip options render richText with no injected DOM; and the served
+CSP is byte-equal to the shipped go and nginx policies (both carrying
+`script-src 'self'`, with inline execution actually blocked).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Real-browser regressions gate CI
+- **WHEN** CI runs the chromium-only security browser suite
+- **THEN** the real-browser regressions execute and fail the build on regression
+### Requirement: Rate-limiter load properties are pinned
+The repository SHALL pin that the pre-auth limiter stays O(1)-amortized
+per Allow past its cardinality threshold (bounded wall budget under
+synthetic IP cardinality), retains its hard map bound under floods, and
+stays correct under concurrent Allow calls (race-detector-backed).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Pre-auth limiter stays O(1)-amortized under load
+- **WHEN** the pinned load properties run
+- **THEN** the pre-auth limiter stays O(1)-amortized within its pinned bounds
+### Requirement: The login rate limiter bounds every attempt
+
+The login limiter SHALL count every password attempt (correct or not)
+toward its bound, with a known-good (account, IP) exemption for
+honest users, so password guessing is bounded.
+
+#### Scenario: Repeated correct guesses
+
+- **WHEN** an attacker submits correct passwords repeatedly from one
+  IP
+- **THEN** the attempts count toward the limiter bound and are
+  eventually refused
+### Requirement: Tracker egress is guarded by default
+
+The tracker client SHALL dial through the netguard allowlist by
+default (same-host redirects only; no query-string injection into the
+base URL), with an operator allowlist for on-prem endpoints.
+
+#### Scenario: A tracker base_url pointing at a private host
+
+- **WHEN** a tracker definition targets a private address outside the
+  allowlist
+- **THEN** the egress is refused
+### Requirement: Blob URLs check tenancy at serve time
+
+A blob URL SHALL serve only while the blob is referenced by a result
+visible to the caller's project; revoked or foreign-project references
+answer 404.
+
+#### Scenario: A revoked credential's known hash
+
+- **WHEN** a caller whose credential lost files:read requests a blob
+  URL they previously saw
+- **THEN** the answer is 404
+### Requirement: Auth mode none gates on Origin
+
+The none-mode insecure-bind path SHALL reject requests whose Host or
+Origin is not the loopback or an explicitly allowed host, so DNS
+rebinding cannot drive a local instance.
+
+#### Scenario: A foreign-origin request to a local instance
+
+- **WHEN** a page on an external origin requests an admin endpoint of
+  a loopback-bound none-mode instance
+- **THEN** the request is refused
+### Requirement: Ingested content is untrusted
+Everything that comes from uploads and imports SHALL be rendered as
+text and never as HTML or script: test names, parameters, labels,
+messages, traces, logs, step titles, links and attachment names.
+Attachments whose type is HTML or SVG SHALL only be shown in a
+sandboxed iframe (`sandbox` with no `allow-scripts`/`allow-same-origin`)
+or as a download with `Content-Disposition: attachment`. They SHALL
+never be inlined into the SPA's DOM. A Playwright e2e test SHALL ingest
+a fixture full of XSS payloads (script tags, event-handler attributes,
+`javascript:` URLs, SVG with script, Markdown/HTML injection in every
+text field) and assert that no payload runs and no `dialog`/console
+marker fires on the testrun, report, results tree, case detail,
+compare and attachment views.
+
+#### Scenario: Script in a test name
+- **WHEN** a result named `<img src=x onerror=alert(1)>` is ingested and
+  viewed
+- **THEN** the name shows as literal text and no script runs
+
+#### Scenario: HTML attachment
+- **WHEN** a user opens an HTML attachment containing `<script>`
+- **THEN** it renders in a sandboxed frame with scripts disabled, or
+  downloads
+### Requirement: Safe URLs in links
+The SPA SHALL only render links whose scheme is allowed. Every `href`/`src` built from data (link templates, tracker links,
+result links, issue URLs, attachment URLs) SHALL go through one shared
+helper. The helper SHALL allow only `http:`, `https:`, `mailto:`, the
+SPA's own relative paths and `blob:` URLs the SPA created itself. Any
+other scheme (`javascript:`, `data:`, `vbscript:`) SHALL be rendered
+as plain text. A repo Semgrep/eslint rule SHALL flag a `:href` or
+`:src` binding that doesn't use the helper. This is a second layer on
+top of the server-side check in the link-templates spec.
+
+#### Scenario: javascript: link reaches the browser
+- **WHEN** an API response contains a link URL `javascript:alert(document.cookie)`
+  (for example from older stored data)
+- **THEN** the SPA shows it as text, not as a clickable link
+### Requirement: No open redirects
+The post-login `next` parameter and every other redirect target SHALL
+be accepted only when it is a same-origin relative path (it starts with
+a single `/`, not `//` or `/\`). Anything else falls back to the
+landing page.
+
+#### Scenario: External next
+- **WHEN** login completes with `?next=//evil.example/`
+- **THEN** the user lands on the default page
+### Requirement: Cookie sessions for the browser
+Browser sessions SHALL use a cookie instead of a token in
+`localStorage`. The cookie is `__Host-session`, `HttpOnly`, `Secure`,
+`SameSite=Lax`, `Path=/`, and it SHALL have no `Domain` attribute, so
+it belongs to exactly one host. The SPA SHALL NOT store a session
+token in `localStorage`, `sessionStorage` or any other script-readable
+place. On upgrade, an existing `localStorage` key is removed.
+
+Personal access tokens stay bearer tokens for the CLI, CI, MCP and API
+clients, unchanged. A request carrying an `Authorization` header is
+authenticated by that header and not by the cookie.
+
+#### Scenario: Script cannot read the session
+- **WHEN** a user logs in through the SPA
+- **THEN** the session is in an `HttpOnly` cookie, and
+  `document.cookie`, `localStorage` and `sessionStorage` contain no
+  session token
+
+#### Scenario: Logout
+- **WHEN** the user logs out
+- **THEN** the server deletes the session row and clears the cookie
+### Requirement: Origin check on cookie-authenticated writes
+The server SHALL check `Origin` on cookie-authenticated writes. Every state-changing request (POST, PUT, PATCH, DELETE) authenticated
+by the session cookie SHALL be rejected with 403 unless its `Origin`
+header exactly matches the serving host, or an entry in the configured
+UI-origin allowlist (scheme + host + port). A missing `Origin` is
+rejected as well. `SameSite` alone SHALL NOT be relied on, because all
+subdomains of one registrable domain (for example
+`{org}.testorama.io`) are the same site.
+
+#### Scenario: Request from another org's subdomain
+- **WHEN** a page on `evil.testorama.io` sends a credentialed POST to
+  `acme.testorama.io/api/...`
+- **THEN** the API responds 403 and nothing changes
+
+#### Scenario: Suffix lookalike refused
+- **WHEN** the serving host is `example.com` and a cookie-authenticated
+  write carries `Origin: https://evil.example.com` or
+  `https://notexample.com` (hosts that merely END with the serving host)
+- **THEN** the API responds 403 — the host compare is exact after the
+  case and trailing-dot fold (`https://example.com.` still matches),
+  never a suffix match; `null`, userinfo-bearing
+  (`https://example.com@evil.com`) and malformed origins never pass
+
+#### Scenario: Same-origin write
+- **WHEN** the SPA served from `acme.testorama.io` sends a POST to its
+  own `/api`
+- **THEN** the Origin check passes
+### Requirement: Deployment modes for browser auth
+Browser auth SHALL support these deployment modes:
+- **Same origin** (embedded server, `ui-proxy` bundle, SaaS where each
+  org host serves both the UI and `/api`): cookie sessions with no
+  CORS. This SHALL be the default and the documented recommendation.
+- **Same site, different hosts** (for example `cloud.example.com` UI +
+  `api.example.com` API): cookie sessions with credentialed CORS. The
+  server itself SHALL emit the CORS headers from the same UI-origin
+  allowlist the Origin check uses: `Access-Control-Allow-Origin` with
+  the exact matching origin (never `*`, never an unchecked echo),
+  `Access-Control-Allow-Credentials: true` and `Vary: Origin`. The SPA
+  sends `credentials: 'include'`.
+- **Cross site** (UI and API on different registrable domains): the
+  cookie would be a third-party cookie that browsers block. This mode
+  SHALL require an explicit opt-in setting (bearer mode). In bearer
+  mode the SPA keeps the session token in memory only, never in
+  `localStorage`. The session has a short idle timeout, and the server
+  logs a startup warning saying bearer mode is the weaker option. In
+  bearer mode an origin in the UI-origin allowlist SHALL receive the
+  session token in the login response body (never a `Set-Cookie` — a
+  host-only `SameSite=Lax` cookie is unusable cross-site) together
+  with the CORS headers the same allowlist emits; the token
+  authenticates via the `Authorization` header, so credentialed CORS
+  is not required for it. Same-host logins keep the cookie even in
+  bearer mode (same-origin browsers keep the stronger credential).
+
+#### Scenario: Wildcard refused
+- **WHEN** an operator configures the UI-origin allowlist as `*`
+- **THEN** the server refuses to start, naming the setting
+
+#### Scenario: Bearer mode from an allowlisted origin
+- **WHEN** bearer mode is enabled and the SPA's origin is in the
+  UI-origin allowlist
+- **THEN** the login preflight is answered with the exact-origin CORS
+  echo, login returns the token in the body with the same
+  `Access-Control-Allow-Origin` (so a real browser can read it), sets
+  no cookie, and the session idles out on the bearer timeout
+
+#### Scenario: Cookie delivery stays the allowlist default
+- **WHEN** the SPA's origin is in the UI-origin allowlist and bearer
+  mode is NOT enabled
+- **THEN** login sets the `__Host-session` cookie (the credentialed
+  CORS split mode) and never returns a token in the body
+
+#### Scenario: Cross-site without opt-in
+- **WHEN** the SPA's origin is on a different site than the API and
+  bearer mode is not enabled
+- **THEN** login fails with a message pointing to the deployment-modes
+  docs, rather than appearing to succeed without a working session
+### Requirement: Tokens never in URLs or logs
+A session token or PAT SHALL NOT appear in URLs, browser history,
+server access logs or error reports.
+
+#### Scenario: Token never in URL
+- **WHEN** any SPA flow completes (login, SSO callback, deep link)
+- **THEN** no session or API token appears in `location`, browser
+  history or server access logs
+### Requirement: User content on a separate site
+Hosted deployments SHALL keep user content off the app's site. In hosted (SaaS) deployments, ingested content that can carry markup
+or script SHALL be served from a separate registrable domain (for
+example `testorama-usercontent.io`) that receives no session cookie.
+That covers HTML/SVG attachments, raw report HTML and any other
+user-uploaded file served inline. Self-hosted deployments MAY keep it
+on the same origin, with the sandbox CSP and
+`Content-Disposition: attachment` rules from "Ingested content is
+untrusted". The user-content host SHALL serve only content addressed
+by unguessable, short-lived signed URLs, and it SHALL serve no API.
+
+#### Scenario: Malicious HTML attachment in SaaS
+- **WHEN** a user opens an HTML attachment that runs script
+- **THEN** the script runs on the user-content domain, cannot read or
+  set cookies for `testorama.io`, and its requests to the API carry no
+  session
+### Requirement: Security response headers on every UI and API response
+UI responses SHALL carry: the CSP (`script-src 'self'`, `object-src
+'none'`, `base-uri 'none'`, `frame-ancestors 'none'` unless an
+embedding feature needs otherwise, `form-action 'self'`),
+`X-Content-Type-Options: nosniff`, `Referrer-Policy:
+strict-origin-when-cross-origin` (or stricter), `Cross-Origin-Opener-Policy:
+same-origin`, and `Strict-Transport-Security` when served over TLS. API
+responses SHALL carry `nosniff` and `Cache-Control: no-store` for
+authenticated JSON. CORS SHALL be off by default, and when enabled it SHALL follow
+"Deployment modes for browser auth".
+`style-src 'unsafe-inline'` stays allowed (naive-ui), and the reason is
+documented in the CSP code. A test SHALL assert each header on a
+representative UI, API, report and attachment response.
+
+#### Scenario: Header regression
+- **WHEN** a change drops `frame-ancestors` from the UI CSP
+- **THEN** the header test fails, naming the missing directive
+### Requirement: Single local security entry point
+`just security` SHALL run every local security scanner and exit
+non-zero when any of them fails. The scanners are: govulncheck (root
+module and `sdk/go`), osv-scanner (go.sum and web/pnpm-lock.yaml),
+gitleaks, Semgrep (registry packs plus `.semgrep/` repo rules), zizmor
+over `.github/workflows/`, the org-scope SQL lint, and
+`pnpm audit --audit-level=high`. Each scanner SHALL also be runnable on
+its own through a private `_sec-*` recipe. CI SHALL invoke the same
+recipes rather than re-implementing their flags. `just setup` SHALL
+report every scanner binary that is missing, naming the install command.
+
+#### Scenario: Clean tree passes
+- **WHEN** `just security` runs on a tree with no unbaselined findings
+- **THEN** it exits 0 and prints one summary line per scanner
+
+#### Scenario: One scanner fails
+- **WHEN** gitleaks detects a secret but every other scanner is clean
+- **THEN** `just security` still runs the remaining scanners, then exits
+  non-zero naming gitleaks as the failing gate
+
+#### Scenario: Missing tool
+- **WHEN** `osv-scanner` is not installed and `just setup` runs
+- **THEN** setup reports it as missing, with its install command
+### Requirement: Reachability-based Go vulnerability gate
+Go dependency vulnerabilities SHALL be gated with govulncheck in
+symbol-reachability mode. A vulnerability whose vulnerable symbol is
+reachable from Testorama code SHALL fail the PR gate. One that is
+present in the module graph but unreachable SHALL be reported without
+failing it.
+
+#### Scenario: Reachable CVE
+- **WHEN** a dependency bump introduces a CVE whose vulnerable function
+  is called from `internal/`
+- **THEN** the PR security job fails and names the CVE id and the call
+  path
+
+#### Scenario: Unreachable CVE
+- **WHEN** a vulnerable package is in go.sum but none of its vulnerable
+  symbols is called
+- **THEN** the job passes and the finding appears in the job output
+### Requirement: Hardened static analysis
+`.golangci.yml` SHALL enable `gosec`, `bodyclose`, `noctx`,
+`sqlclosecheck`, `rowserrcheck`, `errorlint` and `contextcheck` on top
+of the standard set. `web/eslint.config.js` SHALL set `vue/no-v-html`
+to `error`. A finding SHALL be suppressed only inline, on the offending
+line, with a reason (`//nolint:gosec // <reason>`, or the
+eslint-disable equivalent with a description). Path-wide or
+linter-wide excludes for these security linters SHALL NOT be added.
+
+#### Scenario: Unjustified suppression
+- **WHEN** a change adds `//nolint:gosec` with no reason text
+- **THEN** `just lint` fails (golangci `nolintlint` with
+  `require-explanation`)
+
+#### Scenario: Raw HTML in a Vue template
+- **WHEN** a component adds `v-html` without a justified disable comment
+- **THEN** `just web test` fails at the eslint step
+### Requirement: Secret scanning
+Secret scanning SHALL run on every PR over the PR's commits, and
+locally through `just security` over the working tree.
+`.gitleaks.toml` SHALL allowlist only named demo/fixture paths (for
+example `.demo*/` and test fixtures carrying obviously fake tokens),
+and each allowlist entry SHALL carry a comment saying why.
+
+#### Scenario: Leaked credential
+- **WHEN** a PR commit contains an AWS access key or a Testorama PAT
+  outside an allowlisted fixture path
+- **THEN** the PR security job fails and identifies the file and the
+  rule id, without printing the secret value
+### Requirement: CI security workflow and cadence
+`.github/workflows/security.yml` SHALL follow the repo's workflow
+conventions: every action pinned to a commit SHA with a version
+comment, top-level `permissions: contents: read`, `security-events:
+write` granted only to the jobs that upload SARIF, and
+`persist-credentials: false` on checkout. It SHALL run three tiers:
+- **PR + push to main** (blocking): `just security` and the
+  tenancy-isolation tests.
+- **Nightly** (reporting): Go fuzz targets (time-boxed), OWASP ZAP API
+  scan against a demo server driven by `api/openapi-v1.json` and
+  authenticated with a PAT, Trivy image scan of the Dockerfile build,
+  and Trivy config scan of the Dockerfiles and compose examples.
+- **Weekly + PR** (reporting to code scanning): CodeQL for `go` and
+  `javascript-typescript` with the `security-extended` suite, and
+  OpenSSF Scorecard (weekly only).
+Results from Trivy, CodeQL, ZAP and Scorecard SHALL be uploaded as
+SARIF to GitHub code scanning wherever the tool produces SARIF.
+
+#### Scenario: Workflow self-check
+- **WHEN** zizmor runs over `security.yml`
+- **THEN** it reports no unpinned actions, no template injection and no
+  excessive permissions
+
+#### Scenario: Nightly finding
+- **WHEN** the nightly Trivy scan finds a HIGH CVE in the base image
+- **THEN** the job fails, the finding appears in the repo's code
+  scanning alerts, and PR jobs are unaffected
+### Requirement: Automated dependency updates
+`.github/dependabot.yml` SHALL open weekly, grouped update PRs for the
+gomod ecosystem (root and `sdk/go`), npm (`web/`), github-actions and
+docker. Security updates SHALL NOT wait for the weekly window.
+
+#### Scenario: Actions bump keeps pins
+- **WHEN** Dependabot updates a SHA-pinned action
+- **THEN** the PR updates both the SHA and the trailing version comment
+### Requirement: Fuzz targets for untrusted-input parsers
+Go native fuzz targets (`FuzzXxx`) SHALL exist for: scope parsing
+(`auth.ParseScope`, `auth.ParseScopeSet`), every `internal/importfmt`
+result parser, slug and URL segment resolution, and upload/tus header
+parsing. Each target SHALL seed its corpus from existing test inputs.
+A crasher SHALL be committed under `testdata/fuzz/` alongside its fix.
+
+#### Scenario: Nightly fuzz
+- **WHEN** the nightly job runs each fuzz target for its time box
+- **THEN** a panic or hang fails the job, and the failing input is
+  uploaded as an artifact
+### Requirement: Triaged baselines
+Any finding that is accepted rather than fixed SHALL be recorded where
+the tool expects it: an inline suppression with a reason, a
+`.semgrepignore`/`.gitleaks.toml` entry with a comment, an
+osv-scanner/govulncheck ignore entry with a reason and a review-by
+date, or a CodeQL dismissal with a reason. `docs/how-to/security-scanning.md`
+SHALL describe this policy.
+
+#### Scenario: Expired accepted vulnerability
+- **WHEN** an osv-scanner ignore entry passes its review-by date
+- **THEN** `just security` fails until the entry is renewed with a new
+  reason or removed
+### Requirement: Cross-tenant route matrix
+A test SHALL enumerate every operation in `api/openapi-v1.json` and
+call each one as tenant A against resource ids that belong to tenant B.
+Tenant B's resources SHALL include at least a project, a testrun, a
+testcase, an attachment, a comment, a saved filter, a dashboard, a PAT,
+a user/group membership, and a webhook/notification target where those
+resources exist. Every such call SHALL return 404. The response body
+SHALL NOT reveal whether B's resource exists, and B's data SHALL be
+byte-identical after the run. The tenant boundary is the project today
+(auth-tenancy "Single middleware enforcement") and SHALL become the org
+when add-orgs-tenancy lands, with the org fixtures added in that same
+lane. The matrix SHALL be authenticated both as a user session and as
+a PAT.
+
+#### Scenario: Cross-tenant read
+- **WHEN** tenant A's admin calls `GET` on tenant B's testrun id
+- **THEN** the response is 404 with the same body shape as a request
+  for a random non-existent id
+
+#### Scenario: Cross-tenant write
+- **WHEN** tenant A's admin calls `POST`/`PATCH`/`DELETE` on tenant B's
+  project, comment or attachment
+- **THEN** the response is 404 and tenant B's rows, blobs and audit log
+  are unchanged
+
+#### Scenario: Run on both stores
+- **WHEN** the matrix runs in CI
+- **THEN** it runs against SQLite and against Postgres (testcontainers),
+  and both must pass
+### Requirement: New routes are covered automatically
+The route matrix SHALL be driven by the OpenAPI document rather than a
+hand-maintained list. An operation SHALL be excluded only through an
+explicit allowlist entry in the test file, with a reason (for example
+an unauthenticated health endpoint or global-admin-only routes tested
+elsewhere). The test SHALL fail when the OpenAPI document has an
+operation that is neither exercised nor allowlisted.
+
+#### Scenario: Unlisted new endpoint
+- **WHEN** a change adds a route to the OpenAPI document and adds no
+  fixture or allowlist entry for it
+- **THEN** the matrix test fails, naming the operation
+
+#### Scenario: Path parameter without a fixture
+- **WHEN** a new route uses a path parameter type the matrix has no
+  tenant-B fixture for
+- **THEN** the test fails naming the parameter rather than skipping the
+  route
+### Requirement: In-tenant role and scope matrix
+A second matrix SHALL verify privilege boundaries inside one tenant.
+For each role (viewer, editor, maintainer, admin, service) and for
+PATs minted with reduced scope sets, every operation SHALL be allowed
+or denied as `auth.RoleScopes`/`auth.ProjectRoleScopes` and the
+operation's required scope dictate. A denied call SHALL return 403
+naming the missing scope (in-tenant), while cross-tenant calls stay
+404.
+
+#### Scenario: Viewer writes
+- **WHEN** a viewer calls an operation that requires `results:write`
+- **THEN** the response is 403 naming `results:write`
+
+#### Scenario: PAT above its minter
+- **WHEN** a PAT is used for an operation outside its scope set, even
+  though its minter's role would allow it
+- **THEN** the response is 403
+### Requirement: Org-scope SQL lint
+`scripts/check-org-scope.sh` (run by `just security` and CI) SHALL
+fail when an sqlc query or migration-defined view that reads or writes
+a tenant-owned table has no tenant predicate (`project_id`, and
+`org_id` once orgs land). The exception is a query annotated with a
+`-- tenancy: global — <reason>` comment. The list of tenant-owned
+tables SHALL be derived from the schema (the tables that carry the
+tenant column), not maintained by hand.
+
+#### Scenario: Missing predicate
+- **WHEN** a new query `SELECT * FROM test_results WHERE id = $1` is
+  added
+- **THEN** the lint fails, naming the query and the missing tenant
+  column
+
+#### Scenario: Justified global query
+- **WHEN** a retention job's query carries
+  `-- tenancy: global — retention sweeps all tenants`
+- **THEN** the lint passes and lists it in its "global queries" summary
+### Requirement: Matrix proves its own sensitivity
+The isolation suite SHALL contain a guard test proving the matrix can
+fail: with a tenant predicate deliberately bypassed (through a
+test-only hook, not by editing production SQL), at least one matrix
+case SHALL fail.
+
+#### Scenario: Mutation check
+- **WHEN** the test-only bypass is enabled for one store function
+- **THEN** the matrix reports a cross-tenant 200, and the guard test
+  asserts that failure
+### Requirement: Selection criteria for new dependencies
+Every new dependency SHALL meet the criteria below. Before a change adds a dependency (Go module or npm package, direct or
+as a new transitive subtree) or a GitHub Action, the lane SHALL check
+it against these criteria and record the result in the change's
+design.md or lane report:
+- **Need**: the standard library, `golang.org/x/*`, an existing
+  dependency or a small amount of own code cannot do the job
+  reasonably. A dependency is not added for a function you could write
+  in under about 50 lines.
+- **License**: on the allowlist in `docs/how-to/dependencies.md`
+  (permissive licenses compatible with Apache-2.0: MIT, BSD-2/3,
+  Apache-2.0, ISC, MPL-2.0 for unmodified use; OFL for fonts). GPL,
+  AGPL, SSPL and licenses that are missing or unclear are rejected.
+- **Health**: maintained (a release or meaningful commit in the last
+  12 months, issues being answered), more than one maintainer or
+  backed by an organization, no unpatched known vulnerabilities, and
+  an OpenSSF Scorecard/deps.dev score checked and noted.
+- **Footprint**: the size of the transitive tree it pulls in, and
+  for npm, no `install`/`postinstall` scripts. An exception must be
+  explicitly allowlisted in `pnpm.onlyBuiltDependencies` with a reason.
+- **Reach**: for Go, no cgo, `unsafe` or network/exec side effects at
+  `init` time unless that is the package's purpose. For npm, runtime
+  `dependencies` stay minimal: build and test tools go in
+  `devDependencies`.
+
+#### Scenario: Rejected license
+- **WHEN** a change adds an npm package under AGPL-3.0
+- **THEN** the license check in `just security` fails, naming the
+  package and its license
+
+#### Scenario: Trivial dependency
+- **WHEN** a lane proposes a package for a single small helper
+- **THEN** the review rejects it in favor of own code, citing this
+  requirement
+### Requirement: Mechanical dependency gates
+`just security` SHALL include a license gate: `go-licenses` over the
+Go modules, and `pnpm licenses list` checked against the allowlist.
+PRs SHALL run GitHub's dependency-review action, which fails when a PR
+adds a dependency with a HIGH+ advisory or a disallowed license, and
+comments with the list of added dependencies. The `licenses/` +
+`NOTICE` attribution SHALL be regenerated or checked whenever the
+dependency set changes.
+
+#### Scenario: New dependency in a PR
+- **WHEN** a PR adds a Go module
+- **THEN** the dependency-review job lists it, checks its advisories
+  and license, and the PR fails if either is disallowed
+### Requirement: Supply-chain hardening for installs
+- **npm**: installs SHALL use the frozen lockfile (already the case).
+  pnpm SHALL be configured with `minimumReleaseAge` of at least 3 days
+  (except for packages that have a security advisory), so a hijacked
+  release published minutes ago is not installed. Build scripts stay
+  restricted to `onlyBuiltDependencies`.
+- **Go**: builds SHALL run with `-mod=readonly`, the default
+  `GOPROXY` and checksum database (`GONOSUMDB`/`GOFLAGS=-insecure` are
+  never set). `replace` directives in go.mod SHALL point only to local
+  in-repo paths, never to forks, unless the change justifies it.
+- **Actions**: GitHub Actions SHALL be pinned by commit SHA (already
+  the case) and only taken from the `actions/*`, `github/*` or
+  well-known vendor organizations, unless the change justifies it.
+
+#### Scenario: Fresh malicious release
+- **WHEN** a dependency publishes a new version one hour before
+  `just web install`
+- **THEN** pnpm resolves the previous version, and Dependabot proposes
+  the new one once it is older than the minimum release age
+
+#### Scenario: Fork replace
+- **WHEN** a change adds `replace example.com/x => github.com/someone/x-fork`
+- **THEN** review rejects it unless design.md justifies it, and the
+  justification names the upstream issue
+### Requirement: security-audit skill
+A project skill `security-audit` SHALL live at
+`.agents/skills/security-audit/SKILL.md`, the canonical skill folder.
+`.claude/skills/security-audit` SHALL be a relative symlink to
+`../../.agents/skills/security-audit`, so Claude Code discovers the
+same file. No copy is kept. The skill's description SHALL trigger on
+work that touches any of:
+- `internal/auth/`
+- `internal/server/routes_*`
+- `internal/db/migrations/`
+- `internal/netguard/`
+- upload/tus handling
+- `internal/mcp/`
+- `internal/plugin/`
+- CSP/attachment-serving code
+- `web/src/api/`
+- any web code that renders ingested content
+
+The skill SHALL contain:
+- the Testorama threat model:
+  - assets: user and org data, credentials, blobs;
+  - actors: anonymous, cross-tenant user, low-role user, CI service
+    principal, malicious plugin, malicious report content;
+  - entry points: REST API, SPA, OIDC callback, uploads/tus, MCP,
+    plugin host, outbound fetches;
+- the auth checklist from the design doc (OIDC, LDAP, sessions/PATs,
+  passwords, web headers/CSP, attachments, SSRF, audit logging);
+- the web checklist from the web-hardening spec;
+- the dependency checklist from the dependency-policy spec;
+- an implementer workflow: run `just security`, triage the output,
+  write the adversarial test *before* the fix, and extend the tenancy
+  matrix for every new route;
+- a reviewer workflow: an adversarial pass ("can tenant A read or
+  change tenant B's data, can a low-privilege principal escalate, can
+  ingested content run script"), where each finding carries a severity,
+  a `file:line`, the attacker precondition, and a failing test or an
+  exact reproduction. A finding without those SHALL be marked as
+  unverified.
+
+#### Scenario: Skill triggers on auth work
+- **WHEN** a lane edits `internal/auth/oidc.go`
+- **THEN** the skill's description matches the work, so the agent loads
+  the checklist
+
+#### Scenario: One file, two discovery paths
+- **WHEN** `.agents/skills/security-audit/SKILL.md` is edited
+- **THEN** `.claude/skills/security-audit/SKILL.md` resolves to the same
+  content, and `just check committed` fails if the symlink is missing
+  or broken
+### Requirement: Security pass in the existing review step
+There SHALL NOT be a separate security agent. When a change's diff
+touches any of the skill's trigger paths, the existing fresh-context
+review (AGENTS.md law #4) SHALL load the `security-audit` skill and run
+its reviewer workflow in addition to the normal review. That change
+SHALL NOT be committed while its HIGH/CRITICAL findings are open,
+unless the user explicitly accepts them. `AGENTS.md` and the
+`testorama-lane` skill SHALL document this. The built-in
+`/security-review` command remains an optional ad-hoc check.
+
+#### Scenario: Auth change review
+- **WHEN** a change modifies `internal/auth/sessions.go`
+- **THEN** its review loads `security-audit`, reports findings in the
+  required format, and the commit waits until HIGH/CRITICAL findings
+  are fixed or accepted by the user
+### Requirement: LDAP checklist carried into add-ldap-auth
+The skill's LDAP section SHALL require all of the following:
+- filter escaping via `ldap.EscapeFilter` for every user-supplied
+  value;
+- LDAPS or StartTLS with certificate verification on (no
+  `InsecureSkipVerify`);
+- rejection of an empty password before any bind (an empty password
+  makes the bind unauthenticated, which servers report as success);
+- dial and search timeouts;
+- one generic error for unknown user and for wrong password;
+- login rate limiting through the existing limiter.
+
+When add-ldap-auth is specced, its spec SHALL include these as
+requirements.
+
+#### Scenario: Empty-password bypass
+- **WHEN** the LDAP login is called with a valid username and an empty
+  password
+- **THEN** it is rejected before any bind, with the same error as a
+  wrong password

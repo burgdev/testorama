@@ -1,0 +1,1189 @@
+# web-ui-defects Specification
+
+## Purpose
+
+The defects surfaces: the registry with its tree and filters, the defect detail view with its tabs, and the triage engine's UI laws — signatures, patterns, queue and deep links.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `defect-view` — 23 requirements — the defect detail view, registry tree and tabs
+- `triage-defects` — 17 requirements — triage UI and engine — secondary: the fingerprint, mute and MERGE engine laws serve the API plane
+
+## Requirements
+
+### Requirement: The defect header fits every verified width (FX-1)
+The defect detail header SHALL stay legible at the verified widths
+(1440, 1180, 980) in both themes. The Change-state path popover SHALL
+open rightward from its summary's left edge with its width clamped to
+the detail container, so its bounding box stays inside the pane. The
+state pill SHALL never clip its own word (its base style outranks the
+shared info-line chrome) and SHALL fill with a solid status `-bg`
+pairing an on-bg word (the report's StatusLabel grammar). The info
+line SHALL wrap whole facts only: every fact is nowrap with a 4px
+row-gap between wrapped lines, and the hit/miss dots hide below a
+520px detail container (a container query, never viewport media). The
+defect title SHALL be a heading (h2) wearing the report's 2-line
+clamp; rename SHALL be a separate pencil button or the `r` key, never
+a click on the title. The tab strip SHALL keep every tab reachable
+when it overflows (horizontal scroll) with a fade-mask affordance at
+the overflowing edge(s). The lifecycle track's exit label SHALL never
+truncate and SHALL carry its from-any-state law in words, never as a
+connector under one node; the track caps at ~560px.
+
+#### Scenario: the popover at the verified widths
+- **WHEN** the Change-state popover opens at 1440, 1180 or 980
+- **THEN** its bounding box lies inside the detail pane and the
+  viewport, and the lifecycle track it teaches is fully readable
+
+#### Scenario: the pill keeps its word
+- **WHEN** any state pill renders in the header info line
+- **THEN** the pill's scrollWidth does not exceed its clientWidth and
+  the word reads whole in both themes (the Open pill's word sits on
+  the white on-bg, not a dark tone-on-tone pair)
+
+#### Scenario: narrow widths wrap facts, never words
+- **WHEN** the info line outgrows the pane below ~1200px
+- **THEN** whole facts move to a wrapped line (4px row gap) with no
+  mid-word breaks and no fact overlapping another; under a 520px
+  detail container the dots cede the line to the facts
+
+#### Scenario: a stray click on the title
+- **WHEN** the defect title is clicked
+- **THEN** nothing happens: the title is an h2 heading, and rename
+  opens only through its pencil button or the `r` key, both seeding
+  the draft from the current title
+
+#### Scenario: the exit reads whole, draws no false branch
+- **WHEN** the lifecycle track renders (popover or Overview rail)
+- **THEN** the exit label reads "Closed: not a defect" in full beside
+  "from any state", no connector implies a single exit node, and the
+  track spans at most ~560px
+### Requirement: Truthful defect facts (FX-2, the sweep's M2/M3/M4; the owner round 2026-11-10 refines the dots)
+The defect detail's facts SHALL state only what the wire carries, and
+every surface counting the same feed SHALL agree. The header's last-10
+hit/miss dots SHALL render standalone filled dots with NO connecting
+line (a joined line reads as a progress stepper): a run whose LATEST
+attempt carries an occurrence of this defect is a filled failed-tone
+dot; a run with no latest-attempt match where a linked case passed is
+a filled passed-tone dot; every other run that exercised the cases is
+a HOLLOW neutral ring, never a status hue (unknown is a result status,
+not a defect fact). The filled/hollow shape difference SHALL pair the
+tone so a dot is never color alone. A retried case's run is ONE dot
+reading the NEWEST attempt's outcome (the retry law, item 5): an
+occurrence riding only a superseded attempt does not color the dot
+(latestOccurrences, not occurrences) and the dot's accessible name
+SHALL mention the run's retry count when the wire carries one. A nopass
+run whose wire carries ranNoMatch > 0 SHALL name the honest fact
+("N linked case(s) failed without matching this defect") in its
+accessible name, replacing the pre-wire hedge sentence. The Test runs
+tab counter SHALL count the runs where the defect matched (the hit
+runs; the tab itself lists the wider exercise universe with per-row
+match state) and the Overview timeline head SHALL read "Last N runs, H
+with this defect" off the same timeline feed. The registry Overview
+SHALL speak the plain-language vocabulary (stateLabel chips, the
+"Suggested" stat tile) and the ? cheat sheet SHALL list Shift+C "pick
+what to compare" with verbs from the verb table, never the wire verbs.
+The Compare action SHALL be a split button: the word links the defect
+compare surface, the caret opens the compare target picker (the
+picker's visible entry).
+
+#### Scenario: the run that ran but did not pass (the wire gap, CLOSED)
+- **WHEN** a linked case ran in a run, none of them passed, and this
+  defect matched nothing in it
+- **THEN** the dot renders the hollow neutral ring whose accessible
+  name states the wire's facts: ranNoMatch > 0 names the
+  failed-without-matching count, else the sentence reads "no failure
+  of this defect; no linked case passed" — the timeline tick's
+  ranNoMatch field is the per-run outcome the FX-2 ledger wanted (the
+gap is closed by the owner round's wire extension; a legacy feed
+without the field keeps the hedge sentence)
+
+#### Scenario: the numbers agree
+- **WHEN** the timeline feed holds N runs of which H carry this defect
+- **THEN** the Test runs tab badge reads H (the runs where the defect
+  matched: the tab lists the wider case x run exercise universe with
+  per-row match state, and its badge names the hit runs), the Overview
+  timeline head reads "Last N runs, H with this defect", and the info
+  line's occurrence count keeps its own noun; no surface re-labels
+  another surface's number
+
+#### Scenario: the split Compare button
+- **WHEN** the Compare caret is pressed
+- **THEN** the compare target picker opens in the strip slot, the
+  caret's aria-expanded mirrors the picker's state, and the Compare
+  word still links the defect compare surface directly
+
+#### Scenario: the sheet lists the picker's key
+- **WHEN** the ? cheat sheet renders
+- **THEN** Shift+C reads "pick what to compare", the verify/invalidate
+  wire verbs are absent, and the state verbs match the verb table
+  ("close as fixed", "close as not a defect")
+### Requirement: Type floors and case laws (FX-4)
+The defect view surfaces SHALL obey the recorded type rulings on every
+surface under `web/src/components/defects/**` and
+`web/src/views/Defect*`: no UPPERCASE small caps anywhere (R12),
+section heads and field-label heads in sentence case at
+`--tor-text-sm` 600 with no letter-spacing, and content text never
+below the 12px floor (`--tor-text-min`; RECORDED USER RULING
+2026-11-09: "For some text 11px might be okay, e.g. small subtitle
+with id or so. All relevant text should be min 12") — inside
+`.tor-type-v1`, where `--tor-text-2xs` dips to 11px, ONLY ids and
+auxiliary chips (id chips, source/marks, keycaps, attribution meta,
+carets, role connectors) keep 2xs; every content use (state words,
+action labels, values, guidance, reading text, diff marks) reads
+`--tor-text-min`. Visible copy SHALL NOT contain em-dashes (period or
+colon instead). The classification is recorded per use in
+`web/tests/defectsFloorsFx.spec.ts` (the exact per-file ledger, the
+ux-overhaul lane E precedent).
+
+#### Scenario: no uppercase small caps
+- **WHEN** the defect view surfaces render (registry, detail, tabs,
+  dialogs, compare, pattern editor, cheat sheet)
+- **THEN** no stylesheet under the zone declares
+  `text-transform: uppercase` — heads read sentence case at
+  `--tor-text-sm` 600 (the ? sheet's section heads, the Test cases
+  tab's head, the pattern editor's Browser preview head, the server
+  check head, the compare picker's Base/Current field labels, the
+  composer's Sections legend, the compare view's Base label), and the
+  split mark chip reads plain "split"
+
+#### Scenario: content never under the floor
+- **WHEN** a state word (failed, muted, confirm, Open/Suggested), an
+  action label (Edit pattern (e), Link, the registry row verb), a
+  value (run duration, occurrence case count), guidance (the deduped
+  frames note, the frames-between note, the mutes hint, the split
+  pins subtitle), reading text (a failure message line) or a diff
+  mark (changed/attached/match) renders inside `.tor-type-v1`
+- **THEN** its rule reads `var(--tor-text-min)` — 12px, never the
+  11px step
+
+#### Scenario: ids and auxiliary chips keep 2xs
+- **WHEN** an id (case id, run ids, issue ref, branch ref) or an
+  auxiliary chip (computed/override source chip, window tags, the
+  split mark, the base role mark, keycaps, the filter slash, actor
+  initials, attribution meta lines, carets) renders
+- **THEN** it may keep `var(--tor-text-2xs)` — the 11px license is
+  for auxiliary metadata only
+
+#### Scenario: no em-dashes in visible copy
+- **WHEN** any visible copy renders (text nodes, titles, tooltips,
+  empty states)
+- **THEN** it uses a period or colon, never an em-dash ("No runs in
+  the current filter: the case is still linked to this defect";
+  "pinned for split (from the compare view): leads the preview")
+
+#### Scenario: the registry table-head exception (LEDGERED, out of
+FX-4's zone)
+- **WHEN** the registry's TABLE anatomy renders its column heads
+- **THEN** `.reg th` in `RegistryLane.vue` still declares
+  `text-transform: uppercase` — the one remaining hit in the zone
+  grep, flagged to the RegistryLane frame owner (FX-4's zone carved
+  RegistryLane out except CSS values where M7 demands; this is M6,
+  the R12 case law). The fix is one rule (sentence case,
+  `--tor-text-sm` 600, drop the transform + tracking); until the
+  owner lands it, `defectsFloorsFx.spec.ts` carries it as the
+  single-entry known-remaining ledger so any SECOND uppercase hit
+  anywhere in the zone fails the gate
+### Requirement: The registry split width model
+The registry list pane width SHALL default to clamp(340px, 30% of the
+split body, 460px). While no user pick exists (fresh visit, or after a
+reset forgets the pick) the default SHALL follow the pane: recomputed
+on mount and on every resize, in both directions. A user pick (a
+released drag, an arrow step, a bound jump) SHALL replace the default
+and only re-clamp into the current bounds on load and resize. A drag
+position SHALL persist on release only, never per pointer move;
+discrete keystrokes (arrow step 32px, Home/End bounds) SHALL persist
+per press. Bounds SHALL be 240px minimum and 560px maximum with a
+280px right-pane floor. A reset (double-click or Enter on the divider)
+SHALL remove the stored pick (key `tor.defects.listWidth`) so the
+default follows the pane again.
+
+#### Scenario: the default follows the pane
+- **WHEN** no pick is stored and the window resizes
+- **THEN** the list width recomputes as clamp(340px, 30%, 460px) of
+  the new pane, growing and shrinking, without writing a pick
+
+#### Scenario: a drag persists on release only
+- **WHEN** the divider is dragged through several positions
+- **THEN** no width is written during the moves, and exactly one write
+  lands on release (the last position)
+
+#### Scenario: a stored pick obeys today's bounds
+- **WHEN** a pick saved at a wider pane is loaded onto a narrower one
+- **THEN** it clamps to min(560, pane - 280) and the pick survives the
+  big window again
+
+#### Scenario: reset forgets the pick
+- **WHEN** the divider is double-clicked or Enter is pressed on it
+- **THEN** the stored pick is removed and the default split returns
+  and follows the pane again
+### Requirement: Status grouping never hides an active chip filter
+Under Group by Status the status chip row SHALL drop (one control per
+dimension), but any active chip set (picked before grouping, or
+carried by a `?status=` deep link) SHALL remain visible as a one-line
+affordance naming the active filter, with a Clear control that empties
+the chip set. The affordance SHALL disappear when the set is empty.
+
+#### Scenario: deep link into a grouped session
+- **WHEN** the URL carries `?status=` and the session's grouping is
+  Status
+- **THEN** the registry shows the filter affordance on arrival and
+  Clear restores every group
+### Requirement: The registry tree ARIA structure
+The registry list SHALL be a `role="tree"`. A group header list item
+SHALL be `role="treeitem"` carrying `aria-level="1"` and
+`aria-expanded` (true or false, never absent); its inner button SHALL
+be the activation target without its own expanded state. A registry
+row SHALL be `role="treeitem"` with `aria-level` = depth + 1 (level 2
+under a group, level 1 at the root).
+
+#### Scenario: the group treeitem exposes its expanded state
+- **WHEN** a group's toggle button is activated
+- **THEN** the group's treeitem li flips aria-expanded and the row
+treeitems beneath it render at level 2
+### Requirement: Group expansion defaults and j/k roving focus
+Grouped lists SHALL expand Suggested and Open by default, and j/k focus
+The default expansion law (Suggested and Open under Group by Status;
+every group under the other groupings) SHALL also apply to groups that
+first appear after mount (an async feed landing or a reload), while a
+group the user collapsed themselves stays collapsed through data
+reloads. The j/k cursor SHALL move roving focus to the target row's
+open button; when the target sits inside a collapsed group, the group
+SHALL expand (never toggle) and the row SHALL take focus.
+
+#### Scenario: the feed lands after mount
+- **WHEN** the session remembers Status grouping and the rows load
+  asynchronously after mount
+- **THEN** the Suggested and Open groups stand expanded without any
+  user interaction
+
+#### Scenario: j crosses into a collapsed group
+- **WHEN** j moves the cursor onto a row inside a collapsed group
+- **THEN** the group expands, the row takes focus, and k moving back
+  into an expanded group never collapses it
+### Requirement: One defect view for every subject kind
+The detail surface for registry rows SHALL be a single view component
+rendering a subject of kind defect, suggestion, or mute. All kinds
+SHALL share the same header grammar, strip slot, tab bar and tab
+bodies; kinds differ only in primary verb, stepper state, and which
+tabs are disabled (with a one-sentence reason).
+
+#### Scenario: queue row opens the tabbed view
+- **WHEN** a queue (suggestion) row is opened
+- **THEN** the same view renders with the Queue glyph, the confirm /
+  merge / verify verbs, and the strip slot armed per tier
+- **AND** the tab ids are identical to a defect's
+
+#### Scenario: confirming transforms the view in place
+- **WHEN** a suggestion is confirmed while its view is open
+- **THEN** the URL replaces to the new defect, the header crossfades
+  to Known, and the selected tab is kept (no "Open" toast)
+### Requirement: Two widths, one component
+The view SHALL render in a pane width (the registry split) and a full
+width (`?full=1`, in-place expand: list hidden, shell kept, prev/next
+pager over the filtered registry). An `Open standalone` affordance
+SHALL produce `?nav=0&full=1`. Esc SHALL close in order: open strip,
+then full width, then the detail.
+
+#### Scenario: full width survives reload
+- **WHEN** a defect deep link carries `?full=1&tab=signature`
+- **THEN** reload and Back preserve both keys
+### Requirement: The tab set
+Tabs SHALL be Overview, Test runs, Test cases, Issues, Signature,
+Activity (owner ruling Q10: "Signature" per the designer). The pattern
+editor SHALL live in the Signature tab (Q3). Empty tabs disable with a
+reason; the selected tab persists across selection and kind changes.
+
+<!-- synthesized in sync-openspec-specs: scenario body — the archived header carried none -->
+#### Scenario: the six tabs render with icons and counters, disabled tabs expose their reason
+- **WHEN** the defect detail renders for any subject kind
+- **THEN** the six tabs render with icons and counters, an empty tab disables with its reason, and the selected tab persists across selection and kind changes
+### Requirement: The Signature surface
+The Signature tab SHALL show: the matching rule sentence; the message
+line and BOTH trace windows (entry and root-cause), each tagged
+[matching key] or [info only] in text plus glyph; every fingerprint
+input with the full hash and a Copy affordance; the raw sample; a
+"Same root cause" list with per-row Merge here / Merge selected here;
+and the pattern editor below. No value SHALL be readable only in a
+tooltip; hashes and messages wrap or offer Copy.
+
+#### Scenario: root-cause merge
+- **WHEN** the root-cause surface lists siblings sharing the
+  root-cause window
+- **THEN** each row offers a consequence-first merge into the open
+  defect, and suggestion rows offer Attach here
+### Requirement: Activity always shown (owner ruling Q8)
+The Activity tab SHALL be enabled for defects, suggestions, and mutes;
+a subject-scoped activity feed SHALL back it (suggestion and mute
+events included). Until a subject has events, the tab shows an honest
+empty state, never a disabled tab.
+
+<!-- synthesized in sync-openspec-specs: scenario body — the archived header carried none -->
+#### Scenario: the Activity tab is always present and opens its feed for any defect
+- **WHEN** a defect, suggestion or mute opens its detail
+- **THEN** the Activity tab is enabled and opens its subject-scoped feed (suggestion and mute events included); with no events yet it shows the honest empty state, never a disabled tab
+### Requirement: Issues tab
+The Issues tab SHALL list linked issues (tracker glyph, ref, title,
+source, state, addedBy/when, open + remove with undo), a paste-URL add
+bar, a Create issue tracker picker, and the Copy issue text composer
+dialog. Suggestions disable Issues with "Issues attach to defects.
+Confirm first." (Q5).
+
+<!-- synthesized in sync-openspec-specs: scenario body — the archived header carried none -->
+#### Scenario: the issues tab lists, links and creates tracker issues for the defect
+- **WHEN** a confirmed defect's Issues tab renders
+- **THEN** linked issues list with tracker glyph, ref, title, source, state and add/remove with undo, the paste-URL bar, tracker picker and Copy issue text composer are offered, and for a suggestion the tab disables with "Issues attach to defects. Confirm first."
+### Requirement: The Compare action's target picker (V3-D)
+The defect view's Compare action (Shift+C) SHALL open a compare target
+picker in the strip slot region: two run selectors over the defect's
+run timeline (latest two by default, current = newest), the last-10
+hit/miss dots as quick picks for the current side, and a link to the
+defect compare view. Every compare landing SHALL be a LINK into the
+composed compare surfaces (the advisor round's reuse law): the unified
+run-pairing page, the same pairing with `?mode=dual`, and the vs deep
+link pairing the defect's newest occurrence in each picked run (left =
+current, right = base). No compare pane is embedded in the defect view.
+The picker SHALL close on Esc (the view's ladder), on a selection
+switch, and via its close verb; while open the shell keymap yields.
+A grammar whose pair cannot be built SHALL degrade with a visible
+reason, never a dead control.
+
+#### Scenario: Shift+C picks the latest two runs
+- **WHEN** a defect with two or more timeline runs is open and Shift+C
+  is pressed
+- **THEN** the picker opens with base = the second-newest run and
+  current = the newest, and Compare runs links to
+  `/testruns/{current}/compare?base={base}`
+
+#### Scenario: the three grammar links
+- **WHEN** the picker is open with a valid pair
+- **THEN** Compare runs links to the run-pairing page (Diff mode, no
+  mode param), Side by side links to the same pairing with
+  `?mode=dual`, and vs links to `/compare?left={current occurrence}
+  &right={base occurrence}` with the run context of each side
+
+#### Scenario: the vs verb without a retained occurrence
+- **WHEN** one picked run has no occurrence in the loaded occurrences
+  feed
+- **THEN** the vs verb renders disabled with its reason exposed
+  (aria-describedby), never a silent dead control
+
+#### Scenario: dropped filter levels (BLOCKED, ledgered with cause)
+- **WHEN** the picker renders
+- **THEN** no filter level (all results / failing only / this defect's
+  results) appears, because the run-pairing compare page's filter is
+  component state with no URL param grammar (comparePage.ts exposes
+  none; the view reads none); a linked level would be a dead control.
+  The levels are BLOCKED on a filter param seam in the compare page
+  (a future additive `?filter=` owner lane), not dropped as unwanted.
+### Requirement: The Test runs tab lists the defect's exercise universe (M8 + the owner round 2026-11-10)
+The Test runs tab SHALL list the defect's case x run exercise universe
+(GET /defects/{id}/occurrences?scope=runs): every (case, run) pair of
+the linked and affected cases with the pair's LATEST attempt as the
+row, each row carrying the honest matchState (matched this signature /
+ran this case without a match / passed in this run, the wire's
+derivation; a row without the field is an occurrence). The test's FULL
+NAME SHALL be the row's primary label (the case's full name first, the
+attempt's own as the fallback) and the res_ id SHALL ride as auxiliary
+mono (the owner's item 2: "it is more important than the res_ id").
+Every row SHALL carry a match badge whose SHAPE pairs the tone (filled
+failure-family with a glyph for matched, hollow neutral without a
+glyph for ran, filled passed-family with a check for passed), never
+color alone. The tab SHALL mount the compare surfaces' shared
+CompareFilterBar above the run groups as a consumer, never a second
+style: a filter field matching test name, run and branch, the match
+chips Match / No match / No passed ("bottom match" is not derivable
+from the wire, which knows only matched-or-not, and collapses into
+Match until a signature-window tier exists), and the M8 chips Failed /
+Broken / Changed / This branch as client-side filters over the loaded
+rows. Counts SHALL be whole-set numbers over every loaded row; a
+dimension with no rows in the loaded feed SHALL render its chip
+disabled at count 0, never hide it; the chips of one dimension OR
+together while the other dimension and Changed and This branch (the
+branch of the defect's newest occurrence) AND with them; a filter that
+empties the view SHALL render an honest empty state with a clear verb
+while the tab's pager stays reachable, and the filter state SHALL
+reset on a defect switch. Every FAILURE row (matched or ran) SHALL
+carry the per-row vs verb (the report History tab's row-compare
+grammar): a link pairing this row (left, leftRun = its run) with the
+SAME CASE's newest occurrence in the base run (right, rightRun = the
+run's predecessor in the loaded feed, the run-pairing page's default
+base resolution). A pair that cannot be built SHALL degrade with its
+reason exposed, never a dead link or a silent gap. A PASSED row
+carries no vs control at all: there is no failure to diff. The run
+group's count SHALL read the group's MATCHED rows ("n of M failed
+with this defect"; a green run honestly reads 0).
+
+#### Scenario: the row set and the honest states
+- **WHEN** the tab renders with its feed loaded
+- **THEN** every (case, run) pair appears as exactly one row whose
+  matchState is matched, ran or passed, the primary label is the
+  test's full name, the res_ id rides auxiliary mono, and the match
+  badge's shape and word state the derivation
+
+#### Scenario: the match chips filter the match dimension
+- **WHEN** Match is pressed
+- **THEN** only matched rows stay visible while every chip count keeps
+  its whole-set number; No passed selects every non-passed row
+  (matches and no-matches together); a dimension with no rows
+  disables at count 0
+
+#### Scenario: the filter field narrows by test, run and branch
+- **WHEN** the filter field carries a needle
+- **THEN** only rows whose full name (case or attempt), run title or
+  RUN- short id or tail, or branch carry the needle stay visible,
+  groups emptied by the needle hide, and the chip counts keep reading
+  the whole set
+
+#### Scenario: the honest filtered-empty state
+- **WHEN** a filter empties the view while rows are loaded
+- **THEN** the tab reads "No rows match the current filter." with a
+  Clear filter verb, and Load more stays reachable (a later page may
+  hold the matches the current one lacks)
+
+#### Scenario: every failure row carries a vs link
+- **WHEN** a matched or ran row renders and the same case has an
+  occurrence in the base run
+- **THEN** the vs links to compare-results with left = this row
+  (leftRun = its run) and right = the same case's newest occurrence in
+  the base run (rightRun = the base run), the shape CompareEntryView
+  redirects into the run-pairing page at the case; a passed row
+  renders no vs control at all
+
+#### Scenario: the vs without a pair degrades with its reason
+- **WHEN** a failure row's run has no older run in the loaded feed, or
+  the same case has no occurrence of this defect in the base run
+- **THEN** the vs renders disabled with its reason exposed (title and
+  aria-label), never a dead link or a silent gap
+### Requirement: Retries never render as peer rows (the owner round 2026-11-10, item 5)
+Attempts of one (case, run) pair SHALL never render as peer rows on
+any defect surface. The LAST attempt SHALL be the row (its outcome is
+the row's status, match state and label); the retry count SHALL ride
+as an icon+number affordance on the row; the full attempt list (each
+attempt with its own match flag, in ingest order) SHALL live in a
+collapsible under the row. The header history dots follow the same
+law: a retried case's run is ONE dot reading the newest attempt's
+outcome. The wire SHALL carry the attempt set per pair (attempt
+number, status, match, duration, time) and the timeline tick SHALL
+carry the run's retry count.
+
+#### Scenario: the retried pair in the runs tab
+- **WHEN** a case ran twice in one run (the first attempt matching the
+  defect, the retry passing)
+- **THEN** the tab renders ONE row for the pair whose matchState reads
+  the LAST attempt (passed), the retry affordance carries the count,
+  and the collapsible lists attempt 1 with its match badge and attempt
+  2 marked latest, the earlier attempt never a peer row
+
+#### Scenario: the retried run in the header dots
+- **WHEN** the same run is summarized by the header dots
+- **THEN** the run is ONE dot whose tone reads the newest attempt's
+  outcome and whose accessible name mentions the retry count
+### Requirement: The Test runs tab groups by test runs or tests (owner round 3, item 7)
+The Test runs tab SHALL carry a Group-by toggle with exactly two
+values, Test runs (the landing grouping: one group per test run, its
+tests under it) and Tests (one group per test case, its runs under
+it), remembered per session under `tor.defects.runsGroupBy`. The
+Tests grouping SHALL regroup the SAME loaded rows client-side (no
+refetch, no new wire): each test group's header carries the case's
+FULL NAME and its match summary ("n of m runs matched", the matched
+count reading the matchState law), and the runs listed under it keep
+their per-run matchState badges with the RUN identity (short id +
+title tail) as the row's context label — the case full name is not
+repeated inside its own group's rows. Both groupings SHALL keep the
+shared CompareFilterBar and its filter semantics, the M8 nesting
+law (the disclosure button with its label cluster as siblings), and
+the first-three expansion default per grouping.
+
+#### Scenario: the toggle regroups without a refetch
+- **WHEN** the Tests toggle is pressed on a loaded tab
+- **THEN** the case groups render (full name + "n of m runs
+  matched" headers, the runs under with their match badges and run
+  context), the occurrence feed is NOT fetched again, and the
+  session remembers the choice on the next mount
+
+#### Scenario: the filters keep working over the regrouped view
+- **WHEN** a chip or text needle is active under the Tests grouping
+- **THEN** the same predicates narrow the regrouped rows (a group
+  emptied by the filter hides), and toggling back to Test runs
+  restores the run grouping with its headers
+### Requirement: Run properties on the runs tab (owner round 3, item 8)
+The runs tab SHALL show each run group's properties (the history view's chosen
+The runs-scope wire (`GET /defects/{id}/occurrences?scope=runs`)
+SHALL carry each row's testrun's PUBLIC properties (`runProperties`:
+key→value, last source wins per key, `_`-prefixed internal keys
+stripped — the run detail's own fold); the plain occurrence scope
+carries nothing. The run group header SHALL render a compact props
+line under the run title: the history view's CHOSEN property subset
+first (the settings-defined `prop.*` columns of historyPrefs, chosen
+order, absent keys render nothing), then the remaining ad-hoc keys
+key-ascending, capped at 4 visible chips; `branch` never duplicates
+the branch chip the header already carries. The line's values SHALL
+be visible text (never tooltip-only); the FULL set (branch included)
+SHALL be one popover away (a +N overflow button when the line hides
+non-branch properties; Esc and outside click close it). The line
+stays visible when the group's rows are collapsed (header metadata,
+not row content); a run whose only property is branch renders no
+line. Under the Tests grouping each row SHALL carry its run's
+chosen-first property chips (capped at 2, the history row grammar)
+instead of a props line.
+
+#### Scenario: the props line and its order
+- **WHEN** a run carries properties and the user has chosen history
+  columns `env.stage` and `priority`
+- **THEN** the line under the run title reads those first (chosen
+  order, this run's values), then the remaining keys key-ascending,
+  capped at 4, with branch excluded; every value is visible text
+
+#### Scenario: the popover carries the full set
+- **WHEN** the +N overflow opens the popover
+- **THEN** every property of the run renders in the two-column
+  Labels-grid grammar (branch included), Esc and an outside click
+  close it, and the line itself remains readable underneath
+
+#### Scenario: the wire fold is the run detail's own
+- **WHEN** a run carries two sources for one key and an internal
+  `_`-prefixed key
+- **THEN** every runs-scope row of that run carries the same folded
+  map (the last source wins, the internal key absent), and the plain
+  occurrence scope carries no runProperties at all
+### Requirement: No interactive nesting in the run header (M8)
+The run group header SHALL be a disclosure button (the chevron,
+aria-expanded, aria-controls over the run's rows) with the run link as
+its SIBLING, and a row's vs verb SHALL sit outside the row's result
+anchor. The defect view never nests one interactive element inside
+another: no link inside a button, no control inside an anchor.
+
+#### Scenario: the run header anatomy
+- **WHEN** a run group header renders
+- **THEN** the disclosure button contains only its chevron (no anchor,
+  no nested control), the run link is its sibling in the same header
+  row routing to the run report, and expanding rides the button alone
+### Requirement: The registry chips' whole-set counts (the owner round 2026-11-10, item 4)
+The registry status chips' badge numbers SHALL be WHOLE-SET counts,
+always: the number of rows the chip ALONE would select over the
+unfiltered population (the server envelopes' whole-set totals for the
+single-chip dimensions, fetched without the search). A badge SHALL
+NOT change when another chip, the search, the Category or the Override
+filter activates (never a facet-of-the-filter number). A chip SHALL
+disable only when its whole-set count is zero (an honest empty, never
+a filter artifact); a chip with a nonzero whole-set count SHALL stay
+clickable under any active filter, and a set that selects zero rows
+(every named set empty) SHALL render the list's honest empty state
+naming the filter while the badges keep their whole-set numbers.
+(Owner round 3, item 6: the Muted + Closed example below was the
+AND-composition's "provably empty" claim — retired with that
+composition; under the OR set the pair shows both sets.)
+
+#### Scenario: the counts never move with a filter
+- **WHEN** a chip is pressed, the search narrows, or a quick filter
+  (Category, Override) activates
+- **THEN** every other chip's badge keeps its whole-set number (Total
+  (100) to Open (1) leaves Closed at its whole-set count and Suggested
+  at its whole-set count), and only the LIST narrows
+
+#### Scenario: the one honest disable
+- **WHEN** a chip's whole-set count is zero
+- **THEN** the chip renders disabled at count 0; a nonzero chip under
+  any filter stays clickable, and a set whose every member selects
+  zero rows shows the empty state, never a disabled chip whose count
+  lied
+### Requirement: The registry status filter is an OR set with single-select chips (owner round 3, item 6)
+The `?status=` URL parameter SHALL be an OR set: a comma-separated
+list unions the rows each named status ALONE selects, so
+`?status=open,queue` shows BOTH sets (open defects ∪ every
+suggestion). The row-matching law SHALL be exactly the badge law's
+per-chip-alone predicate (countForChip's): open and closed select
+their state-bucket defect rows, queue selects every suggestion row
+(any candidate state), muted selects every mute row. The registry
+chips SHALL be single-select: clicking a chip sets its one status
+(replacing whatever was active); clicking the sole active chip
+untoggles back to Total; the comma list is the URL/deep-link grammar,
+never a click away. A URL carrying a list SHALL highlight every chip
+it names (aria-pressed, accent band ON) — the honest mirror of the
+URL truth (highlighting none would read Total over a filtered list) —
+and the first chip interaction collapses the list to that one
+status.
+
+#### Scenario: the owner's exact deep link
+- **WHEN** the registry opens at `?status=open,queue`
+- **THEN** both sets show (the open defects AND every suggestion),
+  the Open and Suggested chips render pressed, Total renders
+  unpressed, and clicking any one chip collapses the filter to that
+  single status
+
+#### Scenario: one chip per click
+- **WHEN** Open is active and the Suggested chip is clicked
+- **THEN** the URL carries `?status=queue` alone (the chips never
+  compose through clicks); clicking the sole active chip returns to
+  Total (the empty set)
+
+#### Scenario: the retired AND-composition
+- **WHEN** a list names a kind chip and a state chip together
+  (open,queue or closed,muted)
+- **THEN** the sets union (never the old candidate-state narrowing:
+  closed,muted shows the closed defects AND the mutes — the old
+  "provably empty Muted+Closed" was the composition this ask
+  retires), and the badges keep their whole-set counts
+### Requirement: Registry polish (the Opus sweep's M10 + m1-m11 wave)
+The registry and overview surfaces SHALL teach row kind, stay honest
+under polish, and keep selection neutral:
+
+- **Kind suffix chip (M10).** Every SUGGESTION row in the list
+  anatomy SHALL render its kind ("fingerprint suggestion", "merge
+  candidate", "scope suggestion", "verify suggestion") as an
+  auxiliary suffix chip at the licensed 11px step, ALWAYS rendered
+  (never a collision-only heuristic: a title-prefix twin can sit on
+  the next page or arrive with the next reload, and suggestions are
+  exactly the rows whose kind must be known before confirming).
+  Defect and mute rows SHALL NOT carry the chip (their kind mark is
+  the state glyph and its word). The list row's treeitem accessible
+  name SHALL separate its parts (state word, title, kind, count) so
+  it never reads as one run-together string.
+- **The overview plot (m1).** The aggregate occurrences-per-run plot
+  SHALL cap each rendered bar at ~24px (the strip's width composes
+  min(100%, n x (cap + gap)px)), keep the theme-damped failed token
+  for fills, and carry exactly ONE short caption sentence naming the
+  counted set and the runs-that-fired evidence rule.
+- **The latest rows (m2).** A latest-defect row's sparkline SHALL sit
+  inside the row, right-aligned next to its meta line (one cluster
+  with the occurrence/case/seen facts), never detached at the pane's
+  far edge.
+- **The facts line (m3).** The overview's counts SHALL render as ONE
+  inline facts line (each fact still its own click target selecting
+  the chip it counts), never a grid of identical stat cards.
+- **The Muted badge (m4).** The Muted chip's badge SHALL be neutral
+  (control surface tokens); muted is a suppression, never a status
+  hue, and a whole-set 0 dims with its disabled chip.
+- **The chip row (m5).** Under the squeezed filter cluster the Total
+  chip SHALL drop its word (badge only) so the chip row never wraps
+  a lone "Muted 0" onto a second line; the button's accessible name
+  SHALL keep the word.
+- **The Sort trigger (m6).** The sort trigger SHALL always show its
+  "Sort: <key>" text (with the direction icon) at every pane width;
+  it SHALL NOT collapse to an icon-only trigger (wide viewports have
+  narrow split panes exactly where the label is needed).
+- **The ? sheet grid (m7).** The keyboard sheet's sections SHALL
+  share ONE fixed-first-track grid template so every section's
+  description column aligns.
+- **Closes-when select (m9).** The Closes-when override select SHALL
+  bind the empty string to its own "Use project default" option (a
+  defect on the project default never shows a placeholder) and SHALL
+  carry a real "Pick a rule" placeholder, never the component
+  library's default.
+- **One-column select (m10).** In one-column mode (viewport at most
+  980px) a FRESH selection from the registry SHALL scroll the detail
+  pane into view, motion-safe (instant under reduced motion);
+  row-to-row switches SHALL NOT re-scroll.
+- **Selection neutrality (m11).** A selected row's label SHALL stay
+  the neutral primary text under hover and focus in both anatomies
+  (the link hue is a spring green on dark, and a green label on a
+  selected failed row reads "passed"); the band + inset ring + 600
+  weight remain the selection's only marks.
+
+#### Scenario: the suggestion twin is distinguishable at a glance
+- **WHEN** a suggestion and a defect share a title prefix in flat
+  mode
+- **THEN** the suggestion row shows its kind chip ("fingerprint
+  suggestion") beside the title while the defect row shows its state
+  glyph alone, and both rows' treeitem names read separated
+  ("Suggested, <title>, fingerprint suggestion, 9x" vs "New, <title>,
+  2x")
+
+#### Scenario: selecting a row on a narrow viewport
+- **WHEN** the viewport is at most 980px and a registry row is
+  selected (no prior selection)
+- **THEN** the detail pane scrolls into view smoothly (instantly
+  under prefers-reduced-motion); a later row-to-row switch keeps the
+  scroll position, and at wider viewports no scroll fires
+### Requirement: Entry points consistent
+Every entry SHALL open the same view at the same route (registry row,
+row verb, overview stat, deep link, compare back-link, report chips);
+outside entries land in the pane with full width remembered for the
+session (Q2); tracker-issue links carry `?full=1`.
+
+#### Scenario: The nav=0 embed stays bare through a deep link
+- **WHEN** a defect detail opens from a report chip carrying `?nav=0`
+- **THEN** the view opens at the same route with its query intact and the
+  shell stays hidden
+### Requirement: Fingerprint matching on ingest
+
+Failures SHALL fingerprint-match existing defects (attach the occurrence, suppress
+re-triage) or produce triage suggestions; matching is conservative by default.
+The signature SHALL be `status + first M message lines + the anchored window of
+N distinct surviving trace frames` (M configurable via `fingerprint.message_lines`,
+default 1; N via `trace_lines`, default 3). The anchor SHALL be `top` (the first
+N surviving frames, default for both statuses), `bottom` (the last N surviving
+frames, the raise chain), or `auto` (broken -> bottom, failed -> top), resolved
+per project through the fingerprint knob planes. The case stable key SHALL NOT
+enter the fingerprint hash by default (the owner's ruling: "Do not use test
+cases in the fingerprint"); the `case_scoped` knob restores the historical
+case-keyed hash. The bottom-anchored window SHALL also be computed and stored as
+the `rootCause` signature (informational, never the matching key unless the
+anchor knob selects bottom). Two failures with the same raise chain but a
+different first message line and different entry frames SHALL remain different
+fingerprints under every anchor (no merge-by-message-normalization default; the
+conquest-vs-orthanc ruling: "I agree with the two different paths it should be
+two defects"). Matching SHALL run in order: per-defect pattern overrides first
+(by regex, full confidence), computed fingerprints second (message + trace
+normalized-identical under the effective anchor, full confidence), then the
+message-only tier (same normalized message lines, different surviving trace)
+which SHALL only produce a `confidence: "medium"` suggestion linked to the
+candidate defect — never an auto-attach. Failures with no surviving trace frames
+SHALL participate via the message-only tier. An overridden defect SHALL NOT be
+matched by its computed fingerprint: its abandoned shape is unclaimed and
+failures of it SHALL produce fresh suggestions (the no-resurrection rule). On
+overlap between an override and a computed fingerprint, the override SHALL win.
+
+#### Scenario: Recurring failure
+
+- **WHEN** the same failure signature arrives in a later test run
+- **THEN** the result attaches to the existing defect and renders as a known failure
+
+#### Scenario: The same failure shape across cases is one defect by default
+
+- **WHEN** two different cases fail with the same status, message lines and anchored trace frames
+- **THEN** both results attach to the same defect (the stable key is not in the hash)
+- **AND** a deployment that turns `case_scoped` on splits them again (the historical shape)
+
+#### Scenario: The anchor moves the trace window, never the message
+
+- **WHEN** a project selects the bottom anchor and eleven per-test failures share one raise chain with per-test entry frames
+- **THEN** their fingerprints collapse onto the message line's namespaces (2 defects for the conquest-vs-orthanc shape)
+- **AND** the first message lines still split different namespaces (bottom never normalizes the message away)
+
+#### Scenario: Auto anchors by fail type
+
+- **WHEN** a project selects the auto anchor and the same suite fails with broken (infra) and failed (assertion) variants of the same shape
+- **THEN** the broken variants match on their bottom (raise-chain) window and the failed variants keep their top (failing-line) window
+
+#### Scenario: Message-only match suggests a merge
+
+- **WHEN** a failure shares the normalized message with an active computed defect but the surviving trace frames differ
+- **THEN** a suggestion opens with `confidence: "medium"` and the candidate defect linked, carrying both contexts
+- **AND** the occurrence is not attached until a human confirms (one-click merge: attach + case link, no fingerprint rewrite)
+
+#### Scenario: Override splits an over-merged defect
+
+- **WHEN** a human saves a narrowed pattern override on a defect
+- **THEN** occurrences the pattern no longer matches are detached and re-enter the matching order as fresh suggestions
+- **AND** future failures of the abandoned fingerprint shape produce suggestions instead of re-attaching
+### Requirement: Mute with reason and expiry
+Mutes SHALL carry reason + expiry (manual or defect-driven), be visible in the UI-facing
+APIs, and lift automatically on expiry or defect resolution.
+
+#### Scenario: Defect-driven mute lifts
+- **WHEN** a defect transitions to fixed
+- **THEN** mutes it drove are lifted and affected cases re-evaluate on the next run
+### Requirement: Signature transparency and editable patterns
+Defects and triage suggestions SHALL store the normalized signature lines
+(status, message lines, ordered trace frames) alongside the hash, and the API
+SHALL expose them plus the generated concrete regex pair (message regex; ordered
+trace regex) round-tripped from the stored lines: `<n>` numbers, `<uuid>`,
+`<ts>` epoch|ISO, `<hex>`, `<dur>` duration tokens each expand to a concrete
+value pattern matching raw failure text. Each defect SHALL carry a recorded
+`match_source` (`computed` | `override`); a pattern override SHALL replace (never
+supplement) the computed fingerprint, be editable per defect via the triage API
+(`PUT`/`DELETE /defects/{id}/pattern`), trigger a re-match of the defect's
+occurrences on save (split = narrow, merge = broaden, absorb open suggestions it
+covers), and be audited.
+
+#### Scenario: The popover explains the fingerprint
+- **WHEN** a defect created from a fingerprint suggestion is read
+- **THEN** its payload carries the stored signature, the generated regex pair, and `matchSource`
+- **AND** the generated regexes match fresh raw messages/traces of the same failure shape under noise
+
+#### Scenario: Broadened override absorbs without duplicates
+- **WHEN** a human broadens a defect's override to cover a shape with an open suggestion
+- **THEN** the covered suggestion resolves confirmed and future failures of that shape attach via the override without opening duplicates
+### Requirement: Evidence-based verification as a layered policy
+
+The platform SHALL resolve one resolution policy per defect at
+global > space (future) > project > per-defect override, merging
+field-wise (`mode`, `n`, `withinDays`; absent fields inherit the next
+plane; the built-in default is `occurrence` with `n` 3) and SHALL
+state the source of every field on the effective read. Modes: `manual`
+SHALL never auto-verify; `occurrence` SHALL verify a fixed defect
+after N consecutive non-occurrences after `fixed_at` (explicitly
+linked defects: N runs whose latest attempt of every linked case is
+green; scope defects: N runs matching the scope with no
+fingerprint/override match), where an occurrence resets the evidence
+and a run exercising only part of the linked set or a flaky pass is
+neutral; `quietWindow` SHALL keep the legacy rule (linked cases all
+green after `fixed_at` / no scope-matching failure for the window).
+The verify transition's triage row SHALL carry the policy snapshot
+(mode, N, source). Fixing SHALL stay manual; the state machine and
+written transitions are unchanged.
+
+#### Scenario: N consecutive greens verify
+- **WHEN** a defect with linked cases is fixed and the following three runs exercise every linked case with a green latest attempt
+- **THEN** the sweep verifies it and the triage row names the rule (`occurrence policy N=3 (source: …)`) and the evidence
+
+#### Scenario: A red run resets the streak
+- **WHEN** a linked case fails in a run after `fixed_at`
+- **THEN** the evidence count restarts (recurrence reopens the defect; a re-fixed defect needs N fresh greens)
+
+#### Scenario: The bound surfaces, never flips
+- **WHEN** the policy carries `withinDays` and the bound passes without N evidence runs
+- **THEN** the defect stays fixed-unverified and exactly one `kind: "verify"` queue row surfaces for a human decision; confirming verifies, dismissing keeps waiting, and the row never re-mints on the same fix
+
+#### Scenario: Per-field inheritance
+- **WHEN** the global plane sets `quietWindow` and the project sets only `n`
+- **THEN** the effective policy is quietWindow with the project's n, and the effective read names each field's plane
+
+#### Scenario: Legacy window keeps working
+- **WHEN** a deployment configured `verify_window_days` (triage.yaml or env)
+- **THEN** boot maps it to the global quietWindow policy once (an admin-set row wins) and the legacy behavior is unchanged
+### Requirement: Human re-open exempts a defect from auto-verify
+
+The platform SHALL exempt a defect from automatic verification for its
+lifetime when a human-in-origin actor (any actor other than the
+system's own recurrence automation and plugins) re-opens it
+(fixed/verified → known). The exemption SHALL survive the next fixed
+transition and SHALL end at a verified or invalid transition; a
+system-driven recurrence re-open SHALL never pin it. The exemption
+SHALL be stated on the defect's effective-policy read.
+
+#### Scenario: Automation never fights the human
+- **WHEN** a human re-opens a verified defect and it is later fixed again with N green runs
+- **THEN** the sweep leaves it fixed (exempt) until a human verifies or voids it
+
+#### Scenario: The system reopen does not pin
+- **WHEN** a recurring failure re-opens a fixed defect through the consumer
+- **THEN** the defect is not exempt and a later fix can auto-verify
+### Requirement: Resolution policy surfaces
+
+The platform SHALL expose the effective policy with per-field
+provenance per project (and per defect through the defect detail),
+per-defect overrides via the defects API, the global policy via an
+admin-validated surface (stored as the `triage.resolution` settings
+row), and the project layer via the project settings KV
+(`resolution_policy`, shape-validated). Policy writes SHALL refuse
+unknown fields and out-of-bounds values naming the accepted shapes;
+corrupt stored rows SHALL fall back to the next plane loudly (log),
+never 500.
+
+#### Scenario: The defect view names the source
+- **WHEN** a defect detail is read
+- **THEN** the payload carries the effective policy, the headline source, the raw override, and the exemption flag
+
+#### Scenario: Junk refuses honestly
+- **WHEN** a policy write carries an unknown field, an unknown mode, or n outside 1-50
+- **THEN** the write refuses with a 400 naming the accepted vocabulary
+### Requirement: Fingerprint knob planes and the flip law
+
+The fingerprint's `case_scoped` and `signature_anchor` knobs SHALL resolve per
+project at project > global (the settings-plane house pattern; the project
+override wins): global = the `triage.fingerprint` settings row (partial JSON
+object, strict unknown-key parse; a corrupt row logs loudly — rate-limited, one
+line per plane per window, never per failed result — and falls back to the
+next plane, never a 500), project = the `project_settings.fingerprint_policy`
+key (partial object, absent fields inherit, shape-validated on write). The
+global row's admin write surface today is the generic `PUT /api/v1/settings`
+(admin, audited); a dedicated validated editor route is deferred (the
+resolution-policy editor precedent is the follow-up; ledgered there).
+triage.yaml / env values (`fingerprint.case_scoped`,
+`fingerprint.signature_anchor`) SHALL seed the global row once at boot when
+explicitly configured; an admin-set row always wins. Defaults SHALL be
+`case_scoped: false` and `signature_anchor: "top"` (both statuses).
+
+Because fingerprints are computed at ingest and stored on defects and
+suggestions, a knob flip SHALL NOT version-cut: new-formula results must never
+silently over-split existing defects. A flip SHALL be completed by the
+admin recompute pass (`testorama admin fingerprint-recompute`): every stored
+fingerprint, signature and message key is recomputed from each defect's seed
+result (its earliest occurrence) under the current effective config; the pass
+writes NOTHING for rows whose recomputed identity is unchanged (a free re-run
+bumps no updated_at), and OVERRIDDEN defects keep their dormant stored
+identity (their earliest occurrence post-merge can be the merged source's;
+rewriting the dormant columns from it would leave ClearPatternOverride
+restoring the wrong shape — they are skipped and counted in the report). Open
+fingerprint suggestions are re-keyed the same way; a row whose recomputed
+identity an ACTIVE computed defect now owns SHALL resolve confirmed with its
+result attached and its case linked (the absorb-attach shape — had the
+failure arrived under the current formula it would have attached, and
+attachTx's suppress rule would have resolved the row); colliding open rows
+fold into the EARLIEST row by first_seen (id as tiebreak; occurrences summed,
+last-seen maxed, the survivor keeping its own defect pointer and inheriting
+the folded row's only when it has none). Two defects that collapse onto the
+same recomputed fingerprint SHALL NOT auto-merge: matching prefers the
+ordered first (known > new > fixed, oldest first) and the twin stays for a
+human merge. The pass SHALL be idempotent, chunked, per project or global,
+and SHALL report recomputed / skipped (seedless, overridden) / folded /
+absorbed counts. The identical portable SQL SHALL run on both SQLite and
+Postgres.
+
+The upgrade flip SHALL NOT be silent (the formula stamp): a settings row
+`triage.fingerprint.formula` SHALL carry the formula generation the stored
+fingerprints speak. A fresh database (no defects) is stamped `v2` at boot; a
+database WITH defects and no stamp SHALL warn on EVERY boot, naming
+`testorama admin fingerprint-recompute`, until the pass runs; every completed
+recompute pass stamps the row. Boot-log surface only (no UI).
+
+#### Scenario: The flip never silently over-splits
+
+- **WHEN** an upgrading deployment flips from the historical case-scoped hash to the unscoped default and runs the recompute
+- **THEN** stored defects match new results again (recomputed under the new formula) and the report states what moved
+- **AND** two case-split defects that collapse onto one fingerprint both remain defects until a human merges them
+
+#### Scenario: The upgrade flip is never silent (the formula stamp)
+
+- **WHEN** a database carrying defects boots without the `triage.fingerprint.formula` marker
+- **THEN** the boot log warns on every boot, naming `testorama admin fingerprint-recompute` (a fresh database is stamped at first boot and never warns)
+- **AND** a completed recompute stamps the marker; the next boot is silent
+
+#### Scenario: A twin merge lands the occurrences in the survivor
+
+- **WHEN** three recompute-collapsed twins share one fingerprint and a human merges the middle twin into the newest survivor
+- **THEN** the merge answers already-covered (the survivor's pattern already covers the source's shape) and the detached occurrences attach to the SURVIVOR
+- **AND** the ordered-first twin never claims them by shared fingerprint (the survivor is pinned; the source still voids)
+
+#### Scenario: A corrupt global row never breaks matching
+
+- **WHEN** the `triage.fingerprint` settings row holds junk
+- **THEN** the row is ignored with a loud (rate-limited) log and the next plane (project override, then defaults) answers
+### Requirement: The registry bulk MERGE verb
+
+The defect registry's bulk bar SHALL offer one Merge verb for a multi-selection
+of two or more defects in open or fixed states: the triager picks the survivor
+(one of the selected), and each other selected defect merges into it through
+the atomic merge flow (pattern broadened or its honest reason stated, source
+voided, occurrences re-enter and attach to the survivor, optional retire),
+landing every occurrence in the survivor. The verb SHALL state its consequence
+before it fires (the strip copy names the survivor and that the non-survivors
+stop matching). A selection of medium-confidence message-tier suggestions
+(merge candidates with a linked defect) SHALL get the same Merge verb: each
+row confirms as the one-click merge (attach + case link, no fingerprint
+rewrite) behind a consequence strip. Plain fingerprint misses and verify rows
+SHALL NOT offer Merge (nothing to merge into); a mixed defects-plus-suggestions
+selection SHALL refuse honestly, as before.
+
+#### Scenario: Many defects land in one survivor
+
+- **WHEN** a triager selects three defects, picks the survivor and confirms the merge strip
+- **THEN** the two non-survivors are voided and their occurrences attach to the survivor — a broadened survivor claims them through its fresh override, an already-covered survivor is PINNED them (recompute-collapsed twins share the survivor's fingerprint and matching alone would prefer the ordered-first twin), and only a non-representable union (opposite wildcards, a patternless target) re-enters triage with the honest reason stated
+- **AND** the copy states the consequence first, names the survivor, and contains no em-dash
+
+#### Scenario: Message-tier suggestions merge in bulk
+
+- **WHEN** a triager selects three medium-confidence suggestions and fires Merge
+- **THEN** each attaches its occurrence and links its case to its own candidate defect
+- **AND** no fingerprint is rewritten anywhere
+### Requirement: The root-cause signature surface and fast merge
+
+The bottom-anchored root-cause window SHALL be stored on every defect and suggestion
+(`signature.rootCause`, informational — never the matching key unless the anchor knob
+selects bottom) and hashed into an indexed `root_cause_key`. The defect detail SHALL
+answer the shared-by-root-cause group (`rootCauseGroup`: the other mergeable defects
+sharing the key, capped with honest totals, visibility-gated, plus the count of open
+suggestions riding the chain). The signature card SHALL render the root-cause lines as
+info and, when twins exist, offer FAST MERGE: one verb (behind a two-step confirm —
+merges are always T2) merges every listed twin into THE VIEWED DEFECT (the context is
+the pick) through the atomic merge flow; the merged pattern keeps them attached going
+forward, and open suggestions the pattern covers absorb while the rest stay queued.
+
+#### Scenario: Eleven tests, one raise chain
+
+- **WHEN** a triager opens a per-test defect whose root-cause group lists the other tests failing on the same raise chain
+- **THEN** the card names the twin count and the open suggestions riding the chain
+- **AND** fast merge lands every twin's occurrences in the viewed defect, stating the consequence before it fires
+### Requirement: One runs surface for every defect kind
+
+Defects, suggestions and mutes SHALL render their test-run listing
+through one shared surface (the same grouping toggle with its persisted
+preference, the same row grammar, the same counters); a suggestion is
+a defect that is not confirmed yet, and the surfaces SHALL NOT fork.
+The suggestion rides the queue-occurrences lane scoped to runs; the mute
+rides its case's result history with cursor-complete pagination (no
+silent caps).
+
+The surface's polish laws (fix-ui-polish): the row carries no visible
+status word (the shape-coded icon carries it in title/aria); the res_
+id renders inside the row's expanded panel, never at list level; the
+transient 'attached' mark reads the accent family, never the amber
+diff mark; under By test name the branch chip leads the row's chips;
+the tool row reads the loaded summary 'N test runs · N tests' with
+'loaded so far' while a page remains, and carries Expand all /
+Collapse all quiet verbs acting on the visible groups; the dead vs
+reads text-muted with no opacity overlay; and the whole listing is a
+keyboard tree (role=tree, one roving tab stop, bands level 1 and rows
+level 2) where ↑/↓ walk the visible stops, →/← expand and collapse,
+Home/End land on the ends, and Enter opens (a band toggles, a row
+follows its result link).
+
+#### Scenario: A suggestion beside a confirmed defect
+
+- **WHEN** a user opens the runs tab of a suggestion and of a confirmed
+  defect over the same data
+- **THEN** both render the identical surface grammar (toggle, group
+  headers, row columns, chips) with only the subject copy differing
+
+#### Scenario: The row anatomy under the polish pass
+
+- **WHEN** a failure row renders at list level
+- **THEN** its status word is absent from the visible row and rides
+  the status icon's title and aria-label
+- **AND** no res_ id renders at list level; expanding the row shows
+  the full result id in its panel
+
+#### Scenario: The keyboard tree
+
+- **WHEN** the listing has focus and the user presses arrow keys
+- **THEN** ↑/↓ move focus between the visible group bands and rows,
+  →/← expand and collapse them, and Enter opens the focused stop
+  (a band toggles its group, a row opens its result in the run report)
+### Requirement: Pattern edits re-triage existing results
+
+Saving a defect pattern edit SHALL kick a re-triage pass that replays
+the project's failed and broken results through the updated matcher:
+unattached matches attach, occurrences the override now outranks move,
+first-match stamps stay frozen (the snapshot law), and unaffected
+results are no-ops. A save arriving while a pass runs SHALL mark it
+dirty and trigger a full rescan; the pass exposes progress and supports
+a manual re-run.
+
+#### Scenario: A pattern change moves an occurrence
+
+- **WHEN** an edited pattern now matches a failure that belonged to
+  another defect with lower rank
+- **THEN** the occurrence moves to the edited defect, both sides'
+  counters recompute, and the original first-match stamps are unchanged
+### Requirement: The defects registry filters structurally
+
+The defects registry SHALL carry both the text search and the
+structured filter (the unified TorFilter), including a test-run
+dimension listing only one run's defects.
+
+#### Scenario: Only defects from one test run
+
+- **WHEN** the owner filters the registry to a specific testrun
+- **THEN** only defects with occurrences in that run are listed
+### Requirement: The run page carries a Defects tab
+
+The test run page SHALL show a Defects tab listing only the defects
+related to that run: a master-detail whose left plane carries the
+defects-context structured filter (status/category/testcase/testrun)
+scoped `testrun==<this run>`, the run's defect rows, and the
+merge-candidate suggestions into this run's defects; selecting a
+defect shows all tests with that defect in this run in the right
+plane. Each row keeps an open-the-defect-page affordance.
+
+#### Scenario: Opening a test run
+
+- **WHEN** the owner opens a test run and picks the Defects tab
+- **THEN** the tab lists that run's defects and no others, with the
+  structured filter scoped to the run
+
+#### Scenario: The structured filter narrows within the run
+
+- **WHEN** the viewer adds `status==known` on the tab's filter
+- **THEN** the tab's defect rows narrow to this run's defects with
+  that status (the run scope stays ANDed)
+### Requirement: Filter popups never clip behind the rail
+
+Quick-filter popups on the defects surface SHALL render above the
+navigation rail at every viewport tier.
+
+#### Scenario: The Category popup opens
+
+- **WHEN** the owner opens the Category quick filter
+- **THEN** the popup is fully visible, overlapping the rail, never
+  clipped by it
+### Requirement: Defect deep links stay open beyond the registry's pages
+A defect-detail URL (the report's Defects tab links, pasted links, bookmarks) SHALL open
+the defect's detail pane regardless of whether the defect appears in the registry feed's
+loaded pages — the URL is the truth; registry page caps, searches and filters never clear a
+defect id the route names.
+
+#### Scenario: A defect past page one of the registry
+
+- **WHEN** a defect beyond the registry's first open/closed pages is
+  deep-linked (the report's Defects tab row on a registry with more
+  than one page)
+- **THEN** the defect's detail pane opens; the selection is not
+  cleared by the registry feed landing
+### Requirement: The triage queue carries a run dimension
+
+The queue endpoint (`GET /triage/queue`) SHALL scope its feed to a test
+run on `?testrun=<id>`: a fingerprint-kind suggestion is in the run iff
+a failed/broken result of the run carries its fingerprint (computed
+under the project's effective config — the matcher's own tier-2 law,
+never a stored-hash-only guess), and a scope-kind suggestion iff its
+case carries a failed/broken result in the run. Each run-scoped row
+SHALL answer `runOccurrences` (how many of the run's failures ride it)
+alongside its whole-history occurrence counter, and a run with no
+failures SHALL answer the honest empty list. The dimension composes
+with the existing state/kind/category filters and the visibility
+boundary (an invisible run is the same honest empty list).
+
+#### Scenario: The failing run's pending suggestions
+
+- **WHEN** a run's failures fell to the fingerprint-miss tier and the
+  queue is read with `?testrun=<that run>&state=open`
+- **THEN** the feed lists exactly the open suggestions whose
+  fingerprints the run's failures carry, each with `runOccurrences`
+  counting the run's own failures on that suggestion
+
+#### Scenario: The confirmed defect's suggestion never appears
+
+- **WHEN** a run's failure attached to a confirmed defect at ingest
+  (tier 1/2 attach, no suggestion minted)
+- **THEN** the run-scoped open feed does not list it (attachment
+  suppresses re-triage; there is no row to scope)
+
+#### Scenario: A green run answers empty
+
+- **WHEN** the queue is read with `?testrun=` naming a run without
+  failed/broken results
+- **THEN** the feed is the honest empty list
+### Requirement: The pattern web surface (popover, editor, merge, split)
+The defects view SHALL surface the defect-signature model on the existing
+triage API, without modals: popovers and inline confirm strips only.
+
+- **The signature popover** SHALL render, per defect AND per triage
+  suggestion, the stored normalized signature lines (status, message
+  lines, trace frames), the generated message/trace regex pair (from the
+  defect payload, or generated client-side from the suggestion's stored
+  lines), recent matching examples, and a plain-language token legend
+  (`<n>` numbers, `<uuid>`, `<ts>`, `<hex>`, `<dur>` durations).
+- **The pattern editor** SHALL offer the editable regex pair prefilled
+  from the defect's current effective pattern (override when set, else
+  generated); save SHALL PUT `/defects/{id}/pattern` with the consequence
+  stated in an inline confirm (rows that fall out re-enter triage as
+  fresh suggestions; open suggestions the pattern covers are absorbed;
+  while overridden the computed fingerprint is unclaimed); clear SHALL
+  DELETE the override with its consequence stated (computed matching
+  returns, previously split occurrences are never silently re-merged).
+- **Split preview**: while editing, the editor SHALL preview which recent
+  occurrences would re-enter triage under the draft pattern, evaluated
+  against each occurrence's real failure text (the per-result document
+  endpoint), before any save.
+- **Merge**: the message-tier suggestion's one-click merge SHALL be
+  surfaced in the queue lane (the confirm endpoint: attach + case link,
+  no fingerprint rewrite) with copy stating exactly that; a
+  merge-two-defects action SHALL compose the override API (broaden the
+  target's pattern to cover the source's shape, then void the source's
+  pattern so its occurrences re-link and its abandoned fingerprint stays
+  unclaimed per the no-resurrection rule), with the composition stated
+  in the confirm copy.
+- **match_source visibility**: overridden defects SHALL carry a marker in
+  the registry and the detail pane, with the popover explaining
+  precedence: overrides match first, computed fingerprints after; the
+  human edit is authoritative.
+
+#### Scenario: The popover explains the fingerprint in the UI
+- **WHEN** a maintainer opens the signature popover on a defect or a fingerprint suggestion
+- **THEN** the stored signature lines, the generated regex pair, and recent examples render, and no modal is used
+
+#### Scenario: The editor round-trips the override API
+- **WHEN** a maintainer narrows the pattern and confirms the inline save strip
+- **THEN** the client PUTs the override, states how many previewed rows will re-enter triage, and toasts the server's detached/absorbed counts
+- **AND** clear DELETEs the override back to computed matching
+
+#### Scenario: Merge two defects composes the override API
+- **WHEN** a maintainer merges defect A into target B
+- **THEN** B's pattern is broadened to cover A's shape first, then A's pattern is voided so its occurrences re-match (attaching to B where the broadened pattern claims them) and A's abandoned fingerprint stays unclaimed
+- **AND** the queue's message-tier merge reuses the suggestion confirm endpoint and never rewrites the fingerprint

@@ -1,0 +1,278 @@
+# web-ui-settings Specification
+
+## Purpose
+
+The settings system: the deployment, project and user planes with stated-source resolution, the traceability sources, and the settings-backed template engine for links.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `requirements-sources` — 7 requirements — traceability sources, named, multi-entry, two-plane
+- `settings-planes` — 6 requirements — the settings planes, label registry, template variables, export/import
+- `link-templates` — 2 requirements — the settings-backed link template engine — secondary: the scheme allowlist is a security law
+
+## Requirements
+
+### Requirement: Traceability sources are named, multi-entry, two-plane
+The single per-project extraction config row is REPLACED by a named sources list (`requirement_sources`): each source carries a name, `labelName`, `linkType` (independent toggles — empty disables that seam), `keyPattern`, `urlTemplate`, `enabled` and `position`. Source names SHALL be
+unique within their plane (global or project) and duplicated names SHALL be refused with
+409. Positions SHALL order the list within a plane; equal positions are legal and resolve
+deterministically by (position, name). All CRUD rides the API with the full-replace patch
+semantics (`name` + the four extraction fields; `enabled`/`position` optional — nil keeps
+the current value).
+
+#### Scenario: Duplicate name in one plane refuses
+
+- **WHEN** a source named `prs` exists in the global plane and another `prs` is created there
+- **THEN** the create answers 409 with rename guidance, and the second project-plane `prs` (a different namespace) still succeeds
+
+#### Scenario: Position collisions stay deterministic
+
+- **WHEN** two project sources both sit at position 7 (a drag-and-drop mid-flight)
+- **THEN** the list orders them by (position, name) — `alpha` before `beta` — never arbitrarily
+### Requirement: The global plane is the base list projects inherit
+
+A global-plane source list SHALL exist (`/api/v1/config/requirements-sources`,
+admin config scopes). The project view
+(`GET /projects/{p}/requirements/sources`) SHALL list every global
+source with `origin: global` (provenance) plus the project's own
+sources (`origin: project`), ordered global-first then project, each
+plane by (position, name) — the same order the extraction engine walks.
+
+#### Scenario: Inheritance is visible with provenance
+
+- **WHEN** a project with one own source reads its sources list while two global sources exist
+- **THEN** the list carries three entries: the two globals first (origin `global`), then the project's own (origin `project`)
+### Requirement: Projects hide or add — never modify a global
+
+A project SHALL add its own sources freely, and its ONLY power over a
+global source SHALL be hiding it for this project (and un-hiding).
+PATCH or DELETE of a global source id on the project plane SHALL be
+refused 409 with guidance pointing at the hide and the global plane.
+Hiding SHALL be idempotent and only valid for global ids (a project
+source refuses 400 — disable or delete it instead); un-hiding a
+missing hide SHALL answer the honest 404. Hiding a nonexistent or
+project-plane source SHALL NOT create hide rows.
+
+#### Scenario: The never-modify rule is enforced
+
+- **WHEN** a project-scoped caller PATCHes or DELETEs a global source id through the project routes
+- **THEN** the write answers 409 with hide guidance, and the global source is byte-identical
+
+#### Scenario: A hide of a nonexistent source 404s
+
+- **WHEN** a hide is posted for an id that is no source at all, or for a project-plane source
+- **THEN** the nonexistent id answers 404 and the project-plane id answers 400; no hide row exists
+### Requirement: Default-empty — extraction never runs silently
+
+A fresh installation SHALL seed no sources: a new project extracts
+nothing until a source exists (global inherited or project-owned). The
+00025 upgrade migration SHALL migrate every legacy config row to ONE
+project source named `requirement` carrying the row's fields verbatim,
+seed the implicit default (label + link `requirement`) as an explicit
+global source ONCE — only when projects exist (fresh installs seed
+nothing) — and hide that global for every project that had a config
+row. The extraction seams (labels + links, reconciliation, scan notes)
+SHALL behave identically across the upgrade for every project.
+
+#### Scenario: Fresh install is default-empty
+
+- **WHEN** the migrations apply to an empty database and a new project ingests results carrying `requirement` labels
+- **THEN** no requirement is provisioned and no code link is created — the effective source list is empty
+
+#### Scenario: Upgrade preserves single-source semantics per project
+
+- **WHEN** a project had an explicit config row (label `story`, pattern `S(\d+)`) and ingests a result carrying both a `story=S007` and a `requirement=REQ-42` label
+- **THEN** only `S007`'s key extracts (g1 rule) — the seeded global default stays dark for that project via its migration hide, exactly the pre-upgrade behavior
+
+#### Scenario: Row-less projects inherit exactly the default
+
+- **WHEN** a project had no config row on the legacy deployment
+- **THEN** after the upgrade its effective list is exactly the seeded global `requirement` source — the same single-source world as before
+### Requirement: The engine walks the effective source list
+
+Requirement extraction at ingest SHALL read the project's EFFECTIVE
+source list: enabled global sources not hidden by the project, then
+the project's own enabled sources, each plane ordered by (position,
+name, id). Claims from all sources union — the FIRST effective source
+to claim a key owns its capture groups and URL template. A disabled
+(`enabled = 0`) source SHALL be skipped entirely; a source with both
+seams empty is inert. Reconciliation (present → upsert code link +
+provision stub; absent → delete the code link) and scan notes keep
+their existing semantics per source.
+
+#### Scenario: Hiding a global reconciles its claims away
+
+- **WHEN** a global source extracted a claim and the project then hides it
+- **THEN** the next ingest touching that case deletes the source='code' link (the stub survives, enrichable) while manual/import links stay untouched
+### Requirement: The single-config surface is a compat layer
+
+`GET/PUT /projects/{p}/requirements/config` SHALL stay mounted for the
+shipped UI: GET answers the FIRST effective source's fields — zero
+config when the effective list is empty — and PUT upserts the
+project-plane source named `requirement` AND hides the global
+`requirement` default when present, preserving the old contract that
+an explicit row IS the extraction (never row-plus-default). The
+named-sources surface supersedes it.
+
+#### Scenario: The compat PUT replaces, never adds
+
+- **WHEN** the seeded global `requirement` default is visible for a project and the compat PUT stores a custom config
+- **THEN** the project's effective extraction is exactly the PUT body — the global default is hidden in the same transaction
+### Requirement: Settings export/import carries the sources world
+
+The project-plane settings export SHALL carry the project's own
+sources (`requirement_sources`, portable by name) and the hidden
+global NAMES (`requirement_hidden`) — never instance ids; globals
+themselves are not project data. Import SHALL upsert sources by name,
+resolve hidden names against the target deployment's global plane
+(unknown names warn and skip), and still accept the legacy
+`requirements_config` section by mapping it to the project
+`requirement` source + the default hide. A document carrying both
+sections SHALL warn that sources win.
+
+#### Scenario: The hide round-trips by name
+
+- **WHEN** a project export with one hidden global named `base` imports into a fresh project on a deployment whose global plane has a `base`
+- **THEN** the import preview counts one `requirement_hidden.add` and the applied project hides exactly that global
+
+#### Scenario: Legacy docs still import
+
+- **WHEN** a pre-sources export document (`requirements_config` only) imports
+- **THEN** the project's `requirement` source carries the legacy fields and the global default is hidden — the 00025 mapping, re-applied
+### Requirement: Three settings planes with stated-source resolution
+The platform SHALL store settings on three planes — global (admin runtime
+settings + template vars), project (a per-project KV plus the surfaces the
+requirements change started: extraction config, metrics settings, label
+registry, filter groups, project vars) and user (per-principal preferences
+server-side) — and every effective-settings read SHALL resolve overlapping
+keys in the order user > project > global > built-in default, stating each
+value's source.
+
+#### Scenario: Resolution order
+- **WHEN** a principal carries a theme pref, the project sets density, and a global `ui.theme` settings row exists
+- **THEN** the effective read answers theme from `user`, density from `project`, and a theme-less principal answers `global` — never silently merged
+
+#### Scenario: User prefs are self-service
+- **WHEN** any authenticated principal reads or writes /api/v1/me/prefs
+- **THEN** only its own row is reachable (no scope widens or narrows it) and unauthenticated calls refuse with 401
+### Requirement: Label-kind registry with ingest discovery
+The platform SHALL keep a per-project label-kind registry — display name,
+order, and independent usage toggles (tree grouping / metadata / filter
+facet) plus a hidden kill switch — preseeded with the Allure vocabulary,
+and ingest SHALL auto-register unknown label kinds as draft entries that
+stay hidden from facets and group_by options until an operator confirms
+them; discovery never rewrites existing rows.
+
+#### Scenario: Draft noise control
+- **WHEN** an upload carries a never-seen label kind
+- **THEN** it appears in the registry as `draft` (below the fold) and is absent from group_by options and facets until confirmed
+
+#### Scenario: Defaults never materialize
+- **WHEN** an upload carries standard kinds (suite, epic, package…)
+- **THEN** no registry rows are written — the code-level defaults answer until an operator edits one (the edited kind materializes as status `default`)
+### Requirement: Grouped saved filters
+SavedFilter SHALL carry a group and an order within the group; filter
+groups SHALL be persisted and editable through the project settings
+surface (rename follows the filters carrying the name, delete ungroups
+them), and saved-filter suggestions SHALL report the filter's group.
+
+#### Scenario: Rename follows
+- **WHEN** a group is renamed on the settings surface
+- **THEN** every saved filter carrying the old name moves with it
+### Requirement: Project-scoped template variables
+Template variables SHALL resolve project > global at render time (the
+deployment-locked layer still wins over both); the global scope stays the
+existing table with unchanged behavior, and per-project CRUD refuses
+locked names.
+
+#### Scenario: Project override with global fallback
+- **WHEN** a project defines `gitlab_host` and the global scope also carries one
+- **THEN** that project's run links render the project value; other projects and a deleted project var fall back to the global value
+### Requirement: Versioned per-plane export and import
+Each plane SHALL export as one schema-versioned JSON document; import
+SHALL validate the document strictly (unknown keys, wrong plane or
+unsupported schema_version refused), preview a diff of what changes and
+what stays, and apply as an upsert-by-key (never deleting rows absent
+from the document); the global plane is admin-only and its import skips
+secret-shaped and deployment-locked names with warnings.
+
+#### Scenario: Honest refusal
+- **WHEN** an import document carries a top-level key this build does not know
+- **THEN** the import refuses with 400 naming the key — no partial apply
+
+#### Scenario: Preview never writes
+- **WHEN** an import runs with apply=false
+- **THEN** the response states every add/update and per-section keep counts, and nothing is written
+### Requirement: Four settings planes with stated-source resolution
+The platform SHALL store settings on four planes — global (admin
+runtime settings + template vars), space (a per-space KV covering the
+space's member projects; single-level project containers, `add-spaces`),
+project (a per-project KV plus the surfaces the requirements change
+started: extraction config, metrics settings, label registry, filter
+groups, project vars) and user (per-principal preferences server-side)
+— and every effective-settings read SHALL resolve overlapping keys in
+the order user > project > space > global > built-in default, stating
+each value's source. The seam SHALL treat the planes as a LIST
+(extensible by design). The space plane SHALL fill only member
+projects; an ungrouped project resolves user > project > global >
+built-in. The space KV surface SHALL be admin-bundled (`spaces:read` /
+`spaces:write`).
+
+#### Scenario: Resolution order
+- **WHEN** a principal carries a theme pref, the project sets density, the project's space sets `default_project`, and a global `ui.theme` settings row exists
+- **THEN** the effective read answers theme from `user`, density from `project`, `default_project` from `space`, and a theme-less principal answers `global` — never silently merged
+
+#### Scenario: Ungrouped skips the space plane
+- **WHEN** a project belongs to no space and the same key exists on the global plane
+- **THEN** the effective read answers `global` for that key (the space plane contributes nothing)
+
+#### Scenario: User prefs are self-service
+- **WHEN** any authenticated principal reads or writes /api/v1/me/prefs
+- **THEN** only its own row is reachable (no scope widens or narrows it) and unauthenticated calls refuse with 401
+### Requirement: Template engine with settings-backed variables
+The platform SHALL render `{ns.key}` templates over test run context with locked-vs-editable
+variable origins and an allowlisted env namespace, reporting unresolvable placeholders at
+save time, and SHALL expose configurable link templates whose rendered URLs surface on
+test runs and reports.
+
+#### Scenario: Commit link from properties
+- **WHEN** a test run carries props.git_hash and a template https://git/{var.gitlab_host}/{props.project}/-/commit/{props.git_hash} is configured
+- **THEN** test run detail and the report links block show the rendered URL; a test run without git_hash shows no broken link (optional placeholder)
+
+#### Scenario: Locked variable wins
+- **WHEN** gitlab_host is set both in TESTORAMA_VARS_FILE and via the API
+- **THEN** templates render the locked value and the API reports the entry locked: true, refusing API overwrite
+
+#### Scenario: Secrets never template
+- **WHEN** TESTORAMA_TEMPLATE_ENV includes a secret-shaped name
+- **THEN** it is refused from the {env.*} context regardless of the allowlist
+
+#### Scenario: One links.yaml, two surfaces
+- **WHEN** links.yaml carries run links (scope run) alongside triage prefill templates (scope test or defect)
+- **THEN** each surface skips the other's entries and both keep working from the same file
+
+#### Scenario: Issue templates share the engine
+- **WHEN** the tracker-integrations change ports prefill/issue templates onto the shared engine
+- **THEN** the engine is the single substitution surface (namespaces, filters, save-time validation); until then the triage prefill surface keeps its minimal substitution and is unaffected by run-link configuration
+### Requirement: Link scheme allowlist
+When a link template is saved, the server SHALL accept it only if its
+literal prefix (before the first variable) is a URL with an `http`,
+`https` or `mailto` scheme. When a template is rendered, the server
+SHALL drop any resulting link whose scheme is outside that allowlist,
+after variable substitution. A variable value therefore cannot turn a
+link into `javascript:`/`data:`. Links that are already stored and
+fail the rule SHALL be reported by `testorama doctor` (or an
+equivalent admin check) and rendered as text.
+
+#### Scenario: Script scheme on save
+- **WHEN** an admin saves the template `javascript:alert(1)`
+- **THEN** the API responds 400 naming the disallowed scheme
+
+#### Scenario: Scheme injected through a variable
+- **WHEN** the template `{props.link}` renders with
+  `props.link = "javascript:alert(1)"`
+- **THEN** the rendered link is omitted, and the value is available
+  only as text

@@ -1,0 +1,265 @@
+# mcp Specification
+
+## Purpose
+
+The MCP tool server and its auth lanes: OIDC single sign-on, session and bearer credentials, local rotation-aware token validation, and identity mapped onto existing users.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `mcp-server` — 7 requirements — the MCP tool server, OIDC lanes, token validation
+
+## Requirements
+
+### Requirement: MCP tool server
+`testo mcp` SHALL expose the query, triage, and report-data surfaces as typed MCP tools
+over stdio, authenticated with the existing API key scope model, enabling LLM agents to
+investigate and act on test failures without parsing CLI text or raw HTTP.
+
+#### Scenario: Agent investigates a failure
+- **WHEN** an LLM agent calls the MCP tools to list failed test runs, get results with
+  steps and messages, and search for correlated defects
+- **THEN** it receives structured JSON per tool call, scoped to the key's projects
+
+#### Scenario: Agent takes action
+- **WHEN** an agent calls mute_case with a reason and duration
+- **THEN** the mute is created via the triage API (same path as the web UI) with an
+  audit row attributing the action
+### Requirement: OIDC single sign-on on the login plane
+The server SHALL offer an opt-in OIDC single sign-on flow (authorization
+code + PKCE S256, public client — no client secret exists) on the login
+plane when, and only when, an issuer and client id are configured
+(`auth.oidc_issuer_url` / `auth.oidc_client_id` / `auth.oidc_scopes`, env
+or TOML; validated loudly at boot; OFF by default and inert surfaces stay
+honest about being off). The flow SHALL reuse the existing session
+machinery — the minted session is an ordinary login session — and map the
+issuer-verified email onto an EXISTING user account, refusing unknown,
+disabled, or explicitly-unverified identities without an account oracle.
+
+#### Scenario: Operator wires an issuer
+- **WHEN** the server boots with issuer + client id set (auth mode keys
+  or single-admin)
+- **THEN** the login door shows the single sign-on option, and the flow
+  endpoints are live (start, callback, claim), sharing the login plane's
+  per-IP rate cap with password login
+
+#### Scenario: A partial or impossible configuration fails at boot
+- **WHEN** only one of issuer/client is set, the issuer is not an
+  https URL (http loopback excepted) or carries a query/fragment, the
+  scope set lacks openid, or auth mode is none
+- **THEN** boot fails loudly naming the knob(s) — never a silent dead
+  door
+
+#### Scenario: State fixation and replay are refused
+- **WHEN** a callback arrives whose state parameter does not equal the
+  httpOnly tor_oidc_state cookie and a live, unconsumed server-side
+  flow
+- **THEN** the flow refuses (browser lands on the login door with an
+  honest reason), no session is minted, and the state is single-use
+
+#### Scenario: Discovery poisoning is refused
+- **WHEN** the issuer's discovery document names a different issuer
+  than configured
+- **THEN** the flow refuses before any redirect carries the client id,
+  with the mismatch named
+
+#### Scenario: Identity maps onto existing accounts only
+- **WHEN** the issuer's userinfo returns a verified email
+- **THEN** the flow mints a login session for the user with that email
+  (case-insensitive, canonical lowercased storage); unknown or unverified
+  identities mint nothing and land with honest reasons — roles, scopes
+  and standing filters stay in the existing admin surface
+
+#### Scenario: Emails are unique identity keys (fix round)
+- **WHEN** an admin creates or updates a user with an email another
+  account already carries (any case shape)
+- **THEN** the write refuses with 409 — the existing account wins, never
+  a silent second mapping; legacy duplicate rows (if any survive the
+  migration) fail CLOSED: the lookup resolves to NO account, never an
+  arbitrary one
+
+#### Scenario: The subject binding survives IdP email changes (fix round)
+- **WHEN** an SSO subject that already logged in once presents a
+  DIFFERENT email at a later login (changed at the issuer, e.g. an
+  admin's address)
+- **THEN** the sign-in still maps onto the account bound at first
+  login — the (issuer, sub) binding decides, the email claim does not
+
+#### Scenario: A missing verified claim refuses by default (fix round)
+- **WHEN** userinfo omits the email_verified claim and the deployment
+  did not opt in (oidc_allow_missing_email_verified, default false)
+- **THEN** the bootstrap mapping refuses (an explicit false refuses
+  always, opt-in or not)
+### Requirement: Session-cookie lane on the hosted MCP endpoint
+The hosted `/mcp` endpoint SHALL accept the OIDC session cookie
+(`tor_session`, httpOnly, SameSite=Lax) as a credential alongside
+Authorization Bearer credentials, ONLY while OIDC single sign-on is
+configured, resolving it through the same auth middleware per request so
+expiry, revocation and disabled accounts fail the next request.
+
+#### Scenario: The fallback matrix
+- **WHEN** a client presents an Authorization Bearer credential (PAT,
+  API key or session token) to `/mcp`
+- **THEN** it authenticates with OIDC off AND on — Bearer credentials
+  never depend on OIDC
+
+- **WHEN** a client presents the session cookie to `/mcp`
+- **THEN** it authenticates only with OIDC on; with OIDC off even a
+  genuine session token in the cookie stays 401 (the lane is opt-in)
+
+- **WHEN** a client presents no credential
+- **THEN** the response keeps the API's own 401 + WWW-Authenticate
+  contract, unchanged
+
+#### Scenario: Expired session behind the cookie
+- **WHEN** the session carried by the cookie expires or is revoked
+- **THEN** the NEXT `/mcp` request fails with 401, exactly like the
+  header lane
+### Requirement: OIDC bearer tokens as credentials (resource-server lane)
+The server SHALL accept access tokens from an operator-configured OIDC
+issuer as Bearer credentials when, and only when, issuer AND audience are
+configured (`auth.mcp_oidc_issuer_url` / `auth.mcp_oidc_audience`, env
+`TESTORAMA_MCP_OIDC_ISSUER_URL` / `TESTORAMA_MCP_OIDC_AUDIENCE`; optional
+`auth.mcp_oidc_client_id` enabling opaque-token introspection). The lane
+SHALL resolve through the auth middleware — the single enforcement point —
+after the existing credential lanes, and every tools/call SHALL
+re-validate through the same middleware with the caller's original Bearer.
+
+#### Scenario: A valid JWT authenticates the MCP handshake
+- **WHEN** the resource server is configured and /mcp carries a JWT
+  signed by the issuer's published key with the configured issuer,
+  audience, subject and non-expired timestamps (60s clock-skew leeway)
+- **THEN** the pre-handshake gate resolves the caller and the MCP
+  initialize handshake proceeds (JSON-RPC), with tool calls executing as
+  the mapped user's principal
+
+#### Scenario: Unconfigured keeps today's posture
+- **WHEN** no mcp_oidc knobs are set
+- **THEN** resolution, failure shapes and the loopback/demo none-mode
+  open endpoint are byte-identical to pre-slice-2 behavior (pinned by
+  test)
+
+#### Scenario: Missing or invalid token with the lane configured
+- **WHEN** a request carries no credential, or a token that fails
+  validation (bad signature, wrong issuer or audience, expired beyond
+  the leeway, refused algorithm, unknown key id, inactive introspection)
+- **THEN** the answer is 401 with `WWW-Authenticate` (RFC 6750; the
+  invalid-token shape carries `error="invalid_token"`) and the API's JSON
+  error envelope — never an HTML page; on /mcp this is the middleware's
+  mirrored response, and protocol-level failures past the gate stay
+  JSON-RPC errors
+### Requirement: Token validation is local, asymmetric and rotation-aware
+JWT validation SHALL use the issuer's discovery document (fetched from
+the configured issuer, whose `issuer` claim MUST equal the configured
+issuer — a lying discovery document refuses) and JWKS (kid-keyed cache
+with a forced refresh on unknown kid, rate-limited process-wide; an
+asymmetric-algorithm allowlist with `none` and HMAC refused; `crit`
+extensions refused; kty/crv family matching). Opaque tokens SHALL be
+validated only via RFC 7662 introspection when a client id is configured
+(active + issuer + audience + subject checks mirroring the JWT lane).
+Testorama-shaped (`tor_`) tokens SHALL never be sent to the issuer.
+
+#### Scenario: JWKS rotation mid-session
+- **WHEN** the issuer rotates its signing key and a token arrives with
+  the new kid
+- **THEN** the unknown-kid forced refresh fetches the new JWKS and the
+  token validates; a kid still unknown after refresh refuses
+
+#### Scenario: alg=none or a symmetric algorithm
+- **WHEN** a token header names `none`, an HMAC family algorithm, or any
+  unlisted algorithm
+- **THEN** validation refuses before any key lookup
+
+#### Scenario: Published JWK parameters are honored
+- **WHEN** a token names PS256 while its key id resolves to a JWK
+  published with alg RS256 — or the JWK's key_ops lacks verify
+- **THEN** validation refuses (or the key is skipped): a published
+  algorithm binds its key; keys are for verification only when
+  key_ops says so (or is absent)
+
+#### Scenario: Dotted bearers are JWT attempts
+- **WHEN** any bearer containing a dot arrives (two segments, four
+  segments, empty segments — not a three-segment compact JWS) with the
+  introspection fallback configured
+- **THEN** it refuses in LOCAL validation with zero outbound traffic —
+  a dotted token is never introspected (opaque = no dots)
+
+#### Scenario: Endpoint schemes are at least as strong as the issuer's
+- **WHEN** a discovery document from an https-configured issuer names
+  an http jwks_uri or introspection_endpoint (loopback included)
+- **THEN** validation refuses before any key or token material flows
+
+#### Scenario: Issuer outage with a warm cache
+- **WHEN** the discovery or JWKS cache has lapsed and the issuer's
+  endpoint errors
+- **THEN** the last good document/keys are served stale (stale-while-
+  error) for known key ids, no further dial happens inside the
+  30-second failure budget, and a cold cache fails fast — inbound
+  token traffic never amplifies into outbound fetches
+
+#### Scenario: Opaque token repeated during an issuer outage
+- **WHEN** an opaque token's introspection fails transport-style and
+  the same token is presented again within the failure budget
+- **THEN** it is refused without another outbound call (a short
+  per-token-hash negative cache); an issuer's authoritative
+  active:false verdict is never cached as a failure
+
+#### Scenario: Tolerant claims, closed failures
+- **WHEN** email_verified arrives as the string "true" (an IdP that
+  stringifies booleans), or email arrives as a non-string
+- **THEN** the stringified true verifies exactly like a boolean true,
+  while the non-string email counts as absent — no shape the lane
+  cannot understand ever bootstraps an account
+### Requirement: Identity maps onto existing users — no new permission model
+A validated token SHALL map through the `(issuer, sub)` binding the SSO
+login flow maintains (first sight bootstraps through a verified email
+onto an EXISTING user; duplicate emails fail closed; unverified or absent
+email without a binding refuses with no account oracle) and resolve to
+the user's ordinary principal — org membership, per-project roles,
+standing filters. Disabled or deleted users SHALL resolve to nothing,
+effective on the next request.
+
+#### Scenario: Cross-org replay is refused
+- **WHEN** a token mapping to an org-A user addresses an org-B project
+- **THEN** the answer is the byte-identical no-leak 404 — a token for
+  org A never reads org B
+
+#### Scenario: Scope parity with PATs
+- **WHEN** a mapped user's principal lacks a scope a tool's route
+  requires
+- **THEN** the tool call fails with the API's own 403 missing-scope
+  shape — exactly as the same user's PAT would
+
+#### Scenario: Re-issued email cannot adopt a bound account
+- **WHEN** a NEW subject at the issuer presents a verified email owned
+  by an account that already holds another subject binding at that
+  issuer (offboarded employee, recycled address)
+- **THEN** no second binding is written and the token refuses — the
+  bootstrap is first-subject-only per issuer; re-binding is an operator
+  action
+
+#### Scenario: Disabled accounts are never adopted
+- **WHEN** a verified email matches an existing but DISABLED account
+  with no binding for the token's subject
+- **THEN** the bootstrap refuses and leaves no binding behind
+
+#### Scenario: The report viewer takes no OIDC bearers (recorded deviation)
+- **WHEN** an OIDC bearer addresses an embedded report-viewer URL
+- **THEN** the viewer's guard answers 401 (fail closed) — it resolves
+  the admin/session/key lanes only; viewer links need a PAT, a session
+  or the admin token. Secure by omission, recorded against D1's
+  server-wide claim
+### Requirement: The configuration fails loudly and only boots ready
+The mcp_oidc knobs SHALL validate at boot on the merged (file + env)
+view: issuer and audience both-or-neither; issuer an absolute https URL
+(http only on loopback, no query/fragment); audience a non-empty
+whitespace-free string; a non-empty client id when set; and auth.mode
+none SHALL refuse (no user plane to map onto). The knobs are boot-time:
+restart applies.
+
+#### Scenario: Partial or impossible configuration
+- **WHEN** only the issuer, or only the audience, is set — or the issuer
+  is malformed, or auth mode is none
+- **THEN** boot fails naming the knob(s) — never a silently dead lane

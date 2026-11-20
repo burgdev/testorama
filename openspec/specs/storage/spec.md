@@ -1,7 +1,21 @@
 # storage Specification
 
 ## Purpose
-TBD - created by archiving change add-core-data-plane. Update Purpose after archive.
+
+The storage plane: the blob ledger and raw bytes, dictionary-compressed result storage, GC, retention and rebuild, quotas, run artifacts, sharding, and versioned state snapshots.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `storage` — 16 requirements — the blob ledger, failure dictionaries, schema-optimized reads
+- `storage-ops` — 9 requirements — mark-and-sweep GC, the retention ladder, rebuild, usage snapshots
+- `run-artifacts` — 4 requirements — run-artifact storage and API — secondary: the Allure3 globals ingest convention serves ingest
+- `storage-quotas` — 2 requirements — byte quotas via the blob ledger and the rows tier
+- `fs-sharding` — 1 requirement — the sharded filesystem blob layout
+- `state-snapshots` — 1 requirement — versioned state snapshots for disaster recovery
+
 ## Requirements
 
 ### Requirement: Raw bytes persisted
@@ -11,9 +25,6 @@ referenced from the DB; attachments are content-addressed and deduplicated put-i
 #### Scenario: Upload then inspect storage
 - **WHEN** a test run with attachments is ingested
 - **THEN** raw files exist under the test run prefix and identical attachments share one blob
-
-
-
 ### Requirement: Disk hygiene floor
 M0 SHALL ship a disk-cap alarm and manual delete; full GC/rebuild/snapshots land in
 add-storage-ops (architecture §12 phasing).
@@ -21,9 +32,6 @@ add-storage-ops (architecture §12 phasing).
 #### Scenario: Disk pressure
 - **WHEN** storage exceeds the configured cap ratio
 - **THEN** ingest pauses with an alarm event rather than silently filling the disk
-
-
-
 ### Requirement: Blobs-ledger refcount exactness
 
 The blobs ledger's refcount for an (org, hash) SHALL equal the number
@@ -58,9 +66,6 @@ count to exact.
 - **WHEN** the same attachment bytes are re-POSTed or re-declared
 - **THEN** the refcount does not move (the replace path must not
   bump)
-
-
-
 ### Requirement: S3 credentials resolve from env keys by default; the ambient chain is explicit opt-in
 
 The s3 backend SHALL construct its client directly from static env
@@ -108,9 +113,6 @@ reduce-srv-binary: the chain is ~2.4 MB of the flavor's binary).
   `service/sts`, `service/sso`, `service/ssooidc`, `service/signin`
   appears in the dependency closure (pinned by srv_test.go's closure
   guard and the justfile `_build-srv` dep gate)
-
-
-
 ### Requirement: Labels stored as a project-scoped dictionary
 
 The system SHALL store result labels as integer-keyed pairs over a
@@ -134,9 +136,6 @@ stores a plain pair table with the same two unique indexes.
   surface takes the first value
 - **THEN** the winner is the lowest TEXT value (byte-wise), never a
   dictionary-id order
-
-
-
 ### Requirement: test_labels compatibility view
 
 The system SHALL expose `test_labels(lid, org_id, result_id, name,
@@ -150,9 +149,6 @@ INSERT/UPDATE/DELETE triggers preserving the legacy writer contract
   view
 - **THEN** the dictionary and pair rows appear and a duplicate insert
   is a no-op
-
-
-
 ### Requirement: steps compressed on the result row
 
 The system SHALL store step trees zstd-compressed in steps_json and
@@ -165,9 +161,6 @@ resumable, WAL-hygienic migration pass SHALL compress pre-existing rows.
 - **WHEN** a result detail is fetched
 - **THEN** the decompressed step tree is byte-identical to the JSON the
   parser produced at ingest
-
-
-
 ### Requirement: attachments_json keeps only the linking state
 
 The system SHALL retain in attachments_json only declared attachment
@@ -191,9 +184,6 @@ landed in the promote, add-storage-v3).
 - **THEN** the declared ref is retired from that result's
   attachments_json by the same chunked pass the batch lane runs — the
   tus and batch lanes leave identical linking state for identical input
-
-
-
 ### Requirement: Failure texts live in content-addressed dictionaries
 
 The system SHALL store result failure texts deduplicated through
@@ -219,9 +209,6 @@ dictionary back to resolve an id.
 - **WHEN** the same upload batch is retried
 - **THEN** dictionary inserts conflict away and result ids resolve to
   the same hashes with no new dictionary rows
-
-
-
 ### Requirement: Existing rows are backfilled chunked and resumable
 
 Pre-existing `test_results` rows SHALL have their dictionaries filled
@@ -238,9 +225,6 @@ with ids SHALL pass through untouched.
 - **WHEN** the process dies after chunk N committed
 - **THEN** the next boot resumes at chunk N+1's cursor and the final
   state is byte-identical to an uninterrupted pass
-
-
-
 ### Requirement: The SQLite full-text index covers the dictionary only
 
 On SQLite the dictionaries SHALL carry FTS5 external-content indexes
@@ -257,9 +241,6 @@ surface compiles a portable predicate (see query-api delta).
 - **WHEN** a new distinct message is ingested
 - **THEN** its dictionary insert fires the FTS trigger and the text is
   immediately searchable — no rebuild window
-
-
-
 ### Requirement: The upload registry carries no redundant full index
 
 The upload-file registry (`upload_files`) SHALL NOT carry a full index
@@ -298,9 +279,6 @@ noop-anchor reshape.
 - **THEN** a non-noop row of the same testrun exists carrying the same
   `(version, storage_key)` — the ownership probe and the version ceiling
   read landed rows only and answer identically
-
-
-
 ### Requirement: The usage rollup keeps its covering project index
 The per-project DB-bytes estimate (`SELECT project_id, COUNT(*) FROM upload_files GROUP BY project_id` and its sibling scans) SHALL keep
 a narrow project-leading covering index on every wide data table it scans
@@ -314,7 +292,6 @@ not a comment.
 - **WHEN** the usage rollup's GROUP BY project_id runs
 - **THEN** EXPLAIN shows a covering-index scan over
   `ix_upload_files_project`, never a table scan of `upload_files`
-
 ### Requirement: The requirement matrix answers its grid in bounded batches
 
 The traceability matrix SHALL compute every requirement × testRun cell
@@ -329,9 +306,6 @@ with the requirement count.
   chunk) on the same fixture
 - **THEN** the service issues the same number of read queries (the old
   per-requirement loop paid one aggregate per requirement)
-
-
-
 ### Requirement: The failure census answers first occurrences in bounded batches
 
 The run's failure-reason census SHALL compute every message key's first
@@ -348,9 +322,6 @@ the read count does not grow with the group count.
   150 (both under one chunk)
 - **THEN** the service issues the same number of read queries, and each
   group's since/sinceRun still names the scope's earliest occurrence
-
-
-
 ### Requirement: Hot read paths are schema-optimized
 
 The report loading, aggregation, defect, and dashboard read paths SHALL
@@ -362,3 +333,356 @@ maintaining functionality and the millions-of-runs scale posture.
 - **WHEN** a run's report tree loads against a seeded scale fixture
 - **THEN** the hot scans run on covering/partial indexes with no heap
   row-loads beyond the data itself, EXPLAIN-evidenced
+### Requirement: Mark-and-sweep GC
+GC SHALL delete unreferenced blobs only under the maintenance lock with pre-delete
+re-check and a grace period; blob delete time is max retention over referrers.
+
+#### Scenario: No live blob deletion
+- **WHEN** GC runs while a concurrent upload references an old unreferenced blob
+- **THEN** the blob survives (put-if-absent re-write + pre-delete re-check)
+### Requirement: Layered retention ladder
+Retention SHALL be configurable as a monotonic ladder (large attachments, attachments,
+passed raw, failed raw, result rows, test run rows; aggregates forever); purged layers leave
+tombstones so test run views and rendered reports stay coherent. The ladder SHALL carry a
+pin rung: a pinned run is exempt from the TTL sweep and quota tiers, pinned bytes still
+count toward quota, and a pin SHALL never change visibility (a hidden pinned run stays
+hidden) nor resurrect purged layers. The TTL sweep SHALL shield the newest 2 non-live runs
+of the org (the keep-floor; live runs never consume floor slots, hidden runs count) and
+SHALL run before quota evaluation. Any sweep projected to delete more than 50% of the
+org's runs SHALL refuse unless the caller carries the dry-run confirm token (bound to the
+projected run set) via the CLI `job run gc --confirm <token>` flag or the one-shot
+`TESTORAMA_GC_CONFIRM` env — the flag wins. Per-project ladders and attachment rules may
+only shorten retention; a longer override clamps to the org default with a loud warning.
+
+#### Scenario: Passed raw expires first
+- **WHEN** a test run is older than the passed-raw TTL but younger than the failed-raw TTL
+- **THEN** its passed results' raw files are purged, failed raw remains, and the test run view
+  shows counters plus "raw pruned" markers for the passed results
+
+#### Scenario: Pin exempts the run, not the bill
+- **WHEN** a pinned run's layers cross their TTLs and the org is over quota
+- **THEN** the sweep spares the pinned run's layers, quota still counts its bytes, and a
+  quota that only pinned data exceeds reports quota-unreachable (a defined state with a
+  clear error, never a hang)
+
+#### Scenario: The mass-deletion guard
+- **WHEN** the guard projects a sweep deleting over 50% of the org's runs and the caller
+  carries no confirm token
+- **THEN** the sweep refuses without deleting, the dry-run summary reports mass_deletion
+  plus the confirm_token bound to the projected run set, and `job run gc --confirm <token>`
+  (or TESTORAMA_GC_CONFIRM) carries the confirmed sweep — a changed world invalidates the
+  token and refuses again
+### Requirement: Attachment pattern rules per project
+Attachment pruning SHALL honor per-project first-match-wins rules on name globs and type
+prefixes: `keep` exempts an attachment from attachment-layer pruning until its result row
+itself expires; `purge_after` prunes earlier than the ladder default; unmatched attachments
+follow the ladder.
+
+#### Scenario: Logs kept, videos dropped early
+- **WHEN** a project configures `*.log` as keep and `type:video/*` as purge_after 1d
+- **THEN** after one day video attachments are tombstoned while log attachments survive
+  attachment-layer pruning until their result rows expire
+### Requirement: Transparent compression on by default
+Compressible blobs SHALL be zstd-compressed at write time (config: enabled + level),
+content-addressed by uncompressed hash, transparently decompressed on read (including report
+viewing); types on the skip-list (already-compressed media) SHALL be stored uncompressed;
+behavior identical on fs and S3 backends.
+
+#### Scenario: Compressed round-trip
+- **WHEN** a JSON result or trace attachment is stored and later fetched through the storage
+  abstraction (with compression enabled, the default)
+- **THEN** the fetched bytes equal the original and the stored object is zstd-compressed
+
+#### Scenario: Media skipped
+- **WHEN** a PNG screenshot or MP4 video is stored
+- **THEN** it is stored byte-identical without recompression (skip-list)
+### Requirement: Rebuild
+`testorama rebuild` SHALL reconstruct the DB from storage (raw-internal timestamp order,
+deterministic-first transform replay, newest state snapshot) and emit a rebuild.report;
+CI asserts rebuild equals steady-state incremental.
+
+#### Scenario: Rebuild parity
+- **WHEN** a scenario is ingested incrementally and also rebuilt
+- **THEN** rows and aggregates match the golden comparison
+### Requirement: Run-purge tombstones and the purged state
+The retention sweep SHALL record a durable tombstone (run id, project, purged_at) in the
+same transaction that hard-deletes a test run row. Baseline-bearing read surfaces SHALL
+answer the explicit purged state — the state name is `purged` — never a 500, never a
+silently-empty listing, and never a generic miss that reads as "never existed":
+compare's explicit base answers 404 with code `run-purged`; a case history whose every
+attempt died with its runs answers 200 with page.state = "purged" (a surviving hidden
+carrier is view-shaped emptiness, not purged; a filtered empty is the filter's answer);
+a gate delta rule whose baseline carrier was purged skips with a reason naming the purge.
+A re-import of the same external_ref SHALL land as a new run — never a resurrection.
+
+#### Scenario: Compare against a purged base
+- **WHEN** GET /projects/{p}/testruns/{run}/compare?base=X names a run whose row was
+  purged by retention (tombstoned)
+- **THEN** the API answers 404 with code run-purged and guidance, while a never-existed
+  id keeps the generic miss
+
+#### Scenario: The case history that retention emptied
+- **WHEN** a case's every attempt was removed with its runs and the history is read
+- **THEN** the listing answers 200 with an empty page carrying state "purged", and a case
+  whose only surviving carrier run is hidden answers the ordinary empty listing (hidden
+  is not purged)
+
+#### Scenario: The gate baseline that vanished
+- **WHEN** a metricMaxDeltaPercent rule's most recent earlier carrier was purged
+- **THEN** the rule is skipped with a reason naming the purge (the run-purged state),
+  never the "a first run cannot regress" reading
+### Requirement: Usage snapshots and the storage analytics read
+A scheduled job SHALL snapshot the existing blobs-ledger usage (plus DB bytes and row
+counts) into a daily per-project and org-total series; the analytics read
+(GET /api/v1/admin/usage, admin scope usage:read, audited) SHALL serve org and project
+views from the rollup (the latest usage_snapshots bucket), the snapshots series and DB
+probes — zero storage-backend calls — and SHALL label the two laws: per-project blob
+bytes are non-additive (the org total is the union of distinct hashes) and per-project
+DB bytes are row-proportional estimates (the org total is measured). The view SHALL
+carry quota state (incl. quota_unreachable), the effective retention ladder per scope,
+a labeled next-sweep estimate, and the snapshot trend.
+
+The rollup SHALL be maintained by the existing scheduled jobs — the quota job's
+snapshot write and the analytics-rollup job's per-pass write (one cadence family, no
+second scheduler) — and by a manual refresh verb (POST
+/api/v1/admin/usage/refresh, usage:read plane, audited) that recomputes the rollup
+from the live ledger on demand and returns the fresh view. The read at open SHALL NOT
+aggregate the ledger live: every byte/row figure is the rollup's state, stamped with
+its as-of time (as_of, epoch ms; 0 = the live fallback answered because no rollup
+exists yet — small databases answer live once, and the next scheduled pass or a
+manual refresh writes the first rollup). Org-bound principals keep the live unions
+until the tenancy plane gets its own precompute. The view read SHALL answer within
+the interactive budget (<500ms at the owner shape) and one rollup maintenance pass
+SHALL stay under its maintenance budget (<2s at that shape).
+
+The retention ladder in the payload SHALL serialize its rungs snake_case
+(attachments_large_days, attachments_days, raw_passed_days, raw_failed_days,
+result_grace_days, testrun_days, large_size_bytes) — the embedded ops.Ladder struct's
+JSON tags ARE the wire contract shared by the OpenAPI schema, the web client and the
+TUI; trend arrays SHALL serialize as arrays (never null) on an empty snapshot series;
+and the pinned-usage pass inside the rollup build SHALL gate on the existence of
+pinned runs before scanning attachments.
+
+#### Scenario: The shared blob counts once at the org
+- **WHEN** two projects reference the same content-addressed blob
+- **THEN** each project's card counts it fully, and the org total counts the distinct
+  hash once with blob_bytes_additive false
+
+#### Scenario: Every read is audited
+- **WHEN** an admin reads the usage view
+- **THEN** a usage.read audit row names the scope, and a viewer wildcard never reaches
+  the admin plane
+
+#### Scenario: Ladder rungs render with numbers
+- **WHEN** the usage view renders the retention ladder for any scope
+- **THEN** every rung serializes snake_case and renders its day number ("7d large
+  attachments"), never an empty-number rung ("d large attachments")
+
+#### Scenario: First open during the first upload
+- **WHEN** the storage view is opened before the first usage snapshot exists
+- **THEN** the trend is an empty array, the sparkline pass degrades to "no snapshots
+  yet", the figures answer live with as_of 0, and the page renders without error
+
+#### Scenario: No pinned runs anywhere
+- **WHEN** the pinned-usage pass runs and no testRun is pinned
+- **THEN** both pinned unions answer zero without scanning the attachments table
+
+#### Scenario: The view reads the rollup, not the ledger
+- **WHEN** the storage view is opened and the ledger has changed since the last
+      rollup pass
+- **THEN** every byte/row figure matches the latest rollup bucket, the payload stamps
+      its as_of time, and the ledger changes appear only after the next scheduled
+      pass or a manual refresh
+
+#### Scenario: The manual refresh verb
+- **WHEN** an admin triggers refresh on the storage view
+- **THEN** the rollup is recomputed from the live ledger, the response carries the
+      fresh figures with an advanced as_of stamp, the action is audited, and a
+      failure leaves the previously rendered figures in place
+
+#### Scenario: The hourly cadence carries the rollup
+- **WHEN** the analytics-rollup job passes
+- **THEN** today's usage snapshot is rewritten from the ledger (best effort — a
+      failure never fails the analytics pass) alongside the quota job's existing
+      write
+### Requirement: Database pages return after retention purges
+The SQLite database SHALL run with auto_vacuum=INCREMENTAL (fresh databases from
+creation; existing databases converted once at migration, best-effort and retried on
+the next boot on failure), and the retention sweep SHALL run incremental_vacuum after
+its delete phases so page_count*page_size — the DB-bytes probe and the operator's on-disk
+file — shrinks after purges instead of being a write high-water mark. Postgres reclaims
+through its own autovacuum; a reclaim failure SHALL NOT fail the sweep.
+
+#### Scenario: Retention purge shrinks the file
+- **WHEN** the retention sweep deletes a mass of rows on SQLite
+- **THEN** the database file size decreases after the sweep completes
+
+#### Scenario: Existing database converts once
+- **WHEN** a database created before the change opens and migrates
+- **THEN** it is converted to auto_vacuum=INCREMENTAL one time, and later boots skip
+  the conversion
+### Requirement: Job run observability rows
+
+Every executed jobs-registry run SHALL writes one job.finished event_outbox
+row (windowed, metrics-fed); the job.run audit_log row is written for
+every FAILED run and every doing-work OK run, and MAY be suppressed
+for an OK run the job itself declares a quiet no-op (Job.QuietWhen —
+e.g. the 30 s schedule.tick pass with due=0 and fired=0). A suppressed
+row never suppresses the event. The audit-prune job (hourly, retention
+default 180 d) bounds the audit_log table for everything that remains.
+
+#### Scenario: The no-op scheduler pass is quiet
+
+- **WHEN** schedule.tick runs with nothing due and nothing fired
+- **THEN** no job.run audit row is written for the pass while its
+  job.finished event still lands
+
+#### Scenario: Failures always audit
+
+- **WHEN** a job fails, even in the shape its QuietWhen would match
+- **THEN** its job.run audit row is written with the error payload
+### Requirement: Run-artifact storage
+The platform SHALL store run-scoped artifacts in a `run_artifacts` table
+with kind (stdout | stderr | error | attachment), name, provenance
+source (ingested | api | cli), org_id on every row (the tenancy law),
+inline TEXT bodies for text kinds capped at write time, and
+content-addressed blob-plane refs (`{org}/blobs/{sha256}` + the blobs
+ledger, deduped within the org only) for attachment rows. Row identity
+is (testrun_id, kind, name, source): a re-write from the same lane
+replaces (latest stdout wins), identical re-ingests are idempotent, and
+distinct lanes never clobber each other.
+
+#### Scenario: Idempotent re-ingest
+- **WHEN** the same results batch (same `*-globals.json` bytes) uploads
+  twice
+- **THEN** the run's run_artifacts rows are unchanged (the registry
+  noop gates the row pass, exactly like executor.json properties)
+
+#### Scenario: Provenance-scoped replace
+- **WHEN** the API lane writes stdout and later the CLI lane writes
+  stdout with different content
+- **THEN** both rows exist (their source columns differ) and each lane's
+  next write replaces only its own row
+### Requirement: Allure3 globals ingest convention
+The ingest pipeline SHALL read the allure3 results-dir convention — any
+file matching `*-globals.json` with `{attachments: [{name, type, source,
+environment}], errors: [{message, trace, expected, actual,
+environment}]}` — matching the allure3 reader's shapes field-for-field:
+unknown fields tolerated, absent members empty, malformed JSON
+quarantined like a bad result file. Entries anchor to the run the batch
+belongs to (the executor.json journal discipline). Global attachment
+bytes resolve from the same batch, an earlier batch's registry, or a
+later batch (late linking); a never-arriving source stays an honestly
+PENDING row (ref empty), never fabricated bytes.
+
+#### Scenario: Same-batch bytes
+- **WHEN** a batch carries a globals file and the attachment file its
+  source names
+- **THEN** the attachment row lands resolved (hash + blob ref + size)
+
+#### Scenario: Late bytes
+- **WHEN** the referenced attachment file arrives in a LATER batch on
+  the same run
+- **THEN** the pending row fills (blob + ledger + updated row) — never a
+  second row
+### Requirement: Run-artifacts API
+`POST /api/v1/projects/{p}/testruns/{r}/artifacts` (results:write — the CI key lane) SHALL
+register global errors and stdout/stderr captures from JSON bodies and global attachments
+from multipart file parts; `GET …/artifacts` SHALL answer the globals section (per-kind
+counts + 4 KiB capped previews); `GET …/artifacts/{id}` SHALL serve full bodies — inline
+text verbatim for text kinds, the blob stream for attachments under the attachment serving
+policy (allowlisted inline types, svg CSP pin, active types inert, everything else
+downloads). A closed run refuses writes 409. Foreign-org and foreign-project runs answer
+404s byte-identical to missing ones; every write is org-stamped.
+
+#### Scenario: Crash capture from CI
+- **WHEN** `testo upload --global-stderr crash.log --global-error 'segfault'`
+  runs with `--testrun-ref` and no results dir
+- **THEN** the ref's run resolves idempotently, both globals register,
+  and the run finishes (a complete run with no results)
+
+#### Scenario: Byte-identical foreign 404
+- **WHEN** one org's principal probes another org's run id on any
+  artifact route
+- **THEN** the response is byte-identical to the same probe with a
+  nonexistent run id
+### Requirement: Globals surfaces
+The run detail envelope SHALL carry a `globals` key (the same counts +
+previews section) whenever the run has artifacts, absent otherwise; the
+TUI run detail SHALL expose the same section as a fold (the [a] plane:
+cursor-walkable rows, full-body open via the attachment opener ladder,
+esc closes the fold before the detail); `testo run` SHALL auto-capture
+the wrapped command's exit code and output tails as run globals on
+failure (best-effort — the finish must land even when the capture lane
+is down).
+
+#### Scenario: The fold
+- **WHEN** a run with global errors is open in the TUI run detail and
+  [a] is pressed
+- **THEN** the globals fold renders (errors first, counts line, previews)
+  and enter on a row opens its full body
+
+#### Scenario: Failed command capture
+- **WHEN** the command wrapped by `testo run` exits non-zero
+- **THEN** the run carries a global error naming the exit code (signal
+  context included) plus stdout/stderr tail globals
+### Requirement: Byte quotas via blob ledger
+Storage usage SHALL be accounted exactly through a blob ledger (dedup-aware) and
+bounded by global and per-project byte quotas enforced by the retention ladder
+oldest-first, with keep rules never violated and usage exposed without storage
+backend calls.
+
+#### Scenario: Hard quota enforcement
+- **WHEN** a project exceeds its quota and the quota job runs
+- **THEN** attachments.large are deleted oldest-first until under limit; results
+  and aggregates remain queryable; usage metric reflects the freed bytes
+
+#### Scenario: Keep rules block the quota
+- **WHEN** quota cannot be met without deleting keep-rule-protected items
+- **THEN** nothing protected is deleted, and the job reports quota-unreachable
+  (metric + status flag) instead
+### Requirement: The rows tier moves the run's marker
+The quota ladder's rows tier (the final rung: hard-deleting result rows oldest-first, age-blind, live-testRun-guarded, keep-rule-spared) SHALL emit
+one run-scoped `result.purged` outbox event per hard-deleted result row, inside the same
+transaction as the delete — the affected run's outbox marker (the ETag / tree-cache
+invalidation clock) must move exactly when the run's tree shape changes. The earlier tiers
+(attachment tombstones, raw prune marks) reshape no tree (the tree query reads neither
+deleted_at-tombstoned attachment refs nor raw columns) and emit nothing.
+
+#### Scenario: A rows-tier delete invalidates a cached tree
+
+- **WHEN** quota enforcement hard-deletes a result row of a finished
+  run whose grouped tree response is cached
+- **THEN** the run's outbox marker advances (one `result.purged` row
+  carrying the run's id) and the next tree request recomputes without
+  the deleted leaf
+
+#### Scenario: Tiers that reshape no tree emit nothing
+
+- **WHEN** enforcement only tombstones attachment refs or marks raw
+  files pruned
+- **THEN** no outbox rows are written by those tiers
+### Requirement: Sharded filesystem blob layout
+The filesystem backend SHALL store content-addressed blobs under a 2-hex fanout
+(blobs/{hash[:2]}/{hash}), keeping leaf directories bounded, while the S3 backend
+stays flat.
+
+#### Scenario: Million-blob store
+- **WHEN** a busy installation accumulates millions of blobs
+- **THEN** no directory holds more than ~1/256th of them and standard tooling
+  (rsync, tar, backup agents) operates without pathological directory scans
+### Requirement: Versioned state snapshots
+Human-entered project state SHALL be persisted as versioned JSON snapshots in the
+project's blob storage (event-driven debounced + explicit export), importable into
+a fresh database through schema-version transformers, with secrets excluded.
+
+#### Scenario: Disaster recovery
+- **WHEN** the DB is lost and restored via migrate → re-ingest raw → import
+  latest snapshot → reconcile --repair
+- **THEN** mutes, defect classifications, issue links, saved filters, pattern
+  rules, and project settings are all present; keys/users must be re-created
+
+#### Scenario: Older snapshot imports
+- **WHEN** a snapshot with schema_version 1 is imported by a binary at v2
+- **THEN** the v1→v2 transformer runs and import succeeds; a snapshot claiming a
+  FUTURE version is rejected with a clear error
