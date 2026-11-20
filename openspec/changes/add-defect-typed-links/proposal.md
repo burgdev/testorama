@@ -16,13 +16,21 @@ but the issue is not resolved yet)."
 
 ## The ruling (the advisor: GO, with the shape)
 
-The UI says Links; the internal noun is EXTLINK (defect_links is
-taken: the case-join table). The model:
+The UI says Links; the internal noun is EXTLINK — and per the
+owner's refinement (2026-11-21, verbatim): "ExternalLink should be
+generic, could also be added to e.g. test cases (e.g. requirements)
+and maybe others in future .. Use a external Link ULID." — the link
+is a GENERIC entity, not defect-owned:
 
-- defect_extlinks (dfx_): type_key, url, tracker, ref, title, state
+- external_links (lnk_ — the generic external-link ULID; displayed
+  LNK-XXXXXXX per the ULID law): owner_kind ('defect' | 'testcase' |
+  ...), owner_id, type_key, url, tracker, ref, title, state
   ('' | open | closed, gated by the type's has_state), state_at/by,
-  added_by/at, UNIQUE(defect_id, url). Replaces defect_issues; all
-  existing rows become type_key='issue'.
+  added_by/at, UNIQUE(owner_kind, owner_id, url). Replaces
+  defect_issues (its rows become owner_kind='defect',
+  type_key='issue'); the v1 owners are defect + testcase (a case's
+  requirement-type external URL reference beside the real
+  requirement_links records).
 - link_types (org-wide v1): key, label, icon, has_state, builtin,
   position. Seeded: issue (bug, has_state, builtin — the tracker
   plane depends on it, relabelable, not deletable), requirement
