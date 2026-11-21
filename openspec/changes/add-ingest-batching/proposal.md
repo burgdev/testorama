@@ -7,8 +7,27 @@ faster we should, e.g. different hash. Maybe more in parallel?"
 — after asking "what exactly is slow during upload" and ordering a
 real profile.
 
+## THE OPUS REVIEW'S CORRECTION (2026-11-21 — the root cause is a
+QUERY-PLAN BUG, not round-trips; folded in mid-flight)
+
+- resultIDForFile's probe `WHERE testrun_id=? AND filename=? ORDER
+  BY seq DESC LIMIT 1` plans onto ix_results_testrun(testrun_id,
+  seq) (chosen to avoid the sort) then WALKS rows newest-first,
+  fetching each table row to filter filename: 1-6ms at the 4000
+  shape vs ~25µs via ix_results_filename — ~240× (EXPLAIN verified
+  on the audit DB; sqlite_stat1 absent = never ANALYZE'd).
+- The profile sees 30% CPU; ~59s of wall is off-CPU — the likely
+  holder is per-blob fsync (~12.5k blobs). Parallel puts win by
+  OVERLAPPING fsync waits, not by CPU.
+- F8's growth axis is RUN SIZE (10k in ONE run), not project
+  history; the in-zone candidate is buildAttRefIndex O(run) per
+  batch (quadratic overall); triage was never measured (the
+  harness ran with the stamp nil).
+
 ## The profile evidence (pprof, 2000-result/186MiB fixture through
-the real service, 2×21ms/result, committed harness re-runnable)
+the real service, 2×21ms/result; the harness SHIPS with this
+change — cross-batch attachment order, optional triage stamp,
+per-phase wall timers incl. fsync attribution)
 
 - **79.8% of ALL ingest time is the per-attachment loop**
   (storeAttachments); the batch commit is only 12%.
@@ -38,12 +57,24 @@ the real service, 2×21ms/result, committed harness re-runnable)
 3. **Parallel parse/hash/stage workers** bounded (the CPU
    remainder): the single serialized writer law holds — writes stay
    on the write pool, workers only prepare.
-4. **F8's growth clause**: the audit's 10k degradation (93ms/
-   result) — the same probe class (retry-chain/suggestion lookups
-   scaling with failing history) gets an index/probe audit in this
-   change's scope: no ingest step may cost more per result as
-   project history grows (bounded lookups, EXPLAIN QUERY PLAN
-   evidence in the report).
+4. **THE GROWTH LAW (revised by the review)**: the axis is RUN
+   SIZE, not project history. In scope: fix-or-delete
+   resultIDForFile (the bad plan survives for its other callers),
+   EXPLAIN-asserting unit tests for BOTH probes, sweep other
+   `ORDER BY ... DESC LIMIT 1` probes, buildAttRefIndex cached per
+   run (not per batch), the ANALYZE/planner-stats story. Target:
+   10k-single-run per-result ≤ 1.3× of 2k, stamp OFF, quiet
+   machine. TRIAGE's share: measured separately, BLOCKED in this
+   change with the owner's wording, handed to the triage zone.
+5. **THE RETRY LAW + ORACLE (review must-fixes)**: busy-retry
+   semantics stated (at-least-once events, or chunk-resume —
+   implementer's call, written down); the oracle gains the
+   fresh-upload STATE DIFF (attachment rows minus ids, ledger
+   refcounts/sizes, event_outbox counts+order, attachments_json
+   retirement) on a CROSS-BATCH fixture with the stamp ON (facts/
+   claims/revisions compared) — the dedup re-upload alone never
+   exercises pass-2/registry. The crash window (blobs before
+   rows) is GC-covered (ops/gc.go) — stated in the spec.
 
 ## The oracle
 
