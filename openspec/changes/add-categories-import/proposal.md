@@ -27,8 +27,7 @@ patterns; importing it turns dead config into live triage.
    as the DRAFT pattern (S4's columns); confirm uses the draft
    (S4's path); its own idempotence index (the live index covers
    kind='fingerprint' only). SEMANTICS: respect matchedStatuses
-   (only failed/broken seed — 'Ignored tests' never); skip catch-
-   alls (.*, empty, DEFAULT_ERROR_CATEGORIES); Java-only regex
+   (only failed/broken seed — 'Ignored tests' never); skip catch-alls (.*, empty, DEFAULT_ERROR_CATEGORIES); Java-only regex
    constructs that RE2 rejects warn+skip; verify Allure 2's
    full-match vs our find-match and anchor if needed. SCALE: the
    matching bounds to the importing run's failures + the S1
