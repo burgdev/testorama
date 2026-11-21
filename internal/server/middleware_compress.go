@@ -191,10 +191,22 @@ func (c *compressWriter) Write(p []byte) (int, error) {
 	c.decide() // always commits; the threshold was crossed
 	buf := c.buf
 	c.buf = nil
+	// The io.Writer contract is per-CALL: success reports len(p) — the
+	// bytes THIS write was handed — never the buffered total. Reporting
+	// the combined length made io.Copy see n > len(p) and abort with
+	// errInvalidWrite, silently truncating chunked identity streams
+	// (the scale audit's 82 MB attachment delivered 32,784 bytes;
+	// openspec scale-audit-generator evidence F7).
 	if c.gz != nil {
-		return c.gz.Write(buf)
+		if _, err := c.gz.Write(buf); err != nil {
+			return 0, err
+		}
+		return len(p), nil
 	}
-	return c.w.Write(buf)
+	if _, err := c.w.Write(buf); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 // Flush passes a handler flush through: before the threshold it commits
