@@ -66,6 +66,31 @@ belong. The per-fix decisions:
 | M7 | Pipeline + docs | S4 to S6b get the opus UX review. The code review is opus for S4, S6 and S6b (history and layer migrations) and sonnet for S5. The how-to page `docs-site/docs/guides/web-navigation.md` gets a nav entry, and dashboards.md is updated. The proposal says 20 laws. | §9, proposal |
 | S | Should-fixes | The ring composes with `.tor-row-on` through custom properties and has an inset variant (§5.1). 44px is the coarse-pointer floor (§4.2). Resize closes only on a width change (§3.6). Siblings replace and children nest (§3.4). Naive animation is off (§3.6). The "overview state" is told apart from the "run-summary sheet" (§7.2). The casing rule and the `EMPTY_VALUE` exception are in the copy law (§4.2). L11 bans `all`, and L4 covers `window` (§4.3). Sessions and tokens are not entity kinds (§3.1). The hover check is per event on `pointerType` (§3.4). The styleguide fixture strategy is named (§4.1). i18n and RTL are out of scope (§4.2). Spawned-change notes are folded in (§8.2, §8.3). | inline |
 
+**Round 2 (opus re-review of the round-1 fixes at 91b43174, FIX-FIRST,
+applied 2026-11-22).** The re-review held the verified-good core —
+the zones partition (306 tracked `web/src` files, zero double-owners),
+M1's zen decision, M3's inert containment, M4's tier law, M7's
+pipeline + docs — and found the remaining faults in the mechanics'
+fine print: the Back guard's `afterEach` reasoning was wrong about
+vue-router 4.6.4 (it fires `afterEach` for cancelled Backs, after
+issuing the revert), S-N's journeys were specced on surfaces its zone
+does not own, S3's `DefectStatusGlyph` move would have opened a
+shared-file violation in phase C, the waiver totals re-created exactly
+the per-zone collision the known lists were built to prevent, and the
+L2 receiver regex missed live front cuts in the tree. All five
+must-fixes and five should-fixes are applied in place below; none of
+them touches the verified-good core beyond what its fix requires. The
+per-fix decisions:
+
+| # | Fix | Decision (and why) | Where |
+|---|---|---|---|
+| M1 | The Back guard's `afterEach` | vue-router 4.6.4 fires `afterEach` for a cancelled Back, after `go(-info.delta)` is issued and before the revert lands, with the failure set. `stablePosition` updates and `closeTransient()` therefore run **only when `failure === undefined`**; the guard is **synchronous** (no `await` before a `false`, or Back 2 lands inside Back 1's pause window); the revert is stated as vue-router's **relative** `go(-info.delta)` from its last accepted entry (safe because traversals process in order, not because reverts are absolute); and a **dirty layer blocks Forward too** — no traversal silently discards input; the ask cancels first, and a cancelled traversal is never auto-replayed. | §7.3 |
+| M2 | S-N's journeys need foreign files | S-N proves every mechanism (Esc/Back order, the double-Back race, Forward, the first-entry `?fs=` deep link, no-remount, flags survival) on the styleguide harness it owns; the real-surface counters, alias URLs and flags journeys ride with their zone lanes (`ds-defects-zen`, `ds-report-zen`, `ds-shell-zen`). S2's popover-containment test uses a bare modal-layer fixture (TorDialog arrives in S-N, which tests the nested popover itself). | §7.6, §7.4, tasks N.8, 2.15 |
+| M3 | `DefectStatusGlyph` crosses zones | S3 **adds** `components/entity/DefectStatusGlyph.vue` and leaves the old defects file as a **re-export shim** (the DetailSheet pattern); the shim stays in S4's bucket (marked), zones rewire their own imports, S7 deletes the shim. | §3.5, zones S3/S4, tasks 3.4, 7.2 |
+| M4 | Waiver totals collide | No shared `WAIVERS` constant in the spec file: each zone's `known/<slice>.json` carries its own `"waivers"` counts (plus a seeded-empty `foundation.json` for foundation files), and the test sums them. | §4.3 |
+| M5 | L2 misses cited cuts | The receiver grammar allows an optional `.value` between name and call, a `!`/`?` assertion marker, and the parenthesized `(xId \|\| '')` form; the live cuts (`CaseDetailView.vue:198,310`, `DefectView.vue:1469`, `SuggestionOverview.vue:69`) are cited with their real shapes and added to the two-sided fixture test. | §1.1, §4.3 |
+| S | Should-fixes | proposal.md's duplicate `justfile` line dropped (S1b owns the recipe, S2 appends); the first-entry base-entry rule is disambiguated from "aliases never rewritten" (bookkeeping beneath the alias, not a rewrite); the phase C→E gap is stated per surface (a board keeps the hidden tab strip until S6b, the defect already matches the zen look); ToastStack's `tabindex="-1"`-while-modal is S2's with the teleport (one containment edit), S-L keeps the coalescing and zen queue; the board `?nav=0`→zen contract change is owner call 11; `zones.md`'s `components/case/**` glob is explained as the reserved hand-over for `fix-case-view-parity`'s new files. | inline |
+
 ---
 
 ## 1. The audit: the duplication inventory
@@ -99,8 +124,12 @@ and rendered at **~45 sites** with no shared component.
   `components/defects/PatternEditor.vue:851` (`caseId.slice(0, 8)`);
   `components/defects/DefectView.vue:285,1469`,
   `components/defects/tabs/SuggestionOverview.vue:69`,
-  `views/CaseDetailView.vue:198,310` (`id.slice(0, 10)` as a name
-  fallback in toasts and confirmations);
+  `views/CaseDetailView.vue:198,310`
+  (`caseId.value.slice(0, 10)` as a name fallback in toasts and
+  confirmations; the `.value` sits between the name and the call) and
+  the parenthesized form `(suggestion.defectId || '').slice(0, 10)` at
+  `DefectView.vue:1469` — both forms must be caught by the L2 scan
+  (§4.3);
   `components/settings/MySessions.vue:179,197` (session id front cut,
   format to verify).
 - **Full raw ids shown to readers.**
@@ -361,8 +390,14 @@ TorCounterBar`, `DetailSheet → TorDetailSheet`, `TorIcon` (moves, name
 kept). `ToolbarMore` moves after its popover migration.
 
 Domain-bound ones stay where they are: `DefectStatusGlyph` (knows
-defect states) moves to `components/entity/`; `NavBadge`,
-`ThemeToggle`, `ToastStack`, `RefreshStaleNote` stay app-shell.
+defect states) is **added** at `components/entity/DefectStatusGlyph.vue`
+in S3 while the old `components/defects/DefectStatusGlyph.vue`
+becomes a one-line re-export shim (the DetailSheet pattern) — the
+import rewrites happen inside each zone (S4's defects files, S6's
+report files, `SCALE`'s tree files when they hand over), and S7
+deletes the shim, so the phase-C move never edits a phase-E file
+(round-2 review); `NavBadge`, `ThemeToggle`, `ToastStack`,
+`RefreshStaleNote` stay app-shell.
 
 ### 2.5 Relationship to the third-party libraries
 
@@ -539,7 +574,12 @@ components/entity/
   cards/LinkCard.vue        url host, tracker state, added by · when
   registry.ts           kind → () => import('./cards/XCard.vue') (lazy; a page
                         that never opens a card never loads card code)
-  DefectStatusGlyph.vue moved here (it knows defect states)
+  DefectStatusGlyph.vue added here in S3 (it knows defect states). The old
+                        components/defects/DefectStatusGlyph.vue becomes a
+                        re-export shim (the DetailSheet pattern): S4 rewires
+                        the defects-zone imports, S6 and SCALE rewire theirs
+                        (ResultDefectsTab, TreeNodeRow), and S7 deletes the
+                        shim — the move never edits another zone's open file
 ```
 
 - **The card contract:** a card receives `{ id, project, data }` and
@@ -667,7 +707,13 @@ shown through a **fixture registry**: `StyleguideView` provides
 `ENTITY_CARDS` with card components fed by a stub `useEntityFetch`
 that resolves fixtures, with latency and failure toggles to show the
 loading and failed states. Time is fixed through `relTime`'s injectable
-`now`, so the visual baselines are deterministic. The written chapters
+`now`, so the visual baselines are deterministic. The styleguide's
+own state — the open section, the theme, the parity scope, the
+390px frame — is URL query (`?s=`, `?sg-theme=`, `?sg-scale=`,
+`?sg-frame=`), written by spreading `route.query` (never a bare
+query object): styleguide deep links are shareable, the visual
+suite is deterministic without setup clicks, and S-N's flags
+journey has replace-on-step writers it owns (§7.6). The written chapters
 follow the same split. `web/STYLEGUIDE.md` is the index and the law
 chapters (S2 owns it), and each primitive has its own chapter at
 `web/styleguide/<Name>.md`.
@@ -749,7 +795,7 @@ ESLint rules stay.
 | Law | Scan |
 |---|---|
 | L1 id format lives in one file | no `(RUN\|DFC\|CASE\|SUG\|LNK\|CREV\|RES)-\$\{` template outside `lib/entityId.ts` |
-| L2 no front cuts | a `.slice(0,` / `.substring(0,` / `.substr(0,` whose **receiver is id-like**: the identifier directly before the call (optional chaining allowed) is `id`, `ids`, or ends in `Id` / `_id` / `Ids` (regex on the receiver token: `\b(?:id\|ids\|\w+Id\|\w+_id\|\w+Ids)\??\.(?:slice\|substring\|substr)\(\s*0\s*,`), in `.vue`/`.ts` outside `lib/entityId.ts` |
+| L2 no front cuts | a `.slice(0,` / `.substring(0,` / `.substr(0,` whose **receiver is id-like**: the identifier directly before the call (optional chaining, before or after an optional `.value` — a Vue ref unwrap — allowed) is `id`, `ids`, or ends in `Id` / `_id` / `Ids` (regex on the receiver token: `\b(?:id\|ids\|\w+Id\|\w+_id\|\w+Ids)\??(?:(?:\.value)\??)?\.(?:slice\|substring\|substr)\(\s*0\s*,`), **or** the receiver is a parenthesized short-circuit whose left operand is such an identifier (`(xId \|\| '')`, `(xId ?? '')`; regex: `\(\s*(?:id\|ids\|\w+Id\|\w+_id\|\w+Ids)\??(?:(?:\.value)\??)?\s*(?:\|\|\|\?\?)`), in `.vue`/`.ts` outside `lib/entityId.ts` |
 | L3 one clipboard | no `navigator.clipboard` and no `execCommand('copy'` outside `lib/clipboard.ts` |
 | L4 one outside-click engine | no `(document\|window).addEventListener('(click\|pointerdown\|mousedown\|touchstart)'` outside `ui/` |
 | L5 tiers | `ui/**` imports only from the §2.1 allowlist: `vue`, `naive-ui`, `vue-router` (named `RouterLink` and type `RouteLocationRaw` only), `@/lib/*`, `@/styles/*`, `@/components/ui/*`, and the §2.4 root generics (with `TorIcon` for glyphs); nothing from `@/api`, `@/stores`, `@/views`, `@/router`, `@/components/<subdir>/` |
@@ -777,30 +823,43 @@ shrinks). Migration lanes delete entries. Slice 7 asserts every list
 is empty. This lets the gate land in slice 2, before the migration.
 
 - **Where the lists live:** one JSON file per owning zone,
-  `web/tests/designLaw/known/<slice>.json` (`{ "L2": ["path", …], … }`).
+  `web/tests/designLaw/known/<slice>.json`
+  (`{ "L2": ["path", …], …, "waivers": { "L2": <n>, … } }`).
   The seed puts each violator in the file of the phase-E bucket that
   owns it (`zones.md`), so four parallel zone lanes each edit only
-  their own list file and never collide on the spec file.
+  their own list file and never collide on the spec file. Foundation
+  slices get a fifth, seeded-empty `known/foundation.json` for any
+  waiver on files they own (S2 seeds it; phase-E lanes never touch
+  it) — no waiver count ever lives in `designSystemLaw.spec.ts`.
 - **The waiver (review M5).** A scan can hit a legitimate line: a hash
   prefix shown as a commit-style short SHA, a ULID timestamp prefix
   used for sorting rather than display, a keyframe that has to live
   next to a third-party override. Such a line carries an inline
   comment on the same or the previous line,
   `design-law-ok L<n>: <reason of at least 12 chars>` (in `//`, `/* */`
-  or `<!-- -->`). A waiver without a reason fails. The spec file holds
-  `WAIVERS = { L2: <n>, … }`, an **exact** count per law, and the test
-  fails when the real count differs in either direction. Adding a
-  waiver is therefore a visible one-number diff in the gate file that
-  the code review sees and must accept, and removing one forces the
-  number down. Waivers are not list entries, so "every list empty at
-  S7" is a real, meetable assertion, and the waiver totals are
-  reported in the S7 closeout (the target is single digits, each with
-  its reason).
+  or `<!-- -->`). A waiver without a reason fails. The exact count
+  lives in the **owning zone's own file** (round-2 review):
+  `known/<slice>.json` carries a `"waivers": { "L2": <n>, … }` key,
+  and the test sums the per-zone counts per law and fails when a
+  law's real count differs from the summed total in either
+  direction — the S2-only `designSystemLaw.spec.ts` holds **no**
+  `WAIVERS` map, because every phase-E lane would have to edit it,
+  which is exactly the collision the per-zone lists exist to prevent.
+  A zone lane that adds a waiver therefore makes a visible
+  one-number diff in **its own** file, which the code review sees and
+  must accept, and removing one forces the number down. Waivers are
+  not list entries, so "every list empty at S7" is a real, meetable
+  assertion, and the summed waiver totals are reported in the S7
+  closeout (the target is single digits, each with its reason).
 - **Honesty of the scan.** L2 used to match any word ending in `id`
   (`valid`, `grid`, `paid`), so it would have flagged lines that can
   never be fixed. The receiver rule above matches only identifiers that
-  name an id, and its unit test pins both sides: it flags
-  `resultId.slice(0, 8)` and `row.caseId?.slice(0,10)`, and it passes
+  name an id — including the `.value`-unwrapped and parenthesized
+  `|| ''` / `?? ''` forms that passed the round-1 regex (round-2
+  review) — and its unit test pins both sides: it flags
+  `resultId.slice(0, 8)`, `row.caseId?.slice(0,10)`,
+  `caseId.value.slice(0, 10)` and
+  `(suggestion.defectId || '').slice(0, 10)`, and it passes
   `valid.slice(0, 3)` and `grid.slice(0, 2)`. Every law gets the same
   two-sided fixture test (`designSystemLaw.fixtures.spec.ts`), so a
   scan that over- or under-matches fails before it gates anyone.
@@ -1145,10 +1204,22 @@ It is a first-class state, not an empty pane:
   guard, installed by `useLayerRouter` (§2.1). The guard tells a
   history traversal from a push or replace with **the
   `history.state.position` delta**. vue-router 4 writes a monotonically
-  increasing `position` into every entry it creates. The binding records
-  `stablePosition = history.state.position` in every `afterEach` (and
-  once at install). Inside `beforeEach`, `delta = window.history.state?.position
-  - stablePosition`:
+  increasing `position` into every entry it creates. The binding
+  records `stablePosition = history.state.position` in every
+  **confirmed** navigation (and once at install): the `afterEach` hook
+  updates `stablePosition` and calls `closeTransient()` **only when its
+  `failure` argument is `undefined`** (round-2 review). `afterEach`
+  also runs for a cancelled Back — vue-router 4 triggers it with the
+  `NavigationFailure` after the guard's `false` has made it issue the
+  revert `history.go(-info.delta)`, but before that revert lands — so
+  an unconditional update would fold the cancelled entry into
+  `stablePosition` and blind the next delta. The guard itself is
+  **synchronous**: it computes the delta and returns `true` / `false`
+  without awaiting anything, because vue-router only starts reverting
+  once the guard has returned — an `await` before a `false` would let
+  a second Back arrive while vue-router is still ignoring the first
+  revert's event. Inside `beforeEach`, `delta =
+  window.history.state?.position - stablePosition`:
   - `delta === 0` means a `push` or `replace` in progress: the browser
     entry has not changed yet, because vue-router writes history after
     the guards. It is never intercepted (route-change rule below).
@@ -1158,11 +1229,19 @@ It is a first-class state, not an empty pane:
     reverts the URL with `history.go(-delta)`, which is asynchronous:
     the revert's own `popstate` arrives later and vue-router swallows
     it (`pauseListeners`). One Back closes one layer, whatever the delta.
-  - `delta > 0` is **Forward**. It is **never intercepted**. Forward
-    means "go to where I was", and it behaves like a route change:
-    every non-URL layer closes (transient close) and the navigation
-    proceeds. Treating Forward as "close a layer" would make the
-    Forward button eat a press without moving.
+  - `delta > 0` is **Forward**. It is **never intercepted while the
+    stack is clean**. Forward means "go to where I was", and it
+    behaves like a route change: every non-URL layer closes (transient
+    close) and the navigation proceeds. Treating Forward as "close a
+    layer" would make the Forward button eat a press without moving.
+    **A dirty layer is the one exception** (round-2 review): the
+    transient close would silently discard the user's input, so a
+    dirty top layer blocks a Forward traversal exactly as it blocks a
+    push — the same inline "Discard changes?" ask, `return false`.
+  A cancelled traversal is never auto-replayed: on "Discard" the
+  layer closes and the app replays the traversal itself; on "Keep
+  editing" everything stays open and nothing moves. Either way the
+  input is never silently discarded.
   - With no non-URL layer on top, the guard returns `true`, and
     URL-backed layers close through the navigation itself (their state
     leaves the URL).
@@ -1172,10 +1251,16 @@ It is a first-class state, not an empty pane:
   stablePosition` again, or after 500ms as a fallback), `isSettling()`
   is true. A second Back during that window is **one more close**: the
   guard compares against `stablePosition`, which is unchanged because
-  no `afterEach` ran, so it computes a delta again, closes the next
-  layer and cancels again. Each cancel issues its own revert, and
-  because every revert targets `stablePosition`, the order in which they
-  land does not matter. The
+  the cancelled traversal's own `afterEach` ran **with the failure
+  set** and skipped the update, so it computes a delta again, closes
+  the next layer and cancels again. Each cancel makes vue-router
+  issue another revert, and the safety argument is **processing
+  order, not absolute targets** (round-2 review): a revert is
+  vue-router's own relative `history.go(-info.delta)` from the last
+  entry *it* saw — never a jump to `stablePosition` — and vue-router
+  handles history events strictly in arrival order against that one
+  bookkeeping, so it does not matter in which order the swallowed
+  `popstate`s land. The
   journey `ds-nav-back-race.spec.ts` opens three non-URL layers,
   sends two `page.goBack()` calls 30ms apart, and asserts exactly two
   layers closed, the URL unchanged, `history.length` unchanged, and the
@@ -1208,9 +1293,10 @@ It is a first-class state, not an empty pane:
 - **Order** is always top first. A card inside a sheet inside zen takes
   three Esc or Back presses: the card, then the sheet to the overview
   state, then zen.
-- **Dirty guard:** a layer can declare `dirty()`. Esc, Back or a
-  backdrop tap on a dirty layer shows an inline "Discard changes?"
-  ask inside the layer, never `window.confirm`. The one-time token
+- **Dirty guard:** a layer can declare `dirty()`. Esc, Back, Forward,
+  a route push or a backdrop tap on a dirty layer shows an inline
+  "Discard changes?" ask inside the layer, never `window.confirm`. The
+  one-time token
   reveal (`MyTokens.vue:458`) is dirty by definition ("Closing hides
   this token for good").
 - **Focus:** on open, focus moves to the layer's first field, or to
@@ -1267,9 +1353,12 @@ It is a first-class state, not an empty pane:
   blocking forward navigation (clicking "Open in Defects" inside a
   card navigates, and the card goes away). This is the `delta === 0`
   and `delta > 0` branch of the guard: `closeTransient()` runs in
-  `afterEach`, so a cancelled navigation never closes anything.
-  A dirty layer is the exception: it blocks a push with its inline
-  "Discard changes?" ask and returns `false` until the user answers.
+  `afterEach`, **only when `failure === undefined`** — a cancelled
+  navigation runs `afterEach` with the failure set, and a transient
+  close there would close a second layer for one Back. A dirty layer
+  is the exception: it blocks a push **and a Forward traversal** with
+  its inline "Discard changes?" ask and returns `false` until the
+  user answers.
 
 ### 7.4 The URL law for open states
 
@@ -1314,6 +1403,37 @@ S6b: `DashboardsShell.vue:35`, `DashboardBoardView.vue:248`). The aliases
 stay readable indefinitely, because they are in people's bookmarks and
 on wall screens.
 
+**Aliases and the first-entry rule, disambiguated** (round-2 fix; the
+two rules read as a contradiction). "Never rewritten" governs the
+alias **spelling**: it is never normalized, redirected or stripped —
+what the user lands on, and what the address bar shows, stay the
+alias. It does not forbid the **base entry** of §7.3. When the app
+boots on an alias URL as the tab's first entry (a wall screen's
+`?nav=0&tv=1`), `useZen` applies the first-entry rule: it `replace`s
+the entry with the surface's base URL and `push`es the alias URL
+back, so Back exits zen to the chrome-on surface instead of leaving
+the app. That is history bookkeeping **beneath** the alias — the
+current entry still carries `nav=0`, nothing remounts, nothing
+redirects — not a rewrite of it. Away from the first entry, aliases
+are read in place with no history surgery at all.
+
+**The phase C→E gap, stated** (round-2 fix). S-N's commit changes
+what the alias URLs render: the `board` and `defect-detail` clauses
+leave `embedMode`, so a board `?nav=0` or a defect `?nav=0&full=1`
+opens in the **full shell in zen** (side nav, top bar and bottom bar
+hidden by `.shell.is-zen`, the exit pill available) instead of the
+bare embed shell. Until the owning zone lanes commit, the surfaces'
+own old `nav=0` readers keep running: on a board,
+`DashboardsShell`'s `bareBoard` keeps hiding the tab strip (the
+pre-zen look — the one visible deviation from §7.6's "tab strips
+stay"; a plain reload without `nav=0` shows it, and S6b ends the
+deviation); on a defect, `DefectView`'s standalone layout keeps its
+in-place meaning, which already matches the zen target look, so
+nothing user-visible changes there beyond the shell swap. Nothing
+remounts at any point (the class never crosses `App.vue`'s `v-if`),
+no input is lost, and S4 (defect) and S6b (board) then delete the
+private readers and writers.
+
 **Docs contract change** (marked in the proposal): `dashboards.md`
 documents Fullscreen as `?zen=1` (S6b) and says old `?nav=0` board
 links keep working. The how-to page (§9, S-N) documents zen, the keys,
@@ -1330,9 +1450,15 @@ URL writers, `useDefectsRoute` until it is retired, and every
 builds a bare query object. The one exception: `fs` is removed only by
 its own close, and a Navigate to another route path drops `fs` (the
 artifact belonged to the old page) but keeps `zen` only when the
-target route supports zen. A journey (`ds-nav-flags.spec.ts`) enters zen,
-opens a fullscreen, closes it, steps the selection with `j`, changes a
-filter, switches the tab, and asserts `zen=1` survives every step. A
+target route supports zen. A journey (`ds-nav-flags.spec.ts`, on
+S-N's styleguide harness — round-2 fix: the real surfaces' counters
+and readers are phase-E files S-N must not touch) enters zen,
+opens the fixture fullscreen, closes it, and steps every query
+writer the harness owns (the section, theme, parity and frame
+replaces of §4.1), asserting `zen=1` survives every step; each zone
+lane repeats the journey on its real surface with the real `j`,
+filter and tab writers (`ds-defects-zen`, `ds-report-zen`,
+`ds-shell-zen`). A
 unit test runs every exported writer against a query that carries all
 the flags.
 
@@ -1418,16 +1544,26 @@ Per-rung contract (the stack of §7.3 enforces it):
   only. The `<main>` and its `<router-view>` stay at the same position
   in the tree. Zen inside embed is a no-op: embed already has no chrome,
   and the pill is not rendered.
-- **The no-remount proof.** In test builds
-  (`import.meta.env.MODE === 'test'` or the journey build flag), the
-  surface roots of the report, the defects page, the board and compare
-  carry `data-tor-mount="<n>"` from a module counter that increments
-  in `onMounted`. The journey `ds-nav-zen.spec.ts` reads the value,
-  enters and exits zen three times (button, `f`, Esc, Back), and also
-  opens each alias URL and toggles zen, then asserts that the value is
-  unchanged and that the counter's global total did not move. A
-  mutation-observer probe asserts the `<main>` element is the same node
-  before and after.
+- **The no-remount proof, on surfaces the proving slice owns**
+  (round-2 fix: the report, defects, board and compare roots are
+  phase-E files, so S-N cannot plant counters or run journeys on
+  them). In test builds (`import.meta.env.MODE === 'test'` or the
+  journey build flag), a surface root carries `data-tor-mount="<n>"`
+  from a module counter that increments in `onMounted`. S-N plants it
+  on the styleguide harness's zen-capable fixture surface; the journey
+  `ds-nav-zen.spec.ts` reads the value, enters and exits zen three
+  times (button, `f`, Esc, Back) and re-enters via a pushed `?zen=1`
+  URL, and asserts the value and the counter's global total are
+  unchanged and (a mutation-observer probe) that the `<main>` element
+  is the same node before and after. (The styleguide route carries no
+  `?nav=0` alias — aliases are per-route, §7.4 — so alias URLs are
+  proven by the zone journeys below.) Each zone lane then proves the
+  same on its real surface, where the alias URLs and the real writers
+  live: S4's `ds-defects-zen` (the defects root, the `?nav=0&full=1`
+  alias, flags surviving `j`, filters and tabs), S6's `ds-report-zen`
+  (the report and compare roots, `?fs=` and tab steps), S6b's
+  `ds-shell-zen` (the board root, the `?nav=0&tv=1` alias). The
+  counters land with the zone lanes because the roots are theirs.
 - **Exit without duplicate entries.** Entering pushes `?zen=1`.
   Exiting calls `router.back()` when the previous entry is the same
   route without zen (`history.state.back` equals the current full path
@@ -1672,7 +1808,7 @@ The "Zone" column below is a summary. Where it and `zones.md` disagree,
 | A | S1 foundations | `lib/entityId.ts`, `lib/clipboard.ts` (the §2.3 layer-aware fallback), `lib/stateTones.ts`, `EMPTY_VALUE` + `runNameTail` in `lib/format.ts`, the single status label map in `statusPalette.ts` (StatusChip/StatusLabel read it); old identity libs become re-exports; unit tests; `statusContrast.spec.ts` extended to every stateTones pair (§8.1) | the listed lib files, StatusChip, StatusLabel, their tests | spec review |
 | A | S1b visual language + motion foundations | §5/§6 tokens, the reduced-motion block, light overlay tint; shared keyframes, `<Transition>` presets, `.tor-eyebrow`, the halo + inset rings with the `--tor-ring`/`--tor-row-mark` composition, pane shadow retired, in `base.css`; `LoadingSkeleton`'s shimmer onto the shared keyframe; `.tor-no-motion` in `useTheme`; ECharts `MOTION`; the `just visual` recipe and suite skeleton. Before/after pairs of 6 key pages × 2 themes + ours-vs-awesome pairs; ends with the first visual baseline | styles, `useTheme`, the two chart libs, `LoadingSkeleton`, the synced `internal/reports/assets/brand.css`, `justfile` (append), `web/tests/visual/**` | spec review (parallel with S1) |
 | B | S2 primitives + gates | `ui/layers.ts` (stack, Esc, the position-delta Back guard core, containers, inert set, focus), `composables/useLayerRouter.ts` + the `installLayers(router)` call in `main.ts`, `ToastStack` teleported to `#tor-toasts` and the `#tor-live` region, `ui/TorPopover`, `ui/TorEntityId` (none/link/copy), `ui/TorCopyButton`, `ui/TorLoadMore`, `ui/TorMetaLine`, `.tor-empty-note`; `/styleguide` (glob-collected sections, fixtures); `web/STYLEGUIDE.md` + `web/styleguide/*.md`; `designSystemLaw.spec.ts` (L1 to L20, per-zone known lists, waivers, the two-sided fixture test); axe; component tests | `ui/**`, styleguide, `main.ts`, `routes.ts` (the route), `ToastStack.vue` (teleport only), `base.css` (append), `web/package.json` (`@axe-core/playwright`), `justfile` (append) | S1 + S1b |
-| C | S3 entity cards | `components/entity/**`, `ENTITY_CARDS` provided **in `main.ts`** (never App.vue), `action="card"` in `ui/TorEntityId.vue`; DefectTooltip replaced at its one site, then deleted | `entity/**`, `ui/TorEntityId.vue`, `main.ts`, DefectTooltip, `ComposedResultDetail.vue` (that one site) | S2 |
+| C | S3 entity cards | `components/entity/**`, `ENTITY_CARDS` provided **in `main.ts`** (never App.vue), `action="card"` in `ui/TorEntityId.vue`; `DefectStatusGlyph` added under `entity/` with the old defects file left as a re-export shim (zones rewire their imports; S7 deletes it); DefectTooltip replaced at its one site, then deleted | `entity/**`, `ui/TorEntityId.vue`, `main.ts`, DefectTooltip, `ComposedResultDetail.vue` (that one site), the DefectStatusGlyph shim | S2 |
 | C | S-N navigation + presentation | `ui/TorDialog`, `ui/TorSheet` (DetailSheet becomes a re-export shim), `ui/TorFullscreen` + `useOverlayRoute` (`?fs=`, the base-entry rule), `useSelectionRoute`, `useZen` + `ui/TorZenPill` + the `.is-zen` class, `lib/chromeFlags.ts` (`chromeOf`, `CHROME_FLAGS`, `withFlags`), the two `embedMode` clauses removed, `ui/keys.ts`, the Back-guard journeys; **the how-to page** `docs-site/docs/guides/web-navigation.md` + its `docs-site/sidebars.ts` entry | the listed `ui/` files, the composables, `chromeFlags.ts`, **`App.vue`** and **`routes.ts`** (S-N is their only phase-C owner), the docs page and nav | S2 (parallel with S3) |
 | D | S-L live updates | `useLiveList`, `useLiveEntity`, `ui/TorNewItemsPill`, `ui/TorLiveDot` (the one dot; there is no shell dot), **all** of the toast pipeline (coalescing + the zen queue; this resolves the N.5/L.3 double claim), CounterBar's flash, RefreshStaleNote states; the pill section of the how-to page | those files, `ToastStack.vue`, `stores/live.ts`, `stores/toast.ts` | S2 + **S-N** (it reads `useZen`) |
 | E | S4 zone: defects | `components/defects/**`, `DefectsView`, `useDefectsRoute` → `useSelectionRoute`, `useRegistryBulk`: every primitive and law; IssueComposer + KeyboardHelp → TorDialog; zen writers/readers; keymap → `ui/keys.ts`; live registry + open defect | bucket `S4` | S3 + S-L, **after `fix-mobile-defects-comments` commits** |
@@ -1686,9 +1822,11 @@ The "Zone" column below is a summary. Where it and `zones.md` disagree,
 §8.2), `audit-web-a11y` (after S7), `add-command-palette` (after S-N;
 it carries its own Go, SQL and migration side, §8.3).
 
-Each zone lane's gate is: `just check`, `just journey` (its surfaces),
+Each zone lane's gate is: `just check`, `just journey` (its surfaces,
+including its real-surface zen no-remount and flags journey, §7.6),
 `just visual` (its views, a deliberate refresh where it changed
-visuals), its own `known/<slice>.json` entries removed,
+visuals), its own `known/<slice>.json` entries removed
+(and its own waiver counts exact),
 `check-design-zones.sh <slice>` clean on its diff, and screenshot pairs
 at desktop and 390px.
 
@@ -1815,3 +1953,11 @@ replacements on simpler lists) and S7 (a mechanical move).
 10. **Zen key and name.** Default: the word **"Zen"** in the UI, key
    **`f`**. Alternative: "Focus mode", if the owner prefers a plainer
    word.
+11. **Board `?nav=0` → zen (URL contract change; round-2 call).** The
+   board's `?nav=0` becomes a read-only zen alias of `?zen=1`, and
+   `?embed=1` becomes the bare board for iframes; `dashboards.md`
+   documents the change and old links keep working indefinitely
+   (§7.4). Default: **ship the alias as decided**. The owner is asked
+   because it is a user-visible URL contract change: on the owner's
+   word, the board keeps `?nav=0` as the bare embed instead and zen is
+   reachable only through `?zen=1`.

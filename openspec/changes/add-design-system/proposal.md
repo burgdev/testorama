@@ -136,7 +136,6 @@ Each has a default that ships if unanswered.
   defect, testrun, testcase, suggestion and link read endpoints.
 - `web/package.json`: one devDependency, `@axe-core/playwright` (S2
   owns it). Naive and the Allure package are already dependencies.
-- `justfile`: one appended `visual` recipe (S2).
 - `justfile`: the `visual` recipe (S1b, appended to in S2).
 - Shared wiring, one owner per phase (`zones.md`): `main.ts`
   (`installLayers(router)` in S2, the `ENTITY_CARDS` provide in S3,

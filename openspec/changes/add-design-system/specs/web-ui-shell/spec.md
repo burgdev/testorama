@@ -128,14 +128,17 @@ SHALL fail when a primitive lacks either entry.
 
 `web/tests/designSystemLaw.spec.ts` SHALL enforce the laws in
 DESIGN.md §4.3 (L1 to L20). Each law has an allowlist of known
-violators, kept per owning zone in `web/tests/designLaw/known/<slice>.json`.
+violators, kept per owning zone in `web/tests/designLaw/known/<slice>.json`
+(with a seeded-empty `foundation.json` for foundation-owned files).
 The test SHALL fail when an unlisted file violates a law, and also when
 a listed file no longer violates (the list only shrinks). A legitimate
 match SHALL carry an inline `design-law-ok L<n>: <reason>` waiver, and
-the gate SHALL hold an exact per-law waiver count that fails on any
-difference. Every law SHALL have a fixture test that proves it flags a
-violation and passes a look-alike. At closeout every list SHALL be
-empty.
+each zone's `known/<slice>.json` SHALL carry that zone's exact
+per-law waiver counts (a `"waivers"` key), which the gate sums per law
+and checks exactly; the gate SHALL fail on any difference, and the
+spec file itself SHALL hold no waiver totals. Every law SHALL have a
+fixture test that proves it flags a violation and passes a look-alike.
+At closeout every list SHALL be empty.
 
 #### Scenario: A migrated file stays listed
 
@@ -145,7 +148,7 @@ empty.
 #### Scenario: A look-alike is not a front cut
 
 - **WHEN** a file contains `valid.slice(0, 3)` or `grid.slice(0, 2)`
-- **THEN** L2 does not flag it, while `resultId.slice(0, 8)` and `row.caseId?.slice(0, 10)` are flagged
+- **THEN** L2 does not flag it, while `resultId.slice(0, 8)`, `row.caseId?.slice(0, 10)`, `caseId.value.slice(0, 10)` and `(suggestion.defectId || '').slice(0, 10)` are flagged
 
 #### Scenario: An unannounced waiver
 
@@ -201,14 +204,26 @@ layer stack SHALL own Esc, Back, focus return and background
 containment (`inert`). Esc and Back close the top layer only.
 
 The Back guard SHALL detect a history traversal by the
-`history.state.position` delta inside `beforeEach`. A Back traversal
-with a non-URL-backed layer on top SHALL close that one layer and
-cancel the navigation. A Forward traversal SHALL NOT be intercepted:
-non-URL layers close and the navigation proceeds. A second Back that
-arrives before the first revert has settled SHALL close one more layer.
-When the app boots on a URL that carries a URL-backed layer or a
+`history.state.position` delta inside `beforeEach`, and SHALL return
+its verdict synchronously (no `await` before a `false`). A Back
+traversal with a non-URL-backed layer on top SHALL close that one
+layer and cancel the navigation. A Forward traversal SHALL NOT be
+intercepted while the stack is clean: non-URL layers close and the
+navigation proceeds; a dirty top layer SHALL block a Forward traversal
+with the same inline "Discard changes?" ask as a push, and a cancelled
+traversal SHALL NOT be auto-replayed (on "Discard" the layer closes
+and the app replays it). The `afterEach` hook SHALL update the stable
+position and close transient layers **only for confirmed navigations**
+(`failure === undefined`); a cancelled navigation runs it with the
+failure set and changes nothing. A second Back that
+arrives before the first revert has settled SHALL close one more layer
+(vue-router's relative reverts are safe because traversals process in
+arrival order, not because the reverts are absolute). When the app
+boots on a URL that carries a URL-backed layer or a
 selection, it SHALL first replace the entry with the base URL and then
-push the deep link, so that Back reaches the overview state. Back SHALL
+push the deep link, so that Back reaches the overview state; an alias
+URL (`?nav=0`) is never rewritten — the base entry is bookkeeping
+beneath it, and the address bar keeps the alias. Back SHALL
 NOT leave the page while a layer is open, unless the page is the tab's
 first in-app entry and the top layer is not URL-backed (a stated
 limit). In that case a dirty layer SHALL arm the browser's
@@ -238,6 +253,11 @@ limit). In that case a dirty layer SHALL arm the browser's
 
 - **WHEN** a card is open and the user presses Forward to a page they came back from
 - **THEN** the card closes and the forward navigation happens
+
+#### Scenario: Forward with unsaved input
+
+- **WHEN** a dialog with unsaved input is the top layer and the user presses Forward
+- **THEN** the inline "Discard changes?" ask appears, nothing closes and nothing navigates until they answer; on "Discard" the dialog closes and the app replays the traversal, on "Keep editing" nothing moves
 
 #### Scenario: Dialog on the first entry
 
@@ -306,8 +326,8 @@ flags (`zen`, `tv`, `fs`, `embed`, `nav`, `navcol`, `show`).
 
 #### Scenario: No remount
 
-- **WHEN** the journey toggles zen three times on the report through the button, `f` and Back
-- **THEN** the surface's mount counter and its `<main>` element are unchanged
+- **WHEN** the journey toggles zen three times through the button, `f` and Back — on the styleguide harness in S-N, and again on each zen surface (defects, report, compare, board) in its zone lane's journey
+- **THEN** that surface's mount counter and its `<main>` element are unchanged
 
 #### Scenario: An old fullscreen board link
 
@@ -316,7 +336,7 @@ flags (`zen`, `tv`, `fs`, `embed`, `nav`, `navcol`, `show`).
 
 #### Scenario: Flags survive selection and filters
 
-- **WHEN** a user in zen steps the selection with `j`, changes a filter and switches the tab
+- **WHEN** a user in zen opens a fullscreen, closes it, and then steps every query writer the surface offers — the harness's section and toggles on the styleguide, the selection with `j`, a filter and a tab on the real surfaces
 - **THEN** `zen=1` is still in the URL after each step
 
 ### Requirement: Live updates never move content under the user

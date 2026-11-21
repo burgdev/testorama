@@ -99,20 +99,31 @@ justfile
 ```
 
 S2 appends to `base.css`, `justfile` and `web/tests/visual/**` after S1b
-has committed (rule 4). S2 owns `ToastStack.vue` only for the teleport
-out of the inert root (DESIGN.md §7.3). The coalescing and the zen queue
-are S-L.
+has committed (rule 4). S2 owns `ToastStack.vue` for the teleport out
+of the inert root **and the `tabindex="-1"`-while-a-modal-is-open
+behavior** — one containment edit, DESIGN.md §7.3, task 2.3 (round-2
+fix: one owner for the whole containment change). The coalescing and
+the zen queue are S-L.
 
 ```zone S3
 web/src/components/entity/**
 web/src/components/ui/TorEntityId.vue
 web/src/components/report/DefectTooltip.vue
 web/src/components/report/ComposedResultDetail.vue
+web/src/components/defects/DefectStatusGlyph.vue
 web/src/main.ts
 web/src/views/styleguide/sections/TorEntityIdCard.vue
 web/styleguide/EntityCard.md
 web/tests/entity/**
 ```
+
+`DefectStatusGlyph.vue` is the **shim write** (round-2 fix, task 3.4):
+S3 adds `components/entity/DefectStatusGlyph.vue` and reduces the old
+defects file to a one-line re-export of it. The old file stays in S4's
+phase-E bucket (matched by the `defects/**` glob below, marked there);
+rule 4 legalizes the phase-C edit because S4 opens only after phase C
+commits. No S4/S6/`SCALE` import is rewritten in phase C — each zone
+rewires its own imports, and S7 deletes the shim.
 
 ```zone S-N
 web/src/components/ui/TorDialog.vue
@@ -183,6 +194,11 @@ web/tests/designLaw/known/S4.json
 web/tests/journey/ds-defects-*.spec.ts
 ```
 
+Marked inside the `defects/**` glob: `defects/DefectStatusGlyph.vue`,
+the re-export shim S3 left (round-2 fix). S4 rewires the defects-zone
+imports to `components/entity/DefectStatusGlyph.vue` and leaves the
+shim file itself alone; S7 deletes it.
+
 ```zone S5
 web/src/components/TestRunCard.vue
 web/src/components/TestRunTable.vue
@@ -199,6 +215,14 @@ web/src/views/MilestonesView.vue
 web/tests/designLaw/known/S5.json
 web/tests/journey/ds-runs-*.spec.ts
 ```
+
+`case/**` matches nothing on the 2026-11-22 tree (round-2 fix): it is
+the reserved hand-over for the files the in-flight
+`fix-case-view-parity` lane is adding under `components/case/`
+(`CaseOverview.vue` in the worktree today), and S5 opens only after
+that lane commits. It is kept, not dropped, because deleting it would
+leave those files ownerless in phase E. The phase-E partition check
+runs at the start of phase E, by which time the directory is committed.
 
 ```zone S6
 web/src/components/report/**
@@ -350,4 +374,5 @@ S7 owns `web/**`, `AGENTS.md`, root `DESIGN.md` and `openspec/specs/web-ui-shell
 It opens only when every phase-E slice has committed, `add-web-scale`
 has committed or is explicitly paused by the owner with no open diff,
 and `add-command-palette` has no open web diff. `audit-web-a11y` starts
-after S7.
+after S7. S7 also deletes the `components/defects/DefectStatusGlyph.vue`
+re-export shim (task 7.2; every zone has rewired its imports by then).
