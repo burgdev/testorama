@@ -578,6 +578,19 @@ func apiRoutes() []apiRoute {
 			Desc: "Per-case change log: the audit rows (comments, membership, defect/requirement link changes), newest-first — a view, never editable",
 			Tags: query, RespRef: "ChangelogList",
 			Query: []apiParam{{"limit", "page size"}, {"offset", "page offset"}}},
+		// Case descriptions (fix-case-description-routes): the description
+		// card's wire contract over the Go seam (add-case-descriptions-
+		// versions) — reads ride the case read bundle, writes the
+		// case-collaboration editor bundle (comments:write).
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/description", Summary: "Get the case description",
+			Desc: "The case's description block: markdown synced from the newest result until a manual edit pins it, with the pin state, the promoted case-level labels and the manual-revision count",
+			Tags: query, RespRef: "CaseDescription"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/testcases/{case}/description", Summary: "Edit the case description",
+			Desc: "Manual edit: writes the description, PINS the case (later results stop overwriting; reset re-syncs), appends one tagged revision and the changelog audit row — answers the appended revision",
+			Tags: query, BodyRef: "CaseDescriptionPut", RespRef: "CaseRevision"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testcases/{case}/description/reset", Summary: "Reset the description to the latest",
+			Desc: "Un-pin and re-sync from the case's newest result (empty when that result carries none); appends the pin revision — answers the refreshed block",
+			Tags: query, NoBody: true, RespRef: "CaseDescription"},
 
 		// settings planes & project properties (add-project-properties, backend slice)
 		{Method: "GET", Path: "/api/v1/projects/{project}/settings", Summary: "List project settings",
@@ -2045,6 +2058,9 @@ func buildSchemas() map[string]any {
 			"author": str(""), "value": str("the new value (bounded)"), "createdAt": num("epoch ms"),
 		}),
 		"CaseRevisionList": obj("", map[string]any{"data": arr(ref("CaseRevision")), "page": ref("PageInfo")}),
+		"CaseDescriptionPut": obj("Edit-description body (markdown, ≤ 64 KiB)", map[string]any{
+			"description": str("the new description markdown; empty is legal — the case carries none"),
+		}),
 		// Milestones + typed-dimension registry (openspec add-analytics-
 		// foundations §1/§4) — shapes mirror the service JSON structs in
 		// internal/query/milestones.go byte-for-byte (the §4a contract).

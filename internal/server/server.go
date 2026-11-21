@@ -670,6 +670,7 @@ func (s *Server) routes() {
 	s.routesTriage(m)
 	s.routesRequirements(m)   // add-requirements-traceability [FLAGGED shared-wiring mount: 1 line]
 	s.routesComments(m)       // add-case-collaboration [FLAGGED shared-wiring mount: 1 line]
+	s.routesCaseDesc(m)       // fix-case-description-routes [FLAGGED shared-wiring mount: 1 line]
 	s.routesResolve(m)        // fix-case-view task 3b [FLAGGED shared-wiring mount: 1 line]
 	s.routesSettings(m)       // add-project-properties [FLAGGED shared-wiring mount: 1 line]
 	s.routesReportSettings(m) // add-report-settings [FLAGGED shared-wiring mount: 1 line]

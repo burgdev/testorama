@@ -321,6 +321,14 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPut, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "members", "{user}")),
 		spSegs(http.MethodDelete, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "members", "{user}")),
 		spSegs(http.MethodGet, Scope{"comments", "read"}, KindProject, proj("testcases", "{case}", "changelog")),
+		// Case descriptions (fix-case-description-routes): the same
+		// case-collaboration bundle — the description is collaborative
+		// triage content. Reads testcases:read (viewer via read:*);
+		// the manual edit and the reset are comments:write (editor+ —
+		// the same audience that comments a case edits its description).
+		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases", "{case}", "description")),
+		spSegs(http.MethodPut, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "description")),
+		spSegs(http.MethodPost, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "description", "reset")),
 
 		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("filters")),
 		spSegs(http.MethodPost, Scope{"filters", "write"}, KindProject, proj("filters")),
