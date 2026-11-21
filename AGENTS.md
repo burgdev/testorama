@@ -35,6 +35,16 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
 1. **Vocabulary**: `testrun` / `testcase` everywhere; the word "launch"
    does not exist (gate: `grep -ri launch` minus `archive/ _work/
    node_modules/ _site/ vendor/` = 0).
+1b. **THE PIPELINE LAW** (the owner, 2026-11-21, verbatim):
+    "Spec, review, apply, check, commit, review, check, commit" —
+    every change, no exceptions: (1) the spec exists; (2) the SPEC is
+    REVIEWED (opus) BEFORE implementation starts; (3) apply;
+    (4) the gates/check; (5) a fresh-context CODE REVIEW of the
+    delivery (sonnet class; UX work additionally gets the opus UX
+    review); (6) fix-first verdicts get a fix round, then re-check;
+    (7) commit (strict pathspec) + catchup; (8) the committed tree
+    re-checked. Skipping any review step to move faster is a
+    violation, not an optimization.
 2. Implementers never commit. The orchestrator commits with pathspecs,
    then runs `just check committed-full` (the catchup battery: build,
    vet, lint, full race suite, web gates, token lint — on the clean
