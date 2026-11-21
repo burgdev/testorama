@@ -62,6 +62,20 @@ type FingerprintConfig struct {
 	// The message lines are NEVER re-anchored — the first line of a
 	// failure message is its name.
 	SignatureAnchor string
+	// MatchType (add-fingerprint-types) is the matching-type SELECTOR:
+	// "" = the legacy derivation (CaseScoped + SignatureAnchor above —
+	// the pre-typed-world key, bit for bit), "auto" = the rule over
+	// stored types (broken -> bottom, failed -> top), or a concrete type
+	// (top | bottom | case_top | case_bottom | plugin:<id>). The selector
+	// never changes what is STORED — all builtin types are always seeded
+	// at ingest; it only picks the type the matching tiers probe.
+	MatchType string
+	// PluginTypes (add-fingerprint-types) is the project's plugin-type
+	// compute gate: the typed fact rows (result_fingerprints) of these
+	// plugin types are stored by the async consumer's hook. Nil/empty =
+	// none (the default posture — installing a plugin never forces row
+	// growth; the millions bar stays opt-in).
+	PluginTypes []string
 }
 
 // Anchor vocabulary (the `signature_anchor` knob values).
@@ -76,6 +90,16 @@ const (
 	defaultMessageLines = 1
 )
 
+// systemPythonRunnerContext is the Python family's runner-context
+// pattern (fix-fingerprint-toolchain-tails): versioned-or-distro
+// python trees under /usr/lib|/usr/local/lib carrying one of the
+// runner segments as a path segment. Held as a named const so the
+// family can be pinned in ISOLATION — the generic /usr/lib/ and
+// /usr/local/lib/ blankets already drop every line under those roots,
+// which would hide this pattern's own edges (the dist-packages/
+// myapp survival) in the full-table family test.
+const systemPythonRunnerContext = `[/\\]usr[/\\](?:local[/\\])?lib[/\\]python\d+(?:\.\d+)?[/\\](?:[^"\s/\\]*[/\\])*(?:_pytest|pytest|unittest|pluggy|click)[/\\]`
+
 // DefaultExclude are the shipped vendor/stdlib heuristics, sorted by
 // language family. None of them assume a specific language — they drop
 // trace lines that provably point outside the project's own code, in
@@ -89,14 +113,29 @@ var DefaultExclude = compileDefaults([]string{
 	`node_modules`,
 	`node:internal/`,
 
-	// Python: virtualenvs and pip site-packages.
+	// Python: virtualenvs and pip site-packages, plus the system-python
+	// runner contexts — versioned python trees under /usr/lib or
+	// /usr/local/lib carrying a test-runner PATH SEGMENT (pytest/_pytest,
+	// unittest, pluggy, click: unittest's __call__ chain, pytest's
+	// wrap_session, pluggy's _multicall, click's invoke). NOT the bare
+	// system-python tree: distros install first-party code under
+	// /usr/lib/python3/dist-packages/, so only the runner segments drop
+	// (fix-fingerprint-toolchain-tails). Named const: the generic
+	// /usr/lib/ and /usr/local/lib/ blankets below already drop every
+	// line under those roots, which would hide this pattern's own edges
+	// in the full-table family test — the isolation pin needs it.
 	`site-packages`,
 	`/\.venv/`,
+	systemPythonRunnerContext,
 
-	// JVM: JDK internals and the mainstream test frameworks.
+	// JVM: JDK internals and the mainstream test frameworks; the
+	// module@version spelling (java.base@9.0.4/...) is the same JDK
+	// module as the java.base/ slash form — the java.* module names are
+	// reserved, project code can never define them.
 	`sun\.reflect`,
 	`jdk\.internal`,
 	`java\.base/`,
+	`\bjava\.base@`,
 	`org\.junit`,
 	`org\.testng`,
 	`kotlin\.jvm`,
@@ -115,12 +154,32 @@ var DefaultExclude = compileDefaults([]string{
 
 	// Go: test-runner/runtime frames and the module cache (go/pkg/mod —
 	// always third-party dependencies, even when GOPATH lives inside
-	// the repo on CI). Toolchain sources under /usr/local/go are not
-	// distinguishable from project paths and stay in.
+	// the repo on CI). The toolchain SOURCE tails — go/src/testing and
+	// go/src/runtime path lines and the asm_*.s stubs — are never
+	// project code: those two children of a go/src root are stdlib-
+	// reserved (GOROOT layouts; a GOPATH checkout at .../go/src/
+	// github.com/... still survives), and without them every Go panic's
+	// bottom-anchored window was an identical toolchain tail, merging
+	// distinct panics into one defect (fix-fingerprint-toolchain-tails).
+	// A project path merely CONTAINING /testing/ or /runtime/ never
+	// matches — the pattern anchors on the full go/src/<pkg> shape.
 	`goroutine \d+ \[`,
 	`^testing\.`,
 	`^runtime\.`,
 	`[/\\]go[/\\]pkg[/\\]mod[/\\]`,
+	`(?i)[/\\]go[/\\]src[/\\](?:testing|runtime)[/\\]`,
+	`(?i)[/\\]go[/\\]src[/\\](?:[^/\\]+[/\\])*asm_[a-z0-9_]+\.s:`,
+
+	// Versioned-module FUNCTION prefixes — the vendor half-exclusion
+	// (fix-fingerprint-toolchain-tails): the module-cache PATH line
+	// drops above, but a frame's own identifier can carry the module
+	// spelling — github.com/x@v1.2.3/pkg.Fn (go modules) or
+	// @scope/pkg@1.2.3 (npm scoped). The @version is the discriminator:
+	// a project's own frames never carry one, so a replace-directive
+	// checkout (github.com/acme/shop.Pay) and bundler aliases
+	// (@src/utils/helpers.ts) survive.
+	`^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}[/\\].*@v\d+\.\d+\.\d+`,
+	`@[\w$.-]+/[\w$.-]+@v?\d+\.\d+\.\d+`,
 
 	// Rust: the cargo registry cache, the /rustc/<commit-hash>/ sysroot
 	// mirror, and std/core/alloc crate roots at frame start (those

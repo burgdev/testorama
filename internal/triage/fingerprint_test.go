@@ -311,15 +311,189 @@ func TestDefaultExcludeFamilyTable(t *testing.T) {
 		{"ruby", "/var/www/app/gems/shop/lib/shop/client.rb:88:in `connect'", false}, // a project gems/ dir is first-party — bare gems/ stays out
 		{"ruby", "/repo/vendor_gems/shop/lib/client.rb:9:in `connect'", false},
 
-		// Go module cache (dependency cache, either slash direction).
+		// Go module cache (dependency cache, either slash direction), and
+		// the toolchain SOURCE tails (fix-fingerprint-toolchain-tails):
+		// go/src/{testing,runtime} path lines and the asm_*.s stubs are
+		// stdlib-reserved — without them every Go panic's bottom window
+		// was the same toolchain tail and distinct panics merged.
 		{"go", "\t/home/runner/go/pkg/mod/github.com/stretchr/testify@v1.9.0/assert/assertions.go:1165 +0x1a3", true},
 		{"go", "\tC:\\Users\\runner\\go\\pkg\\mod\\github.com\\stretchr\\testify@v1.9.0\\assert\\assertions.go:1165 +0x1a3", true},
+		{"go", "\t/usr/local/go/src/testing/testing.go:1545 +0x23c", true},
+		{"go", "\t/usr/local/go/src/runtime/panic.go:914 +0x21c", true},
+		{"go", "\t/usr/local/go/src/runtime/asm_amd64.s:1695 +0x1", true},
+		{"go", "\t/usr/local/go/src/internal/bytealg/asm_amd64.s:48 +0x1a", true}, // asm outside testing|runtime — the stub pattern's own row
+		{"go", "        C:\\Go\\src\\testing\\testing.go:1615 +0x28", true},       // GOROOT outside Program Files
 		{"go", "\t/home/dev/repo/internal/shop/pay.go:27 +0x1f", false},
 		{"go", "\tC:\\src\\app\\main.go:12 +0x65", false},
+		{"go", "\t/app/internal/testing/harness.go:12 +0x1f", false},             // project /testing/ dir — the survival pin
+		{"go", "\t/app/runtime/worker.go:9 +0x22", false},                        // project /runtime/ dir likewise
+		{"go", "\t/home/dev/go/src/github.com/acme/shop/pay.go:27 +0x1f", false}, // GOPATH checkout: go/src/<domain>/... is project code
+		{"go", "\t/app/arch/asm_amd64.s:12 +0x1f", false},                        // project asm file — only toolchain go/src asm drops
+
+		// Python system-python runner contexts (the pattern itself is
+		// pinned in isolation below — the generic /usr/lib/ blanket
+		// already drops these roots, which is why every row here is a
+		// drop; the isolation test carries the conservative survivals).
+		{"python", "File \"/usr/lib/python3.11/unittest/case.py\", line 342, in __call__", true},
+		{"python", "File \"/usr/lib/python3/dist-packages/_pytest/main.py\", line 333, in wrap_session", true},
+		{"python", "File \"/usr/lib/python3/dist-packages/click/core.py\", line 783, in invoke", true},
+		{"python", "File \"/usr/local/lib/python3.12/site-packages/pluggy/_callers.py\", line 111, in _multicall", true},
+		{"python", "File \"/repo/tests/unittest/helpers.py\", line 9, in run", false}, // project unittest-named dir outside system python survives
+
+		// JVM module@version spellings: java.* module names are reserved,
+		// so the @ form is as provably JDK as the slash form.
+		{"jvm", "at java.base@9.0.4/java.lang.reflect.Method.invoke(Method.java:568)", true},
+		{"jvm", "at java.base@21.0.8/java.lang.ClassLoader.loadClass(ClassLoader.java:659)", true},
+		{"jvm", "at javabase.shop.Runner.run(Runner.java:9)", false}, // no dot-split java.base token
+
+		// Rust libtest verification (fix-fingerprint-toolchain-tails):
+		// the harness PATH tail rides the /rustc/<hash>/ sysroot mirror
+		// and drops; libtest FUNCTION frames (test::...) deliberately
+		// survive — the anchored std|core|alloc prefix would have to
+		// claim the crate name `test`, which a project can own
+		// (over-split stays the safe failure).
+		{"rust", "             at /rustc/90c541806f23a127c39d2750b24afeff0daafa65/library/test/src/lib.rs:370:13", true},
+		{"rust", "   5: test::run_test_inner", false},
+
+		// Versioned-module FUNCTION prefixes (the vendor half-exclusion):
+		// the @version discriminates vendored identifiers from project
+		// ones — replace-directive checkouts and bundler aliases survive.
+		{"vendor-prefix", "github.com/playwright-community/playwright-go@v0.46.0/page.(*Page).Click(0x1400011c2a0)", true},
+		{"vendor-prefix", "github.com/stretchr/testify@v1.9.0/assert.(*Assertions).Equal(0xc0000123)", true},
+		{"vendor-prefix", "at runTest (@vitest/runner@2.1.5/dist/chunks/runHooks.js:1:245)", true},
+		{"vendor-prefix", "github.com/acme/shop.Checkout(0xc0000a6010)", false},       // local module, no @version
+		{"vendor-prefix", "at Object.<anonymous> (@src/utils/helpers.ts:1:1)", false}, // bundler alias, scoped-looking but unversioned
 	} {
 		if got := isExcluded(cfg, tc.line); got != tc.drop {
 			t.Errorf("%s: isExcluded(%q) = %v, want %v", tc.family, tc.line, got, tc.drop)
 		}
+	}
+}
+
+// TestSystemPythonRunnerContextInIsolation pins the python family's
+// OWN edges (fix-fingerprint-toolchain-tails): in the full table the
+// generic /usr/lib/ and /usr/local/lib/ blankets already drop every
+// line under those roots — including the first-party dist-packages
+// deployments this pattern must NOT match — so the runner-context
+// conservativeness can only be proven against the pattern alone.
+// If this test drifts from systemPythonRunnerContext, keep the two in
+// sync deliberately: the const is the shipped default.
+func TestSystemPythonRunnerContextInIsolation(t *testing.T) {
+	re, err := regexp.Compile(systemPythonRunnerContext)
+	if err != nil {
+		t.Fatalf("systemPythonRunnerContext does not compile: %v", err)
+	}
+	for _, tc := range []struct {
+		line string
+		drop bool
+	}{
+		// runner segments as path segments under system python trees
+		{`File "/usr/lib/python3.11/unittest/case.py", line 342, in __call__`, true},
+		{`File "/usr/local/lib/python3.12/unittest/main.py", line 101, in run`, true},
+		{`File "/usr/lib/python3/dist-packages/_pytest/main.py", line 333, in wrap_session`, true},
+		{`File "/usr/lib/python3/dist-packages/pytest/__init__.py", line 5, in <module>`, true},
+		{`File "/usr/lib/python3/dist-packages/pluggy/_callers.py", line 111, in _multicall`, true},
+		{`File "/usr/lib/python3/dist-packages/click/core.py", line 783, in invoke`, true},
+		// the conservative line: NOT the bare system-python tree
+		{`File "/usr/lib/python3/dist-packages/myapp/pay.py", line 88, in checkout`, false}, // distro-deployed first-party code
+		{`File "/usr/lib/python3.11/json/decoder.py", line 5, in decode`, false},            // stdlib non-runner stays (over-split-safe)
+		{`File "/usr/lib/python3.11/os.py", line 680, in __fspath__`, false},
+		{`File "/repo/tests/unittest/helpers.py", line 9, in run`, false}, // outside system python
+		{`File "/app/src/myapp/click_helpers.py", line 3, in run`, false}, // click_helpers is not the click segment
+	} {
+		if got := re.MatchString(tc.line); got != tc.drop {
+			t.Errorf("isolation: runner-context(%q) = %v, want %v", tc.line, got, tc.drop)
+		}
+	}
+}
+
+// goPanicTrace builds the canonical modern Go test-panic shape (Go
+// >=1.21): the panic raised directly in the test function, then the
+// testing.tRunner recovery chain and its toolchain SOURCE path lines.
+// The project's own frames sit ABOVE the toolchain tail, so the
+// bottom-anchored window is exactly the frames the exclusion table
+// must get right.
+func goPanicTrace(pkgFn, testPath string, gr int) string {
+	return "panic: runtime error: invalid memory address or nil pointer dereference\n" +
+		"[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x10f2f3a]\n" +
+		"\n" +
+		fmt.Sprintf("goroutine %d [running]:\n", gr) +
+		fmt.Sprintf("%s(0xc0000a6010)\n", pkgFn) +
+		fmt.Sprintf("\t%s:27 +0x1a3\n", testPath) +
+		"testing.tRunner.func1.2()\n" +
+		"\t/usr/local/go/src/testing/testing.go:1545 +0x23c\n" +
+		"testing.tRunner.func1()\n" +
+		"\t/usr/local/go/src/testing/testing.go:1498 +0x384\n" +
+		"panic({0x105a9e6c0, 0x140000a4158})\n" +
+		"\t/usr/local/go/src/runtime/panic.go:914 +0x21c\n" +
+		"testing.tRunner(0xc0000a6010, 0x105b5cd08)\n" +
+		"\t/usr/local/go/src/testing/testing.go:1682 +0x188\n" +
+		"created by testing.tRunner in goroutine 7\n" +
+		"\t/usr/local/go/src/testing/testing.go:1615 +0x28\n"
+}
+
+// TestGoToolchainTailsDoNotMergePanics is the panic-merge regression
+// (fix-fingerprint-toolchain-tails): two distinct Go panics — same
+// first message line, different raise sites — must be TWO defects
+// under the bottom AND auto anchors (auto reads broken as bottom).
+// Before the go/src toolchain tails dropped, the bottom-3 window of
+// every such panic was [testing.go:<n> +<hex>, created by
+// testing.tRunner in goroutine <n>, testing.go:<n> +<hex>] — an
+// identical toolchain tail that merged all of them into one defect.
+func TestGoToolchainTailsDoNotMergePanics(t *testing.T) {
+	const msg = "panic: runtime error: invalid memory address or nil pointer dereference"
+	a := goPanicTrace("myapp/shop.TestPay", "/app/shop/pay_test.go", 42)
+	b := goPanicTrace("myapp/cart.TestCharge", "/app/cart/charge_test.go", 91)
+	for _, anchor := range []string{"", AnchorBottom, AnchorAuto} {
+		cfg := DefaultSettings().Fingerprint
+		cfg.SignatureAnchor = anchor
+		fa := Fingerprint(cfg, "sk-pay", "broken", msg, a)
+		fb := Fingerprint(cfg, "sk-charge", "broken", msg, b)
+		if fa == fb {
+			t.Errorf("anchor %q: two distinct Go panics merged (%s) — the toolchain tail must not own the bottom window", anchor, fa)
+		}
+	}
+	// The bottom window now reaches the project raise site: the first
+	// frame of the window is the panicking test's own path line.
+	cfg := DefaultSettings().Fingerprint
+	cfg.SignatureAnchor = AnchorBottom
+	sig := SignatureParts(cfg, "broken", msg, a)
+	if len(sig.Trace) == 0 || !strings.Contains(sig.Trace[0], "/app/shop/pay_test.go:<n>") {
+		t.Errorf("bottom window = %v, want it anchored on the project raise site /app/shop/pay_test.go", sig.Trace)
+	}
+	// Demonstrate the pre-fix class against the HISTORICAL Go families
+	// alone (the subset of DefaultExclude that existed before the
+	// toolchain tails): those two panics DID merge — if this leg ever
+	// fails, the regression demo drifted and the test above no longer
+	// proves what it claims.
+	historical := FingerprintConfig{SignatureAnchor: AnchorBottom, Exclude: compileDefaults([]string{
+		`goroutine \d+ \[`,
+		`^testing\.`,
+		`^runtime\.`,
+		`[/\\]go[/\\]pkg[/\\]mod[/\\]`,
+	})}
+	oa := Fingerprint(historical, "sk-pay", "broken", msg, a)
+	ob := Fingerprint(historical, "sk-charge", "broken", msg, b)
+	if oa != ob {
+		t.Errorf("historical subset: distinct panics split (%s vs %s) — the merge-reproduction drifted; recheck the demo", oa, ob)
+	}
+}
+
+// TestVendorFunctionPrefixDropsWithItsPathLine pins the vendor
+// half-exclusion closure (fix-fingerprint-toolchain-tails): a vendored
+// frame arrives as TWO lines — its FUNCTION identifier and its module-
+// cache PATH line. Both must drop; the project frames around them must
+// survive. Before the versioned-module function prefixes, only the
+// path line dropped and the function identifier burned a window slot.
+func TestVendorFunctionPrefixDropsWithItsPathLine(t *testing.T) {
+	cfg := DefaultSettings().Fingerprint
+	trace := "github.com/playwright-community/playwright-go@v0.46.0/page.(*Page).Click(0x1400011c2a0)\n" +
+		"\t/home/runner/go/pkg/mod/github.com/playwright-community/playwright-go@v0.46.0/page/page.go:123 +0x1a3\n" +
+		"myapp/shop.TestCheckout(0xc0000a6010)\n" +
+		"\t/app/shop/checkout_test.go:9 +0x1a3"
+	frames := survivingFrames(cfg, trace)
+	if len(frames) != 2 || !strings.Contains(frames[0], "myapp/shop.testcheckout") || !strings.Contains(frames[1], "/app/shop/checkout_test.go:<n>") {
+		t.Fatalf("surviving frames = %v, want exactly the project pair (function + path)", frames)
 	}
 }
 
