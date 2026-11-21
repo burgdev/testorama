@@ -384,7 +384,7 @@ func (s *Server) handleDefectFingerprintDelete(w http.ResponseWriter, r *http.Re
 		}
 	}
 	out, err := s.tri.RemoveFingerprintClaim(r.Context(), actorOf(r), r.PathValue("project"),
-		r.PathValue("id"), r.PathValue("fingerprint"), body.Note)
+		r.PathValue("id"), r.URL.Query().Get("fp_type"), r.PathValue("fingerprint"), body.Note)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
