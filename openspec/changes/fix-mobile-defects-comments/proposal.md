@@ -35,10 +35,24 @@ Ctrl+Enter on a touch device.
    (reply/collapse/edit) present at mobile width.
 3. THE COMPOSER at mobile: no mid-label wraps, a touch-honest
    submit hint (Ctrl+Enter only where a keyboard is present).
-4. THE EDITOR ASSESSMENT (owner question, recorded): the editor is
-   hand-rolled (textarea+toolbar) over the dependency-free
-   renderer; this change fixes the layout, and the proposal
-   records the owner's library question for the next UX decision.
+4. THE EDITOR RULING (the opus advisor's verdict, 2026-11-21):
+   KEEP THE TEXTAREA, FIX ITS CHROME — the mobile complaints are
+   the composer's chrome, not the engine; a native textarea IS the
+   best mobile input (IME/autocorrect/dictation/handles for
+   free). CM6 = a later owner-gated upgrade (the probe stays in
+   _work/cm-probe/); TipTap/Milkdown/Lexical REJECTED (round-trip
+   normalisation silently mutates markdown intent; WYSIWYG hurts
+   precise technical text). THE CONCRETE FIXES (the advisor's
+   list, in scope of task 3): the 14px input font → 16px on touch
+   (iOS zoom-on-focus — probably the main cause); the toolbar on
+   its own compact row with 44px targets under (hover:none); the
+   Ctrl+Enter hint hidden on touch + enterkeyhint;
+   pointerdown.prevent on tool buttons (the keyboard closes on
+   every toolbar tap today!); insertions via setRangeText/
+   execCommand (the whole-value rewrite wipes native undo);
+   list-continue on Enter (skip when isComposing); field-sizing
+   growth; file-rejection feedback (the discarded void); the
+   isComposing guard on Ctrl+Enter.
 
 ## The oracle
 
