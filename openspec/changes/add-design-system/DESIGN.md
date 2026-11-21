@@ -29,6 +29,45 @@ component to reach for**. This change adds that layer.
 
 ---
 
+## 0. Review rounds
+
+**Round 1 (opus spec review of 7da64e9f, FIX-FIRST, applied
+2026-11-22).** The review confirmed the audit (every spot-check held)
+and found the tier model, the EntityId API, the ratchet and the ladder
+sound. Its 7 must-fixes and 8 should-fixes were about mechanics and
+contracts, not about the design, and all of them are applied in place
+below. Zen is now kept out of App.vue's `embedMode` branch, and it has
+a no-remount proof and a query-preservation contract. On a board,
+`?nav=0` is decided as a zen alias, a docs contract change. The Back
+guard has a named mechanism (the `history.state.position` delta) with
+Back and Forward handled apart. The async revert and the double-Back
+race are tested. The first-entry hole is closed for URL-backed layers
+and stated as a limit for non-URL layers. Containment is decided:
+inert only, with Naive's trap off, popovers teleported into their
+layer, every non-top body child inert, toasts outside the inert set,
+and the copy fallback mounted inside the active layer. `ui/` is
+router-free through `installLayers` and a router binding. L2 now
+scans id-like receivers with counted inline waivers, so the lists can
+reach empty at S7. Zones are now glob lists in `zones.md`, checked by
+a script so that every file has exactly one owner, and every named
+collision is resolved there. S4 to S6b get the opus UX review. The
+user-visible features get a how-to page. The proposal now counts 20
+laws. The should-fixes each became a one-line ruling where they
+belong. The per-fix decisions:
+
+| # | Fix | Decision (and why) | Where |
+|---|---|---|---|
+| M1 | Zen vs App.vue | Zen is a class on the non-embed shell, never an `embedMode` input, so toggling never crosses the `v-if` and never remounts. On a **board**, `?nav=0` means **zen** (it was always the user's wall-screen mode, and dashboards.md documents it that way). Iframes use `?embed=1`. The docs contract changes. `?nav=0` stays the bare embed only on the report. | §7.4, §7.6 |
+| M2 | Back guard | The mechanism is the `history.state.position` delta read inside `beforeEach`. Back closes the top non-URL layer, and Forward is never intercepted. The revert is vue-router's async `history.go`, guarded by a settle flag, with a double-Back test. URL-backed deep links get a real base entry. A non-URL layer on the tab's first entry is a **stated limit** (no sentinel entries), and a dirty layer arms `beforeunload` there. | §7.3 |
+| M3 | Containment | **Inert only**: Naive's `trap-focus` and `auto-focus` are off. Every body child except the top modal layer's container is `inert` (so nesting works). Popovers opened inside a modal layer **teleport into that layer**. Toasts and the live region sit outside the inert set. The `execCommand` fallback mounts in the active layer. | §7.3, §3.6, §2.3 |
+| M4 | Tier law | `ui/layers.ts` is router-free. `composables/useLayerRouter.ts` binds it to the router and is called from `main.ts`. L5 spells out the allowed imports: `RouterLink` and the type only, plus `TorIcon` for glyphs. | §2.1, §4.3 |
+| M5 | Ratchet | L2 scans id-like receivers only. A legitimate cut carries a reasoned inline waiver, and the waivers are counted in an exact per-law total, so "every list empty at S7" is meetable without lying. | §4.3 |
+| M6 | Zones | `zones.md` holds the glob lists per slice and phase, a checker script enforces exactly one owner per file, and every named collision is resolved there. | §9, `zones.md` |
+| M7 | Pipeline + docs | S4 to S6b get the opus UX review. The code review is opus for S4, S6 and S6b (history and layer migrations) and sonnet for S5. The how-to page `docs-site/docs/guides/web-navigation.md` gets a nav entry, and dashboards.md is updated. The proposal says 20 laws. | §9, proposal |
+| S | Should-fixes | The ring composes with `.tor-row-on` through custom properties and has an inset variant (§5.1). 44px is the coarse-pointer floor (§4.2). Resize closes only on a width change (§3.6). Siblings replace and children nest (§3.4). Naive animation is off (§3.6). The "overview state" is told apart from the "run-summary sheet" (§7.2). The casing rule and the `EMPTY_VALUE` exception are in the copy law (§4.2). L11 bans `all`, and L4 covers `window` (§4.3). Sessions and tokens are not entity kinds (§3.1). The hover check is per event on `pointerType` (§3.4). The styleguide fixture strategy is named (§4.1). i18n and RTL are out of scope (§4.2). Spawned-change notes are folded in (§8.2, §8.3). | inline |
+
+---
+
 ## 1. The audit: the duplication inventory
 
 Method: source scans over `web/src` (2026-11-21 tree), each finding
@@ -233,7 +272,26 @@ T4  views         web/src/views/                 (pages; compose T3/T2)
 ```
 
 A tier imports only from tiers below it. `ui/` never imports from
-`@/api`, `@/stores`, `@/views` or `@/components/<domain>`.
+`@/api`, `@/stores`, `@/views`, `@/router` or `@/components/<domain>`.
+
+**What `ui/` may import (the L5 allowlist, review M4):** `vue`,
+`naive-ui`, `@/lib/*`, `@/styles/*`, other `@/components/ui/*`, and from
+`vue-router` **only** the `RouterLink` component and the
+`RouteLocationRaw` type (for `action="link"`). Root-level
+`@/components/*.vue` files are a transitional T2 shelf: `ui/` may
+import the §2.4 generics that S7 will relocate, and **`TorIcon` is the
+one glyph source** (`TorEntityId`'s glyph, `TorCopyButton`'s check,
+the pill's ×). `ui/` never imports a root component outside the §2.4
+list (`ToastStack`, `TestRunCard`, `FilterHelpDialog` and the like are
+app or domain code). After S7 the shelf is empty and the rule
+collapses to "ui/ imports ui/".
+
+**Router binding without router knowledge.** `ui/layers.ts` exposes a
+router-free API (`closeTopForTraversal(): boolean`, `closeTransient()`,
+`isSettling()`). `composables/useLayerRouter.ts` (T3, S2) binds it to
+the router through `installLayers(router)`, which `main.ts` calls once
+after `createRouter`. TorPopover's "closes on route change" goes
+through that binding, so no `ui/` file imports the router.
 
 **Decision rule, T1 vs T2.** If the pattern is "a native element that
 must look a certain way" (a button, a selected row, a mono span), it
@@ -272,6 +330,20 @@ only when the same intent appears **3 or more times**. Everything in
 | `ui/TorMetaLine.vue` | the "·" lines, the dangling-separator bug (§1.6) | T2 |
 | `.tor-empty-note` (base.css) + `EMPTY_VALUE` in `lib/format.ts` | 68 inline empties, 17 loading texts, 31 null marks (§1.7) | T1 + lib |
 | `components/entity/` (EntityCard frame + per-kind cards + `useEntityFetch`) | `DefectTooltip.vue`, generalized (§3.5) | T3 |
+
+**The `lib/clipboard.ts` contract** (review M3d). `copyText(text)`
+tries `navigator.clipboard.writeText` when `window.isSecureContext` is
+true. Otherwise it falls back to a hidden `<textarea>` plus
+`document.execCommand('copy')`. The textarea mounts **inside the
+active layer**: `document.activeElement?.closest('[data-tor-layer]')`,
+else `document.body`. That is a DOM convention rather than an import,
+so `lib/` stays below `ui/`. A textarea appended to `body` while a
+dialog is open would sit in an `inert` subtree, and `select()` fails
+there. The MyTokens scenario (copy a freshly minted token inside its
+dialog over plain http) is exactly that case. After the copy the
+helper removes the textarea and restores focus and the selection to
+where they were. It resolves `true` or `false`, and the caller
+(`TorCopyButton`) announces the result.
 
 ### 2.4 What moves to `ui/` LATER (the relocation slice)
 
@@ -351,6 +423,13 @@ export function kindOf(id: string): EntityKind | null
   contexts render `<TorEntityId>`. That is the whole rule.
 - `RES-` for results is new (owner call 11.1). Today result ids are
   either front-cut or shown raw.
+- **Sessions and tokens are not entity kinds** (review should-fix). They
+  are credentials, not things readers cite in tickets. Nobody links to
+  them, there is no card, and the registry stays the seven citable
+  kinds. `MySessions` and `MyTokens` stop showing any id: a session
+  reads as device · last seen, and a token reads as its name · created.
+  The front cut at `MySessions.vue:179,197` is removed rather than
+  formatted (S6b).
 
 ### 3.2 The component API
 
@@ -416,11 +495,20 @@ DefectTooltip's proven model, now for every kind.
 | `card` | `<button>` | hover previews after 300ms, leave closes after 150ms unless the pointer is in the card; click pins | tap opens, tap outside closes | Enter/Space/ArrowDown open and move focus into the card; Esc closes and returns focus | `aria-haspopup="dialog"`, `aria-expanded`, `aria-controls`; card is `role="dialog"` `aria-labelledby` its title |
 
 - **Hover preview is non-modal.** It does not take focus. Clicking
-  turns it into a pinned dialog with focus inside. Hover preview runs
-  only under `(hover: hover) and (pointer: fine)`, so touch never gets
-  a sticky hover state.
-- **One card at a time** app-wide: `TorPopover` owns a module-level
-  "current" handle. Opening any popover closes the open one.
+  turns it into a pinned dialog with focus inside. **The hover check is
+  per event, not per device** (review should-fix): the preview starts
+  only on a `pointerenter` whose `pointerType === 'mouse'` (pen and
+  touch never preview). A hybrid laptop with a touchscreen previews
+  for the trackpad and pins on tap. The `(hover: hover)` media query is
+  not used, because it describes the primary pointer, not the one in
+  use.
+- **One open per level: siblings replace, children nest** (review
+  should-fix). The stack (§7.3) knows each popover's parent layer.
+  Opening a popover closes any open **sibling** (a popover with the
+  same parent: the card on the next id in a list, a second menu in a
+  toolbar). A popover opened **from inside** an open layer (a menu
+  inside a card, a picker inside a dialog) nests above it, and the
+  parent stays open. Closing a parent closes its children first.
 - **No nesting in a link.** `action="card"` and `action="copy"` are
   buttons and are invalid inside an `<a>` or a row that is itself a
   link. In such rows the id is `action="none"` (the row navigates).
@@ -482,15 +570,32 @@ components/entity/
 ```
 
 - Wraps `NPopover` (`trigger="manual"`, `:show` controlled), so
-  positioning, flip, viewport clamp and teleport are Naive's.
+  positioning, flip and viewport clamp are Naive's. The **teleport
+  target is ours**: `:to` is the active layer's container (§7.3,
+  `activeLayerRoot()`). A popover opened inside a modal layer renders
+  inside that layer's container, so it is never inert and never
+  outside the layer's focus scope (review M3a).
+- **Naive's own motion is off** (review should-fix): `NPopover`,
+  `NModal` and `NDrawer` are rendered with `:animated="false"` inside
+  every wrapper, and the wrapper animates its own content with the
+  `tor-pop` / `tor-fade` / `tor-rise` presets, so all motion is
+  token-driven and the reduced-motion block covers it. The Naive theme
+  overrides do not tune Naive durations, because none run.
 - Adds: `trigger: 'click' | 'hover-click' | 'manual'`; `role="dialog"`
   or `role="menu"` (prop `kind: 'dialog' | 'menu' | 'listbox'`);
   trigger props (`aria-expanded`, `aria-haspopup`, `aria-controls`)
   through the slot; Esc closes and returns focus to the trigger;
   outside `pointerdown` closes (one document listener for the whole
   app, registered only while a popover is open, fixing the 3N leak);
-  one open at a time; closes on route change and on resize; fade only,
-  none under reduced motion.
+  siblings replace and children nest (§3.4); closes on route change;
+  fade only, none under reduced motion.
+- **Resize rule** (review should-fix): a popover closes on a
+  **width** change of `window.visualViewport` (orientation, a desktop
+  window resize), and repositions without closing on a height-only
+  change. On mobile the soft keyboard and the collapsing URL bar change
+  only the height, and closing a picker because its own input focused
+  the keyboard is a bug. Pinch zoom (`visualViewport.scale` changes)
+  repositions too.
 - Menu/listbox keyboard (arrow roving) is **not** in the primitive.
   The filter pickers keep their own roving (fix-filter-unification
   geometry law); they adopt only TorPopover's open/close/outside/Esc
@@ -549,8 +654,37 @@ law, the ladder with its contract table, zen).
    real app shell with the real tokens, theme switch and Naive
    provider, and the journey suite can screenshot it.
 
-The docs site (`docs/`) does **not** carry the style guide. It is for
-operators and users. Contributors read `web/STYLEGUIDE.md`.
+**The fixture strategy** (review should-fix). Every primitive has a
+section file, `views/styleguide/sections/<Name>.vue`, which
+`StyleguideView` collects with `import.meta.glob`. A new primitive
+therefore adds a file and never edits a shared one, which keeps the
+parallel lanes disjoint (`zones.md`). The fixture data lives in
+`views/styleguide/fixtures.ts` as plain frozen objects: ULIDs that
+follow the wire format, one of each state, long names and empty
+values. Sections may import `ui/`, `lib/` and the fixtures, and
+nothing from `@/api` or `@/stores` (an L9 sub-scan). Entity cards are
+shown through a **fixture registry**: `StyleguideView` provides
+`ENTITY_CARDS` with card components fed by a stub `useEntityFetch`
+that resolves fixtures, with latency and failure toggles to show the
+loading and failed states. Time is fixed through `relTime`'s injectable
+`now`, so the visual baselines are deterministic. The written chapters
+follow the same split. `web/STYLEGUIDE.md` is the index and the law
+chapters (S2 owns it), and each primitive has its own chapter at
+`web/styleguide/<Name>.md`.
+
+The docs site (`docs-site/`) does **not** carry the style guide. It is
+for operators and users. Contributors read `web/STYLEGUIDE.md`. The
+docs site **does** get the user-visible features this change adds
+(review M7, rule 6): one how-to page,
+`docs-site/docs/guides/web-navigation.md` ("Moving around the web UI"),
+with a nav entry in `docs-site/sidebars.ts`, which is the guides list
+the docs build reads. It covers zen (button, `f`, the exit pill,
+`&tv=1`), the keyboard (`?`, `/`, `g` sequences), shareable fullscreen
+links (`?fs=`), what Back and Esc close, the entity ids including the
+new `RES-` and how to copy them, the "N new · Show" pill, and the
+chrome flags (`?embed=1` and the report's `?nav=0` for iframes, with
+the board's `?nav=0` as a zen alias). S-N writes the page, S-L adds the
+pill section, and S6b updates `dashboards.md` for `?zen=1`.
 
 ### 4.2 What it documents
 
@@ -565,9 +699,18 @@ operators and users. Contributors read `web/STYLEGUIDE.md`.
   confirmation (`DismissSuggestionAsk` shape, never
   `window.confirm`), the pager (`TorLoadMore`), the fact line
   (`TorMetaLine`), the split (`TorSplitDivider`).
-- **Copy laws:** no em dashes in UI copy; "Test run" / "Test case"
-  (the vocabulary law: no synonyms for a testrun); sentence case for labels and
-  buttons ("Load more", "Copy id"); the ellipsis character `…`, never
+- **Copy laws:** no em dashes in UI copy, **except `EMPTY_VALUE`**: the
+  one `—` data mark for an absent value, rendered only through
+  `lib/format.ts`, with the screen-reader word "none". It is a glyph in a
+  cell, not punctuation in prose, and L6 keeps it in one file. "Test run"
+  / "Test case" (the vocabulary law: no synonyms for a testrun).
+  **Casing rule:** sentence case for every label, button, heading, tab,
+  menu item and toast ("Load more", "Copy id", "Open in Defects").
+  Capitals appear only for proper nouns and product names (Testorama,
+  Allure, Jira), for entity display prefixes (`RUN-`, `DFC-`), and for
+  the `.tor-eyebrow` style, which uppercases through CSS
+  (`text-transform`), never in the source string. Lowercase-only labels
+  ("load more", "copied") are a violation. The ellipsis character `…`, never
   `...`; loading reads "Loading…"; errors say what happened and what
   to do next (`errorText`); counts use `.tor-nums` +
   `toLocaleString()`; times use `relTime` with the absolute time in
@@ -578,10 +721,21 @@ operators and users. Contributors read `web/STYLEGUIDE.md`.
   in / 150ms out.
 - **A11y floors:** 12px text floor (`--tor-text-min`; the 11px
   auxiliary licence stays scoped to `.tor-type-v1`); 24px interactive
-  hit area (32 controls, 28 quick chips, 24 via inset for 18px chips);
-  focus ring everywhere; status never by color alone; every hover
-  affordance has a tap and a keyboard equivalent; breakpoints 640 and
-  1023 only.
+  hit area on fine pointers (32 controls, 28 quick chips, 24 via inset
+  for 18px chips); **44px on coarse pointers** (review should-fix):
+  under `@media (pointer: coarse)` every interactive target reaches
+  44×44px through the same `::before` inset technique, so the visual
+  geometry does not change. Where neighbours would overlap (an id chip
+  inside a dense 34px row), the inset clamps at the neighbour, the
+  control gets at least 44px of width, and its vertical extent is the
+  full row. The component test asserts the computed hit box under
+  coarse-pointer emulation. Focus ring everywhere;
+  status never by color alone; every hover affordance has a tap and a
+  keyboard equivalent; breakpoints 640 and 1023 only.
+- **Out of scope:** i18n and RTL (review should-fix). The UI is
+  English-only and LTR. Primitives use logical properties
+  (`margin-inline-start`, `inset-inline-end`) where it costs nothing,
+  but no string extraction or mirroring is specified or tested here.
 
 ### 4.3 How it stays true: the law gate with a ratchet
 
@@ -595,25 +749,25 @@ ESLint rules stay.
 | Law | Scan |
 |---|---|
 | L1 id format lives in one file | no `(RUN\|DFC\|CASE\|SUG\|LNK\|CREV\|RES)-\$\{` template outside `lib/entityId.ts` |
-| L2 no front cuts | no `\w*[iI]d\b[^\n]{0,20}\.slice\(0,` in `.vue`/`.ts` |
-| L3 one clipboard | no `navigator.clipboard` outside `lib/clipboard.ts` |
-| L4 one outside-click engine | no `document.addEventListener('(click\|pointerdown\|mousedown)'` outside `ui/` |
-| L5 tiers | `ui/**` imports nothing from `@/api`, `@/stores`, `@/views`, `@/components/<domain>` |
+| L2 no front cuts | a `.slice(0,` / `.substring(0,` / `.substr(0,` whose **receiver is id-like**: the identifier directly before the call (optional chaining allowed) is `id`, `ids`, or ends in `Id` / `_id` / `Ids` (regex on the receiver token: `\b(?:id\|ids\|\w+Id\|\w+_id\|\w+Ids)\??\.(?:slice\|substring\|substr)\(\s*0\s*,`), in `.vue`/`.ts` outside `lib/entityId.ts` |
+| L3 one clipboard | no `navigator.clipboard` and no `execCommand('copy'` outside `lib/clipboard.ts` |
+| L4 one outside-click engine | no `(document\|window).addEventListener('(click\|pointerdown\|mousedown\|touchstart)'` outside `ui/` |
+| L5 tiers | `ui/**` imports only from the §2.1 allowlist: `vue`, `naive-ui`, `vue-router` (named `RouterLink` and type `RouteLocationRaw` only), `@/lib/*`, `@/styles/*`, `@/components/ui/*`, and the §2.4 root generics (with `TorIcon` for glyphs); nothing from `@/api`, `@/stores`, `@/views`, `@/router`, `@/components/<subdir>/` |
 | L6 one null mark | no `'—'` literal outside `lib/format.ts` |
 | L7 one tone map | no `--tor-status-unstable-text, #` fallbacks; defect state tones only in `lib/stateTones.ts` |
 | L8 breakpoints | `@media (max-width: N)` only with 640 or 1023 |
-| L9 inventory complete | every `ui/*.vue` has a `/styleguide` fixture section AND a `## Tor…` heading in `web/STYLEGUIDE.md` |
+| L9 inventory complete | every `ui/<Name>.vue` has `views/styleguide/sections/<Name>.vue` AND `web/styleguide/<Name>.md`, and `web/STYLEGUIDE.md` links that chapter; section files import nothing from `@/api` or `@/stores` |
 | L10 motion through tokens | no raw `cubic-bezier(` and no raw `\d+m?s` in `transition`/`animation` outside `tokens.css`/`base.css` |
-| L11 no layout animation | no `transition`/`animation` naming `width\|height\|max-height\|top\|left\|margin\|padding\|grid-template` |
+| L11 no layout animation | no `transition`/`transition-property`/`animation` naming `all\|width\|height\|max-height\|top\|left\|right\|bottom\|inset\|margin\|padding\|grid-template`, and no bare `transition: <duration>` (it means `all`). `all` is banned because it silently animates layout properties added later (review should-fix) |
 | L12 one keyframe set | no `@keyframes` outside `base.css` (the shared set, §6.5) |
 | L13 type ladder | no `font-weight` other than 400/500/600; no `letter-spacing` other than the tracking tokens or `0` |
-| L14 one focus ring | no `outline-offset` on `:focus-visible` outside `base.css` (the halo ring, §5.1) |
+| L14 one focus ring | no `outline`/`outline-offset`/`box-shadow` declared inside a `:focus-visible` or `:focus` rule outside `base.css`, and no `box-shadow` on a `.tor-row-on` selector outside `base.css` (the halo and inset rings compose through `--tor-ring`, §5.1) |
 | L15 one Esc/key owner | no `window`/`document` `addEventListener('keydown'` outside `ui/layers.ts` and `ui/keys.ts` |
 | L16 one modal engine | no `<NModal` / `<NDrawer` outside `ui/` (TorDialog, TorSheet, TorFullscreen wrap them) |
 | L17 one containment | no `useFocusTrap` import; no `role="dialog"` outside `ui/` and `components/entity/` |
 | L18 no native dialogs | no `window.confirm` / `alert(` / `prompt(` |
 | L19 open state declared | every `<TorSheet>` / `<TorFullscreen>` usage binds `url-key` or `route-bound`; every `<TorDialog>` is transient by type |
-| L20 one chrome-off spelling | no `nav: '0'` query writes outside the embed builder in `lib/nav.ts`; zen only through `useZen()` |
+| L20 one chrome-off spelling | no `nav: '0'` / `full: '1'` / `zen: '1'` query writes outside `lib/chromeFlags.ts` (the flag builder; `lib/nav.ts` stays the primary-nav item list it is today); zen read and written only through `useZen()` |
 
 **The ratchet:** each law has a `KNOWN` allowlist (file paths) seeded
 with today's violators. The test fails when a file **not** on the
@@ -621,6 +775,35 @@ list violates (no new drift from day one) and also when a listed file
 **no longer** violates (it must leave the list, so the list only
 shrinks). Migration lanes delete entries. Slice 7 asserts every list
 is empty. This lets the gate land in slice 2, before the migration.
+
+- **Where the lists live:** one JSON file per owning zone,
+  `web/tests/designLaw/known/<slice>.json` (`{ "L2": ["path", …], … }`).
+  The seed puts each violator in the file of the phase-E bucket that
+  owns it (`zones.md`), so four parallel zone lanes each edit only
+  their own list file and never collide on the spec file.
+- **The waiver (review M5).** A scan can hit a legitimate line: a hash
+  prefix shown as a commit-style short SHA, a ULID timestamp prefix
+  used for sorting rather than display, a keyframe that has to live
+  next to a third-party override. Such a line carries an inline
+  comment on the same or the previous line,
+  `design-law-ok L<n>: <reason of at least 12 chars>` (in `//`, `/* */`
+  or `<!-- -->`). A waiver without a reason fails. The spec file holds
+  `WAIVERS = { L2: <n>, … }`, an **exact** count per law, and the test
+  fails when the real count differs in either direction. Adding a
+  waiver is therefore a visible one-number diff in the gate file that
+  the code review sees and must accept, and removing one forces the
+  number down. Waivers are not list entries, so "every list empty at
+  S7" is a real, meetable assertion, and the waiver totals are
+  reported in the S7 closeout (the target is single digits, each with
+  its reason).
+- **Honesty of the scan.** L2 used to match any word ending in `id`
+  (`valid`, `grid`, `paid`), so it would have flagged lines that can
+  never be fixed. The receiver rule above matches only identifiers that
+  name an id, and its unit test pins both sides: it flags
+  `resultId.slice(0, 8)` and `row.caseId?.slice(0,10)`, and it passes
+  `valid.slice(0, 3)` and `grid.slice(0, 2)`. Every law gets the same
+  two-sided fixture test (`designSystemLaw.fixtures.spec.ts`), so a
+  scan that over- or under-matches fails before it gates anyone.
 
 Plus visual evidence: a journey spec screenshots each `/styleguide`
 section in both themes and at 390px into `_work/` (the screenshot-pair
@@ -714,6 +897,24 @@ ours-vs-awesome screenshot pairs.
      surface), following the element's radius. It replaces the mixed
      `outline: 2px; outline-offset: 1px|2px` variants. Instant, never
      animated. `forced-colors` falls back to `outline`.
+     **Composition with other box-shadows** (review should-fix).
+     `.tor-row-on` already paints its selection bar as
+     `box-shadow: inset 2px 0 0 …` at triple specificity, so a naive
+     ring rule would either lose to it or erase it. Both become
+     custom-property layers on one declaration: `:focus-visible` sets
+     `--tor-ring`, `.tor-row-on` sets `--tor-row-mark`, and the one
+     `box-shadow: var(--tor-ring, 0 0 #0000), var(--tor-row-mark, 0 0 #0000),
+     var(--tor-elev, 0 0 #0000)` rule in `base.css` paints them all. No
+     component writes a focus `box-shadow` or a row-mark `box-shadow`
+     itself (L14 scans for both).
+     **The inset variant.** An outer ring is clipped by an `overflow:
+     auto` ancestor, which is the case for every list row, tree node and
+     tab in a scrolling strip. Those elements use `.tor-ring-inset`:
+     `--tor-ring: inset 0 0 0 2px var(--color-focus-ring)`, with the
+     gap drawn inside. The rule is simple: elements inside a scroller
+     use the inset ring, and free-standing controls use the halo. The
+     shared row and tree classes carry it, so a zone lane does not
+     choose per site.
    - **Chips and capsules:** one height family, 18 (id/meta chips) ·
      24 (filter tokens) · 28 (quick chips) · 32 (controls). Radius 6,
      pill only for status capsules, dots and toggles (unchanged law).
@@ -900,7 +1101,16 @@ and compare share one implementation.
 
 ### 7.2 The overview is a destination
 
-In every master-detail surface, **nothing selected = the overview**.
+**Two names for two things** (review should-fix). The **overview
+state** is a master-detail surface with nothing selected: a URL in
+which the selection parameter is absent. The **run-summary sheet** is
+the compact report's layer that shows the run's summary content
+(`TestRunReportView.vue:703` `overviewSheet` today). Its UI label stays
+"Overview", the Allure word (rule 8), but in this document, in code
+names and in the URL it is the summary: `#summary`, `summarySheet`.
+"Overview" without a qualifier always means the overview state.
+
+In every master-detail surface, **nothing selected = the overview state**.
 It is a first-class state, not an empty pane:
 
 - **URL:** the surface's base URL without a selection parameter. It
@@ -915,27 +1125,89 @@ It is a first-class state, not an empty pane:
 - **Memory:** the overview restores its list scroll and the focused
   row. Filters already live in the URL; scroll goes to
   `sessionStorage` keyed by route path plus filter query.
-- **The compact report** moves its Overview from a view-state flag to
-  the URL (`#overview` as a hash segment in the `reportHash` grammar),
-  so Back closes it.
+- **The compact report** moves its run-summary sheet from a view-state
+  flag to the URL (`#summary` as a hash segment in the `reportHash`
+  grammar), so Back closes it.
 
 ### 7.3 The layer stack: one owner for Esc, Back, focus and scroll
 
 `ui/layers.ts` (lands in S2 with TorPopover) is the **single** owner:
 
-- **Register on open:** `{ id, tier, close, modal, urlBacked, opener }`.
+- **Register on open:** `{ id, tier, close, modal, urlBacked, opener, parent, dirty? }`
+  (`parent` is the layer the opener sits in, which the siblings-replace
+  and children-nest rule of §3.4 needs).
   `opener` is `document.activeElement` at open time.
 - **Esc:** one capture-phase window listener closes the **top** layer
   only. No component handles Esc for its own layer. Exception: a text
   input with a value consumes the first Esc to clear itself (the
   filter law), then the next Esc reaches the stack.
-- **Back:** one `router.beforeEach` guard. On a back navigation
-  (popstate) with a **non-URL-backed** layer on top, it closes that
-  layer and cancels the navigation (vue-router restores the URL), so
-  one Back press closes one layer and nothing else. URL-backed layers
-  close by the navigation itself. Order is always top first: a card
-  inside a sheet inside zen takes three Esc or Back presses (card,
-  then sheet to overview, then zen).
+- **Back: the mechanism** (review M2). There is one `router.beforeEach`
+  guard, installed by `useLayerRouter` (§2.1). The guard tells a
+  history traversal from a push or replace with **the
+  `history.state.position` delta**. vue-router 4 writes a monotonically
+  increasing `position` into every entry it creates. The binding records
+  `stablePosition = history.state.position` in every `afterEach` (and
+  once at install). Inside `beforeEach`, `delta = window.history.state?.position
+  - stablePosition`:
+  - `delta === 0` means a `push` or `replace` in progress: the browser
+    entry has not changed yet, because vue-router writes history after
+    the guards. It is never intercepted (route-change rule below).
+  - `delta < 0` is **Back** (any depth, including a long-press history
+    jump). With a non-URL-backed layer on top, the guard calls
+    `closeTopForTraversal()` and returns `false`. vue-router then
+    reverts the URL with `history.go(-delta)`, which is asynchronous:
+    the revert's own `popstate` arrives later and vue-router swallows
+    it (`pauseListeners`). One Back closes one layer, whatever the delta.
+  - `delta > 0` is **Forward**. It is **never intercepted**. Forward
+    means "go to where I was", and it behaves like a route change:
+    every non-URL layer closes (transient close) and the navigation
+    proceeds. Treating Forward as "close a layer" would make the
+    Forward button eat a press without moving.
+  - With no non-URL layer on top, the guard returns `true`, and
+    URL-backed layers close through the navigation itself (their state
+    leaves the URL).
+- **The settle flag and the double-Back race.** From the cancelled
+  traversal until the revert has landed (the next `popstate` that
+  vue-router swallows, observed as `history.state.position ===
+  stablePosition` again, or after 500ms as a fallback), `isSettling()`
+  is true. A second Back during that window is **one more close**: the
+  guard compares against `stablePosition`, which is unchanged because
+  no `afterEach` ran, so it computes a delta again, closes the next
+  layer and cancels again. Each cancel issues its own revert, and
+  because every revert targets `stablePosition`, the order in which they
+  land does not matter. The
+  journey `ds-nav-back-race.spec.ts` opens three non-URL layers,
+  sends two `page.goBack()` calls 30ms apart, and asserts exactly two
+  layers closed, the URL unchanged, `history.length` unchanged, and the
+  surface not remounted. A sibling test sends Back then Forward
+  quickly and asserts one layer closed and no navigation.
+- **The first-entry hole** (review M2). When a page is the **first
+  entry of the tab** (landed from outside: a bookmark, a pasted link,
+  a new tab), Back has no in-app entry to pop. The browser unloads the
+  page and no `popstate` fires. No guard can intercept that, and this
+  document rejects sentinel history entries (decision 17). The
+  resolution has two parts:
+  1. **URL-backed layers get a real base entry.** When the app boots
+     on a URL that carries layer or selection state (`?fs=`, `?zen=1`,
+     `#summary`, a selection), `useOverlayRoute`, `useZen` and
+     `useSelectionRoute` first `replace` the entry with the
+     **base URL** (the same route without that state) and then `push`
+     the deep-linked URL. That base entry is a real page the user can
+     land on (the overview state), not a fake. So a colleague who opens
+     a shared traceback link and presses Back sees the report overview,
+     and a second Back leaves. This is the "Shared fullscreen link"
+     scenario, and it holds on the first entry too.
+  2. **Non-URL layers on the first entry: a stated limit.** If a user
+     lands on a page and opens a dialog or a card there, Back leaves
+     the page, as it does on any web app. The guarantee is weakened to
+     match: *Back closes the top layer whenever the app has an earlier
+     in-app entry* (`history.state.back !== null`). To keep that limit
+     from costing work, a **dirty** layer that is open while
+     `history.state.back === null` arms a `beforeunload` handler. The
+     browser's own leave prompt is not `window.confirm` and is allowed.
+- **Order** is always top first. A card inside a sheet inside zen takes
+  three Esc or Back presses: the card, then the sheet to the overview
+  state, then zen.
 - **Dirty guard:** a layer can declare `dirty()`. Esc, Back or a
   backdrop tap on a dirty layer shows an inline "Discard changes?"
   ask inside the layer, never `window.confirm`. The one-time token
@@ -946,19 +1218,58 @@ It is a first-class state, not an empty pane:
   focus). On close it returns to `opener` if it is still in the DOM,
   else to the host's declared fallback (the selected row, the pane
   heading).
-- **Containment for modal layers:** the background gets the `inert`
-  attribute (the app root; teleported layers live outside it). This
-  is the one containment engine. Naive's built-in trap stays enabled
-  inside the wrappers (it agrees with `inert`), and `useFocusTrap`
-  and hand-rolled Tab-wrapping are retired. Non-modal layers (peek)
-  never set `inert`.
+- **Containment for modal layers: inert only** (review M3). This is
+  the one containment engine, decided as follows:
+  - **Layer containers.** Every layer the stack opens gets its own
+    container, `<div data-tor-layer="<id>" data-tor-modal="0|1">`,
+    appended to `body`. The wrappers pass it to Naive as `:to`
+    (`NModal`, `NDrawer`, `NPopover`), and `activeLayerRoot()` returns
+    the top container.
+  - **Naive's trap is off.** The wrappers render `NModal` / `NDrawer`
+    with `:trap-focus="false"` and `:auto-focus="false"`. Naive's trap
+    and `inert` do **not** agree once a popover teleports outside the
+    modal's card: the trap would pull focus back out of the picker.
+    `layers.ts` owns initial focus (the Focus rule above). Without a
+    Tab-wrapping script, Tab past the last control goes to the browser
+    chrome, which is the native `<dialog>` behavior and is accepted.
+  - **What is inert (M3b, nested modals).** While at least one modal
+    layer is open, **every child of `body` except the top modal
+    layer's container, the containers of non-modal layers stacked
+    above it, and the two shell outlets below is `inert`**. That
+    includes `#app` and the containers of **lower** modal layers. So a
+    dialog opened from a dialog makes the first one inert, and closing
+    the top one recomputes the set and gives the lower one back. The
+    set is recomputed on every push and pop, never toggled per
+    component.
+  - **Popovers pinned inside a dialog (M3a): teleport into the
+    layer.** A popover whose opener is inside a modal layer is that
+    layer's child (§3.4) and teleports into the **same** container
+    (`activeLayerRoot()` at open). It is therefore never inert, it
+    stays in the dialog's scope, and closing the dialog removes it with
+    the container. A popover opened while no modal is open gets its own
+    non-modal container.
+  - **Toasts and the live region stay outside the inert set (M3c).**
+    S2 teleports `ToastStack` into `#tor-toasts`, and the polite live
+    region that `TorCopyButton` and the others announce into lives at
+    `#tor-live`. Both are direct `body` children that `layers.ts` never
+    marks inert, because a "Copied" or "Saved" confirmation from inside
+    a dialog must reach the reader. Toasts are not focusable while a
+    modal is open: their action buttons get `tabindex="-1"` for that
+    time, so they can be clicked but are not in the Tab order, and the
+    modal's containment holds.
+  - `useFocusTrap` and hand-rolled Tab-wrapping are retired (L17).
+    Non-modal layers (peek) never set `inert`.
 - **Scroll:** the shell never scrolls the page (DESIGN.md law), so
   "scroll lock" means `inert` on the background plus
   `overscroll-behavior: contain` on the layer's own scroller. No
   `body { overflow: hidden }` hacks.
 - **Route change:** every non-URL-backed layer closes without
   blocking forward navigation (clicking "Open in Defects" inside a
-  card navigates, and the card goes away).
+  card navigates, and the card goes away). This is the `delta === 0`
+  and `delta > 0` branch of the guard: `closeTransient()` runs in
+  `afterEach`, so a cancelled navigation never closes anything.
+  A dirty layer is the exception: it blocks a push with its inline
+  "Discard changes?" ask and returns `false` until the user answers.
 
 ### 7.4 The URL law for open states
 
@@ -969,20 +1280,61 @@ A state belongs in the URL when a reader would **share it** or expect
 |---|---|---|
 | selection | yes | path param or `#<rid>` (the reportHash grammar), push from overview, replace on step |
 | tab | yes | `?tab=` / `#tab=` (existing grammars) |
-| overview | yes, as the **absence** of selection (compact report: `#overview`) | |
+| overview state | yes, as the **absence** of selection | |
+| run-summary sheet (compact report) | yes | `#summary` |
 | filters, grouping | yes | `?q=`, existing |
 | fullscreen artifact | **yes**, so "look at this trace" is a link | `?fs=trace:<rid>`, `?fs=att:<hash>`, `?fs=desc:<rid>`, `?fs=result:<rid>`; the widget route `/widgets/:wid` and `BareAttachmentView` are existing precedents |
 | zen | yes | `?zen=1` (+ `&tv=1` on boards) |
-| embed (bare) | yes, the external contract, **unchanged** | `?nav=0` |
+| embed (bare) | yes, the external contract, **unchanged** | `?nav=0` on the report, `?embed=1` on any route (the per-route table below) |
 | peek (popover, card) | no | |
 | dialog (act) | **no**: a shared link must never open a half-filled form or a confirmation | Back still closes it (§7.3) |
 | inline expand | no (it's local context); a row that needs sharing is a selection | |
 
-`?nav=0` keeps exactly one meaning: **embed** (no app chrome, no exit
-affordance, made for iframes and the parity harness). The user-facing
-"chrome off" is **zen** (§7.6). The board's fullscreen and the
-defects' `full=1` migrate to `?zen=1`, with `?nav=0` on a board and
-`&full=1` kept as read-only aliases for existing links.
+**The chrome-off decision, per route** (review M1). This decides
+which meaning wins where the two collide today:
+
+| URL | Meaning (decided) | Why |
+|---|---|---|
+| report `?nav=0` | **embed**, unchanged | the external contract: the parity harness and iframes (`App.vue:155-161`, `routes.ts:233`) |
+| any route `?embed=1` | **embed**, unchanged | the metrics iframe contract |
+| board `?nav=0` | **zen** (a read-only alias of `?zen=1`) | it was always the user's wall-screen mode, with its own header and Esc to leave, and `docs-site/docs/guides/dashboards.md:71` documents it to users as Fullscreen. An iframe that wants a bare board uses `?embed=1`, which already works on every route |
+| defect `?nav=0&full=1` | **zen** (alias), with `full=1` keeping its own in-place meaning | the standalone defect is a user mode with an exit |
+| compare `?nav=0` (`ReportCompareView.vue:49`, hides the navigation column) | a **fourth meaning**, found in this round: renamed to `?navcol=0` in S6, with `nav=0` read as an alias there | one flag, one meaning |
+
+**How the aliases are read.** `lib/chromeFlags.ts` (S-N) exports
+`chromeOf(route) → { embed, zen }`. It is the only place that knows
+the table above. S-N **removes the `board` and `defect-detail`
+clauses from App.vue's `embedMode`** and makes `useZen().active` read
+`chromeOf(route).zen`. The aliases are **read in place, never
+rewritten**: no redirect and no `replace` at boot, so an old link opens
+in zen directly, with no embed-to-shell swap and no remount. The zone
+lanes then change their own **writers** to `?zen=1` and their own
+readers to `useZen()` (S4: `DefectView.vue:1130`, `DefectsView.vue:1045`;
+S6b: `DashboardsShell.vue:35`, `DashboardBoardView.vue:248`). The aliases
+stay readable indefinitely, because they are in people's bookmarks and
+on wall screens.
+
+**Docs contract change** (marked in the proposal): `dashboards.md`
+documents Fullscreen as `?zen=1` (S6b) and says old `?nav=0` board
+links keep working. The how-to page (§9, S-N) documents zen, the keys,
+`?fs=` links, `RES-` ids, the new-items pill and the embed flags in one
+place.
+
+**Query preservation is a contract** (review M1). The **session
+flags** `zen`, `tv`, `fs`, `embed`, `nav`, `navcol`, `show` are exported
+as `CHROME_FLAGS` from `lib/chromeFlags.ts`. Every query writer keeps
+them: `useSelectionRoute`, `useOverlayRoute`, `useZen`, the TorFilter
+URL writers, `useDefectsRoute` until it is retired, and every
+`router.push` or `replace` that builds a query. Each starts from
+`{ ...route.query }` or from `withFlags(route, patch)`, and never
+builds a bare query object. The one exception: `fs` is removed only by
+its own close, and a Navigate to another route path drops `fs` (the
+artifact belonged to the old page) but keeps `zen` only when the
+target route supports zen. A journey (`ds-nav-flags.spec.ts`) enters zen,
+opens a fullscreen, closes it, steps the selection with `j`, changes a
+filter, switches the tab, and asserts `zen=1` survives every step. A
+unit test runs every exported writer against a query that carries all
+the flags.
 
 ### 7.5 The presentation ladder
 
@@ -1033,7 +1385,8 @@ Per-rung contract (the stack of §7.3 enforces it):
 ### 7.6 Zen, defined
 
 - **What it hides:** the side nav, the top bar and breadcrumbs, the
-  compact bottom bar, and toasts (they queue and replay on exit).
+  compact bottom bar, and toasts. Toasts queue and replay on exit, and
+  that queue is S-L's, in `ToastStack`, reading `useZen().active`.
   Surface chrome collapses to one compact bar: the run switcher and
   filters stay reachable (a filter you cannot reach is a trap), tab
   strips stay. Content gets the freed width. Reading surfaces (report
@@ -1054,6 +1407,33 @@ Per-rung contract (the stack of §7.3 enforces it):
   split width survive entering and exiting. Exit returns you exactly
   where you were. Zen is never sticky across sessions: a fresh visit
   starts with chrome on.
+- **Zen never touches the embed branch** (review M1). `App.vue`
+  renders two different trees: `v-if="embedMode"` (the bare
+  `embed-shell`, `App.vue:661-666`) and `v-else` (the full shell, from
+  `:666`, with its own `<router-view>` at `:1090`). Any flag that moves
+  a route between those branches **remounts the whole surface**. So:
+  `zen` is never an input to `embedMode`. It is a class
+  (`.shell.is-zen`) on the `v-else` root that hides the side nav, the
+  top bar and the bottom bar with `display: none` on those elements
+  only. The `<main>` and its `<router-view>` stay at the same position
+  in the tree. Zen inside embed is a no-op: embed already has no chrome,
+  and the pill is not rendered.
+- **The no-remount proof.** In test builds
+  (`import.meta.env.MODE === 'test'` or the journey build flag), the
+  surface roots of the report, the defects page, the board and compare
+  carry `data-tor-mount="<n>"` from a module counter that increments
+  in `onMounted`. The journey `ds-nav-zen.spec.ts` reads the value,
+  enters and exits zen three times (button, `f`, Esc, Back), and also
+  opens each alias URL and toggles zen, then asserts that the value is
+  unchanged and that the counter's global total did not move. A
+  mutation-observer probe asserts the `<main>` element is the same node
+  before and after.
+- **Exit without duplicate entries.** Entering pushes `?zen=1`.
+  Exiting calls `router.back()` when the previous entry is the same
+  route without zen (`history.state.back` equals the current full path
+  minus the flag). Otherwise it calls `replace` with the flag removed,
+  as for an alias landing or a deep link. Exiting an alias URL drops
+  only the chrome-off part (`nav=0`) and keeps `full=1`.
 - **Not browser fullscreen:** zen does not call `requestFullscreen`.
   The board's TV mode offers a separate "Browser fullscreen" action,
   because that is a different, browser-level permission.
@@ -1073,7 +1453,7 @@ Per-rung contract (the stack of §7.3 enforces it):
 | Surface (file:line) | Today | Rung | Verdict → migration |
 |---|---|---|---|
 | `DetailSheet` (report, defects, cases) | NDrawer, URL-backed | 3 sheet | **right**; becomes `TorSheet` (S7 relocation), registers in the stack |
-| Report compact Overview (`TestRunReportView.vue:703`) | view flag | 3 sheet | **wrong history**: `#overview` in the reportHash grammar (S6) |
+| Report compact run-summary sheet (`TestRunReportView.vue:703`) | view flag | 3 sheet | **wrong history**: `#summary` in the reportHash grammar (S6) |
 | Report full-size result (`TestRunReportView.vue:4586`) | NModal, view flag | 5 fullscreen | **wrong history**: `TorFullscreen ?fs=result:<rid>` (S6) |
 | Report hide confirmation (`TestRunReportView.vue:4542`) | NModal | 4 dialog | **right** (global consequence); `TorDialog` (S6) |
 | Traceback fullscreen (`TracebackView.vue:337`) via `ResultErrorBlock.vue:82` | NModal, view flag | 5 | **wrong history**: `?fs=trace:<rid>` (S6) |
@@ -1156,6 +1536,17 @@ repo.
 - **Zone conflict:** `add-web-scale` owns `ResultsTreeSidebar.vue` and
   `TreeNodeRow.vue`. S6 excludes those two files until it commits.
   Owner call 11.8 is the priority order.
+- **Its named zone and its dependency** (folded in from review round 1).
+  `add-web-scale`'s zone is the `SCALE` bucket in `zones.md`: the two
+  tree files plus `web/tests/journey/scale/**`. Nothing else is in it.
+  The measurement (step 1) and the tree virtualization (step 2) need
+  nothing from this change and can run from phase A. Step 3 (windowed
+  long lists behind `TorLoadMore`) **depends on S2** (the primitive has
+  to exist), and it touches list views that belong to phase-E zones. It
+  therefore runs either inside the owning zone lane as that lane's spec
+  item, or after phase E as a spec update to `zones.md` that moves
+  those files into `SCALE`. It is never a silent cross-zone edit.
+  `add-web-scale` must be committed or explicitly paused before S7 opens.
 
 ### 8.3 Command palette and keyboard layer: the key registry goes IN; the palette is its own change
 
@@ -1190,6 +1581,17 @@ repo.
   render with `TorEntityId action="none"` plus the name and are
   grouped by kind. Enter navigates (verb: Navigate), Shift+Enter opens
   the card (peek) instead. Motion: the reveal tier.
+- **Its server side is its own and follows rule 5** (folded in from
+  review round 1). `add-command-palette` is **not** web-only. It carries
+  the Go handler, the query in raw portable SQL through sqlc, and the
+  FTS index as a new numbered migration pair under
+  `internal/db/migrations/` (the `.sqlite.sql` FTS5 table plus the
+  Postgres `tsvector`/GIN equivalent, in the existing
+  `00044_message_search` pattern). It also carries its backfill, its
+  upgrade-path test (the `fix-migration-upgrade-path` lesson: the
+  index must reach existing databases) and its API docs. This change
+  stays web-only. The palette's spec, not this one, owns that Go/SQL
+  zone.
 
 ### 8.4 Visual regression baselines: IN this change
 
@@ -1234,7 +1636,8 @@ belong to "how it stays true" (§4.3).
 | something **off screen** the user cares about (their testrun finished, a mention) | a toast, coalesced to at most one per 5s ("3 testruns finished"), queued during zen |
 | anything else | silent |
 
-  The connection state shows on the shell's live dot: spring + pulse
+  The connection state shows on `ui/TorLiveDot` (the one dot; the
+  surfaces that show liveness adopt it, and there is no separate shell dot): spring + pulse
   = live, muted + "Live updates paused, retrying" = reconnecting (the
   `RefreshStaleNote` copy). Polling-based refreshes follow the same
   table. Implementation: `composables/useLiveList.ts` and
@@ -1256,34 +1659,48 @@ dots and count flashes to the shared ones), **and** the §7.8 ladder
 migrations in that zone, all gated by the ratchets. Slicing by
 primitive would have every lane touching every file (rule 3).
 
-| Slice | Content | Zone (exclusive) | Depends on |
-|---|---|---|---|
-| S1 foundations | `lib/entityId.ts`, `lib/clipboard.ts`, `lib/stateTones.ts`, `EMPTY_VALUE` + `runNameTail` in `lib/format.ts`, the single status label map in `statusPalette.ts`; old identity libs become re-exports; unit tests (the law examples, passthrough, every kind); `statusContrast.spec.ts` extended to every stateTones pair (§8.1) | `web/src/lib/**` (listed files), `web/tests/entityId.spec.ts`, `web/tests/statusContrast.spec.ts` | spec review |
-| S1b visual language + motion foundations | §5/§6 tokens (`--tor-motion-instant/-draw/-ambient`, `--tor-ease-in/-move`, `--tor-shift*`, `--tor-scale-pop`, `--tor-tracking-*`, `--tor-edge-highlight`, `--tor-focus-gap`, `--tor-card-w`), the reduced-motion token block, light overlay tint; the shared keyframes + `<Transition>` preset classes, `.tor-eyebrow`, the halo focus ring, pane shadow retired, in `base.css`; `.tor-no-motion` in `useTheme`; the ECharts `MOTION` + chart-language defaults. Before/after pairs of 6 key pages × 2 themes + report ours-vs-awesome pairs; **opus UX review**; ends with the first visual baseline (§8.4) | `styles/tokens.css`, `styles/brand.css`, `styles/base.css`, `composables/useTheme.ts`, `lib/echartsCore.ts`, `lib/dashboardCharts.ts`; the synced `internal/reports/assets/brand.css` copy | spec review (parallel with S1) |
-| S2 primitives + gates | `ui/layers.ts` (the stack: Esc, Back guard, `inert`, focus return), `ui/TorPopover`, `ui/TorEntityId` (none/link/copy), `ui/TorCopyButton`, `ui/TorLoadMore`, `ui/TorMetaLine`, `.tor-empty-note`; `views/StyleguideView.vue` + route; `web/STYLEGUIDE.md`; `designSystemLaw.spec.ts` (L1 to L20, seeded ratchets); the `web/tests/visual/` suite + `just visual`; axe over `/styleguide` + key pages (§8.1); component tests for every state, keyboard and touch path | `web/src/components/ui/**`, `views/StyleguideView.vue`, `web/STYLEGUIDE.md`, `web/tests/visual/**`, `base.css` (append); **shared wiring:** `router/routes.ts` (the route + the Back guard), `web/package.json` (one devDependency, `@axe-core/playwright`), the `justfile` `visual` recipe (append) | S1 + S1b |
-| S3 entity cards | `components/entity/**` (frame, 5 cards, registry, `useEntityFetch`, DefectStatusGlyph moved), the `ENTITY_CARDS` provide (shared wiring), `action="card"`; DefectTooltip replaced at its one site, then deleted | `components/entity/**`, `report/DefectTooltip.vue`, `ComposedResultDetail.vue` (that one site) | S2 |
-| S-N navigation + presentation | `ui/TorDialog` (NModal wrapper: stack, dirty guard, compact full-screen form), `ui/TorSheet` (DetailSheet generalized, bottom placement), `ui/TorFullscreen` (`?fs=` URL-backed, grows from the source rect), `composables/useZen.ts` + the shell's chrome-hiding class + the exit pill, `composables/useSelectionRoute.ts` (generalizing `useDefectsRoute`), `composables/useOverlayRoute.ts` (`?fs=`), `ui/keys.ts` (the key registry, generated `?` help); styleguide entries; journeys: Esc order, Back order, deep links for every open state, zen state survival | `ui/**` (the listed files), `composables/useZen.ts`, `useSelectionRoute.ts`, `useOverlayRoute.ts`; **shared wiring:** `App.vue` (zen chrome), `router/routes.ts` | S2 (parallel with S3) |
-| S-L live updates | `composables/useLiveList.ts`, `useLiveEntity.ts`, `ui/TorNewItemsPill`, toast coalescing in `ToastStack`, the shell live-dot states (§8.5) | those files, `components/ToastStack.vue`, `stores/live.ts` (read-only API additions) | S2 |
-| S4 zone: defects | `components/defects/**`, `report/ResultDefectsTab.vue`: ids, front cuts, popovers, copy, pagers, meta lines, motion/type/focus; ladder: IssueComposer + KeyboardHelp → TorDialog, `?nav=0&full=1` → `?zen=1` (alias kept), keymap → `ui/keys.ts`; live: registry + open defect | defects zone | S3 + S-N + S-L, **after** fix-mobile-defects-comments commits |
-| S5 zone: runs + cases + milestones | `TestRun*`, `runs/**`, `views/TestRuns*`, `views/Case*`, `cases/**`, `case/**`, `milestones/**`, `analytics/**`; ladder: `window.confirm` → TorDialog; live: runs list + cases list | that zone | S3 + S-N + S-L, **after** fix-case-view-parity commits |
-| S6 zone: report + compare | `components/report/**` (minus S3's site and minus `ResultsTreeSidebar.vue` + `TreeNodeRow.vue` until add-web-scale commits), `report/compare/**`, `views/TestRunReport*`, `Compare*View`, `ReportCompareView`; ladder: `#overview`, `?fs=result/trace/desc/att`, RunGlobalsFold → TorFullscreen, hide confirm → TorDialog, zen on report and compare; live: report; ours-vs-awesome pairs | that zone | S3 + S-N + S-L |
-| S6b zone: filters + nav + dashboards + settings | `filter/**` (popover core only, geometry law untouched), `nav/**`, `ToolbarMore`, `dashboards/**`, `views/Dashboard*`, `settings/**`; ladder: Import/Mint/Reveal/Create-project → TorDialog (reveal dirty guard), bottom drawers → TorSheet, board `?nav=0` fullscreen → `?zen=1` (alias kept), FilterHelpDialog → TorDialog | that zone | S2 + S-N |
-| S7 relocation + closeout | `git mv` of §2.4 generics into `ui/` + import rewrite; delete the per-kind identity libs, `useFocusTrap`, the defect testid aliases; every ratchet asserted empty; root DESIGN.md "Components" pointer; AGENTS.md hard-rule line | repo-wide, **single owner, no other web lane open** | S4 to S6b |
+**The zones are not in this table.** They live in
+[`zones.md`](zones.md) as glob lists per slice and phase, checked by
+`scripts/check-design-zones.sh` (task 0.4). The checker requires that
+every tracked `web/src` file has exactly one phase-E owner and that the
+slices of a phase are disjoint. The check passes on the 2026-11-22 tree.
+The "Zone" column below is a summary. Where it and `zones.md` disagree,
+`zones.md` wins.
 
-**Own changes this document spawns** (§8): `add-web-scale` (measure
-now; zone: the report tree files, the list views' render paths; can
-start immediately, in parallel with S1), `audit-web-a11y` (after S7),
-`add-command-palette` (after S-N; server index + palette UI).
+| Phase | Slice | Content | Zone (summary; `zones.md` is law) | Depends on |
+|---|---|---|---|---|
+| A | S1 foundations | `lib/entityId.ts`, `lib/clipboard.ts` (the §2.3 layer-aware fallback), `lib/stateTones.ts`, `EMPTY_VALUE` + `runNameTail` in `lib/format.ts`, the single status label map in `statusPalette.ts` (StatusChip/StatusLabel read it); old identity libs become re-exports; unit tests; `statusContrast.spec.ts` extended to every stateTones pair (§8.1) | the listed lib files, StatusChip, StatusLabel, their tests | spec review |
+| A | S1b visual language + motion foundations | §5/§6 tokens, the reduced-motion block, light overlay tint; shared keyframes, `<Transition>` presets, `.tor-eyebrow`, the halo + inset rings with the `--tor-ring`/`--tor-row-mark` composition, pane shadow retired, in `base.css`; `LoadingSkeleton`'s shimmer onto the shared keyframe; `.tor-no-motion` in `useTheme`; ECharts `MOTION`; the `just visual` recipe and suite skeleton. Before/after pairs of 6 key pages × 2 themes + ours-vs-awesome pairs; ends with the first visual baseline | styles, `useTheme`, the two chart libs, `LoadingSkeleton`, the synced `internal/reports/assets/brand.css`, `justfile` (append), `web/tests/visual/**` | spec review (parallel with S1) |
+| B | S2 primitives + gates | `ui/layers.ts` (stack, Esc, the position-delta Back guard core, containers, inert set, focus), `composables/useLayerRouter.ts` + the `installLayers(router)` call in `main.ts`, `ToastStack` teleported to `#tor-toasts` and the `#tor-live` region, `ui/TorPopover`, `ui/TorEntityId` (none/link/copy), `ui/TorCopyButton`, `ui/TorLoadMore`, `ui/TorMetaLine`, `.tor-empty-note`; `/styleguide` (glob-collected sections, fixtures); `web/STYLEGUIDE.md` + `web/styleguide/*.md`; `designSystemLaw.spec.ts` (L1 to L20, per-zone known lists, waivers, the two-sided fixture test); axe; component tests | `ui/**`, styleguide, `main.ts`, `routes.ts` (the route), `ToastStack.vue` (teleport only), `base.css` (append), `web/package.json` (`@axe-core/playwright`), `justfile` (append) | S1 + S1b |
+| C | S3 entity cards | `components/entity/**`, `ENTITY_CARDS` provided **in `main.ts`** (never App.vue), `action="card"` in `ui/TorEntityId.vue`; DefectTooltip replaced at its one site, then deleted | `entity/**`, `ui/TorEntityId.vue`, `main.ts`, DefectTooltip, `ComposedResultDetail.vue` (that one site) | S2 |
+| C | S-N navigation + presentation | `ui/TorDialog`, `ui/TorSheet` (DetailSheet becomes a re-export shim), `ui/TorFullscreen` + `useOverlayRoute` (`?fs=`, the base-entry rule), `useSelectionRoute`, `useZen` + `ui/TorZenPill` + the `.is-zen` class, `lib/chromeFlags.ts` (`chromeOf`, `CHROME_FLAGS`, `withFlags`), the two `embedMode` clauses removed, `ui/keys.ts`, the Back-guard journeys; **the how-to page** `docs-site/docs/guides/web-navigation.md` + its `docs-site/sidebars.ts` entry | the listed `ui/` files, the composables, `chromeFlags.ts`, **`App.vue`** and **`routes.ts`** (S-N is their only phase-C owner), the docs page and nav | S2 (parallel with S3) |
+| D | S-L live updates | `useLiveList`, `useLiveEntity`, `ui/TorNewItemsPill`, `ui/TorLiveDot` (the one dot; there is no shell dot), **all** of the toast pipeline (coalescing + the zen queue; this resolves the N.5/L.3 double claim), CounterBar's flash, RefreshStaleNote states; the pill section of the how-to page | those files, `ToastStack.vue`, `stores/live.ts`, `stores/toast.ts` | S2 + **S-N** (it reads `useZen`) |
+| E | S4 zone: defects | `components/defects/**`, `DefectsView`, `useDefectsRoute` → `useSelectionRoute`, `useRegistryBulk`: every primitive and law; IssueComposer + KeyboardHelp → TorDialog; zen writers/readers; keymap → `ui/keys.ts`; live registry + open defect | bucket `S4` | S3 + S-L, **after `fix-mobile-defects-comments` commits** |
+| E | S5 zone: runs + cases + milestones | runs, cases, case, milestones, analytics, `markdown/**`, the metric components; `window.confirm` → TorDialog; live runs + cases | bucket `S5` | S3 + S-L, **after `fix-case-view-parity` AND `fix-mobile-defects-comments` commit** (the mobile lane owns `TorMarkdownEditor` and `CaseCommentsPanel` today) |
+| E | S6 zone: report + compare | `components/report/**` (incl. `ResultDefectsTab`, **not** S4's), compare views, `reportHash` (`#summary`), `detail-chrome.css`; `?fs=…`, RunGlobalsFold → TorFullscreen, hide confirm → TorDialog, zen on report + compare, compare `?nav=0` → `?navcol=0`; live report; ours-vs-awesome pairs | bucket `S6` (the two tree files stay `SCALE` until `add-web-scale` hands them over) | S3 + S-L, **after `fix-case-view-parity` commits** (it changes `SplitDivider` and the report shell) |
+| E | S6b zone: filters + nav + dashboards + settings | filters (popover core only), nav, ToolbarMore, FilterHelpDialog, dashboards, settings, the shell views; dialogs → TorDialog (reveal dirty guard), drawers → TorSheet, board zen writers/readers; MySessions/MyTokens show no ids (§3.1); `dashboards.md` updated to `?zen=1` | bucket `S6b` | S2 + S-L, **after `fix-case-view-parity` commits** (it reuses the report filter-bar patterns) |
+| F | S7 relocation + closeout | `git mv` of §2.4 generics + import rewrite; delete the identity libs, `useFocusTrap`, the defect testid aliases, the DetailSheet shim; every known list asserted empty and the waiver totals reported; root DESIGN.md pointer; AGENTS.md line | repo-wide, single owner | S4 to S6b committed; **`add-web-scale` committed or owner-paused with no open diff; `add-command-palette` with no open web diff** |
 
-S3, S-N and S-L run in parallel after S2. S4, S5, S6 and S6b are
-disjoint and run in parallel once their dependencies commit. Each
-zone lane's gate is: `just check`, `just journey` (its surfaces),
+**Own changes this document spawns** (§8): `add-web-scale` (zone
+`SCALE`; measurement and tree from phase A; list windowing after S2,
+§8.2), `audit-web-a11y` (after S7), `add-command-palette` (after S-N;
+it carries its own Go, SQL and migration side, §8.3).
+
+Each zone lane's gate is: `just check`, `just journey` (its surfaces),
 `just visual` (its views, a deliberate refresh where it changed
-visuals), its ratchet entries removed, and screenshot pairs at desktop
-and 390px. Per THE PIPELINE LAW, the code review is **opus** for S1b,
-S2, S3 and S-N (new interaction primitives, focus/history, a11y
-critical) plus the opus UX review, and **sonnet** for S1, S-L, the
-mechanical zone migrations and S7.
+visuals), its own `known/<slice>.json` entries removed,
+`check-design-zones.sh <slice>` clean on its diff, and screenshot pairs
+at desktop and 390px.
+
+**Reviews per THE PIPELINE LAW** (review M7). Every slice gets the
+fresh-context code review. The **opus UX review** is added for every
+slice that changes what users see or how they move: **S1b, S2, S3,
+S-N, S-L, S4, S5, S6, S6b**. The zone migrations are UX work, because
+they change ids, popovers, motion, focus and history on real pages.
+Code review is **opus** for S1b, S2, S3, S-N, S4, S6 and S6b (new
+interaction primitives, or history, layer and zen migrations on
+complex surfaces). It is **sonnet** for S1, S-L, S5 (mechanical
+replacements on simpler lists) and S7 (a mechanical move).
 
 ---
 
@@ -1325,16 +1742,29 @@ mechanical zone migrations and S7.
 15. **Three open verbs, one layer stack:** every bug class in §7 (Back
    leaving the page, Esc closing two things, focus lost) comes from
    each surface deciding alone. One owner makes the order provable.
-16. **`inert` as the one containment engine:** native, robust under
-   nesting, and it removes the Tab-wrapping JavaScript four engines
-   reimplement.
+16. **`inert` as the one containment engine, Naive's trap off,
+   popovers teleported into their layer:** native, robust under nesting
+   (every non-top body child goes inert), and it removes the Tab-wrapping
+   JavaScript that four engines reimplement. Two traps (Naive plus
+   `inert`) fight as soon as a picker teleports outside the modal card,
+   so only one runs.
 17. **Back closes non-URL layers through the router guard, not fake
    history entries:** no history pollution, and a shared link never
-   reopens a dialog.
-18. **`?nav=0` stays embed only; zen is `?zen=1`:** the embed is an
+   reopens a dialog. The price is the first-entry limit (§7.3): a
+   non-URL layer on a tab's first entry cannot catch Back. URL-backed
+   deep links avoid it with a real base entry, and dirty layers arm
+   `beforeunload`.
+17b. **The traversal test is the `history.state.position` delta:** it is
+   synchronous inside `beforeEach`, it needs no popstate listener racing
+   vue-router's own, and its sign separates Back from Forward.
+18. **`?nav=0` stays embed on the report; zen is `?zen=1`; the board's
+   and the defect's `?nav=0` are read-only zen aliases:** the embed is an
    external contract (iframes, the parity harness), while zen is a
-   user mode with an exit. One flag carrying both is why the board
-   and defects grew private variants.
+   user mode with an exit. The board's `?nav=0` was always used and
+   documented as the user mode, so it keeps that meaning under the zen
+   name (review M1), and `?embed=1` is the bare board for iframes. One
+   flag carrying both meanings is why the board and defects grew private
+   variants.
 19. **Zen is a flag on the same route, not a new route:** no remount,
    so state survives by construction.
 20. **Dialogs are never in the URL:** a link must not open a form or a

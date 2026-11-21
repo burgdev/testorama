@@ -1,0 +1,353 @@
+# add-design-system: the zone map (machine-checkable)
+
+Spec-review must-fix 6 (2026-11-22). This file is the single source of
+truth for **who owns which file when**. DESIGN.md §9 points here; the
+prose there never overrides these lists.
+
+## The rules
+
+1. **Phases.** Slices open in phases. Only slices of the same phase are
+   open at the same time:
+
+   | Phase | Open slices (plus the spawned change `add-web-scale` throughout) |
+   |---|---|
+   | A | S1 · S1b |
+   | B | S2 |
+   | C | S3 · S-N |
+   | D | S-L |
+   | E | S4 · S5 · S6 · S6b (each also waits for its named in-flight lane, DESIGN.md §9) |
+   | F | S7 (alone: no other web lane, `add-web-scale` committed or paused) |
+
+2. **Disjoint within a phase.** The glob sets of the slices open in one
+   phase (and `add-web-scale`'s `SCALE` set) share no file.
+3. **Exactly one owner in the migration phase.** Every git-tracked
+   file under `web/src/` matches **exactly one** of the phase-E buckets
+   below (`S4`, `S5`, `S6`, `S6b`, `SCALE`, `DONE`, `FROZEN`, `OUT`).
+   `DONE` files belong to a foundation slice that has already committed.
+   A zone lane that finds a defect in a `DONE` file reports it, and the
+   fix goes into a spec update of the foundation slice. Zone lanes never
+   edit `DONE` files. `FROZEN` files are edited only by S7. `OUT` files
+   are not touched by this change at all.
+4. **Sequential hand-over is legal.** A file can appear in an earlier
+   phase's slice and in a later bucket (for example `ComposedResultDetail.vue`:
+   S3 in phase C, then S6 in phase E), because the dependency edge
+   guarantees the earlier slice committed first.
+5. **Glob grammar.** `**` matches any depth (including none), `*` matches
+   within one path segment, and a line starting with `!` removes matches
+   from its own bucket. Paths are repo-relative.
+6. **The check.** `scripts/check-design-zones.sh` (task 0.4) parses the
+   fenced `zone` blocks of this file. It fails on (a) a `web/src` file
+   in zero or in two or more phase-E buckets, (b) two slices of one
+   phase sharing a file, (c) a lane diff touching a file outside its
+   slice's set (run by the orchestrator before each commit, with the
+   lane's slice as the argument). It runs in S0 against the current
+   tree and again at the start of every phase, because files appear.
+
+## Phase A to D: the foundation slices
+
+```zone S1
+web/src/lib/entityId.ts
+web/src/lib/clipboard.ts
+web/src/lib/stateTones.ts
+web/src/lib/format.ts
+web/src/lib/runIdentity.ts
+web/src/lib/defectIdentity.ts
+web/src/lib/caseIdentity.ts
+web/src/lib/linkIdentity.ts
+web/src/styles/statusPalette.ts
+web/src/components/StatusChip.vue
+web/src/components/StatusLabel.vue
+web/tests/entityId.spec.ts
+web/tests/clipboard.spec.ts
+web/tests/statusContrast.spec.ts
+```
+
+```zone S1b
+web/src/styles/tokens.css
+web/src/styles/brand.css
+web/src/styles/base.css
+web/src/composables/useTheme.ts
+web/src/lib/echartsCore.ts
+web/src/lib/dashboardCharts.ts
+web/src/components/LoadingSkeleton.vue
+internal/reports/assets/brand.css
+web/tests/visual/**
+justfile
+```
+
+S1b owns `justfile` and `web/tests/visual/**` because it takes the first
+visual baseline (§8.4): the `just visual` recipe and the suite skeleton
+land in S1b. S2 then adds the styleguide sections to the suite.
+
+```zone S2
+web/src/components/ui/**
+web/src/views/StyleguideView.vue
+web/src/views/styleguide/**
+web/src/main.ts
+web/src/router/routes.ts
+web/src/composables/useLayerRouter.ts
+web/src/components/ToastStack.vue
+web/src/styles/base.css
+web/STYLEGUIDE.md
+web/styleguide/**
+web/tests/designSystemLaw.spec.ts
+web/tests/designLaw/**
+web/tests/visual/**
+web/tests/ui/**
+web/package.json
+justfile
+```
+
+S2 appends to `base.css`, `justfile` and `web/tests/visual/**` after S1b
+has committed (rule 4). S2 owns `ToastStack.vue` only for the teleport
+out of the inert root (DESIGN.md §7.3). The coalescing and the zen queue
+are S-L.
+
+```zone S3
+web/src/components/entity/**
+web/src/components/ui/TorEntityId.vue
+web/src/components/report/DefectTooltip.vue
+web/src/components/report/ComposedResultDetail.vue
+web/src/main.ts
+web/src/views/styleguide/sections/TorEntityIdCard.vue
+web/styleguide/EntityCard.md
+web/tests/entity/**
+```
+
+```zone S-N
+web/src/components/ui/TorDialog.vue
+web/src/components/ui/TorSheet.vue
+web/src/components/ui/TorFullscreen.vue
+web/src/components/ui/TorZenPill.vue
+web/src/components/ui/layers.ts
+web/src/components/ui/keys.ts
+web/src/components/DetailSheet.vue
+web/src/composables/useZen.ts
+web/src/composables/useSelectionRoute.ts
+web/src/composables/useOverlayRoute.ts
+web/src/lib/chromeFlags.ts
+web/src/App.vue
+web/src/router/routes.ts
+web/src/views/styleguide/sections/TorDialog.vue
+web/src/views/styleguide/sections/TorSheet.vue
+web/src/views/styleguide/sections/TorFullscreen.vue
+web/src/views/styleguide/sections/TorZenPill.vue
+web/styleguide/TorDialog.md
+web/styleguide/TorSheet.md
+web/styleguide/TorFullscreen.md
+web/styleguide/TorZenPill.md
+web/styleguide/keys.md
+web/styleguide/navigation.md
+web/tests/journey/ds-nav-*.spec.ts
+web/tests/nav/**
+docs-site/docs/guides/web-navigation.md
+docs-site/sidebars.ts
+```
+
+Phase C check: S3 and S-N are disjoint. S3 owns `ui/TorEntityId.vue`
+and `main.ts`, and S-N owns `ui/layers.ts`, `App.vue` and `routes.ts`.
+The `ENTITY_CARDS` provide goes in `main.ts` (S3), never in `App.vue`.
+
+```zone S-L
+web/src/composables/useLiveList.ts
+web/src/composables/useLiveEntity.ts
+web/src/components/ui/TorNewItemsPill.vue
+web/src/components/ui/TorLiveDot.vue
+web/src/components/ToastStack.vue
+web/src/components/CounterBar.vue
+web/src/components/RefreshStaleNote.vue
+web/src/stores/live.ts
+web/src/stores/toast.ts
+web/src/views/styleguide/sections/TorNewItemsPill.vue
+web/src/views/styleguide/sections/TorLiveDot.vue
+web/styleguide/TorNewItemsPill.md
+web/styleguide/TorLiveDot.md
+web/tests/live/**
+docs-site/docs/guides/web-navigation.md
+```
+
+S-L appends the new-items pill section to the how-to page that S-N wrote
+(phase D after phase C, rule 4). S-L owns the toast pipeline alone: the coalescing and the zen queue,
+read through `useZen().active` from S-N. That is why S-L is phase D,
+after S-N, and not parallel with it. There is no shell live dot in
+`App.vue`. `ui/TorLiveDot` is the one dot, and the zones adopt it.
+
+## Phase E: the migration buckets (exactly one per web/src file)
+
+```zone S4
+web/src/components/defects/**
+web/src/views/DefectsView.vue
+web/src/composables/useDefectsRoute.ts
+web/src/composables/useRegistryBulk.ts
+web/tests/designLaw/known/S4.json
+web/tests/journey/ds-defects-*.spec.ts
+```
+
+```zone S5
+web/src/components/TestRunCard.vue
+web/src/components/TestRunTable.vue
+web/src/components/Metric*.vue
+web/src/components/runs/**
+web/src/components/cases/**
+web/src/components/case/**
+web/src/components/milestones/**
+web/src/components/analytics/**
+web/src/components/markdown/**
+web/src/views/TestRunsView.vue
+web/src/views/Case*.vue
+web/src/views/MilestonesView.vue
+web/tests/designLaw/known/S5.json
+web/tests/journey/ds-runs-*.spec.ts
+```
+
+```zone S6
+web/src/components/report/**
+!web/src/components/report/ResultsTreeSidebar.vue
+!web/src/components/report/TreeNodeRow.vue
+web/src/views/TestRunReportView.vue
+web/src/views/TestRunCompareView.vue
+web/src/views/Compare*View.vue
+web/src/views/ReportCompareView.vue
+web/src/views/ReportExternalView.vue
+web/src/views/ReportRedirectView.vue
+web/src/views/BareAttachmentView.vue
+web/src/lib/reportHash.ts
+web/src/styles/detail-chrome.css
+web/tests/designLaw/known/S6.json
+web/tests/journey/ds-report-*.spec.ts
+```
+
+`ResultDefectsTab.vue` sits under `components/report/`, so it is **S6's**,
+not S4's (the earlier double claim is resolved by the glob).
+
+```zone S6b
+web/src/components/filter/**
+web/src/components/nav/**
+web/src/components/dashboards/**
+web/src/components/settings/**
+web/src/components/ToolbarMore.vue
+web/src/components/FilterHelpDialog.vue
+web/src/components/ThemeToggle.vue
+web/src/views/Dashboard*.vue
+web/src/views/SettingsView.vue
+web/src/views/StorageView.vue
+web/src/views/SpaceView.vue
+web/src/views/AppLanding.vue
+web/src/views/LoginView.vue
+web/src/views/NotFoundView.vue
+web/src/views/ProjectHomeRedirect.vue
+web/src/views/ProjectSpaceRedirect.vue
+web/src/composables/useDashboardDraft.ts
+web/tests/designLaw/known/S6b.json
+web/tests/journey/ds-shell-*.spec.ts
+docs-site/docs/guides/dashboards.md
+```
+
+```zone SCALE
+web/src/components/report/ResultsTreeSidebar.vue
+web/src/components/report/TreeNodeRow.vue
+web/tests/journey/scale/**
+```
+
+`SCALE` is `add-web-scale`'s zone for its whole life. When that change
+commits, the two report files pass to S6 through a one-line edit of this
+file (the `!` lines go away and `SCALE` drops them). If S6 opens first,
+it migrates around them, and their ratchet entries stay listed until
+`add-web-scale` hands them over. Virtualizing any list beyond the tree
+is a zone hand-over that needs a spec update to this file, not a silent
+edit.
+
+```zone DONE
+web/src/lib/entityId.ts
+web/src/lib/clipboard.ts
+web/src/lib/stateTones.ts
+web/src/lib/format.ts
+web/src/lib/runIdentity.ts
+web/src/lib/defectIdentity.ts
+web/src/lib/caseIdentity.ts
+web/src/lib/linkIdentity.ts
+web/src/lib/echartsCore.ts
+web/src/lib/dashboardCharts.ts
+web/src/lib/chromeFlags.ts
+web/src/styles/tokens.css
+web/src/styles/brand.css
+web/src/styles/base.css
+web/src/styles/statusPalette.ts
+web/src/components/ui/**
+web/src/components/entity/**
+web/src/components/StatusChip.vue
+web/src/components/StatusLabel.vue
+web/src/components/LoadingSkeleton.vue
+web/src/components/ToastStack.vue
+web/src/components/CounterBar.vue
+web/src/components/RefreshStaleNote.vue
+web/src/components/DetailSheet.vue
+web/src/composables/useTheme.ts
+web/src/composables/useLayerRouter.ts
+web/src/composables/useZen.ts
+web/src/composables/useSelectionRoute.ts
+web/src/composables/useOverlayRoute.ts
+web/src/composables/useLiveList.ts
+web/src/composables/useLiveEntity.ts
+web/src/stores/live.ts
+web/src/stores/toast.ts
+web/src/views/StyleguideView.vue
+web/src/views/styleguide/**
+web/src/router/routes.ts
+web/src/main.ts
+web/src/App.vue
+```
+
+```zone FROZEN
+web/src/components/EmptyState.vue
+web/src/components/ErrorState.vue
+web/src/components/ResourceState.vue
+web/src/components/TorIcon.vue
+web/src/composables/useFocusTrap.ts
+```
+
+```zone OUT
+web/src/api/**
+web/src/generated/**
+web/src/assets/**
+web/src/stores/**
+!web/src/stores/live.ts
+!web/src/stores/toast.ts
+web/src/router/index.ts
+web/src/router/loginDoor.ts
+web/src/lib/**
+!web/src/lib/entityId.ts
+!web/src/lib/clipboard.ts
+!web/src/lib/stateTones.ts
+!web/src/lib/format.ts
+!web/src/lib/runIdentity.ts
+!web/src/lib/defectIdentity.ts
+!web/src/lib/caseIdentity.ts
+!web/src/lib/linkIdentity.ts
+!web/src/lib/echartsCore.ts
+!web/src/lib/dashboardCharts.ts
+!web/src/lib/chromeFlags.ts
+!web/src/lib/reportHash.ts
+web/src/composables/useDeferredAction.ts
+web/src/composables/useScrollFades.ts
+web/src/composables/useStickyColumns.ts
+web/src/composables/useUserPref.ts
+web/src/styles/fonts.css
+web/src/docs-links.ts
+web/src/shims-vue.d.ts
+web/src/vite-env.d.ts
+```
+
+`OUT` covers code that this change has no reason to edit. If a zone
+migration needs to touch an `OUT` file (for example a shared `lib/`
+helper), the lane stops and the file moves into its bucket by a spec
+update to this file. That is the "orphan" rule: no file is silently
+ownerless.
+
+## Phase F
+
+S7 owns `web/**`, `AGENTS.md`, root `DESIGN.md` and `openspec/specs/web-ui-shell/**`.
+It opens only when every phase-E slice has committed, `add-web-scale`
+has committed or is explicitly paused by the owner with no open diff,
+and `add-command-palette` has no open web diff. `audit-web-a11y` starts
+after S7.

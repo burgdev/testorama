@@ -36,7 +36,7 @@ weight, five tracking values for one eyebrow style, a pure-white light
 overlay. Tokens and CSS laws exist; the component layer, the
 inventory and the style guide do not.
 
-## What Changes (web only)
+## What Changes (web + user docs)
 
 1. **The tier model** (DESIGN.md §2): T0 tokens · T1 `.tor-*` CSS laws
    · T2 `web/src/components/ui/Tor*` domain-free primitives · T3
@@ -52,8 +52,9 @@ inventory and the style guide do not.
    injected registry; `DefectTooltip` generalized, then retired.
 5. **The style guide:** `web/STYLEGUIDE.md` (normative) plus a living
    `/styleguide` route (pure fixtures, theme / parity-scale / 390px
-   toggles), kept true by `web/tests/designSystemLaw.spec.ts` (14
-   laws, ratchet allowlists that only shrink).
+   toggles), kept true by `web/tests/designSystemLaw.spec.ts` (20
+   laws L1 to L20, per-zone ratchet allowlists that only shrink, plus
+   counted inline waivers with reasons).
 6. **The visual language refresh** (§5): flat hairline panes with
    shadows only on floating layers; spring = live; a 400/500/600
    weight ladder with tracking tokens; the two-tone id chip; the halo
@@ -71,12 +72,22 @@ inventory and the style guide do not.
    the presentation ladder (peek, inline, pane/sheet, dialog,
    fullscreen, zen) with a per-rung contract; zen as `?zen=1` on the
    same route; the survey of today's surfaces mapped to the ladder.
+   The mechanics are fixed by the spec review (DESIGN.md §0): the Back
+   guard uses the `history.state.position` delta (Back closes, Forward
+   is never intercepted, and the first-entry limit is stated);
+   containment is inert only, with popovers teleported into their layer
+   and toasts outside the inert set; zen never touches App.vue's embed
+   branch and has a no-remount proof; the session flags survive every
+   query writer.
 9. **Quality follow-ups** (§8): axe + visual baselines + the key
    registry + live-update patterns IN this change; scale, the full
    a11y audit and the command palette as their own changes.
 10. **Migration** zone by zone (defects · runs/cases/milestones ·
    report/compare · filters/nav/dashboards/settings), then a relocation
-   slice that moves the existing generics into `ui/`.
+   slice that moves the existing generics into `ui/`. Ownership is
+   machine-checked: `zones.md` holds glob lists per slice and phase,
+   and `scripts/check-design-zones.sh` requires exactly one owner per
+   `web/src` file.
 
 ## Carried owner requirements (rule 7)
 
@@ -87,7 +98,7 @@ inventory and the style guide do not.
 | "Tooltip of course depends on ULID type, each tooltip it self might come from another component" | `components/entity/cards/*` behind the EntityCard frame, §3.5 |
 | "reduce any code duplication" | the §2.3 primitives + the zone migrations + ratchets |
 | "assure proper design language over all" / "I miss a clear style guide" | `web/STYLEGUIDE.md` + `/styleguide` + `designSystemLaw.spec.ts` |
-| "Use heavily ux designer (opus)" / "Review and decisions" | the design document is opus-authored; opus code + UX review on S1b/S2/S3 |
+| "Use heavily ux designer (opus)" / "Review and decisions" | the design document is opus-authored and opus spec-reviewed (round 1 applied, DESIGN.md §0); opus UX review on every user-visible slice (S1b, S2, S3, S-N, S-L, S4 to S6b); opus code review on S1b, S2, S3, S-N, S4, S6, S6b |
 | "Make it look modern, still simple, but "cool"" | §5 visual language |
 | "make sure animations are properly used" | §6 motion system, gates L10 to L12, the perf probe |
 | "There needs also a proper open/back/close (overview) system." | §7.1 to §7.4: the three verbs, the overview destination, the layer stack, the URL law; gates L15 to L19; slice S-N |
@@ -106,27 +117,52 @@ Each has a default that ships if unanswered.
 
 - `add-web-scale`: measure the client on `examples-huge` at 4x
   throttle with per-view budgets, then virtualize what fails (the
-  report tree is unvirtualized today). It can start now, in parallel.
+  report tree is unvirtualized today). It can start now, in parallel,
+  in its named `SCALE` zone (the two tree files plus its journeys). Its
+  windowed long lists depend on S2's `TorLoadMore` and go through the
+  owning zone or a `zones.md` hand-over.
 - `audit-web-a11y`: keyboard-only journeys, screen-reader passes on
   the six key pages, the fix list. After S7.
 - `add-command-palette`: a server name index plus the Ctrl/Cmd+K
-  palette on the ladder's dialog-class contract. After S-N.
+  palette on the ladder's dialog-class contract. After S-N. It is not
+  web-only: it carries its Go handler, sqlc queries and a numbered
+  SQLite FTS5 + Postgres migration pair under `internal/db/migrations/`
+  (rule 5), with a backfill and an upgrade-path test.
 
 ## Impact
 
-- Web only. No API, Go or schema change. The cards use the existing
+- Web and docs only. No API, Go or schema change (the palette's server
+  side belongs to `add-command-palette`). The cards use the existing
   defect, testrun, testcase, suggestion and link read endpoints.
 - `web/package.json`: one devDependency, `@axe-core/playwright` (S2
   owns it). Naive and the Allure package are already dependencies.
 - `justfile`: one appended `visual` recipe (S2).
-- Shared wiring: `router/routes.ts` (S2 route + Back guard, S-N),
-  `App.vue` (zen chrome, S-N), the `ENTITY_CARDS` provide in
-  `main.ts`/`App.vue` (S3), the synced
+- `justfile`: the `visual` recipe (S1b, appended to in S2).
+- Shared wiring, one owner per phase (`zones.md`): `main.ts`
+  (`installLayers(router)` in S2, the `ENTITY_CARDS` provide in S3,
+  never App.vue), `router/routes.ts` (S2 route, then S-N), `App.vue`
+  (S-N only: the zen class and removing the board and defect-detail
+  `embedMode` clauses), `ToastStack.vue` (the teleport in S2, then the
+  coalescing and zen queue in S-L), the synced
   `internal/reports/assets/brand.css` copy (S1b, if brand.css values
   change).
-- Sequencing: S4 after `fix-mobile-defects-comments`, S5 after
-  `fix-case-view-parity`.
-- Docs: `web/STYLEGUIDE.md` (contributors); root `DESIGN.md` gains a
-  "Components" pointer and the superseded pane-lift line is updated;
-  AGENTS.md gains one hard-rule line in S7. No user-facing docs page
-  (no user-visible feature).
+- Sequencing: S4 after `fix-mobile-defects-comments`; S5 after
+  `fix-case-view-parity` **and** `fix-mobile-defects-comments` (the
+  mobile lane owns `TorMarkdownEditor` and `CaseCommentsPanel`); S6 and
+  S6b after `fix-case-view-parity`; S-L after S-N; S7 only once
+  `add-web-scale` is committed or owner-paused.
+- **URL contract change (user-visible):** on a dashboard board,
+  `?nav=0` becomes a read-only alias of the new `?zen=1` (it stays the
+  same fullscreen user mode, now with the exit pill). `?embed=1` is the
+  bare board for iframes. The report's `?nav=0` embed contract is
+  unchanged. Compare's local `?nav=0` (hide the navigation column)
+  becomes `?navcol=0`, and `nav=0` is still read there. Old links keep
+  working everywhere.
+- Docs: `web/STYLEGUIDE.md` + `web/styleguide/*.md` (contributors);
+  **a user how-to page**, `docs-site/docs/guides/web-navigation.md`,
+  with its `docs-site/sidebars.ts` nav entry, covering zen, the keys,
+  `?fs=` links, Back/Esc, `RES-` and the other ids, the new-items pill
+  and the chrome flags (S-N, plus S-L for the pill);
+  `docs-site/docs/guides/dashboards.md` updated for `?zen=1` (S6b);
+  root `DESIGN.md` gains a "Components" pointer and the superseded
+  pane-lift line is updated; AGENTS.md gains one hard-rule line in S7.

@@ -7,12 +7,21 @@
 The web UI SHALL organize components in tiers (tokens, `.tor-*` CSS
 laws, `components/ui/` primitives, domain composites, views). A
 primitive under `components/ui/` SHALL NOT import from `@/api`,
-`@/stores`, `@/views` or a domain component directory.
+`@/stores`, `@/views`, `@/router` or a domain component directory. From
+`vue-router` it MAY import only `RouterLink` and the `RouteLocationRaw`
+type, and it uses `TorIcon` for glyphs. The layer stack SHALL be bound
+to the router from outside `ui/` (`installLayers(router)`, called in
+`main.ts`).
 
 #### Scenario: A primitive imports a store
 
 - **WHEN** a file under `web/src/components/ui/` imports from `@/stores`
 - **THEN** `designSystemLaw.spec.ts` fails, naming the file and the law
+
+#### Scenario: A primitive imports the router instance
+
+- **WHEN** a file under `web/src/components/ui/` imports `@/router` or `useRouter` from `vue-router`
+- **THEN** the law gate fails (L5)
 
 ### Requirement: One entity id rendering
 
@@ -44,8 +53,12 @@ file SHALL format an id.
 link, copy, or card. In card mode, hover on a fine pointer SHALL show a
 non-modal preview after 300ms. Click, tap, Enter, Space or ArrowDown
 SHALL open the card as a dialog with focus inside. Esc SHALL close it
-and return focus to the id. Only one card is open at a time, and the
-interactive hit area SHALL be at least 24px.
+and return focus to the id. The hover preview SHALL start only for a
+pointer event whose `pointerType` is `mouse`. Opening a popover SHALL
+close its open siblings (same parent layer), while a popover opened
+from inside an open layer nests above it. The interactive hit area
+SHALL be at least 24px on fine pointers and at least 44px on coarse
+pointers, without changing the visual size.
 
 #### Scenario: Touch opens the card
 
@@ -57,6 +70,16 @@ interactive hit area SHALL be at least 24px.
 
 - **WHEN** a keyboard user focuses a card id and presses Enter, then Esc
 - **THEN** the card opens with focus inside, then closes with focus back on the id
+
+#### Scenario: Sweeping a list of card ids
+
+- **WHEN** a card is pinned on one run id and the user opens the card of the next run id in the same list
+- **THEN** the first card closes and the second opens
+
+#### Scenario: Touch on a hybrid laptop
+
+- **WHEN** a user on a touchscreen laptop taps a card id
+- **THEN** no hover preview starts and the tap pins the card
 
 ### Requirement: Per-entity cards behind one frame
 
@@ -84,6 +107,11 @@ without a layout shift and without a toast.
 - **WHEN** Testorama is served over http on a LAN and the user copies a token
 - **THEN** the text is copied through the fallback and "Copied" is announced
 
+#### Scenario: Copy inside a dialog over plain http
+
+- **WHEN** the mint-token dialog is open over http and the user copies the new token
+- **THEN** the fallback's temporary textarea mounts inside the dialog's layer (not in the inert background), the copy succeeds, focus returns to the copy button, and "Copied" is announced
+
 ### Requirement: The style guide
 
 `web/STYLEGUIDE.md` SHALL document every `ui/` primitive. A `/styleguide`
@@ -100,14 +128,29 @@ SHALL fail when a primitive lacks either entry.
 
 `web/tests/designSystemLaw.spec.ts` SHALL enforce the laws in
 DESIGN.md §4.3 (L1 to L20). Each law has an allowlist of known
-violators. The test SHALL fail when an unlisted file violates a law,
-and also when a listed file no longer violates (the list only
-shrinks). At closeout every list SHALL be empty.
+violators, kept per owning zone in `web/tests/designLaw/known/<slice>.json`.
+The test SHALL fail when an unlisted file violates a law, and also when
+a listed file no longer violates (the list only shrinks). A legitimate
+match SHALL carry an inline `design-law-ok L<n>: <reason>` waiver, and
+the gate SHALL hold an exact per-law waiver count that fails on any
+difference. Every law SHALL have a fixture test that proves it flags a
+violation and passes a look-alike. At closeout every list SHALL be
+empty.
 
 #### Scenario: A migrated file stays listed
 
 - **WHEN** a zone lane removes the last raw clipboard call from a file still on the L3 allowlist
 - **THEN** the gate fails until the entry is removed
+
+#### Scenario: A look-alike is not a front cut
+
+- **WHEN** a file contains `valid.slice(0, 3)` or `grid.slice(0, 2)`
+- **THEN** L2 does not flag it, while `resultId.slice(0, 8)` and `row.caseId?.slice(0, 10)` are flagged
+
+#### Scenario: An unannounced waiver
+
+- **WHEN** a lane adds a `design-law-ok L2:` comment without changing the L2 waiver count
+- **THEN** the gate fails, naming the law and the expected count
 
 ### Requirement: Visual language
 
@@ -153,10 +196,23 @@ static equivalent.
 Opening SHALL be one of three verbs: navigate (route change, push),
 select (URL selection; push when leaving the overview, replace when
 stepping), or layer (the layer stack). Nothing selected in a
-master-detail surface SHALL be the overview, at its own URL. One
+master-detail surface SHALL be the overview state, at its own URL. One
 layer stack SHALL own Esc, Back, focus return and background
-containment (`inert`). Esc and Back close the top layer only, and Back
-never leaves the page while a layer is open.
+containment (`inert`). Esc and Back close the top layer only.
+
+The Back guard SHALL detect a history traversal by the
+`history.state.position` delta inside `beforeEach`. A Back traversal
+with a non-URL-backed layer on top SHALL close that one layer and
+cancel the navigation. A Forward traversal SHALL NOT be intercepted:
+non-URL layers close and the navigation proceeds. A second Back that
+arrives before the first revert has settled SHALL close one more layer.
+When the app boots on a URL that carries a URL-backed layer or a
+selection, it SHALL first replace the entry with the base URL and then
+push the deep link, so that Back reaches the overview state. Back SHALL
+NOT leave the page while a layer is open, unless the page is the tab's
+first in-app entry and the top layer is not URL-backed (a stated
+limit). In that case a dirty layer SHALL arm the browser's
+`beforeunload` prompt.
 
 #### Scenario: Back on a phone with a traceback fullscreen
 
@@ -170,8 +226,49 @@ never leaves the page while a layer is open.
 
 #### Scenario: Shared fullscreen link
 
-- **WHEN** a user copies the URL while a traceback is fullscreen and a colleague opens it
-- **THEN** the report opens with that result selected and its traceback fullscreen
+- **WHEN** a user copies the URL while a traceback is fullscreen and a colleague opens it in a new tab
+- **THEN** the report opens with that result selected and its traceback fullscreen, the first Back closes the fullscreen to the report, and only a later Back leaves the app
+
+#### Scenario: Double Back
+
+- **WHEN** three non-URL layers are open and the user presses Back twice within 30ms
+- **THEN** exactly the top two layers close, the URL and the history length are unchanged, and the surface is not remounted
+
+#### Scenario: Forward with a card open
+
+- **WHEN** a card is open and the user presses Forward to a page they came back from
+- **THEN** the card closes and the forward navigation happens
+
+#### Scenario: Dialog on the first entry
+
+- **WHEN** a user lands on the defects page from a bookmark, opens the issue composer, types, and presses Back
+- **THEN** the browser's leave prompt appears, because the in-app guard cannot intercept the first entry
+
+### Requirement: Modal containment
+
+Modal layers SHALL be contained by `inert` alone. Naive's focus trap
+and auto-focus SHALL be off in every wrapper. While a modal layer is
+open, every child of `body` except the top modal layer's container,
+the non-modal layer containers above it, the toast outlet and the live
+region SHALL be inert, including the containers of lower modal
+layers. A popover opened from inside a modal layer SHALL render inside
+that layer's container. Toasts and the live region SHALL stay outside
+the inert set.
+
+#### Scenario: A picker inside a dialog
+
+- **WHEN** a user opens a select popover inside a TorDialog
+- **THEN** the popover renders inside the dialog's layer container, its options are focusable and clickable, and Esc closes only the popover
+
+#### Scenario: Nested dialogs
+
+- **WHEN** a dialog opens a second dialog
+- **THEN** the first dialog is inert while the second is open, and it becomes interactive again with focus back on its opener when the second closes
+
+#### Scenario: A toast while a dialog is open
+
+- **WHEN** an action inside an open dialog fires a "Saved" toast
+- **THEN** the toast is visible and announced, and Tab stays inside the dialog
 
 ### Requirement: The presentation ladder
 
@@ -194,13 +291,33 @@ Zen SHALL be `?zen=1` on the same route. It hides the app chrome
 (side nav, top bar, bottom bar, toasts queued), keeps the surface's
 filters and tabs reachable, and is entered by the toolbar button or
 `f`. It is exited by the exit pill, Esc (with no layer open), `f` or
-Back. Entering and exiting SHALL NOT remount the surface. `?nav=0`
-SHALL remain the embed contract only.
+Back. Entering and exiting SHALL NOT remount the surface. Zen SHALL be
+a class on the full shell and SHALL NEVER be an input to App.vue's
+embed branch. `?nav=0` SHALL remain the embed contract on the report.
+On a dashboard board, and as `?nav=0&full=1` on a defect, it SHALL be
+read in place as an alias of zen (no redirect). `?embed=1` SHALL remain
+the bare mode on every route. Every query writer SHALL keep the session
+flags (`zen`, `tv`, `fs`, `embed`, `nav`, `navcol`, `show`).
 
 #### Scenario: Zen keeps state
 
 - **WHEN** a user with a filtered defects list, a selected defect and a scrolled list enters and then exits zen
 - **THEN** the filter, the selection, the tab and the scroll position are unchanged
+
+#### Scenario: No remount
+
+- **WHEN** the journey toggles zen three times on the report through the button, `f` and Back
+- **THEN** the surface's mount counter and its `<main>` element are unchanged
+
+#### Scenario: An old fullscreen board link
+
+- **WHEN** a wall screen opens a board URL with `?nav=0&tv=1`
+- **THEN** the board renders in zen at the TV scale, inside the full shell, with the exit pill available
+
+#### Scenario: Flags survive selection and filters
+
+- **WHEN** a user in zen steps the selection with `j`, changes a filter and switches the tab
+- **THEN** `zen=1` is still in the URL after each step
 
 ### Requirement: Live updates never move content under the user
 
