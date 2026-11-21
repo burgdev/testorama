@@ -113,8 +113,13 @@ type Service struct {
 	// (triage imports this package; the cycle only resolves this way).
 	defectMu    sync.RWMutex
 	defectStamp DefectMatcher
-	cases       *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
-	metricx     *mh.Extractor        // post-store metric extraction (add-metric-history)
+	// Categories seeding pass (openspec add-categories-import): nil =
+	// off. Same wiring law as defectStamp — the server attaches the
+	// triage domain's seeder in initTriage (categorieshook.go).
+	categoriesMu   sync.RWMutex
+	categoriesSeed CategoriesSeeder
+	cases          *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
+	metricx        *mh.Extractor        // post-store metric extraction (add-metric-history)
 	// Audit bridges hide/unhide + resurrection into the audit writer
 	// (openspec add-deletion-hiding); nil = unaudited (bare-constructor
 	// tests). Wired post-construction like triage's Audit field.
@@ -1012,6 +1017,24 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// post-commit, same posture as the attachment pass above — the rows
 	// are honestly pending until the bytes exist.
 	s.resolveRunArtifacts(sctx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed)
+
+	// --- 5a'. Categories seeding (openspec add-categories-import): the
+	// batch's categories files (categories.json + the .js spellings,
+	// raw-staged verbatim) seed kind='category' defect-pattern
+	// suggestions through the attached triage seeder — POST-COMMIT and
+	// best-effort by contract, exactly like the metric passes: a parse
+	// refusal, a settings-off, or a seeding error logs and the import
+	// stands (the categories file is never worth a failed upload). The
+	// match stays BOUNDED to the importing run's failures — never a
+	// historical scan.
+	if seeder := s.categoriesSeeder(); seeder != nil {
+		if cats := collectCategoriesFiles(commit.staged); len(cats) > 0 {
+			if serr := seeder.SeedCategories(sctx, p.org, p.projectID, p.testRun.ID, cats); serr != nil {
+				s.log.Warn("categories seeding skipped (the import stands)",
+					"testRun", p.testRun.ID, "err", serr.Error())
+			}
+		}
+	}
 
 	// --- 5b. Metric extraction (add-metric-history): the post-store
 	// transform-hook lane. Per attachment, behind the per-project toggle
@@ -1943,6 +1966,21 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// kinds become draft rows — same transaction, insert-only, never
 	// fatal for kinds that do not shape-check.
 	if err := s.discoverLabelKinds(ctx, tx, p.projectID, labelNames, p.now); err != nil {
+		return out, err
+	}
+
+	// Case description + label sync (openspec add-case-descriptions-
+	// versions): the LAST-result sync for every case this batch
+	// touched — change-only writes (hash-guarded), the pin respected,
+	// the strictly-newer guard against late old runs, and the batch's
+	// per-result descriptions into the sparse side table. Same
+	// transaction: the synced case never disagrees with its results.
+	if err := s.syncCaseDescriptionsTx(ctx, tx, p.projectID, out.results, resultIDs,
+		caseIDs, distinctCases, p.now); err != nil {
+		return out, err
+	}
+	if err := s.storeResultDescriptionsTx(ctx, tx, p.org, p.testRun.ID, out.results, resultIDs,
+		caseIDs, p.now); err != nil {
 		return out, err
 	}
 

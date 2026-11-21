@@ -264,6 +264,10 @@ func apiRoutes() []apiRoute {
 			Tags: query, RespRef: "CaseList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
 				{"order", "sort keys"}, {"group_by", "facet key to group over"}, {"format", "json (default) or csv"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/resolve", Summary: "Resolve short-id refs",
+			Desc:  "Batch-resolve RUN|DFC|SUG|CASE short-id tokens (prefix + the id's last 7 chars) to full entity ids for the comment autolink chips: unique ids answer with count=1, shared suffixes with id=\"\" and their count (ambiguous — the chip never links a guess); backed by the suffix-expression index",
+			Tags:  query,
+			Query: []apiParam{{"refs", "comma-separated tokens (max 50): RUN-XXXXXXX,DFC-XXXXXXX,SUG-XXXXXXX,CASE-XXXXXXX"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/results", Summary: "Get a case's result history",
 			Desc: "A case's result history (retry chains, flakiness): each attempt carries its labels, the owning run's public properties, and its attached defects {id, state} (the History tab's DFC badge seam, fix-defect-surfaces-2) — the report-v3 history-mode payload (dates, the union picker over labels+properties, quick filter chips)",
 			Tags: query, RespRef: "HistoryList",
@@ -350,7 +354,7 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue", Summary: "List triage suggestions",
 			Desc: "Triage queue: failure-signature and scope-link suggestions (fingerprint misses aggregate per signature)",
 			Tags: triage, RespRef: "SuggestionList",
-			Query: []apiParam{{"state", "open (default) | confirmed | dismissed | all"}, {"kind", "fingerprint | scope"}, {"category", "product | test | env | known"}, {"testrun", "scope the feed to one test run's failures (the run page's pending-suggestions lane; each row answers runOccurrences, its count within that run)"}, {"limit", "page size"}, {"offset", "page offset"}}},
+			Query: []apiParam{{"state", "open (default) | confirmed | dismissed | all"}, {"kind", "fingerprint | scope | verify | category"}, {"category", "product | test | env | known"}, {"testrun", "scope the feed to one test run's failures (the run page's pending-suggestions lane; each row answers runOccurrences, its count within that run)"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/bulk", Summary: "Bulk-confirm suggestions",
 			Desc: "Bulk confirm/dismiss suggestions",
 			Tags: triage, BodyRef: "QueueBulk", RespRef: "BulkCounts"},
@@ -2011,20 +2015,36 @@ func buildSchemas() map[string]any {
 			}),
 		}, "new_testruns", "new_testcases", "open_defects"),
 		"SettingsSet": obj("", map[string]any{
-			"values": mapof("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated", nil),
+			"values": mapof("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated, as are known domain keys (stale_after_days, resolution_policy, fingerprint_policy, cases.version_label)", nil),
 		}, "values"),
 		"LabelKind": obj("", map[string]any{
 			"kind": str("label kind (e.g. suite, epic, owner)"), "displayName": str("display name (empty = the kind)"),
 			"position": num("sort order"), "useTree": boo("offered as a tree group_by"), "useMetadata": boo("shown in metadata"),
-			"useFacet": boo("offered as a filter facet"), "hidden": boo("kill switch — hides every surface"),
+			"useFacet": boo("offered as a filter facet"), "useCase": boo("promoted to case-level labels (the case view's label chips; severity/epic/feature/story/owner default on)"),
+			"hidden": boo("kill switch — hides every surface"),
 			"status": str("default | draft | confirmed"), "firstSeenAt": num("drafts: discovery time"),
 		}),
 		"LabelKindBody": obj("", map[string]any{
 			"displayName": str(""), "position": num(""), "useTree": boo(""), "useMetadata": boo(""),
-			"useFacet": boo(""), "hidden": boo(""),
+			"useFacet": boo(""), "useCase": boo(""), "hidden": boo(""),
 			"status": str("draft | confirmed — confirm an ingest-discovered kind with confirmed"),
 		}),
 		"LabelKindList": obj("", map[string]any{"data": arr(ref("LabelKind"))}),
+		// Case descriptions + tagged revisions (openspec add-case-
+		// descriptions-versions, Go seam): the web lane's routes reference
+		// these; the shapes mirror internal/query/casedesc.go's structs.
+		"CaseDescription": obj("The case's description block: markdown synced from the last result until manually edited (then pinned, resettable)", map[string]any{
+			"caseId": str(""), "description": str("markdown"), "pinned": boo("true = a manual edit owns the description; later results do not overwrite"),
+			"sourceAt":      num("result time the synced value came from (0 = manual/never)"),
+			"labels":        arr(obj("", map[string]any{"name": str("kind"), "value": str("")})),
+			"revisionCount": num("manual revisions (synced changes append none — ruling pending)"),
+		}),
+		"CaseRevision": obj("One manual revision of a case (description edit, label edit, pin reset)", map[string]any{
+			"id": str("crev_-prefixed id (display: prefix + last 7)"), "number": num("per-case increment, 1-based"),
+			"kind": str("description | labels | pin"), "tag": str("the version label's value at edit time (cases.version_label; '' = untagged)"),
+			"author": str(""), "value": str("the new value (bounded)"), "createdAt": num("epoch ms"),
+		}),
+		"CaseRevisionList": obj("", map[string]any{"data": arr(ref("CaseRevision")), "page": ref("PageInfo")}),
 		// Milestones + typed-dimension registry (openspec add-analytics-
 		// foundations §1/§4) — shapes mirror the service JSON structs in
 		// internal/query/milestones.go byte-for-byte (the §4a contract).
@@ -2451,7 +2471,7 @@ func buildSchemas() map[string]any {
 
 		// triage surface (spec 12)
 		"Suggestion": obj("One triage-queue entry", map[string]any{
-			"id": str(""), "projectId": str(""), "kind": str("fingerprint | scope | verify"),
+			"id": str(""), "projectId": str(""), "kind": str("fingerprint | scope | verify | category (an imported Allure category: the name as title, the regexes as the draft pattern pair; confirm creates the defect with the pattern applied)"),
 			"fingerprint": str("normalized signature hash (fingerprint kind)"),
 			"defectId":    str("suggested defect (scope kind; message-tier merge candidate)"), "caseId": str(""), "resultId": str("sample result"),
 			"category": str("proposed category"), "state": str("open | confirmed | dismissed"),

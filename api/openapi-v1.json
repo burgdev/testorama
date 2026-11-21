@@ -394,6 +394,51 @@
         },
         "type": "object"
       },
+      "CaseDescription": {
+        "description": "The case's description block: markdown synced from the last result until manually edited (then pinned, resettable)",
+        "properties": {
+          "caseId": {
+            "description": "",
+            "type": "string"
+          },
+          "description": {
+            "description": "markdown",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "description": "",
+              "properties": {
+                "name": {
+                  "description": "kind",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "pinned": {
+            "description": "true = a manual edit owns the description; later results do not overwrite",
+            "type": "boolean"
+          },
+          "revisionCount": {
+            "description": "manual revisions (synced changes append none — ruling pending)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceAt": {
+            "description": "result time the synced value came from (0 = manual/never)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CaseList": {
         "description": "Paged cases or grouped rows",
         "properties": {
@@ -483,6 +528,57 @@
           "userId": {
             "description": "users table id",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CaseRevision": {
+        "description": "One manual revision of a case (description edit, label edit, pin reset)",
+        "properties": {
+          "author": {
+            "description": "",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "crev_-prefixed id (display: prefix + last 7)",
+            "type": "string"
+          },
+          "kind": {
+            "description": "description | labels | pin",
+            "type": "string"
+          },
+          "number": {
+            "description": "per-case increment, 1-based",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "description": "the version label's value at edit time (cases.version_label; '' = untagged)",
+            "type": "string"
+          },
+          "value": {
+            "description": "the new value (bounded)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CaseRevisionList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CaseRevision"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
           }
         },
         "type": "object"
@@ -3752,6 +3848,10 @@
             "description": "default | draft | confirmed",
             "type": "string"
           },
+          "useCase": {
+            "description": "promoted to case-level labels (the case view's label chips; severity/epic/feature/story/owner default on)",
+            "type": "boolean"
+          },
           "useFacet": {
             "description": "offered as a filter facet",
             "type": "boolean"
@@ -3786,6 +3886,10 @@
           "status": {
             "description": "draft | confirmed — confirm an ingest-discovered kind with confirmed",
             "type": "string"
+          },
+          "useCase": {
+            "description": "",
+            "type": "boolean"
           },
           "useFacet": {
             "description": "",
@@ -8699,7 +8803,7 @@
         "description": "",
         "properties": {
           "values": {
-            "description": "keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated",
+            "description": "keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated, as are known domain keys (stale_after_days, resolution_policy, fingerprint_policy, cases.version_label)",
             "type": "object"
           }
         },
@@ -9413,7 +9517,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "fingerprint | scope | verify",
+            "description": "fingerprint | scope | verify | category (an imported Allure category: the name as title, the regexes as the draft pattern pair; confirm creates the defect with the pattern applied)",
             "type": "string"
           },
           "lastSeenAt": {
@@ -23172,6 +23276,48 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/resolve": {
+      "get": {
+        "description": "Batch-resolve RUN|DFC|SUG|CASE short-id tokens (prefix + the id's last 7 chars) to full entity ids for the comment autolink chips: unique ids answer with count=1, shared suffixes with id=\"\" and their count (ambiguous — the chip never links a guess); backed by the suffix-expression index",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "comma-separated tokens (max 50): RUN-XXXXXXX,DFC-XXXXXXX,SUG-XXXXXXX,CASE-XXXXXXX",
+            "in": "query",
+            "name": "refs",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Resolve short-id refs",
+        "tags": [
+          "query"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/results/group-by": {
       "get": {
         "description": "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)",
@@ -28935,7 +29081,7 @@
             }
           },
           {
-            "description": "fingerprint | scope",
+            "description": "fingerprint | scope | verify | category",
             "in": "query",
             "name": "kind",
             "schema": {

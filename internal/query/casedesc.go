@@ -156,8 +156,9 @@ func (s *Service) ResetCaseDescription(ctx context.Context, org, project, caseID
 		            WHEN r.start_ms > 0 THEN r.start_ms
 		            ELSE r.created_at END
 		FROM test_results r
+		JOIN testruns l ON l.id = r.testrun_id
 		LEFT JOIN result_descriptions rd ON rd.result_rid = r.rid
-		WHERE r.case_id = ? AND r.hidden = 0
+		WHERE r.case_id = ? AND r.hidden = 0 AND l.hidden = 0
 		ORDER BY CASE WHEN r.stop_ms > 0 THEN r.stop_ms
 		              WHEN r.start_ms > 0 THEN r.start_ms
 		              ELSE r.created_at END DESC, r.rid DESC
@@ -307,9 +308,10 @@ func (s *Service) captureRevisionTagTx(ctx context.Context, tx *sql.Tx, project,
 	case model.CaseVersionLabelQualifierLabel:
 		var val string
 		q := `SELECT lv.value FROM test_results r
+			JOIN testruns l ON l.id = r.testrun_id
 			JOIN result_labels rl ON rl.result_rid = r.rid
 			JOIN label_values lv ON lv.id = rl.label_id
-			WHERE r.case_id = ? AND r.hidden = 0 AND lv.kind = ?
+			WHERE r.case_id = ? AND r.hidden = 0 AND l.hidden = 0 AND lv.kind = ?
 			ORDER BY CASE WHEN r.stop_ms > 0 THEN r.stop_ms
 			              WHEN r.start_ms > 0 THEN r.start_ms
 			              ELSE r.created_at END DESC, r.rid DESC
@@ -322,8 +324,9 @@ func (s *Service) captureRevisionTagTx(ctx context.Context, tx *sql.Tx, project,
 	case model.CaseVersionLabelQualifierProperty:
 		var val string
 		q := `SELECT tp.value FROM test_results r
+			JOIN testruns l ON l.id = r.testrun_id
 			JOIN testrun_properties tp ON tp.testrun_id = r.testrun_id
-			WHERE r.case_id = ? AND r.hidden = 0 AND tp.key = ?
+			WHERE r.case_id = ? AND r.hidden = 0 AND l.hidden = 0 AND tp.key = ?
 			ORDER BY CASE WHEN r.stop_ms > 0 THEN r.stop_ms
 			              WHEN r.start_ms > 0 THEN r.start_ms
 			              ELSE r.created_at END DESC, r.rid DESC
@@ -346,7 +349,11 @@ func (s *Service) caseVersionLabelTx(ctx context.Context, tx *sql.Tx, project st
 		project, model.CaseVersionLabelKey).Scan(&raw)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		// Global plane: the settings row (JSON string, never secret).
+		// Global plane: the settings row (never secret). The writer
+		// stores a PLAIN string ("label:epic"); some writers wrap in
+		// JSON quotes — accept BOTH: JSON-string first, then the raw
+		// trimmed value (review fix 6: the JSON-only decode failed on
+		// every plain-stored row and the setting never took effect).
 		var graw string
 		gerr := tx.QueryRowContext(ctx, s.db.Rebind(
 			`SELECT value FROM settings WHERE name = ?`), model.CaseVersionLabelKey).Scan(&graw)
@@ -358,9 +365,13 @@ func (s *Service) caseVersionLabelTx(ctx context.Context, tx *sql.Tx, project st
 		}
 		var gs string
 		if jerr := json.Unmarshal([]byte(graw), &gs); jerr != nil {
+			gs = strings.TrimSpace(graw)
+		}
+		vk, perr := model.ParseCaseVersionKey(gs)
+		if perr != nil {
 			return model.CaseVersionKey{}, nil // corrupt global row: off, never fatal
 		}
-		return model.ParseCaseVersionKey(gs)
+		return vk, nil
 	case err != nil:
 		return model.CaseVersionKey{}, err
 	default:

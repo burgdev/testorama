@@ -48,6 +48,12 @@ CREATE INDEX ix_occurrences_result ON defect_occurrences(result_id);
 -- anchor_at pins the fixed_at they were minted for: a dismissed row never
 -- re-mints while the defect stays fixed on that anchor; a re-fix (new
 -- anchor) may surface again.
+-- kind=category (openspec add-categories-import): an imported Allure
+-- category — the NAME as title, the regexes as the persisted DRAFT pair;
+-- the confirm is the create branch (the defect is BORN match_source
+-- override with the draft). Idempotence rides its OWN index (below):
+-- the config identity (project, name, pattern pair) over ALL states —
+-- re-imports and confirmed rows never re-mint.
 -- The lifecycle columns (fix-suggestion-lifecycle): state 'absorbed' is
 -- the TOMBSTONE (a recompute fold or absorb ends a row, it is never
 -- deleted: its id, deep links and triage.suggestion_id activity rows keep
@@ -66,7 +72,7 @@ CREATE TABLE triage_suggestions (
     org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
                    REFERENCES orgs(id),
     project_id     TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    kind           TEXT NOT NULL CHECK (kind IN ('fingerprint', 'scope', 'verify')),
+    kind           TEXT NOT NULL CHECK (kind IN ('fingerprint', 'scope', 'verify', 'category')),
     fingerprint    TEXT NOT NULL DEFAULT '',
     defect_id      VARCHAR(30) REFERENCES defects(id) ON DELETE CASCADE,
     case_id        TEXT REFERENCES test_cases(id) ON DELETE CASCADE,
@@ -127,6 +133,16 @@ CREATE UNIQUE INDEX uq_suggestions_open_scope
 CREATE UNIQUE INDEX uq_suggestions_open_verify
     ON triage_suggestions(project_id, defect_id)
     WHERE kind = 'verify' AND state = 'open';
+-- ONE ROW per imported category across ALL states (openspec
+-- add-categories-import): the config identity — project + category name
+-- + the pattern pair — is idempotent forever. Unlike the fingerprint
+-- index (terminal rows leave; a shape may legitimately re-enter), a
+-- confirmed category is DONE: the pattern lives on the born defect and
+-- re-importing the same file must stay silent. A config EDIT (new name
+-- or pattern) is a different key and mints its own row.
+CREATE UNIQUE INDEX uq_suggestions_category
+    ON triage_suggestions(project_id, title, draft_message_re, draft_trace_re)
+    WHERE kind = 'category';
 CREATE INDEX ix_suggestions_state ON triage_suggestions(project_id, state, kind);
 -- The pinned-first queue order (fix-suggestion-lifecycle): pinned DESC
 -- beside last_seen so the PATCH verb's pin surfaces rows a human marked

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/model"
 )
 
@@ -233,5 +234,72 @@ func TestCaseVersionKeyParse(t *testing.T) {
 	}
 	if _, err := model.ParseCaseVersionKey("label:no spaces allowed!"); err == nil {
 		t.Fatal("invalid kind shape should fail")
+	}
+}
+
+// REVIEW FIX 6 (throwaway-run proven): the global plane. The config
+// writer stores PLAIN strings — the JSON-only decode read every stored
+// global cases.version_label as off. The test writes through the REAL
+// config.Settings.Set, then proves the revision tag captures the run
+// property.
+func TestCaseVersionLabelGlobalPlaneTakesEffect(t *testing.T) {
+	s := newReqTestService(t)
+	caseID := seedDescCase(t, s)
+	seedDescResult(t, s, caseID, "run-g1", 1700000000000, 1700000001000, "Auto")
+	if _, err := s.db.Write.ExecContext(context.Background(),
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES ('run-g1', 'app_version', '3.1.0', 'file')`); err != nil {
+		t.Fatal(err)
+	}
+	// The global writer: config.Settings.Set stores the PLAIN string.
+	cs := config.NewSettings(s.db, nil)
+	if _, err := cs.Set(context.Background(), model.CaseVersionLabelKey, "property:app_version", false, "test", ""); err != nil {
+		t.Fatalf("config settings set: %v", err)
+	}
+	// No project row: the global plane must resolve.
+	rev, aerr := s.SetCaseDescription(context.Background(), "org_00000000000000000000000001", "proj", caseID, "user:g", "Manual")
+	if aerr != nil {
+		t.Fatalf("SetCaseDescription: %d %s", aerr.Status, aerr.Message)
+	}
+	if rev.Tag != "3.1.0" {
+		t.Fatalf("global-plane tag = %q, want 3.1.0 (the plain-stored setting never took effect before fix 6)", rev.Tag)
+	}
+}
+
+// REVIEW FIX 8: the hidden-run law — results of hidden runs never drive
+// the reset source or the version tag (hiddenRunPred/hiddenResultPred
+// everywhere else).
+func TestResetAndTagIgnoreHiddenRuns(t *testing.T) {
+	s := newReqTestService(t)
+	caseID := seedDescCase(t, s)
+	// An OLD hidden run carrying a description + a label + a property.
+	seedDescResult(t, s, caseID, "run-hidden", 1700000000000, 1700000001000, "From the hidden run")
+	if _, err := s.db.Write.ExecContext(context.Background(),
+		`UPDATE testruns SET hidden = 1 WHERE id = 'run-hidden'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(context.Background(),
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES ('run-hidden', 'app_version', '0.1.0', 'file')`); err != nil {
+		t.Fatal(err)
+	}
+	// A VISIBLE newer run with no description.
+	seedDescResult(t, s, caseID, "run-visible", 1700000900000, 1700000901000, "")
+
+	setProjectSetting(t, s, model.CaseVersionLabelKey, "property:app_version")
+	rev, aerr := s.SetCaseDescription(context.Background(), "org_00000000000000000000000001", "proj", caseID, "user:h", "Manual")
+	if aerr != nil {
+		t.Fatalf("SetCaseDescription: %d %s", aerr.Status, aerr.Message)
+	}
+	if rev.Tag == "0.1.0" {
+		t.Fatalf("the hidden run's property drove the version tag (fix 8): %q", rev.Tag)
+	}
+	view, _, aerr := s.ResetCaseDescription(context.Background(), "org_00000000000000000000000001", "proj", caseID, "user:h")
+	if aerr != nil {
+		t.Fatalf("ResetCaseDescription: %d %s", aerr.Status, aerr.Message)
+	}
+	if view.Description == "From the hidden run" {
+		t.Fatalf("the hidden run's description drove the reset source (fix 8): %q", view.Description)
+	}
+	if view.SourceAt != 1700000901000 {
+		t.Fatalf("reset sourceAt = %d, want the visible run's time %d", view.SourceAt, 1700000901000)
 	}
 }

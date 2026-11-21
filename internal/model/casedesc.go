@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+	"unicode/utf8"
 )
 
 // Case-description audit actions (audit_log.action vocabulary; targets
@@ -49,6 +50,22 @@ const EventCaseDescriptionUpdated = "case.description.updated"
 // generous for a description document (comments cap at 16 KiB), far
 // below any audit snapshot the changelog renders.
 const MaxCaseDescriptionBytes = 64 << 10
+
+// TruncateCaseDescription bounds a synced description to
+// MaxCaseDescriptionBytes ON A RUNE BOUNDARY: a byte cut at the cap can
+// split a multibyte character, and Postgres rejects the invalid UTF-8
+// with the whole upload behind it (review fix 7). Oversized honest
+// payloads truncate with a visible marker.
+func TruncateCaseDescription(s string) string {
+	if len(s) <= MaxCaseDescriptionBytes {
+		return s
+	}
+	cut := MaxCaseDescriptionBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut-- // back up to the start of the split rune and drop it whole
+	}
+	return s[:cut] + "\n\n…(truncated)"
+}
 
 // DescriptionSyncHash is the change-only guard's hash (sha256 hex of
 // the stored value) — ONE definition shared by the ingest sync and

@@ -86,3 +86,43 @@ func (s *Service) discoverLabelKinds(ctx context.Context, tx *sql.Tx,
 	}
 	return nil
 }
+
+// useCaseLabelKindsTx resolves the project's EFFECTIVE promoted kinds
+// (openspec add-case-descriptions-versions): the kinds whose values
+// promote from a case's latest result to case-level labels. Same merge
+// law as the query plane's ListLabelKinds — the code-level defaults
+// (severity/epic/feature/story/owner default ON) overridden by stored
+// rows (a materialized or custom row's use_case column is the
+// operator's word). Drafts discovered at ingest carry use_case=0 by
+// the column default, so discovery never promotes anything on its own.
+// Runs inside the batch transaction (one read per batch).
+func (s *Service) useCaseLabelKindsTx(ctx context.Context, tx *sql.Tx, projectID string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, k := range model.DefaultLabelKinds() {
+		if k.UseCase {
+			out[k.Kind] = true
+		}
+	}
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(
+		`SELECT kind, use_case FROM label_kinds WHERE project_id = ?`), projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read label kind use_case flags: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var useCase int
+		if err := rows.Scan(&kind, &useCase); err != nil {
+			return nil, fmt.Errorf("scan label kind use_case flag: %w", err)
+		}
+		if useCase == 1 {
+			out[kind] = true
+		} else {
+			delete(out, kind) // a stored row is the operator's override, both ways
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate label kind use_case flags: %w", err)
+	}
+	return out, nil
+}

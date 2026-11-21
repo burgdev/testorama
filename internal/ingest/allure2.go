@@ -56,6 +56,8 @@ type allureResult struct {
 	StatusDet   statusDetails           `json:"statusDetails"`
 	Start       int64                   `json:"start"`
 	Stop        int64                   `json:"stop"`
+	Description string                  `json:"description"`     // markdown (openspec add-case-descriptions-versions)
+	DescHTML    string                  `json:"descriptionHtml"` // sanitized + converted at parse (model.EffectiveResultDescription)
 	Parameters  []model.Param           `json:"parameters"`
 	Labels      []allureLabel           `json:"labels"`
 	Links       []model.Link            `json:"links"`
@@ -106,6 +108,11 @@ func ParseAllure2Result(filename string, data []byte) (model.Result, error) {
 		seen[a.Name+"\x00"+a.Source] = true
 	}
 	atts = collectStepAttachments(ar.Steps, 0, seen, atts)
+	// The description source (openspec add-case-descriptions-versions):
+	// both wire fields parse; the html form is sanitized + converted to
+	// markdown SERVER-SIDE (the stored extraction never trusts raw
+	// html), the html wins when present — the report convention.
+	desc, descHTML := model.BoundResultDescription(ar.Description, ar.DescHTML)
 	r := model.Result{
 		UUID:        ar.UUID,
 		HistoryID:   ar.HistoryID,
@@ -124,6 +131,7 @@ func ParseAllure2Result(filename string, data []byte) (model.Result, error) {
 		Attachments: atts,
 		Source:      filename,
 		Normalizer:  Allure2Normalizer,
+		Description: model.EffectiveResultDescription(desc, descHTML),
 	}
 	if r.UUID == "" {
 		r.UUID = stableFileID(filename)

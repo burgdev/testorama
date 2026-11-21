@@ -298,6 +298,15 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 		if _, perr := model.ParseCaseVersionKey(s); perr != nil {
 			return badReq("bad-settings-value", "%s must be \"\", label:<kind> or property:<key> (%v)", model.CaseVersionLabelKey, perr)
 		}
+	case ImportCategoriesSetting:
+		// The Allure categories import toggle (openspec
+		// add-categories-import): a BOOLEAN on both planes — project >
+		// global > default ON, never user-overridable (the key is not in
+		// overlappingKeys). Shape only here; the seeder's OFF path (skip
+		// the categories file entirely) lives in internal/triage.
+		if _, ok := v.(bool); !ok {
+			return badReq("bad-settings-value", "%s must be a boolean (true = seed defect-pattern suggestions from imported Allure categories, default true)", ImportCategoriesSetting)
+		}
 	}
 	return nil
 }
@@ -896,6 +905,15 @@ const ResolutionPolicyKey = "resolution_policy"
 // {case_scoped?, signature_anchor?}; absent fields inherit the global
 // triage.fingerprint row, then the defaults: case_scoped off, top).
 const FingerprintPolicyKey = "fingerprint_policy"
+
+// ImportCategoriesSetting is the settings key toggling the Allure
+// categories import (openspec add-categories-import), on BOTH planes
+// under the SAME name (project row > global row > default ON — never
+// user-overridable). It mirrors internal/triage.ImportCategoriesSetting
+// (the two packages cannot import each other; keep the spellings in
+// lockstep). Shape only here; the OFF semantics live in triage's
+// seeder.
+const ImportCategoriesSetting = "import.categories"
 
 // customGroupingIDRe: the id shape embedded in grouping_options tokens
 // (and matched by the tree's group_by resolver).
