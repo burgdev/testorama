@@ -68,3 +68,69 @@ format; the demo/import/volume-watch paths all consume it):
 ingest: the synthetic generator produces scale fixtures for testing
 ingest, storage, grouping, dashboards, and GC at the 4000-result/1GB
 shape with controlled randomness.
+
+
+## The owner's refinements (2026-11-21, verbatim)
+
+1. "testo run should still work?" — both paths verified: testo
+   upload on the finished dir AND testo run WRAPPING the generator
+   (-d dir -- gen ...) with results streaming live.
+2. "Then u can make it even a bit more generic and use a upper limit
+   as argument. I could also generate 10000." — -results takes any
+   N; -budget caps total attachment bytes.
+3. "Use proper go traces." — goroutine headers, file.go:line,
+   panics; the shapes the fingerprint normalizer eats.
+4. "Retries only until it passes." — flaky chains fail..pass; a
+   minority exhaust K re-executions and stay failed. K = RETRIES
+   (a chain carries up to K+1 attempts).
+5. "The percent number do not need to be exact, just around. In the
+   end it must feel like a proper test run, e.g. always similar
+   tests fail. Same defects, some new per run (not much).." — the
+   series model: -series/-run, a stable known-failing core (same
+   traces -> same fingerprints -> the same defects recurring), small
+   churn (onset + geometric duration intervals so defects persist
+   and heal, not flicker), a stable flaky population.
+
+## The advisor's rulings (applied)
+
+- VERDICT: GENERATOR. A thin real allure-go contract suite (~50
+  tests, adapter fidelity) is a SEPARATE follow-up, not bundled.
+- Case identities SHALL be unique per series (an assertion guards
+  it; the WIP's 5x8x8 name space collides at scale).
+- This fixture NEVER emits multiple parameter variants under one
+  testCaseId (the retry-chaining/parameters identity gap is
+  escalated to the owner as its own change).
+- Attempts: strictly increasing starts, distinct uuids, distinct
+  bytes (immune to both the allure3 clone-skip and allure2 content
+  dedup). Re-uploading the same -seed/-run deduplicates BY DESIGN;
+  -run advances buildOrder + timestamps.
+- THE JITTER RULE: numeric jitter anywhere (NormalizeLine erases
+  numbers); structural jitter only BETWEEN the top-3 and bottom-3
+  surviving frames; message variance numeric-only; NEW defects from
+  churn differ in WORDS (numeric differences merge into the
+  existing defect).
+- Trace shapes: testify-style puts Error Trace: FRAMES FIRST (the
+  WIP's message-first windows key every assertion on its message);
+  panic traces keep the realistic shared-toolchain tail (the
+  normalizer's /go/src exclusion gap is REAL, spun off separately —
+  the proof asserts defect counts under both top and auto anchors).
+- Hierarchy: parentSuite>suite>subSuite + epic>feature>story; depth
+  4-6 via dotted package; subStory dropped (not an Allure label).
+- The clock anchor is a FIXED PAST date (the WIP's 2027 future
+  anchor breaks retention); aged dashboards are NOT bought (runs
+  order by server ingest time — the dev backdate seam is a separate
+  follow-up).
+- Setup/teardown ride the folded beforeStages/testStage/afterStages
+  carrier (the ingest-native shape; the container-file format is
+  unparsed).
+- Also emitted: executor.json buildOrder per -run, environment
+  .properties, links (issue/tms), parameters[].excluded,
+  step-scoped attachments, matched attachment mimes. The
+  statusDetails.flaky/known/muted flags render for realism but are
+  NOT asserted (ingest drops them for allure2).
+
+## Spun off separately (the ledger)
+
+(a) retry chaining ignores parameter variants; (b) the normalizer's
+Go-toolchain/vendor exclusion gaps; (c) the dev backdate seam for
+aged dashboards; (d) the thin allure-go contract suite.
