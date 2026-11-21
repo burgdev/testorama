@@ -1,9 +1,12 @@
 # Tasks
 
-- [ ] 1. THE MARKDOWN FOUNDATION: the renderer component (markdown-
-      it class + sanitizer; the ULID autolink rule with the router
-      links); the editor (write/preview, the GitLab feel); unit-
-      tested (autolink edge cases, XSS adversarial)
+- [ ] 1. THE MARKDOWN FOUNDATION: the renderer component (the GFM
+      flavor set; the sanitizer HTML allowlist the GitLab way; the
+      plugin rule registry with the ULID autolink first); the editor
+      (write/preview, paste/drop image upload inserting attachment
+      refs, the renderer resolving them from the blob store);
+      unit-tested (autolink edges, the HTML allowlist, XSS
+      adversarial, image-ref resolution)
 - [ ] 2. THE THREADS: parent_id on case_comments (migration); the
       wire; the threaded UI (one nesting level, reply composer,
       collapse); the redesign per DESIGN.md

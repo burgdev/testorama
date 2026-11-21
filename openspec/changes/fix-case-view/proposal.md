@@ -45,11 +45,22 @@ But rendering makes probably more sense on the frontend?"
 3. THE COMMENTS REDESIGN: threads (parent_id, one level, GitLab
    shape); the markdown editor with live preview (write/preview
    toggle); the renderer with the ULID autolink rule.
-4. THE MARKDOWN FOUNDATION: a proper component + renderer (markdown-
-   it class + sanitizer); the ULID AUTOLINK: any (RUN|DFC|SUG|TSC|
-   LNK)-XXXXXXX token in rendered markdown becomes a router link to
-   the entity (title attribute carries the full id); reused by every
-   markdown surface (comments now, defect notes after).
+4. THE MARKDOWN FOUNDATION: a proper component + renderer in the
+   GITLAB/GITHUB FLAVOR (the owner, 2026-11-21, verbatim: "Use
+   gitlab or github flavored markdown (with our custom link stuff,
+   maybe others as well in future.." and "Also support attachment
+   and images as well as basic html (like gitlab)"): the GFM set
+   (tables, task lists, strikethrough, autolinks, fenced code),
+   BASIC HTML support the GitLab way (a sanitizer ALLOWLIST of safe
+   tags/attrs — never raw HTML), IMAGES + ATTACHMENTS in comments
+   (paste/drop upload riding the existing attachment machinery; the
+   upload inserts an attachment chip or ![](ref) the renderer
+   resolves from the blob store), and the CUSTOM RULES as a plugin
+   registry on the renderer: the ULID AUTOLINK first (any
+   (RUN|DFC|SUG|TSC|LNK)-XXXXXXX token becomes a router link, the
+   title carrying the full id), future rules slot in without touching
+   callers. Reused by every markdown surface (comments now, defect
+   notes after).
 5. THE GO SEAM: case_comments.parent_id (the thread column); the
    comment wire gains parent_id; nothing else moves.
 
