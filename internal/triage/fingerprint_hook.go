@@ -100,11 +100,13 @@ func (s *Service) setHookHealth(id string, ok bool) bool {
 	return !tracked || was != ok
 }
 
-// pluginTypeAvailable answers whether one plugin type may participate
+// asyncTypeAvailable answers whether one async type may participate
 // in matching NOW: a hook owns the type, is attached, and its last
-// batch answered. Unattached/down → false → the selector falls back to
-// the builtin rule (ResolveMatchType).
-func (s *Service) pluginTypeAvailable(fpType string) bool {
+// batch answered (async producers today are the plugin hooks — the
+// protocol adapter and the script runtime register through the same
+// registry as they land). Unattached/down → false → the selector
+// falls back to the builtin rule (ResolveMatchType).
+func (s *Service) asyncTypeAvailable(fpType string) bool {
 	s.fpHookMu.RLock()
 	defer s.fpHookMu.RUnlock()
 	id, owned := s.fpHookOwner[fpType]

@@ -32,12 +32,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 )
 
 // FingerprintBackfillReport is one typed-seeding run's outcome.
 type FingerprintBackfillReport struct {
 	ResultsScanned int64  `json:"resultsScanned"` // failing results walked (pass A)
 	FactsSeeded    int64  `json:"factsSeeded"`    // results whose builtin facts landed
+	MessageClaims  int64  `json:"messageClaims"`  // existing defects whose message claim landed (pass B2, the detector migration's day-one agreement)
 	MembersScanned int64  `json:"membersScanned"` // defect occurrences walked (pass B)
 	ClaimsSeeded   int64  `json:"claimsSeeded"`   // occurrences whose every-type claims landed
 	ClaimsSkipped  int64  `json:"claimsSkipped"`  // occurrences with no stored facts (pruned seed): nothing to claim
@@ -57,10 +59,12 @@ const (
 )
 
 // BackfillFingerprints seeds the typed world's rows for pre-typed data
-// (openspec add-fingerprint-types): builtin facts for failing results
-// that lack them, every-type claims for existing defect members.
-// project == "" scans every project. A database born under the typed
-// world answers zero/zero on a fresh run (the pass is a no-op).
+// (openspec add-fingerprint-types): the registered sync detectors'
+// facts for failing results that lack them (a partial set completes —
+// the detector migration's heal), every-type claims for existing
+// defect members. project == "" scans every project. A database born
+// under the current registry answers zero/zero on a fresh run (the
+// pass is a no-op).
 func (s *Service) BackfillFingerprints(ctx context.Context, project string, chunk int) (*FingerprintBackfillReport, error) {
 	if chunk <= 0 || chunk > FingerprintChunkMax {
 		chunk = FingerprintChunkDefault
@@ -70,12 +74,28 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 	// hot-path discipline — never per row)
 	selectorCache := map[string]string{}
 
-	// --- pass A: seed the builtin facts of failing results -------------
+	// --- pass A: seed the sync facts of failing results -----------------
+	//
+	// add-detector-interface: the completeness probe counts ONLY the
+	// registered sync types (the fix round's must-fix 2: a pre-change
+	// result carrying the four builtin rows PLUS A PLUGIN ROW must still
+	// read incomplete — async-family rows never mask a sync gap) — a
+	// pre-detector-migration result gets its message fact healed here
+	// too (the per-type INSERT is DO NOTHING, so a partial row set
+	// completes without rewriting anything).
 	projWhere, projArgs := "", []any{}
 	if project != "" {
 		projWhere = " AND r.project_id = ?"
 		projArgs = append(projArgs, project)
 	}
+	syncTypes := s.detectors.SyncFactTypes()
+	syncPH := strings.Repeat("?,", len(syncTypes))
+	syncPH = strings.TrimSuffix(syncPH, ",")
+	syncArgs := make([]any, 0, len(syncTypes)+4+len(projArgs)+1)
+	for _, t := range syncTypes {
+		syncArgs = append(syncArgs, t)
+	}
+	syncArgs = append(syncArgs, len(syncTypes)) // the < ? bound
 	var lastAt int64
 	var lastRid string
 	for {
@@ -86,11 +106,11 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 			`SELECT r.id, r.project_id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
 			 FROM test_results r
 			 WHERE r.status IN ('failed','broken') AND r.hidden = 0
-			   AND NOT EXISTS (SELECT 1 FROM result_fingerprints f WHERE f.result_id = r.id)
-			   AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))`+projWhere+`
+		   AND (SELECT COUNT(*) FROM result_fingerprints f WHERE f.result_id = r.id AND f.fp_type IN (`+syncPH+`)) < ?
+		   AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))`+projWhere+`
 			 ORDER BY r.created_at, r.id
 			 LIMIT ?`),
-			append([]any{lastAt, lastAt, lastRid}, append(projArgs, chunk)...)...)
+			append(append([]any{}, syncArgs...), append([]any{lastAt, lastAt, lastRid}, append(projArgs, chunk)...)...)...)
 		if err != nil {
 			return nil, fmt.Errorf("fingerprint seeding scan: %w", err)
 		}
@@ -141,6 +161,105 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 		lastAt, lastRid = last.createdAt, last.id
 		if len(batch) < chunk {
 			break
+		}
+	}
+
+	// --- pass B2: the message claims of existing defects (day-one
+	// agreement — the fix round's must-fix 3) ---------------------------
+	//
+	// The message tier's registry point read answers the CLAIM HOLDER;\t// the legacy column probe answered the oldest COMPUTED defect by
+	// state rank then age. This pass writes the (message, key) claim of
+	// every existing computed defect's stored column WALKING THE LEGACY
+	// ORDER — state rank (known > new > fixed > verified), then age —
+	// insert-if-absent: the legacy probe's own pick claims first, so
+	// from the pass's first run the registry and the old query agree
+	// and the matcher's column fallback is dead code (its retirement is
+	// the message_key column drop slice). A claim held by an INACTIVE
+	// defect migrates to the walk's next defect of that message (design
+	// call (b): a dead holder must not blank the tier). Claims held by
+	// ACTIVE defects are never taken (the conservative tie). Runs
+	// BEFORE pass B: the per-member claim writes are DO-NOTHING for
+	// suggest types and must not claim in member-scan order ahead of
+	// this pass's legacy-order answer.
+	if len(s.detectors.SuggestTypes()) > 0 {
+		msgWhere, msgArgs := "", []any{}
+		if project != "" {
+			msgWhere = " AND d.project_id = ?"
+			msgArgs = append(msgArgs, project)
+		}
+		var lastRank, lastCreated int64
+		var lastDefect string
+		for {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+				`SELECT d.project_id, d.id, d.message_key,
+					CASE d.state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END AS rank,
+					d.created_at
+				 FROM defects d
+				 WHERE d.match_source = 'computed' AND d.state IN `+activeDefectStates+` AND d.message_key <> ''
+				   AND (CASE d.state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END > ?
+				     OR (CASE d.state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END = ?
+				         AND (d.created_at > ? OR (d.created_at = ? AND d.id > ?))))`+msgWhere+`
+				 ORDER BY rank, d.created_at, d.id
+				 LIMIT ?`),
+				append([]any{lastRank, lastRank, lastCreated, lastCreated, lastDefect}, append(msgArgs, chunk)...)...)
+			if err != nil {
+				return nil, fmt.Errorf("message claims scan: %w", err)
+			}
+			type msgRow struct {
+				project, defectID, mk string
+				rank, createdAt       int64
+			}
+			var batch []msgRow
+			for rows.Next() {
+				var mr msgRow
+				if err := rows.Scan(&mr.project, &mr.defectID, &mr.mk, &mr.rank, &mr.createdAt); err != nil {
+					rows.Close()
+					return nil, fmt.Errorf("message claims scan row: %w", err)
+				}
+				batch = append(batch, mr)
+			}
+			if err := rows.Err(); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("message claims scan rows: %w", err)
+			}
+			rows.Close()
+			if len(batch) == 0 {
+				break
+			}
+			tx, err := s.db.Write.BeginTx(ctx, nil)
+			if err != nil {
+				return nil, err
+			}
+			for _, mr := range batch {
+				res, xerr := tx.ExecContext(ctx, s.db.Rebind(
+					`INSERT INTO defect_fingerprint_aliases (project_id, fp_type, fingerprint, defect_id, source, created_by, created_at, seed_result_id)
+					 VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+					 ON CONFLICT (project_id, fp_type, fingerprint)
+					 DO UPDATE SET defect_id = excluded.defect_id, source = excluded.source,
+					   created_by = excluded.created_by, created_at = excluded.created_at, seed_result_id = excluded.seed_result_id
+					 WHERE defect_fingerprint_aliases.defect_id <> excluded.defect_id
+					   AND defect_fingerprint_aliases.defect_id NOT IN (SELECT id FROM defects WHERE state IN `+activeDefectStates+`)`),
+					mr.project, FPTypeMessage, mr.mk, mr.defectID, ClaimAttach, ActorSystem, nowMillis())
+				if xerr != nil {
+					_ = tx.Rollback()
+					return nil, fmt.Errorf("message claim %s for %s: %w", mr.mk, mr.defectID, xerr)
+				}
+				if n, _ := res.RowsAffected(); n > 0 {
+					rep.MessageClaims++
+				}
+			}
+			if err := tx.Commit(); err != nil {
+				return nil, fmt.Errorf("message claims chunk commit: %w", err)
+			}
+			rep.Chunks++
+			last := batch[len(batch)-1]
+			lastRank, lastCreated, lastDefect = last.rank, last.createdAt, last.defectID
+			if len(batch) < chunk {
+				break
+			}
 		}
 	}
 

@@ -171,6 +171,21 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	}); err != nil {
 		return noOverrideApplied, err
 	}
+	// THE OVERRIDE RULING (the fix-round design call (a), conservative —
+	// the pre-detector message tier answered COMPUTED defects only): the
+	// pattern is now the defect's matching, and the message tier's
+	// routing hint is not the pattern's to give — release the defect's
+	// suggest-role claims so the registry read stops suggesting it (the
+	// seeding pass or the next computed defect's member gain re-claims
+	// the message for the tier). Idempotent: an identical re-save (the
+	// no-op gate below) finds nothing left to release.
+	if oldComputed {
+		if n, err := s.releaseSuggestClaimsTx(ctx, tx, d.ProjectID, d.ID); err != nil {
+			return noOverrideApplied, err
+		} else if n > 0 {
+			out.released += int(n) // the ruling's release rides the same response surface
+		}
+	}
 
 	// Re-match: detach occurrences the narrowed pattern no longer claims,
 	// then run each through the full matching order (overrides first -
@@ -229,7 +244,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 			// registry; the every-type enrichment rides the seed's stored
 			// facts in defect_merge.go)
 			fpType := s.matchTypeForInput(cfg, in)
-			fp := FingerprintOfType(cfg, fpType, in.stableKey, in.status, in.message, in.trace)
+			fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
 			if fp != "" {
 				if _, ok := pinnedSeen[fp]; !ok {
 					pinnedSeen[fp] = in.resultID

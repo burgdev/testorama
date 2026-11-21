@@ -125,7 +125,9 @@ func runFingerprintBackfillGates(t *testing.T, d *db.DB) {
 	if rep.MembersScanned != 1 || rep.ClaimsSeeded != 1 {
 		t.Fatalf("pass B: scanned %d claimed %d, want 1/1 (the legacy member gains its every-type claims)", rep.MembersScanned, rep.ClaimsSeeded)
 	}
-	// The typed world's shape: 4 builtin facts, claims in every type.
+	// The typed world's shape: the registered SYNC types' facts (the
+	// four windows + the message identity — add-detector-interface),
+	// claims in every type.
 	var facts, claims int
 	if err := d.Read.QueryRowContext(ctx, d.Rebind(
 		`SELECT (SELECT COUNT(*) FROM result_fingerprints WHERE result_id = 'pgr1'),
@@ -133,11 +135,11 @@ func runFingerprintBackfillGates(t *testing.T, d *db.DB) {
 	).Scan(&facts, &claims); err != nil {
 		t.Fatal(err)
 	}
-	if facts != len(BuiltinFingerprintTypes) {
-		t.Fatalf("facts = %d, want %d (every builtin type)", facts, len(BuiltinFingerprintTypes))
+	if want := len(builtinSyncTypes); facts != want {
+		t.Fatalf("facts = %d, want %d (every registered sync type)", facts, want)
 	}
-	if claims != len(BuiltinFingerprintTypes) {
-		t.Fatalf("claims = %d, want %d (one per stored type)", claims, len(BuiltinFingerprintTypes))
+	if want := len(builtinSyncTypes); claims != want {
+		t.Fatalf("claims = %d, want %d (one per stored type)", claims, want)
 	}
 
 	// Idempotence: a free re-run seeds and claims nothing.

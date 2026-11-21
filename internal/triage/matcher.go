@@ -56,27 +56,30 @@ type matchInput struct {
 	// re-entry keeps continuity without rewriting history. Empty on the
 	// ingest paths (a plain miss has no lineage).
 	splitFromDefect string
-	// pluginTypes (add-fingerprint-types): whether plugin-typed matching
-	// may participate in THIS resolution — true on the async paths (the
-	// consumer, the retriage/split/override passes), false on the ingest
-	// stamp (MatchFailureTx: plugins are async-consumer-only by law; a
-	// plugin-selected project stamps with the builtin rule at ingest and
-	// the consumer's typed pass heals).
-	pluginTypes bool
+	// asyncTypes (add-detector-interface, the vocabulary law): whether
+	// async-detector matching may participate in THIS resolution — true
+	// on the async paths (the consumer, the retriage/split/override
+	// passes), false on the ingest stamp (MatchFailureTx: async types
+	// are consumer-only by law; an async-selected project stamps with
+	// the builtin rule at ingest and the consumer's typed pass heals).
+	asyncTypes bool
 }
 
 // matchTypeForInput resolves the CONCRETE fingerprint type one failure
 // matches under: the project's selector (fpolicy.go — match_type, or
-// the legacy case_scoped/signature_anchor spelling), with plugin
-// selections gated on the hook's health (a down or ingest-side hook
-// falls back to the builtin rule, logged rate-limited — builtin
-// matching never breaks while a plugin is unavailable).
+// the legacy case_scoped/signature_anchor spelling), with async
+// selections gated on the producer's health. THE PLACEMENT ANSWER is
+// the registry's (IsAsyncType — the vocabulary law; never a prefix
+// check): an async placement whose producer is unavailable (a down or
+// ingest-side hook, an unregistered js: name) falls back to the
+// builtin rule, logged rate-limited — builtin matching never breaks
+// while an async producer is unavailable.
 func (s *Service) matchTypeForInput(cfg FingerprintConfig, in matchInput) string {
 	sel := cfg.MatchType
-	if IsPluginFingerprintType(sel) && (!in.pluginTypes || !s.pluginTypeAvailable(sel)) {
-		why := "no plugin hook attached"
-		if in.pluginTypes {
-			why = "the plugin hook is down or timed out"
+	if s.detectors.AsyncSelection(sel) && (!in.asyncTypes || !s.asyncTypeAvailable(sel)) {
+		why := "no async detector attached"
+		if in.asyncTypes {
+			why = "the async detector is down or timed out"
 		}
 		s.hookFallbackWarn(sel, why)
 		return ResolveMatchType(cfg, "", in.status, false)
@@ -108,13 +111,17 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 	}
 
 	fpType := s.matchTypeForInput(cfg, in)
-	fp := FingerprintOfType(cfg, fpType, in.stableKey, in.status, in.message, in.trace)
+	fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
 	sig := SignatureParts(cfg, in.status, in.message, in.trace)
 
 	// 3. Message-only tier: same normalized message, different surviving
-	// trace — suggest the merge, never attach.
+	// trace — suggest the merge, never attach. THE REGISTRY POINT READ
+	// (add-detector-interface): the message detector's claims are the
+	// tier's truth — one indexed probe on the registry PK, the same read
+	// every detector type carries (the candidate is whatever active
+	// defect holds the (message, key) claim).
 	candidate := ""
-	if d, err := s.activeDefectByMessageKeyTx(ctx, tx, in.project, MessageKey(cfg, in.status, in.message), fp, fpType); err != nil {
+	if d, err := s.messageTierCandidateTx(ctx, tx, in.project, MessageKey(cfg, in.status, in.message), fp, fpType); err != nil {
 		return err
 	} else if d != nil {
 		candidate = d.ID
@@ -255,7 +262,7 @@ func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput
 		}
 	}
 	fpType := s.matchTypeForInput(cfg, in)
-	fp := FingerprintOfType(cfg, fpType, in.stableKey, in.status, in.message, in.trace)
+	fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
 	// Tier 1b (fix-suggestion-lifecycle, TYPED by add-fingerprint-types):
 	// one indexed point read on the alias PK (project_id, fp_type,
 	// fingerprint). A confirm-into, a message-tier merge, a defect merge
@@ -300,10 +307,10 @@ func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput
 // reopen/mute). invalid/dismissed defects never match (not in
 // activeDefectStates) — their failures fall to suggestions for a human.
 func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.DefectMatchInput) error {
-	// THE FACTS (add-fingerprint-types): the builtin typed hashes seed
-	// in the result's OWN transaction — part of the insert, like
-	// message_key; plugin types are the async consumer's hook, NEVER
-	// this path (the placement law).
+	// THE FACTS (add-detector-interface): every SYNC detector's typed
+	// hashes seed in the result's OWN transaction — part of the insert,
+	// like message_key; async types are the consumer's batched pre-pass,
+	// NEVER this path (the placement law — the registry answers it).
 	if err := s.SeedResultFingerprintsTx(ctx, tx, FactSeedInput{
 		ProjectID: in.ProjectID, ResultID: in.ResultID, Status: in.Status,
 		Message: in.Message, Trace: in.Trace, StableKey: in.StableKey,
@@ -311,16 +318,18 @@ func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.Defe
 		return fmt.Errorf("seed typed fingerprints: %w", err)
 	}
 	// ASYNC PRIMARIES STAMP NOTHING (the advisor's split-brain ruling,
-	// mid-flight): a project whose matching type is a PLUGIN type must
-	// not attach here — the builtin-rule fallback would attach to the
-	// builtin claim's defect while the consumer's typed pass attaches
-	// under the plugin type, possibly to a DIFFERENT defect: two
-	// attaches, wrong grouping, the stamp's empty-guard keeping the
-	// wrong one. With async primaries this is the NORMAL path, not an
-	// edge. The stamp seeds facts only; the consumer owns the attach
-	// (its latency = consumer lag — better than two attaches).
+	// mid-flight; add-detector-interface — the registry's placement
+	// answer, never a prefix check): a project whose matching type is
+	// an ASYNC type must not attach here — the builtin-rule fallback
+	// would attach to the builtin claim's defect while the consumer's
+	// typed pass attaches under the async type, possibly to a DIFFERENT
+	// defect: two attaches, wrong grouping, the stamp's empty-guard
+	// keeping the wrong one. With async primaries this is the NORMAL
+	// path, not an edge. The stamp seeds facts only; the consumer owns
+	// the attach (its latency = consumer lag — better than two
+	// attaches).
 	cfg := s.fpCfgFor(ctx, tx, in.ProjectID)
-	if IsPluginFingerprintType(cfg.MatchType) {
+	if s.detectors.AsyncSelection(cfg.MatchType) {
 		return nil
 	}
 	seq := ids.NewEventSequencer()
@@ -328,10 +337,10 @@ func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.Defe
 		project: in.ProjectID, testRunID: in.TestRunID, resultID: in.ResultID, caseID: in.CaseID,
 		status: in.Status, message: in.Message, trace: in.Trace, stableKey: in.StableKey,
 		resultCreatedAt: in.CreatedAt,
-		// pluginTypes=false: the ingest stamp never consults a plugin —
-		// builtin-selected projects stamp with the builtin rule here;
-		// plugin-selected projects returned above.
-		pluginTypes: false,
+		// asyncTypes=false: the ingest stamp never consults an async
+		// detector — builtin-selected projects stamp with the builtin
+		// rule here; async-selected projects returned above.
+		asyncTypes: false,
 	}
 	d, err := s.resolveAttachTx(ctx, tx, mi, cfg, nil)
 	if err != nil {
@@ -472,12 +481,37 @@ func (s *Service) activeDefectByIDTx(ctx context.Context, tx *sql.Tx, id string)
 	return d, nil
 }
 
-// activeDefectByMessageKeyTx finds the message-tier candidate: the
-// oldest active computed defect whose normalized message identity
-// matches and whose TYPED fingerprint differs ((fp_type, fingerprint)
-// pair — an equal pair was the full tier, handled before — and an
-// overridden defect never appears here: its abandoned shape must stay
-// unclaimed).
+// messageTierCandidateTx finds the message-tier candidate: THE
+// REGISTRY POINT READ (add-detector-interface) — one indexed probe on
+// the registry PK (project, 'message', key) answering whatever ACTIVE
+// defect holds the message claim. The claim is a suggest-role routing
+// hint: first live claimant wins, never stolen from a live holder, and
+// self-heals off an inactive holder (the design call (b)); the
+// detector-migration seeding pass (BackfillFingerprints) writes the
+// claims of EXISTING computed defects in the legacy probe's order —
+// state rank (known > new > fixed > verified), then age — so from the
+// pass's first run the registry answers exactly the defect the legacy
+// column probe picked. Fallback while the pass has not run (a
+// pre-migration database, or the window before an invalidated holder's
+// claim heals): the legacy column probe below keeps answering — dead
+// code once the pass has run, retired with the message_key column drop
+// (the named later slice).
+func (s *Service) messageTierCandidateTx(ctx context.Context, tx *sql.Tx, project, messageKey, fp, fpType string) (*Defect, error) {
+	if d, err := s.aliasDefectByFingerprintTx(ctx, tx, project, FPTypeMessage, messageKey); err != nil {
+		return nil, err
+	} else if d != nil {
+		return d, nil
+	}
+	return s.activeDefectByMessageKeyTx(ctx, tx, project, messageKey, fp, fpType)
+}
+
+// activeDefectByMessageKeyTx is the LEGACY column probe the registry
+// read falls back to (pre-migration defects): the oldest active
+// computed defect whose normalized message identity matches and whose
+// TYPED fingerprint differs ((fp_type, fingerprint) pair — an equal
+// pair was the full tier, handled before — and an overridden defect
+// never appears here: its abandoned shape must stay unclaimed).
+// Retires with the message_key column drop (the named later slice).
 func (s *Service) activeDefectByMessageKeyTx(ctx context.Context, tx *sql.Tx, project, messageKey, fp, fpType string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat

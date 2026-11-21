@@ -88,10 +88,11 @@ func TestPluginFactsStoredAndMatched(t *testing.T) {
 	if pluginRows != 1 {
 		t.Fatalf("the gated plugin fact must store, got %d rows", pluginRows)
 	}
-	// the builtin facts stored alongside (the always-floor)
+	// the sync facts stored alongside (the always-floor: the four
+	// windows + the message identity)
 	facts := e.factsOf(t, "p1r1")
-	if len(facts) != len(BuiltinFingerprintTypes)+1 {
-		t.Fatalf("facts = %d types, want %d builtins + the plugin type", len(facts), len(BuiltinFingerprintTypes))
+	if want := len(builtinSyncTypes) + 1; len(facts) != want {
+		t.Fatalf("facts = %d types, want %d sync types + the plugin type", len(facts), want)
 	}
 	// the suggestion minted under the PLUGIN type
 	sg := e.openFingerprintSuggestion(t)
@@ -133,8 +134,8 @@ func TestPluginGateOffStoresNothing(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("an ungated plugin type must never store, got %d rows", n)
 	}
-	if facts := e.factsOf(t, "g1"); len(facts) != len(BuiltinFingerprintTypes) {
-		t.Fatalf("the builtin floor must always store, got %d", len(facts))
+	if facts := e.factsOf(t, "g1"); len(facts) != len(builtinSyncTypes) {
+		t.Fatalf("the sync floor must always store, got %d", len(facts))
 	}
 }
 
@@ -201,7 +202,7 @@ func TestHungPluginFallsBackToBuiltin(t *testing.T) {
 		t.Fatal("the hook must have been called (and bounded)")
 	}
 	// health is down: the availability read answers false
-	if e.svc.pluginTypeAvailable("plugin:hung-shape") {
+	if e.svc.asyncTypeAvailable("plugin:hung-shape") {
 		t.Fatal("the hung hook's type must read unavailable")
 	}
 }
@@ -278,9 +279,10 @@ func TestIngestStampNeverCallsPluginHooks(t *testing.T) {
 	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences WHERE result_id = 's2'`); got != 0 {
 		t.Fatalf("an async-primary stamp must record no occurrence, got %d", got)
 	}
-	// the facts DID seed inside the ingest tx (all four builtins)
-	if facts := e.factsOf(t, "s2"); len(facts) != len(BuiltinFingerprintTypes) {
-		t.Fatalf("MatchFailureTx must seed the builtin facts in the ingest tx, got %d", len(facts))
+	// the facts DID seed inside the ingest tx (every registered sync
+	// type — the four windows + the message identity)
+	if facts := e.factsOf(t, "s2"); len(facts) != len(builtinSyncTypes) {
+		t.Fatalf("MatchFailureTx must seed the sync facts in the ingest tx, got %d", len(facts))
 	}
 	// the consumer owns the attach: ONE poll, ONE attach, under the
 	// plugin type — never the builtin fallback's defect.
@@ -311,16 +313,16 @@ func TestHookHealthRecovers(t *testing.T) {
 	flaky := &flakyHook{}
 	e.svc.AttachFingerprintHooks([]FingerprintHook{flaky})
 	e.setPolicy(t, "p1", `{"plugin_types":["plugin:flaky"]}`)
-	if !e.svc.pluginTypeAvailable("plugin:flaky") {
+	if !e.svc.asyncTypeAvailable("plugin:flaky") {
 		t.Fatal("a fresh attach is healthy")
 	}
 	answers := e.svc.runFingerprintHooks(ctx, []FingerprintRequest{{ResultID: "x", Status: "failed"}})
-	if len(answers) != 0 || e.svc.pluginTypeAvailable("plugin:flaky") {
+	if len(answers) != 0 || e.svc.asyncTypeAvailable("plugin:flaky") {
 		t.Fatal("the failing call must flip health down and answer nothing")
 	}
 	flaky.ok.Store(true)
 	answers = e.svc.runFingerprintHooks(ctx, []FingerprintRequest{{ResultID: "x", Status: "failed", Trace: "at A (a.ts:1)"}})
-	if len(answers) != 1 || !e.svc.pluginTypeAvailable("plugin:flaky") {
+	if len(answers) != 1 || !e.svc.asyncTypeAvailable("plugin:flaky") {
 		t.Fatal("a good call must flip health back up")
 	}
 	// the fallback warn fires rate-limited (the fpPlaneWarn discipline);

@@ -140,7 +140,7 @@ func (s *Service) ListSuggestionOccurrences(ctx context.Context, project, id, sc
 		cfg := s.fpCfgFor(ctx, s.db.Read, project)
 		want := fpShape{fpType: fpTypeOrTop(sg.FpType), hash: sg.Fingerprint}
 		exact = func(view OccurrenceView, stableKey, message, trace string) bool {
-			return FingerprintOfType(cfg, want.fpType, stableKey, view.Status, message, trace) == want.hash
+			return FingerprintOfType(cfg, s.detectors, want.fpType, stableKey, view.Status, message, trace) == want.hash
 		}
 	}
 

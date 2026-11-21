@@ -357,7 +357,7 @@ func TestMergeClaimsEveryPinnedShape(t *testing.T) {
 	}
 	for _, sh := range wantShapes {
 		for _, ty := range BuiltinFingerprintTypes {
-			h := FingerprintOfType(DefaultSettings().Fingerprint, ty, sh.stableKey, "failed", sh.msg, sh.trace)
+			h := FingerprintOfType(DefaultSettings().Fingerprint, nil, ty, sh.stableKey, "failed", sh.msg, sh.trace)
 			if !have[fpShape{fpType: ty, hash: h}] {
 				t.Fatalf("the merge must claim pinned shape %q in every type (%s missing): %+v", sh.msg, ty, claims)
 			}

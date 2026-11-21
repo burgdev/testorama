@@ -90,8 +90,9 @@ func (e *typedEnv) resultDefect(t *testing.T, resultID string) string {
 }
 
 // TestFactsSeededPerFailingResult — THE MILLIONS BAR: a failing result
-// carries exactly one row per registered builtin type (4 — no plugin
-// gated on), a passing result carries none, and the rows are frozen
+// carries exactly one row per registered SYNC type (the builtin four +
+// the message detector's identity — the registry's answer, nothing
+// more), a passing result carries none, and the rows are frozen
 // (a re-poll writes nothing new).
 func TestFactsSeededPerFailingResult(t *testing.T) {
 	e := newTypedEnv(t)
@@ -100,19 +101,26 @@ func TestFactsSeededPerFailingResult(t *testing.T) {
 	e.seedResultFull(t, "f1", "c1", "failed", "boom one", "at Case.c1 (x.ts:1)")
 	e.poll(t)
 	facts := e.factsOf(t, "f1")
-	if len(facts) != len(BuiltinFingerprintTypes) {
-		t.Fatalf("failing result carries %d fact rows, want exactly %d (the registered types — nothing more)",
-			len(facts), len(BuiltinFingerprintTypes))
+	syncTypes := e.svc.detectors.SyncFactTypes()
+	if len(facts) != len(syncTypes) {
+		t.Fatalf("failing result carries %d fact rows, want exactly %d (the registered sync types — nothing more)",
+			len(facts), len(syncTypes))
 	}
-	for _, ty := range BuiltinFingerprintTypes {
+	for _, ty := range syncTypes {
 		if facts[ty] == "" {
 			t.Fatalf("the %s fact is missing", ty)
 		}
 	}
+	// the message detector's fact IS the historical m1 hash (the
+	// domain-tag law: gen-0's tag is the legacy tag, byte-identical)
+	cfg := DefaultSettings().Fingerprint
+	if want := MessageKey(cfg, "failed", "boom one"); facts[FPTypeMessage] != want {
+		t.Fatalf("message fact = %s, want the historical m1 hash %s", facts[FPTypeMessage], want)
+	}
 	// frozen at first write: the re-poll changes nothing
 	e.poll(t)
-	if again := e.factsOf(t, "f1"); len(again) != len(BuiltinFingerprintTypes) {
-		t.Fatalf("re-poll changed the fact set: %d", len(again))
+	if again := e.factsOf(t, "f1"); len(again) != len(syncTypes) {
+		t.Fatalf("re-poll changed the fact set: %d -> %d", len(syncTypes), len(again))
 	}
 
 	// a passing result never touches the table
@@ -127,7 +135,6 @@ func TestFactsSeededPerFailingResult(t *testing.T) {
 
 	// the unscoped top fact IS the historical v2 hash (byte-identical:
 	// stored defects of the pre-typed world keep matching)
-	cfg := DefaultSettings().Fingerprint
 	if want := Fingerprint(cfg, "sk-c1", "failed", "boom one", "at Case.c1 (x.ts:1)"); facts[FPTypeTop] != want {
 		t.Fatalf("top fact = %s, want the historical v2 hash %s", facts[FPTypeTop], want)
 	}

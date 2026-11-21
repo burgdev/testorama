@@ -318,14 +318,14 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt, ovc *override
 	// The knob planes resolve ONCE per event (fix round M-g) and thread
 	// through every tier of the matching order — the old shape re-read
 	// the planes per tier (four uncached point reads per failure).
-	// pluginTypes=true: the consumer is the async home of plugin-typed
+	// asyncTypes=true: the consumer is the async home of async-typed
 	// matching (the placement law; the ingest stamp stamps builtin-only).
 	cfg := c.svc.fpCfgFor(ctx, tx, e.project)
 	if err := c.svc.matchResultTx(ctx, tx, seq, matchInput{
 		project: e.project, testRunID: e.testRun, resultID: p.ResultID, caseID: p.CaseID,
 		status: p.Status, message: message, trace: trace, stableKey: stableKey,
 		resultCreatedAt: createdAt,
-		pluginTypes:     true,
+		asyncTypes:      true,
 	}, cfg, ovc); err != nil {
 		return err
 	}

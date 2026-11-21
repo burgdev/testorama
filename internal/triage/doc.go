@@ -3,6 +3,14 @@
 //
 //   - fingerprint normalization (language-agnostic, conservative —
 //     over-split beats over-merge) with its own fixture suite;
+//   - the Detector interface + registry (openspec
+//     add-detector-interface): every identity producer — the two
+//     builtin reference implementations (the four fingerprint
+//     windows; the message tier), out-of-process plugins, sandboxed
+//     scripts — is an adapter onto ONE interface; the registry answers
+//     every placement question (the vocabulary law: sync builtins |
+//     plugin: | js:g|s|p.<slug>, the engine branches on Placement
+//     only);
 //   - match-on-ingest as an event_outbox consumer (zero ingest-code
 //     coupling): fingerprint hit → attach the result occurrence and
 //     suppress re-triage; miss → triage suggestion rows; scope-based

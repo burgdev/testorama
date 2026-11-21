@@ -55,13 +55,20 @@ var pluginTypeShapeRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 // ValidFingerprintType answers whether a stored row / selector value is
 // a well-formed type name (builtin or plugin-namespaced; "auto" is a
 // selector value and is accepted here for vocabulary checks by callers
-// that pass selectors).
+// that pass selectors). The async family (plugin: | js:) is accepted in
+// FULL per the vocabulary law — placement is never decided here, the
+// registry answers it (IsAsyncType); an async name that no producer
+// registered yet safely falls back to the builtin rule at matching.
+// FPTypeMessage is deliberately NOT selector vocabulary: it names a
+// stored fact type of the message detector (suggest-only — a primary
+// selector spelling it is rejected by slice 2's policy validation and
+// degrades to the builtin rule until then).
 func ValidFingerprintType(t string) bool {
 	switch t {
 	case FPTypeTop, FPTypeBottom, FPTypeCaseTop, FPTypeCaseBottom, FPTypeAuto:
 		return true
 	}
-	return IsPluginFingerprintType(t)
+	return IsAsyncTypeName(t)
 }
 
 // IsPluginFingerprintType answers whether t names a plugin type (the
@@ -178,15 +185,26 @@ func hashTyped(caseScoped bool, stableKey, status string, msg, frames []string) 
 }
 
 // FingerprintOfType answers one type's hash of a failure (the single
-// hash the matching tiers probe). Builtin types compute from text;
-// plugin types answer "" — their hashes exist only as stored facts
-// (result_fingerprints / the registry), never recomputed.
-func FingerprintOfType(cfg FingerprintConfig, fpType, stableKey, status, message, trace string) string {
-	if IsPluginFingerprintType(fpType) {
-		return ""
+// hash the matching tiers probe). Placement is the registry's answer
+// (the vocabulary law): a SYNC type computes from text (the four
+// fingerprint windows; the message identity), an async type answers
+// "" — its hashes exist only as stored facts (result_fingerprints /
+// the registry), never recomputed. A nil registry reads the
+// compiled-in builtin placement table (hand-built contexts; the
+// async-family early-out holds either way).
+func FingerprintOfType(cfg FingerprintConfig, reg *DetectorRegistry, fpType, stableKey, status, message, trace string) string {
+	if IsAsyncTypeName(fpType) {
+		return "" // the async family: host-forced async, never computed from text
+	}
+	if reg != nil && !reg.IsSyncType(fpType) {
+		return "" // unknown to the registry: never computed either
 	}
 	if fpType == "" {
 		fpType = FPTypeTop
+	}
+	if fpType == FPTypeMessage {
+		// the message detector's formula (the m1 tag — gen-0's domain tag)
+		return MessageKey(cfg, status, message)
 	}
 	// One full pass (the single-hash paths are off the per-result hot
 	// loop; TypedFingerprints' shared-render form serves the seeding).
@@ -195,12 +213,12 @@ func FingerprintOfType(cfg FingerprintConfig, fpType, stableKey, status, message
 }
 
 // ResolveMatchType maps a failure to the CONCRETE builtin type it
-// matches under, given the resolved selector. pluginTypesOK=false (no
-// hook attached, the hook down, or the ingest-time stamp — plugins are
-// async-consumer-only by law) makes a plugin selection fall back to the
-// builtin rule (logged by the caller): builtin matching never breaks
-// while a plugin is unavailable.
-func ResolveMatchType(cfg FingerprintConfig, selector, status string, pluginTypesOK bool) string {
+// matches under, given the resolved selector. asyncOK=false (no async
+// producer attached, the producer down, or the ingest-time stamp —
+// async types are consumer-only by law) makes an async selection fall
+// back to the builtin rule (logged by the caller): builtin matching
+// never breaks while an async producer is unavailable.
+func ResolveMatchType(cfg FingerprintConfig, selector, status string, asyncOK bool) string {
 	switch selector {
 	case "", FPTypeTop, FPTypeBottom, FPTypeCaseTop, FPTypeCaseBottom:
 		if selector == "" {
@@ -220,10 +238,14 @@ func ResolveMatchType(cfg FingerprintConfig, selector, status string, pluginType
 		}
 		return FPTypeTop
 	default:
-		if IsPluginFingerprintType(selector) && pluginTypesOK {
+		// The async family (plugin: | js: — the vocabulary law): the name
+		// passes through when async producers may participate; its
+		// PLACEMENT (never a sync path) is the registry's answer, and the
+		// availability gate lives in the caller (matchTypeForInput).
+		if IsAsyncTypeName(selector) && asyncOK {
 			return selector
 		}
-		// a plugin type while plugins are unavailable (or an unknown
+		// an async type while its producer is unavailable (or an unknown
 		// value): the builtin rule — over-split stays impossible, the
 		// log names the fallback.
 		a := cfg.anchor(status)

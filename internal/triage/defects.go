@@ -20,6 +20,12 @@ import (
 // (invalid) defect never matches again - its failures re-enter the queue.
 var activeDefectStates = "('" + StateNew + "','" + StateKnown + "','" + StateFixed + "','" + StateVerified + "')"
 
+// defectsInactiveStates is the matching-eligible complement (the voided
+// state): the suggest-role claim writer's self-healing gate — a
+// routing-hint claim held by an inactive defect migrates to the next
+// claimant of the message (the fix-round design call (b)).
+const defectsInactiveStates = "('" + StateInvalid + "')"
+
 const defectCols = `id, project_id, title, state, category, COALESCE(fingerprint,''), COALESCE(fp_type,'top'), COALESCE(message,''),
 	COALESCE(created_by,''), created_at, updated_at, fixed_at, verified_at, occurrences, last_occurrence_at,
 	COALESCE(signature,''), COALESCE(message_key,''), COALESCE(match_source,'computed'),

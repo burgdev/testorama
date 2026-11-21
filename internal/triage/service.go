@@ -68,7 +68,7 @@ type Service struct {
 	// The plugin fingerprint hook state (fingerprint_hook.go): the
 	// attached hook snapshot, per-hook health (flipped by the consumer's
 	// batch calls) and the type->hook ownership map. Matching consults
-	// pluginTypeAvailable before a plugin-typed selector participates —
+	// asyncTypeAvailable before an async-typed selector participates —
 	// a down hook degrades its types to the builtin rule, never to a
 	// silent over-split.
 	fpHookMu     sync.RWMutex
@@ -76,11 +76,28 @@ type Service struct {
 	fpHookHealth map[string]bool
 	fpHookOwner  map[string]string
 	fpHookWarnAt map[string]int64
+	// detectors is the Detector registry (add-detector-interface): the
+	// ONE placement authority (the vocabulary law — IsAsyncType), the
+	// sync fact seeding (every sync detector's Detect rides the ingest
+	// stamp and the consumer's heal pass) and the type-role answers
+	// (the claim writer's steal law). Built at construction over the
+	// two builtin reference implementations.
+	detectors *DetectorRegistry
 }
 
-// NewService builds the service.
+// NewService builds the service with the builtin detector registry
+// (the fingerprint and message reference implementations — the
+// detector platform's slice-1 migration; their formulas are the
+// historical functions, byte-identical, the equivalence oracle's
+// gate).
 func NewService(d *db.DB, cfg Settings) *Service {
-	return &Service{db: d, cfg: cfg, log: slog.Default()}
+	return &Service{
+		db: d, cfg: cfg, log: slog.Default(),
+		detectors: NewDetectorRegistry(
+			NewFingerprintDetector(cfg.Fingerprint),
+			NewMessageDetector(cfg.Fingerprint),
+		),
+	}
 }
 
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }

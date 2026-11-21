@@ -558,7 +558,7 @@ func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 	// type), matching nothing until the backfill walks the history.
 	cfg := e.tri.fpCfgFor(ctx, e.d.Read, "p1")
 	stableKey := "" // the unscoped top hash never keys on it
-	fp := FingerprintOfType(cfg, FPTypeTop, stableKey, "failed", msg, trace)
+	fp := FingerprintOfType(cfg, nil, FPTypeTop, stableKey, "failed", msg, trace)
 	d, aerr := e.tri.CreateDefect(ctx, "user:t", "p1", msg, "product", fp, nil, nil, "")
 	if aerr != nil {
 		t.Fatalf("create defect: %v", aerr)

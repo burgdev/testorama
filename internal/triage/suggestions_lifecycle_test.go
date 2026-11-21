@@ -352,7 +352,7 @@ func TestLatestHumanAssertionWinsTheTypedClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	shape := func(fpType string) string {
-		return FingerprintOfType(DefaultSettings().Fingerprint, fpType, "sk-x", "failed", "boom collision", "at Col.Code.first (c.ts:1)")
+		return FingerprintOfType(DefaultSettings().Fingerprint, nil, fpType, "sk-x", "failed", "boom collision", "at Col.Code.first (c.ts:1)")
 	}
 	tx, err := e.d.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -431,8 +431,12 @@ func TestNarrowingReleasesClaimOfSplitShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the typed world: the split-off shape's claims die in EVERY type
-	if out.ClaimsReleased != len(BuiltinFingerprintTypes) {
-		t.Fatalf("the narrowing must release the split shape's claim: %+v", out)
+	// the member carries — the four windows AND the message identity
+	// (add-detector-interface: the suggest-role claim rides the same
+	// release law; the tier's fallback column keeps answering until a
+	// new member re-claims)
+	if out.ClaimsReleased != len(BuiltinFingerprintTypes)+1 {
+		t.Fatalf("the narrowing must release the split shape's claims: %+v", out)
 	}
 	// The abandoned shape never resurrects: no claim, no fingerprint.
 	e.seedResultFull(t, "rn3", "cn3", "failed", msg, traceB)

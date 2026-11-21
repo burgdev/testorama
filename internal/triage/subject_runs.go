@@ -293,15 +293,17 @@ func statusFailureClassifier() runsClassifier {
 // computed TYPED fingerprint equals the stored (type, hash) pair (the
 // exact engine that minted the suggestion — the same cfg the flat feed
 // resolves; the type is the ROW's, never the project selector's — the
-// row speaks its own generation).
-func fingerprintClassifier(cfg FingerprintConfig, want fpShape) runsClassifier {
+// row speaks its own generation). The registry answers the type's
+// placement (the vocabulary law): a sync type computes, an async type
+// has no text formula and matches only its stored facts.
+func fingerprintClassifier(cfg FingerprintConfig, reg *DetectorRegistry, want fpShape) runsClassifier {
 	return func(ctx context.Context, probes []runsClassifyRow) (map[string]bool, error) {
 		out := make(map[string]bool, len(probes))
 		for _, p := range probes {
 			if p.status != "failed" && p.status != "broken" {
 				continue // only failures carry fingerprints
 			}
-			if FingerprintOfType(cfg, want.fpType, p.stableKey, p.status, p.message, p.trace) == want.hash {
+			if FingerprintOfType(cfg, reg, want.fpType, p.stableKey, p.status, p.message, p.trace) == want.hash {
 				out[p.rid] = true
 			}
 		}
@@ -464,7 +466,7 @@ func (s *Service) listSuggestionRuns(ctx context.Context, sg *Suggestion, cursor
 			rows.Close()
 			return nil, err
 		}
-		if FingerprintOfType(cfg, want.fpType, stableKey, status, message, trace) == want.hash {
+		if FingerprintOfType(cfg, s.detectors, want.fpType, stableKey, status, message, trace) == want.hash {
 			caseSet[caseID] = true
 		}
 	}
@@ -480,7 +482,7 @@ func (s *Service) listSuggestionRuns(ctx context.Context, sg *Suggestion, cursor
 	for id := range caseSet {
 		ids = append(ids, id)
 	}
-	classifier := fingerprintClassifier(cfg, want)
+	classifier := fingerprintClassifier(cfg, s.detectors, want)
 	return s.walkSubjectRuns(ctx, subjectRunsSpec{
 		cursorFingerprint: "suggestion-runs/" + sg.ID,
 		caseSetSQL:        placeholders(len(ids)),

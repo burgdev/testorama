@@ -119,8 +119,25 @@ func (s *Service) claimFingerprintTx(ctx context.Context, tx *sql.Tx, project, f
 // then finds the claims already written: the shape keeps attaching to
 // the same defect under the new type, no backfill owed. Same-owner
 // re-claims never churn (the DO UPDATE fires only on takeover); the
-// builtin facts always exist at this point (seeded in the result's own
-// transaction), plugin facts when the hook answered.
+// sync facts always exist at this point (seeded in the result's own
+// transaction), async facts when the producer answered.
+//
+// THE ROLE LAW (add-detector-interface): a PRIMARY-role claim is an
+// ownership assertion — steal=true takes it over (the human merge
+// paths, the attach paths; the defect that owns the shape says so). A
+// SUGGEST-role claim (the message identity) is a ROUTING hint, never
+// stolen from a live holder — but it IS self-healing: a claim held by
+// an INACTIVE defect migrates to the next defect of the message (the
+// fix-round design call (b): a dead holder must not blank the message
+// tier — that would strand the legacy fallback forever, and the
+// suggest role never attaches, so the takeover carries zero
+// over-merge risk).
+//
+// THE OVERRIDE RULING (the fix-round design call (a), conservative per
+// the over-split law — the pre-detector tier answered COMPUTED defects
+// only): a defect whose match_source is 'override' holds NO suggest-
+// role claims. Its members' PRIMARY shapes claim as usual; the message
+// hint is not the pattern's to give.
 //
 // steal=false (the admin seeding pass): existing claims WIN — a bulk
 // pass must never arbitrate a shape between two defects by scan order
@@ -131,8 +148,42 @@ func (s *Service) claimResultTypesTx(ctx context.Context, tx *sql.Tx, project, r
 	if err != nil {
 		return err
 	}
+	suggest := map[string]bool{}
+	for _, t := range s.detectors.SuggestTypes() {
+		suggest[t] = true
+	}
+	// the override ruling's gate: one indexed read, only when a suggest
+	// type could claim at all
+	overridden := false
+	if len(suggest) > 0 {
+		if err := tx.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT EXISTS(SELECT 1 FROM defects WHERE id = ? AND match_source = 'override')`), defectID).Scan(&overridden); err != nil {
+			return fmt.Errorf("claim gate: load defect %s: %w", defectID, err)
+		}
+	}
 	for _, f := range facts {
 		if f.Hash == "" {
+			continue
+		}
+		if suggest[f.Type] {
+			if overridden {
+				continue // the override ruling: no message claims on override defects
+			}
+			// self-healing (design call (b)): insert-if-absent, and a
+			// takeover ONLY when the existing holder is inactive — a live
+			// holder is never stolen from (the stable-candidate law), a
+			// dead one must not blank the tier
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(
+				`INSERT INTO defect_fingerprint_aliases (project_id, fp_type, fingerprint, defect_id, source, created_by, created_at, seed_result_id)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				 ON CONFLICT (project_id, fp_type, fingerprint)
+				 DO UPDATE SET defect_id = excluded.defect_id, source = excluded.source,
+				   created_by = excluded.created_by, created_at = excluded.created_at, seed_result_id = excluded.seed_result_id
+				 WHERE defect_fingerprint_aliases.defect_id <> excluded.defect_id
+				   AND defect_fingerprint_aliases.defect_id IN `+defectsInactiveStates),
+				project, f.Type, f.Hash, defectID, source, actor, nowMillis(), nilIfEmpty(resultID)); err != nil {
+				return fmt.Errorf("claim fingerprint %s[%s] for %s: %w", f.Hash, f.Type, defectID, err)
+			}
 			continue
 		}
 		if !steal {
@@ -147,11 +198,11 @@ func (s *Service) claimResultTypesTx(ctx context.Context, tx *sql.Tx, project, r
 		}
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
 			`INSERT INTO defect_fingerprint_aliases (project_id, fp_type, fingerprint, defect_id, source, created_by, created_at, seed_result_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			 ON CONFLICT (project_id, fp_type, fingerprint)
-			 DO UPDATE SET defect_id = excluded.defect_id, source = excluded.source,
-			   created_by = excluded.created_by, created_at = excluded.created_at, seed_result_id = excluded.seed_result_id
-			 WHERE defect_fingerprint_aliases.defect_id <> excluded.defect_id`),
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				 ON CONFLICT (project_id, fp_type, fingerprint)
+				 DO UPDATE SET defect_id = excluded.defect_id, source = excluded.source,
+				   created_by = excluded.created_by, created_at = excluded.created_at, seed_result_id = excluded.seed_result_id
+				 WHERE defect_fingerprint_aliases.defect_id <> excluded.defect_id`),
 			project, f.Type, f.Hash, defectID, source, actor, nowMillis(), nilIfEmpty(resultID)); err != nil {
 			return fmt.Errorf("claim fingerprint %s[%s] for %s: %w", f.Hash, f.Type, defectID, err)
 		}
@@ -159,13 +210,51 @@ func (s *Service) claimResultTypesTx(ctx context.Context, tx *sql.Tx, project, r
 	return nil
 }
 
+// releaseSuggestClaimsTx drops one defect's suggest-role claims (the
+// override ruling's release half, the fix-round design call (a)): used
+// when a defect's matching becomes a PATTERN (the routing hint is not
+// the pattern's to give) and when a merge's survivor is an override
+// defect (the moved hint releases instead of riding). Answers rows
+// released.
+func (s *Service) releaseSuggestClaimsTx(ctx context.Context, tx *sql.Tx, project, defectID string) (int64, error) {
+	var released int64
+	for _, t := range s.detectors.SuggestTypes() {
+		res, err := tx.ExecContext(ctx, s.db.Rebind(
+			`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND defect_id = ? AND fp_type = ?`),
+			project, defectID, t)
+		if err != nil {
+			return released, fmt.Errorf("release suggest claims %s [%s]: %w", defectID, t, err)
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			released += n
+		}
+	}
+	return released, nil
+}
+
 // moveAliasClaimsTx moves every claim the source defect owns to the
 // target (MergeDefects step 3): the human said "these are one defect",
 // so the claims ride the survivor. The PK keeps one owner per
 // fingerprint, and a claim the target already owns on the same
 // fingerprint cannot exist (the PK forbids two rows), so the move is a
-// plain UPDATE with no conflict path.
+// plain UPDATE with no conflict path. THE OVERRIDE RULING (design
+// call (a)): an OVERRIDE survivor never takes a suggest-role claim —
+// the source's message claims release instead of riding (the
+// pre-detector tier answered computed defects only, and a merge into
+// an override defect is exactly the pattern-redefines-matching case).
 func (s *Service) moveAliasClaimsTx(ctx context.Context, tx *sql.Tx, project, fromDefect, toDefect string) error {
+	if len(s.detectors.SuggestTypes()) > 0 {
+		var toOverride bool
+		if err := tx.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT EXISTS(SELECT 1 FROM defects WHERE id = ? AND match_source = 'override')`), toDefect).Scan(&toOverride); err != nil {
+			return fmt.Errorf("move alias claims %s -> %s: load target: %w", fromDefect, toDefect, err)
+		}
+		if toOverride {
+			if _, err := s.releaseSuggestClaimsTx(ctx, tx, project, fromDefect); err != nil {
+				return err
+			}
+		}
+	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`UPDATE defect_fingerprint_aliases SET defect_id = ? WHERE project_id = ? AND defect_id = ?`),
 		toDefect, project, fromDefect); err != nil {
@@ -176,12 +265,22 @@ func (s *Service) moveAliasClaimsTx(ctx context.Context, tx *sql.Tx, project, fr
 
 // ListFingerprintClaims answers the defect's shape surface for the
 // Signature tab: its OWN stored fingerprint (tier 2's key, first) plus
-// every registry claim (tier 1b), newest first. The read gate is
-// GetDefect's (project scope + standing boundary: the honest 404).
+// every registry claim (tier 1b), newest first. SUGGEST-role claims
+// (the message identity) are deliberately ABSENT (the fix round's
+// must-fix 1): they are the message tier's routing hints, not shape
+// assertions a human manages — and the remove verb on one would
+// detach every member carrying the message (usually the whole defect)
+// only to watch the re-match re-attach and re-claim it: invisible
+// churn. The read gate is GetDefect's (project scope + standing
+// boundary: the honest 404).
 func (s *Service) ListFingerprintClaims(ctx context.Context, project, defectID string) ([]FingerprintClaim, error) {
 	d, _, _, _, _, err := s.GetDefect(ctx, project, defectID)
 	if err != nil {
 		return nil, err
+	}
+	suggest := map[string]bool{}
+	for _, t := range s.detectors.SuggestTypes() {
+		suggest[t] = true
 	}
 	out := []FingerprintClaim{}
 	if d.Fingerprint != "" {
@@ -205,6 +304,9 @@ func (s *Service) ListFingerprintClaims(ctx context.Context, project, defectID s
 		var c FingerprintClaim
 		if err := rows.Scan(&c.Fingerprint, &c.FpType, &c.DefectID, &c.Source, &c.CreatedBy, &c.CreatedAt, &c.SeedResultID, &c.SampleMessage); err != nil {
 			return nil, fmt.Errorf("scan fingerprint claim: %w", err)
+		}
+		if suggest[c.FpType] {
+			continue // a routing hint, never a listed shape (the fix round's must-fix 1)
 		}
 		if c.SampleMessage != "" {
 			c.SampleMessage = firstLine(c.SampleMessage)
@@ -251,6 +353,17 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 	}
 	if fpType == "" {
 		fpType = FPTypeTop // the legacy verb shape (a pre-types caller names no type)
+	}
+	// THE SUGGEST-ROLE REFUSAL (the fix round's must-fix 1): the message
+	// claim is the tier's routing hint — the split verb would detach
+	// every member carrying the message (usually the whole defect),
+	// the re-match would re-attach them all and the next member gain
+	// re-claims: invisible churn presented as a split. A 409 names the
+	// shape honestly instead.
+	for _, t := range s.detectors.SuggestTypes() {
+		if fpType == t {
+			return nil, conflict("fingerprint %s[%s] is a suggest-only detector claim (the %s tier's routing hint), not a shape assertion: the remove verb does not split it", fingerprint, fpType, fpType)
+		}
 	}
 	if fingerprint == d.Fingerprint && fpType == fpTypeOrTop(d.FpType) {
 		return nil, conflict("fingerprint %s[%s] is defect %s's OWN stored fingerprint (tier 2's key), not a claim: edit the signature instead", fingerprint, fpType, d.ID)
