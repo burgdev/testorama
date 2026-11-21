@@ -77,7 +77,8 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
    awesome, same run) are the evidence.
 9. **ULID display law**: ids shown to readers use the entity prefix +
    the LAST 7 characters of the ULID (runs: `RUN-2S4RW67`, defects:
-   `DFC-2S4RW67`); the first 10 ULID chars are a timestamp and collide
+   `DFC-2S4RW67`, cases: `CASE-B29BC54` — the last 7 of the c-hash24,
+   full id in the title; suggestions: `SUG-`); the first 10 ULID chars are a timestamp and collide
    within ~17 minutes, so front-cuts are forbidden; the full id rides
    in the tooltip/title.
 10. **Design resources are law** (user law): any web UI (and TUI)

@@ -11,7 +11,7 @@
    activating something from a list, use same style as when a Test is
    selected."
 3. GROUP BY: "The group by should be buttons if enough space."
-4. THE MERGE-STRAY: "After I merged to defects a new suggestion came
+4. THE MERGE-STRAY (UI half; the root fix is fix-suggestion-lifecycle S1+S5): "After I merged to defects a new suggestion came
    with the name 6922e4af09851e6435cf5b12, this looks wrong."
    (Root-cause hypothesis: the merge leaves occurrences no merged
    signature covers; the new suggestion's title falls back to the
@@ -21,10 +21,8 @@
 5. TEST CASES UNDER A DEFECT: "When I go to Test cases under a defect
    I just see the id, e.g. ce00372f83b629e2cdb29bc54, use proper
    short ULID badge and name as well. Probably hierarchy as well."
-6. THE ISSUE LIFECYCLE: "When I manually add an issue I don't want
-   just to remove it, there should be a closed button as well (maybe
-   I have multiple issues to a defect, and some might be already
-   closed, but the issue is not resolved yet)."
+6. THE ISSUE LIFECYCLE: moved to add-defect-typed-links.
+
 
 ## What Changes
 

@@ -55,5 +55,12 @@ is a GENERIC entity, not defect-owned:
 ## Not in v1
 
 Per-project/space overrides; record-resolving requirements; tracker
-close-from-button; typed links on cases/runs; result-level link
-icons; icon uploads.
+close-from-button; typed links on RUNS (cases ARE in v1 — the
+proposal's owner list stands); result-level link icons; icon
+uploads.
+
+## Surface decisions
+
+The owner asked 'Include a good fitting icon lib?' — the ruling is
+NO new library (the curated TorIcon palette); this DECISION AGAINST
+the suggestion is surfaced to the owner in the lane report.

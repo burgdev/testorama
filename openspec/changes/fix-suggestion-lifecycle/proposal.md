@@ -37,7 +37,10 @@ design.md) found the persisted rows exist but the lifecycle breaks
   the message head), draft pattern + note + pin on the row (the PATCH
   verb); confirm uses the draft when present (retiring the
   client-only draft).
-- S5 THE FINGERPRINT REGISTRY: defect_fingerprint_aliases ((project,
+- S5 THE FINGERPRINT REGISTRY (the re-key work is BOUNDED: the
+  adversarial test is "a flip never orphans claims" + the
+  pruned-seed case; add-fingerprint-types RETIRES the recompute pass
+  afterward): defect_fingerprint_aliases ((project,
   fingerprint) -> defect, the owner's model: one fingerprint one
   owner, a defect carries many, merges move them, splits release
   them); tier 1b after overrides; confirm-into/merge write claims;

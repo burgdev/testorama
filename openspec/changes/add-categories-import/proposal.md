@@ -12,21 +12,30 @@ patterns; importing it turns dead config into live triage.
 
 ## What Changes
 
-1. THE IMPORT: when an Allure report (2 or 3) is imported (upload,
-   remote import, volume watch), a categories file found beside the
-   results (categories.json; allure3's categories.js when statically
-   parseable) is read ONCE per import.
-2. THE SEEDING: each category entry (name, messageRegex, traceRegex)
-   becomes a defect-pattern SUGGESTION — not a defect: the triage
-   queue gains a "category pattern" kind (or the existing suggestion
-   surface carries it) listing the matching failures with the
-   proposed pattern pre-filled; confirming creates the defect with
-   the pattern applied (the confirm-with-pattern seam). A category
-   whose pattern matches nothing stays as a dormant row (the report
-   said it; the data may come later runs).
+1. THE SEAM (corrected by review): INGEST, not importfmt —
+   categories.json in a results dir is already recognized and stored
+   raw at ingest (allure2.go IsAllure2Context; service.go
+   'categories.json is raw-only'). A GENERATED report's
+   widgets/categories.json is the computed widget (no regexes) —
+   report imports seed NOTHING from it. Allure 3 categories live in
+   the REPORT CONFIG (categories: in allurerc, a CategoryRule[]),
+   not a categories.js file: extract the STATIC matchers
+   (messageRegex/traceRegex/ObjectMatcher.message/trace — strings
+   and regex literals); SKIP predicate matchers with a warning.
+2. THE SEEDING (aligned to the lifecycle S4 model): kind 'category'
+   on triage_suggestions — the category NAME as title, the regexes
+   as the DRAFT pattern (S4's columns); confirm uses the draft
+   (S4's path); its own idempotence index (the live index covers
+   kind='fingerprint' only). SEMANTICS: respect matchedStatuses
+   (only failed/broken seed — 'Ignored tests' never); skip catch-
+   alls (.*, empty, DEFAULT_ERROR_CATEGORIES); Java-only regex
+   constructs that RE2 rejects warn+skip; verify Allure 2's
+   full-match vs our find-match and anchor if needed. SCALE: the
+   matching bounds to the importing run's failures + the S1
+   per-batch matcher — NEVER a historical regex scan.
 3. THE SETTING: a per-project settings-plane toggle
-   (import.categories, default ON) with the global > project
-   resolution the planes use; OFF skips the categories file entirely.
+   (import.categories, default ON) with the project > global resolution the
+   planes use; not user-overridable; OFF skips the categories file entirely.
 4. SECURITY (the law): the .js variant is parsed WITHOUT execution —
    a static extractor for the exported array literal (JSON-compatible
    module shape). Arbitrary JS execution is refused; an unparseable
