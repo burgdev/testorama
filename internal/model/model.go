@@ -218,6 +218,12 @@ type LabelKind struct {
 	UseTree     bool   `json:"useTree"`
 	UseMetadata bool   `json:"useMetadata"`
 	UseFacet    bool   `json:"useFacet"`
+	// UseCase promotes the kind's values from the case's latest result
+	// to case-level labels (openspec add-case-descriptions-versions):
+	// the curated label chips. NO parallel settings list — this flag IS
+	// the curation surface; the five stable Allure kinds default on in
+	// the code registry, stored rows override.
+	UseCase     bool   `json:"useCase"`
 	Hidden      bool   `json:"hidden"`
 	Status      string `json:"status"`                // default | draft | confirmed
 	FirstSeenAt int64  `json:"firstSeenAt,omitempty"` // drafts: discovery time
@@ -231,12 +237,12 @@ var defaultLabelKinds = []LabelKind{
 	{Kind: "parentSuite", UseTree: true, UseMetadata: true, UseFacet: true},
 	{Kind: "suite", UseTree: true, UseMetadata: true, UseFacet: true},
 	{Kind: "subSuite", UseTree: true, UseMetadata: true, UseFacet: true},
-	{Kind: "epic", UseTree: true, UseMetadata: true, UseFacet: true},
-	{Kind: "feature", UseTree: true, UseMetadata: true, UseFacet: true},
-	{Kind: "story", UseTree: true, UseMetadata: true, UseFacet: true},
+	{Kind: "epic", UseTree: true, UseMetadata: true, UseFacet: true, UseCase: true},
+	{Kind: "feature", UseTree: true, UseMetadata: true, UseFacet: true, UseCase: true},
+	{Kind: "story", UseTree: true, UseMetadata: true, UseFacet: true, UseCase: true},
 	{Kind: "package", UseTree: true, UseMetadata: true, UseFacet: true},
-	{Kind: "severity", UseMetadata: true, UseFacet: true},
-	{Kind: "owner", UseMetadata: true, UseFacet: true},
+	{Kind: "severity", UseMetadata: true, UseFacet: true, UseCase: true},
+	{Kind: "owner", UseMetadata: true, UseFacet: true, UseCase: true},
 	{Kind: "tag", UseMetadata: true, UseFacet: true},
 	{Kind: "lead", UseMetadata: true, UseFacet: true},
 	{Kind: "testType", UseMetadata: true, UseFacet: true},
@@ -327,6 +333,13 @@ type Result struct {
 	// FlakyHint marks parser-level flakiness (e.g. surefire <flakyFailure>).
 	FlakyHint bool   `json:"flakyHint,omitempty"`
 	Source    string `json:"-"` // filename the result was parsed from
+	// Description is the result's effective case-description source
+	// (openspec add-case-descriptions-versions): the plain markdown
+	// description, or descriptionHtml sanitized + converted server-side
+	// (model.EffectiveResultDescription — the html form wins when
+	// present, the report convention). Empty for the common result
+	// without one; drives the case-level synced-until-edited description.
+	Description string `json:"description,omitempty"`
 	// Normalizer records format@version (e.g. "allure2@1"), recorded per result.
 	Normalizer string `json:"normalizer"`
 	// AIVerdict is the optional AI-verdict ingest contract (add-analytics-
