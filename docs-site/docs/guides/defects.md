@@ -53,6 +53,26 @@ you mean:
 The CLI's `testo triage dismiss` and a plain API `POST …/dismiss`
 are the second choice without a date (the back-compat default).
 
+### Imported Allure categories
+
+A results upload that carries a `categories.json` (or its
+`categories.js` module spelling) seeds **category suggestions**: the
+category name as the title and its `messageRegex`/`traceRegex` as a
+pre-filled draft pattern — confirming creates the defect with that
+pattern applied, and the run's other matching failures attach through
+it. Importing is on by default; turn it off per project with the
+`import.categories` setting (`false`, project over global).
+
+The reader adapts Allure's semantics to the pattern engine honestly:
+Allure 2 matches categories with **full-match** Java regexes, so the
+seeded draft carries the anchor; catch-alls (a bare `.*` or a
+status-only default category) never seed, `matchedStatuses` without
+`failed`/`broken` ("Ignored tests") never seeds, and regexes Java
+accepts but RE2 rejects (look-aheads) warn in the log and skip. The
+`.js` variant is parsed **statically — never executed**: files with
+computed exports, function matchers or side-effect code at the top
+level warn and seed nothing, and the upload itself always stands.
+
 ## Mutes
 
 `testo triage mute <case> --reason …` (or the UI) mutes a case's
@@ -169,9 +189,44 @@ trace bottoms out on), lists other open defects sharing it, and
 offers a one-click **fast merge** of those twins.
 
 Fingerprint shape is tunable per deployment (`triage.yaml`: message
-and trace line counts, case scoping, the signature anchor). Changing
-it affects new results only; `testorama admin fingerprint-recompute`
-recomputes stored fingerprints to complete the flip.
+and trace line counts, case scoping, the signature anchor).
+
+### Typed fingerprints: every formula, stored per failure
+
+Every failed or broken result stores one hash **per fingerprint
+type** at ingest (`result_fingerprints`): the four builtin windows —
+`top` (the failing line, the historical default), `bottom` (the raise
+chain), `case_top` and `case_bottom` (the case-scoped variants) —
+plus any plugin types the project gates on. The result's raw
+signature stays the source of truth; the typed rows are its
+point-lookup form, reclaimed with their result by the normal
+retention GC.
+
+The project's matching policy (`fingerprint_policy` in the project
+settings; the global `triage.fingerprint` row beneath it) selects the
+type matching runs under:
+
+- `match_type` — `auto` (broken failures match by raise chain,
+failed by failing line), a concrete builtin (`top`, `bottom`,
+`case_top`, `case_bottom`), or a plugin type (`plugin:<id>`);
+- `plugin_types` — the compute gate: which plugin types' hashes store
+per failing result (empty by default; installing a plugin never
+forces row growth).
+
+**A flip changes matching only, never storage.** Because every
+type is always stored AND every member a defect gains (confirm,
+confirm-into, attach, merge) claims its shape in **every** stored
+type, flipping the matching type keeps routing the same failures to
+the same defects — no backfill, no re-run. `testorama admin
+fingerprint-recompute` still exists for rows born before typed
+fingerprints: it seeds the missing typed facts and the every-type
+claims (idempotent; a typed-world database answers zero/zero).
+
+A suggestion a human dismissed under one type stays dismissed under
+it; the same shape under another type is a new question. The defect
+detail's **related** surface uses the other anchor's stored hashes to
+list defects sharing the raise chain — two top identities, one root
+cause, one human merge call.
 
 ### Resolution policy details
 
