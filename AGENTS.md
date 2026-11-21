@@ -40,7 +40,10 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
     every change, no exceptions: (1) the spec exists; (2) the SPEC is
     REVIEWED (opus) BEFORE implementation starts; (3) apply;
     (4) the gates/check; (5) a fresh-context CODE REVIEW of the
-    delivery (sonnet class; UX work additionally gets the opus UX
+    delivery — sonnet OR opus by complexity (the owner, 2026-11-21:
+    "Review is either sonnet or claude, depending on complexity"):
+    sonnet for routine changes, opus for complex, architectural, or
+    security-critical ones (UX work additionally gets the opus UX
     review); (6) fix-first verdicts get a fix round, then re-check;
     (7) commit (strict pathspec) + catchup; (8) the committed tree
     re-checked. Skipping any review step to move faster is a
