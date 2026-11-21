@@ -78,6 +78,30 @@ required preview); wazero throughput unknown (the spike gate).
 1. The DEFAULT for the triage.js_detectors kill switch (on/off).
 2. goja-with-watchdog accepted IF the wazero spike misses the floor.
 
+## THE TWO-TIER GENERALIZATION (the owner's follow-up, 2026-11-21:
+"Ours does not need to be the js ones, or should it? What is the
+performance impact? Should the js stuff not [apply] in general for
+plugins? Not just defects? Maybe with reduced functionality compared
+to a 'real' plugin?")
+
+THE MODEL: Scripts vs Plugins — the JS sandbox becomes the shared
+SCRIPT RUNTIME (one engine, many mount points), and real
+out-of-process plugins stay the full-power tier. THE CRITERION: a
+hook point is scriptable when it is DETERMINISTIC, STRING-IN/
+STRING-OUT, and needs NO I/O. Mount points: defect detectors (this
+umbrella's first), result tagging/classification at ingest, custom
+normalizers, simple transforms — later slices reuse the SAME runtime
+and budgets. Trackers/notifiers/format importers (anything touching
+the network) stay plugin-only forever: the reduced functionality IS
+the trade that makes GUI authoring safe for any admin.
+
+PERFORMANCE (the honest numbers): the Go builtins are effectively
+free (inline, ns-us per result). JS is ~10-50x per string op, but
+batched (one VM call per ~500-result batch) and budget-capped
+(~250ms) — the real cost shows at sustained millions-volume as
+consumer throughput loss proportional to the JS share; hence opt-in
+per project + the wazero spike as a GATE before any commitment.
+
 ## Slicing (each through the full pipeline law; 0 first, no forks)
 
 0. FINISH add-fingerprint-types (in flight) incl. the split-brain
