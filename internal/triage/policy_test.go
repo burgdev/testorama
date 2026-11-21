@@ -520,7 +520,7 @@ func TestSweepWithinDaysBoundSurfacesOnce(t *testing.T) {
 	if err != nil || len(items) != 1 {
 		t.Fatalf("queue listing: %v %d", err, len(items))
 	}
-	if err := e.svc.DismissSuggestion(ctx, "tester", "p1", items[0].ID, "keep waiting"); err != nil {
+	if err := e.svc.DismissSuggestion(ctx, "tester", "p1", items[0].ID, "keep waiting", DismissOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.SweepVerified(ctx); err != nil {

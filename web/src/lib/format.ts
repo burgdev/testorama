@@ -17,6 +17,15 @@ export function relTime(ms: number | undefined, now = Date.now()): string {
   return `${Math.floor(mo / 12)}y ago`
 }
 
+/** The DESIGN.md short date: "Nov 28" (month short, day without a
+ *  leading zero) — the resurface dates and quiet-ledger lines read it;
+ * never the long toLocaleDateString form in UI copy. */
+export function shortDate(ms: number | undefined): string {
+  if (!ms) return ''
+  const d = new Date(ms)
+  return `${d.toLocaleString(undefined, { month: 'short' })} ${d.getDate()}`
+}
+
 export function absTime(ms: number | undefined): string {
   if (!ms) return ''
   const d = new Date(ms)

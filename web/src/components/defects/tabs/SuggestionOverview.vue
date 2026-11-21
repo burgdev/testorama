@@ -6,9 +6,11 @@
  * creates…" consequence preview, and the signature summary that opens
  * the Signature tab.
  */
-import { computed } from 'vue'
-import { relTime } from '@/lib/format'
-import { shortDefectId } from '@/lib/defectIdentity'
+import { computed, ref } from 'vue'
+import { api } from '@/api/client'
+import { useToastStore } from '@/stores/toast'
+import { relTime, shortDate } from '@/lib/format'
+import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import type { SignatureSuggestion } from '@/components/defects/signature'
 
@@ -23,7 +25,33 @@ const emit = defineEmits<{
   'open-defect': [id: string]
   'open-signature': []
   confirm: []
+  /** the row changed server-side (the reopen): the host refetches when
+   *  it listens (fix-suggestion-lifecycle S3) */
+  changed: []
 }>()
+
+const toast = useToastStore()
+const reopening = ref(false)
+
+/** the reopen (S3): a dismissed row flips back open; the quiet history
+ *  stays on the row. Self-performing (the queue row's own verb); a
+ *  this-run hide clears with the same call. */
+async function reopen() {
+  if (reopening.value) return
+  reopening.value = true
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/triage/queue/${encodeURIComponent(props.suggestion.id)}/reopen`, {
+      method: 'POST',
+      body: {},
+    })
+    toast.success('Reopened: the shape surfaces again.')
+    emit('changed')
+  } catch (err) {
+    toast.error(`Reopen failed: ${(err as Error).message}`)
+  } finally {
+    reopening.value = false
+  }
+}
 
 const isMerge = computed(
   () =>
@@ -38,11 +66,28 @@ const consequencePreview = computed(() => {
   const s = props.suggestion
   if (s.kind === 'verify') return 'Verifying records the human decision now instead of waiting for the green-run count.'
   if (isMerge.value)
-    return `Confirming attaches this failure to "${props.candidateTitle || s.defectId!.slice(0, 10)}" and links the case. The pattern does not change.`
+    return `Confirming attaches this failure to "${props.candidateTitle || s.defectId!.slice(0, 10)}" and links the case. The pattern does not change; the shape is claimed for the future (its next failures route to the same defect).`
   return `Confirming creates the known defect, links the case, attaches its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} and policy-mutes it.`
 })
 
 const sigLine = computed(() => props.suggestion.signature?.message?.[0] ?? '')
+
+/** the sticky dismiss's ledger, one honest sentence (fix-
+ *  suggestion-lifecycle S3 + the UX review's P2): the who/when, the
+ *  resurface rule in the DESIGN.md short-date form, and the quiet
+ *  count - parts joined, never a dangling separator */
+const quietLedger = computed(() => {
+  const s = props.suggestion
+  const parts: string[] = []
+  if (s.state === 'dismissed') {
+    parts.push('dismissed')
+    if (s.resolvedBy) parts.push(`by ${s.resolvedBy}`)
+    if (s.resolvedAt) parts.push(shortDate(s.resolvedAt))
+    parts.push(s.dismissedUntil ? `resurfaces after ${shortDate(s.dismissedUntil)}` : 'until reopened')
+  }
+  if (s.dismissedSeen) parts.push(`${s.dismissedSeen} quiet failure${s.dismissedSeen === 1 ? '' : 's'} since dismissal`)
+  return parts.join(' · ')
+})
 </script>
 
 <template>
@@ -81,6 +126,46 @@ const sigLine = computed(() => props.suggestion.signature?.message?.[0] ?? '')
       <p class="s-facts tor-nums">
         first {{ relTime(suggestion.firstSeenAt) }} · last {{ relTime(suggestion.lastSeenAt) }}
         · {{ suggestion.occurrences }} failure{{ suggestion.occurrences === 1 ? '' : 's' }}
+      </p>
+      <!-- the sticky dismiss's honest ledger (fix-suggestion-lifecycle
+           S3): the quiet counter and the resurface rule stay visible, and
+           the reopen is one verb away -->
+      <p
+        v-if="suggestion.state === 'dismissed' || suggestion.dismissedSeen"
+        class="s-facts tor-nums"
+        data-testid="suggestion-quiet-ledger"
+      >
+        {{ quietLedger }}
+      </p>
+      <button
+        v-if="suggestion.state === 'dismissed'"
+        class="s-open"
+        type="button"
+        :disabled="reopening"
+        data-testid="suggestion-reopen"
+        @click="reopen"
+      >
+        {{ reopening ? 'Reopening…' : 'Reopen' }}
+      </button>
+      <p
+        v-if="suggestion.splitFromDefect"
+        class="s-facts tor-nums"
+        data-testid="suggestion-split-lineage"
+      >
+        split from <span
+          class="tor-mono"
+          :title="suggestion.splitFromDefect"
+        >{{ shortDefectId(suggestion.splitFromDefect) }}</span> · re-entered triage when its pattern narrowed
+      </p>
+      <p
+        v-if="suggestion.absorbedInto"
+        class="s-facts tor-nums"
+        data-testid="suggestion-absorbed-redirect"
+      >
+        folded into <span
+          class="tor-mono"
+          :title="suggestion.absorbedInto"
+        >{{ shortSuggestionId(suggestion.absorbedInto) }}</span> under the current fingerprint formula
       </p>
     </section>
 

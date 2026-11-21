@@ -42,8 +42,14 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	m.HandleFunc("GET "+p+"/triage/queue", s.handleQueueList)
 	m.HandleFunc("POST "+p+"/triage/queue/bulk", s.handleQueueBulk)
 	m.HandleFunc("GET "+p+"/triage/queue/{id}", s.handleQueueGet)
+	// The lifecycle verbs (openspec fix-suggestion-lifecycle): the row's
+	// own PATCH (title, draft pattern, note, pin), the dismiss ASK
+	// (this-run hide vs future-ignore with an optional until-date) and
+	// the reopen.
+	m.HandleFunc("PATCH "+p+"/triage/queue/{id}", s.handleQueuePatch)
 	m.HandleFunc("POST "+p+"/triage/queue/{id}/confirm", s.handleQueueConfirm)
 	m.HandleFunc("POST "+p+"/triage/queue/{id}/dismiss", s.handleQueueDismiss)
+	m.HandleFunc("POST "+p+"/triage/queue/{id}/reopen", s.handleQueueReopen)
 	m.HandleFunc("GET "+p+"/triage/queue/{id}/occurrences", s.handleQueueOccurrences)
 	m.HandleFunc("GET "+p+"/triage/queue/{id}/activity", s.handleQueueActivity)
 
@@ -68,6 +74,10 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	// write-free) and the case-runs grouped rail (B3).
 	m.HandleFunc("POST "+p+"/defects/{id}/pattern/preview", s.handleDefectPatternPreview)
 	m.HandleFunc("GET "+p+"/defects/{id}/case-runs", s.handleDefectCaseRuns)
+	// The fingerprint registry (fix-suggestion-lifecycle S5): the
+	// Signature tab's claim list + the remove verb (the split).
+	m.HandleFunc("GET "+p+"/defects/{id}/fingerprints", s.handleDefectFingerprints)
+	m.HandleFunc("DELETE "+p+"/defects/{id}/fingerprints/{fingerprint}", s.handleDefectFingerprintDelete)
 	m.HandleFunc("PUT "+p+"/defects/{id}/resolution-policy", s.handleDefectResolutionPolicyPut)
 	m.HandleFunc("DELETE "+p+"/defects/{id}/resolution-policy", s.handleDefectResolutionPolicyDelete)
 	m.HandleFunc("POST "+p+"/defects/{id}/links", s.handleDefectLinkAdd)
@@ -280,7 +290,36 @@ func (s *Server) handleQueueActivity(w http.ResponseWriter, r *http.Request) {
 		"data": items, "page": map[string]any{"limit": limit, "offset": offset, "total": total}})
 }
 
+// handleQueueDismiss serves POST /triage/queue/{id}/dismiss: the
+// dismiss ASK's answer (fix-suggestion-lifecycle S3). Body:
+// {note?, mode?: "future"|"run", runId?, until?}. The zero body is the
+// classic future-dismiss without a date (back-compat with every
+// existing caller and script).
 func (s *Server) handleQueueDismiss(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Note  string `json:"note"`
+		Mode  string `json:"mode"`
+		RunID string `json:"runId"`
+		Until *int64 `json:"until"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+			return
+		}
+	}
+	if err := s.tri.DismissSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body.Note, triage.DismissOptions{Mode: body.Mode, RunID: body.RunID, Until: body.Until}); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleQueueReopen serves POST /triage/queue/{id}/reopen: a dismissed
+// row flips back open (the quiet counter's history stays on the row);
+// a this-run hide clears with the same verb.
+func (s *Server) handleQueueReopen(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Note string `json:"note"`
 	}
@@ -290,12 +329,67 @@ func (s *Server) handleQueueDismiss(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.tri.DismissSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
-		r.PathValue("id"), body.Note); err != nil {
+	sg, err := s.tri.ReopenSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body.Note)
+	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": sg})
+}
+
+// handleQueuePatch serves PATCH /triage/queue/{id}: the row's own edit
+// (fix-suggestion-lifecycle S4). Body: {title?, draftPattern?{message,
+// trace}, note?, pinned?}; an absent field keeps its value, the empty
+// draft pair clears the draft. Only live (open|dismissed) rows edit.
+func (s *Server) handleQueuePatch(w http.ResponseWriter, r *http.Request) {
+	var body triage.SuggestionPatch
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	sg, err := s.tri.PatchSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": sg})
+}
+
+// handleDefectFingerprints serves GET /defects/{id}/fingerprints: the
+// Signature tab's shape surface: the defect's OWN stored fingerprint
+// (tier 2's key) plus every registry claim (tier 1b), newest first.
+func (s *Server) handleDefectFingerprints(w http.ResponseWriter, r *http.Request) {
+	claims, err := s.tri.ListFingerprintClaims(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": claims})
+}
+
+// handleDefectFingerprintDelete serves DELETE
+// /defects/{id}/fingerprints/{fingerprint}: the SPLIT. The claim dies,
+// the shape's occurrences on this defect re-enter triage, a future
+// failure re-mints the question.
+func (s *Server) handleDefectFingerprintDelete(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Note string `json:"note"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+			return
+		}
+	}
+	out, err := s.tri.RemoveFingerprintClaim(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), r.PathValue("fingerprint"), body.Note)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": out})
 }
 
 func (s *Server) handleQueueBulk(w http.ResponseWriter, r *http.Request) {
@@ -304,13 +398,17 @@ func (s *Server) handleQueueBulk(w http.ResponseWriter, r *http.Request) {
 		Action   string   `json:"action"`
 		Category string   `json:"category"`
 		Note     string   `json:"note"`
+		Mode     string   `json:"mode"`
+		RunID    string   `json:"runId"`
+		Until    *int64   `json:"until"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
 	confirmed, dismissed, failed, err := s.tri.BulkSuggestions(r.Context(), actorOf(r),
-		r.PathValue("project"), body.Action, body.Category, body.Note, body.Ids)
+		r.PathValue("project"), body.Action, body.Category, body.Note, body.Ids,
+		triage.DismissOptions{Mode: body.Mode, RunID: body.RunID, Until: body.Until})
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return

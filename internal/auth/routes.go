@@ -214,8 +214,13 @@ func buildSpecs() []routeSpec {
 		// activity feed rides the mutes read plane (the same scope
 		// GET /mutes carries — viewer+ via read:*).
 		spSegs(http.MethodGet, Scope{"triage", "read"}, KindProject, proj("triage", "queue", "{id}")),
+		// The lifecycle verbs (fix-suggestion-lifecycle): the row's PATCH
+		// and the dismiss/reopen pair ride triage:write (triager+), the
+		// same plane the confirm carries.
+		spSegs(http.MethodPatch, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "{id}")),
 		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "{id}", "confirm")),
 		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "{id}", "dismiss")),
+		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "{id}", "reopen")),
 		spSegs(http.MethodGet, Scope{"triage", "read"}, KindProject, proj("triage", "queue", "{id}", "occurrences")),
 		spSegs(http.MethodGet, Scope{"triage", "read"}, KindProject, proj("triage", "queue", "{id}", "activity")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects")),
@@ -243,6 +248,11 @@ func buildSpecs() []routeSpec {
 		// content-plane law: no admin-ish special casing.
 		spSegs(http.MethodPost, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "pattern", "preview")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "case-runs")),
+		// The fingerprint registry (fix-suggestion-lifecycle): readers see
+		// the Signature tab's claim list; the remove verb (the split) is a
+		// triager write on the defect plane.
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}", "fingerprints")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "fingerprints", "{fingerprint}")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "transition")),
 		// resolution policies (add-resolution-policies): the effective
 		// read rides the defects plane (readers see the provenance);
@@ -746,7 +756,7 @@ func ResolveRoute(method, path string) (Route, string, bool) {
 				switch want {
 				case pProject:
 					project = segs[i]
-				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", "{member}", "{user}", "{hash}", "{space}", pID, "{name}":
+				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", "{member}", "{user}", "{hash}", "{space}", "{fingerprint}", pID, "{name}":
 					// opaque ids — matched, not captured here
 				default:
 					if want != segs[i] {

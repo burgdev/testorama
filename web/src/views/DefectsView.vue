@@ -203,6 +203,9 @@ const mutes = ref<Mute[]>([])
 const openTotal = ref(0)
 const closedTotal = ref(0)
 const queueTotal = ref(0)
+/** the dismissed feed (the Dismissed chip's rows; state=dismissed) */
+const dismissedQueue = ref<SignatureSuggestion[]>([])
+const dismissedTotal = ref(0)
 const mutesTotal = ref(0)
 
 /** the pre-merged pattern handed to the target's PatternEditor by a
@@ -236,7 +239,7 @@ function clearDraftFor(s: SignatureSuggestion) {
 
 /** every loaded row, one array (the merged registry's universe) */
 const allRows = computed(() =>
-  buildUnifiedRows([...openRows.value, ...closedRows.value], queue.value, mutes.value),
+  buildUnifiedRows([...openRows.value, ...closedRows.value], [...queue.value, ...dismissedQueue.value], mutes.value),
 )
 
 /** the search's client-side pass: defects already filter server-side
@@ -298,11 +301,12 @@ const chipCounts = computed<Record<RegistryChip, number>>(() => ({
   open: openTotal.value,
   closed: closedTotal.value,
   queue: queueTotal.value,
+  dismissed: dismissedTotal.value,
   muted: mutesTotal.value,
 }))
 
 const totalCount = computed(
-  () => openTotal.value + closedTotal.value + queueTotal.value + mutesTotal.value,
+  () => openTotal.value + closedTotal.value + queueTotal.value + dismissedTotal.value + mutesTotal.value,
 )
 
 /** the page-note truth (first N of total, per source) */
@@ -310,6 +314,7 @@ const pageTotals = computed(() => ({
   open: openTotal.value,
   closed: closedTotal.value,
   queue: queueTotal.value,
+  dismissed: dismissedTotal.value,
   muted: mutesTotal.value,
   shownOpen: openRows.value.length,
   shownClosed: closedRows.value.length,
@@ -405,9 +410,16 @@ async function load() {
     // q): the chip badges are whole-set numbers that never narrow
     // with the search (the owner round 2026-11-10, item 4) — the row
     // feeds above still carry q so the list narrows server-side.
-    const [q, open, closed, m, openAll, closedAll] = await Promise.all([
+    const [q, dismissedQ, open, closed, m, openAll, closedAll, dismissedAll] = await Promise.all([
       api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 25 },
+      }),
+      // the sticky dismiss's way back (fix-suggestion-lifecycle S3):
+      // the dismissed rows ride their own feed; the Dismissed chip
+      // selects them, their quiet counters render on the row, the
+      // reopen verb sits one click away in the detail
+      api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
+        params: { limit: 25, state: 'dismissed' },
       }),
       api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
@@ -424,6 +436,9 @@ async function load() {
       api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 1, state: 'closed' },
       }),
+      api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
+        params: { limit: 1, state: 'dismissed' },
+      }),
     ])
     // Go marshals a nil slice as JSON null — a feed that comes back
     // `data: null` (the owner's other instance hit exactly this on the
@@ -432,6 +447,8 @@ async function load() {
     // the honest empty state instead of crashing.
     queue.value = q.data ?? []
     queueTotal.value = q.page?.total ?? (q.data ?? []).length
+    dismissedQueue.value = dismissedQ.data ?? []
+    dismissedTotal.value = dismissedAll.page?.total ?? (dismissedAll.data ?? []).length
     // the feed pairs, UN-swapped (fix-defect-surfaces-2, caught live by
     // the chips-law spec): the ROWS ride the q-carrying row feeds (the
     // list narrows server-side); the BADGES ride the UNSEARCHED count
@@ -447,7 +464,10 @@ async function load() {
     // selection survives reloads only for rows still loaded (any kind)
     const shown = new Set(allRows.value.map((r) => r.id))
     selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
-    if (selectedSuggestionId.value && !queue.value.some((sg) => sg.id === selectedSuggestionId.value))
+    if (
+      selectedSuggestionId.value &&
+      ![...queue.value, ...dismissedQueue.value].some((sg) => sg.id === selectedSuggestionId.value)
+    )
       selectedSuggestionId.value = ''
     if (selectedMuteId.value && !mutes.value.some((mu) => mu.id === selectedMuteId.value))
       selectedMuteId.value = ''
@@ -665,25 +685,13 @@ async function confirmSuggestion(s: SignatureSuggestion) {
   }
 }
 
-async function dismissSuggestion(s: SignatureSuggestion, note = '') {
-  acting.value = s.id
-  const prev = queue.value
-  queue.value = prev.filter((x) => x.id !== s.id) // optimistic
-  queueTotal.value = Math.max(0, queueTotal.value - 1) // badge follows
-  clearDraftFor(s) // the suggestion is gone: its draft goes with it
-  try {
-    await api(`/api/v1/projects/${project.value}/triage/queue/${s.id}/dismiss`, {
-      method: 'POST',
-      body: note ? { note } : {},
-    })
-    toast.info('Suggestion dismissed')
-  } catch (err) {
-    queue.value = prev // rollback
-    queueTotal.value += 1 // badge rollback
-    toast.error(failText('Dismiss failed', err))
-  } finally {
-    acting.value = ''
-  }
+/** the dismiss ask completed inside the detail (fix-suggestion-lifecycle
+ *  S3): the ask performed its own POST (mode/until/note); the registry
+ *  refetches — the open queue loses the row, the Dismissed chip's
+ *  count gains it. */
+async function onSuggestionDismissed() {
+  toast.info('Suggestion dismissed')
+  await load()
 }
 
 
@@ -1216,7 +1224,7 @@ onBeforeUnmount(() => {
         @draft-change="onDraftChange"
         @review-queue="setChips(new Set(['queue']))"
         @confirm="confirmSuggestion"
-        @dismiss="dismissSuggestion"
+        @dismissed="onSuggestionDismissed"
         @demute="liftMute"
         @open-defect="openDefect"
         @prev="goNeighbor(-1)"
@@ -1337,7 +1345,7 @@ onBeforeUnmount(() => {
         @draft-change="onDraftChange"
         @review-queue="setChips(new Set(['queue']))"
         @confirm="confirmSuggestion"
-        @dismiss="dismissSuggestion"
+        @dismissed="onSuggestionDismissed"
         @demute="liftMute"
         @open-defect="openDefect"
         @prev="goNeighbor(-1)"

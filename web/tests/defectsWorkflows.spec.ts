@@ -168,7 +168,11 @@ beforeEach(() => {
   apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
     const method = opts?.method ?? 'GET'
     const state = opts?.params?.state
-    if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions, 3))
+    if (path.endsWith('/triage/queue') && method === 'GET') {
+      // fix-suggestion-lifecycle S3: the dismissed feed is its own ask
+      if (state === 'dismissed') return Promise.resolve(env([] as SignatureSuggestion[], 0))
+      return Promise.resolve(env(suggestions, 3))
+    }
     if (path.endsWith('/defects') && method === 'GET') {
       if (state === 'closed') return Promise.resolve(env(closedDefects.map((x) => ({ ...x })), 3))
       return Promise.resolve(env(openDefects.map((x) => ({ ...x })), 3))
@@ -377,7 +381,11 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
           releaseAck = () => res({ data: defect('d1', 'login 500s', 'known') })
         })
       }
-      if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions, 3))
+    if (path.endsWith('/triage/queue') && method === 'GET') {
+        // fix-suggestion-lifecycle S3: the dismissed feed is its own ask
+        if (state === 'dismissed') return Promise.resolve(env([] as SignatureSuggestion[], 0))
+        return Promise.resolve(env(suggestions, 3))
+      }
       if (path.endsWith('/defects') && method === 'GET') {
         if (state === 'closed') return Promise.resolve(env(closedDefects.map((x) => ({ ...x })), 3))
         return Promise.resolve(env(openDefects.map((x) => ({ ...x })), 3))
@@ -709,23 +717,27 @@ describe('the T2 strips (exact §1.3 copy, the V3 words)', () => {
     wrapper.unmount()
   })
 
-  it('#3 dismiss: the verified reminting copy + the note rides the POST', async () => {
+  it('#3 dismiss: the ask (scope + resurface + note riding the POST)', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-suggestion="sug-1"] .dopen').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="triage-dismiss"]').trigger('click')
     await flushPromises()
-    const strip = wrapper.find('[data-testid="queue-dismiss-strip"]')
+    // fix-suggestion-lifecycle S3: the one-shot strip became the ASK
+    // (the registry has no run context: the future answers only)
+    const strip = wrapper.find('[data-testid="dismiss-ask-strip"]')
     expect(strip.exists()).toBe(true)
-    expect(strip.text()).toContain('Dismiss this suggestion. The 3 failures stay unassigned.')
-    // consumer-verified reminting claim (partial unique index on open)
-    expect(strip.text()).toContain('A later failure of the same shape opens a new suggestion.')
-    await wrapper.find('[data-testid="queue-dismiss-note"]').setValue('flaky infra blip')
-    await wrapper.find('[data-testid="queue-dismiss-strip-ok"]').trigger('click')
+    expect(strip.find('[data-testid="dismiss-ask-mode-run"]').exists()).toBe(false)
+    expect(strip.text()).toContain('The 3 failures stay unassigned.')
+    expect(strip.text()).toContain('never a new suggestion')
+    expect(strip.text()).toContain("registry's Dismissed filter")
+    await wrapper.find('[data-testid="dismiss-ask-note"]').setValue('flaky infra blip')
+    await wrapper.find('[data-testid="dismiss-ask-until-reopened"]').setValue('indefinite')
+    await wrapper.find('[data-testid="dismiss-ask-confirm"]').trigger('click')
     await flushPromises()
     const call = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/triage/queue/sug-1/dismiss'))
     expect(call).toBeTruthy()
-    expect(call![1]).toMatchObject({ method: 'POST', body: { note: 'flaky infra blip' } })
+    expect(call![1]).toMatchObject({ method: 'POST', body: { note: 'flaky infra blip', mode: 'future' } })
     wrapper.unmount()
   })
 

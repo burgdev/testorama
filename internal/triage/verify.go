@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // The verified paths (spec 12, normative, now POLICY-LAYERED - openspec
@@ -272,7 +273,7 @@ func (s *Service) surfaceBoundDefection(ctx context.Context, c verifyCandidate) 
 			 category, state, sample_status, sample_message, sample_trace, occurrences, first_seen_at,
 			 last_seen_at, updated_at, anchor_at)
 		 VALUES (?, ?, 'verify', '', ?, NULL, NULL, ?, 'open', 'fixed', ?, '', 1, ?, ?, ?, ?)`),
-		ids.New(), c.project, c.id, d.Category, message,
+		model.NewID(model.PrefixSuggestion), c.project, c.id, d.Category, message,
 		now, now, now, c.fixedAt)
 	if werr != nil && !isUniqueViolation(werr) {
 		return werr // a raced mint is a mint

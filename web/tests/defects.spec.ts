@@ -94,8 +94,11 @@ beforeEach(() => {
   apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
     const method = opts?.method ?? 'GET'
     const state = opts?.params?.state
-    if (path.endsWith('/triage/queue') && method === 'GET')
+    if (path.endsWith('/triage/queue') && method === 'GET') {
+      // fix-suggestion-lifecycle S3: the dismissed feed is its own ask
+      if (state === 'dismissed') return Promise.resolve(env([] as typeof suggestions, 0))
       return Promise.resolve(env(suggestions, 37))
+    }
     if (path.endsWith('/defects') && method === 'GET') {
       if (state === 'closed') return Promise.resolve(env(closedDefects, 3))
       return Promise.resolve(env(openDefects, 2)) // state=open
@@ -285,25 +288,24 @@ describe('DefectsView queue rollback (ported from TriageView)', () => {
     await flushPromises()
     expect(wrapper.findAll('[data-suggestion]')).toHaveLength(2)
 
-    // §1.3 #3: dismiss arms the T2 strip first (the copy states where the
-    // failures stay)
+    // fix-suggestion-lifecycle S3: dismiss opens the ASK in the detail
+    // (the consequence states where the failures stay; no optimistic
+    // removal - the row leaves only on the confirmed POST)
     await wrapper.find('[data-testid="triage-dismiss"]').trigger('click')
     await flushPromises()
-    const strip = wrapper.find('[data-testid="queue-dismiss-strip"]')
-    expect(strip.text()).toContain('A later failure of the same shape opens a new suggestion.')
-    await wrapper.find('[data-testid="queue-dismiss-strip-ok"]').trigger('click')
-    await flushPromises()
-    // optimistic removal is visible while the call is in flight…
-    expect(wrapper.findAll('[data-suggestion]')).toHaveLength(1)
-
-    // …the failed call rolls back: suggestion back, toast error queued
+    const strip = wrapper.find('[data-testid="dismiss-ask-strip"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.text()).toContain('The 3 failures stay unassigned')
+    expect(wrapper.findAll('[data-suggestion]')).toHaveLength(2) // nothing removed yet
+    await wrapper.find('[data-testid="dismiss-ask-confirm"]').trigger('click')
+    // the failed POST errors loudly; the row never left the list
     rejectDismiss!(new Error('server exploded'))
     await flushPromises()
     expect(wrapper.findAll('[data-suggestion]')).toHaveLength(2)
     expect(wrapper.find('[data-testid="defect-view"][data-kind="suggestion"]').text()).toContain('expected 200, got 500')
     const toasts = useToastStore().toasts
     expect(toasts.some((t) => t.kind === 'error' && t.text.includes('Dismiss failed'))).toBe(true)
-    // the chip badge rolls back too (the envelope's 37, never 36)
+    // the chip badge never moved (the envelope's 37)
     expect(wrapper.find('[data-testid="status-queue"] .chipbadge').text()).toBe('37')
     wrapper.unmount()
   })

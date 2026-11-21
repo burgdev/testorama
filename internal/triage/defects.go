@@ -269,6 +269,7 @@ func (s *Service) GetDefect(ctx context.Context, project, id string) (*Defect, [
 type DefectLinkView struct {
 	CaseID    string `json:"caseId"`
 	FullName  string `json:"fullName"`
+	Name      string `json:"name"`
 	CreatedAt int64  `json:"createdAt"`
 }
 
@@ -282,8 +283,13 @@ type Occurrence struct {
 }
 
 func (s *Service) listLinks(ctx context.Context, defectID string) ([]*DefectLinkView, error) {
+	// fix-defect-list-ux (the owner's ask 5): the link carries the
+	// case's own NAME beside the full name — a broken result's case
+	// (name "ui/smoke", no dotted full name) used to render as its
+	// bare 26-char id. fullName falls back to the name so an empty
+	// full_name never empties the row again; `name` rides additively.
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT dl.case_id, COALESCE(c.full_name,''), dl.created_at
+		`SELECT dl.case_id, COALESCE(NULLIF(c.full_name, ''), c.name, ''), COALESCE(c.name, ''), dl.created_at
 		 FROM defect_links dl JOIN test_cases c ON c.id = dl.case_id
 		 WHERE dl.defect_id = ? ORDER BY dl.created_at`), defectID)
 	if err != nil {
@@ -293,7 +299,7 @@ func (s *Service) listLinks(ctx context.Context, defectID string) ([]*DefectLink
 	var out []*DefectLinkView
 	for rows.Next() {
 		var v DefectLinkView
-		if err := rows.Scan(&v.CaseID, &v.FullName, &v.CreatedAt); err != nil {
+		if err := rows.Scan(&v.CaseID, &v.FullName, &v.Name, &v.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, &v)
@@ -514,10 +520,12 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 		}
 	}
 	// Suppress re-triage: resolve any open suggestion this occurrence
-	// would re-create (the defect exists now).
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = 'system', updated_at = ?
+	// would re-create (the defect exists now). The resolution column
+	// names the how (fix-suggestion-lifecycle S2): the matcher itself
+	// ended the row's question.
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = 'confirmed', resolution = ?, defect_id = ?, resolved_at = ?, resolved_by = 'system', updated_at = ?
 		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open' AND fingerprint = ?`),
-		d.ID, now, now, projectID, d.Fingerprint); err != nil {
+		ResRetriage, d.ID, now, now, projectID, d.Fingerprint); err != nil {
 		return false, fmt.Errorf("suppress open suggestions: %w", err)
 	}
 	return wrote, nil

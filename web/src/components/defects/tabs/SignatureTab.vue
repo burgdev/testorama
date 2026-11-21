@@ -46,6 +46,7 @@ import { relTime } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
@@ -102,6 +103,92 @@ const toast = useToastStore()
 const auth = useAuthStore()
 
 const isDefect = computed(() => !!props.defect)
+const toastStore = useToastStore()
+
+// --- the fingerprint registry (openspec fix-suggestion-lifecycle S5):
+//     the defect's CLAIMED shapes beside its own: every claim a
+//     confirm-into, a message-tier merge or a defect merge wrote, with
+//     the remove verb (the split: the claim dies, the shape's
+//     occurrences re-enter triage, a future failure asks again) ------
+interface FingerprintClaimRow {
+  fingerprint: string
+  defectId: string
+  source: string
+  createdBy: string
+  createdAt: number
+  seedResultId?: string
+  sampleMessage?: string
+  own?: boolean
+}
+const claims = ref<FingerprintClaimRow[]>([])
+const claimsLoading = ref(false)
+const removeArmedFp = ref('')
+const removingFp = ref(false)
+
+async function loadClaims() {
+  if (!props.defect) return
+  claimsLoading.value = true
+  try {
+    const res = await api<{ data: FingerprintClaimRow[] }>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/defects/${encodeURIComponent(props.defect.id)}/fingerprints`,
+    )
+    claims.value = res.data ?? []
+  } catch {
+    claims.value = [] // the registry is additive context; a failed read keeps the tab quiet
+  } finally {
+    claimsLoading.value = false
+  }
+}
+watch(() => props.defect?.id, () => void loadClaims(), { immediate: true })
+
+const claimedShapes = computed(() => claims.value.filter((c) => !c.own))
+
+const sourceLabel: Record<string, string> = {
+  'confirm-into': 'confirmed into this defect',
+  'merge-candidate': 'merged by message',
+  'defect-merge': 'merged in a defect merge',
+}
+
+/** the claim's human-readable name: the seed failure's first line;
+ *  the 64-char hash is metadata for the title attribute, never the
+ *  primary text (the UX review's P1-8) */
+function claimName(c: FingerprintClaimRow): string {
+  return c.sampleMessage || `shape ${c.fingerprint.slice(0, 12)}…`
+}
+
+/** the claim's full provenance line for the title attribute */
+function claimTitle(c: FingerprintClaimRow): string {
+  const bits = [c.fingerprint]
+  if (c.seedResultId) bits.push(`from result ${c.seedResultId}`)
+  return bits.join(' · ')
+}
+
+/** the split's consequence, in the strip's two-bullet grammar */
+function removeCopy(): string[] {
+  return [
+    '• The defect keeps the occurrences already attached; the shape\'s next failures stop routing here and ask again in the queue.',
+    '• The defect\'s own pattern and fingerprint are untouched - edit those on the Signature tab instead.',
+  ]
+}
+
+async function removeClaim(c: FingerprintClaimRow) {
+  if (removingFp.value || !props.defect) return
+  removingFp.value = true
+  try {
+    await api(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/defects/${encodeURIComponent(props.defect.id)}/fingerprints/${encodeURIComponent(c.fingerprint)}`,
+      { method: 'DELETE', body: {} },
+    )
+    toastStore.success('Claim removed: the shape splits back into triage.')
+    removeArmedFp.value = ''
+    emit('changed')
+    await loadClaims()
+  } catch (err) {
+    toastStore.error(`Claim not removed: ${(err as Error).message}`)
+  } finally {
+    removingFp.value = false
+  }
+}
 const sig = computed(() => props.defect?.signature ?? props.suggestion?.signature ?? null)
 const generated = computed(
   () =>
@@ -505,6 +592,76 @@ const splitPhrase = computed(
               >
                 Copy
               </button>
+            </dd>
+          </div>
+          <!-- the fingerprint registry (fix-suggestion-lifecycle S5): the
+               CLAIMED shapes beside the defect's own; the remove verb is
+               the split (the consequence stated before it fires) -->
+          <div
+            v-if="isDefect"
+            class="krow"
+          >
+            <dt>Claimed shapes</dt>
+            <dd
+              class="kclaims"
+              data-testid="signature-fingerprint-claims"
+            >
+              <p
+                v-if="claimsLoading && !claims.length"
+                class="knote"
+              >
+                Loading claims…
+              </p>
+              <p
+                v-else-if="!claimedShapes.length"
+                class="knote"
+              >
+                None. Confirming a suggestion INTO this defect, a message-tier
+                merge, or a defect merge claims a shape here so its future
+                failures route to this defect.
+              </p>
+              <ul
+                v-else
+                class="kclaims-list"
+              >
+                <li
+                  v-for="c in claimedShapes"
+                  :key="c.fingerprint"
+                  class="kclaim"
+                  data-testid="signature-fingerprint-claim"
+                >
+                  <span
+                    class="kclaim-name"
+                    :title="claimTitle(c)"
+                  >{{ claimName(c) }}</span>
+                  <span class="kclaim-meta">{{ sourceLabel[c.source] ?? c.source }}{{ c.createdBy ? ` · by ${c.createdBy}` : '' }} · {{ relTime(c.createdAt) }}</span>
+                  <button
+                    v-if="removeArmedFp !== c.fingerprint"
+                    class="kcopy"
+                    type="button"
+                    title="The split: release the claim, the shape's occurrences re-enter triage"
+                    data-testid="signature-fingerprint-claim-remove"
+                    @click="removeArmedFp = c.fingerprint"
+                  >
+                    Remove
+                  </button>
+                  <!-- the split's strip (the UX review's P1-7): the shared
+                       consequence grammar - focus on open, Enter confirms,
+                       Esc cancels - full width under the claim -->
+                  <ConsequenceStrip
+                    v-if="removeArmedFp === c.fingerprint"
+                    class="kclaim-strip"
+                    :label="`Remove claim on &quot;${claimName(c)}&quot;`"
+                    testid="signature-fingerprint-claim-strip"
+                    :copy="removeCopy().join(' ')"
+                    verb="Remove claim"
+                    verb-testid="signature-fingerprint-claim-remove-ok"
+                    :busy="removingFp"
+                    @confirm="removeClaim(c)"
+                    @cancel="removeArmedFp = ''"
+                  />
+                </li>
+              </ul>
             </dd>
           </div>
           <div class="krow">
@@ -1064,6 +1221,50 @@ const splitPhrase = computed(
   margin: 2px 0 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
+}
+/* the claimed-shapes list (fix-suggestion-lifecycle S5): mono hashes,
+ * quiet provenance, the split's two-step remove */
+.kclaims {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.kclaims-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kclaim {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  flex-wrap: wrap;
+}
+.kclaim-name {
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+.kclaim-strip {
+  flex-basis: 100%;
+}
+.kclaim-meta {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+.kclaim-sentence {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-min);
+  line-height: var(--tor-lh-body);
 }
 /* the window tags: in the KEY column, under the key word; text plus
  * glyph, never color alone */

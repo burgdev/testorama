@@ -13,6 +13,7 @@
 //	org_ organizations   spc_ spaces        pro_ projects
 //	run_ testruns        res_ results       usr_ users
 //	grp_ groups          dfc_ defects       dsh_ dashboards
+//	sug_ triage suggestions (fix-suggestion-lifecycle: SUG- display)
 //
 // Secrets are NEVER ULIDs (design rule 9): bearer tokens are prefix +
 // 32+ random bytes, hash-only at rest (internal/auth). ULIDs identify,
@@ -39,6 +40,10 @@ const (
 	PrefixGroup     = "grp_"
 	PrefixDefect    = "dfc_"
 	PrefixDashboard = "dsh_"
+	// PrefixSuggestion (fix-suggestion-lifecycle, the ULID display law):
+	// triage queue rows mint sug_ ids so the UI can render SUG-XXXXXXX
+	// (prefix + the LAST 7 ULID chars) the same law defects render DFC-.
+	PrefixSuggestion = "sug_"
 )
 
 // DefaultOrgID is the migration-seeded default organization. Slice 1
@@ -91,7 +96,7 @@ var crockfordVal = func() [256]int8 {
 // always zero for a 48-bit timestamp — a body starting 8-Z cannot be a
 // minted id and cannot round-trip IDTimestamp, so the boundary rejects
 // it up front (slice-1 review ruling 1).
-var idRe = regexp.MustCompile(`^(org|spc|pro|run|res|usr|grp|dfc|dsh)_[0-7][0-9A-HJKMNP-TVWXYZ]{25}$`)
+var idRe = regexp.MustCompile(`^(org|spc|pro|run|res|usr|grp|dfc|dsh|sug)_[0-7][0-9A-HJKMNP-TVWXYZ]{25}$`)
 
 // ValidID reports whether s is a grammar-conforming entity id of ANY
 // registered kind. This is the boundary check; handlers that know their

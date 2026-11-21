@@ -296,7 +296,7 @@ func TestSubjectActivityFeeds(t *testing.T) {
 	e.seed(t, "p1", "l1", "r1", "c1", "failed", "LEGACY already dismissed", "at l1.L (l.py:1)\nat l2.L (l.py:2)")
 	e.poll(t)
 	sg := e.openSuggestion(t, "p1", "LEGACY already dismissed", "l1.L")
-	if err := e.svc.DismissSuggestion(context.Background(), "user:old", "p1", sg.ID, "dup"); err != nil {
+	if err := e.svc.DismissSuggestion(context.Background(), "user:old", "p1", sg.ID, "dup", DismissOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	// Legacy shape: strip the keyed row (as if resolved pre-00037).

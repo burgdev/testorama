@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -54,8 +55,16 @@ type Service struct {
 	// (fix-defect-runs-parity): one in-memory run per defect, the
 	// pattern editor's progress surface reads it through the defect
 	// detail. Lazy map (hand-built test services never start a pass).
-	retriMu sync.Mutex
-	retri   map[string]*reTriageRun
+	// retriLanes (fix-suggestion-lifecycle S1) serializes one pass at a
+	// time PER PROJECT: the confirm kick made concurrent passes common
+	// and interleaved chunk transactions steal each other's moves.
+	retriMu    sync.Mutex
+	retri      map[string]*reTriageRun
+	retriLanes map[string]*retriageLane
+	// overrideLoadCount counts overriddenDefectsTx loads (the per-batch
+	// cache's pinned contract: one per project per consumer batch, never
+	// one per failure; tests read it, nothing else).
+	overrideLoadCount atomic.Int64
 }
 
 // NewService builds the service.
@@ -115,6 +124,27 @@ const (
 	SuggOpen      = "open"
 	SuggConfirmed = "confirmed"
 	SuggDismissed = "dismissed"
+	// SuggAbsorbed (fix-suggestion-lifecycle): the TOMBSTONE. A recompute
+	// fold or a pattern/recompute absorb ends a row without deleting it:
+	// its id, deep links and triage.suggestion_id activity rows keep
+	// pointing at a real row, absorbed_into redirects readers to the
+	// survivor. Terminal: never reopens.
+	SuggAbsorbed = "absorbed"
+)
+
+// Suggestion resolutions: HOW a terminal row ended (the ” on live
+// rows). The distinction resolved_by never carried: a confirmed row may
+// be a human confirm, a confirm-into merge, a message-tier merge, or a
+// matcher-driven absorb; the history tab and the registry render it.
+const (
+	ResConfirm         = "confirm"
+	ResConfirmInto     = "confirm-into"
+	ResMergeCandidate  = "merge-candidate"
+	ResPatternAbsorb   = "pattern-absorb"
+	ResRecomputeAbsorb = "recompute-absorb"
+	ResRecomputeFold   = "recompute-fold"
+	ResRetriage        = "retriage"
+	ResDismiss         = "dismiss"
 )
 
 // Defect is one triage entity.
@@ -183,6 +213,44 @@ type Suggestion struct {
 	// (add-resolution-policies): a dismissed row never re-mints on the
 	// same anchor; a re-fix (new anchor) may surface again. 0 elsewhere.
 	AnchorAt int64 `json:"anchorAt,omitempty"`
+	// --- the lifecycle surface (fix-suggestion-lifecycle) ---
+	// Resolution names how a terminal row ended (see the Res* constants;
+	// "" on live rows).
+	Resolution string `json:"resolution,omitempty"`
+	// AbsorbedInto redirects a recompute-fold tombstone to the surviving
+	// suggestion id ("" elsewhere): GET answers the row plus this
+	// pointer, the UI redirects instead of 404ing old deep links.
+	AbsorbedInto string `json:"absorbedInto,omitempty"`
+	// Title is the editable pre-confirm title ("" = derived from the
+	// sample message head at render; never a bare hash fallback).
+	Title string `json:"title,omitempty"`
+	// Note is the row's own annotation (the queue's "why I pinned this").
+	Note string `json:"note,omitempty"`
+	// Pinned sorts the row first in the queue (the PATCH verb).
+	Pinned bool `json:"pinned,omitempty"`
+	// DraftPattern is the persisted draft signature pair (retires the
+	// client-only draft: shared, reviewable, picked up by any confirm);
+	// draftMessageRe/draftTraceRe/DraftBy below are its storage shadows.
+	DraftPattern *PatternOverride `json:"draftPattern,omitempty"`
+	// DismissedUntil: NULL + dismissed = indefinite (until a human
+	// reopens); a set date resurfaces the row on the failure that arrives
+	// past it (the upsert's resurface rule).
+	DismissedUntil *int64 `json:"dismissedUntil,omitempty"`
+	// DismissedSeen counts occurrences while dismissed (the silent
+	// bump): "N quiet failures since dismissal" stays visible.
+	DismissedSeen int64 `json:"dismissedSeen,omitempty"`
+	// DismissedRunID is the this-run hide: the row stays open, hidden
+	// from exactly that run's scoped feed.
+	DismissedRunID string `json:"dismissedRunId,omitempty"`
+	// SplitFromDefect is the lineage pointer a pattern-narrowing mint
+	// carries ("split from DFC-...": continuity without rewriting
+	// history).
+	SplitFromDefect string `json:"splitFromDefect,omitempty"`
+	// storage shadows for DraftPattern; the API renders the pair through
+	// DraftPattern only.
+	draftMessageRe string `json:"-"`
+	draftTraceRe   string `json:"-"`
+	DraftBy        string `json:"-"`
 	// RunOccurrences is the run-scoped listing's own count (?testrun=,
 	// openspec fix-suggestions-surface): how many of THAT run's
 	// failed/broken results ride this suggestion. 0 elsewhere (the
@@ -368,6 +436,55 @@ const hiddenSuggestionTie = `NOT EXISTS (
 	SELECT 1 FROM test_results vr WHERE vr.id = triage_suggestions.result_id
 	AND (vr.hidden = 1 OR EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = vr.testrun_id AND lh.hidden = 1)))`
 
+// suggestionCols is the suggestion read plane's shared column list
+// (every lifecycle field COALESCEd to its zero shape so one scan serves
+// every caller; ListSuggestions, GetSuggestion and the run-scoped
+// listing all render through scanSuggestion).
+const suggestionCols = `id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
+	category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
+	COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
+	resolved_at, COALESCE(resolved_by,''), COALESCE(anchor_at,0),
+	COALESCE(title,''), COALESCE(note,''), pinned, COALESCE(resolution,''), COALESCE(absorbed_into,''),
+	COALESCE(split_from_defect,''), COALESCE(dismissed_run_id,''), COALESCE(dismissed_seen,0),
+	COALESCE(draft_message_re,''), COALESCE(draft_trace_re,''), COALESCE(draft_by,''), COALESCE(draft_at,0),
+	dismissed_until`
+
+// scanSuggestion reads one suggestion row (the suggestionCols order).
+func scanSuggestion(sc interface{ Scan(...any) error }) (*Suggestion, error) {
+	var sg Suggestion
+	var resolved, dismissedUntil, draftAt sql.NullInt64
+	var rawSignature string
+	var anchor, dismissedSeen int64
+	if err := sc.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID,
+		&sg.ResultID, &sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
+		&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy,
+		&anchor, &sg.Title, &sg.Note, &sg.Pinned, &sg.Resolution, &sg.AbsorbedInto,
+		&sg.SplitFromDefect, &sg.DismissedRunID, &dismissedSeen,
+		&sg.draftMessageRe, &sg.draftTraceRe, &sg.DraftBy, &draftAt, &dismissedUntil); err != nil {
+		return nil, err
+	}
+	sg.Signature = signatureOf(rawSignature)
+	sg.AnchorAt = anchor
+	sg.DismissedSeen = dismissedSeen
+	if resolved.Valid {
+		v := resolved.Int64
+		sg.ResolvedAt = &v
+	}
+	if dismissedUntil.Valid {
+		v := dismissedUntil.Int64
+		sg.DismissedUntil = &v
+	}
+	if sg.draftMessageRe != "" || sg.draftTraceRe != "" {
+		dp := &PatternOverride{Message: sg.draftMessageRe, Trace: sg.draftTraceRe, UpdatedBy: sg.DraftBy}
+		if draftAt.Valid {
+			v := draftAt.Int64
+			dp.UpdatedAt = v
+		}
+		sg.DraftPattern = dp
+	}
+	return &sg, nil
+}
+
 // --- suggestions: queue views ---------------------------------------------------
 
 // ListSuggestions returns queue entries filtered by project, state, kind,
@@ -412,12 +529,9 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 	if offset < 0 {
 		offset = 0
 	}
-	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
-		category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
-		COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
-		resolved_at, COALESCE(resolved_by,''), COALESCE(anchor_at,0)
+	q := `SELECT ` + suggestionCols + `
 		FROM triage_suggestions WHERE ` + w + `
-		ORDER BY last_seen_at DESC, id LIMIT ? OFFSET ?`
+		ORDER BY ` + suggestionOrder + ` LIMIT ? OFFSET ?`
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list suggestions: %w", err)
@@ -425,37 +539,24 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 	defer func() { _ = rows.Close() }()
 	var out []Suggestion
 	for rows.Next() {
-		var sg Suggestion
-		var resolved sql.NullInt64
-		var rawSignature string
-		var anchor int64
-		if err := rows.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID,
-			&sg.ResultID, &sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
-			&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy, &anchor); err != nil {
+		sg, err := scanSuggestion(rows)
+		if err != nil {
 			return nil, 0, fmt.Errorf("scan suggestion: %w", err)
 		}
-		sg.Signature = signatureOf(rawSignature)
-		sg.AnchorAt = anchor
-		if resolved.Valid {
-			v := resolved.Int64
-			sg.ResolvedAt = &v
-		}
-		out = append(out, sg)
+		out = append(out, *sg)
 	}
 	return out, total, rows.Err()
 }
+
+// suggestionOrder is the queue's order: pinned first (the PATCH verb's
+// pin surfaces a human's marked rows), newest last-seen after that.
+const suggestionOrder = `pinned DESC, last_seen_at DESC, id`
 
 // GetSuggestion loads one queue entry. An entry outside the caller's
 // visibility boundary is a plain 404 - the boundary never leaks
 // existence.
 func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Suggestion, error) {
-	var sg Suggestion
-	var resolved sql.NullInt64
-	var rawSignature string
-	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
-		category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
-		COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
-		resolved_at, COALESCE(resolved_by,''), COALESCE(anchor_at,0)
+	q := `SELECT ` + suggestionCols + `
 		FROM triage_suggestions WHERE project_id = ? AND id = ? AND ` + hiddenSuggestionTie
 	args := []any{project, id}
 	if frag, vargs, aerr := s.visFragment(ctx, project, suggestionTie); aerr != nil {
@@ -464,24 +565,14 @@ func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Sugge
 		q += " AND " + frag
 		args = append(args, vargs...)
 	}
-	var anchor int64
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(
-		&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID, &sg.ResultID,
-		&sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
-		&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy, &anchor)
+	sg, err := scanSuggestion(s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("suggestion", id)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get suggestion: %w", err)
 	}
-	sg.Signature = signatureOf(rawSignature)
-	sg.AnchorAt = anchor
-	if resolved.Valid {
-		v := resolved.Int64
-		sg.ResolvedAt = &v
-	}
-	return &sg, nil
+	return sg, nil
 }
 
 // ConfirmOutcome reports what a confirm did (bulk calls reuse it).
@@ -490,6 +581,10 @@ type ConfirmOutcome struct {
 	DefectID     string  `json:"defectId"`
 	Attached     bool    `json:"attached"` // true = attached to an existing defect instead of creating
 	Defect       *Defect `json:"defect,omitempty"`
+	// Fingerprint (fix-suggestion-lifecycle): the confirmed shape, the
+	// members pass's attach key (bulk collapses many rows into one
+	// attach-only pass keyed by these).
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // ConfirmPattern is an edited signature pattern riding a confirm
@@ -531,7 +626,7 @@ func validateConfirmPattern(p *ConfirmPattern) error {
 // Scope suggestions confirm by LINKING the case to the suggested defect -
 // never by silent auto-attach at ingest, but a human confirm is explicit.
 func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, category, title, note string) (*ConfirmOutcome, error) {
-	return s.confirmSuggestion(ctx, actor, project, id, category, title, note, "", nil)
+	return s.confirmSuggestion(ctx, actor, project, id, category, title, note, "", nil, true)
 }
 
 // ConfirmSuggestionWithPattern is the pattern-carrying confirm (the
@@ -546,7 +641,7 @@ func (s *Service) ConfirmSuggestionWithPattern(ctx context.Context, actor, proje
 	if err := validateConfirmPattern(&ConfirmPattern{Message: messageRe, Trace: traceRe}); err != nil {
 		return nil, err
 	}
-	return s.confirmSuggestion(ctx, actor, project, id, category, title, note, "", &ConfirmPattern{Message: messageRe, Trace: traceRe})
+	return s.confirmSuggestion(ctx, actor, project, id, category, title, note, "", &ConfirmPattern{Message: messageRe, Trace: traceRe}, true)
 }
 
 // ConfirmSuggestionInto is the explicit merge variant (V2-B1, Q6): the
@@ -562,10 +657,15 @@ func (s *Service) ConfirmSuggestionInto(ctx context.Context, actor, project, id,
 	if strings.TrimSpace(targetDefectID) == "" {
 		return nil, badReq("targetDefectId must not be empty (use the plain confirm to create a defect)")
 	}
-	return s.confirmSuggestion(ctx, actor, project, id, "", "", note, targetDefectID, nil)
+	return s.confirmSuggestion(ctx, actor, project, id, "", "", note, targetDefectID, nil, true)
 }
 
-func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, category, title, note, target string, pattern *ConfirmPattern) (*ConfirmOutcome, error) {
+// confirmSuggestion is every confirm variant's core. kickRetriage: fire
+// the post-commit re-triage pass (the single-confirm default); the BULK
+// loop passes false and kicks ONE project-wide pass per bulk call
+// afterwards (the design's risk-4 collapse: 500 confirms must not start
+// 500 passes).
+func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, category, title, note, target string, pattern *ConfirmPattern, kickRetriage bool) (*ConfirmOutcome, error) {
 	if target != "" && pattern != nil {
 		return nil, badReq("a confirm pattern rides only a confirm that creates a defect - the merge into %s never rewrites matching; edit the defect's signature after", target)
 	}
@@ -592,8 +692,11 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
 	now := nowMillis()
+	// resolution names how this confirm ended the row (the Res*
+	// constants); the create/idempotence default is a plain confirm.
+	resolution := ResConfirm
 
-	out := &ConfirmOutcome{SuggestionID: id}
+	out := &ConfirmOutcome{SuggestionID: id, Fingerprint: sg.Fingerprint}
 	if target != "" {
 		// Explicit merge into an arbitrary defect (V2-B1): identical
 		// semantics to the merge-tier candidate branch below, with the
@@ -621,6 +724,15 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		if err := s.muteCaseForDefectTx(ctx, tx, project, out.DefectID, sg.CaseID, actor); err != nil {
 			return nil, err
 		}
+		// The registry claim (fix-suggestion-lifecycle S5): the human
+		// said this SHAPE belongs to the target. Future failures of the
+		// fingerprint attach through tier 1b even though the target's own
+		// fingerprint and pattern never change (the law keeps its letter:
+		// a merge never REWRITES a fingerprint; a claim routes to it).
+		if err := s.claimFingerprintTx(ctx, tx, project, sg.Fingerprint, d.ID, ClaimConfirmInto, actor, sg.ResultID); err != nil {
+			return nil, err
+		}
+		resolution = ResConfirmInto
 	} else if sg.Kind == "verify" {
 		// The withinDays bound passed without N consecutive evidence
 		// runs (add-resolution-policies): the defect stays fixed and the
@@ -682,12 +794,46 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		if err := s.muteCaseForDefectTx(ctx, tx, project, out.DefectID, sg.CaseID, actor); err != nil {
 			return nil, err
 		}
+		// A saved draft never rides a merge (the law: a merge never
+		// rewrites matching) - but it must not vanish SILENTLY either:
+		// the triage log names what was left on the row (the code
+		// review's minor).
+		if sg.DraftPattern != nil && (sg.DraftPattern.Message != "" || sg.DraftPattern.Trace != "") {
+			if note == "" {
+				note = "merged into the candidate defect; a saved draft pattern was left on the row (a merge never rewrites matching - edit the defect's signature if the shape should move)"
+			}
+		}
+		// The registry claim (S5), the message-tier variant: the same
+		// human assertion with the candidate the matcher proposed. Without
+		// it the next failure of this shape re-minted a fresh suggestion
+		// (the design's P2: the system forgot the human's word on the
+		// next run).
+		if err := s.claimFingerprintTx(ctx, tx, project, sg.Fingerprint, d.ID, ClaimMergeCandidate, actor, sg.ResultID); err != nil {
+			return nil, err
+		}
+		resolution = ResMergeCandidate
 	} else {
 		if category == "" {
 			category = sg.Category
 		}
+		// Title precedence (fix-suggestion-lifecycle S4): the explicit
+		// param, then the row's own editable title, then the message
+		// head. Never a bare hash fallback.
 		if title == "" {
-			title = defectTitle(sg)
+			title = firstNonEmpty(sg.Title, defectTitle(sg))
+		}
+		// The persisted draft (S4) rides a create-only confirm exactly
+		// like an explicitly sent pattern: the defect is BORN with the
+		// edited pair (one transaction, no window where the computed
+		// fingerprint claims). The client-only draft is retired: the row
+		// carries it, any confirm picks it up, any reader sees it.
+		effPattern := pattern
+		if effPattern == nil && sg.DraftPattern != nil &&
+			(sg.DraftPattern.Message != "" || sg.DraftPattern.Trace != "") {
+			effPattern = &ConfirmPattern{Message: sg.DraftPattern.Message, Trace: sg.DraftPattern.Trace}
+			if verr := validateConfirmPattern(effPattern); verr != nil {
+				return nil, verr // defensive: PATCH validated it; a corrupt row must not poison the confirm
+			}
 		}
 		// Idempotence guard: an active defect with this fingerprint may
 		// have appeared since the suggestion opened - attach instead of
@@ -701,9 +847,10 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			// A pattern never rides the idempotence attach: the duplicate
 			// that appeared meanwhile is another human's defect — editing
 			// its matching is an explicit later edit on THAT defect, never
-			// a side effect of this confirm.
-			if pattern != nil {
-				return nil, badReq("an active defect with this fingerprint appeared since the suggestion opened; confirm without the pattern, then edit that defect's signature")
+			// a side effect of this confirm. The row's persisted draft is a
+			// pattern (S4): the same law, the same refusal.
+			if effPattern != nil {
+				return nil, badReq("an active defect with this fingerprint appeared since the suggestion opened; confirm without the pattern (clear the draft if one is set), then edit that defect's signature")
 			}
 			if _, err := s.attachTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
 				return nil, err
@@ -741,9 +888,9 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			// the empty pair (their DEFAULT shape), never NULL
 			var overrideMsg, overrideTrace any = "", ""
 			var overriddenAt any
-			if pattern != nil {
+			if effPattern != nil {
 				matchSource, overriddenBy = MatchOverride, actor
-				overrideMsg, overrideTrace, overriddenAt = pattern.Message, pattern.Trace, now
+				overrideMsg, overrideTrace, overriddenAt = effPattern.Message, effPattern.Trace, now
 			}
 			// ID grammar (the 4.2 finding class): defects.id is VARCHAR(30)
 			// and takes the dfc_-prefixed 26-char ULID body — ids.New()'s
@@ -752,10 +899,10 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 				Category: category, Fingerprint: sg.Fingerprint, Message: sg.SampleMessage,
 				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0,
 				Signature: &sig, MatchSource: matchSource}
-			if pattern != nil {
-				d.OverrideMessage, d.OverrideTrace, d.OverriddenBy = pattern.Message, pattern.Trace, actor
+			if effPattern != nil {
+				d.OverrideMessage, d.OverrideTrace, d.OverriddenBy = effPattern.Message, effPattern.Trace, actor
 				d.OverriddenAt = &now
-				d.PatternOverride = &PatternOverride{Message: pattern.Message, Trace: pattern.Trace,
+				d.PatternOverride = &PatternOverride{Message: effPattern.Message, Trace: effPattern.Trace,
 					UpdatedBy: actor, UpdatedAt: now}
 			}
 			if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, root_cause_key, match_source, override_message, override_trace, overridden_by, overridden_at, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
@@ -770,7 +917,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			}); err != nil {
 				return nil, err
 			}
-			if pattern != nil {
+			if effPattern != nil {
 				// The override's own event, the same shape applyOverrideTx
 				// emits for edits on existing defects — the audit plane can
 				// never tell a born-with pattern from a saved one apart by
@@ -781,7 +928,11 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 					return nil, err
 				}
 				if note == "" {
-					note = "confirmed with an edited signature pattern (match_source override)"
+					if pattern != nil {
+						note = "confirmed with an edited signature pattern (match_source override)"
+					} else {
+						note = "confirmed with the row's draft signature pattern (match_source override)"
+					}
 				}
 			}
 			if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, runID, resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
@@ -797,9 +948,15 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		}
 	}
 
-	// Resolve the suggestion.
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
-		 WHERE id = ? AND state = 'open'`), SuggConfirmed, now, actor, now, id); err != nil {
+	// Resolve the suggestion (the resolution column carries how, S2).
+	// The state guard widens by exactly the row THIS confirm's own
+	// attachTx suppress just resolved (same tx, same defect): the
+	// suppress marks it confirmed/retriage before this statement runs,
+	// and the human's resolution must win over the system's stamp. A
+	// row another flow confirmed stays untouchable (defect_id scoped).
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = ?, resolution = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+		 WHERE id = ? AND (state = 'open' OR (state = 'confirmed' AND defect_id = ?))`),
+		SuggConfirmed, resolution, now, actor, now, id, nilIfEmpty(out.DefectID)); err != nil {
 		return nil, fmt.Errorf("resolve suggestion: %w", err)
 	}
 	if note == "" {
@@ -812,47 +969,34 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		return nil, err
 	}
 	s.auditf(ctx, actor, "suggestion.confirm", "triage.suggestion:"+id, sg.State, SuggConfirmed)
+	// The members pass (fix-suggestion-lifecycle S1, the P3 fix): the
+	// confirm attached only the seed result; the ATTACH-ONLY pass
+	// replays the project's failures and attaches the N-1 historical
+	// members of the confirmed shape that nobody owns (never a move:
+	// over-split beats over-merge, and a confirm must not race a
+	// concurrent pattern save's convergence pass). Off the hot path
+	// (async, chunked, idempotent); bulk collapses the kicks into one
+	// pass per call.
+	if kickRetriage && out.DefectID != "" && sg.Kind == "fingerprint" && sg.Fingerprint != "" {
+		if _, kerr := s.StartFingerprintReTriage(ctx, actor, project, out.DefectID, "confirm",
+			map[string]string{sg.Fingerprint: out.DefectID}); kerr != nil {
+			s.log.Warn("confirm: the members pass kick failed (the defect exists; the historical members attach on the next pass)",
+				"defect", out.DefectID, "err", kerr.Error())
+		}
+	}
 	return out, nil
 }
 
-// DismissSuggestion closes a suggestion without action.
-func (s *Service) DismissSuggestion(ctx context.Context, actor, project, id, note string) error {
-	sg, err := s.GetSuggestion(ctx, project, id)
-	if err != nil {
-		return err
-	}
-	if sg.State != SuggOpen {
-		return conflict("suggestion %s is %s, not open", id, sg.State)
-	}
-	now := nowMillis()
-	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
-		 WHERE id = ? AND project_id = ? AND state = 'open'`), SuggDismissed, now, actor, now, id, project)
-	if err != nil {
-		return fmt.Errorf("dismiss suggestion: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return conflict("suggestion %s is no longer open", id)
-	}
-	tx, err := s.db.Write.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if note == "" {
-		note = "dismissed"
-	}
-	if err := triageSubjectRow(ctx, tx, s.db.Rebind, project, sg.DefectID, sg.ResultID, id, actor, note); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	s.auditf(ctx, actor, "suggestion.dismiss", "triage.suggestion:"+id, SuggOpen, SuggDismissed)
-	return nil
-}
+// (DismissSuggestion lives in suggestions_lifecycle.go: the dismiss
+// ask, the run-scoped hide, the sticky future-dismiss.)
 
-// BulkSuggestions applies one action to many suggestions.
-func (s *Service) BulkSuggestions(ctx context.Context, actor, project, action, category, note string, ids []string) (confirmed, dismissed, failed int, err error) {
+// BulkSuggestions applies one action to many suggestions. The bulk
+// confirm suppresses the per-row re-triage kick and starts ONE
+// project-wide pass per call (the design's risk-4 collapse: 500
+// confirms must not start 500 passes; the pass is project-scoped, so
+// one covers every created defect). The bulk dismiss carries the same
+// options as the single verb (mode + until).
+func (s *Service) BulkSuggestions(ctx context.Context, actor, project, action, category, note string, ids []string, dopts DismissOptions) (confirmed, dismissed, failed int, err error) {
 	if len(ids) == 0 {
 		return 0, 0, 0, badReq("ids must not be empty")
 	}
@@ -864,12 +1008,23 @@ func (s *Service) BulkSuggestions(ctx context.Context, actor, project, action, c
 	default:
 		return 0, 0, 0, badReq("action must be confirm or dismiss, got %q", action)
 	}
+	var firstConfirmedDefect string
+	confirmedFps := map[string]string{}
 	for _, id := range ids {
 		var aerr error
 		if action == "confirm" {
-			_, aerr = s.ConfirmSuggestion(ctx, actor, project, id, category, "", note)
+			var out *ConfirmOutcome
+			out, aerr = s.confirmSuggestion(ctx, actor, project, id, category, "", note, "", nil, false)
+			if aerr == nil && out != nil && out.DefectID != "" {
+				if firstConfirmedDefect == "" {
+					firstConfirmedDefect = out.DefectID
+				}
+				if out.Fingerprint != "" {
+					confirmedFps[out.Fingerprint] = out.DefectID
+				}
+			}
 		} else {
-			aerr = s.DismissSuggestion(ctx, actor, project, id, note)
+			aerr = s.DismissSuggestion(ctx, actor, project, id, note, dopts)
 		}
 		switch {
 		case aerr == nil:
@@ -881,6 +1036,11 @@ func (s *Service) BulkSuggestions(ctx context.Context, actor, project, action, c
 		default:
 			failed++
 			s.log.Warn("bulk suggestion action failed", "id", id, "err", aerr.Error())
+		}
+	}
+	if action == "confirm" && firstConfirmedDefect != "" && len(confirmedFps) > 0 {
+		if _, kerr := s.StartFingerprintReTriage(ctx, actor, project, firstConfirmedDefect, "bulk-confirm", confirmedFps); kerr != nil {
+			s.log.Warn("bulk confirm: the members pass kick failed", "defect", firstConfirmedDefect, "err", kerr.Error())
 		}
 	}
 	return confirmed, dismissed, failed, nil

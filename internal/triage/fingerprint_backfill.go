@@ -37,21 +37,26 @@ import (
 
 // FingerprintBackfillReport is one recompute run's outcome.
 type FingerprintBackfillReport struct {
-	DefectsScanned           int64  `json:"defectsScanned"`
-	DefectsRecomputed        int64  `json:"defectsRecomputed"` // rewritten (identity moved — the pass is free on aligned rows)
-	DefectsMoved             int64  `json:"defectsMoved"`      // at least one key actually changed (== recomputed; kept for the report contract)
-	DefectsSkippedSeedless   int64  `json:"defectsSkippedSeedless"`
-	DefectsSkippedOverridden int64  `json:"defectsSkippedOverridden"` // overridden defects keep their dormant identity (fix round M-b)
-	SuggestionsScanned       int64  `json:"suggestionsScanned"`
-	SuggestionsRekeyed       int64  `json:"suggestionsRekeyed"`
-	SuggestionsFolded        int64  `json:"suggestionsFolded"`
-	SuggestionsAbsorbed      int64  `json:"suggestionsAbsorbed"` // resolved confirmed: an active defect now owns the recomputed identity (fix round M-f)
-	Chunks                   int64  `json:"chunks"`
-	Project                  string `json:"project,omitempty"`
-	EffectiveCaseScoped      bool   `json:"effectiveCaseScoped"`
-	EffectiveAnchor          string `json:"effectiveAnchor"`
-	StartedAt, FinishedAt    int64
-	SkippedDefectIDs         []string `json:"skippedDefectIds,omitempty"`
+	DefectsScanned           int64 `json:"defectsScanned"`
+	DefectsRecomputed        int64 `json:"defectsRecomputed"` // rewritten (identity moved — the pass is free on aligned rows)
+	DefectsMoved             int64 `json:"defectsMoved"`      // at least one key actually changed (== recomputed; kept for the report contract)
+	DefectsSkippedSeedless   int64 `json:"defectsSkippedSeedless"`
+	DefectsSkippedOverridden int64 `json:"defectsSkippedOverridden"` // overridden defects keep their dormant identity (fix round M-b)
+	SuggestionsScanned       int64 `json:"suggestionsScanned"`
+	SuggestionsRekeyed       int64 `json:"suggestionsRekeyed"`
+	SuggestionsFolded        int64 `json:"suggestionsFolded"`
+	SuggestionsAbsorbed      int64 `json:"suggestionsAbsorbed"` // resolved confirmed: an active defect now owns the recomputed identity (fix round M-f)
+	// --- the fingerprint registry (fix-suggestion-lifecycle S5) ---
+	AliasesScanned         int64  `json:"aliasesScanned"`
+	AliasesRekeyed         int64  `json:"aliasesRekeyed"`         // claims whose shape moved under the new formula
+	AliasesFolded          int64  `json:"aliasesFolded"`          // PK collisions on one new hash: the older claim won, the loser dropped with an audit row
+	AliasesSkippedSeedless int64  `json:"aliasesSkippedSeedless"` // no (or pruned) seed result: the claim keeps its stored hash, honestly counted
+	Chunks                 int64  `json:"chunks"`
+	Project                string `json:"project,omitempty"`
+	EffectiveCaseScoped    bool   `json:"effectiveCaseScoped"`
+	EffectiveAnchor        string `json:"effectiveAnchor"`
+	StartedAt, FinishedAt  int64
+	SkippedDefectIDs       []string `json:"skippedDefectIds,omitempty"`
 }
 
 // Chunk bounds (one transaction's row count; the defect-backfill law).
@@ -66,45 +71,97 @@ const (
 type sgRow struct {
 	id, project, oldFp, oldRCK, caseID, resultID, status, message, trace, stableKey string
 	first, lastSeen                                                                 int64
+	// the live-state fields (fix-suggestion-lifecycle's code review,
+	// must-fix 1): pass 2 walks OPEN and DISMISSED rows alike — dismissed
+	// rows sit in the live index since S3, and a recompute that ignores
+	// them both strands them on a dead hash (the sticky dismiss lost) and
+	// explodes on the unique index when an open row re-keys onto one.
+	state          string
+	dismissedUntil sql.NullInt64
+	dismissedSeen  int64
+	occurrences    int64
+	defectID       string
 }
 
-// foldSuggestionInto merges the FOLDED open suggestion row into the
-// SURVIVOR (fix round M-c/M-d — the spec's earliest-row fold):
-// occurrences summed, last-seen maxed, the survivor's own defect
-// pointer kept (the folded row's inherited only when the survivor has
-// none — the one-click merge affordance is never lost, and never
-// stolen from another candidate), confidence upgraded to medium when
-// either row carried it. A non-empty newFp also re-keys the survivor
-// to the recomputed identity (the survivor IS the scanned row).
-func (s *Service) foldSuggestionInto(ctx context.Context, tx *sql.Tx, survivor, folded, newFp, sigJSON, rck string) error {
-	// 1. Aggregate onto the survivor FIRST — the subqueries read the
-	// folded row, so it must still exist.
+// defectIDOf answers the row's merge-candidate pointer ("" when none).
+func (r sgRow) defectIDOf() string { return r.defectID }
+
+// foldSuggestionInto merges the FOLDED live suggestion row (open or
+// dismissed) into the SURVIVOR (fix round M-c/M-d — the earliest-row
+// fold): occurrences summed, last-seen maxed, the survivor's own
+// defect pointer kept (the folded row's inherited only when the
+// survivor has none — the one-click merge affordance is never lost,
+// and never stolen from another candidate), confidence upgraded to
+// medium when either row carried it. THE DISMISSAL WINS (the code
+// review's must-fix 1): when either row is dismissed the survivor
+// ENDS dismissed — the human's word outlives the recompute — carrying
+// the surviving until-date and the folded row's whole count into
+// dismissed_seen (the quiet ledger stays honest). A non-empty newFp
+// also re-keys the survivor to the recomputed identity (the survivor
+// IS the scanned row).
+func (s *Service) foldSuggestionInto(ctx context.Context, tx *sql.Tx, sv, fd sgRow, newFp, sigJSON, rck string) error {
+	now := nowMillis()
+	// the merged live shape, computed in Go (both rows' fields are in
+	// hand — no mid-fight subqueries over a row about to tombstone)
+	finalState := sv.state
+	if finalState != SuggDismissed && fd.state == SuggDismissed {
+		finalState = SuggDismissed
+	}
+	var finalUntil any
+	if sv.state == SuggDismissed {
+		finalUntil = sv.dismissedUntil // the survivor's own dismissal keeps its rule
+	} else if fd.state == SuggDismissed {
+		if fd.dismissedUntil.Valid {
+			v := fd.dismissedUntil.Int64
+			finalUntil = v
+		}
+	}
+	finalSeen := sv.dismissedSeen
+	if finalState == SuggDismissed {
+		// everything the folded row counted is quiet now, and so is its
+		// whole pre-fold occurrence count when the survivor itself was
+		// open a moment ago
+		finalSeen = fd.dismissedSeen + fd.occurrences
+		if sv.state == SuggDismissed {
+			finalSeen += sv.dismissedSeen
+		}
+	}
+	lastSeen := sv.lastSeen
+	if fd.lastSeen > lastSeen {
+		lastSeen = fd.lastSeen
+	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET
-		occurrences = occurrences + (SELECT occurrences FROM triage_suggestions WHERE id = ?),
-		last_seen_at = CASE WHEN last_seen_at < (SELECT last_seen_at FROM triage_suggestions WHERE id = ?)
-			THEN (SELECT last_seen_at FROM triage_suggestions WHERE id = ?) ELSE last_seen_at END,
-		defect_id = COALESCE(defect_id, (SELECT defect_id FROM triage_suggestions WHERE id = ?)),
-		confidence = CASE WHEN (SELECT confidence FROM triage_suggestions WHERE id = ?) = 'medium'
-			OR confidence = 'medium' THEN 'medium' ELSE confidence END,
+		occurrences = ?, last_seen_at = ?, state = ?, dismissed_until = ?, dismissed_seen = ?,
+		defect_id = COALESCE(defect_id, ?),
+		confidence = CASE WHEN ? = 'medium' OR confidence = 'medium' THEN 'medium' ELSE confidence END,
 		updated_at = ?
 	 WHERE id = ?`),
-		folded, folded, folded, folded, folded, nowMillis(), survivor); err != nil {
-		return fmt.Errorf("fingerprint backfill fold %s into %s: %w", folded, survivor, err)
+		sv.occurrences+fd.occurrences, lastSeen, finalState, finalUntil, finalSeen,
+		nilIfEmpty(fd.defectIDOf()), "", now, sv.id); err != nil {
+		return fmt.Errorf("fingerprint backfill fold %s into %s: %w", fd.id, sv.id, err)
 	}
-	// 2. Delete the folded row BEFORE any survivor re-key: the partial
-	// unique index (project_id, fingerprint) WHERE open would otherwise
-	// see two open rows on one fingerprint mid-transaction.
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM triage_suggestions WHERE id = ?`), folded); err != nil {
-		return fmt.Errorf("fingerprint backfill fold-delete %s: %w", folded, err)
+	// 2. TOMBSTONE the folded row (fix-suggestion-lifecycle S2, the P6
+	// fix): the fold used to DELETE it, orphaning its id, its deep links
+	// and its triage.suggestion_id activity rows. The row becomes
+	// absorbed with resolution recompute-fold and absorbed_into = the
+	// survivor (GET answers the row plus the redirect), and it LEAVES
+	// THE LIVE INDEX FIRST — the same ordering reason the delete
+	// carried: the partial unique index would otherwise see two live
+	// rows on one fingerprint mid-transaction when the survivor re-keys.
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE triage_suggestions SET state = 'absorbed', resolution = ?, absorbed_into = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+		 WHERE id = ?`),
+		ResRecomputeFold, sv.id, now, ActorSystem, now, fd.id); err != nil {
+		return fmt.Errorf("fingerprint backfill fold-tombstone %s: %w", fd.id, err)
 	}
 	// 3. Re-key the survivor when IT carries the fresh identity (the
-	// scanned row is the earliest); the folded row is gone, so the index
-	// is free.
+	// scanned row is the earliest); the folded row is out of the live
+	// index, so the index is free.
 	if newFp != "" {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
 			`UPDATE triage_suggestions SET fingerprint = ?, signature = ?, root_cause_key = ?, updated_at = ? WHERE id = ?`),
-			newFp, sigJSON, rck, nowMillis(), survivor); err != nil {
-			return fmt.Errorf("fingerprint backfill fold-rekey %s: %w", survivor, err)
+			newFp, sigJSON, rck, now, sv.id); err != nil {
+			return fmt.Errorf("fingerprint backfill fold-rekey %s: %w", sv.id, err)
 		}
 	}
 	return nil
@@ -121,8 +178,8 @@ func (s *Service) foldSuggestionInto(ctx context.Context, tx *sql.Tx, survivor, 
 func (s *Service) absorbRecomputedSuggestionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, sr sgRow, d *Defect) error {
 	now := nowMillis()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
-		 WHERE id = ? AND state = 'open'`), d.ID, now, ActorSystem, now, sr.id); err != nil {
+		`UPDATE triage_suggestions SET state = 'confirmed', resolution = ?, defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+		 WHERE id = ? AND state = 'open'`), ResRecomputeAbsorb, d.ID, now, ActorSystem, now, sr.id); err != nil {
 		return fmt.Errorf("fingerprint backfill absorb %s: %w", sr.id, err)
 	}
 	if sr.resultID == "" {
@@ -308,10 +365,12 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 			`SELECT sg.id, sg.project_id, sg.first_seen_at, sg.last_seen_at, sg.fingerprint, sg.root_cause_key,
 			        COALESCE(sg.case_id,''), COALESCE(sg.result_id,''),
 			        COALESCE(r.status, sg.sample_status), COALESCE(r.message, sg.sample_message),
-			        COALESCE(r.trace, sg.sample_trace), COALESCE(r.stable_key,'')
+			        COALESCE(r.trace, sg.sample_trace), COALESCE(r.stable_key,''),
+			        sg.state, sg.dismissed_until, COALESCE(sg.dismissed_seen,0), COALESCE(sg.occurrences,0),
+			        COALESCE(sg.defect_id,'')
 			 FROM triage_suggestions sg
 			 LEFT JOIN test_results r ON r.id = sg.result_id
-			 WHERE sg.kind = 'fingerprint' AND sg.state = 'open'
+			 WHERE sg.kind = 'fingerprint' AND sg.state IN ('open','dismissed')
 			   AND (sg.last_seen_at > ? OR (sg.last_seen_at = ? AND sg.id > ?))`+suggWhere+`
 			 ORDER BY sg.last_seen_at, sg.id
 			 LIMIT ?`),
@@ -323,7 +382,8 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 		for rows.Next() {
 			var sr sgRow
 			if err := rows.Scan(&sr.id, &sr.project, &sr.first, &sr.lastSeen, &sr.oldFp, &sr.oldRCK,
-				&sr.caseID, &sr.resultID, &sr.status, &sr.message, &sr.trace, &sr.stableKey); err != nil {
+				&sr.caseID, &sr.resultID, &sr.status, &sr.message, &sr.trace, &sr.stableKey,
+				&sr.state, &sr.dismissedUntil, &sr.dismissedSeen, &sr.occurrences, &sr.defectID); err != nil {
 				rows.Close()
 				return nil, fmt.Errorf("fingerprint backfill suggestions scan row: %w", err)
 			}
@@ -400,27 +460,29 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 			// defect pointer (inheriting the folded row's only when it has
 			// none — the merge affordance is never lost, never stolen),
 			// and first_seen is finally USED, not read and discarded.
-			var svID string
-			var svFirst int64
+			var sv sgRow
 			err := tx.QueryRowContext(ctx, s.db.Rebind(
-				`SELECT id, first_seen_at FROM triage_suggestions
-				 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
-				   AND fingerprint = ? AND id <> ?`),
-				sr.project, newFp, sr.id).Scan(&svID, &svFirst)
+				`SELECT id, first_seen_at, last_seen_at, state, dismissed_until,
+			        COALESCE(dismissed_seen,0), COALESCE(occurrences,0), COALESCE(defect_id,'')
+			 FROM triage_suggestions
+			 WHERE project_id = ? AND kind = 'fingerprint' AND state IN ('open','dismissed')
+			   AND fingerprint = ? AND id <> ?`),
+				sr.project, newFp, sr.id).Scan(&sv.id, &sv.first, &sv.lastSeen, &sv.state,
+				&sv.dismissedUntil, &sv.dismissedSeen, &sv.occurrences, &sv.defectID)
 			if err == nil {
-				// the scanned row carries the fresh identity; foldInto merges
-				// the FOLDED row into the SURVIVOR and deletes the folded row
-				if svFirst < sr.first || (svFirst == sr.first && svID < sr.id) {
+				// the earliest row survives; the fold keeps the human's
+				// dismissal (must-fix 1) either direction
+				if sv.first < sr.first || (sv.first == sr.first && sv.id < sr.id) {
 					// the OTHER row is the earliest: it survives as-is; this row
 					// folds into it and disappears.
-					if ferr := s.foldSuggestionInto(ctx, tx, svID, sr.id, "", "", ""); ferr != nil {
+					if ferr := s.foldSuggestionInto(ctx, tx, sv, sr, "", "", ""); ferr != nil {
 						_ = tx.Rollback()
 						return nil, ferr
 					}
 				} else {
 					// the SCANNED row is the earliest: it survives UNDER the new
 					// identity; the other row folds into it.
-					if ferr := s.foldSuggestionInto(ctx, tx, sr.id, svID, newFp, string(sigJSON), rck); ferr != nil {
+					if ferr := s.foldSuggestionInto(ctx, tx, sr, sv, newFp, string(sigJSON), rck); ferr != nil {
 						_ = tx.Rollback()
 						return nil, ferr
 					}
@@ -450,6 +512,22 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 		}
 	}
 
+	// --- pass 3: the fingerprint registry re-key (fix-suggestion-lifecycle
+	// S5) -------------------------------------------------------------
+	//
+	// A claim's hash is formula-bound exactly like a defect's. After a
+	// knob flip an unre-keyed claim orphans: nothing computes to its old
+	// hash anymore, so the shape it routed stops attaching and the
+	// strays come back. Each claim re-derives from its SEED result (the
+	// result the asserting flow captured: the confirm-into's triggering
+	// result, the merge's earliest source occurrence) under the CURRENT
+	// formula. Collisions on one new hash follow the design's rule: the
+	// OLDER claim wins (the PK forces exactly one owner); the loser dies
+	// with an audit row naming its defect.
+	if err := s.rekeyAliasPass(ctx, project, chunk, cfgOf, rep); err != nil {
+		return nil, err
+	}
+
 	rep.FinishedAt = nowMillis()
 	// Fix round MUST-3: every completed recompute stamps the formula
 	// row — the boot WARN goes quiet only when stored identity provably
@@ -473,6 +551,145 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 		rep.EffectiveAnchor = def.anchor("")
 	}
 	return rep, nil
+}
+
+// aliasRow is one registry claim of the re-key scan: its stored hash,
+// its seed text and its creation time (the collision rule's input).
+type aliasRow struct {
+	project, oldFp, defectID, seedResultID, status, message, trace, stableKey string
+	createdAt                                                                 int64
+}
+
+// rekeyAliasPass is BackfillFingerprints' pass 3: a chunked keyset
+// walk over defect_fingerprint_aliases (the PK's (project_id,
+// fingerprint) order), one transaction per chunk. Idempotent by
+// construction: an aligned claim computes the same hash and writes
+// nothing.
+func (s *Service) rekeyAliasPass(ctx context.Context, project string, chunk int, cfgOf func(string) FingerprintConfig, rep *FingerprintBackfillReport) error {
+	projWhere, projArgs := "", []any{}
+	if project != "" {
+		projWhere = " AND a.project_id = ?"
+		projArgs = append(projArgs, project)
+	}
+	var lastProj, lastFp string
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT a.project_id, a.fingerprint, a.defect_id, a.created_at, COALESCE(a.seed_result_id,''),
+			        COALESCE(r.status,''), COALESCE(r.message,''), COALESCE(r.trace,''), COALESCE(r.stable_key,'')
+			 FROM defect_fingerprint_aliases a
+			 LEFT JOIN test_results r ON r.id = a.seed_result_id
+			 WHERE (a.project_id > ? OR (a.project_id = ? AND a.fingerprint > ?))`+projWhere+`
+			 ORDER BY a.project_id, a.fingerprint
+			 LIMIT ?`),
+			append([]any{lastProj, lastProj, lastFp}, append(projArgs, chunk)...)...)
+		if err != nil {
+			return fmt.Errorf("fingerprint backfill aliases scan: %w", err)
+		}
+		var batch []aliasRow
+		for rows.Next() {
+			var ar aliasRow
+			if err := rows.Scan(&ar.project, &ar.oldFp, &ar.defectID, &ar.createdAt, &ar.seedResultID,
+				&ar.status, &ar.message, &ar.trace, &ar.stableKey); err != nil {
+				rows.Close()
+				return fmt.Errorf("fingerprint backfill aliases scan row: %w", err)
+			}
+			batch = append(batch, ar)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return fmt.Errorf("fingerprint backfill aliases scan rows: %w", err)
+		}
+		rows.Close()
+		if len(batch) == 0 {
+			return nil
+		}
+		tx, err := s.db.Write.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		var dropped []aliasRow
+		for _, ar := range batch {
+			rep.AliasesScanned++
+			if ar.status == "" && ar.message == "" && ar.trace == "" {
+				// No seed text: the hash cannot be re-derived (the same honest
+				// skip the defect pass carries). The claim keeps its stored
+				// hash; the report says so.
+				rep.AliasesSkippedSeedless++
+				continue
+			}
+			newFp := Fingerprint(cfgOf(ar.project), ar.stableKey, ar.status, ar.message, ar.trace)
+			if newFp == ar.oldFp {
+				continue // aligned: a free re-run writes nothing
+			}
+			// Collision: another claim may already own the new hash. The
+			// PK allows exactly one owner, and the design rules it: the
+			// OLDER claim wins (created_at, then the PK's deterministic
+			// tiebreak); the loser dies with an audit row.
+			var otherID string
+			var otherAt int64
+			err := tx.QueryRowContext(ctx, s.db.Rebind(
+				`SELECT defect_id, created_at FROM defect_fingerprint_aliases
+				 WHERE project_id = ? AND fingerprint = ?`), ar.project, newFp).Scan(&otherID, &otherAt)
+			switch {
+			case err == nil:
+				if otherAt < ar.createdAt || (otherAt == ar.createdAt && otherID < ar.defectID) {
+					// the OTHER claim is older: it keeps the new hash, THIS one dies.
+					if _, derr := tx.ExecContext(ctx, s.db.Rebind(
+						`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ?`),
+						ar.project, ar.oldFp); derr != nil {
+						_ = tx.Rollback()
+						return fmt.Errorf("fingerprint backfill alias fold-delete %s: %w", ar.oldFp, derr)
+					}
+					dropped = append(dropped, ar)
+					rep.AliasesFolded++
+				} else {
+					// THIS claim is older: it takes the new hash, the other dies.
+					if _, derr := tx.ExecContext(ctx, s.db.Rebind(
+						`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ?`),
+						ar.project, newFp); derr != nil {
+						_ = tx.Rollback()
+						return fmt.Errorf("fingerprint backfill alias fold-delete-other %s: %w", newFp, derr)
+					}
+					if _, uerr := tx.ExecContext(ctx, s.db.Rebind(
+						`UPDATE defect_fingerprint_aliases SET fingerprint = ? WHERE project_id = ? AND fingerprint = ?`),
+						newFp, ar.project, ar.oldFp); uerr != nil {
+						_ = tx.Rollback()
+						return fmt.Errorf("fingerprint backfill alias rekey %s: %w", ar.oldFp, uerr)
+					}
+					dropped = append(dropped, aliasRow{project: ar.project, oldFp: newFp, defectID: otherID, createdAt: otherAt})
+					rep.AliasesFolded++
+					rep.AliasesRekeyed++
+				}
+			case err == sql.ErrNoRows:
+				if _, uerr := tx.ExecContext(ctx, s.db.Rebind(
+					`UPDATE defect_fingerprint_aliases SET fingerprint = ? WHERE project_id = ? AND fingerprint = ?`),
+					newFp, ar.project, ar.oldFp); uerr != nil {
+					_ = tx.Rollback()
+					return fmt.Errorf("fingerprint backfill alias rekey %s: %w", ar.oldFp, uerr)
+				}
+				rep.AliasesRekeyed++
+			default:
+				_ = tx.Rollback()
+				return fmt.Errorf("fingerprint backfill alias collision check %s: %w", ar.oldFp, err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("fingerprint backfill aliases chunk commit: %w", err)
+		}
+		rep.Chunks++
+		for _, dr := range dropped {
+			s.auditf(ctx, ActorSystem, "defect.fingerprint_claim.fold", "defect:"+dr.defectID,
+				map[string]any{"fingerprint": dr.oldFp}, map[string]any{"reason": "recompute collision: the older claim won the new hash"})
+		}
+		last := batch[len(batch)-1]
+		lastProj, lastFp = last.project, last.oldFp
+		if len(batch) < chunk {
+			return nil
+		}
+	}
 }
 
 // RootCauseMember is one defect sharing a root-cause signature.

@@ -140,7 +140,7 @@ func (s *Service) BackfillOccurrences(ctx context.Context, project string, chunk
 		}
 		for _, sc := range batch {
 			rep.Scanned++
-			d, rerr := s.resolveAttachTx(ctx, tx, sc.in, cfgOf(sc.in.project))
+			d, rerr := s.resolveAttachTx(ctx, tx, sc.in, cfgOf(sc.in.project), nil)
 			if rerr != nil {
 				_ = tx.Rollback()
 				return nil, fmt.Errorf("backfill resolve %s: %w", sc.in.resultID, rerr)

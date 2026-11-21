@@ -47,6 +47,53 @@ func newDefectsEnv(t *testing.T) *consumerEnv {
 	return &consumerEnv{d: d, svc: NewService(d, DefaultSettings())}
 }
 
+// TestGetDefectLinksNameFallback (fix-defect-list-ux, the owner's
+// ask 5): the link carries the case's own NAME additively, and
+// fullName falls back to it — a broken result's case (name
+// "ui/smoke", no dotted full name) must never render as its bare
+// 26-char id again.
+func TestGetDefectLinksNameFallback(t *testing.T) {
+	env := newDefectsEnv(t)
+	ctx := context.Background()
+	seedDefect(t, env, "dfc_1", "p1", "known")
+	for _, c := range []struct{ id, name, full string }{
+		// the owner's exact shape: name only, no dotted full name
+		{id: "ce00372f83b629e2cdb29bc54", name: "ui/smoke", full: ""},
+		// the dotted hierarchy shape keeps its full name and its own name
+		{id: "cd9b26cfd2ecadd0ecea31afa", name: "api/login/timeout", full: "com.demo.api.LoginTimeoutTest.loginTimeout"},
+	} {
+		if _, err := env.d.Write.ExecContext(ctx,
+			`INSERT INTO test_cases (id, project_id, stable_key, key_kind, name, full_name, first_seen_at)
+			 VALUES (?, 'p1', ?, 'testcase-id', ?, ?, 1)`,
+			c.id, c.id, c.name, c.full); err != nil {
+			t.Fatalf("seed case %s: %v", c.id, err)
+		}
+		if _, err := env.d.Write.ExecContext(ctx,
+			`INSERT INTO defect_links (defect_id, case_id, created_at) VALUES ('dfc_1', ?, 1)`, c.id); err != nil {
+			t.Fatalf("seed link %s: %v", c.id, err)
+		}
+	}
+	_, links, _, _, _, err := env.svc.GetDefect(ctx, "p1", "dfc_1")
+	if err != nil {
+		t.Fatalf("get defect: %v", err)
+	}
+	if len(links) != 2 {
+		t.Fatalf("want 2 links, got %d", len(links))
+	}
+	byCase := map[string]*DefectLinkView{}
+	for _, l := range links {
+		byCase[l.CaseID] = l
+	}
+	bare := byCase["ce00372f83b629e2cdb29bc54"]
+	if bare == nil || bare.Name != "ui/smoke" || bare.FullName != "ui/smoke" {
+		t.Fatalf("nameless-full case: want Name=ui/smoke and the fullName fallback, got %+v", bare)
+	}
+	dotted := byCase["cd9b26cfd2ecadd0ecea31afa"]
+	if dotted == nil || dotted.FullName != "com.demo.api.LoginTimeoutTest.loginTimeout" || dotted.Name != "api/login/timeout" {
+		t.Fatalf("dotted case: want the full name kept and the name additive, got %+v", dotted)
+	}
+}
+
 func TestListDefectsStateClosed(t *testing.T) {
 	e := newDefectsEnv(t)
 	// every state once, then a second fixed one past the first page

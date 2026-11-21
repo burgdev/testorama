@@ -29,7 +29,7 @@ import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { Defect, ListEnvelope, ResultItem, TriageSuggestion } from '@/api/types'
 import { failText } from '@/lib/errorText'
-import { shortDefectId } from '@/lib/defectIdentity'
+import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useToastStore } from '@/stores/toast'
@@ -37,6 +37,7 @@ import TorFilter from '@/components/filter/TorFilter.vue'
 import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import IssueComposer from '@/components/defects/IssueComposer.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
+import DismissSuggestionAsk from '@/components/defects/DismissSuggestionAsk.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import { stateLabel } from '@/components/defects/workflow'
 import type { DraftPatternState, SignatureSuggestion } from '@/components/defects/signature'
@@ -254,23 +255,16 @@ async function confirmInPlace(s: TriageSuggestion) {
   }
 }
 
-async function dismissSuggestion(s: TriageSuggestion) {
-  if (dismissing.value) return
-  dismissing.value = true
-  if (draft.value?.suggestionId === s.id) draft.value = null // the row goes: its draft goes
-  try {
-    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/triage/queue/${encodeURIComponent(s.id)}/dismiss`, {
-      method: 'POST',
-      body: {},
-    })
-    toast.info('Suggestion dismissed')
-    emit('defects-changed')
-    await load()
-  } catch (err) {
-    toast.error(failText('Dismiss failed', err))
-  } finally {
-    dismissing.value = false
-  }
+/** The dismiss ASK (fix-suggestion-lifecycle S3): the strip asks
+ *  this-run vs future-ignore before the verb fires; the result's own
+ *  tab carries the run context. */
+const dismissAskId = ref('')
+function dismissSuggestion(s: TriageSuggestion) {
+  dismissAskId.value = dismissAskId.value === s.id ? '' : s.id
+}
+async function onDismissAskDone() {
+  dismissAskId.value = ''
+  emit('defects-changed')
 }
 </script>
 
@@ -424,6 +418,12 @@ async function dismissSuggestion(s: TriageSuggestion) {
           >
             <span class="rdt-line1">
               <DefectStatusGlyph status="queue" />
+              <!-- the SUG- identity chip (the ULID law): the dismiss ask
+                   names this id - it must exist on the surface it names -->
+              <span
+                class="rdt-idc tor-mono"
+                :title="suggestion.id"
+              >{{ shortSuggestionId(suggestion.id) }}</span>
               <span class="rdt-title">{{ suggestion.sampleMessage || suggestion.id }}</span>
               <!-- ONE-CLICK CONFIRM rides on the collapsed row (the
                    tier law: a T0 row fires here, a tiered one routes) -->
@@ -477,7 +477,8 @@ async function dismissSuggestion(s: TriageSuggestion) {
               <button
                 type="button"
                 class="rdt-btn"
-                :disabled="dismissing"
+                :disabled="dismissing || dismissAskId === suggestion.id"
+                :aria-expanded="dismissAskId === suggestion.id"
                 data-testid="result-defects-dismiss"
                 title="Dismiss: the failures stay unassigned"
                 @click="dismissSuggestion(suggestion)"
@@ -494,6 +495,17 @@ async function dismissSuggestion(s: TriageSuggestion) {
                 :size="12"
               /> Open in Defects</router-link>
             </div>
+            <!-- the dismiss ask sits UNDER the actions (the UX review's
+                 P2): the verb stays visible, the consequence follows -->
+            <DismissSuggestionAsk
+              v-if="dismissAskId === suggestion.id"
+              class="rdt-dismiss-ask"
+              :project="project"
+              :suggestion="suggestion"
+              :run-id="testrunId"
+              @done="onDismissAskDone"
+              @close="dismissAskId = ''"
+            />
           </div>
         </li>
       </ul>
@@ -658,6 +670,14 @@ async function dismissSuggestion(s: TriageSuggestion) {
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
   background: var(--color-bg-primary);
+}
+.rdt-dismiss-ask {
+  margin: var(--tor-space-2) 0 0;
+}
+.rdt-idc {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
 }
 .rdt-actions {
   display: flex;

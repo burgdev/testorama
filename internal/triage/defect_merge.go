@@ -13,12 +13,27 @@ package triage
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/burgdev/testorama/internal/ids"
 )
+
+// firstOccurrenceResultTx answers a defect's earliest occurrence's
+// result id ("" when the defect carries none): the fingerprint-registry
+// seed a defect merge captures before the void deletes the source's
+// occurrence rows.
+func firstOccurrenceResultTx(ctx context.Context, tx *sql.Tx, rebind func(string) string, defectID string) string {
+	var rid string
+	if err := tx.QueryRowContext(ctx, rebind(
+		`SELECT result_id FROM defect_occurrences WHERE defect_id = ? ORDER BY created_at, result_id LIMIT 1`),
+		defectID).Scan(&rid); err != nil {
+		return ""
+	}
+	return rid
+}
 
 // neverMatch is the void pattern (an empty negated class): while a
 // defect carries it, nothing attaches to the defect and its computed
@@ -239,34 +254,58 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	// target — the merge the queue entry promised.
 	absorbed := 0
 	if reason == "" {
-		_, abs, _, err := s.applyOverrideTx(ctx, tx, seq, tgt, merged.Message, merged.Trace, actor, nil)
+		applied, err := s.applyOverrideTx(ctx, tx, seq, tgt, merged.Message, merged.Trace, actor, nil)
 		if err != nil {
 			return nil, err
 		}
-		absorbed = abs
+		absorbed = applied.absorbed
 	}
 
 	// (2) Void the source: every occurrence detaches (the never-match
-	// pattern claims nothing) and re-enters the matching order - the
-	// target's fresh override (broadened above, same tx) attaches the
-	// same-shape ones; the rest tier-2 suggest or re-queue. The source's
-	// fingerprint stays unclaimed for good (no resurrection). The void's
-	// own absorb pass can claim nothing (neverMatch matches nothing).
-	//
-	// MUST-2 (fix round): when the target's pair already covers the
-	// source's shape (already-covered), the detached occurrences PIN to
-	// the target instead of re-entering matching — the recompute collapse
-	// can leave twins sharing one fingerprint, and matching would hand
-	// the occurrences to the ordered-first twin, not the human-picked
-	// survivor. The target's pattern covers them by definition of
-	// already-covered, so the pin is exact, not an approximation.
-	var pin *Defect
-	if reason == "already-covered" {
-		pin = tgt
-	}
-	detached, _, _, err := s.applyOverrideTx(ctx, tx, seq, src, neverMatch, "", actor, pin)
+	// pattern claims nothing) and PINS to the target (the S1 fix,
+	// generalizing MUST-2 to every reason: the human said "these are one
+	// defect", so re-entering matching is the bug). The reported merge
+	// stray came from exactly that re-entry: occurrences a human
+	// ASSERTED into the source (confirm-into, the message-tier merge)
+	// were never covered by either defect's effective pattern, so the
+	// union could not cover them either and tier 3/4 minted fresh
+	// suggestions. The pin ends the class: nothing detaches into
+	// matching, nothing strays. The source's fingerprint stays unclaimed
+	// as a DEFECT key (no resurrection); the registry claim below is
+	// what routes its future failures to the survivor.
+	pin := tgt
+	// The registry seed: the source's earliest occurrence, captured
+	// BEFORE the void deletes its occurrence rows (the alias recompute
+	// re-derives the shape from this result under the current formula).
+	mergeSeed := firstOccurrenceResultTx(ctx, tx, s.db.Rebind, src.ID)
+	applied, err := s.applyOverrideTx(ctx, tx, seq, src, neverMatch, "", actor, pin)
 	if err != nil {
 		return nil, err
+	}
+	detached := applied.detached
+
+	// (2b) The registry moves (S5): every claim the source owns rides
+	// the survivor, the source's OWN fingerprint becomes a claim on the
+	// target (source='defect-merge'), and — the code review's must-fix
+	// 3 — EVERY DISTINCT PINNED SHAPE is claimed too, each seeded with
+	// its own earliest pinned occurrence: a non-broadened merge
+	// (opposite-wildcards, target-patternless) pins occurrences no
+	// regex will ever cover, and without their claims the source's
+	// other shapes mint strays on their next failure (the spec's
+	// Merge-then-rerun breaks).
+	if err := s.moveAliasClaimsTx(ctx, tx, project, src.ID, tgt.ID); err != nil {
+		return nil, err
+	}
+	if err := s.claimFingerprintTx(ctx, tx, project, src.Fingerprint, tgt.ID, ClaimDefectMerge, actor, mergeSeed); err != nil {
+		return nil, err
+	}
+	for _, ps := range applied.pinnedShapes {
+		if ps.fingerprint == src.Fingerprint {
+			continue // already claimed (the source's own shape, above)
+		}
+		if err := s.claimFingerprintTx(ctx, tx, project, ps.fingerprint, tgt.ID, ClaimDefectMerge, actor, ps.seed); err != nil {
+			return nil, err
+		}
 	}
 
 	// (3) Optional retire: the machine allows →invalid from any state;

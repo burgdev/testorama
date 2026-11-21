@@ -18,7 +18,6 @@ package triage
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 )
 
@@ -76,9 +75,13 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 	// listing (project, hidden gate, state/kind/category, visibility),
 	// fetched whole (the run scope is computed, so SQL cannot page) —
 	// the queue is bounded in practice; the cap keeps a pathological
-	// project honest.
-	where := []string{"project_id = ?", hiddenSuggestionTie}
-	args := []any{project}
+	// project honest. THE RUN HIDE (fix-suggestion-lifecycle S3): a row
+	// the reader dismissed FOR THIS RUN (dismissed_run_id = this run)
+	// stays out of exactly this feed; every other run's feed and the
+	// plain queue keep showing it (the shape is still open and still
+	// failing).
+	where := []string{"project_id = ?", hiddenSuggestionTie, `(dismissed_run_id = '' OR dismissed_run_id <> ?)`}
+	args := []any{project, testrun}
 	if state != "all" {
 		where = append(where, "state = ?")
 		args = append(args, state)
@@ -100,10 +103,7 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 		where = append(where, frag)
 		args = append(args, vargs...)
 	}
-	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
-		category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
-		COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
-		resolved_at, COALESCE(resolved_by,''), COALESCE(anchor_at,0)
+	q := `SELECT ` + suggestionCols + `
 		FROM triage_suggestions WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY last_seen_at DESC, id LIMIT ?`
 	cands, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), append(args, runScopeCandidatesCap)...)
@@ -114,20 +114,9 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 
 	out := []Suggestion{}
 	for cands.Next() {
-		var sg Suggestion
-		var resolved sql.NullInt64
-		var rawSignature string
-		var anchor int64
-		if err := cands.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID,
-			&sg.ResultID, &sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
-			&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy, &anchor); err != nil {
-			return nil, 0, badReq("scan run-scope candidate: %v", err)
-		}
-		sg.Signature = signatureOf(rawSignature)
-		sg.AnchorAt = anchor
-		if resolved.Valid {
-			v := resolved.Int64
-			sg.ResolvedAt = &v
+		sg, serr := scanSuggestion(cands)
+		if serr != nil {
+			return nil, 0, badReq("scan run-scope candidate: %v", serr)
 		}
 		switch {
 		case sg.Kind == "fingerprint":
@@ -150,7 +139,7 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 		default:
 			continue // kind 'verify' claims no result set of its own
 		}
-		out = append(out, sg)
+		out = append(out, *sg)
 	}
 	if err := cands.Err(); err != nil {
 		return nil, 0, badReq("walk run-scope candidates: %v", err)

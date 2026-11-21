@@ -657,6 +657,11 @@ func sweepBodies(s *sweepSeeds) map[string]string {
 		"POST /triage/queue/bulk":                          `{"ids":[],"action":"confirm"}`,
 		"POST /triage/queue/{id}/confirm":                  "",
 		"POST /triage/queue/{id}/dismiss":                  "",
+		// the lifecycle verbs (fix-suggestion-lifecycle): the row's PATCH,
+		// the reopen, and the registry's remove (the split)
+		"PATCH /triage/queue/{id}":                        `{"title":"sw-probe"}`,
+		"POST /triage/queue/{id}/reopen":                  "",
+		"DELETE /defects/{id}/fingerprints/{fingerprint}": "",
 	}
 }
 

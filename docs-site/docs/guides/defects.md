@@ -19,8 +19,8 @@ failures all link to open defects is `unstable`, not `failed`.
 Failures arrive as **suggestions**: groups the signature engine could
 not fully match, and message-only matches (same message, different
 trace) that never attach on their own. Confirm a suggestion to create
-(or extend) a defect in state `known` with the case linked; dismiss
-drops it. The queue lives in the web UI and the CLI:
+(or extend) a defect in state `known` with the case linked; a dismiss
+asks what you mean (below). The queue lives in the web UI and the CLI:
 
 ```console
 $ testo triage                    # the open queue
@@ -29,7 +29,29 @@ $ testo triage dismiss s91
 ```
 
 Confirming is safe to repeat: the same failure never creates a second
-defect, and every decision lands in the triage log.
+defect, and every decision lands in the triage log. Confirming also
+attaches **all** of the suggestion's failures, not just the first one:
+a re-triage pass picks up the historical members in the background.
+
+### Dismissing: this run or in future
+
+A dismiss is a decision with a scope, so the web UI asks which one
+you mean:
+
+- **Dismiss for this run** hides the row from that run's pending list
+  only. The suggestion stays open: the next failing run surfaces it
+  again. Use it when the failure is known and only this run's noise
+  matters.
+- **Ignore in future** makes the row sticky. It leaves the open queue
+  but stays live: later failures of the same shape bump the dismissed
+  row quietly (a `dismissed` filter in the registry shows them, with
+  the quiet failure count and the last-seen time) instead of opening a
+  new suggestion. Optionally set a date and the row resurfaces on its
+  own after it; with no date it stays quiet until someone reopens it
+  from the same filter.
+
+The CLI's `testo triage dismiss` and a plain API `POST …/dismiss`
+are the second choice without a date (the back-compat default).
 
 ## Mutes
 
@@ -165,4 +187,18 @@ confirming does before it fires.
 The queue endpoint carries the same scoping over HTTP:
 `GET /api/v1/projects/{p}/triage/queue?testrun=trn_…` answers only
 the suggestions claiming failures in that run (each row with a
-`runOccurrences` count).
+`runOccurrences` count). Rows dismissed **for this run** stay out of
+exactly that feed.
+
+### Claimed shapes: merges that stick
+
+Confirming a suggestion **into** an existing defect (the Signature
+tab's *Merge into this defect*, or a message-tier one-click merge)
+also **claims the shape**: the defect's Signature tab lists the
+claimed fingerprints beside its own, and future failures of a claimed
+shape route to that defect instead of re-suggesting. Merges move the
+claims to the surviving defect. Removing a claim (the list's *Remove*
+verb) is the split: the shape's occurrences go back through triage
+and its future failures ask again. Suggestion ids read `SUG-` plus
+their last characters (the full id rides the tooltip), the same
+collision-safe form defect ids use.

@@ -97,6 +97,37 @@ type reTriageRun struct {
 	// dirty: a save landed while the pass ran — chunks already scanned
 	// answered with the OLD pattern, so the pass rescans once more.
 	dirty bool
+	// attachFps (fix-suggestion-lifecycle S1): non-nil narrows the pass
+	// to ATTACH-ONLY for exactly these shapes: fingerprint -> the defect
+	// the confirmed suggestion became. A confirm's members pass attaches
+	// the N-1 historical results of the confirmed shape that nobody owns
+	// (the P3 fix) and NEVER moves a foreign occurrence: over-split beats
+	// over-merge, the full convergence pass stays the pattern save's own,
+	// and a confirm kicking while a save lands can no longer steal its
+	// move (the attribution race the overlap tests pin).
+	attachFps map[string]string
+}
+
+// retriageKick is one queued pass start (the lane's FIFO item).
+type retriageKick struct {
+	actor, project, defectID, trigger string
+	run                               *reTriageRun
+	fps                               map[string]string
+	// absorbed (the code review's must-fix 5): attach-only kicks merged
+	// into this pending pass - their runs share its outcome when it
+	// finishes (no surface hangs on a pass that never runs alone).
+	absorbed []*reTriageRun
+}
+
+// retriageLane serializes one PROJECT's passes (fix-suggestion-lifecycle
+// S1: the confirm kick made concurrent passes common, and two passes
+// interleaving chunk transactions over the same failures steal each
+// other's moves — the moved-count attribution and the chunk keyset both
+// assume one pass at a time per project). FIFO: a kick queued behind a
+// running pass starts when that pass finishes.
+type retriageLane struct {
+	running bool
+	queue   []retriageKick
 }
 
 // retriageKey scopes the one-pass-at-a-time guard.
@@ -116,7 +147,12 @@ func (s *Service) StartReTriage(ctx context.Context, actor, project, defectID, t
 		s.retri = map[string]*reTriageRun{}
 	}
 	key := retriageKey(project, defectID)
-	if run := s.retri[key]; run != nil && run.status.State == ReTriageRunning {
+	// The per-defect dedup merges only into a FULL pass (the running
+	// pass rescans and answers). An ATTACH-ONLY members pass running for
+	// this defect does NOT subsume a full ask: a new full run starts and
+	// the lane serializes it (the old pass finishes on its own object;
+	// its status writes go nowhere the editor reads).
+	if run := s.retri[key]; run != nil && run.status.State == ReTriageRunning && run.attachFps == nil {
 		run.dirty = true
 		st := run.status
 		s.retriMu.Unlock()
@@ -132,11 +168,157 @@ func (s *Service) StartReTriage(ctx context.Context, actor, project, defectID, t
 	}}
 	s.retri[key] = run
 	s.retriMu.Unlock()
-	// detached context: the pass outlives the request that started it
-	go s.runReTriage(context.Background(), actor, project, defectID, run)
+	s.kickReTriageLane(actor, project, defectID, trigger, run, nil)
 	st := run.status
 	return &st, nil
 }
+
+// StartFingerprintReTriage is the confirm path's members pass
+// (fix-suggestion-lifecycle S1, the P3 fix): an ATTACH-ONLY replay for
+// exactly the confirmed shapes (fingerprint -> defect). It attaches the
+// historical results of the shape that nobody owns, resolves the queue
+// entries whose members found their defect, and moves nothing: a
+// foreign owner is the over-split law's business (a human merge), and a
+// confirm must never race a concurrent pattern save's convergence pass
+// for its moves. Same lane, same status surface; the bulk confirm
+// collapses every row into ONE call here (the risk-4 rule).
+func (s *Service) StartFingerprintReTriage(ctx context.Context, actor, project, defectID, trigger string, fps map[string]string) (*ReTriageStatus, error) {
+	if _, _, _, _, _, err := s.GetDefect(ctx, project, defectID); err != nil {
+		return nil, err
+	}
+	if len(fps) == 0 {
+		// nothing to attach (a scope/verify confirm never calls here, but
+		// the guard keeps the contract total)
+		return &ReTriageStatus{State: ReTriageIdle}, nil
+	}
+	s.retriMu.Lock()
+	if s.retri == nil {
+		s.retri = map[string]*reTriageRun{}
+	}
+	key := retriageKey(project, defectID)
+	if run := s.retri[key]; run != nil && run.status.State == ReTriageRunning {
+		// the same defect's pass is already live. A FULL pass subsumes
+		// the attach-only ask (its rescan resolves the shapes through
+		// the matcher); an attach-only pass WIDENS with the new shapes
+		// and rescans. Either way the dirty flag forces the rescan.
+		if run.attachFps != nil {
+			// COPY-ON-WRITE (the race law): the running pass's goroutine
+			// reads this map without the lock, so it is never mutated in
+			// place: a widened snapshot replaces the field, every chunk
+			// picks up whichever immutable snapshot it sees.
+			merged := make(map[string]string, len(run.attachFps)+len(fps))
+			for fp, did := range run.attachFps {
+				merged[fp] = did
+			}
+			for fp, did := range fps {
+				merged[fp] = did
+			}
+			run.attachFps = merged
+		}
+		run.dirty = true
+		st := run.status
+		s.retriMu.Unlock()
+		return &st, nil
+	}
+	total, err := s.retriageTotal(ctx, project)
+	if err != nil {
+		s.retriMu.Unlock()
+		return nil, err
+	}
+	run := &reTriageRun{status: ReTriageStatus{
+		State: ReTriageRunning, Total: total, StartedAt: nowMillis(), Trigger: trigger,
+	}, attachFps: fps}
+	s.retri[key] = run
+	s.retriMu.Unlock()
+	s.kickReTriageLane(actor, project, defectID, trigger, run, fps)
+	st := run.status
+	return &st, nil
+}
+
+// kickReTriageLane hands one ready pass to the project's lane: FIFO
+// behind any running pass (concurrent passes over one project's
+// failures steal each other's moves; the queue keeps every pass's
+// answer deterministic and the serialized write pool un-contended).
+func (s *Service) kickReTriageLane(actor, project, defectID, trigger string, run *reTriageRun, fps map[string]string) {
+	s.retriMu.Lock()
+	if s.retriLanes == nil {
+		s.retriLanes = map[string]*retriageLane{}
+	}
+	lane := s.retriLanes[project]
+	if lane == nil {
+		lane = &retriageLane{}
+		s.retriLanes[project] = lane
+	}
+	kick := retriageKick{actor: actor, project: project, defectID: defectID, trigger: trigger, run: run, fps: fps}
+	if !lane.running {
+		lane.running = true
+		s.retriMu.Unlock()
+		// detached context: the pass outlives the request that started it
+		go s.runReTriageLane(context.Background(), kick)
+		return
+	}
+	// THE KICK MERGE (must-fix 5): attach-only kicks combine into the
+	// ONE pending members pass instead of queueing N whole-project
+	// scans (twenty single confirms must not make the pattern save's
+	// pass wait behind twenty sweeps). The fingerprint maps union
+	// directly; the absorbed runs share the merged pass's outcome.
+	if fps != nil {
+		for i := range lane.queue {
+			if lane.queue[i].fps != nil {
+				merged := make(map[string]string, len(lane.queue[i].fps)+len(fps))
+				for k, v := range lane.queue[i].fps {
+					merged[k] = v
+				}
+				for k, v := range fps {
+					merged[k] = v
+				}
+				lane.queue[i].fps = merged
+				lane.queue[i].absorbed = append(lane.queue[i].absorbed, run)
+				s.retriMu.Unlock()
+				return
+			}
+		}
+	}
+	lane.queue = append(lane.queue, kick)
+	s.retriMu.Unlock()
+}
+
+// runReTriageLane runs one kick's pass, then drains the lane's queue
+// until empty (the single goroutine per project keeps the passes
+// strictly ordered).
+func (s *Service) runReTriageLane(ctx context.Context, kick retriageKick) {
+	for {
+		s.runReTriage(ctx, kick.actor, kick.project, kick.defectID, kick.run)
+		// the merged kicks' runs share the outcome (must-fix 5): none of
+		// their surfaces may hang on a pass that ran inside another.
+		if len(kick.absorbed) > 0 {
+			s.retriMu.Lock()
+			st := kick.run.status
+			for _, r := range kick.absorbed {
+				r.status.State = st.State
+				r.status.Total, r.status.Scanned = st.Total, st.Scanned
+				r.status.Attached, r.status.Moved = st.Attached, st.Moved
+				r.status.FinishedAt, r.status.Error = st.FinishedAt, st.Error
+			}
+			s.retriMu.Unlock()
+		}
+		s.retriMu.Lock()
+		lane := s.retriLanes[kick.project]
+		if lane == nil || len(lane.queue) == 0 {
+			if lane != nil {
+				lane.running = false
+			}
+			s.retriMu.Unlock()
+			return
+		}
+		kick = lane.queue[0]
+		lane.queue = lane.queue[1:]
+		s.retriMu.Unlock()
+	}
+}
+
+// runReTriage is the pass itself (unchanged core; the lane goroutine is
+// the only caller).
 
 // ReTriageStatusOf answers the defect's current/last pass (idle zero
 // status when none ever ran). Same gate as StartReTriage.
@@ -241,7 +423,13 @@ func (s *Service) runReTriage(ctx context.Context, actor, project, defectID stri
 				break
 			}
 
-			a, m, err := s.retriageChunkTx(ctx, actor, project, batch)
+			// the attach-only set is an IMMUTABLE snapshot per chunk (a
+			// concurrent widen replaces the field; never mutates the map
+			// this goroutine may be iterating)
+			s.retriMu.Lock()
+			fpsSnap := run.attachFps
+			s.retriMu.Unlock()
+			a, m, err := s.retriageChunkTx(ctx, actor, project, batch, fpsSnap)
 			if err != nil {
 				fail(err)
 				return
@@ -303,7 +491,14 @@ func (s *Service) runReTriage(ctx context.Context, actor, project, defectID stri
 // occurrence insert is ON CONFLICT DO NOTHING and the counter bumps
 // ride the wrote-gate, so a re-scan of an already-converged world
 // writes nothing.
-func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, batch []retriageScanned) (int64, int64, error) {
+//
+// attachFps non-nil (fix-suggestion-lifecycle, the confirm members
+// pass): ATTACH-ONLY for exactly those shapes. A result whose
+// fingerprint is in the set and that NO defect owns attaches to the
+// set's defect; everything else - foreign owners, other shapes - is
+// left alone (over-split beats over-merge; the full convergence pass
+// stays the pattern save's own, so a confirm can never race it).
+func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, batch []retriageScanned, attachFps map[string]string) (int64, int64, error) {
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, 0, err
@@ -315,7 +510,53 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 	var attached, moved int64
 	touched := map[string]bool{}
 	for _, sc := range batch {
-		d, rerr := s.resolveAttachTx(ctx, tx, sc.in, cfg)
+		if attachFps != nil {
+			// the members pass: only the confirmed shapes, only unowned
+			// results, never a move - and only when the CURRENT matcher
+			// still agrees (resolveAttachTx resolves to the set's
+			// target): a pattern save or claim removal that landed
+			// between the confirm and this pass already answered the
+			// shape's question, and the pass must not resurrect what the
+			// human narrowed away.
+			fp := Fingerprint(cfg, sc.in.stableKey, sc.in.status, sc.in.message, sc.in.trace)
+			defectID, mine := attachFps[fp]
+			if !mine {
+				continue
+			}
+			owners, qerr := s.occurrenceOwnersTx(ctx, tx, sc.in.resultID)
+			if qerr != nil {
+				return 0, 0, qerr
+			}
+			if len(owners) > 0 {
+				continue // owned (by anyone): a human's merge question, never a steal
+			}
+			d, rerr := s.resolveAttachTx(ctx, tx, sc.in, cfg, nil)
+			if rerr != nil {
+				return 0, 0, fmt.Errorf("re-triage members resolve %s: %w", sc.in.resultID, rerr)
+			}
+			if d == nil || d.ID != defectID {
+				continue // the matcher no longer routes this shape to the target
+			}
+			wrote, aerr := s.attachTx(ctx, tx, seq, d, sc.in.resultID, sc.in.caseID, project,
+				sc.in.testRunID, sc.in.resultCreatedAt, true, actor)
+			if aerr != nil {
+				return 0, 0, fmt.Errorf("re-triage members attach %s: %w", sc.in.resultID, aerr)
+			}
+			if wrote {
+				attached++
+				touched[d.ID] = true
+				// the queue entry's question is answered for this result
+				if _, uerr := tx.ExecContext(ctx, s.db.Rebind(
+					`UPDATE triage_suggestions SET state = 'confirmed', resolution = ?, defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+					 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
+					   AND (result_id = ? OR last_result_id = ?)`),
+					ResRetriage, d.ID, nowMillis(), actor, nowMillis(), project, sc.in.resultID, sc.in.resultID); uerr != nil {
+					return 0, 0, fmt.Errorf("re-triage resolve suggestion %s: %w", sc.in.resultID, uerr)
+				}
+			}
+			continue
+		}
+		d, rerr := s.resolveAttachTx(ctx, tx, sc.in, cfg, nil)
 		if rerr != nil {
 			return 0, 0, fmt.Errorf("re-triage resolve %s: %w", sc.in.resultID, rerr)
 		}
@@ -382,13 +623,14 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 		}
 		// The failure now has a defect: resolve any open suggestion
 		// carrying it (seed or latest member) — the queue entry's
-		// question is answered by the pattern.
+		// question is answered by the pattern. The resolution column
+		// names the how (fix-suggestion-lifecycle S2).
 		if didMove || wrote {
 			if _, uerr := tx.ExecContext(ctx, s.db.Rebind(
-				`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+				`UPDATE triage_suggestions SET state = 'confirmed', resolution = ?, defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
 				 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
 				   AND (result_id = ? OR last_result_id = ?)`),
-				d.ID, nowMillis(), actor, nowMillis(), project, sc.in.resultID, sc.in.resultID); uerr != nil {
+				ResRetriage, d.ID, nowMillis(), actor, nowMillis(), project, sc.in.resultID, sc.in.resultID); uerr != nil {
 				return 0, 0, fmt.Errorf("re-triage resolve suggestion %s: %w", sc.in.resultID, uerr)
 			}
 		}

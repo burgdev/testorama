@@ -1771,7 +1771,11 @@
                       "type": "integer"
                     },
                     "fullName": {
-                      "description": "",
+                      "description": "the dotted full name; the case's own name when the case carries none",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "the case's own name (additive, fix-defect-list-ux)",
                       "type": "string"
                     }
                   },
@@ -2578,6 +2582,71 @@
               "$ref": "#/components/schemas/SavedFilter"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "FingerprintClaim": {
+        "description": "One registry claim (fix-suggestion-lifecycle)",
+        "properties": {
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdBy": {
+            "description": "the human who asserted the claim",
+            "type": "string"
+          },
+          "defectId": {
+            "description": "the owning defect",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "the claimed shape hash",
+            "type": "string"
+          },
+          "own": {
+            "description": "true when this is the defect's own stored fingerprint, not a claim row",
+            "type": "boolean"
+          },
+          "seedResultId": {
+            "description": "the seed result the recompute re-derives the hash from",
+            "type": "string"
+          },
+          "source": {
+            "description": "confirm-into | merge-candidate | defect-merge | own (the defect's stored fingerprint, tier 2's key)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FingerprintClaimList": {
+        "description": "The Signature tab's shape surface",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FingerprintClaim"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "FingerprintClaimRemoved": {
+        "description": "The split's outcome",
+        "properties": {
+          "defect": {
+            "$ref": "#/components/schemas/DefectView"
+          },
+          "detached": {
+            "description": "occurrences released back into triage",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "description": "the released shape hash",
+            "type": "string"
           }
         },
         "type": "object"
@@ -5953,9 +6022,22 @@
             },
             "type": "array"
           },
+          "mode": {
+            "description": "applies to dismiss: future (default) | run",
+            "type": "string"
+          },
           "note": {
             "description": "",
             "type": "string"
+          },
+          "runId": {
+            "description": "mode=run: the run whose feed hides the rows",
+            "type": "string"
+          },
+          "until": {
+            "description": "mode=future: optional resurface date (unix millis)",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -5992,8 +6074,53 @@
       "QueueDismiss": {
         "description": "Dismiss body",
         "properties": {
+          "mode": {
+            "description": "future (default) | run: the dismiss ask's answer. future ignores the shape going forward (sticky); run hides the row from one run's feed only",
+            "type": "string"
+          },
           "note": {
             "description": "triage-log note",
+            "type": "string"
+          },
+          "runId": {
+            "description": "mode=run: the run whose feed hides the row",
+            "type": "string"
+          },
+          "until": {
+            "description": "mode=future: optional resurface date (unix millis). Absent = until a human reopens it",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "QueuePatch": {
+        "description": "Suggestion patch body (fix-suggestion-lifecycle)",
+        "properties": {
+          "draftPattern": {
+            "description": "the persisted draft signature pair",
+            "properties": {
+              "message": {
+                "description": "",
+                "type": "string"
+              },
+              "trace": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "note": {
+            "description": "the row's own annotation",
+            "type": "string"
+          },
+          "pinned": {
+            "description": "pinned rows sort first in the queue",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "the editable title (empty = derive from the message head)",
             "type": "string"
           }
         },
@@ -17618,6 +17745,142 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/defects/{id}/fingerprints": {
+      "get": {
+        "description": "The Signature tab's shape surface (fix-suggestion-lifecycle S5): the defect's OWN stored fingerprint (tier 2's key, first) plus every registry claim (tier 1b) a confirm-into, a message-tier merge or a defect merge wrote: source, author, time and the seed result the recompute re-derives from. One owner per fingerprint by PK; the latest human assertion wins",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FingerprintClaimList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "List fingerprint claims",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/fingerprints/{fingerprint}": {
+      "delete": {
+        "description": "The SPLIT: the claim dies, the shape's occurrences on this defect re-enter triage (they attach elsewhere or re-mint the suggestion with split-from lineage), and a future failure of the shape re-mints the question. The defect's OWN stored fingerprint refuses 409 (edit the signature, not the registry); an override that still covers the shape keeps its occurrences (the ownership rule)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fingerprint",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternClear"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FingerprintClaimRemoved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Remove a fingerprint claim",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/defects/{id}/issue-draft": {
       "get": {
         "description": "The copy-issue-text composer render — the SAME server-side fn the create endpoint files (title/message/traceback/environment/frequency/cases/runs/history/patterns)",
@@ -27985,7 +28248,7 @@
     },
     "/api/v1/projects/{project}/triage/queue/{id}": {
       "get": {
-        "description": "Suggestion detail (the v2 view's suggestion subject): the row plus its root-cause sibling defects (each a Merge-into-this-defect target, V2-B1) and the effective signature anchor (V2 minor)",
+        "description": "Suggestion detail (the v2 view's suggestion subject): the row plus its root-cause sibling defects (each a Merge-into-this-defect target, V2-B1) and the effective signature anchor (V2 minor). Lifecycle fields ride the row (fix-suggestion-lifecycle): resolution (how a terminal row ended), absorbedInto (a recompute-fold tombstone's redirect), title/note/pinned/draftPattern (the editable surface), dismissedUntil/dismissedSeen (the sticky dismiss), splitFromDefect (a narrowing mint's lineage)",
         "parameters": [
           {
             "in": "path",
@@ -28037,6 +28300,73 @@
           }
         },
         "summary": "Get a suggestion",
+        "tags": [
+          "triage"
+        ]
+      },
+      "patch": {
+        "description": "The row's own edit (fix-suggestion-lifecycle S4): title (never a bare hash: the row derives from the message head while empty), the persisted draft pattern (retiring the client-only draft that lived in one browser tab: any confirm that creates a defect picks it up as the born override), a note, a pin (pinned rows sort first). An absent field keeps its value; the empty draft pair clears the draft; only live (open or dismissed) rows edit, terminal rows refuse 409",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueuePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Edit a suggestion",
         "tags": [
           "triage"
         ]
@@ -28192,7 +28522,7 @@
     },
     "/api/v1/projects/{project}/triage/queue/{id}/dismiss": {
       "post": {
-        "description": "Dismiss a suggestion (no action)",
+        "description": "The dismiss ASK's answer (fix-suggestion-lifecycle S3): mode future (default) ignores the shape going forward: the row stays live, later failures bump it silently (dismissedSeen counts the quiet failures), an optional until date resurfaces it on the failure that arrives past it, no until means until a human reopens it; mode run hides the row from exactly one run's scoped feed (runId names the run) while the row itself stays open and keeps counting. The zero body is the classic future-dismiss",
         "parameters": [
           {
             "in": "path",
@@ -28330,6 +28660,68 @@
           }
         },
         "summary": "List suggestion occurrences",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/triage/queue/{id}/reopen": {
+      "post": {
+        "description": "Flip a dismissed row back open (the answer to a quiet counter that kept growing; the dismissedSeen history stays on the row). A this-run hide clears with the same verb. Terminal rows (confirmed, absorbed) never reopen: they are history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueDismiss"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Reopen a suggestion",
         "tags": [
           "triage"
         ]

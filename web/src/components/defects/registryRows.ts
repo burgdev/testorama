@@ -53,10 +53,10 @@ import { shortCaseId } from '@/lib/caseIdentity'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 
 /** the four filter chips; the run view's grammar (Total = the empty set) */
-export type RegistryChip = 'open' | 'closed' | 'queue' | 'muted'
+export type RegistryChip = 'open' | 'closed' | 'queue' | 'dismissed' | 'muted'
 
 /** canonical URL order for ?status= */
-export const REGISTRY_CHIPS: readonly RegistryChip[] = ['open', 'closed', 'queue', 'muted']
+export const REGISTRY_CHIPS: readonly RegistryChip[] = ['open', 'closed', 'queue', 'dismissed', 'muted']
 
 export const CHIP_LABELS: Record<RegistryChip, string> = {
   open: 'Open',
@@ -65,6 +65,10 @@ export const CHIP_LABELS: Record<RegistryChip, string> = {
    *  on, not the mechanism (matching the glyph's own title
    *  "Suggestion"); the URL key stays `queue` */
   queue: 'Suggested',
+  /** fix-suggestion-lifecycle S3: the sticky dismiss's way back — the
+   *  dismissed rows (their quiet counters live here, the reopen verb
+   *  one click away in the detail) */
+  dismissed: 'Dismissed',
   muted: 'Muted',
 }
 
@@ -111,7 +115,9 @@ function matchesChipAlone(row: UnifiedRow, chip: RegistryChip): boolean {
     case 'closed':
       return row.kind === 'defect' && defectBucket(row.defect!.state) === 'closed'
     case 'queue':
-      return row.kind === 'queue'
+      return row.kind === 'queue' && row.suggestion!.state !== 'dismissed'
+    case 'dismissed':
+      return row.kind === 'queue' && row.suggestion!.state === 'dismissed'
     case 'muted':
       return row.kind === 'mute'
     default:
@@ -187,7 +193,7 @@ export interface GroupedRegistry {
  *  words (§3.2's vocabulary; empty groups are hidden by construction —
  *  only keys with rows are returned) */
 function statusGroupOf(row: UnifiedRow): string {
-  if (row.kind === 'queue') return 'suggested'
+  if (row.kind === 'queue') return row.suggestion!.state === 'dismissed' ? 'dismissed' : 'suggested'
   if (row.kind === 'mute') return 'muted'
   switch (row.defect!.state) {
     case 'new':
@@ -203,6 +209,7 @@ function statusGroupOf(row: UnifiedRow): string {
 
 const STATUS_GROUP_ORDER: readonly { key: string; label: string }[] = [
   { key: 'suggested', label: 'Suggested' },
+  { key: 'dismissed', label: 'Dismissed' },
   { key: 'new', label: 'New' },
   { key: 'open', label: 'Open' },
   { key: 'verifying', label: 'Verifying' },
@@ -336,11 +343,15 @@ export function sortValueOf(row: UnifiedRow, k: RegistrySortKey): string | numbe
  *  strays in one list would otherwise collide on the same title with
  *  nothing to tell them apart */
 export function suggestionTitle(s: {
+  /** the row's editable title (fix-suggestion-lifecycle S4): when a
+   *  human titled the row it wins over the derived message head */
+  title?: string
   sampleMessage?: string
   sampleTrace?: string
   sampleStatus?: string
   caseId?: string
 }): string {
+  if (s.title) return s.title
   const head = (t?: string) => {
     for (const line of (t ?? '').split('\n')) {
       const v = line.trim()

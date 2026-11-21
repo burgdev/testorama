@@ -280,10 +280,12 @@ describe('ask 1: the row (badge chip + facts line 1, title line 2)', () => {
     w.unmount()
   })
 
-  it('a suggestion carries the kind chip as its line-1 identity mark', async () => {
+  it('a suggestion carries its SUG- chip as the line-1 identity mark (the ULID law)', async () => {
     const w = await mountDefects()
     const line1 = w.find('[data-suggestion="sug-bare"] .line1')
-    expect(line1.find('.idc').exists()).toBe(false)
+    // fix-suggestion-lifecycle S2: queue rows mint sug_ ids; the chip is
+    // prefix + last 7, the full id rides the title
+    expect(line1.find('.idc').exists()).toBe(true)
     expect(line1.find('.kind').text()).toContain('suggestion')
     w.unmount()
   })

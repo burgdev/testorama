@@ -248,11 +248,12 @@ describe('M10: rows teach their kind (the suffix chip + the separated aria name)
     const row = w.find('[data-suggestion="sug-plain"]')
     expect(row.attributes('role')).toBe('treeitem')
     // comma-separated, in the row's visual order (fix round 2: the
-    // badge chip leads — it is the first visible thing; the kind chip
-    // stands in for suggestions — then the state word, the count, the
-    // title)
+    // badge chip leads — it is the first visible thing; the SUG- chip
+    // is the suggestion's identity mark since queue rows mint sug_
+    // ids, fix-suggestion-lifecycle S2 — then the state word, the
+    // count, the title)
     expect(row.attributes('aria-label')).toBe(
-      'fingerprint suggestion, Suggested, 9×, expected 200, got 500',
+      'sug-plain, Suggested, 9×, expected 200, got 500',
     )
     // the defect twin's name leads with its DFC chip id
     expect(w.find('[data-defect="d1"]').attributes('aria-label')).toBe('d1, New, 2×, expected 200, got 500')

@@ -178,7 +178,7 @@ const LEDGER: Record<string, [number, number]> = {
   // gone; the compare entry is the shared CompareButton (report zone)
   'components/defects/runs/RunsRow.vue': [4, 8],
   'components/defects/runs/RunsGroupHeader.vue': [2, 3],
-  'components/defects/tabs/SignatureTab.vue': [4, 6],
+  'components/defects/tabs/SignatureTab.vue': [5, 7],
 }
 
 describe('FX-4 floors and caps — the defect view type laws', () => {

@@ -150,7 +150,7 @@ const emit = defineEmits<{
   'bulk-mute-open': []
   'bulk-mute-done': []
   /** queue bulk (§1.3): T1 under the threshold, the strip at 10+ */
-  'queue-bulk': [action: 'confirm' | 'dismiss', ids: string[]]
+  'queue-bulk': [action: 'confirm' | 'dismiss', ids: string[], until?: number]
   clear: []
   open: [row: UnifiedRow]
   'set-cursor': [id: string]
@@ -181,6 +181,7 @@ const countLine = computed(() => {
   if (props.chipCounts.open) parts.push(`${props.chipCounts.open} open`)
   if (props.chipCounts.closed) parts.push(`${props.chipCounts.closed} closed`)
   if (props.chipCounts.queue) parts.push(`${props.chipCounts.queue} suggested`)
+  if (props.chipCounts.dismissed) parts.push(`${props.chipCounts.dismissed} dismissed`)
   if (props.chipCounts.muted) parts.push(`${props.chipCounts.muted} muted`)
   return parts.join(' · ') || 'no rows yet'
 })
@@ -658,9 +659,28 @@ const busy = computed(() => props.acting === 'bulk')
 const queueSelectedCount = computed(() => selectedSuggestions.value.length)
 const queueBulkStrip = ref<'' | 'confirm' | 'dismiss'>('')
 const queueIsT2 = computed(() => queueSelectedCount.value >= BULK_T2_THRESHOLD)
+// the bulk dismiss's resurface choice (fix-suggestion-lifecycle S3 +
+// the code review's P1-3: the until-date rides EVERY dismiss surface)
+type BulkExpiry = 'never' | '7d' | '30d' | 'custom'
+const queueBulkExpiry = ref<BulkExpiry>('never')
+const queueBulkDate = ref('')
+
+function queueBulkUntilMs(): number | undefined {
+  const DAY = 86_400_000
+  if (queueBulkStrip.value !== 'dismiss') return undefined
+  if (queueBulkExpiry.value === '7d') return Date.now() + 7 * DAY
+  if (queueBulkExpiry.value === '30d') return Date.now() + 30 * DAY
+  if (queueBulkExpiry.value === 'custom' && queueBulkDate.value) {
+    const t = new Date(`${queueBulkDate.value}T23:59:59`).getTime()
+    return Number.isFinite(t) ? t : 0
+  }
+  return undefined
+}
 
 function onQueueBulk(action: 'confirm' | 'dismiss') {
   if (!queueSelectedCount.value) return
+  queueBulkExpiry.value = 'never'
+  queueBulkDate.value = ''
   if (queueIsT2.value) {
     queueBulkStrip.value = action
     return
@@ -670,9 +690,10 @@ function onQueueBulk(action: 'confirm' | 'dismiss') {
 
 function confirmQueueBulkStrip() {
   const action = queueBulkStrip.value
+  const until = queueBulkUntilMs()
   queueBulkStrip.value = ''
   if (!action || !queueSelectedCount.value) return
-  emit('queue-bulk', action, selectedSuggestions.value.map((r) => r.id))
+  emit('queue-bulk', action, selectedSuggestions.value.map((r) => r.id), until || undefined)
 }
 
 const queueBulkCopy = computed(() => {
@@ -681,7 +702,11 @@ const queueBulkCopy = computed(() => {
   const tail =
     queueBulkStrip.value === 'confirm'
       ? 'Each creates or attaches a defect and mutes its case.'
-      : 'The failures stay unassigned; a later failure of the same shape opens a new suggestion.'
+      : `The failures stay unassigned. New failures of these shapes stay quiet and open no new suggestions${
+          queueBulkExpiry.value === 'never' || (queueBulkExpiry.value === 'custom' && !queueBulkDate.value)
+            ? '; each row reopens from the registry\'s Dismissed filter.'
+            : '; each row resurfaces on its own after the chosen date.'
+        }`
   return `${verb} ${n} suggestion${n === 1 ? '' : 's'}. ${tail}`
 })
 
@@ -1333,9 +1358,57 @@ const showExplainer = computed(
       :verb="`${queueBulkStrip === 'confirm' ? 'Confirm' : 'Dismiss'} ${queueSelectedCount} suggestions`"
       verb-testid="queue-bulk-confirm-verb"
       primary
+      :verb-disabled="queueBulkStrip === 'dismiss' && queueBulkExpiry === 'custom' && !queueBulkDate"
       @confirm="confirmQueueBulkStrip"
       @cancel="queueBulkStrip = ''"
-    />
+    >
+      <template
+        v-if="queueBulkStrip === 'dismiss'"
+        #fields
+      >
+        <div
+          class="qb-field"
+          role="radiogroup"
+          aria-label="Resurface"
+        >
+          <span>Resurface</span>
+          <label><input
+            v-model="queueBulkExpiry"
+            type="radio"
+            value="never"
+            name="queue-bulk-expiry"
+            data-testid="queue-bulk-until-never"
+          > Never (until reopened)</label>
+          <label><input
+            v-model="queueBulkExpiry"
+            type="radio"
+            value="7d"
+            name="queue-bulk-expiry"
+          > After 7 days</label>
+          <label><input
+            v-model="queueBulkExpiry"
+            type="radio"
+            value="30d"
+            name="queue-bulk-expiry"
+          > After 30 days</label>
+          <label><input
+            v-model="queueBulkExpiry"
+            type="radio"
+            value="custom"
+            name="queue-bulk-expiry"
+            data-testid="queue-bulk-until-custom"
+          > On <input
+            v-model="queueBulkDate"
+            type="date"
+            :min="new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)"
+            aria-label="Resurface date"
+            data-testid="queue-bulk-until-date"
+            @focus="queueBulkExpiry = 'custom'"
+            @change="queueBulkExpiry = 'custom'"
+          ></label>
+        </div>
+      </template>
+    </ConsequenceStrip>
 
     <!-- Merge… (two or more): which one survives, then the shell runs
          the atomic merge endpoint per non-survivor -->
@@ -2504,6 +2577,35 @@ li.group[aria-expanded='true'] .chev {
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--tor-text-sm);
+}
+.qb-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+}
+.qb-field > span {
+  min-width: 64px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.qb-field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.qb-field input[type='date'] {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
 }
 .reg th {
   text-align: left;

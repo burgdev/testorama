@@ -210,9 +210,14 @@ func (c *Consumer) pollOnce(ctx context.Context) error {
 
 	// lastOK: the last event processed (successfully or skipped-as-poison).
 	// Transient failures hold the cursor here; permanent ones advance it.
+	// The batch cache (fix-suggestion-lifecycle S1): one override
+	// snapshot per BATCH (up to 500 events), born here and dropped when
+	// the batch ends - the reload-and-recompile-per-failure hot spot the
+	// design's cost table flags as the consumer's dominant fixed cost.
 	lastOK := cursor
+	ovc := &overrideBatchCache{}
 	for _, e := range batch {
-		if err := c.processResult(ctx, e); err != nil {
+		if err := c.processResult(ctx, e, ovc); err != nil {
 			if errors.Is(err, errPermanent) {
 				// Poison event (bad payload): it can never process — log
 				// loudly, skip, advance past. The data-plane rows it
@@ -266,8 +271,9 @@ type resultPayload struct {
 }
 
 // processResult runs the matching order for one failed/broken result
-// (see matchResultTx for the order).
-func (c *Consumer) processResult(ctx context.Context, e outboxEvt) error {
+// (see matchResultTx for the order). ovc is THIS poll batch's override
+// cache (created by pollOnce): one load per project per batch.
+func (c *Consumer) processResult(ctx context.Context, e outboxEvt, ovc *overrideBatchCache) error {
 	var p resultPayload
 	if err := json.Unmarshal([]byte(e.payload), &p); err != nil {
 		// Poison payload: permanent — no retry can fix the stored bytes.
@@ -309,7 +315,7 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt) error {
 		project: e.project, testRunID: e.testRun, resultID: p.ResultID, caseID: p.CaseID,
 		status: p.Status, message: message, trace: trace, stableKey: stableKey,
 		resultCreatedAt: createdAt,
-	}, cfg); err != nil {
+	}, cfg, ovc); err != nil {
 		return err
 	}
 	return tx.Commit()

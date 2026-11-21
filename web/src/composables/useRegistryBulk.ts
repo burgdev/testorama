@@ -197,7 +197,7 @@ export function useRegistryBulk(o: RegistryBulkOptions) {
   }
 
   /** queue bulk (confirm/dismiss): T1 optimistic over the queue feed */
-  function queueBulk(action: 'confirm' | 'dismiss', ids: string[]) {
+  function queueBulk(action: 'confirm' | 'dismiss', ids: string[], until?: number) {
     const n = ids.length
     if (!n) return
     const prev = o.queue.value
@@ -207,7 +207,7 @@ export function useRegistryBulk(o: RegistryBulkOptions) {
       request: {
         method: 'POST',
         path: `/api/v1/projects/${o.project()}/triage/queue/bulk`,
-        body: { ids, action },
+        body: until ? { ids, action, until } : { ids, action },
       },
       apply: () => {
         o.queue.value = prev.filter((x) => !ids.includes(x.id)) as typeof prev

@@ -23,6 +23,15 @@
  * stay away, and each edit is reported upward (draft-change) so the
  * confirm site can carry the pair on the confirm request and refuse
  * an edit that cannot ride (both sides empty / RE2-rejected).
+ *
+ *  THE PERSISTED DRAFT (openspec fix-suggestion-lifecycle S4): the
+ * client-only draft retires onto the ROW. In draft mode the editor
+ * prefills from the row's stored draftPattern, a Save-draft verb
+ * PATCHes the current pair onto the row (the empty pair clears), and
+ * ANY confirm that creates a defect picks the row's draft as the born
+ * override - the edit survives the tab, the reload and the next
+ * reader. The live draft-change emit keeps flowing: confirm sites may
+ * still carry the explicit pair (the explicit wins when both exist).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -84,6 +93,33 @@ const emit = defineEmits<{
   'draft-change': [state: DraftPatternState]
 }>()
 const toastStore = useToastStore()
+
+// --- the persisted draft (fix-suggestion-lifecycle S4): the row's
+//     stored pair, the save verb's state ---------------------------------
+const draftSaving = ref(false)
+const draftSaved = ref(false)
+
+async function saveRowDraft() {
+  if (isDraft.value && !draftSaving.value && props.draft && !re2Blocked.value) {
+    draftSaving.value = true
+    try {
+      await api(`/api/v1/projects/${props.project}/triage/queue/${encodeURIComponent(props.draft.id)}`, {
+        method: 'PATCH',
+        body: { draftPattern: { message: draftMsg.value, trace: draftTrace.value } },
+      })
+      draftSaved.value = true
+      toastStore.success(
+        draftMsg.value || draftTrace.value
+          ? 'Draft saved on the row: any confirm that creates a defect uses it.'
+          : 'Draft cleared on the row.',
+      )
+    } catch (err) {
+      toastStore.error(`Draft not saved: ${(err as Error).message}`)
+    } finally {
+      draftSaving.value = false
+    }
+  }
+}
 
 /** preview bound: the detail's own occurrences (newest first, 50) */
 const PREVIEW_LIMIT = 50
@@ -350,14 +386,23 @@ const savedCopy = computed(() => {
 })
 
 function reset() {
-  draftMsg.value = current.value.message
-  draftTrace.value = current.value.trace
+  // the persisted-draft prefill (S4): the row's stored pair leads in
+  // draft mode (the generated pair stays one Reset away); the row's
+  // own draft is the starting point the last editor left behind.
+  if (isDraft.value && props.draft?.draftPattern) {
+    draftMsg.value = props.draft.draftPattern.message
+    draftTrace.value = props.draft.draftPattern.trace
+  } else {
+    draftMsg.value = current.value.message
+    draftTrace.value = current.value.trace
+  }
   saveArmed.value = false
   clearArmed.value = false
   serverPreview.value = null
   serverError.value = null
   savedDraftMsg.value = ''
   savedDraftTrace.value = ''
+  draftSaved.value = false
 }
 
 // --- the live corpus: one batched sample load per subject load ---------------
@@ -881,9 +926,20 @@ async function clearOverride() {
         data-testid="draft-pattern-rides-confirm"
       >
         The edit rides the confirm: nothing is saved until the defect
-        exists. Confirm from the row or the strip, with the pattern
-        applied the moment the defect is created.
+        exists. Save the draft on the row to share it with the next
+        reader; a confirm then applies it the moment the defect is created.
       </p>
+      <button
+        v-if="isDraft"
+        class="btn primary"
+        type="button"
+        :disabled="draftSaving || re2Blocked || (bothEmpty && !props.draft?.draftPattern)"
+        :title="bothEmpty ? 'Clears the row’s stored draft' : 'PATCHes the pair onto the row; any confirm that creates a defect uses it'"
+        data-testid="pattern-draft-save"
+        @click="saveRowDraft"
+      >
+        {{ draftSaving ? 'Saving…' : draftSaved ? 'Draft saved' : 'Save draft on row' }}
+      </button>
       <button
         v-if="overridden && !clearArmed"
         class="btn"

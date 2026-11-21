@@ -25,6 +25,10 @@ type PatternOverrideResult struct {
 	Detached int     `json:"detached"` // occurrences split off (re-entered triage)
 	Absorbed int     `json:"absorbed"` // open suggestions the broadened pattern resolved confirmed (would-be merges that already happened)
 	Attached int     `json:"attached"` // occurrences WRITTEN by the absorb (the fix for the "I don't see current runs" bug: absorb attaches, like confirm-merge)
+	// ClaimsReleased counts fingerprint-registry claims a NARROWING
+	// released (fix-suggestion-lifecycle): the split-off shapes' claims
+	// yield to the newer human edit; the report keeps the count honest.
+	ClaimsReleased int `json:"claimsReleased"`
 	// RetriageStarted says the async re-triage pass over the project's
 	// failures was kicked (fix-defect-runs-parity): the pattern editor
 	// surfaces its progress; re-running it later is the same save verb.
@@ -67,13 +71,17 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	if err != nil {
 		return nil, err
 	}
-	detached, absorbed, attached, err := s.applyOverrideTx(ctx, tx, seq, d, messageRe, traceRe, actor, nil)
+	applied, err := s.applyOverrideTx(ctx, tx, seq, d, messageRe, traceRe, actor, nil)
 	if err != nil {
 		return nil, err
 	}
 	if note == "" {
-		note = fmt.Sprintf("pattern override saved (%d occurrence(s) split off, %d suggestion(s) absorbed, %d occurrence(s) attached)",
-			detached, absorbed, attached)
+		note = fmt.Sprintf("pattern override saved (%d occurrence(s) split off, %d suggestion(s) absorbed, %d occurrence(s) attached",
+			applied.detached, applied.absorbed, applied.attached)
+		if applied.released > 0 {
+			note += fmt.Sprintf(", %d fingerprint claim(s) released", applied.released)
+		}
+		note += ")"
 	}
 	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
 		return nil, err
@@ -84,7 +92,7 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	s.auditf(ctx, actor, "defect.pattern_override", "defect:"+d.ID,
 		map[string]any{"matchSource": d.MatchSource}, map[string]any{
 			"matchSource": MatchOverride, "message": messageRe, "trace": traceRe,
-			"detached": detached, "absorbed": absorbed, "attached": attached})
+			"detached": applied.detached, "absorbed": applied.absorbed, "attached": applied.attached, "claimsReleased": applied.released})
 	reloaded, err := s.defectById(ctx, project, d.ID)
 	if err != nil {
 		return nil, err
@@ -95,8 +103,9 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	// no-op through the wrote-gates. Async with progress; the editor
 	// polls the defect detail.
 	started, serr := s.StartReTriage(ctx, actor, project, d.ID, "save")
-	return &PatternOverrideResult{Defect: reloaded, Detached: detached, Absorbed: absorbed,
-		Attached: attached, RetriageStarted: serr == nil && started.State == ReTriageRunning}, nil
+	return &PatternOverrideResult{Defect: reloaded, Detached: applied.detached, Absorbed: applied.absorbed,
+		Attached: applied.attached, ClaimsReleased: applied.released,
+		RetriageStarted: serr == nil && started.State == ReTriageRunning}, nil
 }
 
 // applyOverrideTx writes one pattern override and re-matches the
@@ -115,20 +124,50 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 // like ConfirmSuggestion's one-click merge; a suggestion whose result
 // retention already pruned resolves without an attachment, never a
 // poison pill for the save).
+// overrideApplied is applyOverrideTx's outcome: the counts the save
+// result reports, plus (a merge's pin path) the DISTINCT fingerprints
+// of the pinned occurrences with a seed result each — the merge claims
+// every pinned shape for the survivor (the code review's must-fix 3:
+// a non-broadened merge must not leave the source's other shapes
+// stranded as strays).
+type overrideApplied struct {
+	detached     int
+	absorbed     int
+	attached     int
+	released     int
+	pinnedShapes []pinnedShape
+}
+
+// pinnedShape is one distinct shape among a merge's pinned
+// occurrences: its fingerprint plus the seed result the registry claim
+// re-derives it from.
+type pinnedShape struct {
+	fingerprint string
+	seed        string
+}
+
+var noOverrideApplied = overrideApplied{}
+
 func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
-	d *Defect, messageRe, traceRe, actor string, pin *Defect) (detached, absorbed, attached int, err error) {
+	d *Defect, messageRe, traceRe, actor string, pin *Defect) (overrideApplied, error) {
+	out := overrideApplied{}
 	now := nowMillis()
+	// THE OLD PAIR, captured BEFORE the write (must-fix 2): the no-op
+	// gate below compares against what the defect ACTUALLY carried, not
+	// the pair this call is about to install.
+	oldComputed := d.MatchSource != MatchOverride
+	oldMsg, oldTrace := d.OverrideMessage, d.OverrideTrace
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET match_source = 'override', override_message = ?, override_trace = ?,
 		 overridden_by = ?, overridden_at = ?, updated_at = ? WHERE id = ?`),
 		messageRe, traceRe, actor, now, now, d.ID); err != nil {
-		return 0, 0, 0, fmt.Errorf("save pattern override: %w", err)
+		return noOverrideApplied, fmt.Errorf("save pattern override: %w", err)
 	}
 	// The in-memory copy carries the fresh override for the re-match below.
 	d.MatchSource, d.OverrideMessage, d.OverrideTrace = MatchOverride, messageRe, traceRe
 	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, d.ProjectID, "", actor, map[string]any{
 		"defectId": d.ID, "change": "pattern-override", "matchSource": MatchOverride,
 	}); err != nil {
-		return 0, 0, 0, err
+		return noOverrideApplied, err
 	}
 
 	// Re-match: detach occurrences the narrowed pattern no longer claims,
@@ -137,6 +176,22 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	// The pair compiles once for the whole pass; each occurrence's
 	// halfway forms render once (they are all distinct text).
 	matcher := newOverrideMatcher(d)
+	// THE NO-OP GATE (the code review's must-fix 2): a re-save of the
+	// IDENTICAL pair changes NOTHING - nothing detaches, no claim
+	// releases (the reviewer's repro: a confirm-into undone by re-saving
+	// the same pattern; the old detach set "anything the new regex
+	// misses" always contained every claimed shape, because claims exist
+	// exactly where regexes never reached). Any REAL change keeps the
+	// shipped ownership law: the new override REPLACES the old world,
+	// occurrences it does not cover go back through triage and their
+	// claims release (a narrowing IS the split; RemoveFingerprintClaim
+	// is the single-shape verb).
+	noOpSave := pin == nil && !oldComputed && oldMsg == messageRe && oldTrace == traceRe
+
+	// The knob planes resolve ONCE for the whole re-match pass (fix
+	// round M-g) - every detached occurrence re-entering matching shares
+	// the project's answer.
+	cfg := s.fpCfgFor(ctx, tx, d.ProjectID)
 	rows, err := tx.QueryContext(ctx, s.db.Rebind(`SELECT o.result_id, o.case_id, o.testrun_id, r.status, r.message, r.trace,
 		        COALESCE(r.stable_key,''), r.created_at
 		 FROM defect_occurrences o JOIN test_results r ON r.id = o.result_id
@@ -144,58 +199,106 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
 		 ORDER BY o.created_at`), d.ID)
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("load occurrences for re-match: %w", err)
+		return noOverrideApplied, fmt.Errorf("load occurrences for re-match: %w", err)
 	}
 	type rematch struct{ in matchInput }
 	var queue []rematch
+	// the merge pin's distinct shapes (must-fix 3): fingerprint -> the
+	// earliest pinned occurrence's result as the claim seed
+	pinnedSeen := map[string]string{}
 	for rows.Next() {
 		var in matchInput
 		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
 			&in.message, &in.trace, &in.stableKey, &in.resultCreatedAt); err != nil {
 			rows.Close()
-			return 0, 0, 0, err
+			return noOverrideApplied, err
 		}
 		in.project = d.ProjectID
 		if matcher.matches(preNormalize(in.message), preNormalize(in.trace)) {
 			continue // still claimed by the new pattern
 		}
+		if noOpSave {
+			continue // the identical pair: nothing was ever this pattern's to lose
+		}
+		if pin != nil {
+			fp := Fingerprint(cfg, in.stableKey, in.status, in.message, in.trace)
+			if fp != "" {
+				if _, ok := pinnedSeen[fp]; !ok {
+					pinnedSeen[fp] = in.resultID
+				}
+			}
+		}
 		queue = append(queue, rematch{in: in})
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return 0, 0, 0, err
+		return noOverrideApplied, err
 	}
 	rows.Close()
-	// The knob planes resolve ONCE for the whole re-match pass (fix
-	// round M-g) — every detached occurrence re-entering matching shares
-	// the project's answer.
-	cfg := s.fpCfgFor(ctx, tx, d.ProjectID)
+	for fp, seed := range pinnedSeen {
+		out.pinnedShapes = append(out.pinnedShapes, pinnedShape{fingerprint: fp, seed: seed})
+	}
+	// THE CLAIM RELEASE (fix-suggestion-lifecycle): a pattern NARROWING
+	// is the newest human statement about exactly the shapes it splits
+	// off, so this defect's registry claims on THOSE fingerprints yield
+	// before the re-match (otherwise tier 1b would recapture the detached
+	// occurrence and the split would silently undo itself). Only on the
+	// SAVE path (pin == nil): a merge's void keeps every claim — the
+	// merge moves them to the survivor right after. Claims on shapes NOT
+	// being split off stay: they cover what the regex never could.
+	if pin == nil && len(queue) > 0 {
+		seen := map[string]bool{}
+		for _, rm := range queue {
+			fp := Fingerprint(cfg, rm.in.stableKey, rm.in.status, rm.in.message, rm.in.trace)
+			if fp == "" || seen[fp] {
+				continue
+			}
+			seen[fp] = true
+			res, rerr := tx.ExecContext(ctx, s.db.Rebind(
+				`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ? AND defect_id = ?`),
+				d.ProjectID, fp, d.ID)
+			if rerr != nil {
+				return noOverrideApplied, fmt.Errorf("release narrowed-away fingerprint claim: %w", rerr)
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				out.released += int(n)
+				s.auditf(ctx, actor, "defect.fingerprint_claim.release", "defect:"+d.ID,
+					map[string]any{"fingerprint": fp},
+					map[string]any{"reason": "pattern narrowing split the shape off"})
+			}
+		}
+	}
 	for _, rm := range queue {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ?`), d.ID, rm.in.resultID); err != nil {
-			return 0, 0, 0, fmt.Errorf("detach occurrence: %w", err)
+			return noOverrideApplied, fmt.Errorf("detach occurrence: %w", err)
 		}
-		detached++
+		out.detached++
 		if pin != nil {
-			// The survivor claims the occurrence OUTRIGHT (MUST-2): its
-			// effective pattern already covers the source's shape — that is
-			// what already-covered MEANS — so re-entering matching would only
-			// give the ordered-first twin (same recomputed fingerprint) the
-			// chance to steal it.
+			// The survivor claims the occurrence OUTRIGHT (MUST-2, now the
+			// merge's every-reason pin): the human said "these are one
+			// defect"; re-entering matching would only give the
+			// ordered-first twin (same recomputed fingerprint) the chance
+			// to steal it.
 			if _, err := s.attachTx(ctx, tx, seq, pin, rm.in.resultID, rm.in.caseID, rm.in.project,
 				rm.in.testRunID, rm.in.resultCreatedAt, false, actor); err != nil {
-				return 0, 0, 0, fmt.Errorf("pin detached occurrence to the merge survivor: %w", err)
+				return noOverrideApplied, fmt.Errorf("pin detached occurrence to the merge survivor: %w", err)
 			}
 			continue
 		}
-		if err := s.matchResultTx(ctx, tx, seq, rm.in, cfg); err != nil {
-			return 0, 0, 0, fmt.Errorf("re-match detached occurrence: %w", err)
+		// The narrowing lineage (fix-suggestion-lifecycle): a re-minted
+		// row carries "split from DFC-..." - continuity for the legitimate
+		// re-entry (the human narrowed this defect's pattern away from
+		// the shape) without rewriting history.
+		rm.in.splitFromDefect = d.ID
+		if err := s.matchResultTx(ctx, tx, seq, rm.in, cfg, nil); err != nil {
+			return noOverrideApplied, fmt.Errorf("re-match detached occurrence: %w", err)
 		}
 	}
-	if detached > 0 {
+	if out.detached > 0 {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?),
 		   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ?),
 		   updated_at = ? WHERE id = ?`), d.ID, d.ID, now, d.ID); err != nil {
-			return 0, 0, 0, fmt.Errorf("recount occurrences: %w", err)
+			return noOverrideApplied, fmt.Errorf("recount occurrences: %w", err)
 		}
 	}
 
@@ -222,7 +325,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		 WHERE sg.project_id = ? AND sg.kind = 'fingerprint' AND sg.state = 'open'
 		   AND (sg.defect_id = ? OR sg.defect_id IS NULL OR sg.defect_id = '')`), d.ProjectID, d.ID)
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("load absorbable suggestions: %w", err)
+		return noOverrideApplied, fmt.Errorf("load absorbable suggestions: %w", err)
 	}
 	type absorbable struct{ id, caseID, resultID string }
 	var absorb []absorbable
@@ -231,7 +334,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		var st, msg, tr string
 		if err := srows.Scan(&ab.id, &st, &msg, &tr, &ab.caseID, &ab.resultID); err != nil {
 			srows.Close()
-			return 0, 0, 0, err
+			return noOverrideApplied, err
 		}
 		if matcher.matches(preNormalize(msg), preNormalize(tr)) {
 			absorb = append(absorb, ab)
@@ -239,7 +342,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	}
 	if err := srows.Err(); err != nil {
 		srows.Close()
-		return 0, 0, 0, err
+		return noOverrideApplied, err
 	}
 	srows.Close()
 	for _, ab := range absorb {
@@ -247,12 +350,14 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		// suppress path (attachTx): a resolved-with-attachment row
 		// carries its defect pointer forever after. The candidate set is
 		// only this defect's rows and unowned ones, so the write never
-		// overwrites another defect's pointer.
-		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
-			 WHERE id = ? AND state = 'open'`), d.ID, now, actor, now, ab.id); err != nil {
-			return 0, 0, 0, fmt.Errorf("absorb suggestion: %w", err)
+		// overwrites another defect's pointer. The resolution column
+		// names the how (fix-suggestion-lifecycle S2): a pattern broaden
+		// absorbed this row.
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = 'confirmed', resolution = ?, defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+			 WHERE id = ? AND state = 'open'`), ResPatternAbsorb, d.ID, now, actor, now, ab.id); err != nil {
+			return noOverrideApplied, fmt.Errorf("absorb suggestion: %w", err)
 		}
-		absorbed++
+		out.absorbed++
 		if ab.resultID == "" {
 			continue // no sample result to attach (defensive; fingerprint rows always carry one)
 		}
@@ -262,17 +367,17 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		if runID := testRunOfResult(ctx, tx, s.db.Rebind, ab.resultID); runID != "" {
 			added, aerr := s.attachTx(ctx, tx, seq, d, ab.resultID, ab.caseID, d.ProjectID, runID, resultCreatedAtTx(ctx, tx, s.db.Rebind, ab.resultID), false, actor)
 			if aerr != nil {
-				return 0, 0, 0, fmt.Errorf("absorb-attach occurrence: %w", aerr)
+				return noOverrideApplied, fmt.Errorf("absorb-attach occurrence: %w", aerr)
 			}
 			if added {
-				attached++
+				out.attached++
 			}
 			if err := s.linkCaseTx(ctx, tx, seq, d.ProjectID, d.ID, ab.caseID, actor); err != nil {
-				return 0, 0, 0, fmt.Errorf("absorb-link case: %w", err)
+				return noOverrideApplied, fmt.Errorf("absorb-link case: %w", err)
 			}
 		}
 	}
-	return detached, absorbed, attached, nil
+	return out, nil
 }
 
 // ClearPatternOverride restores computed fingerprint matching for a

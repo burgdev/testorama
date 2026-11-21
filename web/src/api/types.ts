@@ -560,6 +560,32 @@ export interface TriageSuggestion {
    *  auto-attached (mirrors SuggestionPatternFields in the defects
    *  signature layer — the queue envelope's own wire field) */
   confidence?: string
+  // --- the lifecycle surface (fix-suggestion-lifecycle) ---
+  /** how a terminal row ended (confirm | confirm-into | merge-candidate |
+   *  pattern-absorb | recompute-absorb | recompute-fold | retriage |
+   *  dismiss); '' on live rows */
+  resolution?: string
+  /** a recompute-fold tombstone's redirect: the surviving suggestion id
+   *  (the UI redirects old deep links instead of 404ing) */
+  absorbedInto?: string
+  /** the editable pre-confirm title ('' = derive from the message head) */
+  title?: string
+  note?: string
+  /** pinned rows sort first in the queue (the PATCH verb) */
+  pinned?: boolean
+  /** the persisted draft signature pair (retires the client-only draft) */
+  draftPattern?: { message: string; trace: string; updatedBy?: string; updatedAt?: number }
+  /** dismissed + NULL = indefinite (until a human reopen); a set date
+   *  resurfaces the row on the failure that arrives past it */
+  dismissedUntil?: number
+  /** occurrences counted while dismissed (the silent bump): "N quiet
+   *  failures since dismissal" stays visible */
+  dismissedSeen?: number
+  /** the this-run hide: the row stays open, hidden from exactly this
+   *  run's scoped feed */
+  dismissedRunId?: string
+  /** a pattern-narrowing mint's lineage ("split from DFC-...") */
+  splitFromDefect?: string
 }
 
 /** one resolution-policy layer: absent fields inherit the next plane */

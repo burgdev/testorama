@@ -1937,23 +1937,12 @@ async function confirmRunSuggestion(s: SignatureSuggestion) {
   }
 }
 
-/** Dismiss (the DefectView verb): the failures stay unassigned; both
- *  feeds refetch so the row leaves the list live. */
-async function dismissRunSuggestion(s: SignatureSuggestion) {
-  if (defectActing.value) return
-  defectActing.value = s.id
-  try {
-    await api(`/api/v1/projects/${encodeURIComponent(project.value)}/triage/queue/${encodeURIComponent(s.id)}/dismiss`, {
-      method: 'POST',
-      body: {},
-    })
-    toast.info('Suggestion dismissed')
-    await Promise.all([fetchDefects(), fetchRunSuggestions()])
-  } catch (err) {
-    toast.error(failText('Dismiss failed', err))
-  } finally {
-    defectActing.value = ''
-  }
+/** Dismiss (the DefectView verb, fix-suggestion-lifecycle S3): the
+ *  detail's own ask carries the run context (the this-run answer) and
+ *  POSTs itself; both feeds refetch so the row leaves the list live. */
+async function onSuggestionDismissed() {
+  defectActing.value = ''
+  await Promise.all([fetchDefects(), fetchRunSuggestions()])
 }
 
 // ── THE RUN'S DEFECTS TAB AS THE MAIN VIEW (fix-defect-surfaces-2
@@ -1999,6 +1988,7 @@ const defectChipCounts = computed<Record<RegistryChip, number>>(() => ({
   open: defectsRows.value.filter((d) => defectBucket(d.state) === 'open').length,
   closed: defectsRows.value.filter((d) => defectBucket(d.state) === 'closed').length,
   queue: runSuggestionsTotal.value,
+  dismissed: 0,
   muted: 0,
 }))
 
@@ -4437,6 +4427,7 @@ const durationText = computed(() => {
 
         <DefectView
           :project="project"
+          :run-id="testrunId"
           :defect-id="selectedDefectId"
           :suggestion="selectedSuggestion"
           :rows="defectsRows"
@@ -4450,7 +4441,7 @@ const durationText = computed(() => {
           @changed="() => void onTestDefectsChanged()"
           @review-queue="defectChips = new Set(['queue'])"
           @confirm="(s: SignatureSuggestion) => void confirmRunSuggestion(s)"
-          @dismiss="(s: SignatureSuggestion) => void dismissRunSuggestion(s)"
+          @dismissed="onSuggestionDismissed"
           @demute="() => void onTestDefectsChanged()"
           @open-defect="onDefectOpenDefect"
           @prev="goDefectNeighbor(-1)"

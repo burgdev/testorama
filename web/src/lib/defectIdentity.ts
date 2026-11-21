@@ -24,3 +24,18 @@ export function shortDefectId(id: string | undefined | null): string {
   const body = m[1]
   return body.length < 7 ? id : `DFC-${body.slice(-7).toUpperCase()}`
 }
+
+/**
+ * The suggestion twin (fix-suggestion-lifecycle, the same ULID display
+ * law): triage queue rows mint `sug_` + 26 chars and read `SUG-` + the
+ * last 7 (entropy suffix — the collision-safe cut, never the shared
+ * timestamp prefix). Non-suggestion ids pass through unchanged; the
+ * full id rides the element's title attribute.
+ */
+export function shortSuggestionId(id: string | undefined | null): string {
+  if (!id) return ''
+  const m = /^sug_(.+)$/i.exec(id)
+  if (!m || !m[1]) return id
+  const body = m[1]
+  return body.length < 7 ? id : `SUG-${body.slice(-7).toUpperCase()}`
+}

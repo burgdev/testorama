@@ -95,8 +95,8 @@ const SORT_KEYS: readonly RegistrySortKey[] = [
 ]
 /** the filter chips (U1); imported as a type-only shape here so the
  *  composable never depends on the component layer's runtime */
-export type StatusChip = 'open' | 'closed' | 'queue' | 'muted'
-const STATUS_CHIPS: readonly StatusChip[] = ['open', 'closed', 'queue', 'muted']
+export type StatusChip = 'open' | 'closed' | 'queue' | 'dismissed' | 'muted'
+const STATUS_CHIPS: readonly StatusChip[] = ['open', 'closed', 'queue', 'dismissed', 'muted']
 
 /** `sort=<key>:<dir>` — anything malformed falls back to the default */
 function parseSort(raw: unknown): { key: RegistrySortKey; dir: RegistrySortDir } | null {

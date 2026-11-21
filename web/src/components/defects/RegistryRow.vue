@@ -53,7 +53,8 @@ import {
   type UnifiedRow,
 } from '@/components/defects/registryRows'
 import { shortCaseId } from '@/lib/caseIdentity'
-import { shortDefectId } from '@/lib/defectIdentity'
+import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
+import { shortDate } from '@/lib/format'
 
 const props = defineProps<{
   row: UnifiedRow
@@ -148,6 +149,9 @@ const kindChip = computed(() => {
  *  reads its badge as the title, never twice) */
 const idChip = computed(() => {
   if (props.row.defect) return shortDefectId(props.row.defect.id)
+  // suggestions now mint sug_ ids (fix-suggestion-lifecycle S2): the
+  // SUG- chip is their identity mark, the full id rides the title
+  if (props.row.suggestion) return shortSuggestionId(props.row.suggestion.id)
   if (props.row.mute && props.row.mute.caseName) return shortCaseId(props.row.mute.caseId)
   return ''
 })
@@ -176,6 +180,12 @@ const facts = computed<Fact[]>(() => {
     out.push({ text: d.category, drop: 'cat' })
   } else if (s) {
     out.push({ text: `${s.occurrences}×` })
+    // the sticky dismiss's honest ledger (fix-suggestion-lifecycle S3):
+    // the quiet count + the way back stay visible on the row
+    if (s.state === 'dismissed') {
+      const quiet = s.dismissedSeen ? `${s.dismissedSeen} quiet` : 'dismissed'
+      out.push({ text: `${quiet} · ${s.dismissedUntil ? `until ${shortDate(s.dismissedUntil)}` : 'until reopened'}` })
+    }
     out.push({ text: `seen ${relTime(s.lastSeenAt)}` })
     out.push({ text: s.category, drop: 'cat' })
   } else if (m) {
@@ -417,7 +427,7 @@ defineExpose({
         <span
           v-if="idChip"
           class="idc tor-mono"
-          :title="row.defect ? row.defect.id : row.mute?.caseId"
+          :title="row.defect ? row.defect.id : (row.suggestion?.id ?? row.mute?.caseId)"
         >{{ idChip }}</span>
         <span
           v-if="kindChip"

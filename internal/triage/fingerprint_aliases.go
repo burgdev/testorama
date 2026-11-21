@@ -1,0 +1,324 @@
+package triage
+
+// fingerprint_aliases.go: the fingerprint registry (openspec
+// fix-suggestion-lifecycle S5, the owner's model verbatim: "I imagine a
+// fingerprint DB, always the same base on our algorithms, then a defect
+// can have many fingerprints (initially one, but I can merge, then the
+// other defect is deleted, and the other has two ..) This way I could
+// also split again later").
+//
+// A claim row is a HUMAN assertion that a shape (a fingerprint) belongs
+// to a defect. It is written by confirm-into, the message-tier merge
+// and defect merges; matching reads it as tier 1b (after overrides, so
+// an explicit regex still wins, before the defect's own computed
+// fingerprint, so the newer human statement beats the older inference).
+// One owner per (project, fingerprint): the latest assertion wins, the
+// write is audited, and the Signature tab lists a defect's claims with
+// a remove verb: the split (the claim dies, the shape's occurrences go
+// back through triage, a future failure re-mints the question).
+//
+// The defect's OWN fingerprint is never touched by a claim: the shipped
+// law "a merge never rewrites a fingerprint" keeps its letter; claims
+// are additive routing, not identity surgery.
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/burgdev/testorama/internal/ids"
+)
+
+// Claim sources (the CHECK on defect_fingerprint_aliases.source).
+const (
+	ClaimConfirmInto    = "confirm-into"    // ConfirmSuggestionInto: the explicit merge variant
+	ClaimMergeCandidate = "merge-candidate" // the message-tier one-click merge
+	ClaimDefectMerge    = "defect-merge"    // MergeDefects: the source's shape moves to the survivor
+)
+
+// FingerprintClaim is one registry row (the Signature tab's claim list).
+type FingerprintClaim struct {
+	Fingerprint string `json:"fingerprint"`
+	DefectID    string `json:"defectId"`
+	Source      string `json:"source"`
+	CreatedBy   string `json:"createdBy"`
+	CreatedAt   int64  `json:"createdAt"`
+	// SeedResultID is the result the shape was asserted from (the
+	// recompute's re-derivation anchor).
+	SeedResultID string `json:"seedResultId,omitempty"`
+	// SampleMessage is the seed result's first message line: the HUMAN
+	//-readable name of the shape (the UX review's P1-8: the 64-char
+	// hash is metadata for the title attribute, never the primary
+	// text). Empty when retention pruned the seed.
+	SampleMessage string `json:"sampleMessage,omitempty"`
+	// Own answers whether the fingerprint is the defect's OWN stored
+	// fingerprint (tier 2's key, not a claim row): the list renders it
+	// beside the claims so the reader sees the whole shape surface.
+	Own bool `json:"own"`
+}
+
+// aliasDefectByFingerprintTx is tier 1b: one indexed point read on the
+// alias PK answering the defect a fingerprint is claimed by. Only
+// active states match (an invalid defect claims nothing: the same law
+// every attach tier carries). The subquery shape keeps defectCols
+// un-prefixed (no join ambiguity, the plan is a PK probe + a row read).
+func (s *Service) aliasDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint string) (*Defect, error) {
+	// compile-time constant column/state lists; values parameterized (?)
+	// nosemgrep: go-sql-string-concat
+	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
+		 WHERE id = (SELECT defect_id FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ?)
+		   AND state IN `+activeDefectStates),
+		project, fingerprint)
+	d, err := scanDefect(row)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("match defect by fingerprint alias: %w", err)
+	}
+	return d, nil
+}
+
+// claimFingerprintTx writes one claim inside the caller's transaction:
+// the latest human assertion wins (ON CONFLICT DO UPDATE; the overwrite
+// is audited by the calling flow). An empty fingerprint claims nothing
+// (a scope defect or a patternless source has no shape to claim).
+func (s *Service) claimFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint, defectID, source, actor, seedResultID string) error {
+	if fingerprint == "" {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO defect_fingerprint_aliases (project_id, fingerprint, defect_id, source, created_by, created_at, seed_result_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (project_id, fingerprint)
+		 DO UPDATE SET defect_id = excluded.defect_id, source = excluded.source,
+		   created_by = excluded.created_by, created_at = excluded.created_at, seed_result_id = excluded.seed_result_id`),
+		project, fingerprint, defectID, source, actor, nowMillis(), nilIfEmpty(seedResultID)); err != nil {
+		return fmt.Errorf("claim fingerprint %s for %s: %w", fingerprint, defectID, err)
+	}
+	return nil
+}
+
+// moveAliasClaimsTx moves every claim the source defect owns to the
+// target (MergeDefects step 3): the human said "these are one defect",
+// so the claims ride the survivor. The PK keeps one owner per
+// fingerprint, and a claim the target already owns on the same
+// fingerprint cannot exist (the PK forbids two rows), so the move is a
+// plain UPDATE with no conflict path.
+func (s *Service) moveAliasClaimsTx(ctx context.Context, tx *sql.Tx, project, fromDefect, toDefect string) error {
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE defect_fingerprint_aliases SET defect_id = ? WHERE project_id = ? AND defect_id = ?`),
+		toDefect, project, fromDefect); err != nil {
+		return fmt.Errorf("move alias claims %s -> %s: %w", fromDefect, toDefect, err)
+	}
+	return nil
+}
+
+// ListFingerprintClaims answers the defect's shape surface for the
+// Signature tab: its OWN stored fingerprint (tier 2's key, first) plus
+// every registry claim (tier 1b), newest first. The read gate is
+// GetDefect's (project scope + standing boundary: the honest 404).
+func (s *Service) ListFingerprintClaims(ctx context.Context, project, defectID string) ([]FingerprintClaim, error) {
+	d, _, _, _, _, err := s.GetDefect(ctx, project, defectID)
+	if err != nil {
+		return nil, err
+	}
+	out := []FingerprintClaim{}
+	if d.Fingerprint != "" {
+		out = append(out, FingerprintClaim{
+			Fingerprint: d.Fingerprint, DefectID: d.ID, Source: "own",
+			CreatedAt: d.CreatedAt, Own: true,
+		})
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT a.fingerprint, a.defect_id, a.source, COALESCE(a.created_by,''), a.created_at, COALESCE(a.seed_result_id,''),
+		        COALESCE(r.message,'')
+		 FROM defect_fingerprint_aliases a
+		 LEFT JOIN test_results r ON r.id = a.seed_result_id
+		 WHERE a.project_id = ? AND a.defect_id = ?
+		 ORDER BY a.created_at DESC, a.fingerprint`), project, defectID)
+	if err != nil {
+		return nil, fmt.Errorf("list fingerprint claims: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var c FingerprintClaim
+		if err := rows.Scan(&c.Fingerprint, &c.DefectID, &c.Source, &c.CreatedBy, &c.CreatedAt, &c.SeedResultID, &c.SampleMessage); err != nil {
+			return nil, fmt.Errorf("scan fingerprint claim: %w", err)
+		}
+		if c.SampleMessage != "" {
+			c.SampleMessage = firstLine(c.SampleMessage)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// RemoveClaimResult reports what one claim removal did.
+type RemoveClaimResult struct {
+	Defect      *Defect `json:"defect"`
+	Fingerprint string  `json:"fingerprint"`
+	// Detached counts the defect's occurrences whose recomputed
+	// fingerprint matched the released claim: they went back through
+	// triage (attach elsewhere, or re-mint the suggestion with
+	// split-from lineage). An override that still covers the shape
+	// re-claims them at tier 1: the ownership rule, not a failure.
+	Detached int64 `json:"detached"`
+}
+
+// removeClaimChunk bounds one detach transaction (the merge and the
+// retriage pass's own discipline: bounded write latency, resumable).
+const removeClaimChunk = 500
+
+// RemoveFingerprintClaim is the SPLIT (the Signature tab's remove
+// verb): the claim dies, the shape's occurrences on THIS defect go back
+// through the matching order, and a future failure of the shape re-mints
+// the triage question. Two honest refusals: the defect's own stored
+// fingerprint is not a claim (tier 2's key; edit the signature, not the
+// registry), and a fingerprint this defect does not claim is a 404.
+func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, defectID, fingerprint, note string) (*RemoveClaimResult, error) {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	d, err := s.defectTxVis(ctx, tx, project, defectID)
+	if err != nil {
+		return nil, err
+	}
+	if fingerprint == "" {
+		return nil, badReq("the fingerprint must not be empty")
+	}
+	if fingerprint == d.Fingerprint {
+		return nil, conflict("fingerprint %s is defect %s's OWN stored fingerprint (tier 2's key), not a claim: edit the signature instead", fingerprint, d.ID)
+	}
+	var owner string
+	if err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT defect_id FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ?`),
+		project, fingerprint).Scan(&owner); err == sql.ErrNoRows {
+		return nil, notFound("fingerprint claim", fingerprint)
+	} else if err != nil {
+		return nil, fmt.Errorf("load fingerprint claim: %w", err)
+	}
+	if owner != d.ID {
+		return nil, notFound("fingerprint claim", fingerprint)
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ?`), project, fingerprint); err != nil {
+		return nil, fmt.Errorf("remove fingerprint claim: %w", err)
+	}
+	if note == "" {
+		note = "fingerprint claim removed (split): the shape's occurrences re-enter triage"
+	}
+	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
+		return nil, err
+	}
+	seq := ids.NewEventSequencer()
+	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+		"defectId": d.ID, "change": "fingerprint-claim-removed", "fingerprint": fingerprint,
+	}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.auditf(ctx, actor, "defect.fingerprint_claim.remove", "defect:"+d.ID,
+		map[string]any{"fingerprint": fingerprint}, nil)
+
+	// The split pass: chunked keyset walk over the defect's occurrences
+	// ((created_at, result_id), the retriage pass's own discipline); every
+	// result whose recomputed fingerprint is the released shape detaches
+	// and re-enters the matching order (with split-from lineage on any
+	// re-mint). One transaction per chunk; a failure mid-pass loses only
+	// the current chunk and the verb is safely repeatable.
+	cfg := s.fpCfgFor(ctx, s.db.Read, project)
+	var detached int64
+	var lastOcc int64
+	var lastRid string
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		rows, rerr := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT o.result_id, o.created_at, o.case_id, o.testrun_id, r.status, r.message, r.trace,
+			        COALESCE(r.stable_key,''), r.created_at
+			 FROM defect_occurrences o JOIN test_results r ON r.id = o.result_id
+			 WHERE o.defect_id = ? AND r.hidden = 0
+			   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
+			   AND (o.created_at > ? OR (o.created_at = ? AND o.result_id > ?))
+			 ORDER BY o.created_at, o.result_id
+			 LIMIT ?`),
+			d.ID, lastOcc, lastOcc, lastRid, removeClaimChunk)
+		if rerr != nil {
+			return nil, fmt.Errorf("split scan: %w", rerr)
+		}
+		type splitRow struct {
+			in    matchInput
+			occAt int64
+		}
+		var batch []splitRow
+		for rows.Next() {
+			var sr splitRow
+			if serr := rows.Scan(&sr.in.resultID, &sr.occAt, &sr.in.caseID, &sr.in.testRunID,
+				&sr.in.status, &sr.in.message, &sr.in.trace, &sr.in.stableKey, &sr.in.resultCreatedAt); serr != nil {
+				rows.Close()
+				return nil, serr
+			}
+			sr.in.project = project
+			sr.in.splitFromDefect = d.ID
+			batch = append(batch, sr)
+		}
+		if rerr := rows.Err(); rerr != nil {
+			rows.Close()
+			return nil, rerr
+		}
+		rows.Close()
+		if len(batch) == 0 {
+			break
+		}
+		dtx, derr := s.db.Write.BeginTx(ctx, nil)
+		if derr != nil {
+			return nil, derr
+		}
+		dseq := ids.NewEventSequencer()
+		touched := false
+		for _, sr := range batch {
+			if Fingerprint(cfg, sr.in.stableKey, sr.in.status, sr.in.message, sr.in.trace) != fingerprint {
+				continue // a different shape's occurrence: not this claim's business
+			}
+			if _, xerr := dtx.ExecContext(ctx, s.db.Rebind(
+				`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ?`), d.ID, sr.in.resultID); xerr != nil {
+				_ = dtx.Rollback()
+				return nil, fmt.Errorf("split detach: %w", xerr)
+			}
+			if merr := s.matchResultTx(ctx, dtx, dseq, sr.in, cfg, nil); merr != nil {
+				_ = dtx.Rollback()
+				return nil, fmt.Errorf("split re-match %s: %w", sr.in.resultID, merr)
+			}
+			detached++
+			touched = true
+		}
+		if touched {
+			if _, uerr := dtx.ExecContext(ctx, s.db.Rebind(
+				`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?),
+				   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ?),
+				   updated_at = ? WHERE id = ?`), d.ID, d.ID, nowMillis(), d.ID); uerr != nil {
+				_ = dtx.Rollback()
+				return nil, fmt.Errorf("split recount: %w", uerr)
+			}
+		}
+		if cerr := dtx.Commit(); cerr != nil {
+			return nil, cerr
+		}
+		last := batch[len(batch)-1]
+		lastOcc, lastRid = last.occAt, last.in.resultID
+		if len(batch) < removeClaimChunk {
+			break
+		}
+	}
+	out, err := s.defectById(ctx, project, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &RemoveClaimResult{Defect: out, Fingerprint: fingerprint, Detached: detached}, nil
+}

@@ -27,6 +27,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
 import { api } from '@/api/client'
+import DismissSuggestionAsk from '@/components/defects/DismissSuggestionAsk.vue'
 import type {
   DefectActivityEntry,
   DefectLink,
@@ -114,6 +115,11 @@ const props = defineProps<{
   pagerText: string
   pagerIndex: number
   rowCount: number
+  /** the run context (fix-suggestion-lifecycle S3): present when this
+   *  detail mounts inside a RUN surface (the report's Defects panel) —
+   *  the dismiss ask then offers the this-run answer beside the
+   *  future one; unset on the registry (future-only) */
+  runId?: string
 }>()
 
 const emit = defineEmits<{
@@ -121,7 +127,9 @@ const emit = defineEmits<{
   'prefill-consumed': []
   'review-queue': []
   confirm: [s: SignatureSuggestion]
-  dismiss: [s: SignatureSuggestion, note: string]
+  /** the dismiss ask completed (fix-suggestion-lifecycle S3): the ask
+   *  performed its own POST (mode/until/note); the host refetches */
+  dismissed: []
   demute: [m: Mute]
   'open-defect': [id: string]
   prev: []
@@ -659,18 +667,24 @@ function onConfirmClick() {
   emit('confirm', s)
 }
 
+/** the dismiss ask (fix-suggestion-lifecycle S3, replacing the old
+ *  one-shot strip): the ask states the consequence, asks the scope
+ *  (this-run where a run context exists, else future-only) and POSTs
+ *  itself — the host refetches on `dismissed`. */
+const dismissAsk = ref(false)
 function onDismissClick() {
-  qStrip.value = 'dismiss'
-  note.value = ''
+  dismissAsk.value = true
+}
+function onDismissAskDone() {
+  dismissAsk.value = false
+  emit('dismissed')
 }
 
 function confirmQStrip() {
   const s = props.suggestion
   if (!s) return
-  const which = qStrip.value
   qStrip.value = ''
-  if (which === 'dismiss') emit('dismiss', s, note.value)
-  else emit('confirm', s)
+  emit('confirm', s)
 }
 
 /** §1.3 #1: the occurrences count (the across-cases clause needs a
@@ -707,18 +721,6 @@ const mergeStripLines = computed(() => {
   ]
 })
 
-/** §1.3 #3: the reminting copy (consumer-verified) */
-const dismissStripLines = computed(() => {
-  const s = props.suggestion
-  if (!s) return []
-  if (s.kind === 'verify')
-    return ['Keep waiting for evidence. This row does not come back for the same fix.']
-  return [
-    `Dismiss this suggestion. The ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} stay unassigned.`,
-    'A later failure of the same shape opens a new suggestion.',
-  ]
-})
-
 /** a suggestion switch resets the armed strips; a row-verb arm
  *  presents the consequence path for the subject (U2); the ARM is
  *  watched too, so the verb on an ALREADY-OPEN row still arms */
@@ -727,6 +729,7 @@ watch(
   ([, arm]) => {
     qStrip.value = ''
     note.value = ''
+    dismissAsk.value = false
     if (arm === 'confirm' && props.suggestion) onConfirmClick()
   },
   { immediate: true },
@@ -1460,38 +1463,14 @@ function openStandalone() {
             </p>
           </template>
         </ConsequenceStrip>
-        <ConsequenceStrip
-          v-if="qStrip === 'dismiss'"
-          label="Confirm dismissing this suggestion"
-          testid="queue-dismiss-strip"
-          verb="Dismiss"
-          verb-testid="queue-dismiss-strip-ok"
-          primary
-          :busy="acting === suggestion.id"
-          @confirm="confirmQStrip"
-          @cancel="qStrip = ''"
-        >
-          <template #consequence>
-            <p
-              v-for="(line, i) in dismissStripLines"
-              :key="i"
-              class="t2-copy"
-            >
-              {{ line }}
-            </p>
-          </template>
-          <template #fields>
-            <label class="dn-field">
-              <span>Note (optional)</span>
-              <input
-                v-model="note"
-                type="text"
-                maxlength="200"
-                data-testid="queue-dismiss-note"
-              >
-            </label>
-          </template>
-        </ConsequenceStrip>
+        <DismissSuggestionAsk
+          v-if="dismissAsk && suggestion"
+          :project="project"
+          :suggestion="suggestion"
+          :run-id="runId"
+          @done="onDismissAskDone"
+          @close="dismissAsk = false"
+        />
       </template>
 
       <!-- the tab bar (F3): the ComposedResultDetail rules — disabled

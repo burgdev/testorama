@@ -10,6 +10,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // The shared match-on-ingest pipeline (openspec add-triage-signature-ux,
@@ -49,6 +50,12 @@ type matchInput struct {
 	project, testRunID, resultID, caseID string
 	status, message, trace, stableKey    string
 	resultCreatedAt                      int64
+	// splitFromDefect (fix-suggestion-lifecycle): when this input rides a
+	// pattern NARROWING's detach path (applyOverrideTx), the mint that
+	// follows carries the lineage pointer "split from DFC-..." so the
+	// re-entry keeps continuity without rewriting history. Empty on the
+	// ingest paths (a plain miss has no lineage).
+	splitFromDefect string
 }
 
 // matchResultTx runs the matching order for one failure inside the
@@ -58,12 +65,14 @@ type matchInput struct {
 // threaded in (fpolicy.go: project > global row > boot config —
 // case_scoped + signature_anchor; one resolution per failure/event,
 // never one per tier — fix round M-g).
-func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, in matchInput, cfg FingerprintConfig) error {
-	// Tiers 1-2 (pattern overrides, computed fingerprint): a
-	// full-confidence match attaches. resolveAttachTx is the ONE
-	// resolution engine — the ingest stamp (MatchFailureTx) shares it,
-	// so live ingest and this consumer can never disagree.
-	d, err := s.resolveAttachTx(ctx, tx, in, cfg)
+func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, in matchInput, cfg FingerprintConfig, ovc *overrideBatchCache) error {
+	// Tiers 1-2 (pattern overrides, fingerprint aliases, computed
+	// fingerprint): a full-confidence match attaches. resolveAttachTx is
+	// the ONE resolution engine: the ingest stamp (MatchFailureTx) shares
+	// it, so live ingest and this consumer can never disagree. ovc is the
+	// consumer's per-batch override cache (nil on every other caller:
+	// one load per failure there, the only honest scope).
+	d, err := s.resolveAttachTx(ctx, tx, in, cfg, ovc)
 	if err != nil {
 		return err
 	}
@@ -99,22 +108,40 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 	// under double-consume (a replayed event carries the same result id)
 	// and upgrades an existing plain suggestion to the message tier when
 	// a candidate defect appears after it opened.
+	// 4-tier-1: the LIVE upsert (fix-suggestion-lifecycle). The conflict
+	// target is uq_suggestions_live_fp (open OR dismissed): a dismissed
+	// row BUMPS silently (occurrences++, dismissed_seen++, last_seen)
+	// instead of re-minting, and the resurface rule rides the same
+	// statement so the hot path needs no extra query: a dismissed row
+	// whose dismissed_until has passed flips back open on the failure
+	// that woke it. The last_result_id guard keeps replay idempotent;
+	// the defect_id/confidence/signature upgrades keep the
+	// message-tier promotion exactly as before.
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, defect_id, case_id, result_id,
 			 category, state, sample_status, sample_message, sample_trace, occurrences, last_result_id,
-			 confidence, signature, root_cause_key, first_seen_at, last_seen_at, updated_at)
-		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (project_id, fingerprint) WHERE kind = 'fingerprint' AND state = 'open'
+			 confidence, signature, root_cause_key, split_from_defect, first_seen_at, last_seen_at, updated_at)
+		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (project_id, fingerprint) WHERE kind = 'fingerprint' AND state IN ('open', 'dismissed')
 		 DO UPDATE SET occurrences = triage_suggestions.occurrences + 1, last_seen_at = excluded.last_seen_at,
 			updated_at = excluded.updated_at, last_result_id = excluded.result_id,
+			dismissed_seen = CASE WHEN triage_suggestions.state = 'dismissed' THEN triage_suggestions.dismissed_seen + 1
+				ELSE triage_suggestions.dismissed_seen END,
+			state = CASE WHEN triage_suggestions.state = 'dismissed' AND triage_suggestions.dismissed_until IS NOT NULL
+				AND triage_suggestions.dismissed_until <= excluded.updated_at THEN 'open' ELSE triage_suggestions.state END,
+			dismissed_until = CASE WHEN triage_suggestions.state = 'dismissed' AND triage_suggestions.dismissed_until IS NOT NULL
+				AND triage_suggestions.dismissed_until <= excluded.updated_at THEN NULL ELSE triage_suggestions.dismissed_until END,
+			resolution = CASE WHEN triage_suggestions.state = 'dismissed' AND triage_suggestions.dismissed_until IS NOT NULL
+				AND triage_suggestions.dismissed_until <= excluded.updated_at THEN '' ELSE triage_suggestions.resolution END,
 			defect_id = CASE WHEN excluded.defect_id IS NOT NULL THEN excluded.defect_id ELSE triage_suggestions.defect_id END,
 			confidence = CASE WHEN excluded.confidence <> '' THEN excluded.confidence ELSE triage_suggestions.confidence END,
 			signature = CASE WHEN excluded.signature <> '' THEN excluded.signature ELSE triage_suggestions.signature END,
 			root_cause_key = CASE WHEN excluded.root_cause_key <> '' THEN excluded.root_cause_key ELSE triage_suggestions.root_cause_key END
 		 WHERE triage_suggestions.last_result_id <> excluded.result_id`),
-		ids.New(), in.project, fp, defectID, in.caseID, in.resultID,
+		model.NewID(model.PrefixSuggestion), in.project, fp, defectID, in.caseID, in.resultID,
 		in.status, boundText(in.message, 2000), boundText(in.trace, s.cfg.SuggestionTraceBound),
-		in.resultID, confidence, string(sigJSON), RootCauseKeyOf(sig), in.resultCreatedAt, nowMillis(), nowMillis()); err != nil {
+		in.resultID, confidence, string(sigJSON), RootCauseKeyOf(sig), nilIfEmpty(in.splitFromDefect),
+		in.resultCreatedAt, nowMillis(), nowMillis()); err != nil {
 		return err
 	}
 
@@ -138,7 +165,7 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 			 DO UPDATE SET occurrences = triage_suggestions.occurrences + 1, last_seen_at = excluded.last_seen_at,
 				updated_at = excluded.updated_at, last_result_id = excluded.result_id
 			 WHERE triage_suggestions.last_result_id <> excluded.result_id`),
-			ids.New(), in.project, sd.defect.ID, in.caseID, in.resultID,
+			model.NewID(model.PrefixSuggestion), in.project, sd.defect.ID, in.caseID, in.resultID,
 			in.status, boundText(in.message, 2000), boundText(in.trace, s.cfg.SuggestionTraceBound),
 			in.resultID, in.resultCreatedAt, nowMillis(), nowMillis()); err != nil {
 			return err
@@ -148,21 +175,28 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 }
 
 // resolveAttachTx runs the ATTACH tiers of the matching order (1
-// pattern overrides — the ownership rule; 2 computed fingerprint) and
-// answers the defect a failure stamps to, or nil when no full-confidence
-// match exists (the suggestion tiers 3/4 are the consumer's job). The
-// ONE resolution engine: matchResultTx and the ingest-time stamp
-// (MatchFailureTx) share it, so live ingest and the async consumer can
-// never disagree about what attaches. The fingerprint config is the
-// CALLER's resolved answer (one fpCfgFor per failure/event, threaded
-// through every tier — fix round M-g).
+// pattern overrides: the ownership rule, the human regex wins; 1b
+// fingerprint ALIASES, fix-suggestion-lifecycle: a human-asserted shape
+// claim that sits after overrides so an explicit regex still wins, and
+// before tier 2 because an alias is the newer human statement while
+// tier 2 is an inference from the defect's own stored fingerprint;
+// 2 computed fingerprint) and answers the defect a failure stamps to,
+// or nil when no full-confidence match exists (the suggestion tiers
+// 3/4 are the consumer's job). The ONE resolution engine: matchResultTx
+// and the ingest-time stamp (MatchFailureTx) share it, so live ingest
+// and the async consumer can never disagree about what attaches. The
+// fingerprint config is the CALLER's resolved answer (one fpCfgFor per
+// failure/event, threaded through every tier: fix round M-g). ovc is
+// the consumer's per-batch override cache; nil loads fresh (every
+// non-batch caller).
 //
 // Hot-path discipline: the halfway forms are rendered ONCE per result
-// and every candidate's regexes are already compiled at load — the
+// and every candidate's regexes are already compiled at load: the
 // ingest transaction never recompiles or re-normalizes per defect
-// (O(overrides) MatchStrings, nothing more).
-func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput, cfg FingerprintConfig) (*Defect, error) {
-	ovs, err := s.overriddenDefectsTx(ctx, tx, in.project)
+// (O(overrides) MatchStrings + ONE indexed alias point read, nothing
+// more: the cost table's single synchronous addition).
+func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput, cfg FingerprintConfig, ovc *overrideBatchCache) (*Defect, error) {
+	ovs, err := s.overriddenDefects(ctx, tx, in.project, ovc)
 	if err != nil {
 		return nil, err
 	}
@@ -172,10 +206,35 @@ func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput
 			if !od.matcher.matches(msgHalf, traceHalf) {
 				continue
 			}
-			return od.defect, nil
+			// THE FRESH READ (the code review's must-fix 4): the cache
+			// shares matchers and ids ONLY — never a live *Defect. A
+			// cached struct would carry any in-place mutation
+			// (attachTx's counters, a transition's state) across
+			// transactions, and a rolled-back tx would leave its change
+			// behind. One indexed PK read, on the match only (the read
+			// the attach was about to pay anyway), with the active-state
+			// check: a defect invalidated mid-batch never attaches.
+			d, derr := s.activeDefectByIDTx(ctx, tx, od.defectID)
+			if derr != nil {
+				return nil, derr
+			}
+			if d == nil {
+				continue // invalidated mid-batch: the next candidate may still serve
+			}
+			return d, nil
 		}
 	}
 	fp := Fingerprint(cfg, in.stableKey, in.status, in.message, in.trace)
+	// Tier 1b (fix-suggestion-lifecycle): one indexed point read on the
+	// alias PK (project_id, fingerprint). A confirm-into, a message-tier
+	// merge or a defect merge claimed this shape for the future; the
+	// claim is the human's word, it outlives the merged-away source and
+	// survives the source's own fingerprint going dormant.
+	if d, err := s.aliasDefectByFingerprintTx(ctx, tx, in.project, fp); err != nil {
+		return nil, err
+	} else if d != nil {
+		return d, nil
+	}
 	return s.activeDefectByFingerprintTx(ctx, tx, in.project, fp)
 }
 
@@ -208,7 +267,7 @@ func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.Defe
 		status: in.Status, message: in.Message, trace: in.Trace, stableKey: in.StableKey,
 		resultCreatedAt: in.CreatedAt,
 	}
-	d, err := s.resolveAttachTx(ctx, tx, mi, s.fpCfgFor(ctx, tx, in.ProjectID))
+	d, err := s.resolveAttachTx(ctx, tx, mi, s.fpCfgFor(ctx, tx, in.ProjectID), nil)
 	if err != nil {
 		return fmt.Errorf("resolve defect match: %w", err)
 	}
@@ -221,12 +280,18 @@ func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.Defe
 	return nil
 }
 
-// overrideCandidate pairs one override-matched defect with its override
-// regexes precompiled at load time — the ingest hot path evaluates
-// compiled patterns only, never compiling inside the match loop.
+// overrideCandidate pairs one override-matched defect id with its
+// override regexes precompiled at load time — the ingest hot path
+// evaluates compiled patterns only, never compiling inside the match
+// loop. NO *Defect rides the candidate (the code review's must-fix 4):
+// the consumer's per-batch cache shares these structs across
+// transactions, and the attach/transition paths mutate Defect structs
+// in place — a cached pointer would smuggle a rolled-back tx's changes
+// into the next event. The matching defect is re-read fresh by PK at
+// the moment a matcher actually hits.
 type overrideCandidate struct {
-	defect  *Defect
-	matcher overrideMatcher
+	defectID string
+	matcher  overrideMatcher
 }
 
 // overrideMatcher holds a defect's stored override regexes precompiled.
@@ -276,9 +341,32 @@ func (m overrideMatcher) matches(message, trace string) bool {
 	return true
 }
 
+// overriddenDefects answers a project's active override-matched defects
+// with their override regexes compiled once at load. ovc non-nil: the
+// consumer's per-batch cache serves the project's candidates without a
+// reload (the reload-per-failure hot spot, fix-suggestion-lifecycle S1:
+// one load per project per BATCH of up to 500 events; a save that lands
+// mid-batch is visible from the next batch, and every pattern save's own
+// retriage pass heals any miss it caused).
+func (s *Service) overriddenDefects(ctx context.Context, tx *sql.Tx, project string, ovc *overrideBatchCache) ([]overrideCandidate, error) {
+	if ovc != nil {
+		if cands, ok := ovc.snapshot(project); ok {
+			return cands, nil
+		}
+		cands, err := s.overriddenDefectsTx(ctx, tx, project)
+		if err != nil {
+			return nil, err
+		}
+		ovc.store(project, cands)
+		return cands, nil
+	}
+	return s.overriddenDefectsTx(ctx, tx, project)
+}
+
 // overriddenDefectsTx loads a project's active override-matched defects
 // with their override regexes compiled once at load.
 func (s *Service) overriddenDefectsTx(ctx context.Context, tx *sql.Tx, project string) ([]overrideCandidate, error) {
+	s.overrideLoadCount.Add(1)
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
 	rows, err := tx.QueryContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
@@ -295,9 +383,27 @@ func (s *Service) overriddenDefectsTx(ctx context.Context, tx *sql.Tx, project s
 		if err != nil {
 			return nil, fmt.Errorf("scan overridden defect: %w", err)
 		}
-		out = append(out, overrideCandidate{defect: d, matcher: newOverrideMatcher(d)})
+		out = append(out, overrideCandidate{defectID: d.ID, matcher: newOverrideMatcher(d)})
 	}
 	return out, rows.Err()
+}
+
+// activeDefectByIDTx is the tier-1 fresh read: one indexed PK probe
+// answering the defect only while it stays active (an invalidated
+// override never attaches; nil = gone or closed for matching).
+func (s *Service) activeDefectByIDTx(ctx context.Context, tx *sql.Tx, id string) (*Defect, error) {
+	// compile-time constant column/state lists; values parameterized (?)
+	// nosemgrep: go-sql-string-concat
+	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
+		 WHERE id = ? AND state IN `+activeDefectStates), id)
+	d, err := scanDefect(row)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load override defect %s: %w", id, err)
+	}
+	return d, nil
 }
 
 // activeDefectByMessageKeyTx finds the message-tier candidate: the

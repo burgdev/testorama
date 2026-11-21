@@ -36,7 +36,10 @@ CREATE INDEX ix_occurrences_case ON defect_occurrences(case_id);
 CREATE INDEX ix_occurrences_result ON defect_occurrences(result_id);
 
 -- Triage queue entries. kind=fingerprint: a recurring failure signature
--- awaiting human confirm (aggregated per fingerprint while open).
+-- awaiting human confirm (aggregated per fingerprint while LIVE: open or
+-- dismissed, openspec fix-suggestion-lifecycle: a dismissed row BUMPS
+-- silently on a new failure instead of re-minting, so the queue keeps one
+-- row per shape under human control).
 -- kind=scope: a scope-based defect link suggestion for a specific case
 -- (never auto-attached — spec 12 matching order step 2, suggest only).
 -- kind=verify: a fixed defect whose withinDays bound passed WITHOUT N
@@ -45,8 +48,21 @@ CREATE INDEX ix_occurrences_result ON defect_occurrences(result_id);
 -- anchor_at pins the fixed_at they were minted for: a dismissed row never
 -- re-mints while the defect stays fixed on that anchor; a re-fix (new
 -- anchor) may surface again.
+-- The lifecycle columns (fix-suggestion-lifecycle): state 'absorbed' is
+-- the TOMBSTONE (a recompute fold or absorb ends a row, it is never
+-- deleted: its id, deep links and triage.suggestion_id activity rows keep
+-- pointing at a real row, absorbed_into redirects to the survivor);
+-- resolution names HOW a terminal row ended; title/draft_* are the
+-- editable pre-confirm surface (the PATCH verb); pinned sorts the queue
+-- first; dismissed_until/dismissed_seen carry the sticky dismiss (a NULL
+-- until is indefinite: only a human reopen, or a failure arriving past a
+-- set until date, flips the row back to open); dismissed_run_id is the
+-- this-run hide (the row stays open, hidden from exactly that run's
+-- scoped feed); split_from_defect is the lineage pointer a pattern
+-- NARROWING mint carries (continuity for the legitimate re-entry without
+-- rewriting history).
 CREATE TABLE triage_suggestions (
-    id             TEXT PRIMARY KEY,
+    id             VARCHAR(30) PRIMARY KEY, -- sug_ + 26-char ULID body (model.PrefixSuggestion)
     org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
                    REFERENCES orgs(id),
     project_id     TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -58,7 +74,23 @@ CREATE TABLE triage_suggestions (
     category       TEXT NOT NULL DEFAULT 'product'
                    CHECK (category IN ('product', 'test', 'env', 'known')),
     state          TEXT NOT NULL DEFAULT 'open'
-                   CHECK (state IN ('open', 'confirmed', 'dismissed')),
+                   CHECK (state IN ('open', 'dismissed', 'confirmed', 'absorbed')),
+    resolution     TEXT NOT NULL DEFAULT ''
+                   CHECK (resolution IN ('', 'confirm', 'confirm-into', 'merge-candidate',
+                                         'pattern-absorb', 'recompute-absorb', 'recompute-fold',
+                                         'retriage', 'dismiss')),
+    absorbed_into  VARCHAR(30),              -- tombstone redirect: the surviving sug_ id (recompute folds)
+    title          TEXT NOT NULL DEFAULT '', -- '' = derived from the sample message head, never a bare hash
+    draft_message_re TEXT NOT NULL DEFAULT '',
+    draft_trace_re   TEXT NOT NULL DEFAULT '',
+    draft_by       TEXT NOT NULL DEFAULT '',
+    draft_at       BIGINT,
+    note           TEXT NOT NULL DEFAULT '',
+    pinned         INTEGER NOT NULL DEFAULT 0, -- 0/1; pinned rows sort first in the queue
+    dismissed_until BIGINT,                   -- NULL + dismissed = until a human reopens it
+    dismissed_seen  BIGINT NOT NULL DEFAULT 0, -- occurrences counted while dismissed (the silent bump)
+    dismissed_run_id VARCHAR(30) NOT NULL DEFAULT '', -- the this-run hide: hidden from exactly this run's feed
+    split_from_defect VARCHAR(30) REFERENCES defects(id) ON DELETE SET NULL, -- a narrowing mint's lineage
     sample_status  TEXT NOT NULL DEFAULT '',
     sample_message TEXT NOT NULL DEFAULT '',
     sample_trace   TEXT NOT NULL DEFAULT '',
@@ -73,11 +105,16 @@ CREATE TABLE triage_suggestions (
     signature      TEXT NOT NULL DEFAULT '',        -- normalized signature JSON
     anchor_at      BIGINT NOT NULL DEFAULT 0       -- verify rows: the fixed_at anchor
 );
--- One open fingerprint suggestion per (project, fingerprint): recurring
--- failures aggregate into the same queue entry instead of flooding it.
-CREATE UNIQUE INDEX uq_suggestions_open_fp
+-- ONE LIVE ROW per fingerprint (fix-suggestion-lifecycle): dismissed
+-- rows STAY in the index, so a new failure of the shape bumps the
+-- dismissed row (occurrences++, dismissed_seen++, last_seen) instead of
+-- minting a fresh one: the sticky dismiss. Confirmed/absorbed rows are
+-- terminal and leave the index; a shape whose row went terminal can only
+-- re-enter through the alias tier or as a legitimately new triage
+-- question (a narrowed pattern's mint carries split_from_defect).
+CREATE UNIQUE INDEX uq_suggestions_live_fp
     ON triage_suggestions(project_id, fingerprint)
-    WHERE kind = 'fingerprint' AND state = 'open';
+    WHERE kind = 'fingerprint' AND state IN ('open', 'dismissed');
 -- One open scope suggestion per (project, defect, case).
 CREATE UNIQUE INDEX uq_suggestions_open_scope
     ON triage_suggestions(project_id, defect_id, case_id)
@@ -87,6 +124,38 @@ CREATE UNIQUE INDEX uq_suggestions_open_verify
     ON triage_suggestions(project_id, defect_id)
     WHERE kind = 'verify' AND state = 'open';
 CREATE INDEX ix_suggestions_state ON triage_suggestions(project_id, state, kind);
+-- The pinned-first queue order (fix-suggestion-lifecycle): pinned DESC
+-- beside last_seen so the PATCH verb's pin surfaces rows a human marked
+-- important without a second read.
+CREATE INDEX ix_suggestions_queue ON triage_suggestions(project_id, pinned DESC, last_seen_at DESC);
+
+-- Fingerprint registry (fix-suggestion-lifecycle, the owner's model: "a
+-- fingerprint DB, always the same base on our algorithms, then a defect
+-- can have many fingerprints (initially one, but I can merge, then the
+-- other defect is deleted, and the other has two ..) This way I could
+-- also split again later"): a human assertion that a SHAPE belongs to a
+-- defect, written by confirm-into, the message-tier merge and defect
+-- merges. Matching tier 1b reads it AFTER overrides (an explicit regex
+-- still wins) and BEFORE the defect's own computed fingerprint (an alias
+-- is the newer human statement). One owner per (project, fingerprint):
+-- the latest human assertion wins (ON CONFLICT DO UPDATE), audited; the
+-- Signature tab lists a defect's claims with a remove verb (the split).
+-- seed_result_id is the recompute anchor: the fingerprint re-key pass
+-- re-derives the hash from this result under the CURRENT formula, so a
+-- knob flip re-keys claims instead of orphaning them.
+CREATE TABLE defect_fingerprint_aliases (
+    project_id     TEXT NOT NULL,
+    fingerprint    TEXT NOT NULL,
+    defect_id      VARCHAR(30) NOT NULL REFERENCES defects(id) ON DELETE CASCADE,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                   REFERENCES orgs(id),
+    source         TEXT NOT NULL CHECK (source IN ('confirm-into', 'merge-candidate', 'defect-merge')),
+    created_by     TEXT NOT NULL DEFAULT '',
+    created_at     BIGINT NOT NULL,
+    seed_result_id VARCHAR(30),
+    PRIMARY KEY (project_id, fingerprint)
+);
+CREATE INDEX ix_fp_alias_defect ON defect_fingerprint_aliases(defect_id);
 
 -- Outbox-consumer cursor (single row): the last event_outbox id the
 -- triage matcher processed. At-least-once semantics — attachment and
@@ -101,6 +170,7 @@ CREATE TABLE triage_consumer (
 INSERT INTO triage_consumer (id, last_event_id, updated_at) VALUES (1, '', 0);
 
 -- +goose Down
+DROP TABLE defect_fingerprint_aliases;
 DROP TABLE triage_consumer;
 DROP TABLE triage_suggestions;
 DROP TABLE defect_occurrences;
