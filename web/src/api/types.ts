@@ -605,7 +605,10 @@ export interface Defect {
 /** GET defects/{id} detail members (provenance + affected-cases facts) */
 export interface DefectLink {
   caseId: string
+  /** the dotted full name; the case's own name when the case carries none */
   fullName: string
+  /** the case's own name (e.g. "ui/smoke") — additive, fix-defect-list-ux */
+  name?: string
   createdAt: number
 }
 

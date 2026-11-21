@@ -12,9 +12,12 @@
  *       (Category ▾ · Override · Sort by), then the status chips (the
  *       ratified rp-statusrow grammar, kept in place — the Queue chip
  *       reads "Suggested" per X2).
- *   R7  Group by ▾ at the head of the rows (the report's
- *       .tree-menu-btn grammar): None (default, flat with the chips —
- *       the advisor's Q3 ruling) · Status · Category · Test case.
+ *   R7  Group by at the head of the rows — BUTTONS while the lane
+ *       has room (fix-defect-list-ux, the owner's ask 3; the report's
+ *       tree-rail pattern, ResultsTreeSidebar), the ▾ dropdown only
+ *       when it does not fit (a container-query flip at 336px):
+ *       None (default, flat with the chips — the advisor's Q3
+ *       ruling) · Status · Category · Test case.
  *       Under Status grouping the CHIPS DROP (one control per
  *       dimension) and the rows drop their state icon (the group
  *       header carries the state). Remembered per project in
@@ -1412,15 +1415,47 @@ const showExplainer = computed(
       :class="{ 'lane-scrolled': laneScrolled }"
       @scroll.passive="onLaneScroll"
     >
-      <!-- R7: Group by ▾ at the head of the rows (the report's
-           tree-menu-btn grammar); the control stays in flat mode too —
-           it IS the mode selector -->
+      <!-- R7 + fix-defect-list-ux (the owner's ask 3: "The group by
+           should be buttons if enough space"): the BUTTON RAIL is the
+           control when the lane has room (the report's tree-rail
+           pattern, ResultsTreeSidebar); the dropdown stays the
+           fallback for narrow lanes (a container query flips the
+           two — jsdom and no-CSS readers see both, one visible). The
+           control stays in flat mode too — it IS the mode selector -->
       <div
         v-if="view === 'list' && rows.length"
         class="rl-groupwrap"
         @keydown="onGroupKey"
         @focusout="onGroupFocusOut"
       >
+        <!-- the RAIL: one button per grouping, aria-pressed marks the
+             active one (the tree rail's own grammar) -->
+        <div
+          class="rl-group-rail"
+          role="group"
+          aria-label="Group the registry by"
+          data-testid="registry-group-rail"
+        >
+          <span
+            class="rl-rail-label"
+            aria-hidden="true"
+          >Group by</span>
+          <button
+            v-for="o in GROUP_BY_OPTIONS"
+            :key="o.value"
+            type="button"
+            class="rl-rail-btn"
+            :class="{ on: groupBy === o.value }"
+            :aria-pressed="groupBy === o.value"
+            :title="`Group the registry by ${o.label.toLowerCase()}`"
+            :data-testid="`registry-group-${o.value}`"
+            @click="pickGroup(o.value)"
+          >
+            {{ o.label }}
+          </button>
+        </div>
+        <!-- the DROPDOWN fallback: the same picker as a menu, shown only
+             when the rail cannot fit -->
         <div class="rl-group-menu">
           <button
             ref="groupBtnEl"
@@ -2242,10 +2277,83 @@ const showExplainer = computed(
   display: flex;
   padding: var(--tor-space-2) var(--tor-space-2) 0;
 }
+/* ── the RAIL (fix-defect-list-ux, the owner's ask 3): the tree-rail
+ *    button pattern (ResultsTreeSidebar's .tree-rail-btn) — quiet
+ *    hairline buttons, the active one in the accent tint with
+ *    aria-pressed. Visible while the lane has room; under 336px the
+ *    dropdown takes over (the flip below) ── */
+.rl-group-rail {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.rl-rail-label {
+  flex: none;
+  margin-right: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-min);
+  white-space: nowrap;
+}
+/* review fix round 2: the INACTIVE buttons carry NO border — four
+ * outlined pills competed with the status tab strip beside them; the
+ * active one alone wears the chip (border + accent tint), the rest
+ * read as quiet text controls until hovered */
+.rl-rail-btn {
+  height: var(--tor-filter-token-h);
+  box-sizing: border-box;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  /* controls are content: the 12px floor holds (2xs dips to 11 only
+   * for auxiliary metadata) */
+  font-size: var(--tor-text-min);
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rl-rail-btn:hover:not(:disabled),
+.rl-rail-btn:focus-visible {
+  color: var(--color-text-primary);
+  background: var(--color-control-bg-hover);
+}
+.rl-rail-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rl-rail-btn.on {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+  font-weight: 500;
+}
+/* the dropdown is the FALLBACK: hidden while the rail fits (base
+ * display:none BEFORE the container flip below so the cascade lands
+ * it; the inverse flip keeps exactly one control visible) */
 .rl-group-menu {
   position: relative;
   flex: 1;
   min-width: 0;
+  display: none;
+}
+/* the space flip (the lane is the container, .lane's inline-size):
+ * the RAIL shows with its label whenever it fits (the default
+ * desktop lane is 340px, where a bare button row read as four
+ * unlabeled pills — review fix round 2); under 336px the rail cedes
+ * to the dropdown whole (label included, it fits in the menu's own
+ * "Group by:" text) */
+@container (width < 336px) {
+  .rl-group-rail {
+    display: none;
+  }
+  .rl-group-menu {
+    display: flex;
+  }
 }
 .rl-group-btn {
   display: flex;

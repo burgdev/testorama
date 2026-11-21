@@ -7,13 +7,14 @@
  * aggregates] [duration on leaves, right-aligned, dim].
  *
  * Selection (fix-status-styles, owner round 2026-11-11 — the awesome
- * anatomy; the light band strengthened in fix-light-row-tint): awesome's
- * OWN selected-row token (--color-row-bg-selected: a soft slate band on
- * light, a subtle lighter fill on dark) plus a thin status-colored
- * accent on the LEFT edge (the row's own status; worst
- * status for groups), text unchanged. Expanded/collapsed SOLELY by
- * chevron rotation. The tree shares the flat list's visual language
- * (same family, not a different widget).
+ * anatomy; the light band strengthened in fix-light-row-tint): the ONE
+ * shared list-activation class .tor-row-on (base.css, fix-defect-list-ux
+ * — THIS row is the law's source) over awesome's OWN selected-row token
+ * (--color-row-bg-selected: a soft slate band on light, a subtle lighter
+ * fill on dark) plus a thin status-colored accent on the LEFT edge (the
+ * row's own status; worst status for groups), text unchanged.
+ * Expanded/collapsed SOLELY by chevron rotation. The tree shares the
+ * flat list's visual language (same family, not a different widget).
  */
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -225,7 +226,7 @@ function leafOrder(child: TreeNode): number | undefined {
        on every flat row is hierarchy noise, so it strips there -->
   <div
     class="trow"
-    :class="{ selected: isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch }"
+    :class="{ selected: isSelected, 'tor-row-on': isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch }"
     :style="{ paddingLeft: `calc(${props.depth} * var(--tor-tree-indent, 24px) + 8px)`, '--tor-row-accent': accentVar }"
     role="treeitem"
     :aria-expanded="isBranch ? isExpanded : undefined"
@@ -429,32 +430,13 @@ function leafOrder(child: TreeNode): number | undefined {
 .trow:hover {
   background: var(--color-row-bg-hover);
 }
-/* SELECTED (fix-status-styles, owner round 2026-11-11 — the awesome
- * anatomy; light band fixed in fix-light-row-tint): the package's own
- * --color-row-bg-selected band — the SAME token awesome's tree wears
- * (DESIGN.md's --color-row-bg-* family; the :hover rule above already
- * consumes its hover sibling) + a thin 2px status-colored accent on
- * the LEFT edge (the row's own status, worst-first for groups —
- * --tor-row-accent), text unchanged. WHY NOT the old 8% white overlay:
- * on light it measured 1.009 vs the pane (invisible) and UNDER hover
- * (1.090) — the selected row vanished under the cursor (the badge
- * review's finding). The token band measures 1.181 light / 1.298 dark
- * — visible on both themes and above hover on both; it is translucent,
- * so the sweep harness's contrast law walks past it (label on the
- * composited band still reads 13.3:1 light / 11.5:1 dark).
- * The accent is a SELECTION indicator the owner asked for by name, not
- * a decorative side-stripe: 2px, inset, worn only by the genuinely
- * selected row. Keyboard focus keeps its own ring below. */
-.trow.selected {
-  background: var(--color-row-bg-selected);
-  box-shadow: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border));
-}
-/* hover stays alive on the selected row — awesome's own third token of
- * the family (selected-hover), otherwise the band above eats the hover
- * feedback; MUST follow .trow.selected to win the cascade */
-.trow.selected:hover {
-  background: var(--color-row-bg-selected-hover);
-}
+/* SELECTED (fix-status-styles, owner round 2026-11-11): the ONE
+ * shared list-activation class .tor-row-on (base.css) carries the
+ * band + the status accent + the selected-hover — this row IS the
+ * law's source (the test selection); the accent's per-row color
+ * still binds inline via --tor-row-accent (leaf status / worst
+ * subtree status; the neutral default when a row carries no status
+ * at all). Keyboard focus keeps its own ring below. */
 /* an ANCESTOR of the selected leaf: muted context, never a selection —
  * label steps up to primary + 500 weight, no band, no ring */
 .trow.has-selected .label {

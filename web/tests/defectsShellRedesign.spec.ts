@@ -207,7 +207,13 @@ describe('the 36px list rows (V3-A R5, the TreeNodeRow anatomy)', () => {
     // selected: still one line, still ellipsized (R13's band + ring
     // mark the selection; the full title always lives in the detail)
     expect(w.find('[data-defect="d1"] .dname').classes()).not.toContain('clamp')
-    expect(w.find('[data-defect="d1"] .l2').exists()).toBe(false)
+    // fix-defect-list-ux: the two-lane order is the owner's ask 1 — the
+    // badge + facts lane, then the title lane (still one ellipsized
+    // line, never a clamp)
+    const body = w.find('[data-defect="d1"] .dopen')
+    expect(body.find('.idc').exists()).toBe(true)
+    expect(body.find('.facts').exists()).toBe(true)
+    expect(body.find('.dname').exists()).toBe(true)
     w.unmount()
   })
 

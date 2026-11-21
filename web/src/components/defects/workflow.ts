@@ -15,12 +15,7 @@
 
 import { api } from '@/api/client'
 import { relTime } from '@/lib/format'
-import {
-  effectivePattern,
-  mergeOutcome,
-  NEVER_MATCH,
-  type SignatureDefect,
-} from '@/components/defects/signature'
+import { type SignatureDefect } from '@/components/defects/signature'
 
 export type WireState = 'new' | 'known' | 'fixed' | 'verified' | 'invalid'
 
@@ -341,30 +336,39 @@ export function bulkSideEffects(to: string): string {
   }
 }
 
-// --- the non-atomic merge composition (the S1 path, shared) ---------------------
+// --- the merge (the ATOMIC endpoint, fix-defect-list-ux) -----------------------
 //
-// S0's POST /defects/{id}/merge will replace this; until it lands BOTH
-// the detail's MergeDefects and the registry bulk bar run the SAME
-// ordered composition (target broadened FIRST so the voided source's
-// occurrences re-match into an override that already claims them).
+// The two-step client composition retired: the owner's merge-stray
+// ("After I merged to defects a new suggestion came with the name
+// 6922e4af…") traced partly to it — the second PUT (the void) never
+// carried the MUST-2 pin the server's atomic merge applies for
+// already-covered unions, so detached occurrences re-entered matching
+// and minted fresh suggestions. POST /defects/{id}/merge (S0) is one
+// transaction: broaden (absorb + attach) → void (pin when covered) →
+// optional retire; the counts and the honest reason ride the response.
 
 export interface ClientMergeResult {
   /** why no single pattern pair could represent the union, or null */
-  reason: 'opposite-wildcards' | 'already-covered' | null
-  /** occurrences detached from the source (the void's response) */
+  reason: 'opposite-wildcards' | 'target-patternless' | 'already-covered' | null
+  /** occurrences detached from the source (re-entered triage) */
   detached: number
   /** the target WAS broadened (the caller's failure copy needs this) */
   broadened: boolean
+  /** open suggestions the broadened pattern resolved confirmed */
+  absorbed: number
 }
 
 /**
- * Runs the ordered client merge: (1) broaden the target's pattern to
- * claim both shapes, (2) void the source (its occurrences re-match; its
- * fingerprint unclaims, no resurrection), (3) optionally retire the
- * source as invalid. Throws after step 1 failures with
- * `{ stage: 'broaden' }`; after step 2 failures with
- * `{ stage: 'void', broadened }` — the caller toasts the exact state
- * left behind (design finding 8).
+ * Runs the merge through the ATOMIC endpoint: one transaction — (1)
+ * the target's pattern broadens to claim both shapes (the suggestions
+ * the union covers absorb confirmed, with their results attached and
+ * cases linked), (2) the source voids (never-match; its occurrences
+ * re-enter matching — PINNED to the target when the union was already
+ * covered, so nothing re-queues that the human just merged by hand),
+ * (3) the optional retire. A not-representable union (opposite
+ * wildcards, a patternless target) still detaches: those occurrences
+ * honestly re-queue as suggestions for a human — the merge-stray law
+ * is that they now TITLE from their message head, never a hash.
  */
 export async function runClientMerge(
   project: string,
@@ -372,47 +376,30 @@ export async function runClientMerge(
   target: SignatureDefect,
   retire: boolean,
 ): Promise<ClientMergeResult> {
-  const outcome = mergeOutcome(effectivePattern(target), effectivePattern(source))
-  const merged = outcome.pattern
-  let broadened = false
-  if (merged) {
-    try {
-      await api(`/api/v1/projects/${project}/defects/${target.id}/pattern`, {
-        method: 'PUT',
-        body: {
-          message: merged.message,
-          trace: merged.trace,
-          note: `merge ${source.id} into ${target.id}: pattern broadened to claim the merged shape`,
-        },
-      })
-      broadened = true
-    } catch (err) {
-      throw Object.assign(new Error((err as Error).message), { stage: 'broaden' })
+  const res = await api<{
+    data: {
+      broadened: boolean
+      detached: number
+      absorbed: number
+      reason: string
     }
-  }
-  const voidRes = await api<{ data: { detached: number } }>(
-    `/api/v1/projects/${project}/defects/${source.id}/pattern`,
-    {
-      method: 'PUT',
-      body: {
-        message: NEVER_MATCH,
-        trace: '',
-        note: `merged into ${target.id}: pattern voided, fingerprint unclaimed (no resurrection)`,
-      },
+  }>(`/api/v1/projects/${project}/defects/${source.id}/merge`, {
+    method: 'POST',
+    body: {
+      into: target.id,
+      invalidate: retire,
+      note: `merged into ${target.id} from the defect detail`,
     },
-  ).catch((err: Error) => {
-    throw Object.assign(new Error(err.message), { stage: 'void', broadened })
   })
-  const detached = voidRes.data.detached
-  if (retire) {
-    try {
-      await api(`/api/v1/projects/${project}/defects/${source.id}/transition`, {
-        method: 'POST',
-        body: { to: 'invalid', note: `merged into ${target.id}` },
-      })
-    } catch {
-      /* the merge itself succeeded; retiring is bookkeeping */
-    }
+  const out = res.data
+  const reason =
+    out.reason === 'opposite-wildcards' || out.reason === 'target-patternless' || out.reason === 'already-covered'
+      ? out.reason
+      : null
+  return {
+    reason,
+    detached: out.detached,
+    broadened: out.broadened,
+    absorbed: out.absorbed,
   }
-  return { reason: outcome.reason, detached, broadened }
 }

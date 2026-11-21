@@ -436,3 +436,39 @@ a:hover {
   accent-color: var(--color-intent-primary-bg);
   cursor: pointer;
 }
+
+/* ── LIST ACTIVATION, ONE STYLE (fix-defect-list-ux, the owner's ask
+ * 2: "use the same css styles for activating something from a list,
+ * use same style as when a Test is selected"; DESIGN.md records the
+ * law) ────────────────────────────────────────────────────────────
+ * The TEST selection IS the law (the report tree's selected row,
+ * TreeNodeRow — the awesome anatomy): the package's
+ * --color-row-bg-selected band + a 2px inset LEFT accent in the row's
+ * own status (--tor-row-accent, set inline per row; the neutral
+ * accent-border default when the row carries no status), text
+ * unchanged, and hover stays alive on the selected row through the
+ * family's selected-hover sibling. Every list that ACTIVATES a row
+ * wears THIS class — never a local band/ring variant; --tor-row-selected
+ * is retired for activations (it survives only where a surface marks
+ * a non-activation emphasis, e.g. a compare table's base row).
+ *
+ * THE CASCADE LAW (review fix round): consumer rules live in
+ * <style scoped>, and Vue's [data-v-…] attribute adds +1 to EVERY
+ * one of them regardless of source order — a scoped single class
+ * resets background at 0,2,0 and a scoped :hover reads 0,3,0, so the
+ * plain 0,1,0/0,2,0 forms here LOST (the band vanished on
+ * background-resetting button rows; a hovered selected row fell back
+ * to the plain hover tint — the selected-row-vanishes-under-cursor
+ * bug the tree's old 0,4,0 rule once fixed). The repeated class lifts
+ * the band to 0,3,0 (above any scoped single class; a 0,2,0 tie
+ * LOSES — component styles inject after this sheet) and the hover to
+ * 0,4,0 (the tree's own historical specificity for exactly this
+ * win). Unselected rows never match these selectors, so their
+ * scoped hovers are untouched. */
+.tor-row-on.tor-row-on.tor-row-on {
+  background: var(--color-row-bg-selected);
+  box-shadow: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border));
+}
+.tor-row-on.tor-row-on.tor-row-on:hover {
+  background: var(--color-row-bg-selected-hover);
+}

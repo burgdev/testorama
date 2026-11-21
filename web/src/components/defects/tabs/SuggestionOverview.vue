@@ -8,6 +8,7 @@
  */
 import { computed } from 'vue'
 import { relTime } from '@/lib/format'
+import { shortDefectId } from '@/lib/defectIdentity'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import type { SignatureSuggestion } from '@/components/defects/signature'
 
@@ -98,7 +99,7 @@ const sigLine = computed(() => props.suggestion.signature?.message?.[0] ?? '')
           type="button"
           @click="emit('open-defect', suggestion.defectId!)"
         >
-          {{ candidateTitle || suggestion.defectId.slice(0, 14) }}
+          {{ candidateTitle || shortDefectId(suggestion.defectId) }}
         </button>
         Same normalized message, different surviving trace: confirming
         merges (attach + case link), never rewriting its fingerprint.

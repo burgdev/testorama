@@ -1,16 +1,19 @@
 <script setup lang="ts">
 /**
  * MergeDefects (openspec add-defect-pattern-ui + add-defect-view-
- * refactoring §1.3 #16, slice S2): merge-two-defects. The S0 atomic
- * endpoint (POST /defects/{id}/merge) does not exist yet, so the
- * ordered client composition runs (shared with the registry bulk bar
- * via runClientMerge): (1) the TARGET's pattern broadens to claim the
- * source's shape, (2) the SOURCE's pattern voids (occurrences re-match,
- * fingerprint unclaims, no resurrection), (3) optional retire.
+ * refactoring §1.3 #16, slice S2; fix-defect-list-ux): merge-two-
+ * defects through the ATOMIC endpoint (POST /defects/{id}/merge,
+ * runClientMerge): one transaction — (1) the TARGET's pattern
+ * broadens to claim the source's shape (covered suggestions absorb
+ * confirmed, with their results attached), (2) the SOURCE's pattern
+ * voids (occurrences re-match — pinned to the target when already
+ * covered, fingerprint unclaims, no resurrection), (3) optional
+ * retire. A not-representable union detaches honestly: those
+ * occurrences re-queue as suggestions titled from their message
+ * heads (the merge-stray law — never a bare hash).
  *
  * The strip carries the §1.3 #16 copy with the counts computed; the
- * non-atomic warning stays while S0 is pending, and a step-2 failure
- * toasts the exact state left behind (finding 8).
+ * toasts name what re-queued and why.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -70,8 +73,8 @@ const outcome = computed(() =>
   target.value ? mergeOutcome(effectivePattern(target.value), effectivePattern(props.defect)) : null,
 )
 
-/** the §1.3 #16 strip copy with computed counts; the first bullet is
- *  honest about the wildcard case where no single pair can combine */
+/** the strip copy with computed counts; the first bullet is honest
+ *  about the wildcard case where no single pair can combine */
 const stripCopy = computed(() => {
   const src = props.defect
   const tgt = target.value
@@ -79,11 +82,11 @@ const stripCopy = computed(() => {
   const bits = [
     `Merge "${src.title}" into "${tgt.title}".`,
     outcome.value?.reason === 'opposite-wildcards'
-      ? `• No single pattern can cover both shapes ("${tgt.title}" is NOT broadened): "${src.title}" only stops matching, and its occurrences re-enter triage.`
-      : `• "${tgt.title}" pattern broadens to cover both shapes.`,
+      ? `• No single pattern can cover both shapes ("${tgt.title}" is NOT broadened): "${src.title}" only stops matching, and its occurrences re-enter triage as suggestions.`
+      : `• "${tgt.title}" pattern broadens to cover both shapes; suggestions it covers absorb confirmed.`,
     `• ${src.occurrences} occurrence${src.occurrences === 1 ? '' : 's'} of "${src.title}" re-attach to "${tgt.title}".`,
     `• "${src.title}" stops matching${retire.value ? ' and is invalidated.' : '.'}`,
-    'This cannot be undone in one step.',
+    'One atomic save: it lands whole or nothing changes.',
   ]
   return bits
 })
@@ -95,36 +98,32 @@ async function merge() {
   merging.value = true
   try {
     const res = await runClientMerge(props.project, src, tgt, retire.value)
+    // the honest outcome copies, each naming what re-queued and why —
+    // the merge-stray lesson (fix-defect-list-ux): a detached
+    // occurrence the union cannot cover comes back as a SUGGESTION
+    // (titled from its message head), and the human must know that
+    // is where it went
     if (res.reason === 'opposite-wildcards') {
       toast.info(
-        `Not merged into one pattern: "${tgt.title}" was NOT broadened (the shapes' wildcard sides cannot combine honestly). ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-entered the matching order.`,
+        `Merged into "${tgt.title}", but no single pattern can cover both shapes: it was NOT broadened. ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-entered triage and may open new suggestions.`,
+      )
+    } else if (res.reason === 'target-patternless') {
+      toast.info(
+        `Merged into "${tgt.title}": the target matches by fingerprint, so there is no pattern to broaden. ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-entered triage and may open new suggestions.`,
       )
     } else if (res.reason === 'already-covered') {
       toast.success(
-        `Merged into "${tgt.title}": the target already claims this defect's shape. ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-matched. The emptied defect's fingerprint stays unclaimed.`,
+        `Merged into "${tgt.title}": the target already claims this defect's shape, its occurrences stayed attached. ${res.absorbed} suggestion${res.absorbed === 1 ? '' : 's'} absorbed.`,
       )
     } else {
       toast.success(
-        `Merged into "${tgt.title}": ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-matched; the target pattern now claims this defect's shape. The emptied defect's fingerprint stays unclaimed.`,
+        `Merged into "${tgt.title}": the pattern now claims both shapes, ${res.detached} occurrence${res.detached === 1 ? '' : 's'} re-matched, ${res.absorbed} suggestion${res.absorbed === 1 ? '' : 's'} absorbed.`,
       )
     }
     open.value = false
     emit('merged')
   } catch (err) {
-    const e = err as Error & { stage?: string; broadened?: boolean }
-    if (e.stage === 'broaden') {
-      toast.error(`Target pattern not broadened: ${e.message}`)
-    } else if (e.stage === 'void') {
-      // finding 8: the exact state left behind, in the design's words
-      const tgtName = tgt.title
-      const srcName = src.title
-      toast.error(
-        `"${tgtName}" was broadened but "${srcName}" still matches. Retry merge or clear "${tgtName}"'s override.`,
-      )
-      emit('merged')
-    } else {
-      toast.error(`Merge failed: ${e.message}`)
-    }
+    toast.error(`Merge failed: ${(err as Error).message}`)
   } finally {
     merging.value = false
   }
@@ -203,12 +202,11 @@ async function merge() {
               </li>
             </ol>
             <p class="dmerge-warn">
-              Two separate saves, not one: if the second fails, the target stays
-              broadened (retry the merge or clear the target's override). And when a
-              wildcard sits on opposite sides of the two shapes (for example a
-              trace-only target and a message-only source), no single pattern pair
-              can claim both: the merge then only voids this defect, and its
-              occurrences re-enter triage.
+              When a wildcard sits on opposite sides of the two shapes (for example a
+              trace-only target and a message-only source), no single pattern pair can
+              claim both: the merge then only voids this defect, and its occurrences
+              re-enter triage as suggestions titled from their failure messages.
+              Triage them from the Suggested list.
             </p>
           </template>
           <template #fields>

@@ -562,26 +562,33 @@ describe('R8: the List|Table toggle lives in the ⋯ menu', () => {
 
 // ── R5 + R13 + the advisor's fit mitigations (CSS-pinned) ───────────────────
 
-describe('R5/R13: the 36px row anatomy (the advisor round #2 assertions)', () => {
-  it('the row CSS: 36px single line at desktop, the title slot keeps its width, no 40px count minimum', () => {
+describe("R5/R13: the two-line row anatomy (fix-defect-list-ux: the owner's asks 1+2)", () => {
+  it('the row CSS: 52px two lines at desktop, the title slot keeps its width, no 40px count minimum', () => {
     const css = RegistryRowRaw.slice(RegistryRowRaw.indexOf('<style'))
-    // the TreeNodeRow anatomy: 36px min-height, one line
-    expect(css).toContain('min-height: 36px')
-    // the clamp is COMPACT-ONLY (Block 0 R6 / B0-10: titles wrap to 2
-    // lines at ≤640); the desktop anatomy stays a single unclamped
-    // line — assert it by cutting the css at the compact tier block
+    // the two-lane anatomy (the owner's ask 1): 52px = the badge +
+    // facts line, the title line, rhythm — still one tree row
+    expect(css).toContain('min-height: 52px')
+    // the clamp is COMPACT-ONLY (≤640: titles wrap to 2 lines there);
+    // the desktop anatomy stays a single unclamped line — assert it
+    // by cutting the css at the compact tier block
     const compactAt = css.indexOf('@media (max-width: 640px)')
     expect(compactAt).toBeGreaterThan(0)
     expect(css.slice(0, compactAt)).not.toContain('-webkit-line-clamp')
     expect(css.slice(compactAt)).toContain('-webkit-line-clamp: 2')
-    // the title slot is the ONE flexible element (min-width: 0) — the
-    // count never steals a minimum width (advisor: no 40px min)
+    // the open button (both lines) is the ONE flexible element
+    // (min-width: 0) — nothing else claims a minimum width
     expect(css).toContain('flex: 1 1 auto;\n  min-width: 0')
     expect(css).not.toContain('min-width: 40px')
-    // R13: the report's selected row — band + inset 1.5px ring + 600
-    expect(css).toContain('background: var(--tor-row-selected)')
-    expect(css).toContain('inset 0 0 0 1.5px var(--color-accent-border)')
-    expect(css).toContain('font-weight: 600')
+    // the selected row wears the ONE shared list-activation class
+    // (the owner's ask 2: the test-selection law) — the private band
+    // + ring variant is GONE from this file (it lives once, base.css)
+    expect(RegistryRowRaw).toContain("'tor-row-on': current")
+    expect(css).not.toContain('--tor-row-selected')
+    expect(css).not.toContain('inset 0 0 0 1.5px')
+    // NO selection weight bump (review fix round 2): the law's source
+    // (the tree) keeps its label at 400; the band + accent alone mark
+    // selection (a weight shift also moves the ellipsis)
+    expect(css).not.toContain('font-weight: 600')
   })
 
   it('the sparkline hides below a 420px pane (the advisor correction, not 300px)', () => {

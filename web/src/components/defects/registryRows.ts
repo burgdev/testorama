@@ -49,6 +49,7 @@
 import type { Mute } from '@/api/types'
 import { CLOSED_DEFECT_STATES } from '@/components/defects/overview/defectOverview'
 import type { RegistrySortKey } from '@/composables/useDefectsRoute'
+import { shortCaseId } from '@/lib/caseIdentity'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 
 /** the four filter chips; the run view's grammar (Total = the empty set) */
@@ -287,11 +288,13 @@ export function countForChip(
 }
 
 /** the search's client-side pass (defects filter server-side via ?q=;
- *  queue/mutes have no server q — the loaded pages filter here) */
+ *  queue/mutes have no server q — the loaded pages filter here). The
+ *  queue text includes the TRACE head: a messageless suggestion's
+ *  title derives from it, so its searchable text must too */
 export function rowSearchText(row: UnifiedRow): string {
   if (row.kind === 'defect') return row.defect!.title
   if (row.kind === 'queue')
-    return `${row.suggestion!.sampleMessage ?? ''} ${row.suggestion!.caseId}`
+    return `${row.suggestion!.sampleMessage ?? ''} ${row.suggestion!.sampleTrace ?? ''} ${row.suggestion!.caseId}`
   return `${row.mute!.caseName ?? ''} ${row.mute!.caseId} ${row.mute!.reason}`
 }
 
@@ -319,12 +322,44 @@ export function sortValueOf(row: UnifiedRow, k: RegistrySortKey): string | numbe
   }
 }
 
-/** the row's line-1 name (defect title / sample message / case name) */
+/** THE SUGGESTION TITLE (fix-defect-list-ux, the owner's ask 4, the
+ *  merge-stray): the occurrence's MESSAGE HEAD, never a bare id hash.
+ *  A post-merge suggestion minted from an empty-message failure used
+ *  to title itself `6922e4af09851e6435cf5b12` — the raw suggestion id
+ *  cut to 24 hex chars (registryRows' old `id.slice(0, 24)` fallback).
+ *  The head is the first NON-EMPTY line (a leading blank line is not
+ *  a title), the TRACE's head stands in when the message carries
+ *  nothing, and the honest floor names the shape in the demo's own
+ *  vocabulary: "Failed result with no message" reads as what it is,
+ *  a hash never does. Review fix round 2 (P3): the floor is
+ *  sentence-cased and carries the CASE badge form — two empty-message
+ *  strays in one list would otherwise collide on the same title with
+ *  nothing to tell them apart */
+export function suggestionTitle(s: {
+  sampleMessage?: string
+  sampleTrace?: string
+  sampleStatus?: string
+  caseId?: string
+}): string {
+  const head = (t?: string) => {
+    for (const line of (t ?? '').split('\n')) {
+      const v = line.trim()
+      if (v) return v.slice(0, 200)
+    }
+    return ''
+  }
+  const status = (s.sampleStatus ?? 'failed').toLowerCase()
+  const label = `${status.charAt(0).toUpperCase()}${status.slice(1)} result with no message`
+  return head(s.sampleMessage) || head(s.sampleTrace) || (s.caseId ? `${label} · ${shortCaseId(s.caseId)}` : label)
+}
+
+/** the row's line-1 name (defect title / suggestion title / case
+ * badge + name); the suggestion branch is suggestionTitle (never a
+ * hash), the mute branch is the ULID display law's case form */
 export function rowTitle(row: UnifiedRow): string {
   if (row.kind === 'defect') return row.defect!.title
-  if (row.kind === 'queue')
-    return row.suggestion!.sampleMessage?.split('\n')[0]?.slice(0, 200) || row.suggestion!.id.slice(0, 24)
-  return row.mute!.caseName || row.mute!.caseId.slice(0, 14)
+  if (row.kind === 'queue') return suggestionTitle(row.suggestion!)
+  return row.mute!.caseName || shortCaseId(row.mute!.caseId)
 }
 
 /** the status the glyph renders: the defect's state, or the row kind */

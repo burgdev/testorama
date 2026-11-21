@@ -70,7 +70,9 @@ function stripComments(text: string): string {
  *                      connector's grammar, lane E kept row-compare
  *                      'vs' auxiliary)
  *   CompareFilterBar   .cfb-slash (the '/' keycap hint in the input)
- *   DefectCasesSection .dlink-id (mono case id)
+ *   DefectCasesSection .dlink-id (mono case id) + .cid (the CASE-
+ *                      badge chip, fix-defect-list-ux ask 5) +
+ *                      .cpath (the hierarchy path, muted)
  *   KeyboardHelp       kbd (keycap chips)
  *   PatternEditor      .pat-splitmark (the "split" auxiliary mark
  *                      chip — sentence case since FX-4)
@@ -79,7 +81,10 @@ function stripComments(text: string): string {
  *   RegistryRow        .ovr ("override" pattern-source mark) + .kind
  *                      (the M10 kind suffix chip, the sweep's own
  *                      11px license: an auxiliary mark chip on
- *                      SUGGESTION rows only, always rendered)
+ *                      SUGGESTION rows only, always rendered) + .idc
+ *                      (the DFC-/CASE- badge chip, fix-defect-list-ux
+ *                      ask 1: the id IS an auxiliary chip) + the
+ *                      compact tier's .facts (≤640 steps down)
  *   ActivityTab        .a-dot (actor initials) + .a-meta (actor · time
  *                      attribution, lane E's attribution category)
  *   CaseResultsTab     .c-meta (duration · time attribution bundle)
@@ -123,6 +128,9 @@ function stripComments(text: string): string {
  *                      .split-sub ("from the compare view")
  *   RegistryLane       2 pre-existing --tor-text-min count badges
  *                      (FX-3's own — kept in the ledger unchanged)
+ *                      + .rl-rail-btn + .rl-rail-label (the group-by
+ *                      rail, fix-defect-list-ux ask 3 — controls are
+ *                      content: the 12px floor)
  *
  * HEADS (M6 — sentence case, --tor-text-sm 600, no tracking): left
  * the 2xs/min ledger entirely: KeyboardHelp .khelp-sec h4,
@@ -136,7 +144,7 @@ function stripComments(text: string): string {
 const LEDGER: Record<string, [number, number]> = {
   'components/defects/compare/CaseRunGroups.vue': [1, 2],
   'components/defects/compare/CompareFilterBar.vue': [1, 0],
-  'components/defects/DefectCasesSection.vue': [1, 2],
+  'components/defects/DefectCasesSection.vue': [3, 2],
   'components/defects/DefectHeader.vue': [0, 1],
   'components/defects/DefectStatusGlyph.vue': [0, 1],
   'components/defects/KeyboardHelp.vue': [1, 0],
@@ -144,9 +152,14 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/PatternEditor.vue': [1, 0],
   'components/defects/pattern/ServerPreview.vue': [1, 0],
   // NEVER-TOUCH file (FX-3 frame): carets aux + FX-3's own min badges;
-  // the M6 .reg th exception rides the uppercase gate below
-  'components/defects/RegistryLane.vue': [2, 2],
-  'components/defects/RegistryRow.vue': [2, 1],
+  // the M6 .reg th exception rides the uppercase gate below.
+  // fix-defect-list-ux ask 3: +2 min (the group-by rail's buttons +
+  // its label — controls are content)
+  'components/defects/RegistryLane.vue': [2, 4],
+  // fix-defect-list-ux asks 1+2: +2 aux (.idc became the badge chip at
+  // the licensed 2xs id step; the compact tier's .facts steps down),
+  // +1 content (the facts line itself reads min)
+  'components/defects/RegistryRow.vue': [4, 2],
   'components/defects/tabs/ActivityTab.vue': [2, 0],
   'components/defects/tabs/CasesTab.vue': [0, 1],
   'components/defects/tabs/IssuesTab.vue': [1, 0],

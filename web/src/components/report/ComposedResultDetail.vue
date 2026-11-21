@@ -2015,7 +2015,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           >
             <li
               class="row"
-              :class="{ current: run.isThisRun }"
+              :class="{ current: run.isThisRun, 'tor-row-on': run.isThisRun }"
               :data-testid="`history-run-${run.runId || run.latest.id}`"
             >
               <!-- M6 (the compare affordance): the FIRST cell is the ONE
@@ -3378,9 +3378,12 @@ button.dimchip.quick.active {
   min-width: 0;
   font-size: var(--tor-text-sm);
 }
+/* the current run's row wears the ONE shared list-activation style
+ * (base.css .tor-row-on — the test-selection law). Review fix round 2:
+ * NO private radius — the rounding cut the law's 2px left accent into
+ * a curved corner; the row squares up like every law row (only the
+ * padding stays, this list's own rhythm) */
 .row.current {
-  background: var(--tor-row-selected);
-  border-radius: var(--tor-radius-control);
   padding: 2px 6px;
 }
 /* fix-history-matrix: the per-run collapse's toggle — the attempt-count

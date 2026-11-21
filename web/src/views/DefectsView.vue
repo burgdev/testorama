@@ -58,6 +58,7 @@ import {
   rowTitle,
   sortValueOf,
   buildUnifiedRows,
+  suggestionTitle,
   type RegistryChip,
   type UnifiedRow,
 } from '@/components/defects/registryRows'
@@ -622,7 +623,7 @@ async function confirmSuggestion(s: SignatureSuggestion) {
           : {},
     })
     const out = res.data
-    const title = out.defect?.title ?? s.sampleMessage?.split('\n')[0]?.slice(0, 60) ?? s.id
+    const title = out.defect?.title ?? suggestionTitle(s).slice(0, 60)
     if (s.kind === 'verify') {
       toast.success('Defect verified: the human decision is recorded')
       if (out.defectId) openDefect(out.defectId) // the view transforms in place

@@ -1,0 +1,383 @@
+/**
+ * defectsListUx (openspec fix-defect-list-ux — the owner's six asks,
+ * 2026-11-21): the registry row anatomy, the ONE shared list-active
+ * style, the group-by rail, the merge-stray title law, and the
+ * test-cases badges.
+ *
+ *   ask 1  THE ROW: line 1 the [DFC-XXYYZZ] badge chip + the facts,
+ *          line 2 the title (the owner's own order)
+ *   ask 2  THE ACTIVE STATE: the selected row wears the ONE shared
+ *          .tor-row-on class (base.css — the test-selection law) with
+ *          the row's own status accent bound inline
+ *   ask 3  GROUP BY: a button rail when space allows (the tree-rail
+ *          pattern); the dropdown stays as the narrow fallback
+ *   ask 4  THE MERGE-STRAY: a suggestion's title derives from the
+ *          occurrence's message head (trace head standing in), NEVER
+ *          a bare id hash — the repro is the owner's own report: a
+ *          post-merge suggestion titled `6922e4af09851e6435cf5b12`
+ *          (the raw 32-hex suggestion id cut to 24)
+ *   ask 5  TEST CASES UNDER A DEFECT: the CASE- short badge + the
+ *          case name + the hierarchy path, never a bare 26-char id
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+const routerPush = vi.fn()
+const routerReplace = vi.fn()
+vi.mock('vue-router', async (importOriginal) => {
+  const real = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...real,
+    useRoute: () => ({ params: { project: 'p1' }, query: {} }),
+    useRouter: () => ({ push: routerPush, replace: routerReplace }),
+  }
+})
+
+import DefectsView from '@/views/DefectsView.vue'
+import type { Mute } from '@/api/types'
+import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
+import { suggestionTitle } from '@/components/defects/registryRows'
+
+/** source text of the shared stylesheet (vitest stubs CSS imports —
+ *  read the bytes straight off disk, the defectsFrameV3/scrollLaw
+ *  `src()` precedent) */
+function src(rel: string): string {
+  return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
+}
+const baseCss = src('../src/styles/base.css')
+
+const now = Date.now()
+
+function defect(id: string, title: string, state: string, over: Partial<SignatureDefect> = {}): SignatureDefect {
+  return {
+    id,
+    projectId: 'p1',
+    title,
+    state,
+    category: 'assert',
+    createdBy: 'tester',
+    createdAt: now - 100_000,
+    updatedAt: now - 10_000,
+    occurrences: 4,
+    lastOccurrenceAt: now - 20_000,
+    caseCount: 2,
+    ...over,
+  } as SignatureDefect
+}
+
+/** the owner's merge-stray shapes: the suggestion minted from a
+ *  broken, message-less failure (the exact post-merge census row) */
+const suggestions: SignatureSuggestion[] = [
+  {
+    // empty message, a trace that carries the shape: the TRACE head
+    // is the title (this row titled itself 6922e4af… before the fix)
+    id: '6922e4af09851e6435cf5b12aaabbbcccddd',
+    projectId: 'p1',
+    kind: 'fingerprint',
+    caseId: 'ce00372f83b629e2cdb29bc54',
+    resultId: 'r-broken',
+    category: 'product',
+    state: 'open',
+    sampleStatus: 'broken',
+    sampleMessage: '',
+    sampleTrace: 'at loginflow.submit (/build/flows/login.ts:42:7)\n    at runner.js:100',
+    occurrences: 1,
+    firstSeenAt: now - 3_600_000,
+    lastSeenAt: now - 60_000,
+  } as SignatureSuggestion,
+  {
+    // leading blank lines: the first NON-EMPTY line is the head
+    id: 'sug-blankhead',
+    projectId: 'p1',
+    kind: 'fingerprint',
+    caseId: 'case-1',
+    resultId: 'r-blank',
+    category: 'assert',
+    state: 'open',
+    sampleStatus: 'failed',
+    sampleMessage: '\n\nTimeoutError: waiting for selector button',
+    sampleTrace: '',
+    occurrences: 2,
+    firstSeenAt: now - 3_600_000,
+    lastSeenAt: now - 60_000,
+  } as SignatureSuggestion,
+  {
+    // nothing at all: the honest floor names the shape
+    id: 'sug-bare',
+    projectId: 'p1',
+    kind: 'fingerprint',
+    caseId: 'case-2',
+    resultId: 'r-bare',
+    category: 'product',
+    state: 'open',
+    sampleStatus: 'broken',
+    sampleMessage: '',
+    sampleTrace: '',
+    occurrences: 1,
+    firstSeenAt: now - 3_600_000,
+    lastSeenAt: now - 60_000,
+  } as SignatureSuggestion,
+]
+
+const mutes: Mute[] = [
+  {
+    id: 'mu-1',
+    projectId: 'p1',
+    caseId: 'ce00372f83b629e2cdb29bc54',
+    caseName: 'ui/smoke',
+    reason: 'known flake',
+    createdBy: 'tester',
+    createdAt: now - 500_000,
+  } as Mute,
+]
+
+const openDefects: SignatureDefect[] = [
+  defect('dfc_01AAAAAAAAAAAAAAAAA1', 'login 500s', 'known', { matchSource: 'computed' }),
+]
+const closedDefects: SignatureDefect[] = [defect('dfc_01BBBBBBBBBBBBBBBBBB2', 'old assert', 'verified')]
+
+function env<T>(data: T[], total: number) {
+  return { data, page: { limit: data.length, offset: 0, total } }
+}
+
+/** the detail body with the owner's exact case-link shapes: a
+ *  broken-result case (name only, no dotted full name — the row that
+ *  used to render its bare 26-char id) and a dotted-hierarchy case */
+function detailBody(d: SignatureDefect) {
+  return {
+    data: {
+      defect: d,
+      links: [
+        { caseId: 'ce00372f83b629e2cdb29bc54', fullName: '', name: 'ui/smoke', createdAt: now - 40_000 },
+        {
+          caseId: 'cd9b26cfd2ecadd0ecea31afa',
+          fullName: 'com.demo.api.LoginTimeoutTest.loginTimeout',
+          name: 'api/login/timeout',
+          createdAt: now - 30_000,
+        },
+      ],
+      occurrences: [],
+      resolutionPolicy: { policy: { mode: 'occurrence', n: 3, withinDays: 0 }, source: 'default', fields: {} },
+    },
+  }
+}
+
+beforeEach(() => {
+  document.body.innerHTML = ''
+  Element.prototype.scrollTo = () => {}
+  apiMock.mockReset()
+  apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+    const method = opts?.method ?? 'GET'
+    const state = opts?.params?.state
+    if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions, 3))
+    if (path.endsWith('/defects') && method === 'GET') {
+      if (state === 'closed') return Promise.resolve(env(closedDefects, 1))
+      return Promise.resolve(env(openDefects, 1))
+    }
+    if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env(mutes, 1))
+    if (path.endsWith('/defects/timeline') && method === 'GET') return Promise.resolve({ data: {} })
+    const m = /\/defects\/([^/]+)$/.exec(path)
+    if (m && method === 'GET') {
+      const d = [...openDefects, ...closedDefects].find((x) => x.id === m![1])
+      return Promise.resolve(detailBody(d ?? openDefects[0]!))
+    }
+    return Promise.reject(new Error(`unmocked ${method} ${path}`))
+  })
+})
+
+async function mountDefects() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const wrapper = mount(DefectsView, {
+    global: {
+      plugins: [pinia],
+      components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } },
+    },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  return wrapper
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+// ── ask 4: the merge-stray title law (red-first: the hash repro) ─────────────
+
+describe('ask 4: a suggestion titles from its message head, never a bare hash', () => {
+  it('the pure law: message head, trace head standing in, the honest floor', () => {
+    // the owner's exact report: an empty-message broken result
+    expect(suggestionTitle({ sampleMessage: '', sampleTrace: 'at x.go:1', sampleStatus: 'broken' })).toBe('at x.go:1')
+    // leading blank lines are not a title
+    expect(suggestionTitle({ sampleMessage: '\n\nboom', sampleStatus: 'failed' })).toBe('boom')
+    // nothing at all: the shape is named (sentence case), a hash
+    // never is; the CASE badge form appends so two empty-message
+    // strays never collide on one title (review fix round 2)
+    expect(suggestionTitle({ sampleMessage: '', sampleTrace: '', sampleStatus: 'broken' })).toBe(
+      'Broken result with no message',
+    )
+    expect(suggestionTitle({ sampleMessage: '', sampleTrace: '', sampleStatus: 'failed', caseId: 'ce00372f83b629e2cdb29bc54' })).toBe(
+      'Failed result with no message · CASE-B29BC54',
+    )
+  })
+
+  it('the registry row: the empty-message suggestion renders its trace head, not the 24-hex id', async () => {
+    const w = await mountDefects()
+    const row = w.find('[data-suggestion="6922e4af09851e6435cf5b12aaabbbcccddd"]')
+    expect(row.exists()).toBe(true)
+    const title = row.find('.dname').text()
+    expect(title).toContain('at loginflow.submit')
+    // never the bare hash the owner stared at
+    expect(title).not.toContain('6922e4af')
+    // the honest floor rides the nothing-at-all row (sentence case +
+    // the CASE badge, so colliding strays stay tellable-apart)
+    const bare = w.find('[data-suggestion="sug-bare"] .dname').text()
+    expect(bare).toBe('Broken result with no message · case-2')
+    w.unmount()
+  })
+
+  it('the search covers the trace head (a trace-titled suggestion is findable)', async () => {
+    const w = await mountDefects()
+    const input = w.find('[data-testid="defect-search-input"]')
+    await input.setValue('loginflow.submit')
+    await flushPromises()
+    expect(w.find('[data-suggestion="6922e4af09851e6435cf5b12aaabbbcccddd"]').exists()).toBe(true)
+    expect(w.find('[data-suggestion="sug-bare"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+// ── ask 1: the row anatomy ────────────────────────────────────────────────────
+
+describe('ask 1: the row (badge chip + facts line 1, title line 2)', () => {
+  it('line 1 carries the DFC badge chip and the facts; line 2 the title', async () => {
+    const w = await mountDefects()
+    const row = w.find('[data-defect="dfc_01AAAAAAAAAAAAAAAAA1"]')
+    const body = row.find('.dopen')
+    const line1 = body.find('.line1')
+    const line2 = body.find('.line2')
+    expect(line1.exists()).toBe(true)
+    expect(line2.exists()).toBe(true)
+    // the badge chip: the ULID display law's short form + the full id
+    // in the title (never raw text, never a wrapping id)
+    const chip = line1.find('.idc')
+    expect(chip.text()).toBe('DFC-AAAAAA1')
+    expect(chip.attributes('title')).toBe('dfc_01AAAAAAAAAAAAAAAAA1')
+    // the facts ride line 1 with the badge
+    const facts = line1.find('.facts').text()
+    expect(facts).toContain('Open')
+    expect(facts).toContain('4×')
+    expect(facts).toContain('last seen')
+    // the title is line 2's reading line
+    expect(line2.find('.dname').text()).toBe('login 500s')
+    w.unmount()
+  })
+
+  it('a suggestion carries the kind chip as its line-1 identity mark', async () => {
+    const w = await mountDefects()
+    const line1 = w.find('[data-suggestion="sug-bare"] .line1')
+    expect(line1.find('.idc').exists()).toBe(false)
+    expect(line1.find('.kind').text()).toContain('suggestion')
+    w.unmount()
+  })
+
+  it('a nameless mute reads its CASE badge as the title (the ULID law, never twice)', async () => {
+    const w = await mountDefects()
+    const row = w.find('[data-mute="mu-1"]')
+    // mu-1 HAS a case name: the badge leads line 1, the name line 2
+    expect(row.find('.line1 .idc').text()).toBe('CASE-B29BC54')
+    expect(row.find('.line2 .dname').text()).toBe('ui/smoke')
+    w.unmount()
+  })
+})
+
+// ── ask 2: the ONE shared list-active style ───────────────────────────────────
+
+describe('ask 2: the selected row wears the shared list-active style', () => {
+  it('opening a row adds .tor-row-on with the row-status accent bound inline', async () => {
+    const w = await mountDefects()
+    const row = w.find('[data-defect="dfc_01AAAAAAAAAAAAAAAAA1"]')
+    expect(row.classes()).not.toContain('tor-row-on')
+    await row.find('.dopen').trigger('click')
+    await flushPromises()
+    const sel = w.find('[data-defect="dfc_01AAAAAAAAAAAAAAAAA1"]')
+    expect(sel.classes()).toContain('tor-row-on')
+    // the known state's own tone colors the accent (the tree's law)
+    expect(sel.attributes('style')).toContain('--tor-row-accent')
+    expect(sel.attributes('style')).toContain('var(--color-status-broken-bg)')
+    w.unmount()
+  })
+
+  it("the law outranks scoped rules (the review fix round): the band ships at 0,3,0 and the selected-hover at 0,4,0 — Vue's [data-v] attribute puts every consumer's single class at 0,2,0 and its :hover at 0,3,0, and a 0,2,0 tie loses on injection order", () => {
+    // the band + accent ride the TRIPLE class (0,3,0: above scoped
+    // background resets like ChangeList's / ReportCompareView's)
+    expect(baseCss).toContain('.tor-row-on.tor-row-on.tor-row-on {')
+    expect(baseCss).toContain('background: var(--color-row-bg-selected)')
+    expect(baseCss).toContain('box-shadow: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border))')
+    // the selected row's hover reads the family's selected-hover (0,4,0:
+    // above scoped hovers — a selected row never falls back to the
+    // plain hover tint under the cursor)
+    expect(baseCss).toContain('.tor-row-on.tor-row-on.tor-row-on:hover {')
+    expect(baseCss).toContain('background: var(--color-row-bg-selected-hover)')
+    // the losing plain forms are gone (0,1,0/0,2,0 lost the cascade;
+    // line-anchored so the triple form's tail does not match)
+    expect(baseCss).not.toMatch(/^\.tor-row-on:hover\s*\{/m)
+    expect(baseCss).not.toMatch(/^\.tor-row-on\s*\{/m)
+  })
+})
+
+// ── ask 3: the group-by rail ──────────────────────────────────────────────────
+
+describe('ask 3: group-by buttons when space allows', () => {
+  it('the rail renders one button per grouping; None starts pressed; a click regroups', async () => {
+    const w = await mountDefects()
+    const rail = w.find('[data-testid="registry-group-rail"]')
+    expect(rail.exists()).toBe(true)
+    const btns = rail.findAll('.rl-rail-btn')
+    expect(btns.map((b) => b.text())).toEqual(['None', 'Status', 'Category', 'Test case'])
+    expect(btns[0]!.attributes('aria-pressed')).toBe('true')
+    expect(btns[1]!.attributes('aria-pressed')).toBe('false')
+    // clicking Status regroups (the suggestions group appears, pressed moves)
+    await btns[1]!.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-group="suggested"]').exists()).toBe(true)
+    const btns2 = w.findAll('[data-testid="registry-group-rail"] .rl-rail-btn')
+    expect(btns2[0]!.attributes('aria-pressed')).toBe('false')
+    expect(btns2[1]!.attributes('aria-pressed')).toBe('true')
+    w.unmount()
+  })
+})
+
+// ── ask 5: the test-cases badges under a defect ───────────────────────────────
+
+describe('ask 5: the defect test cases carry the CASE badge, name and hierarchy', () => {
+  it('the cases tab: CASE- badge + name (the broken-result shape) and dotted hierarchy', async () => {
+    const w = await mountDefects()
+    await w.find('[data-defect="dfc_01AAAAAAAAAAAAAAAAA1"] .dopen').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="detail-tab-testcases"]').trigger('click')
+    await flushPromises()
+    const tab = w.find('[data-testid="cases-tab"]')
+    // the owner's exact case: ce00372f83b629e2cdb29bc54 rendered bare
+    // before; now the badge chip + the case's own name
+    const bare = tab.find('[data-case="ce00372f83b629e2cdb29bc54"]')
+    expect(bare.exists()).toBe(true)
+    expect(bare.find('.cid').text()).toBe('CASE-B29BC54')
+    expect(bare.find('.cid').attributes('title')).toBe('ce00372f83b629e2cdb29bc54')
+    expect(bare.find('.dname-case').text()).toBe('ui/smoke')
+    // a slash name reads WHOLE (no fragmented path)
+    expect(bare.find('.cpath').exists()).toBe(false)
+    // the dotted full name splits leaf / hierarchy path
+    const dotted = tab.find('[data-case="cd9b26cfd2ecadd0ecea31afa"]')
+    expect(dotted.find('.dname-case').text()).toBe('loginTimeout')
+    expect(dotted.find('.cpath').text()).toBe('com.demo.api.LoginTimeoutTest')
+    w.unmount()
+  })
+})

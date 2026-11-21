@@ -3,17 +3,17 @@
  * RegistryRow (OWNER RULING 2 / U1; V3-A R5/R13): ONE row of the
  * unified registry, in EITHER anatomy:
  *
- *   LIST (R5, the TreeNodeRow anatomy): a 36px SINGLE-LINE tree row —
+ *   LIST (R5, the TreeNodeRow anatomy; fix-defect-list-ux, the
+ *   owner's asks 1+2): a TWO-LINE tree row in the owner's own order —
  *   [checkbox slot] [state icon, 20px slot, icon-only + accessible
- *   name] [title: one line, ellipsis, full text + kind summary in the
- *   title attribute] [kind chip, suggestions only] [occurrence count
- *   N×, xs muted tabular] [the 60×14 sparkline, hidden below a 420px
- *   pane (the advisor's fit ruling)]. No per-row verbs (the report
- *   has none): confirm lives on the c key, the bulk bar and the
- *   detail. The kind line (the V2 second line) moved into the title
- *   attribute and the detail's info line. The state icon DROPS when
- *   Group by Status is on (the group header carries the state — the
- *   advisor's one-control-per-dimension).
+ *   name] [LINE 1: the DFC- badge chip + the kind chip (suggestions)
+ *   + the facts (state · N× · last-seen · cases · category)] [LINE 2:
+ *   the title, ellipsis, full text + kind summary in the title
+ *   attribute] [the 60×14 sparkline, hidden below a 420px pane (the
+ *   advisor's fit ruling)]. No per-row verbs (the report has none):
+ *   confirm lives on the c key, the bulk bar and the detail. The
+ *   state icon DROPS when Group by Status is on (the group header
+ *   carries the state — the advisor's one-control-per-dimension).
  *
  *   M10 (the Opus sweep): flat-mode rows that share a title prefix
  *   (a 9× suggestion next to the defect twin) differ only by the
@@ -33,9 +33,11 @@
  *   TABLE (A1): the full-width sortable table's row, unchanged anatomy
  *   (every column, header sorting, the row verbs kept).
  *
- * R13: the selected row is the report's law — --tor-row-selected band
- * + inset 1.5px accent ring + 600 label (TreeNodeRow.selected), never
- * the V2 green outline card.
+ * R13 (fix-defect-list-ux, the owner's ask 2): the selected row wears
+ * the ONE shared list-activation style .tor-row-on (base.css — the
+ * test-selection law: the selected band + the row's own status
+ * accent) + the 600 title, never the V2 green outline card and never
+ * a private band variant.
  */
 import { computed, ref } from 'vue'
 import DefectBars from '@/components/defects/overview/DefectBars.vue'
@@ -50,6 +52,7 @@ import {
   rowTitle,
   type UnifiedRow,
 } from '@/components/defects/registryRows'
+import { shortCaseId } from '@/lib/caseIdentity'
 import { shortDefectId } from '@/lib/defectIdentity'
 
 const props = defineProps<{
@@ -86,6 +89,32 @@ const title = computed(() => rowTitle(props.row))
 const status = computed(() => rowStatus(props.row))
 const selectable = computed(() => rowSelectable(props.row))
 
+/** a nameless mute's title IS its CASE badge (registryRows' fallback):
+ * render it in the badge's own mono face (review fix round 2's P3 —
+ * an id never reads as prose) */
+const titleMono = computed(() => props.row.kind === 'mute' && !props.row.mute?.caseName)
+
+/** THE SELECTION ACCENT (fix-defect-list-ux, the owner's ask 2): the
+ *  test-selection law colors the accent with the ROW'S OWN STATUS
+ *  (TreeNodeRow's accentVar, the report tree's grammar) — the defect
+ *  state's tone via the glyph's own vocabulary; suggestions read
+ *  unknown; mutes carry no status hue at all (a suppression is never
+ *  a verdict), so they keep the token's neutral default */
+const ACCENT_TONE: Record<string, string> = {
+  new: 'failed',
+  known: 'broken',
+  fixed: 'unstable',
+  verified: 'passed',
+  invalid: 'skipped',
+  queue: 'unknown',
+}
+const accentVar = computed(() => {
+  const tone = ACCENT_TONE[status.value]
+  if (!tone) return undefined
+  if (tone === 'unstable') return 'var(--tor-status-unstable-text, #b45309)'
+  return `var(--color-status-${tone}-bg)`
+})
+
 const bars = computed(() => {
   const d = props.row.defect
   return d ? sparkBars(props.timelines[d.id]) : []
@@ -110,41 +139,57 @@ const kindChip = computed(() => {
   return `${s.kind} suggestion`
 })
 
-/** THE ID CHIP (fix-defect-surfaces-2, the owner: "I think it is
- *  better to use two lines for defects… line 1 the identity (glyph +
- *  short id + title)"): the ULID display law's defect form rides line
- *  1; suggestions carry no dfc id, so the kind chip IS their identity
- *  mark and no id chip renders */
-const idChip = computed(() => (props.row.defect ? shortDefectId(props.row.defect.id) : ''))
+/** THE ID CHIP (fix-defect-list-ux, the owner's ask 1: "The ID is
+ *  not a badge"): the ULID display law's defect form rides LINE 1 as
+ *  a real chip (the kind chip's hairline anatomy, never raw text);
+ *  suggestions carry no dfc id, so the kind chip IS their identity
+ *  mark; a MUTE's subject is a case, so its badge is the law's CASE
+ *  form (only when a case NAME also rides line 2 — a nameless mute
+ *  reads its badge as the title, never twice) */
+const idChip = computed(() => {
+  if (props.row.defect) return shortDefectId(props.row.defect.id)
+  if (props.row.mute && props.row.mute.caseName) return shortCaseId(props.row.mute.caseId)
+  return ''
+})
 
 /** LINE 2, the supporting facts (the owner's own list: "state,
  *  occurrences, last-seen, category"): the summary's parts made
  *  visible — muted, xs-floor, dot-separated; every part optional
- *  (a mute row carries its own facts below) */
-const facts = computed(() => {
+ *  (a mute row carries its own facts below). PRIORITY ORDER (the
+ *  review fix round 2): state → count → last-seen lead, cases and
+ *  category are the droppable tail — narrow lanes hide them by class
+ *  (the container rules), the full set always rides the tooltip */
+interface Fact {
+  text: string
+  /** the droppable tail's class marker ('' = always shown) */
+  drop?: 'cases' | 'cat'
+}
+const facts = computed<Fact[]>(() => {
   const d = props.row.defect
   const s = props.row.suggestion
   const m = props.row.mute
-  const out: string[] = [stateLabel(status.value)]
+  const out: Fact[] = [{ text: stateLabel(status.value) }]
   if (d) {
-    out.push(`${d.occurrences}×`)
-    out.push(d.lastOccurrenceAt ? `last seen ${relTime(d.lastOccurrenceAt)}` : `updated ${relTime(d.updatedAt)}`)
-    if (d.caseCount != null) out.push(`${d.caseCount} case${d.caseCount === 1 ? '' : 's'}`)
-    out.push(d.category)
+    out.push({ text: `${d.occurrences}×` })
+    out.push({ text: d.lastOccurrenceAt ? `last seen ${relTime(d.lastOccurrenceAt)}` : `updated ${relTime(d.updatedAt)}` })
+    if (d.caseCount != null) out.push({ text: `${d.caseCount} case${d.caseCount === 1 ? '' : 's'}`, drop: 'cases' })
+    out.push({ text: d.category, drop: 'cat' })
   } else if (s) {
-    out.push(`${s.occurrences}×`)
-    out.push(`seen ${relTime(s.lastSeenAt)}`)
-    out.push(s.category)
+    out.push({ text: `${s.occurrences}×` })
+    out.push({ text: `seen ${relTime(s.lastSeenAt)}` })
+    out.push({ text: s.category, drop: 'cat' })
   } else if (m) {
-    out.push(m.defectId ? 'defect-driven' : 'manual')
-    out.push(m.reason)
-    if (m.until) out.push(`until ${relTime(m.until)}`)
+    out.push({ text: m.defectId ? 'defect-driven' : 'manual' })
+    out.push({ text: m.reason })
+    if (m.until) out.push({ text: `until ${relTime(m.until)}` })
   }
   return out
 })
 
 /** the kind + counts summary (the V2 second line) — one line, riding
- *  the title attribute and the detail's info line now */
+ *  the title attribute and the detail's info line now. The category
+ *  rides it too (fix round 2): narrow lanes drop the cases/category
+ *  facts from LINE 1, so the tooltip is where the full set lives */
 const summary = computed(() => {
   const d = props.row.defect
   const s = props.row.suggestion
@@ -154,7 +199,7 @@ const summary = computed(() => {
       ? `last seen ${relTime(d.lastOccurrenceAt)}`
       : `updated ${relTime(d.updatedAt)}`
     const cases = d.caseCount != null ? ` · ${d.caseCount} case${d.caseCount === 1 ? '' : 's'}` : ''
-    return `${d.occurrences}×${cases} · ${seen}`
+    return `${d.occurrences}×${cases} · ${seen} · ${d.category}`
   }
   if (s) {
     const tier =
@@ -163,7 +208,7 @@ const summary = computed(() => {
         : s.confidence === 'medium' && s.defectId
           ? 'merge candidate'
           : `${s.kind} suggestion`
-    return `${tier} · ${s.occurrences}× · seen ${relTime(s.lastSeenAt)}`
+    return `${tier} · ${s.occurrences}× · seen ${relTime(s.lastSeenAt)} · ${s.category}`
   }  // mute
   const driven = m!.defectId ? 'defect-driven' : 'manual'
   const until = m!.until ? ` · until ${relTime(m!.until)}` : ''
@@ -174,15 +219,18 @@ const summary = computed(() => {
  *  the row, everything in the tooltip) */
 const titleAttr = computed(() => `${title.value} · ${summary.value}`)
 
-/** the treeitem's own accessible name (M10): the computed contents
- *  run together ("SuggestedFailed: … 9×"), so the li carries an
- *  explicit comma-separated name over the same parts it renders.
- *  The kind chip rides it for suggestions (the visible mark's twin),
- *  and the count keeps its × so the name reads like the row */
+/** the treeitem's own accessible name (M10 + fix round 2): the li
+ *  carries an explicit comma-separated name over the parts it
+ *  renders, in the VISUAL order — the badge chip first (it is the
+ *  first visible thing; the kind chip stands in for suggestions),
+ *  then the state word, the count, the title */
 const rowAria = computed(() => {
-  const parts = [stateLabel(status.value), title.value]
-  if (kindChip.value) parts.push(kindChip.value)
+  const parts: string[] = []
+  if (idChip.value) parts.push(idChip.value)
+  else if (kindChip.value) parts.push(kindChip.value)
+  parts.push(stateLabel(status.value))
   if (count.value) parts.push(count.value)
+  parts.push(title.value)
   return parts.join(', ')
 })
 
@@ -204,10 +252,13 @@ defineExpose({
 </script>
 
 <template>
-  <!-- TABLE anatomy: every column, sortable via the header (A1) -->
+  <!-- TABLE anatomy: every column, sortable via the header (A1). The
+       selected row wears the ONE shared list-activation style (the
+       test-selection law) with the row's own status accent -->
   <tr
     v-if="mode === 'table'"
-    :class="{ on: current, cursor }"
+    :class="{ on: current, 'tor-row-on': current, cursor }"
+    :style="{ '--tor-row-accent': accentVar }"
     :data-row-id="row.id"
     :data-defect="row.defect ? row.id : undefined"
     :data-suggestion="row.suggestion ? row.id : undefined"
@@ -285,18 +336,27 @@ defineExpose({
 
   <!-- LIST anatomy (R5): the 36px single-line TreeNodeRow anatomy.
        M11 (FX-3): with NO grouping (depth 0) the checkbox is an
-       OVERLAY on the icon slot, never a reserved column -->
+       OVERLAY on the icon slot, never a reserved column.
+       fix-defect-list-ux (the owner's ask 1 + 2): the row wears the
+       TWO-LINE anatomy in the owner's own order — line 1 the BADGE
+       CHIP + the facts, line 2 the title — and the selected row
+       wears the ONE shared list-activation style (.tor-row-on, the
+       test-selection law) with the row's own status accent -->
   <li
     v-else
     class="row"
     :class="{
       on: current,
+      'tor-row-on': current,
       cursor,
       flat: (depth ?? 0) === 0,
       pick: (depth ?? 0) === 0 && selectable,
       bulkon: (depth ?? 0) === 0 && !!anySelected,
     }"
-    :style="{ paddingLeft: `${(depth ?? 0) * 30 + 8}px` }"
+    :style="{
+      paddingLeft: `${(depth ?? 0) * 30 + 8}px`,
+      '--tor-row-accent': accentVar,
+    }"
     role="treeitem"
     :aria-selected="current || undefined"
     :aria-label="rowAria"
@@ -336,45 +396,54 @@ defineExpose({
       class="sicon"
       aria-hidden="true"
     />
-    <!-- TWO LINES (fix-defect-surfaces-2, the owner: "I think it is
-         better to use two lines for defects… you can show information
-         better"): line 1 the identity (glyph + short id + title, the
-         suggestion kind chip as its identity mark), line 2 the
-         supporting facts (state · occurrences · last-seen · category) -->
-    <span class="body">
-      <button
-        ref="openBtn"
-        class="dopen"
-        type="button"
-        :title="titleAttr"
-        aria-keyshortcuts="Enter"
-        @click.stop="emit('open', row)"
-        @focus="emit('set-cursor', row.id)"
-      >
+    <!-- TWO LINES, THE OWNER'S OWN ORDER (fix-defect-list-ux, ask 1:
+         "[DFC-XXYYZZ] Open * 1x * last seen * …" / "Defect
+         description…"): line 1 the BADGE CHIP + the supporting facts
+         (state · occurrences · last-seen · cases · category), line 2
+         the title as the reading line. ONE button covers both lines
+         (one click target, one focus ring); suggestions carry the
+         kind chip as their identity mark, mutes the CASE badge when
+         a name rides line 2 -->
+    <button
+      ref="openBtn"
+      class="dopen"
+      type="button"
+      :title="titleAttr"
+      aria-keyshortcuts="Enter"
+      @click.stop="emit('open', row)"
+      @focus="emit('set-cursor', row.id)"
+    >
+      <span class="line1">
         <span
           v-if="idChip"
           class="idc tor-mono"
-          :title="row.defect!.id"
+          :title="row.defect ? row.defect.id : row.mute?.caseId"
         >{{ idChip }}</span>
-        <span class="dname"><span class="end-bidi">{{ title }}</span></span>
         <span
           v-if="kindChip"
           class="kind"
         >{{ kindChip }}</span>
+        <span class="facts tor-nums">
+          <span
+            v-for="(f, fi) in facts"
+            :key="fi"
+            class="fact"
+            :class="f.drop ? `f-${f.drop}` : undefined"
+          >{{ f.text }}</span>
+        </span>
+      </span>
+      <span class="line2">
+        <span
+          class="dname"
+          :class="{ 'tor-mono': titleMono }"
+        ><span class="end-bidi">{{ title }}</span></span>
         <span
           v-if="row.defect?.matchSource === 'override'"
           class="ovr"
           title="Human pattern override: overrides match first, computed fingerprints after"
         >override</span>
-      </button>
-      <span class="facts tor-nums">
-        <span
-          v-for="(f, fi) in facts"
-          :key="fi"
-          class="fact"
-        >{{ f }}</span>
       </span>
-    </span>
+    </button>
     <span
       v-if="bars.length"
       class="spark"
@@ -401,11 +470,8 @@ defineExpose({
 .reg .checkbox {
   accent-color: var(--color-intent-primary-bg);
 }
-.reg tbody tr.on td {
-  background: var(--tor-row-selected);
-}
-/* m11 (the sweep's dark-selection law) holds in the table anatomy
- * too: a selected row's label never takes the link hue */
+/* the selected row's BAND rides the ONE shared .tor-row-on (base.css,
+ * the test-selection law); only the text-level laws stay local */
 .reg tbody tr.on .dopen:hover .dname {
   color: var(--color-text-primary);
 }
@@ -476,19 +542,18 @@ defineExpose({
   cursor: default;
 }
 
-/* ── the LIST row (R5): the TreeNodeRow anatomy — 36px, ONE line, no
- *    dividers, hierarchy by indentation only (30px/level + 8px). The
- *    title slot is the flex-growing element with min-width: 0 (the
- *    advisor's title-room ruling: nothing else claims a min-width —
- *    the count has none, the sparkline drops below a 420px pane) ── */
+/* ── the LIST row (R5): the TreeNodeRow anatomy — TWO lines, no
+ *    dividers, hierarchy by indentation only (30px/level + 8px).
+ *    fix-defect-list-ux (the owner's ask 1): line 1 the badge chip +
+ *    the facts, line 2 the title; the row's floor rises to 52 (two
+ *    20px lines + rhythm) — still one tree row, still the 34px table
+ *    anatomy's denser cousin. The title slot is the flexible element
+ *    with min-width: 0 (nothing else claims a min-width) ── */
 .row {
   position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
-  /* TWO LINES (fix-defect-surfaces-2): identity + facts stack, so the
-   * row's floor rises to 52 (two 20px lines + rhythm) — still one
-   * tree row, still the 34px table anatomy's denser cousin */
   min-height: 52px;
   padding: 3px 12px 3px 0;
   cursor: pointer;
@@ -498,58 +563,77 @@ defineExpose({
 .row:hover {
   background: var(--color-row-bg-hover);
 }
-/* R13: the report's selected row — the neutral band + the inset 1.5px
- * accent ring + the 600 label (TreeNodeRow.selected, three signals,
- * no side-stripe) */
-.row.on {
-  background: var(--tor-row-selected);
-  box-shadow: inset 0 0 0 1.5px var(--color-accent-border);
-}
-.row.on .dname {
-  font-weight: 600;
-}
-/* the j/k cursor: a quiet focus-adjacent mark (never a selection) */
+/* fix-defect-list-ux (the owner's ask 2): the selected row wears the
+ * ONE shared list-activation style (.tor-row-on, base.css — the
+ * test-selection law: the selected band + the row's own status
+ * accent, hover alive through it). Local laws only: the lifted
+ * facts. NO weight bump (review fix round 2): the law's source (the
+ * tree) keeps its label at 400 — the band + accent mark selection,
+ * and a weight shift would also move the ellipsis */
+/* the j/k cursor: a quiet focus-adjacent mark (never a selection).
+ * OUTLINE, not box-shadow: the shared .tor-row-on band carries the
+ * status accent in its box-shadow, and a cursor row can be selected
+ * too — the two marks must compose, never replace each other */
 .row.cursor {
-  box-shadow: inset 0 0 0 1px var(--color-focus-ring);
+  outline: 1px solid var(--color-focus-ring);
+  outline-offset: -1px;
 }
-.row.on.cursor {
-  box-shadow:
-    inset 0 0 0 1.5px var(--color-accent-border),
-    inset 0 0 0 3px color-mix(in oklab, var(--color-focus-ring) 55%, transparent);
-}
-/* the two-line body: line 1 the identity (id chip + title + kind),
- * line 2 the facts (state, occurrences, last-seen, category) */
-.body {
-  flex: 1;
+/* the open button IS the two-line body (one click target, one focus
+ * ring): line 1 the badge + facts, line 2 the title */
+.dopen {
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 1px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.body .dopen {
+.dopen:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+/* LINE 1: the badge chip + the kind chip + the facts; the facts row
+ * is the flexible member and ellipsizes whole facts */
+.line1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
   min-width: 0;
 }
+/* THE BADGE CHIP (the owner's ask 1: "The ID is not a badge"): the
+ * kind chip's own hairline anatomy at the licensed 2xs step (ids and
+ * auxiliary chips), mono, nowrap — the chip can never break across
+ * lines (the old raw-text id wrapped as "DFC-" / "77MWW3P"); the
+ * full id rides the title attribute (the display law's twin) */
 .idc {
   flex: none;
-  max-width: 9ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-min);
+  padding: 0 5px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-2xs);
+  line-height: 1.4;
+  white-space: nowrap;
 }
 .facts {
-  display: flex;
-  align-items: baseline;
-  gap: 0;
+  display: block;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
   line-height: 1.3;
 }
 .fact {
-  flex: none;
+  display: inline;
 }
 .fact + .fact::before {
   content: '·';
@@ -560,6 +644,24 @@ defineExpose({
 .row:hover .fact,
 .row.on .fact {
   color: var(--color-text-secondary);
+}
+/* LINE 2: the title as the reading line + the override suffix */
+.line2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+/* review fix round 2: the chips' hairline border sits ON the selected
+ * band, where light's --color-border-subtle measures nearly identical
+ * to the band itself — the selected row lifts both chips to the
+ * default border so the badge stays a chip, never a smudge. Sits
+ * AFTER the base blocks so the kind chip's own rule keeps first
+ * match in any source-text anchor */
+.row.on .kind,
+.row.on .idc {
+  border-color: var(--color-border-default);
 }
 /* the checkbox slot: fixed width so the titles align whether or not a
  * checkbox renders; revealed on hover/focus-within and once any row
@@ -631,25 +733,9 @@ defineExpose({
 }
 /* the title slot: the one flexible element, min-width 0 so the
  * ellipsis lives here and nowhere else */
-.dopen {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.dopen:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .dname {
   color: var(--color-text-primary);
+  font-weight: 500;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -663,8 +749,8 @@ defineExpose({
  * dark, and a green label on a selected failed row reads "passed"
  * (DESIGN.md: selection is a UI state, never a verdict). The report's
  * tree rows never paint their labels at all; ours keep the hover
- * affordance on UNSELECTED rows only. The three-selection grammar
- * (band + inset ring + 600 weight) already marks the row */
+ * affordance on UNSELECTED rows only. The shared band + status
+ * accent (tor-row-on) already marks the row */
 .row.on .dopen:hover .dname,
 .row.on .dopen:focus-visible .dname,
 .row.on .dname {
@@ -688,15 +774,6 @@ defineExpose({
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-2xs);
 }
-/* the occurrence count: the duration slot's grammar (xs, muted,
- * tabular, right-aligned) — and NO minimum width */
-.cnt {
-  flex: none;
-  margin-left: 8px;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-  text-align: right;
-}
 .spark {
   flex: none;
   display: inline-flex;
@@ -710,6 +787,21 @@ defineExpose({
     display: none;
   }
 }
+/* review fix round 2 — the facts' droppable tail: the category leaves
+ * first (below 520px), the case count next (below 420px); state →
+ * count → last-seen always render, and the tooltip carries the full
+ * set (the summary). The default 1280 desktop lane is 340px, where
+ * five of six rows used to clip mid-glyph */
+@container (width < 520px) {
+  .f-cat {
+    display: none;
+  }
+}
+@container (width < 420px) {
+  .f-cases {
+    display: none;
+  }
+}
 
 /* ── the COMPACT row (Block 0 R6 / B0-10, §2.4 defects row): the
  *    title is PRIMARY content — it takes the full first line and
@@ -718,31 +810,29 @@ defineExpose({
  *    title's last line with the occurrence count docked at the
  *    row's foot ("chip + count on line 2"). The state icon keeps its
  *    20px slot beside the title's first line; the tier literal is
- *    the law's (§2.1 — only 640/1023 under web/src) ── */
+ *    the law's (§2.1 — only 640/1023 under web/src).
+ *    fix-defect-list-ux: the two lines keep their order (badge +
+ *    facts / title); line 1 never wraps (a chip must not break), the
+ *    title clamps at 2 lines ── */
 @media (max-width: 640px) {
   .row {
     align-items: flex-start;
   }
   .sicon {
-    margin-top: 7px; /* the icon centers on the title's first line */
+    margin-top: 3px; /* the icon centers on line 1 */
   }
-  .dopen {
-    flex-wrap: wrap;
-    align-content: flex-start;
-    row-gap: 2px;
+  .line1 {
+    white-space: nowrap;
+  }
+  .facts {
+    font-size: var(--tor-text-2xs);
   }
   .dname {
-    flex: 1 1 100%;
     white-space: normal;
     overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-  }
-  /* the count docks to the row's foot = the chip line */
-  .cnt {
-    align-self: flex-end;
-    padding-bottom: 3px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

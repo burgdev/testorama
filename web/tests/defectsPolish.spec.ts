@@ -247,12 +247,15 @@ describe('M10: rows teach their kind (the suffix chip + the separated aria name)
     const w = await mountDefects()
     const row = w.find('[data-suggestion="sug-plain"]')
     expect(row.attributes('role')).toBe('treeitem')
-    // comma-separated: the state word, the title, the kind, the count
+    // comma-separated, in the row's visual order (fix round 2: the
+    // badge chip leads — it is the first visible thing; the kind chip
+    // stands in for suggestions — then the state word, the count, the
+    // title)
     expect(row.attributes('aria-label')).toBe(
-      'Suggested, expected 200, got 500, fingerprint suggestion, 9×',
+      'fingerprint suggestion, Suggested, 9×, expected 200, got 500',
     )
-    // the defect twin's name separates too (no kind part)
-    expect(w.find('[data-defect="d1"]').attributes('aria-label')).toBe('New, expected 200, got 500, 2×')
+    // the defect twin's name leads with its DFC chip id
+    expect(w.find('[data-defect="d1"]').attributes('aria-label')).toBe('d1, New, 2×, expected 200, got 500')
     w.unmount()
   })
 })

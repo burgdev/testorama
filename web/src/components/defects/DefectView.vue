@@ -38,6 +38,8 @@ import type {
 import { useToastStore } from '@/stores/toast'
 import { errorText, failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { shortCaseId } from '@/lib/caseIdentity'
+import { shortDefectId } from '@/lib/defectIdentity'
 import {
   DEFERRED_ACTION_KEY,
   useDeferredAction,
@@ -699,7 +701,7 @@ const mergeStripLines = computed(() => {
   const s = props.suggestion
   if (!s) return []
   return [
-    `Attach this failure to "${candidateTitle.value || s.defectId!.slice(0, 10)}" and link case ${(s.caseId || '').slice(0, 14)}.`,
+    `Attach this failure to "${candidateTitle.value || shortDefectId(s.defectId!)}" and link case ${shortCaseId(s.caseId || '')}.`,
     "• The defect's pattern does not change: the next failure of this shape arrives as a suggestion again.",
     '• To make this permanent, broaden the pattern on the defect.',
   ]
@@ -880,7 +882,7 @@ function linkCase(caseId: string, name: string) {
 function unlinkCase(link: DefectLink) {
   const d = defect.value
   if (!d) return
-  const name = link.fullName || link.caseId.slice(0, 14)
+  const name = link.fullName || link.name || shortCaseId(link.caseId)
   const links = detail.value?.links ?? []
   const idx = links.findIndex((l) => l.caseId === link.caseId)
   if (idx < 0) return
@@ -1382,7 +1384,7 @@ function openStandalone() {
           v-if="muteOpen"
           :project="project"
           :defect-title="detail.defect.title"
-          :cases="detail.links.map((l) => ({ caseId: l.caseId, fullName: l.fullName || l.caseId.slice(0, 14) }))"
+          :cases="detail.links.map((l) => ({ caseId: l.caseId, fullName: l.fullName || l.name || shortCaseId(l.caseId) }))"
           @done="muteOpen = false; void reloadDetail()"
           @close="muteOpen = false"
         />
@@ -1624,7 +1626,7 @@ function openStandalone() {
               class="s-case-link tor-mono"
               :to="{ name: 'case-detail', params: { ...projectParams(project), caseId: suggestion.caseId } }"
               :title="suggestion.caseId"
-            >{{ suggestion.caseId.slice(0, 14) }}</router-link>.
+            >{{ shortCaseId(suggestion.caseId) }}</router-link>.
             Confirming links it to the defect.
           </p>
         </div>

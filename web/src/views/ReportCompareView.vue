@@ -503,7 +503,7 @@ const awesomeHref = computed(
                   <button
                     type="button"
                     class="res-row"
-                    :class="{ selected: selected?.id === n.result!.id }"
+                    :class="{ selected: selected?.id === n.result!.id, 'tor-row-on': selected?.id === n.result!.id }"
                     :data-testid="`cmp-result-${n.result!.id}`"
                     @click="selectResult(n.result!)"
                   >
@@ -846,9 +846,8 @@ const awesomeHref = computed(
 .res-row:hover {
   background: var(--tor-chip-bg);
 }
-.res-row.selected {
-  background: var(--tor-row-selected);
-}
+/* the selected result row wears the ONE shared list-activation style
+ * (base.css .tor-row-on — the test-selection law) */
 .res-row:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;

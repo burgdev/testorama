@@ -343,6 +343,19 @@ status hue. Measured exceptions, all lightness-only (hue never moves):
 * **Selection is neutral on dark** (`--tor-row-selected`): a spring-tinted selected row
   on a failed result read "passed-ish" — selection is a UI state, not a verdict. Light
   keeps the teal subtle tint.
+* **List activation is ONE style** (fix-defect-list-ux, the owner: "use the same css
+  styles for activating something from a list, use same style as when a Test is
+  selected"): every list-selected row wears the shared `.tor-row-on` class
+  (base.css) — the test-selection law (the report tree's selected row): the package's
+  `--color-row-bg-selected` band + a 2px inset left accent in `--tor-row-accent` (the
+  row's own status when it has one; the neutral `--color-accent-border` default),
+  text unchanged, hover alive through `--color-row-bg-selected-hover`. No surface
+  ships a private band/ring variant; `--tor-row-selected` is retired for activations
+  (it survives only for non-activation emphasis, e.g. a compare table's base row).
+  Cascade law: the shared rules ship as `.tor-row-on.tor-row-on.tor-row-on` (band,
+  0,3,0) and `…:hover` (0,4,0) — Vue's scoped `[data-v-…]` attribute adds +1 to
+  every consumer rule, so the law must outrank scoped single classes (0,2,0) and
+  scoped hovers (0,3,0); a 0,2,0 tie loses (component styles inject after base.css).
 * **Dark chart-fills damp to ~75% alpha** (`--tor-seg-failed`/`-broken`): stacked red
   segments on failing rows otherwise form a chroma wall; data recedes, never alarms.
 
@@ -387,7 +400,10 @@ by color alone (icon or label paired) · reduced-motion respected.
   at night.
 * Hierarchy via scale + weight contrast; vary spacing for rhythm; cards only when they
   are the best affordance (never nested); most content needs no container.
-* **Bans:** side-stripe accent borders · gradient text · glassmorphism-by-default ·
+* **Bans:** side-stripe accent borders (one licensed exception: the selected-row
+  law's 2px status-colored left accent — owner-requested, Allure's own tree parity;
+  worn only by the genuinely selected row, never as decoration) · gradient text ·
+  glassmorphism-by-default ·
   hero-metric template · identical card grids · modal-as-first-thought.
 * Copy: every word earns its place; errors say what happened + what to do next; **no em
   dashes** in UI copy.

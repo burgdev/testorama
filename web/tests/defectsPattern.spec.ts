@@ -184,6 +184,22 @@ beforeEach(() => {
       if (path.includes('/defects/d1/')) d1Overridden = true
       return Promise.resolve({ data: { defect: openDefects[0], detached: 1, absorbed: 0, attached: 0 } })
     }
+    // the ATOMIC merge (fix-defect-list-ux): d1→d2 broadens, d5→d4
+    // cannot (opposite wildcards), both retire by default
+    if (/\/defects\/d\d+\/merge$/.test(path) && method === 'POST') {
+      const sourceId = path.split('/').slice(-2, -1)[0]
+      const broadened = sourceId !== 'd5'
+      return Promise.resolve({
+        data: {
+          defect: openDefects[0],
+          source: openDefects.find((x) => x.id === sourceId),
+          broadened,
+          detached: 1,
+          absorbed: broadened ? 1 : 0,
+          reason: broadened ? '' : 'opposite-wildcards',
+        },
+      })
+    }
     if (path.endsWith('/pattern') && method === 'DELETE') {
       d1Overridden = false
       return Promise.resolve({ data: openDefects[0] })
@@ -689,7 +705,7 @@ describe('merge affordances', () => {
     wrapper.unmount()
   })
 
-  it('merge-two-defects: target broadened first, then the source voided, optional retire', async () => {
+  it('merge-two-defects: ONE atomic call (fix-defect-list-ux); the composition retired', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
@@ -713,31 +729,25 @@ describe('merge affordances', () => {
     const calls: [string, { method?: string; body?: unknown }][] = apiMock.mock.calls.map(
       (c) => [String(c[0]), (c[1] ?? {}) as { method?: string; body?: unknown }],
     )
-    const broaden = calls.findIndex(
-      ([p, o]) => p.endsWith('/defects/d2/pattern') && o.method === 'PUT',
-    )
-    const voidPut = calls.findIndex(
-      ([p, o]) => p.endsWith('/defects/d1/pattern') && o.method === 'PUT',
-    )
-    const retire = calls.findIndex(
-      ([p, o]) => p.endsWith('/defects/d1/transition') && o.method === 'POST',
-    )
-    expect(broaden).toBeGreaterThanOrEqual(0)
-    expect(voidPut).toBeGreaterThan(broaden) // target first: occurrences attach, never bounce
-    expect(retire).toBeGreaterThan(voidPut) // retire last (default on)
-    // the broadened pattern claims both shapes (shared (?i) lifted)
-    expect(calls[broaden][1]!.body).toMatchObject({
-      message: '(?i)(?:connection\\s+refused|expected\\s+ok\\s+got\\s+card_declined)',
-      trace: '(?i)(?:at\\s+netdial|at\\s+shoptests\\.checkout\\s+\\(shop\\.spec\\.ts:\\b\\d+(?:\\.\\d+)?\\b\\))',
+    // the two-step client composition is RETIRED: no pattern PUT, no
+    // separate transition — the server's one transaction owns the
+    // order (broaden with absorb → void with the already-covered pin
+    // → retire), so a detached occurrence the union covers can never
+    // re-queue as a stray suggestion between two client saves
+    expect(calls.some(([p, o]) => /\/defects\/d\d+\/pattern$/.test(p) && o.method === 'PUT')).toBe(false)
+    expect(calls.some(([p, o]) => p.endsWith('/defects/d1/transition') && o.method === 'POST')).toBe(false)
+    const merge = calls.find(([p, o]) => p.endsWith('/defects/d1/merge') && o.method === 'POST')
+    expect(merge).toBeTruthy()
+    expect(merge![1]).toMatchObject({
+      method: 'POST',
+      body: { into: 'd2', invalidate: true },
     })
-    // the void: an unmatchable message regex, trace wildcard
-    expect(calls[voidPut][1]!.body).toMatchObject({ message: '[^\\s\\S]', trace: '' })
     const toasts = useToastStore().toasts
     expect(toasts.some((t) => t.kind === 'success' && t.text.includes('Merged into "checkout conn refused"'))).toBe(true)
     wrapper.unmount()
   })
 
-  it('wildcard sides stay wide: a trace-only target merged with a message-bearing source keeps message empty', async () => {
+  it('wildcard sides stay wide: the merge is atomic, the pattern pair is the SERVER\'s to compute', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
@@ -753,23 +763,20 @@ describe('merge affordances', () => {
     await mergeBox.find('[data-testid="merge-confirm"]').trigger('click')
     await flushPromises()
 
-    const broaden = apiMock.mock.calls.find(
-      (c) => String(c[0]).endsWith('/defects/d4/pattern') && (c[1] as { method?: string }).method === 'PUT',
+    // the client no longer carries the merged pattern: altSide (the
+    // wildcard-union law, "a wildcard side stays wide") computes it
+    // server-side inside the atomic transaction
+    const calls: [string, { method?: string; body?: unknown }][] = apiMock.mock.calls.map(
+      (c) => [String(c[0]), (c[1] ?? {}) as { method?: string; body?: unknown }],
     )
-    expect(broaden).toBeTruthy()
-    expect(broaden![1]).toMatchObject({
-      method: 'PUT',
-      // THE regression: the message side must STAY a wildcard (empty),
-      // never narrow to the source's message pattern
-      body: {
-        message: '',
-        trace: '(?i)(?:at\\s+netdial|at\\s+shoptests\\.checkout\\s+\\(shop\\.spec\\.ts:\\b\\d+(?:\\.\\d+)?\\b\\))',
-      },
-    })
+    expect(calls.some(([p, o]) => /\/defects\/d\d+\/pattern$/.test(p) && o.method === 'PUT')).toBe(false)
+    const merge = calls.find(([p, o]) => p.endsWith('/defects/d1/merge') && o.method === 'POST')
+    expect(merge).toBeTruthy()
+    expect(merge![1]).toMatchObject({ method: 'POST', body: { into: 'd4' } })
     wrapper.unmount()
   })
 
-  it('opposite wildcards cannot combine: no target PUT at all, the source is only voided', async () => {
+  it('opposite wildcards cannot combine: NOT broadened, occurrences honestly re-queue as suggestions', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d5"] .dopen').trigger('click') // message-only source
     await flushPromises()
@@ -788,25 +795,23 @@ describe('merge affordances', () => {
     const calls: [string, { method?: string; body?: unknown }][] = apiMock.mock.calls.map(
       (c) => [String(c[0]), (c[1] ?? {}) as { method?: string; body?: unknown }],
     )
-    // no sound pair exists: the target is NOT broadened (a both-wildcard
-    // override would claim every failure in the project)
-    expect(calls.some(([p, o]) => p.endsWith('/defects/d4/pattern') && o.method === 'PUT')).toBe(false)
-    // the source is still voided + retired (occurrences re-enter triage)
-    const voidPut = calls.findIndex(
-      ([p, o]) => p.endsWith('/defects/d5/pattern') && o.method === 'PUT',
-    )
-    expect(voidPut).toBeGreaterThanOrEqual(0)
-    expect(calls[voidPut][1]!.body).toMatchObject({ message: '[^\\s\\S]', trace: '' })
-    expect(calls.some(([p, o]) => p.endsWith('/defects/d5/transition') && o.method === 'POST')).toBe(true)
+    // ONE atomic merge, no pattern PUT anywhere: the server refuses
+    // the unrepresentable union (opposite wildcards), voids the source
+    // and retires it — the detached occurrences re-queue as
+    // suggestions for a human
+    expect(calls.some(([p, o]) => /\/defects\/d\d+\/pattern$/.test(p) && o.method === 'PUT')).toBe(false)
+    const merge = calls.find(([p, o]) => p.endsWith('/defects/d5/merge') && o.method === 'POST')
+    expect(merge).toBeTruthy()
+    expect(merge![1]).toMatchObject({ method: 'POST', body: { into: 'd4', invalidate: true } })
     const toasts = useToastStore().toasts
-    // the honest null-path toast (review re-ver): opposite wildcards say
-    // NOT broadened + the occurrences re-entered the matching order
+    // the honest null-path toast (the merge-stray lesson): NOT
+    // broadened + WHERE the occurrences went — suggestions, named
     expect(
       toasts.some(
         (t) =>
           t.kind === 'info' &&
           t.text.includes('NOT broadened') &&
-          t.text.includes('re-entered the matching order'),
+          t.text.includes('may open new suggestions'),
       ),
     ).toBe(true)
     wrapper.unmount()

@@ -215,7 +215,7 @@ function select(p: ComparePairW) {
             <button
               type="button"
               class="clist-row"
-              :class="{ selected: selectedKey === pairKey(p) }"
+              :class="{ selected: selectedKey === pairKey(p), 'tor-row-on': selectedKey === pairKey(p) }"
               :data-testid="`cmp-pair-${pairKey(p)}`"
               :data-transition="p.transition"
               @click="select(p)"
@@ -410,13 +410,11 @@ function select(p: ComparePairW) {
 .clist-row:hover {
   background: var(--color-row-bg-hover);
 }
-.clist-row.selected {
-  background: var(--tor-row-selected);
-  box-shadow: inset 0 0 0 1.5px var(--color-accent-border);
-}
-.clist-row.selected .clist-name {
-  font-weight: 600;
-}
+/* the selected pair row wears the ONE shared list-activation style
+ * (base.css .tor-row-on — the test-selection law, replaces the old
+ * private band + ring pair). NO weight bump (review fix round 2):
+ * the band + accent mark selection — the law's source (the tree)
+ * keeps its label weight */
 .clist-row:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;

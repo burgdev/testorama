@@ -423,7 +423,7 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
           v-for="row in vg.rows"
           :key="row.rid"
           class="crg-row crg-run"
-          :class="{ selected: row.rid === selectedRid, base: row.rid === baseRid }"
+          :class="{ selected: row.rid === selectedRid, 'tor-row-on': row.rid === selectedRid, base: row.rid === baseRid }"
           role="treeitem"
           :aria-selected="row.rid === selectedRid ? 'true' : undefined"
           :aria-disabled="row.rid === baseRid ? 'true' : undefined"
@@ -562,9 +562,9 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
 .crg-run:hover {
   background: var(--color-control-bg-hover);
 }
-.crg-run.selected {
-  background: var(--tor-row-selected);
-}
+/* the selected run row wears the ONE shared list-activation style
+ * (base.css .tor-row-on — the test-selection law); runs carry no
+ * status hue, so the neutral accent default applies */
 .crg-run.base {
   color: var(--color-text-secondary);
   cursor: default;

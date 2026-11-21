@@ -28,6 +28,8 @@ import { failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
+import { shortCaseId } from '@/lib/caseIdentity'
+import { shortDefectId } from '@/lib/defectIdentity'
 import { useToastStore } from '@/stores/toast'
 import type { DefectTimelineTick, EffectiveResolution, Mute } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
@@ -48,7 +50,7 @@ import {
   type VerificationPolicy,
   type WireState,
 } from '@/components/defects/workflow'
-import { queueVerb } from '@/components/defects/registryRows'
+import { queueVerb, suggestionTitle } from '@/components/defects/registryRows'
 
 const props = defineProps<{
   project: string
@@ -121,17 +123,14 @@ const glyphStatus = computed(() => {
 /** the crumb's tail: the registry group the subject belongs to */
 const crumbGroup = computed(() => stateGroup(glyphStatus.value))
 
-/** the title per kind: the defect title (renameable), the sample
- *  message's first line (never clipped), the test case name */
+/** the title per kind: the defect title (renameable), the
+ *  suggestion's message head (suggestionTitle — NEVER a bare id
+ *  hash, the merge-stray law), the test case name */
 const title = computed(() => {
   if (props.kind === 'defect') return props.defect?.title ?? ''
   if (props.kind === 'suggestion')
-    return (
-      props.suggestion?.sampleMessage?.split('\n')[0]?.slice(0, 200) ||
-      props.suggestion?.id.slice(0, 24) ||
-      ''
-    )
-  return props.mute?.caseName || props.mute?.caseId.slice(0, 14) || ''
+    return props.suggestion ? suggestionTitle(props.suggestion) : ''
+  return props.mute?.caseName || shortCaseId(props.mute?.caseId)
 })
 
 const renamable = computed(() => props.kind === 'defect' && !!props.defect)
@@ -165,15 +164,15 @@ const nextStep = computed(() => {
     if (s.kind === 'verify')
       return 'Verify suggestion: the defect stayed fixed without enough green runs.'
     if (s.kind === 'fingerprint' && s.confidence === 'medium' && s.defectId)
-      return `Message match: may belong to "${props.candidateTitle || s.defectId.slice(0, 10)}" (medium).`
+      return `Message match: may belong to "${props.candidateTitle || shortDefectId(s.defectId)}" (medium).`
     if (s.kind === 'scope' && s.defectId)
-      return `Scoped to defect ${s.defectId.slice(0, 10)}: confirming links the case.`
+      return `Scoped to defect ${shortDefectId(s.defectId)}: confirming links the case.`
     return 'Fingerprint match: confirming creates a new defect.'
   }
   const m = props.mute
   if (props.kind === 'mute' && m) {
     if (m.defectId)
-      return `Lifts when "${props.driverTitle || m.defectId.slice(0, 10)}" closes.`
+      return `Lifts when "${props.driverTitle || shortDefectId(m.defectId)}" closes.`
     return m.until ? `Manual mute, expires ${relTime(m.until)}.` : 'Manual mute. Demute is immediate.'
   }
   return ''

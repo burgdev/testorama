@@ -18,7 +18,9 @@
 import { ref, type Ref } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
+import { shortCaseId } from '@/lib/caseIdentity'
 import { useToastStore } from '@/stores/toast'
+// pi-lens-ignore: typescript(2614), typescript
 import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
 import type { DeferredActionEngine } from '@/composables/useDeferredAction'
 import type { UnifiedRow } from '@/components/defects/registryRows'
@@ -156,7 +158,7 @@ export function useRegistryBulk(o: RegistryBulkOptions) {
     const tail = failed ? ` ${failed} could not merge: open the list.` : ''
     if (notBroadened) {
       toast.info(
-        `Merged ${merged} defect${merged === 1 ? '' : 's'} into "${survivorTitle}": occurrences carried. ${notBroadened} re-entered triage (no single pattern covers both shapes honestly).${tail}`,
+        `Merged ${merged} defect${merged === 1 ? '' : 's'} into "${survivorTitle}": occurrences carried. ${notBroadened} re-entered triage (no single pattern covers both shapes honestly) and may open suggestions for a human.${tail}`,
       )
     } else {
       toast.success(
@@ -236,7 +238,7 @@ export function useRegistryBulk(o: RegistryBulkOptions) {
             `/api/v1/projects/${o.project()}/defects/${id}`,
           )
           for (const l of res.data.links)
-            union.set(l.caseId, { caseId: l.caseId, fullName: l.fullName || l.caseId.slice(0, 14) })
+            union.set(l.caseId, { caseId: l.caseId, fullName: l.fullName || shortCaseId(l.caseId) })
         } catch {
           /* a closed defect may have emptied; the rest still mute */
         }
