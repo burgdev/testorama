@@ -503,9 +503,21 @@ func TestStampNoOpReplayNeverReopens(t *testing.T) {
 }
 
 // TestBackfillMaterializesHistoryAndIsIdempotent — the demo bug, replay:
-// many historical failures, a defect confirmed AFTER them (creation
-// sighting only), then the bounded backfill materializes the full
+// many historical failures and a defect born AFTER them (a manual
+// triage decision — no suggestion confirm, hence NO async members pass
+// racing the backfill); the bounded backfill materializes the full
 // history; a re-run attaches nothing and changes no counters.
+//
+// THE DETERMINISM FIX (add-fingerprint-types post-delivery round): the
+// old shape confirmed a SUGGESTION, kicking the async members pass —
+// which owns exactly this job (attach the N-1 historical members) —
+// and the test then raced it inside BackfillOccurrences: whoever
+// attached first won, the report count was timing (flaky at HEAD, 2/5
+// runs; the typed world's wider write windows surfaced it). The
+// manual-create variant keeps the original demo story (a defect
+// without its history) with zero async machinery; the lane's own
+// members-pass coverage lives in the lifecycle suite's await-based
+// tests.
 func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 	e := newStampEnv(t)
 	ctx := context.Background()
@@ -540,26 +552,19 @@ func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 		}
 	}
 
-	// One live upload + confirm AFTER the history: the defect is born
-	// with its creation sighting only (the pre-fix demo shape: 1
-	// occurrence, everything historical unlinked).
-	e.upload(t, "ci#confirm", "hist", "failed", msg, trace)
-	e.poll(t)
-	d := e.confirmFirstSuggestion(t)
-	if d.Occurrences != 1 {
-		t.Fatalf("harness: defect must start at its creation sighting, got %d", d.Occurrences)
+	// The defect is born by MANUAL triage AFTER the history (zero
+	// sightings — everything historical unlinked): its stored
+	// fingerprint is the shape's top-typed hash (the default matching
+	// type), matching nothing until the backfill walks the history.
+	cfg := e.tri.fpCfgFor(ctx, e.d.Read, "p1")
+	stableKey := "" // the unscoped top hash never keys on it
+	fp := FingerprintOfType(cfg, FPTypeTop, stableKey, "failed", msg, trace)
+	d, aerr := e.tri.CreateDefect(ctx, "user:t", "p1", msg, "product", fp, nil, nil, "")
+	if aerr != nil {
+		t.Fatalf("create defect: %v", aerr)
 	}
-	// The history rows must carry the SAME stable_key the data plane
-	// assigned the case (the fingerprint hashes it): read it from the
-	// live result instead of guessing the derivation.
-	var stableKey string
-	if err := e.d.Read.QueryRowContext(ctx,
-		`SELECT COALESCE(stable_key,'') FROM test_results WHERE defect_id = ?`, d.ID).Scan(&stableKey); err != nil || stableKey == "" {
-		t.Fatalf("harness: live result stable_key missing (%v)", err)
-	}
-	if _, err := e.d.Write.ExecContext(ctx,
-		`UPDATE test_results SET stable_key = ? WHERE case_id = 'c1'`, stableKey); err != nil {
-		t.Fatalf("harness: backfill stable_key: %v", err)
+	if d.Occurrences != 0 {
+		t.Fatalf("harness: the manual defect must start at zero sightings, got %d", d.Occurrences)
 	}
 
 	// Backfill: the full history materializes.
@@ -567,17 +572,17 @@ func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("backfill: %v", err)
 	}
-	if rep.Scanned != history+1 || rep.Attached != history {
-		t.Fatalf("backfill report: scanned %d attached %d, want %d/%d", rep.Scanned, rep.Attached, history+1, history)
+	if rep.Scanned != history || rep.Attached != history {
+		t.Fatalf("backfill report: scanned %d attached %d, want %d/%d", rep.Scanned, rep.Attached, history, history)
 	}
 	if rep.Chunks != 3 {
-		t.Fatalf("chunked scan must take 3 chunks of 3 (9 rows), got %d", rep.Chunks)
+		t.Fatalf("chunked scan must take 3 chunks of 3 (7 rows), got %d", rep.Chunks)
 	}
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != history+1 {
-		t.Fatalf("post-backfill occurrences = %d, want %d", got, history+1)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != history {
+		t.Fatalf("post-backfill occurrences = %d, want %d", got, history)
 	}
-	if got := e.count(t, `SELECT COUNT(*) FROM test_results WHERE defect_id = ?`, d.ID); got != history+1 {
-		t.Fatalf("post-backfill stamps = %d, want %d", got, history+1)
+	if got := e.count(t, `SELECT COUNT(*) FROM test_results WHERE defect_id = ?`, d.ID); got != history {
+		t.Fatalf("post-backfill stamps = %d, want %d", got, history)
 	}
 
 	// Idempotent re-run: nothing attaches, nothing changes.
@@ -588,11 +593,11 @@ func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 	if rep2.Attached != 0 {
 		t.Fatalf("re-run must attach nothing, got %d", rep2.Attached)
 	}
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != history+1 {
-		t.Fatalf("re-run must not change counters: %d", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != history {
+		t.Fatalf("re-run must not change counters: %d, want %d", got, history)
 	}
-	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences`); got != history+1 {
-		t.Fatalf("re-run must not duplicate occurrences: %d", got)
+	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences`); got != history {
+		t.Fatalf("re-run must not duplicate occurrences: %d, want %d", got, history)
 	}
 
 	// Occurrence times are the RESULT's times, never the backfill's
@@ -600,8 +605,8 @@ func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 	// must not bend to whenever the replay happened to run.
 	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences o
 		JOIN test_results r ON r.id = o.result_id
-		WHERE o.defect_id = ? AND o.created_at = r.created_at`, d.ID); got != history+1 {
-		t.Fatalf("occurrence times must equal their result times: %d/%d", got, history+1)
+		WHERE o.defect_id = ? AND o.created_at = r.created_at`, d.ID); got != history {
+		t.Fatalf("occurrence times must equal their result times: %d/%d", got, history)
 	}
 	var lastOcc, maxOcc int64
 	if err := e.d.Read.QueryRowContext(ctx,
@@ -616,12 +621,16 @@ func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 		t.Fatalf("last_occurrence_at = %d, want the newest occurrence %d", lastOcc, maxOcc)
 	}
 
-	// The fixed-defect case (review round 2, the backfill law — the
-	// block this test was missing): a pre-fix failure materializing on
-	// a FIXED defect is HISTORY. It must never flip the state back to
-	// known (the old doc comment claimed the reopen was intended; it is
-	// not — the state never regresses from backfill), and the backfilled
-	// row must not drag last_occurrence_at below the current last-seen.
+	// The fixed-defect case (review round 2, the backfill law): a
+	// pre-fix failure materializing on a FIXED defect is HISTORY. It
+	// must never flip the state back to known (the state never
+	// regresses from backfill), and the backfilled row must not drag
+	// last_occurrence_at below the current last-seen.
+	// the manual defect is born NEW; the fixed-defect edges need the
+	// known stepping stone first (the machine: new -> known -> fixed).
+	if _, err := e.tri.Transition(ctx, "human", "p1", d.ID, StateKnown, ""); err != nil {
+		t.Fatalf("known: %v", err)
+	}
 	if _, err := e.tri.Transition(ctx, "human", "p1", d.ID, StateFixed, ""); err != nil {
 		t.Fatalf("fix: %v", err)
 	}
@@ -646,8 +655,8 @@ func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 	if state := e.count(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND state = 'fixed'`, d.ID); state != 1 {
 		t.Fatal("pre-fix history must NOT reopen the fixed defect (the state never regresses from backfill)")
 	}
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != history+2 {
-		t.Fatalf("pre-fix history must still count: %d, want %d", got, history+2)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != history+1 {
+		t.Fatalf("pre-fix history must still count: %d, want %d", got, history+1)
 	}
 	if err := e.d.Read.QueryRowContext(ctx,
 		`SELECT COALESCE(last_occurrence_at,0) FROM defects WHERE id = ?`, d.ID).Scan(&lastOcc); err != nil {
@@ -677,7 +686,7 @@ func TestBackfillMaterializesHistoryAndIsIdempotent(t *testing.T) {
 	if state := e.count(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND state = 'known'`, d.ID); state != 1 {
 		t.Fatal("a post-fix failure discovered by the backfill must reopen the defect")
 	}
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != history+3 {
-		t.Fatalf("post-fix attach: occurrences = %d, want %d", got, history+3)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != history+2 {
+		t.Fatalf("post-fix attach: occurrences = %d, want %d", got, history+2)
 	}
 }

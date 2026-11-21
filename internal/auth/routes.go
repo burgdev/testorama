@@ -185,6 +185,9 @@ func buildSpecs() []routeSpec {
 
 		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases")),
 		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases", "{case}", "results")),
+		// the autolink resolver (openspec fix-case-view task 3b): serves the
+		// case-comment chips — rides the case read bundle (viewer+)
+		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("resolve")),
 		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("properties")),
 		spSegs(http.MethodGet, Scope{"facets", "read"}, KindProject, proj("facets")),
 

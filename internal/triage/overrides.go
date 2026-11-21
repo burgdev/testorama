@@ -139,10 +139,12 @@ type overrideApplied struct {
 }
 
 // pinnedShape is one distinct shape among a merge's pinned
-// occurrences: its fingerprint plus the seed result the registry claim
-// re-derives it from.
+// occurrences: its TYPED fingerprint (add-fingerprint-types: the hash
+// under the project's current matching type) plus the seed result the
+// registry claim re-derives it from.
 type pinnedShape struct {
 	fingerprint string
+	fpType      string
 	seed        string
 }
 
@@ -206,6 +208,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	// the merge pin's distinct shapes (must-fix 3): fingerprint -> the
 	// earliest pinned occurrence's result as the claim seed
 	pinnedSeen := map[string]string{}
+	pinnedTypes := map[string]string{}
 	for rows.Next() {
 		var in matchInput
 		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
@@ -221,10 +224,16 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 			continue // the identical pair: nothing was ever this pattern's to lose
 		}
 		if pin != nil {
-			fp := Fingerprint(cfg, in.stableKey, in.status, in.message, in.trace)
+			// the pinned shape's identity under the project's CURRENT
+			// matching type (the merge claims route through the typed
+			// registry; the every-type enrichment rides the seed's stored
+			// facts in defect_merge.go)
+			fpType := s.matchTypeForInput(cfg, in)
+			fp := FingerprintOfType(cfg, fpType, in.stableKey, in.status, in.message, in.trace)
 			if fp != "" {
 				if _, ok := pinnedSeen[fp]; !ok {
 					pinnedSeen[fp] = in.resultID
+					pinnedTypes[fp] = fpType
 				}
 			}
 		}
@@ -236,7 +245,7 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	}
 	rows.Close()
 	for fp, seed := range pinnedSeen {
-		out.pinnedShapes = append(out.pinnedShapes, pinnedShape{fingerprint: fp, seed: seed})
+		out.pinnedShapes = append(out.pinnedShapes, pinnedShape{fingerprint: fp, fpType: pinnedTypes[fp], seed: seed})
 	}
 	// THE CLAIM RELEASE (fix-suggestion-lifecycle): a pattern NARROWING
 	// is the newest human statement about exactly the shapes it splits
@@ -249,22 +258,29 @@ func (s *Service) applyOverrideTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	if pin == nil && len(queue) > 0 {
 		seen := map[string]bool{}
 		for _, rm := range queue {
-			fp := Fingerprint(cfg, rm.in.stableKey, rm.in.status, rm.in.message, rm.in.trace)
-			if fp == "" || seen[fp] {
-				continue
-			}
-			seen[fp] = true
-			res, rerr := tx.ExecContext(ctx, s.db.Rebind(
-				`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ? AND defect_id = ?`),
-				d.ProjectID, fp, d.ID)
-			if rerr != nil {
-				return noOverrideApplied, fmt.Errorf("release narrowed-away fingerprint claim: %w", rerr)
-			}
-			if n, _ := res.RowsAffected(); n > 0 {
-				out.released += int(n)
-				s.auditf(ctx, actor, "defect.fingerprint_claim.release", "defect:"+d.ID,
-					map[string]any{"fingerprint": fp},
-					map[string]any{"reason": "pattern narrowing split the shape off"})
+			// THE TYPED RELEASE (add-fingerprint-types): the shape the
+			// narrowing splits off leaves THIS defect in EVERY type — the
+			// occurrence's stored facts give all its hashes; a legacy
+			// result without facts falls back to the hash under the
+			// current matching type.
+			shapes := s.shapesOfResultTx(ctx, tx, s.db.Rebind, cfg, rm.in)
+			for _, sh := range shapes {
+				if sh.hash == "" || seen[sh.fpType+"\x00"+sh.hash] {
+					continue
+				}
+				seen[sh.fpType+"\x00"+sh.hash] = true
+				res, rerr := tx.ExecContext(ctx, s.db.Rebind(
+					`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND fp_type = ? AND fingerprint = ? AND defect_id = ?`),
+					d.ProjectID, sh.fpType, sh.hash, d.ID)
+				if rerr != nil {
+					return noOverrideApplied, fmt.Errorf("release narrowed-away fingerprint claim: %w", rerr)
+				}
+				if n, _ := res.RowsAffected(); n > 0 {
+					out.released += int(n)
+					s.auditf(ctx, actor, "defect.fingerprint_claim.release", "defect:"+d.ID,
+						map[string]any{"fingerprint": sh.hash, "fpType": sh.fpType},
+						map[string]any{"reason": "pattern narrowing split the shape off"})
+				}
 			}
 		}
 	}

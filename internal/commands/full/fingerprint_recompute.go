@@ -1,18 +1,16 @@
-// fingerprint-recompute: the fingerprint flip-law completion pass
-// (openspec add-triage-fingerprint-scope). Fingerprints are computed at
-// ingest and stored; flipping `case_scoped` or `signature_anchor`
-// changes the formula for NEW results only — without this pass a flip
-// would silently over-split every stored defect (new-formula results
-// never match old-formula rows). The pass re-derives every stored
-// fingerprint, signature, message key and root-cause key from each
-// row's seed result under the CURRENT effective per-project config.
+// fingerprint-recompute: the typed fingerprint seeding pass (openspec
+// add-fingerprint-types — the flip-law FOLD pass retired with it).
+// The typed world stores every type's hash per failing result at
+// ingest and claims every type on each member gain, so a match_type
+// flip changes MATCHING only and owes no backfill. What this command
+// still heals, for rows born before the typed world: the builtin
+// facts of failing results that lack them (pass A) and the every-type
+// registry claims for existing defect members (pass B).
 //
-// Idempotent by construction (re-running computes the same keys),
-// chunked, one transaction per chunk; never auto-merges colliding
-// defects (matching prefers the ordered first; humans merge via the
-// registry's bulk MERGE or the root-cause fast merge). Dispatched from
-// `testorama admin fingerprint-recompute` (the defect-backfill
-// reconcile pattern: one-shot ops command, --json for schedulers).
+// Idempotent by construction (re-running seeds nothing), chunked, one
+// transaction per chunk. Dispatched from `testorama admin
+// fingerprint-recompute` (the defect-backfill reconcile pattern:
+// one-shot ops command, --json for schedulers).
 package full
 
 import (
@@ -39,7 +37,7 @@ type fpBackfillOpts struct {
 // fpBackfillFlags registers fingerprint-recompute's flags (pflag).
 func fpBackfillFlags(fs *pflag.FlagSet) *fpBackfillOpts {
 	o := &fpBackfillOpts{}
-	fs.StringVarP(&o.project, "project", "p", "", "limit the recompute to one project (default: every project)")
+	fs.StringVarP(&o.project, "project", "p", "", "limit the seeding to one project (default: every project)")
 	fs.IntVar(&o.chunk, "chunk", triage.FingerprintChunkDefault, fmt.Sprintf("rows per transaction (1-%d)", triage.FingerprintChunkMax))
 	fs.BoolVarP(&o.jsonOut, "json", "j", false, "machine output: the FingerprintBackfillReport as one JSON document")
 	return o
@@ -51,7 +49,7 @@ func fingerprintRecomputeCmd(args []string) error {
 	o := fpBackfillFlags(fs)
 	fs.Usage = commands.SubUsage(fs, "testorama admin fingerprint-recompute [--project <id>] [--chunk N] [flags]",
 		"testorama admin fingerprint-recompute --json",
-		"testorama admin fingerprint-recompute --project demo   # one project, then re-run to confirm 0 moved")
+		"testorama admin fingerprint-recompute --project demo   # one project, then re-run to confirm 0 seeded")
 	if commands.WantsHelp(args) {
 		fs.Usage()
 		return nil
@@ -100,28 +98,9 @@ func printFingerprintReport(rep *triage.FingerprintBackfillReport, jsonOut bool)
 		return
 	}
 	ui := cli.New(os.Stdout)
-	fmt.Printf("fingerprint-recompute %s: %d defect(s) scanned, %d recomputed (%d moved), %d seedless skipped; %d open suggestion(s) scanned, %d re-keyed, %d folded (%d chunk(s), %.3fs)\n",
-		ui.Status("done"), rep.DefectsScanned, rep.DefectsRecomputed, rep.DefectsMoved, rep.DefectsSkippedSeedless,
-		rep.SuggestionsScanned, rep.SuggestionsRekeyed, rep.SuggestionsFolded, rep.Chunks,
+	fmt.Printf("fingerprint-recompute %s: %d failing result(s) scanned, %d fact row set(s) seeded; %d member occurrence(s) scanned, %d every-type claim set(s) written (%d chunk(s), %.3fs)\n",
+		ui.Status("done"), rep.ResultsScanned, rep.FactsSeeded, rep.MembersScanned, rep.ClaimsSeeded, rep.Chunks,
 		float64(rep.FinishedAt-rep.StartedAt)/1000)
-	if rep.DefectsSkippedSeedless > 0 {
-		fmt.Printf("  %s seedless defects keep their stored identity (no occurrence to re-derive from)%s\n",
-			ui.Status("note"), skipIDsNote(rep.SkippedDefectIDs))
-	}
-	fmt.Printf("  effective posture: case_scoped=%v, signature_anchor=%s\n",
-		rep.EffectiveCaseScoped, rep.EffectiveAnchor)
-}
-
-func skipIDsNote(ids []string) string {
-	if len(ids) == 0 {
-		return ""
-	}
-	note := "; first: "
-	for i, id := range ids {
-		if i > 0 {
-			note += ", "
-		}
-		note += id
-	}
-	return note
+	fmt.Printf("  effective matching type: %s (a flip changes matching only, never storage)\n",
+		rep.EffectiveMatchType)
 }

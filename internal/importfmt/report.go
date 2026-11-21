@@ -41,11 +41,14 @@ import (
 //	  STATISTICS are deliberately not imported: counters are derived at
 //	  the model layer, never trusted from the source.
 //
-// Fidelity: missing fields stay missing. description/descriptionHtml,
-// flaky/newFailed report flags, parameterValues and history depth beyond
-// the report's aggregates have no result-file equivalent and are dropped
-// (documented limits, no invention); per-attempt flakiness is recomputed
-// by the pipeline from chained attempt statuses.
+// Fidelity: missing fields stay missing. flaky/newFailed report flags,
+// parameterValues and history depth beyond the report's aggregates
+// have no result-file equivalent and are dropped (documented limits,
+// no invention); description/descriptionHtml now CARRY (openspec
+// add-case-descriptions-versions — the entity fields pass through to
+// the result-file shape and the ingest parse sanitizes/converts them);
+// per-attempt flakiness is recomputed by the pipeline from chained
+// attempt statuses.
 //
 // Tolerance: result-file-shaped case input (nested statusDetails{},
 // top-level steps/attachments/retries — the pre-2.x handcrafted shape) is
@@ -101,7 +104,9 @@ type reportCase struct {
 	Status        string                   `json:"status"`
 	StatusMessage string                   `json:"statusMessage"`
 	StatusTrace   string                   `json:"statusTrace"`
-	StatusDet     *reportSD                `json:"statusDetails"` // legacy result shape
+	StatusDet     *reportSD                `json:"statusDetails"`   // legacy result shape
+	Description   string                   `json:"description"`     // markdown (entity field; was dropped pre add-case-descriptions-versions)
+	DescHTML      string                   `json:"descriptionHtml"` // html (entity field; sanitized + converted at the ingest parse)
 	TestStage     *reportStage             `json:"testStage"`
 	BeforeStages  []reportStage            `json:"beforeStages"`
 	AfterStages   []reportStage            `json:"afterStages"`
@@ -194,6 +199,8 @@ type resultFile struct {
 	Stage         string                  `json:"stage,omitempty"`
 	Start         int64                   `json:"start,omitempty"`
 	Stop          int64                   `json:"stop,omitempty"`
+	Description   string                  `json:"description,omitempty"`     // markdown source (add-case-descriptions-versions)
+	DescHTML      string                  `json:"descriptionHtml,omitempty"` // html source — sanitized + converted at the ingest parse
 	Parameters    []model.Param           `json:"parameters,omitempty"`
 	Labels        []model.Label           `json:"labels,omitempty"`
 	Links         []model.Link            `json:"links,omitempty"`
@@ -510,13 +517,15 @@ func emitResult(em *Emitter, key, name string, rc reportCase, attRefs map[string
 			Message: firstNonEmptyStr(rc.StatusMessage, sdMessage(rc.StatusDet)),
 			Trace:   firstNonEmptyStr(rc.StatusTrace, sdTrace(rc.StatusDet)),
 		},
-		Stage:      rc.Stage,
-		Start:      rc.Time.Start,
-		Stop:       rc.Time.Stop,
-		Parameters: rc.Parameters,
-		Labels:     rc.Labels,
-		Links:      rc.Links,
-		AIVerdict:  boundAIVerdictPass(rc.AIVerdict),
+		Stage:       rc.Stage,
+		Start:       rc.Time.Start,
+		Stop:        rc.Time.Stop,
+		Description: rc.Description,
+		DescHTML:    rc.DescHTML,
+		Parameters:  rc.Parameters,
+		Labels:      rc.Labels,
+		Links:       rc.Links,
+		AIVerdict:   boundAIVerdictPass(rc.AIVerdict),
 	}
 
 	// Steps: the entity's testStage tree converts shape (flat status

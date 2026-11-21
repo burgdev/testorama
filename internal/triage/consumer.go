@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -214,6 +215,13 @@ func (c *Consumer) pollOnce(ctx context.Context) error {
 	// snapshot per BATCH (up to 500 events), born here and dropped when
 	// the batch ends - the reload-and-recompile-per-failure hot spot the
 	// design's cost table flags as the consumer's dominant fixed cost.
+	//
+	// THE TYPED PRE-PASS (add-fingerprint-types, before any event of the
+	// batch processes): seed missing builtin facts, then ONE batched
+	// plugin-hook call per batch — never in any event's ingest-shaped
+	// transaction. Matching that follows (same batch) sees both, and a
+	// hung hook costs at most its timeout per batch.
+	c.typedPrePass(ctx, batch)
 	lastOK := cursor
 	ovc := &overrideBatchCache{}
 	for _, e := range batch {
@@ -310,15 +318,137 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt, ovc *override
 	// The knob planes resolve ONCE per event (fix round M-g) and thread
 	// through every tier of the matching order — the old shape re-read
 	// the planes per tier (four uncached point reads per failure).
+	// pluginTypes=true: the consumer is the async home of plugin-typed
+	// matching (the placement law; the ingest stamp stamps builtin-only).
 	cfg := c.svc.fpCfgFor(ctx, tx, e.project)
 	if err := c.svc.matchResultTx(ctx, tx, seq, matchInput{
 		project: e.project, testRunID: e.testRun, resultID: p.ResultID, caseID: p.CaseID,
 		status: p.Status, message: message, trace: trace, stableKey: stableKey,
 		resultCreatedAt: createdAt,
+		pluginTypes:     true,
 	}, cfg, ovc); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// typedPrePass is the consumer's per-batch typed-fingerprints step
+// (add-fingerprint-types): for the batch's failing results — (1) seed
+// the builtin facts of any result missing them (the heal net: results
+// ingested before the change or with the stamp briefly unwired), (2)
+// ONE batched plugin-hook call whose plugin-typed facts store through
+// the settings gate. Errors are LOGGED and never fail the batch — a
+// broken pre-pass degrades to the typed world's builtin floor, and
+// the per-event processing (idempotent, claims-on-attach) heals on
+// the next poll.
+func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
+	type failing struct{ resultID, project, caseID string }
+	var want []failing
+	for _, e := range batch {
+		var p resultPayload
+		if err := json.Unmarshal([]byte(e.payload), &p); err != nil {
+			continue // poison: processResult reports it
+		}
+		if p.Status != "failed" && p.Status != "broken" {
+			continue
+		}
+		want = append(want, failing{resultID: p.ResultID, project: e.project, caseID: p.CaseID})
+	}
+	if len(want) == 0 {
+		return
+	}
+	// One batched text load for all failing results (hidden results read
+	// as pruned — the same skip processResult carries).
+	texts := map[string]FingerprintRequest{}
+	for i := 0; i < len(want); i += 100 {
+		hi := min(i+100, len(want))
+		ids := make([]string, 0, hi-i)
+		for _, w := range want[i:hi] {
+			ids = append(ids, w.resultID)
+		}
+		rows, err := c.db.Read.QueryContext(ctx, c.db.Rebind(
+			`SELECT id, project_id, COALESCE(case_id,''), status, message, trace, COALESCE(stable_key,'')
+			 FROM test_results WHERE id IN (`+strings.Join(expandPlaceholders(len(ids)), ",")+`) AND hidden = 0`), anySlice(ids)...)
+		if err != nil {
+			c.log.Warn("triage: typed pre-pass text load failed (builtin-only this batch)", "err", err.Error())
+			return
+		}
+		for rows.Next() {
+			var r FingerprintRequest
+			if err := rows.Scan(&r.ResultID, &r.ProjectID, &r.CaseID, &r.Status, &r.Message, &r.Trace, &r.StableKey); err != nil {
+				rows.Close()
+				c.log.Warn("triage: typed pre-pass scan failed", "err", err.Error())
+				return
+			}
+			texts[r.ResultID] = r
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			c.log.Warn("triage: typed pre-pass rows failed", "err", err.Error())
+			return
+		}
+		rows.Close()
+	}
+	// (1) builtin heal + (2) the hook requests: only projects with a
+	// gated plugin type pay the hook call.
+	var hookBatch []FingerprintRequest
+	gated := map[string]bool{}
+	for _, w := range want {
+		r, ok := texts[w.resultID]
+		if !ok {
+			continue // pruned/hidden: processResult's permanent skip
+		}
+		if err := c.svc.SeedFingerprintsIfMissing(ctx, FactSeedInput{
+			ProjectID: r.ProjectID, ResultID: r.ResultID, Status: r.Status,
+			Message: r.Message, Trace: r.Trace, StableKey: r.StableKey,
+		}); err != nil {
+			c.log.Warn("triage: typed facts heal failed for one result", "result", r.ResultID, "err", err.Error())
+		}
+		if _, seen := gated[r.ProjectID]; !seen {
+			gated[r.ProjectID] = len(c.svc.fpCfgFor(ctx, c.db.Read, r.ProjectID).PluginTypes) > 0
+		}
+		if gated[r.ProjectID] {
+			hookBatch = append(hookBatch, r)
+		}
+	}
+	if len(hookBatch) == 0 {
+		return
+	}
+	answers := c.svc.runFingerprintHooks(ctx, hookBatch)
+	// store per project (the gate resolves per project inside)
+	byProject := map[string][]ResultTypedFingerprints{}
+	for _, a := range answers {
+		if r, ok := texts[a.ResultID]; ok {
+			byProject[r.ProjectID] = append(byProject[r.ProjectID], a)
+		}
+	}
+	for project, facts := range byProject {
+		if n, err := c.svc.StorePluginFacts(ctx, project, facts); err != nil {
+			c.log.Warn("triage: plugin fingerprint facts store failed (plugin types absent this batch)",
+				"project", project, "err", err.Error())
+		} else if n > 0 {
+			c.log.Info("triage: plugin fingerprint facts stored", "project", project, "rows", n)
+		}
+	}
+}
+
+// expandPlaceholders renders a (?,...,?) list of n marks (the IN-list
+// helper for the batched pre-pass reads).
+func expandPlaceholders(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "?"
+	}
+	return out
+}
+
+// anySlice widens []string to []any (Exec args).
+func anySlice(ss []string) []any {
+	out := make([]any, len(ss))
+	for i, s := range ss {
+		out[i] = s
+	}
+	return out
 }
 
 type scopedDefect struct {

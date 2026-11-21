@@ -20,7 +20,7 @@ import (
 // (invalid) defect never matches again - its failures re-enter the queue.
 var activeDefectStates = "('" + StateNew + "','" + StateKnown + "','" + StateFixed + "','" + StateVerified + "')"
 
-const defectCols = `id, project_id, title, state, category, COALESCE(fingerprint,''), COALESCE(message,''),
+const defectCols = `id, project_id, title, state, category, COALESCE(fingerprint,''), COALESCE(fp_type,'top'), COALESCE(message,''),
 	COALESCE(created_by,''), created_at, updated_at, fixed_at, verified_at, occurrences, last_occurrence_at,
 	COALESCE(signature,''), COALESCE(message_key,''), COALESCE(match_source,'computed'),
 	COALESCE(override_message,''), COALESCE(override_trace,''), COALESCE(overridden_by,''), overridden_at,
@@ -55,7 +55,7 @@ func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 	var fixedAt, verifiedAt, lastOcc, overriddenAt sql.NullInt64
 	var rawSignature, verifyOverride string
 	var verifyExempt int
-	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.Message,
+	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.FpType, &d.Message,
 		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
 		&rawSignature, &d.MessageKey, &d.MatchSource, &d.OverrideMessage, &d.OverrideTrace, &d.OverriddenBy,
 		&overriddenAt, &verifyOverride, &verifyExempt); err != nil {
@@ -88,7 +88,7 @@ func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 	var fixedAt, verifiedAt, lastOcc, overriddenAt sql.NullInt64
 	var rawSignature, verifyOverride string
 	var verifyExempt int
-	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.Message,
+	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.FpType, &d.Message,
 		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
 		&rawSignature, &d.MessageKey, &d.MatchSource, &d.OverrideMessage, &d.OverrideTrace, &d.OverriddenBy,
 		&overriddenAt, &verifyOverride, &verifyExempt,
@@ -406,14 +406,14 @@ func (s *Service) defectTxVis(ctx context.Context, tx *sql.Tx, project, id strin
 // Overridden defects are excluded: their computed fingerprint is
 // abandoned, not claimed - failures of that shape fall through to
 // suggestions (the no-resurrection rule).
-func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint string) (*Defect, error) {
+func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fpType, fingerprint string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
 	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
-		 WHERE project_id = ? AND fingerprint = ? AND state IN `+activeDefectStates+`
+		 WHERE project_id = ? AND fingerprint = ? AND fp_type = ? AND state IN `+activeDefectStates+`
 		   AND match_source = 'computed'
 		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at
-		 LIMIT 1`), project, fingerprint)
+		 LIMIT 1`), project, fingerprint, fpType)
 	d, err := scanDefect(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -519,13 +519,32 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 			}
 		}
 	}
+	// THE EVERY-TYPE CLAIMS (add-fingerprint-types, X7): the defect
+	// just gained a member — one registry claim per EVERY stored type's
+	// hash of that member, each seeded with the member itself, so a
+	// later match_type flip finds the claims already written and the
+	// shape keeps attaching to this defect. Only on a FRESHLY WRITTEN
+	// occurrence (a replay gains nothing); facts frozen at ingest are
+	// the source (plugin types included when the hook answered).
+	if wrote {
+		if err := s.claimResultTypesTx(ctx, tx, projectID, resultID, d.ID, ClaimAttach, actor, true); err != nil {
+			return false, err
+		}
+	}
 	// Suppress re-triage: resolve any open suggestion this occurrence
 	// would re-create (the defect exists now). The resolution column
 	// names the how (fix-suggestion-lifecycle S2): the matcher itself
-	// ended the row's question.
+	// ended the row's question. TYPED (add-fingerprint-types): the
+	// member's stored hashes answer the shapes — a suggestion under ANY
+	// type whose hash this member carries resolves — plus the defect's
+	// own pair as the legacy fallback (rows whose seed predates the
+	// facts table).
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = 'confirmed', resolution = ?, defect_id = ?, resolved_at = ?, resolved_by = 'system', updated_at = ?
-		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open' AND fingerprint = ?`),
-		ResRetriage, d.ID, now, now, projectID, d.Fingerprint); err != nil {
+		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
+		   AND (EXISTS (SELECT 1 FROM result_fingerprints f
+				WHERE f.result_id = ? AND f.fp_type = triage_suggestions.fp_type AND f.hash = triage_suggestions.fingerprint)
+			    OR (triage_suggestions.fingerprint = ? AND triage_suggestions.fp_type = ?))`),
+		ResRetriage, d.ID, now, now, projectID, resultID, d.Fingerprint, d.FpType); err != nil {
 		return false, fmt.Errorf("suppress open suggestions: %w", err)
 	}
 	return wrote, nil
@@ -640,13 +659,23 @@ func (s *Service) Transition(ctx context.Context, actor, project, id, to, note s
 	if !validState(to) {
 		return nil, badReq("invalid target state %q (new|known|fixed|verified|invalid)", to)
 	}
+	// The visibility pre-check reads the READ pool and must run BEFORE the
+	// write tx opens: holding the write pool's BEGIN IMMEDIATE lock across
+	// a read-pool query deadlocks the SQLite driver when a background pass
+	// (the retriage lane) contends for the writer — the read burns the
+	// whole busy timeout (the locked-517 discipline, add-fingerprint-types
+	// round: the every-type claims widened the lane's write windows enough
+	// to surface it).
+	if _, _, _, _, _, err := s.GetDefect(ctx, project, id); err != nil {
+		return nil, err
+	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
-	d, err := s.defectTxVis(ctx, tx, project, id)
+	d, err := s.defectTx(ctx, tx, project, id)
 	if err != nil {
 		return nil, err
 	}

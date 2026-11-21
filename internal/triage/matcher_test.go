@@ -50,7 +50,10 @@ func (e *matchEnv) seedResultFull(t *testing.T, resultID, caseID, status, messag
 			t.Fatalf("seed %q: %v", s.q, err)
 		}
 	}
-	e.seedEvent(t, "e"+resultID, resultID, caseID, "")
+	// the payload carries the row's TRUE status (a broken row must
+	// process as broken — the auto rule resolves by it)
+	e.seedEvent(t, "e"+resultID, resultID, caseID,
+		`{"resultId":"`+resultID+`","caseId":"`+caseID+`","status":"`+status+`"}`)
 }
 
 func (e *matchEnv) poll(t *testing.T) {

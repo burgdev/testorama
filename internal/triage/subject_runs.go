@@ -290,16 +290,18 @@ func statusFailureClassifier() runsClassifier {
 }
 
 // fingerprintClassifier answers the fingerprint predicate: the probe's
-// computed fingerprint equals the stored hash (the exact engine that
-// minted the suggestion — the same cfg the flat feed resolves).
-func fingerprintClassifier(cfg FingerprintConfig, want string) runsClassifier {
+// computed TYPED fingerprint equals the stored (type, hash) pair (the
+// exact engine that minted the suggestion — the same cfg the flat feed
+// resolves; the type is the ROW's, never the project selector's — the
+// row speaks its own generation).
+func fingerprintClassifier(cfg FingerprintConfig, want fpShape) runsClassifier {
 	return func(ctx context.Context, probes []runsClassifyRow) (map[string]bool, error) {
 		out := make(map[string]bool, len(probes))
 		for _, p := range probes {
 			if p.status != "failed" && p.status != "broken" {
 				continue // only failures carry fingerprints
 			}
-			if Fingerprint(cfg, p.stableKey, p.status, p.message, p.trace) == want {
+			if FingerprintOfType(cfg, want.fpType, p.stableKey, p.status, p.message, p.trace) == want.hash {
 				out[p.rid] = true
 			}
 		}
@@ -439,7 +441,7 @@ func (s *Service) listSuggestionRuns(ctx context.Context, sg *Suggestion, cursor
 		sig = *sg.Signature
 	}
 	cfg := s.fpCfgFor(ctx, s.db.Read, sg.ProjectID)
-	want := sg.Fingerprint
+	want := fpShape{fpType: fpTypeOrTop(sg.FpType), hash: sg.Fingerprint}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT r.case_id, r.id, r.status, COALESCE(r.stable_key,''), r.message, COALESCE(r.trace,'')
 		 FROM test_results r
@@ -462,7 +464,7 @@ func (s *Service) listSuggestionRuns(ctx context.Context, sg *Suggestion, cursor
 			rows.Close()
 			return nil, err
 		}
-		if Fingerprint(cfg, stableKey, status, message, trace) == want {
+		if FingerprintOfType(cfg, want.fpType, stableKey, status, message, trace) == want.hash {
 			caseSet[caseID] = true
 		}
 	}

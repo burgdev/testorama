@@ -34,15 +34,20 @@ const (
 	ClaimConfirmInto    = "confirm-into"    // ConfirmSuggestionInto: the explicit merge variant
 	ClaimMergeCandidate = "merge-candidate" // the message-tier one-click merge
 	ClaimDefectMerge    = "defect-merge"    // MergeDefects: the source's shape moves to the survivor
+	ClaimAttach         = "attach"          // every member gain (add-fingerprint-types X7): the ingest stamp, the consumer, the seeding pass
 )
 
 // FingerprintClaim is one registry row (the Signature tab's claim list).
 type FingerprintClaim struct {
 	Fingerprint string `json:"fingerprint"`
-	DefectID    string `json:"defectId"`
-	Source      string `json:"source"`
-	CreatedBy   string `json:"createdBy"`
-	CreatedAt   int64  `json:"createdAt"`
+	// FpType names the TYPE the hash speaks (add-fingerprint-types):
+	// the claim's key is the (type, hash) pair — the list renders it so
+	// the remove verb can name the exact claim.
+	FpType    string `json:"fpType"`
+	DefectID  string `json:"defectId"`
+	Source    string `json:"source"`
+	CreatedBy string `json:"createdBy"`
+	CreatedAt int64  `json:"createdAt"`
 	// SeedResultID is the result the shape was asserted from (the
 	// recompute's re-derivation anchor).
 	SeedResultID string `json:"seedResultId,omitempty"`
@@ -58,17 +63,19 @@ type FingerprintClaim struct {
 }
 
 // aliasDefectByFingerprintTx is tier 1b: one indexed point read on the
-// alias PK answering the defect a fingerprint is claimed by. Only
-// active states match (an invalid defect claims nothing: the same law
-// every attach tier carries). The subquery shape keeps defectCols
-// un-prefixed (no join ambiguity, the plan is a PK probe + a row read).
-func (s *Service) aliasDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint string) (*Defect, error) {
+// alias PK answering the defect a TYPED fingerprint is claimed by
+// (add-fingerprint-types: the key is (project, fp_type, hash) — the
+// owner's "both together are unique"). Only active states match (an
+// invalid defect claims nothing: the same law every attach tier
+// carries). The subquery shape keeps defectCols un-prefixed (no join
+// ambiguity, the plan is a PK probe + a row read).
+func (s *Service) aliasDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fpType, fingerprint string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
 	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
-		 WHERE id = (SELECT defect_id FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ?)
+		 WHERE id = (SELECT defect_id FROM defect_fingerprint_aliases WHERE project_id = ? AND fp_type = ? AND fingerprint = ?)
 		   AND state IN `+activeDefectStates),
-		project, fingerprint)
+		project, fpType, fingerprint)
 	d, err := scanDefect(row)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -79,22 +86,75 @@ func (s *Service) aliasDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, pr
 	return d, nil
 }
 
-// claimFingerprintTx writes one claim inside the caller's transaction:
-// the latest human assertion wins (ON CONFLICT DO UPDATE; the overwrite
-// is audited by the calling flow). An empty fingerprint claims nothing
-// (a scope defect or a patternless source has no shape to claim).
-func (s *Service) claimFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint, defectID, source, actor, seedResultID string) error {
+// claimFingerprintTx writes one TYPED claim inside the caller's
+// transaction: the latest human assertion wins (ON CONFLICT DO UPDATE;
+// the overwrite is audited by the calling flow). An empty fingerprint
+// claims nothing (a scope defect or a patternless source has no shape
+// to claim); an empty fpType defaults to the historical top (legacy
+// call sites — the typed world always passes a real type).
+func (s *Service) claimFingerprintTx(ctx context.Context, tx *sql.Tx, project, fpType, fingerprint, defectID, source, actor, seedResultID string) error {
 	if fingerprint == "" {
 		return nil
 	}
+	if fpType == "" {
+		fpType = FPTypeTop
+	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO defect_fingerprint_aliases (project_id, fingerprint, defect_id, source, created_by, created_at, seed_result_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (project_id, fingerprint)
+		`INSERT INTO defect_fingerprint_aliases (project_id, fp_type, fingerprint, defect_id, source, created_by, created_at, seed_result_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (project_id, fp_type, fingerprint)
 		 DO UPDATE SET defect_id = excluded.defect_id, source = excluded.source,
 		   created_by = excluded.created_by, created_at = excluded.created_at, seed_result_id = excluded.seed_result_id`),
-		project, fingerprint, defectID, source, actor, nowMillis(), nilIfEmpty(seedResultID)); err != nil {
-		return fmt.Errorf("claim fingerprint %s for %s: %w", fingerprint, defectID, err)
+		project, fpType, fingerprint, defectID, source, actor, nowMillis(), nilIfEmpty(seedResultID)); err != nil {
+		return fmt.Errorf("claim fingerprint %s[%s] for %s: %w", fingerprint, fpType, defectID, err)
+	}
+	return nil
+}
+
+// claimResultTypesTx is the X7 core (the review's must-fix: without it
+// a flip over-splits): whenever a defect GAINS a member — the ingest
+// stamp, the consumer, every confirm variant, every merge — one claim
+// is written for EVERY stored type's hash of that member result, each
+// seeded with the member itself. A project whose matching type flips
+// then finds the claims already written: the shape keeps attaching to
+// the same defect under the new type, no backfill owed. Same-owner
+// re-claims never churn (the DO UPDATE fires only on takeover); the
+// builtin facts always exist at this point (seeded in the result's own
+// transaction), plugin facts when the hook answered.
+//
+// steal=false (the admin seeding pass): existing claims WIN — a bulk
+// pass must never arbitrate a shape between two defects by scan order
+// (over-split beats over-merge; the human merge paths are the only
+// claim takeovers).
+func (s *Service) claimResultTypesTx(ctx context.Context, tx *sql.Tx, project, resultID, defectID, source, actor string, steal bool) error {
+	facts, err := resultFactsTx(ctx, tx, s.db.Rebind, resultID)
+	if err != nil {
+		return err
+	}
+	for _, f := range facts {
+		if f.Hash == "" {
+			continue
+		}
+		if !steal {
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(
+				`INSERT INTO defect_fingerprint_aliases (project_id, fp_type, fingerprint, defect_id, source, created_by, created_at, seed_result_id)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				 ON CONFLICT (project_id, fp_type, fingerprint) DO NOTHING`),
+				project, f.Type, f.Hash, defectID, source, actor, nowMillis(), nilIfEmpty(resultID)); err != nil {
+				return fmt.Errorf("claim fingerprint %s[%s] for %s: %w", f.Hash, f.Type, defectID, err)
+			}
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`INSERT INTO defect_fingerprint_aliases (project_id, fp_type, fingerprint, defect_id, source, created_by, created_at, seed_result_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (project_id, fp_type, fingerprint)
+			 DO UPDATE SET defect_id = excluded.defect_id, source = excluded.source,
+			   created_by = excluded.created_by, created_at = excluded.created_at, seed_result_id = excluded.seed_result_id
+			 WHERE defect_fingerprint_aliases.defect_id <> excluded.defect_id`),
+			project, f.Type, f.Hash, defectID, source, actor, nowMillis(), nilIfEmpty(resultID)); err != nil {
+			return fmt.Errorf("claim fingerprint %s[%s] for %s: %w", f.Hash, f.Type, defectID, err)
+		}
 	}
 	return nil
 }
@@ -126,12 +186,12 @@ func (s *Service) ListFingerprintClaims(ctx context.Context, project, defectID s
 	out := []FingerprintClaim{}
 	if d.Fingerprint != "" {
 		out = append(out, FingerprintClaim{
-			Fingerprint: d.Fingerprint, DefectID: d.ID, Source: "own",
+			Fingerprint: d.Fingerprint, FpType: fpTypeOrTop(d.FpType), DefectID: d.ID, Source: "own",
 			CreatedAt: d.CreatedAt, Own: true,
 		})
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT a.fingerprint, a.defect_id, a.source, COALESCE(a.created_by,''), a.created_at, COALESCE(a.seed_result_id,''),
+		`SELECT a.fingerprint, a.fp_type, a.defect_id, a.source, COALESCE(a.created_by,''), a.created_at, COALESCE(a.seed_result_id,''),
 		        COALESCE(r.message,'')
 		 FROM defect_fingerprint_aliases a
 		 LEFT JOIN test_results r ON r.id = a.seed_result_id
@@ -143,7 +203,7 @@ func (s *Service) ListFingerprintClaims(ctx context.Context, project, defectID s
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var c FingerprintClaim
-		if err := rows.Scan(&c.Fingerprint, &c.DefectID, &c.Source, &c.CreatedBy, &c.CreatedAt, &c.SeedResultID, &c.SampleMessage); err != nil {
+		if err := rows.Scan(&c.Fingerprint, &c.FpType, &c.DefectID, &c.Source, &c.CreatedBy, &c.CreatedAt, &c.SeedResultID, &c.SampleMessage); err != nil {
 			return nil, fmt.Errorf("scan fingerprint claim: %w", err)
 		}
 		if c.SampleMessage != "" {
@@ -176,7 +236,7 @@ const removeClaimChunk = 500
 // the triage question. Two honest refusals: the defect's own stored
 // fingerprint is not a claim (tier 2's key; edit the signature, not the
 // registry), and a fingerprint this defect does not claim is a 404.
-func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, defectID, fingerprint, note string) (*RemoveClaimResult, error) {
+func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, defectID, fpType, fingerprint, note string) (*RemoveClaimResult, error) {
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -189,13 +249,16 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 	if fingerprint == "" {
 		return nil, badReq("the fingerprint must not be empty")
 	}
-	if fingerprint == d.Fingerprint {
-		return nil, conflict("fingerprint %s is defect %s's OWN stored fingerprint (tier 2's key), not a claim: edit the signature instead", fingerprint, d.ID)
+	if fpType == "" {
+		fpType = FPTypeTop // the legacy verb shape (a pre-types caller names no type)
+	}
+	if fingerprint == d.Fingerprint && fpType == fpTypeOrTop(d.FpType) {
+		return nil, conflict("fingerprint %s[%s] is defect %s's OWN stored fingerprint (tier 2's key), not a claim: edit the signature instead", fingerprint, fpType, d.ID)
 	}
 	var owner string
 	if err := tx.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT defect_id FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ?`),
-		project, fingerprint).Scan(&owner); err == sql.ErrNoRows {
+		`SELECT defect_id FROM defect_fingerprint_aliases WHERE project_id = ? AND fp_type = ? AND fingerprint = ?`),
+		project, fpType, fingerprint).Scan(&owner); err == sql.ErrNoRows {
 		return nil, notFound("fingerprint claim", fingerprint)
 	} else if err != nil {
 		return nil, fmt.Errorf("load fingerprint claim: %w", err)
@@ -204,7 +267,7 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 		return nil, notFound("fingerprint claim", fingerprint)
 	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND fingerprint = ?`), project, fingerprint); err != nil {
+		`DELETE FROM defect_fingerprint_aliases WHERE project_id = ? AND fp_type = ? AND fingerprint = ?`), project, fpType, fingerprint); err != nil {
 		return nil, fmt.Errorf("remove fingerprint claim: %w", err)
 	}
 	if note == "" {
@@ -215,7 +278,7 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 	}
 	seq := ids.NewEventSequencer()
 	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
-		"defectId": d.ID, "change": "fingerprint-claim-removed", "fingerprint": fingerprint,
+		"defectId": d.ID, "change": "fingerprint-claim-removed", "fingerprint": fingerprint, "fpType": fpType,
 	}); err != nil {
 		return nil, err
 	}
@@ -223,12 +286,12 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 		return nil, err
 	}
 	s.auditf(ctx, actor, "defect.fingerprint_claim.remove", "defect:"+d.ID,
-		map[string]any{"fingerprint": fingerprint}, nil)
+		map[string]any{"fingerprint": fingerprint, "fpType": fpType}, nil)
 
 	// The split pass: chunked keyset walk over the defect's occurrences
 	// ((created_at, result_id), the retriage pass's own discipline); every
-	// result whose recomputed fingerprint is the released shape detaches
-	// and re-enters the matching order (with split-from lineage on any
+	// result whose TYPED shape is the released (type, hash) detaches and
+	// re-enters the matching order (with split-from lineage on any
 	// re-mint). One transaction per chunk; a failure mid-pass loses only
 	// the current chunk and the verb is safely repeatable.
 	cfg := s.fpCfgFor(ctx, s.db.Read, project)
@@ -283,7 +346,19 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 		dseq := ids.NewEventSequencer()
 		touched := false
 		for _, sr := range batch {
-			if Fingerprint(cfg, sr.in.stableKey, sr.in.status, sr.in.message, sr.in.trace) != fingerprint {
+			// the TYPED shape match: the occurrence's stored facts (plugin
+			// types included) — falling back to the computed builtins for
+			// legacy rows — decide whether THIS occurrence is the released
+			// shape.
+			shapes := s.shapesOfResultTx(ctx, dtx, s.db.Rebind, cfg, sr.in)
+			hits := false
+			for _, sh := range shapes {
+				if sh.fpType == fpType && sh.hash == fingerprint {
+					hits = true
+					break
+				}
+			}
+			if !hits {
 				continue // a different shape's occurrence: not this claim's business
 			}
 			if _, xerr := dtx.ExecContext(ctx, s.db.Rebind(

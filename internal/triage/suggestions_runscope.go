@@ -42,9 +42,10 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 	if state == "" {
 		state = SuggOpen
 	}
-	// The run's failed/broken results: the fingerprints + the per-case
-	// failure counts (the two join keys, computed once).
-	fps := map[string]int64{}
+	// The run's failed/broken results: the TYPED fingerprints (every
+	// builtin type — a row of any generation probes its own shape) + the
+	// per-case failure counts (the two join keys, computed once).
+	fps := map[fpShape]int64{}
 	caseFails := map[string]int64{}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT stable_key, status, message, trace, case_id FROM test_results
@@ -61,7 +62,9 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 		if err := rows.Scan(&stableKey, &status, &message, &trace, &caseID); err != nil {
 			return nil, 0, badReq("scan run failure: %v", err)
 		}
-		fps[Fingerprint(cfg, stableKey, status, message, trace)]++
+		for _, f := range TypedFingerprints(cfg, stableKey, status, message, trace) {
+			fps[fpShape{fpType: f.Type, hash: f.Hash}]++
+		}
 		caseFails[caseID]++
 	}
 	if err := rows.Err(); err != nil {
@@ -125,7 +128,7 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 			if sg.Fingerprint == "" {
 				continue
 			}
-			n, ok := fps[sg.Fingerprint]
+			n, ok := fps[fpShape{fpType: fpTypeOrTop(sg.FpType), hash: sg.Fingerprint}]
 			if !ok {
 				continue
 			}

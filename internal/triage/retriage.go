@@ -98,21 +98,22 @@ type reTriageRun struct {
 	// answered with the OLD pattern, so the pass rescans once more.
 	dirty bool
 	// attachFps (fix-suggestion-lifecycle S1): non-nil narrows the pass
-	// to ATTACH-ONLY for exactly these shapes: fingerprint -> the defect
-	// the confirmed suggestion became. A confirm's members pass attaches
+	// to ATTACH-ONLY for exactly these shapes: the TYPED fingerprint
+	// (fpShape — type + hash, add-fingerprint-types) -> the defect the
+	// confirmed suggestion became. A confirm's members pass attaches
 	// the N-1 historical results of the confirmed shape that nobody owns
 	// (the P3 fix) and NEVER moves a foreign occurrence: over-split beats
 	// over-merge, the full convergence pass stays the pattern save's own,
 	// and a confirm kicking while a save lands can no longer steal its
 	// move (the attribution race the overlap tests pin).
-	attachFps map[string]string
+	attachFps map[fpShape]string
 }
 
 // retriageKick is one queued pass start (the lane's FIFO item).
 type retriageKick struct {
 	actor, project, defectID, trigger string
 	run                               *reTriageRun
-	fps                               map[string]string
+	fps                               map[fpShape]string
 	// absorbed (the code review's must-fix 5): attach-only kicks merged
 	// into this pending pass - their runs share its outcome when it
 	// finishes (no surface hangs on a pass that never runs alone).
@@ -182,7 +183,7 @@ func (s *Service) StartReTriage(ctx context.Context, actor, project, defectID, t
 // confirm must never race a concurrent pattern save's convergence pass
 // for its moves. Same lane, same status surface; the bulk confirm
 // collapses every row into ONE call here (the risk-4 rule).
-func (s *Service) StartFingerprintReTriage(ctx context.Context, actor, project, defectID, trigger string, fps map[string]string) (*ReTriageStatus, error) {
+func (s *Service) StartFingerprintReTriage(ctx context.Context, actor, project, defectID, trigger string, fps map[fpShape]string) (*ReTriageStatus, error) {
 	if _, _, _, _, _, err := s.GetDefect(ctx, project, defectID); err != nil {
 		return nil, err
 	}
@@ -206,12 +207,12 @@ func (s *Service) StartFingerprintReTriage(ctx context.Context, actor, project, 
 			// reads this map without the lock, so it is never mutated in
 			// place: a widened snapshot replaces the field, every chunk
 			// picks up whichever immutable snapshot it sees.
-			merged := make(map[string]string, len(run.attachFps)+len(fps))
-			for fp, did := range run.attachFps {
-				merged[fp] = did
+			merged := make(map[fpShape]string, len(run.attachFps)+len(fps))
+			for sh, did := range run.attachFps {
+				merged[sh] = did
 			}
-			for fp, did := range fps {
-				merged[fp] = did
+			for sh, did := range fps {
+				merged[sh] = did
 			}
 			run.attachFps = merged
 		}
@@ -239,7 +240,7 @@ func (s *Service) StartFingerprintReTriage(ctx context.Context, actor, project, 
 // behind any running pass (concurrent passes over one project's
 // failures steal each other's moves; the queue keeps every pass's
 // answer deterministic and the serialized write pool un-contended).
-func (s *Service) kickReTriageLane(actor, project, defectID, trigger string, run *reTriageRun, fps map[string]string) {
+func (s *Service) kickReTriageLane(actor, project, defectID, trigger string, run *reTriageRun, fps map[fpShape]string) {
 	s.retriMu.Lock()
 	if s.retriLanes == nil {
 		s.retriLanes = map[string]*retriageLane{}
@@ -265,7 +266,7 @@ func (s *Service) kickReTriageLane(actor, project, defectID, trigger string, run
 	if fps != nil {
 		for i := range lane.queue {
 			if lane.queue[i].fps != nil {
-				merged := make(map[string]string, len(lane.queue[i].fps)+len(fps))
+				merged := make(map[fpShape]string, len(lane.queue[i].fps)+len(fps))
 				for k, v := range lane.queue[i].fps {
 					merged[k] = v
 				}
@@ -498,7 +499,7 @@ func (s *Service) runReTriage(ctx context.Context, actor, project, defectID stri
 // set's defect; everything else - foreign owners, other shapes - is
 // left alone (over-split beats over-merge; the full convergence pass
 // stays the pattern save's own, so a confirm can never race it).
-func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, batch []retriageScanned, attachFps map[string]string) (int64, int64, error) {
+func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, batch []retriageScanned, attachFps map[fpShape]string) (int64, int64, error) {
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, 0, err
@@ -518,8 +519,19 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 			// between the confirm and this pass already answered the
 			// shape's question, and the pass must not resurrect what the
 			// human narrowed away.
-			fp := Fingerprint(cfg, sc.in.stableKey, sc.in.status, sc.in.message, sc.in.trace)
-			defectID, mine := attachFps[fp]
+			// the typed shape probe: the result's stored facts (plugin
+			// types included; the computed builtins for legacy rows) name
+			// the shapes this result belongs to, and the pass attaches
+			// only the confirmed ones.
+			shapes := s.shapesOfResultTx(ctx, tx, s.db.Rebind, cfg, sc.in)
+			defectID := ""
+			mine := false
+			for _, sh := range shapes {
+				if d, ok := attachFps[sh]; ok {
+					defectID, mine = d, true
+					break
+				}
+			}
 			if !mine {
 				continue
 			}

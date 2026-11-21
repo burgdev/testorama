@@ -65,6 +65,17 @@ type Service struct {
 	// cache's pinned contract: one per project per consumer batch, never
 	// one per failure; tests read it, nothing else).
 	overrideLoadCount atomic.Int64
+	// The plugin fingerprint hook state (fingerprint_hook.go): the
+	// attached hook snapshot, per-hook health (flipped by the consumer's
+	// batch calls) and the type->hook ownership map. Matching consults
+	// pluginTypeAvailable before a plugin-typed selector participates —
+	// a down hook degrades its types to the builtin rule, never to a
+	// silent over-split.
+	fpHookMu     sync.RWMutex
+	fpHooks      []FingerprintHook
+	fpHookHealth map[string]bool
+	fpHookOwner  map[string]string
+	fpHookWarnAt map[string]int64
 }
 
 // NewService builds the service.
@@ -149,12 +160,19 @@ const (
 
 // Defect is one triage entity.
 type Defect struct {
-	ID               string `json:"id"`
-	ProjectID        string `json:"projectId"`
-	Title            string `json:"title"`
-	State            string `json:"state"`
-	Category         string `json:"category"`
-	Fingerprint      string `json:"fingerprint,omitempty"`
+	ID          string `json:"id"`
+	ProjectID   string `json:"projectId"`
+	Title       string `json:"title"`
+	State       string `json:"state"`
+	Category    string `json:"category"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// FpType (add-fingerprint-types) names the TYPE the stored
+	// fingerprint hash speaks (top | bottom | case_top | case_bottom |
+	// plugin:<id>): tier 2 matches on the (fp_type, fingerprint) PAIR,
+	// so defects minted under different types never collide. The API
+	// renders it beside the hash; the full id grammar rides the tooltip
+	// surface (the UI lane's parity concern).
+	FpType           string `json:"fpType,omitempty"`
 	Message          string `json:"message,omitempty"`
 	CreatedBy        string `json:"createdBy"`
 	CreatedAt        int64  `json:"createdAt"`
@@ -187,10 +205,14 @@ type Defect struct {
 
 // Suggestion is one triage-queue entry.
 type Suggestion struct {
-	ID            string `json:"id"`
-	ProjectID     string `json:"projectId"`
-	Kind          string `json:"kind"` // fingerprint | scope
-	Fingerprint   string `json:"fingerprint,omitempty"`
+	ID          string `json:"id"`
+	ProjectID   string `json:"projectId"`
+	Kind        string `json:"kind"` // fingerprint | scope
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// FpType names the fingerprint TYPE the stored hash speaks
+	// (add-fingerprint-types): the live index and the confirm paths
+	// key on the (fp_type, fingerprint) pair.
+	FpType        string `json:"fpType,omitempty"`
 	DefectID      string `json:"defectId,omitempty"` // scope suggestions + message-tier merge candidate
 	CaseID        string `json:"caseId"`
 	ResultID      string `json:"resultId"`
@@ -440,7 +462,7 @@ const hiddenSuggestionTie = `NOT EXISTS (
 // (every lifecycle field COALESCEd to its zero shape so one scan serves
 // every caller; ListSuggestions, GetSuggestion and the run-scoped
 // listing all render through scanSuggestion).
-const suggestionCols = `id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
+const suggestionCols = `id, project_id, kind, COALESCE(fingerprint,''), COALESCE(fp_type,'top'), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
 	category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
 	COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
 	resolved_at, COALESCE(resolved_by,''), COALESCE(anchor_at,0),
@@ -455,7 +477,7 @@ func scanSuggestion(sc interface{ Scan(...any) error }) (*Suggestion, error) {
 	var resolved, dismissedUntil, draftAt sql.NullInt64
 	var rawSignature string
 	var anchor, dismissedSeen int64
-	if err := sc.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID,
+	if err := sc.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.FpType, &sg.DefectID, &sg.CaseID,
 		&sg.ResultID, &sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
 		&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy,
 		&anchor, &sg.Title, &sg.Note, &sg.Pinned, &sg.Resolution, &sg.AbsorbedInto,
@@ -583,8 +605,11 @@ type ConfirmOutcome struct {
 	Defect       *Defect `json:"defect,omitempty"`
 	// Fingerprint (fix-suggestion-lifecycle): the confirmed shape, the
 	// members pass's attach key (bulk collapses many rows into one
-	// attach-only pass keyed by these).
+	// attach-only pass keyed by these). FpType names its type
+	// (add-fingerprint-types) — the attach key is the pair.
 	Fingerprint string `json:"fingerprint,omitempty"`
+	FpType      string `json:"fpType,omitempty"`
+	ResultID    string `json:"-"` // the seed result: the every-type enrichment's anchor
 }
 
 // ConfirmPattern is an edited signature pattern riding a confirm
@@ -696,7 +721,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 	// constants); the create/idempotence default is a plain confirm.
 	resolution := ResConfirm
 
-	out := &ConfirmOutcome{SuggestionID: id, Fingerprint: sg.Fingerprint}
+	out := &ConfirmOutcome{SuggestionID: id, Fingerprint: sg.Fingerprint, FpType: fpTypeOrTop(sg.FpType), ResultID: sg.ResultID}
 	if target != "" {
 		// Explicit merge into an arbitrary defect (V2-B1): identical
 		// semantics to the merge-tier candidate branch below, with the
@@ -724,12 +749,19 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		if err := s.muteCaseForDefectTx(ctx, tx, project, out.DefectID, sg.CaseID, actor); err != nil {
 			return nil, err
 		}
-		// The registry claim (fix-suggestion-lifecycle S5): the human
-		// said this SHAPE belongs to the target. Future failures of the
-		// fingerprint attach through tier 1b even though the target's own
-		// fingerprint and pattern never change (the law keeps its letter:
-		// a merge never REWRITES a fingerprint; a claim routes to it).
-		if err := s.claimFingerprintTx(ctx, tx, project, sg.Fingerprint, d.ID, ClaimConfirmInto, actor, sg.ResultID); err != nil {
+		// The registry claims (fix-suggestion-lifecycle S5 +
+		// add-fingerprint-types X7): the human said this SHAPE belongs to
+		// the target. Future failures of the fingerprint attach through
+		// tier 1b even though the target's own fingerprint and pattern never
+		// change (the law keeps its letter: a merge never REWRITES a
+		// fingerprint; a claim routes to it). The typed world claims EVERY
+		// stored type's hash of the seed result — a later match_type flip
+		// finds the claims already written — plus the row's own hash when
+		// its seed predates the facts table (legacy rows).
+		if err := s.claimFingerprintTx(ctx, tx, project, sg.FpType, sg.Fingerprint, d.ID, ClaimConfirmInto, actor, sg.ResultID); err != nil {
+			return nil, err
+		}
+		if err := s.claimResultTypesTx(ctx, tx, project, sg.ResultID, d.ID, ClaimConfirmInto, actor, true); err != nil {
 			return nil, err
 		}
 		resolution = ResConfirmInto
@@ -803,12 +835,16 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 				note = "merged into the candidate defect; a saved draft pattern was left on the row (a merge never rewrites matching - edit the defect's signature if the shape should move)"
 			}
 		}
-		// The registry claim (S5), the message-tier variant: the same
-		// human assertion with the candidate the matcher proposed. Without
-		// it the next failure of this shape re-minted a fresh suggestion
-		// (the design's P2: the system forgot the human's word on the
-		// next run).
-		if err := s.claimFingerprintTx(ctx, tx, project, sg.Fingerprint, d.ID, ClaimMergeCandidate, actor, sg.ResultID); err != nil {
+		// The registry claims (S5 + the typed X7), the message-tier variant:
+		// the same human assertion with the candidate the matcher proposed.
+		// Without it the next failure of this shape re-minted a fresh
+		// suggestion (the design's P2: the system forgot the human's word on
+		// the next run) — and without the EVERY-TYPE half a match_type flip
+		// would over-split the shape the human just merged.
+		if err := s.claimFingerprintTx(ctx, tx, project, sg.FpType, sg.Fingerprint, d.ID, ClaimMergeCandidate, actor, sg.ResultID); err != nil {
+			return nil, err
+		}
+		if err := s.claimResultTypesTx(ctx, tx, project, sg.ResultID, d.ID, ClaimMergeCandidate, actor, true); err != nil {
 			return nil, err
 		}
 		resolution = ResMergeCandidate
@@ -839,7 +875,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		// have appeared since the suggestion opened - attach instead of
 		// forking a second defect (over-split beats over-merge, but a
 		// duplicate of the SAME fingerprint is never wanted).
-		existing, err := s.activeDefectByFingerprintTx(ctx, tx, project, sg.Fingerprint)
+		existing, err := s.activeDefectByFingerprintTx(ctx, tx, project, sg.FpType, sg.Fingerprint)
 		if err != nil {
 			return nil, err
 		}
@@ -863,9 +899,16 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			// Signature transparency: the defect stores the normalized
 			// signature (recomputed from the sample under the project's
 			// EFFECTIVE config — fpolicy.go resolves the planes) and the
-			// message-tier key + root-cause key alongside the hash.
+			// message-tier key + root-cause key alongside the hash. The
+			// hash speaks the suggestion's TYPE (add-fingerprint-types:
+			// defects.fingerprint + defects.fp_type are the tier-2 pair) and
+			// the signature window follows the type's anchor.
 			cfg := s.fpCfgFor(ctx, tx, project)
-			sig := SignatureParts(cfg, sg.SampleStatus, sg.SampleMessage, sg.SampleTrace)
+			mintType := sg.FpType
+			if mintType == "" {
+				mintType = ResolveMatchType(cfg, cfg.MatchType, sg.SampleStatus, false)
+			}
+			sig := SignatureParts(cfgForType(cfg, mintType), sg.SampleStatus, sg.SampleMessage, sg.SampleTrace)
 			sigJSON, serr := jsonMarshal(sig)
 			if serr != nil {
 				return nil, fmt.Errorf("marshal signature: %w", serr)
@@ -896,7 +939,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			// and takes the dfc_-prefixed 26-char ULID body — ids.New()'s
 			// 32 hex chars overflow it on Postgres (SQLite ignores lengths).
 			d := &Defect{ID: model.NewID(model.PrefixDefect), ProjectID: project, Title: title, State: StateKnown,
-				Category: category, Fingerprint: sg.Fingerprint, Message: sg.SampleMessage,
+				Category: category, Fingerprint: sg.Fingerprint, FpType: mintType, Message: sg.SampleMessage,
 				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0,
 				Signature: &sig, MatchSource: matchSource}
 			if effPattern != nil {
@@ -905,9 +948,9 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 				d.PatternOverride = &PatternOverride{Message: effPattern.Message, Trace: effPattern.Trace,
 					UpdatedBy: actor, UpdatedAt: now}
 			}
-			if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, root_cause_key, match_source, override_message, override_trace, overridden_by, overridden_at, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`),
-				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, boundText(d.Message, 2000),
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, fp_type, message, signature, message_key, root_cause_key, match_source, override_message, override_trace, overridden_by, overridden_at, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`),
+				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, d.FpType, boundText(d.Message, 2000),
 				sigJSON, mk, RootCauseKeyOf(sig), matchSource, overrideMsg, overrideTrace, overriddenBy, overriddenAt,
 				introduced, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
 				return nil, fmt.Errorf("create defect: %w", err)
@@ -979,7 +1022,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 	// pass per call.
 	if kickRetriage && out.DefectID != "" && sg.Kind == "fingerprint" && sg.Fingerprint != "" {
 		if _, kerr := s.StartFingerprintReTriage(ctx, actor, project, out.DefectID, "confirm",
-			map[string]string{sg.Fingerprint: out.DefectID}); kerr != nil {
+			s.confirmedShapes(ctx, project, sg.ResultID, sg.FpType, sg.Fingerprint, out.DefectID)); kerr != nil {
 			s.log.Warn("confirm: the members pass kick failed (the defect exists; the historical members attach on the next pass)",
 				"defect", out.DefectID, "err", kerr.Error())
 		}
@@ -1009,7 +1052,7 @@ func (s *Service) BulkSuggestions(ctx context.Context, actor, project, action, c
 		return 0, 0, 0, badReq("action must be confirm or dismiss, got %q", action)
 	}
 	var firstConfirmedDefect string
-	confirmedFps := map[string]string{}
+	confirmedFps := map[fpShape]string{}
 	for _, id := range ids {
 		var aerr error
 		if action == "confirm" {
@@ -1020,7 +1063,9 @@ func (s *Service) BulkSuggestions(ctx context.Context, actor, project, action, c
 					firstConfirmedDefect = out.DefectID
 				}
 				if out.Fingerprint != "" {
-					confirmedFps[out.Fingerprint] = out.DefectID
+					for sh, did := range s.confirmedShapes(ctx, project, out.ResultID, out.FpType, out.Fingerprint, out.DefectID) {
+						confirmedFps[sh] = did
+					}
 				}
 			}
 		} else {

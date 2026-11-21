@@ -22,142 +22,104 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 )
 
-// TestRecomputeFoldKeepsDismissal: the reviewer's exact repro. The
-// fold must SUCCEED (no unique-constraint wedge), the merged row must
-// STAY dismissed (the human's word outlives the recompute) with the
-// folded count in the quiet ledger, and the sticky dismiss must hold
-// on the next failure.
-func TestRecomputeFoldKeepsDismissal(t *testing.T) {
+// TestFlipNeverBumpsTheOtherTypesDismissal (the typed-world carry of
+// the old TestRecomputeFoldKeepsDismissal — the fold pass retired with
+// add-fingerprint-types): a row a human dismissed under one type is
+// never bumped, folded or re-keyed by a flip — the live index keys on
+// (project, fp_type, fingerprint), so the same shape under another
+// type is a NEW question, and flipping BACK still finds the human's
+// word sticky on the original row.
+func TestFlipNeverBumpsTheOtherTypesDismissal(t *testing.T) {
 	e := newBfEnv(t)
 	ctx := context.Background()
-	scoped := DefaultSettings().Fingerprint
-	scoped.CaseScoped = true
-	e.svc.cfg.Fingerprint = scoped
 
-	msg := "boom fold dismissal"
+	msg := "boom typed dismissal"
 	trace := "at Fold.Code.first (f.ts:1)"
 
-	// B opens under the case-scoped formula (case c1).
+	// The row mints under the default (legacy) top type; the human
+	// dismisses it indefinitely.
 	e.seedResultFull(t, "r1", "c1", "failed", msg, trace)
 	e.poll(t)
-	sgB := e.openFingerprintSuggestion(t)
-	if sgB == nil {
-		t.Fatal("case-scoped: no suggestion minted")
+	sg := e.openFingerprintSuggestion(t)
+	if sg == nil {
+		t.Fatal("no suggestion minted under the top type")
+	}
+	if sg.FpType != FPTypeTop {
+		t.Fatalf("legacy default selector must mint under %s, got %s", FPTypeTop, sg.FpType)
+	}
+	if err := e.svc.DismissSuggestion(ctx, "human", "p1", sg.ID, "not a defect", DismissOptions{}); err != nil {
+		t.Fatal(err)
 	}
 
-	// The flip: unscoped. A NEW failure in c2 mints A on the unscoped
-	// hash (different from B's scoped hash).
-	unscoped := DefaultSettings().Fingerprint
-	unscoped.CaseScoped = false
-	e.svc.cfg.Fingerprint = unscoped
+	// THE FLIP: the project selects bottom. The same shape's next
+	// failure is a DIFFERENT typed question — a fresh open row mints
+	// under bottom, and the dismissed top row is untouched (no bump, no
+	// fold, no re-key: nothing re-keys in the typed world).
+	if _, err := e.d.Write.ExecContext(ctx, e.d.Rebind(
+		`INSERT INTO project_settings (project_id, key, value, updated_at, updated_by) VALUES ('p1', ?, ?, ?, 'test')`),
+		ProjectFingerprintKey, `{"match_type":"bottom"}`, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
 	e.seedResultFull(t, "r2", "c2", "failed", msg, trace)
 	e.poll(t)
-	items, _, err := e.svc.ListSuggestions(ctx, "p1", "open", "fingerprint", "", 10, 0)
+	items, _, err := e.svc.ListSuggestions(ctx, "p1", "all", "fingerprint", "", 10, 0)
 	if err != nil || len(items) != 2 {
-		t.Fatalf("expected A + B open, got %d (%v)", len(items), err)
+		t.Fatalf("the flip must leave the dismissed top row and mint one bottom row, got %d (%v)", len(items), err)
 	}
-	var sgA *Suggestion
+	var open, dismissed *Suggestion
 	for i := range items {
-		if items[i].ID != sgB.ID {
-			sgA = &items[i]
+		if items[i].State == SuggOpen {
+			open = &items[i]
+		} else if items[i].ID == sg.ID {
+			dismissed = &items[i]
 		}
 	}
-	if sgA == nil {
-		t.Fatal("row A not found")
+	if open == nil || open.FpType != FPTypeBottom {
+		t.Fatalf("the post-flip failure must mint under %s, got %+v", FPTypeBottom, open)
+	}
+	if dismissed == nil || dismissed.State != SuggDismissed || dismissed.Occurrences != 1 || dismissed.DismissedSeen != 0 {
+		t.Fatalf("the dismissed top row must be untouched by the flip: %+v", dismissed)
 	}
 
-	// The human dismisses A (indefinite).
-	if err := e.svc.DismissSuggestion(ctx, "human", "p1", sgA.ID, "not a defect", DismissOptions{}); err != nil {
+	// Flipping BACK: the top row's sticky dismiss still holds — the
+	// next top-typed failure bumps it silently (occurrences++, quiet
+	// ledger), never a fresh mint.
+	if _, err := e.d.Write.ExecContext(ctx, e.d.Rebind(
+		`DELETE FROM project_settings WHERE project_id = 'p1' AND key = ?`), ProjectFingerprintKey); err != nil {
 		t.Fatal(err)
 	}
-
-	// The recompute: B re-keys onto A's unscoped hash. Before the fix
-	// this hit the unique index (dismissed rows were invisible to the
-	// pass) and every retry failed.
-	rep, err := e.svc.BackfillFingerprints(ctx, "", 10)
-	if err != nil {
-		t.Fatalf("the recompute must not wedge on a dismissed row: %v", err)
-	}
-	if rep.SuggestionsFolded != 1 {
-		t.Fatalf("expected the open/dismissed collision to fold, report %+v", rep)
-	}
-
-	// One LIVE row on the unscoped hash, DISMISSED (the dismissal wins),
-	// carrying both counts and the folded quiet ledger. The tombstone
-	// stays behind in 'all'; live = open | dismissed.
-	var liveRows int
-	if err := e.d.Read.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM triage_suggestions WHERE kind='fingerprint' AND state IN ('open','dismissed')`).
-		Scan(&liveRows); err != nil {
-		t.Fatal(err)
-	}
-	if liveRows != 1 {
-		t.Fatalf("expected ONE live row post-fold, got %d", liveRows)
-	}
-	live, _, err := e.svc.ListSuggestions(ctx, "p1", "all", "fingerprint", "", 10, 0)
-	if err != nil || len(live) != 2 {
-		t.Fatalf("the 'all' feed must hold exactly the survivor + the tombstone, got %d (%v)", len(live), err)
-	}
-	var got *Suggestion
-	for i := range live {
-		if live[i].State != SuggAbsorbed {
-			got = &live[i]
-		}
-	}
-	if got == nil {
-		t.Fatal("no live row found")
-	}
-	if got.State != SuggDismissed {
-		t.Fatalf("the human's dismissal must survive the fold, state=%s", got.State)
-	}
-	if got.Occurrences != 2 {
-		t.Fatalf("the fold sums occurrences: %d, want 2", got.Occurrences)
-	}
-	if got.DismissedSeen != 1 {
-		t.Fatalf("the folded count lands in the quiet ledger: dismissedSeen=%d, want 1", got.DismissedSeen)
-	}
-	// The tombstone (whichever row folded) keeps its redirect.
-	var tomb string
-	if err := e.d.Read.QueryRowContext(ctx,
-		`SELECT absorbed_into FROM triage_suggestions WHERE state='absorbed' AND absorbed_into = ?`, got.ID).
-		Scan(&tomb); err != nil {
-		t.Fatalf("the folded row must tombstone onto the survivor: %v", err)
-	}
-
-	// The sticky dismiss holds: the next failure bumps the dismissed
-	// row silently instead of minting a fresh open one.
 	e.seedResultFull(t, "r3", "c3", "failed", msg, trace)
 	e.poll(t)
+	after, err := e.svc.GetSuggestion(ctx, "p1", sg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.State != SuggDismissed || after.Occurrences != 2 || after.DismissedSeen != 1 {
+		t.Fatalf("flip-back must silently bump the sticky dismissal: state=%s occurrences=%d seen=%d",
+			after.State, after.Occurrences, after.DismissedSeen)
+	}
 	var openRows int
 	if err := e.d.Read.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM triage_suggestions WHERE kind='fingerprint' AND state = 'open'`).
+		`SELECT COUNT(*) FROM triage_suggestions WHERE kind='fingerprint' AND state='open' AND fp_type='top'`).
 		Scan(&openRows); err != nil {
 		t.Fatal(err)
 	}
 	if openRows != 0 {
-		t.Fatalf("the sticky dismiss must hold post-recompute: %d fresh open row(s)", openRows)
-	}
-	after, err := e.svc.GetSuggestion(ctx, "p1", got.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.State != SuggDismissed || after.Occurrences != 3 || after.DismissedSeen != 2 {
-		t.Fatalf("the silent bump: state=%s occurrences=%d seen=%d", after.State, after.Occurrences, after.DismissedSeen)
+		t.Fatalf("no fresh top row may mint while the dismissal is sticky, got %d", openRows)
 	}
 }
 
-// TestRecomputeRekeysDismissedRow: the silent-loss half of must-fix 1:
-// a dismissed row with NO collision must re-key like any open row (it
-// sits in the live index; stranding it on a dead hash loses the sticky
-// dismiss on the next failure).
-func TestRecomputeRekeysDismissedRow(t *testing.T) {
+// TestNoHashEverGoesDead (the typed-world carry of the old
+// TestRecomputeRekeysDismissedRow): in the typed world no knob flip
+// can strand a live row on a dead hash — every row's hash is a fact of
+// its type, all types stay stored, and a flip back re-finds the row
+// without any recompute pass.
+func TestNoHashEverGoesDead(t *testing.T) {
 	e := newBfEnv(t)
 	ctx := context.Background()
-	scoped := DefaultSettings().Fingerprint
-	scoped.CaseScoped = true
-	e.svc.cfg.Fingerprint = scoped
 
 	msg := "boom stranded dismissal"
 	trace := "at Strand.Code.first (s.ts:1)"
@@ -168,32 +130,25 @@ func TestRecomputeRekeysDismissedRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	unscoped := DefaultSettings().Fingerprint
-	unscoped.CaseScoped = false
-	e.svc.cfg.Fingerprint = unscoped
-	rep, err := e.svc.BackfillFingerprints(ctx, "", 10)
-	if err != nil {
-		t.Fatal(err)
+	// Flip to bottom and BACK — the dismissed top row must still answer
+	// the next top-typed failure (the silent bump), no recompute run.
+	for _, sel := range []string{"bottom", "top"} {
+		if _, err := e.d.Write.ExecContext(ctx, e.d.Rebind(
+			`INSERT INTO project_settings (project_id, key, value, updated_at, updated_by) VALUES ('p1', ?, ?, ?, 'test')
+			 ON CONFLICT(project_id, key) DO UPDATE SET value = excluded.value`),
+			ProjectFingerprintKey, `{"match_type":"`+sel+`"}`, time.Now().UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if rep.SuggestionsRekeyed < 1 {
-		t.Fatalf("a dismissed row must re-key under the new formula: %+v", rep)
-	}
-	got, err := e.svc.GetSuggestion(ctx, "p1", sg.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.State != SuggDismissed {
-		t.Fatalf("state=%s, want the row to stay dismissed through the re-key", got.State)
-	}
-	// The sticky dismiss holds on the next failure (same row, silent).
 	e.seedResultFull(t, "r2", "c2", "failed", msg, trace)
 	e.poll(t)
-	after, _, err := e.svc.ListSuggestions(ctx, "p1", "all", "fingerprint", "", 10, 0)
-	if err != nil || len(after) != 1 || after[0].ID != sg.ID {
-		t.Fatalf("the re-keyed dismissed row must absorb the next failure: %d row(s) (%v)", len(after), err)
+	after, err := e.svc.GetSuggestion(ctx, "p1", sg.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if after[0].State != SuggDismissed || after[0].DismissedSeen != 1 {
-		t.Fatalf("silent bump: state=%s seen=%d", after[0].State, after[0].DismissedSeen)
+	if after.State != SuggDismissed || after.DismissedSeen != 1 {
+		t.Fatalf("the flip-back must find the row alive and sticky: state=%s seen=%d",
+			after.State, after.DismissedSeen)
 	}
 }
 
@@ -248,8 +203,20 @@ func TestReSaveIdenticalPatternKeepsClaims(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(claims) != 2 {
-		t.Fatalf("the claim must survive the re-save: %+v", claims)
+	// the typed world: the re-save must keep the asserted shape's claims
+	// in EVERY type (and the base shape's, and the own row) — the exact
+	// count is the types × shapes product; the LAW is nothing released.
+	survives := false
+	for _, c := range claims {
+		if !c.Own && c.Source == ClaimConfirmInto {
+			survives = true
+		}
+	}
+	if !survives {
+		t.Fatalf("the confirm-into claim must survive the re-save: %+v", claims)
+	}
+	if len(claims) < 2*len(BuiltinFingerprintTypes) {
+		t.Fatalf("both shapes' every-type claims must survive: %d rows: %+v", len(claims), claims)
 	}
 	// The confirm-into still routes the future.
 	e.seedResultFull(t, "r3", "c3", "failed", msgB, traceB)
@@ -376,14 +343,25 @@ func TestMergeClaimsEveryPinnedShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nonOwn := 0
+	// the typed world: EVERY pinned shape is claimed in EVERY stored
+	// type (the X7 enrichment rides the pinned seeds' facts)
+	wantShapes := []struct{ msg, trace, stableKey string }{
+		{msgB, traceB, "sk-cs1"}, // the source's own shape (seed r2)
+		{msgC, traceC, "sk-cc1"}, // the asserted shape (seed r3 below)
+	}
+	have := map[fpShape]bool{}
 	for _, c := range claims {
 		if !c.Own {
-			nonOwn++
+			have[fpShape{fpType: c.FpType, hash: c.Fingerprint}] = true
 		}
 	}
-	if nonOwn != 2 {
-		t.Fatalf("the merge must claim EVERY pinned shape: %d claim(s) (%+v)", nonOwn, claims)
+	for _, sh := range wantShapes {
+		for _, ty := range BuiltinFingerprintTypes {
+			h := FingerprintOfType(DefaultSettings().Fingerprint, ty, sh.stableKey, "failed", sh.msg, sh.trace)
+			if !have[fpShape{fpType: ty, hash: h}] {
+				t.Fatalf("the merge must claim pinned shape %q in every type (%s missing): %+v", sh.msg, ty, claims)
+			}
+		}
 	}
 	// The spec's Merge-then-rerun: future failures of the source's own
 	// shape AND the asserted shape attach to the survivor, no strays.
@@ -439,7 +417,7 @@ func TestLaneMergesAttachOnlyKicks(t *testing.T) {
 	s.kickReTriageLane("human", "p1", d1.ID, "save", runFull, nil)
 	// ...a queued attach-only kick (a confirm's members pass)...
 	runA := &reTriageRun{status: ReTriageStatus{State: ReTriageRunning}}
-	s.kickReTriageLane("human", "p1", d1.ID, "confirm", runA, map[string]string{"fpA": d1.ID})
+	s.kickReTriageLane("human", "p1", d1.ID, "confirm", runA, map[fpShape]string{{fpType: FPTypeTop, hash: "fpA"}: d1.ID})
 	s.retriMu.Lock()
 	q := len(s.retriLanes["p1"].queue)
 	s.retriMu.Unlock()
@@ -451,7 +429,7 @@ func TestLaneMergesAttachOnlyKicks(t *testing.T) {
 	// the pending members pass (one whole-project scan total), never
 	// queue a second one.
 	runB := &reTriageRun{status: ReTriageStatus{State: ReTriageRunning}}
-	s.kickReTriageLane("human", "p1", d2.ID, "confirm", runB, map[string]string{"fpB": d2.ID})
+	s.kickReTriageLane("human", "p1", d2.ID, "confirm", runB, map[fpShape]string{{fpType: FPTypeTop, hash: "fpB"}: d2.ID})
 	s.retriMu.Lock()
 	lane := s.retriLanes["p1"]
 	q = len(lane.queue)
@@ -465,7 +443,7 @@ func TestLaneMergesAttachOnlyKicks(t *testing.T) {
 	if q != 2 {
 		t.Fatalf("the second members kick must MERGE, queue length = %d", q)
 	}
-	if members == nil || len(members.fps) != 2 || members.fps["fpA"] == "" || members.fps["fpB"] == "" {
+	if members == nil || len(members.fps) != 2 || members.fps[fpShape{fpType: FPTypeTop, hash: "fpA"}] == "" || members.fps[fpShape{fpType: FPTypeTop, hash: "fpB"}] == "" {
 		t.Fatalf("the merged pass must carry both shapes: %+v", members)
 	}
 	if len(members.absorbed) != 1 || members.absorbed[0] != runB {

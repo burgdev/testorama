@@ -236,615 +236,17 @@ func TestSuggestionIDsAreSugULIDs(t *testing.T) {
 	}
 }
 
-// TestRecomputeFoldTombstonesNeverDeletes: the fold keeps the folded
-// row as an absorbed tombstone with the redirect; the deep link and
-// the activity feed stay alive (the P6 delete bug).
-func TestRecomputeFoldTombstonesNeverDeletes(t *testing.T) {
+// --- S5 typed (add-fingerprint-types: claims cover every type; no re-key exists) ----
+
+// TestClaimsSurviveFlipsWithoutRekey: the typed-world carry of the old
+// TestRecomputeRekeysAliasClaims — a confirm-into claims EVERY stored
+// type of the shape, so a match_type flip routes the next failure
+// through the ALREADY-WRITTEN other-type claim: no recompute pass, no
+// re-key, no orphan. The stored claim rows keep their hashes verbatim
+// (storage never changes after the write).
+func TestClaimsSurviveFlipsWithoutRekey(t *testing.T) {
 	e := newBfEnv(t)
 	ctx := context.Background()
-	scoped := DefaultSettings().Fingerprint
-	scoped.CaseScoped = true
-	e.svc.cfg.Fingerprint = scoped
-
-	msg := "boom twin fold"
-	trace := "at Fold.Code.first (f.ts:1)"
-	e.seedResultFull(t, "rf1", "cf1", "failed", msg, trace)
-	e.seedResultFull(t, "rf2", "cf2", "failed", msg, trace)
-	e.poll(t)
-	items, _, err := e.svc.ListSuggestions(ctx, "p1", "open", "fingerprint", "", 10, 0)
-	if err != nil || len(items) != 2 {
-		t.Fatalf("case-scoped: expected 2 open rows, got %d (%v)", len(items), err)
-	}
-
-	// The flip: unscoped collapses both rows onto one fingerprint.
-	unscoped := DefaultSettings().Fingerprint
-	unscoped.CaseScoped = false
-	e.svc.cfg.Fingerprint = unscoped
-	rep, err := e.svc.BackfillFingerprints(ctx, "", 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rep.SuggestionsFolded != 1 {
-		t.Fatalf("expected 1 fold, got %d (report %+v)", rep.SuggestionsFolded, rep)
-	}
-	after, _, err := e.svc.ListSuggestions(ctx, "p1", "open", "fingerprint", "", 10, 0)
-	if err != nil || len(after) != 1 {
-		t.Fatalf("post-fold: expected 1 open survivor, got %d (%v)", len(after), err)
-	}
-	survivor := after[0]
-
-	// The tombstone: the folded id still resolves, absorbed + redirect.
-	var foldedID string
-	var foldedState, foldedRes, foldedInto string
-	if err := e.d.Read.QueryRowContext(ctx,
-		`SELECT id, state, COALESCE(resolution,''), COALESCE(absorbed_into,'') FROM triage_suggestions
-		 WHERE kind='fingerprint' AND state='absorbed'`).Scan(&foldedID, &foldedState, &foldedRes, &foldedInto); err != nil {
-		t.Fatalf("the folded row must still EXIST (the tombstone law): %v", err)
-	}
-	if foldedRes != ResRecomputeFold || foldedInto != survivor.ID {
-		t.Fatalf("tombstone: resolution=%q absorbed_into=%q, want %q -> %s", foldedRes, foldedInto, ResRecomputeFold, survivor.ID)
-	}
-	got, err := e.svc.GetSuggestion(ctx, "p1", foldedID)
-	if err != nil {
-		t.Fatalf("a folded row's deep link must still answer: %v", err)
-	}
-	if got.State != SuggAbsorbed || got.AbsorbedInto != survivor.ID {
-		t.Fatalf("GET on the tombstone: state=%q absorbedInto=%q", got.State, got.AbsorbedInto)
-	}
-	if _, _, err := e.svc.SuggestionActivity(ctx, "p1", foldedID, 10, 0); err != nil {
-		t.Fatalf("the folded row's activity feed must stay alive: %v", err)
-	}
-}
-
-// TestResolutionNamesHowTheRowEnded: each verb writes its resolution
-// (the history tab's vocabulary, S2).
-func TestResolutionNamesHowTheRowEnded(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-
-	resOf := func(id string) (string, string) {
-		var state, res string
-		if err := e.d.Read.QueryRowContext(ctx,
-			`SELECT state, COALESCE(resolution,'') FROM triage_suggestions WHERE id = ?`, id).
-			Scan(&state, &res); err != nil {
-			t.Fatal(err)
-		}
-		return state, res
-	}
-
-	// confirm create -> 'confirm'
-	e.seedResultFull(t, "rr1", "cr1", "failed", "boom res create", "at Res.Code.a (r.ts:1)")
-	e.poll(t)
-	sg := e.openFingerprintSuggestion(t)
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sg.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if st, res := resOf(sg.ID); st != SuggConfirmed || res != ResConfirm {
-		t.Fatalf("confirm create: state=%s resolution=%s", st, res)
-	}
-	e.awaitRetriage(t, e.defectByTitle(t, "boom res create").ID)
-
-	// confirm-into -> 'confirm-into'
-	e.seedResultFull(t, "rr2", "cr2", "failed", "boom res into", "at Res.Code.b (r.ts:2)")
-	e.poll(t)
-	sg = e.openFingerprintSuggestion(t)
-	target := e.defectByTitle(t, "boom res create")
-	if _, err := e.svc.ConfirmSuggestionInto(ctx, "human", "p1", sg.ID, target.ID, ""); err != nil {
-		t.Fatal(err)
-	}
-	if st, res := resOf(sg.ID); st != SuggConfirmed || res != ResConfirmInto {
-		t.Fatalf("confirm into: state=%s resolution=%s", st, res)
-	}
-
-	// message-tier merge -> 'merge-candidate' (same normalized message
-	// as the confirmed defect, different surviving trace)
-	e.seedResultFull(t, "rr3", "cr3", "failed", "boom res create", "at Res.Code.a (r.ts:1)\nat Other.Line (o.ts:3)")
-	e.poll(t)
-	sg = e.openFingerprintSuggestion(t)
-	if sg == nil || sg.DefectID == "" || sg.Confidence != ConfidenceMedium {
-		t.Fatalf("expected a message-tier candidate, got %+v", sg)
-	}
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sg.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if st, res := resOf(sg.ID); st != SuggConfirmed || res != ResMergeCandidate {
-		t.Fatalf("message-tier merge: state=%s resolution=%s", st, res)
-	}
-
-	// dismiss -> 'dismiss'
-	e.seedResultFull(t, "rr4", "cr4", "failed", "boom res dismiss", "at Res.Code.d (r.ts:4)")
-	e.poll(t)
-	sg = e.openFingerprintSuggestion(t)
-	if err := e.svc.DismissSuggestion(ctx, "human", "p1", sg.ID, "", DismissOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if st, res := resOf(sg.ID); st != SuggDismissed || res != ResDismiss {
-		t.Fatalf("dismiss: state=%s resolution=%s", st, res)
-	}
-}
-
-// --- S3: the sticky dismiss (P4/P5) ----------------------------------------------
-
-// TestDismissedRowBumpsSilently: a dismissed row STAYS one row: the
-// next failure of the shape bumps it quietly (occurrences and
-// dismissed_seen grow, the id never changes) instead of minting a
-// fresh open suggestion (the P4 re-mint bug).
-func TestDismissedRowBumpsSilently(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	msg := "boom sticky"
-	trace := "at Sticky.Code.first (s.ts:1)"
-	e.seedResultFull(t, "rs1", "cs1", "failed", msg, trace)
-	e.poll(t)
-	sg := e.openFingerprintSuggestion(t)
-	if err := e.svc.DismissSuggestion(ctx, "human", "p1", sg.ID, "not a defect", DismissOptions{}); err != nil {
-		t.Fatal(err)
-	}
-
-	e.seedResultFull(t, "rs2", "cs2", "failed", msg, trace)
-	e.poll(t)
-	items, _, err := e.svc.ListSuggestions(ctx, "p1", "all", "fingerprint", "", 10, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(items) != 1 {
-		t.Fatalf("the dismissed shape must stay ONE row, found %d", len(items))
-	}
-	got := items[0]
-	if got.ID != sg.ID {
-		t.Fatalf("row id changed: %s -> %s (the re-mint bug)", sg.ID, got.ID)
-	}
-	if got.State != SuggDismissed {
-		t.Fatalf("indefinite dismiss must stay dismissed, got %s", got.State)
-	}
-	if got.Occurrences != 2 || got.DismissedSeen != 1 {
-		t.Fatalf("silent bump: occurrences=%d dismissedSeen=%d, want 2/1", got.Occurrences, got.DismissedSeen)
-	}
-}
-
-// TestDismissUntilResurfaces: a dated dismiss resurfaces ON ITS OWN on
-// the failure that arrives past the date; an unexpired one stays quiet.
-func TestDismissUntilResurfaces(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	msg := "boom dated"
-	trace := "at Dated.Code.first (d.ts:1)"
-	e.seedResultFull(t, "rd1", "cd1", "failed", msg, trace)
-	e.poll(t)
-	sg := e.openFingerprintSuggestion(t)
-	until := time.Now().Add(-time.Hour).UnixMilli() // already past
-	if err := e.svc.DismissSuggestion(ctx, "human", "p1", sg.ID, "", DismissOptions{Until: &until}); err != nil {
-		t.Fatal(err)
-	}
-	e.seedResultFull(t, "rd2", "cd2", "failed", msg, trace)
-	e.poll(t)
-	got, err := e.svc.GetSuggestion(ctx, "p1", sg.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.State != SuggOpen {
-		t.Fatalf("an expired until must resurface the row on the waking failure, got %s", got.State)
-	}
-	if got.DismissedUntil != nil {
-		t.Fatalf("the resurface clears dismissed_until, got %v", *got.DismissedUntil)
-	}
-
-	// The unexpired twin stays quiet.
-	msg2 := "boom dated future"
-	e.seedResultFull(t, "rd3", "cd3", "failed", msg2, trace)
-	e.poll(t)
-	sg2 := e.openFingerprintSuggestion(t)
-	later := time.Now().Add(24 * time.Hour).UnixMilli()
-	if err := e.svc.DismissSuggestion(ctx, "human", "p1", sg2.ID, "", DismissOptions{Until: &later}); err != nil {
-		t.Fatal(err)
-	}
-	e.seedResultFull(t, "rd4", "cd4", "failed", msg2, trace)
-	e.poll(t)
-	got2, err := e.svc.GetSuggestion(ctx, "p1", sg2.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got2.State != SuggDismissed || got2.DismissedSeen != 1 {
-		t.Fatalf("unexpired until must stay quiet: state=%s seen=%d", got2.State, got2.DismissedSeen)
-	}
-}
-
-// TestRunScopedHide: "dismiss for this run" hides the row from exactly
-// that run's feed while the row itself stays open and keeps counting.
-func TestRunScopedHide(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	msg := "boom runhide"
-	trace := "at Runhide.Code.first (r.ts:1)"
-	e.seedResultFull(t, "rh1", "ch1", "failed", msg, trace)
-	e.poll(t)
-	sg := e.openFingerprintSuggestion(t)
-	if err := e.svc.DismissSuggestion(ctx, "human", "p1", sg.ID, "", DismissOptions{Mode: DismissRun, RunID: "l1"}); err != nil {
-		t.Fatal(err)
-	}
-
-	// The row stays OPEN (the live index never noticed).
-	got, err := e.svc.GetSuggestion(ctx, "p1", sg.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.State != SuggOpen || got.DismissedRunID != "l1" {
-		t.Fatalf("run dismiss: state=%s dismissedRunId=%q, want open/l1", got.State, got.DismissedRunID)
-	}
-	// The run's scoped feed hides it.
-	runItems, _, err := e.svc.ListSuggestionsForRun(ctx, "p1", "l1", "open", "", "", 10, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, it := range runItems {
-		if it.ID == sg.ID {
-			t.Fatal("the run-scoped feed must hide a row dismissed for this run")
-		}
-	}
-	// The plain queue keeps showing it (the shape is still failing).
-	plain, _, err := e.svc.ListSuggestions(ctx, "p1", "open", "fingerprint", "", 10, 0)
-	if err != nil || len(plain) != 1 || plain[0].ID != sg.ID {
-		t.Fatalf("the plain queue must keep the row: %d (%v)", len(plain), err)
-	}
-}
-
-// TestReopenSuggestion: reopen flips a dismissed row open, keeps the
-// quiet history, clears a run hide, and refuses terminal rows.
-func TestReopenSuggestion(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	e.seedResultFull(t, "ro1", "co1", "failed", "boom reopen", "at Re.Code.first (r.ts:1)")
-	e.poll(t)
-	sg := e.openFingerprintSuggestion(t)
-	if err := e.svc.DismissSuggestion(ctx, "human", "p1", sg.ID, "", DismissOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	e.seedResultFull(t, "ro2", "co2", "failed", "boom reopen", "at Re.Code.first (r.ts:1)")
-	e.poll(t)
-
-	reopened, err := e.svc.ReopenSuggestion(ctx, "human", "p1", sg.ID, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reopened.State != SuggOpen || reopened.DismissedUntil != nil {
-		t.Fatalf("reopen: state=%s until=%v", reopened.State, reopened.DismissedUntil)
-	}
-	if reopened.DismissedSeen != 1 {
-		t.Fatalf("the quiet history must stay visible: dismissedSeen=%d", reopened.DismissedSeen)
-	}
-	if _, err := e.svc.ReopenSuggestion(ctx, "human", "p1", sg.ID, ""); err == nil {
-		t.Fatal("an already-open row must refuse the reopen")
-	}
-
-	// Terminal rows never reopen.
-	e.seedResultFull(t, "ro3", "co3", "failed", "boom terminal", "at Re.Code.t (r.ts:3)")
-	e.poll(t)
-	sgT := e.openFingerprintSuggestion(t)
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sgT.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.ReopenSuggestion(ctx, "human", "p1", sgT.ID, ""); err == nil {
-		t.Fatal("a confirmed row is history: the reopen must refuse")
-	}
-}
-
-// --- S4: the PATCH verb + the persisted draft (P7) -------------------------------
-
-// TestPatchSuggestionEditsTheRow: title, note, pin and the draft land
-// on the row; a bad regex refuses with 400; terminal rows refuse 409;
-// the empty draft pair clears.
-func TestPatchSuggestionEditsTheRow(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	e.seedResultFull(t, "rp1", "cp1", "failed", "boom patch", "at Pa.Code.first (p.ts:1)")
-	e.poll(t)
-	sg := e.openFingerprintSuggestion(t)
-
-	title, note := "Checkout collapses on card decline", "pinning: blocks the release train"
-	pin := true
-	patched, err := e.svc.PatchSuggestion(ctx, "editor", "p1", sg.ID, SuggestionPatch{
-		Title: &title, Note: &note, Pinned: &pin,
-		DraftPattern: &ConfirmPattern{Message: `boom\s+patch`, Trace: `pa\.code\.first`},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if patched.Title != title || patched.Note != note || !patched.Pinned {
-		t.Fatalf("patch did not land: %+v", patched)
-	}
-	if patched.DraftPattern == nil || patched.DraftPattern.Message != `boom\s+patch` {
-		t.Fatalf("the draft must persist on the row: %+v", patched.DraftPattern)
-	}
-
-	// Pinned sorts first.
-	e.seedResultFull(t, "rp2", "cp2", "failed", "boom other newer", "at Pa.Code.second (p.ts:2)")
-	e.poll(t)
-	items, _, _ := e.svc.ListSuggestions(ctx, "p1", "open", "fingerprint", "", 10, 0)
-	if len(items) != 2 || items[0].ID != sg.ID {
-		t.Fatalf("the pinned row must sort first, got order %v,%v", items[0].ID, items[1].ID)
-	}
-
-	// A bad draft regex refuses with 400 and changes nothing.
-	bad := "([unclosed"
-	if _, err := e.svc.PatchSuggestion(ctx, "editor", "p1", sg.ID, SuggestionPatch{DraftPattern: &ConfirmPattern{Message: bad}}); err == nil {
-		t.Fatal("an uncompilable draft must refuse")
-	}
-	after, err := e.svc.GetSuggestion(ctx, "p1", sg.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.DraftPattern == nil || after.DraftPattern.Message != `boom\s+patch` {
-		t.Fatalf("the refused patch must change nothing: %+v", after.DraftPattern)
-	}
-
-	// The empty pair clears the draft.
-	empty := ConfirmPattern{}
-	cleared, err := e.svc.PatchSuggestion(ctx, "editor", "p1", sg.ID, SuggestionPatch{DraftPattern: &empty})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cleared.DraftPattern != nil {
-		t.Fatalf("the empty pair must clear the draft, got %+v", cleared.DraftPattern)
-	}
-
-	// A terminal row is history: 409.
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sg.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	newTitle := "too late"
-	if _, err := e.svc.PatchSuggestion(ctx, "editor", "p1", sg.ID, SuggestionPatch{Title: &newTitle}); err == nil {
-		t.Fatal("a confirmed row must refuse the patch")
-	}
-}
-
-// TestConfirmUsesPersistedDraft: the client-only draft is retired: a
-// draft on the row rides a plain confirm as the born override, and the
-// row's own title wins over the generated one.
-func TestConfirmUsesPersistedDraft(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	msg := "boom draft confirm"
-	trace := "at Dr.Code.first (d.ts:1)"
-	e.seedResultFull(t, "rdc1", "cdc1", "failed", msg, trace)
-	e.poll(t)
-	sg := e.openFingerprintSuggestion(t)
-
-	title := "Card decline kills checkout"
-	if _, err := e.svc.PatchSuggestion(ctx, "editor", "p1", sg.ID, SuggestionPatch{
-		Title:        &title,
-		DraftPattern: &ConfirmPattern{Message: `boom\s+draft`, Trace: `dr\.code\.first`},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// The PLAIN confirm (no pattern anywhere in the call): the row's
-	// draft must ride it.
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sg.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	d := e.defectByTitle(t, title)
-	if d.MatchSource != MatchOverride || d.PatternOverride == nil ||
-		d.PatternOverride.Message != `boom\s+draft` || d.PatternOverride.Trace != `dr\.code\.first` {
-		t.Fatalf("the defect must be BORN with the row's draft as its override: %+v", d.PatternOverride)
-	}
-}
-
-// --- S5: the fingerprint registry (P1 future + P2) --------------------------------
-
-// TestConfirmIntoClaimsShapeForTheFuture: after a confirm-into, the
-// NEXT failure of the shape attaches to the target through the
-// registry (tier 1b) and no fresh suggestion mints (the P2 fix).
-func TestConfirmIntoClaimsShapeForTheFuture(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	msgA := "boom claim base"
-	traceA := "at Claim.Code.a (c.ts:1)"
-	msgB := "boom claimed shape"
-	traceB := "at Claim.Code.b (c.ts:2)"
-
-	e.seedResultFull(t, "rk1", "ck1", "failed", msgA, traceA)
-	e.poll(t)
-	sgA := e.openFingerprintSuggestion(t)
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sgA.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	target := e.defectByTitle(t, msgA)
-	e.awaitRetriage(t, target.ID)
-
-	e.seedResultFull(t, "rk2", "ck2", "failed", msgB, traceB)
-	e.poll(t)
-	sgB := e.openFingerprintSuggestion(t)
-	if _, err := e.svc.ConfirmSuggestionInto(ctx, "human", "p1", sgB.ID, target.ID, ""); err != nil {
-		t.Fatal(err)
-	}
-	// The claim row exists and is listed.
-	claims, err := e.svc.ListFingerprintClaims(ctx, "p1", target.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(claims) != 2 || !claims[0].Own || claims[1].Source != ClaimConfirmInto {
-		t.Fatalf("claims: %+v", claims)
-	}
-
-	// The next run remembers the human's word.
-	e.seedResultFull(t, "rk3", "ck3", "failed", msgB, traceB)
-	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, target.ID); got != 3 {
-		t.Fatalf("the claimed shape must attach (P2): occurrences = %d, want 3", got)
-	}
-	if items, _, _ := e.svc.ListSuggestions(ctx, "p1", "open", "fingerprint", "", 10, 0); len(items) != 0 {
-		t.Fatalf("the claimed shape re-minted: %d open row(s)", len(items))
-	}
-}
-
-// TestMessageTierMergeClaimsShape: the one-click merge writes the same
-// claim (P2's most common form: the medium-confidence candidate).
-func TestMessageTierMergeClaimsShape(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	msg := "boom message tier claim"
-	traceA := "at Mt.Code.first (m.ts:1)"
-	traceB := "at Mt.Code.first (m.ts:1)\nat Extra.Frame (e.ts:2)"
-
-	e.seedResultFull(t, "rm1", "cm1", "failed", msg, traceA)
-	e.poll(t)
-	sgA := e.openFingerprintSuggestion(t)
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sgA.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	d := e.defectByTitle(t, msg)
-	e.awaitRetriage(t, d.ID)
-
-	e.seedResultFull(t, "rm2", "cm2", "failed", msg, traceB)
-	e.poll(t)
-	sgB := e.openFingerprintSuggestion(t)
-	if sgB == nil || sgB.DefectID != d.ID || sgB.Confidence != ConfidenceMedium {
-		t.Fatalf("expected the message-tier candidate onto the defect, got %+v", sgB)
-	}
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sgB.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-
-	e.seedResultFull(t, "rm3", "cm3", "failed", msg, traceB)
-	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 3 {
-		t.Fatalf("the merged shape must attach through the claim: occurrences = %d, want 3", got)
-	}
-	if items, _, _ := e.svc.ListSuggestions(ctx, "p1", "open", "fingerprint", "", 10, 0); len(items) != 0 {
-		t.Fatalf("the merged shape re-minted: %d open row(s)", len(items))
-	}
-}
-
-// TestRemoveFingerprintClaimIsTheSplit: the Signature tab's remove verb
-// releases the shape: the claim dies, the attached occurrences of the
-// shape re-enter triage (a re-mint carrying the split lineage), and a
-// future failure of the shape asks again instead of attaching.
-func TestRemoveFingerprintClaimIsTheSplit(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	msgA := "boom split base"
-	traceA := "at Sp.Code.a (s.ts:1)"
-	msgB := "boom split shape"
-	traceB := "at Sp.Code.b (s.ts:2)"
-
-	e.seedResultFull(t, "rsx1", "csx1", "failed", msgA, traceA)
-	e.poll(t)
-	sgA := e.openFingerprintSuggestion(t)
-	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sgA.ID, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	target := e.defectByTitle(t, msgA)
-	e.awaitRetriage(t, target.ID)
-
-	e.seedResultFull(t, "rsx2", "csx2", "failed", msgB, traceB)
-	e.poll(t)
-	sgB := e.openFingerprintSuggestion(t)
-	if _, err := e.svc.ConfirmSuggestionInto(ctx, "human", "p1", sgB.ID, target.ID, ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, target.ID); got != 2 {
-		t.Fatalf("pre-split occurrences = %d, want 2", got)
-	}
-
-	// The SPLIT: remove the claim.
-	res, err := e.svc.RemoveFingerprintClaim(ctx, "human", "p1", target.ID, sgB.Fingerprint, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Detached != 1 {
-		t.Fatalf("the split must release the shape's occurrence: detached=%d", res.Detached)
-	}
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, target.ID); got != 1 {
-		t.Fatalf("post-split occurrences = %d, want 1", got)
-	}
-	// The released shape asks again, with the lineage pointer.
-	sgAgain := e.openFingerprintSuggestion(t)
-	if sgAgain == nil {
-		t.Fatal("the split shape must re-enter the queue")
-	}
-	if sgAgain.SplitFromDefect != target.ID {
-		t.Fatalf("the re-mint must carry the split lineage, got %q", sgAgain.SplitFromDefect)
-	}
-	// A future failure of the shape asks too (no claim, no own fingerprint).
-	e.seedResultFull(t, "rsx3", "csx3", "failed", msgB, traceB)
-	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, target.ID); got != 1 {
-		t.Fatalf("an unclaimed shape must not attach after the split: occurrences = %d", got)
-	}
-
-	// The honest refusals: the defect's OWN fingerprint is not a claim.
-	if _, err := e.svc.RemoveFingerprintClaim(ctx, "human", "p1", target.ID, sgA.Fingerprint, ""); err == nil {
-		t.Fatal("removing the defect's own stored fingerprint must refuse")
-	}
-	if _, err := e.svc.RemoveFingerprintClaim(ctx, "human", "p1", target.ID, "deadbeef", ""); err == nil {
-		t.Fatal("removing an unknown claim must 404")
-	}
-}
-
-// TestMergeMovesRegistryClaims: the merge moves the source's claims to
-// the survivor and claims the source's own shape (the design's step 3).
-func TestMergeMovesRegistryClaims(t *testing.T) {
-	e := newMatchEnv(t)
-	ctx := context.Background()
-	mk := func(rid, msg, trace string) *Defect {
-		e.seedResultFull(t, rid, "c"+rid, "failed", msg, trace)
-		e.poll(t)
-		sg := e.openFingerprintSuggestion(t)
-		if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sg.ID, "", "", ""); err != nil {
-			t.Fatal(err)
-		}
-		d := e.defectByTitle(t, msg)
-		e.awaitRetriage(t, d.ID)
-		return d
-	}
-	trace := "at Mc.Code.t (m.ts:%d)"
-	a := mk("m1", "boom moves target", fmt.Sprintf(trace, 1))
-	b := mk("m2", "boom moves source", fmt.Sprintf(trace, 2))
-	// A third shape, claimed INTO the source (a claim the merge must move).
-	e.seedResultFull(t, "m3", "cm3", "failed", "boom moves claimed", fmt.Sprintf(trace, 3))
-	e.poll(t)
-	sgC := e.openFingerprintSuggestion(t)
-	if _, err := e.svc.ConfirmSuggestionInto(ctx, "human", "p1", sgC.ID, b.ID, ""); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := e.svc.MergeDefects(ctx, "human", "p1", b.ID, a.ID, "", false); err != nil {
-		t.Fatal(err)
-	}
-	claims, err := e.svc.ListFingerprintClaims(ctx, "p1", a.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// own (A) + the source's own shape (defect-merge claim) + the moved
-	// confirm-into claim = 3 rows on the survivor.
-	if len(claims) != 3 {
-		t.Fatalf("the merge must move/claim every shape onto the survivor: %+v", claims)
-	}
-	for _, c := range claims {
-		if c.DefectID != a.ID {
-			t.Fatalf("a claim still points elsewhere: %+v", c)
-		}
-	}
-	// Nothing remains on the source.
-	srcClaims, err := e.svc.ListFingerprintClaims(ctx, "p1", b.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(srcClaims) != 1 || !srcClaims[0].Own {
-		t.Fatalf("the source keeps only its own (dormant) fingerprint row: %+v", srcClaims)
-	}
-}
-
-// --- S5: the recompute re-key (the hardest part, adversarial) -----------------------
-
-// TestRecomputeRekeysAliasClaims: a knob flip re-keys the registry from
-// the seed: the claim follows the shape to its new hash, and the next
-// failure attaches through the RE-KEYED claim (no orphan, no stray).
-func TestRecomputeRekeysAliasClaims(t *testing.T) {
-	e := newBfEnv(t)
-	ctx := context.Background()
-	scoped := DefaultSettings().Fingerprint
-	scoped.CaseScoped = true
-	e.svc.cfg.Fingerprint = scoped
 
 	msgA := "boom rekey base"
 	traceA := "at Rk.Code.a (k.ts:1)"
@@ -863,125 +265,136 @@ func TestRecomputeRekeysAliasClaims(t *testing.T) {
 	e.seedResultFull(t, "rky2", "cky2", "failed", msgB, traceB)
 	e.poll(t)
 	sgB := e.openFingerprintSuggestion(t)
-	oldFp := sgB.Fingerprint
 	if _, err := e.svc.ConfirmSuggestionInto(ctx, "human", "p1", sgB.ID, target.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-
-	// The flip: unscoped changes the formula; the claim's stored hash is
-	// now orphaned unless the recompute re-keys it.
-	unscoped := DefaultSettings().Fingerprint
-	unscoped.CaseScoped = false
-	e.svc.cfg.Fingerprint = unscoped
-	rep, err := e.svc.BackfillFingerprints(ctx, "", 10)
+	// the confirm-into claimed every stored type of the shape
+	hashes := map[string]string{}
+	rows, err := e.d.Read.QueryContext(ctx,
+		`SELECT fp_type, fingerprint FROM defect_fingerprint_aliases WHERE project_id='p1' AND defect_id = ? AND seed_result_id = 'rky2'`, target.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.AliasesRekeyed < 1 {
-		t.Fatalf("the flip must re-key the claim: %+v", rep)
+	for rows.Next() {
+		var ty, h string
+		if err := rows.Scan(&ty, &h); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		hashes[ty] = h
 	}
-	var newFp string
-	if err := e.d.Read.QueryRowContext(ctx,
-		`SELECT fingerprint FROM defect_fingerprint_aliases WHERE project_id='p1' AND defect_id = ?`, target.ID).
-		Scan(&newFp); err != nil {
-		t.Fatalf("the claim must survive the flip: %v", err)
-	}
-	if newFp == oldFp {
-		t.Fatal("the claim's hash must MOVE under the new formula")
+	rows.Close()
+	if len(hashes) < len(BuiltinFingerprintTypes) {
+		t.Fatalf("the confirm-into must claim every type, got %v", hashes)
 	}
 
-	// The next failure (new formula) attaches through the re-keyed claim.
+	// THE FLIP: bottom. No pass runs. The next failure attaches through
+	// the bottom-type claim; the stored claim hashes are untouched.
+	if _, err := e.d.Write.ExecContext(ctx, e.d.Rebind(
+		`INSERT INTO project_settings (project_id, key, value, updated_at, updated_by) VALUES ('p1', ?, ?, ?, 'test')`),
+		ProjectFingerprintKey, `{"match_type":"bottom"}`, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
 	e.seedResultFull(t, "rky3", "cky3", "failed", msgB, traceB)
 	e.poll(t)
 	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, target.ID); got != 3 {
-		t.Fatalf("the re-keyed claim must route the shape: occurrences = %d, want 3", got)
+		t.Fatalf("the every-type claim must route the shape post-flip: occurrences = %d, want 3", got)
 	}
 	if items, _, _ := e.svc.ListSuggestions(ctx, "p1", "open", "fingerprint", "", 10, 0); len(items) != 0 {
-		t.Fatalf("an orphaned claim would re-mint: %d open row(s)", len(items))
+		t.Fatalf("a claimed shape must not re-mint post-flip: %d open row(s)", len(items))
 	}
-}
-
-// TestRecomputeAliasCollisionOlderClaimWins: two claims collapsing onto
-// one new hash: the PK forces one owner; the OLDER claim wins, the
-// loser dies with an audit row naming its defect.
-func TestRecomputeAliasCollisionOlderClaimWins(t *testing.T) {
-	e := newBfEnv(t)
-	ctx := context.Background()
-	var auditActions []string
-	e.svc.Audit = func(ctx context.Context, actor, action, target string, before, after any) {
-		if action == "defect.fingerprint_claim.fold" {
-			auditActions = append(auditActions, action+" "+target)
-		}
-	}
-	scoped := DefaultSettings().Fingerprint
-	scoped.CaseScoped = true
-	e.svc.cfg.Fingerprint = scoped
-
-	msg := "boom collision shape"
-	trace := "at Col.Code.first (c.ts:1)"
-	mk := func(rid, cid, title string) *Defect {
-		e.seedResultFull(t, rid, cid, "failed", title, trace)
-		e.poll(t)
-		sg := e.openFingerprintSuggestion(t)
-		if sg == nil {
-			t.Fatalf("no suggestion for %s", title)
-		}
-		if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sg.ID, "", "", title); err != nil {
-			t.Fatal(err)
-		}
-		d := e.defectByTitle(t, title)
-		e.awaitRetriage(t, d.ID)
-		return d
-	}
-	d1 := mk("rcl1", "ccl1", "boom collision one")
-	d2 := mk("rcl2", "ccl2", "boom collision two")
-
-	// Both defects claim THE SAME shared shape (each through a
-	// confirm-into of a same-shape suggestion in its own case scope).
-	seedClaim := func(rid, cid string, target *Defect) {
-		e.seedResultFull(t, rid, cid, "failed", msg, trace)
-		e.poll(t)
-		sg := e.openFingerprintSuggestion(t)
-		if sg == nil {
-			t.Fatalf("no claimable suggestion for %s", rid)
-		}
-		if _, err := e.svc.ConfirmSuggestionInto(ctx, "human", "p1", sg.ID, target.ID, ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	seedClaim("rcl3", "ccl3", d1)
-	time.Sleep(2 * time.Millisecond) // deterministic created_at ordering: d1's claim is OLDER
-	seedClaim("rcl4", "ccl4", d2)
-
-	// The flip collapses both claims onto ONE unscoped hash.
-	unscoped := DefaultSettings().Fingerprint
-	unscoped.CaseScoped = false
-	e.svc.cfg.Fingerprint = unscoped
-	rep, err := e.svc.BackfillFingerprints(ctx, "", 10)
+	after := map[string]string{}
+	rows, err = e.d.Read.QueryContext(ctx,
+		`SELECT fp_type, fingerprint FROM defect_fingerprint_aliases WHERE project_id='p1' AND defect_id = ? AND seed_result_id = 'rky2'`, target.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.AliasesFolded < 1 {
-		t.Fatalf("the collision must fold exactly one claim: %+v", rep)
+	for rows.Next() {
+		var ty, h string
+		if err := rows.Scan(&ty, &h); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		after[ty] = h
 	}
-	claims1, _ := e.svc.ListFingerprintClaims(ctx, "p1", d1.ID)
-	claims2, _ := e.svc.ListFingerprintClaims(ctx, "p1", d2.ID)
-	nonOwn1, nonOwn2 := 0, 0
-	for _, c := range claims1 {
-		if !c.Own {
-			nonOwn1++
+	rows.Close()
+	if len(after) != len(hashes) {
+		t.Fatalf("the flip must not add or drop claim rows: %d -> %d", len(hashes), len(after))
+	}
+	for ty, h := range hashes {
+		if after[ty] != h {
+			t.Fatalf("the %s claim hash was rewritten by the flip: %s -> %s", ty, h, after[ty])
 		}
 	}
-	for _, c := range claims2 {
-		if !c.Own {
-			nonOwn2++
+}
+
+// TestLatestHumanAssertionWinsTheTypedClaim: the typed-world carry of
+// the old TestRecomputeAliasCollisionOlderClaimWins — the registry
+// keeps ONE owner per (project, fp_type, hash) and the LATEST human
+// assertion WINS (a takeover, never a fold; the review's X7 world has
+// no re-key collision path at all). Every claim write asserts through
+// the service's own writer (the same statement confirm-into and the
+// merges use).
+func TestLatestHumanAssertionWinsTheTypedClaim(t *testing.T) {
+	e := newBfEnv(t)
+	ctx := context.Background()
+	if _, err := e.d.Write.ExecContext(ctx,
+		`INSERT OR IGNORE INTO projects (id, name, created_at) VALUES ('p1', 'p1', ?)`, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+
+	d1, err := e.svc.CreateDefect(ctx, "human one", "p1", "first word", "product", "fp-one", nil, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d2, err := e.svc.CreateDefect(ctx, "human two", "p1", "later word", "product", "fp-two", nil, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shape := func(fpType string) string {
+		return FingerprintOfType(DefaultSettings().Fingerprint, fpType, "sk-x", "failed", "boom collision", "at Col.Code.first (c.ts:1)")
+	}
+	tx, err := e.d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// the OLDER assertion (human one, for d1) on every builtin type
+	for _, ty := range BuiltinFingerprintTypes {
+		if err := e.svc.claimFingerprintTx(ctx, tx, "p1", ty, shape(ty), d1.ID, ClaimConfirmInto, "human one", "rc1"); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if nonOwn1 != 1 || nonOwn2 != 0 {
-		t.Fatalf("the OLDER claim (on %s) must win: d1 claims=%d d2 claims=%d", d1.ID, nonOwn1, nonOwn2)
+	time.Sleep(2 * time.Millisecond)
+	// the LATER assertion (human two, for d2) on the SAME typed shapes:
+	// a takeover per row, the newest human word wins
+	for _, ty := range BuiltinFingerprintTypes {
+		if err := e.svc.claimFingerprintTx(ctx, tx, "p1", ty, shape(ty), d2.ID, ClaimConfirmInto, "human two", "rc2"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if len(auditActions) == 0 {
-		t.Fatal("the loser's defect must get an audit row")
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	for _, ty := range BuiltinFingerprintTypes {
+		var owner, by string
+		if err := e.d.Read.QueryRowContext(ctx, e.d.Rebind(
+			`SELECT defect_id, created_by FROM defect_fingerprint_aliases WHERE project_id='p1' AND fp_type = ? AND fingerprint = ?`),
+			ty, shape(ty)).Scan(&owner, &by); err != nil {
+			t.Fatalf("the %s claim: %v", ty, err)
+		}
+		if owner != d2.ID || by != "human two" {
+			t.Fatalf("the %s claim must follow the LATEST assertion: owner=%s by=%s", ty, owner, by)
+		}
+	}
+	// exactly ONE row per typed shape (the PK law)
+	var rows int
+	if err := e.d.Read.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM defect_fingerprint_aliases WHERE project_id='p1'`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != len(BuiltinFingerprintTypes) {
+		t.Fatalf("one row per typed shape, got %d", rows)
 	}
 }
 
@@ -1017,7 +430,8 @@ func TestNarrowingReleasesClaimOfSplitShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.ClaimsReleased != 1 {
+	// the typed world: the split-off shape's claims die in EVERY type
+	if out.ClaimsReleased != len(BuiltinFingerprintTypes) {
 		t.Fatalf("the narrowing must release the split shape's claim: %+v", out)
 	}
 	// The abandoned shape never resurrects: no claim, no fingerprint.

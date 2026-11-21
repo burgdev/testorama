@@ -138,9 +138,9 @@ func (s *Service) ListSuggestionOccurrences(ctx context.Context, project, id, sc
 		args = append(args, messageKeyOfFirstLine(sig))
 		total = sg.Occurrences // the aggregator's own count (hidden/retention rows hide from the list, not the counter)
 		cfg := s.fpCfgFor(ctx, s.db.Read, project)
-		want := sg.Fingerprint
+		want := fpShape{fpType: fpTypeOrTop(sg.FpType), hash: sg.Fingerprint}
 		exact = func(view OccurrenceView, stableKey, message, trace string) bool {
-			return Fingerprint(cfg, stableKey, view.Status, message, trace) == want
+			return FingerprintOfType(cfg, want.fpType, stableKey, view.Status, message, trace) == want.hash
 		}
 	}
 

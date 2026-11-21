@@ -64,10 +64,25 @@ type FingerprintPolicy struct {
 	// statuses) | bottom | auto (broken -> bottom, failed -> top).
 	// "" = inherit.
 	SignatureAnchor string `json:"signature_anchor,omitempty"`
+	// MatchType (add-fingerprint-types) is the matching-type SELECTOR:
+	// "" = inherit (the legacy case_scoped/signature_anchor derivation),
+	// "auto" = the rule over stored types (broken -> bottom, failed ->
+	// top), or a concrete type — top | bottom | case_top | case_bottom |
+	// plugin:<id> (the plugin family needs the project's plugin_types
+	// gate on AND the hook healthy; otherwise matching falls back to the
+	// builtin rule, logged). The selector changes MATCHING only: all
+	// builtin types are always stored at ingest.
+	MatchType string `json:"match_type,omitempty"`
+	// PluginTypes (add-fingerprint-types) is the plugin-type compute
+	// gate: the plugin hook's typed facts of these types are stored per
+	// failing result. Empty/nil = none (installing a plugin never forces
+	// row growth — the millions bar stays opt-in). Values carry the
+	// plugin: prefix.
+	PluginTypes []string `json:"plugin_types,omitempty"`
 }
 
 func (p FingerprintPolicy) set() bool {
-	return p.CaseScoped != nil || p.SignatureAnchor != ""
+	return p.CaseScoped != nil || p.SignatureAnchor != "" || p.MatchType != "" || len(p.PluginTypes) > 0
 }
 
 // ValidFingerprintAnchors renders the anchor vocabulary for error
@@ -97,13 +112,13 @@ func ParseFingerprintPolicy(raw []byte) (FingerprintPolicy, bool, error) {
 	}
 	var unknown []string
 	for k := range probe {
-		if k != "case_scoped" && k != "signature_anchor" {
+		if k != "case_scoped" && k != "signature_anchor" && k != "match_type" && k != "plugin_types" {
 			unknown = append(unknown, k)
 		}
 	}
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		return FingerprintPolicy{}, false, fmt.Errorf("unknown fields %s (accepted: case_scoped, signature_anchor)",
+		return FingerprintPolicy{}, false, fmt.Errorf("unknown fields %s (accepted: case_scoped, signature_anchor, match_type, plugin_types)",
 			strings.Join(unknown, ", "))
 	}
 	var p FingerprintPolicy
@@ -113,7 +128,21 @@ func ParseFingerprintPolicy(raw []byte) (FingerprintPolicy, bool, error) {
 	if p.SignatureAnchor != "" && !validAnchorVocab(p.SignatureAnchor) {
 		return FingerprintPolicy{}, false, fmt.Errorf("signature_anchor %q must be %s", p.SignatureAnchor, ValidFingerprintAnchors())
 	}
+	if p.MatchType != "" && !ValidFingerprintType(p.MatchType) {
+		return FingerprintPolicy{}, false, fmt.Errorf("match_type %q must be %s", p.MatchType, ValidFingerprintTypes())
+	}
+	for _, pt := range p.PluginTypes {
+		if !IsPluginFingerprintType(pt) {
+			return FingerprintPolicy{}, false, fmt.Errorf("plugin_types entry %q must be a plugin: type (plugin:<id>)", pt)
+		}
+	}
 	return p, p.set(), nil
+}
+
+// ValidFingerprintTypes renders the match_type vocabulary for error
+// messages (the honest 400 names it).
+func ValidFingerprintTypes() string {
+	return "auto | top | bottom | case_top | case_bottom | plugin:<id>"
 }
 
 // ValidateFingerprintPolicy checks a policy write: PARTIAL policies are
@@ -121,6 +150,14 @@ func ParseFingerprintPolicy(raw []byte) (FingerprintPolicy, bool, error) {
 func ValidateFingerprintPolicy(p FingerprintPolicy) error {
 	if p.SignatureAnchor != "" && !validAnchorVocab(p.SignatureAnchor) {
 		return fmt.Errorf("signature_anchor %q must be %s", p.SignatureAnchor, ValidFingerprintAnchors())
+	}
+	if p.MatchType != "" && !ValidFingerprintType(p.MatchType) {
+		return fmt.Errorf("match_type %q must be %s", p.MatchType, ValidFingerprintTypes())
+	}
+	for _, pt := range p.PluginTypes {
+		if !IsPluginFingerprintType(pt) {
+			return fmt.Errorf("plugin_types entry %q must be a plugin: type (plugin:<id>)", pt)
+		}
 	}
 	return nil
 }
@@ -229,6 +266,12 @@ func (s *Service) fpCfgFor(ctx context.Context, q fpQuerier, project string) Fin
 		}
 		if p.SignatureAnchor != "" {
 			cfg.SignatureAnchor = p.SignatureAnchor
+		}
+		if p.MatchType != "" {
+			cfg.MatchType = p.MatchType
+		}
+		if len(p.PluginTypes) > 0 {
+			cfg.PluginTypes = p.PluginTypes
 		}
 	}
 	if gp, set, err := globalFingerprintPolicyTx(ctx, q, s.db.Rebind); err != nil {

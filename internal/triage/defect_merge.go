@@ -297,15 +297,31 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	if err := s.moveAliasClaimsTx(ctx, tx, project, src.ID, tgt.ID); err != nil {
 		return nil, err
 	}
-	if err := s.claimFingerprintTx(ctx, tx, project, src.Fingerprint, tgt.ID, ClaimDefectMerge, actor, mergeSeed); err != nil {
+	// The typed claims: the source's OWN stored (type, hash) pair rides
+	// first (fp_type — a merge never rewrites identity, the survivor
+	// inherits the routing), then the EVERY-TYPE enrichment (X7): the
+	// merge seed's and every pinned shape's stored facts are claimed for
+	// the survivor in all their types — a match_type flip after the merge
+	// keeps routing every merged shape to the survivor, no backfill owed.
+	if err := s.claimFingerprintTx(ctx, tx, project, src.FpType, src.Fingerprint, tgt.ID, ClaimDefectMerge, actor, mergeSeed); err != nil {
 		return nil, err
 	}
+	if mergeSeed != "" {
+		if err := s.claimResultTypesTx(ctx, tx, project, mergeSeed, tgt.ID, ClaimDefectMerge, actor, true); err != nil {
+			return nil, err
+		}
+	}
 	for _, ps := range applied.pinnedShapes {
-		if ps.fingerprint == src.Fingerprint {
+		if ps.fingerprint == src.Fingerprint && ps.fpType == src.FpType {
 			continue // already claimed (the source's own shape, above)
 		}
-		if err := s.claimFingerprintTx(ctx, tx, project, ps.fingerprint, tgt.ID, ClaimDefectMerge, actor, ps.seed); err != nil {
+		if err := s.claimFingerprintTx(ctx, tx, project, ps.fpType, ps.fingerprint, tgt.ID, ClaimDefectMerge, actor, ps.seed); err != nil {
 			return nil, err
+		}
+		if ps.seed != "" {
+			if err := s.claimResultTypesTx(ctx, tx, project, ps.seed, tgt.ID, ClaimDefectMerge, actor, true); err != nil {
+				return nil, err
+			}
 		}
 	}
 

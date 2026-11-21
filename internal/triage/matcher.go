@@ -56,6 +56,32 @@ type matchInput struct {
 	// re-entry keeps continuity without rewriting history. Empty on the
 	// ingest paths (a plain miss has no lineage).
 	splitFromDefect string
+	// pluginTypes (add-fingerprint-types): whether plugin-typed matching
+	// may participate in THIS resolution — true on the async paths (the
+	// consumer, the retriage/split/override passes), false on the ingest
+	// stamp (MatchFailureTx: plugins are async-consumer-only by law; a
+	// plugin-selected project stamps with the builtin rule at ingest and
+	// the consumer's typed pass heals).
+	pluginTypes bool
+}
+
+// matchTypeForInput resolves the CONCRETE fingerprint type one failure
+// matches under: the project's selector (fpolicy.go — match_type, or
+// the legacy case_scoped/signature_anchor spelling), with plugin
+// selections gated on the hook's health (a down or ingest-side hook
+// falls back to the builtin rule, logged rate-limited — builtin
+// matching never breaks while a plugin is unavailable).
+func (s *Service) matchTypeForInput(cfg FingerprintConfig, in matchInput) string {
+	sel := cfg.MatchType
+	if IsPluginFingerprintType(sel) && (!in.pluginTypes || !s.pluginTypeAvailable(sel)) {
+		why := "no plugin hook attached"
+		if in.pluginTypes {
+			why = "the plugin hook is down or timed out"
+		}
+		s.hookFallbackWarn(sel, why)
+		return ResolveMatchType(cfg, "", in.status, false)
+	}
+	return ResolveMatchType(cfg, sel, in.status, true)
 }
 
 // matchResultTx runs the matching order for one failure inside the
@@ -63,8 +89,8 @@ type matchInput struct {
 // (message-tier | plain) suggestion upsert → scope suggestions.
 // The fingerprint config is resolved PER PROJECT by the CALLER and
 // threaded in (fpolicy.go: project > global row > boot config —
-// case_scoped + signature_anchor; one resolution per failure/event,
-// never one per tier — fix round M-g).
+// case_scoped + signature_anchor + match_type; one resolution per
+// failure/event, never one per tier — fix round M-g).
 func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, in matchInput, cfg FingerprintConfig, ovc *overrideBatchCache) error {
 	// Tiers 1-2 (pattern overrides, fingerprint aliases, computed
 	// fingerprint): a full-confidence match attaches. resolveAttachTx is
@@ -81,13 +107,14 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 		return err
 	}
 
-	fp := Fingerprint(cfg, in.stableKey, in.status, in.message, in.trace)
+	fpType := s.matchTypeForInput(cfg, in)
+	fp := FingerprintOfType(cfg, fpType, in.stableKey, in.status, in.message, in.trace)
 	sig := SignatureParts(cfg, in.status, in.message, in.trace)
 
 	// 3. Message-only tier: same normalized message, different surviving
 	// trace — suggest the merge, never attach.
 	candidate := ""
-	if d, err := s.activeDefectByMessageKeyTx(ctx, tx, in.project, MessageKey(cfg, in.status, in.message), fp); err != nil {
+	if d, err := s.activeDefectByMessageKeyTx(ctx, tx, in.project, MessageKey(cfg, in.status, in.message), fp, fpType); err != nil {
 		return err
 	} else if d != nil {
 		candidate = d.ID
@@ -109,20 +136,23 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 	// and upgrades an existing plain suggestion to the message tier when
 	// a candidate defect appears after it opened.
 	// 4-tier-1: the LIVE upsert (fix-suggestion-lifecycle). The conflict
-	// target is uq_suggestions_live_fp (open OR dismissed): a dismissed
-	// row BUMPS silently (occurrences++, dismissed_seen++, last_seen)
-	// instead of re-minting, and the resurface rule rides the same
-	// statement so the hot path needs no extra query: a dismissed row
-	// whose dismissed_until has passed flips back open on the failure
+	// target is uq_suggestions_live_fp — TYPED (add-fingerprint-types):
+	// (project, fp_type, fingerprint) over open OR dismissed rows. A
+	// dismissed row BUMPS silently (occurrences++, dismissed_seen++,
+	// last_seen) instead of re-minting, and the resurface rule rides the
+	// same statement so the hot path needs no extra query: a dismissed
+	// row whose dismissed_until has passed flips back open on the failure
 	// that woke it. The last_result_id guard keeps replay idempotent;
 	// the defect_id/confidence/signature upgrades keep the
-	// message-tier promotion exactly as before.
+	// message-tier promotion exactly as before. The type rides the key:
+	// the same shape under another type is another triage question, never
+	// a bump of a row a human dismissed under the old type.
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, defect_id, case_id, result_id,
+		`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, fp_type, defect_id, case_id, result_id,
 			 category, state, sample_status, sample_message, sample_trace, occurrences, last_result_id,
 			 confidence, signature, root_cause_key, split_from_defect, first_seen_at, last_seen_at, updated_at)
-		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (project_id, fingerprint) WHERE kind = 'fingerprint' AND state IN ('open', 'dismissed')
+		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (project_id, fp_type, fingerprint) WHERE kind = 'fingerprint' AND state IN ('open', 'dismissed')
 		 DO UPDATE SET occurrences = triage_suggestions.occurrences + 1, last_seen_at = excluded.last_seen_at,
 			updated_at = excluded.updated_at, last_result_id = excluded.result_id,
 			dismissed_seen = CASE WHEN triage_suggestions.state = 'dismissed' THEN triage_suggestions.dismissed_seen + 1
@@ -138,7 +168,7 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 			signature = CASE WHEN excluded.signature <> '' THEN excluded.signature ELSE triage_suggestions.signature END,
 			root_cause_key = CASE WHEN excluded.root_cause_key <> '' THEN excluded.root_cause_key ELSE triage_suggestions.root_cause_key END
 		 WHERE triage_suggestions.last_result_id <> excluded.result_id`),
-		model.NewID(model.PrefixSuggestion), in.project, fp, defectID, in.caseID, in.resultID,
+		model.NewID(model.PrefixSuggestion), in.project, fp, fpType, defectID, in.caseID, in.resultID,
 		in.status, boundText(in.message, 2000), boundText(in.trace, s.cfg.SuggestionTraceBound),
 		in.resultID, confidence, string(sigJSON), RootCauseKeyOf(sig), nilIfEmpty(in.splitFromDefect),
 		in.resultCreatedAt, nowMillis(), nowMillis()); err != nil {
@@ -224,22 +254,26 @@ func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput
 			return d, nil
 		}
 	}
-	fp := Fingerprint(cfg, in.stableKey, in.status, in.message, in.trace)
-	// Tier 1b (fix-suggestion-lifecycle): one indexed point read on the
-	// alias PK (project_id, fingerprint). A confirm-into, a message-tier
-	// merge or a defect merge claimed this shape for the future; the
-	// claim is the human's word, it outlives the merged-away source and
-	// survives the source's own fingerprint going dormant.
-	if d, err := s.aliasDefectByFingerprintTx(ctx, tx, in.project, fp); err != nil {
+	fpType := s.matchTypeForInput(cfg, in)
+	fp := FingerprintOfType(cfg, fpType, in.stableKey, in.status, in.message, in.trace)
+	// Tier 1b (fix-suggestion-lifecycle, TYPED by add-fingerprint-types):
+	// one indexed point read on the alias PK (project_id, fp_type,
+	// fingerprint). A confirm-into, a message-tier merge, a defect merge
+	// or — the flip law's core (X7) — any member gain claimed this shape
+	// FOR THIS TYPE; the claim is the human's word, it outlives the
+	// merged-away source and survives the source's own fingerprint going
+	// dormant.
+	if d, err := s.aliasDefectByFingerprintTx(ctx, tx, in.project, fpType, fp); err != nil {
 		return nil, err
 	} else if d != nil {
 		return d, nil
 	}
-	return s.activeDefectByFingerprintTx(ctx, tx, in.project, fp)
+	return s.activeDefectByFingerprintTx(ctx, tx, in.project, fpType, fp)
 }
 
 // MatchFailureTx implements ingest.DefectMatcher — the ingest-time
-// defect stamp (add-defect-view-refactoring DATA BUG B1). It runs the
+// defect stamp (add-defect-view-refactoring DATA BUG B1). It seeds the
+// typed fingerprint facts and, for BUILTIN-selected projects, runs the
 // attach tiers inside the CALLER'S transaction (the same tx that
 // inserted the result) and stamps test_results.defect_id + records the
 // defect_occurrences row via attachTx — atomically with the insert, so
@@ -248,6 +282,11 @@ func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput
 // idempotent — occurrences keyed (defect_id, result_id), stamps guarded
 // on the empty column). No match → nil error, nothing written: the
 // consumer mints suggestions for those tiers.
+//
+// ASYNC PRIMARIES (add-fingerprint-types, the advisor's split-brain
+// ruling): a plugin-type-selected project seeds facts ONLY here — the
+// attach is the consumer's (one attach, under the plugin type; the
+// builtin fallback at ingest time would double-attach and mis-group).
 //
 // Mute law (pinned): occurrences record regardless of case mutes —
 // mutes gate CI verdicts and queue noise, never the defect's history
@@ -261,13 +300,40 @@ func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput
 // reopen/mute). invalid/dismissed defects never match (not in
 // activeDefectStates) — their failures fall to suggestions for a human.
 func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.DefectMatchInput) error {
+	// THE FACTS (add-fingerprint-types): the builtin typed hashes seed
+	// in the result's OWN transaction — part of the insert, like
+	// message_key; plugin types are the async consumer's hook, NEVER
+	// this path (the placement law).
+	if err := s.SeedResultFingerprintsTx(ctx, tx, FactSeedInput{
+		ProjectID: in.ProjectID, ResultID: in.ResultID, Status: in.Status,
+		Message: in.Message, Trace: in.Trace, StableKey: in.StableKey,
+	}); err != nil {
+		return fmt.Errorf("seed typed fingerprints: %w", err)
+	}
+	// ASYNC PRIMARIES STAMP NOTHING (the advisor's split-brain ruling,
+	// mid-flight): a project whose matching type is a PLUGIN type must
+	// not attach here — the builtin-rule fallback would attach to the
+	// builtin claim's defect while the consumer's typed pass attaches
+	// under the plugin type, possibly to a DIFFERENT defect: two
+	// attaches, wrong grouping, the stamp's empty-guard keeping the
+	// wrong one. With async primaries this is the NORMAL path, not an
+	// edge. The stamp seeds facts only; the consumer owns the attach
+	// (its latency = consumer lag — better than two attaches).
+	cfg := s.fpCfgFor(ctx, tx, in.ProjectID)
+	if IsPluginFingerprintType(cfg.MatchType) {
+		return nil
+	}
 	seq := ids.NewEventSequencer()
 	mi := matchInput{
 		project: in.ProjectID, testRunID: in.TestRunID, resultID: in.ResultID, caseID: in.CaseID,
 		status: in.Status, message: in.Message, trace: in.Trace, stableKey: in.StableKey,
 		resultCreatedAt: in.CreatedAt,
+		// pluginTypes=false: the ingest stamp never consults a plugin —
+		// builtin-selected projects stamp with the builtin rule here;
+		// plugin-selected projects returned above.
+		pluginTypes: false,
 	}
-	d, err := s.resolveAttachTx(ctx, tx, mi, s.fpCfgFor(ctx, tx, in.ProjectID), nil)
+	d, err := s.resolveAttachTx(ctx, tx, mi, cfg, nil)
 	if err != nil {
 		return fmt.Errorf("resolve defect match: %w", err)
 	}
@@ -408,17 +474,18 @@ func (s *Service) activeDefectByIDTx(ctx context.Context, tx *sql.Tx, id string)
 
 // activeDefectByMessageKeyTx finds the message-tier candidate: the
 // oldest active computed defect whose normalized message identity
-// matches and whose fingerprint differs (an equal fingerprint was the
-// full tier, handled before — and an overridden defect never appears
-// here: its abandoned shape must stay unclaimed).
-func (s *Service) activeDefectByMessageKeyTx(ctx context.Context, tx *sql.Tx, project, messageKey, fp string) (*Defect, error) {
+// matches and whose TYPED fingerprint differs ((fp_type, fingerprint)
+// pair — an equal pair was the full tier, handled before — and an
+// overridden defect never appears here: its abandoned shape must stay
+// unclaimed).
+func (s *Service) activeDefectByMessageKeyTx(ctx context.Context, tx *sql.Tx, project, messageKey, fp, fpType string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
 	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
-		 WHERE project_id = ? AND message_key = ? AND fingerprint <> ? AND match_source = 'computed'
+		 WHERE project_id = ? AND message_key = ? AND NOT (fingerprint = ? AND fp_type = ?) AND match_source = 'computed'
 		   AND message_key <> '' AND state IN `+activeDefectStates+`
 		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at
-		 LIMIT 1`), project, messageKey, fp)
+		 LIMIT 1`), project, messageKey, fp, fpType)
 	d, err := scanDefect(row)
 	if err != nil {
 		if err == sql.ErrNoRows {

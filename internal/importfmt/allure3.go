@@ -45,8 +45,11 @@ import (
 // from the source.
 //
 // Fidelity: missing fields stay missing. flaky/muted/known flags,
-// groupedLabels, description and the hidden/masked parameter flags have
-// no allure2 result-file equivalent and are dropped (documented limits);
+// groupedLabels and the hidden/masked parameter flags have no allure2
+// result-file equivalent and are dropped (documented limits);
+// description/descriptionHtml now CARRY (openspec
+// add-case-descriptions-versions — serialized to the result-file
+// shape, sanitized/converted at the ingest parse);
 // setup/teardown steps fold to result-level attachment refs — the model
 // layer has no before/after-stage concept (same policy as allure2-report).
 // Per-record facts (status, error, timing, labels, parameters, links,
@@ -93,6 +96,8 @@ type a3Result struct {
 	Start       int64         `json:"start"`
 	Stop        int64         `json:"stop"`
 	Status      string        `json:"status"`
+	Description string        `json:"description"`     // markdown (add-case-descriptions-versions)
+	DescHTML    string        `json:"descriptionHtml"` // html — sanitized + converted at the ingest parse
 	Labels      []model.Label `json:"labels"`
 	Parameters  []a3Param     `json:"parameters"`
 	Links       []model.Link  `json:"links"`
@@ -369,18 +374,20 @@ func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *Imp
 func emitA3Result(em *Emitter, key string, rec a3Result, attLinks map[string]bool) error {
 	rep := em.Report()
 	rf := resultFile{
-		UUID:       rec.ID,
-		HistoryID:  rec.HistoryID,
-		TestCaseID: rec.TestCase.ID,
-		Name:       rec.Name,
-		FullName:   rec.FullName,
-		Status:     string(model.NormalizeStatus(rec.Status)),
-		Start:      rec.Start,
-		Stop:       rec.Stop,
-		Parameters: a3Params(rec.Parameters),
-		Labels:     rec.Labels,
-		Links:      rec.Links,
-		AIVerdict:  boundAIVerdictPass(rec.AIVerdict),
+		UUID:        rec.ID,
+		HistoryID:   rec.HistoryID,
+		TestCaseID:  rec.TestCase.ID,
+		Name:        rec.Name,
+		FullName:    rec.FullName,
+		Status:      string(model.NormalizeStatus(rec.Status)),
+		Start:       rec.Start,
+		Stop:        rec.Stop,
+		Description: rec.Description,
+		DescHTML:    rec.DescHTML,
+		Parameters:  a3Params(rec.Parameters),
+		Labels:      rec.Labels,
+		Links:       rec.Links,
+		AIVerdict:   boundAIVerdictPass(rec.AIVerdict),
 	}
 	if rec.Error != nil {
 		rf.StatusDetails = resultFileStatusDetails{Message: rec.Error.Message, Trace: rec.Error.Trace}
