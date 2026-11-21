@@ -17,7 +17,7 @@
  *   - SIGNATURE: the first message line in mono + "Matching on …" +
  *     "Open signature →" (replaces the clipped fingerprint chip: the
  *     full hash lives on the Signature tab, never a tooltip);
- *   - ISSUES: tracker-glyph chips or "No linked issues" with the link
+ *   - LINKS: type-icon chips (tracker glyph beside issue rows) or
  *     to the Issues tab;
  *   - MUTES summary.
  */
@@ -43,7 +43,8 @@ import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
-import type { DefectIssueView } from '@/components/defects/issues'
+import type { DefectLinkView, LinkTypeView } from '@/components/defects/links'
+import { linkLabel, openIssueCount } from '@/components/defects/links'
 import type { SignatureDefect } from '@/components/defects/signature'
 
 const props = defineProps<{
@@ -57,8 +58,10 @@ const props = defineProps<{
    *  badge): ticks newest-first like the API answers */
   timeline?: DefectTimelineTick[]
   timelineLoading?: boolean
-  /** the defect's linked issues (the view's feed) */
-  issues?: DefectIssueView[]
+  /** the defect's typed links (the view's feed) */
+  links?: DefectLinkView[]
+  /** the org's link-type registry (icon + label lookup for the chips) */
+  linkTypes?: LinkTypeView[]
 }>()
 
 const emit = defineEmits<{
@@ -66,7 +69,7 @@ const emit = defineEmits<{
   'policy-saved': []
   /** the rail's links into the view's tab set (the v2 law) */
   'open-signature': []
-  'open-issues': []
+  'open-links': []
 }>()
 
 const toast = useToastStore()
@@ -324,9 +327,15 @@ const firstMessageLine = computed(() => props.defect.message?.split('\n')[0] ?? 
 
 /** the tracker glyph name per tracker field (github/gitlab brand
  *  marks; anything else reads as a custom link) */
-function trackerIcon(tracker: string): string {
-  if (tracker === 'github' || tracker === 'gitlab') return tracker
-  return 'link'
+/** the rail chip model (add-defect-typed-links): the registry type's
+ *  icon, with the tracker glyph riding the meta line for issue rows */
+function chipIcon(l: DefectLinkView): string {
+  return props.linkTypes?.find((t) => t.key === l.typeKey)?.icon ?? 'link'
+}
+
+function chipTracker(l: DefectLinkView): string {
+  if (l.tracker === 'github' || l.tracker === 'gitlab') return l.tracker
+  return ''
 }
 
 const mutesSummary = computed(() => {
@@ -656,57 +665,68 @@ const mutesSummary = computed(() => {
       </button>
     </section>
 
-    <!-- the ISSUES line (v2 §3.1: chips or the honest empty state) -->
+    <!-- the LINKS line (v2 §3.1 reborn typed: chips or the honest empty
+         state; the counter obeys the count law — open issue-type only) -->
     <section
       class="ov-sec ov-rail"
-      aria-label="Issues"
-      data-testid="overview-issues"
+      aria-label="Links"
+      data-testid="overview-links"
     >
       <h3 class="ov-h">
-        Issues
+        Links
         <PreactIsland
-          v-if="issues?.length"
+          v-if="openIssueCount(links ?? []) > 0"
           :comp="Counter"
-          :island-props="{ count: issues.length, size: 's' }"
+          :island-props="{ count: openIssueCount(links ?? []), size: 's' }"
         />
       </h3>
       <ul
-        v-if="issues?.length"
+        v-if="links?.length"
         class="ov-issues"
       >
         <li
-          v-for="i in issues"
-          :key="i.id"
+          v-for="l in links"
+          :key="l.id"
         >
           <a
-            v-if="safeHref(i.url)"
+            v-if="safeHref(l.url)"
             class="ov-issue-link"
-            :href="safeHref(i.url)"
+            :href="safeHref(l.url)"
             target="_blank"
             rel="noopener noreferrer"
-            :title="i.title || i.url"
+            :title="l.title || l.url"
           ><TorIcon
-            :name="trackerIcon(i.tracker)"
+            :name="chipIcon(l)"
             :size="12"
-          /> {{ i.issueRef || i.url }}</a>
+          /><TorIcon
+            v-if="chipTracker(l)"
+            class="ov-chip-tracker"
+            :name="chipTracker(l)"
+            :size="10"
+          /> {{ linkLabel(l) }}</a>
           <span
             v-else
             class="ov-issue-link"
-            :title="i.title || i.url"
+            :title="l.title || l.url"
           ><TorIcon
-            :name="trackerIcon(i.tracker)"
+            :name="chipIcon(l)"
             :size="12"
-          /> {{ i.issueRef || i.url }}</span>
+          /><TorIcon
+            v-if="chipTracker(l)"
+            class="ov-chip-tracker"
+            :name="chipTracker(l)"
+            :size="10"
+          /> {{ linkLabel(l) }}</span>
         </li>
       </ul>
       <button
         v-else
         class="ov-signature-link"
         type="button"
-        data-testid="overview-open-issues"
-        @click="emit('open-issues')"
+        data-testid="overview-open-links"
+        @click="emit('open-links')"
       >
-        No linked issues. Link or create one →
+        No links yet. Add one →
       </button>
     </section>
 
@@ -987,6 +1007,11 @@ const mutesSummary = computed(() => {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
   border-radius: var(--tor-radius-control);
+}
+/* the tracker glyph inside a link chip (beside the type icon) */
+.ov-chip-tracker {
+  color: var(--color-text-muted);
+  margin-left: -3px;
 }
 /* the issues chips */
 .ov-issues {

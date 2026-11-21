@@ -72,7 +72,7 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(groups).toEqual(['Project · demo', 'My account'])
     const topicLabels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(topicLabels).toEqual([
-      'General', 'Defects', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
+      'General', 'Defects', 'Links', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
       'Virtual projects',
       'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])
@@ -93,7 +93,7 @@ describe('SettingsView — the scope + topic IA', () => {
     const w = await mountView()
     const labels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(labels).toEqual([
-      'General', 'Defects', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
+      'General', 'Defects', 'Links', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
       'Virtual projects',
       'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])

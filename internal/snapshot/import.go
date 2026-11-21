@@ -54,6 +54,7 @@ var globalSections = map[string]string{
 	"settings":       "config",
 	"template_vars":  "config",
 	"link_templates": "config",
+	"link_types":     "config",
 	"trackers":       "config",
 	"plugin_state":   "plugins",
 }
@@ -277,6 +278,9 @@ func (im *Importer) importSections(ctx context.Context, tx *sql.Tx, project stri
 	if err := im.importLinkTemplates(ctx, tx, snap, sum); err != nil {
 		return err
 	}
+	if err := im.importLinkTypes(ctx, tx, snap, sum); err != nil {
+		return err
+	}
 	if err := im.importTrackers(ctx, tx, snap, sum); err != nil {
 		return err
 	}
@@ -295,10 +299,11 @@ func (im *Importer) deniedGlobalSections(snap *Snapshot) []string {
 		"plugin_state":   len(snap.Sections.PluginState.Entries),
 		"template_vars":  len(snap.Sections.TemplateVars.Vars),
 		"link_templates": len(snap.Sections.LinkTemplates.Links),
+		"link_types":     len(snap.Sections.LinkTypes.Types),
 		"trackers":       len(snap.Sections.Trackers.Trackers),
 	}
 	var denied []string
-	for _, name := range []string{"settings", "plugin_state", "template_vars", "link_templates", "trackers"} {
+	for _, name := range []string{"settings", "plugin_state", "template_vars", "link_templates", "link_types", "trackers"} {
 		if counts[name] == 0 {
 			continue
 		}
@@ -696,6 +701,38 @@ func (im *Importer) importLinkTemplates(ctx context.Context, tx *sql.Tx, snap *S
 			return fmt.Errorf("snapshot: import link_template %s: %w", l.Name, err)
 		}
 		sum.Counts["link_templates"]++
+	}
+	return nil
+}
+
+// importLinkTypes restores the org-wide link-type registry by key.
+// UPSERT-ONLY by design (add-defect-typed-links): restored rows
+// relabel/reshape — icon, label, has_state, position — but no import
+// path DELETES, so the builtin issue row (and any row a live instance
+// added) survives every restore. The has_state flag of the builtin
+// issue stays pinned server-side anyway: the upsert below lets a
+// snapshot carry it, but the API surface never writes it off.
+func (im *Importer) importLinkTypes(ctx context.Context, tx *sql.Tx, snap *Snapshot, sum *ImportSummary) error {
+	sum.Sections["link_types"] = len(snap.Sections.LinkTypes.Types)
+	for _, t := range snap.Sections.LinkTypes.Types {
+		hasState, builtin := 0, 0
+		if t.HasState {
+			hasState = 1
+		}
+		if t.Builtin {
+			builtin = 1
+		}
+		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
+			INSERT INTO link_types (key, label, icon, has_state, builtin, position, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'snapshot')
+			ON CONFLICT (key) DO UPDATE SET
+				label = excluded.label, icon = excluded.icon,
+				has_state = CASE WHEN link_types.builtin = 1 THEN link_types.has_state ELSE excluded.has_state END,
+				position = excluded.position`),
+			t.Key, t.Label, t.Icon, hasState, builtin, t.Position, im.now().UnixMilli()); err != nil {
+			return fmt.Errorf("snapshot: import link_type %s: %w", t.Key, err)
+		}
+		sum.Counts["link_types"]++
 	}
 	return nil
 }

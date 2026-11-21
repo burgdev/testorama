@@ -1,21 +1,17 @@
-// Defect issue links + the copy-text composer (openspec
-// add-defect-issues). Two halves of one surface:
+// The defect issue composer (openspec add-defect-issues, then
+// add-defect-typed-links): the sectioned snapshot renderer shared by the
+// copy-issue-text dialog (GET /defects/{id}/issue-draft) and the
+// create-issue endpoint (POST /defects/{id}/issues/create) — the SAME
+// server-side fn, so the dialog's live preview is exactly what gets
+// filed. Markdown (fenced blocks + <details> collapses) and plain text
+// (separators + indentation) formats.
 //
-//   - the MANUAL link store (defect_issues): paste-a-URL rows —
-//     github.com/gitlab.com issue URLs parse to tracker+ref, anything
-//     else http(s) is a custom link. The GET /defects/{id}/issues
-//     handler merges these with the tracker plane's auto-created
-//     tracker_issues mapping (URL-deduped); this table is the chip list.
-//
-//   - the composer template engine: a sectioned snapshot renderer shared
-//     by the copy-issue-text dialog (GET /defects/{id}/issue-draft) and
-//     the create-issue endpoint (POST /defects/{id}/issues/create) —
-//     the SAME server-side fn, so the dialog's live preview is exactly
-//     what gets filed. Markdown (fenced blocks + <details> collapses)
-//     and plain text (separators + indentation) formats.
-//
-// Section data rides the same exported triage surface the defect views
-// use (GetDefect, the timeline scan) — no new cross-package seams.
+// The manual link store this file once carried moved to internal/links
+// as the GENERIC external_links entity (defect + testcase owners, the
+// link_types registry); the URL parse (github/gitlab issue refs) lives
+// there too. Section data rides the same exported triage surface the
+// defect views use (GetDefect, the timeline scan) — no new cross-package
+// seams.
 package triage
 
 import (
@@ -28,193 +24,7 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/burgdev/testorama/internal/model"
 )
-
-// --- manual link store ----------------------------------------------------------
-
-// DefectIssue is one manually linked (or synchronously created) issue.
-type DefectIssue struct {
-	ID       string `json:"id"`
-	DefectID string `json:"defectId"`
-	URL      string `json:"url"`
-	Tracker  string `json:"tracker"`  // github | gitlab | custom
-	IssueRef string `json:"issueRef"` // github/gitlab: owner/repo#N; custom: ""
-	Title    string `json:"title"`
-	AddedBy  string `json:"addedBy"`
-	AddedAt  int64  `json:"addedAt"`
-}
-
-// Issue tracker classes the URL parser derives.
-const (
-	IssueTrackerGitHub = "github"
-	IssueTrackerGitLab = "gitlab"
-	IssueTrackerCustom = "custom"
-)
-
-// issueURLCap bounds one pasted URL.
-const issueURLCap = 2048
-
-// ParseIssueURL classifies a pasted issue URL: github.com/gitlab.com
-// issue paths parse to (tracker, "owner/repo#N"); every other http(s)
-// URL is a custom link with an empty ref. Non-URLs and non-http schemes
-// refuse (400-shaped error; the caller surfaces it verbatim).
-func ParseIssueURL(raw string) (tracker, ref string, err error) {
-	u := strings.TrimSpace(raw)
-	if u == "" {
-		return "", "", badReq("'url' is required")
-	}
-	if len(u) > issueURLCap {
-		return "", "", badReq("url exceeds %d bytes", issueURLCap)
-	}
-	parsed, perr := url.Parse(u)
-	if perr != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return "", "", badReq("url must be an absolute http(s) URL")
-	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return "", "", badReq("url scheme must be http or https")
-	}
-	if parsed.User != nil {
-		return "", "", badReq("url must not carry credentials (user:pass@host)")
-	}
-	host := strings.ToLower(parsed.Hostname())
-	// Path is "/owner/repo/issues/N" (github, gitlab legacy) or
-	// "/group/…/repo/-/issues/N" (gitlab modern). Trailing slashes and
-	// "#issuecomment-…" fragments tolerate. The ref is the repo path
-	// (everything before the issues hop) + "#N" — enough to name the
-	// issue inside the host without the full URL.
-	segs := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-	switch host {
-	case "github.com":
-		// github issue paths are exactly owner/repo/issues/N.
-		if n, segs := issueNumber(segs, false); n != "" && len(segs) == 4 && noEmptySeg(segs) {
-			return IssueTrackerGitHub, strings.Join(segs[:len(segs)-2], "/") + "#" + n, nil
-		}
-	case "gitlab.com":
-		if n, segs := issueNumber(segs, true); n != "" && len(segs) >= 4 && noEmptySeg(segs) {
-			return IssueTrackerGitLab, strings.Join(segs[:len(segs)-2], "/") + "#" + n, nil
-		}
-	}
-	return IssueTrackerCustom, "", nil
-}
-
-// issueNumber extracts the trailing issue number from a split path.
-// dashDir strips gitlab's "/-/" hop ("group/repo/-/issues/N" →
-// "group/repo/issues/N"); the tail must be exactly […, "issues", N].
-func issueNumber(segs []string, dashDir bool) (num string, tail []string) {
-	if dashDir && len(segs) >= 3 && segs[len(segs)-3] == "-" && segs[len(segs)-2] == "issues" {
-		segs = append(segs[:len(segs)-3:len(segs)-3], segs[len(segs)-2:]...)
-	}
-	if len(segs) < 3 || segs[len(segs)-2] != "issues" {
-		return "", nil
-	}
-	n := segs[len(segs)-1]
-	// ASCII digits only: strconv.Atoi would accept "+5"/"-5", and a
-	// unicode digit must never mint an issue ref.
-	if n == "" || len(n) > 12 {
-		return "", nil
-	}
-	for i := 0; i < len(n); i++ {
-		if n[i] < '0' || n[i] > '9' {
-			return "", nil
-		}
-	}
-	return n, segs
-}
-
-func noEmptySeg(segs []string) bool {
-	for _, s := range segs {
-		if s == "" {
-			return false
-		}
-	}
-	return true
-}
-
-// ListDefectIssues lists a defect's manual links, newest first.
-func (s *Service) ListDefectIssues(ctx context.Context, project, defectID string) ([]*DefectIssue, error) {
-	if _, _, _, _, _, err := s.GetDefect(ctx, project, defectID); err != nil {
-		return nil, err // same visibility boundary + no-leak 404 as the detail view
-	}
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT id, defect_id, url, tracker, COALESCE(issue_ref,''), COALESCE(title,''), COALESCE(added_by,''), added_at
-		 FROM defect_issues WHERE defect_id = ? ORDER BY added_at DESC, id DESC`), defectID)
-	if err != nil {
-		return nil, fmt.Errorf("list defect issues: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var out []*DefectIssue
-	for rows.Next() {
-		i, err := scanDefectIssue(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, i)
-	}
-	return out, rows.Err()
-}
-
-func scanDefectIssue(sc interface{ Scan(...any) error }) (*DefectIssue, error) {
-	var i DefectIssue
-	if err := sc.Scan(&i.ID, &i.DefectID, &i.URL, &i.Tracker, &i.IssueRef, &i.Title, &i.AddedBy, &i.AddedAt); err != nil {
-		return nil, err
-	}
-	return &i, nil
-}
-
-// AddDefectIssue stores one manual link (idempotent per (defect, url):
-// re-pasting refreshes title/added_by/added_at and returns the surviving
-// row). The title is optional display text; ” means the UI falls back
-// to issue_ref or the URL.
-func (s *Service) AddDefectIssue(ctx context.Context, actor, project, defectID, rawURL, title string) (*DefectIssue, error) {
-	tracker, ref, perr := ParseIssueURL(rawURL)
-	if perr != nil {
-		return nil, perr
-	}
-	if len(title) > 512 {
-		return nil, badReq("title exceeds 512 bytes")
-	}
-	if _, _, _, _, _, err := s.GetDefect(ctx, project, defectID); err != nil {
-		return nil, err
-	}
-	u := strings.TrimSpace(rawURL)
-	now := nowMillis()
-	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO defect_issues (id, project_id, defect_id, url, tracker, issue_ref, title, added_by, added_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (defect_id, url) DO UPDATE SET
-		   title = excluded.title, added_by = excluded.added_by, added_at = excluded.added_at`),
-		model.NewID("dfi_"), project, defectID, u, tracker, ref, title, actor, now); err != nil {
-		return nil, fmt.Errorf("add defect issue: %w", err)
-	}
-	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT id, defect_id, url, tracker, COALESCE(issue_ref,''), COALESCE(title,''), COALESCE(added_by,''), added_at
-		 FROM defect_issues WHERE defect_id = ? AND url = ?`), defectID, u)
-	i, err := scanDefectIssue(row)
-	if errors.Is(err, sql.ErrNoRows) { // unreachable: the upsert just seeded it
-		return nil, fmt.Errorf("add defect issue: row vanished after upsert")
-	}
-	return i, err
-}
-
-// RemoveDefectIssue drops one manual link. Unknown ids (and ids owned by
-// the tracker plane's auto-mapping, which this store never mints) answer
-// the same no-leak 404 as the defect itself.
-func (s *Service) RemoveDefectIssue(ctx context.Context, project, defectID, issueID string) error {
-	if _, _, _, _, _, err := s.GetDefect(ctx, project, defectID); err != nil {
-		return err
-	}
-	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`DELETE FROM defect_issues WHERE defect_id = ? AND id = ?`), defectID, issueID)
-	if err != nil {
-		return fmt.Errorf("remove defect issue: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return notFound("issue-link", issueID)
-	}
-	return nil
-}
 
 // --- the composer: section snapshot + render --------------------------------------
 

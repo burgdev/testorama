@@ -140,6 +140,14 @@ func (s *Service) caseVisible(ctx context.Context, org, project, caseID string) 
 	return nil
 }
 
+// EnsureCaseVisible is the public case gate for case-owned child
+// surfaces outside this package (add-defect-typed-links: the testcase
+// extlinks routes): the same 404 for missing AND boundary-invisible
+// cases every collab read carries — the no-leak law, one seam.
+func (s *Service) EnsureCaseVisible(ctx context.Context, org, project, caseID string) *ingest.APIError {
+	return s.caseVisible(ctx, org, project, caseID)
+}
+
 // --- comments ----------------------------------------------------------------------
 
 // nowMsCollab is the plane's clock.

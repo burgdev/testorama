@@ -691,6 +691,28 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", pID, "issues", "{name}")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", pID, "issue-draft")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", pID, "issues", "create")),
+		// Typed external links (openspec add-defect-typed-links): the
+		// GENERIC extlink surface rides the same defect plane as the
+		// issue projection above (reads defects:read — viewer via read:*;
+		// adds/removes/state flips defects:write, developer+).
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", pID, "extlinks")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", pID, "extlinks")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", pID, "extlinks", "{name}")),
+		spSegs(http.MethodPatch, Scope{"defects", "write"}, KindProject, proj("defects", pID, "extlinks", "{name}")),
+		// The testcase-owner twin: case links are collaborative triage
+		// content — reads ride the case read bundle (testcases:read,
+		// viewer via read:*), writes ride the case-collaboration write
+		// bundle (comments:write, developer+ — the same audience that
+		// comments a case links it to its requirement).
+		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases", "{case}", "extlinks")),
+		spSegs(http.MethodPost, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "extlinks")),
+		spSegs(http.MethodDelete, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "extlinks", "{name}")),
+		spSegs(http.MethodPatch, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "extlinks", "{name}")),
+		// The org-wide link-type registry rides the config family (the
+		// link_templates house pattern: config:read/write, instance-plane
+		// gated in the handler for org-stamped callers).
+		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "link-types"),
+		sp(http.MethodPut, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "link-types"),
 		spSegs(http.MethodGet, Scope{"tracker", "read"}, KindProject, proj("trackers", "{name}", "jobs")),
 		sp(http.MethodPost, Scope{}, KindPublic, "api", "v1", "trackers", "{name}", "webhook"),
 

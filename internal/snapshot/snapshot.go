@@ -77,6 +77,10 @@ type Sections struct {
 	// tables — no cap needed (see MaxFilters/MaxDefects for the sized ones).
 	TemplateVars  TemplateVarsSection  `json:"template_vars"`
 	LinkTemplates LinkTemplatesSection `json:"link_templates"`
+	// Link types (add-defect-typed-links): the org-wide registry the
+	// typed external-link surfaces group by — global, config-sized, and
+	// upsert-only on import (the builtin issue row never deletes).
+	LinkTypes LinkTypesSection `json:"link_types"`
 	// Tracker integrations (add-tracker-integrations): the API-managed
 	// tracker definitions (global, config-sized; the trackers.yaml layer
 	// deploys with the config dir and keeps winning — secrets never in the
@@ -265,6 +269,25 @@ type TemplateVarRow struct {
 // config-sized — no cap.
 type LinkTemplatesSection struct {
 	Links []LinkTemplateRow `json:"links"`
+}
+
+// LinkTypesSection carries the org-wide typed-link registry
+// (add-defect-typed-links): the link_types table the external-link
+// surfaces group by. Import is UPSERT-ONLY by design — restored rows
+// relabel/reshape, but no import path deletes (the builtin issue row
+// with its state lifecycle survives every restore).
+type LinkTypesSection struct {
+	Types []LinkTypeRow `json:"types"`
+}
+
+// LinkTypeRow mirrors one link_types row.
+type LinkTypeRow struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Icon     string `json:"icon"`
+	HasState bool   `json:"has_state"`
+	Builtin  bool   `json:"builtin"`
+	Position int    `json:"position"`
 }
 
 // LinkTemplateRow mirrors one link_templates row.

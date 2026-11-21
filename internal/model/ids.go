@@ -14,6 +14,7 @@
 //	run_ testruns        res_ results       usr_ users
 //	grp_ groups          dfc_ defects       dsh_ dashboards
 //	sug_ triage suggestions (fix-suggestion-lifecycle: SUG- display)
+//	lnk_ external links (add-defect-typed-links: LNK- display)
 //
 // Secrets are NEVER ULIDs (design rule 9): bearer tokens are prefix +
 // 32+ random bytes, hash-only at rest (internal/auth). ULIDs identify,
@@ -44,6 +45,11 @@ const (
 	// triage queue rows mint sug_ ids so the UI can render SUG-XXXXXXX
 	// (prefix + the LAST 7 ULID chars) the same law defects render DFC-.
 	PrefixSuggestion = "sug_"
+	// PrefixLink (add-defect-typed-links, the ULID display law): the
+	// generic external_links rows mint lnk_ ids (LNK-XXXXXXX — prefix +
+	// the LAST 7 ULID chars, the collision-safe entropy cut; defect and
+	// testcase owners share the one store).
+	PrefixLink = "lnk_"
 )
 
 // DefaultOrgID is the migration-seeded default organization. Slice 1

@@ -114,7 +114,7 @@ func TestDefectIssueLinkStoreE2E(t *testing.T) {
 	// (values sit ABOVE the real now so DESC keeps them first).
 	now := time.Now().UnixMilli()
 	setAdded := func(id string, at int64) {
-		if _, err := e.dbh.Write.Exec(`UPDATE defect_issues SET added_at = ? WHERE id = ?`, at, id); err != nil {
+		if _, err := e.dbh.Write.Exec(`UPDATE external_links SET added_at = ? WHERE id = ?`, at, id); err != nil {
 			t.Fatal(err)
 		}
 	}

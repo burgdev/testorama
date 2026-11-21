@@ -2357,6 +2357,139 @@
         },
         "type": "object"
       },
+      "ExtLinkAdd": {
+        "description": "Add body",
+        "properties": {
+          "title": {
+            "description": "optional row label",
+            "type": "string"
+          },
+          "type": {
+            "description": "registry key (unknown or absent =\u003e other)",
+            "type": "string"
+          },
+          "url": {
+            "description": "absolute http(s) URL",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "ExtLinkList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "links": {
+                "items": {
+                  "$ref": "#/components/schemas/ExtLinkView"
+                },
+                "type": "array"
+              },
+              "types": {
+                "items": {
+                  "$ref": "#/components/schemas/LinkTypeView"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ExtLinkRow": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "link": {
+                "$ref": "#/components/schemas/ExtLinkView"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ExtLinkState": {
+        "description": "Lifecycle flip body",
+        "properties": {
+          "state": {
+            "description": "open | closed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "ExtLinkView": {
+        "description": "One typed external link (manual row or the tracker plane's read-only mapping)",
+        "properties": {
+          "addedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "addedBy": {
+            "description": "actor who linked (manual rows)",
+            "type": "string"
+          },
+          "id": {
+            "description": "lnk_ ULID (LNK-XXXXXXX display)",
+            "type": "string"
+          },
+          "readOnly": {
+            "description": "tracker rows: the state is the plane's, not ours",
+            "type": "boolean"
+          },
+          "ref": {
+            "description": "owner/repo#N (parsed)",
+            "type": "string"
+          },
+          "source": {
+            "description": "manual | tracker",
+            "type": "string"
+          },
+          "state": {
+            "description": "open | closed (gated by the type's has_state) or the tracker's raw state",
+            "type": "string"
+          },
+          "stateAt": {
+            "description": "epoch ms of the last flip",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stateBy": {
+            "description": "actor of the last flip",
+            "type": "string"
+          },
+          "title": {
+            "description": "optional row label",
+            "type": "string"
+          },
+          "tracker": {
+            "description": "github | gitlab (issue-URL parse) | empty",
+            "type": "string"
+          },
+          "typeKey": {
+            "description": "registry key (tracker rows: issue)",
+            "type": "string"
+          },
+          "url": {
+            "description": "absolute http(s) URL",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "FacetResult": {
         "description": "",
         "properties": {
@@ -3775,6 +3908,89 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "LinkTypeList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "types": {
+                "items": {
+                  "$ref": "#/components/schemas/LinkTypeView"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "LinkTypeView": {
+        "description": "One registry row",
+        "properties": {
+          "builtin": {
+            "description": "server-owned (the seeded issue)",
+            "type": "boolean"
+          },
+          "hasState": {
+            "description": "the type carries the open/closed lifecycle",
+            "type": "boolean"
+          },
+          "icon": {
+            "description": "icon name (the TorIcon LINK_ICONS palette; unknown falls back to link)",
+            "type": "string"
+          },
+          "key": {
+            "description": "slug key",
+            "type": "string"
+          },
+          "label": {
+            "description": "display label",
+            "type": "string"
+          },
+          "position": {
+            "description": "render order (the editor drags it)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "LinkTypesSet": {
+        "description": "Registry replace body (list order = position)",
+        "properties": {
+          "types": {
+            "items": {
+              "description": "",
+              "properties": {
+                "hasState": {
+                  "description": "carries the open/closed lifecycle (locked true on the builtin issue)",
+                  "type": "boolean"
+                },
+                "icon": {
+                  "description": "icon name",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "slug key",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "display label",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "types"
+        ],
         "type": "object"
       },
       "Links": {
@@ -14100,6 +14316,76 @@
         ]
       }
     },
+    "/api/v1/config/link-types": {
+      "get": {
+        "description": "The org-wide link-type registry in render order (key, label, icon name, has_state, builtin; seeded issue/requirement/other)",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkTypeList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List link types",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "Replace the registry (list order = position): relabel/re-icon/re-order freely; the builtin issue type cannot be dropped or de-stated (the tracker plane depends on it); a type links still reference refuses the drop with its count (409)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkTypesSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkTypeList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Replace link types",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/config/links": {
       "get": {
         "description": "Run link templates (links.yaml entries locked, API rows editable) + the namespaces/filters they may use",
@@ -17740,6 +18026,267 @@
           }
         },
         "summary": "Compare defect occurrences",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/extlinks": {
+      "get": {
+        "description": "The defect's typed external links grouped by the org registry (links newest first + the registry in render order; manual rows unioned with the tracker plane's read-only mappings as type issue, URL-deduped)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtLinkList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "List a defect's typed links",
+        "tags": [
+          "triage"
+        ]
+      },
+      "post": {
+        "description": "Link any http(s) URL with a registry type (unknown or absent type falls back to other; re-pasting the same URL refreshes its row without touching the state; lnk_ ids)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtLinkAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtLinkRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Add a typed link",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/extlinks/{name}": {
+      "delete": {
+        "description": "Remove one manual link (tracker mappings are the plane's rows and answer the same 404)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Remove a typed link",
+        "tags": [
+          "triage"
+        ]
+      },
+      "patch": {
+        "description": "Flip a manual link's open/closed lifecycle (gated by the type's has_state — a stateless type answers 409; the closed-button ask)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtLinkState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtLinkRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Open or close a typed link",
         "tags": [
           "triage"
         ]
@@ -24441,6 +24988,267 @@
           }
         },
         "summary": "Stream a comment attachment",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testcases/{case}/extlinks": {
+      "get": {
+        "description": "The case's typed external links (manual rows only in v1 — the tracker sync mapping is defect-owned) + the registry in render order",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtLinkList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "List a case's typed links",
+        "tags": [
+          "query"
+        ]
+      },
+      "post": {
+        "description": "Link any http(s) URL with a registry type to the case (requirement references are the v1 shape; unknown type falls back to other)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtLinkAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtLinkRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Add a typed case link",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testcases/{case}/extlinks/{name}": {
+      "delete": {
+        "description": "Remove one manual case link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Remove a typed case link",
+        "tags": [
+          "query"
+        ]
+      },
+      "patch": {
+        "description": "Flip a manual case link's lifecycle (gated by the type's has_state)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtLinkState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtLinkRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Open or close a typed case link",
         "tags": [
           "query"
         ]

@@ -88,7 +88,8 @@ function stripComments(text: string): string {
  *   ActivityTab        .a-dot (actor initials) + .a-meta (actor · time
  *                      attribution, lane E's attribution category)
  *   CaseResultsTab     .c-meta (duration · time attribution bundle)
- *   IssuesTab          .iss-meta (source · state · addedBy · time)
+ *   LinksTab           .lks-meta (source · state · addedBy · time · LNK-
+ *                      id) + .lks-typebtn (the type-picker chip)
  *   OverviewTab        .ov-issue-link (issueRef/url id chip)
  *   RunsGroupHeader    .r-branch (branch ref chip) + .r-when (time)
  *                      + .r-vs (the M8 per-row vs verb, auxiliary
@@ -162,7 +163,10 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/RegistryRow.vue': [4, 2],
   'components/defects/tabs/ActivityTab.vue': [2, 0],
   'components/defects/tabs/CasesTab.vue': [0, 1],
-  'components/defects/tabs/IssuesTab.vue': [1, 0],
+  // add-defect-typed-links: LinksTab replaces IssuesTab — 2 aux (the
+  // type-picker buttons at the licensed 2xs chip step + the row meta
+  // line: source · state · addedBy · when · LNK- id)
+  'components/defects/tabs/LinksTab.vue': [2, 0],
   'components/defects/tabs/OverviewTab.vue': [1, 0],
   // fix-defect-runs-parity: the runs surface extraction (opus 4.3) —
   // RunsTab's ledger split across the family: RunsRow keeps the aux

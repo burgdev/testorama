@@ -57,7 +57,7 @@ export type DefectsDetailTab =
   | 'overview'
   | 'testruns'
   | 'testcases'
-  | 'issues'
+  | 'links'
   | 'signature'
   | 'activity'
 
@@ -65,18 +65,21 @@ const DETAIL_TABS: readonly DefectsDetailTab[] = [
   'overview',
   'testruns',
   'testcases',
-  'issues',
+  'links',
   'signature',
   'activity',
 ]
 
 /** v1 detail-tab names → their v2 home (Runs → Test runs, Cases →
- *  Test cases, Pattern → Signature per Q3). Unknown values drop to
- *  Overview. Exported for the route specs. */
+ *  Test cases, Pattern → Signature per Q3; Issues → Links per
+ *  add-defect-typed-links — the tab generalizes the issue chips to the
+ *  typed registry). Unknown values drop to Overview. Exported for the
+ *  route specs. */
 const LEGACY_DETAIL_TABS: Record<string, DefectsDetailTab> = {
   runs: 'testruns',
   cases: 'testcases',
   pattern: 'signature',
+  issues: 'links',
 }
 
 export function migrateDetailTab(raw: unknown): DefectsDetailTab {

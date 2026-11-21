@@ -28,7 +28,7 @@ beforeEach(() => {
     if (path.endsWith('/mutes')) return Promise.resolve({ data: [], page: { total: 0 } })
     if (path.endsWith('/defects/timeline')) return Promise.resolve({ data: {} })
     if (/\/defects\/d\d+$/.test(path)) return Promise.resolve(detail)
-    if (path.endsWith('/issues')) return Promise.resolve({ data: { issues: [] } })
+    if (path.endsWith('/extlinks')) return Promise.resolve({ data: { links: [], types: [] } })
     if (path.endsWith('/timeline')) return Promise.resolve({ data: [] })
     if (path.endsWith('/trackers')) return Promise.resolve({ data: { trackers: [] } })
     if (path.endsWith('/occurrences')) return Promise.resolve({ data: [], links: { next: '' } })
@@ -88,16 +88,16 @@ describe('detail v2 through the real router: ?tab= is a preference that outlives
     expect(tabOf(w)).toBe('detail-tab-signature')
   })
 
-  it('a kind that lacks the tab falls back to Overview WITHOUT forgetting it (Issues: defect -> suggestion -> defect)', async () => {
-    const { w, router } = await boot('/projects/p1/defects/d1?tab=issues')
-    expect(tabOf(w)).toBe('detail-tab-issues')
+  it('a kind that lacks the tab falls back to Overview WITHOUT forgetting it (Links: defect -> suggestion -> defect)', async () => {
+    const { w, router } = await boot('/projects/p1/defects/d1?tab=links')
+    expect(tabOf(w)).toBe('detail-tab-links')
     await w.find('[data-suggestion="sug-new"] .dopen').trigger('click')
     await flushPromises(); await flushPromises()
     expect(tabOf(w)).toBe('detail-tab-overview')
-    expect(router.currentRoute.value.query.tab).toBe('issues')
+    expect(router.currentRoute.value.query.tab).toBe('links')
     await w.find('[data-defect="d9"] .dopen').trigger('click')
     await flushPromises(); await flushPromises()
-    expect(tabOf(w)).toBe('detail-tab-issues')
+    expect(tabOf(w)).toBe('detail-tab-links')
   })
 
   it('Q9: the view stays the suggestion during the confirm round trip (never blanks to "Nothing selected")', async () => {

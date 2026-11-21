@@ -78,6 +78,36 @@ and resets the count. And a defect reopened by a person (a user, an
 API key, a tracker acting for one) is never auto-verified afterwards:
 automation does not fight the person doing triage.
 
+## Links: typed external links
+
+A defect carries **Links** — typed references to anything with a URL:
+the bug tracker issue, the requirement it violates, the spec, the
+dashboard. Each link takes a **type** from the org-wide registry
+(seeded with *Issue*, *Requirement* and *Other*; every type has an
+icon), and the tab groups rows by type in registry order.
+
+- **Paste any URL.** `github.com`/`gitlab.com` issue URLs parse into a
+  tracker + issue ref chip; anything else http(s) links as-is. An
+  unknown type falls back to *Other* — a paste never fails on typing.
+- **The open/closed lifecycle.** Issue-type links (any type the
+  registry marks *open/closed*) carry a close button: a closed link
+  stays visible, dimmed, and never touches the defect's own state —
+  "already closed upstream, but not fixed for us" is exactly the state
+  it captures. Close and reopen are manual-link actions; links a
+  tracker filed stay read-only (the tracker owns their state).
+- **Counts count open issues.** The tab badge and the counts report
+  *open issue-type* links only — closed issues and requirement
+  references never inflate them.
+- **Merges carry links.** Merging two defects moves the source's links
+  to the survivor; a URL both carried keeps the survivor's row.
+
+Link **types** are managed once for the whole org: Settings → Links
+(global scope) edits the label, icon (a curated palette — no uploads),
+the open/closed lifecycle flag, and the order via drag. The seeded
+*Issue* type is built in — relabel it, but never remove it: the
+tracker plane renders its links through it, and a type links still
+use refuses deletion.
+
 ## Issue tracker sync
 
 Defects link to GitHub Issues and Jira; issue state flows back (issue

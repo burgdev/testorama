@@ -115,6 +115,9 @@ func (s *Serializer) Serialize(ctx context.Context, project string) (*Snapshot, 
 	if sec.LinkTemplates, err = s.readLinkTemplates(ctx); err != nil {
 		return nil, err
 	}
+	if sec.LinkTypes, err = s.readLinkTypes(ctx); err != nil {
+		return nil, err
+	}
 	if sec.Trackers, err = s.readTrackers(ctx); err != nil {
 		return nil, err
 	}
@@ -413,6 +416,65 @@ func (s *Serializer) readTemplateVars(ctx context.Context) (TemplateVarsSection,
 		out.Vars = append(out.Vars, v)
 	}
 	return out, rows.Err()
+}
+
+// readLinkTypes reads the org-wide link-type registry (global config
+// table beside link_templates; the external-link surfaces group by it).
+// SEEDS ARE NOT STATE: a registry still exactly equal to the migration
+// seeds exports as an EMPTY section — every migrated DB already carries
+// those rows, so shipping them would make every project-scoped snapshot
+// carry "instance-global rows" the caller does not govern and trip the
+// global-auth denial (the seeds add nothing a fresh DB lacks). Any edit
+// — a relabel, a re-order, an added type — makes the section real and
+// governed.
+func (s *Serializer) readLinkTypes(ctx context.Context) (LinkTypesSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT key, label, COALESCE(icon, 'link'), has_state, builtin, position
+		 FROM link_types ORDER BY position, key`))
+	if err != nil {
+		return LinkTypesSection{}, fmt.Errorf("snapshot: read link_types: %w", err)
+	}
+	defer rows.Close()
+	out := LinkTypesSection{Types: []LinkTypeRow{}}
+	for rows.Next() {
+		var (
+			t        LinkTypeRow
+			hasState int
+			builtin  int
+		)
+		if err := rows.Scan(&t.Key, &t.Label, &t.Icon, &hasState, &builtin, &t.Position); err != nil {
+			return LinkTypesSection{}, fmt.Errorf("snapshot: scan link_types: %w", err)
+		}
+		t.HasState, t.Builtin = hasState != 0, builtin != 0
+		out.Types = append(out.Types, t)
+	}
+	if err := rows.Err(); err != nil {
+		return LinkTypesSection{}, err
+	}
+	if linkTypesEqualSeed(out.Types) {
+		return LinkTypesSection{Types: []LinkTypeRow{}}, nil
+	}
+	return out, nil
+}
+
+// seedLinkTypes is the migration's seed registry (00035) — the shape a
+// fresh database starts with (order = position order).
+var seedLinkTypes = []LinkTypeRow{
+	{Key: "issue", Label: "Issue", Icon: "bug", HasState: true, Builtin: true, Position: 0},
+	{Key: "requirement", Label: "Requirement", Icon: "clipboard-check", HasState: false, Builtin: false, Position: 1},
+	{Key: "other", Label: "Other", Icon: "link", HasState: false, Builtin: false, Position: 2},
+}
+
+func linkTypesEqualSeed(got []LinkTypeRow) bool {
+	if len(got) != len(seedLinkTypes) {
+		return false
+	}
+	for i := range got {
+		if got[i] != seedLinkTypes[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // readLinkTemplates reads the API-managed run link templates (global

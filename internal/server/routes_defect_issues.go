@@ -1,15 +1,20 @@
-// Defect issue endpoints (openspec add-defect-issues): the manual
-// paste-a-URL link store, the copy-text composer draft, and the
+// Defect issue endpoints (openspec add-defect-issues, reborn on the
+// typed external-link store by add-defect-typed-links): the manual
+// paste-a-URL chip list, the copy-text composer draft, and the
 // synchronous tracker create — all under /projects/{p}/defects/{id}/…,
 // riding the defects:read / defects:write scope planes (the auth
 // middleware route table; handlers never scope-check).
 //
-//	The merged chip list (GET  /defects/{id}/issues) unions this
-//	table's manual rows with the tracker plane's auto-created mapping
-//	(tracker_issues), URL-deduped — a sync-created issue lands in both
-//	stores but shows once.
+// The ISSUE surface is now a projection of the generic external_links
+// store (owner defect, type issue — the born-issue rewrite; rows are
+// lnk_ ids): the merged chip list (GET /defects/{id}/issues) unions the
+// issue-type manual rows with the tracker plane's auto-created mapping
+// (tracker_issues), URL-deduped — a sync-created issue lands in both
+// stores but shows once. The full typed surface (all types, the
+// registry, the open/closed lifecycle) lives one path over:
+// routes_extlinks.go's /defects/{id}/extlinks.
 //
-//	POST   /defects/{id}/issues          manual add (url, title?)
+//	POST   /defects/{id}/issues          manual add (url, title?) — type issue
 //	DELETE /defects/{id}/issues/{name}   manual remove
 //	GET    /defects/{id}/issue-draft     the composer render (dialog
 //	                                     preview + create share the fn)
@@ -29,26 +34,14 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/links"
 	"github.com/burgdev/testorama/internal/tracker"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
-// defectIssueView is one chip row of the merged list.
-type defectIssueView struct {
-	ID       string `json:"id"`
-	URL      string `json:"url"`
-	Tracker  string `json:"tracker"`
-	IssueRef string `json:"issueRef"`
-	Title    string `json:"title"`
-	AddedBy  string `json:"addedBy"`
-	AddedAt  int64  `json:"addedAt"`
-	Source   string `json:"source"`          // manual | tracker
-	State    string `json:"state,omitempty"` // tracker rows: last-known issue state
-}
-
-// handleDefectIssues lists every issue linked to a defect: manual rows
-// (defect_issues, newest first) unioned with the tracker plane's
-// auto-created mapping (tracker_issues), deduped by URL so a
+// handleDefectIssues lists every issue linked to a defect: issue-type
+// manual rows (external_links, newest first) unioned with the tracker
+// plane's auto-created mapping (tracker_issues), deduped by URL so a
 // synchronously created issue (stored in both) shows once.
 func (s *Server) handleDefectIssues(w http.ResponseWriter, r *http.Request) {
 	project, id := r.PathValue("project"), r.PathValue("id")
@@ -56,7 +49,7 @@ func (s *Server) handleDefectIssues(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, asAPIErr(derr))
 		return
 	}
-	manual, err := s.tri.ListDefectIssues(r.Context(), project, id)
+	manual, err := s.extLinks.List(r.Context(), links.OwnerDefect, id)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
@@ -69,11 +62,11 @@ func (s *Server) handleDefectIssues(w http.ResponseWriter, r *http.Request) {
 	out := make([]defectIssueView, 0, len(manual)+len(auto))
 	seen := make(map[string]bool, len(manual))
 	for _, m := range manual {
+		if m.TypeKey != links.TypeIssue {
+			continue // the issue surface projects issue-type rows only
+		}
 		seen[trimSlash(m.URL)] = true
-		out = append(out, defectIssueView{
-			ID: m.ID, URL: m.URL, Tracker: m.Tracker, IssueRef: m.IssueRef, Title: m.Title,
-			AddedBy: m.AddedBy, AddedAt: m.AddedAt, Source: "manual",
-		})
+		out = append(out, linkToIssueView(m))
 	}
 	for _, a := range auto {
 		if seen[trimSlash(a.IssueURL)] {
@@ -92,17 +85,36 @@ func (s *Server) handleDefectIssues(w http.ResponseWriter, r *http.Request) {
 
 func trimSlash(u string) string { return strings.TrimRight(u, "/") }
 
-// issueToView lifts a stored manual row into the unified chip shape.
-func issueToView(m *triage.DefectIssue) defectIssueView {
+// defectIssueView is one chip row of the merged issue list (the legacy
+// /issues projection shape, unchanged on the wire).
+type defectIssueView struct {
+	ID       string `json:"id"`
+	URL      string `json:"url"`
+	Tracker  string `json:"tracker"`
+	IssueRef string `json:"issueRef"`
+	Title    string `json:"title"`
+	AddedBy  string `json:"addedBy"`
+	AddedAt  int64  `json:"addedAt"`
+	Source   string `json:"source"`          // manual | tracker
+	State    string `json:"state,omitempty"` // tracker rows: last-known issue state
+}
+
+// linkToIssueView lifts one stored issue-type link into the legacy chip
+// shape (the generic store keeps tracker "" for unknown hosts; the
+// legacy issue vocabulary renders that as "custom").
+func linkToIssueView(m *links.Link) defectIssueView {
+	tracker := m.Tracker
+	if tracker == "" {
+		tracker = "custom"
+	}
 	return defectIssueView{
-		ID: m.ID, URL: m.URL, Tracker: m.Tracker, IssueRef: m.IssueRef, Title: m.Title,
+		ID: m.ID, URL: m.URL, Tracker: tracker, IssueRef: m.Ref, Title: m.Title,
 		AddedBy: m.AddedBy, AddedAt: m.AddedAt, Source: "manual",
 	}
 }
 
-// handleDefectIssueLinkAdd stores one manual link (paste-a-URL).
-// handleDefectIssueLinkAdd stores one manual link (paste-a-URL). The
-// defect gate runs BEFORE body validation — a foreign or missing
+// handleDefectIssueLinkAdd stores one manual ISSUE link (paste-a-URL).
+// The defect gate runs BEFORE body validation — a foreign or missing
 // defect id answers the same no-leak 404 whatever the body carries
 // (the foreign-id matrix law).
 func (s *Server) handleDefectIssueLinkAdd(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +131,8 @@ func (s *Server) handleDefectIssueLinkAdd(w http.ResponseWriter, r *http.Request
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	issue, err := s.tri.AddDefectIssue(r.Context(), actorOf(r), project, id, body.URL, strings.TrimSpace(body.Title))
+	issue, err := s.extLinks.Add(r.Context(), s.org(r), actorOf(r), project,
+		links.OwnerDefect, id, links.TypeIssue, body.URL, strings.TrimSpace(body.Title))
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
@@ -127,17 +140,24 @@ func (s *Server) handleDefectIssueLinkAdd(w http.ResponseWriter, r *http.Request
 	p := auth.PrincipalFromContext(r.Context())
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: p.Actor(), Action: "defect.issue.link", Target: "defect:" + id,
-		After:    map[string]any{"url": issue.URL, "tracker": issue.Tracker, "ref": issue.IssueRef},
+		After:    map[string]any{"url": issue.URL, "tracker": issue.Tracker, "ref": issue.Ref},
 		SourceIP: s.clientIP(r),
 	})
-	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": map[string]any{"issue": issueToView(issue)}})
+	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": map[string]any{"issue": linkToIssueView(issue)}})
 }
 
 // handleDefectIssueLinkDelete removes one manual link (auto-created
 // tracker mappings answer the same 404 — they are the plane's rows).
+// The defect gate runs FIRST: the store is owner-keyed, so without it a
+// foreign-org defect id would leak existence (and worse) — the no-leak
+// law the old triage-internal store carried.
 func (s *Server) handleDefectIssueLinkDelete(w http.ResponseWriter, r *http.Request) {
 	project, id := r.PathValue("project"), r.PathValue("id")
-	if err := s.tri.RemoveDefectIssue(r.Context(), project, id, r.PathValue("name")); err != nil {
+	if _, _, _, _, _, derr := s.tri.GetDefect(r.Context(), project, id); derr != nil {
+		s.writeErr(w, asAPIErr(derr))
+		return
+	}
+	if err := s.extLinks.Remove(r.Context(), links.OwnerDefect, id, r.PathValue("name")); err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
 	}
@@ -191,7 +211,8 @@ func splitSections(raw string) []string {
 }
 
 // handleDefectIssueCreate files an issue on a configured tracker NOW and
-// stores the link: title/body render server-side from the composer
+// stores the link (an issue-type external link beside the tracker
+// plane's mapping): title/body render server-side from the composer
 // engine when not provided. No tracker serving the project → 409 with
 // config guidance. A tracker outage is an honest 502 (this is an
 // explicit human action, not the queue's create-on-transition lane).
@@ -277,12 +298,13 @@ func (s *Server) handleDefectIssueCreate(w http.ResponseWriter, r *http.Request)
 	// into an error response (a retry would double-create) nor depend on
 	// the request context (a hung-up client must not strand the row).
 	pctx := context.WithoutCancel(r.Context())
-	issue, aerr := s.tri.AddDefectIssue(pctx, actorOf(r), project, id, url, title)
+	issue, aerr := s.extLinks.Add(pctx, s.org(r), actorOf(r), project,
+		links.OwnerDefect, id, links.TypeIssue, url, title)
 	if aerr != nil {
 		s.log.Error("defect issue create: chip row failed after the issue was filed (tracker mapping stands)",
 			"defect", id, "tracker", def.Name, "issue", key, "err", aerr.Error())
-		issue = &triage.DefectIssue{DefectID: id, URL: url, Tracker: def.Name, IssueRef: key, Title: title,
-			AddedBy: actorOf(r), AddedAt: time.Now().UnixMilli()}
+		issue = &links.Link{OwnerKind: links.OwnerDefect, OwnerID: id, URL: url, Tracker: def.Name,
+			Ref: key, Title: title, AddedBy: actorOf(r), AddedAt: time.Now().UnixMilli()}
 	}
 	p := auth.PrincipalFromContext(r.Context())
 	s.audit.Record(pctx, auth.AuditEntry{
@@ -290,7 +312,7 @@ func (s *Server) handleDefectIssueCreate(w http.ResponseWriter, r *http.Request)
 		After: map[string]any{"tracker": def.Name, "issue": key, "url": url}, SourceIP: s.clientIP(r),
 	})
 	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": map[string]any{
-		"issue": issueToView(issue), "tracker": def.Name, "key": key}})
+		"issue": linkToIssueView(issue), "tracker": def.Name, "key": key}})
 }
 
 // resolveCreateTracker picks the def to file on: named → that one

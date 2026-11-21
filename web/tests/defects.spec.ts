@@ -235,7 +235,7 @@ describe('DefectsView badges + registry', () => {
     await flushPromises()
     const detail = wrapper.find('[data-testid="defect-view"]')
     // the tab bar (v2): six tabs, Overview default-selected
-    for (const t of ['overview', 'testruns', 'testcases', 'issues', 'signature', 'activity']) {
+    for (const t of ['overview', 'testruns', 'testcases', 'links', 'signature', 'activity']) {
       expect(detail.find(`[data-testid="detail-tab-${t}"]`).exists()).toBe(true)
     }
     expect(detail.find('[data-testid="detail-tab-overview"]').attributes('aria-selected')).toBe('true')

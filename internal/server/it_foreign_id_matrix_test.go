@@ -22,6 +22,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/server"
 )
 
@@ -508,13 +509,14 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 		t.Fatalf("seed tracker: %d %v", status, tb)
 	}
 
-	// Manual defect issue link (add-defect-issues): the {name} seed for
+	// Manual defect issue link (add-defect-issues, reborn on
+	// external_links by add-defect-typed-links): the {name} seed for
 	// the DELETE route; the chip title doubles as a leak marker.
-	s.issueLink = "dfi-fm-link-1"
+	s.issueLink = "lnk-fm-link-1"
 	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(`
-		INSERT INTO defect_issues (id, project_id, defect_id, url, tracker, issue_ref, title, added_by, added_at)
-		VALUES (?, ?, ?, 'https://github.com/fm/fm/issues/1', 'github', 'fm/fm#1', ?, 'fm', 1)`),
-		s.issueLink, fmOwner, s.defect, mark("fm-issue-chip")); err != nil {
+		INSERT INTO external_links (id, org_id, project_id, owner_kind, owner_id, type_key, url, tracker, ref, title, added_by, added_at)
+		VALUES (?, ?, ?, 'defect', ?, 'issue', 'https://github.com/fm/fm/issues/1', 'github', 'fm/fm#1', ?, 'fm', 1)`),
+		s.issueLink, model.DefaultOrgID, fmOwner, s.defect, mark("fm-issue-chip")); err != nil {
 		t.Fatalf("seed defect issue link: %v", err)
 	}
 

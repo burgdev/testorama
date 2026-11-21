@@ -53,7 +53,11 @@ Data Center personal access token).
 Issue titles and bodies render through the same template engine as
 run links (below) with `{defect.*}`, `{testrun.*}` and `{var.*}`
 namespaces. A defect marker is embedded automatically and is what
-matches a human-filed issue back to its defect. Preview a render
+matches a human-filed issue back to its defect. Every filed or
+webhook-mapped issue surfaces in the defect's **Links** tab as the
+built-in *Issue* type — tracker-owned rows read-only (their state is
+the tracker's, not ours); see
+[Defects](defects.md#links-typed-external-links). Preview a render
 against a real defect before saving (`POST /api/v1/config/trackers/preview`).
 
 ## The two directions

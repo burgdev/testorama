@@ -138,11 +138,18 @@ function detailBody(d: SignatureDefect = D1) {
   }
 }
 
-const ISSUES = {
+/** the extlinks envelope: rows + the org registry (issue builtin with
+ *  state, requirement, other — the seed shape) */
+const EXT_LINKS = {
   data: {
-    issues: [
-      { id: 'iss1', url: 'https://github.com/acme/app/issues/42', tracker: 'github', issueRef: 'acme/app#42', title: 'login 500s', source: 'tracker', state: 'open', addedBy: 'tester', addedAt: now - 5_000 },
-      { id: 'iss2', url: 'https://gitlab.com/acme/app/-/issues/7', tracker: 'gitlab', issueRef: 'acme/app#7', title: null, source: 'manual', state: '', addedBy: '', addedAt: now - 8_000 },
+    links: [
+      { id: 'lnk_01M6VZA2NM02VB4BP69AAAAAA1', typeKey: 'issue', url: 'https://github.com/acme/app/issues/42', tracker: 'github', ref: 'acme/app#42', title: 'login 500s', state: 'open', stateAt: 0, stateBy: '', source: 'tracker', readOnly: true, addedBy: 'tester', addedAt: now - 5_000 },
+      { id: 'lnk_01M6VZA2NM02VB4BP69BBBBBB2', typeKey: 'requirement', url: 'https://spec.example/REQ-7', tracker: '', ref: '', title: null, state: '', stateAt: 0, stateBy: '', source: 'manual', readOnly: false, addedBy: '', addedAt: now - 8_000 },
+    ],
+    types: [
+      { key: 'issue', label: 'Issue', icon: 'bug', hasState: true, builtin: true, position: 0 },
+      { key: 'requirement', label: 'Requirement', icon: 'clipboard-check', hasState: false, builtin: false, position: 1 },
+      { key: 'other', label: 'Other', icon: 'link', hasState: false, builtin: false, position: 2 },
     ],
   },
 }
@@ -173,7 +180,7 @@ beforeEach(() => {
   apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string | number> }) => {
     const method = opts?.method ?? 'GET'
     if (/\/defects\/d\d+$/.test(path) && method === 'GET') return Promise.resolve(detailBody())
-    if (path.endsWith('/defects/d1/issues')) return Promise.resolve(ISSUES)
+    if (path.endsWith('/defects/d1/extlinks')) return Promise.resolve(EXT_LINKS)
     if (path.endsWith('/defects/d1/timeline')) return Promise.resolve(TIMELINE)
     if (path.endsWith('/projects/p1/trackers')) return Promise.resolve(TRACKERS)
     if (/\/testcases\/case-\d+\/results$/.test(path)) return Promise.resolve(CASE_RESULTS)
@@ -278,7 +285,7 @@ describe('F1: ONE view for every subject kind', () => {
 // ══ F3 + Q8: the tab set across kinds ═════════════════════════════════
 
 describe('F3: the tab set; disabled tabs carry their reason; Q8: Activity never disabled', () => {
-  const TAB_IDS = ['overview', 'testruns', 'testcases', 'issues', 'signature', 'activity']
+  const TAB_IDS = ['overview', 'testruns', 'testcases', 'links', 'signature', 'activity']
 
   it('the ids are IDENTICAL across kinds', async () => {
     const wd = await mountView()
@@ -299,11 +306,11 @@ describe('F3: the tab set; disabled tabs carry their reason; Q8: Activity never 
     wm.unmount()
   })
 
-  it('a suggestion disables Issues with the one-sentence reason (Q5); Test runs mounts the SAME surface as a defect', async () => {
+  it('a suggestion disables Links with the one-sentence reason (Q5); Test runs mounts the SAME surface as a defect', async () => {
     const w = await mountView({ defectId: '', suggestion: SUG_MERGE })
-    const issues = w.find('[data-testid="detail-tab-issues"]')
-    expect(issues.attributes('disabled')).toBeDefined()
-    expect(issues.attributes('title')).toBe('Issues attach to defects. Confirm first.')
+    const links = w.find('[data-testid="detail-tab-links"]')
+    expect(links.attributes('disabled')).toBeDefined()
+    expect(links.attributes('title')).toBe('Links attach to defects. Confirm first.')
     // Test runs: the ONE runs surface (fix-defect-runs-parity — a
     // suggestion is a defect that is not confirmed yet), fed by the
     // queue occurrences' runs scope, never a forked case feed
@@ -556,26 +563,35 @@ describe('F4: the Signature tab (ask 3: readable, tagged, copyable)', () => {
   })
 })
 
-// ══ F5: the Issues tab ════════════════════════════════════════════════
+// ══ F5: the Links tab (the Issues → Links generalization) ═════════════
 
-describe('F5: the Issues tab', () => {
-  async function openIssues(w: Awaited<ReturnType<typeof mountView>>) {
-    await w.find('[data-testid="detail-tab-issues"]').trigger('click')
+describe('F5: the Links tab', () => {
+  async function openLinks(w: Awaited<ReturnType<typeof mountView>>) {
+    await w.find('[data-testid="detail-tab-links"]').trigger('click')
     await flushPromises()
-    return w.find('[data-testid="issues-tab"]')
+    return w.find('[data-testid="links-tab"]')
   }
 
-  it('the list rows: glyph, ref, source, state, addedBy · when, open + remove', async () => {
+  it('grouped by type in registry order: issue rows with the tracker glyph, the read-only tracker row, source · state meta, LNK- ids', async () => {
     const w = await mountView()
-    await openIssues(w)
-    expect(w.findAll('[data-testid^="issue-row-"]')).toHaveLength(2)
-    const row = w.find('[data-testid="issue-row-iss1"]')
-    expect(row.text()).toContain('acme/app#42')
-    expect(row.text()).toContain('login 500s')
-    expect(row.text()).toContain('created')
-    expect(row.text()).toContain('open')
-    expect(row.find('a[href*="github.com"]').exists()).toBe(true)
-    expect(row.find('[data-testid="issue-remove-iss1"]').exists()).toBe(true)
+    await openLinks(w)
+    // TWO groups, registry order: Issue first, then Requirement
+    const groups = w.findAll('[data-testid^="links-group-"]')
+    expect(groups).toHaveLength(2)
+    expect(groups[0]!.attributes('data-testid')).toBe('links-group-issue')
+    expect(groups[1]!.attributes('data-testid')).toBe('links-group-requirement')
+    const first = w.find('[data-testid^="link-row-"]')
+    expect(first.text()).toContain('acme/app#42')
+    expect(first.text()).toContain('login 500s')
+    expect(first.text()).toContain('synced')
+    expect(first.text()).toContain('open')
+    // the LNK- display law rides the meta line
+    expect(first.text()).toContain('LNK-AAAAAA1')
+    expect(first.find('a[href*="github.com"]').exists()).toBe(true)
+    // the tracker row is read-only: no close/reopen button
+    expect(first.find('[data-testid^="link-close-"]').exists()).toBe(false)
+    expect(first.find('[data-testid^="link-reopen-"]').exists()).toBe(false)
+    expect(first.find('[data-testid^="link-remove-"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -583,43 +599,48 @@ describe('F5: the Issues tab', () => {
     vi.useFakeTimers()
     try {
       const w = await mountView()
-      const tab = await openIssues(w)
+      const tab = await openLinks(w)
       apiMock.mockClear()
-      await tab.find('[data-testid="issue-remove-iss1"]').trigger('click')
+      await tab.find('[data-testid^="link-remove-"]').trigger('click')
       // gone from the list immediately; the DELETE is HELD (T1)
-      expect(w.findAll('[data-testid^="issue-row-"]')).toHaveLength(1)
-      expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/issues/iss1') && c[1]?.method === 'DELETE')).toBe(false)
+      expect(w.findAll('[data-testid^="link-row-"]')).toHaveLength(1)
+      const held = apiMock.mock.calls.some((c) => String(c[0]).includes('/extlinks/') && c[1]?.method === 'DELETE')
+      expect(held).toBe(false)
       await vi.advanceTimersByTimeAsync(6100)
       await flushPromises()
-      expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/issues/iss1') && c[1]?.method === 'DELETE')).toBe(true)
+      expect(apiMock.mock.calls.some((c) => String(c[0]).includes('/extlinks/') && c[1]?.method === 'DELETE')).toBe(true)
       w.unmount()
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('the paste-URL bar links an issue; the create picker files in a tracker; 409 guidance surfaces', async () => {
+  it('the paste-URL bar links with the picked type; the create picker files in a tracker; 409 guidance surfaces', async () => {
     const w = await mountView()
-    const tab = await openIssues(w)
+    const tab = await openLinks(w)
     apiMock.mockClear()
     apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
-      if (path.endsWith('/defects/d1/issues') && (opts?.method ?? 'GET') === 'POST')
-        return Promise.resolve({ data: { issue: { id: 'iss3', url: 'https://github.com/x/y/issues/9', tracker: 'github', issueRef: 'x/y#9', source: 'manual', addedAt: now } } })
+      if (path.endsWith('/defects/d1/extlinks') && (opts?.method ?? 'GET') === 'POST')
+        return Promise.resolve({ data: { link: { id: 'lnk_01M6VZA2NM02VB4BP69CCCCCC3', typeKey: 'requirement', url: 'https://spec.example/REQ-9', tracker: '', ref: '', title: '', state: '', stateAt: 0, stateBy: '', source: 'manual', readOnly: false, addedBy: '', addedAt: now } } })
       if (path.endsWith('/issues/create'))
         return Promise.reject(Object.assign(new Error('no tracker'), { guidance: 'Configure a tracker in Settings.' }))
-      if (path.endsWith('/defects/d1/issues')) return Promise.resolve(ISSUES)
+      if (path.endsWith('/defects/d1/extlinks')) return Promise.resolve(EXT_LINKS)
       if (/\/defects\/d\d+$/.test(path)) return Promise.resolve(detailBody())
       if (path.endsWith('/projects/p1/trackers')) return Promise.resolve(TRACKERS)
       return Promise.resolve({ data: {} })
     })
-    await tab.find('[data-testid="issues-url-input"]').setValue('https://github.com/x/y/issues/9')
-    await tab.find('[data-testid="issues-url-add"]').trigger('click')
+    // the type picker defaults to issue; pick requirement, paste, link
+    await tab.find('[data-testid="links-type-requirement"]').trigger('click')
+    await tab.find('[data-testid="links-url-input"]').setValue('https://spec.example/REQ-9')
+    await tab.find('[data-testid="links-url-add"]').trigger('click')
     await flushPromises()
-    expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects/d1/issues') && c[1]?.method === 'POST')).toBe(true)
+    const addCall = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/defects/d1/extlinks') && c[1]?.method === 'POST')
+    expect(addCall).toBeTruthy()
+    expect((addCall![1] as { body: { type: string } }).body.type).toBe('requirement')
     // the picker lists only ENABLED trackers
-    expect(w.find('[data-testid="issues-create-github-prod"]').exists()).toBe(true)
-    expect(w.find('[data-testid="issues-create-disabled-one"]').exists()).toBe(false)
-    await w.find('[data-testid="issues-create-github-prod"]').trigger('click')
+    expect(w.find('[data-testid="links-create-github-prod"]').exists()).toBe(true)
+    expect(w.find('[data-testid="links-create-disabled-one"]').exists()).toBe(false)
+    await w.find('[data-testid="links-create-github-prod"]').trigger('click')
     await flushPromises()
     // the 409 guidance lands in the strip slot as the honest notice
     expect(w.find('[data-testid="issue-create-notice"]').text()).toContain('Configure a tracker in Settings.')
@@ -628,7 +649,7 @@ describe('F5: the Issues tab', () => {
 
   it('the composer dialog: sections, format toggle, preview off the server renderer, Copy', async () => {
     const w = await mountView()
-    const tab = await openIssues(w)
+    const tab = await openLinks(w)
     apiMock.mockClear()
     apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
       if (path.endsWith('/issue-draft'))
@@ -640,12 +661,12 @@ describe('F5: the Issues tab', () => {
             defaults: ['title', 'message', 'trace'],
           },
         })
-      if (path.endsWith('/defects/d1/issues')) return Promise.resolve(ISSUES)
+      if (path.endsWith('/defects/d1/extlinks')) return Promise.resolve(EXT_LINKS)
       if (path.endsWith('/projects/p1/trackers')) return Promise.resolve(TRACKERS)
       if (/\/defects\/d\d+$/.test(path)) return Promise.resolve(detailBody())
       return Promise.resolve({ data: {} })
     })
-    await tab.find('[data-testid="issues-compose"]').trigger('click')
+    await tab.find('[data-testid="links-compose"]').trigger('click')
     await flushPromises()
     await new Promise((r) => setTimeout(r, 400))
     const dialog = w.find('[data-testid="issue-composer"]')
@@ -702,7 +723,7 @@ describe('Q9: confirming transforms the open view in place (mounted DefectsView)
       if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve({ data: [], page: { total: 0 } })
       if (path.endsWith('/defects/timeline')) return Promise.resolve({ data: {} })
       if (/\/defects\/d\d+$/.test(path) && method === 'GET') return Promise.resolve(detailBody())
-      if (path.endsWith('/defects/d1/issues')) return Promise.resolve(ISSUES)
+      if (path.endsWith('/defects/d1/extlinks')) return Promise.resolve(EXT_LINKS)
       if (path.endsWith('/defects/d1/timeline')) return Promise.resolve(TIMELINE)
       if (path.endsWith('/projects/p1/trackers')) return Promise.resolve(TRACKERS)
       if (path.endsWith('/occurrences') && method === 'GET') return Promise.resolve({ data: [], links: { next: '' } })

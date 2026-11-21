@@ -244,7 +244,7 @@ async function mountDetail(defectId = 'd1') {
 describe('the tab bar (ComposedResultDetail rules + the triager law)', () => {
   it('six tabs; Overview default; switching replaces ?tab= and the panel', async () => {
     const wrapper = await mountDetail()
-    for (const t of ['overview', 'testruns', 'testcases', 'issues', 'signature', 'activity']) {
+    for (const t of ['overview', 'testruns', 'testcases', 'links', 'signature', 'activity']) {
       const el = wrapper.find(`[data-testid="detail-tab-${t}"]`)
       expect(el.exists()).toBe(true)
       expect(el.attributes('role')).toBe('tab')
@@ -406,12 +406,12 @@ describe('the tablist keyboard (the audit\'s tabs pattern: arrows select)', () =
     expect(wrapper.find('[data-testid="detail-tab-testruns"]').attributes('disabled')).toBeDefined()
     await wrapper.find('[data-testid="detail-tab-overview"]').trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
-    // Test runs + Test cases are empty: Right lands on Issues (always
+    // Test runs + Test cases are empty: Right lands on Links (always
     // enabled for defects: the teaching empty state is its content)
-    expect(wrapper.find('[data-testid="detail-tab-issues"]').attributes('aria-selected')).toBe('true')
-    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-issues')
+    expect(wrapper.find('[data-testid="detail-tab-links"]').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('detail-tab-links')
     // End still reaches the LAST tab (activity: always enabled, Q8)
-    await wrapper.find('[data-testid="detail-tab-issues"]').trigger('keydown', { key: 'End' })
+    await wrapper.find('[data-testid="detail-tab-links"]').trigger('keydown', { key: 'End' })
     await flushPromises()
     expect(wrapper.find('[data-testid="detail-tab-activity"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()

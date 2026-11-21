@@ -71,9 +71,9 @@ func TestDefectIssuesCrossOrgNoLeak(t *testing.T) {
 		VALUES ('tena-b-defect-1', ?, ?, 'TENAB defect', 'known', 'product', 1000, 1000)`, orgB, orgBProj); err != nil {
 		t.Fatalf("seed org-B defect: %v", err)
 	}
-	if _, err := e.dbh.Write.Exec(`INSERT INTO defect_issues (id, project_id, defect_id, url, tracker, issue_ref, title, added_by, added_at)
-		VALUES ('tena-b-link-1', ?, 'tena-b-defect-1', 'https://github.com/acme/b/issues/5', 'github', 'acme/b#5', 'TENAB chip', 'seed', 1000)`,
-		orgBProj); err != nil {
+	if _, err := e.dbh.Write.Exec(`INSERT INTO external_links (id, org_id, project_id, owner_kind, owner_id, type_key, url, tracker, ref, title, added_by, added_at)
+		VALUES ('tena-b-link-1', ?, ?, 'defect', 'tena-b-defect-1', 'issue', 'https://github.com/acme/b/issues/5', 'github', 'acme/b#5', 'TENAB chip', 'seed', 1000)`,
+		orgB, orgBProj); err != nil {
 		t.Fatalf("seed org-B link: %v", err)
 	}
 	adminLogin := "tena.orgb.contentblind"

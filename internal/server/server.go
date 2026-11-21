@@ -35,6 +35,7 @@ import (
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/links"
 	"github.com/burgdev/testorama/internal/live"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/ops"
@@ -98,6 +99,11 @@ type Server struct {
 	tri        *triage.Service  // queue/defects/mutes domain
 	triConsume *triage.Consumer // outbox tailer: match-on-ingest
 	linksFn    func() []triage.LinkTemplate
+
+	// Typed external links (add-defect-typed-links): the GENERIC
+	// store (defect + testcase owners) + the org-wide link_types
+	// registry — wired in routes_extlinks.go.
+	extLinks *links.Service
 
 	// Tracker integrations (add-tracker-integrations) - wired in
 	// routes_tracker.go: layered defs (trackers.yaml locked + API rows),
@@ -440,6 +446,7 @@ func (s *Server) initTriage(opts Options) {
 		settings = &st
 	}
 	s.tri = triage.NewService(s.db, *settings)
+	s.extLinks = links.NewService(s.db)
 	// DATA BUG B1 (add-defect-view-refactoring): wire the triage
 	// matcher onto the ingest result-insert path — a failure matching an
 	// existing defect stamps test_results.defect_id + records the
@@ -663,6 +670,7 @@ func (s *Server) routes() {
 	s.routesNotify(m)         // add-notifications [FLAGGED shared-wiring mount: 1 line]
 	s.routesSchedules(m)      // add-scheduling [FLAGGED shared-wiring mount: 1 line]
 	s.routesTracker(m)
+	s.routesExtlinks(m) // add-defect-typed-links [FLAGGED shared-wiring mount: 1 line]
 	s.routesObs(m)
 	s.routesReports(m)
 	s.routesDocuments(m) // add-offline-report task 1 [FLAGGED shared-wiring mount: 1 line]

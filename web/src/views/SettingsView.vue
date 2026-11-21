@@ -45,6 +45,7 @@ import MyTokens from '@/components/settings/MyTokens.vue'
 import MySessions from '@/components/settings/MySessions.vue'
 import GlobalSettingsSection from '@/components/settings/GlobalSettingsSection.vue'
 import TemplateVarsEditor from '@/components/settings/TemplateVarsEditor.vue'
+import LinkTypesEditor from '@/components/settings/LinkTypesEditor.vue'
 import NotificationsSection from '@/components/settings/NotificationsSection.vue'
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 import SpacesSection from '@/components/settings/SpacesSection.vue'
@@ -77,6 +78,7 @@ interface SectionDef {
 const TOPICS: SectionDef[] = [
   { key: 'general', label: 'General' },
   { key: 'defects', label: 'Defects' },
+  { key: 'links', label: 'Links' },
   { key: 'labels', label: 'Labels and properties' },
   { key: 'filters', label: 'Filters' },
   { key: 'requirements', label: 'Requirements' },
@@ -462,6 +464,19 @@ function onEmptyNavigate(query: Record<string, string>) {
             title="No space-level defect policies yet"
             body="Defect verification resolves global to project to the defect itself; spaces have no policies of their own yet."
             :action="{ label: 'Open a project', query: { scope: 'project', section: 'defects' } }"
+            @navigate="onEmptyNavigate"
+          />
+        </template>
+
+        <!-- ── Links (add-defect-typed-links): the org-wide type
+             registry every defect and case link groups by ─────── -->
+        <template v-else-if="section === 'links'">
+          <LinkTypesEditor v-if="scopeKind === 'global'" />
+          <ScopeEmptyState
+            v-else
+            title="Link types are org-wide"
+            body="Every project's defects and cases share one link-type registry; there are no per-project overrides yet."
+            :action="{ label: 'Manage link types at the global scope', query: { scope: 'global', section: 'links' } }"
             @navigate="onEmptyNavigate"
           />
         </template>

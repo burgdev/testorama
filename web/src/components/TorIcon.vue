@@ -63,6 +63,30 @@ import {
   Boxes,
   EyeOff,
   Parentheses,
+  Bug,
+  ClipboardCheck,
+  GitBranch,
+  GitPullRequest,
+  FileText,
+  CodeXml,
+  MessageSquare,
+  Package,
+  Rocket,
+  BookOpen,
+  ListChecks,
+  FlaskConical,
+  Compass,
+  Hash,
+  Paperclip,
+  Wrench,
+  Zap,
+  Network,
+  Target,
+  CircleDot,
+  Video,
+  Camera,
+  Ruler,
+  Beaker,
 } from 'lucide-vue-next'
 
 /** allureIcons side: the concept exists in the package's icon set */
@@ -177,6 +201,36 @@ const LUCIDE: Record<string, Component> = {
   // folder glyph is the PROJECTS concept, already taken) - Lucide's Boxes
   // is the concept-exact "one space holds many projects" glyph
   boxes: Boxes,
+  // LINK ICONS PALETTE (add-defect-typed-links): the ~24 curated
+  // concepts link types (and link_templates icons) may name — each is
+  // the most concept-exact glyph for its noun; the palette export at
+  // the bottom is the single list the pickers read. Lucide side (no
+  // allureIcons glyph for any of these: checked against the 3.22.1 set
+  // — its icon vocabulary is UI-chrome shaped, not domain-noun shaped).
+  bug: Bug,
+  'clipboard-check': ClipboardCheck,
+  'git-branch': GitBranch,
+  'git-pr': GitPullRequest,
+  'file-text': FileText,
+  code: CodeXml,
+  'message-square': MessageSquare,
+  package: Package,
+  rocket: Rocket,
+  'book-open': BookOpen,
+  'list-checks': ListChecks,
+  flask: FlaskConical,
+  compass: Compass,
+  hash: Hash,
+  paperclip: Paperclip,
+  wrench: Wrench,
+  zap: Zap,
+  sitemap: Network, // Lucide Network — the sitemap/hierarchy concept (no Sitemap export in 0.552)
+  target: Target,
+  'circle-dot': CircleDot,
+  video: Video,
+  camera: Camera,
+  ruler: Ruler,
+  beaker: Beaker,
 }
 
 const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }

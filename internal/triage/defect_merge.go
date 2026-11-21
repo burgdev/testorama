@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/links"
 )
 
 // firstOccurrenceResultTx answers a defect's earliest occurrence's
@@ -306,6 +307,15 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 		if err := s.claimFingerprintTx(ctx, tx, project, ps.fingerprint, tgt.ID, ClaimDefectMerge, actor, ps.seed); err != nil {
 			return nil, err
 		}
+	}
+
+	// (2c) The typed links MOVE (add-defect-typed-links task 5): every
+	// external link the source carries re-owns to the survivor,
+	// URL-deduped (a URL the survivor already carries keeps the
+	// survivor's row — its state survives; the source's twin dies).
+	// Same transaction, same all-or-nothing law.
+	if _, err := links.MoveOwnerLinksTx(ctx, tx, s.db.Rebind, links.OwnerDefect, src.ID, tgt.ID); err != nil {
+		return nil, err
 	}
 
 	// (3) Optional retire: the machine allows →invalid from any state;

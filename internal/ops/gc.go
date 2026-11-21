@@ -53,6 +53,7 @@ import (
 	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/links"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -95,7 +96,8 @@ type GCSummary struct {
 	RawRowsDeleted        int64 `json:"raw_rows_deleted"`
 	ResultsDeleted        int64 `json:"results_deleted"`
 	TestRunsDeleted       int64 `json:"testruns_deleted"`
-	CasesDeleted          int64 `json:"cases_deleted"` // purge-intent cases whose results died first (add-deletion-hiding)
+	CasesDeleted          int64 `json:"cases_deleted"`        // purge-intent cases whose results died first (add-deletion-hiding)
+	LinksOrphanDeleted    int64 `json:"links_orphan_deleted"` // external_links whose owner row died (add-defect-typed-links)
 	BlobsScanned          int64 `json:"blobs_scanned"`
 	BlobsDeleted          int64 `json:"blobs_deleted"`
 	BlobsOrphanDeleted    int64 `json:"blobs_orphan_deleted"`
@@ -147,6 +149,13 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 		return s, err
 	}
 	if err := runRetentionPurge(ctx, d, store, view, projects, opts, s); err != nil {
+		return s, err
+	}
+	// The external_links orphan tier (add-defect-typed-links 1b) — after
+	// the ladder so a same-sweep case purge's links never count as
+	// orphans, before the blob sweep (links own no blobs; order is only
+	// about one pass, one summary).
+	if err := sweepOrphanLinks(ctx, d, opts, s); err != nil {
 		return s, err
 	}
 	if err := sweepBlobs(ctx, d, store, opts, s); err != nil {
@@ -810,6 +819,17 @@ func purgeCases(ctx context.Context, d *db.DB, project string, opts GCOptions, s
 		s.CasesDeleted += n
 		return nil
 	}
+	// EXPLICIT LINK CLEANUP (add-defect-typed-links task 1b): the case's
+	// external_links rows are polymorphic (owner_kind/owner_id — NO FK
+	// cascade by design), so the purge deletes them in the SAME call as
+	// the case rows — a link whose owner died this sweep never survives
+	// it, and the orphan sweep below is the belt-and-braces tier.
+	if _, err := d.Write.ExecContext(ctx, d.Rebind(
+		`DELETE FROM external_links WHERE owner_kind = 'testcase' AND owner_id IN (
+		   SELECT id FROM test_cases WHERE `+where+`)`),
+		project, purgeGraceCutoff(opts)); err != nil {
+		return fmt.Errorf("gc: case link cleanup: %w", err)
+	}
 	res, err := d.Write.ExecContext(ctx, d.Rebind(
 		`DELETE FROM test_cases WHERE `+where), project, purgeGraceCutoff(opts))
 	if err != nil {
@@ -818,6 +838,31 @@ func purgeCases(ctx context.Context, d *db.DB, project string, opts GCOptions, s
 	if n, _ := res.RowsAffected(); n > 0 {
 		s.CasesDeleted += n
 	}
+	return nil
+}
+
+// sweepOrphanLinks is the external_links belt-and-braces tier
+// (add-defect-typed-links task 1b): the owner_id is polymorphic with no
+// FK, so a crashed write or a future defect-delete lane that misses the
+// explicit cleanup strands rows — this sweep reaps every link whose
+// owner row is gone (both kinds), the same posture sweepBlobs carries.
+func sweepOrphanLinks(ctx context.Context, d *db.DB, opts GCOptions, s *GCSummary) error {
+	if opts.DryRun {
+		var n int64
+		if err := d.Read.QueryRowContext(ctx, d.Rebind(
+			`SELECT COUNT(*) FROM external_links WHERE
+			   (owner_kind = 'defect' AND owner_id NOT IN (SELECT id FROM defects))
+			   OR (owner_kind = 'testcase' AND owner_id NOT IN (SELECT id FROM test_cases))`)).Scan(&n); err != nil {
+			return fmt.Errorf("gc: orphan link count: %w", err)
+		}
+		s.LinksOrphanDeleted += n
+		return nil
+	}
+	n, err := links.SweepOrphanLinks(ctx, d)
+	if err != nil {
+		return err
+	}
+	s.LinksOrphanDeleted += n
 	return nil
 }
 

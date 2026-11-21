@@ -14,7 +14,7 @@
  * standalone width has it too. Esc closes, in order: an open strip or
  * popover, then full width, then the detail (the shell's ladder).
  *
- * Tabs (F3): Overview · Test runs · Test cases · Issues · Signature ·
+ * Tabs (F3): Overview · Test runs · Test cases · Links · Signature ·
  * Activity — ids identical across kinds, the selected tab PERSISTS
  * across selection and kind changes (falling back to Overview on a
  * kind that lacks it, remembering the preference), Activity is ALWAYS
@@ -59,14 +59,15 @@ import IssueComposer from '@/components/defects/IssueComposer.vue'
 import OverviewTab from '@/components/defects/tabs/OverviewTab.vue'
 import RunsSurface from '@/components/defects/runs/RunsSurface.vue'
 import CasesTab from '@/components/defects/tabs/CasesTab.vue'
-import IssuesTab from '@/components/defects/tabs/IssuesTab.vue'
+import LinksTab from '@/components/defects/tabs/LinksTab.vue'
 import SignatureTab from '@/components/defects/tabs/SignatureTab.vue'
 import ActivityTab from '@/components/defects/tabs/ActivityTab.vue'
 import SuggestionOverview from '@/components/defects/tabs/SuggestionOverview.vue'
 import MuteOverview from '@/components/defects/tabs/MuteOverview.vue'
 import { actionTier, transitionAllowed, announcementFor } from '@/components/defects/workflow'
 import DefectLifecycleTrack from '@/components/defects/DefectLifecycleTrack.vue'
-import type { DefectIssueView } from '@/components/defects/issues'
+import type { DefectLinkView, LinkTypeView } from '@/components/defects/links'
+import { openIssueCount } from '@/components/defects/links'
 import type {
   RootCauseGroupView,
   SignatureDefect,
@@ -189,11 +190,12 @@ let dseq = 0
  *  state — the selection watcher resets it) */
 const activityTotal = ref<number | null>(null)
 
-// --- the view-level feeds: issues, timeline (runs badge + Overview),
-//     trackers — declared BEFORE the selection watcher (it writes them
-//     immediately) ------------------------------------------------------
+// --- the view-level feeds: links (the typed registry + rows), timeline
+//     (runs badge + Overview), trackers — declared BEFORE the selection
+//     watcher (it writes them immediately) ------------------------------
 
-const issues = ref<DefectIssueView[]>([])
+const links = ref<DefectLinkView[]>([])
+const linkTypes = ref<LinkTypeView[]>([])
 const timeline = ref<DefectTimelineTick[]>([])
 const timelineLoading = ref(false)
 const trackerNames = ref<string[]>([])
@@ -202,7 +204,8 @@ watch(
   () => props.defectId,
   async (id) => {
     activityTotal.value = null
-    issues.value = []
+    links.value = []
+    linkTypes.value = []
     timeline.value = []
     detailError.value = null
     if (!id) {
@@ -211,7 +214,7 @@ watch(
     }
     await loadDetail(id)
     if (!detail.value) return // the error surface owns the pane
-    void loadIssues(id, dseq)
+    void loadLinks(id, dseq)
     void loadTimeline(id, dseq)
   },
   { immediate: true },
@@ -309,21 +312,29 @@ async function reloadDetail() {
   } catch {
     /* keep the previous detail; the toasts already said what happened */
   }
-  void loadIssues(id, mySeq)
+  void loadLinks(id, mySeq)
   void loadTimeline(id, mySeq)
   emit('changed')
 }
 
 // --- the view-level feed loaders ----------------------------------------------
 
-async function loadIssues(id: string, seq: number) {
+async function loadLinks(id: string, seq: number) {
   try {
-    const res = await api<{ data: { issues: DefectIssueView[] } }>(
-      `/api/v1/projects/${props.project}/defects/${id}/issues`,
+    // ONE fetch serves the tab, the rail line and the badge: the rows
+    // plus the registry (grouping order, icons, has_state).
+    const res = await api<{ data: { links: DefectLinkView[]; types: LinkTypeView[] } }>(
+      `/api/v1/projects/${props.project}/defects/${id}/extlinks`,
     )
-    if (seq === dseq) issues.value = res.data.issues ?? []
+    if (seq === dseq) {
+      links.value = res.data.links ?? []
+      linkTypes.value = res.data.types ?? []
+    }
   } catch {
-    if (seq === dseq) issues.value = []
+    if (seq === dseq) {
+      links.value = []
+      linkTypes.value = []
+    }
   }
 }
 
@@ -460,14 +471,14 @@ const mergeCandidates = computed(() =>
 
 // --- the TAB SET (F3): ids identical across kinds, persisted across kinds ----------
 
-type Tab = 'overview' | 'testruns' | 'testcases' | 'issues' | 'signature' | 'activity'
+type Tab = 'overview' | 'testruns' | 'testcases' | 'links' | 'signature' | 'activity'
 /** R11: an allureIcons icon per tab, exactly the report's tab strip —
  *  the closest existing icons, never hand-rolled (the icon law) */
 const TABS: readonly { key: Tab; label: string; icon: string }[] = [
   { key: 'overview', label: 'Overview', icon: allureIcons.lineGeneralHomeLine },
   { key: 'testruns', label: 'Test runs', icon: allureIcons.lineTimeClockStopwatch },
   { key: 'testcases', label: 'Test cases', icon: allureIcons.lineDevCodeSquare },
-  { key: 'issues', label: 'Issues', icon: allureIcons.lineGeneralLink1 },
+  { key: 'links', label: 'Links', icon: allureIcons.lineGeneralLink1 },
   { key: 'signature', label: 'Signature', icon: allureIcons.lineSecurityKey },
   { key: 'activity', label: 'Activity', icon: allureIcons.lineGeneralChecklist3 },
 ]
@@ -525,8 +536,10 @@ function tabCount(key: Tab): number {
       if (kind.value === 'defect') return casesCount.value
       if (kind.value === 'suggestion') return 1
       return 0
-    case 'issues':
-      return kind.value === 'defect' ? issues.value.length : 0
+    case 'links':
+      // the count law (add-defect-typed-links): badges count OPEN
+      // issue-type links only — closed and non-issue rows never inflate it
+      return kind.value === 'defect' ? openIssueCount(links.value) : 0
     case 'activity':
       return kind.value === 'defect' ? (activityTotal.value ?? 0) : 0
     default:
@@ -542,15 +555,15 @@ function tabReason(key: Tab): string {
     return ''
   }
   if (kind.value === 'suggestion') {
-    if (key === 'issues') return 'Issues attach to defects. Confirm first.'
+    if (key === 'links') return 'Links attach to defects. Confirm first.'
     return ''
   }
   // mute
   if (key === 'testcases') return "The test case is this mute's subject."
-  if (key === 'issues')
+  if (key === 'links')
     return driverTitle.value
-      ? `Issues attach to defects. See "${driverTitle.value}".`
-      : 'Issues attach to defects.'
+      ? `Links attach to defects. See "${driverTitle.value}".`
+      : 'Links attach to defects.'
   if (key === 'signature') return 'A mute carries no signature: it suppresses a case, not a failure shape.'
   return ''
 }
@@ -558,7 +571,7 @@ function tabReason(key: Tab): string {
 function tabAvailable(key: Tab): boolean {
   // Q8 ruling: Activity is NEVER disabled — every kind shows the tab
   if (key === 'activity') return true
-  if (key === 'issues') return kind.value === 'defect'
+  if (key === 'links') return kind.value === 'defect'
   if (key === 'signature') return kind.value !== 'mute'
   if (key === 'testcases') {
     if (kind.value === 'defect') return casesCount.value > 0
@@ -923,27 +936,27 @@ async function copyLink() {
 // --- the issues actions (F5) -------------------------------------------------------
 
 /** Remove: T1, the 6 s hold, true Undo */
-function removeIssue(i: DefectIssueView) {
+function removeLink(i: DefectLinkView) {
   if (!defect.value) return
   const id = defect.value.id
-  const idx = issues.value.findIndex((x) => x.id === i.id)
+  const idx = links.value.findIndex((x) => x.id === i.id)
   if (idx < 0) return
-  const removed = issues.value[idx]!
-  const label = removed.issueRef || removed.url
+  const removed = links.value[idx]!
+  const label = removed.ref || removed.title || removed.url
   deferred.defer({
-    key: `issue-${id}-${removed.id}-${Date.now()}`,
+    key: `link-${id}-${removed.id}-${Date.now()}`,
     request: {
       method: 'DELETE',
-      path: `/api/v1/projects/${props.project}/defects/${id}/issues/${encodeURIComponent(removed.id)}`,
+      path: `/api/v1/projects/${props.project}/defects/${id}/extlinks/${encodeURIComponent(removed.id)}`,
     },
     apply: () => {
-      issues.value.splice(idx, 1)
+      links.value.splice(idx, 1)
     },
     revert: () => {
-      issues.value.splice(idx, 0, removed)
+      links.value.splice(idx, 0, removed)
     },
-    toast: `Issue link ${label} removed.`,
-    onDone: () => void loadIssues(id, dseq),
+    toast: `Link ${label} removed.`,
+    onDone: () => void loadLinks(id, dseq),
   })
 }
 
@@ -960,7 +973,7 @@ async function createIssue(tracker: string) {
       { method: 'POST', body: { tracker } },
     )
     toast.success(`Issue ${res.data.key ? `${res.data.key} ` : ''}filed in ${tracker}.`)
-    await loadIssues(id, dseq)
+    await loadLinks(id, dseq)
     emit('changed')
   } catch (err) {
     issueNotice.value = (() => {
@@ -1551,10 +1564,11 @@ function openStandalone() {
           :resolution-policy="detail.resolutionPolicy"
           :timeline="timeline"
           :timeline-loading="timelineLoading"
-          :issues="issues"
+          :links="links"
+          :link-types="linkTypes"
           @policy-saved="() => void reloadDetail()"
           @open-signature="setTab('signature')"
-          @open-issues="setTab('issues')"
+          @open-links="setTab('links')"
         />
         <SuggestionOverview
           v-else-if="activeTab === 'overview' && kind === 'suggestion' && suggestion"
@@ -1610,15 +1624,16 @@ function openStandalone() {
           </p>
         </div>
 
-        <IssuesTab
-          v-else-if="activeTab === 'issues' && kind === 'defect' && detail"
+        <LinksTab
+          v-else-if="activeTab === 'links' && kind === 'defect' && detail"
           :project="project"
           :defect-id="detail.defect.id"
-          :issues="issues"
+          :links="links"
+          :types="linkTypes"
           :tracker-names="trackerNames"
           :acting="acting"
-          @changed="() => { void loadIssues(detail!.defect.id, dseq); emit('changed') }"
-          @remove="removeIssue"
+          @changed="() => { void loadLinks(detail!.defect.id, dseq); emit('changed') }"
+          @remove="removeLink"
           @create="(t) => createIssue(t)"
           @compose="composerOpen = true"
         />

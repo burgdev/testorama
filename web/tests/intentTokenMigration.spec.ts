@@ -308,7 +308,7 @@ const ZONE_CONFLICT: Record<string, number> = {
   'src/views/DashboardsLanding.vue': 1,
   'src/views/DashboardsManage.vue': 6,
   'src/views/DashboardBoardView.vue': 1,
-  'src/components/defects/tabs/IssuesTab.vue': 1,
+  'src/components/defects/tabs/LinksTab.vue': 1, // .lks-err (the add-bar failure line — the IssuesTab carryover)
   'src/components/defects/compare/CaseRunGroups.vue': 7,
 }
 
