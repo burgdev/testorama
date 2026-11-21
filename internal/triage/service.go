@@ -207,7 +207,7 @@ type Defect struct {
 type Suggestion struct {
 	ID          string `json:"id"`
 	ProjectID   string `json:"projectId"`
-	Kind        string `json:"kind"` // fingerprint | scope
+	Kind        string `json:"kind"` // fingerprint | scope | verify | category
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// FpType names the fingerprint TYPE the stored hash speaks
 	// (add-fingerprint-types): the live index and the confirm paths
@@ -1024,6 +1024,18 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		if _, kerr := s.StartFingerprintReTriage(ctx, actor, project, out.DefectID, "confirm",
 			s.confirmedShapes(ctx, project, sg.ResultID, sg.FpType, sg.Fingerprint, out.DefectID)); kerr != nil {
 			s.log.Warn("confirm: the members pass kick failed (the defect exists; the historical members attach on the next pass)",
+				"defect", out.DefectID, "err", kerr.Error())
+		}
+	}
+	// A confirmed CATEGORY (openspec add-categories-import) is born an
+	// OVERRIDE defect: the members law rides the PATTERN convergence
+	// pass (retriage.go) instead of the fingerprint one — the run's other
+	// matching failures attach through the born override exactly like a
+	// saved pattern's replay. A human action kicked it, never an import
+	// (the seeding itself never historical-scans).
+	if kickRetriage && out.DefectID != "" && sg.Kind == "category" {
+		if _, kerr := s.StartReTriage(ctx, actor, project, out.DefectID, "confirm-category"); kerr != nil {
+			s.log.Warn("confirm: the category members pass kick failed (the defect exists; later failures attach through the override)",
 				"defect", out.DefectID, "err", kerr.Error())
 		}
 	}

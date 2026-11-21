@@ -44,9 +44,12 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 	}
 	// The run's failed/broken results: the TYPED fingerprints (every
 	// builtin type — a row of any generation probes its own shape) + the
-	// per-case failure counts (the two join keys, computed once).
+	// per-case failure counts + the halfway forms (a category row probes
+	// its draft pair against them) — the three join keys, computed once.
 	fps := map[fpShape]int64{}
 	caseFails := map[string]int64{}
+	type runFailHalf struct{ msgHalf, traceHalf string }
+	var fails []runFailHalf
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT stable_key, status, message, trace, case_id FROM test_results
 		 WHERE project_id = ? AND testrun_id = ? AND status IN `+SuggestionOccurrenceStatuses+` AND hidden = 0
@@ -66,6 +69,7 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 			fps[fpShape{fpType: f.Type, hash: f.Hash}]++
 		}
 		caseFails[caseID]++
+		fails = append(fails, runFailHalf{msgHalf: preNormalize(message), traceHalf: preNormalize(trace)})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, badReq("walk run failures: %v", err)
@@ -136,6 +140,26 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 		case sg.Kind == "scope":
 			n, ok := caseFails[sg.CaseID]
 			if !ok {
+				continue
+			}
+			sg.RunOccurrences = n
+		case sg.Kind == "category":
+			// an imported Allure category (add-categories-import): the
+			// row claims exactly the run's failures its DRAFT pair matches
+			// — the seeding's own semantics, answered with the engine's
+			// own override matcher (compileOverridePair: empty side =
+			// wildcard) over the same halfway forms.
+			if sg.draftMessageRe == "" && sg.draftTraceRe == "" {
+				continue
+			}
+			m := compileOverridePair(sg.draftMessageRe, sg.draftTraceRe)
+			n := int64(0)
+			for i := range fails {
+				if m.matches(fails[i].msgHalf, fails[i].traceHalf) {
+					n++
+				}
+			}
+			if n == 0 {
 				continue
 			}
 			sg.RunOccurrences = n
