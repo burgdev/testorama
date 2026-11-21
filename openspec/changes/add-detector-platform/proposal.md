@@ -102,6 +102,37 @@ batched (one VM call per ~500-result batch) and budget-capped
 consumer throughput loss proportional to the JS share; hence opt-in
 per project + the wazero spike as a GATE before any commitment.
 
+## THE OWNER'S PLATFORM RULINGS (2026-11-21, verbatim-adjacent)
+
+- WHY NO SCRIPT NETWORK: scripts are any-admin, browser-authored,
+  instantly deployed — no deploy gate. Network from there = SSRF +
+  exfiltration + secrets-in-code. WASM zero-host-imports makes those
+  impossible BY CONSTRUCTION; plugins earn network via the operator
+  deployment boundary. (Admin-approved allowlists = a possible later
+  tier, not now.)
+- BUILTINS WHEREVER POSSIBLE: the builtins are the defaults; custom
+  deployments add their own plugins; orgs on their own instance run
+  sidecars freely — the platform already works this way.
+- SCOPING (a script differentiator): scripts scope global(instance) |
+  project in v1 (each project opts into globals); plugins are
+  instance-wide today (no per-project channel — a real plugin-platform
+  feature if wanted later). Space-scope scripts = a later plane
+  extension.
+- SETTINGS: ONE substrate. Scripts declare a JSON Schema in meta ->
+  the settings UI renders from it -> values in the SETTINGS PLANES
+  (audited). Plugins declare a schema over their protocol -> the SAME
+  planes -> carried inline per batch ({project: config}), stateless.
+- REGISTRATION: builtins register via their Detector implementation
+  (ID, Types with name/role/confidence/strictness, ConfigSchema) ->
+  the settings list automatically. Scripts: meta(name/description/
+  types/config) -> draft (immutable audited generation) -> the
+  PREVIEW (server-side, last N failures, merge/split diff) ->
+  activate -> the types appear in the primary/suggest pickers.
+  Selection = the detection_policy.
+- ONE UNDERLYING SYSTEM (the law): scripts and plugins are BOTH
+  adapters onto the ONE Detector interface; the engine sees only the
+  interface — ZERO change per producer type.
+
 ## Slicing (each through the full pipeline law; 0 first, no forks)
 
 0. FINISH add-fingerprint-types (in flight) incl. the split-brain
