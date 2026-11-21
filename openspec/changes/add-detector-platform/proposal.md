@@ -238,6 +238,25 @@ slice its own line with its gate; the delta lists the capabilities
 each slice touches (plugins, web-ui-settings, security,
 web-ui-defects).
 
+## THE OWNER'S ACTIVATION RULING (2026-11-21, verbatim)
+
+"All 4 should be available, but per default only top and bottom
+should be active. If someone wants he can change that (as deploy
+config, or in the global/space/project config. But we dont need all
+fours if not needed usually. To add them is good, we might even add
+more. But maybe need feedback first what people need .."
+
+THE LAW: ALL REGISTERED TYPES ARE AVAILABLE; THE DEFAULT ACTIVE SET
+IS top + bottom ONLY. case_top/case_bottom (and any later builtin
+or plugin/js type) are OPT-IN — the enabled[] list on the policy
+planes (boot default > instance/global > org > space > project),
+the deploy config providing the boot default. The seeding, the
+heal-count expectation, and the storage rows follow the ACTIVE set
+(the always-stored assumption dies; the detector cap counts the
+active set). MORE ALGORITHMS: designed, not rushed — the
+assertion-strict slice stays specced but its dispatch is
+owner-gated (feedback first on what people need).
+
 ## Slicing (each through the full pipeline law; 0 first, no forks)
 
 0. FINISH add-fingerprint-types (in flight) incl. the split-brain
