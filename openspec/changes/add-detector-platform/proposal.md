@@ -146,6 +146,98 @@ per project + the wazero spike as a GATE before any commitment.
   adapters onto the ONE Detector interface; the engine sees only the
   interface — ZERO change per producer type.
 
+## The spec review's fixes (the opus review: FIX — applied verbatim)
+
+MUST-FIX (settled into the design):
+1. THE TYPE VOCABULARY LAW: bare builtins | plugin:<slug> | js:g.
+   |js:s.|js:p.<slug> (slugs [a-z0-9][a-z0-9-]{0,63}, no dots);
+   PLACEMENT answered by the detector registry (IsAsyncType), never
+   the prefix; slice 0 may ship prefix checks, slice 1 MUST replace
+   every IsPluginFingerprintType placement decision with the
+   registry lookup; non-Go producers forced async by the host.
+2. THE PARK RULE (the split-brain fully closed): async primary
+   unavailable or no-fact => NO attach, the result parks
+   (suggestions only) + the missing-facts sweep re-enqueues; after
+   triage.async_park_max (default 1h) the declared builtin fallback
+   attaches with match_source='fallback' (shown on the defect);
+   never during the park window. Slice 0 acceptance: (a)-(e) the
+   adversarial tests as listed in the review.
+3. GENERATIONS STORED: fp_gen on result_fingerprints (host-written);
+   frozen-within-a-generation; activating a generation runs the
+   recompute precedent (claims re-derive from seeds under the new
+   gen, bounded by the seed-job limits, admins notified);
+   deliberate regrouping = genuine formula disagreement only.
+4. THE DOMAIN-TAG LAW: builtin gen-0's tag IS the legacy tag
+   (v1\n/v2\n; the Key is the exact legacy byte stream — the
+   equivalence gate holds); the tag is domainTag(TYPE, gen) not
+   detectorID; slice 0's wire returns Keys not hashes — the host
+   hashes from day one, the example hook migrates.
+5. THE ORG TIER (the review's cross-tenant catch — js:g. = the ORG
+   tier authored by org owners/admins, NOT instance-global: org-A
+   code running on org-B failures is cross-tenant execution and the
+   readable Keys are an exfiltration channel even without network;
+   the instance tier keeps only the kill switch) — RULING: carry as
+   the design, flagged to the owner as a deviation from
+   'global(instance)'. Space ADMINS author js:s. (the permissions
+   line now says so).
+6. SPACE LIFECYCLE: type names resolve through the project's
+   CURRENT space; a move/ungroup disables that project's js:s.*
+   entries (audited, the park-fallback applies); facts carry
+   detector_id + fp_gen so a slug reuse can never match old facts.
+   The chain: detection_policy resolves project > space > org >
+   instance > boot > default; opt-in happens at project or space
+   plane, never implicitly by authoring; an inner-plane list
+   REPLACES the outer (never unions).
+
+SHOULD-FIX (carried):
+7. The seed-facts job (30d/10k window, 500-chunks, resumable,
+   below consumer priority), the missing-facts sweep (5min/24h,
+   <=3 attempts, the negative-fact outcome recorded), the detector
+   cap (stored types per failure beyond the 4 builtins <=8; the 400
+   + the truncate-with-log), the message-tier column drop as a
+   NAMED later slice, the x-identity schema annotation (annotated
+   knob changes bump generations; plugins declare generation in
+   describe), the legacy parse rules (mixed => 400; auto stays a
+   primary), the Key persistence + 512B cap.
+8. ASSERTION-STRICT REFINES TOP: Key = top's Key + literal-kept
+   message lines + the raw first frame WITH its line number —
+   subset by construction; slice 3's oracle: every group a subset
+   of exactly one top group on the corpus.
+9. THE ORACLE TABLE: per slice — s1 the grouping/suggestion/hash
+   equivalence on the named corpus; s2 the policy round-trip every
+   plane + the seed bound; s3 fix 8's; s4 the hung/flapping/
+   garbage + Keys-only wire; s5 fix 10. THE SPIKE FLOOR DEFINED: a
+   reference script at >=X results/s/core with p99 <=250ms per
+   500-result batch on the generator corpus (X measured by the
+   spike, reported for the owner's call-2 ruling).
+10. THE JS CHECKLIST COMPLETED: fresh VM per batch call; the
+   per-result API (the host loops key(result) — the batch array is
+   never shown to user code); the nondeterminism surface (Date/
+   Math.random/performance/Intl/WeakRef/error-stacks throw; the
+   preview runs twice and rejects any difference); wazero pinned
+   (no WASI fs/sock); the interrupt + stack-depth limits; input
+   caps (16KB message/trace); code <=64KB + output validated;
+   meta stored never evaluated; the breaker (threshold, re-enable,
+   audit, disabled = the park path); the preview scope (only
+   failures the author can read); the CPU pool + preview rate
+   limit; CodeMirror 6 (CSP rules out Monaco); kill-switch-off =
+   park path; the 64MB ceiling is wazero-only.
+
+FIDELITY (11-12): the editorial [apply] removed from the quote;
+the owner's verbatim asks pasted where the review flagged
+verbatim-adjacent (the settings/registration/one-system/network/
+sidecar questions are carried verbatim in the section title);
+the explicit answer to 'Ours does not need to be the js ones':
+NO — the builtins stay Go (ns-us per result); JS is opt-in;
+the 'two plugins' ask answered by the in-process Detector reading
+STATED as the ruling; plugin:<slug> resolves within the caller's
+org (slug collisions across orgs impossible).
+
+HYGIENE (13): tasks.md B (not 0) blocking only slice 5; each
+slice its own line with its gate; the delta lists the capabilities
+each slice touches (plugins, web-ui-settings, security,
+web-ui-defects).
+
 ## Slicing (each through the full pipeline law; 0 first, no forks)
 
 0. FINISH add-fingerprint-types (in flight) incl. the split-brain
