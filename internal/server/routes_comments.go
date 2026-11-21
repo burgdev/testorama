@@ -79,7 +79,7 @@ func (s *Server) canModerateComments(r *http.Request, project string) bool {
 func (s *Server) handleCommentsList(w http.ResponseWriter, r *http.Request) {
 	limit, offset := pageOpts(r.URL.Query().Get("limit"), r.URL.Query().Get("offset"))
 	desc := strings.EqualFold(r.URL.Query().Get("order"), "desc")
-	items, total, aerr := s.q.ListComments(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("case"), limit, offset, desc)
+	items, total, totalRoots, aerr := s.q.ListComments(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("case"), limit, offset, desc)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -89,13 +89,14 @@ func (s *Server) handleCommentsList(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{
 		"data": items,
-		"page": map[string]any{"limit": limit, "offset": offset, "total": total},
+		"page": map[string]any{"limit": limit, "offset": offset, "total": total, "roots": totalRoots},
 	})
 }
 
 func (s *Server) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Body        string `json:"body"`
+		ParentID    string `json:"parentId"`
 		Attachments []struct {
 			Name string `json:"name"`
 			Mime string `json:"mime"`
@@ -154,7 +155,7 @@ func (s *Server) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	actor, name := commentAuthor(r)
 	project, caseID := r.PathValue("project"), r.PathValue("case")
-	it, aerr := s.q.CreateComment(r.Context(), s.org(r), project, caseID, actor, name, body.Body, refs)
+	it, aerr := s.q.CreateComment(r.Context(), s.org(r), project, caseID, actor, name, body.Body, refs, strings.TrimSpace(body.ParentID))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
