@@ -1995,8 +1995,8 @@ examples what="" seed="42":
         js)          exec just _example-js ;;
         c)           exec just _example-c ;;
         large)       exec just _example-large "{{ seed }}" ;;
-        huge)        shift_count=0; for a in $@; do [ "$a" = "huge" ] && shift_count=$((shift_count+1)); done; \
-                     exec just _example-huge {{ seed }} ;;
+        huge)        n="{{ seed }}"; [ "$n" = "42" ] && n=4000; \
+                     exec just _example-huge "$n" ;;
         clean)       exec just _example-clean ;;
         *) echo "usage: just examples [gallery|python|js|c|large [seed]|huge [count]|clean]" >&2; exit 2 ;;
     esac
