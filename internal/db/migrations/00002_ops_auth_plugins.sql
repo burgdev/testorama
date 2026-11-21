@@ -136,8 +136,13 @@ CREATE TABLE defects (
     created_by  TEXT NOT NULL DEFAULT '',
     created_at  BIGINT NOT NULL,
     updated_at  BIGINT NOT NULL,
-    -- matching engine (add-triage-defects)
+    -- matching engine (add-triage-defects); fp_type (add-fingerprint-types)
+    -- names which fingerprint TYPE the stored hash speaks (top | bottom |
+    -- case_top | case_bottom | plugin:<id>): the defect's own key is
+    -- (fp_type, fingerprint) — tier 2 matches on the pair, so a project
+    -- whose matching type flips never collides old rows with new ones.
     fingerprint TEXT NOT NULL DEFAULT '',
+    fp_type     TEXT NOT NULL DEFAULT 'top',
     message     TEXT NOT NULL DEFAULT '',
     fixed_at    BIGINT,
     verified_at BIGINT,
@@ -165,6 +170,7 @@ CREATE TABLE defects (
     fixed_milestone_id      VARCHAR(30) REFERENCES milestones(id) ON DELETE SET NULL
 );
 CREATE INDEX ix_defects_fingerprint ON defects(project_id, fingerprint);
+CREATE INDEX ix_defects_fp_typed ON defects(project_id, fp_type, fingerprint);
 CREATE INDEX ix_defects_message_key ON defects(project_id, message_key)
     WHERE message_key <> '' AND match_source = 'computed';
 CREATE INDEX ix_defects_introduced ON defects(project_id, introduced_milestone_id)

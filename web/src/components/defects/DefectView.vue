@@ -229,7 +229,11 @@ async function loadDetail(id: string) {
   try {
     const res = await fetchDetail(id)
     if (mySeq !== dseq) return
-    detail.value = res
+    // normalize at the seam (fix-case-view review round): a payload
+    // missing its core (.defect) is NOT a detail — assigning it crashed
+    // every downstream read as an unhandled rejection; read it as
+    // "nothing loaded" (the error/empty surface owns the pane)
+    detail.value = res?.defect ? res : null
   } catch (err) {
     if (mySeq === dseq) detailError.value = err
   } finally {
@@ -406,7 +410,10 @@ const mergedInto = ref<{ id: string; title: string } | null>(null)
 const MERGED_INTO_RE = /\bmerged?\s+into\s+([A-Za-z0-9_-]{2,})/
 
 watch(
-  () => [props.defectId, detail.value?.defect.state] as const,
+  // fix-case-view review round: the optional chain stopped one link
+  // short — a detail payload without .defect threw an unhandled
+  // rejection from this getter (the suite exits 1 on it)
+  () => [props.defectId, detail.value?.defect?.state] as const,
   ([id, state]) => {
     mergedInto.value = null
     if (!id || state !== 'invalid') return
@@ -518,8 +525,8 @@ watch(
   },
 )
 
-const runsCountOf = computed(() => detail.value?.defect.occurrences ?? 0)
-const casesCount = computed(() => detail.value?.links.length ?? 0)
+const runsCountOf = computed(() => detail.value?.defect?.occurrences ?? 0)
+const casesCount = computed(() => detail.value?.links?.length ?? 0)
 
 function tabCount(key: Tab): number {
   switch (key) {
@@ -1302,7 +1309,7 @@ function openStandalone() {
            first resident; every landing is a link into the composed
            compare surfaces ══ -->
       <DefectComparePicker
-        v-if="compareOpen && kind === 'defect' && detail"
+        v-if="compareOpen && kind === 'defect' && detail?.defect"
         :project="project"
         :defect-id="detail.defect.id"
         :timeline="timeline"
@@ -1397,7 +1404,7 @@ function openStandalone() {
         </p>
         <!-- §1.3 #17: Mute affected cases -->
         <MuteDefectCases
-          v-if="muteOpen"
+          v-if="muteOpen && detail?.defect"
           :project="project"
           :defect-title="detail.defect.title"
           :cases="detail.links.map((l) => ({ caseId: l.caseId, fullName: l.fullName || l.name || shortCaseId(l.caseId) }))"
@@ -1553,7 +1560,7 @@ function openStandalone() {
           <h2 class="ov-lifecycle-h">
             Lifecycle
           </h2>
-          <DefectLifecycleTrack :state="detail.defect.state" />
+          <DefectLifecycleTrack :state="detail.defect?.state ?? ''" />
         </section>
         <OverviewTab
           v-if="activeTab === 'overview' && kind === 'defect' && detail"
@@ -1693,7 +1700,7 @@ function openStandalone() {
     <IssueComposer
       :project="project"
       :defect-id="defectId"
-      :defect-title="detail?.defect.title ?? ''"
+      :defect-title="detail?.defect?.title ?? ''"
       :open="composerOpen"
       @close="composerOpen = false"
     />

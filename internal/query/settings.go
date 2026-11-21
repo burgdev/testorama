@@ -229,20 +229,23 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 			}
 		}
 	case FingerprintPolicyKey:
-		// The project's fingerprint policy (add-triage-fingerprint-scope):
-		// a PARTIAL {case_scoped?, signature_anchor?} object — absent fields
-		// inherit the global plane (the triage.fingerprint settings row),
-		// then the defaults (case_scoped off, anchor top). Shape only here
-		// (mirrors internal/triage's ParseFingerprintPolicy vocabulary; the
-		// semantics live in the triage package — the two packages cannot
-		// import each other, so the shape is stated twice, each side
-		// referencing the other in comments).
+		// The project's fingerprint policy (add-triage-fingerprint-scope,
+		// EXTENDED additively by add-fingerprint-types): a PARTIAL
+		// {case_scoped?, signature_anchor?, match_type?, plugin_types?}
+		// object — absent fields inherit the global plane (the
+		// triage.fingerprint settings row), then the defaults (case_scoped
+		// off, anchor top, match_type the legacy derivation, no plugin
+		// types gated on). Shape only here (mirrors internal/triage's
+		// ParseFingerprintPolicy vocabulary; the semantics live in the
+		// triage package — the two packages cannot import each other, so
+		// the shape is stated twice, each side referencing the other in
+		// comments).
 		obj, ok := v.(map[string]any)
 		if !ok {
-			return badReq("bad-settings-value", "%s must be an object with case_scoped | signature_anchor (partial fields inherit global, then default)", FingerprintPolicyKey)
+			return badReq("bad-settings-value", "%s must be an object with case_scoped | signature_anchor | match_type | plugin_types (partial fields inherit global, then default)", FingerprintPolicyKey)
 		}
-		if len(obj) > 2 {
-			return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor", FingerprintPolicyKey)
+		if len(obj) > 4 {
+			return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor | match_type | plugin_types", FingerprintPolicyKey)
 		}
 		for k, fv := range obj {
 			switch k {
@@ -255,9 +258,45 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 				if a != "top" && a != "bottom" && a != "auto" {
 					return badReq("bad-settings-value", "%s.signature_anchor must be top | bottom | auto, got %q", FingerprintPolicyKey, a)
 				}
+			case "match_type":
+				// the matching-type selector (the typed world): auto | a
+				// concrete builtin | a plugin: type. Shape only — the plugin
+				// family's liveness is the triage package's call.
+				m, _ := fv.(string)
+				if m != "auto" && m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" && !strings.HasPrefix(m, "plugin:") {
+					return badReq("bad-settings-value", "%s.match_type must be auto | top | bottom | case_top | case_bottom | plugin:<id>, got %q", FingerprintPolicyKey, m)
+				}
+			case "plugin_types":
+				// the plugin-type compute gate: an array of plugin:<id> type
+				// names whose typed facts store per failing result.
+				list, ok := fv.([]any)
+				if !ok {
+					return badReq("bad-settings-value", "%s.plugin_types must be an array of plugin:<id> type names", FingerprintPolicyKey)
+				}
+				for _, e := range list {
+					s, ok := e.(string)
+					if !ok || !strings.HasPrefix(s, "plugin:") || len(s) > 71 {
+						return badReq("bad-settings-value", "%s.plugin_types entries must be plugin:<id> type names", FingerprintPolicyKey)
+					}
+				}
 			default:
-				return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor (unknown field %q)", FingerprintPolicyKey, k)
+				return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor | match_type | plugin_types (unknown field %q)", FingerprintPolicyKey, k)
 			}
+		}
+	case model.CaseVersionLabelKey:
+		// The revision version tag source (openspec add-case-descriptions-
+		// versions): a QUALIFIED key label:<kind> | property:<key>, or ""
+		// (off — revisions stay untagged). Resolves project > global
+		// (the settings row of the same name); shape only here, the tag
+		// capture semantics live in this package's casedesc.go. The value
+		// must be a STRING — a number's failed type assertion would read
+		// as "" and slip through the off state.
+		s, ok := v.(string)
+		if !ok {
+			return badReq("bad-settings-value", "%s must be a string (\"\", label:<kind> or property:<key>)", model.CaseVersionLabelKey)
+		}
+		if _, perr := model.ParseCaseVersionKey(s); perr != nil {
+			return badReq("bad-settings-value", "%s must be \"\", label:<kind> or property:<key> (%v)", model.CaseVersionLabelKey, perr)
 		}
 	}
 	return nil
@@ -656,7 +695,7 @@ func (s *Service) ListLabelKinds(ctx context.Context, org, project string) ([]mo
 		return nil, aerr
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT kind, display_name, type, position, use_tree, use_metadata, use_facet, hidden, status, first_seen_at
+		`SELECT kind, display_name, type, position, use_tree, use_metadata, use_facet, use_case, hidden, status, first_seen_at
 		 FROM label_kinds WHERE project_id = ?`), project)
 	if err != nil {
 		return nil, s.internalQ(err)
@@ -665,12 +704,13 @@ func (s *Service) ListLabelKinds(ctx context.Context, org, project string) ([]mo
 	stored := map[string]model.LabelKind{}
 	for rows.Next() {
 		var k model.LabelKind
-		var tree, meta, facet, hidden int
+		var tree, meta, facet, useCase, hidden int
 		if err := rows.Scan(&k.Kind, &k.DisplayName, &k.Type, &k.Position, &tree, &meta, &facet,
-			&hidden, &k.Status, &k.FirstSeenAt); err != nil {
+			&useCase, &hidden, &k.Status, &k.FirstSeenAt); err != nil {
 			return nil, s.internalQ(err)
 		}
-		k.UseTree, k.UseMetadata, k.UseFacet, k.Hidden = tree == 1, meta == 1, facet == 1, hidden == 1
+		k.UseTree, k.UseMetadata, k.UseFacet, k.UseCase, k.Hidden =
+			tree == 1, meta == 1, facet == 1, useCase == 1, hidden == 1
 		stored[k.Kind] = k
 	}
 	if err := rows.Err(); err != nil {
@@ -766,22 +806,24 @@ func (s *Service) UpsertLabelKind(ctx context.Context, org, project, actor strin
 	}
 	stored := model.LabelKind{Kind: kind, DisplayName: strings.TrimSpace(k.DisplayName), Type: typ,
 		Position: k.Position, UseTree: k.UseTree, UseMetadata: k.UseMetadata, UseFacet: k.UseFacet,
-		Hidden: k.Hidden, Status: status}
+		UseCase: k.UseCase, Hidden: k.Hidden, Status: status}
 	now := time.Now().UnixMilli()
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO label_kinds (org_id, project_id, kind, display_name, type, position, use_tree, use_metadata,
-			use_facet, hidden, status, first_seen_at, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			use_facet, use_case, hidden, status, first_seen_at, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(project_id, kind) DO UPDATE SET display_name = excluded.display_name,
 			type = CASE WHEN label_kinds.type = 'text' THEN excluded.type ELSE label_kinds.type END,
 			position = excluded.position, use_tree = excluded.use_tree,
 			use_metadata = excluded.use_metadata, use_facet = excluded.use_facet,
+			use_case = excluded.use_case,
 			hidden = excluded.hidden, status = excluded.status,
 			first_seen_at = CASE WHEN label_kinds.first_seen_at = 0 THEN excluded.first_seen_at
 			                     ELSE label_kinds.first_seen_at END,
 			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
 		org, project, kind, stored.DisplayName, stored.Type, stored.Position, b2iSettings(stored.UseTree),
-		b2iSettings(stored.UseMetadata), b2iSettings(stored.UseFacet), b2iSettings(stored.Hidden),
+		b2iSettings(stored.UseMetadata), b2iSettings(stored.UseFacet), b2iSettings(stored.UseCase),
+		b2iSettings(stored.Hidden),
 		stored.Status, k.FirstSeenAt, now, actor); err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -1886,17 +1928,18 @@ func (s *Service) ImportProject(ctx context.Context, org, project, actor string,
 	for _, k := range doc.LabelKinds {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 			INSERT INTO label_kinds (org_id, project_id, kind, display_name, position, use_tree, use_metadata,
-				use_facet, hidden, status, first_seen_at, updated_at, updated_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				use_facet, use_case, hidden, status, first_seen_at, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(project_id, kind) DO UPDATE SET display_name = excluded.display_name,
 				position = excluded.position, use_tree = excluded.use_tree,
 				use_metadata = excluded.use_metadata, use_facet = excluded.use_facet,
+				use_case = excluded.use_case,
 				hidden = excluded.hidden, status = excluded.status,
 				first_seen_at = CASE WHEN label_kinds.first_seen_at = 0 THEN excluded.first_seen_at
 				                     ELSE label_kinds.first_seen_at END,
 				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
 			org, project, k.Kind, k.DisplayName, k.Position, b2iSettings(k.UseTree), b2iSettings(k.UseMetadata),
-			b2iSettings(k.UseFacet), b2iSettings(k.Hidden), k.Status, k.FirstSeenAt, now, actor); err != nil {
+			b2iSettings(k.UseFacet), b2iSettings(k.UseCase), b2iSettings(k.Hidden), k.Status, k.FirstSeenAt, now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
 	}
@@ -2085,7 +2128,7 @@ func (s *Service) ImportUser(ctx context.Context, principal string,
 func labelKindEqual(a, b model.LabelKind) bool {
 	return a.Kind == b.Kind && a.DisplayName == b.DisplayName && a.Position == b.Position &&
 		a.UseTree == b.UseTree && a.UseMetadata == b.UseMetadata && a.UseFacet == b.UseFacet &&
-		a.Hidden == b.Hidden && a.Status == b.Status
+		a.UseCase == b.UseCase && a.Hidden == b.Hidden && a.Status == b.Status
 }
 
 func reqConfigEqual(a, b model.RequirementExtractionConfig) bool {

@@ -94,6 +94,12 @@ var requirementFields = map[string]fieldDef{
 	"coverage":     {expr: reqCoverSub, kind: kNumber, nullable: true},
 	"untested":     {expr: `(CASE WHEN ` + reqCasesSub + ` = 0 THEN 1 ELSE 0 END)`, kind: kBool},
 	"id":           {expr: "q.id", kind: kString},
+	// case==<id> (openspec fix-case-view task 4): the case-directed read
+	// the case view's Requirements tab rides — set membership over
+	// requirement_links (any source; the boundary gates CASE-derived
+	// values elsewhere, the link rows themselves are project data)
+	"case": {kind: kSet, label: "linked case (case id)",
+		sub: `EXISTS (SELECT 1 FROM requirement_links rl2 WHERE rl2.requirement_id = q.id AND rl2.case_id %s)`},
 }
 
 func resolveRequirement(name string) (fieldDef, bool) {

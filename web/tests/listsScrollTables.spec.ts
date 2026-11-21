@@ -50,9 +50,12 @@ function src(rel: string): string {
 }
 
 const runTableVue = src('../src/components/TestRunTable.vue')
-const casesVue = src('../src/views/CasesView.vue')
 const milestonesVue = src('../src/components/milestones/MilestonesTable.vue')
 const storageVue = src('../src/views/StorageView.vue')
+// fix-case-view: CasesView LEFT the scroll-table family — the redesign
+// turned it into the master-detail pane list (.lscroll, a VERTICAL
+// scroller with the thin bar + the data-scroll fades); no horizontal
+// overflow, no pinned identity column. Its pins moved out of this spec.
 
 /** true when a CSS rule `selector { … decl … }` exists in source
  *  (rules may sit indented inside @media blocks — the lookbehind
@@ -167,7 +170,7 @@ describe('the scroll-fade scroller (every list table)', () => {
 
 describe('the geometry law, pinned at source (jsdom computes no CSS)', () => {
   it('the scroller contains paint, hides the bar, and fades ONLY the edge with more', () => {
-    for (const source of [runTableVue, casesVue, milestonesVue, storageVue]) {
+    for (const source of [runTableVue, milestonesVue, storageVue]) {
       // contain: paint — the wide-table leak fix (docSW 850/421 measured)
       expect(ruleHas(source, '.tscroll', 'contain: paint'), 'contain: paint').toBe(true)
       expect(ruleHas(source, '.tscroll', 'scrollbar-width: none'), 'bar hidden').toBe(true)
@@ -202,7 +205,6 @@ describe('the geometry law, pinned at source (jsdom computes no CSS)', () => {
     expect(ruleHas(runTableVue, '.ltable:not(.grouped) .pin-2', 'left: 0')).toBe(true)
     expect(ruleHas(runTableVue, '.refcell', 'max-width: 46vw')).toBe(true)
     // cases/milestones/storage pin their identity at left:0
-    expect(ruleHas(casesVue, '.tscroll .pin-1', 'left: 0')).toBe(true)
     expect(ruleHas(milestonesVue, '.tscroll .pin-1', 'left: 0')).toBe(true)
     expect(ruleHas(storageVue, '.tscroll .pin', 'left: 0')).toBe(true)
     // collapse tables flip to separate at the tiers (sticky under
@@ -212,7 +214,7 @@ describe('the geometry law, pinned at source (jsdom computes no CSS)', () => {
   })
 
   it('every new @media sits on the two tier lines (the token-lint law holds)', () => {
-    for (const source of [runTableVue, casesVue, milestonesVue, storageVue]) {
+    for (const source of [runTableVue, milestonesVue, storageVue]) {
       const medias = source.match(/@media[^{]+/g) ?? []
       for (const m of medias) {
         expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion')).toBe(true)

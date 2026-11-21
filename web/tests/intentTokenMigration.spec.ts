@@ -304,7 +304,11 @@ const ZONE_CONFLICT: Record<string, number> = {
   // context) and the message chips became standard value chips —
   // 16 → 12, riding this file's pinned count.
   'src/views/TestRunReportView.vue': 12,
-  'src/views/CasesView.vue': 3, // .badge.stale ledger + .flakebar-fill.zero
+  // fix-case-view: 3 → 2 — the redesign dropped the flaky micro-bar
+  // (the flaky% moved into the row's meta line, plain text); the stale
+  // badge keeps its two status reads (the not-seen window reads as the
+  // failure family, the pre-redesign posture)
+  'src/views/CasesView.vue': 2, // .row-badge.stale text + border
   'src/views/DashboardsLanding.vue': 1,
   'src/views/DashboardsManage.vue': 6,
   'src/views/DashboardBoardView.vue': 1,

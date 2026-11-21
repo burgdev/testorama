@@ -1,27 +1,26 @@
 <script setup lang="ts">
 /**
- * CaseCommentsPanel (add-case-collaboration slice 2.1): the case's
- * comment thread — markdown bodies through the design system's
- * MarkdownPreview island (the same renderer descriptions use), attachment
- * chips (bytes fetched through the API client so Bearer auth travels),
- * the honest deleted placeholder, author-only edit, author-or-maintainer
- * delete, and live SSE append (case.comment.* on the project topic
- * refreshes the thread; the composer's own post refetches anyway, so the
- * SSE lane only matters for OTHER editors' comments).
+ * CaseCommentsPanel (openspec fix-case-view task 2): the REDESIGNED
+ * comment surface — GitLab-style one-level THREADS (root + replies),
+ * the markdown foundation's editor (write/preview, paste/drop image
+ * refs uploaded WITH the comment, 5x4MiB cap) and renderer (GFM +
+ * ULID autolinks + the URL shortener), the honest deleted placeholder
+ * (replies stay under it), collapse per thread, live SSE append.
  *
- * Thread shape: oldest first. Deep threads page newest-first server-side
- * ("load earlier" walks backward).
+ * Paging: the server pages ROOTS (order=desc newest-first for the
+ * walk); every reply of a paged root rides with it — "load earlier"
+ * advances the root offset. PATCH-edit rewrites the body only (no
+ * attachment adds — the editor's attach plane is off in edit mode).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api, apiBlob, storedKey } from '@/api/client'
+import { api, storedKey } from '@/api/client'
 import type { CommentAttachment, CommentItem, ListEnvelope } from '@/api/types'
-import { ATTACHMENT_IMAGE_MIMES } from '@/lib/attachmentTypes'
 import { humanBytes, relTime } from '@/lib/format'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
-import { PreactIsland } from '@/lib/preactIsland'
-import { MarkdownPreview } from '@allurereport/web-components'
+import TorMarkdown from '@/components/markdown/TorMarkdown.vue'
+import TorMarkdownEditor from '@/components/markdown/TorMarkdownEditor.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -36,27 +35,31 @@ const props = defineProps<{
 }>()
 
 const toast = useToastStore()
-const comments = ref<CommentItem[]>([])
+const rows = ref<CommentItem[]>([])
 const total = ref(0)
+const totalRoots = ref(0)
 const loading = ref(false)
 const error = ref<Error | null>(null)
 let seq = 0
 
-/** newest-first page walk; renders oldest-first (thread order) */
+/** newest-first ROOT pages (replies ride); renders oldest-first */
 async function load(earlier = false) {
   const mySeq = ++seq
   loading.value = true
   error.value = null
   try {
-    const offset = earlier ? comments.value.length : 0
-    const env = await api<ListEnvelope<CommentItem>>(
+    const offset = earlier ? rootCount.value : 0
+    const env = await api<
+      ListEnvelope<CommentItem> & { page?: { total?: number; roots?: number } }
+    >(
       `/api/v1/projects/${props.project}/testcases/${props.caseId}/comments`,
       { params: { limit: PAGE, offset, order: 'desc' } },
     )
     if (mySeq !== seq) return
     const page = env.data ?? []
-    comments.value = earlier ? [...page.reverse(), ...comments.value] : page.reverse()
-    total.value = env.page?.total ?? comments.value.length
+    rows.value = earlier ? [...page.reverse(), ...rows.value] : page.reverse()
+    total.value = env.page?.total ?? rows.value.length
+    totalRoots.value = env.page?.roots ?? rows.value.filter((r) => !r.parentId).length
   } catch (err) {
     if (mySeq !== seq) return
     error.value = err as Error
@@ -65,33 +68,68 @@ async function load(earlier = false) {
   }
 }
 
-// the case watcher lives after the per-case transient refs it resets
-// (editing/rowBusy/preview) — see the attachments section.
-onBeforeUnmount(() => seq++)
+const rootCount = computed(() => rows.value.filter((r) => !r.parentId).length)
+const hasEarlier = computed(() => rootCount.value < totalRoots.value)
 
-const hasEarlier = computed(() => comments.value.length < total.value)
-const thread = computed(() => comments.value)
-
-// --- composer ----------------------------------------------------------------
-const draft = ref('')
-const files = ref<File[]>([])
-const posting = ref(false)
-const fileInput = ref<HTMLInputElement | null>(null)
-
-const MAX_FILES = 5
-const MAX_FILE_BYTES = 4 << 20
-
-function pickFiles(ev: Event) {
-  const input = ev.target as HTMLInputElement
-  const picked = [...(input.files ?? [])].filter((f) => f.size <= MAX_FILE_BYTES)
-  const rejected = (input.files?.length ?? 0) - picked.length
-  if (rejected > 0) toast.error(`${rejected} file${rejected === 1 ? '' : 's'} over 4 MiB skipped (cap: 4 MiB each)`)
-  files.value = [...files.value, ...picked].slice(0, MAX_FILES)
-  input.value = ''
+interface Thread {
+  root: CommentItem
+  replies: CommentItem[]
 }
 
-function dropFile(i: number) {
-  files.value = files.value.filter((_, idx) => idx !== i)
+/** the thread model: roots in feed order, replies under their root. A
+ *  reply whose root is missing from the page (server contract says it
+ *  rides, but honesty first) renders as its own root-level row. */
+const threads = computed<Thread[]>(() => {
+  const roots: CommentItem[] = []
+  const byParent = new Map<string, CommentItem[]>()
+  for (const c of rows.value) {
+    if (c.parentId) {
+      const list = byParent.get(c.parentId) ?? []
+      list.push(c)
+      byParent.set(c.parentId, list)
+    } else {
+      roots.push(c)
+    }
+  }
+  return roots.map((root) => ({ root, replies: byParent.get(root.id) ?? [] }))
+})
+
+// --- the root composer -----------------------------------------------------
+
+const rootBody = defineModel<string>({ default: '' })
+const rootFiles = defineModel<File[]>('files', { default: () => [] })
+const posting = ref(false)
+let postedAt = 0
+
+async function post(body: string, files: File[], parentId: string): Promise<boolean> {
+  const text = body.trim()
+  if (!text) {
+    toast.error('A comment needs a body')
+    return false
+  }
+  if (posting.value) return false
+  posting.value = true
+  try {
+    const attachments: { name: string; mime?: string; data: string }[] = []
+    for (const f of files) {
+      attachments.push({
+        name: f.name,
+        mime: f.type || undefined,
+        data: toB64(await f.arrayBuffer()),
+      })
+    }
+    await api(`/api/v1/projects/${props.project}/testcases/${props.caseId}/comments`, {
+      method: 'POST',
+      body: { body: text, parentId: parentId || undefined, attachments },
+    })
+    postedAt = Date.now()
+    return true
+  } catch (err) {
+    toast.error(failText('Comment not posted', err))
+    return false
+  } finally {
+    posting.value = false
+  }
 }
 
 function toB64(b: ArrayBuffer): string {
@@ -104,38 +142,49 @@ function toB64(b: ArrayBuffer): string {
   return btoa(bin)
 }
 
-async function post() {
-  const body = draft.value.trim()
-  if (!body) {
-    toast.error('A comment needs a body')
-    return
-  }
-  if (posting.value) return
-  posting.value = true
-  try {
-    const attachments: { name: string; mime?: string; data: string }[] = []
-    for (const f of files.value) {
-      attachments.push({
-        name: f.name,
-        mime: f.type || undefined,
-        data: toB64(await f.arrayBuffer()),
-      })
-    }
-    await api(`/api/v1/projects/${props.project}/testcases/${props.caseId}/comments`, {
-      method: 'POST',
-      body: { body, attachments },
-    })
-    draft.value = ''
-    files.value = []
+async function postRoot() {
+  if (await post(rootBody.value, rootFiles.value, '')) {
+    rootBody.value = ''
+    rootFiles.value = []
     await load()
-  } catch (err) {
-    toast.error(failText('Comment not posted', err))
-  } finally {
-    posting.value = false
   }
 }
 
-// --- per-row actions -----------------------------------------------------------
+// --- replies ----------------------------------------------------------------
+
+const replyOpen = ref<string | null>(null)
+const replyBody = ref('')
+const replyFiles = ref<File[]>([])
+
+function toggleReply(rootId: string) {
+  if (replyOpen.value === rootId) {
+    replyOpen.value = null
+  } else {
+    replyOpen.value = rootId
+    replyBody.value = ''
+    replyFiles.value = []
+  }
+}
+
+async function postReply(rootId: string) {
+  if (await post(replyBody.value, replyFiles.value, rootId)) {
+    replyOpen.value = null
+    await load()
+  }
+}
+
+// --- collapse -----------------------------------------------------------------
+
+const collapsed = ref<Set<string>>(new Set())
+function toggleCollapse(id: string) {
+  const next = new Set(collapsed.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  collapsed.value = next
+}
+
+// --- edit / delete -----------------------------------------------------------
+
 const editing = ref<string | null>(null)
 const editDraft = ref('')
 const rowBusy = ref<string | null>(null)
@@ -187,84 +236,29 @@ async function remove(c: CommentItem) {
   }
 }
 
-// --- attachments: bytes through the API client (Bearer travels); the
-// AttachmentChip law (report slice 2; sonnet review fix): NEVER
-// window.open a blob URL — a script-bearing SVG opened top-level loads
-// in the APP origin, where the served attachment CSP cannot follow the
-// blob. Images (svg included) render through <img>, where SVG scripts
-// never execute; every other kind downloads via an anchor click. Object
-// URLs revoke on change/close/unmount. ---
-const opening = ref('')
-const previewUrl = ref('')
-const previewName = ref('')
-const previewAt = ref('') // the comment hosting the open preview
-let urlSeq = 0
-
-function isImageMime(a: CommentAttachment): boolean {
-  const m = (a.mime ?? '').trim().toLowerCase()
-  if (ATTACHMENT_IMAGE_MIMES.has(m)) return true
-  // undeclared mime: only well-known image EXTENSIONS inline (the same
-  // conservative fallback AttachmentChip uses — inert beats clever)
-  if (!m || !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(m)) {
-    return /\.(png|jpe?g|gif|webp|bmp|svg|tiff?)$/i.test(a.name)
-  }
-  return false
+/** attachments the body does not reference inline still render as chips */
+function chipAttachments(c: CommentItem): CommentAttachment[] {
+  return c.attachments.filter((a) => !c.body.includes(`attachment:${a.name}`))
 }
 
-function revokePreview() {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  previewUrl.value = ''
-  previewName.value = ''
-  previewAt.value = ''
-}
+// --- the case switch resets every per-case transient --------------------------
 
-async function openAttachment(c: CommentItem, a: CommentAttachment) {
-  if (opening.value) return
-  const my = ++urlSeq
-  opening.value = a.hash
-  try {
-    const blob = await apiBlob(
-      `/api/v1/projects/${props.project}/testcases/${props.caseId}/comments/${c.id}/attachments/${encodeURIComponent(a.hash)}`,
-    )
-    if (my !== urlSeq) return
-    if (isImageMime(a)) {
-      // <img> context: SVG scripts never execute (the house law)
-      revokePreview()
-      previewUrl.value = URL.createObjectURL(blob)
-      previewName.value = a.name
-      previewAt.value = c.id
-    } else {
-      // download via anchor: no top-level navigation, no window.open
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = a.name || 'attachment'
-      anchor.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    }
-  } catch (err) {
-    if (my === urlSeq) toast.error(failText('Attachment did not open', err))
-  } finally {
-    if (my === urlSeq) opening.value = ''
-  }
-}
-
-// the case switch resets EVERY per-case transient (sonnet review fix):
-// comments, the open edit box, a busy row, and any open preview — a
-// dangling edit must not leak onto the next case's rows.
 watch(
   () => [props.project, props.caseId],
   () => {
-    comments.value = []
+    rows.value = []
     editing.value = null
+    replyOpen.value = null
     rowBusy.value = null
-    revokePreview()
+    collapsed.value = new Set()
     void load()
   },
   { immediate: true },
 )
+onBeforeUnmount(() => seq++)
 
 // --- live: other editors' comments append without a reload ----------------------
+
 const live = useLiveStore()
 let unsub: (() => void) | null = null
 let settleTimer: ReturnType<typeof setTimeout> | null = null
@@ -276,7 +270,6 @@ onMounted(() => {
       onEvent: (ev) => {
         if (!ev.event.startsWith('case.comment.')) return
         if (ev.data.caseId !== props.caseId) return
-        // skip our own just-posted comment (the post already refetched)
         if (ev.event === 'case.comment.created' && ev.data.author === props.myActor && freshlyPosted()) return
         if (settleTimer) clearTimeout(settleTimer)
         settleTimer = setTimeout(() => void load(), 250)
@@ -286,21 +279,14 @@ onMounted(() => {
   )
 })
 
-let postedAt = 0
 function freshlyPosted(): boolean {
   return Date.now() - postedAt < 4000
-}
-
-const postWrapper = async () => {
-  postedAt = Date.now()
-  await post()
 }
 
 onBeforeUnmount(() => {
   unsub?.()
   unsub = null
   if (settleTimer) clearTimeout(settleTimer)
-  revokePreview()
 })
 </script>
 
@@ -319,9 +305,10 @@ onBeforeUnmount(() => {
         class="ghost"
         type="button"
         :disabled="loading"
+        data-testid="comments-load-earlier"
         @click="load(true)"
       >
-        load earlier ({{ total - comments.length }} more)
+        load earlier ({{ totalRoots - rootCount }} more)
       </button>
     </header>
 
@@ -339,234 +326,347 @@ onBeforeUnmount(() => {
       </button>
     </p>
 
-    <EmptyState
-      v-else-if="!thread.length && !loading"
-      title="No comments yet"
-      :hint="canWrite ? 'Note what you see: flakiness, suspects, fixes in flight.' : 'Editors note what they see: flakiness, suspects, fixes in flight.'"
-    />
-
-    <ol
-      v-if="thread.length"
-      class="thread"
-    >
-      <li
-        v-for="c in thread"
-        :key="c.id"
-        class="crow"
-        :class="{ deleted: c.deleted }"
-        :data-comment="c.id"
-      >
-        <div class="chead">
-          <span class="cauthor">{{ c.authorName || c.author }}</span>
-          <span class="cwhen tor-nums">{{ relTime(c.createdAt) }}</span>
-          <span
-            v-if="c.edited"
-            class="cbadge"
-            :title="c.editedAt ? `edited ${relTime(c.editedAt)}` : 'edited'"
-          >edited</span>
-          <span class="cspacer" />
-          <template v-if="!c.deleted">
-            <button
-              v-if="mayEdit(c)"
-              class="cact"
-              type="button"
-              title="edit (author only)"
-              @click="startEdit(c)"
-            >
-              <TorIcon
-                name="pencil"
-                :size="12"
-              />
-            </button>
-            <button
-              v-if="mayDelete(c)"
-              class="cact"
-              type="button"
-              title="delete"
-              @click="remove(c)"
-            >
-              <TorIcon
-                name="trash"
-                :size="12"
-              />
-            </button>
-          </template>
-        </div>
-
-        <p
-          v-if="c.deleted"
-          class="cbody deleted-note"
-        >
-          deleted{{ c.deletedBy ? ` by ${c.deletedBy}` : '' }}
-          <span class="tor-nums">{{ relTime(c.deletedAt ?? c.createdAt) }}</span>
-        </p>
-        <template v-else-if="editing === c.id">
-          <textarea
-            v-model="editDraft"
-            class="cedit"
-            rows="4"
-            data-testid="comment-edit-box"
-            @keydown.escape.prevent="editing = null"
-          />
-          <div class="cedit-actions">
-            <button
-              class="caction primary"
-              type="button"
-              :disabled="rowBusy === c.id"
-              @click="saveEdit(c)"
-            >
-              save
-            </button>
-            <button
-              class="caction"
-              type="button"
-              @click="editing = null"
-            >
-              cancel
-            </button>
-          </div>
-        </template>
-        <div
-          v-else
-          class="cbody"
-          data-testid="comment-body"
-        >
-          <PreactIsland
-            :comp="MarkdownPreview"
-            :island-props="{ attachment: { text: c.body } }"
-          />
-        </div>
-
-        <ul
-          v-if="!c.deleted && c.attachments.length"
-          class="catts"
-        >
-          <li
-            v-for="a in c.attachments"
-            :key="a.hash"
-          >
-            <button
-              class="catt"
-              type="button"
-              :class="{ missing: a.missing, open: opening === a.hash }"
-              :disabled="a.missing || opening === a.hash"
-              :title="a.missing ? 'the blob is pruned or missing (never fabricated)' : `${a.name} · ${humanBytes(a.size)}`"
-              @click="openAttachment(c, a)"
-            >
-              <TorIcon
-                name="image"
-                :size="12"
-              />
-              {{ a.name }}
-              <span class="tor-nums">{{ humanBytes(a.size) }}</span>
-              <span
-                v-if="a.missing"
-                class="catt-miss"
-              >missing</span>
-            </button>
-          </li>
-        </ul>
-
-        <!-- inline preview (the AttachmentChip law): images render in the
-             <img> context — SVG scripts never execute; no top-level blob
-             navigation, ever -->
-        <div
-          v-if="previewUrl && previewAt === c.id"
-          class="catt-preview"
-          data-testid="comment-attachment-preview"
-        >
-          <div class="catt-preview-head">
-            <span class="tor-mono catt-preview-name">{{ previewName }}</span>
-            <button
-              class="catt-close"
-              type="button"
-              @click="revokePreview"
-            >
-              close
-            </button>
-          </div>
-          <img
-            :src="previewUrl"
-            :alt="previewName"
-            class="catt-img"
-          >
-        </div>
-      </li>
-    </ol>
-
-    <form
+    <!-- the root composer: GitLab's top placement -->
+    <TorMarkdownEditor
       v-if="canWrite"
-      class="composer"
-      data-testid="comment-composer"
-      @submit.prevent="postWrapper"
+      v-model="rootBody"
+      v-model:files="rootFiles"
+      :project="project"
+      placeholder="write a note (markdown, screenshots welcome; RUN-… and DFC-… tokens link)"
+      label="New comment"
+      testid="comment-composer"
+      @submit="postRoot"
     >
-      <textarea
-        v-model="draft"
-        class="cinput"
-        rows="3"
-        placeholder="write a note (markdown, screenshots welcome)"
-        aria-label="New comment (markdown)"
-        data-testid="comment-input"
-        @keydown.ctrl.enter.prevent="postWrapper"
-      />
-      <div
-        v-if="files.length"
-        class="cfiles"
-      >
-        <span
-          v-for="(f, i) in files"
-          :key="f.name + i"
-          class="cfile"
-        >
-          {{ f.name }} <span class="tor-nums">{{ humanBytes(f.size) }}</span>
-          <button
-            class="cfile-x"
-            type="button"
-            title="drop attachment"
-            @click="dropFile(i)"
-          >
-            <TorIcon
-              name="x"
-              :size="11"
-            />
-          </button>
-        </span>
-      </div>
-      <div class="composer-row">
-        <button
-          class="caction"
-          type="button"
-          :disabled="files.length >= 5"
-          @click="fileInput?.click()"
-        >
-          attach ({{ files.length }}/5)
-        </button>
-        <input
-          ref="fileInput"
-          type="file"
-          multiple
-          class="sr-only tor-sr"
-          accept="image/*,text/*,.log,.json,.txt,.har"
-          @change="pickFiles"
-        >
-        <span class="cspacer" />
-        <span class="chint">Ctrl+Enter posts</span>
+      <template #actions>
         <button
           class="caction primary"
-          type="submit"
-          :disabled="posting"
+          type="button"
+          :disabled="posting || !rootBody.trim()"
           data-testid="comment-post"
+          @click="postRoot"
         >
           {{ posting ? 'posting…' : 'comment' }}
         </button>
-      </div>
-    </form>
+      </template>
+    </TorMarkdownEditor>
     <p
       v-else
       class="mnote"
     >
       Viewers are read-only here; editors and above comment.
     </p>
+
+    <EmptyState
+      v-if="!threads.length && !loading && !error"
+      title="No comments yet"
+      :hint="canWrite ? 'Note what you see: flakiness, suspects, fixes in flight.' : 'Editors note what they see: flakiness, suspects, fixes in flight.'"
+    />
+
+    <ol
+      v-if="threads.length"
+      class="feed"
+    >
+      <li
+        v-for="t in threads"
+        :key="t.root.id"
+        class="thread"
+        :data-thread="t.root.id"
+      >
+        <!-- the root row -->
+        <article
+          class="crow root"
+          :class="{ deleted: t.root.deleted }"
+          :data-comment="t.root.id"
+        >
+          <button
+            v-if="t.replies.length"
+            class="chev"
+            type="button"
+            :aria-expanded="!collapsed.has(t.root.id)"
+            :aria-label="collapsed.has(t.root.id) ? `Expand ${t.replies.length} replies` : `Collapse ${t.replies.length} replies`"
+            :data-testid="`thread-collapse-${t.root.id}`"
+            @click="toggleCollapse(t.root.id)"
+          >
+            <TorIcon
+              name="chevron-down"
+              :size="13"
+              :class="{ folded: collapsed.has(t.root.id) }"
+            />
+          </button>
+          <div class="cbody-col">
+            <div class="chead">
+              <span class="cauthor">{{ t.root.authorName || t.root.author }}</span>
+              <span class="cwhen tor-nums">{{ relTime(t.root.createdAt) }}</span>
+              <span
+                v-if="t.root.edited"
+                class="cbadge"
+                :title="t.root.editedAt ? `edited ${relTime(t.root.editedAt)}` : 'edited'"
+              >edited</span>
+              <span class="cspacer" />
+              <template v-if="!t.root.deleted">
+                <button
+                  v-if="mayEdit(t.root)"
+                  class="cact"
+                  type="button"
+                  title="edit (author only)"
+                  @click="startEdit(t.root)"
+                >
+                  <TorIcon
+                    name="pencil"
+                    :size="12"
+                  />
+                </button>
+                <button
+                  v-if="mayDelete(t.root)"
+                  class="cact"
+                  type="button"
+                  title="delete"
+                  @click="remove(t.root)"
+                >
+                  <TorIcon
+                    name="trash"
+                    :size="12"
+                  />
+                </button>
+              </template>
+            </div>
+
+            <p
+              v-if="t.root.deleted"
+              class="cbody deleted-note"
+            >
+              deleted{{ t.root.deletedBy ? ` by ${t.root.deletedBy}` : '' }}
+              <span class="tor-nums">{{ relTime(t.root.deletedAt ?? t.root.createdAt) }}</span>
+            </p>
+            <TorMarkdownEditor
+              v-else-if="editing === t.root.id"
+              v-model="editDraft"
+              :project="project"
+              :can-attach="false"
+              label="Edit comment"
+              :rows="4"
+              testid="comment-edit"
+              @submit="saveEdit(t.root)"
+            >
+              <template #actions>
+                <button
+                  class="caction primary"
+                  type="button"
+                  :disabled="rowBusy === t.root.id"
+                  data-testid="comment-edit-save"
+                  @click="saveEdit(t.root)"
+                >
+                  save
+                </button>
+                <button
+                  class="caction"
+                  type="button"
+                  @click="editing = null"
+                >
+                  cancel
+                </button>
+              </template>
+            </TorMarkdownEditor>
+            <TorMarkdown
+              v-else
+              class="cbody"
+              :body="t.root.body"
+              :project="project"
+              :case-id="caseId"
+              :comment-id="t.root.id"
+              :attachments="t.root.attachments"
+            />
+
+            <!-- attachments the body does not inline render as chips -->
+            <div
+              v-if="!t.root.deleted && chipAttachments(t.root).length"
+              class="catts"
+            >
+              <span
+                v-for="a in chipAttachments(t.root)"
+                :key="a.hash"
+                class="catt"
+                :class="{ missing: a.missing }"
+                :title="a.missing ? 'the blob is pruned or missing (never fabricated)' : `${a.name} · ${humanBytes(a.size)}`"
+              >{{ a.name }} <span
+                v-if="a.missing"
+                class="catt-miss"
+              >missing</span></span>
+            </div>
+
+            <button
+              v-if="canWrite && !t.root.deleted && replyOpen !== t.root.id && !collapsed.has(t.root.id)"
+              class="reply-btn"
+              type="button"
+              :data-testid="`thread-reply-${t.root.id}`"
+              @click="toggleReply(t.root.id)"
+            >
+              <TorIcon
+                name="reply"
+                :size="12"
+              />
+              reply
+            </button>
+
+            <!-- the reply composer, open on this root -->
+            <TorMarkdownEditor
+              v-if="canWrite && replyOpen === t.root.id"
+              v-model="replyBody"
+              v-model:files="replyFiles"
+              :project="project"
+              placeholder="reply in this thread"
+              :label="`Reply to ${t.root.authorName || t.root.author}`"
+              :rows="3"
+              :testid="`reply-editor-${t.root.id}`"
+              @submit="postReply(t.root.id)"
+            >
+              <template #actions>
+                <button
+                  class="caction primary"
+                  type="button"
+                  :disabled="posting || !replyBody.trim()"
+                  :data-testid="`reply-post-${t.root.id}`"
+                  @click="postReply(t.root.id)"
+                >
+                  reply
+                </button>
+                <button
+                  class="caction"
+                  type="button"
+                  @click="replyOpen = null"
+                >
+                  cancel
+                </button>
+              </template>
+            </TorMarkdownEditor>
+          </div>
+        </article>
+
+        <!-- the replies: one nesting level, indented under the root -->
+        <ol
+          v-if="t.replies.length && !collapsed.has(t.root.id)"
+          class="replies"
+        >
+          <li
+            v-for="r in t.replies"
+            :key="r.id"
+          >
+            <article
+              class="crow reply"
+              :class="{ deleted: r.deleted }"
+              :data-comment="r.id"
+            >
+              <div class="chead">
+                <span class="cauthor">{{ r.authorName || r.author }}</span>
+                <span class="cwhen tor-nums">{{ relTime(r.createdAt) }}</span>
+                <span
+                  v-if="r.edited"
+                  class="cbadge"
+                >edited</span>
+                <span class="cspacer" />
+                <template v-if="!r.deleted">
+                  <button
+                    v-if="mayEdit(r)"
+                    class="cact"
+                    type="button"
+                    title="edit (author only)"
+                    @click="startEdit(r)"
+                  >
+                    <TorIcon
+                      name="pencil"
+                      :size="12"
+                    />
+                  </button>
+                  <button
+                    v-if="mayDelete(r)"
+                    class="cact"
+                    type="button"
+                    title="delete"
+                    @click="remove(r)"
+                  >
+                    <TorIcon
+                      name="trash"
+                      :size="12"
+                    />
+                  </button>
+                </template>
+              </div>
+              <p
+                v-if="r.deleted"
+                class="cbody deleted-note"
+              >
+                deleted{{ r.deletedBy ? ` by ${r.deletedBy}` : '' }}
+                <span class="tor-nums">{{ relTime(r.deletedAt ?? r.createdAt) }}</span>
+              </p>
+              <TorMarkdownEditor
+                v-else-if="editing === r.id"
+                v-model="editDraft"
+                :project="project"
+                :can-attach="false"
+                label="Edit reply"
+                :rows="3"
+                testid="comment-edit"
+                @submit="saveEdit(r)"
+              >
+                <template #actions>
+                  <button
+                    class="caction primary"
+                    type="button"
+                    :disabled="rowBusy === r.id"
+                    data-testid="comment-edit-save"
+                    @click="saveEdit(r)"
+                  >
+                    save
+                  </button>
+                  <button
+                    class="caction"
+                    type="button"
+                    @click="editing = null"
+                  >
+                    cancel
+                  </button>
+                </template>
+              </TorMarkdownEditor>
+              <TorMarkdown
+                v-else
+                class="cbody"
+                :body="r.body"
+                :project="project"
+                :case-id="caseId"
+                :comment-id="r.id"
+                :attachments="r.attachments"
+              />
+              <div
+                v-if="!r.deleted && chipAttachments(r).length"
+                class="catts"
+              >
+                <span
+                  v-for="a in chipAttachments(r)"
+                  :key="a.hash"
+                  class="catt"
+                  :class="{ missing: a.missing }"
+                  :title="a.missing ? 'the blob is pruned or missing' : `${a.name} · ${humanBytes(a.size)}`"
+                >{{ a.name }}</span>
+              </div>
+            </article>
+          </li>
+        </ol>
+
+        <!-- the collapsed summary line -->
+        <button
+          v-if="t.replies.length && collapsed.has(t.root.id)"
+          class="collapsed-line"
+          type="button"
+          @click="toggleCollapse(t.root.id)"
+        >
+          <TorIcon
+            name="chevron-right"
+            :size="12"
+          />
+          {{ t.replies.length }} repl{{ t.replies.length === 1 ? 'y' : 'ies' }} folded
+        </button>
+      </li>
+    </ol>
   </section>
 </template>
 
@@ -590,12 +690,46 @@ onBeforeUnmount(() => {
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
 }
-.thread {
+.feed {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.thread {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.chev {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--tor-radius-control);
+}
+.chev:hover {
+  color: var(--color-text-primary);
+  background: var(--color-control-bg-hover);
+}
+:deep(.chev .folded) {
+  transform: rotate(-90deg);
+}
+.cbody-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-1);
 }
 .crow {
   padding: var(--tor-space-3) var(--tor-space-4);
@@ -605,12 +739,44 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
+  min-width: 0;
 }
-.crow + .crow {
-  margin-top: var(--tor-space-2);
+.crow.root {
+  flex: 1;
 }
 .crow.deleted {
   background: var(--color-bg-canvas);
+}
+.replies {
+  list-style: none;
+  margin: 4px 0 0 24px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  /* the one nesting level reads as the thread's rail — a border + inset,
+     never a colored side-stripe (the ban) */
+  border-left: 1px solid var(--color-border-subtle);
+  padding-left: var(--tor-space-3);
+}
+.collapsed-line {
+  appearance: none;
+  border: 0;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0 0 24px;
+  padding: 2px 6px;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  cursor: pointer;
+  border-radius: var(--tor-radius-control);
+}
+.collapsed-line:hover {
+  color: var(--color-text-primary);
+  background: var(--color-control-bg-hover);
 }
 .chead {
   display: flex;
@@ -654,22 +820,32 @@ onBeforeUnmount(() => {
 }
 .cbody {
   font-size: var(--tor-text-sm);
-  overflow-wrap: anywhere;
-}
-.cbody :deep(p) {
-  margin: 0 0 0.4em;
-}
-.cbody :deep(p:last-child) {
-  margin-bottom: 0;
 }
 .deleted-note {
   color: var(--color-text-muted);
   font-style: italic;
 }
+.reply-btn {
+  appearance: none;
+  border: 0;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 4px;
+  align-self: flex-start;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  cursor: pointer;
+  border-radius: var(--tor-radius-control);
+}
+.reply-btn:hover,
+.reply-btn:focus-visible {
+  color: var(--color-link-text);
+  background: var(--color-control-bg-hover);
+}
 .catts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   gap: var(--tor-space-2);
   flex-wrap: wrap;
@@ -678,110 +854,20 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 24px;
   padding: 0 10px;
-  border: 1px solid var(--color-border-default);
+  border: 1px dashed var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  cursor: pointer;
+  font-size: var(--tor-text-2xs);
 }
-.catt:hover:not(:disabled),
-.catt:focus-visible {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.catt:disabled {
-  cursor: default;
-  opacity: 0.7;
-}
-.catt .tor-nums {
-  color: var(--color-text-muted);
+.catt.missing {
+  opacity: 0.75;
 }
 .catt-miss {
-  /* ux-overhaul intent law: 'missing' is an error mark (the attachment
-   * is absent), not a test-result status — intent danger, never a status
-   * hue (E fix round, review minor #2) */
   color: var(--color-intent-danger-text);
   font-weight: 500;
-}
-/* inline preview (the AttachmentChip law): images only, <img> context */
-.catt-preview {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-canvas);
-  padding: var(--tor-space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
-}
-.catt-preview-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--tor-space-2);
-}
-.catt-preview-name {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.catt-close {
-  appearance: none;
-  border: 0;
-  background: none;
-  color: var(--color-link-text);
-  text-decoration: underline;
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  cursor: pointer;
-  padding: 2px 4px;
-}
-.catt-img {
-  max-width: 100%;
-  max-height: 420px;
-  object-fit: contain;
-  align-self: center;
-  border-radius: var(--tor-radius-control);
-}
-.composer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-3) var(--tor-space-4);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-}
-.cinput,
-.cedit {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  resize: vertical;
-}
-.cinput:focus-visible,
-.cedit:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-}
-.cedit {
-  margin-top: var(--tor-space-1);
-}
-.cedit-actions,
-.composer-row {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
 }
 .caction {
   height: 28px;
@@ -807,41 +893,6 @@ onBeforeUnmount(() => {
 .caction:disabled {
   opacity: 0.5;
   cursor: default;
-}
-.cfiles {
-  display: flex;
-  gap: var(--tor-space-2);
-  flex-wrap: wrap;
-}
-.cfile {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border: 1px dashed var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-secondary);
-}
-.cfile .tor-nums {
-  color: var(--color-text-muted);
-}
-.cfile-x {
-  appearance: none;
-  border: 0;
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  display: inline-flex;
-  padding: 1px;
-}
-.cfile-x:hover {
-  /* destructive-action hover: intent danger (E fix round, review minor #2) */
-  color: var(--color-intent-danger-text);
-}
-.chint {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
 }
 .mnote,
 .merror {

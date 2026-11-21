@@ -35,11 +35,13 @@ const props = withDefaults(
     title?: string
     hint?: string
     /** the way back: label + target (the trail already sits in the
-     *  shell's top bar; this is the in-content return affordance) */
-    backLabel: string
-    backTo: RouteLocationRaw
+     *  shell's top bar; this is the in-content return affordance);
+     *  OPTIONAL (fix-case-view): an embedded mount (the split view's
+     *  right pane) has no way back — the list owns the navigation */
+    backLabel?: string
+    backTo?: RouteLocationRaw
   }>(),
-  { kind: '', error: undefined, title: '', hint: '' },
+  { kind: '', error: undefined, title: '', hint: '', backLabel: '', backTo: undefined },
 )
 
 const emit = defineEmits<{ retry: [] }>()
@@ -96,6 +98,7 @@ const text = computed(() => {
       </p>
       <div class="rstate-actions">
         <router-link
+          v-if="backLabel && backTo"
           class="back"
           :to="backTo"
         >{{ backLabel }}</router-link>

@@ -103,17 +103,21 @@ CREATE TABLE triage_suggestions (
     last_result_id VARCHAR(30) NOT NULL DEFAULT '', -- idempotent occurrence counting
     confidence     TEXT NOT NULL DEFAULT '',        -- match-confidence tier
     signature      TEXT NOT NULL DEFAULT '',        -- normalized signature JSON
+    fp_type        TEXT NOT NULL DEFAULT 'top',     -- the fingerprint TYPE the stored hash speaks (add-fingerprint-types)
     anchor_at      BIGINT NOT NULL DEFAULT 0       -- verify rows: the fixed_at anchor
 );
--- ONE LIVE ROW per fingerprint (fix-suggestion-lifecycle): dismissed
--- rows STAY in the index, so a new failure of the shape bumps the
--- dismissed row (occurrences++, dismissed_seen++, last_seen) instead of
--- minting a fresh one: the sticky dismiss. Confirmed/absorbed rows are
--- terminal and leave the index; a shape whose row went terminal can only
--- re-enter through the alias tier or as a legitimately new triage
--- question (a narrowed pattern's mint carries split_from_defect).
+-- ONE LIVE ROW per (project, fingerprint TYPE, hash) (fix-suggestion-
+-- lifecycle + add-fingerprint-types): dismissed rows STAY in the index,
+-- so a new failure of the shape bumps the dismissed row (occurrences++,
+-- dismissed_seen++, last_seen) instead of minting a fresh one: the sticky
+-- dismiss. Confirmed/absorbed rows are terminal and leave the index; a
+-- shape whose row went terminal can only re-enter through the alias tier
+-- or as a legitimately new triage question (a narrowed pattern's mint
+-- carries split_from_defect). The type rides the key (the typed world):
+-- the same shape under another type is ANOTHER triage question, never a
+-- bump of the row a human dismissed under the old type.
 CREATE UNIQUE INDEX uq_suggestions_live_fp
-    ON triage_suggestions(project_id, fingerprint)
+    ON triage_suggestions(project_id, fp_type, fingerprint)
     WHERE kind = 'fingerprint' AND state IN ('open', 'dismissed');
 -- One open scope suggestion per (project, defect, case).
 CREATE UNIQUE INDEX uq_suggestions_open_scope
@@ -133,27 +137,33 @@ CREATE INDEX ix_suggestions_queue ON triage_suggestions(project_id, pinned DESC,
 -- fingerprint DB, always the same base on our algorithms, then a defect
 -- can have many fingerprints (initially one, but I can merge, then the
 -- other defect is deleted, and the other has two ..) This way I could
--- also split again later"): a human assertion that a SHAPE belongs to a
--- defect, written by confirm-into, the message-tier merge and defect
--- merges. Matching tier 1b reads it AFTER overrides (an explicit regex
+-- also split again later"; TYPED by add-fingerprint-types: "fingerprint
+-- and type (or category or so) field (both together are unique)"): a
+-- human-or-machine assertion that a SHAPE (a fingerprint of one TYPE)
+-- belongs to a defect, written by confirm-into, the message-tier merge,
+-- defect merges and — the flip law's core (X7) — EVERY member gain
+-- (attach): each claim row covers ONE stored type's hash of the shape,
+-- so a project whose matching type flips finds the claims already
+-- written. Matching tier 1b reads it AFTER overrides (an explicit regex
 -- still wins) and BEFORE the defect's own computed fingerprint (an alias
--- is the newer human statement). One owner per (project, fingerprint):
--- the latest human assertion wins (ON CONFLICT DO UPDATE), audited; the
--- Signature tab lists a defect's claims with a remove verb (the split).
--- seed_result_id is the recompute anchor: the fingerprint re-key pass
--- re-derives the hash from this result under the CURRENT formula, so a
--- knob flip re-keys claims instead of orphaning them.
+-- is the newer human statement). One owner per (project, fp_type,
+-- fingerprint): the latest assertion wins (ON CONFLICT DO UPDATE),
+-- audited; the Signature tab lists a defect's claims with a remove verb
+-- (the split). seed_result_id is the recompute anchor: the typed seeding
+-- pass re-derives every stored type's hash from this result, so claims
+-- never orphan on a knob flip.
 CREATE TABLE defect_fingerprint_aliases (
     project_id     TEXT NOT NULL,
+    fp_type        TEXT NOT NULL DEFAULT 'top',
     fingerprint    TEXT NOT NULL,
     defect_id      VARCHAR(30) NOT NULL REFERENCES defects(id) ON DELETE CASCADE,
     org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
                    REFERENCES orgs(id),
-    source         TEXT NOT NULL CHECK (source IN ('confirm-into', 'merge-candidate', 'defect-merge')),
+    source         TEXT NOT NULL CHECK (source IN ('confirm-into', 'merge-candidate', 'defect-merge', 'attach')),
     created_by     TEXT NOT NULL DEFAULT '',
     created_at     BIGINT NOT NULL,
     seed_result_id VARCHAR(30),
-    PRIMARY KEY (project_id, fingerprint)
+    PRIMARY KEY (project_id, fp_type, fingerprint)
 );
 CREATE INDEX ix_fp_alias_defect ON defect_fingerprint_aliases(defect_id);
 

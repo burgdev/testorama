@@ -1,0 +1,215 @@
+/**
+ * The case view's master-detail (openspec fix-case-view task 3): the
+ * left list (server-paged, the case-filter pills over the RSQL
+ * grammar, the flat/hierarchy toggle), the ?case= selection, and the
+ * split with the detail panel on wide screens (narrow navigates to the
+ * standalone route instead).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  apiBlob: vi.fn(),
+  storedKey: () => '',
+}))
+
+const { routeState, replaceMock, pushMock } = vi.hoisted(() => ({
+  routeState: {
+    params: { project: 'p1' } as Record<string, string>,
+    query: {} as Record<string, string>,
+  },
+  replaceMock: vi.fn(),
+  pushMock: vi.fn(),
+}))
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
+}))
+
+import CasesView from '@/views/CasesView.vue'
+import type { CaseItem } from '@/api/types'
+
+const now = Date.now()
+
+function caseItem(id: string, name: string, over: Partial<CaseItem> = {}): CaseItem {
+  return {
+    id,
+    stableKey: 'sk-' + id,
+    keyKind: 'full-name-hash',
+    firstSeen: now - 9999,
+    runs: 3,
+    flaky: false,
+    muted: false,
+    lastSeen: now - 1000,
+    currentStatus: 'passed',
+    name,
+    fullName: `com.example.Suite.${name}`,
+    ...over,
+  } as CaseItem
+}
+
+function envelope(data: CaseItem[], total = data.length): { data: CaseItem[]; page: Record<string, number> } {
+  return { data, page: { total, stale_after_days: 30 } }
+}
+
+function routeApi(match: RegExp, payload: unknown) {
+  apiMock.mockImplementation((url: string) => {
+    if (match.test(url)) return Promise.resolve(payload)
+    return Promise.resolve({ data: [], page: { total: 0 } })
+  })
+}
+
+/** the filter param of the most recent /testcases fetch (children also
+ *  call other endpoints; assert on OUR surface's call) */
+function fetchedFilter(): string | undefined {
+  const call = [...apiMock.mock.calls].reverse().find((c) => String(c[0]).includes('/testcases?') || String(c[0]).endsWith('/testcases'))
+  return (call?.[1] as { params?: { filter?: string } } | undefined)?.params?.filter
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  apiMock.mockReset()
+  routeState.query = {}
+  routeState.params = { project: 'p1' }
+  replaceMock.mockClear()
+  pushMock.mockClear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('the left list', () => {
+  it('renders the server-paged rows with the millions-bar subtitle', async () => {
+    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login'), caseItem('c2', 'logout', { muted: true })], 9_000))
+    const w = mount(CasesView)
+    await flushPromises()
+    expect(w.find('[data-testid="cases-list"]').exists()).toBe(true)
+    expect(w.find('[data-testid="cases-subtitle"]').text()).toContain('9,000')
+    const rows = w.findAll('[data-case-row]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].attributes('title')).toContain('login')
+    // the muted badge rides the row
+    expect(w.find('.row-badge').text()).toBe('muted')
+    // load more offers the next server page
+    expect(w.find('[data-testid="cases-load-more"]').text()).toContain('of 9,000')
+    w.unmount()
+  })
+
+  it('the pills are structured terms ANDed onto the base filter (fix 6)', async () => {
+    routeApi(/\/testcases$/, envelope([]))
+    const w = mount(CasesView)
+    await flushPromises()
+    await w.find('[data-testid="pill-failing"]').trigger('click')
+    await flushPromises()
+    // the pill writes ITS OWN query key — ?filter= is never touched
+    const q = replaceMock.mock.calls.at(-1)![0].query
+    expect(q.failing).toBe('1')
+    expect(q.filter).toBeUndefined()
+    w.unmount()
+
+    // the FETCH composes: base filter + pill terms ANDed, parens intact
+    routeState.query = { failing: '1' }
+    const w2 = mount(CasesView)
+    await flushPromises()
+    expect(fetchedFilter()).toBe('current_status=in=(failed,broken)')
+    w2.unmount()
+
+    // the review's repro: base + failing, add flaky, DROP failing — the
+    // composed filter must stay valid RSQL with the base intact
+    routeState.query = { filter: 'name==Login', failing: '1' }
+    const w3 = mount(CasesView)
+    await flushPromises()
+    expect(fetchedFilter()).toBe('(name==Login);current_status=in=(failed,broken)')
+    w3.unmount()
+
+    // the review's repro sequence: add flaky, then DROP failing — the
+    // base filter stays intact and the RSQL stays valid (no '();' dust)
+    routeState.query = { filter: 'name==Login', failing: '1', flaky: '1' }
+    const w4 = mount(CasesView)
+    await flushPromises()
+    expect(fetchedFilter()).toBe('(name==Login);current_status=in=(failed,broken);flaky==true')
+    w4.unmount()
+    routeState.query = { filter: 'name==Login', flaky: '1' }
+    const w5 = mount(CasesView)
+    await flushPromises()
+    expect(fetchedFilter()).toBe('(name==Login);flaky==true')
+    w5.unmount()
+
+    // a typed OR chain in the base survives the composition untouched
+    routeState.query = { filter: 'name==Login or name==Checkout', muted: '1' }
+    const w6 = mount(CasesView)
+    await flushPromises()
+    expect(fetchedFilter()).toBe('(name==Login or name==Checkout);muted==true')
+    w6.unmount()
+  })
+
+  it('parameterized cases sharing a fullName ALL render (fix 7: no dropped twins)', async () => {
+    routeApi(
+      /\/testcases$/,
+      envelope([
+        caseItem('c1', 'login', { fullName: 'com.shop.LoginTest.canLogin' }),
+        caseItem('c2', 'login', { fullName: 'com.shop.LoginTest.canLogin', stableKey: 'sk-c2' }),
+        caseItem('c3', 'login', { fullName: 'com.shop.LoginTest.canLogin', stableKey: 'sk-c3' }),
+      ]),
+    )
+    routeState.query = { view: 'tree' }
+    const w = mount(CasesView)
+    await flushPromises()
+    const rows = w.findAll('[data-case-row]')
+    // THREE case rows under the shared node — one leaf slot would have
+    // dropped two of them
+    expect(rows.map((r) => r.attributes('data-case-row'))).toEqual(['c1', 'c2', 'c3'])
+    w.unmount()
+  })
+
+  it('the hierarchy view groups by the full-name path', async () => {
+    routeApi(
+      /\/testcases$/,
+      envelope([caseItem('c1', 'login'), caseItem('c2', 'logout'), caseItem('c3', 'edge', { fullName: 'com.other.Edge' })]),
+    )
+    routeState.query = { view: 'tree' }
+    const w = mount(CasesView)
+    await flushPromises()
+    const tree = w.find('[data-testid="cases-tree"]')
+    expect(tree.exists()).toBe(true)
+    // single-child chains collapse: com.example.Suite is ONE group,
+    // com.other.Edge renders as one case row labeled other.Edge
+    const groups = w.findAll('.row.group')
+    expect(groups.map((g) => g.text())).toEqual(['com', 'example.Suite'])
+    expect(tree.text()).toContain('other.Edge')
+    expect(w.findAll('[data-case-row]')).toHaveLength(3)
+    // folding com hides every leaf under it (all three share the root)
+    await groups[0].trigger('click')
+    expect(w.findAll('[data-case-row]').length).toBe(0)
+    w.unmount()
+  })
+})
+
+describe('the selection', () => {
+  it('wide: ?case= opens the detail panel in the split (replace)', async () => {
+    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login')]))
+    const w = mount(CasesView)
+    await flushPromises()
+    await w.find('[data-case-row="c1"]').trigger('click')
+    expect(replaceMock).toHaveBeenCalled()
+    expect(replaceMock.mock.calls.at(-1)![0].query.case).toBe('c1')
+    expect(pushMock).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('the selected row wears the one-style activation law', async () => {
+    routeState.query = { case: 'c1' }
+    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login'), caseItem('c2', 'logout')]))
+    const w = mount(CasesView)
+    await flushPromises()
+    const sel = w.find('[data-case-row="c1"]')
+    expect(sel.classes()).toContain('tor-row-on')
+    // the accent is the row's own status hue (the tree-selection law)
+    expect(sel.attributes('style')).toContain('--tor-row-accent')
+    w.unmount()
+  })
+})

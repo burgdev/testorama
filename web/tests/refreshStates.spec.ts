@@ -651,13 +651,13 @@ describe('CasesView: a failed refresh keeps the loaded table (B4)', () => {
   it('a failed filter-change fetch keeps the table + stale note; retry recovers', async () => {
     mockListApi()
     const { w, router } = await mountCases()
-    expect(w.find('[data-testid="cases-table"]').exists()).toBe(true)
+    expect(w.find('[data-testid="cases-list"]').exists()).toBe(true)
 
     failLists = true
     await router.push({ query: { filter: 'name==Login' } })
     await flushPromises()
 
-    expect(w.find('[data-testid="cases-table"]').exists()).toBe(true)
+    expect(w.find('[data-testid="cases-list"]').exists()).toBe(true)
     expect(w.find('.state').exists()).toBe(false)
     const note = w.find('[data-testid="stale-note"]')
     expect(note.exists()).toBe(true)
@@ -674,11 +674,11 @@ describe('CasesView: a failed refresh keeps the loaded table (B4)', () => {
   it('a failed project switch never leaves the previous project\'s cases on screen', async () => {
     mockListApi()
     const { w, router } = await mountCases()
-    expect(w.find('[data-testid="cases-table"]').exists()).toBe(true)
+    expect(w.find('[data-testid="cases-list"]').exists()).toBe(true)
     failLists = true
     await router.push({ path: '/spaces/general/projects/other/cases' })
     await flushPromises()
-    expect(w.find('[data-testid="cases-table"]').exists()).toBe(false)
+    expect(w.find('[data-testid="cases-list"]').exists()).toBe(false)
     expect(w.find('[data-testid="stale-note"]').exists()).toBe(false)
     expect(w.find('.state').exists()).toBe(true)
     w.unmount()

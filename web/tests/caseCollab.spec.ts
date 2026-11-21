@@ -32,7 +32,6 @@ import CaseMembersPanel from '@/components/cases/CaseMembersPanel.vue'
 import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
 import { apiBlob } from '@/api/client'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
-import CasesView from '@/views/CasesView.vue'
 import CaseDetailView from '@/views/CaseDetailView.vue'
 import { useToastStore } from '@/stores/toast'
 
@@ -233,7 +232,7 @@ describe('CaseCommentsPanel', () => {
     expect(rows[0].attributes('data-comment')).toBe('k1') // oldest first
     expect(rows[2].attributes('data-comment')).toBe('k3')
     expect(rows[2].text()).toContain('deleted')
-    expect(rows[2].find('[data-testid="comment-body"]').exists()).toBe(false)
+    expect(rows[2].find('[data-testid="tor-markdown"]').exists()).toBe(false)
     expect(w.text()).toContain('3')
     // read-only: no composer
     expect(w.find('[data-testid="comment-composer"]').exists()).toBe(false)
@@ -266,7 +265,7 @@ describe('CaseCommentsPanel', () => {
     expect(acts[0]!.attributes('title')).toBe('delete')
   })
 
-  it('posts a comment with attachments from the composer', async () => {
+  it('posts a comment from the markdown composer (write/preview editor)', async () => {
     armLive()
     routeApi(/\/comments/, envelope([]))
     const w = mount(CaseCommentsPanel, {
@@ -276,15 +275,18 @@ describe('CaseCommentsPanel', () => {
     const posted = comment('k9', 'see this')
     routeApi(/\/comments$/, { data: posted }, 201, 'POST')
     routeApi(/\/comments$/, envelope([posted]))
-    await w.find('[data-testid="comment-input"]').setValue('see this')
-    await w.find('[data-testid="comment-composer"]').trigger('submit')
+    await w.find('[data-testid="comment-composer-input"]').setValue('see this')
+    await w.find('[data-testid="comment-post"]').trigger('click')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/p1/testcases/c1/comments',
-      expect.objectContaining({ method: 'POST', body: { body: 'see this', attachments: [] } }),
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({ body: 'see this', attachments: [] }),
+      }),
     )
     expect(w.find('[data-comment="k9"]').exists()).toBe(true)
-    expect(w.find('[data-comment="k9"] [data-testid="comment-body"]').exists()).toBe(true)
+    expect(w.find('[data-comment="k9"] [data-testid="tor-markdown"]').exists()).toBe(true)
   })
 
   it('marks attachments missing honestly (never fabricated bytes)', async () => {
@@ -302,7 +304,8 @@ describe('CaseCommentsPanel', () => {
     const chip = w.find('.catt')
     expect(chip.text()).toContain('gone.png')
     expect(chip.text()).toContain('missing')
-    expect(chip.attributes('disabled')).toBeDefined()
+    // chips are inert (the byte lane is TorMarkdown's; nothing opens here)
+    expect(chip.element.querySelector('button, a')).toBeNull()
   })
 
   // sonnet review fix (SECURITY): an SVG attachment must NEVER reach
@@ -310,13 +313,14 @@ describe('CaseCommentsPanel', () => {
   // the app origin without the served attachment CSP. The AttachmentChip
   // law: images (svg included) render in the <img> context, where SVG
   // scripts never execute.
-  it('opens an SVG attachment inline via <img>, never window.open', async () => {
+  it('renders an SVG attachment inline via <img>, never window.open', async () => {
     armLive()
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-svg')
-    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     apiBlobMock.mockResolvedValue(new Blob(['<svg/>'], { type: 'image/svg+xml' }))
-    const c = comment('k1', 'shot', {
+    // the body references the attachment: the renderer inlines it
+    const c = comment('k1', 'look ![evil](attachment:evil.svg)', {
       attachments: [
         { name: 'evil.svg', mime: 'image/svg+xml', size: 20, hash: 'b'.repeat(64) },
       ],
@@ -326,20 +330,14 @@ describe('CaseCommentsPanel', () => {
       props: { project: 'p1', caseId: 'c1', canWrite: false, canModerate: false, myActor: '' },
     })
     await flushPromises()
-    await w.find('.catt').trigger('click')
-    await flushPromises()
     expect(openSpy).not.toHaveBeenCalled()
-    const img = w.find('[data-testid="comment-attachment-preview"] img')
+    const img = w.find('img[data-att="evil.svg"]')
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('blob:mock-svg')
-    expect(img.attributes('alt')).toBe('evil.svg')
-    // the close action drops the object URL
-    await w.find('.catt-close').trigger('click')
-    expect(w.find('[data-testid="comment-attachment-preview"]').exists()).toBe(false)
-    expect(revokeUrl).toHaveBeenCalledWith('blob:mock-svg')
+    expect(img.attributes('alt')).toBe('evil')
     openSpy.mockRestore()
     createUrl.mockRestore()
-    revokeUrl.mockRestore()
+    vi.spyOn(URL, 'revokeObjectURL').mockRestore()
     apiBlobMock.mockReset()
   })
 
@@ -350,7 +348,8 @@ describe('CaseCommentsPanel', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     apiBlobMock.mockResolvedValue(new Blob(['trace'], { type: 'text/plain' }))
-    const c = comment('k1', 'trace', {
+    // the body references the log: the renderer hands it to the chip
+    const c = comment('k1', 'see ![trace](attachment:trace.log)', {
       attachments: [
         { name: 'trace.log', mime: 'text/plain', size: 30, hash: 'c'.repeat(64) },
       ],
@@ -360,11 +359,12 @@ describe('CaseCommentsPanel', () => {
       props: { project: 'p1', caseId: 'c1', canWrite: false, canModerate: false, myActor: '' },
     })
     await flushPromises()
-    await w.find('.catt').trigger('click')
-    await flushPromises()
     expect(openSpy).not.toHaveBeenCalled()
+    const chip = w.find('.tor-md-att-download')
+    expect(chip.exists()).toBe(true)
+    expect(chip.text()).toContain('trace.log')
+    await chip.trigger('click')
     expect(anchorClick).toHaveBeenCalledTimes(1)
-    expect(w.find('[data-testid="comment-attachment-preview"]').exists()).toBe(false)
     openSpy.mockRestore()
     createUrl.mockRestore()
     anchorClick.mockRestore()
@@ -382,13 +382,13 @@ describe('CaseCommentsPanel', () => {
     })
     await flushPromises()
     await w.find('.cact').trigger('click') // pencil: open the edit box
-    expect(w.find('[data-testid="comment-edit-box"]').exists()).toBe(true)
+    expect(w.find('[data-testid="comment-edit-input"]').exists()).toBe(true)
     routeApi(/\/testcases\/c2\/comments$/, envelope([mine]))
     // setProps' Partial<> typing cannot see SFC prop names (the analyzer's
     // .vue resolution gap) — pass the record through the widened shape
     await (w as unknown as { setProps: (p: Record<string, unknown>) => Promise<void> }).setProps({ caseId: 'c2' })
     await flushPromises()
-    expect(w.find('[data-testid="comment-edit-box"]').exists()).toBe(false)
+    expect(w.find('[data-testid="comment-edit-input"]').exists()).toBe(false)
   })
 })
 
@@ -418,7 +418,7 @@ describe('CaseChangelogPanel', () => {
   })
 })
 
-describe('CasesView owner column (task 2.2)', () => {
+describe('the case detail header owns responsibility (task 2.2 after fix-case-view)', () => {
   function caseItem(id: string, name: string, over: Partial<CaseItem> = {}): CaseItem {
     return {
       id,
@@ -433,29 +433,38 @@ describe('CasesView owner column (task 2.2)', () => {
     } as CaseItem
   }
 
-  it('shows the owner per row and the quick assign-me when owner-less', async () => {
+  function mountDetail(item: CaseItem) {
+    routeApi(/\/testcases$/, envelope([item]))
+    routeApi(/\/results/, envelope([]))
+    routeApi(/\/mutes/, envelope([]))
+    return mount(CaseDetailView, {
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, routerLink: { template: '<a><slot /></a>' } } },
+    })
+  }
+
+  it('shows the owner badge; owner-less offers the header assign-me only to writers', async () => {
     armLive()
-    routeApi(
-      /\/testcases$/,
-      envelope([caseItem('c1', 'owned', { ownerId: 'u-1', ownerName: 'Alice Dev' }), caseItem('c2', 'free')]),
-    )
-    const w = mount(CasesView)
+    const w = await mountDetail(caseItem('c1', 'owned', { ownerId: 'u-1', ownerName: 'Alice Dev' }))
     await flushPromises()
-    const cells = w.findAll('.cowner')
-    expect(cells[0]!.text()).toContain('Alice Dev')
-    expect(cells[1]!.find('[data-testid="assign-quick"]').exists()).toBe(false) // signed-out: no write standing
+    expect(w.find('.badge.owner').text()).toBe('Alice Dev')
+    expect(w.find('[data-testid="assign-quick"]').exists()).toBe(false) // owned: no re-own
+    w.unmount()
+    const w2 = await mountDetail(caseItem('c2', 'free'))
+    await flushPromises()
+    // signed-out: no write standing, no assign verb
+    expect(w2.find('[data-testid="assign-quick"]').exists()).toBe(false)
   })
 
-  it('performs the one-click assign-me without navigating the row', async () => {
+  it('performs the one-click assign-me from the header', async () => {
     armLive()
+    routeState.params = { project: 'p1', caseId: 'c2' }
     const auth = (await import('@/stores/auth')).useAuthStore()
     auth.profile = {
       user: { id: 'u-7', login: 'zoe', display_name: 'Zoe QA', email: 'z@x', is_admin: false, created_at: 1 },
       projects: [{ project: 'p1', roles: ['editor'], scopes: ['comments:write'], bypasses_standing_filters: true }],
     }
     auth.status = 'user'
-    routeApi(/\/testcases$/, envelope([caseItem('c2', 'free')]))
-    const w = mount(CasesView)
+    const w = await mountDetail(caseItem('c2', 'free'))
     await flushPromises()
     const btn = w.find('[data-testid="assign-quick"]')
     expect(btn.exists()).toBe(true)
@@ -466,7 +475,7 @@ describe('CasesView owner column (task 2.2)', () => {
       '/api/v1/projects/p1/testcases/c2/members/u-7',
       expect.objectContaining({ method: 'PUT', body: { role: 'owner' } }),
     )
-    expect(w.find('.cowner .owner-name').text()).toBe('Zoe QA')
+    expect(w.find('.badge.owner').text()).toBe('Zoe QA')
     expect(useToastStore().toasts.at(-1)?.text).toContain('You now own')
   })
 })

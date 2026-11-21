@@ -28,6 +28,8 @@ import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import CaseMembersPanel from '@/components/cases/CaseMembersPanel.vue'
 import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
+import CaseLinksTab from '@/components/cases/CaseLinksTab.vue'
+import CaseRequirementsTab from '@/components/cases/CaseRequirementsTab.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -37,8 +39,22 @@ const router = useRouter()
 const { projectParams } = useSpaceNav()
 const toast = useToastStore()
 
+withDefaults(
+  defineProps<{
+    /** true when rendered as the split view's right pane (fix-case-view
+     *  task 3): the case id arrives as ?case= on the LIST route, the
+     *  error state hides its back link (the list owns navigation). */
+    embedded?: boolean
+  }>(),
+  { embedded: false },
+)
+
 const project = computed(() => (route.params.project as string) ?? '')
-const caseId = computed(() => (route.params.caseId as string) ?? '')
+// standalone: the :caseId route param; embedded: the list's ?case= —
+// one component, both homes
+const caseId = computed(
+  () => (route.params.caseId as string) || (route.query.case as string) || '',
+)
 
 const detail = ref<CaseItem | null>(null)
 const history = ref<HistoryItem[]>([])
@@ -228,21 +244,33 @@ const flakyLabel = computed(() =>
       : '',
 )
 
-// --- tabs: Overview | Metrics | Comments | Activity ------------------------
-// The Metrics tab hosts the plot panel (deep link: ?tab=metrics; the
+// --- tabs: Test Runs | Metrics | Comments | Activity | Links | Requirements
+// (openspec fix-case-view task 3/4: the detail mirrors the run view's
+// tab grammar; the old Overview's strip + timeline LIVE under Test
+// Runs). Metrics hosts the plot panel (deep link: ?tab=metrics; the
 // standalone route /testcases/{id}/metrics renders the same panel for
-// sharing + the tier-2 iframe). Comments (add-case-collaboration slice
-// 2.1) hosts the collaboration surface: the members panel + the comment
-// thread, live via SSE. Activity is the changelog view over the audit
-// plane (slices 2.1 + 3.3).
-type CaseTab = 'overview' | 'metrics' | 'comments' | 'activity'
+// sharing + the tier-2 iframe). Comments hosts the collaboration
+// surface (members panel + the THREADED markdown comments, live via
+// SSE). Activity is the changelog view over the audit plane. Links is
+// the typed external links surface; Requirements is the structured
+// records surface (the ruling: Requirements is its OWN tab — the Links
+// tab holds external URL references).
+type CaseTab = 'runs' | 'metrics' | 'comments' | 'activity' | 'links' | 'requirements'
 const tab = computed<CaseTab>(() => {
   const t = route.query.tab
-  if (t === 'metrics' || t === 'comments' || t === 'activity') return t
-  return 'overview'
+  if (t === 'metrics' || t === 'comments' || t === 'activity' || t === 'links' || t === 'requirements') return t
+  return 'runs'
 })
 function setTab(t: CaseTab) {
-  router.replace({ query: t === 'overview' ? {} : { tab: t } })
+  // preserve the sibling query keys (the split view's ?case= selection
+  // lives in the same URL; a tab switch is a refinement, never a wipe)
+  const q: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (v !== undefined && v !== '') q[k] = String(v)
+  }
+  if (t === 'runs') delete q.tab
+  else q.tab = t
+  router.replace({ query: q })
 }
 
 // --- collaboration standing (the server decides; these only keep the
@@ -252,6 +280,34 @@ const collabWrite = computed(() => canCollabWrite(auth.profile, project.value))
 const moderation = computed(() => canModerateCollab(auth.profile, project.value))
 const meActor = computed(() => myActor(auth.profile))
 const meUser = computed(() => myUserId(auth.profile))
+const meName = computed(
+  () => auth.profile?.user?.display_name || auth.profile?.user?.login || auth.profile?.name || meUser.value,
+)
+const assigning = ref('')
+
+/** the one-click self-assign (the list's old owner column's verb, moved
+ *  home to the detail header when the case is owner-less — the 409
+ *  guidance arrives verbatim when the race loses) */
+async function assignMe() {
+  if (!meUser.value || assigning.value) return
+  assigning.value = caseId.value
+  try {
+    await api(`/api/v1/projects/${project.value}/testcases/${caseId.value}/members/${meUser.value}`, {
+      method: 'PUT',
+      body: { role: 'owner' },
+    })
+    if (detail.value) {
+      detail.value.ownerId = meUser.value
+      detail.value.ownerName = meName.value
+    }
+    toast.success(`You now own ${detail.value?.name || caseId.value.slice(0, 10)}`)
+  } catch (err) {
+    toast.error(failText('Ownership not taken', err))
+  } finally {
+    assigning.value = ''
+  }
+}
+
 async function onMembersChanged() {
   // owner moves surface in the header badge + the list enrichment
   try {
@@ -282,8 +338,8 @@ async function onMembersChanged() {
       v-else-if="error"
       kind="Test case"
       :error="error"
-      back-label="Back to test cases"
-      :back-to="{ name: 'cases', params: projectParams(project) }"
+      :back-label="embedded ? undefined : 'Back to test cases'"
+      :back-to="embedded ? undefined : { name: 'cases', params: projectParams(project) }"
       @retry="loadAll()"
     />
     <template v-else>
@@ -305,6 +361,21 @@ async function onMembersChanged() {
               class="badge owner"
               :title="`owner: ${detail.ownerName}`"
             >{{ detail.ownerName }}</span>
+            <button
+              v-else-if="collabWrite && meUser"
+              class="assign-quick"
+              type="button"
+              data-testid="assign-quick"
+              :disabled="assigning === caseId"
+              title="take ownership of this case"
+              @click="assignMe"
+            >
+              <TorIcon
+                name="user"
+                :size="12"
+              />
+              assign me
+            </button>
           </div>
           <h1 class="title">
             {{ detail?.name || detail?.fullName || caseId }}
@@ -465,11 +536,11 @@ async function onMembersChanged() {
           class="ctab"
           type="button"
           role="tab"
-          :aria-selected="tab === 'overview'"
-          data-testid="case-tab-overview"
-          @click="setTab('overview')"
+          :aria-selected="tab === 'runs'"
+          data-testid="case-tab-runs"
+          @click="setTab('runs')"
         >
-          Overview
+          Test Runs
         </button>
         <button
           class="ctab"
@@ -501,6 +572,26 @@ async function onMembersChanged() {
         >
           Activity
         </button>
+        <button
+          class="ctab"
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'links'"
+          data-testid="case-tab-links"
+          @click="setTab('links')"
+        >
+          Links
+        </button>
+        <button
+          class="ctab"
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'requirements'"
+          data-testid="case-tab-requirements"
+          @click="setTab('requirements')"
+        >
+          Requirements
+        </button>
         <router-link
           v-if="tab === 'metrics'"
           class="ctab-open"
@@ -513,7 +604,7 @@ async function onMembersChanged() {
         </router-link>
       </div>
 
-      <template v-if="tab === 'overview'">
+      <template v-if="tab === 'runs'">
         <!-- the last-10 history strip (add-analytics-foundations §4):
              data-in mode — the view already loaded the full history, so
              the strip adds ZERO extra fetches; one cell per run, linked -->
@@ -669,6 +760,24 @@ async function onMembersChanged() {
         :project="project"
         :case-id="caseId"
         data-testid="case-activity-tab"
+      />
+
+      <!-- the typed external links (fix-case-view task 4): the Links tab
+           wires to the testcase-owner extlink routes; Requirements is its
+           own tab beside it (the ruling) -->
+      <CaseLinksTab
+        v-else-if="tab === 'links'"
+        :project="project"
+        :case-id="caseId"
+        :can-write="collabWrite"
+        data-testid="case-links-panel"
+      />
+
+      <CaseRequirementsTab
+        v-else-if="tab === 'requirements'"
+        :project="project"
+        :case-id="caseId"
+        data-testid="case-requirements-panel"
       />
     </template>
   </section>
@@ -841,6 +950,33 @@ async function onMembersChanged() {
   color: var(--color-nav-item-text-active);
   background: var(--color-accent-bg-subtle);
   border: 1px solid var(--color-accent-border);
+}
+/* the owner-less header's one-click self-assign (its new home after the
+ * list redesign — quiet until hovered, the header's own verb) */
+.assign-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  cursor: pointer;
+}
+.assign-quick:hover:not(:disabled),
+.assign-quick:focus-visible {
+  border-style: solid;
+  border-color: var(--color-accent-border);
+  color: var(--color-nav-item-text-active);
+  background: var(--color-accent-bg-subtle);
+}
+.assign-quick:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .chart-card,
 .timeline-card {

@@ -46,9 +46,12 @@ type CommentAttachment struct {
 
 // CommentItem is one comment row. A soft-deleted comment renders as an
 // honest placeholder: deleted=true, body withheld, attachments dropped.
+// ParentID names the thread root ("" = a root comment); replies never
+// cascade with a deleted parent — they keep rendering under it.
 type CommentItem struct {
 	ID          string              `json:"id"`
 	CaseID      string              `json:"caseId"`
+	ParentID    string              `json:"parentId,omitempty"`
 	Author      string              `json:"author"`
 	AuthorName  string              `json:"authorName"`
 	Body        string              `json:"body"`
@@ -162,12 +165,23 @@ type CommentInput struct {
 	Hash string
 }
 
+// toNullString maps "" to SQL NULL (the parent_id column's root form).
+func toNullString(s string) sql.NullString {
+	if s == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: s, Valid: true}
+}
+
 // CreateComment validates and inserts one comment (body + attachment
 // refs) with its ledger bumps and the case.comment.created event in one
 // transaction. actor is the principal actor string; authorName the
-// captured display name.
+// captured display name. parentID "" posts a ROOT; a non-empty parent
+// must be a ROOT of THE SAME CASE (no reply-to-reply, no cross-case
+// parents — a foreign parent is the same 404 as a missing one); a
+// deleted parent still accepts replies (the placeholder holds them).
 func (s *Service) CreateComment(ctx context.Context, org, project, caseID, actor, authorName string,
-	body string, atts []CommentInput) (*CommentItem, *ingest.APIError) {
+	body string, atts []CommentInput, parentID string) (*CommentItem, *ingest.APIError) {
 	body = strings.TrimSpace(body)
 	if body == "" {
 		return nil, badReq("bad-comment-body", "a comment needs a body")
@@ -181,6 +195,22 @@ func (s *Service) CreateComment(ctx context.Context, org, project, caseID, actor
 	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
 		return nil, aerr
 	}
+	if parentID != "" {
+		var parentParent sql.NullString
+		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT parent_id FROM case_comments WHERE id = ? AND case_id = ? AND project_id = ? AND org_id = ?`),
+			parentID, caseID, project, org).Scan(&parentParent)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, notFound("comment", parentID)
+		}
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		if parentParent.Valid && parentParent.String != "" {
+			return nil, badReq("bad-comment-parent",
+				"threads are one level deep: reply to the thread's root comment")
+		}
+	}
 	if authorName = trimTo(authorName, model.MaxAuthorNameLen); authorName == "" {
 		authorName = actor
 	}
@@ -191,10 +221,11 @@ func (s *Service) CreateComment(ctx context.Context, org, project, caseID, actor
 		return nil, s.internalQ(err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	parent := toNullString(parentID)
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO case_comments (id, org_id, project_id, case_id, author, author_name, body, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
-		id, org, project, caseID, actor, authorName, body, now); err != nil {
+		INSERT INTO case_comments (id, org_id, project_id, case_id, author, author_name, body, parent_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, org, project, caseID, actor, authorName, body, parent, now); err != nil {
 		if isForeignKeyErrReq(err) {
 			return nil, notFound("case", caseID)
 		}
@@ -253,14 +284,15 @@ func (s *Service) GetComment(ctx context.Context, org, project, caseID, commentI
 // getCommentRow reads the bare row (no attachments).
 func (s *Service) getCommentRow(ctx context.Context, org, project, caseID, commentID string) (*CommentItem, *ingest.APIError) {
 	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
-		SELECT id, case_id, author, author_name, body, created_at, edited_at, edited,
+		SELECT id, case_id, parent_id, author, author_name, body, created_at, edited_at, edited,
 		       deleted_at, deleted_by
 		FROM case_comments WHERE id = ? AND case_id = ? AND project_id = ? AND org_id = ?`),
 		commentID, caseID, project, org)
 	var it CommentItem
 	var edited int
+	var parent sql.NullString
 	var deletedAt sql.NullInt64
-	if err := row.Scan(&it.ID, &it.CaseID, &it.Author, &it.AuthorName, &it.Body, &it.CreatedAt,
+	if err := row.Scan(&it.ID, &it.CaseID, &parent, &it.Author, &it.AuthorName, &it.Body, &it.CreatedAt,
 		&it.EditedAt, &edited, &deletedAt, &it.DeletedBy); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, notFound("comment", commentID)
@@ -268,6 +300,7 @@ func (s *Service) getCommentRow(ctx context.Context, org, project, caseID, comme
 		return nil, s.internalQ(err)
 	}
 	it.Edited = edited == 1
+	it.ParentID = parent.String
 	if deletedAt.Valid {
 		it.Deleted = true
 		it.DeletedAt = deletedAt.Int64
@@ -357,13 +390,15 @@ func (s *Service) commentAttachments(ctx context.Context, org string, commentIDs
 	return out, nil
 }
 
-// ListComments serves the comment thread: paginated, chronological
-// (oldest first; order=desc flips newest-first), deleted rows render as
-// placeholders. total counts live + deleted (the feed is honest about
-// deletions).
-func (s *Service) ListComments(ctx context.Context, org, project, caseID string, limit, offset int, desc bool) ([]CommentItem, int64, *ingest.APIError) {
+// ListComments serves the case's comment THREADS: the page walks ROOTS
+// chronologically (order=desc flips root order for the newest-first
+// "load earlier" walk); every reply of a paged root rides with it,
+// oldest-first under its parent — a page is never cut mid-thread. total
+// counts live + deleted comments (the feed is honest about deletions);
+// page carries the ROOT total for the pager.
+func (s *Service) ListComments(ctx context.Context, org, project, caseID string, limit, offset int, desc bool) ([]CommentItem, int64, int64, *ingest.APIError) {
 	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
-		return nil, 0, aerr
+		return nil, 0, 0, aerr
 	}
 	if limit <= 0 {
 		limit = DefaultLimit
@@ -372,60 +407,131 @@ func (s *Service) ListComments(ctx context.Context, org, project, caseID string,
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT COUNT(*) FROM case_comments WHERE case_id = ? AND project_id = ? AND org_id = ?`),
 		caseID, project, org).Scan(&total); err != nil {
-		return nil, 0, s.internalQ(err)
+		return nil, 0, 0, s.internalQ(err)
+	}
+	var totalRoots int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM case_comments WHERE case_id = ? AND project_id = ? AND org_id = ? AND parent_id IS NULL`),
+		caseID, project, org).Scan(&totalRoots); err != nil {
+		return nil, 0, 0, s.internalQ(err)
 	}
 	dir := "ASC"
 	if desc {
 		dir = "DESC"
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-		SELECT id, case_id, author, author_name, body, created_at, edited_at, edited,
+		SELECT id, case_id, parent_id, author, author_name, body, created_at, edited_at, edited,
 		       deleted_at, deleted_by
-		FROM case_comments WHERE case_id = ? AND project_id = ?
+		FROM case_comments WHERE case_id = ? AND project_id = ? AND org_id = ? AND parent_id IS NULL
 		ORDER BY created_at `+dir+`, id `+dir+` LIMIT ? OFFSET ?`),
-		caseID, project, limit, offset)
+		caseID, project, org, limit, offset)
 	if err != nil {
-		return nil, 0, s.internalQ(err)
+		return nil, 0, 0, s.internalQ(err)
 	}
 	defer func() { _ = rows.Close() }()
 	var items []CommentItem
-	var ids []string
+	var rootIDs []string
 	for rows.Next() {
 		var it CommentItem
 		var edited int
+		var parent sql.NullString
 		var deletedAt sql.NullInt64
-		if err := rows.Scan(&it.ID, &it.CaseID, &it.Author, &it.AuthorName, &it.Body, &it.CreatedAt,
+		if err := rows.Scan(&it.ID, &it.CaseID, &parent, &it.Author, &it.AuthorName, &it.Body, &it.CreatedAt,
 			&it.EditedAt, &edited, &deletedAt, &it.DeletedBy); err != nil {
-			return nil, 0, s.internalQ(err)
+			return nil, 0, 0, s.internalQ(err)
 		}
 		it.Edited = edited == 1
+		it.ParentID = parent.String
 		if deletedAt.Valid {
 			it.Deleted = true
 			it.DeletedAt = deletedAt.Int64
 			it.Body = ""
 		}
 		items = append(items, it)
-		ids = append(ids, it.ID)
+		rootIDs = append(rootIDs, it.ID)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, s.internalQ(err)
+		return nil, 0, 0, s.internalQ(err)
 	}
+	// replies of the page's roots ride with them (one probe; ordered
+	// under the ROOT page's direction so desc pages read newest-first
+	// thread, replies asc within the root — a thread never splits)
+	replyDir := "ASC"
+	if desc {
+		replyDir = "DESC"
+	}
+	var replies []CommentItem
+	var replyIDs []string
+	if len(rootIDs) > 0 {
+		ph := make([]string, len(rootIDs))
+		args := make([]any, 0, len(rootIDs)+3)
+		args = append(args, caseID, project, org)
+		for i, id := range rootIDs {
+			ph[i] = "?"
+			args = append(args, id)
+		}
+		q := `SELECT id, case_id, parent_id, author, author_name, body, created_at, edited_at, edited,
+		       deleted_at, deleted_by
+		FROM case_comments WHERE case_id = ? AND project_id = ? AND org_id = ? AND parent_id IN (` +
+			strings.Join(ph, ", ") + `)
+		ORDER BY created_at ` + replyDir + `, id ` + replyDir
+		rrows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
+		if err != nil {
+			return nil, 0, 0, s.internalQ(err)
+		}
+		for rrows.Next() {
+			var it CommentItem
+			var edited int
+			var parent sql.NullString
+			var deletedAt sql.NullInt64
+			if err := rrows.Scan(&it.ID, &it.CaseID, &parent, &it.Author, &it.AuthorName, &it.Body, &it.CreatedAt,
+				&it.EditedAt, &edited, &deletedAt, &it.DeletedBy); err != nil {
+				rrows.Close()
+				return nil, 0, 0, s.internalQ(err)
+			}
+			it.Edited = edited == 1
+			it.ParentID = parent.String
+			if deletedAt.Valid {
+				it.Deleted = true
+				it.DeletedAt = deletedAt.Int64
+				it.Body = ""
+			}
+			replies = append(replies, it)
+			replyIDs = append(replyIDs, it.ID)
+		}
+		if err := rrows.Err(); err != nil {
+			rrows.Close()
+			return nil, 0, 0, s.internalQ(err)
+		}
+		rrows.Close()
+	}
+	// interleave: after each root, its replies (the root's direction)
+	ids := append(append([]string{}, rootIDs...), replyIDs...)
 	atts, aerr := s.commentAttachments(ctx, org, ids, true)
 	if aerr != nil {
-		return nil, 0, aerr
+		return nil, 0, 0, aerr
 	}
-	for i := range items {
-		if items[i].Deleted {
-			items[i].Attachments = []CommentAttachment{}
+	out := make([]CommentItem, 0, len(items)+len(replies))
+	byRoot := map[string][]CommentItem{}
+	for _, r := range replies {
+		byRoot[r.ParentID] = append(byRoot[r.ParentID], r)
+	}
+	for _, root := range items {
+		out = append(out, root)
+		out = append(out, byRoot[root.ID]...)
+	}
+	for i := range out {
+		if out[i].Deleted {
+			out[i].Attachments = []CommentAttachment{}
 			continue
 		}
-		if a, ok := atts[items[i].ID]; ok {
-			items[i].Attachments = a
+		if a, ok := atts[out[i].ID]; ok {
+			out[i].Attachments = a
 		} else {
-			items[i].Attachments = []CommentAttachment{}
+			out[i].Attachments = []CommentAttachment{}
 		}
 	}
-	return items, total, nil
+	return out, total, totalRoots, nil
 }
 
 // EditComment patches the body (author only). The row's edited flag and

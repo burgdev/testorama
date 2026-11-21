@@ -23,7 +23,6 @@ const read = (p: string) => readFileSync(`${import.meta.dirname}/../src/${p}`, '
 
 const SCROLL_TABLES = [
   'components/TestRunTable.vue',
-  'views/CasesView.vue',
   'views/StorageView.vue',
   'components/milestones/MilestonesTable.vue',
 ]

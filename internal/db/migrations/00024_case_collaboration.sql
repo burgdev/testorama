@@ -17,6 +17,11 @@
 -- survives as an honest "deleted" placeholder in the feed; deleting also
 -- drops its attachment refs (and decrements the blobs ledger) so a dead
 -- comment cannot pin storage forever.
+-- THREADS (openspec fix-case-view, the fresh-schema fold): parent_id is
+-- the GitLab-style one-level thread pointer — NULL = a root comment; a
+-- reply's parent MUST itself be a root (no reply-to-reply, enforced in
+-- the service) and replies NEVER cascade-delete with the parent (a
+-- deleted parent keeps its replies rendering under the placeholder).
 CREATE TABLE case_comments (
     id          TEXT PRIMARY KEY,
     org_id        VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
@@ -26,6 +31,7 @@ CREATE TABLE case_comments (
     author      TEXT NOT NULL,             -- actor string: user:<id> | key:<id> | admin | system
     author_name TEXT NOT NULL DEFAULT '',  -- display name captured at write (renders when the user row is gone)
     body        TEXT NOT NULL,             -- markdown, capped in code
+    parent_id   TEXT REFERENCES case_comments(id), -- NULL = root; one nesting level only
     created_at  BIGINT NOT NULL,           -- unix ms
     edited_at   BIGINT NOT NULL DEFAULT 0,
     edited      INTEGER NOT NULL DEFAULT 0,
@@ -35,6 +41,8 @@ CREATE TABLE case_comments (
 
 CREATE INDEX ix_case_comments_case ON case_comments(case_id, created_at, id);
 CREATE INDEX ix_case_comments_project ON case_comments(project_id, created_at);
+-- the thread walk: replies of a page's roots ride with them (one probe)
+CREATE INDEX ix_case_comments_parent ON case_comments(parent_id) WHERE parent_id IS NOT NULL;
 
 -- Attachment refs (the relational half of "the comment row holds refs"):
 -- one row per (comment, name, hash) like the ingest plane's attachments
@@ -90,5 +98,6 @@ DROP TABLE case_members;
 DROP INDEX ix_case_comment_attachments_hash;
 DROP TABLE case_comment_attachments;
 DROP INDEX ix_case_comments_project;
+DROP INDEX ix_case_comments_parent;
 DROP INDEX ix_case_comments_case;
 DROP TABLE case_comments;

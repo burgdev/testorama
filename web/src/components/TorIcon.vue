@@ -87,6 +87,12 @@ import {
   Camera,
   Ruler,
   Beaker,
+  Bold,
+  Italic,
+  Strikethrough,
+  TextQuote,
+  Reply,
+  Split,
 } from 'lucide-vue-next'
 
 /** allureIcons side: the concept exists in the package's icon set */
@@ -224,13 +230,24 @@ const LUCIDE: Record<string, Component> = {
   paperclip: Paperclip,
   wrench: Wrench,
   zap: Zap,
-  sitemap: Network, // Lucide Network — the sitemap/hierarchy concept (no Sitemap export in 0.552)
+  // Lucide Network — the sitemap/hierarchy concept (no Sitemap export
+  // in 0.552)
+  sitemap: Network,
   target: Target,
   'circle-dot': CircleDot,
   video: Video,
   camera: Camera,
   ruler: Ruler,
   beaker: Beaker,
+  // MARKDOWN EDITOR + THREADS (fix-case-view): the write/preview
+  // toolbar's formatting concepts and the thread verbs — none has an
+  // allureIcons glyph (the set is UI-chrome shaped, checked 3.22.1)
+  bold: Bold,
+  italic: Italic,
+  strikethrough: Strikethrough,
+  quote: TextQuote,
+  reply: Reply,
+  split: Split,
 }
 
 const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }

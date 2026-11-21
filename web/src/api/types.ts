@@ -1216,10 +1216,14 @@ export interface CommentAttachment {
 }
 
 /** GET /projects/{p}/testcases/{c}/comments items — a soft-deleted row
- *  renders as the honest placeholder (body withheld, attachments gone) */
+ *  renders as the honest placeholder (body withheld, attachments gone).
+ *  parentId names the thread ROOT (absent = a root comment): threads
+ *  are GitLab-style one level — replies of a root, never deeper
+ *  (fix-case-view task 2). */
 export interface CommentItem {
   id: string
   caseId: string
+  parentId?: string
   author: string
   authorName: string
   body: string
