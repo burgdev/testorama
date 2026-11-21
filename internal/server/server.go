@@ -453,6 +453,11 @@ func (s *Server) initTriage(opts Options) {
 	// occurrence in the SAME transaction as the insert (the async
 	// consumer stays as the suggestion-tier engine + safety net).
 	s.svc.AttachDefectMatcher(s.tri)
+	// Allure categories import (openspec add-categories-import): the
+	// ingest hook hands the batch's stored raw categories files to the
+	// triage seeder post-commit (best-effort, never fails the import).
+	// [FLAGGED shared-wiring: 1 line]
+	s.svc.AttachCategoriesSeeder(s.tri)
 	// add-resolution-policies: a CONFIGURED triage.yaml verify window
 	// maps to the global quietWindow policy once (an admin-set row always
 	// wins). Unconfigured deployments answer the new default.
@@ -665,6 +670,7 @@ func (s *Server) routes() {
 	s.routesTriage(m)
 	s.routesRequirements(m)   // add-requirements-traceability [FLAGGED shared-wiring mount: 1 line]
 	s.routesComments(m)       // add-case-collaboration [FLAGGED shared-wiring mount: 1 line]
+	s.routesResolve(m)        // fix-case-view task 3b [FLAGGED shared-wiring mount: 1 line]
 	s.routesSettings(m)       // add-project-properties [FLAGGED shared-wiring mount: 1 line]
 	s.routesReportSettings(m) // add-report-settings [FLAGGED shared-wiring mount: 1 line]
 	s.routesNotify(m)         // add-notifications [FLAGGED shared-wiring mount: 1 line]

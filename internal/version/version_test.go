@@ -12,7 +12,9 @@ import (
 // ldflags-injected Version wins over build info (openspec: add-ci-release —
 // goreleaser and release images inject the git tag).
 func TestStringPrefersInjectedVersion(t *testing.T) {
-	t.Parallel()
+	// NOT parallel: mutates the shared version.Version (a parallel
+	// sibling's cleanup write raced this read under load — the tier-2
+	// battery's DATA RACE).
 	old := version.Version
 	t.Cleanup(func() { version.Version = old })
 
@@ -25,7 +27,7 @@ func TestStringPrefersInjectedVersion(t *testing.T) {
 // Uninjected builds fall back to VCS build info ("dev-<sha12>") or "dev" —
 // the pre-existing behavior, unchanged.
 func TestStringFallsBackToDev(t *testing.T) {
-	t.Parallel()
+	// NOT parallel: same shared-var discipline as above.
 	old := version.Version
 	t.Cleanup(func() { version.Version = old })
 
