@@ -302,8 +302,21 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := e.awaitRetriage(t, d.ID)
-	if st.Attached != 1 || st.Moved != 0 {
-		t.Fatalf("re-triage pass must attach exactly r5 (attached=%d moved=%d): %+v", st.Attached, st.Moved, st)
+	// THE WORLD, NOT THE COUNTER (fix-suggestion-lifecycle regression
+	// round): which pass ATTACHES r5 is a fair race — the confirm's
+	// members pass may still be draining when the broaden lands, and
+	// its dirty rescan reads the FRESH broadened pattern (r5 unowned,
+	// its shape in the widened set) and claims it before the save's own
+	// pass runs. Every interleaving converges the same world (r5 on D);
+	// only the per-pass counter attribution varies. Assert the world.
+	if st.Moved != 0 {
+		t.Fatalf("nothing may move (the defect owns its shapes): moved=%d", st.Moved)
+	}
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 4 {
+		t.Fatalf("the broadened world must hold r5 too (r1 seed + r6 override + r3 absorb + r5 pass): occurrences = %d, want 4", got)
+	}
+	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences o JOIN test_results r ON r.id = o.result_id WHERE o.defect_id = ? AND r.id = 'r5'`, d.ID); got != 1 {
+		t.Fatalf("r5 must be attached to D through the pass machinery, got %d", got)
 	}
 	if out.Detached != 0 {
 		t.Fatalf("broadened override must detach nothing, got %d", out.Detached)
