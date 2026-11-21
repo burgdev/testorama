@@ -62,7 +62,13 @@ But rendering makes probably more sense on the frontend?"
    callers. Reused by every markdown surface (comments now, defect
    notes after).
 5. THE GO SEAM: case_comments.parent_id (the thread column); the
-   comment wire gains parent_id; nothing else moves.
+   comment wire gains parent_id; the ATTACHMENT LIFECYCLE (the owner,
+   2026-11-21, verbatim: "Upload goes into S3/filesystem storage as
+   well, deleted when test case is deleted .."): comment attachments
+   ride the SAME blob store as everything else (S3/fs, the
+   blobledger refcount seam claiming the reference), and a test
+   case's deletion releases its comment-attachment refs — the
+   existing GC/refcount reclaims the bytes; nothing ad hoc.
 
 ## Capabilities
 
