@@ -58,7 +58,17 @@ But rendering makes probably more sense on the frontend?"
    resolves from the blob store), and the CUSTOM RULES as a plugin
    registry on the renderer: the ULID AUTOLINK first (any
    (RUN|DFC|SUG|TSC|LNK)-XXXXXXX token becomes a router link, the
-   title carrying the full id), future rules slot in without touching
+   title carrying the full id); the URL SHORTENER beside it (the
+   owner, 2026-11-21, verbatim: "Also detect full urls or ULID, e.g.
+   http://127.0.0.1:8670/spaces/general/projects/demo/testruns/
+   run_01M7XG2H46V3W4RHHX8RPCXF0G/report or ..#res_01M7XG2H52HA6C7BVD
+   YRT0F4T2 and show only a short version (with hover tooltip)"):
+   a full URL matching our entity route shapes (testruns/{run}[/report
+   [#res_..]], defects/{dfc}, testcases/{tsc}, ..) renders as the
+   SHORT badge (RUN-XXXXXXX, deep-link hashes preserved) with the
+   full URL in the hover tooltip; the router-link path is preserved,
+   foreign origins included (the path is the entity; the origin is
+   dropped for routing); future rules slot in without touching
    callers. Reused by every markdown surface (comments now, defect
    notes after).
 5. THE GO SEAM: case_comments.parent_id (the thread column); the
