@@ -113,11 +113,13 @@ per project + the wazero spike as a GATE before any commitment.
 - BUILTINS WHEREVER POSSIBLE: the builtins are the defaults; custom
   deployments add their own plugins; orgs on their own instance run
   sidecars freely — the platform already works this way.
-- SCOPING (a script differentiator): scripts scope global(instance) |
-  project in v1 (each project opts into globals); plugins are
-  instance-wide today (no per-project channel — a real plugin-platform
-  feature if wanted later). Space-scope scripts = a later plane
-  extension.
+- SCOPING (the owner, 2026-11-21: "Add spaces also already in v1"):
+  scripts scope global(instance) | space | project in v1 — the full
+  chain. A space-scoped script is available to every project under
+  the space (each project still opts in via the enabled list); the
+  resolution: project settings can enable/disable, spaces provide
+  their own authored tier, globals available everywhere. Type names:
+  js:g.<slug> | js:s.<slug> | js:p.<slug>.
 - SETTINGS: ONE substrate. Scripts declare a JSON Schema in meta ->
   the settings UI renders from it -> values in the SETTINGS PLANES
   (audited). Plugins declare a schema over their protocol -> the SAME
@@ -129,6 +131,17 @@ per project + the wazero spike as a GATE before any commitment.
   PREVIEW (server-side, last N failures, merge/split diff) ->
   activate -> the types appear in the primary/suggest pickers.
   Selection = the detection_policy.
+- NATIVE PLUGIN SCOPES (the owner: "Could native plugin scopes be
+  added as well? Mainly interesting for sidecars .. but currently not
+  that important"): SPECCED, deliberately LAST-priority. The design:
+  the plugin platform's registration gains an optional scope
+  (instance | org) — an org-scoped plugin registration (the
+  sidecar case: one org's own instance-side plugin, invisible to
+  other orgs on a shared deployment) with its config.deliver carried
+  per-registration rather than instance-wide. NOT in the v1 slices:
+  the current need is single-org instances where instance-wide IS
+  the org scope; the spec slice exists so the interface does not
+  preclude it (the config channel carries scope keys from day one).
 - ONE UNDERLYING SYSTEM (the law): scripts and plugins are BOTH
   adapters onto the ONE Detector interface; the engine sees only the
   interface — ZERO change per producer type.
