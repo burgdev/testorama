@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -654,5 +655,173 @@ func TestExecutorContextPerRun(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "environment.properties")); err != nil {
 		t.Error("environment.properties missing")
+	}
+}
+
+// --- fix-round regressions (the committed review's must-fixes) ---
+
+// TestJitterKeepsPCOffsetTail: numeric jitter rewrites ONLY the digit
+// run — every panic frame line keeps its " +0x<hex>" tail, so the
+// normalizer's view of a jittered frame is identical to its unjittered
+// sibling modulo the number (the same-defect promise).
+func TestJitterKeepsPCOffsetTail(t *testing.T) {
+	for i := 0; i < 60; i++ {
+		kind := []traceKind{traceAssertion, tracePanic, traceSetup}[i%3]
+		base := buildTrace(newRng(uint64(1000+i), gamma), kind, "msg", "checkout", "TestX", nil)
+		jit := &traceJitter{kind: jitterNumeric, frame: i % 8, delta: 2}
+		jittered := buildTrace(newRng(uint64(1000+i), gamma), kind, "msg", "checkout", "TestX", jit)
+		// Every frame line (tab-prefixed, frame-trace shapes) that ends
+		// with a pc offset in the base must still end with one.
+		for _, ln := range strings.Split(jittered, "\n") {
+			if !strings.HasPrefix(ln, "\t") {
+				continue
+			}
+			if !strings.Contains(ln, "/") {
+				continue // assertion trace lines carry no pc offsets
+			}
+			if m := regexpFrameTail.FindStringSubmatch(base); m != nil {
+				if !strings.Contains(ln, " +0x") {
+					t.Fatalf("jittered frame lost its pc-offset tail: %q", ln)
+				}
+			}
+		}
+		if base == jittered && jit.frame < 8 {
+			// at least some targets must move bytes (frame indexes are
+			// dense enough across the three shapes)
+			t.Logf("note: jitter target %d changed nothing for kind %d", jit.frame, kind)
+		}
+	}
+}
+
+var regexpFrameTail = regexp.MustCompile(`:\d+ \+0x[0-9a-f]+$`)
+
+// TestStructuralJitterStaysInMiddle: with structural jitter forced on a
+// deep trace, the top-3 and bottom-3 SURVIVING frames are byte-identical
+// to the unjittered build (the anchors never move).
+func TestStructuralJitterStaysInMiddle(t *testing.T) {
+	for i := 0; i < 40; i++ {
+		jit := &traceJitter{kind: jitterStructural, frame: i % 16}
+		base := buildTrace(newRng(uint64(2000+i), gamma), tracePanic, "boom", "checkout", "TestY", nil)
+		jittered := buildTrace(newRng(uint64(2000+i), gamma), tracePanic, "boom", "checkout", "TestY", jit)
+		bs := survivingLines(base)
+		js := survivingLines(jittered)
+		if len(bs) != len(js) {
+			t.Fatalf("surviving line count changed: %d vs %d", len(bs), len(js))
+		}
+		n := len(bs)
+		for k := 0; k < 3; k++ {
+			if bs[k] != js[k] {
+				t.Fatalf("top-%d surviving anchor drifted: %q vs %q", k+1, bs[k], js[k])
+			}
+			if bs[n-1-k] != js[n-1-k] {
+				t.Fatalf("bottom-%d surviving anchor drifted: %q vs %q", k+1, bs[n-1-k], js[n-1-k])
+			}
+		}
+	}
+}
+
+// survivingLines keeps only lines the fingerprint normalizer keeps
+// (project paths; vendored module-cache and toolchain roots drop).
+func survivingLines(trace string) []string {
+	var out []string
+	for _, ln := range strings.Split(trace, "\n") {
+		ln = strings.TrimPrefix(ln, "\t")
+		switch {
+		case strings.Contains(ln, "/go/pkg/mod/"):
+		case strings.Contains(ln, "/usr/local/go/"):
+		case strings.HasPrefix(ln, "goroutine "), strings.HasPrefix(ln, "panic"), strings.HasPrefix(ln, "[signal"):
+		case strings.HasPrefix(ln, "testing."), strings.HasPrefix(ln, "runtime."):
+		default:
+			if strings.Contains(ln, "/") {
+				out = append(out, ln)
+			}
+		}
+	}
+	return out
+}
+
+// TestNoDanglingAttachmentRefs: every attachment source referenced by a
+// result JSON exists on disk — the reviewer's budget repro.
+func TestNoDanglingAttachmentRefs(t *testing.T) {
+	dir := genTo(t, func(c *config) {
+		c.seed = 1
+		c.results = 600
+		c.videoEvery = 0
+		c.imageEvery = 4
+		c.budget = 80_000_000 // reviewer's repro: heavy classes skip late
+	})
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onDisk := map[string]bool{}
+	for _, e := range entries {
+		onDisk[e.Name()] = true
+	}
+	refs := 0
+	for _, r := range parseResults(t, dir) {
+		for _, key := range []string{"attachments"} {
+			for _, a := range r[key].([]any) {
+				src := a.(map[string]any)["source"].(string)
+				refs++
+				if !onDisk[src] {
+					t.Fatalf("%s references missing attachment %s (dangling ref)", r["__file"], src)
+				}
+			}
+		}
+		// step-scoped refs too (the staged carrier)
+		steps := r["steps"].(map[string]any)
+		for _, stage := range []string{"beforeStages", "testStage", "afterStages"} {
+			for _, s := range steps[stage].([]any) {
+				sm := s.(map[string]any)
+				if sm["attachments"] == nil {
+					continue
+				}
+				for _, a := range sm["attachments"].([]any) {
+					src := a.(map[string]any)["source"].(string)
+					refs++
+					if !onDisk[src] {
+						t.Fatalf("%s step references missing attachment %s (dangling ref)", r["__file"], src)
+					}
+				}
+			}
+		}
+	}
+	if refs < 1200 {
+		t.Fatalf("suspiciously few refs checked: %d", refs)
+	}
+	t.Logf("checked %d attachment refs, all present", refs)
+}
+
+// TestForceOnlyWipesPriorFixtures: -force refuses anything that does
+// not look like a prior fixture (or the home dir / root).
+func TestForceOnlyWipesPriorFixtures(t *testing.T) {
+	// A random non-empty dir: refused.
+	rand := t.TempDir()
+	if err := os.WriteFile(filepath.Join(rand, "important.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config{out: rand, force: true}
+	if _, err := prepDir(cfg); err == nil {
+		t.Fatal("-force wiped a non-fixture directory")
+	}
+	if _, err := os.Stat(filepath.Join(rand, "important.txt")); err != nil {
+		t.Fatal("the refused target was touched anyway")
+	}
+	// A prior fixture (executor.json): wiped.
+	fix := t.TempDir()
+	if err := os.WriteFile(filepath.Join(fix, "executor.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg = &config{out: fix, force: true}
+	if _, err := prepDir(cfg); err != nil {
+		t.Fatalf("prior fixture should be force-wipeable: %v", err)
+	}
+	// The home dir: always refused.
+	home, err := os.UserHomeDir()
+	if err == nil {
+		if _, err := prepDir(&config{out: home, force: true}); err == nil {
+			t.Fatal("-force accepted the home directory")
+		}
 	}
 }

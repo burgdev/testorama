@@ -368,7 +368,7 @@ func buildRunModel(cfg *config) (*runModel, error) {
 		}
 	}
 	if len(seen) != cfg.results {
-		return nil, fmt.Errorf("internal: %d unique case identities for %d results", len(seen), cfg.results)
+		return nil, fmt.Errorf("internal: %d unique case identities for -results=%d (the uniqueness assertion)", len(seen), cfg.results)
 	}
 
 	// Series sets: core failing, flaky, skipped — all stable per series.
@@ -1011,8 +1011,8 @@ func writeAttemptAttachments(cfg *config, w *fixtureWriter, rng *rand.Rand, pool
 		return nil, err
 	} else if written {
 		sum.logs++
+		atts = append(atts, jsonAttachment{Name: "stdout", Source: logName, Type: "text/plain"})
 	}
-	atts = append(atts, jsonAttachment{Name: "stdout", Source: logName, Type: "text/plain"})
 
 	// Metrics: the long-CSV carrier (metric,value,unit).
 	mTok := attToken(rng)
@@ -1021,8 +1021,8 @@ func writeAttemptAttachments(cfg *config, w *fixtureWriter, rng *rand.Rand, pool
 		return nil, err
 	} else if written {
 		sum.metrics++
+		atts = append(atts, jsonAttachment{Name: "metrics", Source: mName, Type: "text/csv"})
 	}
-	atts = append(atts, jsonAttachment{Name: "metrics", Source: mName, Type: "text/csv"})
 
 	if wantImage {
 		tok := attToken(rng)
@@ -1052,8 +1052,8 @@ func writeAttemptAttachments(cfg *config, w *fixtureWriter, rng *rand.Rand, pool
 			if dup {
 				sum.imageDups++
 			}
+			atts = append(atts, jsonAttachment{Name: "screenshot", Source: iname, Type: "image/png"})
 		}
-		atts = append(atts, jsonAttachment{Name: "screenshot", Source: iname, Type: "image/png"})
 	}
 	if wantVideo {
 		tok := attToken(rng)
@@ -1067,8 +1067,8 @@ func writeAttemptAttachments(cfg *config, w *fixtureWriter, rng *rand.Rand, pool
 			return nil, err
 		} else if written {
 			sum.videos++
+			atts = append(atts, jsonAttachment{Name: "video", Source: vname, Type: "video/mp4"})
 		}
-		atts = append(atts, jsonAttachment{Name: "video", Source: vname, Type: "video/mp4"})
 	}
 	return atts, nil
 }

@@ -85,7 +85,7 @@ near the cap while the case count grows (see the table).
 | `-platforms A,B,C` | `linux,darwin,windows` | platform pool (run draws one) |
 | `-dupfrac F` | `0.10` | fraction of images reusing a base image |
 | `-retries K` | `0` | max retries per chain (chain ≤ K+1 attempts) |
-| `-budget B` | 1 GiB | attachment byte cap (0 = uncapped) |
+| `-budget B` | 1 GiB | attachment byte cap (approximate; 0 = uncapped) |
 | `-image-every N` | `8` | medium image per Nth case (0 = off) |
 | `-video-every N` | `500` | large video per Nth case (0 = off) |
 | `-series NAME` | — | fixes a stable test universe across `-run` |
@@ -103,10 +103,14 @@ near the cap while the case count grows (see the table).
 | 10000 | 1 GiB | 840 MiB | 358 (thinned) | 15 | ~20.4k | 3.4 s |
 | 2000 | 48 MiB | ≤ 48 MiB | 16 | 0 | ~4k | ~2 s |
 
-The tuner grows `-image-every`/`-video-every` until the plan's
-estimate fits (then fine-walks back down to land NEAR the cap); the
-runtime guard hard-stops heavy writes at the cap. Log-uniform draws
-vary ±15% around the plan — "around 1 GB", by design.
+The cap is APPROXIMATE: the tuner grows `-image-every`/
+`-video-every` until the plan's estimate fits (then fine-walks back
+down to land near the cap) and the runtime guard hard-stops heavy
+writes at the cap — but the per-result log + metrics carriers
+(~5.4 KB/result, included in the plan, exempt from the guard) can
+push the total a few percent past `-budget` when draws run hot.
+Log-uniform sizes vary ±15% around the plan — "around 1 GB", by
+design.
 
 ## Ingesting the fixture
 

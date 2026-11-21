@@ -123,18 +123,43 @@ func buildAssertionTrace(t *traceCtx, b *strings.Builder, msg, suitePkg, testNam
 		9+rng.IntN(9), rng.IntN(60), rng.IntN(60))
 }
 
-// traceLine writes one trace line, applying the jitter when this is the
-// chosen frame (the line number shifts — the fingerprint holds, the
-// bytes do not).
+// traceLine writes one trace line, applying the numeric jitter when
+// this is the chosen frame: ONLY the first :<digits> run shifts — the
+// pc-offset tail (" +0x1c8") and everything after the number survive,
+// so the normalizer's view of the frame keeps its exact shape (the
+// fingerprint holds, the bytes drift).
 func (t *traceCtx) traceLine(b *strings.Builder, line string) {
 	if t.jit != nil && t.jit.frame == t.line {
-		if i := strings.LastIndexByte(line, ':'); i >= 0 {
-			line = line[:i+1] + itoa(atoi(line[i+1:])+t.jit.delta)
-		}
+		line = nudgeLineNumber(line, t.jit.delta)
 	}
 	t.line++
 	fmt.Fprintln(b, line)
 }
+
+// nudgeLineNumber adds delta to the line number of the first
+// ":<digits>" run, rewriting ONLY the digits in place.
+func nudgeLineNumber(line string, delta int) string {
+	start := -1
+	for i := 0; i < len(line); i++ {
+		if line[i] == ':' && i+1 < len(line) && isDigit(line[i+1]) {
+			start = i + 1
+			break
+		}
+	}
+	if start < 0 {
+		return line
+	}
+	end := start
+	for end < len(line) && isDigit(line[end]) {
+		end++
+	}
+	if n := atoi(line[start:end]) + delta; n >= 0 {
+		return line[:start] + itoa(n) + line[end:]
+	}
+	return line
+}
+
+func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 
 // frame renders one goroutine stack frame pair (jitter-aware: the
 // frame's file:line gets the nudge when it is the chosen one).
@@ -185,6 +210,14 @@ type frameRec struct {
 	phase    int
 }
 
+// surviving reports whether the frame SURVIVES the fingerprint
+// normalizer: module-cache (vendored) and toolchain-tail frames are
+// excluded from signatures, so they are neither anchors nor jitter
+// candidates.
+func (f frameRec) surviving() bool {
+	return !strings.HasPrefix(f.path, modCache) && !strings.HasPrefix(f.path, goRoot)
+}
+
 // buildPanicFrames: case frame → vendored → harness frames → repeat
 // raise → runtime tail. Depth varies 5-12 frames. Frames are COLLECTED
 // first so structural jitter can swap adjacent MIDDLE frames (strictly
@@ -211,13 +244,33 @@ func buildPanicFrames(t *traceCtx, b *strings.Builder, suitePkg, testName string
 	frames = append(frames, t.recProjFrame("harness", "(*Suite).RunStep", "suite.go", line))
 	frames = append(frames, t.recProjFrame("harness", "(*Suite).RunStep", "suite.go", line+1+rng.IntN(3)))
 	frames = append(frames, t.recRuntimeTail(testName)...)
-	// Structural jitter: swap two ADJACENT frames strictly inside the
-	// middle band (top-3 and bottom-3 anchors untouched).
+	// Structural jitter: swap two ADJACENT frames strictly INSIDE the
+	// middle band of SURVIVING frames. Vendored (module-cache) and
+	// toolchain-tail frames normalize away — the anchor windows count
+	// surviving lines, not list positions — so the band is built over
+	// survivors only, leaving the top-3 and bottom-3 anchors untouched
+	// (a swap inside an anchor window would drift the fingerprint).
 	if t.jit != nil && t.jit.kind == jitterStructural {
-		lo, hi := 3, len(frames)-4
-		if hi > lo {
-			pos := lo + (t.jit.frame % (hi - lo))
-			frames[pos], frames[pos+1] = frames[pos+1], frames[pos]
+		var survivors []int
+		for i, f := range frames {
+			if f.surviving() {
+				survivors = append(survivors, i)
+			}
+		}
+		// Need 3 top + 3 bottom anchors plus at least one swappable
+		// adjacent pair between them.
+		if len(survivors) >= 8 {
+			band := survivors[3 : len(survivors)-3]
+			var pairs []int
+			for k := 0; k+1 < len(band); k++ {
+				if band[k+1] == band[k]+1 {
+					pairs = append(pairs, band[k])
+				}
+			}
+			if len(pairs) > 0 {
+				pos := pairs[t.jit.frame%len(pairs)]
+				frames[pos], frames[pos+1] = frames[pos+1], frames[pos]
+			}
 		}
 	}
 	for _, f := range frames {

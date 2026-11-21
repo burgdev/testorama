@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -159,9 +160,15 @@ func run(cfg *config, stdout io.Writer) error {
 	return nil
 }
 
-// prepDir creates the output dir, honoring -force for a non-empty target.
+// prepDir creates the output dir. -force wipes a prior fixture ONLY:
+// a target holding executor.json or a *-result.json (or an empty /
+// absent one) may be removed — anything else (a random non-empty
+// directory, the home dir, /) is refused.
 func prepDir(cfg *config) (string, error) {
 	if cfg.force {
+		if err := checkForceTarget(cfg.out); err != nil {
+			return "", err
+		}
 		if err := os.RemoveAll(cfg.out); err != nil {
 			return "", fmt.Errorf("force-remove %s: %w", cfg.out, err)
 		}
@@ -177,6 +184,40 @@ func prepDir(cfg *config) (string, error) {
 		return "", fmt.Errorf("%s is not empty (use -force or a fresh -out)", cfg.out)
 	}
 	return cfg.out, nil
+}
+
+// checkForceTarget refuses to wipe anything that does not look like a
+// prior fixture run.
+func checkForceTarget(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return fmt.Errorf("-force: resolve %s: %w", dir, err)
+	}
+	if abs == string(filepath.Separator) {
+		return fmt.Errorf("-force refuses to wipe %s", abs)
+	}
+	if home, herr := os.UserHomeDir(); herr == nil {
+		if hAbs, aerr := filepath.Abs(home); aerr == nil && hAbs == abs {
+			return fmt.Errorf("-force refuses to wipe the home directory %s", abs)
+		}
+	}
+	info, serr := os.Stat(dir)
+	if serr != nil || !info.IsDir() {
+		return nil // absent or a file: RemoveAll is a no-op or a plain unlink
+	}
+	entries, rerr := os.ReadDir(dir)
+	if rerr != nil {
+		return fmt.Errorf("-force: read %s: %w", dir, rerr)
+	}
+	if len(entries) == 0 {
+		return nil // empty dir: safe
+	}
+	for _, e := range entries {
+		if e.Name() == "executor.json" || strings.HasSuffix(e.Name(), "-result.json") {
+			return nil // looks like a prior fixture
+		}
+	}
+	return fmt.Errorf("-force refuses %s: not empty and not a prior fixture (no executor.json / *-result.json)", dir)
 }
 
 func printSummary(w io.Writer, cfg *config, s *summary) {
