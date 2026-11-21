@@ -148,7 +148,7 @@ At closeout every list SHALL be empty.
 #### Scenario: A look-alike is not a front cut
 
 - **WHEN** a file contains `valid.slice(0, 3)` or `grid.slice(0, 2)`
-- **THEN** L2 does not flag it, while `resultId.slice(0, 8)`, `row.caseId?.slice(0, 10)`, `caseId.value.slice(0, 10)` and `(suggestion.defectId || '').slice(0, 10)` are flagged
+- **THEN** L2 does not flag it, while `resultId.slice(0, 8)`, `row.caseId?.slice(0, 10)`, `caseId.value.slice(0, 10)`, `(suggestion.defectId || '').slice(0, 10)` and `s.defectId!.slice(0, 10)` are flagged
 
 #### Scenario: An unannounced waiver
 

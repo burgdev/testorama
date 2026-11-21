@@ -122,14 +122,17 @@ and rendered at **~45 sites** with no shared component.
   `components/defects/tabs/SignatureTab.vue:1009,1014`
   (`resultId.slice(0, 8)`, visible and in an aria-label);
   `components/defects/PatternEditor.vue:851` (`caseId.slice(0, 8)`);
-  `components/defects/DefectView.vue:285,1469`,
-  `components/defects/tabs/SuggestionOverview.vue:69`,
+  `components/defects/DefectView.vue:285` (`id.slice(0, 10)`, a name
+  fallback in a toast), `DefectView.vue:1469`
+  (`(suggestion.defectId || '').slice(0, 10)`, the parenthesized
+  fallback form),
+  `components/defects/tabs/SuggestionOverview.vue:69`
+  (`s.defectId!.slice(0, 10)`, the TypeScript `!` assertion form),
   `views/CaseDetailView.vue:198,310`
   (`caseId.value.slice(0, 10)` as a name fallback in toasts and
-  confirmations; the `.value` sits between the name and the call) and
-  the parenthesized form `(suggestion.defectId || '').slice(0, 10)` at
-  `DefectView.vue:1469` — both forms must be caught by the L2 scan
-  (§4.3);
+  confirmations; the `.value` sits between the name and the call).
+  Four quoted shapes; the last three all passed the round-1 L2 scan
+  and are exactly what its round-2 widening must catch (§4.3);
   `components/settings/MySessions.vue:179,197` (session id front cut,
   format to verify).
 - **Full raw ids shown to readers.**
@@ -795,7 +798,7 @@ ESLint rules stay.
 | Law | Scan |
 |---|---|
 | L1 id format lives in one file | no `(RUN\|DFC\|CASE\|SUG\|LNK\|CREV\|RES)-\$\{` template outside `lib/entityId.ts` |
-| L2 no front cuts | a `.slice(0,` / `.substring(0,` / `.substr(0,` whose **receiver is id-like**: the identifier directly before the call (optional chaining, before or after an optional `.value` — a Vue ref unwrap — allowed) is `id`, `ids`, or ends in `Id` / `_id` / `Ids` (regex on the receiver token: `\b(?:id\|ids\|\w+Id\|\w+_id\|\w+Ids)\??(?:(?:\.value)\??)?\.(?:slice\|substring\|substr)\(\s*0\s*,`), **or** the receiver is a parenthesized short-circuit whose left operand is such an identifier (`(xId \|\| '')`, `(xId ?? '')`; regex: `\(\s*(?:id\|ids\|\w+Id\|\w+_id\|\w+Ids)\??(?:(?:\.value)\??)?\s*(?:\|\|\|\?\?)`), in `.vue`/`.ts` outside `lib/entityId.ts` |
+| L2 no front cuts | a `.slice(0,` / `.substring(0,` / `.substr(0,` whose **receiver is id-like**: the identifier directly before the call, with an optional `?`/`!` marker (optional chaining or a TypeScript non-null assertion — `s.defectId!.slice(0, 10)` is live at `SuggestionOverview.vue:69` and also passed the round-1 regex) before or after an optional `.value` (a Vue ref unwrap), is `id`, `ids`, or ends in `Id` / `_id` / `Ids` (regex on the receiver token: `\b(?:id\|ids\|\w+Id\|\w+_id\|\w+Ids)[?!]?(?:(?:\.value)[?!]?)?\.(?:slice\|substring\|substr)\(\s*0\s*,`), **or** the receiver is a parenthesized short-circuit whose left operand is such an identifier — with an optional dotted object path before it, and only when the short-circuit is actually sliced (`(suggestion.defectId \|\| '').slice(0, 10)`, live at `DefectView.vue:1469`; regex: `\(\s*(?:\w+\.)*(?:id\|ids\|\w+Id\|\w+_id\|\w+Ids)[?!]?(?:(?:\.value)[?!]?)?\s*(?:\|\|\|\?\?)\s*['"]{2}\s*\)\s*\.(?:slice\|substring\|substr)\(\s*0\s*,`), in `.vue`/`.ts` outside `lib/entityId.ts` |
 | L3 one clipboard | no `navigator.clipboard` and no `execCommand('copy'` outside `lib/clipboard.ts` |
 | L4 one outside-click engine | no `(document\|window).addEventListener('(click\|pointerdown\|mousedown\|touchstart)'` outside `ui/` |
 | L5 tiers | `ui/**` imports only from the §2.1 allowlist: `vue`, `naive-ui`, `vue-router` (named `RouterLink` and type `RouteLocationRaw` only), `@/lib/*`, `@/styles/*`, `@/components/ui/*`, and the §2.4 root generics (with `TorIcon` for glyphs); nothing from `@/api`, `@/stores`, `@/views`, `@/router`, `@/components/<subdir>/` |
@@ -854,12 +857,14 @@ is empty. This lets the gate land in slice 2, before the migration.
 - **Honesty of the scan.** L2 used to match any word ending in `id`
   (`valid`, `grid`, `paid`), so it would have flagged lines that can
   never be fixed. The receiver rule above matches only identifiers that
-  name an id — including the `.value`-unwrapped and parenthesized
-  `|| ''` / `?? ''` forms that passed the round-1 regex (round-2
-  review) — and its unit test pins both sides: it flags
+  name an id — including the `.value`-unwrapped, parenthesized
+  `|| ''` / `?? ''` and `!`-asserted forms that passed the round-1
+  regex (round-2 review) — and its unit test pins both sides: it flags
   `resultId.slice(0, 8)`, `row.caseId?.slice(0,10)`,
-  `caseId.value.slice(0, 10)` and
-  `(suggestion.defectId || '').slice(0, 10)`, and it passes
+  `caseId.value.slice(0, 10)`,
+  `(suggestion.defectId || '').slice(0, 10)` and
+  `s.defectId!.slice(0, 10)` (live at `SuggestionOverview.vue:69`),
+  and it passes
   `valid.slice(0, 3)` and `grid.slice(0, 2)`. Every law gets the same
   two-sided fixture test (`designSystemLaw.fixtures.spec.ts`), so a
   scan that over- or under-matches fails before it gates anyone.
