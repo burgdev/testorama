@@ -813,7 +813,7 @@ const note = computed(() => dimNote(props.modelValue))
   font-size: var(--tor-text-sm);
 }
 .tgp-search:focus-visible {
-  outline: 2px solid var(--tor-focus-ring, var(--color-focus-ring));
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: -1px;
 }
 .tgp-body {

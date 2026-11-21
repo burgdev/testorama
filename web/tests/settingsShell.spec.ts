@@ -172,11 +172,14 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(w.find('.nav-group').text()).toBe('Space · Payments')
     // no label registry at space scope: the ONE empty state, with a switch action
     expect(w.find('[data-testid="scope-empty"]').exists()).toBe(true)
-    expect(w.text()).toContain('Labels live at the project scope')
+    expect(w.text()).toContain('No space-level label settings')
+    expect(w.text()).toContain('stack global to project only')
     await w.find('[data-testid="scope-empty-action"]').trigger('click')
     await flushPromises()
     const lastCall = pushMock.mock.calls[pushMock.mock.calls.length - 1][0]
-    expect(lastCall.query).toEqual({ section: 'labels', scope: 'project' })
+    // the nearest real labels surface from space scope is the GLOBAL plane
+    // (the case version label form); the kind registry stays project-scoped
+    expect(lastCall.query).toEqual({ section: 'labels', scope: 'global' })
   })
 
   it('space scope with no spaces visible: the guidance state offers the global Spaces topic', async () => {

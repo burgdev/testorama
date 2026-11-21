@@ -35,6 +35,7 @@ import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
 import MetricsSettingsForm from '@/components/settings/MetricsSettingsForm.vue'
 import ResolutionPolicyForm from '@/components/settings/ResolutionPolicyForm.vue'
 import LabelKindRegistry from '@/components/settings/LabelKindRegistry.vue'
+import CaseVersionLabelForm from '@/components/settings/CaseVersionLabelForm.vue'
 import PropertyTypeRegistry from '@/components/settings/PropertyTypeRegistry.vue'
 import FilterGroupsEditor from '@/components/settings/FilterGroupsEditor.vue'
 import RequirementsSourcesSection from '@/components/settings/RequirementsSourcesSection.vue'
@@ -484,6 +485,13 @@ function onEmptyNavigate(query: Record<string, string>) {
         <!-- ── Labels and properties ─────────────────────────── -->
         <template v-else-if="section === 'labels'">
           <template v-if="scopeKind === 'project'">
+            <!-- the case version label (add-case-descriptions-versions):
+                 which key tags case revisions; project > global -->
+            <CaseVersionLabelForm
+              :key="`cvl-${projectId}`"
+              scope="project"
+              :project="projectId"
+            />
             <LabelKindRegistry
               :key="`lk-${projectId}`"
               :project="projectId"
@@ -496,11 +504,25 @@ function onEmptyNavigate(query: Record<string, string>) {
               :project="projectId"
             />
           </template>
+          <template v-else-if="scopeKind === 'global'">
+            <!-- the version label is the one labels-domain key that
+                 lives ABOVE projects (projects override it) -->
+            <CaseVersionLabelForm
+              key="cvl-global"
+              scope="global"
+            />
+            <ScopeEmptyState
+              title="The kind registry lives at the project scope"
+              body="Which label kinds exist and where each is offered is defined per project; the case version label above is the one labels-domain key every project inherits until it overrides it."
+              :action="{ label: 'Open a project', query: { scope: 'project', section: 'labels' } }"
+              @navigate="onEmptyNavigate"
+            />
+          </template>
           <ScopeEmptyState
             v-else
-            title="Labels live at the project scope"
-            body="Label kinds and properties are defined per project; there is no shared label registry above them."
-            :action="{ label: 'Open a project', query: { scope: 'project', section: 'labels' } }"
+            title="No space-level label settings"
+            body="Label kinds and the case version label stack global to project only; the space plane carries no label settings."
+            :action="{ label: 'Open global label settings', query: { scope: 'global', section: 'labels' } }"
             @navigate="onEmptyNavigate"
           />
         </template>

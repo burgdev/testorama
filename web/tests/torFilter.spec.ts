@@ -40,8 +40,8 @@ function router() {
 
 const REGISTRIES: FieldRegistries = {
   labelKinds: [
-    { kind: 'platform', displayName: 'Platform', position: 0, useTree: true, useMetadata: true, useFacet: true, hidden: false, status: 'confirmed' },
-    { kind: 'draftkind', displayName: 'Draft', position: 1, useTree: false, useMetadata: false, useFacet: false, hidden: false, status: 'draft' },
+    { kind: 'platform', displayName: 'Platform', position: 0, useTree: true, useMetadata: true, useFacet: true, useCase: false, hidden: false, status: 'confirmed' },
+    { kind: 'draftkind', displayName: 'Draft', position: 1, useTree: false, useMetadata: false, useFacet: false, useCase: false, hidden: false, status: 'draft' },
   ],
   propertyKeys: [
     { key: 'os', type: 'text', status: 'confirmed', valuesSeen: 9, valuesMatching: 9, distinctValues: 3, enumSuggested: false, firstSeenAt: 0, updatedAt: 0, updatedBy: '' },

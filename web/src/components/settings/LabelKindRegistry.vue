@@ -69,6 +69,7 @@ async function patch(kind: string, delta: Record<string, unknown>) {
     useTree: current.useTree,
     useMetadata: current.useMetadata,
     useFacet: current.useFacet,
+    useCase: current.useCase ?? false,
     hidden: current.hidden,
   }
   // status only for non-default kinds (the server refuses 'default');
@@ -99,7 +100,7 @@ function toggle(k: LabelKind, field: 'useTree' | 'useMetadata' | 'useFacet' | 'h
   void patch(k.kind, { [field]: !k[field] })
 }
 
-function toggleUsage(k: LabelKind, field: 'useTree' | 'useMetadata' | 'useFacet') {
+function toggleUsage(k: LabelKind, field: 'useTree' | 'useMetadata' | 'useFacet' | 'useCase') {
   void patch(k.kind, { [field]: !k[field] })
 }
 
@@ -230,10 +231,12 @@ async function onDrop(i: number) {
         <p class="hint">
           The property registry: which result label kinds exist and where each is offered.
           Drafts were discovered in recent results: confirm the ones that stay.
-          Per-kind <strong>value patterns</strong> (hiding matching values from pickers,
-          collapsing to pattern entries in suggest) land when the kind-registry API
-          carries a <code class="tor-mono">valuePattern</code> field: flagged for the
-          settings-backend lane.
+          <strong>Case label</strong> promotes a kind's values from the case's latest result
+          to the case's label chips (severity, epic, feature, story, owner default on);
+          everything else stays result-level. Per-kind <strong>value patterns</strong>
+          (hiding matching values from pickers, collapsing to pattern entries in suggest)
+          land when the kind-registry API carries a <code class="tor-mono">valuePattern</code>
+          field: flagged for the settings-backend lane.
         </p>
       </div>
       <button
@@ -382,16 +385,17 @@ async function onDrop(i: number) {
             </td>
             <td class="offers">
               <button
-                v-for="f in (['useMetadata', 'useTree', 'useFacet'] as const)"
+                v-for="f in (['useMetadata', 'useTree', 'useFacet', 'useCase'] as const)"
                 :key="f"
                 class="offer"
                 type="button"
                 :aria-pressed="k[f]"
                 :class="{ on: k[f] }"
                 :data-testid="`lk-${k.kind}-${f}`"
+                :title="f === 'useCase' ? `Case label: this kind's values promote from the case's latest result to the case's label chips` : undefined"
                 @click="toggleUsage(k, f)"
               >
-                {{ f === 'useMetadata' ? 'metadata' : f === 'useTree' ? 'tree' : 'filter facet' }}
+                {{ f === 'useMetadata' ? 'metadata' : f === 'useTree' ? 'tree' : f === 'useFacet' ? 'filter facet' : 'case label' }}
               </button>
             </td>
             <td>

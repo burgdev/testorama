@@ -10,7 +10,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, storedKey } from '@/api/client'
 import type { ChangelogEntry, ListEnvelope } from '@/api/types'
-import { absTime, relTime } from '@/lib/format'
+import { absTime, relTime, shortDate } from '@/lib/format'
 import { useLiveStore } from '@/stores/live'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -67,10 +67,47 @@ const ACTION_LABELS: Record<string, string> = {
   'testcase.hide': 'case hidden',
   'testcase.unhide': 'case unhidden',
   'testcase.resurrect': 'case resurrected',
+  'case.description.edit': 'description edited',
+  'case.description.reset': 'description reset',
 }
 
 function label(action: string): string {
   return ACTION_LABELS[action] ?? action
+}
+
+// ── revision rows (openspec add-case-descriptions-versions): every
+// manual description write appends a revision AND emits its audit row
+// here — the ONE timeline. The row's `after` carries the revision
+// id/number/tag/value; the timeline renders the increment with the
+// version tag BESIDE it (the owner's combine rule: the tag never
+// replaces the increment) and the CREV- short id (the ULID display
+// law; the full id rides the title) ─────────────────────────────────
+
+interface RevisionMeta {
+  revision: string
+  number: number
+  tag?: string
+  value?: string
+}
+
+const REVISION_ACTIONS = new Set(['case.description.edit', 'case.description.reset'])
+
+function revisionMeta(e: ChangelogEntry): RevisionMeta | null {
+  if (!REVISION_ACTIONS.has(e.action)) return null
+  const after = e.after as Record<string, unknown> | undefined
+  if (!after || typeof after.revision !== 'string' || typeof after.number !== 'number') return null
+  return {
+    revision: after.revision,
+    number: after.number,
+    tag: typeof after.tag === 'string' && after.tag ? after.tag : undefined,
+    value: typeof after.value === 'string' ? after.value : undefined,
+  }
+}
+
+/** the short CREV badge (the display law; the full id rides titles) */
+function crevShort(id: string): string {
+  const body = id.startsWith('crev_') ? id.slice(5) : id
+  return body.length < 7 ? id : `CREV-${body.slice(-7).toUpperCase()}`
 }
 
 /** compact value render for the snapshot columns */
@@ -86,6 +123,9 @@ function snapValue(v: unknown): string {
 }
 
 function snapshotPairs(e: ChangelogEntry): { key: string; before: string; after: string }[] {
+  // revision rows render their own meta block (increment, tag, id, value
+  // excerpt) — the generic before→after dump would only echo it noisily
+  if (revisionMeta(e)) return []
   const keys = new Set([...Object.keys(e.before ?? {}), ...Object.keys(e.after ?? {})])
   return [...keys].map((key) => ({
     key,
@@ -111,6 +151,7 @@ onMounted(() => {
         const mine =
           ev.event.startsWith('case.comment.') ||
           ev.event.startsWith('case.member.') ||
+          ev.event === 'case.description.updated' ||
           ev.event === 'testcase.hidden' ||
           ev.event === 'testcase.unhidden' ||
           ev.event === 'testcase.resurrected'
@@ -172,17 +213,48 @@ onBeforeUnmount(() => {
         v-for="e in entries"
         :key="e.id"
         class="lrow"
+        :class="{ 'lrow-rev': revisionMeta(e) }"
         :data-action="e.action"
         :title="e.action"
       >
         <div class="lhead">
           <span class="llabel">{{ label(e.action) }}</span>
+          <!-- the revision meta: increment + version tag + short id,
+               beside the label (the tag NEVER replaces the increment) -->
+          <span
+            v-if="revisionMeta(e)"
+            class="lrev"
+            :data-testid="`rev-${revisionMeta(e)!.number}`"
+          >
+            <span
+              class="rev-n tor-mono"
+              :title="`revision ${revisionMeta(e)!.number} of this case`"
+            >rev {{ revisionMeta(e)!.number }}</span>
+            <span
+              v-if="revisionMeta(e)!.tag"
+              class="rev-tag"
+              :title="`the cases.version_label value at edit time · captured ${shortDate(e.createdAt)}`"
+            >{{ revisionMeta(e)!.tag }}</span>
+            <span
+              class="rev-id tor-mono"
+              :title="revisionMeta(e)!.revision"
+            >{{ crevShort(revisionMeta(e)!.revision) }}</span>
+          </span>
           <span class="lactor">{{ actorShort(e.actor) }}</span>
           <span
             class="lwhen tor-nums"
             :title="absTime(e.createdAt)"
           >{{ relTime(e.createdAt) }}</span>
         </div>
+        <!-- the revision's value excerpt: the bounded new value, never
+             the whole live document -->
+        <p
+          v-if="revisionMeta(e)?.value"
+          class="lrev-value"
+          data-testid="rev-value"
+        >
+          {{ revisionMeta(e)!.value }}
+        </p>
         <dl
           v-if="snapshotPairs(e).length"
           class="lsnap"
@@ -267,6 +339,55 @@ onBeforeUnmount(() => {
   padding: 8px var(--tor-space-4);
   border-bottom: 1px solid var(--color-border-subtle);
   font-size: var(--tor-text-sm);
+}
+/* the revision chip row: increment + tag + short id riding the head */
+.lrev {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.rev-n {
+  padding: 0 7px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-pill);
+  font-size: var(--tor-text-2xs);
+  line-height: 16px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+/* the version tag: the accent chip (the one value worth seeing beside
+ * the increment; the capture date rides the title in the short-date
+ * form) */
+.rev-tag {
+  padding: 0 7px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-pill);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+  font-size: var(--tor-text-2xs);
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rev-id {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+  white-space: nowrap;
+}
+/* the bounded value excerpt: at most a few lines, then an honest cut */
+.lrev-value {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .lrow:first-child {
   border-top: 1px solid var(--color-border-subtle);

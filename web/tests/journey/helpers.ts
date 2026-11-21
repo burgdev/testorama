@@ -24,6 +24,12 @@ export type FetchAssert = (where: string) => void
  */
 const DESIGNED_PROBES: Array<{ method: string; url: RegExp; status: number }> = [
   { method: 'GET', url: /\/api\/v1\/auth\/sessions$/, status: 503 },
+  // INTERIM (openspec add-case-descriptions-versions, the web half
+  // rides ahead of the Go seam's HTTP routes): the case description
+  // read 404s until the sibling lane wires the query layer's routes —
+  // the card degrades to an absent surface by design. REMOVE this
+  // entry when /testcases/{c}/description answers 200.
+  { method: 'GET', url: /\/api\/v1\/projects\/[^/]+\/testcases\/[^/]+\/description$/, status: 404 },
 ]
 
 function isDesignedProbe(method: string, url: string, status: number): boolean {

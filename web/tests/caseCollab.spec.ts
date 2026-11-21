@@ -437,6 +437,12 @@ describe('the case detail header owns responsibility (task 2.2 after fix-case-vi
     routeApi(/\/testcases$/, envelope([item]))
     routeApi(/\/results/, envelope([]))
     routeApi(/\/mutes/, envelope([]))
+    // the runs tab's description block (add-case-descriptions-versions)
+    routeApi(/\/testcases\/c1\/description$/, {
+      data: {
+        caseId: 'c1', description: '', pinned: false, revisionCount: 0,
+      },
+    })
     return mount(CaseDetailView, {
       global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, routerLink: { template: '<a><slot /></a>' } } },
     })

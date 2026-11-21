@@ -26,6 +26,7 @@ function kind(over: Partial<LabelKind> & { kind: string }): LabelKind {
     useTree: false,
     useMetadata: true,
     useFacet: false,
+    useCase: false,
     hidden: false,
     status: 'default',
     ...over,

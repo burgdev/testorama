@@ -472,6 +472,48 @@ export interface TestoramaBlock {
   metrics: MetricRef[]
 }
 
+/** a promoted case-level label: kind + value (openspec
+ *  add-case-descriptions-versions — only the use_case-curated kinds
+ *  promote from the case's latest result) */
+export interface CaseLabel {
+  /** the label kind */
+  name: string
+  value: string
+}
+
+/** GET /api/v1/projects/{p}/testcases/{c}/description data: the case's
+ *  description block — markdown synced from the last result until a
+ *  manual edit pins it (reset un-pins), plus the promoted label set */
+export interface CaseDescription {
+  caseId: string
+  /** raw markdown; the case view renders it through the shared
+   *  foundation (TorMarkdown), never a second renderer */
+  description: string
+  /** true = a manual edit owns the description; later results stop
+   *  overwriting until reset */
+  pinned: boolean
+  /** result time the synced value came from (0/absent = manual/never) */
+  sourceAt?: number
+  /** the promoted case-level set (kind asc, value asc) */
+  labels?: CaseLabel[]
+  revisionCount: number
+}
+
+/** one manual case revision (description edit / pin reset); ids are
+ *  crev_-prefixed — display follows the ULID law (CREV- + last 7) */
+export interface CaseRevision {
+  id: string
+  /** per-case increment, 1-based */
+  number: number
+  kind: 'description' | 'labels' | 'pin'
+  /** the cases.version_label value captured at edit time ('' = untagged) */
+  tag?: string
+  author: string
+  /** the new value (bounded) */
+  value?: string
+  createdAt: number
+}
+
 /** GET /api/v1/projects/{p}/testcases items */
 export interface CaseItem {
   id: string
@@ -794,6 +836,10 @@ export interface LabelKind {
   useTree: boolean
   useMetadata: boolean
   useFacet: boolean
+  /** promoted to case-level labels (openspec add-case-descriptions-
+   *  versions): this kind's values ride the case detail's label chips;
+   *  the five stable Allure kinds default on */
+  useCase: boolean
   hidden: boolean
   status: LabelKindStatus
   firstSeenAt?: number
@@ -810,6 +856,7 @@ export interface LabelKindPatch {
   useTree?: boolean
   useMetadata?: boolean
   useFacet?: boolean
+  useCase?: boolean
   hidden?: boolean
   /** PLANNED (API gap flagged): per-kind regex hiding matching values
    *  from pickers/lists + collapsing to pattern entries in suggest. The

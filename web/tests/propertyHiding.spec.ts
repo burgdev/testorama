@@ -65,8 +65,8 @@ describe('the pickers: a hidden dimension vanishes from BOTH vocabularies', () =
   // fields (build.* → Build, executor.* → Executor, label.<kind> → Label)
   const REG = {
     labelKinds: [
-      { kind: 'severity', displayName: '', position: 0, useTree: true, useMetadata: true, useFacet: true, hidden: false, status: 'confirmed' as const },
-      { kind: 'fluff', displayName: '', position: 1, useTree: true, useMetadata: true, useFacet: true, hidden: true, status: 'confirmed' as const },
+      { kind: 'severity', displayName: '', position: 0, useTree: true, useMetadata: true, useFacet: true, useCase: true, hidden: false, status: 'confirmed' as const },
+      { kind: 'fluff', displayName: '', position: 1, useTree: true, useMetadata: true, useFacet: true, useCase: false, hidden: true, status: 'confirmed' as const },
     ],
     propertyKeys: [
       { key: 'dut_secret', type: 'text', status: 'confirmed' as const, valuesSeen: 1, valuesMatching: 1, distinctValues: 1, enumSuggested: false, firstSeenAt: 1, updatedAt: 1, updatedBy: '', hidden: true },

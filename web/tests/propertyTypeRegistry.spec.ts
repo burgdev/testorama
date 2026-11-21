@@ -44,6 +44,7 @@ const kind = (k: Partial<LabelKind> = {}): LabelKind => ({
   useTree: false,
   useMetadata: true,
   useFacet: true,
+  useCase: false,
   hidden: false,
   status: 'draft',
   type: 'text',

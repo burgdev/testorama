@@ -34,8 +34,8 @@ const prop = (key: string, type: string): FieldRegistries['propertyKeys'][number
 
 const registries: FieldRegistries = {
   labelKinds: [
-    { kind: 'serial', displayName: 'Serial', hidden: false, status: 'confirmed', position: 0, useTree: false, useMetadata: false, useFacet: false },
-    { kind: 'story', hidden: false, status: 'draft', position: 1, useTree: false, useMetadata: false, useFacet: false },
+    { kind: 'serial', displayName: 'Serial', hidden: false, status: 'confirmed', position: 0, useTree: false, useMetadata: false, useFacet: false, useCase: false },
+    { kind: 'story', hidden: false, status: 'draft', position: 1, useTree: false, useMetadata: false, useFacet: false, useCase: false },
   ],
   propertyKeys: [
     prop('os', 'enum'),

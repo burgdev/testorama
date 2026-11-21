@@ -28,6 +28,7 @@ import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import CaseMembersPanel from '@/components/cases/CaseMembersPanel.vue'
 import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
+import CaseDescriptionCard from '@/components/cases/CaseDescriptionCard.vue'
 import CaseLinksTab from '@/components/cases/CaseLinksTab.vue'
 import CaseRequirementsTab from '@/components/cases/CaseRequirementsTab.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
@@ -605,6 +606,17 @@ async function onMembersChanged() {
       </div>
 
       <template v-if="tab === 'runs'">
+        <!-- the description block (openspec add-case-descriptions-
+             versions): markdown synced from the last result until a
+             manual edit pins it, plus the promoted label chips — the
+             case's identity document rides the landing tab -->
+        <CaseDescriptionCard
+          :project="project"
+          :case-id="caseId"
+          :can-write="collabWrite"
+          data-testid="case-description-card"
+        />
+
         <!-- the last-10 history strip (add-analytics-foundations §4):
              data-in mode — the view already loaded the full history, so
              the strip adds ZERO extra fetches; one cell per run, linked -->

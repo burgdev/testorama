@@ -28,8 +28,8 @@ import {
 
 const REG: FieldRegistries = {
   labelKinds: [
-    { kind: 'severity', displayName: '', position: 0, useTree: true, useMetadata: true, useFacet: true, hidden: false, status: 'confirmed' },
-    { kind: 'env', displayName: 'environment', position: 1, useTree: true, useMetadata: true, useFacet: true, hidden: false, status: 'confirmed' },
+    { kind: 'severity', displayName: '', position: 0, useTree: true, useMetadata: true, useFacet: true, useCase: true, hidden: false, status: 'confirmed' },
+    { kind: 'env', displayName: 'environment', position: 1, useTree: true, useMetadata: true, useFacet: true, useCase: false, hidden: false, status: 'confirmed' },
   ],
   propertyKeys: [
     { key: 'platform', type: 'text', status: 'confirmed', valuesSeen: 10, valuesMatching: 10, distinctValues: 2, enumSuggested: false, firstSeenAt: 1, updatedAt: 1, updatedBy: '', hidden: false },
