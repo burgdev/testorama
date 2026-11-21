@@ -1969,6 +1969,10 @@ security-browser:
 #   just examples c          # the minimal C99 runner → allure2 JSONs
 #   just examples large      # generate the 396-case suite + upload + report URL
 #   just examples large 7    # …with a different seed
+#   just examples huge       # the synthetic scale fixture: 4000 results
+#                             #   ~1GB → upload + report URL
+#   just examples huge 10000 # …any count; extra flags pass through:
+#                             #   just _example-huge -- -series nightly -run 2
 #   just examples clean      # wipe the gallery's generated state
 #
 # The suites fail on purpose (the deterministic failure palette is the
@@ -1985,13 +1989,16 @@ examples what="" seed="42":
                      echo "  just examples js      # node:test suite → .allure-results/"; \
                      echo "  just examples c       # the minimal C99 runner → .allure-results/"; \
                      echo "  just examples large   # 396-case generated suite + upload + report URL"; \
+                     echo "  just examples huge    # the synthetic scale fixture: 4000 results ~1GB → upload + report URL"; \
                      echo "  just examples clean   # wipe the generated state" ;;
         python)      exec just _demo-tests ;;
         js)          exec just _example-js ;;
         c)           exec just _example-c ;;
         large)       exec just _example-large "{{ seed }}" ;;
+        huge)        shift_count=0; for a in $@; do [ "$a" = "huge" ] && shift_count=$((shift_count+1)); done; \
+                     exec just _example-huge {{ seed }} ;;
         clean)       exec just _example-clean ;;
-        *) echo "usage: just examples [gallery|python|js|c|large [seed]|clean]" >&2; exit 2 ;;
+        *) echo "usage: just examples [gallery|python|js|c|large [seed]|huge [count]|clean]" >&2; exit 2 ;;
     esac
 
 # The JS suite: node:test + the zero-dependency allure2 reporter
@@ -2037,6 +2044,27 @@ _example-large seed="42": _demo-serve
 # Not the demo state — that stays `just demo clean`.
 [group('examples')]
 _example-clean:
-    @rm -rf examples/demo/tests/js/.allure-results examples/demo/tests/c/.allure-results examples/demo/tests/large/.allure-results
+    @rm -rf examples/demo/tests/js/.allure-results examples/demo/tests/c/.allure-results examples/demo/tests/large/.allure-results examples/synthetic/.allure-results
     @rm -f examples/demo/tests/c/test_demo
     @echo "examples: removed js/c/large generated state (demo state: just demo clean)"
+
+# The synthetic scale fixture (examples/synthetic/gen): N results
+# (~250KB each incl. attachments → 4000 ≈ 1GB in ~10s), uploaded to
+# the demo server with a series-stable ref so reruns build history.
+# Extra generator flags: `just _example-huge -- -series x -run 2`.
+[group('examples')]
+_example-huge results="4000" *flags: _demo-serve
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="examples/synthetic/.allure-results"
+    mkdir -p "$out"
+    go run ./examples/synthetic/gen -results "{{ results }}" -out "$out" -force -quiet {{ flags }}
+    ref="huge-{{ results }}-$(date +%Y%m%d%H%M%S)"
+    ./.demo/testorama watch --once \
+        --api-url {{ demo_base }} --project examples-huge \
+        --testrun-ref "$ref" --title "Synthetic scale fixture ({{ results }} results)" \
+        --results-dir "$out" --format json \
+        > .demo/huge-upload.jsonl || { cat .demo/huge-upload.jsonl; exit 1; }
+    tail -1 .demo/huge-upload.jsonl
+    HID=$(grep -o '"testrunId":"[^"]*"' .demo/huge-upload.jsonl | head -1 | cut -d'"' -f4)
+    echo "examples: report viewer → {{ demo_base }}/testruns/$HID/report/"
