@@ -110,8 +110,10 @@ inventory and the style guide do not.
 DESIGN.md §11: the `RES-` result prefix; `/styleguide` in release
 builds; the null mark; hover preview on card ids; relocation timing;
 retiring pane shadows; who runs real screen-reader passes; scale vs
-design-system priority; visual baselines in git; the zen key and name.
-Each has a default that ships if unanswered.
+design-system priority; visual baselines in git; the zen key and name;
+and the board `?nav=0` → zen URL contract change (call 11 — round-3
+fix: it was missing from this list). Each has a default that ships if
+unanswered.
 
 ## Follow-up changes this spawns (DESIGN.md §8)
 

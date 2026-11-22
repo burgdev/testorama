@@ -115,7 +115,14 @@ web/src/main.ts
 web/src/views/styleguide/sections/TorEntityIdCard.vue
 web/styleguide/EntityCard.md
 web/tests/entity/**
+web/tests/designLaw/known/S3.json
 ```
+
+`known/S3.json` is S3's own waiver file (round-3 review): S2 seeds
+every `known/*.json` (its `web/tests/designLaw/**` glob covers the
+whole directory at phase B), and from phase C on each slice edits only
+the known file named in its own block — the same sequential hand-over
+as rule 4, so a foundation waiver never touches S2's zone.
 
 `DefectStatusGlyph.vue` is the **shim write** (round-2 fix, task 3.4):
 S3 adds `components/entity/DefectStatusGlyph.vue` and reduces the old
@@ -151,6 +158,7 @@ web/styleguide/keys.md
 web/styleguide/navigation.md
 web/tests/journey/ds-nav-*.spec.ts
 web/tests/nav/**
+web/tests/designLaw/known/S-N.json
 docs-site/docs/guides/web-navigation.md
 docs-site/sidebars.ts
 ```
@@ -174,6 +182,7 @@ web/src/views/styleguide/sections/TorLiveDot.vue
 web/styleguide/TorNewItemsPill.md
 web/styleguide/TorLiveDot.md
 web/tests/live/**
+web/tests/designLaw/known/S-L.json
 docs-site/docs/guides/web-navigation.md
 ```
 
@@ -375,4 +384,8 @@ It opens only when every phase-E slice has committed, `add-web-scale`
 has committed or is explicitly paused by the owner with no open diff,
 and `add-command-palette` has no open web diff. `audit-web-a11y` starts
 after S7. S7 also deletes the `components/defects/DefectStatusGlyph.vue`
-re-export shim (task 7.2; every zone has rewired its imports by then).
+re-export shim (task 7.2) — but **rewires first any importer that
+still points at it** (round-3 review): if `add-web-scale` ends
+owner-paused, `TreeNodeRow.vue` stays `SCALE`'s for good and still
+imports the old path, so S7 (which owns `web/**`) rewires the
+stragglers itself and only then deletes the shim.
