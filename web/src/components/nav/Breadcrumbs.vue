@@ -148,10 +148,6 @@ const foldedLabels = computed(() =>
 a.bc-crumb:hover {
   color: var(--color-link-text);
 }
-.bc-crumb:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* the icon-led root never shrinks: the trail clips at the far end */
 .bc-crumb.root,
 .bc-sep {

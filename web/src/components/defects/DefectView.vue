@@ -1507,7 +1507,7 @@ function openStandalone() {
         <button
           v-for="t in disabledTabs"
           :key="t.key"
-          class="tab"
+          class="tab tor-ring-inset"
           type="button"
           role="tab"
           :aria-selected="activeTab === t.key"
@@ -1786,10 +1786,6 @@ function openStandalone() {
   opacity: 0.4;
   cursor: default;
 }
-.rp-iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rp-iconbtn.on {
   color: var(--color-intent-primary-text);
   background: var(--color-accent-bg-subtle);
@@ -1907,10 +1903,6 @@ function openStandalone() {
 .strip-link:focus-visible {
   text-decoration: underline;
 }
-.strip-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .dn-field {
   display: flex;
   align-items: center;
@@ -1934,10 +1926,6 @@ function openStandalone() {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.dn-field input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .notice {
   display: flex;

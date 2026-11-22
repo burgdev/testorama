@@ -456,11 +456,6 @@ defineExpose({ dirty, save, normalized, selectWidgetFromError })
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
 }
-.primary:focus-visible,
-.ghost:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 980px */
 @media (max-width: 1023px) {
   .editor-layout {

@@ -567,8 +567,8 @@ const durationText = computed(() => {
   text-decoration: underline;
 }
 .trend-runlinks a:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 
@@ -603,10 +603,6 @@ const durationText = computed(() => {
   transition: background var(--tor-motion-fast) var(--tor-ease-out);
 }
 .show-report:hover { background: var(--color-intent-primary-bg-hover); }
-.show-report:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 860px */
 @media (max-width: 1023px) {

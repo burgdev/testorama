@@ -192,10 +192,6 @@ function chipTitle(c: FilterChip): string {
   opacity: 0.45;
   cursor: default;
 }
-.cfb-chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .cfb-chip[aria-pressed='true'] {
   background: var(--color-accent-bg-subtle);
   border-color: var(--color-accent-border, var(--color-border-default));

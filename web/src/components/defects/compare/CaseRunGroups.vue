@@ -358,7 +358,7 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
       <!-- the group row: tri-state checkbox, chevron, worst status, the
            case name (ellipsis + title), the (n) = matches pill -->
       <div
-        class="crg-row crg-group"
+        class="crg-row crg-group tor-ring-inset"
         :class="{ open: isOpen(vg.group.caseId) && !closing.has(vg.group.caseId) }"
         role="treeitem"
         :aria-expanded="vg.rows.length > 0 ? isOpen(vg.group.caseId) : undefined"
@@ -422,7 +422,7 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
         <div
           v-for="row in vg.rows"
           :key="row.rid"
-          class="crg-row crg-run"
+          class="crg-row crg-run tor-ring-inset"
           :class="{ selected: row.rid === selectedRid, 'tor-row-on': row.rid === selectedRid, base: row.rid === baseRid }"
           role="treeitem"
           :aria-selected="row.rid === selectedRid ? 'true' : undefined"
@@ -547,10 +547,6 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
   cursor: pointer;
   user-select: none;
 }
-.crg-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .crg-group {
   font-size: var(--tor-text-sm);
   color: var(--color-text-primary);
@@ -581,10 +577,6 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
   height: 13px;
   accent-color: var(--color-intent-primary-bg);
   cursor: pointer;
-}
-.crg-check:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .crg-check:disabled {
   opacity: 0.35;

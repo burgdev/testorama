@@ -470,10 +470,6 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
   font: inherit;
   font-size: var(--tor-text-sm);
 }
-.lks-input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .lks-input::placeholder {
   color: var(--color-text-muted);
 }
@@ -511,16 +507,8 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
   color: var(--color-nav-item-text-active);
   font-weight: 500;
 }
-.lks-typebtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .lks-select {
   width: 150px;
-}
-.lks-select:focus-within {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .btn {
   display: inline-flex;
@@ -540,10 +528,6 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
 .btn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .btn:disabled {
   opacity: 0.55;
@@ -725,10 +709,6 @@ a.lks-ref:hover {
 .lks-iconbtn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.lks-iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .lks-iconbtn:disabled {
   opacity: 0.5;

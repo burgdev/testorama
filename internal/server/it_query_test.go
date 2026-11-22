@@ -607,6 +607,59 @@ func TestQueryResultsFilter(t *testing.T) {
 
 // --- cases + history -----------------------------------------------------------------------
 
+// TestQueryCaseCounters (openspec add-web-scale): the TRUE totals row —
+// GET /testcases/counters answers the per-current-status histogram over
+// the whole match set (the run view's counters law), filtered like the
+// list, never the loaded window's sums.
+func TestQueryCaseCounters(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	// the two definitive results WITHOUT the checkout retry: login
+	// passed, checkout's latest (and only) attempt failed
+	fx := allureFixture(t)
+	uploadFiles(t, e, "/api/v1/projects/acme/uploads", map[string][]byte{
+		"00-login-passed-result.json":    fx["00-login-passed-result.json"],
+		"01-checkout-failed-result.json": fx["01-checkout-failed-result.json"],
+	}, map[string]string{"X-Testrun-Ref": "counters-1"})
+
+	status, _, body := getJSON(t, e, "/api/v1/projects/acme/testcases/counters")
+	if status != 200 {
+		t.Fatalf("counters: %d %v", status, body)
+	}
+	data, _ := body["data"].(map[string]any)
+	if data == nil {
+		t.Fatalf("counters data missing: %v", body)
+	}
+	want := map[string]float64{"total": 2, "passed": 1, "failed": 1, "broken": 0, "skipped": 0, "unknown": 0}
+	for k, v := range want {
+		if data[k] != v {
+			t.Fatalf("counters[%s]: want %v got %v (%v)", k, v, data[k], data)
+		}
+	}
+
+	// the filter narrows the histogram like the list (the counts fetch
+	// carries base+pills; the status quick-pick stays client-side)
+	status, _, body = getJSON(t, e, "/api/v1/projects/acme/testcases/counters?filter="+url.QueryEscape("name=='user can log in'"))
+	if status != 200 {
+		t.Fatalf("filtered counters: %d %v", status, body)
+	}
+	data, _ = body["data"].(map[string]any)
+	if data["total"] != float64(1) || data["passed"] != float64(1) || data["failed"] != float64(0) {
+		t.Fatalf("filtered counters: %v", data)
+	}
+
+	// an unknown project answers the honest EMPTY histogram (the list's
+	// own posture: no cases, never an error)
+	status, _, body = getJSON(t, e, "/api/v1/projects/nope/testcases/counters")
+	if status != 200 {
+		t.Fatalf("unknown project: %d", status)
+	}
+	data, _ = body["data"].(map[string]any)
+	if data["total"] != float64(0) {
+		t.Fatalf("unknown project counters: %v", data)
+	}
+}
+
 func TestQueryCasesAndHistory(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)

@@ -181,7 +181,7 @@ function statusWord(r: RunsRowData): string {
          panel's content below keeps its natural tab stops (it is
          disclosure content, not tree structure) -->
     <div
-      class="r-row"
+      class="r-row tor-ring-inset"
       role="treeitem"
       :aria-expanded="hasRowDisclosure(row) ? expanded : undefined"
       :aria-level="2"
@@ -220,7 +220,7 @@ function statusWord(r: RunsRowData): string {
            starts at the same x -->
       <button
         v-if="hasRowDisclosure(row)"
-        class="r-expand"
+        class="r-expand tor-ring-inset"
         type="button"
         tabindex="-1"
         :aria-expanded="expanded"
@@ -249,11 +249,11 @@ function statusWord(r: RunsRowData): string {
       </button>
       <span
         v-else
-        class="r-expand r-gutsp"
+        class="r-expand r-gutsp tor-ring-inset"
         aria-hidden="true"
       />
       <router-link
-        class="r-main"
+        class="r-main tor-ring-inset"
         tabindex="-1"
         :to="resultReportPath(project, row.testrunId, row.resultId, projectParams(project).spaceId)"
         :title="`open ${primaryLabel(row)} (${row.resultId}) in its run report`"
@@ -395,7 +395,7 @@ function statusWord(r: RunsRowData): string {
           :key="a.resultId"
         >
           <router-link
-            class="r-attempt"
+            class="r-attempt tor-ring-inset"
             :to="resultReportPath(project, row.testrunId, a.resultId, projectParams(project).spaceId)"
             :title="`open attempt ${a.attemptNo} (${a.resultId}) in its run report`"
           >
@@ -463,12 +463,6 @@ function statusWord(r: RunsRowData): string {
 .r-row:hover {
   background: var(--color-control-bg-hover);
 }
-/* the treeitem's own focus ring (fix-ui-polish item 8: the row strip
- * carries the tree's roving tab stop) */
-.r-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .r-expand {
   flex: none;
   display: inline-flex;
@@ -487,8 +481,8 @@ function statusWord(r: RunsRowData): string {
   color: var(--color-text-primary);
 }
 .r-expand:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .r-caret {
@@ -516,10 +510,6 @@ function statusWord(r: RunsRowData): string {
   font-size: var(--tor-text-sm);
   text-decoration: none;
   line-height: var(--tor-lh-table);
-}
-.r-main:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .r-status {
   flex: none;
@@ -649,10 +639,6 @@ function statusWord(r: RunsRowData): string {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.r-retrycount:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* M6: the compare cell — the row's FIRST column, fixed 24px so every
  * cluster starts at the same x whether the row carries a link, the
  * base glyph, the honest degrade, or nothing (passed/skipped rows) */
@@ -751,10 +737,6 @@ function statusWord(r: RunsRowData): string {
 }
 .r-attempt:hover {
   background: var(--color-control-bg-hover);
-}
-.r-attempt:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .r-att-no {
   flex: none;

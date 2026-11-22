@@ -175,10 +175,6 @@ const text = computed(() => {
 .back:focus-visible {
   text-decoration: underline;
 }
-.back:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .retry {
   display: inline-flex;
   align-items: center;
@@ -194,9 +190,5 @@ const text = computed(() => {
 }
 .retry:hover {
   background: var(--color-control-bg-hover);
-}
-.retry:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 </style>

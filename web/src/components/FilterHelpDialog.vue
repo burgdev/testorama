@@ -173,10 +173,6 @@ const ROWS: { op: string; what: string; example: string }[] = [
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
 }
-.dlg-x:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .dialog-body {
   display: flex;
   flex-direction: column;

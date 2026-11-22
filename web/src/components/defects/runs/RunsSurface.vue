@@ -1141,7 +1141,7 @@ const emptyCopy = computed(() => {
               <button
                 type="button"
                 role="radio"
-                class="r-seg-btn"
+                class="r-seg-btn tor-ring-inset"
                 :class="{ on: groupBy === 'runs' }"
                 :aria-checked="groupBy === 'runs'"
                 :tabindex="groupBy === 'runs' ? 0 : -1"
@@ -1154,7 +1154,7 @@ const emptyCopy = computed(() => {
               <button
                 type="button"
                 role="radio"
-                class="r-seg-btn"
+                class="r-seg-btn tor-ring-inset"
                 :class="{ on: groupBy === 'tests' }"
                 :aria-checked="groupBy === 'tests'"
                 :tabindex="groupBy === 'tests' ? 0 : -1"
@@ -1382,10 +1382,6 @@ const emptyCopy = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.r-seg-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .r-seg-btn[aria-checked='true'] {
   background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
@@ -1414,10 +1410,6 @@ const emptyCopy = computed(() => {
 .r-quiet:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.r-quiet:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .r-quiet:disabled {
   opacity: 0.55;

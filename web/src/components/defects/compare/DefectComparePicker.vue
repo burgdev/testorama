@@ -371,10 +371,6 @@ const vsDisabledReason = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.cpick-x:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .cpick-empty {
   margin: 0;
   color: var(--color-text-secondary);
@@ -454,10 +450,6 @@ const vsDisabledReason = computed(() => {
 .cpick-dot.active::after {
   border-width: 3px;
 }
-.cpick-dot:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .cpick-dot.tone-failed {
   color: var(--color-status-failed-chart, var(--color-status-failed-chart-fill));
 }
@@ -494,10 +486,6 @@ const vsDisabledReason = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .btn.primary {
   background: var(--color-intent-primary-bg);
   border-color: transparent;
@@ -532,8 +520,8 @@ const vsDisabledReason = computed(() => {
   text-decoration: underline;
 }
 .cpick-all:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .cpick-all-arrow {

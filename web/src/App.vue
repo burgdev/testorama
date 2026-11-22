@@ -33,7 +33,7 @@ import { useDashboardsStore } from '@/stores/dashboards'
 import { useAuthStore } from '@/stores/auth'
 import { useRunContextStore } from '@/stores/runContext'
 import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadges'
-import { useUserPref } from '@/composables/useUserPref'
+import { usePref, usePrefsStore } from '@/stores/prefs'
 import { NAV_ITEMS, FIRST_SECTION, PROJECT_SECTIONS, sectionRouteOf, projectLabel } from '@/lib/nav'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
@@ -110,9 +110,16 @@ watch(
   () => refreshBadges(), // identity change: new stamp set + counts
 )
 
-/** the collapsible nav (item 5): mini = logo + icons, persisted per user
- *  through the user-plane settings seam (nav_collapsed — verified live) */
-const { value: navCollapsed, set: setNavCollapsed } = useUserPref<boolean>('nav_collapsed', false)
+/** the collapsible nav (item 5): mini = logo + icons. R1: the
+ *  registered `nav_collapsed` DEVICE pref (owner call §8.3 — a laptop
+ *  and a 27" monitor want different answers; local-first bucket, no
+ *  sync) through the ONE store */
+const navCollapsedPref = usePref('nav_collapsed')
+const navCollapsed = computed(() => navCollapsedPref.value.value)
+function setNavCollapsed(v: boolean) {
+  navCollapsedPref.set(v)
+}
+const prefsStore = usePrefsStore()
 
 /** ONE rail law, TWO triggers (fix round, blocking): the CSS breakpoint
  *  already renders the mini treatment at the NARROW tier (≤1023px), but
@@ -227,12 +234,9 @@ const settingsProject = computed(() => {
     const q = route.query.project
     if (typeof q === 'string' && q) pick = q
   }
-  let last = ''
-  try {
-    last = localStorage.getItem('testorama.lastProject') ?? ''
-  } catch {
-    /* private mode: fall through to the first known project */
-  }
+  // the per-browser last-project record (R1: navigation memory in the
+  // device bucket — the legacy localStorage key was migrated once)
+  let last = prefsStore.lastProject
   if (last && projects.loaded && !projects.items.some((p) => p.id === last)) last = ''
   return project.value || pick || last || projects.items[0]?.id || ''
 })
@@ -593,16 +597,13 @@ onUnmounted(() => {
  *  resolution step reads it when no user pref pins a default.
  *  IMMEDIATE: a direct entry (fresh load onto /projects/demo/…) counts
  *  as a project entry too (UX batch 5a — the write fires on EVERY
- *  project entry, initial load included) */
+ *  project entry, initial load included). R1: the record is the
+ *  device bucket's `_lastProject` (navigation memory, not a pref) */
 watch(
   project,
   (p) => {
     if (!p) return
-    try {
-      localStorage.setItem('testorama.lastProject', p)
-    } catch {
-      /* private mode: resolution falls through to projects[0] */
-    }
+    prefsStore.setLastProject(p)
   },
   { immediate: true },
 )
@@ -625,7 +626,16 @@ function onKeyChange() {
   void auth.load()
 }
 
-/** the identity chip menu (login sessions): profile header + Settings + Sign out */
+/** the chip's display status: AUTH UNKNOWN renders the neutral
+ *  anonymous chip (a blip must not flip the identity area to a login
+ *  door on an auth=none server); it re-resolves when the probe
+ *  answers */
+const displayStatus = computed(() => (auth.status === 'unknown' ? 'anonymous' : auth.status))
+
+/** the identity chip menu (login sessions): profile header +
+ *  PREFERENCES first (the owner's ask — above Settings, for every
+ *  auth state), Settings only with a settings write capability
+ *  (add-settings-redesign §3.1), then Sign out */
 const userMenu = computed(() => [
   {
     key: 'who',
@@ -636,11 +646,13 @@ const userMenu = computed(() => [
         h('div', { class: 'whoami-roles' }, auth.rolesSummary),
       ]),
   },
-  { key: 'settings', label: 'Settings' },
+  { key: 'preferences', label: 'Preferences' },
+  ...(auth.canWriteSettings ? [{ key: 'settings', label: 'Settings' }] : []),
   { key: 'signout', label: 'Sign out' },
 ])
 
 async function onUserMenu(key: string | number) {
+  if (key === 'preferences') router.push({ name: 'preferences' })
   if (key === 'settings') openSettings()
   if (key === 'signout') {
     await auth.logout()
@@ -1072,7 +1084,7 @@ async function onUserMenu(key: string | number) {
 
         <IdentityCluster
           class="topbar-right"
-          :status="auth.status"
+          :status="displayStatus"
           :display-name="auth.displayName"
           :key-name="auth.profile?.name"
           :menu-options="userMenu"
@@ -1110,7 +1122,7 @@ async function onUserMenu(key: string | number) {
              topbar carries, one implementation (IdentityCluster) -->
         <template #sheet-extra>
           <IdentityCluster
-            :status="auth.status"
+            :status="displayStatus"
             :display-name="auth.displayName"
             :key-name="auth.profile?.name"
             :menu-options="userMenu"
@@ -1430,10 +1442,6 @@ async function onUserMenu(key: string | number) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.space-mini-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* the switcher affordance (owner round 3): the mini tile has NO corner
    chevron — "Space dropdown arrow in mini view has a black border and
    is barely visible. Not sure if arrow is needed": the 2px canvas
@@ -1527,10 +1535,6 @@ async function onUserMenu(key: string | number) {
   color: var(--color-link-text);
   background: var(--color-control-bg-hover);
 }
-.crumb-run-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* UX batch 2b/4: the dashboards section segment as a LINK — the same
  * quiet style as the Projects root (icon + label, hover lift) */
 .crumb-section.link {
@@ -1546,10 +1550,6 @@ async function onUserMenu(key: string | number) {
 .crumb-section.link:focus-visible {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
-}
-.crumb-section.link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .topbar-spacer {
   flex: 1;
@@ -1719,10 +1719,6 @@ async function onUserMenu(key: string | number) {
    * token (the keyed chip, the signin chip, the card hovers) */
   border-color: var(--color-accent-border);
 }
-.collapse-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 
 /* the NARROW tier (≤1023, Block 0 R1 / owner decision D2 — was 860:
  * the shell and the panes change posture on the same tier line, see
@@ -1887,21 +1883,7 @@ async function onUserMenu(key: string | number) {
 
 /* M11 (fix-status-contrast, the UX audit's lane B): the breadcrumb
  * switchers (project / dashboard / scope — every n-select) get NO
- * visible focus from Naive; the audit's 14-step tab walk flagged
- * them on every page (!NOFOCUS div:demo, div:Trends, div:Select
- * project). Keyboard focus lands on the selection's INNER label
- * input (n-base-selection-label), which Naive leaves at
- * outline-style: none — so the ring covers the focusable inner
- * elements AND the root: 2px --color-focus-ring, 2px offset, the
- * grammar every other focusable control already speaks. */
-.n-base-selection:focus-visible,
-.n-base-selection-label:focus-visible,
-.n-base-selection-input:focus-visible,
-.n-base-selection-tags:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
+ * visible focus from Naive; 
 .switcher-all {
   display: flex;
   align-items: center;
@@ -1918,10 +1900,6 @@ async function onUserMenu(key: string | number) {
 .switcher-all:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.switcher-all:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 
 /* fix-mobile-report (the owner's ask 4: "maybe even remove top navbar

@@ -221,7 +221,7 @@ function dl(side: 'base' | 'current') {
     <header class="pair-head">
       <button
         type="button"
-        class="pair-toggle"
+        class="pair-toggle tor-ring-inset"
         :aria-expanded="open"
         :aria-controls="bodyId"
         :data-testid="`att-toggle-${pair.key}`"
@@ -503,8 +503,8 @@ function dl(side: 'base' | 'current') {
   border-radius: var(--tor-radius-control);
 }
 .pair-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .pair-chev {
@@ -584,12 +584,6 @@ function dl(side: 'base' | 'current') {
   background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
   font-weight: 600;
-}
-.pair-togglebtn:focus-visible,
-.pair-openhint:focus-visible,
-.pair-dl:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 
 /* the collapsed previews */

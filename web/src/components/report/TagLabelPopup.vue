@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
       v-for="a in actions"
       :key="a.key"
       type="button"
-      class="tlp-item"
+      class="tlp-item tor-ring-inset"
       role="menuitem"
       :title="a.hint"
       :data-testid="`tlp-${a.key}`"
@@ -229,10 +229,6 @@ onBeforeUnmount(() => {
 }
 .tlp-item:hover {
   background: var(--color-control-bg-hover);
-}
-.tlp-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .tlp-label {
   flex: 1;

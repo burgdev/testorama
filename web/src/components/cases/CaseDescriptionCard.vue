@@ -488,10 +488,6 @@ export default { name: 'CaseDescriptionCard', components: { LoadingSkeleton } }
   font-size: inherit;
   cursor: pointer;
 }
-.linkbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .dactions {
   display: flex;
   gap: var(--tor-space-2);
@@ -527,10 +523,6 @@ export default { name: 'CaseDescriptionCard', components: { LoadingSkeleton } }
   background: var(--color-intent-primary-bg);
   border-color: transparent;
   color: var(--color-intent-primary-on-bg);
-}
-.action:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .dconfirm {
   max-width: 72ch;

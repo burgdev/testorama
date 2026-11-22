@@ -262,10 +262,6 @@ onBeforeUnmount(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.nav-info-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* the popover (G4): RIGHT of the icon, over the content pane — outside
    the rail box, so the rail's edge and the viewport's right side can
    never clip it; width capped to the viewport minus the rail. WRAPS

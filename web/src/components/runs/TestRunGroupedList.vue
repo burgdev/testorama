@@ -454,10 +454,6 @@ td {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.ghead-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .gid {
   min-width: 200px;
   max-width: 340px;

@@ -224,10 +224,6 @@ async function mute() {
   font: inherit;
   font-size: var(--tor-text-sm);
 }
-.mc-reason input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .mc-field input[type='date'] {
   height: 26px;
   padding: 0 6px;

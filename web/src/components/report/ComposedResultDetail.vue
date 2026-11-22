@@ -49,7 +49,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
@@ -69,6 +69,7 @@ import { safeHref } from '@/lib/safeUrl'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
+import { reportOverlayKey } from '@/lib/reportOverlay'
 import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
 import StatusLetter from '@/components/report/StatusLetter.vue'
 import { reapplyTheme } from '@/composables/useTheme'
@@ -102,6 +103,11 @@ reapplyTheme()
 
 const router = useRouter()
 const route = useRoute()
+/** the report's overlay-rung context (fix-attachment-back): provided
+ *  ONLY by TestRunReportView — null on the external/compare hosts,
+ *  whose rungs stay view state. Read by the tab watchers (the seed
+ *  hold-off + the att reveal) — declared before both. */
+const overlay = inject(reportOverlayKey, null)
 const { projectParams } = useSpaceNav()
 
 /** the session flags a compare-bound link must carry (the
@@ -264,8 +270,14 @@ watch(
 
 /** tab → URL: REPLACE, never push (opus M7: a tab switch is not a
  *  history entry); Summary = the ABSENT param (clean report URLs);
- *  the hash (the selection) and every other query flag ride along. */
-watch(activeTab, (tab) => {
+ *  the hash (the selection) and every other query flag ride along.
+ *  While the view's deep-link SEED composes the overlay rung's base
+ *  entry (fix-attachment-back), this write HOLDS OFF — a tab replace
+ *  landing mid-dance would eat the seed's base entry — and re-runs
+ *  on the flag's falling edge, so the revealed tab still reaches the
+ *  URL. */
+watch([activeTab, () => overlay?.seeding.value ?? false], ([tab, seeding]) => {
+  if (seeding) return
   if (tabFromQuery() === tab) return
   const query: Record<string, string> = {}
   for (const [k, v] of Object.entries(route.query)) {
@@ -757,6 +769,26 @@ const allAttachments = computed<FlatAttachment[]>(() => {
     return true
   })
 })
+
+/** THE ATT RUNG REVEAL (fix-attachment-back): the shared preview URL
+ *  (#att=<id>) must reopen the artifact on load — but the chips mount
+ *  only under the Attachments tab (tabVisited-gated), so a deep link
+ *  has to LAND there. When the hash names one of THIS result's
+ *  attachments, activate the tab (the tab→URL write REPLACES and
+ *  keeps the hash, so the rung stays put — Back pops only the rung,
+ *  the tab remains beneath it). No overlay context (external /
+ *  compare hosts) or a foreign id → no-op: no tab is forced for a
+ *  preview that is not this detail's. */
+watch(
+  () => [overlay?.att.value, allAttachments.value] as const,
+  ([att, list]) => {
+    if (!overlay || !att) return
+    if (list.some((a) => a.link.id === att) && activeTab.value !== 'attachments') {
+      activeTab.value = 'attachments'
+    }
+  },
+  { immediate: true },
+)
 
 // --- the history tab (OURS; report-v3 item 5: dates + the client-side
 // filter + the union picker over labels/properties) -------------------------
@@ -1461,7 +1493,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           <button
             v-for="t in TABS"
             :key="t.key"
-            class="tab"
+            class="tab tor-ring-inset"
             type="button"
             role="tab"
             :aria-selected="activeTab === t.key"
@@ -1637,7 +1669,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         >
           <button
             type="button"
-            class="steps-head"
+            class="steps-head tor-ring-inset"
             :aria-expanded="setupOpen"
             @click="setupOpen = stageToggle('setup', setupSteps, setupOpen)"
           >
@@ -1698,7 +1730,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         >
           <button
             type="button"
-            class="steps-head"
+            class="steps-head tor-ring-inset"
             :aria-expanded="testOpen"
             @click="testOpen = stageToggle('body', testSteps, testOpen)"
           >
@@ -1762,7 +1794,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             >
               <button
                 type="button"
-                class="body-error-head"
+                class="body-error-head tor-ring-inset"
                 :aria-expanded="errorItemOpen"
                 data-testid="body-error-head"
                 @click="toggleErrorItem"
@@ -1837,7 +1869,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         >
           <button
             type="button"
-            class="steps-head"
+            class="steps-head tor-ring-inset"
             :aria-expanded="teardownOpen"
             @click="teardownOpen = stageToggle('teardown', teardownSteps, teardownOpen)"
           >
@@ -2594,7 +2626,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 }
 .info-copy:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--color-focus-ring);
+  
 }
 .info-copy :deep(.preact-island),
 .info-copy :deep(svg) {
@@ -2628,9 +2660,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .info-pager-btn:disabled {
   opacity: 0.35;
   cursor: default;
-}
-.info-pager-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
 }
 .info-name :deep(h1),
 .info-name :deep(.preact-island) {
@@ -2730,10 +2759,6 @@ button.tag-chip {
 button.tag-chip:hover {
   border-color: var(--color-accent-border, var(--color-border-strong));
   filter: brightness(0.97);
-}
-button.tag-chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tag-chip.more-chip {
   background: var(--color-control-bg);
@@ -2944,10 +2969,6 @@ button.tag-chip:focus-visible {
   min-width: 0;
   border-radius: var(--tor-radius-control);
 }
-.err-message:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
 .err-message {
   position: relative;
 }
@@ -3046,10 +3067,6 @@ button.tag-chip:focus-visible {
 .steps-head:hover {
   background: var(--tor-chip-bg);
 }
-.steps-head:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .steps-caret {
   flex: none;
   display: inline-flex;
@@ -3138,10 +3155,6 @@ button.tag-chip:focus-visible {
 }
 .body-error-head:hover {
   background: color-mix(in oklab, var(--color-bg-primary) 45%, transparent);
-}
-.body-error-head:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .body-error-caret {
   flex: none;
@@ -3235,10 +3248,6 @@ button.tag-chip:focus-visible {
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
 }
-.fchip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .chipbar-sep {
   flex: none;
   width: 1px;
@@ -3305,10 +3314,6 @@ button.tag-chip:focus-visible {
   color: var(--color-link-text);
   background: var(--color-control-bg-hover);
 }
-.row-defects-more:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .row-dims {
   display: inline-flex;
   align-items: center;
@@ -3336,10 +3341,6 @@ button.dimchip.quick {
 button.dimchip.quick:hover {
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
-}
-button.dimchip.quick:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 button.dimchip.quick.active {
   color: var(--color-intent-primary-text);
@@ -3407,10 +3408,6 @@ button.dimchip.quick.active {
 .row-toggle:hover {
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
-}
-.row-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .row-toggle-caret {
   display: inline-flex;

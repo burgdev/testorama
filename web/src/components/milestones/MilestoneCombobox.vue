@@ -252,7 +252,7 @@ const label = computed(() =>
       <input
         ref="searchEl"
         v-model="query"
-        class="mst-search"
+        class="mst-search tor-ring-inset"
         type="text"
         placeholder="Filter or type a new name…"
         aria-label="Filter milestones or create one"
@@ -290,7 +290,7 @@ const label = computed(() =>
         >
           <button
             type="button"
-            class="mst-opt"
+            class="mst-opt tor-ring-inset"
             :class="{ cur: opt.kind === 'milestone' && milestone?.id === opt.id, hi: i === cursor }"
             role="option"
             :aria-selected="opt.kind === 'milestone' && milestone?.id === opt.id"
@@ -343,10 +343,6 @@ const label = computed(() =>
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
 }
-.mst-trigger:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .mst-name {
   max-width: 22ch;
   overflow: hidden;
@@ -394,10 +390,6 @@ const label = computed(() =>
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
 }
-.mst-search:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-}
 .mst-list {
   margin: 0;
   padding: 0;
@@ -429,10 +421,6 @@ const label = computed(() =>
 .mst-opt.cur .mst-opt-name {
   font-weight: 600;
   color: var(--color-nav-item-text-active);
-}
-.mst-opt:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .mst-opt-name {
   flex: 1;

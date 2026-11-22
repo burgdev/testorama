@@ -141,8 +141,8 @@ const law = computed(() =>
   text-decoration: underline;
 }
 .m-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 </style>

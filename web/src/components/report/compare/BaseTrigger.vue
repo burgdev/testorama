@@ -116,10 +116,6 @@ defineExpose({ close: () => (open.value = false) })
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.bt-trigger:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .bt-label {
   color: var(--color-text-muted);
   font-weight: 600;

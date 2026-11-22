@@ -296,6 +296,7 @@ onMounted(() => {
         <input
           v-model="draftName"
           type="text"
+          class="tor-ring-inset"
           maxlength="128"
           autocomplete="off"
           data-testid="vp-form-name"
@@ -337,7 +338,7 @@ onMounted(() => {
         <span>Filter <em>(optional, RSQL over the testRun grammar)</em></span>
         <input
           v-model="draftPredicate"
-          class="tor-mono"
+          class="tor-mono tor-ring-inset"
           type="text"
           autocomplete="off"
           spellcheck="false"
@@ -529,8 +530,8 @@ export default { name: 'VirtualProjectsSection' }
   font-size: var(--tor-text-sm);
 }
 .field input:focus {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
+  
+  
   border-color: transparent;
 }
 .field input:disabled {
@@ -581,10 +582,6 @@ export default { name: 'VirtualProjectsSection' }
 .btn.primary:hover:not(:disabled) {
   background: var(--color-intent-primary-bg-hover);
   border-color: var(--color-intent-primary-bg-hover);
-}
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 
 .card {

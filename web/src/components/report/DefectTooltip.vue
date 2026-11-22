@@ -269,10 +269,6 @@ const detailRoute = computed(() => ({
   border-color: var(--color-border-strong);
   background: var(--color-control-bg-hover);
 }
-.dtip-badge:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .dtip-ico {
   flex: none;
   display: inline-flex;
@@ -372,9 +368,5 @@ const detailRoute = computed(() => ({
 .dtip-open:hover,
 .dtip-open:focus-visible {
   text-decoration: underline;
-}
-.dtip-open:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 </style>

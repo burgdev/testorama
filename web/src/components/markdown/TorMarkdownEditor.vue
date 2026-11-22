@@ -343,7 +343,7 @@ function onKeydown(e: KeyboardEvent) {
         :aria-label="`${label} mode`"
       >
         <button
-          class="tme-mode-btn"
+          class="tme-mode-btn tor-ring-inset"
           type="button"
           :class="{ on: mode === 'write' }"
           :aria-pressed="mode === 'write'"
@@ -353,7 +353,7 @@ function onKeydown(e: KeyboardEvent) {
           Write
         </button>
         <button
-          class="tme-mode-btn"
+          class="tme-mode-btn tor-ring-inset"
           type="button"
           :class="{ on: mode === 'preview' }"
           :aria-pressed="mode === 'preview'"
@@ -376,7 +376,7 @@ function onKeydown(e: KeyboardEvent) {
         <button
           v-for="t in TOOLS"
           :key="t.key"
-          class="tme-tool"
+          class="tme-tool tor-ring-inset"
           type="button"
           :title="t.label"
           :aria-label="t.label"
@@ -396,7 +396,7 @@ function onKeydown(e: KeyboardEvent) {
       v-show="mode === 'write'"
       ref="textarea"
       v-model="body"
-      class="tme-input"
+      class="tme-input tor-ring-inset"
       :rows="rows"
       :placeholder="placeholder"
       :aria-label="label"
@@ -551,10 +551,6 @@ function onKeydown(e: KeyboardEvent) {
   color: var(--color-nav-item-text-active);
   font-weight: 500;
 }
-.tme-mode-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .tme-tools {
   display: inline-flex;
   align-items: center;
@@ -580,14 +576,6 @@ function onKeydown(e: KeyboardEvent) {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
 }
-.tme-tool:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  /* INSET ring: the tools scroll inside overflow-x at ≤640, and an
-   * outset ring clips at the scroller's edge — the -2px offset keeps
-   * the ring inside the button box (the stopgap until the design
-   * system lands its inset focus variant) */
-  outline-offset: -2px;
-}
 .tme-input {
   width: 100%;
   padding: 8px 10px;
@@ -605,10 +593,6 @@ function onKeydown(e: KeyboardEvent) {
   max-height: 50vh;
   overflow-y: auto;
   resize: vertical;
-}
-.tme-input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 .tme-preview {
   min-height: 96px;

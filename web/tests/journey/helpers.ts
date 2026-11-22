@@ -32,6 +32,17 @@ function isDesignedProbe(method: string, url: string, status: number): boolean {
   )
 }
 
+/** Designed ABORTS — likewise not failures (fix-attachment-back's gate
+ *  round, found live): navigating away closes the page's live
+ *  EventSource mid-handshake and Chromium reports that close as
+ *  `net::ERR_ABORTED` on requestfailed. A client-closed event stream is
+ *  the designed teardown (a FAILING events endpoint answers 5xx, which
+ *  still counts) — under load the pending window widens and the guard
+ *  tripped on perfectly healthy pages. */
+function isDesignedAbort(method: string, url: string, errorText: string): boolean {
+  return method === 'GET' && /\/api\/v1\/events/.test(url) && errorText.includes('ERR_ABORTED')
+}
+
 /** the journey test: a Playwright test with the fetch guard wired in */
 export const test = base.extend<{ clean: FetchAssert }>({
   clean: [
@@ -44,7 +55,9 @@ export const test = base.extend<{ clean: FetchAssert }>({
       })
       // network-failed/aborted fetches and page errors count too — a
       // zero-failed-fetches guard that ignores them is half a guard
+      // (the events stream's designed client-close is exempt: above)
       page.on('requestfailed', (r) => {
+        if (isDesignedAbort(r.method(), r.url(), r.failure()?.errorText ?? '')) return
         failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
       })
       page.on('pageerror', (e) => {

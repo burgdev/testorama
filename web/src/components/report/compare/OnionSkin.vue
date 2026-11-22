@@ -125,10 +125,6 @@ function onInput(ev: Event) {
   min-width: 0;
   accent-color: var(--color-intent-primary-bg);
 }
-.onion-range:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
 .onion-value {
   flex: none;
   min-width: 3.5ch;

@@ -577,10 +577,6 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.cmp-close:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .cmp-close :deep(.preact-island),
 .cmp-close :deep(svg) {
   display: inline-flex;

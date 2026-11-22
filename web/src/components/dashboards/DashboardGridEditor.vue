@@ -624,14 +624,14 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
   box-shadow: var(--tor-shadow-overlay);
 }
 :deep(.vgl-item.selected) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  /* a STATE mark (the builder's selected widget), not focus — painted
+   * as a shadow ring so no component focus-ring outline survives the
+   * sweep; focus is the global outline (the rule right below) */
+  box-shadow: 0 0 0 1px var(--color-focus-ring);
   border-radius: var(--tor-radius-card);
   z-index: 10;
 }
 :deep(.vgl-item:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
   border-radius: var(--tor-radius-card);
 }
 /* the one-shot 320ms accent pulse on first-fit placement (§3.4) —
@@ -710,10 +710,6 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
 .ebtn:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.ebtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .ebtn.danger:hover,
 .ebtn.danger:focus-visible {

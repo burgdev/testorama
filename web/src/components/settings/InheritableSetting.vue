@@ -367,10 +367,6 @@ const showSelector = computed(() => props.scope !== 'global')
   opacity: 0.55;
   cursor: default;
 }
-.seg:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 
 /* the effective preview line */
 .inh-eff {
@@ -405,8 +401,8 @@ const showSelector = computed(() => props.scope !== 'global')
   text-decoration: underline;
 }
 .chain-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 

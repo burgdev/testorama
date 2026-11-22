@@ -58,7 +58,7 @@ const attFoldProps = computed(() => ({
     <div class="attsec-head">
       <button
         type="button"
-        class="attsec-toggle"
+        class="attsec-toggle tor-ring-inset"
         :aria-expanded="attOpen"
         :aria-controls="attBodyId"
         data-testid="cmp-att-toggle"
@@ -124,10 +124,6 @@ const attFoldProps = computed(() => ({
 }
 .attsec-toggle:hover {
   background: var(--color-row-bg-hover);
-}
-.attsec-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .attsec-chev {
   flex: none;

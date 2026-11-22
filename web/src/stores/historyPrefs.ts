@@ -1,17 +1,23 @@
 /**
  * History column preferences (openspec add-report-v3, task 2.2): the
  * user's chosen label/property subset for the history tab — persisted
- * on the user-pref plane as ONE per-project map under `history_columns`
+ * as ONE per-project map under the registered `history_columns` pref
  * (a pick in project A never overwrites project B's memory, the same
- * shape as `grouping_last`). Pinia holds the session state; writes are
- * optimistic (a failed PUT never blocks the pick — the session mirror
- * outranks the stale durable until the next boot re-reads the truth).
+ * shape as `grouping_last`).
+ *
+ * add-settings-redesign R1: a THIN client of the prefs store — the
+ * bucket/sync machinery (offline pending, coalesced PUT, first-sign-in
+ * seeding) lives there; this store keeps its historical pinia shape
+ * (columns map + loaded flag + columnsFor) for its importers. Deleted
+ * when the last importer reads usePref directly.
  *
  * Key format: `label.<kind>` (an attempt label kind) or `prop.<key>`
  * (an owning-run property) — the union picker's vocabulary.
  */
+import { watch } from 'vue'
 import { defineStore } from 'pinia'
-import { api } from '@/api/client'
+import { usePrefsStore } from '@/stores/prefs'
+import { PREF_REGISTRY } from '@/lib/prefs/registry'
 
 const PREF_KEY = 'history_columns'
 
@@ -37,30 +43,26 @@ export const useHistoryPrefs = defineStore('historyPrefs', {
     },
   },
   actions: {
+    /** mirror the pref once the store settles (boot/local or hydration),
+     *  then follow it live (hydration answers, other tabs, resets) */
     async load() {
       if (this.loaded) return
-      try {
-        const res = await api<{ data: { key: string; value?: unknown }[] }>('/api/v1/me/prefs')
-        const entry = (res.data ?? []).find((e) => e.key === PREF_KEY)
-        if (entry && typeof entry.value === 'object' && entry.value !== null) {
-          const map = entry.value as Record<string, unknown>
-          for (const [project, keys] of Object.entries(map)) {
-            if (Array.isArray(keys)) this.columns[project] = keys.filter((k): k is string => typeof k === 'string')
-          }
-        }
-      } catch {
-        /* prefs unreadable (no auth/embed) — the session default stands */
+      const prefs = usePrefsStore()
+      prefs.ensureStarted()
+      const mirror = () => {
+        const map = prefs.read(PREF_REGISTRY.history_columns)
+        this.columns = { ...map }
       }
+      await prefs.whenSettled()
+      mirror()
       this.loaded = true
+      watch(() => prefs.get(PREF_KEY), mirror)
     },
     async setColumns(project: string, keys: string[]) {
+      const prefs = usePrefsStore()
       const next = { ...this.columns, [project]: keys }
       this.columns = next
-      try {
-        await api('/api/v1/me/prefs', { method: 'PUT', body: { values: { [PREF_KEY]: next } } })
-      } catch {
-        /* quiet: the optimistic value stands for this session */
-      }
+      prefs.set(PREF_KEY, next)
     },
   },
 })

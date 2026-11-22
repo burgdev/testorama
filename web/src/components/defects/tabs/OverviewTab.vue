@@ -871,10 +871,6 @@ const mutesSummary = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.ov-edit-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .ov-pop {
   position: absolute;
   left: 0;
@@ -919,10 +915,6 @@ const mutesSummary = computed(() => {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.ov-input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .ov-btn {
   height: 28px;
@@ -1004,8 +996,8 @@ const mutesSummary = computed(() => {
   text-decoration: underline;
 }
 .ov-signature-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 /* the tracker glyph inside a link chip (beside the type icon) */

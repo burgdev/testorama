@@ -171,7 +171,13 @@ export const routes: RouteRecordRaw[] = [
     path: '/spaces/:spaceId/projects/:project/testcases',
     name: 'cases',
     component: () => import('@/views/CasesView.vue'),
-    meta: { filterable: true, filterContext: 'cases' },
+    // fix-case-view-parity: UNCAPPED like the report and NOT topbar-
+    // filterable — the run experience's shell carries its filter INSIDE
+    // the left pane's cluster (the report's law), so the topbar's
+    // TorFilter must not double it; the resizable split, not a page
+    // column, is the width governor (.content.uncapped's full-height
+    // frame feeds the per-pane scroll)
+    meta: { filterContext: 'cases', uncapped: true },
   },
   {
     path: '/spaces/:spaceId/projects/:project/testcases/:caseId',
@@ -362,6 +368,17 @@ export const routes: RouteRecordRaw[] = [
     }),
   },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
+  // PREFERENCES (add-settings-redesign §3.1): the personal home — no
+  // scope, no project in the URL; reachable from the identity menu in
+  // every auth state (signed-out anonymous visitors get real
+  // preferences too). The optional section rides the path
+  // (appearance | defaults | notifications | profile | tokens |
+  // sessions | connection).
+  {
+    path: '/preferences/:section?',
+    name: 'preferences',
+    component: () => import('@/views/PreferencesView.vue'),
+  },
   // storage analytics (add-storage-analytics-retention): the org-wide
   // usage view — global like settings (admin-plane read: usage:read).
   { path: '/storage', name: 'storage', component: () => import('@/views/StorageView.vue') },

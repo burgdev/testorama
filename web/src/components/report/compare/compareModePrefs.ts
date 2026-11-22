@@ -11,12 +11,18 @@
  * (this also retires the dead synced-scroll path and its ARIA
  * mismatch; the reviewer's D7/S5).
  *
- * Storage: localStorage (the DashboardView view-mode precedent — a
- * viewport preference, not data; the server-side user-pref plane is
- * for content choices like history columns). Keys are namespaced per
- * kind and values are VALIDATED on read, so a stale or hand-edited
- * entry falls back to the default instead of breaking the toolbar.
+ * add-settings-redesign R1 (the S6 hand-over): `compare_mode` is a
+ * registered ACCOUNT pref (lib/prefs/registry.ts) read/written through
+ * the ONE store — it follows the signed-in user across browsers, with
+ * offline pending + coalesced sync owned by stores/prefs.ts. The
+ * legacy `tor.compare-mode.*` localStorage keys were migrated once
+ * (without pending; the account wins every key it holds). Values are
+ * still VALIDATED on read: a stale or hand-edited server value falls
+ * back to the default instead of breaking the toolbar.
  */
+
+import { usePrefsStore } from '@/stores/prefs'
+import { PREF_REGISTRY } from '@/lib/prefs/registry'
 
 /** the image pair modes: Allure ImageDiff's five + our custom onion */
 export type ImageCompareMode = 'side-by-side' | 'overlay' | 'diff' | 'base' | 'current' | 'onion'
@@ -28,40 +34,19 @@ export const IMAGE_MODES: readonly ImageCompareMode[] = ['side-by-side', 'overla
 /** the spec's default: next-to-each-other (side by side) */
 export const DEFAULT_IMAGE_MODE: ImageCompareMode = 'side-by-side'
 
-const KEY_PREFIX = 'tor.compare-mode.'
-
-function readRaw(kind: CompareFamily): string | null {
-  try {
-    return localStorage.getItem(KEY_PREFIX + kind)
-  } catch {
-    return null /* storage unavailable (embed/private mode) — default stands */
-  }
-}
-
-function writeRaw(kind: CompareFamily, mode: string): void {
-  try {
-    localStorage.setItem(KEY_PREFIX + kind, mode)
-  } catch {
-    /* unreadable storage never blocks a mode switch — session-only then */
-  }
-}
-
 export function loadImageMode(): ImageCompareMode {
-  const v = readRaw('image')
-  return IMAGE_MODES.includes(v as ImageCompareMode) ? (v as ImageCompareMode) : DEFAULT_IMAGE_MODE
+  const store = usePrefsStore()
+  store.ensureStarted()
+  return store.read(PREF_REGISTRY.compare_mode)
 }
 
 export function saveImageMode(mode: ImageCompareMode): void {
-  writeRaw('image', mode)
+  const store = usePrefsStore()
+  store.set('compare_mode', mode)
 }
 
-/** test hook: clear the persisted picks */
+/** test hook: clear the persisted pick (back to the default) */
 export function resetCompareModes(): void {
-  for (const kind of ['image', 'text'] as const) {
-    try {
-      localStorage.removeItem(KEY_PREFIX + kind)
-    } catch {
-      /* ignore */
-    }
-  }
+  const store = usePrefsStore()
+  store.resetKey('compare_mode')
 }

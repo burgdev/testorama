@@ -60,7 +60,8 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 import type { ResultItem, TestRunDetail, TreeNode, TreeResult } from '@/api/types'
 const apiMock = vi.mocked((await import('@/api/client')).api)
 
-const { createRouter, createMemoryHistory } = await import('vue-router')
+const { createRouter, createMemoryHistory, RouterView } = await import('vue-router')
+const { defineComponent, h } = await import('vue')
 const { routes } = await import('@/router/routes')
 // PRE-LOAD the lazy route targets the probes navigate through
 await import('@/views/TestRunsView.vue')
@@ -117,6 +118,10 @@ const detailDoc = {
   id: 'ra', name: 'test_login', fullName: 'test_demo#test_login',
   status: 'failed', start: 100, stop: 105, duration: 5, historyId: 'h1',
   labels: [], groupedLabels: {}, parameters: [], links: [],
+  // fix-attachment-back: the deep-link rung needs one attachment on
+  // the selected result (the reveal mounts its chip under the
+  // Attachments tab)
+  attachments: [{ used: true, link: { id: 'ha1', name: 'note.txt', originalFileName: 'note.txt', ext: '.txt', contentType: 'text/plain', contentLength: 5 } }],
 }
 
 /** same mock surface as testRunReport.spec.ts: run envelope, flat list,
@@ -194,6 +199,9 @@ beforeEach(() => {
 afterEach(() => {
   document.body.innerHTML = ''
   sessionStorage.clear()
+  // the remount probe plants jsdom history state (what a real
+  // Back-restore carries); never let it leak into the next test
+  window.history.replaceState(null, '')
 })
 
 describe('the back law of the #<resultId> selection (owner report: "< back does not work")', () => {
@@ -346,6 +354,173 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
     expect(router.currentRoute.value.name).toBe('testruns')
     expect(router.currentRoute.value.query.show).toBe('hidden')
     w.unmount()
+  })
+})
+
+describe('the overlay rungs (fix-attachment-back, the owner: "In mobile when i open an attachment i want to use back button to close it")', () => {
+  /** NModal teleports its panel to <body> — the assertions read the
+   *  document, not the component tree */
+  const fullsizeInBody = () => document.body.querySelector('.rp-fullsize')
+
+  it('the full-size details dialog PUSHES full=result: Back closes it STAYING on the report, selection intact', async () => {
+    const { w, router } = await mountReport(RUNS_LIST)
+    await clickFirstLeaf(w)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    await w.find('[data-testid="report-fullsize"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#ra&full=result')
+    expect(fullsizeInBody()).toBeTruthy()
+    // BACK: the rung pops — the dialog closes, the report beneath is
+    // the SAME page (the selection survived, never left the report)
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.path).toBe(REPORT)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(fullsizeInBody()).toBeNull()
+    expect(w.find('.rp-detail-body').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the full-size dialog\'s X close REPLACES (no history litter): the dismissal never pushes — Back after it lands on the selection, never on a reopened dialog', async () => {
+    const { w, router } = await mountReport(RUNS_LIST)
+    await clickFirstLeaf(w)
+    // THE no-litter pin, directly: the dismissal goes through REPLACE
+    // (a pushed close would plant an entry Back must walk through —
+    // here the URL-walk alone cannot tell, the close target EQUALS the
+    // pre-open base, so the router method itself is the evidence)
+    const replaceSpy = vi.spyOn(router, 'replace')
+    const pushSpy = vi.spyOn(router, 'push')
+    await w.find('[data-testid="report-fullsize"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#ra&full=result')
+    expect(pushSpy).toHaveBeenCalled()
+    pushSpy.mockClear()
+    replaceSpy.mockClear()
+    const x = document.body.querySelector('[data-testid="fullsize-close"]')
+    expect(x).toBeTruthy()
+    x!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(fullsizeInBody()).toBeNull()
+    expect(replaceSpy, 'the X close replaces').toHaveBeenCalled()
+    expect(pushSpy, 'the X close never pushes').not.toHaveBeenCalled()
+    // and Back lands on the pre-open base (the selection), still
+    // inside the report — a pushed close would plant an extra entry
+    // the walk must first climb (the spy above already pinned the law)
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.path).toBe(REPORT)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(fullsizeInBody()).toBeNull()
+    w.unmount()
+  })
+
+  it('a deep-linked rung SEEDS its base entry: Back from the opened dialog lands ON the report, never off the page', async () => {
+    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}#ra&full=result`)
+    await settle()
+    await settle()
+    // the seed kept the shareable URL intact (replace stripped, push
+    // re-added) while planting a base entry BENEATH it
+    expect(router.currentRoute.value.hash).toBe('#ra&full=result')
+    expect(fullsizeInBody()).toBeTruthy()
+    router.back()
+    await settle()
+    // THE deep-link law: Back stays inside the report (the unseeded
+    // first entry would leave the page entirely)
+    expect(router.currentRoute.value.path).toBe(REPORT)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(fullsizeInBody()).toBeNull()
+    w.unmount()
+  })
+
+  it('a deep-linked attachment preview (#att=) reopens on load — the reveal mounts its chip under the Attachments tab, Back closes the preview and keeps the selection', async () => {
+    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}#ra&att=ha1`)
+    // the doc lands async; the reveal waits for it, then the chip's
+    // immediate rung watcher opens the preview
+    await settle()
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#ra&att=ha1')
+    const modal = document.body.querySelector('[data-testid="att-modal"]')
+    expect(modal).toBeTruthy()
+    expect(modal!.textContent).toContain('note.txt')
+    // BACK: the preview closes; the report keeps the selection and the
+    // revealed tab (the reader stays where the preview left them)
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.path).toBe(REPORT)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(document.body.querySelector('[data-testid="att-modal"]')).toBeNull()
+    expect(w.find('.rp-detail-body').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+describe('the deep-link seed\'s race and remount laws (the fix-round review\'s must-fixes 2+3)', () => {
+  it('a CANCELLED boot replace is retried (vue-router resolves cancellations, never rejects): the rung-stripped base still lands beneath the rung', async () => {
+    // inline mount (not mountReport): the competitor navigation must
+    // fire in the SAME tick as the mount, while the seed's first
+    // replace is still pending
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(RUNS_LIST)
+    await router.push(`${REPORT}#ra&att=ha1`)
+    const View = (await import('@/views/TestRunReportView.vue')).default
+    const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+    // THE concurrent boot write (the att reveal's tab replace shape)
+    // cancels the seed's pending replace — vue-router RESOLVES it with
+    // a NavigationFailure instead of rejecting (the pre-fix catch was
+    // dead code: the loop ran once, the base never landed)
+    void router.replace({ hash: '#ra&tab=attachments' })
+    await settle()
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#ra&att=ha1')
+    expect(document.body.querySelector('[data-testid="att-modal"]')).toBeTruthy()
+    // THE pin: the RETRY planted the rung-stripped base beneath — Back
+    // lands on #ra; the dead-catch bug left the competitor's
+    // #ra&tab=attachments entry there instead
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.path).toBe(REPORT)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(document.body.querySelector('[data-testid="att-modal"]')).toBeNull()
+    w.unmount()
+  })
+
+  it('a remount on the restored rung entry does NOT re-seed (the base is already beneath): Back walks out in two, never three', async () => {
+    // ONE app for the whole dance (a RouterView host): unmounting the
+    // LAST app that holds the router resets currentRoute to START
+    // ('/') — vue-router's teardown behavior — and boots the remount
+    // against empty params; routing through RouterView keeps the app
+    // alive across the away-and-Back, exactly like the app shell
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.addRoute({ path: '/away', component: defineComponent({ render: () => h('div', 'away') }) })
+    await router.push(RUNS_LIST)
+    await router.push(`${REPORT}#ra&att=ha1`)
+    const App = defineComponent({ render: () => h(RouterView) })
+    const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await settle()
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#ra&att=ha1')
+    // away-and-Back remounts the view on the SAME rung entry; in a
+    // real browser vue-router has written history.state.back on it by
+    // then (memory history keeps no window.state — the test plants
+    // exactly what the seed's gate reads)
+    window.history.replaceState({ back: `${REPORT}#ra` }, '')
+    await router.push('/away')
+    await settle()
+    await router.back()
+    await settle()
+    await settle()
+    // THE pin (ONE dance only): Back pops the rung onto the single
+    // base entry, the next Back LEAVES the report — the re-seeding
+    // bug stacked [R, R, R#att] and needed a third
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.path).toBe(REPORT)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.name).toBe('testruns')
+    app.unmount()
   })
 })
 

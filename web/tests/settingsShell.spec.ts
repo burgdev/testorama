@@ -60,21 +60,22 @@ async function mountView() {
 }
 
 describe('SettingsView — the scope + topic IA', () => {
-  it('renders the scope switcher with project as the default scope, and ONE topic list + My account', async () => {
+  it('renders the scope switcher with project as the default scope, and ONE topic list (the personal sections moved to /preferences)', async () => {
     const w = await mountView()
     // the scope switcher: three segments, Project on by default
     expect(w.find('[data-testid="settings-scope-project"]').classes()).toContain('on')
     expect(w.find('[data-testid="settings-scope-global"]').attributes('aria-checked')).toBe('false')
     expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(true)
 
-    // the nav: the scope caption group + the SAME topic list, then My account
+    // the nav: the scope caption group + the topic list. The My account
+    // group is GONE (add-settings-redesign §4.1: preferences, tokens,
+    // sessions and notifications live at /preferences now)
     const groups = w.findAll('.nav-group').map((g) => g.text())
-    expect(groups).toEqual(['Project · demo', 'My account'])
+    expect(groups).toEqual(['Project · demo'])
     const topicLabels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(topicLabels).toEqual([
       'General', 'Defects', 'Links', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
       'Virtual projects',
-      'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])
     // placeholders are GONE (P5): no soon chips, no dead sections
     expect(w.findAll('.nav-soon').length).toBe(0)
@@ -95,7 +96,6 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(labels).toEqual([
       'General', 'Defects', 'Links', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
       'Virtual projects',
-      'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])
     // General at global scope is the runtime settings surface
     expect(w.text()).toContain('Runtime settings')
@@ -139,11 +139,13 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(w.text()).toContain('Runtime settings')
   })
 
-  it('legacy ?tab=user lands on My preferences; ?section=integrations remaps to Variables', async () => {
+  it('legacy ?tab=user REDIRECTS to /preferences (the personal home left Settings); ?section=integrations remaps to Variables', async () => {
     routeQuery.tab = 'user'
     const w = await mountView()
-    expect(w.find('[data-testid="settings-nav-preferences"]').attributes('aria-current')).toBe('page')
-    expect(w.text()).toContain('My preferences')
+    await flushPromises()
+    const redirect = replaceMock.mock.calls.find(([r]) => (r as { name?: string })?.name === 'preferences')
+    expect(redirect).toBeTruthy()
+    expect((redirect![0] as { params?: { section?: string } }).params?.section).toBe('appearance')
     w.unmount()
 
     for (const k of Object.keys(routeQuery)) delete routeQuery[k]
@@ -154,12 +156,23 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(w2.text()).toContain('{var')
   })
 
-  it('My account sections render at any scope (Notifications moved out of the global plane, P4)', async () => {
-    routeQuery.section = 'notifications'
-    routeQuery.scope = 'project'
-    const w = await mountView()
-    expect(w.find('[data-testid="settings-nav-notifications"]').attributes('aria-current')).toBe('page')
-    expect(w.text()).toContain('Notifications')
+  it('legacy personal sections redirect to their /preferences home (never a dead settings cell)', async () => {
+    for (const [section, target] of [
+      ['preferences', 'appearance'],
+      ['tokens', 'tokens'],
+      ['sessions', 'sessions'],
+      ['notifications', 'notifications'],
+    ] as const) {
+      vi.clearAllMocks()
+      for (const k of Object.keys(routeQuery)) delete routeQuery[k]
+      routeQuery.section = section
+      const w = await mountView()
+      await flushPromises()
+      const redirect = replaceMock.mock.calls.find(([r]) => (r as { name?: string })?.name === 'preferences')
+      expect(redirect, `${section} must redirect to /preferences`).toBeTruthy()
+      expect((redirect![0] as { params?: { section?: string } }).params?.section).toBe(target)
+      w.unmount()
+    }
   })
 
   it('space scope: the space picker rides the switcher and labels shows the teaching empty state', async () => {

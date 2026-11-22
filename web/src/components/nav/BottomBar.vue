@@ -114,7 +114,7 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
     <router-link
       v-for="t in tabs"
       :key="t.name"
-      class="bar-tab"
+      class="bar-tab tor-ring-inset"
       :to="t.href"
       :class="t.active ? 'active' : undefined"
       :aria-current="t.active ? 'page' : undefined"
@@ -138,7 +138,7 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
          build stamp, in a bottom sheet (the tab bar holds five) -->
     <button
       ref="moreBtn"
-      class="bar-tab more"
+      class="bar-tab more tor-ring-inset"
       type="button"
       :class="moreActive ? 'active' : undefined"
       :aria-expanded="moreOpen"
@@ -286,10 +286,6 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
 .bar-tab:hover {
   color: var(--color-text-primary);
 }
-.bar-tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 /* the active grammar IS the rail's: the full-width tint pill (never a
  * side stripe), the active text/icon tokens, aria-current on the link */
 .bar-tab.active {
@@ -357,10 +353,6 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
 .more-close:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.more-close:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .more-space {
   padding: 0 2px;

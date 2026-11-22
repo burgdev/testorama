@@ -192,7 +192,7 @@ function select(p: ComparePairW) {
       >
         <button
           type="button"
-          class="clist-ghead"
+          class="clist-ghead tor-ring-inset"
           :aria-expanded="!collapsed.has(g.key)"
           :data-testid="`cmp-group-${g.key}`"
           @click="toggleGroup(g.key)"
@@ -214,7 +214,7 @@ function select(p: ComparePairW) {
           >
             <button
               type="button"
-              class="clist-row"
+              class="clist-row tor-ring-inset"
               :class="{ selected: selectedKey === pairKey(p), 'tor-row-on': selectedKey === pairKey(p) }"
               :data-testid="`cmp-pair-${pairKey(p)}`"
               :data-transition="p.transition"
@@ -353,10 +353,6 @@ function select(p: ComparePairW) {
 .clist-ghead:hover {
   color: var(--color-text-primary);
 }
-.clist-ghead:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .clist-gchev {
   display: inline-flex;
   align-items: center;
@@ -409,15 +405,6 @@ function select(p: ComparePairW) {
 }
 .clist-row:hover {
   background: var(--color-row-bg-hover);
-}
-/* the selected pair row wears the ONE shared list-activation style
- * (base.css .tor-row-on — the test-selection law, replaces the old
- * private band + ring pair). NO weight bump (review fix round 2):
- * the band + accent mark selection — the law's source (the tree)
- * keeps its label weight */
-.clist-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 
 /* the two-status cell: base icon, current icon (a missing side is the
@@ -517,10 +504,6 @@ function select(p: ComparePairW) {
 .clist-more-btn:disabled {
   opacity: 0.6;
   cursor: default;
-}
-.clist-more-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .clist-done {
   margin: var(--tor-space-2) var(--tor-space-3) 0;

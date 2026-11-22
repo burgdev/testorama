@@ -66,7 +66,7 @@ function toggle() {
     <button
       :id="buttonId"
       type="button"
-      class="csec-head"
+      class="csec-head tor-ring-inset"
       :aria-expanded="openState"
       :aria-controls="bodyId"
       @click="toggle"
@@ -121,10 +121,6 @@ function toggle() {
 }
 .csec-head:hover {
   background: var(--color-row-bg-hover);
-}
-.csec-head:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .csec-chev {
   display: inline-flex;

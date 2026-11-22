@@ -33,3 +33,36 @@ plugin hook, the async-primary stamp law).
 
 The policy settings (slice 2), assertion-strict (3), the plugin
 protocol wire (4), the JS runtime (5 — owner calls BLOCKED).
+
+## Design calls (the fix round's review — ruled and recorded)
+
+The opus review's two open calls, ruled conservatively (the
+umbrella's over-split-beats-over-merge law decides ties):
+
+**(a) Override defects hold NO suggest-role claims.** The
+pre-detector message tier answered COMPUTED defects only
+(match_source='computed'); the registry read must keep that
+population. Enforcement: the attach-path claim writer skips
+suggest-role facts for override defects (claimResultTypesTx), a
+pattern save on a computed defect RELEASES its suggest claims (the
+pattern is the newer human statement about what this defect matches —
+applyOverrideTx), and a merge into an override survivor releases the
+source's suggest claims instead of moving them (moveAliasClaimsTx).
+Primary-role (attach-eligible) claims are untouched by the ruling —
+they are ownership assertions, and X7's flip protection needs them on
+every defect. Clearing the pattern back to computed does not auto
+re-claim (the next member gain does); recorded as accepted latency.
+
+**(b) A suggest-role claim MAY be taken over by an inactive holder's
+successor.** A routing hint held by a voided (invalid) defect would
+blank the message tier — the pure over-split outcome — while the
+takeover carries zero over-merge risk (the suggest role never
+attaches; it only names a merge CANDIDATE). Enforcement: the claim
+writer's suggest branch self-heals (DO UPDATE when the existing
+holder is not in the matching-eligible states), and the migration's
+seeding pass (BackfillFingerprints' message-claims pass) takes over
+inactive-held claims on re-run. A claim held by an ACTIVE defect is
+never taken over by another live write (first claimant wins — the
+stable-candidate law); the takeover exists precisely so the matcher's
+legacy message_key fallback becomes dead code once the seeding pass
+has run, unblocking the planned column drop.

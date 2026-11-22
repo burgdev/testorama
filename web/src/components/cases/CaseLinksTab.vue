@@ -378,10 +378,6 @@ async function remove(l: DefectLinkView) {
   font: inherit;
   font-size: var(--tor-text-sm);
 }
-.lt-input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .lt-input::placeholder {
   color: var(--color-text-muted);
 }
@@ -416,10 +412,6 @@ async function remove(l: DefectLinkView) {
   background: var(--color-nav-item-bg-active);
   color: var(--color-nav-item-text-active);
   font-weight: 500;
-}
-.lt-typebtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .lt-btn {
   display: inline-flex;
@@ -538,10 +530,6 @@ a.lt-ref:hover {
 .lt-iconbtn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.lt-iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .lt-iconbtn:disabled {
   opacity: 0.5;

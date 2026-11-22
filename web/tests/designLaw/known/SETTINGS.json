@@ -1,0 +1,12 @@
+{
+  "zone": "SETTINGS",
+  "change": "add-settings-redesign",
+  "laws": [
+    {
+      "id": "prefs-storage-law",
+      "statement": "Every preference is declared in lib/prefs/registry.ts and read only through stores/prefs.ts. Direct localStorage access for a registered key (or a legacy pref key) outside stores/prefs.ts is forbidden — the documented exceptions are the LIVE Allure theme mirror (useTheme.ts), the per-uid nav badge stamps (stores/navBadges.ts, reader migrates later) and the bearer credential slot (api/client.ts — a credential, never a pref).",
+      "enforcedBy": "web/tests/prefsStorageLaw.spec.ts",
+      "since": "R1 (2026-11-22)"
+    }
+  ]
+}

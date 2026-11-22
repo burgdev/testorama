@@ -209,8 +209,4 @@ function rids(r: string[]): string {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.svp-merge:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 </style>

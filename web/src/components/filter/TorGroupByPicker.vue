@@ -341,7 +341,7 @@ const note = computed(() => dimNote(props.modelValue))
       <input
         ref="searchEl"
         v-model="search"
-        class="tgp-search"
+        class="tgp-search tor-ring-inset"
         type="text"
         role="combobox"
         :aria-expanded="true"
@@ -373,7 +373,7 @@ const note = computed(() => dimNote(props.modelValue))
           <button
             v-for="p in favorites"
             :key="p.id"
-            class="tgp-grow"
+            class="tgp-grow tor-ring-inset"
             type="button"
             :class="{ picked: p.groupBy === modelValue }"
             :data-testid="`${testid}-preset-${p.id}`"
@@ -393,7 +393,7 @@ const note = computed(() => dimNote(props.modelValue))
           <button
             v-for="p in templates"
             :key="p.id"
-            class="tgp-grow"
+            class="tgp-grow tor-ring-inset"
             type="button"
             :class="{ picked: p.groupBy === modelValue }"
             :data-testid="`${testid}-preset-${p.id}`"
@@ -406,7 +406,7 @@ const note = computed(() => dimNote(props.modelValue))
           <button
             v-for="t in builtins"
             :key="t.groupBy"
-            class="tgp-grow"
+            class="tgp-grow tor-ring-inset"
             type="button"
             :class="{ picked: t.groupBy === modelValue }"
             :data-testid="`${testid}-builtin-${t.name.replace(/\s+/g, '-')}`"
@@ -496,7 +496,7 @@ const note = computed(() => dimNote(props.modelValue))
             :aria-selected="activeIdx === 0"
           >
             <button
-              class="tgp-row"
+              class="tgp-row tor-ring-inset"
               type="button"
               :class="{ active: activeIdx === 0, picked: !modelValue }"
               :data-testid="`${testid}-field-`"
@@ -536,7 +536,7 @@ const note = computed(() => dimNote(props.modelValue))
               :aria-selected="flatRows.indexOf(row) === activeIdx"
             >
               <button
-                class="tgp-row"
+                class="tgp-row tor-ring-inset"
                 type="button"
                 :class="{ active: flatRows.indexOf(row) === activeIdx, picked: row.field.key === modelValue }"
                 :data-testid="`${testid}-field-${row.field.key}`"
@@ -619,10 +619,6 @@ const note = computed(() => dimNote(props.modelValue))
 .tgp-grow:focus-visible {
   background: var(--color-control-bg-hover);
 }
-.tgp-grow:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .tgp-grow.picked {
   color: var(--color-intent-primary-text);
 }
@@ -678,10 +674,6 @@ const note = computed(() => dimNote(props.modelValue))
   color: var(--color-text-primary);
   border-color: var(--color-border-strong, var(--color-border-default));
 }
-.tgp-starbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .tgp-starname {
   flex: 1;
   min-width: 0;
@@ -693,10 +685,6 @@ const note = computed(() => dimNote(props.modelValue))
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-xs);
-}
-.tgp-starname:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tgp-starsave {
   flex: none;
@@ -717,10 +705,6 @@ const note = computed(() => dimNote(props.modelValue))
 .tgp-starsave:not(:disabled):hover,
 .tgp-starsave:not(:disabled):focus-visible {
   background: var(--color-control-bg-hover);
-}
-.tgp-starsave:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tgp-starerr {
   margin: 2px 0 0;
@@ -746,10 +730,6 @@ const note = computed(() => dimNote(props.modelValue))
 .tgp-trigger:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.tgp-trigger:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tgp-trigger.on {
   color: var(--color-intent-primary-text);
@@ -811,10 +791,6 @@ const note = computed(() => dimNote(props.modelValue))
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.tgp-search:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 .tgp-body {
   display: flex;
@@ -913,10 +889,6 @@ const note = computed(() => dimNote(props.modelValue))
 .tgp-row:hover,
 .tgp-row.active {
   background: var(--color-control-bg-hover);
-}
-.tgp-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* the picked dimension carries the accent pair (selection state) */
 .tgp-row.picked {

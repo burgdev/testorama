@@ -730,6 +730,21 @@ func (s *Service) DeleteUserPref(ctx context.Context, principal, key string) *in
 	return nil
 }
 
+// ResetUserPrefs deletes EVERY pref of the principal — the total reset
+// (add-settings-redesign §3.3): unregistered keys die too, so a reset
+// also clears keys a newer UI left behind. No 404 when nothing matched
+// (a reset of an empty row is a success).
+func (s *Service) ResetUserPrefs(ctx context.Context, principal string) *ingest.APIError {
+	if principal == "" {
+		return badReq("bad-principal", "no principal on the request")
+	}
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM user_prefs WHERE principal = ?`), principal); err != nil {
+		return s.internalQ(err)
+	}
+	return nil
+}
+
 // --- effective settings ---------------------------------------------------------
 
 // EffectiveEntry is one resolved key: the value plus the plane it came

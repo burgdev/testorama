@@ -76,16 +76,18 @@
   --tor-tracking-caps: 0.06em;
   --tor-tracking-tight: -0.015em;
 
-  /* THE HALO RING (§5.1.7): one focus treatment for every interactive
-   * element — a 2px gap then the 2px focus color, following the
-   * element's own radius, instant (never animated). --tor-focus-gap is
-   * the gap COLOR: transparent by default, so the band shows whatever
-   * the element sits on — literally "the element's own surface" for
-   * every opaque element, with no per-surface wiring. A surface that
-   * overlaps busy content (over a chart, an image) overrides it with
-   * its own solid surface color. The ring VALUE is composed in the
-   * --tor-ring declarations below (the composition law). */
-  --tor-focus-gap: transparent;
+  /* THE FOCUS RING (§5.1.7, candidate D — the owner's redesign, 2026-11-22:
+   * "Focus ring is not good. Too thick. Redesign this, veryfy visually."):
+   * ONE treatment for every interactive element — a 1px ring at a 2px
+   * offset, following the element's own radius, instant (never
+   * animated). --tor-focus-width is the ring's thickness, --tor-focus-
+   * offset the gap between the element's edge and the ring (the gap
+   * shows whatever the element sits on — no per-surface wiring).
+   * Rows and tabs (scroller-clipped elements) read --tor-focus-width
+   * for their INSET ring instead — the .tor-ring-inset declarations
+   * at the bottom of this file. */
+  --tor-focus-width: 1px;
+  --tor-focus-offset: 2px;
 
   /* THE ENTITY CARD FRAME (§3.5): one popover width for every entity
    * kind's card — min(340px, 100vw - 16px); the 340 DefectTooltip
@@ -289,17 +291,21 @@
  *
  * These declarations live HERE (not base.css) by the token-registry
  * law: only tokens.css/brand.css may DEFINE --tor-* custom properties
- * — base.css PAINTS them. One focus treatment for every interactive
- * element: :focus-visible sets --tor-ring (the halo), and the one
- * composed box-shadow rule in base.css paints ring + row-mark +
- * elevation as layers, so nothing ever erases the .tor-row-on
- * selection bar by writing its own focus shadow:
+ * — base.css PAINTS them. THE RING IS AN OUTLINE (candidate D): the
+ * free-standing halo is the global `outline` on :focus-visible
+ * (base.css) — a separate paint layer ABOVE box-shadow, so nothing
+ * can erase or cover it (the shipped 2px-transparent-gap box-shadow
+ * halo never rendered a gap: a transparent shadow layer cannot mask
+ * the layer beneath, so a solid 4px band shipped — the owner's "too
+ * thick" verdict). --tor-ring survives for the INSET variant only,
+ * painted by the one composed box-shadow rule in base.css as layers,
+ * so nothing ever erases the .tor-row-on selection bar by writing its
+ * own focus shadow:
  *
- *   --tor-ring      the halo (free-standing controls) or the inset
- *                   ring (rows/trees/tabs inside a scroller — an
- *                   outer ring is clipped by `overflow: auto`);
- *                   .tor-row-on carries the inset form because a
- *                   selected row always lives in a scroller
+ *   --tor-ring      the INSET ring (rows/trees/tabs inside a scroller
+ *                   — an outer ring is clipped by `overflow: auto`);
+ *                   .tor-ring-inset carriers and .tor-row-on declare
+ *                   it (a selected row always lives in a scroller)
  *   --tor-row-mark  .tor-row-on's 2px left status accent (the
  *                   selection bar, previously its own box-shadow)
  *   --tor-elev      a floating surface's own shadow (--tor-shadow-md
@@ -307,15 +313,17 @@
  *                   the ring survives on top of it
  *
  * NO component writes a focus box-shadow or a row-mark box-shadow
- * itself (the L14 scan lands in S2; zone lanes migrate their
- * surfaces in phase E).
+ * itself, and no component declares a focus outline — the legacy
+ * sweep (2026-11-22) retired every scoped 2px ring; the global
+ * outline + these layers are the only focus paint (the L14 scan
+ * lands in S2).
  *
  * THE INHERITANCE SEAL (S1b fix round, review finding 1): custom
  * properties INHERIT — without the @property registrations below,
  * a row's --tor-row-mark reaches its OWN CHILDREN (a focused .dopen
  * button inside a selected row painted the status bar on itself,
  * next to its outline — three marks), a focused container's
- * --tor-ring leaks halo shadows onto every row inside it, and a
+ * --tor-ring leaks inset rings onto every row inside it, and a
  * popover's --tor-elev would shadow every focused control in it.
  * Registered as non-inherited, each variable resolves ONLY on the
  * element that declares it; on every other element it is unset, so
@@ -357,14 +365,13 @@
   --tor-elev: 0 0 #0000;
 }
 
-:focus-visible {
-  --tor-ring: 0 0 0 2px var(--tor-focus-gap), 0 0 0 4px var(--color-focus-ring);
-}
-/* elements inside a scroller (list rows, tree nodes, tab strips):
- * the ring draws INSIDE the border box — clipped edges still read */
+/* the free-standing halo is the global :focus-visible OUTLINE in
+ * base.css (candidate D) — no --tor-ring declaration here. Elements
+ * inside a scroller (list rows, tree nodes, tab strips): the ring
+ * draws INSIDE the border box — clipped edges still read */
 .tor-ring-inset:focus-visible,
 .tor-row-on:focus-visible {
-  --tor-ring: inset 0 0 0 2px var(--color-focus-ring);
+  --tor-ring: inset 0 0 0 var(--tor-focus-width) var(--color-focus-ring);
 }
 .tor-row-on {
   --tor-row-mark: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border));

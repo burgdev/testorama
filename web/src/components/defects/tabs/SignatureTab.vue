@@ -923,7 +923,7 @@ const splitPhrase = computed(
     >
       <button
         type="button"
-        class="pat-toggle"
+        class="pat-toggle tor-ring-inset"
         :aria-expanded="patternOpen"
         :aria-controls="'pattern-body'"
         data-testid="pattern-disclosure-toggle"
@@ -1066,7 +1066,7 @@ const splitPhrase = computed(
     >
       <button
         type="button"
-        class="pat-toggle"
+        class="pat-toggle tor-ring-inset"
         :aria-expanded="patternOpen"
         aria-controls="pattern-body"
         data-testid="pattern-disclosure-toggle"
@@ -1321,10 +1321,6 @@ const splitPhrase = computed(
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.kcopy:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* ── 4. the 36px twin rows ── */
 .trows {
   list-style: none;
@@ -1432,8 +1428,8 @@ const splitPhrase = computed(
 }
 .tverb:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
 }
 .tverb:disabled {
   opacity: 0.55;
@@ -1491,10 +1487,6 @@ const splitPhrase = computed(
 }
 .pat-toggle:hover {
   background: var(--tor-chip-bg);
-}
-.pat-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .pat-caret {
   flex: none;
@@ -1630,10 +1622,6 @@ const splitPhrase = computed(
 .split-x:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.split-x:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .split-hint {
   margin: 0;

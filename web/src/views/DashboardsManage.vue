@@ -439,10 +439,6 @@ function open(d: Dashboard) {
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
 }
-.tpl-chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .tpl-chip:disabled {
   opacity: 0.6;
   cursor: default;
@@ -502,8 +498,8 @@ function open(d: Dashboard) {
   text-decoration: underline;
 }
 .row-open:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .row-meta {
@@ -534,10 +530,6 @@ function open(d: Dashboard) {
 .iconbtn:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 
 /* the inline delete confirm (never window.confirm) */
@@ -578,10 +570,5 @@ function open(d: Dashboard) {
 }
 .confirm .ghost:hover {
   background: var(--color-control-bg-hover);
-}
-.confirm .danger:focus-visible,
-.confirm .ghost:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 </style>

@@ -111,10 +111,6 @@ const { toasts } = storeToRefs(store)
   background: var(--color-intent-primary-bg);
   color: var(--color-intent-primary-on-bg);
 }
-.toast-action:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .toast-close {
   border: 0;
   background: none;

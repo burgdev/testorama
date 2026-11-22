@@ -610,10 +610,6 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 .rs-trigger:hover {
   background: var(--color-control-bg-hover);
 }
-.rs-trigger:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rs-dot {
   flex: none;
 }
@@ -838,10 +834,6 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 .rs-mini:disabled {
   opacity: 0.5;
   cursor: default;
-}
-.rs-mini:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 
 .rs-foot {

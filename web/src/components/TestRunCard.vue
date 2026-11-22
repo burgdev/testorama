@@ -76,10 +76,6 @@ const emit = defineEmits<{ open: [id: string] }>()
 .card:hover {
   border-color: var(--color-border-default);
 }
-.card:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .card-head {
   display: flex;
   align-items: center;

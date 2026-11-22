@@ -177,10 +177,6 @@ function onAfterLeave() {
 .ds-back:hover {
   background: var(--color-control-bg-hover);
 }
-.ds-back:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .ds-title {
   flex: 1 1 auto;
   min-width: 0;

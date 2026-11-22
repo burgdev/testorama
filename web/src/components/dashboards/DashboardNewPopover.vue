@@ -208,10 +208,6 @@ defineExpose({ open, create, newForm, canMaintain, show })
   font: inherit;
   font-size: var(--tor-text-sm);
 }
-.new-pop .nf input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .new-pop .nf-hint {
   margin: 0;
   font-size: var(--tor-text-xs);
@@ -253,10 +249,5 @@ defineExpose({ open, create, newForm, canMaintain, show })
 .new-pop .ghost:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.new-pop .primary:focus-visible,
-.new-pop .ghost:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 </style>

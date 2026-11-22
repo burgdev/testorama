@@ -97,19 +97,34 @@ afterEach(() => {
 })
 
 describe('the left list', () => {
-  it('renders the server-paged rows with the millions-bar subtitle', async () => {
-    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login'), caseItem('c2', 'logout', { muted: true })], 9_000))
+  it('renders the fetch-all walk: pages append, the Load-more button is dead', async () => {
+    // THE WALK (add-web-scale): page 1 lands, the cursor pulls page 2,
+    // rows append — the scrollbar is the interface, no button anywhere
+    apiMock.mockImplementation((url: string, opts?: { params?: { after?: string } }) => {
+      if (/\/testcases(\?|$)/.test(String(url))) {
+        const after = opts?.params?.after
+        if (!after)
+          return Promise.resolve({
+            ...envelope([caseItem('c1', 'login'), caseItem('c2', 'logout', { muted: true })], 9_000),
+            links: { next: '/api/v1/projects/p1/testcases?limit=1000&after=CUR1' },
+          })
+        return Promise.resolve(envelope([caseItem('c3', 'signup')], 9_000))
+      }
+      return Promise.resolve({ data: [], page: { total: 0 } })
+    })
     const w = mount(CasesView)
     await flushPromises()
     expect(w.find('[data-testid="cases-list"]').exists()).toBe(true)
-    expect(w.find('[data-testid="cases-subtitle"]').text()).toContain('9,000')
+    // the walk appended page 2's row
+    expect(w.findAll('[data-case-row]')).toHaveLength(3)
+    // the meta line carries the honest N-of-M while pages land, the
+    // plain total once the walk is done (2+1 < 9000 here, but the mock's
+    // page 2 carries no cursor — a dead cursor ends the walk)
+    expect(w.find('[data-testid="cases-load-more"]').exists()).toBe(false)
     const rows = w.findAll('[data-case-row]')
-    expect(rows).toHaveLength(2)
     expect(rows[0].attributes('title')).toContain('login')
     // the muted badge rides the row
     expect(w.find('.row-badge').text()).toBe('muted')
-    // load more offers the next server page
-    expect(w.find('[data-testid="cases-load-more"]').text()).toContain('of 9,000')
     w.unmount()
   })
 

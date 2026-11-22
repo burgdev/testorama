@@ -116,10 +116,14 @@ describe('the collapsible main navbar (item 5)', () => {
     expect(w.find('.shell').classes()).toContain('mini-nav')
     expect(w.find('.sidenav').classes()).toContain('mini')
     expect(w.find('[data-testid="nav-collapse-toggle"]').attributes('aria-expanded')).toBe('false')
+    // R1 (owner call §8.3): nav_collapsed is a DEVICE pref — persisted
+    // to the device bucket, never synced (no /me/prefs PUT at all)
     const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
-    expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { nav_collapsed: true } } }))
-    // round-trip back to expanded: the pref cache is module-level and
-    // leaks across tests in this file (every later mount must start open)
+    expect(put).toBeUndefined()
+    const bucket = JSON.parse(localStorage.getItem('testorama.prefs.v1:device') ?? '{}')
+    expect(bucket.values.nav_collapsed).toBe(true)
+    // round-trip back to expanded: the bucket is shared across mounts in
+    // this file (every later mount must start open)
     await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
     await flushPromises()
     w.unmount()

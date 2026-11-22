@@ -113,7 +113,7 @@ function groupTail(): string {
        disclosure button keeps its own aria pair (the pinned M8
        contract) and joins the band's single stop at tabindex -1 -->
   <div
-    class="r-head"
+    class="r-head tor-ring-inset"
     :class="{ open: expanded }"
     role="treeitem"
     :aria-expanded="expanded"
@@ -124,7 +124,7 @@ function groupTail(): string {
   >
     <div class="r-headrow">
       <button
-        class="r-gtoggle"
+        class="r-gtoggle tor-ring-inset"
         type="button"
         tabindex="-1"
         :aria-expanded="expanded"
@@ -161,7 +161,7 @@ function groupTail(): string {
       </button>
       <template v-if="group.kind === 'run'">
         <router-link
-          class="r-run tor-mono"
+          class="r-run tor-mono tor-ring-inset"
           tabindex="-1"
           :to="{
             name: 'testrun-report',
@@ -247,7 +247,7 @@ function groupTail(): string {
     <div
       :id="`runs-propop-${group.key}`"
       ref="popoverEl"
-      class="r-propop"
+      class="r-propop tor-ring-inset"
       role="dialog"
       tabindex="-1"
       :aria-label="`Properties of test run ${group.runTitle || group.key}`"
@@ -293,12 +293,6 @@ function groupTail(): string {
 .r-head:hover {
   background: var(--color-control-bg-hover);
 }
-/* the treeitem's own focus ring (fix-ui-polish item 8: the band
- * carries the tree's roving tab stop) */
-.r-head:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 /* the disclosure button: the band's chevron, its own tab stop */
 .r-gtoggle {
   flex: none;
@@ -314,10 +308,6 @@ function groupTail(): string {
 }
 .r-gtoggle:hover {
   color: var(--color-text-primary);
-}
-.r-gtoggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .r-caret {
   color: var(--color-text-muted);
@@ -345,10 +335,6 @@ function groupTail(): string {
 }
 .r-run:hover {
   text-decoration: underline;
-}
-.r-run:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .r-title {
   min-width: 0;
@@ -451,10 +437,6 @@ function groupTail(): string {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.r-props-more:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 </style>
 <!-- the popover styles are GLOBAL (opus 5.2): the popover renders as a
      sibling of the sticky band, so scoped styles would still apply —
@@ -479,10 +461,6 @@ function groupTail(): string {
   border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
-}
-.r-propop:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .r-propop-grid {
   display: grid;

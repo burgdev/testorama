@@ -117,7 +117,7 @@ function showPane(side: 'base' | 'current') {
     >
       <button
         type="button"
-        class="dr-tab"
+        class="dr-tab tor-ring-inset"
         :class="{ on: activeTab === 'base' }"
         :aria-pressed="activeTab === 'base'"
         data-testid="dual-tab-base"
@@ -127,7 +127,7 @@ function showPane(side: 'base' | 'current') {
       </button>
       <button
         type="button"
-        class="dr-tab"
+        class="dr-tab tor-ring-inset"
         :class="{ on: activeTab === 'current' }"
         :aria-pressed="activeTab === 'current'"
         data-testid="dual-tab-current"
@@ -264,10 +264,6 @@ function showPane(side: 'base' | 'current') {
   border-color: var(--color-border-default);
   color: var(--color-text-primary);
   font-weight: 600;
-}
-.dr-tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 
 /* the two detail columns: an even split with a hairline divider (the

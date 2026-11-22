@@ -484,7 +484,7 @@ const awesomeHref = computed(
                 >
                   <button
                     type="button"
-                    class="grp-row"
+                    class="grp-row tor-ring-inset"
                     @click="onTreeNode(g)"
                   >
                     <span class="grp-name">{{ g.name }}</span>
@@ -502,7 +502,7 @@ const awesomeHref = computed(
                 >
                   <button
                     type="button"
-                    class="res-row"
+                    class="res-row tor-ring-inset"
                     :class="{ selected: selected?.id === n.result!.id, 'tor-row-on': selected?.id === n.result!.id }"
                     :data-testid="`cmp-result-${n.result!.id}`"
                     @click="selectResult(n.result!)"
@@ -656,10 +656,6 @@ const awesomeHref = computed(
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.cmp-nav-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .cmp-nav-toggle :deep(.preact-island),
 .cmp-nav-toggle :deep(svg) {
   display: inline-flex;
@@ -808,10 +804,6 @@ const awesomeHref = computed(
 .grp-row:hover {
   background: var(--tor-chip-bg);
 }
-.grp-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .grp-name {
   flex: 1;
   min-width: 0;
@@ -845,12 +837,6 @@ const awesomeHref = computed(
 }
 .res-row:hover {
   background: var(--tor-chip-bg);
-}
-/* the selected result row wears the ONE shared list-activation style
- * (base.css .tor-row-on — the test-selection law) */
-.res-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .res-name {
   flex: 1;
@@ -892,10 +878,6 @@ const awesomeHref = computed(
 .cap-btn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.cap-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .cap-max {
   font-size: var(--tor-text-2xs);

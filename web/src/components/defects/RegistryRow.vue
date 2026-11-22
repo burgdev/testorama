@@ -288,7 +288,7 @@ defineExpose({
     <td class="dtitle">
       <button
         ref="openBtn"
-        class="dopen"
+        class="dopen tor-ring-inset"
         type="button"
         aria-keyshortcuts="Enter"
         @click.stop="emit('open', row)"
@@ -416,7 +416,7 @@ defineExpose({
          a name rides line 2 -->
     <button
       ref="openBtn"
-      class="dopen"
+      class="dopen tor-ring-inset"
       type="button"
       :title="titleAttr"
       aria-keyshortcuts="Enter"
@@ -603,10 +603,6 @@ defineExpose({
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-.dopen:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* LINE 1: the badge chip + the kind chip + the facts; the facts row
  * is the flexible member and ellipsizes whole facts */

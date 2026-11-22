@@ -277,7 +277,7 @@ onMounted(() => {
       v-if="!stepField"
       ref="searchEl"
       v-model="search"
-      class="tfp-search"
+      class="tfp-search tor-ring-inset"
       type="text"
       role="combobox"
       :aria-expanded="true"
@@ -341,7 +341,7 @@ onMounted(() => {
         <button
           v-for="f in savedFilters"
           :key="f.id"
-          class="tfp-row"
+          class="tfp-row tor-ring-inset"
           type="button"
           :data-template="f.name"
           :title="f.filter"
@@ -399,7 +399,7 @@ onMounted(() => {
             :aria-selected="flatRows.indexOf(row) === activeIdx"
           >
             <button
-              class="tfp-row"
+              class="tfp-row tor-ring-inset"
               type="button"
               :class="{ active: flatRows.indexOf(row) === activeIdx }"
               :data-testid="`filter-picker-field-${row.field.key}`"
@@ -481,10 +481,6 @@ onMounted(() => {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.tfp-search:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 .tfp-body {
   display: flex;
@@ -621,10 +617,6 @@ onMounted(() => {
 .tfp-row:hover,
 .tfp-row.active {
   background: var(--color-control-bg-hover);
-}
-.tfp-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .tfp-key {
   flex: none;

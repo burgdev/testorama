@@ -625,11 +625,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.leave-actions .primary:focus-visible,
-.leave-actions .ghost:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .head {
   display: flex;
   align-items: center;
@@ -681,10 +676,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .state {
   margin: 0;
   font-size: var(--tor-text-sm);
@@ -710,8 +701,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   text-decoration: underline;
 }
 .verb:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .foot-meta {

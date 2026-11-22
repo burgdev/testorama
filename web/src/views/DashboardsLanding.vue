@@ -147,10 +147,6 @@ onMounted(async () => {
 .retry:hover {
   background: var(--color-control-bg-hover);
 }
-.retry:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .empty {
   display: flex;
   flex-direction: column;

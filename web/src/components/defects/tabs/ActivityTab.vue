@@ -228,8 +228,4 @@ function actorLabel(actor: string): string {
   opacity: 0.55;
   cursor: default;
 }
-.a-more:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 </style>

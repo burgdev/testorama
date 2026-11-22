@@ -100,7 +100,7 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
             v-for="m in ['unified', 'side-by-side'] as const"
             :key="m"
             type="button"
-            class="tc-seg-btn"
+            class="tc-seg-btn tor-ring-inset"
             :aria-pressed="viewMode === m"
             :data-testid="`${testid}-mode-${m}`"
             @click="viewMode = m"
@@ -120,7 +120,7 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
             v-for="g in ['chars', 'words', 'lines'] as const"
             :key="g"
             type="button"
-            class="tc-seg-btn"
+            class="tc-seg-btn tor-ring-inset"
             :aria-pressed="compareBy === g"
             :data-testid="`${testid}-by-${g}`"
             @click="compareBy = g"
@@ -229,10 +229,6 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
   background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
   font-weight: 600;
-}
-.tc-seg-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* sameness is a muted text mark (never green — that hue is a status) */
 .tc-same {

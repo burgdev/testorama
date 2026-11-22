@@ -8,6 +8,14 @@
  * percent, a genuinely different geometry) and stays on SplitDivider's
  * raw events.
  *
+ * add-settings-redesign R1: a stored pick is the DEVICE pref
+ * `split.*` (lib/prefs/registry.ts) — never synced, cleared by
+ * "Reset layout" (Preferences → Connection & data). The legacy
+ * per-surface localStorage keys were migrated once into the device
+ * bucket. The signature keeps the historical storage-key argument
+ * (its callers are outside this lane's zone); the known keys map onto
+ * their registry entries, an unknown key degrades to session-only.
+ *
  * THE LAW (every surface, one vocabulary):
  *  - px bounds: the LEFT pane 240..560 (the 500–600 band); the RIGHT
  *    pane keeps a 280px floor (splitMax = min(560, pane − 280), never
@@ -18,8 +26,8 @@
  *  - the default is clamp(340px, 30% of the pane, 460px) and KEEPS
  *    FOLLOWING THE PANE until the user picks a width (a drag, a key,
  *    a bound); reset returns to the following default
- *  - a pick persists per-user in localStorage (one key per surface);
- *    a stored pick re-clamps into today's bounds at read and survives
+ *  - a pick persists per-user (one registry key per surface); a
+ *    stored pick re-clamps into today's bounds at read and survives
  *    the big window again
  *  - reset (double-click / Enter on the divider) lands the default AND
  *    FORGETS the stored pick — unwritten, the default follows the
@@ -30,12 +38,23 @@
  *    event as the no-observer fallback (jsdom)
  */
 import { computed, onBeforeUnmount, onMounted, ref, type ComputedRef, type Ref } from 'vue'
+import { usePrefsStore } from '@/stores/prefs'
+import { PREF_REGISTRY } from '@/lib/prefs/registry'
 
 /** the shared constants (the report's own, verbatim) */
 export const SPLIT_MIN_PX = 240
 export const SPLIT_MAX_PX = 560
 export const SPLIT_STEP_PX = 32
 export const SPLIT_DETAIL_MIN_PX = 280
+
+/** the historical per-surface storage keys → registry device prefs
+ *  (every useSplitWidth call site today; an unknown key keeps the
+ *  session-only degradation of a private-mode storage) */
+const SPLIT_PREF_KEYS: Record<string, string> = {
+  'tor.case.listWidth': 'split.case',
+  'tor.defects.listWidth': 'split.defects',
+  'tor.report.treeWidth': 'split.report',
+}
 
 export interface SplitWidthModel {
   /** the LEFT pane's width in px (the grid column) */
@@ -70,13 +89,23 @@ export function useSplitWidth(storageKey: string, splitEl: Ref<HTMLElement | nul
   function splitDefault(): number {
     return Math.round(Math.min(460, Math.max(340, paneWidth.value * 0.3)))
   }
+  /** the device pref behind this surface's stored pick ('' = the
+   *  storage key names no registry entry — session-only) */
+  const prefKey = SPLIT_PREF_KEYS[storageKey] ?? ''
+  const prefs = usePrefsStore()
+  prefs.ensureStarted()
+  const splitDefs: Record<string, (typeof PREF_REGISTRY)['split.report']> = {
+    'split.case': PREF_REGISTRY['split.case'],
+    'split.defects': PREF_REGISTRY['split.defects'],
+    'split.report': PREF_REGISTRY['split.report'],
+    'split.compare': PREF_REGISTRY['split.compare'],
+  }
   function storedSplit(): number | null {
-    try {
-      const v = Number.parseFloat(localStorage.getItem(storageKey) ?? '')
-      return Number.isFinite(v) ? clampSplit(v) : null
-    } catch {
-      return null // storage unavailable (private mode) — the default stands
-    }
+    if (!prefKey) return null // unknown surface: no persistence, the law stands
+    const def = splitDefs[prefKey]
+    if (!def) return null
+    const v = prefs.read(def)
+    return typeof v === 'number' ? clampSplit(v) : null
   }
 
   const storedOnLoad = storedSplit()
@@ -87,11 +116,8 @@ export function useSplitWidth(storageKey: string, splitEl: Ref<HTMLElement | nul
   const picked = ref(storedOnLoad !== null)
 
   function persist() {
-    try {
-      localStorage.setItem(storageKey, String(width.value))
-    } catch {
-      /* no storage — the width still applies for this view */
-    }
+    if (!prefKey) return // unknown surface: the width still applies for this view
+    prefs.set(prefKey, width.value)
   }
   function setWidth(w: number, persistNow = true) {
     // every caller is a user gesture (a drag position, an arrow step,
@@ -114,11 +140,7 @@ export function useSplitWidth(storageKey: string, splitEl: Ref<HTMLElement | nul
   function reset() {
     picked.value = false
     width.value = splitDefault()
-    try {
-      localStorage.removeItem(storageKey)
-    } catch {
-      /* no storage — the width still resets for this view */
-    }
+    if (prefKey) prefs.resetKey(prefKey)
   }
 
   /** the width against today's pane: a PICK only re-clamps (it

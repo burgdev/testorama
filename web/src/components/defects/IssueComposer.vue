@@ -231,7 +231,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
             >
               <button
                 type="button"
-                class="c-fmt"
+                class="c-fmt tor-ring-inset"
                 :aria-pressed="format === 'markdown'"
                 data-testid="composer-format-markdown"
                 @click="setFormat('markdown')"
@@ -240,7 +240,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
               </button>
               <button
                 type="button"
-                class="c-fmt"
+                class="c-fmt tor-ring-inset"
                 :aria-pressed="format === 'text'"
                 data-testid="composer-format-text"
                 @click="setFormat('text')"
@@ -307,9 +307,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
   border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
-}
-.composer:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
 }
 .c-head {
   display: flex;
@@ -409,10 +406,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
   background: var(--color-intent-primary-bg);
   color: var(--color-intent-primary-on-bg);
 }
-.c-fmt:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .c-title {
   margin: 0;
   color: var(--color-text-primary);
@@ -459,10 +452,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
 .btn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .btn:disabled {
   opacity: 0.55;

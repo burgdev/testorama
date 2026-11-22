@@ -48,9 +48,29 @@ func (s *Server) routesSettings(m *http.ServeMux) {
 
 	m.HandleFunc("GET /api/v1/me/prefs", s.handleMyPrefsGet)
 	m.HandleFunc("PUT /api/v1/me/prefs", s.handleMyPrefsSet)
+	m.HandleFunc("DELETE /api/v1/me/prefs", s.handleMyPrefsReset)
 	m.HandleFunc("DELETE /api/v1/me/prefs/{key}", s.handleMyPrefsDelete)
 	m.HandleFunc("GET /api/v1/me/prefs/export", s.handleMyPrefsExport)
 	m.HandleFunc("POST /api/v1/me/prefs/import", s.handleMyPrefsImport)
+}
+
+// refuseAnonymousPrefs refuses the shared anonymous principal (auth=none
+// — add-settings-redesign §3.3): every browser on such a server IS that
+// one principal, so server-side prefs would be one row shared by every
+// visitor (A8). All four writes answer 403 prefs-need-identity; the list
+// and export answer empty instead (the browser keeps its local bucket).
+// The single-admin mode's optional anonymous READ principal
+// (middleware.go, a bare Principal{Kind: KindAnonymous} with read:*
+// behind a !isWriteMethod guard) can never reach a write handler, so the
+// kind check covers exactly the shared-principal case.
+func (s *Server) refuseAnonymousPrefs(w http.ResponseWriter, r *http.Request) bool {
+	if p := auth.PrincipalFromContext(r.Context()); p != nil && p.Kind == auth.KindAnonymous {
+		s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: http.StatusForbidden, Code: "prefs-need-identity",
+			Message:  "Preferences sync needs a signed-in user; this browser keeps them locally.",
+			Guidance: "sign in to sync preferences across browsers — on an auth=none server every visitor shares the anonymous principal, so nothing is stored server-side"})
+		return true
+	}
+	return false
 }
 
 // settingsActor renders the audit actor for the request's principal.
@@ -545,6 +565,11 @@ func (s *Server) handleGlobalSettingsImport(w http.ResponseWriter, r *http.Reque
 // --- user plane (settings:self) ------------------------------------------------------------------
 
 func (s *Server) handleMyPrefsGet(w http.ResponseWriter, r *http.Request) {
+	// auth=none: the shared principal keeps no server prefs — empty list
+	if p := auth.PrincipalFromContext(r.Context()); p != nil && p.Kind == auth.KindAnonymous {
+		writeJSONRaw(w, http.StatusOK, map[string]any{"data": []map[string]any{}})
+		return
+	}
 	entries, aerr := s.q.ListUserPrefs(r.Context(), settingsActor(r))
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -554,6 +579,9 @@ func (s *Server) handleMyPrefsGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMyPrefsSet(w http.ResponseWriter, r *http.Request) {
+	if s.refuseAnonymousPrefs(w, r) {
+		return
+	}
 	var body struct {
 		Values map[string]json.RawMessage `json:"values"`
 	}
@@ -583,7 +611,28 @@ func (s *Server) handleMyPrefsSet(w http.ResponseWriter, r *http.Request) {
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": entries})
 }
 
+// handleMyPrefsReset deletes EVERY pref of the caller (the total
+// reset — unregistered keys included), audited prefs.reset.
+func (s *Server) handleMyPrefsReset(w http.ResponseWriter, r *http.Request) {
+	if s.refuseAnonymousPrefs(w, r) {
+		return
+	}
+	principal := settingsActor(r)
+	if aerr := s.q.ResetUserPrefs(r.Context(), principal); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: principal, Action: "prefs.reset", Target: "prefs:" + principal,
+		SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleMyPrefsDelete(w http.ResponseWriter, r *http.Request) {
+	if s.refuseAnonymousPrefs(w, r) {
+		return
+	}
 	principal, key := settingsActor(r), r.PathValue("key")
 	if aerr := s.q.DeleteUserPref(r.Context(), principal, key); aerr != nil {
 		s.writeErr(w, aerr)
@@ -597,6 +646,14 @@ func (s *Server) handleMyPrefsDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMyPrefsExport(w http.ResponseWriter, r *http.Request) {
+	// auth=none: the shared principal exports nothing (an empty doc,
+	// never a refusal — the UI's export button just yields an empty file)
+	if p := auth.PrincipalFromContext(r.Context()); p != nil && p.Kind == auth.KindAnonymous {
+		writeJSONRaw(w, http.StatusOK, map[string]any{"data": &query.SettingsExportDoc{
+			SchemaVersion: query.SettingsSchemaVersion, Plane: "user",
+			Settings: map[string]json.RawMessage{}}})
+		return
+	}
 	doc, err := s.q.ExportUser(r.Context(), settingsActor(r))
 	if err != nil {
 		s.writeErr(w, err)
@@ -606,6 +663,9 @@ func (s *Server) handleMyPrefsExport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMyPrefsImport(w http.ResponseWriter, r *http.Request) {
+	if s.refuseAnonymousPrefs(w, r) {
+		return
+	}
 	doc, apply, aerr := s.decodeImportBody(w, r, "user")
 	if aerr != nil || doc == nil {
 		return

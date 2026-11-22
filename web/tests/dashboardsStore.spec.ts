@@ -54,7 +54,10 @@ const BOARDS = [
   board('me1', 'personal', 0, 'Nightly'),
 ]
 
-/** one GET-world: list + templates + settings rows + prefs rows */
+/** one GET-world: list + templates + settings rows + prefs rows.
+ *  R1: the `dashboards` pref rides the prefs STORE — the world seeds a
+ *  signed-in auth (the engine GETs /me/prefs itself) unless the test
+ *  asks for the anonymous/local plane. */
 function world(opts: {
   boards?: Dashboard[]
   projectDefault?: string
@@ -62,18 +65,28 @@ function world(opts: {
   userPrefs?: unknown
   prefsFail?: boolean
   prefsBlip?: boolean
+  auth?: 'user' | 'anonymous'
 }) {
   localStorage.clear()
   sessionStorage.clear()
+  const auth = useAuthStore()
+  if (opts.auth === 'anonymous') {
+    auth.$patch({ status: 'anonymous', profile: { kind: 'anonymous', id: 'anonymous', name: 'anonymous', scopes: [], projects: [] } as never })
+  } else {
+    auth.$patch({
+      status: 'user',
+      profile: { user: { id: 'u1', login: 'ada', display_name: 'Ada', is_admin: false } } as never,
+    })
+  }
   apiMock.mockImplementation((p: string, o?: { method?: string }) => {
     if (p === '/api/v1/me/prefs' && o?.method === 'PUT') return Promise.resolve({ data: [] })
     if (p === '/api/v1/me/prefs') {
-      // a REFUSED read is an auth refusal (ApiError 403) — the plane
-      // policy (review re-ver): only 401/403 fail over to local; a
-      // 500/network blip keeps the server plane retryable
+      // a REFUSED read is an auth refusal — under the prefs engine the
+      // LOCAL plane is an identity state (anonymous / principal), not
+      // an HTTP failure; the 403 shape stays for the none-mode walls
       if (opts.prefsFail) return Promise.reject(new ApiError(403, 'forbidden', 'forbidden'))
-      // a transient BLIP (500): the write guard must refuse to PUT
-      // over the unloaded prefs (review re-ver 2: the data-loss path)
+      // a transient BLIP (500): the prefs engine keeps the bucket and
+      // marks writes pending — the dashboards layer still resolves
       if (opts.prefsBlip) return Promise.reject(new ApiError(500, 'boom', 'internal'))
       return Promise.resolve({ data: opts.userPrefs === undefined ? [] : [{ key: USER_PREF_KEY, value: opts.userPrefs }] })
     }
@@ -90,6 +103,10 @@ function world(opts: {
     return Promise.resolve({ data: [] })
   })
 }
+
+/** the prefs engine coalesces writes 400ms — the PUT-assertion tests
+ *  wait out one window */
+const flushWrites = () => new Promise((r) => setTimeout(r, 460))
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -194,6 +211,7 @@ describe('prefs writes: pin / unpin / reorder / my default', () => {
     const store = useDashboardsStore()
     await store.load('demo')
     await store.setMyDefault('demo', 'me2')
+    await flushWrites()
     const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
     expect(put?.[1]).toEqual(
       expect.objectContaining({ body: { values: { [USER_PREF_KEY]: { demo: { default: 'me2' } } } } }),
@@ -205,6 +223,7 @@ describe('prefs writes: pin / unpin / reorder / my default', () => {
     const store = useDashboardsStore()
     await store.load('demo')
     await store.reorder('demo', 0, 2) // p1 → slot 2: [p2, me1, p1, me2]... then default-first reorders
+    await flushWrites()
     const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
     const body = (put?.[1] as { body: { values: Record<string, unknown> } }).body
     expect(body.values[USER_PREF_KEY]).toEqual({ demo: { tabs: ['p2', 'me1', 'p1', 'me2'] } })
@@ -217,7 +236,9 @@ describe('prefs writes: pin / unpin / reorder / my default', () => {
     const store = useDashboardsStore()
     await store.load('demo')
     await store.unpin('demo', 'p2')
+    await flushWrites()
     await store.pin('demo', 'p2')
+    await flushWrites()
     const last = [...apiMock.mock.calls].reverse().find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
     const body = (last?.[1] as { body: { values: Record<string, unknown> } }).body
     // pin MATERIALIZES the explicit list (it was the fallback order) with
@@ -230,6 +251,7 @@ describe('prefs writes: pin / unpin / reorder / my default', () => {
     const store = useDashboardsStore()
     await store.load('demo')
     await store.setMyTabs('demo', ['p1', 'p2'])
+    await flushWrites()
     const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
     const body = (put?.[1] as { body: { values: Record<string, unknown> } }).body
     const map = body.values[USER_PREF_KEY] as Record<string, { default?: string }>
@@ -246,6 +268,7 @@ describe('prefs writes: pin / unpin / reorder / my default', () => {
     store.userPrefs = {}
     for (let i = 0; i < 60; i++) store.userPrefs[`project-with-a-long-name-number-${i}`] = { tabs: ['board-id-0123456789', 'board-id-0123456789b', 'board-id-0123456789c'] }
     await store.setMyDefault('demo', 'p1')
+    await flushWrites()
     const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
     const body = (put?.[1] as { body: { values: Record<string, string> } }).body
     const serialized = JSON.stringify(body.values[USER_PREF_KEY])
@@ -254,46 +277,55 @@ describe('prefs writes: pin / unpin / reorder / my default', () => {
     expect(serialized).toContain('"demo":{"default":"p1"}')
   })
 
-  it('a transient prefs-read BLIP never wipes the server prefs: the write guard refuses (review re-ver 2)', async () => {
-    world({ prefsBlip: true })
+  it('a transient prefs-read BLIP keeps the plane server-side and never wipes: the write carries the real map', async () => {
+    world({ prefsBlip: true, userPrefs: { demo: { default: 'me1' } } })
     const store = useDashboardsStore()
     await store.load('demo')
-    // the blip kept the server plane, prefs UNLOADED (retryable)
+    // the engine kept the bucket; the dashboards layer still resolves
+    // (the R1 contract: a blip is OFFLINE, never a plane switch — the
+    // LOCAL truth serves until the server answers again)
     expect(store.prefsPlane).not.toBe('local')
-    expect(store.prefsLoaded).toBe(false)
-    // a pin under the blip: persistUserPrefs refuses — NO PUT is issued
+    expect(store.prefsLoaded).toBe(true)
+    // a pin under the blip: the write goes through the engine — its
+    // eventual PUT carries the real per-project map (never a {}-built
+    // wipe; the offline-pending law is pinned in prefsStore.spec)
     const ok = await store.pin('demo', 'p1')
-    expect(ok).toBe(false)
-    expect(apiMock.mock.calls.some(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')).toBe(false)
-    // no local mirror was forked either (the server plane held)
-    expect(localStorage.getItem('testorama.dash.demo.prefs')).toBeNull()
+    expect(ok).toBe(true)
+    await flushWrites()
+    const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
+    const body = (put?.[1] as { body: { values: Record<string, unknown> } }).body
+    expect((body.values[USER_PREF_KEY] as Record<string, unknown>).demo).toBeTruthy()
   })
 
-  it('a refused prefs read moves the plane LOCAL: writes mirror per project', async () => {
-    world({ prefsFail: true })
+  it('the ANONYMOUS plane is LOCAL: no /me/prefs traffic, writes land in the local bucket', async () => {
+    world({ auth: 'anonymous' })
     const store = useDashboardsStore()
     await store.load('demo')
     expect(store.prefsPlane).toBe('local')
     await store.setMyDefault('demo', 'me1')
-    // no server PUT happened; the local mirror carries the entry
-    expect(apiMock.mock.calls.some(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')).toBe(false)
-    expect(JSON.parse(localStorage.getItem('testorama.dash.demo.prefs') ?? '{}')).toEqual({ default: 'me1' })
-    // and the resolution reads the mirror
+    // the engine never even READS /me/prefs for a local owner
+    expect(apiMock.mock.calls.some(([p]) => p === '/api/v1/me/prefs')).toBe(false)
+    // the local bucket carries the entry (the old per-project mirrors
+    // are gone — the bucket is the one local plane)
+    const bucket = JSON.parse(localStorage.getItem('testorama.prefs.v1:local') ?? '{}')
+    expect(bucket.values[USER_PREF_KEY]).toEqual({ demo: { default: 'me1' } })
+    // and the resolution reads it
     expect(store.defaultId('demo')).toBe('me1')
   })
 
-  it('a refused prefs WRITE (403 mid-session) falls to the local mirror too', async () => {
-    world({})
+  it('the one-time legacy mirror FOLD: per-project mirrors merge into the local bucket, then die', async () => {
+    world({ auth: 'anonymous' })
+    localStorage.setItem('testorama.dash.demo.prefs', JSON.stringify({ default: 'me1' }))
+    localStorage.setItem('testorama.dash.other.prefs', JSON.stringify({ tabs: ['p1'] }))
     const store = useDashboardsStore()
     await store.load('demo')
-    expect(store.prefsPlane).toBe('server')
-    apiMock.mockImplementation((p: string, o?: { method?: string }) => {
-      if (p === '/api/v1/me/prefs' && o?.method === 'PUT') return Promise.reject(new ApiError(403, 'forbidden', 'forbidden'))
-      return Promise.resolve({ data: [] })
-    })
-    await store.setMyDefault('demo', 'me2')
-    expect(store.prefsPlane).toBe('local')
-    expect(JSON.parse(localStorage.getItem('testorama.dash.demo.prefs') ?? '{}')).toEqual({ default: 'me2' })
+    // folded into the bucket's dashboards map…
+    const bucket = JSON.parse(localStorage.getItem('testorama.prefs.v1:local') ?? '{}')
+    expect(bucket.values[USER_PREF_KEY]).toEqual({ demo: { default: 'me1' }, other: { tabs: ['p1'] } })
+    // …and the legacy keys are gone
+    expect(localStorage.getItem('testorama.dash.demo.prefs')).toBeNull()
+    expect(localStorage.getItem('testorama.dash.other.prefs')).toBeNull()
+    expect(store.defaultId('demo')).toBe('me1')
   })
 })
 
@@ -349,6 +381,7 @@ describe('board writes + auto-pin (design 2.5)', () => {
     expect(d?.id).toBe('fresh')
     // the list gained the board and the prefs PUT pinned it first
     expect(store.board('demo', 'fresh')?.name).toBe('New board')
+    await flushWrites()
     const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
     const body = (put?.[1] as { body: { values: Record<string, unknown> } }).body
     // auto-pin APPENDS the new board (a pin never hijacks the leading
@@ -372,11 +405,13 @@ describe('board writes + auto-pin (design 2.5)', () => {
   })
 })
 
-// ── the fix-first round (slice B review): plane policy, LRU order,
-//    local-plane hydration ────────────────────────────────────────────
+// ── the fix-first round (slice B review), R1 shape: the prefs engine
+//    owns the write plane — offline-pending replaces the old mirror
+//    failovers (pinned in prefsStore.spec: a failed PUT stays pending
+//    and retries; an auth refusal re-resolves the owner)
 
-describe('the prefs write plane policy (review defect 1)', () => {
-  it('a 500 on the prefs PUT KEEPS the server plane; the optimistic value stands and surfaces false', async () => {
+describe('the prefs write plane policy (review defect 1, the R1 contract)', () => {
+  it('a 500 on the prefs PUT keeps the plane; the value stands and rides the pending flag (offline · will sync)', async () => {
     world({})
     const store = useDashboardsStore()
     await store.load('demo')
@@ -387,27 +422,17 @@ describe('the prefs write plane policy (review defect 1)', () => {
       return Promise.resolve({ data: [] })
     })
     const ok = await store.setMyDefault('demo', 'me1')
-    expect(ok).toBe(false) // the caller surfaces it (a blip, not a refusal)
+    expect(ok).toBe(true) // the write applied locally — the engine retries
     expect(store.prefsPlane).toBe('server') // the plane NEVER flips on a blip
-    // the optimistic session state stands (a retry on the next write)
+    // the value stands for the session…
     expect(store.prefsFor('demo').default).toBe('me1')
+    await flushWrites()
+    // …and the bucket carries it PENDING (the offline contract)
+    const bucket = JSON.parse(localStorage.getItem('testorama.prefs.v1:user:u1') ?? '{}')
+    expect(bucket.values[USER_PREF_KEY].demo.default).toBe('me1')
+    expect(bucket.pending[USER_PREF_KEY]).toBe(true)
     // no local mirror was written (that would fork the data silently)
     expect(localStorage.getItem('testorama.dash.demo.prefs')).toBeNull()
-  })
-
-  it('a 401 on the PUT switches the plane local and mirrors the touched project', async () => {
-    world({})
-    const store = useDashboardsStore()
-    await store.load('demo')
-    apiMock.mockImplementation((p: string, o?: { method?: string }) => {
-      if (p === '/api/v1/me/prefs' && o?.method === 'PUT')
-        return Promise.reject(new ApiError(401, 'unauth', 'no session'))
-      return Promise.resolve({ data: [] })
-    })
-    const ok = await store.setMyDefault('demo', 'me2')
-    expect(ok).toBe(true) // the data is SAFE on the local plane
-    expect(store.prefsPlane).toBe('local')
-    expect(JSON.parse(localStorage.getItem('testorama.dash.demo.prefs') ?? '{}')).toEqual({ default: 'me2' })
   })
 })
 
@@ -426,6 +451,7 @@ describe('LRU eviction ORDER (review defect 3: touch A,B,A,C evicts A first — 
     // ...then a third fat entry tips it over the 3800-byte cap
     store.userPrefs.C = { tabs: fatTabs('cccc') }
     await store.persistUserPrefs('C') // → [B, A, C] → evict B (the oldest)
+    await flushWrites()
     const final = JSON.stringify(store.userPrefs)
     expect(final).not.toContain('"B"')
     expect(final).toContain('"A"')
@@ -440,19 +466,23 @@ describe('LRU eviction ORDER (review defect 3: touch A,B,A,C evicts A first — 
 })
 
 describe('local-plane hydration (review defect 2: reload must not wipe saved tabs)', () => {
-  it('a refused prefs read hydrates the mirrors; a later default write MERGES, never clobbers', async () => {
-    // session 1: /me/prefs refused → the local plane; the caller pins tabs
+  it('a refused read keeps the ACCOUNT bucket: writes merge into the per-project map, never clobber it', async () => {
+    // the R1 shape of the old mirror law: a refused GET is OFFLINE, not
+    // a plane switch — writes persist into the account bucket (pending)
+    // and the per-project entries MERGE, never clobber each other
     world({ prefsFail: true })
     const s1 = useDashboardsStore()
     await s1.load('demo')
-    expect(s1.prefsPlane).toBe('local')
     await s1.setMyTabs('demo', ['me1', 'p2'])
-    expect(JSON.parse(localStorage.getItem('testorama.dash.demo.prefs') ?? '{}')).toEqual({ tabs: ['me1', 'p2'] })
+    const bucket1 = JSON.parse(localStorage.getItem('testorama.prefs.v1:user:u1') ?? '{}')
+    expect(bucket1.values[USER_PREF_KEY].demo).toEqual({ tabs: ['me1', 'p2'] })
 
-    // session 2 (a reload): a FRESH store + pinia, prefs refused again.
-    // NO world() here — its localStorage.clear() would wipe the very
-    // mirror this test is re-reading
+    // session 2 (a reload): a FRESH store + pinia; the read still
+    // refused. NO world() — its localStorage.clear() would wipe the
+    // bucket this test re-reads
     setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.$patch({ status: 'user', profile: { user: { id: 'u1', login: 'ada', display_name: 'Ada', is_admin: false } } as never })
     apiMock.mockImplementation((p: string) => {
       if (p === '/api/v1/me/prefs') return Promise.reject(new ApiError(403, 'forbidden', 'forbidden'))
       if (p.endsWith('/dashboards/templates')) return Promise.resolve({ data: [] })
@@ -462,19 +492,20 @@ describe('local-plane hydration (review defect 2: reload must not wipe saved tab
     })
     const s2 = useDashboardsStore()
     await s2.load('demo')
-    // the mirror hydrated into the REACTIVE map: reads render, and the
-    // resolution still resolves the saved tabs
+    // the bucket hydrated into the REACTIVE map: the resolution still
+    // resolves the saved tabs
     expect(s2.prefsFor('demo').tabs).toEqual(['me1', 'p2'])
     expect(s2.tabs('demo')).toEqual(['me1', 'p2'])
     // the data-loss regression: writing a default must keep the tabs
     await s2.setMyDefault('demo', 'p2')
-    expect(JSON.parse(localStorage.getItem('testorama.dash.demo.prefs') ?? '{}')).toEqual({
+    const bucket2 = JSON.parse(localStorage.getItem('testorama.prefs.v1:user:u1') ?? '{}')
+    expect(bucket2.values[USER_PREF_KEY].demo).toEqual({
       default: 'p2',
       tabs: ['me1', 'p2'],
     })
   })
 
-  it('the local plane is REACTIVE: prefsFor reads the state map, never storage', async () => {
+  it('the reactive map serves prefsFor from STATE, never storage', async () => {
     world({ prefsFail: true })
     const store = useDashboardsStore()
     await store.load('demo')

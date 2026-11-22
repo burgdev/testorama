@@ -26,7 +26,6 @@ import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
 import { useProjectsStore } from '@/stores/projects'
-import { useTheme } from '@/composables/useTheme'
 import ScopeEmptyState from '@/components/settings/ScopeEmptyState.vue'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
 
@@ -41,13 +40,9 @@ import FilterGroupsEditor from '@/components/settings/FilterGroupsEditor.vue'
 import RequirementsSourcesSection from '@/components/settings/RequirementsSourcesSection.vue'
 import GlobalRequirementsSources from '@/components/settings/GlobalRequirementsSources.vue'
 import MilestoneSourcesCard from '@/components/analytics/MilestoneSourcesCard.vue'
-import UserPlane from '@/components/settings/UserPlane.vue'
-import MyTokens from '@/components/settings/MyTokens.vue'
-import MySessions from '@/components/settings/MySessions.vue'
 import GlobalSettingsSection from '@/components/settings/GlobalSettingsSection.vue'
 import TemplateVarsEditor from '@/components/settings/TemplateVarsEditor.vue'
 import LinkTypesEditor from '@/components/settings/LinkTypesEditor.vue'
-import NotificationsSection from '@/components/settings/NotificationsSection.vue'
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 import SpacesSection from '@/components/settings/SpacesSection.vue'
 import VirtualProjectsSection from '@/components/settings/VirtualProjectsSection.vue'
@@ -89,14 +84,11 @@ const TOPICS: SectionDef[] = [
   { key: 'virtual-projects', label: 'Virtual projects' },
 ]
 
-/** My account: personal surfaces, never scope-dependent (P4: the
- *  Notifications subscriptions belong HERE, not under a global plane) */
-const MY_ACCOUNT: SectionDef[] = [
-  { key: 'preferences', label: 'Preferences' },
-  { key: 'tokens', label: 'Tokens' },
-  { key: 'sessions', label: 'Sessions' },
-  { key: 'notifications', label: 'Notifications' },
-]
+/** My account moved OUT (add-settings-redesign §4.1): preferences,
+ *  tokens, sessions and notifications live at /preferences/<section>
+ *  now — every legacy ?section= link redirects there in
+ *  normalizeLegacyQuery (the personal home carries no scope) */
+const MY_ACCOUNT: SectionDef[] = []
 
 const ALL_SECTIONS = [...TOPICS, ...MY_ACCOUNT]
 const sectionKeys = new Set(ALL_SECTIONS.map((s) => s.key))
@@ -106,6 +98,14 @@ const TAB_SECTION: Record<string, string> = {
   project: 'general',
   user: 'preferences',
   admin: 'general',
+}
+/** retired section keys → their Preferences home (§4.3's first rung;
+ *  the rest of the redirect table is R3's) */
+const PREFERENCES_REDIRECT: Record<string, string> = {
+  preferences: 'appearance',
+  tokens: 'tokens',
+  sessions: 'sessions',
+  notifications: 'notifications',
 }
 /** retired section keys → their home (placeholders removed, Integrations
  *  renamed Variables, Runtime folded into General at global scope) */
@@ -119,7 +119,6 @@ const SECTION_REMAP: Record<string, string> = {
 
 const route = useRoute()
 const router = useRouter()
-const { mode, set } = useTheme()
 const projects = useProjectsStore()
 
 // ── scope state (derived from the URL: back/forward stays honest) ────
@@ -167,9 +166,23 @@ function normalizeLegacyQuery() {
   let scope = validScope
   if (tab === 'admin') scope = 'global'
   let section = SECTION_REMAP[rawSection] ?? rawSection
+  // the personal sections LEFT Settings (add-settings-redesign): a
+  // legacy link lands on its /preferences home — replace, no history
+  const prefsTarget = PREFERENCES_REDIRECT[section]
+  if (prefsTarget) {
+    router.replace({ name: 'preferences', params: { section: prefsTarget } })
+    return
+  }
   // the tab fallback applies ONLY when no valid section rides the link
   // (review round: ?tab=project&section=labels kept labels, not general)
-  if (!sectionKeys.has(section) && tab && TAB_SECTION[tab]) section = TAB_SECTION[tab]
+  if (!sectionKeys.has(section) && tab && TAB_SECTION[tab]) {
+    const tabTarget = PREFERENCES_REDIRECT[TAB_SECTION[tab]]
+    if (tabTarget) {
+      router.replace({ name: 'preferences', params: { section: tabTarget } })
+      return
+    }
+    section = TAB_SECTION[tab]
+  }
   if (!sectionKeys.has(section)) section = ''
   const needsRedirect =
     Boolean(tab) ||
@@ -360,7 +373,7 @@ function onEmptyNavigate(query: Record<string, string>) {
             :key="s.key"
           >
             <button
-              class="nav-item"
+              class="nav-item tor-ring-inset"
               type="button"
               :class="{ on: section === s.key }"
               :aria-current="section === s.key ? 'page' : undefined"
@@ -371,16 +384,19 @@ function onEmptyNavigate(query: Record<string, string>) {
             </button>
           </li>
         </ul>
-        <div class="nav-group">
+        <div
+          v-if="MY_ACCOUNT.length"
+          class="nav-group"
+        >
           My account
         </div>
-        <ul>
+        <ul v-if="MY_ACCOUNT.length">
           <li
             v-for="s in MY_ACCOUNT"
             :key="s.key"
           >
             <button
-              class="nav-item"
+              class="nav-item tor-ring-inset"
               type="button"
               :class="{ on: section === s.key }"
               :aria-current="section === s.key ? 'page' : undefined"
@@ -628,16 +644,6 @@ function onEmptyNavigate(query: Record<string, string>) {
             @navigate="onEmptyNavigate"
           />
         </template>
-
-        <!-- ── My account (scope-independent) ────────────────── -->
-        <UserPlane
-          v-else-if="section === 'preferences'"
-          :theme-mode="mode"
-          @set-theme="set"
-        />
-        <MyTokens v-else-if="section === 'tokens'" />
-        <MySessions v-else-if="section === 'sessions'" />
-        <NotificationsSection v-else-if="section === 'notifications'" />
       </div>
     </div>
 
@@ -738,8 +744,8 @@ export default { name: 'SettingsView' }
   font-weight: 500;
 }
 .scopebtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   z-index: 1;
 }
 
@@ -807,10 +813,6 @@ export default { name: 'SettingsView' }
   background: var(--color-nav-item-bg-active);
   color: var(--color-nav-item-text-active);
   font-weight: 500;
-}
-.nav-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 
 .settings-body {

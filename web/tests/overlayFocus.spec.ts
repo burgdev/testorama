@@ -22,7 +22,7 @@ vi.mock('@/api/client', () => ({
 }))
 
 const FilterHelpDialog = (await import('@/components/FilterHelpDialog.vue')).default
-const MyTokens = (await import('@/components/settings/MyTokens.vue')).default
+const MyTokens = (await import('@/components/preferences/MyTokens.vue')).default
 
 beforeEach(() => {
   setActivePinia(createPinia())

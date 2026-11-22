@@ -67,6 +67,26 @@ heartbeats, an offline journal that survives outages; re-running it
 drains the journal). `testo upload` ships a finished directory as one
 streaming batch (`--report-url` adds an external report link).
 
+## Upload progress on a terminal
+
+`watch` and `upload` render a progress bar when they talk to a
+terminal: files discovered, bytes scanned, then one redrawing line —
+`↷ uploading 96.4/108.2 MiB · 1,178/1,234 files · 34s · 2.8 MiB/s` —
+resolving into a summary and the run's report link at the finish.
+Streams with unknown totals (live `watch`) degrade to a spinner with
+cumulative counters instead of inventing denominators. The bar is
+monochrome ANSI, no dependencies, and works in the thin client too.
+
+Everything else keeps today's bytes: pipes, redirects and CI runners
+never see the bar (the JSON event stream and the piped line output
+are byte-identical with and without it — the examples recipes'
+`--format json > run.jsonl` redirect relies on that). `--progress
+auto|on|off` (default `auto`, env `TESTORAMA_PROGRESS`) overrides:
+`on` forces the bar past the terminal checks — never past `--format
+json` or `-q`; `off` disables it. CI runners that attach a pty are
+detected by their environment (`CI`, `GITHUB_ACTIONS`, …) and stay
+bar-free.
+
 ## Landing a new project in a space
 
 A first push can mint its project, and a project belongs to a space.

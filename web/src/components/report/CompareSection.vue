@@ -552,7 +552,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
     <div class="sec-head">
       <button
         type="button"
-        class="sec-toggle"
+        class="sec-toggle tor-ring-inset"
         :aria-expanded="openState"
         :aria-controls="bodyId"
         :data-testid="`sec-toggle-${title.toLowerCase()}`"
@@ -973,7 +973,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
         <button
           v-if="openState && summaryVisible"
           type="button"
-          class="sec-summary"
+          class="sec-summary tor-ring-inset"
           :aria-pressed="!showOnlyChanged"
           data-testid="sec-summary"
           @click="showOnlyChanged = !showOnlyChanged"
@@ -1017,10 +1017,6 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 .sec-toggle:hover {
   background: var(--color-row-bg-hover);
-}
-.sec-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .sec-chev {
   flex: none;
@@ -1311,10 +1307,6 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   background: var(--tor-chip-bg);
   color: var(--color-text-primary);
 }
-.step-caret:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* leaves get a spacer so statuses align across depths */
 .step-caret-spacer {
   flex: none;
@@ -1430,10 +1422,6 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   background: var(--tor-diff-border);
   font-weight: 600;
 }
-.step-params-mark:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .step-params {
   display: flex;
   flex-direction: column;
@@ -1488,10 +1476,6 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 .stage-head:hover {
   background: var(--tor-chip-bg);
 }
-.stage-head:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 0;
-}
 .stage-label {
   min-width: 0;
 }
@@ -1544,10 +1528,6 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 .sec-summary:hover {
   background: var(--color-row-bg-hover);
   color: var(--color-text-secondary);
-}
-.sec-summary:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .sec-summary[aria-pressed='true'] {
   color: var(--color-text-secondary);

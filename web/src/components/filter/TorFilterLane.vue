@@ -300,7 +300,7 @@ import { computed } from 'vue'
           >
           <button
             v-else
-            class="tok-editbtn"
+            class="tok-editbtn tor-ring-inset"
             type="button"
             :aria-label="`Edit value ${v} of ${it.t.key}`"
             :title="state.closedVocab(it.t.key) ? `Pick ${it.t.key} values` : `Edit ${v}`"
@@ -404,10 +404,6 @@ import { computed } from 'vue'
   border-radius: var(--tor-radius-control);
   cursor: default;
 }
-.tok:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .tok-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -465,8 +461,8 @@ import { computed } from 'vue'
   text-decoration: underline dotted;
 }
 .tok-editbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .tok-value-edit {
@@ -535,10 +531,6 @@ import { computed } from 'vue'
 .tok-grip:hover {
   opacity: 1;
 }
-.tok-grip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .tok-grip[aria-pressed='true'] {
   opacity: 1;
   background: var(--color-accent-bg-subtle);
@@ -562,10 +554,6 @@ import { computed } from 'vue'
 .tok-xbtn:hover {
   opacity: 1;
   background: var(--color-control-bg-hover);
-}
-.tok-xbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 /* the group block: the bracket chrome + the recursive lane */
 .tok.grp {

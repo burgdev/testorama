@@ -124,6 +124,15 @@ func clientRoutePaths(t *testing.T) []string {
 		lastAt[lvl] = full
 		if !strings.Contains(lit, "pathMatch") {
 			out = append(out, full) // the catch-all owns nothing
+			// vue-router optional param (`:x?`): the route ALSO matches the
+			// path with that segment dropped — the law must see both shapes
+			// or the bare deep-link 404s while the law stays green (the
+			// R1 fix round's finding: /preferences/:section? vs /preferences)
+			if strings.HasSuffix(full, "?") {
+				if i := strings.LastIndex(full, "/"); i > 0 {
+					out = append(out, full[:i])
+				}
+			}
 		}
 	}
 	for i := 0; i < len(toks); i++ {

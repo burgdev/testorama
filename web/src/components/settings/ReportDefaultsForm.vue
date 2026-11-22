@@ -770,10 +770,6 @@ async function saveTabs() {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.tbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .tbtn:disabled {
   opacity: 0.35;
   cursor: default;
@@ -800,10 +796,6 @@ async function saveTabs() {
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
 }
-.tabadd:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .tabadd:disabled {
   opacity: 0.5;
   cursor: default;
@@ -827,10 +819,6 @@ async function saveTabs() {
 }
 .tabsave:hover:not(:disabled) {
   background: var(--color-nav-item-bg-active-hover, var(--color-accent-bg-subtle));
-}
-.tabsave:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tabsave:disabled {
   opacity: 0.5;
@@ -900,10 +888,6 @@ async function saveTabs() {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.cname:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .crm {
   border: 0;

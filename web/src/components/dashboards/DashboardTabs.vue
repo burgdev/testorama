@@ -630,7 +630,7 @@ defineExpose({
           :key="t.id"
           :ref="collectAnchor"
           :href="tabHref(t.id)"
-          class="dchip"
+          class="dchip tor-ring-inset"
           :class="{ active: t.id === activeId && onBoard, default: t.id === defaultId }"
           role="tab"
           draggable="false"
@@ -707,6 +707,7 @@ defineExpose({
           <a
             :ref="collectAnchor"
             :href="tabHref(t.id)"
+            class="tor-ring-inset"
             role="tab"
             draggable="false"
             :aria-selected="t.id === activeId && onBoard ? 'true' : 'false'"
@@ -851,7 +852,7 @@ defineExpose({
                   :class="{ active: r.id === activeId }"
                 >
                   <button
-                    class="more-open"
+                    class="more-open tor-ring-inset"
                     type="button"
                     :data-testid="`more-open-${r.id}`"
                     @click="openBoard(r.id)"
@@ -965,7 +966,7 @@ defineExpose({
                 :key="c.value"
               >
                 <button
-                  class="dsheet-choice"
+                  class="dsheet-choice tor-ring-inset"
                   type="button"
                   :aria-current="refreshValue === c.value ? 'true' : undefined"
                   :data-testid="`sheet-refresh-${c.value}`"
@@ -983,7 +984,7 @@ defineExpose({
             </ul>
           </section>
           <button
-            class="dsheet-row"
+            class="dsheet-row tor-ring-inset"
             type="button"
             data-testid="sheet-fullscreen"
             @click="fullscreenFromSheet"
@@ -1040,7 +1041,7 @@ defineExpose({
                 :class="{ active: r.id === activeId }"
               >
                 <button
-                  class="more-open"
+                  class="more-open tor-ring-inset"
                   type="button"
                   :data-testid="`more-open-${r.id}`"
                   @click="openBoard(r.id)"
@@ -1215,10 +1216,6 @@ defineExpose({
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.dchips a.dchip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* the ACTIVE law is the picker chip's: the nav tint pill (never an
  * underline — the 34px strip's grammar does not exist at this tier,
  * and its ::after bar is explicitly retired) */
@@ -1276,10 +1273,6 @@ a[role='tab']:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-a[role='tab']:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 /* the ACTIVE law (§2.2): nav-active text, weight 600, and a 2px FULL
  * underline in the intent color — a full underline, never a side stripe */
 a[role='tab'][aria-selected='true'] {
@@ -1330,10 +1323,6 @@ a[role='tab'][aria-selected='true']::after {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.dtab-menu:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .right {
   display: flex;
   align-items: center;
@@ -1363,10 +1352,6 @@ a[role='tab'][aria-selected='true']::after {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.ctl:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .ctl.icon {
   width: 28px;
   padding: 0;
@@ -1391,10 +1376,6 @@ a[role='tab'][aria-selected='true']::after {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.more-trigger:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .more-trigger .tor-nums {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
@@ -1413,10 +1394,6 @@ a[role='tab'][aria-selected='true']::after {
 }
 .primary:hover {
   background: var(--color-intent-primary-bg-hover);
-}
-.primary:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 </style>
 
@@ -1462,10 +1439,6 @@ a[role='tab'][aria-selected='true']::after {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.dsheet-close:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .dsheet-sec {
   display: flex;
   flex-direction: column;
@@ -1507,11 +1480,6 @@ a[role='tab'][aria-selected='true']::after {
 .dsheet-choice:focus-visible,
 .dsheet-row:focus-visible {
   background: var(--color-control-bg-hover);
-}
-.dsheet-choice:focus-visible,
-.dsheet-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .dsheet-choice[aria-current='true'] {
   background: var(--color-nav-item-bg-active);
@@ -1563,10 +1531,6 @@ a[role='tab'][aria-selected='true']::after {
   font: inherit;
   font-size: var(--tor-text-sm);
 }
-.more-search:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .more-empty {
   margin: 0;
   padding: var(--tor-space-2);
@@ -1617,10 +1581,6 @@ a[role='tab'][aria-selected='true']::after {
 .more-open:hover {
   background: var(--color-control-bg-hover);
 }
-.more-open:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .more-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1649,10 +1609,6 @@ a[role='tab'][aria-selected='true']::after {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.more-pin:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .more-foot {
   display: flex;
   align-items: center;
@@ -1676,10 +1632,6 @@ a[role='tab'][aria-selected='true']::after {
 .more-foot .primary:hover {
   background: var(--color-intent-primary-bg-hover);
 }
-.more-foot .primary:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .more-manage {
   color: var(--color-link-text);
   text-decoration: none;
@@ -1689,8 +1641,8 @@ a[role='tab'][aria-selected='true']::after {
   text-decoration: underline;
 }
 .more-manage:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 </style>

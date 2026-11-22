@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
         <button
           v-for="r in shownLabels"
           :key="r.token"
-          class="hkp-row"
+          class="hkp-row tor-ring-inset"
           type="button"
           role="menuitemcheckbox"
           :aria-checked="chosen.has(r.token)"
@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
         <button
           v-for="r in shownProps"
           :key="r.token"
-          class="hkp-row"
+          class="hkp-row tor-ring-inset"
           type="button"
           role="menuitemcheckbox"
           :aria-checked="chosen.has(r.token)"
@@ -345,10 +345,6 @@ onBeforeUnmount(() => {
 }
 .hkp-ic :deep(svg) {
   display: block;
-}
-.hkp-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .hkp-count {
   padding: 0 5px;
@@ -445,10 +441,6 @@ onBeforeUnmount(() => {
 }
 .hkp-row:hover {
   background: var(--color-control-bg-hover);
-}
-.hkp-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 .hkp-check {
   width: 12px;

@@ -33,7 +33,7 @@ const emit = defineEmits<{ select: [mode: CompareModeKey] }>()
       v-for="s in segments"
       :key="s.key"
       type="button"
-      class="msw-btn"
+      class="msw-btn tor-ring-inset"
       :class="{ on: s.key === active }"
       :disabled="s.disabled"
       :aria-pressed="s.key === active"
@@ -81,10 +81,6 @@ const emit = defineEmits<{ select: [mode: CompareModeKey] }>()
 .msw-btn:hover:not(:disabled):not(.on) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.msw-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .msw-btn.on {
   background: var(--color-nav-item-bg-active);

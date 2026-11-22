@@ -182,7 +182,7 @@ func probeLandedHashes(ctx context.Context, cl *client, project, runID string, h
 // it and the lane's explicit close finishes).
 func chunkedUploadPost(ctx context.Context, cl *client, root, proj, ref, title string,
 	live bool, reportURL string, envProps map[string]string, hdrs map[string]string,
-	chunk []string) (batchResult, error) {
+	chunk []string, onRead func(int64)) (batchResult, error) {
 	q := url.Values{}
 	if title != "" {
 		q.Set("title", title)
@@ -198,7 +198,7 @@ func chunkedUploadPost(ctx context.Context, cl *client, root, proj, ref, title s
 	// law, applied per chunk).
 	cl.SetMaxResponseBytes(apiclient.BatchAckCap(len(chunk)))
 	var res batchResult
-	zs := zipSelectedStream(ctx, root, chunk, reportURL, envProps)
+	zs := zipSelectedStream(ctx, root, chunk, reportURL, envProps, onRead)
 	err := cl.Call(ctx, http.MethodPost, p, "application/zip", zs, &res, hdrs)
 	zs.finish(err)
 	return res, err

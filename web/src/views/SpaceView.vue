@@ -283,8 +283,8 @@ onMounted(async () => {
 }
 
 .back:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 
@@ -360,10 +360,6 @@ onMounted(async () => {
   border-color: var(--color-intent-primary-bg-hover);
 }
 
-.member:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .member {

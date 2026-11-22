@@ -200,7 +200,7 @@ function onRowClick(v: MatrixVariant, e: Event) {
           <tr
             v-for="v in g.rows"
             :key="v.rid"
-            class="pvt-row"
+            class="pvt-row tor-ring-inset"
             :class="{ target: v.rid === targetRid, base: v.rid === baseRid }"
             :data-testid="`pvt-row-${v.rid}`"
             tabindex="0"
@@ -264,7 +264,7 @@ function onRowClick(v: MatrixVariant, e: Event) {
         <tr
           v-for="v in flatRows"
           :key="v.rid"
-          class="pvt-row"
+          class="pvt-row tor-ring-inset"
           :class="{ target: v.rid === targetRid, base: v.rid === baseRid }"
           :data-testid="`pvt-row-${v.rid}`"
           tabindex="0"
@@ -387,10 +387,6 @@ function onRowClick(v: MatrixVariant, e: Event) {
 .pvt-sort:hover {
   color: var(--color-text-primary);
 }
-.pvt-sort:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .pvt-sort-arrow {
   visibility: hidden;
   color: var(--color-text-muted);
@@ -408,10 +404,6 @@ function onRowClick(v: MatrixVariant, e: Event) {
 }
 .pvt-row:hover {
   background: var(--color-row-bg-hover, var(--color-control-bg-hover));
-}
-.pvt-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .pvt-row.target {
   background: var(--color-accent-bg-subtle);
@@ -488,10 +480,6 @@ function onRowClick(v: MatrixVariant, e: Event) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.pvt-setbase:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 0;
-}
 /* group headers (S2): the grouped param's value + status capsules,
    worst-first — the ChangeList/CaseRunGroups group grammar */
 .pvt-grouph-cell {
@@ -546,10 +534,6 @@ function onRowClick(v: MatrixVariant, e: Event) {
 .pvt-grouph-cmp:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.pvt-grouph-cmp:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .pvt-label {
   margin-left: 6px;

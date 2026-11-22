@@ -306,7 +306,7 @@ function downloadFull() {
       >
         <div
           ref="dialogRef"
-          class="rgf-modal-panel"
+          class="rgf-modal-panel tor-ring-inset"
           tabindex="-1"
           @keydown.tab="trapTab"
         >
@@ -444,10 +444,6 @@ function downloadFull() {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.rgf-open:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rgf-err-pre {
   margin: 0;
   max-height: 180px;
@@ -528,10 +524,6 @@ function downloadFull() {
   background: var(--color-bg-primary);
   box-shadow: var(--tor-shadow-overlay, 0 12px 40px rgb(0 0 0 / 0.24));
   overflow: hidden;
-}
-.rgf-modal-panel:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .rgf-modal-head {
   flex: none;

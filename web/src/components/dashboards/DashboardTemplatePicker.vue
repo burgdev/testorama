@@ -59,10 +59,6 @@ defineEmits<{ create: [t: DashboardTemplate] }>()
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
-.tpl:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
 .tpl:disabled {
   opacity: 0.6;
   cursor: default;

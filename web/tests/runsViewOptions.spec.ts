@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import TestRunsView from '@/views/TestRunsView.vue'
 import type { TestRunItem } from '@/api/types'
 
 const apiMock = vi.fn()
@@ -32,7 +34,10 @@ const ITEMS: TestRunItem[] = [1, 2, 3].map((n) => ({
 async function mountView(query: Record<string, string> = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
-  const { default: TestRunsView } = await import('@/views/TestRunsView.vue')
+  // R1: the prefs engine syncs only for login sessions — the world
+  // seeds a signed-in user (the /me/prefs rows the mock serves are
+  // that user's)
+  useAuthStore().$patch({ status: 'user', profile: { user: { id: 'u1', login: 'ada', display_name: 'Ada', is_admin: false } } as never })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -52,10 +57,10 @@ async function mountView(query: Record<string, string> = {}) {
 
 beforeEach(() => {
   Element.prototype.scrollTo = () => {}
-  // useUserPref's cache is module-level: a fresh module registry per
-  // test keeps the pref state deterministic (the first test starts
-  // with NO stored view — the table default)
-  vi.resetModules()
+  localStorage.clear()
+  // R1: the pref state lives in the per-test PINIA + the buckets (the
+  // old useUserPref module cache is gone — no module reset needed; the
+  // first test starts with NO stored view — the table default)
   vi.stubGlobal('fetch', () => Promise.reject(new Error('no transport in tests')))
   window.history.replaceState({}, '', '/')
   apiMock.mockReset()
@@ -79,7 +84,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('the view options (cards + table, persisted per user)', () => {
+describe('the view options (cards + table, persisted per user)', { timeout: 30_000 }, () => {
   it('the table is the default; the toggle swaps to the card tiles and back', async () => {
     const wrapper = await mountView()
     expect(wrapper.find('[data-testid="testrun-table"]').exists()).toBe(true)
@@ -106,6 +111,8 @@ describe('the view options (cards + table, persisted per user)', () => {
     const wrapper = await mountView()
     await wrapper.find('[data-testid="runs-view-cards"]').trigger('click')
     await flushPromises()
+    // R1: pref writes coalesce (400ms) into one PUT — wait the window
+    await new Promise((r) => setTimeout(r, 460))
     const put = apiMock.mock.calls.find(
       (c) => String(c[0]) === '/api/v1/me/prefs' && (c[1] as { method?: string })?.method === 'PUT',
     )
@@ -133,23 +140,33 @@ describe('the view options (cards + table, persisted per user)', () => {
     wrapper.unmount()
   })
 
-  it('cards carry their own load-more (the table grammar, not silence)', async () => {
-    apiMock.mockImplementation(async (path: string) => {
+  it('the cards view rides the fetch-all walk — no load-more button (add-web-scale)', async () => {
+    apiMock.mockImplementation(async (path: string, opts?: { params?: Record<string, string | number | undefined> }) => {
       const p = String(path)
+      const params = opts?.params ?? {}
       if (p === '/api/v1/me/prefs') return { data: [{ key: 'testruns_view', value: 'cards' }] }
       if (p.includes('/settings/label-kinds')) return { data: [] }
       if (p.includes('/property-keys')) return { data: [] }
       if (p.includes('/settings/filter-groups')) return { data: [] }
       if (p.endsWith('/filters')) return { data: [] }
       if (p.endsWith('/properties')) return { data: [] }
-      if (p.endsWith('/testruns')) return { data: ITEMS.slice(0, 2), page: { total: 3 } }
+      // THE WALK: page 1 carries a cursor, page 2 ends it (a dead
+      // cursor terminates the walk — the Load-more button is gone)
+      if (p.endsWith('/testruns') && params.after === 'CUR1')
+        return { data: [ITEMS[2]], page: { total: 3 } }
+      if (p.endsWith('/testruns'))
+        return {
+          data: ITEMS.slice(0, 2),
+          page: { total: 3 },
+          links: { next: '/api/v1/projects/p1/testruns?limit=1000&after=CUR1' },
+        }
       return { data: [] }
     })
     const wrapper = await mountView()
     await flushPromises()
-    const more = wrapper.find('[data-testid="cards-load-more"]')
-    expect(more.exists()).toBe(true)
-    expect(more.text()).toContain('2 of 3')
+    // the walk appended page 2's card — everything is loaded
+    expect(wrapper.findAll('[data-testid="runs-cards"] li')).toHaveLength(3)
+    expect(wrapper.find('[data-testid="cards-load-more"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

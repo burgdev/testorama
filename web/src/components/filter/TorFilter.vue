@@ -1923,7 +1923,7 @@ defineExpose({
                 >
                 <button
                   v-else
-                  class="tok-editbtn"
+                  class="tok-editbtn tor-ring-inset"
                   type="button"
                   :aria-label="`Edit value ${v} of ${term.t.key}`"
                   :title="closedVocab(term.t.key) ? `Pick ${term.t.key} values` : `Edit ${v}`"
@@ -2671,10 +2671,6 @@ defineExpose({
   border-radius: var(--tor-radius-control);
   cursor: default;
 }
-.tok:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .tok-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2738,8 +2734,8 @@ defineExpose({
   text-decoration: underline dotted;
 }
 .tok-editbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .tok-value-edit {
@@ -2867,10 +2863,6 @@ defineExpose({
 .tok-xbtn:hover {
   opacity: 1;
   background: var(--color-control-bg-hover);
-}
-.tok-xbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tok.named .tok-x {
   display: inline-flex;
@@ -3244,8 +3236,8 @@ defineExpose({
   height: 14px;
 }
 .torf-expert-toggle:focus-within {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .torf-expert-label {
@@ -3435,10 +3427,6 @@ defineExpose({
 .tok-grip:focus-visible,
 .tok-grip:hover {
   opacity: 1;
-}
-.tok-grip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tok-grip[aria-pressed='true'] {
   opacity: 1;

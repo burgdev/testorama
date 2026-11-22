@@ -66,7 +66,7 @@ function pick(type: WidgetType) {
         :key="t.type"
       >
         <button
-          class="pal-row"
+          class="pal-row tor-ring-inset"
           type="button"
           role="option"
           aria-selected="false"
@@ -108,10 +108,6 @@ function pick(type: WidgetType) {
   border-color: var(--color-accent-border);
   border-style: solid;
 }
-.pal-trigger:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .palette-list {
   margin: 0;
   padding: 4px;
@@ -138,10 +134,6 @@ function pick(type: WidgetType) {
 .pal-row:hover,
 .pal-row:focus-visible {
   background: var(--color-control-bg-hover);
-}
-.pal-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .pal-icon {
   display: inline-flex;

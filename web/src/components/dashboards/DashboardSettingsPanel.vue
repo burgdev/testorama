@@ -361,10 +361,6 @@ function doDelete() {
   font: inherit;
   font-size: var(--tor-text-xs);
 }
-.f input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .scope-line {
   display: inline-flex;
   align-items: center;
@@ -420,10 +416,6 @@ function doDelete() {
   background: var(--color-status-failed-bg-subtle);
   color: var(--color-status-failed-text);
 }
-.rm:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .add-var {
   display: inline-flex;
   align-items: center;
@@ -443,10 +435,6 @@ function doDelete() {
 .add-var:focus-visible {
   color: var(--color-intent-primary-text);
   border-color: var(--color-accent-border);
-}
-.add-var:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .ghost,
 .primary {
@@ -480,11 +468,6 @@ function doDelete() {
   background: var(--color-intent-primary-bg);
   color: var(--color-intent-primary-on-bg);
   font-weight: 500;
-}
-.ghost:focus-visible,
-.primary:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .danger-zone {
   border-top: 1px solid var(--color-border-subtle);

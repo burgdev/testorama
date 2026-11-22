@@ -82,6 +82,11 @@ func Watch(args []string) error {
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
 	space := fs.String("space", os.Getenv("TESTORAMA_SPACE"),
 		"space (slug, id, or \"general\") a NEW project mints into on first push (env TESTORAMA_SPACE; existing projects keep their space)")
+	// The TTY progress bar (openspec add-upload-progress): one
+	// redrawing line on a terminal; pipes/redirects/CI keep today's
+	// line output byte-identical (the examples jsonl redirect pins it).
+	progressMode := fs.String("progress", FirstNonEmpty(os.Getenv("TESTORAMA_PROGRESS"), cli.ProgressAuto),
+		"upload progress bar: auto (a terminal, not CI — pipes and CI keep line output), on (force), off (env TESTORAMA_PROGRESS)")
 	RegisterVerbosityFlags(fs)
 	fs.Usage = SubUsage(fs, "testorama watch --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]",
 		"testorama watch --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
@@ -101,6 +106,10 @@ func Watch(args []string) error {
 	}
 	if *format != "text" && *format != "json" {
 		return fmt.Errorf("watch: unknown --format %q (text|json)", *format)
+	}
+	pmode, perr := cli.ParseProgressMode(*progressMode)
+	if perr != nil {
+		return fmt.Errorf("watch: --progress: %v", perr)
 	}
 	tusLimit, err := tusThresholdFromFlag(*tusThreshold)
 	if err != nil {
@@ -149,6 +158,16 @@ func Watch(args []string) error {
 		return fmt.Errorf("watch: results dir %s is not a directory", root)
 	}
 	pg := &progress{format: *format, w: os.Stdout, tw: os.Stderr, level: ResolveVerbosity(), prefix: progName + " watch"}
+	// The upload bar lane (add-upload-progress): installed when the
+	// gate resolves open (TTY + not CI + text + the default info level
+	// — verbose keeps today's per-batch lines, quiet hides everything,
+	// json is the machine lane). Renders on the narration writer; the
+	// report link rides the finish event (barFinish).
+	pg.reportBase = resolvedURL
+	if bar := newUploadBar(pmode, *format); bar != nil {
+		pg.bar = bar
+		defer pg.barEnd() // the error-path broom; Finish already resolved the happy path
+	}
 	pg.event("project", "project", proj, "source", projSource)
 	// API key precedence (add-cli-login): flag > env > [cli] > the
 	// stored login — and a stored token only rides to its own server.
@@ -405,10 +424,14 @@ func (a *agent) startWatching() {
 }
 
 // onceMode is the --once lane: scan, settle, flush everything, finish.
+// The bar's totals pin after the settled scan (add-upload-progress):
+// the whole dir uploads this invocation, so the watcher's file table
+// IS the denominator set.
 func (a *agent) onceMode(ctx context.Context) error {
 	a.scan()
 	time.Sleep(a.settle + a.debounce)
 	a.scan()
+	a.pg.barTotals(a.last)
 	if err := a.flushAll(ctx); err != nil {
 		return err
 	}
@@ -685,6 +708,9 @@ func (a *agent) postBatch(ctx context.Context, files []string) (*batchResult, er
 	for _, rel := range zipped {
 		a.uploaded[rel] = sigKey(a.last[rel])
 	}
+	// The bar lane (add-upload-progress): one landed batch folds its
+	// file count and uncompressed bytes into the cumulative counters.
+	a.pg.barLanded(len(zipped), a.sigBytes(zipped))
 	a.pg.event("batch", "files", len(zipped), "batchId", res.BatchID,
 		"counters", res.Counts, "lifecycle", res.Lifecycle, "verdict", res.Verdict,
 		"via", "batch")
@@ -838,6 +864,16 @@ func (a *agent) drainJournal(ctx context.Context) {
 	}
 }
 
+// sigBytes sums the watcher's sizes for the given files (the bar's
+// cumulative byte currency — the same sizes barTotals pins).
+func (a *agent) sigBytes(rels []string) int64 {
+	var total int64
+	for _, rel := range rels {
+		total += a.last[rel].size
+	}
+	return total
+}
+
 // postJournalBatch POSTs one zipped journal batch with bounded retries;
 // the caller owns entry bookkeeping.
 func (a *agent) postJournalBatch(ctx context.Context, files []string) (*batchResult, error) {
@@ -855,6 +891,7 @@ func (a *agent) postJournalBatch(ctx context.Context, files []string) (*batchRes
 	for _, f := range zipped {
 		a.uploaded[f] = sigKey(a.last[f])
 	}
+	a.pg.barLanded(len(zipped), a.sigBytes(zipped))
 	a.pg.event("batch", "files", len(zipped), "batchId", res.BatchID,
 		"counters", res.Counts, "lifecycle", res.Lifecycle, "verdict", res.Verdict,
 		"source", "journal", "via", "batch")
@@ -1019,6 +1056,13 @@ type progress struct {
 	// the batch narration through the one-line status renderer — see
 	// runstatus.go.
 	status *uploadStatus
+	// bar, when set (watch at the default info level on a terminal,
+	// openspec add-upload-progress), reroutes the upload narration
+	// through the TTY progress bar — see internal/cli/progressbar.go.
+	// Mutually exclusive with status by construction (run owns status,
+	// watch owns the bar).
+	bar        *cli.ProgressBar
+	reportBase string // api base for the bar's finish-time report link
 }
 
 // textw is the text-lane writer (w when no narration split was wired).
@@ -1081,6 +1125,13 @@ func (p *progress) event(name string, kv ...any) {
 	if p.status != nil && p.status.route(name, kv...) {
 		return
 	}
+	// The bar lane consumes the batch-family events the same way
+	// (runstatus.go's twin): finish resolves the line into the summary
+	// + report link; every line that still prints lifts the bar first
+	// so nothing glues onto its frame.
+	if p.bar != nil && name == "finish" {
+		p.barFinish(kv...)
+	}
 	if class, contract := eventClass(name); !contract && class > p.lvl() {
 		return
 	}
@@ -1099,7 +1150,63 @@ func (p *progress) event(name string, kv ...any) {
 		p.status.emit(b.String())
 		return
 	}
+	if p.bar != nil {
+		// The line prints THROUGH the bar lane: any active frame is
+		// lifted and the line lands atomically (progressbar.go Note).
+		p.bar.Note("%s", b.String())
+		return
+	}
 	fmt.Fprintln(p.textw(), b.String())
+}
+
+// --- the bar lane's feeds (add-upload-progress; all nil-safe) --------
+
+// barLanded folds one acknowledged batch into the bar's cumulative
+// counters (files plus their uncompressed bytes — the same currency
+// the totals pin).
+func (p *progress) barLanded(files int, bytes int64) {
+	if p.bar != nil {
+		p.bar.Landed(files, bytes)
+	}
+}
+
+// barTotals pins the bar's denominators from the watcher's file table
+// (the --once lane: everything present uploads this invocation).
+func (p *progress) barTotals(last map[string]fileSig) {
+	if p.bar == nil {
+		return
+	}
+	var bytes int64
+	for _, sig := range last {
+		bytes += sig.size
+	}
+	p.bar.Totals(len(last), bytes)
+}
+
+// barFinish resolves the bar at the finish event: the one-line summary
+// plus the report link (the same path shape the examples print), then
+// the finish event line itself prints through Note beneath it.
+func (p *progress) barFinish(kv ...any) {
+	if p.bar == nil {
+		return
+	}
+	id := ""
+	for i := 0; i+1 < len(kv); i += 2 {
+		if k, ok := kv[i].(string); ok && k == "testrunId" {
+			if v, ok := kv[i+1].(string); ok {
+				id = v
+			}
+		}
+	}
+	p.bar.Finish(reportLink(p.reportBase, id))
+}
+
+// barEnd is the bar lane's error-path broom (the happy path already
+// resolved at the finish event).
+func (p *progress) barEnd() {
+	if p.bar != nil {
+		p.bar.End()
+	}
 }
 
 // --- offline queue (JSONL journal) ---------------------------------------------

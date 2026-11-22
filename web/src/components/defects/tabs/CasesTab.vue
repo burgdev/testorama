@@ -75,10 +75,6 @@ const emit = defineEmits<{
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .hint {
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);

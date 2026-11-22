@@ -1197,7 +1197,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
           v-for="d in anchorDefects"
           :key="d.id"
           type="button"
-          class="cmv-defopt"
+          class="cmv-defopt tor-ring-inset"
           :title="d.title"
           @click="selectDefect(d)"
         >
@@ -1220,7 +1220,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
               v-for="h in historyRows"
               :key="h.id"
               type="button"
-              class="cmv-baseopt"
+              class="cmv-baseopt tor-ring-inset"
               :class="{ on: h.id === baseRid }"
               :data-testid="`cmp-base-${h.id}`"
               @click="setBase(h.id)"
@@ -1242,7 +1242,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
           <template v-else>
             <button
               type="button"
-              class="cmv-baseopt"
+              class="cmv-baseopt tor-ring-inset"
               :class="{ on: basePolicy !== 'explicit' }"
               data-testid="cmp-base-oldest"
               @click="setBase('')"
@@ -1254,7 +1254,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
               v-for="r in [...allRows].filter((x) => x.match).sort((a, b) => b.at - a.at)"
               :key="r.rid"
               type="button"
-              class="cmv-baseopt"
+              class="cmv-baseopt tor-ring-inset"
               :class="{ on: r.rid === baseRid }"
               :data-testid="`cmp-base-${r.rid}`"
               @click="setBase(r.rid)"
@@ -1365,7 +1365,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
             <li
               v-for="h in historyRows.filter(hFilterPasses)"
               :key="h.id"
-              class="cmv-hist-row"
+              class="cmv-hist-row tor-ring-inset"
               :class="{ base: h.id === baseRid, target: h.id === targetRid }"
               :data-testid="`crv-hist-${h.id}`"
               :data-rid="h.id"
@@ -1696,10 +1696,6 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 .cmv-wholetestruns:hover {
   text-decoration: underline;
 }
-.cmv-wholetestruns:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .cmv-defmenu {
   position: absolute;
   z-index: 50;
@@ -1732,10 +1728,6 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 }
 .cmv-defopt:hover {
   background: var(--color-control-bg-hover);
-}
-.cmv-defopt:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .cmv-defopt-title {
   min-width: 0;
@@ -1770,10 +1762,6 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 }
 .cmv-baseopt:hover {
   background: var(--color-control-bg-hover);
-}
-.cmv-baseopt:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .cmv-baseopt.on {
   background: var(--color-accent-bg-subtle);
@@ -1824,10 +1812,6 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
   padding: 1px 6px;
   cursor: pointer;
 }
-.cmv-groupby-select:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* notes */
 .cmv-note {
   margin: 0;
@@ -1862,10 +1846,6 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 }
 .cmv-hist-row:hover {
   background: var(--color-control-bg-hover);
-}
-.cmv-hist-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .cmv-hist-row.base {
   cursor: default;
@@ -1910,10 +1890,6 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 .cmv-setbase:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.cmv-setbase:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 0;
 }
 .cmv-hist-status {
   flex: none;
@@ -2015,10 +1991,6 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 .cmv-bulk-btn:disabled {
   opacity: 0.45;
   cursor: default;
-}
-.cmv-bulk-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .cmv-bulk-clear {
   border: 0;

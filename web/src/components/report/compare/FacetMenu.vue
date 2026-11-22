@@ -143,10 +143,6 @@ onBeforeUnmount(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.fm-trigger:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .fm-trigger.on {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
@@ -186,10 +182,6 @@ onBeforeUnmount(() => {
 .fm-opt:hover {
   background: var(--color-control-bg-hover);
 }
-.fm-opt:has(.fm-check:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .fm-check:disabled {
   cursor: default;
 }
@@ -219,9 +211,5 @@ onBeforeUnmount(() => {
 }
 .fm-clear:hover {
   text-decoration: underline;
-}
-.fm-clear:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 </style>

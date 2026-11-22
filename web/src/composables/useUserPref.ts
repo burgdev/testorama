@@ -1,56 +1,33 @@
 /**
- * useUserPref (items 4+5): typed access to the user-plane settings seam
- * (PUT /me/prefs values) for the UI's own preference keys — the label-badge
- * selection (`badge_labels: string[]`) and the nav collapse state
- * (`nav_collapsed: boolean`). The existing API expresses both (verified
- * live: unknown keys persist as JSON) — no server change needed.
+ * useUserPref (add-settings-redesign R1): a THIN compatibility re-export
+ * over the prefs store (stores/prefs.ts). The new read/write surface is
+ * `usePref(key)`; this wrapper exists for the importers that have not
+ * swapped yet (TestRunsView's `testruns_view` rides the first slice
+ * after add-web-scale commits) and dies when the last importer moves.
  *
- * Load-once, cache, save-on-set; errors stay quiet (a failed pref write
- * must never break the UI — the next session re-reads the truth).
+ * Semantics preserved: optimistic value (applied at once), quiet
+ * failures (the store's offline/pending machinery owns them now), the
+ * server truth landing when hydration completes.
  */
-import { ref } from 'vue'
-import { api } from '@/api/client'
+import { computed, type ComputedRef } from 'vue'
+import { usePrefsStore } from '@/stores/prefs'
+import { prefDef } from '@/lib/prefs/registry'
 
-const cache = new Map<string, unknown>()
-const loaded = ref(false)
-let loadPromise: Promise<void> | null = null
-
-async function ensureLoaded(): Promise<void> {
-  if (loaded.value) return
-  if (!loadPromise) {
-    loadPromise = (async () => {
-      try {
-        const res = await api<{ data: { key: string; value?: unknown }[] }>('/api/v1/me/prefs')
-        for (const e of res.data ?? []) cache.set(e.key, e.value)
-      } catch {
-        /* prefs unreadable (scope/none) — defaults apply */
-      }
-      loaded.value = true
-    })()
-  }
-  await loadPromise
-}
-
-export function useUserPref<T>(key: string, fallback: T) {
-  const value = ref<T>(fallback) as { value: T }
-
-  void ensureLoaded().then(() => {
-    const stored = cache.get(key)
-    if (stored !== undefined) value.value = stored as T
+export function useUserPref<T>(key: string, fallback: T): {
+  value: ComputedRef<T>
+  set: (v: T) => void
+} {
+  const store = usePrefsStore()
+  store.ensureStarted()
+  const def = prefDef(key)
+  const value = computed<T>(() => {
+    const raw = store.get(key)
+    // registered keys validate; legacy unregistered callers keep their
+    // own fallback for junk (validate === default when declared)
+    return def ? (raw as T) : ((raw === undefined ? fallback : raw) as T)
   })
-
-  async function set(v: T): Promise<void> {
-    const prev = value.value
-    value.value = v
-    cache.set(key, v)
-    try {
-      await api('/api/v1/me/prefs', { method: 'PUT', body: { values: { [key]: v } } })
-    } catch {
-      // quiet: the UI keeps the optimistic value this session; the
-      // server's truth re-reads next time
-      void prev
-    }
+  return {
+    value,
+    set: (v: T) => store.set(key, v),
   }
-
-  return { value, set }
 }

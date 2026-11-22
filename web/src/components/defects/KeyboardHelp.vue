@@ -50,7 +50,7 @@ watch(
   <div
     v-if="open"
     ref="panelEl"
-    class="khelp"
+    class="khelp tor-ring-inset"
     role="dialog"
     aria-label="Keyboard shortcuts"
     tabindex="-1"
@@ -113,10 +113,6 @@ watch(
   box-shadow: var(--tor-shadow-overlay);
   font-size: var(--tor-text-xs);
 }
-.khelp:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .khelp-head {
   display: flex;
   align-items: center;
@@ -146,10 +142,6 @@ watch(
 .khelp-x:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.khelp-x:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .khelp-sec h4 {
   margin: var(--tor-space-2) 0 4px;

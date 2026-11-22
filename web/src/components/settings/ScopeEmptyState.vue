@@ -100,8 +100,4 @@ const emit = defineEmits<{ navigate: [query: Record<string, string>] }>()
 .go:hover {
   background: var(--color-nav-item-bg-active-hover, var(--color-accent-bg-subtle));
 }
-.go:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 </style>

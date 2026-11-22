@@ -220,17 +220,30 @@ describe('overview when nothing selected (the owner\'s ask)', () => {
     w.unmount()
   })
 
-  it('the honest window: "over the first N of M" and the Total badge agree with the stepper', async () => {
-    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login'), caseItem('c2', 'logout')], 9_000))
+  it('the honest window: the counts row is SERVER-TRUE, the "N of M" ride the meta line (add-web-scale)', async () => {
+    // TRUE TOTALS: the counters endpoint answers the whole match set;
+    // the list mock stays at 2 loaded of 9,000 (a walk the mock never
+    // finishes) — the badges must read the SERVER numbers, not the
+    // loaded window's sums
+    apiMock.mockImplementation((url: string) => {
+      if (/\/testcases\/counters/.test(String(url)))
+        return Promise.resolve({ data: { total: 9_000, failed: 900, broken: 100, passed: 7_800, skipped: 200, unknown: 0 } })
+      if (/\/testcases(\?|$)/.test(String(url)))
+        return Promise.resolve(envelope([caseItem('c1', 'login'), caseItem('c2', 'logout')], 9_000))
+      return Promise.resolve({ data: [], page: { total: 0 } })
+    })
     const w = mount(CasesView)
     await flushPromises()
-    // the overview header names the window honestly
+    // the overview header names the window honestly (its own law)
     expect(w.find('[data-testid="case-overview-pane"]').text()).toContain('over the first 2 of 9,000')
-    // P1-2: the Total badge leads with the LOADED figure ("2 of 9,000")
-    // — F+B+P+S sum to it, and the stepper's denominator is the same 2
-    expect(w.find('[data-testid="case-status-total"]').text()).toContain('2 of 9,000')
+    // the Total badge is the SERVER total — never "2 of 9,000"
+    expect(w.find('[data-testid="case-status-total"]').text()).toContain('9,000')
+    expect(w.find('[data-testid="case-status-total"]').text()).not.toContain('2 of')
+    // the per-status badges read the histogram, not the loaded rows
+    // (2 loaded passed rows ≠ 7,800 server-true passed)
+    expect(w.find('[data-testid="case-status-passed"]').text()).toContain('7,800')
     w.unmount()
-    // the stepper walks the SAME loaded window: 2 rows → "1 / 2"
+    // the stepper still walks the LOADED window: 2 rows → "1 / 2"
     routeState.query = { case: 'c1' }
     const w2 = mount(CasesView)
     await flushPromises()

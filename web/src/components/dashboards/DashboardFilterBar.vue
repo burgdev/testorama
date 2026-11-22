@@ -502,7 +502,7 @@ const timeSummary = computed(() => {
         <button
           v-for="r in (['24h', '7d', '30d', '90d', 'all'] as const)"
           :key="r"
-          class="time-opt"
+          class="time-opt tor-ring-inset"
           type="button"
           :data-testid="`filter-time-${r}`"
           @click="setTimeRange(r)"
@@ -578,10 +578,6 @@ button.chip:hover,
 button.chip:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-button.chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 button.chip.active {
   border-color: var(--color-accent-border);
@@ -721,11 +717,6 @@ button.chip.active {
 .apply:hover {
   background: var(--color-intent-primary-bg-hover);
 }
-.pin-btn:focus-visible,
-.apply:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 
 /* the time popover */
 .time-pop {
@@ -750,10 +741,6 @@ button.chip.active {
 .time-opt:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.time-opt:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .time-custom {
   display: flex;

@@ -153,9 +153,14 @@ async function mountDetail(
   const { createPinia } = await import('pinia')
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
+  const pinia = createPinia()
+  // R1: the prefs engine syncs only for login sessions — seed one
+  const { useAuthStore } = await import('@/stores/auth')
+  const auth = useAuthStore(pinia)
+  auth.$patch({ status: 'user', profile: { user: { id: 'u1', login: 'ada', display_name: 'Ada', is_admin: false } } as never })
   const w = mount(ComposedResultDetail, {
     props: { project: 'demo', testrunId: 'l1', result, ...props },
-    global: { plugins: [createPinia(), router], stubs },
+    global: { plugins: [pinia, router], stubs },
   })
   await flushPromises()
   return w
@@ -164,6 +169,7 @@ async function mountDetail(
 beforeEach(() => {
   apiMock.mockReset()
   apiBlobMock.mockReset()
+  localStorage.clear()
   apiMock.mockImplementation(async (url: string | URL) => {
     const u = typeof url === 'string' ? url : url.toString()
     if (u.includes('/document')) return doc
@@ -1067,7 +1073,8 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(chips[0].text()).toBe('(platform|Elara)')
     expect(chips[1].text()).toBe('(platform|im910)')
     // the choice rides the user-pref plane: ONE per-project map under
-    // history_columns
+    // history_columns (R1: the write coalesces 400ms — wait the window)
+    await new Promise((r) => setTimeout(r, 460))
     const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
     expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { history_columns: { demo: ['label.platform'] } } } }))
     w.unmount()

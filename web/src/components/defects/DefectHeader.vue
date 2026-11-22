@@ -697,7 +697,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
               <button
                 v-for="s in menuTransitions"
                 :key="s"
-                class="state-item"
+                class="state-item tor-ring-inset"
                 type="button"
                 role="menuitem"
                 :data-testid="`action-${s}`"
@@ -926,10 +926,6 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   color: var(--color-link-text);
   text-decoration: underline;
 }
-.crumb-back:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .crumb-sep {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
@@ -983,10 +979,6 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.dtitle-rename:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .dtitle-input {
   width: min(46ch, 100%);
   height: 30px;
@@ -1021,8 +1013,8 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   text-decoration: underline;
 }
 .info-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .info-fact {
@@ -1127,8 +1119,8 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   text-decoration: underline;
 }
 .next-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .regressed-mark {
@@ -1178,10 +1170,6 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 .btn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .btn.primary {
   background: var(--color-intent-primary-bg);
@@ -1349,10 +1337,6 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 }
 .state-item:hover {
   background: var(--color-control-bg-hover);
-}
-.state-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .state-item-head {
   display: inline-flex;

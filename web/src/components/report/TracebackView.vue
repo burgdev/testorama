@@ -322,7 +322,7 @@ defineExpose({ download, openFullscreen })
       <button
         v-if="overClip"
         type="button"
-        class="tbv-clip"
+        class="tbv-clip tor-ring-inset"
         :aria-expanded="allLines"
         :title="allLines ? 'Collapse to the clipped lines' : `Show all ${traceLines.length} lines`"
         :data-testid="`${testid}-clip`"
@@ -417,10 +417,6 @@ defineExpose({ download, openFullscreen })
   font: inherit;
   color: inherit;
 }
-.tbv-message-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
 .tbv-message-btn:hover {
   background: color-mix(in oklab, var(--color-bg-primary) 50%, transparent);
 }
@@ -506,10 +502,6 @@ defineExpose({ download, openFullscreen })
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
-.tgl:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* item 3: wrap mode — pre-wrap + anywhere-breaking on the code surfaces
  * (message, body, dialog); off = horizontal scroll, the code default */
 .tbv-wrap :deep(pre),
@@ -537,10 +529,6 @@ defineExpose({ download, openFullscreen })
 .tbv-clip:hover {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
-}
-.tbv-clip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .dialog {
   width: min(860px, calc(100vw - 32px));

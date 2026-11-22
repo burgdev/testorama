@@ -32,9 +32,11 @@
  * writes inside the shapes the server will register (≤ 20 tab ids of
  * ≤ 64 chars; the user map LRU-evicted under the 4 KiB value cap).
  */
+import { watch } from 'vue'
 import { defineStore } from 'pinia'
-import { api, ApiError } from '@/api/client'
+import { api } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import { usePrefsStore } from '@/stores/prefs'
 import { canMaintainProject } from '@/lib/collab'
 import { migrateDoc } from '@/lib/dashboardLayout'
 import type { Dashboard, DashboardTemplate } from '@/api/types'
@@ -67,14 +69,18 @@ const MAX_TAB_ID = 64
  *  headroom for the PUT envelope — entries evict LRU beyond it */
 const MAX_PREF_BYTES = 3800
 
-const localMirrorKey = (project: string) => `testorama.dash.${project}.prefs`
 const lastViewedKey = (project: string) => `testorama.dash.${project}.last`
 /** LEGACY (user ruling 1, add-ux-overhaul): the cross-session
  *  last-dashboard key an older build wrote. It is never READ again — a
  *  fresh session lands on defaultId — and the shell removes it while
  *  mirroring the session key, so stale copies die with the feature */
 const lastDashboardKey = (project: string) => `testorama.lastDashboard.${project}`
-/** localStorage keys that are dashboards prefs mirrors (capture the project id) */
+/** LEGACY MIRRORS (pre add-settings-redesign R1): the per-project
+ *  localStorage fallbacks the old store wrote when /me/prefs was
+ *  refused (anonymous / bearer callers). The prefs store's LOCAL
+ *  bucket owns that plane now; foldLegacyMirrors() preserves the data
+ *  once (each entry merges where the bucket lacks one), then the keys
+ *  die. */
 const mirrorKeyRe = /^testorama\.dash\.(.+)\.prefs$/
 
 /** one project's dashboards slice */
@@ -134,34 +140,18 @@ export function sanitizeUserPrefs(v: unknown): DashUserPrefs {
   return out
 }
 
-function readLocalMirror(project: string): DashPrefsEntry {
-  try {
-    // the mirror holds the per-project ENTRY (design 2.3: "same shape as
-    // the user pref", per project — not the whole cross-project map)
-    return sanitizeEntry(JSON.parse(localStorage.getItem(localMirrorKey(project)) ?? '{}'))
-  } catch {
-    return {}
-  }
-}
-
-function writeLocalMirror(project: string, entry: DashPrefsEntry) {
-  try {
-    if (entry.default || entry.tabs?.length) localStorage.setItem(localMirrorKey(project), JSON.stringify(entry))
-    else localStorage.removeItem(localMirrorKey(project))
-  } catch {
-    /* private mode: the session state stands */
-  }
-}
-
 export const useDashboardsStore = defineStore('dashboards', {
   state: () => ({
     projects: {} as Record<string, ProjectDashboards>,
-    /** the parsed `dashboards` user-pref value (server plane) */
+    /** the parsed `dashboards` user-pref value (the account bucket for
+     *  login sessions, the local bucket otherwise) */
     userPrefs: {} as DashUserPrefs,
     prefsLoaded: false,
-    /** 'unknown' until the first prefs read; 'local' when /me/prefs is
-     *  refused (401/403 — the offline/anonymous fallback plane) */
+    /** 'server' = the account bucket (synced); 'local' = the local
+     *  bucket (anonymous / bearer); 'unknown' until the first read */
     prefsPlane: 'unknown' as 'unknown' | 'server' | 'local',
+    /** the follow-watch arming flag (engine bookkeeping) */
+    _following: false,
   }),
 
   getters: {
@@ -302,12 +292,6 @@ export const useDashboardsStore = defineStore('dashboards', {
         st.error = (err as Error).message
       } finally {
         await prefsReady.catch(() => {})
-        // local plane: hydrate this project's entry from its mirror so
-        // the reactive map (and writes through it) start from the truth
-        if (this.prefsPlane === 'local' && !this.userPrefs[project]) {
-          const fromMirror = readLocalMirror(project)
-          if (fromMirror.default || fromMirror.tabs?.length) this.userPrefs[project] = fromMirror
-        }
         st.loading = false
         st.loaded = !st.error
         flights.delete(project)
@@ -317,52 +301,73 @@ export const useDashboardsStore = defineStore('dashboards', {
       return run
     },
 
-    /** read the `dashboards` user pref once; a refused read (401/403 or
-     *  unreachable) moves the whole pref plane to the local mirrors AND
-     *  hydrates them into the reactive map (reads stay reactive, writes
-     *  can never clobber un-hydrated mirror data) */
+    /** read the `dashboards` pref through the ONE store (R1: the
+     *  registry-client conversion — the resolution law is unchanged).
+     *  The prefs engine owns the planes: the account bucket hydrates
+     *  from /me/prefs for login sessions (offline keeps values with
+     *  writes pending — better than the old 401/403 mirror failover,
+     * which lost data on blips), the local bucket serves anonymous /
+     * bearer callers, and later re-hydrations flow in through the
+     * follow-watch. */
     async loadPrefs() {
-      try {
-        const res = await api<{ data?: { key: string; value?: unknown }[] }>('/api/v1/me/prefs')
-        const row = (res.data ?? []).find((e) => e.key === USER_PREF_KEY)
-        this.userPrefs = sanitizeUserPrefs(row?.value)
-        this.prefsPlane = 'server'
-        this.prefsLoaded = true
-      } catch (err) {
-        // mirror-image review fix: ONLY auth refusals fail over to the
-        // local plane — a 500 or a network blip keeps the server plane
-        // with the prefs UNLOADED (prefsLoaded stays false so the next
-        // load() retries; the write guard in persistUserPrefs refuses
-        // to PUT over unloaded state, or a blip + one pin would wipe
-        // the user's real server prefs for every project)
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          this.userPrefs = {}
-          this.prefsPlane = 'local'
-          this.hydrateLocalMirrors()
-          this.prefsLoaded = true
-        } else {
-          this.userPrefs = {}
-          if (this.prefsPlane !== 'server') this.prefsPlane = 'unknown'
-          this.prefsLoaded = false
-        }
+      const prefs = usePrefsStore()
+      prefs.ensureStarted()
+      await prefs.whenSettled()
+      this.userPrefs = sanitizeUserPrefs(prefs.get(USER_PREF_KEY))
+      this.prefsPlane = prefs.isAccountOwner ? 'server' : 'local'
+      this.prefsLoaded = true
+      this.foldLegacyMirrors(prefs)
+      if (!this._following) {
+        this._following = true
+        watch(
+          () => prefs.get(USER_PREF_KEY),
+          (v) => {
+            // stay current with hydration answers, other tabs, resets
+            // (our own writes land here too — same value, no loop)
+            const next = sanitizeUserPrefs(v)
+            if (JSON.stringify(next) !== JSON.stringify(this.userPrefs)) this.userPrefs = next
+          },
+        )
       }
     },
 
-    /** fold every localStorage prefs mirror into the reactive map (the
-     *  local plane's source of truth after a reload) */
-    hydrateLocalMirrors() {
+    /** ONE-TIME legacy mirror fold: the old store's per-project
+     *  localStorage fallbacks merge into the local bucket's
+     *  `dashboards` value (entries the bucket already holds win), then
+     *  the mirror keys are removed */
+    foldLegacyMirrors(prefs: ReturnType<typeof usePrefsStore>) {
       let keys: string[]
       try {
         keys = Object.keys(localStorage)
       } catch {
         return
       }
+      const found: Array<[string, DashPrefsEntry]> = []
       for (const k of keys) {
         const m = mirrorKeyRe.exec(k)
         if (!m) continue
-        const entry = readLocalMirror(m[1])
-        if (entry.default || entry.tabs?.length) this.userPrefs[m[1]] = entry
+        try {
+          const entry = sanitizeEntry(JSON.parse(localStorage.getItem(k) ?? '{}'))
+          if (entry.default || entry.tabs?.length) found.push([m[1], entry])
+        } catch {
+          /* junk mirror — dies with the removal below */
+        }
+        try {
+          localStorage.removeItem(k)
+        } catch {
+          /* unreadable storage: nothing to fold */
+        }
       }
+      if (!found.length) return
+      const merged = sanitizeUserPrefs(prefs.get(USER_PREF_KEY))
+      for (const [project, entry] of found) {
+        if (!merged[project]) merged[project] = entry
+      }
+      // LOCAL-ONLY write (the review's minor): the fold fills projects
+      // the plane lacks — migrated values are NEVER pending, so no
+      // push is queued to the account (the account keeps its truth)
+      prefs.setLocalOnly(USER_PREF_KEY, merged)
+      this.userPrefs = merged
     },
 
     /** re-read one board into the list (post-save refresh) */
@@ -436,26 +441,15 @@ export const useDashboardsStore = defineStore('dashboards', {
         keys.splice(keys.indexOf(evict), 1)
       }
       this.userPrefs = { ...pruned }
-      if (this.prefsPlane === 'local') {
-        writeLocalMirror(touchedProject, pruned[touchedProject] ?? {})
-        return true
-      }
-      try {
-        await api('/api/v1/me/prefs', { method: 'PUT', body: { values: { [USER_PREF_KEY]: pruned } } })
-        return true
-      } catch (err) {
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          // the server plane refuses THIS PRINCIPAL: prefs move to the
-          // local mirrors from now on (the data is safe there)
-          this.prefsPlane = 'local'
-          writeLocalMirror(touchedProject, pruned[touchedProject] ?? {})
-          return true
-        }
-        // a 500 / network blip / 409: the plane STAYS server — the
-        // optimistic in-memory value stands for this session and the
-        // next write retries (false = the caller surfaces the failure)
-        return false
-      }
+      // R1 registry client: ONE write through the prefs engine — the
+      // account bucket PUTs coalesced for login sessions (a failed
+      // write stays pending and retries: better than the old
+      // optimistic-only session value), the local bucket serves
+      // anonymous / bearer callers. Always true now — the engine owns
+      // the failure modes; the callers' toasts stay honest either way.
+      const prefs = usePrefsStore()
+      prefs.set(USER_PREF_KEY, pruned)
+      return true
     },
 
     /** Set as my default (the tab context menu); resolves false when the

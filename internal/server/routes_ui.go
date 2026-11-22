@@ -140,8 +140,11 @@ func isShellPath(clean string) bool {
 // shellPathExact / shellPathPrefixes are the SPA-route allowlist behind
 // isShellPath (both built and not-built branches of handleUIShell).
 var (
-	shellPathExact    = []string{"/", "/projects", "/settings", "/login", "/storage"}
-	shellPathPrefixes = []string{"/projects/", "/spaces/"}
+	// add-settings-redesign R1: /preferences/:section? — the personal
+	// home deep-links like /preferences/tokens, so the PREFIX rides too
+	// (the drift law walks routes.ts against this table).
+	shellPathExact    = []string{"/", "/projects", "/settings", "/login", "/storage", "/preferences"}
+	shellPathPrefixes = []string{"/projects/", "/spaces/", "/preferences/"}
 )
 
 // ShellPaths reports the client-router route allowlist (the exact paths

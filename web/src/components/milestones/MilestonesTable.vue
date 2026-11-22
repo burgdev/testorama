@@ -448,7 +448,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                   <input
                     ref="renameInput"
                     v-model="renameDraft"
-                    class="name-input"
+                    class="name-input tor-ring-inset"
                     type="text"
                     maxlength="256"
                     aria-label="Milestone name"
@@ -911,10 +911,6 @@ tr.busy {
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
 }
-.name-input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-}
 .rename-hint {
   margin: 4px 0 0;
   font-size: var(--tor-text-2xs);
@@ -1190,10 +1186,6 @@ button.chip.on {
 .iconbtn:hover {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
-}
-.iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 
 /* the teleported row menu (R5): fixed at the viewport, right-aligned

@@ -216,7 +216,7 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
         >
           <button
             type="button"
-            class="csh-viewmode-btn"
+            class="csh-viewmode-btn tor-ring-inset"
             :class="{ on: viewMode === 'diff' }"
             :aria-pressed="viewMode === 'diff'"
             title="The pair's content diff (d)"
@@ -227,7 +227,7 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
           </button>
           <button
             type="button"
-            class="csh-viewmode-btn"
+            class="csh-viewmode-btn tor-ring-inset"
             :class="{ on: viewMode === 'dual' }"
             :aria-pressed="viewMode === 'dual'"
             title="Both sides' test details, side by side (s)"
@@ -317,10 +317,6 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
 .csh-back:hover {
   text-decoration: underline;
 }
-.csh-back:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .csh-back-icon {
   display: inline-flex;
 }
@@ -356,10 +352,6 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
   opacity: 0.4;
   cursor: default;
 }
-.csh-swap:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .csh-swap-icon {
   transform: rotate(90deg);
   display: inline-flex;
@@ -392,10 +384,6 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
 .csh-viewmode-btn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.csh-viewmode-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .csh-viewmode-btn.on {
   background: var(--color-accent-bg-subtle);

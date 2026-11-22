@@ -164,7 +164,7 @@ button.nav-item {
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
 }
-/* focus: the global halo ring (§5.1.7) — no per-class outline */
+/* focus: the global ring (§5.1.7) — no per-class outline */
 
 a {
   color: var(--color-link-text);
@@ -173,44 +173,71 @@ a:hover {
   color: var(--color-link-text-hover);
 }
 
-/* THE HALO RING (§5.1.7, add-design-system S1b): one focus treatment
- * for every interactive element — a 2px transparent gap (the element's
- * own surface shows through) then 2px of the focus color, following
- * the element's own radius, instant (never animated). It replaces the
- * mixed `outline: 2px; offset: 1px|2px` variants (the zone lanes
- * retire their scoped copies in phase E; L14 lands in S2).
+/* THE FOCUS RING (§5.1.7, candidate D — the owner's redesign, 2026-11-22:
+ * "Focus ring is not good. Too thick. Redesign this, veryfy visually."):
+ * ONE treatment for every interactive element — a 1px ring at a 2px
+ * offset (the tokens --tor-focus-width / --tor-focus-offset in
+ * tokens.css), following the element's own radius, instant (never
+ * animated). The halo is an OUTLINE, not a box-shadow: outline paints
+ * on a separate layer ABOVE every shadow, so no selection bar, no
+ * elevation, no scoped rule can cover or erase it — and a transparent
+ * gap can no longer fail (the shipped 2px-transparent-gap box-shadow
+ * halo never rendered a gap: a transparent shadow layer cannot mask
+ * the layer beneath, so a solid 4px band shipped — the "too thick"
+ * verdict). It replaces the legacy sweep's 323 scoped 2px focus-ring
+ * outline rules (2026-11-22).
  *
- * THE COMPOSITION LAW: ONE box-shadow declaration paints ring +
+ * Rows and tabs (elements inside a scroller, where `overflow: auto`
+ * would clip an outer ring) carry .tor-ring-inset / .tor-row-on: the
+ * global outline is OFF on them and the ring draws INSIDE the border
+ * box as the --tor-ring layer of the ONE composed box-shadow rule
+ * below (the value lives in tokens.css — the token-registry law).
+ *
+ * THE COMPOSITION LAW: ONE box-shadow declaration paints inset ring +
  * row-mark + elevation as LAYERS — .tor-row-on's selection bar
  * survives focus (a naive ring rule either lost to its
  * triple-specificity mark or erased it), and a floating surface
  * carries .tor-elev + --tor-elev so its own shadow composes with the
- * ring instead of being overwritten by it. The --tor-ring VALUE and
- * the inset variants live in tokens.css (the token-registry law);
- * .tor-row-on focuses with the INSET ring (rows always live in a
- * scroller — an outer ring is clipped by `overflow: auto`); free-
- * standing controls take the halo. No component writes a focus
- * box-shadow or a row-mark box-shadow itself.
+ * ring instead of being overwritten by it. No component writes a
+ * focus box-shadow or a row-mark box-shadow itself.
  *
  * THE LAYER ORDER (S1b fix round, review finding 2): in box-shadow
  * the FIRST layer paints ON TOP. The order is row-mark, ring, elev:
- * the selection bar tops the ring — on .tor-row-on:focus-visible the
- * inset ring covers the left 2px where the bar sits, and the bar
+ * the selection bar tops the inset ring — on .tor-row-on:focus-visible
+ * the inset ring covers the left edge where the bar sits, and the bar
  * must survive ON SCREEN, not just in the cascade — and the ring
  * tops the elevation so a focused control on a floating surface
- * still reads its halo above the surface's own shadow. */
+ * still reads its ring above the surface's own shadow. */
+:focus-visible {
+  outline: var(--tor-focus-width) solid var(--color-focus-ring);
+  outline-offset: var(--tor-focus-offset);
+}
+.tor-ring-inset:focus-visible,
+.tor-row-on:focus-visible {
+  outline: none;
+}
 :focus-visible,
 .tor-elev,
 .tor-row-on.tor-row-on.tor-row-on {
-  outline: none;
   box-shadow: var(--tor-row-mark, 0 0 #0000), var(--tor-ring, 0 0 #0000), var(--tor-elev, 0 0 #0000);
 }
 /* forced-colors (§5.1.7): shadows do not survive the forced palette —
- * focus falls back to the system-color outline there */
+ * focus falls back to the system-color outline there. Rows and inset
+ * carriers need the INSET fallback too (the 2026-11-22 fix for the
+ * high-contrast rows bug: the plain :focus-visible fallback lost to
+ * the scoped/0,2,0 `outline: none` carriers, so selected rows showed
+ * NO focus indicator under forced colors); the doubled classes lift
+ * it to 0,3,0 — above every carrier rule — and the -2px offset keeps
+ * the ring inside the border box like the layer it replaces */
 @media (forced-colors: active) {
   :focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
+  }
+  .tor-ring-inset.tor-ring-inset:focus-visible,
+  .tor-row-on.tor-row-on.tor-row-on:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
   :focus-visible,
   .tor-elev,
@@ -606,8 +633,7 @@ a:hover {
   cursor: default;
 }
 /* the button family's focus contract (§5.1.7): the ONE indicator is
- * the global halo ring from the composed rule above — the same
- * :focus-visible (0,1,0) `outline: none`. A HIGHER-specificity
+ * the global :focus-visible outline above. A HIGHER-specificity
  * `outline: none` here would also beat the forced-colors fallback
  * (`:focus-visible { outline: 2px solid Highlight }`, same origin,
  * later but (0,1,0)) and primary/ghost buttons would lose focus

@@ -88,7 +88,7 @@ function onKeydown(e: KeyboardEvent) {
       :id="`${idPrefix}-${t.key}`"
       :key="t.key"
       type="button"
-      class="rp-pane-tab"
+      class="rp-pane-tab tor-ring-inset"
       role="tab"
       :aria-selected="t.key === modelValue"
       :tabindex="t.key === modelValue ? 0 : -1"
@@ -175,10 +175,6 @@ function onKeydown(e: KeyboardEvent) {
 .rp-pane-tab[aria-selected='true'] {
   color: var(--color-intent-primary-text);
   border-bottom-color: var(--color-intent-primary-bg);
-}
-.rp-pane-tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* the tab icon: quiet, never the selected accent (the label carries
  * state — the detail-strip law) */

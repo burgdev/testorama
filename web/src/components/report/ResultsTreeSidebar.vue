@@ -71,6 +71,7 @@ import type { TreeLevelCap, TreeResult, TreeNode } from '@/api/types'
 import { orderLeavesByStart } from '@/lib/treeOrder'
 import { mergeLevel, treeRowKey } from '@/lib/treeMerge'
 import { treeScopeKey, useTreeStateStore } from '@/stores/treeState'
+import { usePrefsStore } from '@/stores/prefs'
 import TreeNodeRow from './TreeNodeRow.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -319,20 +320,18 @@ const currentLabel = computed(() => {
  *  item 3b): every explicit pick lands on the user-pref plane as ONE
  *  per-project MAP under `grouping_last` — a pick in project A never
  *  overwrites project B's memory — plus the instant session mirror.
- *  Read-modify-write against the map cached at boot (merged locally on
- *  write so consecutive picks need no refetch). Fire and forget: a
- *  failed pref write never blocks the pick (the session mirror then
+ *  R1 fix round: the ONE prefs store owns the plane (the registry's
+ *  `grouping_last`) — the old direct /me/prefs PUT silently stopped
+ *  persisting under the anonymous write walls (403, caught quietly)
+ *  and the GET answered [] for auth=none. Fire and forget still: a
+ *  failed write never blocks the pick (the session mirror then
  *  outranks the stale durable on the next boot). */
 const groupPrefMap = ref<Record<string, string>>({})
 
-async function rememberPickDurable(value: string) {
+function rememberPickDurable(value: string) {
   const next = { ...groupPrefMap.value, [props.project]: value }
   groupPrefMap.value = next
-  try {
-    await api('/api/v1/me/prefs', { method: 'PUT', body: { values: { grouping_last: next } } })
-  } catch {
-    /* prefs unavailable (no auth/embed) — the session mirror stands */
-  }
+  usePrefsStore().set('grouping_last', next)
 }
 
 function pickFixed(value: string) {
@@ -880,7 +879,7 @@ watch(
 // entry.
 async function fetchGroupings() {
   if (!props.project) return
-  const [env, rep, prefs] = await Promise.all([
+  const [env, rep, prefsMap] = await Promise.all([
     api<{ data?: { key: string; label: string; icon?: string }[] }>(
       `/api/v1/projects/${encodeURIComponent(props.project)}/results/groupings`,
     ).catch(() => null),
@@ -889,9 +888,19 @@ async function fetchGroupings() {
       : api<{ data?: { defaultGroupBy?: string } }>(
           `/api/v1/projects/${encodeURIComponent(props.project)}/report/settings`,
         ).catch(() => null),
+    // the remembered choice rides the ONE prefs store now (R1 fix
+    // round): it settles the plane (server for login sessions, the
+    // local bucket otherwise) — no direct /me/prefs read that the
+    // anonymous walls answer [] for
     props.groupBy !== undefined
       ? Promise.resolve(null)
-      : api<{ data?: { key: string; value?: unknown }[] }>('/api/v1/me/prefs').catch(() => null),
+      : usePrefsStore()
+          .whenSettled()
+          .then(() => {
+            const v = usePrefsStore().get('grouping_last')
+            return v && typeof v === 'object' ? (v as Record<string, string>) : null
+          })
+          .catch(() => null),
   ])
   if (env && Array.isArray(env.data)) {
     // an EMPTY list is the stored hide-all — take it verbatim (only the
@@ -900,11 +909,7 @@ async function fetchGroupings() {
   }
   // the durable pref is a per-project MAP under one key (a pick in
   // project A must not overwrite project B's memory)
-  const prefEntries = Array.isArray(prefs?.data) ? prefs.data : []
-  const rawMap = prefEntries.find((e) => e.key === 'grouping_last')?.value
-  groupPrefMap.value = rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)
-    ? (rawMap as Record<string, string>)
-    : {}
+  groupPrefMap.value = prefsMap ?? {}
   const durable = groupPrefMap.value[props.project]
   const applyChoice = (choice: string) => {
     if (choice.startsWith('label.')) {
@@ -1192,7 +1197,7 @@ function select(node: TreeNode) {
             v-for="g in options"
             :key="g.value"
             type="button"
-            class="tree-menu-item"
+            class="tree-menu-item tor-ring-inset"
             role="menuitem"
             :class="{ active: !customLabel.trim() && groupBy === g.value }"
             :data-testid="`tree-group-${g.value}`"
@@ -1215,7 +1220,7 @@ function select(node: TreeNode) {
           </button>
           <button
             type="button"
-            class="tree-menu-item"
+            class="tree-menu-item tor-ring-inset"
             role="menuitem"
             :class="{ active: !!customLabel.trim() }"
             data-testid="tree-group-custom"
@@ -1467,10 +1472,6 @@ function select(node: TreeNode) {
   border-color: var(--color-border-strong);
   color: var(--color-text-primary);
 }
-.tree-rail-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .tree-rail-btn.on {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
@@ -1506,10 +1507,6 @@ function select(node: TreeNode) {
 }
 .tree-menu-btn:hover {
   background: var(--color-control-bg-hover);
-}
-.tree-menu-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tree-menu-label {
   min-width: 0;
@@ -1563,10 +1560,6 @@ function select(node: TreeNode) {
 .tree-menu-item:hover {
   background: var(--color-control-bg-hover);
 }
-.tree-menu-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .tree-menu-item.active {
   color: var(--color-intent-primary-text);
   background: var(--color-accent-bg-subtle);
@@ -1606,10 +1599,6 @@ function select(node: TreeNode) {
   font: inherit;
   font-size: var(--tor-text-xs);
   padding: 0 8px;
-}
-.tree-label-input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tree-error {
   margin: 0;
@@ -1709,10 +1698,6 @@ function select(node: TreeNode) {
 .tree-cap-btn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.tree-cap-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .tree-cap-max {
   font-size: var(--tor-text-min);

@@ -74,7 +74,7 @@ const sameFoldProps = computed(() => ({
     >
       <button
         type="button"
-        class="att-cmp-same-toggle"
+        class="att-cmp-same-toggle tor-ring-inset"
         :aria-expanded="sameOpen"
         :aria-controls="sameBodyId"
         data-testid="att-same-toggle"
@@ -142,10 +142,6 @@ const sameFoldProps = computed(() => ({
 .att-cmp-same-toggle:hover {
   background: var(--color-row-bg-hover);
   color: var(--color-text-secondary);
-}
-.att-cmp-same-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .att-cmp-same-chev {
   display: inline-flex;

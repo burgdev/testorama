@@ -270,7 +270,7 @@ const virgin = computed(
           >
             <button
               type="button"
-              class="ov-row"
+              class="ov-row tor-ring-inset"
               :title="d.title"
               :data-testid="`ov-defect-${d.id}`"
               @click="emit('open', d.id)"
@@ -376,10 +376,6 @@ const virgin = computed(
 .fact:hover:not(:disabled) .fk {
   color: var(--color-link-text);
 }
-.fact:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .fact:disabled {
   cursor: default;
 }
@@ -476,10 +472,6 @@ const virgin = computed(
 }
 .ov-row:hover .dname {
   color: var(--color-link-text);
-}
-.ov-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .l1 {
   display: flex;

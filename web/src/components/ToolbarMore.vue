@@ -116,7 +116,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdo
         v-for="it in items"
         :key="it.key"
         type="button"
-        class="menu-item"
+        class="menu-item tor-ring-inset"
         role="menuitem"
         :disabled="it.disabled"
         :title="it.title"
@@ -164,10 +164,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdo
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.tmore-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* the ON-state dot (a toggle is active behind the menu) */
 .tmore-on {
   position: absolute;
@@ -211,10 +207,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdo
 .menu-item:hover:not(:disabled),
 .menu-item:focus-visible {
   background: var(--color-control-bg-hover);
-}
-.menu-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .menu-item:disabled {
   color: var(--color-text-muted);

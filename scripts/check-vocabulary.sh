@@ -30,6 +30,7 @@ ALLOW=(
   # they ban — same standing as the AGENTS.md law lines below.
   'scripts/check-vocabulary.sh||the gate names what it bans'
   'AGENTS.md|the word "launch"|the law statement names what it bans'
+  'AGENTS.md|"launch" does not|the law statement names what it bans (the reworded law-1 line; the pre-fix-round pattern above stays for history)'
   'AGENTS.md|grep -ri launch|the law statement quotes its own gate command'
   'web/tests/journey/parity-capture.mjs|chromium.launch|Playwright API call — the one legitimate code use (add-review-hygiene task 4)'
   'web/tests/journey/defects-surfaces-capture.mjs|chromium.launch|Playwright API call — the fix-defects-surfaces evidence capture (the popup open at both rail tiers + the filter in use; the parity-capture class)'
@@ -44,6 +45,8 @@ ALLOW=(
   'scripts/docs-screenshots.mjs|chromium.launch|Playwright API call — the docs screenshots generator (the same Playwright class as the sweep)'
   'web/tests/journey/nav-geometry-capture.mjs|chromium.launch|Playwright API call — the nav evidence capture (the parity-capture class)'
   'web/tests/journey/meta-tab-capture.mjs|chromium.launch|Playwright API call — the meta-tab evidence capture (the parity-capture class)'
+  'web/tests/visual/capture-focus.mjs|chromium.launch|Playwright API call — the S1b focus evidence capture (add-design-system task 1b.9; the parity-capture class)'
+  'web/tests/visual/capture-pairs.mjs|chromium.launch|Playwright API call — the S1b visual pairs capture (add-design-system; the parity-capture class)'
   'openspec/changes/redo-docs/|launch|the audit change names the vocabulary gate in its prose (gates section); dies when the change archives'
   'openspec/specs/api-vocabulary/spec.md|/launches|the retired upstream path IS the 404 contract (spec data, not prose)'
   'openspec/FOLLOWUPS.md|launch gate|historical ledger line naming this task; dies when the ledger closes to a pointer (task 11)'

@@ -3,6 +3,15 @@
  * Allure vars ([data-theme] on <html>), Naive UI's theme, and our aliases.
  * Persisted; default follows the system (DESIGN.md).
  *
+ * THE PREF STORE (add-settings-redesign R1): `theme` is a registered
+ * account pref (stores/prefs.ts). The INITIAL value reads the store's
+ * SYNCHRONOUS boot snapshot at module scope — no flash, no pinia
+ * dependency at import time — then the first useTheme() call connects
+ * the refs to the live store (pinia is up by then): store → mode on
+ * hydration/server truth, mode → store on every local pick. The old
+ * `testorama.theme` localStorage key is legacy-migrated once by the
+ * store (never read here again).
+ *
  * SINGLE-WRITER DISCIPLINE (add-ui-refactor web slice 2): importing
  * @allurereport/web-components (the design system the composed pane
  * mounts islands from) evaluates its theme module, which at IMPORT TIME
@@ -13,25 +22,21 @@
  * pinned 3.22.1 bundle; re-verify on package upgrades — D0.1) and
  * (b) reapplyTheme() letting importers win the one-shot stomp.
  */
-import { readonly, ref, watchEffect } from 'vue'
+import { readonly, ref, watch, watchEffect } from 'vue'
+import { bootPrefValue, usePrefsStore } from '@/stores/prefs'
+import { PREF_REGISTRY, THEME_MODES, type ThemeMode } from '@/lib/prefs/registry'
 
-export type ThemeMode = 'system' | 'light' | 'dark'
+export type { ThemeMode }
 
-const STORAGE = 'testorama.theme'
-/** the design system's own theme storage key (see header — mirrored, never read back) */
+/** the design system's own theme storage key (see header — mirrored,
+ *  never read back; a LIVE mirror the theme pref rewrites on every
+ *  apply — spared by the legacy sweep, see the registry's note) */
 const ALLURE_THEME_KEY = 'theme'
-const mode = ref<ThemeMode>(load())
+
+const boot = bootPrefValue('theme')
+const mode = ref<ThemeMode>(THEME_MODES.includes(boot as ThemeMode) ? (boot as ThemeMode) : 'system')
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 const resolved = ref<'light' | 'dark'>(resolve(mode.value))
-
-function load(): ThemeMode {
-  try {
-    const v = localStorage.getItem(STORAGE)
-    return v === 'light' || v === 'dark' ? v : 'system'
-  } catch {
-    return 'system'
-  }
-}
 
 function resolve(m: ThemeMode): 'light' | 'dark' {
   return m === 'system' ? (media.matches ? 'dark' : 'light') : m
@@ -79,15 +84,32 @@ media.addEventListener('change', () => {
 
 watchEffect(apply)
 
+/** connect the module refs to the live pref store (idempotent; pinia
+ *  must be up — first useTheme() call, inside a setup) */
+let connected = false
+function connect(): void {
+  if (connected) return
+  connected = true
+  const prefs = usePrefsStore()
+  // the store booted from the SAME snapshot but may have moved since
+  // (server truth landed between import and first use) — adopt once
+  const live = prefs.read(PREF_REGISTRY.theme)
+  if (live !== mode.value) mode.value = live
+  // store → local (hydration, other tabs, reset)
+  watch(
+    () => prefs.get('theme'),
+    (v) => {
+      if (typeof v === 'string' && THEME_MODES.includes(v as ThemeMode) && v !== mode.value) mode.value = v as ThemeMode
+    },
+  )
+  // local → store (every pick: instant apply, coalesced sync)
+  watch(mode, (v) => prefs.set('theme', v))
+}
+
 export function useTheme() {
+  connect()
   function set(m: ThemeMode) {
     mode.value = m
-    try {
-      if (m === 'system') localStorage.removeItem(STORAGE)
-      else localStorage.setItem(STORAGE, m)
-    } catch {
-      /* session-only */
-    }
   }
   function cycle() {
     set(mode.value === 'system' ? 'light' : mode.value === 'light' ? 'dark' : 'system')

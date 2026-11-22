@@ -26,7 +26,7 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
-const NotificationsSection = (await import('@/components/settings/NotificationsSection.vue')).default
+const NotificationsSection = (await import('@/components/preferences/NotificationsSection.vue')).default
 
 const CHANNELS = { data: [{ id: 'testorama.email', name: 'Email', eventTypes: ['testrun.finished', 'defect.created'] }] }
 const SUBS = {

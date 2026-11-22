@@ -142,6 +142,13 @@ func Upload(args []string) error {
 	// how to re-check (the server job keeps running).
 	jobTimeout := fs.Duration("job-timeout", serverImportJobTimeoutDefault,
 		"with a URL source and no --testrun-ref: overall wait for the server-side import job (0 = no bound; env TESTORAMA_IMPORT_JOB_TIMEOUT)")
+	// The TTY progress bar (openspec add-upload-progress): one
+	// redrawing line on the --results-dir lane's terminal runs; pipes,
+	// redirects and CI keep today's line output byte-identical (the
+	// examples jsonl redirect pins it). URL lanes keep their own
+	// progress line (progress.go).
+	progressMode := fs.String("progress", FirstNonEmpty(os.Getenv("TESTORAMA_PROGRESS"), cli.ProgressAuto),
+		"upload progress bar: auto (a terminal, not CI — pipes and CI keep line output), on (force), off (env TESTORAMA_PROGRESS)")
 	if v := os.Getenv("TESTORAMA_IMPORT_JOB_TIMEOUT"); v != "" {
 		if d, perr := time.ParseDuration(v); perr == nil {
 			*jobTimeout = d
@@ -162,6 +169,10 @@ func Upload(args []string) error {
 	}
 	if *format != "text" && *format != "json" {
 		return fmt.Errorf("upload: unknown --format %q (text|json)", *format)
+	}
+	pmode, perr := cli.ParseProgressMode(*progressMode)
+	if perr != nil {
+		return fmt.Errorf("upload: --progress: %v", perr)
 	}
 	if *retries < 1 {
 		return errors.New("upload: --retries must be ≥ 1")
@@ -438,9 +449,15 @@ func Upload(args []string) error {
 			*reportURL, *format, *retries, big, small, envProps, *space,
 			*chunkFilesFlag, chunkBytesN)
 	}
+	// The dir lane's bar (add-upload-progress): gated here, once, so
+	// the batch lanes below receive a nil bar on every non-terminal run
+	// and keep today's output path byte-identical. The tus lane above
+	// keeps its own per-file lines (it has its own progress rendering).
+	bar := newUploadBar(pmode, *format)
+	defer bar.End() // the error-path broom; the happy path resolved at Finish
 	_, err = publishBatchLane(ctx, cl, root, proj, ref, uploadTitle,
 		*reportURL, *format, *retries, envProps, *space,
-		*chunkFilesFlag, chunkBytesN)
+		*chunkFilesFlag, chunkBytesN, bar)
 	return err
 }
 
@@ -462,7 +479,7 @@ func Upload(args []string) error {
 // byte-identical with the pre-chunking lane.
 func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, reportURL,
 	format string, retries int, envProps map[string]string, space string,
-	chunkFiles int, chunkBytes int64) (batchResult, error) {
+	chunkFiles int, chunkBytes int64, bar *cli.ProgressBar) (batchResult, error) {
 	q := url.Values{}
 	if title != "" {
 		q.Set("title", title)
@@ -474,13 +491,37 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 
 	ui := cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity())
 	var spin *cli.Spinner
-	if format != "json" {
+	if format != "json" && bar == nil {
 		// The long-op spinner the design promised (task 2.1): zipping +
 		// uploading the whole dir animates on a TTY; piped/CI output stays
 		// clean (the plain Spinner is a silent no-op until Stop's final line).
+		// With the bar lane active (add-upload-progress) the bar owns the
+		// line instead — one renderer per terminal row, never two.
 		spin = ui.Spinner("uploading " + root)
 	}
 	note := func(f string, a ...any) { ui.Note(cli.LevelVerbose, f, a...) }
+	// meta routes info-class narration through the bar lane when it owns
+	// the row (lift + print); the plain path keeps ui.Meta's bytes.
+	metaf := func(f string, a ...any) {
+		if bar != nil {
+			bar.Note(f, a...)
+			return
+		}
+		ui.Meta(f, a...)
+	}
+	// stopLine lands the spinner's final line, or its bar-lane twin when
+	// the bar owns the row (always-print — failures never swallow).
+	stopLine := func(msg string, fail bool) {
+		if spin != nil {
+			if fail {
+				spin.StopFail(msg)
+			} else {
+				spin.Stop(msg)
+			}
+		} else if bar != nil {
+			bar.Note("%s", msg)
+		}
+	}
 
 	// Handshake open: the resolve is idempotent (201 fresh / 200 reuse —
 	// the tus lane's step 1); a failed resolve proceeds leaseless: the
@@ -514,18 +555,26 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 
 	// Chunk planning (add-chunked-uploads): a set within the bounds
 	// plans exactly ONE chunk and keeps the classic single-shot path —
-	// zero wire change for ordinary uploads.
+	// zero wire change for ordinary uploads. The bar's discovery phase
+	// covers the walk; the plan's file table pins the denominators.
 	var files []string
 	var chunks [][]string
+	if bar != nil {
+		bar.Phase("discovering files")
+	}
 	if list, ferr := collectResultFiles(root); ferr == nil && len(list) > 0 {
 		files = list
+		if bar != nil {
+			bar.Found(len(files))
+			bar.Totals(len(files), sumFileSizes(root, files))
+		}
 		chunks = planChunks(root, files, chunkFiles, chunkBytes)
 	} else if ferr != nil {
 		note("chunk planning skipped (%v) — the single-shot lane will surface the walk's error", ferr)
 	}
 	if len(chunks) > 1 {
 		return publishChunkedLane(ctx, cl, ui, spin, note, root, proj, ref, title,
-			reportURL, format, retries, envProps, hdrs, lease, lv, chunks)
+			reportURL, format, retries, envProps, hdrs, lease, lv, chunks, bar)
 	}
 
 	// fix-b5-quick B5-03: size the response cap to THIS batch. The ack
@@ -538,7 +587,8 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		cl.SetMaxResponseBytes(apiclient.BatchAckCap(len(files)))
 	}
 	err := Retry(ctx, retries, time.Second, func() error {
-		body, errBody := zipDirStream(ctx, root, reportURL, envProps)
+		bar.InflightStart() // a retry rebuilds the pipe body: meter from zero
+		body, errBody := zipDirStream(ctx, root, reportURL, envProps, barFeed(bar))
 		if errBody != nil {
 			return errBody
 		}
@@ -552,22 +602,30 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		var ae *apiError
 		if errors.As(err, &ae) && ae.Code == "batch-too-large" && ae.BatchCap > 0 &&
 			len(files) > ae.BatchCap {
-			ui.Meta("server caps batches at %d files — re-chunking the upload under it", ae.BatchCap)
+			metaf("server caps batches at %d files — re-chunking the upload under it", ae.BatchCap)
 			return publishChunkedLane(ctx, cl, ui, spin, note, root, proj, ref, title,
 				reportURL, format, retries, envProps, hdrs, lease, lv,
-				planChunks(root, files, ae.BatchCap, chunkBytes))
+				planChunks(root, files, ae.BatchCap, chunkBytes), bar)
 		}
 		if format != "json" {
-			spin.StopFail("upload failed: " + err.Error())
+			stopLine("upload failed: "+err.Error(), true)
 		}
 		if errors.As(err, &ae) {
 			return res, fmt.Errorf("upload: request failed: %w", err)
 		}
-		fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
+		if bar != nil {
+			bar.Note("upload: server unreachable: %s", err.Error())
+		} else {
+			fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
+		}
 		os.Exit(2)
 	}
 	if format != "json" {
-		spin.Stop("uploaded batch " + res.BatchID)
+		if bar != nil {
+			bar.Landed(len(files), sumFileSizes(root, files))
+		} else {
+			spin.Stop("uploaded batch " + res.BatchID)
+		}
 	}
 
 	out := res
@@ -587,6 +645,10 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		enc := json.NewEncoder(os.Stdout)
 		_ = enc.Encode(out)
 	} else {
+		// The bar resolves into its summary (+ the report link) BEFORE
+		// the outcome contract line (add-upload-progress); a nil bar is
+		// today's path, untouched.
+		bar.Finish(reportLink(cl.Base(), out.TestRunID))
 		printUploadOutcome(out)
 	}
 	return out, nil
@@ -601,7 +663,29 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.Spinner,
 	note func(f string, a ...any), root, proj, ref, title, reportURL, format string,
 	retries int, envProps map[string]string, hdrs map[string]string,
-	lease *uploadLease, lv testRunView, chunks [][]string) (batchResult, error) {
+	lease *uploadLease, lv testRunView, chunks [][]string, bar *cli.ProgressBar) (batchResult, error) {
+
+	// meta routes info-class narration through the bar lane when it owns
+	// the terminal row (lift + print); the plain path keeps ui.Meta's bytes.
+	metaf := func(f string, a ...any) {
+		if bar != nil {
+			bar.Note(f, a...)
+			return
+		}
+		ui.Meta(f, a...)
+	}
+	// stopLine lands the spinner's final line, or its bar-lane twin.
+	stopLine := func(msg string, fail bool) {
+		if spin != nil {
+			if fail {
+				spin.StopFail(msg)
+			} else {
+				spin.Stop(msg)
+			}
+		} else if bar != nil {
+			bar.Note("%s", msg)
+		}
+	}
 
 	// Resume probe (B5-02): ask which content hashes already landed in
 	// the resolved run; landed files are never re-POSTed (no new shadow
@@ -609,6 +693,9 @@ func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.S
 	// lease handshake's resolve); leaseless keeps the minimal wire shape
 	// and rides the server's idempotent dedupe instead.
 	if lv.ID != "" {
+		if bar != nil {
+			bar.Phase("checking landed files")
+		}
 		var rels []string
 		var hashList []string
 		relHash := map[string]string{}
@@ -634,8 +721,19 @@ func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.S
 				}
 				chunks[i] = keep
 			}
-			ui.Meta("resuming %s: %d of %d files already landed in %s — only the remaining chunks upload",
+			metaf("resuming %s: %d of %d files already landed in %s — only the remaining chunks upload",
 				ref, skipped, len(rels), lv.ID)
+		}
+	}
+	// The bar's denominators are the REMAINING work (post-resume chunks)
+	// — landed files are the run's past, not this invocation's upload.
+	if bar != nil {
+		var rels []string
+		for _, c := range chunks {
+			rels = append(rels, c...)
+		}
+		if len(rels) > 0 {
+			bar.Totals(len(rels), sumFileSizes(root, rels))
 		}
 	}
 
@@ -665,10 +763,17 @@ func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.S
 			continue
 		}
 		live := nonEmptyAfter(i + 1) // intermediate chunks never finish
+		// The bar's landed currency for this ack — sized lazily: the
+		// non-bar path pays no extra stat walk.
+		chunkBytes := int64(0)
+		if bar != nil {
+			chunkBytes = sumFileSizes(root, chunk)
+		}
 		var attempt batchResult
 		err := Retry(ctx, retries, time.Second, func() error {
+			bar.InflightStart() // a retry rebuilds the pipe body: meter from zero
 			r, perr := chunkedUploadPost(ctx, cl, root, proj, ref, title, live,
-				reportURL, envProps, hdrs, chunk)
+				reportURL, envProps, hdrs, chunk, barFeed(bar))
 			if perr == nil {
 				attempt = r
 			}
@@ -687,7 +792,7 @@ func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.S
 					left = append(left, chunks[j]...)
 				}
 				chunks = planChunks(root, left, ae.BatchCap, 0)
-				ui.Meta("server caps batches at %d files — re-chunked the remaining upload under it", ae.BatchCap)
+				metaf("server caps batches at %d files — re-chunked the remaining upload under it", ae.BatchCap)
 				total = 0
 				for _, c := range chunks {
 					if len(c) > 0 {
@@ -698,16 +803,23 @@ func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.S
 				continue
 			}
 			if format != "json" {
-				spin.StopFail("upload failed: " + err.Error())
+				stopLine("upload failed: "+err.Error(), true)
 			}
 			if errors.As(err, &ae) {
 				return res, fmt.Errorf("upload: request failed: %w", err)
 			}
-			fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
+			if bar != nil {
+				bar.Note("upload: server unreachable: %s", err.Error())
+			} else {
+				fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
+			}
 			os.Exit(2)
 		}
 		res = attempt
 		posted++
+		if bar != nil {
+			bar.Landed(len(chunk), chunkBytes)
+		}
 		note("chunk %d/%d landed: batch %s", posted, total, attempt.BatchID)
 		i++
 	}
@@ -718,7 +830,7 @@ func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.S
 	// the run existing and finished.
 	if posted == 0 {
 		if format != "json" {
-			spin.Stop("nothing to upload — every file already landed in " + lv.ID)
+			stopLine("nothing to upload — every file already landed in "+lv.ID, false)
 		}
 		if lv.ID == "" {
 			if v, _, rerr := resolveTestRun(ctx, cl, proj, ref, FirstNonEmpty(title, ref), executorFromEnv(), ""); rerr == nil {
@@ -744,9 +856,6 @@ func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.S
 		return out, nil
 	}
 
-	if format != "json" {
-		spin.Stop(fmt.Sprintf("uploaded %d chunk%s (batch %s)", posted, plural(posted), res.BatchID))
-	}
 	out := res
 	if lease != nil {
 		// The warm lease suppressed the final chunk's implicit finish —
@@ -762,6 +871,13 @@ func publishChunkedLane(ctx context.Context, cl *client, ui *cli.UI, spin *cli.S
 	if format == "json" {
 		_ = json.NewEncoder(os.Stdout).Encode(out)
 	} else {
+		// The bar resolves into its summary (+ report link) before the
+		// outcome contract line; the spinner path keeps today's line.
+		if bar != nil {
+			bar.Finish(reportLink(cl.Base(), out.TestRunID))
+		} else {
+			spin.Stop(fmt.Sprintf("uploaded %d chunk%s (batch %s)", posted, plural(posted), res.BatchID))
+		}
 		printUploadOutcome(out)
 	}
 	return out, nil
@@ -1595,7 +1711,7 @@ func collectResultFiles(root string) ([]string, error) {
 	return files, nil
 }
 
-func zipDirStream(ctx context.Context, root, reportURL string, envProps map[string]string) (io.Reader, error) {
+func zipDirStream(ctx context.Context, root, reportURL string, envProps map[string]string, onRead func(int64)) (io.Reader, error) {
 	files, err := collectResultFiles(root)
 	if err != nil {
 		return nil, err
@@ -1664,7 +1780,7 @@ func zipDirStream(ctx context.Context, root, reportURL string, envProps map[stri
 				_ = f.Close()
 				continue
 			}
-			_, copyErr := io.Copy(w, f)
+			_, copyErr := io.Copy(w, meterReader(f, onRead))
 			_ = f.Close()
 			if copyErr != nil {
 				writeErr(copyErr)
@@ -1857,7 +1973,9 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 			var zipped []string
 			var cres batchResult
 			perr := Retry(ctx, retries, time.Second, func() error {
-				zs := zipSelectedStream(ctx, root, chunk, reportURL, envProps)
+				// nil meter hook: the tus lane keeps its own per-file progress
+				// lines (upload_progress.go is the batch/dir lane's bar).
+				zs := zipSelectedStream(ctx, root, chunk, reportURL, envProps, nil)
 				err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &cres, batchHdrs)
 				zipped = zs.finish(err)
 				return err
@@ -2006,7 +2124,7 @@ type zipStream struct {
 
 // zipSelectedStream starts the stream; the caller passes the *zipStream
 // itself as the request body (it implements io.Reader).
-func zipSelectedStream(ctx context.Context, root string, rels []string, reportURL string, envProps map[string]string) *zipStream {
+func zipSelectedStream(ctx context.Context, root string, rels []string, reportURL string, envProps map[string]string, onRead func(int64)) *zipStream {
 	sorted := append([]string(nil), rels...)
 	sort.Strings(sorted)
 	zs := &zipStream{done: make(chan struct{})}
@@ -2073,7 +2191,7 @@ func zipSelectedStream(ctx context.Context, root string, rels []string, reportUR
 				_ = f.Close()
 				continue
 			}
-			_, copyErr := io.Copy(w, f)
+			_, copyErr := io.Copy(w, meterReader(f, onRead))
 			_ = f.Close()
 			if copyErr != nil {
 				// Unlike the buffered form, a mid-entry copy failure cannot

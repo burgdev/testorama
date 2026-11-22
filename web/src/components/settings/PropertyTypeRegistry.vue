@@ -456,6 +456,7 @@ watch(
                   <input
                     v-model="editRegexOn"
                     type="checkbox"
+                    class="tor-ring-inset"
                     data-testid="pt-editor-regex-on"
                   >
                   derive fields by regex
@@ -466,7 +467,7 @@ watch(
                     v-if="editRegexOn"
                     v-model="editRegex"
                     type="text"
-                    class="tor-mono"
+                    class="tor-mono tor-ring-inset"
                     data-testid="pt-editor-regex"
                     spellcheck="false"
                   >
@@ -799,10 +800,6 @@ tr.busy {
   background: var(--color-bg-primary);
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
-}
-.editor input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 .groups-hint {
   flex-basis: 100%;

@@ -352,41 +352,58 @@ func TestSettingsUserPrefsAndGlobalPlane(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil) // none-mode: everyone is the anonymous admin principal
 
-	// prefs CRUD (settings:self — no scope needed, own row)
-	if st, _ := reqDo(e, http.MethodPut, "/api/v1/me/prefs", map[string]any{
-		"values": map[string]any{"theme": "dark", "default_project": "proj", "table_columns": []string{"name", "verdict"}}}); st != 200 {
-		t.Fatalf("prefs put: %d", st)
+	// prefs on the shared anonymous principal (add-settings-redesign R1):
+	// every write is refused (prefs-need-identity) and the reads answer
+	// empty — this browser keeps its prefs locally, nothing is stored
+	// server-side under the shared row (the walls are pinned
+	// exhaustively in it_prefs_reset_test.go; here the none-mode shape)
+	if st, body := reqDo(e, http.MethodPut, "/api/v1/me/prefs", map[string]any{
+		"values": map[string]any{"theme": "dark"}}); st != 403 {
+		t.Fatalf("anonymous prefs put: %d %v", st, body)
 	}
 	st, body := reqGet(t, e, "/api/v1/me/prefs")
+	if st != 200 || len(settingEntries(t, body)) != 0 {
+		t.Fatalf("anonymous prefs get: %d %v", st, body)
+	}
+
+	// prefs CRUD + export/import roundtrip on an authenticated session
+	// (settings:self — no scope needed, own row)
+	ae := newAuthEnv(t, nil)
+	sess := prefsUser(t, ae, "settings.userprefs.admin")
+	if st, _, body := ae.call(http.MethodPut, "/api/v1/me/prefs", sess, jbody(map[string]any{
+		"values": map[string]any{"theme": "dark", "default_project": "proj", "table_columns": []string{"name", "verdict"}}}), nil); st != 200 {
+		t.Fatalf("prefs put: %d %v", st, body)
+	}
+	st, _, body = ae.call(http.MethodGet, "/api/v1/me/prefs", sess, nil, nil)
 	if st != 200 || len(settingEntries(t, body)) != 3 {
 		t.Fatalf("prefs get: %d %v", st, body)
 	}
-	if st, _ := reqDo(e, http.MethodPut, "/api/v1/me/prefs", map[string]any{
-		"values": map[string]any{"theme": "neon"}}); st != 400 {
+	if st, _, _ := ae.call(http.MethodPut, "/api/v1/me/prefs", sess, jbody(map[string]any{
+		"values": map[string]any{"theme": "neon"}}), nil); st != 400 {
 		t.Fatalf("bad pref accepted: %d", st)
 	}
-	if st, _ := reqDo(e, http.MethodDelete, "/api/v1/me/prefs/table_columns", nil); st != 204 {
+	if st, _, _ := ae.call(http.MethodDelete, "/api/v1/me/prefs/table_columns", sess, nil, nil); st != 204 {
 		t.Fatalf("prefs delete: %d", st)
 	}
 
 	// user export/import roundtrip
-	st, body = reqGet(t, e, "/api/v1/me/prefs/export")
+	st, _, body = ae.call(http.MethodGet, "/api/v1/me/prefs/export", sess, nil, nil)
 	if st != 200 || dataMap(t, body)["plane"] != "user" {
 		t.Fatalf("user export: %d %v", st, body)
 	}
-	if st, body = reqDo(e, http.MethodPost, "/api/v1/me/prefs/import", map[string]any{
+	if st, _, body = ae.call(http.MethodPost, "/api/v1/me/prefs/import", sess, jbody(map[string]any{
 		"apply": true, "doc": map[string]any{"schema_version": 1, "plane": "user",
-			"settings": map[string]any{"density": "compact"}}}); st != 200 {
+			"settings": map[string]any{"density": "compact"}}}), nil); st != 200 {
 		t.Fatalf("user import: %d %v", st, body)
 	}
-	st, body = reqGet(t, e, "/api/v1/me/prefs")
+	st, _, body = ae.call(http.MethodGet, "/api/v1/me/prefs", sess, nil, nil)
 	entries := settingEntries(t, body)
 	if len(entries) != 3 { // theme + default_project survived; density added
 		t.Fatalf("prefs after import: %v", entries)
 	}
 	hasDensity := false
-	for _, e := range entries {
-		if e["key"] == "density" && e["value"] == "compact" {
+	for _, ent := range entries {
+		if ent["key"] == "density" && ent["value"] == "compact" {
 			hasDensity = true
 		}
 	}

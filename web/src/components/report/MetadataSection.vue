@@ -96,7 +96,7 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
   >
     <button
       type="button"
-      class="meta-head"
+      class="meta-head tor-ring-inset"
       :aria-expanded="opened"
       :data-testid="`metadata-toggle-${title.toLowerCase().replace(/\s+/g, '-')}`"
       @click="opened = !opened"
@@ -207,10 +207,6 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 }
 .meta-head:hover {
   background: var(--tor-chip-bg);
-}
-.meta-head:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* the disclosure chevron rides the RIGHT edge (user round 12). Oracle
  * exact (awesome MetadataButton styles.scss): VISIBLE when closed (the
@@ -336,10 +332,6 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 }
 .meta-kv-value:hover {
   border-color: var(--color-border-strong);
-}
-.meta-kv-value:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .meta-more {
   align-self: flex-start;

@@ -20,6 +20,7 @@ import { useRouter } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { usePref } from '@/stores/prefs'
 import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, VirtualProject } from '@/api/types'
@@ -113,26 +114,15 @@ async function createProject() {
 }
 
 /** the projects presentation (item 1): cards (default) or the list
- *  table — persisted per user in localStorage (the amendment's letter:
- *  localStorage, not the server pref seam — this preference must
- *  survive even where the settings seam is unavailable). */
+ *  table. add-settings-redesign R1: the registered `projects_view`
+ *  pref (account-synced for login sessions — the local-first bucket
+ *  keeps it working signed out; the legacy `tor-projects-view` key
+ *  was migrated once). */
 type ProjectsView = 'cards' | 'list'
-const VIEW_KEY = 'tor-projects-view'
-function readStoredView(): ProjectsView {
-  try {
-    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards'
-  } catch {
-    return 'cards' // storage unreadable — the default stands
-  }
-}
-const view = ref<ProjectsView>(readStoredView())
+const projectsViewPref = usePref('projects_view')
+const view = computed<ProjectsView>(() => projectsViewPref.value.value)
 function setView(v: ProjectsView) {
-  view.value = v
-  try {
-    localStorage.setItem(VIEW_KEY, v)
-  } catch {
-    /* keep the in-memory choice; persistence is best-effort */
-  }
+  projectsViewPref.set(v)
 }
 
 const loading = ref(true)
@@ -378,7 +368,7 @@ function retry() {
         >
           <button
             type="button"
-            class="vt-btn"
+            class="vt-btn tor-ring-inset"
             :class="{ on: view === 'cards' }"
             :aria-pressed="view === 'cards'"
             title="Card view"
@@ -393,7 +383,7 @@ function retry() {
           </button>
           <button
             type="button"
-            class="vt-btn"
+            class="vt-btn tor-ring-inset"
             :class="{ on: view === 'list' }"
             :aria-pressed="view === 'list'"
             title="List view"
@@ -615,6 +605,7 @@ function retry() {
             <tr
               v-for="p in projects.items.slice(0, 20)"
               :key="p.id"
+              class="tor-ring-inset"
               :class="{ 'is-recent': p.id === recentId }"
               tabindex="0"
               @click="open(p.id)"
@@ -711,6 +702,7 @@ function retry() {
               ref="nameInput"
               v-model="newName"
               type="text"
+              class="tor-ring-inset"
               maxlength="128"
               autocomplete="off"
               spellcheck="false"
@@ -729,6 +721,7 @@ function retry() {
             <input
               v-model="newDescription"
               type="text"
+              class="tor-ring-inset"
               maxlength="1024"
               autocomplete="off"
               data-testid="project-create-description"
@@ -826,10 +819,6 @@ function retry() {
   background: var(--color-intent-primary-bg-active);
   border-color: var(--color-intent-primary-bg-active);
 }
-.newproject:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
 
 /* the create dialog: the house backdrop/dialog vocabulary */
 .backdrop {
@@ -890,9 +879,6 @@ function retry() {
   color: var(--color-text-primary);
   background: var(--color-row-bg-hover);
 }
-.dlg-x:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-}
 .dialog-body {
   display: flex;
   flex-direction: column;
@@ -920,8 +906,8 @@ function retry() {
   font-size: var(--tor-text-sm);
 }
 .field input:focus {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
+  
+  
   border-color: transparent;
 }
 .field input:disabled {
@@ -964,10 +950,6 @@ function retry() {
   opacity: 0.55;
   cursor: default;
 }
-.primary:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
 .ghost {
   padding: 6px 14px;
   border: 1px solid var(--color-border-default);
@@ -980,10 +962,6 @@ function retry() {
 .ghost:hover:not(:disabled) {
   background: var(--color-row-bg-hover);
   color: var(--color-text-primary);
-}
-.ghost:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* the cards/list toggle (item 1): a quiet segmented control at the
@@ -1016,10 +994,6 @@ function retry() {
   background: var(--color-accent-bg-subtle);
   color: var(--color-nav-item-text-active);
 }
-.vt-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 
 /* project cards (owner round 2026-11-09): the NAME is the hero —
  * lg/600 with the verdict ring beside it, the pass curve under, the
@@ -1048,10 +1022,6 @@ function retry() {
 .pcard:hover {
   background: var(--color-accent-bg-subtle);
   border-color: var(--color-accent-border);
-}
-.pcard:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 .pcard.is-recent {
   background: var(--color-bg-raised);
@@ -1203,10 +1173,6 @@ function retry() {
 .pc-trend-link:hover .pc-trend polyline {
   fill: none;
 }
-.pc-trend-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
 .pc-trend {
   width: 100%;
   height: 32px;
@@ -1266,10 +1232,6 @@ function retry() {
 /* teal hover row */
 .ptable tbody tr:hover {
   background: var(--color-accent-bg-subtle);
-}
-.ptable tbody tr:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* the most recently active project: one distinct RAISED row */
 .ptable tbody tr.is-recent {

@@ -454,10 +454,6 @@ export default { name: 'LinkTypesEditor' }
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .btn:disabled {
   opacity: 0.55;
   cursor: default;
@@ -537,10 +533,6 @@ export default { name: 'LinkTypesEditor' }
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.mini:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .mini:disabled {
   opacity: 0.45;
   cursor: default;
@@ -563,10 +555,6 @@ export default { name: 'LinkTypesEditor' }
 .iconbtn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .picker {
   position: absolute;
@@ -602,10 +590,6 @@ export default { name: 'LinkTypesEditor' }
   border-color: var(--color-accent-border);
   color: var(--color-text-primary);
 }
-.pick:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .key {
   width: 150px;
   height: 28px;
@@ -627,11 +611,6 @@ export default { name: 'LinkTypesEditor' }
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.key:focus-visible,
-.label:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .key[readonly],
 .label[readonly] {
@@ -657,7 +636,10 @@ export default { name: 'LinkTypesEditor' }
   font-size: var(--tor-text-2xs);
   white-space: nowrap;
 }
-@media (max-width: 720px) {
+/* the row wraps on the COMPACT TIER (the one literal from
+ * lib/viewport.ts — the former ad-hoc 720px broke the tier law;
+ * fix-case-view-parity's gate round migrated it) */
+@media (max-width: 640px) {
   .row {
     flex-wrap: wrap;
   }

@@ -347,7 +347,7 @@ const templateHint = computed(() => {
         <span>Name <em>(required)</em></span>
         <input
           v-model="f.name"
-          class="in"
+          class="in tor-ring-inset"
           type="text"
           maxlength="128"
           placeholder="Milestone, sprint, release train…"
@@ -358,7 +358,7 @@ const templateHint = computed(() => {
         <span>Property key</span>
         <input
           v-model="f.propertyKey"
-          class="in tor-mono"
+          class="in tor-mono tor-ring-inset"
           type="text"
           placeholder="milestone"
           data-testid="ms-key"
@@ -368,7 +368,7 @@ const templateHint = computed(() => {
         <span>Key pattern <em>(regex, empty = whole value)</em></span>
         <input
           v-model="f.keyPattern"
-          class="in tor-mono"
+          class="in tor-mono tor-ring-inset"
           type="text"
           placeholder="v(?P<ver>\d+\.\d+\.\d+)"
           spellcheck="false"
@@ -379,7 +379,7 @@ const templateHint = computed(() => {
         <span>Name template</span>
         <input
           v-model="f.nameTemplate"
-          class="in tor-mono"
+          class="in tor-mono tor-ring-inset"
           type="text"
           placeholder="release-{g1}"
           spellcheck="false"
@@ -444,7 +444,7 @@ const templateHint = computed(() => {
         <span>Try a value</span>
         <input
           v-model="sample"
-          class="in tor-mono"
+          class="in tor-mono tor-ring-inset"
           type="text"
           placeholder="v1.4.0-rc.2"
           data-testid="ms-sample"
@@ -853,10 +853,6 @@ export default { name: 'MilestoneSourcesCard' }
   font: inherit;
   font-size: var(--tor-text-xs);
 }
-.in:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-}
 .kind-select {
   min-width: 120px;
 }
@@ -1017,10 +1013,6 @@ tr.disabled {
 .auto-row input {
   margin-top: 3px;
   accent-color: var(--color-intent-primary-bg);
-}
-.auto-row:focus-within {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .auto-main {
   display: flex;

@@ -243,7 +243,7 @@ function titleOf(cell: LastRunCell): string {
         :data-current="c.isCurrent || undefined"
       >
         <router-link
-          class="cell-link"
+          class="cell-link tor-ring-inset"
           :to="{
             name: 'testrun-report',
             params: { ...projectParams(project), testrunId: c.entry.testrun?.id ?? '' },
@@ -360,10 +360,6 @@ export default { name: 'LastRunsStrip' }
 .cell-link:hover {
   background: var(--color-control-bg-hover);
 }
-.cell-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-}
 .mark {
   display: inline-flex;
   line-height: 0;
@@ -374,8 +370,10 @@ export default { name: 'LastRunsStrip' }
 }
 .cell.current .mark {
   border-radius: var(--tor-radius-pill); /* the pill radius is reserved for status marks */
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  /* a STATE mark, not focus: a shadow ring (focus is the global outline
+   * now — the sweep bans component focus-ring outline literals, state
+   * marks included; the paint is unchanged) */
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
 }
 .label {
   max-width: 100%;

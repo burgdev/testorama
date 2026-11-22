@@ -293,8 +293,4 @@ async function dismiss() {
   font: inherit;
   font-size: var(--tor-text-sm);
 }
-.da-note input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 </style>

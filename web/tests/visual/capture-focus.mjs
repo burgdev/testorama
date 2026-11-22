@@ -95,6 +95,7 @@ try {
   await page.clock.install({ time: new Date(now) })
 
   // ── 1. the selected+focused tree row: bar + ring BOTH visible ──────
+  // (candidate D: the ring is the INSET 1px layer now — 2px bar tops it)
   await open(page, 'light', `/projects/demo/testruns/${runId}/report`, 'testrun-report')
   const leaf = page.locator('.trow.leaf').first()
   await leaf.click() // selects (→ .tor-row-on) and makes it the roving tab stop
@@ -111,6 +112,11 @@ try {
   )
   const layers = rowShadow.split(/,\s*(?=rgb|inset)/).length
   check('focus-tree: bar AND ring compose (2+ shadow layers)', layers >= 2, `${layers} layers: ${rowShadow}`)
+  check(
+    'focus-tree: the inset ring is 1px (candidate D)',
+    /0px 0px 0px 1px inset/.test(rowShadow),
+    `box-shadow: ${rowShadow}`,
+  )
 
   // ── 2. the selected row's focused .dopen button: NO leaked mark ────
   await open(page, 'light', '/projects/demo/defects', 'defect-list')
@@ -128,32 +134,44 @@ try {
   await page.screenshot({ path: join(outDir, 'focus-dopen-light.png'), clip: { x: 0, y: 0, width: 900, height: 520 } })
   check('focus-dopen: button matches :focus-visible', f2.focusVisible, JSON.stringify(f2))
   check(
-    'focus-dopen: button paints NO row mark (the @property seal — review finding 1)',
-    btn.btnShadow === 'none' || !btn.btnShadow.includes('inset'),
+    'focus-dopen: button paints NO row mark (the @property seal — review finding 1; candidate D: the button IS a .tor-ring-inset carrier, its own 1px inset ring is the one mark that belongs on it)',
+    !/2px 0px 0px 0px inset/.test(btn.btnShadow),
     `button box-shadow: ${btn.btnShadow}`,
   )
   check('focus-dopen: the ROW still paints its bar', /inset/.test(btn.rowShadow), `row box-shadow: ${btn.rowShadow}`)
   check(
-    'focus-dopen: the button keeps its own outline (the one indicator on it)',
-    btn.btnOutline.includes('solid'),
-    `outline: ${btn.btnOutline}`,
+    'focus-dopen: the button keeps its own indicator (the 1px inset ring; outer outline off)',
+    /none/.test(btn.btnOutline) && /0px 0px 0px 1px inset/.test(btn.btnShadow),
+    `outline: ${btn.btnOutline}; box-shadow: ${btn.btnShadow}`,
   )
 
-  // ── 3. the focused primary button: the free-standing halo ─────────
+  // ── 3. the focused primary button: the free-standing ring ───────
+  // (candidate D, 2026-11-22: the ring is an OUTLINE now — 1px wide,
+  // 2px offset; the box-shadow halo is retired)
   await open(page, 'light', '/projects/demo/milestones', 'milestone-create-toggle')
   const f3 = await keyboardFocus(page, '[data-testid="milestone-create-toggle"]')
   const halo = await page.evaluate(() => {
     const el = document.querySelector('[data-testid="milestone-create-toggle"]')
-    return { shadow: getComputedStyle(el).boxShadow, outline: getComputedStyle(el).outlineStyle }
+    const cs = getComputedStyle(el)
+    return { shadow: cs.boxShadow, outline: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`, offset: cs.outlineOffset }
   })
   await page.screenshot({ path: join(outDir, 'focus-primary-light.png'), clip: { x: 0, y: 0, width: 640, height: 360 } })
   check('focus-primary: button matches :focus-visible', f3.focusVisible, JSON.stringify(f3))
   check(
-    'focus-primary: the halo ring paints (2px gap + 2px ring)',
-    halo.shadow !== 'none' && /0px 4px/.test(halo.shadow),
+    'focus-primary: the ring paints as OUTLINE (1px solid, the focus color)',
+    halo.outline.includes('solid') && halo.outline !== 'none',
+    `outline: ${halo.outline}`,
+  )
+  check(
+    'focus-primary: the ring is 1px at a 2px offset (candidate D)',
+    halo.outline.startsWith('1px') && halo.offset === '2px',
+    `outline: ${halo.outline}; offset: ${halo.offset}`,
+  )
+  check(
+    'focus-primary: no VISIBLE halo layer remains (only the composed empty fallbacks)',
+    halo.shadow === 'none' || /^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, rgba\(0, 0, 0, 0\) 0px 0px 0px 0px)*$/.test(halo.shadow),
     `box-shadow: ${halo.shadow}`,
   )
-  check('focus-primary: no outline (the halo is the one indicator)', halo.outline === 'none', `outline-style: ${halo.outline}`)
 
   // ── 4. the reduced-motion capture, with the re-step ASSERTED ──────
   for (const theme of ['light', 'dark']) {

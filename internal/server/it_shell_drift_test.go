@@ -169,6 +169,8 @@ func TestClientRoutesDeepLinkReachable(t *testing.T) {
 		":project": "rep", ":testrunId": id, ":caseId": "c1",
 		":dashboardId": "d1", ":resultId": rid, ":hash": "0f1e2d3c4b",
 		":spaceId": "sp-1", ":wid": "w1", ":defectId": "def-1",
+		":mode":    "run",        // the compare-mode shell (run|defect) — one fills any
+		":section": "appearance", // the preferences home's optional topic
 	}
 	for _, p := range clientRoutePaths(t) {
 		url := p

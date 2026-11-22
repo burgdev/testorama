@@ -45,7 +45,7 @@ withDefaults(
 <template>
   <router-link
     v-if="to"
-    class="cmp-btn"
+    class="cmp-btn tor-ring-inset"
     :to="to"
     :title="label"
     :aria-label="label"
@@ -57,7 +57,7 @@ withDefaults(
   </router-link>
   <span
     v-else-if="base"
-    class="cmp-btn cmp-base"
+    class="cmp-btn cmp-base tor-ring-inset"
     title="Comparison base: the other rows compare against this one"
   >
     <TorIcon
@@ -67,7 +67,7 @@ withDefaults(
   </span>
   <span
     v-else-if="unavailable"
-    class="cmp-btn cmp-off"
+    class="cmp-btn cmp-off tor-ring-inset"
     role="img"
     :title="unavailable"
     :aria-label="unavailable"
@@ -100,10 +100,6 @@ a.cmp-btn {
 a.cmp-btn:hover {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
-}
-a.cmp-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 /* the base anchor glyph: muted, inert — the row you are standing on */
 .cmp-base {

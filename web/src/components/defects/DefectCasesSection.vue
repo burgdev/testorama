@@ -223,7 +223,7 @@ function pick(c: CaseItem) {
           :key="c.id"
         >
           <button
-            class="dlink-row"
+            class="dlink-row tor-ring-inset"
             type="button"
             :data-testid="`link-case-${c.id}`"
             @click="pick(c)"
@@ -274,8 +274,8 @@ function pick(c: CaseItem) {
   text-decoration: underline;
 }
 .dcase-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .dname-case {
@@ -356,10 +356,6 @@ function pick(c: CaseItem) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.dunlink:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .btn {
   display: inline-flex;
   align-items: center;
@@ -375,10 +371,6 @@ function pick(c: CaseItem) {
 }
 .btn.ghost {
   background: none;
-}
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 /* the link combobox: inline under the list, no overlay */
 .dlink-box {
@@ -399,10 +391,6 @@ function pick(c: CaseItem) {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.dlink-box input[type='search']:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .dlink-results {
   list-style: none;
@@ -429,10 +417,6 @@ function pick(c: CaseItem) {
 }
 .dlink-row:hover {
   background: var(--color-row-bg-hover);
-}
-.dlink-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .dlink-name {
   flex: 1;

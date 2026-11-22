@@ -412,10 +412,6 @@ function toggleIgnore(layer: IgnoreLayer) {
   font: inherit;
   font-size: var(--tor-text-xs);
 }
-.f input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .also {
   display: flex;
   align-items: center;

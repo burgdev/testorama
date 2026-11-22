@@ -161,10 +161,6 @@ const generalization = computed(() => generalizeLiteral(props.selection, props.c
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
 }
-.rxh-toggle:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rxh-chev {
   transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }
@@ -207,10 +203,6 @@ const generalization = computed(() => generalizeLiteral(props.selection, props.c
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
-}
-.rxh-chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rxh-chip:disabled {
   opacity: 0.5;

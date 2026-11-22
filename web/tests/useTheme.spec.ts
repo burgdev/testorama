@@ -9,8 +9,12 @@
  * agrees, and reapplyTheme() re-asserts after any one-shot stomp.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 
 // NO useTheme mock here: this spec exercises the real composable.
+// R1: the composable connects to the prefs store — a pinia is up first
+// (the module-level call below needs one at import time).
+setActivePinia(createPinia())
 const { useTheme, reapplyTheme } = await import('@/composables/useTheme')
 const { resolved } = useTheme()
 

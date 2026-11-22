@@ -249,10 +249,6 @@ defineExpose({
 .rxf-ta::placeholder {
   color: var(--color-text-muted);
 }
-.rxf-ta:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 0;
-}
 .rxf-box:has(.rxf-ta[aria-invalid='true']) .rxf-hl {
   border-color: var(--color-intent-danger-border);
 }

@@ -182,7 +182,7 @@ async function commitCreate() {
       >
         <button
           type="button"
-          class="tab"
+          class="tab tor-ring-inset"
           role="tab"
           :aria-selected="tab === 'milestones'"
           data-testid="milestones-tab-list"
@@ -196,7 +196,7 @@ async function commitCreate() {
         </button>
         <button
           type="button"
-          class="tab"
+          class="tab tor-ring-inset"
           role="tab"
           :aria-selected="tab === 'unassigned'"
           data-testid="milestones-tab-unassigned"
@@ -223,6 +223,7 @@ async function commitCreate() {
         <input
           v-model="newName"
           type="text"
+          class="tor-ring-inset"
           maxlength="256"
           placeholder="1.4.0"
           data-testid="milestone-create-name"
@@ -243,6 +244,7 @@ async function commitCreate() {
         <input
           v-model="newStarts"
           type="date"
+          class="tor-ring-inset"
           data-testid="milestone-create-starts"
         >
       </label>
@@ -251,6 +253,7 @@ async function commitCreate() {
         <input
           v-model="newEnds"
           type="date"
+          class="tor-ring-inset"
           data-testid="milestone-create-ends"
         >
       </label>
@@ -259,6 +262,7 @@ async function commitCreate() {
         <input
           v-model="newDescription"
           type="text"
+          class="tor-ring-inset"
           maxlength="512"
           placeholder="optional"
           data-testid="milestone-create-description"
@@ -394,10 +398,6 @@ async function commitCreate() {
   font-weight: 600;
   border-bottom-color: var(--color-intent-primary-bg);
 }
-.tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .tab-count {
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
@@ -444,10 +444,6 @@ async function commitCreate() {
 }
 .kind-select {
   min-width: 128px;
-}
-.create input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 .create-hint {
   flex-basis: 100%;

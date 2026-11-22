@@ -18,11 +18,12 @@
  * against @allurereport/core-api + web-commons — first cut is the plain
  * typed preview (decision recorded in tasks.md).
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { h as ph } from 'preact'
 import { api, apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
+import { reportOverlayKey } from '@/lib/reportOverlay'
 import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, looksLikeEchartsOption } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
 import { useTheme } from '@/composables/useTheme'
@@ -360,14 +361,50 @@ const showSyntaxToggle = computed(() => {
 
 /** fullscreen preview (Awesome's expandAttachment → modal): opens the
  *  body-level overlay; materializes the same preview the inline toggle
- *  uses (text fetch / object URL) at full size */
-const fullscreen = ref(false)
+ *  uses (text fetch / object URL) at full size.
+ *
+ * THE OPEN STATE IS THE URL on the report (fix-attachment-back, the
+ * owner: "In mobile when i open an attachment i want to use back
+ * button to close it"): when the host provides the overlay context
+ * (only TestRunReportView does — the grammar is the report route's
+ * own), `fullscreen` is DERIVED from the hash's att= segment — the
+ * expand button PUSHES `att=<this id>`, hardware Back pops it and the
+ * preview closes while the report stays beneath (same scroll, same
+ * selection — the overlay is position:fixed, the page never moved);
+ * the dismissal paths (X, Esc, backdrop) REPLACE so they leave no
+ * history litter; a shared URL reopens the preview on load. Hosts
+ * without the context (the external standalone view, the compare
+ * surfaces) keep the honest view-state flag — a chip never navigates
+ * a route it does not own. */
+const overlay = inject(reportOverlayKey, null)
+const localFullscreen = ref(false)
+const fullscreen = computed(() =>
+  overlay ? overlay.att.value === props.link.id : localFullscreen.value,
+)
+/** ONE preview per URL: when the same attachment mounts on MORE THAN
+ *  ONE chip (the step's inline chip AND the Attachments panel's), the
+ *  hash's att= names them all — the first chip in DOM order CLAIMS the
+ *  modal (it is body-teleported either way; the claimer is just the
+ *  render host) and the rest stay logically open, rendering nothing */
+const rendersModal = ref(false)
+function claimModal(): boolean {
+  if (!attEl.value) return false
+  // dataset compare, not an attribute-value selector: ids are server
+  // hashes/ULIDs and jsdom has no CSS.escape — the first element in
+  // DOM order carrying this id is the claimer
+  const first = Array.from(document.querySelectorAll<HTMLElement>('[data-att-id]')).find(
+    (el) => el.dataset.attId === props.link.id,
+  )
+  return first === attEl.value
+}
 const expandBtn = ref<HTMLSpanElement | null>(null)
-function openFullscreen() {
-  fullscreen.value = true
-  // BUG FIX: HTML kind also needs loadText (was text-only — the fullscreen
-  // appeared after collapse-reopen because the INLINE toggle had already
-  // loaded it; opening fullscreen FIRST showed nothing)
+/** the loads every open path needs (click, deep link, Forward) — one
+ *  implementation, driven by the fullscreen watcher so a URL-driven
+ * open loads exactly like a click-driven one */
+function ensurePreviewLoaded() {
+  // BUG FIX (kept): HTML kind also needs loadText (was text-only — the
+  // fullscreen appeared after collapse-reopen because the INLINE toggle
+  // had already loaded it; opening fullscreen FIRST showed nothing)
   if (['text', 'html', 'csv', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
   if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) void loadObjectUrl()
   // HTML fullscreen renders via object-URL iframe (progressive paint on
@@ -375,18 +412,73 @@ function openFullscreen() {
   // the inline cap applies here too (download-only past it)
   if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !textError.value) void loadObjectUrl()
 }
+
+/** THE RUNG'S SINGLE WATCHER (the fix-round review's must-fix 1):
+ *  claim and effects MERGED IN ONE CALLBACK — as two watchers
+ *  (creation order) the claim watcher ran FIRST on close and cleared
+ *  rendersModal before the effect watcher could test it, so the
+ *  focus return NEVER fired on ANY close path (a regression vs the
+ *  old unconditional closeFullscreen — red-proofed in
+ *  attachmentBack.spec.ts). The close branch captures wasRendering
+ *  BEFORE re-deriving the claim. open → materialize the preview
+ *  (click, deep link and Forward all land here); close → the opener
+ *  gets focus back (the drawer law §2.6 — Back counts as a close);
+ *  focus return rides the RENDER host only (the non-claiming chips
+ *  have no visible surface to return from) */
+watch(
+  fullscreen,
+  (open, was) => {
+    const wasRendering = !!(was && rendersModal.value)
+    rendersModal.value = open && (!overlay || claimModal())
+    if (open) ensurePreviewLoaded()
+    else if (wasRendering) expandBtn.value?.querySelector('button')?.focus()
+  },
+  { immediate: true },
+)
+
+function openFullscreen() {
+  if (overlay) overlay.openAtt(props.link.id)
+  else localFullscreen.value = true
+}
 function closeFullscreen() {
-  fullscreen.value = false
-  expandBtn.value?.querySelector('button')?.focus()
+  if (overlay) overlay.closeAtt()
+  else localFullscreen.value = false
 }
 function onFullscreenKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && fullscreen.value) closeFullscreen()
 }
-onMounted(() => window.addEventListener('keydown', onFullscreenKey))
+/** THE CLAIM HAND-OFF (the fix-round review's cheap note): the
+ *  claimer unmounting with the rung still open (the reader switches
+ *  the detail's tab — the step's chip dies, the panel's survives)
+ *  leaves the hash naming att= with NO renderer; the surviving chips
+ *  re-claim on the event so the preview never silently vanishes while
+ *  the URL still says it is open */
+const ATT_RECLAIM_EVENT = 'tor-att-reclaim'
+function onAttReclaim(e: Event) {
+  if ((e as CustomEvent<string>).detail !== props.link.id) return
+  if (fullscreen.value && !rendersModal.value) rendersModal.value = claimModal()
+}
+onMounted(() => {
+  window.addEventListener('keydown', onFullscreenKey)
+  document.addEventListener(ATT_RECLAIM_EVENT, onAttReclaim)
+  // a deep-link mount opens the rung BEFORE the chip's element exists
+  // (the watcher's immediate run sees attEl null) — settle the claim
+  // now: chips mount in DOM order, so the first matching chip wins
+  if (fullscreen.value) rendersModal.value = claimModal()
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onFullscreenKey)
   urlSeq++ // a load still in flight must not mint an object URL after unmount (the review's leak)
   revokeObjectUrl()
+})
+onUnmounted(() => {
+  document.removeEventListener(ATT_RECLAIM_EVENT, onAttReclaim)
+  // dispatched AFTER the DOM teardown (unmounted, not beforeUnmount):
+  // the survivors' claimModal() query must not find this dead chip's
+  // element still in the document
+  if (overlay && rendersModal.value) {
+    document.dispatchEvent(new CustomEvent(ATT_RECLAIM_EVENT, { detail: props.link.id }))
+  }
 })
 
 /** syntax-highlight switch (Awesome's highlightCode toggle): text kinds
@@ -395,7 +487,10 @@ const highlight = ref(true)
 
 watch(href, () => {
   open.value = false
-  fullscreen.value = false
+  // URL-backed mode never writes here: the link identity changed, so
+  // no chip matches the hash's att any more and the rung writes (the
+  // host's) own the URL — a stale segment is inert, never navigated
+  if (!overlay) localFullscreen.value = false
   text.value = ''
   textError.value = ''
   urlSeq++ // a stale in-flight load must not attach the old attachment's blob to the new href
@@ -592,6 +687,7 @@ function prettyHtml(src: string): string {
     class="att"
     :class="kind"
     :data-att-kind="kind"
+    :data-att-id="link.id"
   >
     <!-- the row: [main button: icon+name] [mime] [size] [actions]. The
          actions are SIBLINGS of the main button: never nested buttons.
@@ -604,7 +700,7 @@ function prettyHtml(src: string): string {
     >
       <button
         v-if="kind === 'download'"
-        class="att-main"
+        class="att-main tor-ring-inset"
         type="button"
         :title="`Download ${name} (${sizeText})`"
         data-testid="att-download"
@@ -624,7 +720,7 @@ function prettyHtml(src: string): string {
 
       <span
         v-else-if="kind === 'missed'"
-        class="att-main missed"
+        class="att-main missed tor-ring-inset"
         :title="`Attachment pruned from storage (${name})`"
       >
         <PreactIsland
@@ -638,7 +734,7 @@ function prettyHtml(src: string): string {
 
       <button
         v-else
-        class="att-main"
+        class="att-main tor-ring-inset"
         type="button"
         :aria-expanded="open"
         :data-testid="`att-chip-${kind}`"
@@ -969,10 +1065,12 @@ function prettyHtml(src: string): string {
 
     <!-- the fullscreen preview (Awesome's expandAttachment → modal):
          body-level overlay, Esc/backdrop/✕ close, focus returns to the
-         expand button -->
+         expand button — RENDERED BY THE DOM-ORDER CLAIMER ONLY (the
+         same attachment can mount on several chips; one URL, one
+         preview) -->
     <Teleport to="body">
       <div
-        v-if="fullscreen"
+        v-if="rendersModal"
         class="att-modal"
         data-testid="att-modal"
         role="dialog"
@@ -1156,10 +1254,6 @@ function prettyHtml(src: string): string {
   cursor: pointer;
   text-align: left;
   padding: 2px 0;
-}
-.att-main:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .att-main.missed {
   cursor: default;

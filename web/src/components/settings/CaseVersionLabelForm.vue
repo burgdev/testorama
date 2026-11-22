@@ -290,7 +290,7 @@ function onMode(m: InheritMode) {
         <div class="key-row">
           <code class="q-prefix tor-mono">{{ qualified ? `${qualifier}:` : '' }}</code>
           <input
-            class="key-in tor-mono"
+            class="key-in tor-mono tor-ring-inset"
             type="text"
             maxlength="128"
             placeholder="version key (e.g. version, build.version)"
@@ -374,7 +374,7 @@ function onMode(m: InheritMode) {
       <div class="key-row">
         <code class="q-prefix tor-mono">{{ qualified ? `${qualifier}:` : '' }}</code>
         <input
-          class="key-in tor-mono"
+          class="key-in tor-mono tor-ring-inset"
           type="text"
           maxlength="128"
           placeholder="version key (e.g. version, build.version)"
@@ -493,10 +493,6 @@ function onMode(m: InheritMode) {
   color: var(--color-text-secondary);
   box-shadow: inset 0 0 0 1px var(--color-border-default);
 }
-.qual:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 
 .key-row {
   display: flex;
@@ -521,10 +517,6 @@ function onMode(m: InheritMode) {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.key-in:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
 }
 .key-in:disabled {
   opacity: 0.55;
@@ -567,10 +559,6 @@ function onMode(m: InheritMode) {
 .btn:disabled {
   opacity: 0.55;
   cursor: default;
-}
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .dirty-note {
   font-size: var(--tor-text-xs);

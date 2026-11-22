@@ -321,10 +321,6 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.bbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .bbtn.icon {
   width: 26px;
   padding: 0;

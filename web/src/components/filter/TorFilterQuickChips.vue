@@ -301,7 +301,7 @@ function onKeydown(e: KeyboardEvent) {
             class="tqc-row"
           >
             <button
-              class="tqc-rowbtn"
+              class="tqc-rowbtn tor-ring-inset"
               type="button"
               :aria-pressed="isActive(f)"
               @click="toggle(f); moreOpen = false"
@@ -372,10 +372,6 @@ function onKeydown(e: KeyboardEvent) {
 .tqc-chip:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.tqc-chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 /* pressed: subtle accent + the leading check — never color alone */
 .tqc-chip.pressed {
@@ -460,10 +456,6 @@ function onKeydown(e: KeyboardEvent) {
   font-size: var(--tor-text-sm);
   cursor: pointer;
   text-align: left;
-}
-.tqc-rowbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .tqc-rowname {
   flex: none;

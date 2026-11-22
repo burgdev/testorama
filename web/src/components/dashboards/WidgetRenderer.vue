@@ -396,10 +396,6 @@ const finalOption = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.wmenu:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .wbody {
   flex: 1;
   min-height: 0;
@@ -443,8 +439,8 @@ const finalOption = computed(() => {
   text-decoration: underline;
 }
 .wrunlinks a:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  
+  
   border-radius: var(--tor-radius-control);
 }
 .wstate {

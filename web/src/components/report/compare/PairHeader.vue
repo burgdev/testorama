@@ -269,10 +269,6 @@ function onKeydown(e: KeyboardEvent) {
   opacity: 0.4;
   cursor: default;
 }
-.ph-pager-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .ph-pager-pos {
   min-width: 56px;
   text-align: center;

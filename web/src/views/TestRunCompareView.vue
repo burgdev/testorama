@@ -886,7 +886,7 @@ const pageTitle = 'Compare'
         >
           <button
             type="button"
-            class="cv-mode-btn"
+            class="cv-mode-btn tor-ring-inset"
             :class="{ on: mode === 'diff' }"
             :aria-pressed="mode === 'diff'"
             title="The selected pair's content diff"
@@ -897,7 +897,7 @@ const pageTitle = 'Compare'
           </button>
           <button
             type="button"
-            class="cv-mode-btn"
+            class="cv-mode-btn tor-ring-inset"
             :class="{ on: mode === 'dual' }"
             :aria-pressed="mode === 'dual'"
             title="Both runs' test details, side by side"
@@ -1174,10 +1174,6 @@ const pageTitle = 'Compare'
   opacity: 0.4;
   cursor: default;
 }
-.cv-swap:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 /* the only icon Allure ships for swap is vertical: orient it, the
  * glyph is decorative (aria-hidden inside the island) */
 .cv-swap-icon {
@@ -1216,10 +1212,6 @@ const pageTitle = 'Compare'
 .cv-mode-btn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.cv-mode-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .cv-mode-btn.on {
   background: var(--color-accent-bg-subtle);

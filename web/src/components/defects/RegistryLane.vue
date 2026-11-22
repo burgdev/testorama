@@ -911,7 +911,7 @@ const showExplainer = computed(
               v-if="view === 'list'"
               ref="moreItemEls"
               type="button"
-              class="rl-menu-item"
+              class="rl-menu-item tor-ring-inset"
               role="menuitem"
               data-testid="view-table"
               title="The full-width sortable table"
@@ -923,7 +923,7 @@ const showExplainer = computed(
               v-else
               ref="moreItemEls"
               type="button"
-              class="rl-menu-item"
+              class="rl-menu-item tor-ring-inset"
               role="menuitem"
               data-testid="view-list"
               title="Two-line rows beside the detail or overview"
@@ -1035,7 +1035,7 @@ const showExplainer = computed(
                 :key="c || 'all'"
                 ref="catItemEls"
                 type="button"
-                class="rl-pop-item"
+                class="rl-pop-item tor-ring-inset"
                 role="menuitemradio"
                 :aria-checked="cat === c"
                 :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
@@ -1100,7 +1100,7 @@ const showExplainer = computed(
               :key="k"
               ref="sortItemEls"
               type="button"
-              class="rl-pop-item"
+              class="rl-pop-item tor-ring-inset"
               role="menuitemradio"
               :aria-checked="sortKey === k"
               :data-testid="`registry-sort-${k}`"
@@ -1557,7 +1557,7 @@ const showExplainer = computed(
               :key="o.value"
               ref="groupItemEls"
               type="button"
-              class="rl-pop-item"
+              class="rl-pop-item tor-ring-inset"
               role="menuitemradio"
               :aria-checked="groupBy === o.value"
               :data-testid="`registry-group-${o.value}`"
@@ -1618,7 +1618,7 @@ const showExplainer = computed(
                    root rows at 1 (the row renders depth + 1) -->
               <button
                 type="button"
-                class="group-btn"
+                class="group-btn tor-ring-inset"
                 :data-testid="`registry-group-row-${g.key}`"
                 @click="toggleGroup(g.key)"
               >
@@ -1920,10 +1920,6 @@ const showExplainer = computed(
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.rl-iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 
 /* ── R6: the filter cluster (the rp-controls grammar) ───────────── */
 .rl-controls {
@@ -2015,10 +2011,6 @@ const showExplainer = computed(
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.rl-qbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rl-qbtn.on {
   color: var(--color-intent-primary-text);
   border-color: var(--color-accent-border);
@@ -2091,10 +2083,6 @@ const showExplainer = computed(
 .rl-pop-item:hover {
   background: var(--color-control-bg-hover);
 }
-.rl-pop-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .rl-pop-item[aria-checked='true'] {
   color: var(--color-intent-primary-text);
   background: var(--color-accent-bg-subtle);
@@ -2127,10 +2115,6 @@ const showExplainer = computed(
 .rl-menu-item:hover,
 .rl-menu-item:focus-visible {
   background: var(--color-control-bg-hover);
-}
-.rl-menu-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .rl-menuwrap {
   position: relative;
@@ -2165,10 +2149,6 @@ const showExplainer = computed(
 }
 .sortbtn:hover {
   text-decoration: underline;
-}
-.sortbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .sort-dim {
   color: var(--color-text-muted);
@@ -2256,10 +2236,6 @@ const showExplainer = computed(
 .chipbtn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.chipbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .chipbtn:disabled {
   opacity: 0.4;
@@ -2349,10 +2325,6 @@ const showExplainer = computed(
 .rl-fnote-x:hover {
   text-decoration: underline;
 }
-.rl-fnote-x:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 
 /* ── R7: the group-by control (the report's tree-menu-btn grammar) ─ */
 .rl-groupwrap {
@@ -2404,10 +2376,6 @@ const showExplainer = computed(
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
 }
-.rl-rail-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rl-rail-btn.on {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
@@ -2457,10 +2425,6 @@ const showExplainer = computed(
 .rl-group-btn:hover {
   background: var(--color-control-bg-hover);
 }
-.rl-group-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rl-group-label {
   min-width: 0;
   overflow: hidden;
@@ -2505,10 +2469,6 @@ const showExplainer = computed(
 }
 .group-btn:hover {
   background: var(--color-row-bg-hover);
-}
-.group-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .chev {
   display: inline-flex;

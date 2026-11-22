@@ -436,10 +436,6 @@ const gridStyle = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.focus-exit:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .focus-cell {
   flex: 1;
   min-height: 0;

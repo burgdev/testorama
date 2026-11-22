@@ -566,10 +566,6 @@ async function onDismissAskDone() {
   border-color: var(--color-border-strong);
   background: var(--color-control-bg-hover);
 }
-.rdt-chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rdt-chip.active {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
@@ -606,10 +602,6 @@ async function onDismissAskDone() {
 .rdt-row:focus-visible {
   border-color: var(--color-border-subtle);
   background: var(--color-control-bg-hover);
-}
-.rdt-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rdt-row.sel {
   border-color: var(--color-accent-border);
@@ -704,10 +696,6 @@ async function onDismissAskDone() {
   border-color: var(--color-border-strong);
   background: var(--color-control-bg-hover);
 }
-.rdt-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rdt-btn:disabled {
   opacity: 0.6;
   cursor: default;
@@ -732,10 +720,6 @@ async function onDismissAskDone() {
 .rdt-open:hover,
 .rdt-open:focus-visible {
   text-decoration: underline;
-}
-.rdt-open:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rdt-sentence {
   margin: 0;

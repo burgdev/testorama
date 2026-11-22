@@ -63,12 +63,18 @@ const staleCount = computed(() => props.cases.filter((c) => c.stale).length)
  *  the sort is the overview's OWN (A4): the copy promises newest
  *  failures, and a user order on the list (?order=name:asc) must
  *  never turn that sentence into a lie; the overview's navigation
- *  surface keeps its own honest ordering */
-const failing = computed(() =>
+ *  surface keeps its own honest ordering.
+ *  SCALE CAP (openspec add-web-scale): the fetch-all walk can leave
+ *  1,000+ failing cases loaded — the overview mounts the newest 50
+ *  (a navigation surface, not the registry; the full set is one click
+ *  down in the list, where the virtual window owns the scale) */
+const ATTENTION_CAP = 50
+const failingAll = computed(() =>
   props.cases
     .filter((c) => c.currentStatus === 'failed' || c.currentStatus === 'broken')
     .sort((a, b) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0)),
 )
+const failing = computed(() => failingAll.value.slice(0, ATTENTION_CAP))
 
 const freshest = computed(() => {
   let t = 0
@@ -167,6 +173,16 @@ function open(id: string) {
         >
           The first {{ cases.length.toLocaleString() }} cases, newest failures first.
         </p>
+        <!-- THE SCALE CAP's honest note (add-web-scale): the fetch-all
+             walk can load 1,000+ failing cases — the overview is a
+             navigation surface, the list below owns the full set -->
+        <p
+          v-else-if="failingAll.length > failing.length"
+          class="ov-dim tor-nums"
+        >
+          Newest {{ failing.length }} of {{ failingAll.length.toLocaleString() }} failing cases —
+          the list covers them all.
+        </p>
         <ul
           v-if="failing.length"
           class="attn-list"
@@ -177,7 +193,7 @@ function open(id: string) {
           >
             <button
               type="button"
-              class="attn-row"
+              class="attn-row tor-ring-inset"
               :data-testid="`overview-case-${c.id}`"
               :title="`Open ${c.name || c.fullName || c.stableKey} (currently ${c.currentStatus})`"
               @click="open(c.id)"
@@ -330,10 +346,6 @@ function open(id: string) {
 .attn-row:hover,
 .attn-row:focus-visible {
   background: var(--color-row-bg-hover);
-}
-.attn-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 /* the status glyph sits in the same 18px slot the list rows give it */
 .attn-sicon {

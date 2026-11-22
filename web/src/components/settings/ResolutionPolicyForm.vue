@@ -459,10 +459,6 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
   color: var(--color-text-secondary);
   box-shadow: inset 0 0 0 1px var(--color-border-default);
 }
-.mode:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .mode-hint {
   margin: 0;
   color: var(--color-text-muted);
@@ -489,10 +485,6 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 
 .global-editor {
@@ -538,10 +530,6 @@ export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
 .btn:disabled {
   opacity: 0.55;
   cursor: default;
-}
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .dirty-note {
   font-size: var(--tor-text-xs);

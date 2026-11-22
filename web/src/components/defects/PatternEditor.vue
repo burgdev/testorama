@@ -1065,10 +1065,6 @@ async function clearOverride() {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
