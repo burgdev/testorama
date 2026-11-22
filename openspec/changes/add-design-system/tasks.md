@@ -20,13 +20,13 @@ S-N, S4, S6 and S6b, and sonnet for S1, S-L, S5 and S7.
 
 ## Phase A
 ### S1 foundations (lib)
-- [ ] 1.1 `lib/entityId.ts`: the ENTITY registry (run, result, defect, suggestion, case, caseRevision, link; sessions and tokens are **not** kinds), `shortId`, `isEntityId`, `kindOf`
-- [ ] 1.2 Old identity libs become re-exports; `runNameTail` moves to `lib/format.ts`
-- [ ] 1.3 `lib/clipboard.ts` (`copyText`: secure-context API, else the `execCommand` fallback with its textarea mounted in `[data-tor-layer]` around the active element, focus and selection restored; resolves a boolean)
-- [ ] 1.4 `lib/stateTones.ts` (one defect-state / verdict tone map); one status label map in `statusPalette.ts`, read by StatusChip and StatusLabel (adds `unstable` to the chip)
-- [ ] 1.5 `EMPTY_VALUE` (+ the sr word "none") in `lib/format.ts`
-- [ ] 1.6 Unit tests: the law examples per kind, passthrough, short bodies, `kindOf` never infers case; clipboard fallback inside an inert-surrounded layer container (jsdom)
-- [ ] 1.7 `statusContrast.spec.ts` extended to every stateTones pair and the id chip's muted prefix (§8.1)
+- [x] 1.1 `lib/entityId.ts`: the ENTITY registry (run, result, defect, suggestion, case, caseRevision, link; sessions and tokens are **not** kinds), `shortId`, `isEntityId`, `kindOf`
+- [x] 1.2 Old identity libs become re-exports; `runNameTail` moves to `lib/format.ts`
+- [x] 1.3 `lib/clipboard.ts` (`copyText`: secure-context API, else the `execCommand` fallback with its textarea mounted in `[data-tor-layer]` around the active element, focus and selection restored; resolves a boolean)
+- [x] 1.4 `lib/stateTones.ts` (one defect-state / verdict tone map); one status label map in `statusPalette.ts`, read by StatusChip and StatusLabel (adds `unstable` to the chip)
+- [x] 1.5 `EMPTY_VALUE` (+ the sr word "none") in `lib/format.ts`
+- [x] 1.6 Unit tests: the law examples per kind, passthrough, short bodies, `kindOf` never infers case; clipboard fallback inside an inert-surrounded layer container (jsdom)
+- [x] 1.7 `statusContrast.spec.ts` extended to every stateTones pair and the id chip's muted prefix (§8.1)
 
 ### S1b visual language + motion foundations
 - [ ] 1b.1 Motion tokens (§6.1) + the reduced-motion token block (§6.4)

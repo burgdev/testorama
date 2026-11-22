@@ -123,3 +123,28 @@ export const CATEGORICAL_PALETTE: Record<Scheme, string[]> = {
     '#bdf62e', // 8 lime-400 (docs brand)
   ],
 }
+
+/**
+ * THE one status label map (add-design-system S1, DESIGN.md §2.3 —
+ * task 1.4): the word every status/verdict surface renders, read by
+ * StatusChip AND StatusLabel (the two maps had already drifted: the
+ * chip lacked `unstable`). An unknown status keeps its raw string —
+ * never a blank label. State WORDS (New, Open, Fixed, verifying…) are
+ * a different vocabulary and stay in defects/workflow.ts's stateLabel.
+ */
+export const STATUS_LABEL: Record<string, string> = {
+  failed: 'failed',
+  broken: 'broken',
+  passed: 'passed',
+  skipped: 'skipped',
+  unknown: 'unknown',
+  unstable: 'unstable', // Testorama-derived verdict: fails exist AND every fail links to an open defect
+  'no-results': 'no results', // Testorama-derived verdict (fix-honest-verdicts, audit C1): neutral — never a status hue
+}
+
+/** the label a status surface renders: the vocabulary word, or the raw
+ *  status string when it is unknown (fallback, never blank). */
+export function statusLabel(status: string): string {
+  return STATUS_LABEL[status] ?? status
+}
+

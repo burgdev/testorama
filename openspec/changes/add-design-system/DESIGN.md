@@ -427,19 +427,24 @@ only when the same intent appears **3 or more times**. Everything in
 | `.tor-empty-note` (base.css) + `EMPTY_VALUE` in `lib/format.ts` | 68 inline empties, 17 loading texts, 31 null marks (§1.7) | T1 + lib |
 | `components/entity/` (EntityCard frame + per-kind cards + `useEntityFetch`) | `DefectTooltip.vue`, generalized (§3.5) | T3 |
 
-**The `lib/clipboard.ts` contract** (review M3d). `copyText(text)`
-tries `navigator.clipboard.writeText` when `window.isSecureContext` is
+**The `lib/clipboard.ts` contract** (review M3d; the fix round adds
+the anchor). `copyText(text, anchor?)` tries
+`navigator.clipboard.writeText` when `window.isSecureContext` is
 true. Otherwise it falls back to a hidden `<textarea>` plus
 `document.execCommand('copy')`. The textarea mounts **inside the
-active layer**: `document.activeElement?.closest('[data-tor-layer]')`,
-else `document.body`. That is a DOM convention rather than an import,
+active layer**: the `anchor` element's `closest('[data-tor-layer]')`
+first — Safari and Firefox do not focus a clicked `<button>`, so
+`document.activeElement` stays `body` while the button sits in the
+open dialog; the anchor, not the focus, knows the layer — then
+`document.activeElement?.closest('[data-tor-layer]')`, else
+`document.body`. That is a DOM convention rather than an import,
 so `lib/` stays below `ui/`. A textarea appended to `body` while a
 dialog is open would sit in an `inert` subtree, and `select()` fails
 there. The MyTokens scenario (copy a freshly minted token inside its
 dialog over plain http) is exactly that case. After the copy the
 helper removes the textarea and restores focus and the selection to
 where they were. It resolves `true` or `false`, and the caller
-(`TorCopyButton`) announces the result.
+(`TorCopyButton`) announces the result, passing itself as the anchor.
 
 ### 2.4 What moves to `ui/` LATER (the relocation slice)
 

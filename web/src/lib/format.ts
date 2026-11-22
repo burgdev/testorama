@@ -94,3 +94,33 @@ const ANSI_RE = /\u001b\[[0-9;?]*[ -/]*[@-~]/g // eslint-disable-line no-control
 export function stripAnsi(s: string): string {
   return s.replace(ANSI_RE, '')
 }
+
+/**
+ * The distinguishing tail of a run title: a trailing `#N` ("Python demo
+ * suite #25" → "#25"). The chart label modes render just this tail;
+ * undefined when the title carries none.
+ *
+ * (add-design-system S1: moved here from lib/runIdentity.ts — a title
+ * fact, not an identity fact; the runIdentity shim re-exports it.)
+ */
+export function runNameTail(title: string | undefined | null): string | undefined {
+  const m = /(?:^|\s)#(\d{1,7})$/.exec((title ?? '').trimEnd())
+  return m ? `#${m[1]}` : undefined
+}
+
+/**
+ * THE one null mark (add-design-system S1, DESIGN.md §4.2 copy laws):
+ * `EMPTY_VALUE` is the em dash a cell shows for an absent value — a
+ * glyph in a cell, not punctuation in prose — and `EMPTY_VALUE_SR` is
+ * the screen-reader word read instead of a bare dash. LAW L6 (fix
+ * round): null marks render ONLY through this module — the law's
+ * gate lands in S2 with a KNOWN ratchet seeded by today's `'—'`
+ * literal sites (they are many); each slice that adopts the pair
+ * deletes its entries, so the literal dies out instead of pretending
+ * it already has:
+ *
+ *   <span aria-hidden="true">{{ EMPTY_VALUE }}</span>
+ *   <span class="sr-only">{{ EMPTY_VALUE_SR }}</span>
+ */
+export const EMPTY_VALUE = '—'
+export const EMPTY_VALUE_SR = 'none'

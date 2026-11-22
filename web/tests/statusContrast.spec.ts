@@ -43,6 +43,13 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import {
+  TONE_TOKENS,
+  stateTones,
+  type StateKind,
+  type StateTone,
+  type ToneTokens,
+} from '@/lib/stateTones'
 
 const webDir = join(import.meta.dirname, '..')
 const brandCss = readFileSync(join(webDir, 'src', 'styles', 'brand.css'), 'utf8')
@@ -451,4 +458,186 @@ describe('the same-rule pairing closes the round-2 package blind spots (the synt
       ),
     ).toHaveLength(1)
   })
+})
+
+// ── the stateTones gate (add-design-system S1 §8.1) ───────────────────────
+//
+// S1 extends the contrast gate to the ONE tone map (lib/stateTones.ts):
+// every token NAME it declares RESOLVES in both themes (the round-1
+// gap: only fill/onFill pairs and unstable's text were ever resolved,
+// so a typo'd `text` token would have passed the gate and failed
+// silently at runtime — now it fails HERE); every defect state and
+// every verdict resolves to a tone whose measured pair clears AA in
+// both themes — the capsule pairs through the same fail-closed
+// measurePair above, every `text` ink on the quiet grammar's two
+// surfaces (bg-primary, bg-canvas), unstable through its
+// primary-surface pill grammar (it has no filled -bg role by design),
+// neutral through the no-hue law (no fill to measure — asserted
+// instead). And the id chip's signature (DESIGN.md §5.1 micro-detail
+// 7: the display prefix renders muted, the 7-char tail primary —
+// `RUN-`**`STV7QT7`**) clears AA on all four steps of the surface
+// ramp.
+
+describe('stateTones gate (S1, §8.1): every state tone pair clears AA, both themes', () => {
+  it('the map covers the full defect-state and verdict vocabularies (the walk is not vacuous)', () => {
+    expect(Object.keys(stateTones.defect).sort()).toEqual(
+      ['fixed', 'invalid', 'known', 'muted', 'new', 'queue', 'verified'].sort(),
+    )
+    expect(Object.keys(stateTones.run).sort()).toEqual(
+      ['broken', 'failed', 'no-results', 'passed', 'skipped', 'unknown', 'unstable'].sort(),
+    )
+    // every tone the registry declares is used by the map — no orphan tone
+    const used = new Set<StateTone>([
+      ...Object.values(stateTones.defect),
+      ...Object.values(stateTones.run),
+    ])
+    expect([...used].sort()).toEqual(Object.keys(TONE_TOKENS).sort() as StateTone[])
+  })
+
+  it('every tone with a capsule pair measures >= 4.5:1 over the canvas, both themes (fail-closed)', () => {
+    const lines: string[] = []
+    for (const theme of ['light', 'dark'] as const) {
+      for (const kind of Object.keys(stateTones) as StateKind[]) {
+        for (const [state, tone] of Object.entries(stateTones[kind])) {
+          const tokens = TONE_TOKENS[tone]
+          if (!tokens.fill || !tokens.onFill) continue
+          const ratio = measurePair(
+            resolve(tokens.onFill, theme),
+            resolve(tokens.fill, theme),
+            resolve('--color-bg-canvas', theme),
+          )
+          if (ratio === null) {
+            lines.push(`${theme}/${kind}/${state}: tone ${tone} pair is UNMEASURABLE (B2R2-01) — pin or resolve it`)
+          } else if (ratio < 4.5) {
+            lines.push(`${theme}/${kind}/${state}: tone ${tone} measures ${ratio.toFixed(2)}:1`)
+          }
+        }
+      }
+    }
+    expect(lines, lines.join('\n')).toEqual([])
+  })
+
+  it('unstable (no filled -bg role): the text token clears AA on the primary surface of its pill grammar, both themes', () => {
+    // DESIGN.md §1.4 / DefectStatusGlyph's pill: no filled -bg role
+    // exists for unstable, so the pill fills with the tone's text token
+    // over a primary-surface word — THAT pair is the AA floor here.
+    // (The same ink on the LIGHT canvas measures 4.25:1, below AA —
+    // pinned, not silently skipped, by the text-token test below;
+    // brand.css is S1b's zone, so the re-step belongs to S1b.)
+    expect(TONE_TOKENS.unstable.fill).toBeUndefined()
+    expect(TONE_TOKENS.unstable.onFill).toBeUndefined()
+    for (const theme of ['light', 'dark'] as const) {
+      const ratio = measurePair(
+        resolve(TONE_TOKENS.unstable.text, theme),
+        resolve('--color-bg-primary', theme),
+        resolve('--color-bg-canvas', theme),
+      )
+      expect(ratio, `${theme}: unstable ink on bg-primary — unmeasurable shape`).not.toBeNull()
+      expect(ratio!, `${theme}: unstable ink on bg-primary`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('every TONE_TOKENS name RESOLVES in both themes (the typo gap: a name that does not resolve fails HERE, not at runtime)', () => {
+    // the round-1 gate only resolved fill/onFill pairs (and unstable's
+    // text): a typo'd `text` token name — `--color-status-failed-txt`
+    // — would have passed the gate and failed silently in the browser.
+    // resolve() throws on an unresolved name, so walking EVERY
+    // declared token closes the gap.
+    for (const theme of ['light', 'dark'] as const) {
+      for (const [tone, tokens] of Object.entries(TONE_TOKENS) as [StateTone, ToneTokens][]) {
+        for (const name of [tokens.text, tokens.fill, tokens.onFill]) {
+          if (name === undefined) continue
+          expect(() => resolve(name, theme), `${theme}/${tone}: ${name}`).not.toThrow()
+        }
+      }
+    }
+  })
+
+  it('every tone TEXT token measures >= 4.5:1 on bg-primary AND bg-canvas, both themes (one pinned S1b exception)', () => {
+    // the quiet grammar's ink renders on the pane surface (bg-primary)
+    // and on the page behind the panes (bg-canvas) — every text token
+    // is measured on both, fail-closed through measurePair.
+    const lines: string[] = []
+    for (const theme of ['light', 'dark'] as const) {
+      for (const [tone, tokens] of Object.entries(TONE_TOKENS) as [StateTone, ToneTokens][]) {
+        for (const surface of ['--color-bg-primary', '--color-bg-canvas'] as const) {
+          const ratio = measurePair(
+            resolve(tokens.text, theme),
+            resolve(surface, theme),
+            resolve('--color-bg-canvas', theme),
+          )
+          if (ratio === null) {
+            lines.push(`${theme}/${tone} text on ${surface}: UNMEASURABLE — pin or resolve it`)
+            continue
+          }
+          if (ratio >= 4.5) continue
+          const pin = BELOW_AA_TEXT_PINS.find(
+            (p) => p.theme === theme && p.tone === tone && p.surface === surface,
+          )
+          if (!pin) {
+            lines.push(`${theme}/${tone} text on ${surface} measures ${ratio.toFixed(2)}:1 — below AA, unpinned`)
+          } else if (Math.abs(ratio - pin.ratio) > 0.005) {
+            lines.push(
+              `${theme}/${tone} on ${surface}: measured ${ratio.toFixed(2)} but pinned ${pin.ratio.toFixed(2)} — the token moved; update the pin`,
+            )
+          }
+        }
+      }
+    }
+    expect(lines, lines.join('\n')).toEqual([])
+  })
+
+  it('neutral tones carry NO status fill (the no-hue law: a suppression is never a verdict)', () => {
+    expect(TONE_TOKENS.neutral.fill).toBeUndefined()
+    expect(TONE_TOKENS.neutral.onFill).toBeUndefined()
+    // and the neutral ink IS the muted text token, not a status hue
+    expect(TONE_TOKENS.neutral.text).toBe('--color-text-muted')
+  })
+})
+
+/** the ONE below-AA text pair, pinned EXACTLY (the same
+ *  conscious-decision rule as UNMEASURABLE_ALLOWLIST: a skip is never
+ *  a silent pass). brand.css is S1b's zone, so the amber re-step is
+ *  S1b's; the exact-ratio pin means their fix BREAKS this test and
+ *  forces the entry's deletion — the pin cannot go stale. */
+const BELOW_AA_TEXT_PINS: readonly {
+  theme: Theme
+  tone: StateTone
+  surface: string
+  ratio: number
+}[] = [{ theme: 'light', tone: 'unstable', surface: '--color-bg-canvas', ratio: 4.25 }]
+
+describe("the id chip's muted prefix (S1, §5.1/§8.1): AA on all four surfaces, both themes", () => {
+  // DESIGN.md §5.1: the display prefix renders --color-text-muted, the
+  // 7-char tail --color-text-primary. The TEXT variant rides the
+  // ambient surface — every step of the 4-step surface ramp (§5.1
+  // ruling 1; brand.css defines exactly these four bg tokens:
+  // canvas, primary, raised, overlay) — and the chip variant carries
+  // its own --color-bg-primary fill (§3.3), which the walk covers too.
+  const SURFACES = [
+    '--color-bg-canvas',
+    '--color-bg-primary',
+    '--color-bg-raised',
+    '--color-bg-overlay',
+  ] as const
+  const INKS = {
+    'muted prefix (RUN-)': '--color-text-muted',
+    'primary tail (STV7QT7)': '--color-text-primary',
+  } as const
+
+  for (const [inkName, inkToken] of Object.entries(INKS)) {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const surface of SURFACES) {
+        it(`${theme}: ${inkName} on ${surface} >= 4.5:1`, () => {
+          const ratio = measurePair(
+            resolve(inkToken, theme),
+            resolve(surface, theme),
+            resolve('--color-bg-canvas', theme),
+          )
+          expect(ratio, `${inkToken} on ${surface} — unmeasurable shape`).not.toBeNull()
+          expect(ratio!, `${theme} ${inkToken} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+        })
+      }
+    }
+  }
 })

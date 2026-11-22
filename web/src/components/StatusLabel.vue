@@ -4,17 +4,14 @@
  * presentation (DESIGN.md v2 §2: solid pills are gone; the label always
  * rides along so color is never the only signal). For pane headers use
  * StatusChip (the subtle badge); for aggregates use CounterBar.
+ *
+ * add-design-system S1 (task 1.4): the label vocabulary is THE one
+ * map in styles/statusPalette.ts (STATUS_LABEL — shared with
+ * StatusChip so the two can never drift again).
  */
+import { statusLabel } from '@/styles/statusPalette'
+
 withDefaults(defineProps<{ status: string; label?: string }>(), { label: undefined })
-const LABEL: Record<string, string> = {
-  failed: 'failed',
-  broken: 'broken',
-  passed: 'passed',
-  skipped: 'skipped',
-  unknown: 'unknown',
-  unstable: 'unstable', // Testorama-derived verdict: fails exist AND every fail links to an open defect
-  'no-results': 'no results', // Testorama-derived verdict (fix-honest-verdicts, audit C1): finished run, zero results — rendered NEUTRAL (base.css), never a status hue: an empty run is an observation, not a green read
-}
 </script>
 
 <template>
@@ -28,6 +25,6 @@ const LABEL: Record<string, string> = {
       :class="status"
       aria-hidden="true"
     />
-    <span>{{ label ?? LABEL[status] ?? status }}</span>
+    <span>{{ label ?? statusLabel(status) }}</span>
   </span>
 </template>
