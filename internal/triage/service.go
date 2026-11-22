@@ -19,6 +19,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // Service owns the triage/defect/mute domain (spec 12 minus tracker
@@ -36,6 +37,19 @@ type Service struct {
 	// result (fix round M-g).
 	fpWarnMu sync.Mutex
 	fpWarnAt map[string]int64
+	// schemaMu + schemas cache the detectors' compiled ConfigSchemas
+	// (detector_config.go): compile once per detector — the registry set
+	// is fixed at boot, so the policy write path never recompiles. A
+	// nil entry is the poison marker (the schema failed to compile:
+	// non-empty configs are refused until the detector fixes it).
+	schemaMu sync.Mutex
+	schemas  map[string]*jsonschema.Schema
+	// seedState is the bounded seed-facts job's sweep-driven state
+	// (seed_job.go): the pending (project, async type) queue and the
+	// policy planes' last-scanned hash (idle deployments re-probe four
+	// indexed reads per sweep, nothing more). Lazy by design — hand-built
+	// test services that never sweep never allocate it.
+	seedState seedJob
 	// Audit is the optional audit-log hook (server wires the shared
 	// writer; nil in tests that do not assert audit rows).
 	Audit func(ctx context.Context, actor, action, target string, before, after any)
@@ -241,7 +255,13 @@ type Suggestion struct {
 	// Confidence marks the match tier: "medium" = message-only (same
 	// normalized message, different surviving trace - a merge candidate,
 	// never auto-attached); "" = plain fingerprint miss / scope link.
-	Confidence  string         `json:"confidence,omitempty"`
+	Confidence string `json:"confidence,omitempty"`
+	// ProposedBy (add-detection-policy) names the SUGGEST type whose
+	// claim proposed the candidate defect on a primary miss (the ordered
+	// suggest list, first hit by list order): "message" under the default
+	// policy, a configured plugin:/js: suggest type otherwise. "" on
+	// plain misses and every pre-policy row.
+	ProposedBy  string         `json:"proposedBy,omitempty"`
 	Signature   *SignatureInfo `json:"signature,omitempty"`
 	Occurrences int64          `json:"occurrences"`
 	FirstSeenAt int64          `json:"firstSeenAt"`
@@ -480,7 +500,7 @@ const hiddenSuggestionTie = `NOT EXISTS (
 // every caller; ListSuggestions, GetSuggestion and the run-scoped
 // listing all render through scanSuggestion).
 const suggestionCols = `id, project_id, kind, COALESCE(fingerprint,''), COALESCE(fp_type,'top'), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
-	category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
+	category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''), COALESCE(proposed_by,''),
 	COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
 	resolved_at, COALESCE(resolved_by,''), COALESCE(anchor_at,0),
 	COALESCE(title,''), COALESCE(note,''), pinned, COALESCE(resolution,''), COALESCE(absorbed_into,''),
@@ -496,7 +516,7 @@ func scanSuggestion(sc interface{ Scan(...any) error }) (*Suggestion, error) {
 	var anchor, dismissedSeen int64
 	if err := sc.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.FpType, &sg.DefectID, &sg.CaseID,
 		&sg.ResultID, &sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
-		&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy,
+		&sg.Confidence, &sg.ProposedBy, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy,
 		&anchor, &sg.Title, &sg.Note, &sg.Pinned, &sg.Resolution, &sg.AbsorbedInto,
 		&sg.SplitFromDefect, &sg.DismissedRunID, &dismissedSeen,
 		&sg.draftMessageRe, &sg.draftTraceRe, &sg.DraftBy, &draftAt, &dismissedUntil); err != nil {

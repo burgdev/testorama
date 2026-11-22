@@ -268,7 +268,8 @@ func TestClaimsSurviveFlipsWithoutRekey(t *testing.T) {
 	if _, err := e.svc.ConfirmSuggestionInto(ctx, "human", "p1", sgB.ID, target.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	// the confirm-into claimed every stored type of the shape
+	// the confirm-into claimed every stored type of the shape (the
+	// ACTIVE set — [top, bottom] + the message backbone by default)
 	hashes := map[string]string{}
 	rows, err := e.d.Read.QueryContext(ctx,
 		`SELECT fp_type, fingerprint FROM defect_fingerprint_aliases WHERE project_id='p1' AND defect_id = ? AND seed_result_id = 'rky2'`, target.ID)
@@ -284,7 +285,7 @@ func TestClaimsSurviveFlipsWithoutRekey(t *testing.T) {
 		hashes[ty] = h
 	}
 	rows.Close()
-	if len(hashes) < len(BuiltinFingerprintTypes) {
+	if len(hashes) < len(activeFloorOf(t, e.svc, "p1")) {
 		t.Fatalf("the confirm-into must claim every type, got %v", hashes)
 	}
 
@@ -431,11 +432,12 @@ func TestNarrowingReleasesClaimOfSplitShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the typed world: the split-off shape's claims die in EVERY type
-	// the member carries — the four windows AND the message identity
-	// (add-detector-interface: the suggest-role claim rides the same
-	// release law; the tier's fallback column keeps answering until a
-	// new member re-claims)
-	if out.ClaimsReleased != len(BuiltinFingerprintTypes)+1 {
+	// the member carries — the ACTIVE set's windows AND the message
+	// identity (add-detector-interface: the suggest-role claim rides the
+	// same release law; the tier's fallback column keeps answering until
+	// a new member re-claims; the active-set ruling made the count
+	// dynamic — [top, bottom] + message by default)
+	if out.ClaimsReleased != len(activeFloorOf(t, e.svc, "p1")) {
 		t.Fatalf("the narrowing must release the split shape's claims: %+v", out)
 	}
 	// The abandoned shape never resurrects: no claim, no fingerprint.

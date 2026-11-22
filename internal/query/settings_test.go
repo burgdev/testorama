@@ -857,3 +857,68 @@ func TestCustomGroupingIconShape(t *testing.T) {
 		}
 	}
 }
+
+// TestFingerprintPolicyDialectsKV — the fingerprint_policy key's dual
+// dialects on the KV planes (add-detection-policy): the legacy
+// spellings parse as ever, the detection dialect (primary | fallback |
+// suggest | enabled | detectors) parses with the ACTIVE-SET vocabulary
+// (the owner's ruling: the windows ride enabled[], message is always
+// on), mixing the dialects in one layer is the honest 400, and the
+// same-layer coherence law refuses an incoherent primary.
+func TestFingerprintPolicyDialectsKV(t *testing.T) {
+	t.Parallel()
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	set := func(v any) *ingest.APIError {
+		return s.SetProjectSettings(ctx, model.DefaultOrgID, "proj", "alice",
+			map[string]json.RawMessage{FingerprintPolicyKey: mustJSON(t, v)})
+	}
+
+	// the detection dialect writes on the project plane
+	if aerr := set(map[string]any{
+		"primary":   "auto",
+		"fallback":  "bottom",
+		"suggest":   []any{"message"},
+		"enabled":   []any{"top", "bottom", "case_top", "plugin:one"},
+		"detectors": map[string]any{"message": nil},
+	}); aerr != nil {
+		t.Fatalf("the valid detection dialect must write: %v", aerr)
+	}
+	// and the space plane carries the same key (the space row seeded —
+	// the KV plane 404s unknown spaces)
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO spaces (id, name, description, position, created_at) VALUES ('spc', 'policy test', '', 0, 1)`)); err != nil {
+		t.Fatal(err)
+	}
+	if aerr := s.SetSpaceSettings(ctx, model.DefaultOrgID, "spc", "alice",
+		map[string]json.RawMessage{FingerprintPolicyKey: mustJSON(t, map[string]any{"enabled": []any{"top", "bottom"}})}); aerr != nil {
+		t.Fatalf("the space plane must carry the key: %v", aerr)
+	}
+
+	// the vocabulary + dialect gates
+	for name, v := range map[string]any{
+		"mixed dialects":      map[string]any{"match_type": "top", "primary": "bottom"},
+		"primary=message":     map[string]any{"primary": "message"},
+		"fallback=auto":       map[string]any{"fallback": "auto"},
+		"suggest window":      map[string]any{"suggest": []any{"top"}},
+		"enabled message":     map[string]any{"enabled": []any{"message"}},
+		"enabled dup":         map[string]any{"enabled": []any{"top", "top"}},
+		"coherence missing":   map[string]any{"primary": "case_top", "enabled": []any{"top"}},
+		"coherence auto":      map[string]any{"primary": "auto", "enabled": []any{"top"}},
+		"unknown field":       map[string]any{"prim": "top"},
+		"detectors non-obj":   map[string]any{"detectors": map[string]any{"beta": 3}},
+		"detectors bad key":   map[string]any{"detectors": map[string]any{"Bad Key": nil}},
+		"legacy anchor still": map[string]any{"signature_anchor": "diagonal"},
+	} {
+		if aerr := set(v); aerr == nil {
+			t.Fatalf("%s must refuse", name)
+		}
+	}
+	// an explicitly EMPTY enabled list is the DEFAULT active set (not
+	// "all", not an error) — the owner's "empty means the default"
+	if aerr := set(map[string]any{"enabled": []any{}}); aerr != nil {
+		t.Fatalf("the empty active set must write (it spells the default [top, bottom]): %v", aerr)
+	}
+}

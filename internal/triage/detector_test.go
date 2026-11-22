@@ -362,8 +362,8 @@ func TestAsyncSelectionStampLawJSNames(t *testing.T) {
 		 WHERE r.filename = 'js-r2-result.json'`).Scan(&facts); err != nil {
 		t.Fatal(err)
 	}
-	if want := len(e.tri.detectors.SyncFactTypes()); facts != want {
-		t.Fatalf("the async primary's sync facts: %d rows, want %d", facts, want)
+	if want := len(activeFloorOf(t, e.tri, "p1")); facts != want {
+		t.Fatalf("the async primary's sync facts: %d rows, want %d (the active set)", facts, want)
 	}
 
 	// the consumer owns the attach: the unregistered js type falls back

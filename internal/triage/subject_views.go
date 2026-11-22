@@ -480,12 +480,14 @@ func (s *Service) RootCauseGroupForSuggestion(ctx context.Context, project, id s
 type SignatureAnchorView struct {
 	Anchor          string `json:"anchor"`
 	EffectiveAnchor string `json:"effectiveAnchor"`
-	Plane           string `json:"plane"` // project | global | default
+	Plane           string `json:"plane"` // project | space | org | global | default
 }
 
 // SignatureAnchorFor resolves the anchor view for one subject status.
-// Corrupt planes skip with the rate-limited warn (fpolicy's posture:
-// matching never 500s on a bad row; the next plane answers).
+// The planes resolve through the detection-policy chain (instance >
+// org > space > project — the innermost SignatureAnchor wins; corrupt
+// planes skip with the rate-limited warn, matching never 500s on a
+// bad row) and the answer names the plane it came from.
 func (s *Service) SignatureAnchorFor(ctx context.Context, project, status string) SignatureAnchorView {
 	anchor := s.cfg.Fingerprint.SignatureAnchor
 	plane := "default"
@@ -493,6 +495,21 @@ func (s *Service) SignatureAnchorFor(ctx context.Context, project, status string
 		s.fpPlaneWarn("global", "signature anchor: global row ignored", "err", err.Error())
 	} else if set && gp.SignatureAnchor != "" {
 		anchor, plane = gp.SignatureAnchor, "global"
+	}
+	scope, scErr := projectScopeTx(ctx, s.db.Read, s.db.Rebind, project)
+	if scErr != nil {
+		s.fpPlaneWarn("scope:"+project, "signature anchor: the project scope read failed — resolving without the org/space planes",
+			"project", project, "err", scErr.Error())
+	}
+	if op, set, err := orgFingerprintPolicyTx(ctx, s.db.Read, s.db.Rebind, scope.org); err != nil {
+		s.fpPlaneWarn("org:"+scope.org, "signature anchor: org row ignored", "org", scope.org, "err", err.Error())
+	} else if set && op.SignatureAnchor != "" {
+		anchor, plane = op.SignatureAnchor, "org"
+	}
+	if sp, set, err := spaceFingerprintPolicyTx(ctx, s.db.Read, s.db.Rebind, scope.space); err != nil {
+		s.fpPlaneWarn("space:"+scope.space, "signature anchor: space row ignored", "space", scope.space, "err", err.Error())
+	} else if set && sp.SignatureAnchor != "" {
+		anchor, plane = sp.SignatureAnchor, "space"
 	}
 	if pp, set, err := projectFingerprintPolicy(ctx, s.db.Read, s.db.Rebind, project); err != nil {
 		s.fpPlaneWarn("project:"+project, "signature anchor: project row ignored", "project", project, "err", err.Error())

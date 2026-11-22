@@ -24,7 +24,10 @@ import (
 
 // FactSeedInput is one failing result's text — everything the builtin
 // hash formulas need (the ingest stamp and the consumer's heal pass
-// both fill it from the row they already hold).
+// both fill it from the row they already hold) — plus the project's
+// ACTIVE sync types (add-detection-policy's active-set ruling): the
+// seeding filter. nil = seed every registered sync type (the legacy
+// full set — the claim-release fallback and hand-built callers).
 type FactSeedInput struct {
 	ProjectID string
 	ResultID  string
@@ -32,6 +35,11 @@ type FactSeedInput struct {
 	Message   string
 	Trace     string
 	StableKey string
+	// ActiveSync filters syncDetectorFacts to the project's active set
+	// (activeSyncTypes — the default [top, bottom] + the coherence
+	// extension + the message backbone). Callers holding a resolved
+	// FingerprintConfig set it; nil seeds the full registered set.
+	ActiveSync []string
 }
 
 // SeedResultFingerprintsTx writes the SYNC detectors' typed facts of
@@ -60,15 +68,24 @@ func (s *Service) SeedResultFingerprintsTx(ctx context.Context, tx *sql.Tx, in F
 	return nil
 }
 
-// syncDetectorFacts computes every SYNC detector's facts for one
+// syncDetectorFacts computes the ACTIVE sync detectors' facts for one
 // result (the registry's answer, in registration order — the seeded
-// set is exactly the registered sync types, the millions bar's floor:
-// the builtin four + the message identity today). A sync detector
-// that errors contributes nothing and logs rate-limited — a broken
-// detector must never fail the ingest transaction; its types are
-// simply absent and matching falls back (the same degraded posture
-// the async paths carry). The shipped builtins cannot error.
+// set is the project's activeSyncTypes answer: the active windows
+// (default [top, bottom]) + the message identity, the owner's
+// storage ruling — 2 window rows per failure usually, the case
+// windows only where opted in). A sync detector that errors
+// contributes nothing and logs rate-limited — a broken detector must
+// never fail the ingest transaction; its types are simply absent and
+// matching falls back (the same degraded posture the async paths
+// carry). The shipped builtins cannot error.
 func (s *Service) syncDetectorFacts(ctx context.Context, in FactSeedInput) []TypedFingerprint {
+	var active map[string]bool
+	if in.ActiveSync != nil {
+		active = make(map[string]bool, len(in.ActiveSync))
+		for _, t := range in.ActiveSync {
+			active[t] = true
+		}
+	}
 	req := FingerprintRequest{
 		ProjectID: in.ProjectID, ResultID: in.ResultID,
 		Status: in.Status, Message: in.Message, Trace: in.Trace, StableKey: in.StableKey,
@@ -88,9 +105,13 @@ func (s *Service) syncDetectorFacts(ctx context.Context, in FactSeedInput) []Typ
 				continue // a detector answers only its batch — a foreign row never lands
 			}
 			for _, f := range a.Facts {
-				if f.Hash != "" {
-					out = append(out, f) // an empty hash never enters the registry
+				if f.Hash == "" {
+					continue // an empty hash never enters the registry
 				}
+				if active != nil && !active[f.Type] {
+					continue // the active-set ruling: only the project's active types seed
+				}
+				out = append(out, f)
 			}
 		}
 	}
@@ -180,16 +201,19 @@ func (s *Service) shapesOfResultTx(ctx context.Context, q factsQuerier, rebind f
 	return out
 }
 
-// SeedFingerprintsIfMissing heals one result's sync facts when its
+// SeedFingerprintsIfMissing heals one result's ACTIVE facts when its
 // fact set is incomplete (the consumer's pre-match step: results
-// ingested before this change, or with the ingest stamp unwired, get
-// their facts before matching runs — claims-for-every-type then
-// covers them too; a pre-detector-migration result missing only its
-// message row is completed the same way). One tx per call, idempotent
-// (per-type ON CONFLICT DO NOTHING), and a no-op probe on the happy
-// path.
+// ingested before this change, before a type was enabled, or with the
+// ingest stamp briefly unwired get their facts before matching runs —
+// claims-for-every-type then covers them too). The expected set is
+// the project's activeSyncTypes answer (the owner's dynamic count:
+// the landed five-type probe becomes the ACTIVE set's count). One tx
+// per call, idempotent (per-type ON CONFLICT DO NOTHING), and a no-op
+// probe on the happy path.
 func (s *Service) SeedFingerprintsIfMissing(ctx context.Context, in FactSeedInput) error {
-	missing, err := resultFactsIncompleteTx(ctx, s.db.Read, s.db.Rebind, in.ResultID, s.detectors.SyncFactTypes())
+	cfg := s.fpCfgFor(ctx, s.db.Read, in.ProjectID)
+	in.ActiveSync = s.activeSyncTypes(cfg)
+	missing, err := resultFactsIncompleteTx(ctx, s.db.Read, s.db.Rebind, in.ResultID, in.ActiveSync)
 	if err != nil {
 		return err
 	}

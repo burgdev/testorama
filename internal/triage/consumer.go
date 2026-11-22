@@ -522,14 +522,20 @@ func (s *Service) scopeMatchesResult(ctx context.Context, tx *sql.Tx, scopes []*
 	return false, nil
 }
 
-// sweepOnce lifts expired mutes (writing lift history) and runs the
-// verify sweep.
+// sweepOnce lifts expired mutes (writing lift history), runs the
+// verify sweep, and drives the seed-facts job's ONE bounded work unit
+// (add-detection-policy: below consumer priority by construction —
+// the sweep cadence, never the poll path; a failing unit logs and
+// stays pending for the next sweep).
 func (c *Consumer) sweepOnce(ctx context.Context) error {
 	if _, err := c.svc.ExpireMutes(ctx); err != nil {
 		return err
 	}
 	if _, err := c.svc.SweepVerified(ctx); err != nil {
 		return err
+	}
+	if err := c.svc.seedSweepTick(ctx); err != nil {
+		c.log.Warn("triage: seed-facts job tick failed (the unit stays pending)", "err", err.Error())
 	}
 	return nil
 }

@@ -215,8 +215,30 @@ func TestReSaveIdenticalPatternKeepsClaims(t *testing.T) {
 	if !survives {
 		t.Fatalf("the confirm-into claim must survive the re-save: %+v", claims)
 	}
-	if len(claims) < 2*len(BuiltinFingerprintTypes) {
-		t.Fatalf("both shapes' every-type claims must survive: %d rows: %+v", len(claims), claims)
+	// both shapes' every-type claims survive — every ACTIVE primary
+	// window of each shape (the active-set ruling shrank the stored
+	// floor to [top, bottom]; the suggest claims ride their own release
+	// law and never count here)
+	wantTypes := map[string]bool{}
+	for _, ty := range activeFloorOf(t, e.svc, "p1") {
+		if ty != FPTypeMessage {
+			wantTypes[ty] = true
+		}
+	}
+	for _, sh := range []struct{ msg, trace, sk string }{{msgA, traceA, "sk-c1"}, {msgB, traceB, "sk-c2"}} {
+		for ty := range wantTypes {
+			h := FingerprintOfType(DefaultSettings().Fingerprint, nil, ty, sh.sk, "failed", sh.msg, sh.trace)
+			found := false
+			for _, c := range claims {
+				if !c.Own && c.FpType == ty && c.Fingerprint == h {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("both shapes' every-type claims must survive (%s of %q missing): %+v", ty, sh.msg, claims)
+			}
+		}
 	}
 	// The confirm-into still routes the future.
 	e.seedResultFull(t, "r3", "c3", "failed", msgB, traceB)
@@ -357,6 +379,9 @@ func TestMergeClaimsEveryPinnedShape(t *testing.T) {
 	}
 	for _, sh := range wantShapes {
 		for _, ty := range BuiltinFingerprintTypes {
+			if ty != FPTypeTop && ty != FPTypeBottom {
+				continue // the ACTIVE windows only (the active-set ruling: the case windows are opt-in and carry no stored facts here)
+			}
 			h := FingerprintOfType(DefaultSettings().Fingerprint, nil, ty, sh.stableKey, "failed", sh.msg, sh.trace)
 			if !have[fpShape{fpType: ty, hash: h}] {
 				t.Fatalf("the merge must claim pinned shape %q in every type (%s missing): %+v", sh.msg, ty, claims)

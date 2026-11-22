@@ -101,9 +101,9 @@ func TestFactsSeededPerFailingResult(t *testing.T) {
 	e.seedResultFull(t, "f1", "c1", "failed", "boom one", "at Case.c1 (x.ts:1)")
 	e.poll(t)
 	facts := e.factsOf(t, "f1")
-	syncTypes := e.svc.detectors.SyncFactTypes()
+	syncTypes := activeFloorOf(t, e.svc, "p1")
 	if len(facts) != len(syncTypes) {
-		t.Fatalf("failing result carries %d fact rows, want exactly %d (the registered sync types — nothing more)",
+		t.Fatalf("failing result carries %d fact rows, want exactly %d (the ACTIVE sync set — the default [top, bottom] + the message backbone)",
 			len(facts), len(syncTypes))
 	}
 	for _, ty := range syncTypes {
@@ -159,8 +159,8 @@ func TestClaimsCoverEveryStoredType(t *testing.T) {
 	}
 	claims := e.claimsOf(t, "p1", out.DefectID)
 	facts := e.factsOf(t, "r1")
-	if len(claims) < len(BuiltinFingerprintTypes) {
-		t.Fatalf("the confirm claimed %d type(s), want >= %d (every stored type)", len(claims), len(BuiltinFingerprintTypes))
+	if len(claims) < len(activeFloorOf(t, e.svc, "p1")) {
+		t.Fatalf("the confirm claimed %d type(s), want >= %d (every stored type)", len(claims), len(activeFloorOf(t, e.svc, "p1")))
 	}
 	for ty, h := range facts {
 		if claims[ty] != h {

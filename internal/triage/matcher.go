@@ -66,23 +66,43 @@ type matchInput struct {
 }
 
 // matchTypeForInput resolves the CONCRETE fingerprint type one failure
-// matches under: the project's selector (fpolicy.go — match_type, or
-// the legacy case_scoped/signature_anchor spelling), with async
-// selections gated on the producer's health. THE PLACEMENT ANSWER is
-// the registry's (IsAsyncType — the vocabulary law; never a prefix
-// check): an async placement whose producer is unavailable (a down or
-// ingest-side hook, an unregistered js: name) falls back to the
-// builtin rule, logged rate-limited — builtin matching never breaks
-// while an async producer is unavailable.
+// matches under: the project's selector (fpolicy.go — match_type /
+// primary, or the legacy case_scoped/signature_anchor spelling), with
+// async selections gated on the producer's health AND the project's
+// enabled list (the active-set ruling: an async primary the policy
+// never gated on has no stored facts — matching under it would
+// silently over-split, so it reads as unavailable). THE PLACEMENT
+// ANSWER is the registry's (IsAsyncType — the vocabulary law; never a
+// prefix check): an async placement whose producer is unavailable (a
+// down or ingest-side hook, an unregistered js: name) falls back — to
+// the DECLARED builtin fallback when the policy names one
+// (add-detection-policy: cfg.Fallback — the park-rule counterpart),
+// else to the builtin rule (the legacy derivation), logged
+// rate-limited — builtin matching never breaks while an async
+// producer is unavailable.
 func (s *Service) matchTypeForInput(cfg FingerprintConfig, in matchInput) string {
 	sel := cfg.MatchType
-	if s.detectors.AsyncSelection(sel) && (!in.asyncTypes || !s.asyncTypeAvailable(sel)) {
-		why := "no async detector attached"
-		if in.asyncTypes {
-			why = "the async detector is down or timed out"
+	if s.detectors.AsyncSelection(sel) {
+		enabled := false
+		for _, t := range cfg.PluginTypes {
+			if t == sel {
+				enabled = true
+				break
+			}
 		}
-		s.hookFallbackWarn(sel, why)
-		return ResolveMatchType(cfg, "", in.status, false)
+		if !enabled || !in.asyncTypes || !s.asyncTypeAvailable(sel) {
+			why := "no async detector attached"
+			if !enabled {
+				why = "the type is not in the project's enabled list (no facts would exist)"
+			} else if in.asyncTypes {
+				why = "the async detector is down or timed out"
+			}
+			s.hookFallbackWarn(sel, why)
+			if cfg.Fallback != "" {
+				return cfg.Fallback // the DECLARED fallback (a concrete builtin type)
+			}
+			return ResolveMatchType(cfg, "", in.status, false)
+		}
 	}
 	return ResolveMatchType(cfg, sel, in.status, true)
 }
@@ -114,21 +134,18 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 	fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
 	sig := SignatureParts(cfg, in.status, in.message, in.trace)
 
-	// 3. Message-only tier: same normalized message, different surviving
-	// trace — suggest the merge, never attach. THE REGISTRY POINT READ
-	// (add-detector-interface): the message detector's claims are the
-	// tier's truth — one indexed probe on the registry PK, the same read
-	// every detector type carries (the candidate is whatever active
-	// defect holds the (message, key) claim).
-	candidate := ""
-	if d, err := s.messageTierCandidateTx(ctx, tx, in.project, MessageKey(cfg, in.status, in.message), fp, fpType); err != nil {
+	// 3. The ordered suggest tier (add-detection-policy): on a primary
+	// miss, each configured suggest type is probed in LIST ORDER — the
+	// first type whose shape a defect CLAIMS sets the suggestion's
+	// candidate (defect_id) with the type's declared confidence, and
+	// proposed_by records the proposer. The default list is [message]
+	// (the historical message-only tier: same normalized message,
+	// different surviving trace — a merge candidate, NEVER an
+	// auto-attach; empty-trace results land here too). An explicitly
+	// empty list turns the tier off (the policy's opt-out).
+	candidate, proposedBy, confidence, err := s.suggestCandidateTx(ctx, tx, in, cfg, fp, fpType)
+	if err != nil {
 		return err
-	} else if d != nil {
-		candidate = d.ID
-	}
-	confidence := ""
-	if candidate != "" {
-		confidence = ConfidenceMedium
 	}
 	sigJSON, err := json.Marshal(sig)
 	if err != nil {
@@ -140,8 +157,10 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 	}
 	// The conditional DO UPDATE makes the occurrence count idempotent
 	// under double-consume (a replayed event carries the same result id)
-	// and upgrades an existing plain suggestion to the message tier when
-	// a candidate defect appears after it opened.
+	// and upgrades an existing plain suggestion to the suggest tier when
+	// a candidate defect appears after it opened. proposed_by rides the
+	// same upgrade path as confidence (a later proposer wins only by
+	// actually proposing).
 	// 4-tier-1: the LIVE upsert (fix-suggestion-lifecycle). The conflict
 	// target is uq_suggestions_live_fp — TYPED (add-fingerprint-types):
 	// (project, fp_type, fingerprint) over open OR dismissed rows. A
@@ -151,14 +170,14 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 	// row whose dismissed_until has passed flips back open on the failure
 	// that woke it. The last_result_id guard keeps replay idempotent;
 	// the defect_id/confidence/signature upgrades keep the
-	// message-tier promotion exactly as before. The type rides the key:
+	// suggest-tier promotion exactly as before. The type rides the key:
 	// the same shape under another type is another triage question, never
 	// a bump of a row a human dismissed under the old type.
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, fp_type, defect_id, case_id, result_id,
 			 category, state, sample_status, sample_message, sample_trace, occurrences, last_result_id,
-			 confidence, signature, root_cause_key, split_from_defect, first_seen_at, last_seen_at, updated_at)
-		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+			 confidence, proposed_by, signature, root_cause_key, split_from_defect, first_seen_at, last_seen_at, updated_at)
+		 VALUES (?, ?, 'fingerprint', ?, ?, ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (project_id, fp_type, fingerprint) WHERE kind = 'fingerprint' AND state IN ('open', 'dismissed')
 		 DO UPDATE SET occurrences = triage_suggestions.occurrences + 1, last_seen_at = excluded.last_seen_at,
 			updated_at = excluded.updated_at, last_result_id = excluded.result_id,
@@ -172,12 +191,13 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 				AND triage_suggestions.dismissed_until <= excluded.updated_at THEN '' ELSE triage_suggestions.resolution END,
 			defect_id = CASE WHEN excluded.defect_id IS NOT NULL THEN excluded.defect_id ELSE triage_suggestions.defect_id END,
 			confidence = CASE WHEN excluded.confidence <> '' THEN excluded.confidence ELSE triage_suggestions.confidence END,
+			proposed_by = CASE WHEN excluded.proposed_by <> '' THEN excluded.proposed_by ELSE triage_suggestions.proposed_by END,
 			signature = CASE WHEN excluded.signature <> '' THEN excluded.signature ELSE triage_suggestions.signature END,
 			root_cause_key = CASE WHEN excluded.root_cause_key <> '' THEN excluded.root_cause_key ELSE triage_suggestions.root_cause_key END
 		 WHERE triage_suggestions.last_result_id <> excluded.result_id`),
 		model.NewID(model.PrefixSuggestion), in.project, fp, fpType, defectID, in.caseID, in.resultID,
 		in.status, boundText(in.message, 2000), boundText(in.trace, s.cfg.SuggestionTraceBound),
-		in.resultID, confidence, string(sigJSON), RootCauseKeyOf(sig), nilIfEmpty(in.splitFromDefect),
+		in.resultID, confidence, proposedBy, string(sigJSON), RootCauseKeyOf(sig), nilIfEmpty(in.splitFromDefect),
 		in.resultCreatedAt, nowMillis(), nowMillis()); err != nil {
 		return err
 	}
@@ -209,6 +229,79 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 		}
 	}
 	return nil
+}
+
+// suggestCandidateTx walks the policy's ORDERED suggest list on a
+// primary miss (tier 3, add-detection-policy): the first suggest type
+// whose shape a defect claims answers the candidate — proposed_by
+// records the type, the type's DECLARED confidence rides the row
+// (medium for the message identity, the suggest role's shared word).
+// Sync-registered suggest types compute their hash from text; async
+// suggest types read the result's STORED fact (their hashes exist only
+// as facts, never recomputed — the placement law); the message
+// identity keeps its registry read PLUS the legacy column fallback
+// (messageTierCandidateTx) so a pre-migration database still answers.
+// THE ROLE LAW at resolve time: a suggest entry the registry knows as
+// a primary-role (attach-eligible) type is skipped — a corrupt stored
+// row must never turn the routing-hint tier into an attach hint.
+func (s *Service) suggestCandidateTx(ctx context.Context, tx *sql.Tx, in matchInput, cfg FingerprintConfig, fp, fpType string) (candidate, proposedBy, confidence string, err error) {
+	for _, st := range s.suggestTypesFor(cfg) {
+		if s.detectors.TypeRole(st) == RolePrimary {
+			continue // the role law: primaries are attach tiers, not suggest entries
+		}
+		var hash string
+		if st == FPTypeMessage {
+			hash = MessageKey(cfg, in.status, in.message)
+		} else if s.detectors.IsSyncType(st) {
+			hash = FingerprintOfType(cfg, s.detectors, st, in.stableKey, in.status, in.message, in.trace)
+		} else {
+			hash = s.storedFactOfTx(ctx, tx, in.resultID, st)
+		}
+		if hash == "" {
+			continue // no fact under the type: nothing to propose
+		}
+		var d *Defect
+		if st == FPTypeMessage {
+			d, err = s.messageTierCandidateTx(ctx, tx, in.project, hash, fp, fpType)
+		} else {
+			d, err = s.aliasDefectByFingerprintTx(ctx, tx, in.project, st, hash)
+		}
+		if err != nil {
+			return "", "", "", err
+		}
+		if d != nil {
+			conf := s.detectors.DeclaredConfidence(st)
+			if conf == "" {
+				conf = ConfidenceMedium // the suggest role's declared-confidence default
+			}
+			return d.ID, st, conf, nil
+		}
+	}
+	return "", "", "", nil
+}
+
+// suggestTypesFor materializes the policy's ordered suggest list: the
+// resolved list when any plane stated one — possibly EMPTY, the
+// explicit opt-out (list-replaces: an inner plane's [] is the off
+// switch, never a union) — else the default [message] (the historical
+// message-only tier, byte-identical behavior).
+func (s *Service) suggestTypesFor(cfg FingerprintConfig) []string {
+	if cfg.Suggest != nil {
+		return cfg.Suggest
+	}
+	return []string{FPTypeMessage}
+}
+
+// storedFactOfTx answers the result's STORED fact hash under one type
+// ("" when none) — the async types' only hash source (a hook answered
+// it or nothing did; never recomputed from text).
+func (s *Service) storedFactOfTx(ctx context.Context, tx *sql.Tx, resultID, fpType string) string {
+	var hash string
+	if err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT hash FROM result_fingerprints WHERE result_id = ? AND fp_type = ?`), resultID, fpType).Scan(&hash); err != nil {
+		return ""
+	}
+	return hash
 }
 
 // resolveAttachTx runs the ATTACH tiers of the matching order (1
@@ -307,13 +400,16 @@ func (s *Service) resolveAttachTx(ctx context.Context, tx *sql.Tx, in matchInput
 // reopen/mute). invalid/dismissed defects never match (not in
 // activeDefectStates) — their failures fall to suggestions for a human.
 func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.DefectMatchInput) error {
-	// THE FACTS (add-detector-interface): every SYNC detector's typed
-	// hashes seed in the result's OWN transaction — part of the insert,
-	// like message_key; async types are the consumer's batched pre-pass,
-	// NEVER this path (the placement law — the registry answers it).
+	// THE FACTS (add-detector-interface + the owner's active-set
+	// ruling): the ACTIVE sync detectors' typed hashes seed in the
+	// result's OWN transaction — part of the insert, like message_key;
+	// async types are the consumer's batched pre-pass, NEVER this path
+	// (the placement law — the registry answers it).
+	cfg0 := s.fpCfgFor(ctx, tx, in.ProjectID)
 	if err := s.SeedResultFingerprintsTx(ctx, tx, FactSeedInput{
 		ProjectID: in.ProjectID, ResultID: in.ResultID, Status: in.Status,
 		Message: in.Message, Trace: in.Trace, StableKey: in.StableKey,
+		ActiveSync: s.activeSyncTypes(cfg0),
 	}); err != nil {
 		return fmt.Errorf("seed typed fingerprints: %w", err)
 	}
@@ -328,6 +424,10 @@ func (s *Service) MatchFailureTx(ctx context.Context, tx *sql.Tx, in ingest.Defe
 	// path, not an edge. The stamp seeds facts only; the consumer owns
 	// the attach (its latency = consumer lag — better than two
 	// attaches).
+	// THE FACTS note: cfg (below) re-resolves for the stamp's own tiers —
+	// the same fpCfgFor answer, read once more through the same tx
+	// snapshot (two indexed point-read sets on the ingest path; the
+	// seeding and the stamp must never disagree about the policy).
 	cfg := s.fpCfgFor(ctx, tx, in.ProjectID)
 	if s.detectors.AsyncSelection(cfg.MatchType) {
 		return nil

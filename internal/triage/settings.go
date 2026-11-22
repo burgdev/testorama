@@ -62,6 +62,7 @@ type triageYAML struct {
 		MessageLines    int      `yaml:"message_lines"`
 		CaseScoped      *bool    `yaml:"case_scoped"`
 		SignatureAnchor string   `yaml:"signature_anchor"`
+		Active          []string `yaml:"active"`
 		Exclude         []string `yaml:"exclude"`
 	} `yaml:"fingerprint"`
 	VerifyWindowDays *float64 `yaml:"verify_window_days"`
@@ -137,6 +138,18 @@ func (s *Settings) applyFile(f triageYAML) error {
 		s.Fingerprint.SignatureAnchor = f.Fingerprint.SignatureAnchor
 		s.FingerprintAnchorExplicit = true
 	}
+	// THE ACTIVE-SET RULING'S DEPLOY PLANE (the owner, 2026-11-21: "as
+	// deploy config, or in the global/space/project config"): the
+	// fingerprint.active list is the boot default of the ACTIVE SET —
+	// the windows (default [top, bottom]) and, where a deployment wants
+	// them fleet-wide, the async families. Split at load: windows land
+	// in Fingerprint.ActiveTypes, async names in Fingerprint.PluginTypes
+	// (the store gates read the same fields the planes' enabled[] feeds).
+	if len(f.Fingerprint.Active) > 0 {
+		if err := s.applyActiveTypes(f.Fingerprint.Active); err != nil {
+			return err
+		}
+	}
 	if len(f.Fingerprint.Exclude) > 0 {
 		pats, err := compilePatterns(f.Fingerprint.Exclude)
 		if err != nil {
@@ -204,6 +217,13 @@ func (s *Settings) applyEnv() error {
 		}
 		s.Fingerprint.Exclude = re
 	}
+	// the active set's env spelling (comma-separated; the deploy plane
+	// alongside the yaml fingerprint.active)
+	if raw := strings.TrimSpace(os.Getenv("TESTORAMA_TRIAGE_FP_ACTIVE")); raw != "" {
+		if err := s.applyActiveTypes(strings.Split(raw, ",")); err != nil {
+			return err
+		}
+	}
 	v, err = envInt("TESTORAMA_TRIAGE_VERIFY_DAYS")
 	if err != nil {
 		return err
@@ -231,6 +251,40 @@ func (s *Settings) applyEnv() error {
 	if v > 0 {
 		s.SweepInterval = time.Duration(v) * time.Millisecond
 	}
+	return nil
+}
+
+// applyActiveTypes validates and splits one ACTIVE SET spelling (the
+// yaml fingerprint.active list or the env comma list): the windows
+// land in ActiveTypes, the async names in PluginTypes, message is
+// refused (the suggest backbone is always on, not a deploy knob) and
+// duplicates are loud.
+func (s *Settings) applyActiveTypes(entries []string) error {
+	var windows, async []string
+	seen := map[string]bool{}
+	for i := range entries {
+		t := strings.TrimSpace(entries[i])
+		if t == "" {
+			continue
+		}
+		if !isBuiltinWindow(t) && !IsAsyncTypeName(t) {
+			return fmt.Errorf("triage: fingerprint.active entry %q must be top | bottom | case_top | case_bottom | plugin:<id> | js:<g|s|p>.<slug>", t)
+		}
+		if seen[t] {
+			return fmt.Errorf("triage: fingerprint.active lists %q twice", t)
+		}
+		seen[t] = true
+		if isBuiltinWindow(t) {
+			windows = append(windows, t)
+		} else {
+			async = append(async, t)
+		}
+	}
+	if len(entries) > 0 && len(windows) == 0 && len(async) == 0 {
+		return fmt.Errorf("triage: fingerprint.active must list at least one type")
+	}
+	s.Fingerprint.ActiveTypes = windows
+	s.Fingerprint.PluginTypes = async
 	return nil
 }
 

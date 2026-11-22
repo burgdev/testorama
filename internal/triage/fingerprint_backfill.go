@@ -74,93 +74,118 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 	// hot-path discipline — never per row)
 	selectorCache := map[string]string{}
 
-	// --- pass A: seed the sync facts of failing results -----------------
+	// --- pass A: seed the ACTIVE sync facts of failing results --------
 	//
-	// add-detector-interface: the completeness probe counts ONLY the
-	// registered sync types (the fix round's must-fix 2: a pre-change
-	// result carrying the four builtin rows PLUS A PLUGIN ROW must still
-	// read incomplete — async-family rows never mask a sync gap) — a
-	// pre-detector-migration result gets its message fact healed here
-	// too (the per-type INSERT is DO NOTHING, so a partial row set
-	// completes without rewriting anything).
-	projWhere, projArgs := "", []any{}
+	// add-detector-interface + the owner's active-set ruling: the
+	// completeness probe counts the project's ACTIVE sync types (the
+	// dynamic count — the landed five-type expectation became the
+	// active set's answer: the default [top, bottom] + the coherence
+	// extension + the message backbone; async-family rows never mask a
+	// gap). The walk is PER PROJECT (the active set resolves per
+	// project; one policy resolution per project — the selector-cache
+	// discipline) — a pre-detector-migration result gets its message
+	// fact healed here too, and a pre-active-set result (all four
+	// windows stored) reads COMPLETE under the smaller default set.
+	var projects []string
 	if project != "" {
-		projWhere = " AND r.project_id = ?"
-		projArgs = append(projArgs, project)
-	}
-	syncTypes := s.detectors.SyncFactTypes()
-	syncPH := strings.Repeat("?,", len(syncTypes))
-	syncPH = strings.TrimSuffix(syncPH, ",")
-	syncArgs := make([]any, 0, len(syncTypes)+4+len(projArgs)+1)
-	for _, t := range syncTypes {
-		syncArgs = append(syncArgs, t)
-	}
-	syncArgs = append(syncArgs, len(syncTypes)) // the < ? bound
-	var lastAt int64
-	var lastRid string
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-			`SELECT r.id, r.project_id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
-			 FROM test_results r
-			 WHERE r.status IN ('failed','broken') AND r.hidden = 0
-		   AND (SELECT COUNT(*) FROM result_fingerprints f WHERE f.result_id = r.id AND f.fp_type IN (`+syncPH+`)) < ?
-		   AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))`+projWhere+`
-			 ORDER BY r.created_at, r.id
-			 LIMIT ?`),
-			append(append([]any{}, syncArgs...), append([]any{lastAt, lastAt, lastRid}, append(projArgs, chunk)...)...)...)
+		projects = []string{project}
+	} else {
+		prows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT DISTINCT project_id FROM test_results WHERE status IN ('failed','broken') AND hidden = 0`))
 		if err != nil {
-			return nil, fmt.Errorf("fingerprint seeding scan: %w", err)
+			return nil, fmt.Errorf("fingerprint seeding projects scan: %w", err)
 		}
-		type factRow struct {
-			id, project, status, message, trace, stableKey string
-			createdAt                                      int64
-		}
-		var batch []factRow
-		for rows.Next() {
-			var fr factRow
-			if err := rows.Scan(&fr.id, &fr.project, &fr.status, &fr.message, &fr.trace, &fr.stableKey, &fr.createdAt); err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("fingerprint seeding scan row: %w", err)
+		for prows.Next() {
+			var p string
+			if err := prows.Scan(&p); err != nil {
+				prows.Close()
+				return nil, fmt.Errorf("fingerprint seeding projects scan row: %w", err)
 			}
-			batch = append(batch, fr)
+			projects = append(projects, p)
 		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("fingerprint seeding scan rows: %w", err)
+		if err := prows.Err(); err != nil {
+			prows.Close()
+			return nil, fmt.Errorf("fingerprint seeding projects scan rows: %w", err)
 		}
-		rows.Close()
-		if len(batch) == 0 {
-			break
+		prows.Close()
+	}
+	type factRow struct {
+		id, project, status, message, trace, stableKey string
+		createdAt                                      int64
+	}
+	for _, proj := range projects {
+		cfg := s.fpCfgFor(ctx, s.db.Read, proj)
+		if _, seen := selectorCache[proj]; !seen {
+			selectorCache[proj] = cfg.MatchType
 		}
-		tx, err := s.db.Write.BeginTx(ctx, nil)
-		if err != nil {
-			return nil, err
+		active := s.activeSyncTypes(cfg)
+		activePH := strings.Repeat("?,", len(active))
+		activePH = strings.TrimSuffix(activePH, ",")
+		activeArgs := make([]any, 0, len(active)+4+1)
+		for _, t := range active {
+			activeArgs = append(activeArgs, t)
 		}
-		for _, fr := range batch {
-			rep.ResultsScanned++
-			if err := s.SeedResultFingerprintsTx(ctx, tx, FactSeedInput{
-				ProjectID: fr.project, ResultID: fr.id, Status: fr.status,
-				Message: fr.message, Trace: fr.trace, StableKey: fr.stableKey,
-			}); err != nil {
-				_ = tx.Rollback()
+		activeArgs = append(activeArgs, len(active)) // the < ? bound
+		var lastAt int64
+		var lastRid string
+		for {
+			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			rep.FactsSeeded++
-			if _, seen := selectorCache[fr.project]; !seen {
-				selectorCache[fr.project] = s.fpCfgFor(ctx, s.db.Read, fr.project).MatchType
+			rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+				`SELECT r.id, r.project_id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
+				 FROM test_results r
+				 WHERE r.status IN ('failed','broken') AND r.hidden = 0 AND r.project_id = ?
+			   AND (SELECT COUNT(*) FROM result_fingerprints f WHERE f.result_id = r.id AND f.fp_type IN (`+activePH+`)) < ?
+			   AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))
+				 ORDER BY r.created_at, r.id
+				 LIMIT ?`),
+				append(append([]any{proj}, activeArgs...), lastAt, lastAt, lastRid, chunk)...)
+			if err != nil {
+				return nil, fmt.Errorf("fingerprint seeding scan: %w", err)
 			}
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, fmt.Errorf("fingerprint seeding chunk commit: %w", err)
-		}
-		rep.Chunks++
-		last := batch[len(batch)-1]
-		lastAt, lastRid = last.createdAt, last.id
-		if len(batch) < chunk {
-			break
+			var batch []factRow
+			for rows.Next() {
+				var fr factRow
+				if err := rows.Scan(&fr.id, &fr.project, &fr.status, &fr.message, &fr.trace, &fr.stableKey, &fr.createdAt); err != nil {
+					rows.Close()
+					return nil, fmt.Errorf("fingerprint seeding scan row: %w", err)
+				}
+				batch = append(batch, fr)
+			}
+			if err := rows.Err(); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("fingerprint seeding scan rows: %w", err)
+			}
+			rows.Close()
+			if len(batch) == 0 {
+				break
+			}
+			tx, err := s.db.Write.BeginTx(ctx, nil)
+			if err != nil {
+				return nil, err
+			}
+			for _, fr := range batch {
+				rep.ResultsScanned++
+				if err := s.SeedResultFingerprintsTx(ctx, tx, FactSeedInput{
+					ProjectID: fr.project, ResultID: fr.id, Status: fr.status,
+					Message: fr.message, Trace: fr.trace, StableKey: fr.stableKey,
+					ActiveSync: active,
+				}); err != nil {
+					_ = tx.Rollback()
+					return nil, err
+				}
+				rep.FactsSeeded++
+			}
+			if err := tx.Commit(); err != nil {
+				return nil, fmt.Errorf("fingerprint seeding chunk commit: %w", err)
+			}
+			rep.Chunks++
+			last := batch[len(batch)-1]
+			lastAt, lastRid = last.createdAt, last.id
+			if len(batch) < chunk {
+				break
+			}
 		}
 	}
 

@@ -88,10 +88,11 @@ func TestPluginFactsStoredAndMatched(t *testing.T) {
 	if pluginRows != 1 {
 		t.Fatalf("the gated plugin fact must store, got %d rows", pluginRows)
 	}
-	// the sync facts stored alongside (the always-floor: the four
-	// windows + the message identity)
+	// the sync facts stored alongside (the ACTIVE floor: the default
+	// [top, bottom] + the message identity, the owner's active-set
+	// ruling — plus the gated plugin type)
 	facts := e.factsOf(t, "p1r1")
-	if want := len(builtinSyncTypes) + 1; len(facts) != want {
+	if want := len(activeFloorOf(t, e.svc, "p1")) + 1; len(facts) != want {
 		t.Fatalf("facts = %d types, want %d sync types + the plugin type", len(facts), want)
 	}
 	// the suggestion minted under the PLUGIN type
@@ -134,7 +135,7 @@ func TestPluginGateOffStoresNothing(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("an ungated plugin type must never store, got %d rows", n)
 	}
-	if facts := e.factsOf(t, "g1"); len(facts) != len(builtinSyncTypes) {
+	if facts := e.factsOf(t, "g1"); len(facts) != len(activeFloorOf(t, e.svc, "p1")) {
 		t.Fatalf("the sync floor must always store, got %d", len(facts))
 	}
 }
@@ -279,9 +280,10 @@ func TestIngestStampNeverCallsPluginHooks(t *testing.T) {
 	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences WHERE result_id = 's2'`); got != 0 {
 		t.Fatalf("an async-primary stamp must record no occurrence, got %d", got)
 	}
-	// the facts DID seed inside the ingest tx (every registered sync
-	// type — the four windows + the message identity)
-	if facts := e.factsOf(t, "s2"); len(facts) != len(builtinSyncTypes) {
+	// the facts DID seed inside the ingest tx (the ACTIVE sync set —
+	// the default [top, bottom] + the message identity, the active-set
+	// ruling)
+	if facts := e.factsOf(t, "s2"); len(facts) != len(activeFloorOf(t, e.svc, "p1")) {
 		t.Fatalf("MatchFailureTx must seed the sync facts in the ingest tx, got %d", len(facts))
 	}
 	// the consumer owns the attach: ONE poll, ONE attach, under the

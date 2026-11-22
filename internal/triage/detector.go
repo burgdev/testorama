@@ -406,6 +406,29 @@ func (r *DetectorRegistry) TypeRole(fpType string) DetectorRole {
 	return ""
 }
 
+// DeclaredConfidence answers one type's declared confidence ("" when
+// unknown — the caller's tier default applies). The policy's suggest
+// tier rides it: the first suggest type's hit carries ITS declared
+// confidence on the suggestion row (the message identity declares
+// medium, the suggest role's shared word).
+func (r *DetectorRegistry) DeclaredConfidence(fpType string) string {
+	if r == nil {
+		return ""
+	}
+	r.mu.RLock()
+	d, ok := r.owner[fpType]
+	r.mu.RUnlock()
+	if !ok {
+		return ""
+	}
+	for _, t := range d.Types() {
+		if t.Name == fpType {
+			return t.Confidence
+		}
+	}
+	return ""
+}
+
 // SyncFactTypes lists the sync detectors' type names in registration
 // order (the ingest seeding order — the fact-completeness probe's
 // expected count, the millions bar's builtin floor).

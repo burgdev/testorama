@@ -230,57 +230,65 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 		}
 	case FingerprintPolicyKey:
 		// The project's fingerprint policy (add-triage-fingerprint-scope,
-		// EXTENDED additively by add-fingerprint-types): a PARTIAL
-		// {case_scoped?, signature_anchor?, match_type?, plugin_types?}
-		// object — absent fields inherit the global plane (the
-		// triage.fingerprint settings row), then the defaults (case_scoped
-		// off, anchor top, match_type the legacy derivation, no plugin
-		// types gated on). Shape only here (mirrors internal/triage's
-		// ParseFingerprintPolicy vocabulary; the semantics live in the
-		// triage package — the two packages cannot import each other, so
-		// the shape is stated twice, each side referencing the other in
-		// comments).
+		// EXTENDED additively by add-fingerprint-types and
+		// add-detection-policy): a PARTIAL object in ONE of two dialects —
+		// legacy {case_scoped?, signature_anchor?, match_type?,
+		// plugin_types?} or detection {primary?, fallback?, suggest?,
+		// enabled?, detectors?} — absent fields inherit the next plane
+		// (space > org > the triage.fingerprint settings row), then the
+		// defaults. MIXING the dialects in one layer is the 400 (one
+		// statement, one spelling); an explicitly EMPTY suggest/enabled
+		// list is meaningful (the opt-out — list-replaces, never unions).
+		// Shape only here (mirrors internal/triage's
+		// ParseFingerprintPolicy vocabulary; the semantics and the
+		// registry-aware checks — the role law, the detectors'
+		// ConfigSchemas — live in the triage package; the two packages
+		// cannot import each other, so the shape is stated twice, each
+		// side referencing the other in comments).
 		obj, ok := v.(map[string]any)
 		if !ok {
-			return badReq("bad-settings-value", "%s must be an object with case_scoped | signature_anchor | match_type | plugin_types (partial fields inherit global, then default)", FingerprintPolicyKey)
+			return badReq("bad-settings-value", "%s must be an object with case_scoped | signature_anchor | match_type | plugin_types OR primary | fallback | suggest | enabled | detectors (partial fields inherit the planes, then default)", FingerprintPolicyKey)
 		}
-		if len(obj) > 4 {
-			return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor | match_type | plugin_types", FingerprintPolicyKey)
-		}
+		var legacyN, detectionN, unknown []string
 		for k, fv := range obj {
 			switch k {
-			case "case_scoped":
-				if _, ok := fv.(bool); !ok {
-					return badReq("bad-settings-value", "%s.case_scoped must be a boolean (true = one defect per case+signature, the historical shape)", FingerprintPolicyKey)
+			case "case_scoped", "signature_anchor", "match_type", "plugin_types":
+				legacyN = append(legacyN, k)
+				if aerr := validateLegacyPolicyField(k, fv); aerr != nil {
+					return aerr
 				}
-			case "signature_anchor":
-				a, _ := fv.(string)
-				if a != "top" && a != "bottom" && a != "auto" {
-					return badReq("bad-settings-value", "%s.signature_anchor must be top | bottom | auto, got %q", FingerprintPolicyKey, a)
-				}
-			case "match_type":
-				// the matching-type selector (the typed world): auto | a
-				// concrete builtin | a plugin: type. Shape only — the plugin
-				// family's liveness is the triage package's call.
-				m, _ := fv.(string)
-				if m != "auto" && m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" && !strings.HasPrefix(m, "plugin:") {
-					return badReq("bad-settings-value", "%s.match_type must be auto | top | bottom | case_top | case_bottom | plugin:<id>, got %q", FingerprintPolicyKey, m)
-				}
-			case "plugin_types":
-				// the plugin-type compute gate: an array of plugin:<id> type
-				// names whose typed facts store per failing result.
-				list, ok := fv.([]any)
-				if !ok {
-					return badReq("bad-settings-value", "%s.plugin_types must be an array of plugin:<id> type names", FingerprintPolicyKey)
-				}
-				for _, e := range list {
-					s, ok := e.(string)
-					if !ok || !strings.HasPrefix(s, "plugin:") || len(s) > 71 {
-						return badReq("bad-settings-value", "%s.plugin_types entries must be plugin:<id> type names", FingerprintPolicyKey)
-					}
+			case "primary", "fallback", "suggest", "enabled", "detectors":
+				detectionN = append(detectionN, k)
+				if aerr := validateDetectionPolicyField(k, fv); aerr != nil {
+					return aerr
 				}
 			default:
-				return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor | match_type | plugin_types (unknown field %q)", FingerprintPolicyKey, k)
+				unknown = append(unknown, k)
+			}
+		}
+		if len(unknown) > 0 {
+			return badReq("bad-settings-value", "%s accepts only case_scoped | signature_anchor | match_type | plugin_types | primary | fallback | suggest | enabled | detectors (unknown field %q)", FingerprintPolicyKey, unknown[0])
+		}
+		if len(legacyN) > 0 && len(detectionN) > 0 {
+			return badReq("bad-settings-value", "%s mixes the legacy fields (%s) with the detection fields (%s) — spell one layer one way", FingerprintPolicyKey, strings.Join(legacyN, ", "), strings.Join(detectionN, ", "))
+		}
+		// the same-layer coherence law (the active-set ruling): a primary
+		// spelled beside the enabled list needs its own windows in it (the
+		// mirror of the triage parse; across layers the resolver's
+		// coherence law extends storage instead).
+		if primary, ok := obj["primary"].(string); ok && primary != "" {
+			if list, hasList := obj["enabled"].([]any); hasList && len(list) > 0 {
+				inList := map[string]bool{}
+				for _, e := range list {
+					if s, ok := e.(string); ok {
+						inList[s] = true
+					}
+				}
+				for _, w := range querySelectorWindows(primary) {
+					if !inList[w] {
+						return badReq("bad-settings-value", "%s.primary %q needs %q active — add it to this layer's enabled list (or drop the enabled key and let the planes inherit)", FingerprintPolicyKey, primary, w)
+					}
+				}
 			}
 		}
 	case model.CaseVersionLabelKey:
@@ -306,6 +314,163 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 		// the categories file entirely) lives in internal/triage.
 		if _, ok := v.(bool); !ok {
 			return badReq("bad-settings-value", "%s must be a boolean (true = seed defect-pattern suggestions from imported Allure categories, default true)", ImportCategoriesSetting)
+		}
+	}
+	return nil
+}
+
+// isQueryBuiltinWindow mirrors internal/triage's window vocabulary
+// (the four fingerprint windows — the active-set ruling's "all 4").
+func isQueryBuiltinWindow(t string) bool {
+	switch t {
+	case "top", "bottom", "case_top", "case_bottom":
+		return true
+	}
+	return false
+}
+
+// querySelectorWindows mirrors internal/triage's selectorWindows: the
+// windows a primary selector needs inside the same layer's enabled
+// list (the same-layer coherence law's mirror).
+func querySelectorWindows(sel string) []string {
+	switch sel {
+	case "auto":
+		return []string{"top", "bottom"}
+	case "top", "bottom", "case_top", "case_bottom":
+		return []string{sel}
+	}
+	return nil
+}
+
+// validateLegacyPolicyField checks one LEGACY-dialect field of the
+// fingerprint policy (the add-triage-fingerprint-scope +
+// add-fingerprint-types vocabulary — extracted from the
+// FingerprintPolicyKey case so both dialects read symmetrically).
+func validateLegacyPolicyField(k string, fv any) *ingest.APIError {
+	switch k {
+	case "case_scoped":
+		if _, ok := fv.(bool); !ok {
+			return badReq("bad-settings-value", "%s.case_scoped must be a boolean (true = one defect per case+signature, the historical shape)", FingerprintPolicyKey)
+		}
+	case "signature_anchor":
+		a, _ := fv.(string)
+		if a != "top" && a != "bottom" && a != "auto" {
+			return badReq("bad-settings-value", "%s.signature_anchor must be top | bottom | auto, got %q", FingerprintPolicyKey, a)
+		}
+	case "match_type":
+		// the matching-type selector (the typed world): auto | a
+		// concrete builtin | an async family name. Shape only — the
+		// async family's liveness and the role law are the triage
+		// package's call.
+		m, _ := fv.(string)
+		if m != "auto" && m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" &&
+			!strings.HasPrefix(m, "plugin:") && !strings.HasPrefix(m, "js:") {
+			return badReq("bad-settings-value", "%s.match_type must be auto | top | bottom | case_top | case_bottom | plugin:<id>, got %q", FingerprintPolicyKey, m)
+		}
+	case "plugin_types":
+		// the plugin-type compute gate: an array of plugin:<id> type
+		// names whose typed facts store per failing result.
+		list, ok := fv.([]any)
+		if !ok {
+			return badReq("bad-settings-value", "%s.plugin_types must be an array of plugin:<id> type names", FingerprintPolicyKey)
+		}
+		for _, e := range list {
+			s, ok := e.(string)
+			if !ok || !strings.HasPrefix(s, "plugin:") || len(s) > 71 {
+				return badReq("bad-settings-value", "%s.plugin_types entries must be plugin:<id> type names", FingerprintPolicyKey)
+			}
+		}
+	}
+	return nil
+}
+
+// validateDetectionPolicyField checks one DETECTION-dialect field of
+// the fingerprint policy (add-detection-policy): the vocabulary
+// mirror of internal/triage's validateDetectionFields — primary /
+// fallback / suggest / enabled / detectors, shape only (the registry
+// answers the role law and the ConfigSchemas on the triage side).
+func validateDetectionPolicyField(k string, fv any) *ingest.APIError {
+	switch k {
+	case "primary":
+		// the primary selector: auto (the rule over stored types) | a
+		// concrete builtin | an async family name. "message" is
+		// deliberately absent — a suggest-only type can never be a
+		// primary (the role law; the triage-side parse rejects it too).
+		m, _ := fv.(string)
+		if m != "auto" && m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" &&
+			!strings.HasPrefix(m, "plugin:") && !strings.HasPrefix(m, "js:") {
+			return badReq("bad-settings-value", "%s.primary must be auto | top | bottom | case_top | case_bottom | plugin:<id>, got %q (a suggest-only type can never be a primary)", FingerprintPolicyKey, m)
+		}
+	case "fallback":
+		// the DECLARED builtin fallback: a concrete builtin type — a
+		// stored fact family that always exists. auto is a rule over
+		// types, not a type; async names inherit the primary's own
+		// availability problem; message is suggest-only by law.
+		m, _ := fv.(string)
+		if m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" {
+			return badReq("bad-settings-value", "%s.fallback must be top | bottom | case_top | case_bottom, got %q", FingerprintPolicyKey, m)
+		}
+	case "suggest":
+		// the ORDERED suggest list: suggest-role types only — the
+		// message identity or async family names (the builtin windows
+		// are attach tiers). An EMPTY list is the explicit opt-out.
+		list, ok := fv.([]any)
+		if !ok {
+			return badReq("bad-settings-value", "%s.suggest must be an array of suggest-role types (message | plugin:<id> | js:<g|s|p>.<slug>)", FingerprintPolicyKey)
+		}
+		for _, e := range list {
+			s, ok := e.(string)
+			if !ok || (s != "message" && !strings.HasPrefix(s, "plugin:") && !strings.HasPrefix(s, "js:")) {
+				return badReq("bad-settings-value", "%s.suggest entries must be suggest-role types (message | plugin:<id> | js:<g|s|p>.<slug>); the builtin windows are primaries", FingerprintPolicyKey)
+			}
+		}
+	case "enabled":
+		// the ACTIVE SET (the owner's ruling, 2026-11-21: "All 4 should
+		// be available, but per default only top and bottom should be
+		// active..."): ONE list over the fingerprint windows (top |
+		// bottom | case_top | case_bottom — the default being [top,
+		// bottom], which an EMPTY list also spells) and the async
+		// families (plugin:/js: — the old plugin_types spelling's
+		// detection-side name). A spelled list REPLACES the outer plane's
+		// (never unions); message is refused (the suggest backbone is
+		// always on, not a list entry).
+		list, ok := fv.([]any)
+		if !ok {
+			return badReq("bad-settings-value", "%s.enabled must be an array of active types (top | bottom | case_top | case_bottom | plugin:<id> | js:<g|s|p>.<slug>; the default is [top, bottom])", FingerprintPolicyKey)
+		}
+		if len(list) > 16 {
+			return badReq("bad-settings-value", "%s.enabled lists %d entries, at most 16 (the active set is small by design)", FingerprintPolicyKey, len(list))
+		}
+		seen := map[string]bool{}
+		for _, e := range list {
+			s, ok := e.(string)
+			if !ok || (!isQueryBuiltinWindow(s) && !strings.HasPrefix(s, "plugin:") && !strings.HasPrefix(s, "js:")) || len(s) > 78 {
+				return badReq("bad-settings-value", "%s.enabled entries must be active types (top | bottom | case_top | case_bottom | plugin:<id> | js:<g|s|p>.<slug>); the default is [top, bottom] and message is always on", FingerprintPolicyKey)
+			}
+			if seen[s] {
+				return badReq("bad-settings-value", "%s.enabled lists %q twice (the active set is a set)", FingerprintPolicyKey, s)
+			}
+			seen[s] = true
+		}
+	case "detectors":
+		// the per-detector config map: detector id -> config object.
+		// Shape only here — the ids' registration and the values'
+		// ConfigSchema validation are the triage registry's answer
+		// (the packages cannot import each other).
+		m, ok := fv.(map[string]any)
+		if !ok {
+			return badReq("bad-settings-value", "%s.detectors must be an object of detector id -> config (null or {} for a detector's defaults)", FingerprintPolicyKey)
+		}
+		for id, cfgv := range m {
+			if !settingKeyRe.MatchString(id) {
+				return badReq("bad-settings-value", "%s.detectors keys must be detector ids ([a-z0-9-]), got %q", FingerprintPolicyKey, id)
+			}
+			if cfgv == nil {
+				continue // the detector's defaults
+			}
+			if _, ok := cfgv.(map[string]any); !ok {
+				return badReq("bad-settings-value", "%s.detectors.%s must be an object (or null for the detector's defaults)", FingerprintPolicyKey, id)
+			}
 		}
 	}
 	return nil

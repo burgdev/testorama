@@ -3,6 +3,7 @@ package triage
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -76,6 +77,44 @@ type FingerprintConfig struct {
 	// none (the default posture — installing a plugin never forces row
 	// growth; the millions bar stays opt-in).
 	PluginTypes []string
+	// Fallback (add-detection-policy) is the DECLARED builtin fallback:
+	// the concrete builtin type matching falls to while the primary is
+	// unavailable (an async primary's producer down or not yet attached).
+	// "" = the legacy derivation (CaseScoped + SignatureAnchor — the
+	// pre-policy law, byte-identical). The park-rule counterpart: the
+	// full park window (triage.async_park_max) is a later slice's wire;
+	// this is the fallback the selector law already had, now nameable.
+	Fallback string
+	// ActiveTypes (add-detection-policy, the owner's active-set ruling,
+	// 2026-11-21 verbatim: "All 4 should be available, but per default
+	// only top and bottom should be active. If someone wants he can
+	// change that (as deploy config, or in the global/space/project
+	// config. But we dont need all fours if not needed usually."): the
+	// ACTIVE fingerprint windows whose facts seed per failing result.
+	// nil = the default active set [top, bottom]; an explicitly EMPTY
+	// non-nil list is the spelled-floor posture (matching's own windows
+	// re-enter through the coherence law below — a primary selection is
+	// the strongest opt-in). case_top / case_bottom are OPT-IN by
+	// listing them; the async families (plugin:/js:) ride the same
+	// enabled[] list and land in PluginTypes at resolution. The message
+	// identity is NOT one of the owner's "4": it is the suggest tier's
+	// always-on backbone and seeds outside this list.
+	ActiveTypes []string
+	// Suggest (add-detection-policy) is the ORDERED suggest list probed
+	// on a primary miss: the first type (by list order) whose shape a
+	// defect claims sets the suggestion's defect_id + declared
+	// confidence, and proposed_by records the proposer. nil = the default
+	// [message] tier (the historical behavior); an explicitly EMPTY list
+	// turns the tier off (list-replaces: an inner plane's [] is the
+	// opt-out, never a union with the outer plane's list).
+	Suggest []string
+	// Detectors (add-detection-policy) is the resolved per-detector
+	// config (detector id -> raw config JSON), validated against each
+	// detector's ConfigSchema and carried inline to its Detect calls.
+	// nil = no plane configured any detector; a non-nil map REPLACES the
+	// outer plane's whole map (the list-replaces discipline — a plane
+	// that configures any detector owns the full statement).
+	Detectors map[string]json.RawMessage
 }
 
 // Anchor vocabulary (the `signature_anchor` knob values).
