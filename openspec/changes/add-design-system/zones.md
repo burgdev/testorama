@@ -344,7 +344,7 @@ web/src/App.vue
 web/src/components/EmptyState.vue
 web/src/components/ErrorState.vue
 web/src/components/ResourceState.vue
-web/src/components/TorIcon.vue
+!web/src/components/TorIcon.vue   # released to fix-defect-icon-system (the stroke-width fix + the map read; returns to FROZEN after)
 web/src/composables/useFocusTrap.ts
 ```
 
