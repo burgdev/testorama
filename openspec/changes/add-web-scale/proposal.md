@@ -14,9 +14,12 @@ analysis): 200-of-10,000 paged behind a Load-more button; the status
 counts row sums the LOADED window (F20+B9+P160+S11=200) while the run
 view shows server-true totals; the quick-filter/counts row and the
 steps use T/F/B/P/S capital letters (the mobile report pass's law)
-where the run view's own family uses icon shapes. The hierarchy/tree
-runs view already opens 10,000 without issue (collapsed groups render
-cheap) — flat lists need the same reach.
+where the run view's own family uses icon shapes. The owner confirms the
+hierarchy runs view opens 10,000 with ALL (or almost all) groups
+UNCOLLAPSED without issue ("I uncollapsed all, or almost all") — the
+DOM handles the full expanded tree, so the flat lists' 200-item
+paging is pure conservatism; virtualized (or even fully rendered,
+matching the tree's demonstrated envelope) load-all is the goal.
 
 ## What Changes
 
