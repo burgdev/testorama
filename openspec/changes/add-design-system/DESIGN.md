@@ -107,7 +107,7 @@ per-fix decisions:
 |---|---|---|---|
 | M1 | L2 still misses `(row?.caseId \|\| '')` | The dotted-path grammar inside the parenthesized short-circuit is widened to `(?:\w+\??\.)*` — path segments may end in optional chaining — verified in node against the flagged and the passing fixtures before landing; `(row?.caseId \|\| '').slice(0, 8)` joins the two-sided fixture test. | §1.1, §4.3 |
 | M2 | The sync-guard story was wrong | The guard must be synchronous, and round 4 corrected the failure story round 3 told: an awaiting guard's eventual `false` fails `NAVIGATION_ABORTED`, not `NAVIGATION_CANCELLED` (the cancel check is queued **after** the guards, `vue-router.mjs:1341,1346`, so it never runs for a `false`), which means the superseded Back 1's revert at `:1422` **is** issued — the skip fires only for a superseded guard that resolves **truthy**. The real breakage is two-fold: Back 2's `popstate` lands before Back 1 is reverted (its guard reads delta −2, not −1), and the two reverts then overlap on vue-router's single `pauseState` slot (`:30-40`), letting one revert's `popstate` leak through as a new navigation. Corrected in §7.3 and in the round-2 row above. The **ordering law** is added: in-component leave guards run before the global `beforeEach`, the live board draft guard (`DashboardBoardView.vue:147`, whose `discardAndLeave` replays with a `push`) moves onto the layer stack's dirty contract in task 6b, and no guard registered before the layer guard may await beyond a microtask (`installLoginDoorGuard` is the one pre-existing exception, worded exactly by the round-4 review — §7.3; `useDeferredAction` registers after). | §7.3, tasks 6b |
-| M3 | The no-remount proof was vacuous | `/styleguide` is never in `embedMode`, so the harness proof could not fail — while S-N's own commit moves board and defect-detail out of `embedMode` (user-visible, owner call 11). S-N's own journeys (`ds-nav-*.e2e.ts`, its zone) now load a real board `?nav=0` and a real defect `?nav=0&full=1`, assert `.shell.is-zen` + the exit pill, and prove no remount with `page.evaluate` identity marks on the surface root and `<main>` (no foreign files). The `data-tor-mount` counters stay with the zone lanes; the harness counter's file is named (`sections/TorZenPill.vue`); `/styleguide` is named zen-capable in §7.4's table and `ZEN_ROUTES` defines "supports zen". | §7.4, §7.6, tasks N.8 |
+| M3 | The no-remount proof was vacuous | `/_styleguide` is never in `embedMode`, so the harness proof could not fail — while S-N's own commit moves board and defect-detail out of `embedMode` (user-visible, owner call 11). S-N's own journeys (`ds-nav-*.e2e.ts`, its zone) now load a real board `?nav=0` and a real defect `?nav=0&full=1`, assert `.shell.is-zen` + the exit pill, and prove no remount with `page.evaluate` identity marks on the surface root and `<main>` (no foreign files). The `data-tor-mount` counters stay with the zone lanes; the harness counter's file is named (`sections/TorZenPill.vue`); `/_styleguide` is named zen-capable in §7.4's table and `ZEN_ROUTES` defines "supports zen". | §7.4, §7.6, tasks N.8 |
 | M4 | `foundation.json` re-created the collision | One file per foundation slice: `known/S3.json`, `known/S-N.json`, `known/S-L.json`, each listed in its own zone block in `zones.md` — no foundation waiver ever edits S2's `web/tests/designLaw/**` zone. | §4.3, `zones.md` |
 | S | Should-fixes | §9's S2 row names the whole ToastStack containment edit (teleport + `tabindex="-1"`), aligning with `zones.md` (§9); proposal.md's owner-call list gains call 11, the board `?nav=0` → zen change (proposal); the cancelled-traversal paragraph is un-indented and its replay specified — wait for `isSettling() === false`, then `router.go(delta)` with the original delta, never a `push` (§7.3); S7 rewires remaining shim importers (`TreeNodeRow.vue`, if `add-web-scale` ends owner-paused) before deleting the shim (§2.4, tasks 7.2, `zones.md`); §1.1's inventory claim is softened — the audit lists shapes, the scan is the authority, with the extra S4 sites cited (§1.1). | inline |
 
@@ -592,7 +592,8 @@ DefectTooltip's proven model, now for every kind.
   badge" law from the identity libs carries over.
 - States for interactive ids: hover and focus-visible (`border-strong`
   + `--color-control-bg-hover`; text mode gets an underline on hover),
-  focus ring `2px --color-focus-ring` offset 1px, active
+  focus ring the global `--tor-focus-width`/`--tor-focus-offset`
+  outline (1px, offset 2px), active
   (`--color-control-bg-active`), expanded (`aria-expanded`, the
   hover style held while the card is open).
 
@@ -759,13 +760,13 @@ inside an already-navigating row stays `none`. Link ids
    section that points here. Neither copies the other. The navigation and presentation laws (§7)
 are a STYLEGUIDE.md chapter of their own (the three verbs, the URL
 law, the ladder with its contract table, zen).
-2. **A living route, `/styleguide`** (`views/StyleguideView.vue`):
+2. **A living route, `/_styleguide`** (`views/StyleguideView.vue`):
    every `ui/` primitive in every state (default, hover, focus,
    active, disabled, loading, error, empty, passthrough), rendered
    from **pure fixtures** (no API, no store), with three toggles:
    theme (light/dark), `.tor-type-v1` scope (the report parity
    scale), and a 390px frame (the mobile class). It ships in the
-   release build as a lazy chunk, unlinked from nav (owner call 11.2).
+   release build as a lazy chunk, unlinked from nav, `<meta name="robots" content="noindex">`, never in any sitemap (the owner: not found/indexed) (owner call 11.2).
    Why a route and not Storybook: zero new toolchain, it runs in the
    real app shell with the real tokens, theme switch and Naive
    provider, and the journey suite can screenshot it.
@@ -883,7 +884,7 @@ ESLint rules stay.
 | L11 no layout animation | no `transition`/`transition-property`/`animation` naming `all\|width\|height\|max-height\|top\|left\|right\|bottom\|inset\|margin\|padding\|grid-template`, and no bare `transition: <duration>` (it means `all`). `all` is banned because it silently animates layout properties added later (review should-fix) |
 | L12 one keyframe set | no `@keyframes` outside `base.css` (the shared set, §6.5) |
 | L13 type ladder | no `font-weight` other than 400/500/600; no `letter-spacing` other than the tracking tokens or `0` |
-| L14 one focus ring | no `outline`/`outline-offset`/`box-shadow` declared inside a `:focus-visible` or `:focus` rule outside `base.css`, and no `box-shadow` on a `.tor-row-on` selector outside `base.css` (the halo and inset rings compose through `--tor-ring`, §5.1) |
+| L14 one focus ring | no `outline`/`outline-offset`/`box-shadow` declared inside a `:focus-visible` or `:focus` rule outside `base.css`, and no `box-shadow` on a `.tor-row-on` selector outside `base.css` (the global outline is the ring; the inset ring composes through `--tor-ring`, §5.1) |
 | L15 one Esc/key owner | no `window`/`document` `addEventListener('keydown'` outside `ui/layers.ts` and `ui/keys.ts` |
 | L16 one modal engine | no `<NModal` / `<NDrawer` outside `ui/` (TorDialog, TorSheet, TorFullscreen wrap them) |
 | L17 one containment | no `useFocusTrap` import; no `role="dialog"` outside `ui/` and `components/entity/` |
@@ -964,7 +965,7 @@ is empty. This lets the gate land in slice 2, before the migration.
   (`designSystemLaw.fixtures.spec.ts`), so a scan that over- or
   under-matches fails before it gates anyone.
 
-Plus visual evidence: a journey spec screenshots each `/styleguide`
+Plus visual evidence: a journey spec screenshots each `/_styleguide`
 section in both themes and at 390px into `_work/` (the screenshot-pair
 law), so primitive changes come with a reviewable before/after.
 
@@ -1050,30 +1051,51 @@ ours-vs-awesome screenshot pairs.
      `--color-text-primary`: <code>RUN-</code>**`STV7QT7`**. Same
      size, same mono, same hyphen. It still follows rule 9 exactly
      (prefix + last 7), and the distinguishing part reads first.
-   - **Focus: the halo ring.** One focus treatment for every
-     interactive element: `box-shadow: 0 0 0 2px var(--tor-focus-gap),
-     0 0 0 4px var(--color-focus-ring)` (gap = the element's own
-     surface), following the element's radius. It replaces the mixed
-     `outline: 2px; outline-offset: 1px|2px` variants. Instant, never
-     animated. `forced-colors` falls back to `outline`.
-     **Composition with other box-shadows** (review should-fix).
-     `.tor-row-on` already paints its selection bar as
-     `box-shadow: inset 2px 0 0 …` at triple specificity, so a naive
-     ring rule would either lose to it or erase it. Both become
-     custom-property layers on one declaration: `:focus-visible` sets
-     `--tor-ring`, `.tor-row-on` sets `--tor-row-mark`, and the one
-     `box-shadow: var(--tor-ring, 0 0 #0000), var(--tor-row-mark, 0 0 #0000),
-     var(--tor-elev, 0 0 #0000)` rule in `base.css` paints them all. No
-     component writes a focus `box-shadow` or a row-mark `box-shadow`
-     itself (L14 scans for both).
-     **The inset variant.** An outer ring is clipped by an `overflow:
-     auto` ancestor, which is the case for every list row, tree node and
-     tab in a scrolling strip. Those elements use `.tor-ring-inset`:
-     `--tor-ring: inset 0 0 0 2px var(--color-focus-ring)`, with the
-     gap drawn inside. The rule is simple: elements inside a scroller
-     use the inset ring, and free-standing controls use the halo. The
-     shared row and tree classes carry it, so a zone lane does not
-     choose per site.
+   - **Focus: the ring (candidate D — the 2026-11-22 redesign).**
+     THE OWNER'S VERDICT, verbatim: *"Focus ring is not good. Too
+     thick. Redesign this, veryfy visually."* The opux diagnosis:
+     the shipped S1b halo — `box-shadow: 0 0 0 2px transparent,
+     0 0 0 4px var(--color-focus-ring)` — NEVER rendered a gap: a
+     transparent shadow layer cannot mask the layer beneath it, so a
+     solid 4px band shipped. **Candidate D**: `outline: 1px solid
+     var(--color-focus-ring); outline-offset: 2px` — one treatment
+     for every interactive element, following the element's radius,
+     instant, never animated, reading the geometry tokens
+     `--tor-focus-width` / `--tor-focus-offset`. The halo moves to
+     OUTLINE (the orchestrator-approved departure from the box-shadow
+     composition): outline paints on a separate layer ABOVE every
+     shadow, so no selection bar, elevation or scoped rule can cover
+     or erase it.
+     **The AA-not-AAA trade (recorded):** WCAG 2.4.13 (Focus
+     Appearance, AAA) asks for a 2px focus indicator area — the 1px
+     ring CONSCIOUSLY does not meet it (the owner's "too thick"
+     verdict rules the 2px area out); 2.4.11 / 1.4.11 (Focus
+     Visible / Non-text Contrast, AA) PASS with the measured
+     focus-ring contrast ratios in both themes.
+     **Composition with other box-shadows (survives).** `.tor-row-on`
+     paints its selection bar as `--tor-row-mark`; the ONE composed
+     `box-shadow: var(--tor-row-mark, 0 0 #0000), var(--tor-ring,
+     0 0 #0000), var(--tor-elev, 0 0 #0000)` rule in `base.css`
+     still paints row-mark + ring + elevation as layers. No component
+     writes a focus `box-shadow`, a row-mark `box-shadow`, or any
+     focus `outline` — the 2026-11-22 legacy sweep retired all 323
+     scoped `2px solid var(--color-focus-ring)` outline rules (L14).
+     **The inset variant.** An outer ring is clipped by an
+     `overflow: auto` ancestor — every list row, tree node and tab in
+     a scrolling strip. Those elements carry `.tor-ring-inset` (and
+     `.tor-row-on` implies it): the global outline is OFF on them and
+     `--tor-ring: inset 0 0 0 var(--tor-focus-width)` paints INSIDE
+     the border box as a layer of the composed rule. The rule is
+     simple: elements inside a scroller use the inset ring
+     ("rows and tabs inset 1px"), free-standing controls take the
+     outline halo. The shared row and tree classes carry it, so a
+     zone lane does not choose per site.
+     **forced-colors.** Shadows do not survive the forced palette:
+     `:focus-visible` falls back to `outline: 2px solid Highlight;
+     outline-offset: 2px`, and rows/inset carriers get the INSET
+     fallback `outline: 2px solid Highlight; outline-offset: -2px` at
+     0,3,0 — fixing the S1b high-contrast bug where selected rows
+     showed NO focus indicator under forced colors.
    - **Chips and capsules:** one height family, 18 (id/meta chips) ·
      24 (filter tokens) · 28 (quick chips) · 32 (controls). Radius 6,
      pill only for status capsules, dots and toggles (unchanged law).
@@ -1089,7 +1111,7 @@ ours-vs-awesome screenshot pairs.
 | Component | Before (today) | After |
 |---|---|---|
 | **TorEntityId, text** | `RUN-STV7QT7` all in `text-secondary`, per-site class, sometimes no title | `RUN-` muted + `STV7QT7` primary, mono 12px, title = full id, identical on every surface |
-| **TorEntityId, chip, card** | DefectTooltip badge only: 18px box, bug glyph, 340px popover with fade, focus outline offset 1px | same 18px silhouette (24px hit area), state-toned glyph, muted prefix; hover (fine pointer, 300ms) shows the card at 0.98 scale + 4px rise to 1/0 over 200ms; click pins it with focus inside; the card header repeats the id with a copy button; footer "Open in Defects →" (the arrow nudges 2px on hover) |
+| **TorEntityId, chip, card** | DefectTooltip badge only: 18px box, bug glyph, 340px popover with fade, focus outline per the global ring (1px / offset 2px) | same 18px silhouette (24px hit area), state-toned glyph, muted prefix; hover (fine pointer, 300ms) shows the card at 0.98 scale + 4px rise to 1/0 over 200ms; click pins it with focus inside; the card header repeats the id with a copy button; footer "Open in Defects →" (the arrow nudges 2px on hover) |
 | **Copy feedback** | text swap "Copy"→"Copied" (2000ms) or toast or nothing; layout jumps when the label changes width | the icon crossfades to a check, a polite live region says "Copied", the label slot keeps its width (both labels stacked in one grid cell, opacity swap); reverts after 1600ms. No toast for copy, ever. |
 | **Pane** | `--tor-shadow-sm` + border + radius 12 | border + radius 12, no shadow; dark adds the 1px top edge highlight |
 | **Popover / menu** | 3 engines, fades of varying length, some with no motion | one TorPopover: enter 200ms opacity + scale 0.98→1 + translate 4px from the trigger side; exit 120ms opacity only; shadow-overlay; radius 8 |
@@ -1099,7 +1121,7 @@ ours-vs-awesome screenshot pairs.
 | **Counter change** | `tor-counter-flash` in CounterBar only | any changed count (CounterBar, tab counts, nav badges) flashes its background `accent-bg-subtle`→transparent over 600ms, **once per change**, never on first paint |
 | **Trend chart** | ECharts default animation (1000ms cubic) on every update | first render draws left to right over 600ms `quartOut`; updates morph in 200ms; no animation under reduced motion; dashed y-grid hairlines; 1.5px lines |
 | **Eyebrow label** | 12px caps with 0.04/0.05/0.06/0.08em tracking, weights 500/600 | 12px · 500 · `--tor-tracking-caps` · `text-muted`, one class `.tor-eyebrow` |
-| **Focus** | outline 2px, offset 1 or 2, sometimes none | the halo ring everywhere, instant |
+| **Focus** | outline 2px, offset 1 or 2, sometimes none | one ring everywhere — outline 1px / offset 2px (rows and tabs inset 1px), instant |
 
 ---
 
@@ -1573,7 +1595,7 @@ which meaning wins where the two collide today:
 | board `?nav=0` | **zen** (a read-only alias of `?zen=1`) | it was always the user's wall-screen mode, with its own header and Esc to leave, and `docs-site/docs/guides/dashboards.md:71` documents it to users as Fullscreen. An iframe that wants a bare board uses `?embed=1`, which already works on every route |
 | defect `?nav=0&full=1` | **zen** (alias), with `full=1` keeping its own in-place meaning | the standalone defect is a user mode with an exit |
 | compare `?nav=0` (`ReportCompareView.vue:49`, hides the navigation column) | a **fourth meaning**, found in this round: renamed to `?navcol=0` in S6, with `nav=0` read as an alias there | one flag, one meaning |
-| `/styleguide` `?zen=1` | **zen**, no alias (round-3 review) | the styleguide route is born zen-capable: it is the one zen surface inside S-N's zone, so the harness steps of `ds-nav-zen` and `ds-nav-flags` run on a real zen route; it is never an embed route |
+| `/_styleguide` `?zen=1` | **zen**, no alias (round-3 review) | the styleguide route is born zen-capable: it is the one zen surface inside S-N's zone, so the harness steps of `ds-nav-zen` and `ds-nav-flags` run on a real zen route; it is never an embed route |
 
 **How the aliases are read.** `lib/chromeFlags.ts` (S-N) exports
 `chromeOf(route) → { embed, zen }`. It is the only place that knows
@@ -1638,7 +1660,7 @@ artifact belonged to the old page) but keeps `zen` only when the
 target route **supports zen** — defined once, in `lib/chromeFlags.ts`
 (round-3 review): the zen-capable set `ZEN_ROUTES` is exactly §7.6's
 "Where it exists" (the report, the defects surface, a dashboard board,
-compare) plus `/styleguide`, the harness surface named in the table
+compare) plus `/_styleguide`, the harness surface named in the table
 above; a writer navigating to any other route drops `zen` along with
 `fs`. A journey (`ds-nav-flags.e2e.ts`, on
 S-N's styleguide harness — round-2 fix: the real surfaces' counters
@@ -1709,7 +1731,7 @@ Per-rung contract (the stack of §7.3 enforces it):
   detail, descriptions) cap their prose at 75ch.
 - **Where it exists:** the report, the defects surface, a dashboard
   board (with `&tv=1` for the TV scale), compare — plus the
-  `/styleguide` route, the harness surface (§7.4's table; `ZEN_ROUTES`).
+  `/_styleguide` route, the harness surface (§7.4's table; `ZEN_ROUTES`).
   Settings and lists of lists do not get zen.
 - **Enter:** a toolbar button (`lineLayoutsMaximize2`, labelled "Zen"
   with tooltip "Hide app chrome (F)") and the `f` key when focus is
@@ -1838,7 +1860,7 @@ repo.
   are unverified end to end.
 - **IN this change (S2):** `@axe-core/playwright` (one devDependency;
   the S2 lane owns `web/package.json` for that one line) runs over
-  every `/styleguide` section in both themes plus the six key pages in
+  every `/_styleguide` section in both themes plus the six key pages in
   the journey suite. Zero serious or critical violations is the gate.
   S1 extends `statusContrast.spec.ts` to every `lib/stateTones.ts`
   pair (defect states, verdicts, the id chip's muted prefix on all
@@ -1874,7 +1896,7 @@ repo.
   unchanged, screenshot pair proves it). (3) Long lists switch
   `TorLoadMore` to windowed rendering plus auto-load at the end, with
   the button kept as the keyboard and AT path.
-- **The fixture source is the demo dataset, not `/styleguide`.**
+- **The fixture source is the demo dataset, not `/_styleguide`.**
   Styleguide fixtures are small and exist to show states; scale needs
   real data shape (deep suites, long names, 12k leaves).
 - **The primitive question:** no `ui/TorVirtualList` until the scale
@@ -1947,7 +1969,7 @@ belong to "how it stays true" (§4.3).
 
 - **Tooling:** Playwright `toHaveScreenshot` in a `web/tests/visual/`
   suite run by a new `just visual [update]` recipe. Two sources:
-  (1) every `/styleguide` section in both themes, at desktop and
+  (1) every `/_styleguide` section in both themes, at desktop and
   390px (deterministic: pure fixtures); (2) the six key views on the
   seeded journey server (port 8891) with a frozen clock
   (`page.clock`), volatile regions masked (relative times, live dots),
@@ -2001,7 +2023,7 @@ zone.** A zone lane applies *every* primitive and law in its zone in
 one pass: ids, popovers, copy, pager, meta lines, empty notes, the
 §5/§6 migrations (raw motion values to tokens, layout transitions to
 transform, local keyframes to the shared set, non-heading 600s to 500,
-ad-hoc tracking to tokens, focus outlines to the halo ring, local live
+ad-hoc tracking to tokens, focus outlines to the one ring, local live
 dots and count flashes to the shared ones), **and** the §7.8 ladder
 migrations in that zone, all gated by the ratchets. Slicing by
 primitive would have every lane touching every file (rule 3).
@@ -2017,8 +2039,8 @@ The "Zone" column below is a summary. Where it and `zones.md` disagree,
 | Phase | Slice | Content | Zone (summary; `zones.md` is law) | Depends on |
 |---|---|---|---|---|
 | A | S1 foundations | `lib/entityId.ts`, `lib/clipboard.ts` (the §2.3 layer-aware fallback), `lib/stateTones.ts`, `EMPTY_VALUE` + `runNameTail` in `lib/format.ts`, the single status label map in `statusPalette.ts` (StatusChip/StatusLabel read it); old identity libs become re-exports; unit tests; `statusContrast.spec.ts` extended to every stateTones pair (§8.1) | the listed lib files, StatusChip, StatusLabel, their tests | spec review |
-| A | S1b visual language + motion foundations | §5/§6 tokens, the reduced-motion block, light overlay tint; shared keyframes, `<Transition>` presets, `.tor-eyebrow`, the halo + inset rings with the `--tor-ring`/`--tor-row-mark` composition, pane shadow retired, in `base.css`; `LoadingSkeleton`'s shimmer onto the shared keyframe; `.tor-no-motion` in `useTheme`; ECharts `MOTION`; the `just visual` recipe and suite skeleton. Before/after pairs of 6 key pages × 2 themes + ours-vs-awesome pairs; ends with the first visual baseline | styles, `useTheme`, the two chart libs, `LoadingSkeleton`, the synced `internal/reports/assets/brand.css`, `justfile` (append), `web/tests/visual/**` | spec review (parallel with S1) |
-| B | S2 primitives + gates | `ui/layers.ts` (stack, Esc, the position-delta Back guard core, containers, inert set, focus), `composables/useLayerRouter.ts` + the `installLayers(router)` call in `main.ts`, `ToastStack` teleported to `#tor-toasts` and the `#tor-live` region, `ui/TorPopover`, `ui/TorEntityId` (none/link/copy), `ui/TorCopyButton`, `ui/TorLoadMore`, `ui/TorMetaLine`, `.tor-empty-note`; `/styleguide` (glob-collected sections, fixtures); `web/STYLEGUIDE.md` + `web/styleguide/*.md`; `designSystemLaw.spec.ts` (L1 to L20, per-slice known lists, waivers, the two-sided fixture test); axe; component tests | `ui/**`, styleguide, `main.ts`, `routes.ts` (the route), `ToastStack.vue` (the teleport **and** the `tabindex="-1"`-while-a-modal-is-open containment edit, round-2 fix; the coalescing and zen queue stay S-L's), `base.css` (append), `web/package.json` (`@axe-core/playwright`), `justfile` (append) | S1 + S1b |
+| A | S1b visual language + motion foundations | §5/§6 tokens, the reduced-motion block, light overlay tint; shared keyframes, `<Transition>` presets, `.tor-eyebrow`, the outline ring (1px/2px, candidate D) + the inset ring with the `--tor-ring`/`--tor-row-mark` composition, the 323-rule legacy outline sweep, pane shadow retired, in `base.css`; `LoadingSkeleton`'s shimmer onto the shared keyframe; `.tor-no-motion` in `useTheme`; ECharts `MOTION`; the `just visual` recipe and suite skeleton. Before/after pairs of 6 key pages × 2 themes + ours-vs-awesome pairs; ends with the first visual baseline | styles, `useTheme`, the two chart libs, `LoadingSkeleton`, the synced `internal/reports/assets/brand.css`, `justfile` (append), `web/tests/visual/**` | spec review (parallel with S1) |
+| B | S2 primitives + gates | `ui/layers.ts` (stack, Esc, the position-delta Back guard core, containers, inert set, focus), `composables/useLayerRouter.ts` + the `installLayers(router)` call in `main.ts`, `ToastStack` teleported to `#tor-toasts` and the `#tor-live` region, `ui/TorPopover`, `ui/TorEntityId` (none/link/copy), `ui/TorCopyButton`, `ui/TorLoadMore`, `ui/TorMetaLine`, `.tor-empty-note`; `/_styleguide` (glob-collected sections, fixtures); `web/STYLEGUIDE.md` + `web/styleguide/*.md`; `designSystemLaw.spec.ts` (L1 to L20, per-slice known lists, waivers, the two-sided fixture test); axe; component tests | `ui/**`, styleguide, `main.ts`, `routes.ts` (the route), `ToastStack.vue` (the teleport **and** the `tabindex="-1"`-while-a-modal-is-open containment edit, round-2 fix; the coalescing and zen queue stay S-L's), `base.css` (append), `web/package.json` (`@axe-core/playwright`), `justfile` (append) | S1 + S1b |
 | C | S3 entity cards | `components/entity/**`, `ENTITY_CARDS` provided **in `main.ts`** (never App.vue), `action="card"` in `ui/TorEntityId.vue`; `DefectStatusGlyph` added under `entity/` with the old defects file left as a re-export shim (zones rewire their imports; S7 deletes it); DefectTooltip replaced at its one site, then deleted | `entity/**`, `ui/TorEntityId.vue`, `main.ts`, DefectTooltip, `ComposedResultDetail.vue` (that one site), the DefectStatusGlyph shim | S2 |
 | C | S-N navigation + presentation | `ui/TorDialog`, `ui/TorSheet` (DetailSheet becomes a re-export shim), `ui/TorFullscreen` + `useOverlayRoute` (`?fs=`, the base-entry rule), `useSelectionRoute`, `useZen` + `ui/TorZenPill` + the `.is-zen` class, `lib/chromeFlags.ts` (`chromeOf`, `CHROME_FLAGS`, `withFlags`), the two `embedMode` clauses removed, `ui/keys.ts`, the Back-guard journeys; **the how-to page** `docs-site/docs/guides/web-navigation.md` + its `docs-site/sidebars.ts` entry | the listed `ui/` files, the composables, `chromeFlags.ts`, **`App.vue`** and **`routes.ts`** (S-N is their only phase-C owner), the docs page and nav | S2 (parallel with S3) |
 | D | S-L live updates | `useLiveList`, `useLiveEntity`, `ui/TorNewItemsPill`, `ui/TorLiveDot` (the one dot; there is no shell dot), **all** of the toast pipeline (coalescing + the zen queue; this resolves the N.5/L.3 double claim), CounterBar's flash, RefreshStaleNote states; the pill section of the how-to page | those files, `ToastStack.vue`, `stores/live.ts`, `stores/toast.ts` | S2 + **S-N** (it reads `useZen`) |
@@ -2136,7 +2158,7 @@ replacements on simpler lists) and S7 (a mechanical move).
 
 1. **Result id prefix.** Results (`res_`) are shown today raw or
    front-cut. Default: **`RES-` + last 7**, the same law.
-2. **`/styleguide` in release builds.** Default: **shipped, unlinked,
+2. **`/_styleguide` in release builds.** Default: **shipped, unlinked,
    lazy chunk**, so the journey and visual suites and designers can
    reach it on the demo. Alternative: dev-only.
 3. **The null-value mark.** Default: **`—` survives only as the

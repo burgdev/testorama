@@ -163,7 +163,9 @@ At closeout every list SHALL be empty.
 App chrome SHALL follow DESIGN.md §5: panes are flat (border, no
 shadow) and shadows mark floating layers only; spring marks live state
 only; font weights are 400/500/600 with 600 for headings and titles;
-tracking comes from tokens; one halo focus ring; dense rows without
+tracking comes from tokens; one focus ring (the global outline,
+1px wide at a 2px offset, rows and tabs inset 1px — candidate D,
+DESIGN.md §5.1.7); dense rows without
 zebra stripes. Status hues, the `.tor-type-v1` scale and the embedded
 viewer SHALL NOT change.
 

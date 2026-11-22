@@ -30,8 +30,8 @@ S-N, S4, S6 and S6b, and sonnet for S1, S-L, S5 and S7.
 
 ### S1b visual language + motion foundations
 - [ ] 1b.1 Motion tokens (§6.1) + the reduced-motion token block (§6.4)
-- [ ] 1b.2 Visual tokens: tracking, edge highlight, focus gap, card width, tinted light overlay; pane shadow retired
-- [ ] 1b.3 `base.css`: shared keyframes, `<Transition>` presets (`tor-fade/rise/pop/move`), `.tor-eyebrow`, the halo ring and `.tor-ring-inset`, both composed with `.tor-row-on` through `--tor-ring` / `--tor-row-mark` / `--tor-elev` (+ forced-colors fallback)
+- [ ] 1b.2 Visual tokens: tracking, edge highlight, focus ring geometry (`--tor-focus-width` 1px / `--tor-focus-offset` 2px — candidate D; `--tor-focus-gap` deleted), card width, tinted light overlay; pane shadow retired
+- [ ] 1b.3 `base.css`: shared keyframes, `<Transition>` presets (`tor-fade/rise/pop/move`), `.tor-eyebrow`, the global outline ring (1px/2px) and `.tor-ring-inset` (inset 1px), composed with `.tor-row-on` through `--tor-ring` / `--tor-row-mark` / `--tor-elev` (+ forced-colors fallback + the inset forced-colors fallback, fixing the high-contrast rows bug); the 2026-11-22 legacy sweep retired all 323 scoped 2px outline rules (owner's verdict verbatim: "Focus ring is not good. Too thick. Redesign this, veryfy visually.")
 - [ ] 1b.4 `useTheme`: `.tor-no-motion` for one frame on theme switch
 - [ ] 1b.5 ECharts `MOTION` + the chart language defaults (§5.1.3)
 - [ ] 1b.6 `LoadingSkeleton` onto the shared shimmer keyframe
@@ -51,11 +51,11 @@ S-N, S4, S6 and S6b, and sonnet for S1, S-L, S5 and S7.
 - [ ] 2.7 `ui/TorLoadMore` (one copy, count, spinner, inline retry)
 - [ ] 2.8 `ui/TorMetaLine` (separators only between present items)
 - [ ] 2.9 `.tor-empty-note` in base.css
-- [ ] 2.10 `views/StyleguideView.vue` + the `/styleguide` route; sections collected by `import.meta.glob('./styleguide/sections/*.vue')`; `views/styleguide/fixtures.ts` (frozen, wire-format ULIDs); the fixture `ENTITY_CARDS` registry with latency and failure toggles; fixed `now`; theme / `.tor-type-v1` / 390px toggles — the open section and the three toggles are URL query (`?s=`, `?sg-*=`), written by spreading `route.query`, so deep links are shareable, the visual suite is deterministic and S-N's flags journey has writers it owns (§4.1)
-- [ ] 2.11 `web/STYLEGUIDE.md` (index, tiers, rules, patterns, the copy law with the casing rule and the `EMPTY_VALUE` exception, motion, a11y floors incl. 44px coarse, i18n/RTL out of scope, the navigation/presentation chapter) + one `web/styleguide/<Name>.md` per primitive
+- [ ] 2.10 `views/StyleguideView.vue` + the `/_styleguide` route; sections collected by `import.meta.glob('./_styleguide/sections/*.vue')`; `views/_styleguide/fixtures.ts` (frozen, wire-format ULIDs); the fixture `ENTITY_CARDS` registry with latency and failure toggles; fixed `now`; theme / `.tor-type-v1` / 390px toggles — the open section and the three toggles are URL query (`?s=`, `?sg-*=`), written by spreading `route.query`, so deep links are shareable, the visual suite is deterministic and S-N's flags journey has writers it owns (§4.1)
+- [ ] 2.11 `web/STYLEGUIDE.md` (index, tiers, rules, patterns, the copy law with the casing rule and the `EMPTY_VALUE` exception, motion, a11y floors incl. 44px coarse, i18n/RTL out of scope, the navigation/presentation chapter) + one `web/_styleguide/<Name>.md` per primitive
 - [ ] 2.12 `web/tests/designSystemLaw.spec.ts` L1 to L20 (L2 id-like receivers incl. the `.value`, `(xId || '')` / `(xId ?? '')` and `!`/`?` marker forms, and the `(row?.xId || '')` optional-chaining path — `(?:\w+\??\.)*`, verified in node, round-3 review; L4 document + window; L5 the import allowlist; L9 section + chapter files; L11 incl. `all`; L14 incl. ring/row-mark box-shadows; L20 `lib/chromeFlags.ts`), known lists seeded one JSON file **per owning slice** in `web/tests/designLaw/known/<slice>.json` with a per-slice `"waivers"` count key the test sums (foundation slices included: `known/S3.json`, `known/S-N.json`, `known/S-L.json`, each listed in its own zone block — `zones.md`, round-3 review; the spec file holds no totals), reasoned inline waivers, and `designSystemLaw.fixtures.spec.ts` (each law flags and passes a fixture pair)
 - [ ] 2.13 The visual suite gains the styleguide sections (both themes, desktop + 390px)
-- [ ] 2.14 `@axe-core/playwright` (the one `web/package.json` line) over `/styleguide` + the 6 key pages: zero serious/critical
+- [ ] 2.14 `@axe-core/playwright` (the one `web/package.json` line) over `/_styleguide` + the 6 key pages: zero serious/critical
 - [ ] 2.15 Component tests: every state, keyboard path, touch path (coarse hit box), reduced motion; a popover inside a **bare modal layer opened through `ui/layers.ts`** (a TorDialog does not exist until S-N; that slice repeats the test through the real wrapper) is focusable and not inert; a toast fired from inside a modal is announced
 - [ ] 2.16 Journey: the 60fps perf probe (card open, FLIP sort, row expand at 4x throttle)
 

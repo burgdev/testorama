@@ -257,12 +257,10 @@ not S4's (the earlier double claim is resolved by the glob).
 web/src/components/filter/**
 web/src/components/nav/**
 web/src/components/dashboards/**
-web/src/components/settings/**
 web/src/components/ToolbarMore.vue
 web/src/components/FilterHelpDialog.vue
 web/src/components/ThemeToggle.vue
 web/src/views/Dashboard*.vue
-web/src/views/SettingsView.vue
 web/src/views/StorageView.vue
 web/src/views/SpaceView.vue
 web/src/views/AppLanding.vue
@@ -275,6 +273,17 @@ web/tests/designLaw/known/S6b.json
 web/tests/journey/ds-shell-*.e2e.ts
 docs-site/docs/guides/dashboards.md
 ```
+
+SETTINGS HAND-OVERS (add-settings-redesign §5; the settings items fold
+into that change, the nav chrome stays here): `components/settings/**`
+and `views/SettingsView.vue` moved OUT of S6b into zone `SETTINGS`
+below. LENT to named slices and returned when they commit — R1:
+`ThemeToggle.vue` (its composable swap landed in `useTheme.ts`; the
+component itself needed no edit), `AppLanding.vue`, `DashboardView.vue`
+(the call-site swap onto `usePref`); R3: `nav/NavInfoItem.vue` (the About
+move). `composables/useTheme.ts` stays S1b/DONE and switched to
+`usePref('theme')` in R1 by this hand-over note (it returns to its home
+zone after).
 
 ```zone SCALE
 web/src/components/report/ResultsTreeSidebar.vue
@@ -346,6 +355,10 @@ web/src/assets/**
 web/src/stores/**
 !web/src/stores/live.ts
 !web/src/stores/toast.ts
+!web/src/stores/auth.ts
+!web/src/stores/historyPrefs.ts
+!web/src/stores/prefs.ts
+!web/src/stores/dashboards.ts
 web/src/router/index.ts
 web/src/router/loginDoor.ts
 web/src/lib/**
@@ -361,6 +374,8 @@ web/src/lib/**
 !web/src/lib/dashboardCharts.ts
 !web/src/lib/chromeFlags.ts
 !web/src/lib/reportHash.ts
+!web/src/lib/prefs/**
+!web/src/lib/settingsIndex.ts
 web/src/composables/useDeferredAction.ts
 web/src/composables/useScrollFades.ts
 web/src/composables/useStickyColumns.ts
@@ -370,6 +385,47 @@ web/src/docs-links.ts
 web/src/shims-vue.d.ts
 web/src/vite-env.d.ts
 ```
+
+The `!` lines above are the OUT→SETTINGS moves (add-settings-redesign
+§5: `stores/auth.ts`, `stores/historyPrefs.ts`, `stores/prefs.ts`,
+`lib/prefs/**`, `lib/settingsIndex.ts`, `composables/useUserPref.ts` —
+no file silently ownerless). `stores/dashboards.ts` is an OUT→R1 LEND:
+that slice makes the store a registry client (its resolution law is
+unchanged), then it returns to OUT when R1 commits.
+
+```zone SETTINGS (add-settings-redesign, for its life)
+web/src/components/settings/**
+web/src/components/preferences/**
+web/src/views/SettingsView.vue
+web/src/views/PreferencesView.vue
+web/src/stores/prefs.ts
+web/src/stores/auth.ts
+web/src/stores/historyPrefs.ts
+web/src/lib/prefs/**
+web/src/lib/settingsIndex.ts
+web/src/composables/useUserPref.ts
+web/src/composables/useSplitWidth.ts
+web/src/components/report/compare/compareModePrefs.ts
+web/src/stores/dashboards.ts
+web/tests/journey/settings-*.e2e.ts
+web/tests/designLaw/known/SETTINGS.json
+docs-site/docs/guides/projects-settings.md
+docs-site/docs/guides/preferences.md
+```
+
+`SETTINGS` is add-settings-redesign's zone (§5 of its DESIGN.md; the
+S6b settings items folded in). Cross-bucket files it touches are NAMED
+hand-overs, one owner at a time: `composables/useTheme.ts` is
+S1b/DONE (the R1 `usePref('theme')` swap above); `compareModePrefs.ts`
+is S6's (`report/**`) — R1 takes it for the registry swap and hands it
+back; `composables/useSplitWidth.ts` was UNZONED (an orphan) — placed
+here for R1; `stores/dashboards.ts` is the OUT→R1 lend above;
+`App.vue` and `router/routes.ts` are DONE — R1 takes `App.vue`
+(nav_collapsed + the identity menu), R2 takes `App.vue` + `routes.ts`,
+R3 takes both again (§6). `ResultsTreeSidebar.vue` stays SCALE and
+`TestRunsView.vue` stays S5 until add-web-scale commits; their
+`grouping_last` / `testruns_view` call-site swaps ride the first
+SETTINGS slice opened after that commit.
 
 `OUT` covers code that this change has no reason to edit. If a zone
 migration needs to touch an `OUT` file (for example a shared `lib/`

@@ -51,14 +51,19 @@ inventory and the style guide do not.
    per-kind cards (defect, run, case, suggestion, link) behind a lazy,
    injected registry; `DefectTooltip` generalized, then retired.
 5. **The style guide:** `web/STYLEGUIDE.md` (normative) plus a living
-   `/styleguide` route (pure fixtures, theme / parity-scale / 390px
+   `/_styleguide` route (pure fixtures, theme / parity-scale / 390px
    toggles), kept true by `web/tests/designSystemLaw.spec.ts` (20
    laws L1 to L20, per-zone ratchet allowlists that only shrink, plus
    counted inline waivers with reasons).
 6. **The visual language refresh** (§5): flat hairline panes with
    shadows only on floating layers; spring = live; a 400/500/600
-   weight ladder with tracking tokens; the two-tone id chip; the halo
-   focus ring; the chart language; dense rows without zebra stripes.
+   weight ladder with tracking tokens; the two-tone id chip; the one
+   focus ring (outline 1px / offset 2px, rows and tabs inset 1px —
+   candidate D, the 2026-11-22 redesign after the owner's verdict
+   "Focus ring is not good. Too thick. Redesign this, veryfy
+   visually."; WCAG 2.4.13's 2px AAA area is consciously not met,
+   1.4.11/2.4.11 AA pass with the measured ratios); the chart
+   language; dense rows without zebra stripes.
    The status palette, the report parity scale and the embedded viewer
    are untouched.
 7. **The motion system** (§6): duration, easing, distance and scale
@@ -97,7 +102,7 @@ inventory and the style guide do not.
 | "optional show tooltip on click or hover" | `action="card"`: hover preview (fine pointers) + click/tap pin, §3.4 |
 | "Tooltip of course depends on ULID type, each tooltip it self might come from another component" | `components/entity/cards/*` behind the EntityCard frame, §3.5 |
 | "reduce any code duplication" | the §2.3 primitives + the zone migrations + ratchets |
-| "assure proper design language over all" / "I miss a clear style guide" | `web/STYLEGUIDE.md` + `/styleguide` + `designSystemLaw.spec.ts` |
+| "assure proper design language over all" / "I miss a clear style guide" | `web/STYLEGUIDE.md` + `/_styleguide` + `designSystemLaw.spec.ts` |
 | "Use heavily ux designer (opus)" / "Review and decisions" | the design document is opus-authored and opus spec-reviewed (round 1 applied, DESIGN.md §0); opus UX review on every user-visible slice (S1b, S2, S3, S-N, S-L, S4 to S6b); opus code review on S1b, S2, S3, S-N, S4, S6, S6b |
 | "Make it look modern, still simple, but "cool"" | §5 visual language |
 | "make sure animations are properly used" | §6 motion system, gates L10 to L12, the perf probe |
@@ -107,7 +112,7 @@ inventory and the style guide do not.
 
 ## Open owner calls
 
-DESIGN.md §11: the `RES-` result prefix; `/styleguide` in release
+DESIGN.md §11: the `RES-` result prefix; `/_styleguide` in release
 builds; the null mark; hover preview on card ids; relocation timing;
 retiring pane shadows; who runs real screen-reader passes; scale vs
 design-system priority; visual baselines in git; the zen key and name;
@@ -159,7 +164,7 @@ unanswered.
   unchanged. Compare's local `?nav=0` (hide the navigation column)
   becomes `?navcol=0`, and `nav=0` is still read there. Old links keep
   working everywhere.
-- Docs: `web/STYLEGUIDE.md` + `web/styleguide/*.md` (contributors);
+- Docs: `web/STYLEGUIDE.md` + `web/_styleguide/*.md` (contributors);
   **a user how-to page**, `docs-site/docs/guides/web-navigation.md`,
   with its `docs-site/sidebars.ts` nav entry, covering zen, the keys,
   `?fs=` links, Back/Esc, `RES-` and the other ids, the new-items pill
