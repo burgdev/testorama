@@ -7,14 +7,81 @@ implementer (zai) builds from §6 (the slicing) and the spec delta;
 where prose and the spec disagree, the spec wins and this file is
 fixed.
 
-Contents: §0 the owner's requirements · §1 the research · §2 the audit
-· §3 the rulings (IA, page pattern, prefs model) · §4 the migration map
-· §5 the design-system coordination (S6b fold) · §6 the slicing · §7
-decisions log · §8 open owner calls.
+Contents: the review-rounds ledger (top) · §0 the owner's
+requirements · §1 the research · §2 the audit · §3 the rulings (IA,
+page pattern, prefs model) · §4 the migration map · §5 the
+design-system coordination (S6b fold) · §6 the slicing · §7 decisions
+log · §8 open owner calls.
 
 Evidence: `evidence/before-global-general.png`,
 `evidence/before-preferences.png` (the demo at `fbcc8e04`, dark theme,
 1440×900, captured 2026-11-22).
+
+---
+
+## Review rounds
+
+**Round 1 (opus spec review of `11218af4`, FIX-FIRST, applied
+2026-11-22).** The review confirmed the audit's counts (the 15 empty
+pages, the six prefs loaders, the theme never syncing, GitLab's save
+model, the granular per-key API) and the direction of every ruling;
+ten fix-first items were applied to this document, the spec delta, the
+tasks and the proposal in one pass:
+
+1. Project settings move to the space-scoped path
+   `/spaces/:spaceId/projects/:project/settings/:topic?` — a flat
+   `/projects/*` settings URL would bounce off the space-first
+   catch-all (`routes.ts:103`) and the server's 301;
+   `/spaces/general/settings` redirects to the organization (no space
+   plane); §4.3's redirect targets and the legacy-link scenario now
+   carry the space-scoped form (§3.1, §4.3).
+2. "Server lacks → push" is limited to a bucket's FIRST sync
+   (`syncedAt` unset); afterwards a server-lacking key is a deletion
+   and the default returns — a reset (or per-key delete) on one device
+   is no longer resurrected by another device's wake-up sync (§3.3
+   step 3; unit case + journey added).
+3. A non-401 `/me` failure is a distinct **auth unknown** state that
+   keeps the last owner's bucket and marks writes pending — a
+   signed-in user booting offline never lands in the shared bucket
+   (§3.3 step 2; `stores/auth.ts` joins the SETTINGS zone in §5).
+4. Legacy keys migrate WITHOUT pending — the account wins every key
+   it holds; seeding happens only on first sign-in. The
+   `ALLURE_THEME_KEY` mirror (`useTheme.ts:63`) is spared by the
+   deletion sweep and documented in the registry (§3.3).
+5. The anonymous refusal covers ALL FOUR writes (PUT, reset DELETE,
+   per-key DELETE, import); the list and export answer empty; the A8
+   citation corrected to `middleware.go:386`/`420` with the actor
+   string from `Actor()` at `principal.go:183` (§2 A8, §3.3 server
+   deltas).
+6. The 4 KiB cap already exists (`maxSettingValue = 4096`,
+   `query/settings.go:48,89,708`); R1 keeps and adversarially tests it
+   instead of writing new enforcement (§3.3 server deltas).
+7. The zone plan reconciled with add-design-system's zone map:
+   `useTheme.ts` is S1b/DONE (hand-over), `AppLanding.vue`,
+   `DashboardView.vue`, `ThemeToggle.vue`, `nav/NavInfoItem.vue` sit
+   inside S6b (named lends), `ResultsTreeSidebar.vue` is SCALE's,
+   `TestRunsView.vue` is S5's and SCALE-dirty in the worktree — every
+   file one owner, every cross-zone file a named hand-over, and R1
+   takes the report/runs files only after add-web-scale commits (§5,
+   §6).
+8. The read-only promise made true: inherited values read through
+   the project-scoped effective endpoints (`defects:read`), never the
+   global admin plane's `settings:read`; the door check is a
+   `canWriteSettings` getter on the auth store (§3.1).
+9. Spec rules added: reset is total (unregistered keys die too;
+   step 5 governs sync only), the two-tab bucket discipline (the
+   owner pointer is a boot hint; re-read before write, pending merge,
+   `storage` event), and the explicit per-key last-write-wins
+   conflict rule with offline-beats-newer (§3.3).
+10. The GitHub signed-out sliders citation marked unverified (the
+    docs URL 404s); the §8.4 default stands on auth=none itself
+    (§1.1, §1.2, §8.4).
+
+Also recorded: the review's not-blocking confirmations (the S6b fold
+matches add-design-system task 6b, the TorDialog/TorSheet BLOCKED
+fallback is stated properly, every old item is mapped in §4, the
+page pattern uses the landed tokens, the tasks slice cleanly once
+item 7 was fixed).
 
 ---
 
@@ -61,7 +128,10 @@ it is marked *unverified* and no ruling leans on it alone.
   with a day theme and a night theme; a "Contrast" switch. It is a
   setting of the personal account. **Signed-out users get a sliders
   icon in the top bar** for the same appearance choices: preferences
-  exist for people without an account.
+  exist for people without an account. (*Unverified — the cited
+  managing-your-theme-settings page 404s at review time (round 1,
+  item 10); the pattern is kept and nothing rests on it alone — our
+  auth=none deployments are their own reason to rule the same way.*)
 * Save model: theme/accessibility steps "select or toggle" with no
   save step (instant); org mutations end with an explicit
   "Click **Update**". Destructive actions sit in a **"Danger zone"**
@@ -147,8 +217,10 @@ it is marked *unverified* and no ruling leans on it alone.
 6. **Danger zone last**, separated, typed confirmation for
    irreversible actions.
 7. **Preferences exist without an account** (GitHub's signed-out
-   sliders icon) and the account default vs personal override pair is
-   normal (Linear's two default home views).
+   sliders icon — *citation unverified, round 1 item 10; our auth=none
+   deployments are sufficient reason on their own*) and the account
+   default vs personal override pair is normal (Linear's two default
+   home views).
 
 ---
 
@@ -183,7 +255,7 @@ closes every page.
 | A5 | **The API-key "Connection" field sits in Preferences** with a primary-filled Save: a credential slot in a personal-taste page, and the only filled button on the page | `UserPlane.vue` conn card | medium |
 | A6 | **Six independent prefs loaders.** `useUserPref`, `historyPrefs`, `dashboards`, `ResultsTreeSidebar`, `AppLanding` and `UserPlane` each `GET /me/prefs` on their own; writes are fire-and-forget; no shared cache, no offline story | grep `me/prefs` | medium |
 | A7 | **Two storage dialects.** Server-synced: `nav_collapsed`, `testruns_view`, `grouping_last`, `history_columns`, `dashboards`. Local-only: `testorama.theme`, `tor-projects-view`, `tor.compare-mode.*`, `tor.compare-split`, split widths, `testorama.lastProject`. Key prefixes drift (`tor-`, `tor.`, `testorama.`). Which prefs follow you is accidental, not designed | §2.3 | medium |
-| A8 | **auth=none shares one server prefs row across every browser.** The principal is the literal `"anonymous"` (`principal.go:183`), so in auth=none every visitor reads and writes the same `user_prefs` rows (the evidence shows "by unknown") | `00015_project_properties.sql:125`, `routes_settings.go:556` | medium (correctness) |
+| A8 | **auth=none shares one server prefs row across every browser.** The principal is `adminPrincipal(KindAnonymous)` (`middleware.go:386`/`420`), whose audit actor is the literal string `"anonymous"` (`Actor()` at `principal.go:183`), so in auth=none every visitor reads and writes the same `user_prefs` rows (the evidence shows "by unknown") | `00015_project_properties.sql:125`, `routes_settings.go:556` | medium (correctness) |
 | A9 | **No save-model law.** Five forms carry a Save button, six carry their own dirty tracking, others write on change; cards (`.card` with border + radius + padding) wrap every section, the Export/import card is dashed | grep `Save` / `dirty` in settings | medium |
 | A10 | **Missing surfaces.** APIs without UI: `admin/users`, `admin/groups`, `admin/keys`, `admin/audit`, `admin/orgs`, `me/password`. There is no members/access page and no change-password control | `internal/auth/routes.go` vs `web/src` grep | noted (scope: §4.4) |
 | A11 | **About is not a setting.** The version/build footer repeats on every settings page; the sidebar build chip (`NavInfoItem`) already owns that fact | `before-*.png` | low |
@@ -254,10 +326,19 @@ THIS BROWSER
 **Home 2: Settings.** Admin, contextual, the scope is the **path**:
 
 ```text
-/settings/:topic?                        organization (today "global")
-/spaces/:spaceId/settings/:topic?        a space
-/projects/:projectId/settings/:topic?    a project
+/settings/:topic?                                     organization (today "global")
+/spaces/:spaceId/settings/:topic?                     a space
+/spaces/:spaceId/projects/:project/settings/:topic?   a project
 ```
+
+Project settings ride the **space-first URL law**: every project
+route is `/spaces/{s}/projects/{p}/…` — the flat `/projects/*`
+catch-all redirects into the space form (`routes.ts:103`) and the
+server 301s flat paths, so a flat project-settings URL would bounce
+and never resolve. `/spaces/general/settings` — `general` is the
+reserved segment naming ungrouped projects and carries **no space
+plane** — redirects (replace) to `/settings/<topic>`; the scope
+select lists the Organization and real spaces only, never `general`.
 
 Doors: the sidebar tail "Settings" item (opens the current project's
 settings when a project is in context, else the organization; the
@@ -320,10 +401,21 @@ becomes the landing list and each topic is its own page (master-detail,
 the presentation ladder in add-design-system §7.5).
 
 **Who sees the Settings door:** any principal with a settings write
-capability somewhere. Read-only members reach a project's settings
-from the project header and see every control disabled with one
-caption at the top ("You can view these settings. Maintainers can
-change them."), never a 403 wall.
+capability somewhere — checked by a `canWriteSettings` getter on the
+auth store (R1, `stores/auth.ts`; the `canCreateProjects` shape next
+door): true for the global-admin flag, an admin bearer, auth=none's
+everyone-admin, a key whose scopes carry `settings:write`,
+`project-settings:write` or an unrestricted wildcard, or a project
+role carrying the maintainer bundle. Read-only members reach a
+project's settings from the project header and see every control
+disabled with one caption at the top ("You can view these settings.
+Maintainers can change them."), never a 403 wall — which requires
+inherited values to read through the **project-scoped effective
+endpoints** (the resolution policy via
+`GET /api/v1/spaces/{s}/projects/{p}/defects/resolution-policy`,
+`defects:read` — a project member holds it), never the global admin
+plane's `settings:read` (`auth/routes.go:270`); the admin endpoints
+serve the organization scope only.
 
 **About leaves Settings** (A11): the build chip popover (`NavInfoItem`)
 gains the server version and API link; the footer is deleted.
@@ -395,7 +487,8 @@ saves; toasts stay for undo and for failures that leave the pane.
 Every topic and preference registers in a static index
 (`web/src/lib/settingsIndex.ts`: id, title, keywords, home, scopes) that
 the planned command palette (add-command-palette) consumes. Deep links
-to a row use the hash: `/projects/p/settings/defects#verification`.
+to a row use the hash:
+`/spaces/s/projects/p/settings/defects#verification`.
 
 **ASCII sketch (Settings, project scope, a dirty section):**
 
@@ -473,18 +566,32 @@ batches writes: changes within 400ms coalesce into one
 1. **Boot, before first paint:** read the `device` bucket and the
    bucket of the last known owner (`testorama.prefs.v1.owner`)
    synchronously; apply theme from it (no flash). Defaults fill gaps.
-2. **Auth resolves.** If the status is not `user`, switch to the
-   `local` bucket (if the last owner was a user, the UI re-renders from
-   `local`: a signed-out browser never shows the previous account's
-   prefs). Done.
+2. **Auth resolves.** If the probe FAILED for a network reason
+   (offline, 5xx — anything but a 401), the state is **auth
+   unknown**: keep the last owner's bucket, mark every write pending,
+   re-probe; when the probe answers, this step reruns. A signed-in
+   user who boots offline never lands in the shared `local` bucket —
+   their edits must reach the account (round 1, item 3; today
+   `stores/auth.ts:79` collapses every non-401 failure into
+   `'anonymous'`, and R1 splits the state). Otherwise, a resolved
+   status that is not `user` switches to the `local` bucket (if the
+   last owner was a user, the UI re-renders from `local`: a
+   signed-out browser never shows the previous account's prefs).
+   Done.
 3. **Signed in (`user`):** `GET /me/prefs`, then per registered
    `account` key:
    * key **pending** in this user's bucket (written while offline) →
      **local wins**: push it, clear pending.
    * otherwise, server has a value → **server wins**: write it to the
      bucket.
-   * server has no value, bucket has one → push it (first sync
-     adopts).
+   * server has no value, bucket has one, and the bucket has never
+     completed a sync (`syncedAt` unset) → push it (**first sync
+     adopts** — how a pre-sign-in choice reaches the account once).
+   * server has no value, bucket has one, and the bucket HAS synced
+     (`syncedAt` set) → the key was **deleted** (a reset or a per-key
+     delete on another device): take the default, drop the bucket
+     value, never re-push. Without this, device B's wake-up sync
+     resurrects everything device A reset (round 1, item 2).
 4. **First sign-in on this browser** (no `user:<id>` bucket yet): the
    server wins for every key it has; for keys the server lacks, the
    `local` bucket's values **seed** the account (so the theme someone
@@ -494,12 +601,27 @@ batches writes: changes within 400ms coalesce into one
    (forward compatibility with newer UIs); the store neither reads nor
    deletes them.
 
-**Conflict policy:** per-key last write wins at the server (the PUT
-order). No clock comparison between devices (skew-free). Pending
-offline writes are this device's latest intent and win on reconnect
-(rule 3, first bullet). Freshness across devices: the store re-reads
-`/me/prefs` on `visibilitychange → visible` when the last read is older
-than 60s, and on `tor:keychange`. No SSE channel.
+**Conflict policy:** per-key **last write wins** at the server (the
+PUT order), stated plainly: a newer change on another device beats
+an older local one, and a **pending offline write beats even a newer
+change made on another device** — it is this device's latest intent
+and is pushed on reconnect (rule 3, first bullet). No clock
+comparison between devices (skew-free). Freshness across devices:
+the store re-reads `/me/prefs` on `visibilitychange → visible` when
+the last read is older than 60s, and on `tor:keychange`. No SSE
+channel.
+
+**Two tabs, one browser.** Cookie mode shares one session, so two
+tabs hold one account; only bearer-mode tabs can hold different
+accounts (each tab its own key). The boot owner pointer
+(`testorama.prefs.v1.owner`) is a **hint for pre-auth paint only** —
+each tab re-resolves its own owner when its probe answers and on
+`tor:keychange`, so one tab's account switch cannot corrupt another
+tab's bucket (the pointer race is bounded by the probe). Same-owner
+tabs share one bucket: every write **re-reads the bucket from
+localStorage before mutating** (never a stale in-memory copy),
+**pending sets merge** rather than overwrite, and the `storage`
+event keeps the other tab current.
 
 **Failure:** a failed PUT marks the keys pending, keeps the value
 applied, and flips the status line to "Offline · will sync"; the next
@@ -507,28 +629,40 @@ online event or visibility read retries. Never a toast for a pref
 write.
 
 **Reset:** "Reset preferences" (Preferences → Connection & data)
-clears the current bucket and, when signed in, calls the new
+clears the current bucket whole and, when signed in, calls the new
 `DELETE /api/v1/me/prefs` (all keys of the principal), with an inline
-confirm.
+confirm. The server reset is **total**: it deletes every key of the
+principal, unregistered ones included — a reset must also clear keys
+a newer UI left behind. This does not contradict step 5: step 5
+governs the store's own hydration and per-key sync (it never touches
+unknown keys on its own); a user-confirmed reset is not the store
+acting on its own.
 
 **Server deltas (small, R1):**
 
 1. `DELETE /api/v1/me/prefs` (reset all, 204, audited `prefs.reset`).
-2. `PUT`/`DELETE /me/prefs` refuse the `anonymous` principal with
-   `403 prefs-need-identity` ("Preferences sync needs a signed-in
-   user; this browser keeps them locally."). `GET` answers `[]` for
-   `anonymous`. Existing `anonymous` rows are left in place (dev DBs
-   regenerate, rule 5) and become unreachable.
+2. **All four writes** — `PUT /me/prefs`, `DELETE /me/prefs` (reset),
+   `DELETE /me/prefs/{key}` and `POST /me/prefs/import` — refuse the
+   `anonymous` principal with `403 prefs-need-identity` ("Preferences
+   sync needs a signed-in user; this browser keeps them locally.").
+   `GET /me/prefs` answers `[]` and `GET /me/prefs/export` answers
+   empty for `anonymous`. (In auth=none the principal is
+   `adminPrincipal(KindAnonymous)` — `middleware.go:386`/`420`; its
+   audit actor is the literal string `"anonymous"`, `Actor()` at
+   `principal.go:183`.) Existing `anonymous` rows are left in place
+   (dev DBs regenerate, rule 5) and become unreachable.
 3. Value shape validation for registered keys stays the existing
-   `validateSettingValue` (theme vocab etc.); the 4 KiB value cap is
-   enforced for every `user_prefs` write (today a noted follow-up in
-   DESIGN.md "Preference shapes").
+   `validateSettingValue` (theme vocab etc.); the 4 KiB value cap
+   **already exists** — `maxSettingValue = 4096` rejects an
+   oversized value with a 400 naming the key (`query/settings.go:48,
+   89, 708`). R1 keeps it and adds the adversarial test; it writes no
+   new enforcement.
 
 **The registry at landing (initial contents):**
 
 | Key | Sync | Default | Today | Home in Preferences |
 |---|---|---|---|---|
-| `theme` | account | `system` | local `testorama.theme` | Appearance |
+| `theme` | account | `system` | local `testorama.theme` + the `ALLURE_THEME_KEY` mirror (`useTheme.ts:63` — apply writes the resolved scheme so the vendored viewer's bootstrap agrees) | Appearance |
 | `density` | account | `comfortable` | server-validated, no consumer | Appearance (wired to `--tor-row-height` 34/28 in R2) |
 | `motion` | account | `system` | none | Appearance: System / Reduced (forces the reduced-motion tokens) |
 | `start_page` | account | `last_project` | local `testorama.lastProject` + AppLanding | Defaults: "Open on": last project / projects overview / a pinned project |
@@ -550,9 +684,16 @@ and is only *shown* in Connection & data.
 **Old keys migrate once:** on first boot of the new build, the store
 reads each legacy local key (`testorama.theme`, `tor-projects-view`,
 `tor.compare-mode.*`, `testorama.lastProject`, `tor.compare-split`)
-into the right bucket, marks account keys pending (so a signed-in user
-adopts them under rule 4), and deletes the legacy key. Server keys keep
-their names; nothing on the wire is renamed.
+into the right bucket **without pending** and deletes the legacy key.
+Never pending: a migrated value must not overwrite an account's
+choice (rule 4 — the account wins every key it holds); the only path
+a migrated value reaches the account is the first-sign-in seeding
+(step 4). The deletion sweep **spares `ALLURE_THEME_KEY`**: it is a
+live mirror the theme pref rewrites on every apply (so the vendored
+Allure viewer's import-time bootstrap agrees with our persisted
+choice), not a one-time legacy key; the registry's `theme` entry
+documents it. Server keys keep their names; nothing on the wire is
+renamed.
 
 ---
 
@@ -597,8 +738,14 @@ not push) through one table in the router:
 
 * `section=preferences|tokens|sessions|notifications` → `/preferences/<x>`
   (`preferences` → `/preferences/appearance`).
-* `scope=project&project=P&section=S` → `/projects/P/settings/<S'>`,
-  `scope=space&space=X` → `/spaces/X/settings/<S'>`,
+* `scope=project&project=P&section=S` → the project's space-scoped
+  `/spaces/S/projects/P/settings/<S'>` (S = P's own space; the table
+  emits the flat `/projects/P/settings/<S'>` and the existing
+  space-first resolver — `routes.ts:103`, the server's 301 —
+  canonicalizes it, query and hash riding along; no new resolution
+  code),
+  `scope=space&space=X` → `/spaces/X/settings/<S'>` (`X=general` or
+  an unresolvable space → `/settings/<S'>`: no space plane),
   `scope=global` (or `tab=admin`) → `/settings/<S'>`, where `S'` maps
   `general` → `report-defaults` (project) / `runtime` (org),
   `links` → `link-types`, `labels` → `labels`, the rest 1:1.
@@ -634,14 +781,28 @@ orchestrator, not done by this lane):
 * Add a new zone `SETTINGS` (this change, for its life):
   `web/src/components/settings/**`, `web/src/components/preferences/**`,
   `web/src/views/SettingsView.vue`, `web/src/views/PreferencesView.vue`,
-  `web/src/stores/prefs.ts`, `web/src/lib/prefs/**`,
+  `web/src/stores/prefs.ts`, `web/src/stores/auth.ts` (the auth-unknown
+  state and the `canWriteSettings` getter need an owner; it is shared
+  wiring no zone holds today), `web/src/lib/prefs/**`,
   `web/src/lib/settingsIndex.ts`, `web/src/composables/useUserPref.ts`,
-  `web/src/composables/useTheme.ts`, `web/src/stores/historyPrefs.ts`,
+  `web/src/stores/historyPrefs.ts`,
   `web/tests/journey/settings-*.e2e.ts`,
   `web/tests/designLaw/known/SETTINGS.json`,
   `docs-site/docs/guides/projects-settings.md`,
   `docs-site/docs/guides/preferences.md`.
-* `ThemeToggle.vue` stays S6b (nav chrome); it switches to `usePref('theme')` in R1 by a one-line hand-over noted in zones.md.
+* `useTheme.ts` stays S1b/DONE; it switches to `usePref('theme')` in
+  R1 by a one-line hand-over noted in zones.md (it returns to its
+  home zone after). `ThemeToggle.vue`, `AppLanding.vue`,
+  `DashboardView.vue` and `nav/NavInfoItem.vue` stay S6b (nav chrome,
+  landing, dashboards); each is LENT to a named slice by a one-line
+  hand-over in zones.md (R1: ThemeToggle, AppLanding, DashboardView
+  for the call-site swap; R3: NavInfoItem for the About move) and
+  returns when the slice commits.
+* `ResultsTreeSidebar.vue` stays `SCALE` (add-web-scale) until that
+  change commits; `grouping_last`'s call-site swap rides the first
+  SETTINGS slice that opens after it. `TestRunsView.vue` (S5) is
+  shared wiring taken one slice at a time, and only once the current
+  worktree's SCALE-lane edits to it have committed.
 * The S6b settings items, now this change's: MySessions/MyTokens show
   no ids; MyTokens copy; the LinkTypesEditor 660px breakpoint (folds
   into the row grid's 720px stack rule); Import/Mint/Reveal (dirty
@@ -650,11 +811,15 @@ orchestrator, not done by this lane):
   contract). If S2 has not committed when R4 runs, R4 keeps NModal and
   reports those items BLOCKED (with the owner's wording), never drops
   them.
-* Shared wiring outside both zones (`App.vue` identity menu and
-  `settingsProject`, `router/routes.ts`, `AppLanding.vue`,
-  `TestRunsView.vue`, `DashboardView.vue`, `ResultsTreeSidebar.vue`,
-  `compareModePrefs.ts`, `useSplitWidth.ts`) has one owner at a time
-  (rule 3): each R-slice below names which it takes and hands back.
+* Shared wiring outside both zones — `App.vue` (identity menu,
+  `settingsProject`), `router/routes.ts`, `compareModePrefs.ts`,
+  `useSplitWidth.ts`, `stores/dashboards.ts` (DONE-zone or unzoned) —
+  has one owner at a time (rule 3): each R-slice below names which it
+  takes and hands back. Every file this change touches inside another
+  change's zone (the S6b lends above, `useTheme.ts` under S1b/DONE,
+  `ResultsTreeSidebar.vue` under SCALE, `TestRunsView.vue` under S5)
+  is a NAMED hand-over in the zones.md edit (task 0.4); no file has
+  two owners (round 1, item 7).
 
 ---
 
@@ -669,12 +834,16 @@ R2–R4.
 
 **R0 spec review.** Opus, fresh context, on this change before R1.
 
-**R1 the prefs core** (zones: SETTINGS lib/store files; takes
-`App.vue`, `AppLanding.vue`, `TestRunsView.vue`, `DashboardView.vue`,
-`ResultsTreeSidebar.vue`, `compareModePrefs.ts`, `useSplitWidth.ts`,
-`stores/dashboards.ts` and `ThemeToggle.vue` for the call-site swap
-only; server: `routes_settings.go`, `query/settings.go`, `auth/routes.go`,
-`openapi.go`, `api/openapi-v1.json`).
+**R1 the prefs core** (zones: SETTINGS lib/store files +
+`stores/auth.ts`; takes `App.vue` (nav_collapsed), `compareModePrefs.ts`,
+`useSplitWidth.ts`, `stores/dashboards.ts`; lent by hand-over:
+`useTheme.ts` (S1b/DONE), `ThemeToggle.vue`, `AppLanding.vue`,
+`DashboardView.vue` (S6b); server: `routes_settings.go`,
+`query/settings.go`, `auth/routes.go`, `openapi.go`,
+`api/openapi-v1.json`). `ResultsTreeSidebar.vue` (`grouping_last`,
+SCALE) and `TestRunsView.vue` (S5, SCALE-dirty in the worktree) join
+the first slice that opens AFTER add-web-scale commits — R1 if it
+has committed by then, else R2 (round 1, item 7).
 * `lib/prefs/registry.ts`, `stores/prefs.ts`, `usePref`; the buckets,
   hydration, coalesced PUT, pending/offline, visibility refresh, legacy
   key migration.
@@ -684,11 +853,15 @@ only; server: `routes_settings.go`, `query/settings.go`, `auth/routes.go`,
 * Server: `DELETE /me/prefs`, the `anonymous` refusal, the 4 KiB cap;
   OpenAPI regenerated.
 * Tests: unit (each hydration rule in §3.3 as its own case: pending
-  wins, server wins, seed on first sign-in, signed-out never shows the
-  previous account, unregistered keys untouched, coalescing, offline
-  retry); Go IT for the new endpoint and the anonymous refusal
-  (adversarial: a key principal cannot reset another principal's
-  prefs); a design-law entry banning `localStorage.*` for registered
+  wins, server wins, first-sync adopt + the first-sync limit — a
+  synced bucket takes the default for a server-lacking key and pushes
+  nothing (the reset-not-resurrected case), seed on first sign-in,
+  signed-out never shows the previous account, auth-unknown keeps the
+  account bucket, two-tab bucket merge, unregistered keys untouched,
+  coalescing, offline retry); Go IT for the new endpoint and the
+  anonymous refusal on all four writes (adversarial: a key principal
+  cannot reset another principal's prefs; the 4 KiB cap's existing
+  400); a design-law entry banning `localStorage.*` for registered
   keys outside `stores/prefs.ts`.
 
 **R2 Preferences** (zones: `views/PreferencesView.vue`,
@@ -734,7 +907,10 @@ in `docs-site/sidebars.ts`; journeys `settings-ia.e2e.ts` (doors,
 scope switch, legacy redirects, read-only member),
 `settings-prefs-sync.e2e.ts` (two browser contexts, one user: a theme
 change in A appears in B after a visibility change; offline pending
-wins on reconnect; sign-out shows local prefs); screenshot refresh for
+wins on reconnect; a reset on A is NOT resurrected by B's wake-up
+sync — B takes the defaults; an offline reload keeps the account
+bucket and its writes sync on reconnect; two same-user tabs keep
+both changes; sign-out shows local prefs); screenshot refresh for
 the docs.
 
 ---
@@ -798,3 +974,6 @@ the docs.
 4. **Signed-out preferences door.** Default: the identity area shows a
    **sliders icon** opening Preferences (Appearance + Defaults only)
    when signed out, GitHub's pattern. Alternative: theme toggle only.
+   (The GitHub citation is unverified — round 1, item 10 — but the
+   default stands on our own auth=none deployments: anonymous
+   visitors get real preferences either way.)

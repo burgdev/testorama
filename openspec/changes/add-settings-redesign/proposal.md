@@ -32,7 +32,9 @@ mutations save explicitly per section; danger zone last.
    state (Appearance, Defaults, Notifications; Account: Profile &
    password, Access tokens, Sessions; This browser: Connection & data).
    **Settings** at `/settings/:topic?` (organization),
-   `/spaces/:id/settings/:topic?`, `/projects/:id/settings/:topic?`,
+   `/spaces/:id/settings/:topic?`,
+   `/spaces/:id/projects/:p/settings/:topic?` (the space-first URL
+   law; `/spaces/general/settings` redirects to the organization),
    with a scope select in the rail header and a grouped rail that lists
    only the topics that exist at the scope (canonical order kept).
 2. **The classification rule:** affects only what I see or receive →
@@ -48,19 +50,27 @@ mutations save explicitly per section; danger zone last.
    local-first buckets per owner in localStorage; account prefs sync
    per key through the existing `/me/prefs` for login sessions only;
    exact hydration and conflict rules (pending offline writes win,
-   otherwise server wins; first sign-in seeds missing keys); legacy
-   local keys migrate once.
-5. **Server deltas:** `DELETE /api/v1/me/prefs` (reset all); prefs
-   writes refuse the shared `anonymous` principal; the 4 KiB value cap
-   enforced on the user plane.
+   otherwise server wins, per-key last write wins, offline beats a
+   newer other-device change; seeding only until a bucket's first
+   sync — afterwards a server-lacking key is a deletion and the
+   default returns; a network-failed auth probe keeps the account
+   bucket under auth-unknown); legacy local keys migrate once,
+   without pending.
+5. **Server deltas:** `DELETE /api/v1/me/prefs` (reset all, total);
+   all four prefs writes (PUT, reset DELETE, per-key DELETE, import)
+   refuse the shared `anonymous` principal, whose list and export
+   answer empty; the existing 4 KiB value cap kept and adversarially
+   tested.
 6. **Migration** (§4): every old item mapped; every old `/settings?…`
    link redirects; About moves to the build chip; the raw prefs table
    and `ScopeEmptyState` are deleted; the runtime KV table is demoted to
    Advanced; new Profile & password (the `me/password` API had no UI).
 7. **Design-system coordination** (§5): add-design-system S6b's
    settings items fold into this change; a new `SETTINGS` zone replaces
-   S6b's settings globs (the zones.md edit belongs to that change's
-   orchestrator).
+   S6b's settings globs and names every cross-zone hand-over
+   (`useTheme.ts`, ThemeToggle, AppLanding, DashboardView,
+   NavInfoItem, ResultsTreeSidebar after add-web-scale; the zones.md
+   edit belongs to that change's orchestrator).
 
 Out of scope: the members/access admin UI (`add-members-ui`, a reserved
 rail slot only), a settings search UI (the command palette consumes
@@ -84,9 +94,10 @@ rail slot only), a settings search UI (the command palette consumes
   `stores/prefs.ts`, `lib/prefs/**`, `lib/settingsIndex.ts`,
   `components/settings/frame/**`; rewritten `views/SettingsView.vue`;
   every `components/settings/*` section re-laid; routes, identity menu,
-  NavInfoItem; call-site swaps in App, AppLanding, TestRunsView,
-  DashboardView, ResultsTreeSidebar, compare prefs, split widths,
-  dashboards store, ThemeToggle.
+  NavInfoItem; `stores/auth.ts` (auth-unknown state, canWriteSettings);
+  call-site swaps in App, AppLanding, TestRunsView, DashboardView,
+  ResultsTreeSidebar, compare prefs, split widths, dashboards store,
+  ThemeToggle (each cross-zone file a named hand-over, DESIGN.md §5).
 * Server: `routes_settings.go`, `query/settings.go`, `auth/routes.go`,
   OpenAPI.
 * Docs: new `guides/preferences.md`, updated `guides/projects-settings.md`,
