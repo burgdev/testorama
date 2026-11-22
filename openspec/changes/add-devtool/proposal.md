@@ -14,6 +14,11 @@ devtool, but call just on the background, then we have one entry, the
 devtool as `go run devtool`. If something gets more complicated
 remove just and run it in pure go."
 
+## The owner's ruling (2026-11-22)
+
+"Apply the changes, supprot just dev and jsut devtool .." — BOTH
+recipes ship; the implementation is unheld.
+
 ## The entries
 
 - `just dev <anything>` / `just devtool <anything>` — the recipes
