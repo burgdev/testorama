@@ -2103,3 +2103,34 @@ _example-huge results="4000" *flags: _demo-serve
     tail -1 .demo/huge-upload.jsonl
     HID=$(grep -o '"testrunId":"[^"]*"' .demo/huge-upload.jsonl | head -1 | cut -d'"' -f4)
     echo "examples: report viewer → {{ demo_base }}/testruns/$HID/report/"
+
+### devtool ### — the one dev entry (openspec: add-devtool)
+#
+# `just dev <anything>` / `just devtool <anything>` run the Go devtool
+# (cmd/devtool): the typed CLI over these recipes (pflag POSIX flags,
+# --quiet/--json/--dry-run) with the examples command (series/runs
+# loops, per-run links) NATIVE from day one. Always current source via
+# `go run` — no binary drift. `just dev-build` compiles ./devtool for
+# instant mode (add /devtool to .gitignore if you use it).
+#
+# The names dev / devtool / dev-build are RESERVED: the devtool's
+# delegates call BACK into just recipes, so these three can never be
+# devtool subcommands — that would cycle. `dev help` lists everything.
+[group('devtool')]
+dev *args:
+    @mkdir -p "$TMPDIR"
+    @go run ./cmd/devtool {{ args }}
+
+# Alias recipe — same entry, both spellings (the owner's ruling
+# 2026-11-22: "support just dev and just devtool").
+[group('devtool')]
+devtool *args:
+    @just dev {{ args }}
+
+# Compile the devtool for instant mode (no go-run startup on every
+# call). Dev-only convenience; `just dev` stays the canonical entry.
+[group('devtool')]
+dev-build:
+    @mkdir -p "$TMPDIR"
+    @go build -o devtool ./cmd/devtool
+    @echo "devtool: built ./devtool (instant mode: ./devtool <command>)"

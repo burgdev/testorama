@@ -1,0 +1,175 @@
+package main
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestPlanCheck(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		wantArgs []string
+		wantEnv  []string
+		wantErr  string
+	}{
+		{name: "default lane", args: nil, wantArgs: []string{"check"}},
+		{name: "tier short", args: []string{"-t", "fast"}, wantArgs: []string{"_fast"}},
+		{name: "tier long", args: []string{"--tier", "full"}, wantArgs: []string{"check", "full"}},
+		{name: "committed", args: []string{"--tier", "committed"}, wantArgs: []string{"check", "committed"}},
+		{name: "fast pkgs", args: []string{"--tier", "fast", "--pkgs", "./internal/cli,./cmd/devtool"},
+			wantArgs: []string{"_fast", "./internal/cli ./cmd/devtool"}},
+		{name: "lane pkgs rejected", args: []string{"--pkgs", "./x"}, wantErr: "--pkgs applies to --tier fast"},
+		{name: "bad tier", args: []string{"-t", "quick"}, wantErr: "unknown tier"},
+		{name: "stray positional", args: []string{"fast"}, wantErr: "unexpected argument"},
+	}
+	for _, c := range cases {
+		var opts commonOpts
+		plan, err := planCheck(c.args, &opts)
+		switch {
+		case c.wantErr != "":
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("%s: err = %v, want ~ %q", c.name, err, c.wantErr)
+			}
+		default:
+			if err != nil {
+				t.Errorf("%s: unexpected err %v", c.name, err)
+				continue
+			}
+			if !reflect.DeepEqual(plan.JustArgs, c.wantArgs) {
+				t.Errorf("%s: JustArgs = %v, want %v", c.name, plan.JustArgs, c.wantArgs)
+			}
+			if len(plan.Env) != 0 {
+				t.Errorf("%s: env = %v, want none", c.name, plan.Env)
+			}
+		}
+	}
+}
+
+func TestPlanTest(t *testing.T) {
+	var opts commonOpts
+	plan, err := planTest([]string{"TestE2ETus"}, &opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"testf", "TestE2ETus", "./..."}; !reflect.DeepEqual(plan.JustArgs, want) {
+		t.Fatalf("= %v, want %v", plan.JustArgs, want)
+	}
+	plan, err = planTest([]string{"TestE2ETus", "./cmd/testorama"}, &opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"testf", "TestE2ETus", "./cmd/testorama"}; !reflect.DeepEqual(plan.JustArgs, want) {
+		t.Fatalf("= %v, want %v", plan.JustArgs, want)
+	}
+	// Multiple pkgs ride as one space-joined element (testf's {{ PKG }}
+	// word-splits in the recipe shell).
+	plan, err = planTest([]string{"X", "./a", "./b"}, &opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"testf", "X", "./a ./b"}; !reflect.DeepEqual(plan.JustArgs, want) {
+		t.Fatalf("= %v, want %v", plan.JustArgs, want)
+	}
+	if _, err := planTest(nil, &opts); err == nil {
+		t.Fatal("missing Focus must error")
+	}
+}
+
+func TestPlanBuild(t *testing.T) {
+	var opts commonOpts
+	plan, err := planBuild(nil, &opts)
+	if err != nil || !reflect.DeepEqual(plan.JustArgs, []string{"build"}) || len(plan.Env) != 0 {
+		t.Fatalf("default: %+v err=%v", plan, err)
+	}
+	plan, err = planBuild([]string{"--release"}, &opts)
+	if err != nil || !reflect.DeepEqual(plan.JustArgs, []string{"build", "release"}) {
+		t.Fatalf("release: %+v err=%v", plan, err)
+	}
+	plan, err = planBuild([]string{"--os", "windows", "--release"}, &opts)
+	if err != nil || !reflect.DeepEqual(plan.Env, []string{"GOOS=windows"}) {
+		t.Fatalf("os: %+v err=%v", plan, err)
+	}
+}
+
+func TestPlanRelease(t *testing.T) {
+	var opts commonOpts
+	plan, err := planRelease(nil, &opts)
+	if err != nil || !reflect.DeepEqual(plan.JustArgs, []string{"release"}) {
+		t.Fatalf("default: %+v err=%v", plan, err)
+	}
+	plan, err = planRelease([]string{"--cut", "minor"}, &opts)
+	if err != nil || !reflect.DeepEqual(plan.JustArgs, []string{"release", "cut", "minor"}) {
+		t.Fatalf("cut: %+v err=%v", plan, err)
+	}
+	if _, err := planRelease([]string{"--cut", "huge"}, &opts); err == nil {
+		t.Fatal("bad cut level must error")
+	}
+}
+
+func TestParseCommonFlags(t *testing.T) {
+	// The POSIX long+short forms all parse (the pflag ruling).
+	for _, args := range [][]string{
+		{"-q"}, {"--quiet"},
+		{"--json"},
+		{"-n"}, {"--dry-run"},
+		{"-q", "--json", "-n"},
+	} {
+		var opts commonOpts
+		fs := newFlagSet("dev t")
+		rest, err := parseCommon(fs, "t", args, &opts)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if len(rest) != 0 {
+			t.Fatalf("%v: rest = %v", args, rest)
+		}
+	}
+	var opts commonOpts
+	fs := newFlagSet("dev t")
+	fs.StringP("series", "s", "", "")
+	rest, err := parseCommon(fs, "t", []string{"large", "60", "-s", "probe", "-r", "2", "--", "-flat", "-x"}, &opts)
+	// (-r not defined on this ad-hoc set: parse must fail cleanly)
+	_ = rest
+	if err == nil {
+		t.Fatal("unknown flag must error")
+	}
+}
+
+func TestWebGates(t *testing.T) {
+	for gate, want := range map[string][]string{
+		"build":   {"web", "build"},
+		"test":    {"web", "test"},
+		"vitest":  {"_web-vitest"},
+		"e2e":     {"e2e"},
+		"journey": {"journey"},
+	} {
+		plan, ok := webGates[gate]
+		if !ok || !reflect.DeepEqual(plan.JustArgs, want) {
+			t.Errorf("web %s = %v, want %v", gate, plan.JustArgs, want)
+		}
+	}
+	if _, ok := webGates["lint"]; ok {
+		t.Error("lint is the NATIVE gate, not a recipe plan")
+	}
+}
+
+func TestDocsActions(t *testing.T) {
+	for a := range docsActions {
+		if a == "" {
+			t.Error("empty action registered")
+		}
+	}
+	for _, want := range []string{"build", "serve", "serve-prod"} {
+		if !docsActions[want] {
+			t.Errorf("docs action %q missing", want)
+		}
+	}
+}
+
+func TestDemoRunsActions(t *testing.T) {
+	if !demoRunsActions["live"] || !demoRunsActions["all"] {
+		t.Fatal("live/all must accept runs")
+	}
+}
