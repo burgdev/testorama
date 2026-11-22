@@ -204,7 +204,7 @@ select (URL selection; push when leaving the overview, replace when
 stepping), or layer (the layer stack). Nothing selected in a
 master-detail surface SHALL be the overview state, at its own URL. One
 layer stack SHALL own Esc, Back, focus return and background
-containment (`inert`). Esc and Back close the top layer only.
+containment (`inert`). Esc and Back close the top layer only. The stack's capture-phase Esc listener SHALL call `preventDefault()` when it consumes an Esc, so bubbling handlers that respect `defaultPrevented` (the board's `exitBare`) do not act on the same key.
 
 The Back guard SHALL detect a history traversal by the
 `history.state.position` delta inside `beforeEach`, and SHALL return
