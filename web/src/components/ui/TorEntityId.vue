@@ -38,6 +38,7 @@ import { copyText } from '@/lib/clipboard'
 import { announce } from '@/components/ui/layers'
 import { ENTITY_CARDS } from '@/components/ui/entityCards'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 /** one glyph per kind (the entity map of lib/glyphs.ts is NAV-shaped;
  *  ids need their own kind-keyed map — TorIcon names, never SVGs) */
@@ -59,12 +60,15 @@ const props = withDefaults(
     action?: 'none' | 'link' | 'copy' | 'card'
     /** required when action="link" (a named route) */
     to?: RouteLocationRaw
+    /** the owning project slug — required when action="card" (the
+     *  card fetches through it); without it the card degrades to copy */
+    project?: string
     /** wire state hint that tones the glyph before a card fetch lands */
     state?: string
     glyph?: boolean
     variant?: 'text' | 'chip'
   }>(),
-  { action: 'none', glyph: false, variant: 'text' },
+  { action: 'none', glyph: false, variant: 'text', project: undefined, to: undefined, state: undefined },
 )
 
 const emit = defineEmits<{ copied: [ok: boolean] }>()
@@ -72,6 +76,9 @@ const emit = defineEmits<{ copied: [ok: boolean] }>()
 const cards = inject(ENTITY_CARDS, null)
 const root = ref<HTMLElement | null>(null)
 const copied = ref<'idle' | 'done' | 'fail'>('idle')
+/** the card mode's open state (v-model into TorPopover; ArrowDown
+ *  sets it — the popover's watch opens WITH focus) */
+const cardOpen = ref(false)
 let revertTimer: ReturnType<typeof setTimeout> | undefined
 
 const short = computed(() => shortId(props.kind, props.id))
@@ -83,11 +90,12 @@ const parts = computed(() => {
   return i === -1 ? { prefix: '', tail: s } : { prefix: `${s.slice(0, i + 1)}`, tail: s.slice(i + 1) }
 })
 const spec = computed(() => ENTITY[props.kind])
-/** card mode without a provided registry (or with no card for the
- *  kind) degrades to COPY (§3.5) */
+/** card mode without a provided registry, a card for the kind, or a
+ *  project (the fetch needs it) degrades to COPY (§3.5) */
+const cardComp = computed(() => (props.action === 'card' && props.project ? cards?.component(props.kind) ?? null : null))
 const effectiveAction = computed(() => {
   if (props.action !== 'card') return props.action
-  return cards?.component(props.kind) ? 'card' : 'copy'
+  return cardComp.value ? 'card' : 'copy'
 })
 /** the glyph's tone (§3.3): from THE one tone map (lib/stateTones —
  *  L7), wired as a CSS custom property so the color never leaves the
@@ -97,6 +105,43 @@ const glyphStyle = computed<CSSProperties | undefined>(() => {
   const tone = k && props.state ? stateTone(k, props.state) : null
   return tone ? { color: `var(${TONE_TOKENS[tone].text})` } : undefined
 })
+
+/** THE CARD PANEL WIDTH: --tor-card-w's value (tokens.css; TorPopover
+ *  takes a number, so the token value rides this constant — keep them
+ *  in step; §3.5 "the width" is the card system's own law) */
+const CARD_W = 340
+/** the card trigger's title: the full id always; the defect alias
+ *  keeps DefectTooltip's `· <state>` (the pair's own facts ride the
+ *  title until the fetch lands — reportDefectBadge's contract) */
+const cardTitle = computed(() => {
+  const base = props.state && props.kind === 'defect' ? `${spec.value.noun} ${props.id ?? ''} · ${props.state}` : `${spec.value.noun} ${props.id ?? ''}`
+  return `${base}; click for details`
+})
+/** §3.7's defect aliases: kind=defect keeps DefectTooltip's trigger
+ *  testid so the journeys keep passing; S7 deletes the alias (the
+ *  scheme becomes entity-id-<kind>-<id> everywhere) */
+const cardTestid = computed(() =>
+  props.kind === 'defect' ? `defect-badge-${props.id ?? ''}` : `entity-id-${props.kind}-${props.id ?? ''}`,
+)
+
+/** the card trigger's slot-prop transformer: ONE click handler that
+ *  stops propagation (§3.4: a card id inside a clickable row never
+ *  triggers the row). A bare @click.stop beside v-bind="tp" would
+ *  MERGE the two handlers into an array — naive-ui's popover wraps
+ *  the single handler and throws on an array (originalHandler is not
+ *  a function), so the wrap happens here instead. */
+function cardTriggerProps(tp: Record<string, unknown>): Record<string, unknown> {
+  const { onClick, ...rest } = tp
+  const open = onClick as ((e: MouseEvent) => void) | undefined
+  return {
+    ...rest,
+    onClick: (e: MouseEvent) => {
+      e.stopPropagation()
+      open?.(e)
+    },
+  }
+}
+
 
 onMounted(() => {
   if (import.meta.env.DEV) {
@@ -173,6 +218,57 @@ async function doCopy(): Promise<void> {
     </span>
     <span class="tor-eid-pfx">{{ parts.prefix }}</span><span class="tor-eid-tail">{{ parts.tail }}</span>
   </RouterLink>
+
+  <!-- THE CARD MODE (§3.4/§3.5): hover previews after 300ms on a MOUSE
+       pointerenter only (per EVENT, never a (hover: hover) query),
+       leave closes after 150ms unless the pointer is in the card, click
+       PINS + focuses the panel (TorPopover's hover-click trigger owns
+       all of it); Enter/Space ride the native button, ArrowDown calls
+       the popover's PIN action (pin + focus whatever the open state —
+       setting the v-model alone is a no-op on an open preview, the
+       opus-review fix round), Esc closes and returns focus through
+       the layer stack. The click stops propagation (§3.4: a card id
+       inside a clickable row never triggers the row). -->
+  <TorPopover
+    v-else-if="effectiveAction === 'card'"
+    v-model:open="cardOpen"
+    trigger="hover-click"
+    kind="dialog"
+    :label="`${spec.noun} details`"
+    :width="CARD_W"
+  >
+    <template #trigger="{ props: tp, pin }">
+      <button
+        v-bind="cardTriggerProps(tp)"
+        type="button"
+        class="tor-eid tor-eid-btn tor-mono tor-nums"
+        :class="{ 'tor-eid-chip': variant === 'chip' }"
+        :title="cardTitle"
+        :data-testid="cardTestid"
+        @keydown.arrow-down.prevent="pin()"
+      >
+        <span
+          v-if="glyph"
+          class="tor-eid-glyphw"
+          :style="glyphStyle"
+        >
+          <TorIcon
+            class="tor-eid-glyph"
+            :name="KIND_GLYPH[kind]"
+            :size="12"
+            aria-hidden="true"
+          />
+        </span>
+        <span class="tor-eid-pfx">{{ parts.prefix }}</span><span class="tor-eid-tail">{{ parts.tail }}</span>
+      </button>
+    </template>
+    <component
+      :is="cardComp"
+      :id="id"
+      :project="project"
+      :state="kind === 'defect' ? state : undefined"
+    />
+  </TorPopover>
 
   <button
     v-else

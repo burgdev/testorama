@@ -5,13 +5,11 @@
   "L3": [
     "web/src/components/report/ComposedResultDetail.vue"
   ],
-  "L4": [
-    "web/src/components/report/DefectTooltip.vue"
-  ],
+  "L4": [],
   "L5": [],
   "L6": [],
   "L7": [
-    "web/src/components/defects/DefectStatusGlyph.vue"
+    "web/src/components/entity/DefectStatusGlyph.vue"
   ],
   "L8": [],
   "L9": [],
@@ -20,22 +18,15 @@
   ],
   "L11": [],
   "L12": [
-    "web/src/components/report/ComposedResultDetail.vue",
-    "web/src/components/report/DefectTooltip.vue"
+    "web/src/components/report/ComposedResultDetail.vue"
   ],
   "L13": [
     "web/src/components/report/ComposedResultDetail.vue"
   ],
-  "L14": [
-    "web/src/components/report/DefectTooltip.vue"
-  ],
-  "L15": [
-    "web/src/components/report/DefectTooltip.vue"
-  ],
+  "L14": [],
+  "L15": [],
   "L16": [],
-  "L17": [
-    "web/src/components/report/DefectTooltip.vue"
-  ],
+  "L17": [],
   "L18": [],
   "L19": [],
   "L20": []

@@ -92,6 +92,17 @@ function onDocPointerdown(event: PointerEvent): void {
  *    click PINS — including a click on an ALREADY-OPEN preview; a
  *    re-click during the exit fade CANCELS the close; `manual` is
  *    v-model only.
+ *  - THE PREVIEW FOCUS LAW (§3.4, the opus-review fix round): a
+ *    preview "does not take focus" — and it must not GIVE focus
+ *    either. The layer's `opener` is registered only once the
+ *    popover is PINNED (openNow(true)/pinOpen); a preview closes
+ *    with `opener: null`, so the stack's body-focus return clause
+ *    can never land focus on the trigger after a hover sweep (Space
+ *    opening a card nobody focused, SRs announcing phantom focus).
+ *    The trigger slot also exposes `pin` (pins + focuses from ANY
+ *    open state — the ArrowDown entry: setting v-model open on an
+ *    already-open preview is a no-op, so keyboard users need an
+ *    explicit action).
  *  - Menu/listbox arrow roving is NOT here (§3.6): pickers keep their
  *    own roving; they adopt this component's open/close/outside/Esc
  *    core.
@@ -125,7 +136,7 @@ const props = withDefaults(
     width?: number
     disabled?: boolean
   }>(),
-  { trigger: 'click', placement: 'bottom-start', kind: 'dialog', disabled: false },
+  { trigger: 'click', placement: 'bottom-start', kind: 'dialog', disabled: false, width: undefined },
 )
 
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
@@ -212,7 +223,30 @@ function pinOpen(): void {
   pinned.value = true
   clearTimeout(hoverInTimer)
   clearTimeout(hoverOutTimer)
+  registerOpener(layer)
   void nextTick(() => panelEl.value?.focus())
+}
+
+/** §3.4's focus law, the sweep bug's fix (the opus-review fix
+ *  round): a PREVIEW pushes its layer with `opener: null` (a closing
+ *  preview must never MOVE focus — the stack's body-focus return
+ *  clause would otherwise land focus on the trigger after every
+ *  sweep). Pinning registers the trigger as the opener so Esc and
+ *  outside-close return focus per §3.4. layers.ts owns the field
+ *  but exposes no setter (and is another lane's zone file) — the
+ *  write is deliberate, onto the ONE entry this popover pushed. */
+function registerOpener(entry: LayerHandle | null): void {
+  if (!entry || !triggerEl.value) return
+  ;(entry as unknown as { opener: HTMLElement | null }).opener = triggerEl.value
+}
+
+/** the trigger slot's PIN action: pin + focus from ANY open state —
+ *  closed opens focused; an open preview pins; a pinned panel
+ *  refocuses. Setting the v-model is NOT enough on an open preview
+ *  (the watch never fires — open is already true; the review's
+ *  ArrowDown repro), so keyboard consumers call this instead. */
+function pin(): void {
+  openNow(true)
 }
 
 /** open: register a NON-MODAL transient layer whose container IS the
@@ -232,6 +266,7 @@ function openNow(focusPanel: boolean): void {
     closingEntry = null
     layer = entry
     pinned.value = focusPanel
+    if (focusPanel) registerOpener(entry)
     registerOutside()
     watchViewport()
     if (focusPanel) void nextTick(() => panelEl.value?.focus())
@@ -248,7 +283,9 @@ function openNow(focusPanel: boolean): void {
     modal: false,
     urlBacked: false,
     parent,
-    opener: triggerEl.value,
+    // a PREVIEW registers NO opener (the §3.4 preview focus law —
+    // see registerOpener); pinning fills it in
+    opener: focusPanel ? triggerEl.value : null,
     focusOnOpen: false,
     close: () => closeNow(),
   })
@@ -408,6 +445,7 @@ const panelStyle = computed(() => (props.width ? { width: `min(${props.width}px,
         name="trigger"
         :props="triggerProps"
         :open="open"
+        :pin="pin"
       />
     </template>
     <div

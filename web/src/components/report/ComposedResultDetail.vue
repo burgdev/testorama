@@ -87,7 +87,7 @@ import StepRows from './StepRows.vue'
 import TracebackView from './TracebackView.vue'
 import ResultErrorBlock from './ResultErrorBlock.vue'
 import ResultDefectsTab from './ResultDefectsTab.vue'
-import DefectTooltip from './DefectTooltip.vue'
+import TorEntityId from '@/components/ui/TorEntityId.vue'
 import HistoryKeyPicker from './HistoryKeyPicker.vue'
 import DescriptionSection from './DescriptionSection.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
@@ -2287,22 +2287,30 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   class="row-link current-run"
                 >this testrun</span>
               </span>
-              <!-- THE DEFECT BADGES (fix-defect-surfaces-2 B): one per
-                   defect the run carried — bug glyph + DFC-short id
-                   (AGENTS.md rule 9), the full id in the badge title;
-                   click opens the reusable DefectTooltip. Three fit; the
-                   overflow scopes the registry to this case. -->
+              <!-- THE DEFECT BADGES (fix-defect-surfaces-2 B, carried to
+                   the design system by S3): one per defect the run
+                   carried — the state-toned bug glyph + DFC-<last 7>
+                   (AGENTS.md rule 9), the full id in the title; hover
+                   previews / click pins the entity card (§3.4/§3.5 —
+                   DefectTooltip's replacement, its testids kept:
+                   defect-badge-* on the trigger, defect-tooltip* on
+                   the card). Three fit; the overflow scopes the
+                   registry to this case. -->
               <span
                 v-if="runDefectPairs(run).length"
                 class="row-defects"
                 data-testid="history-run-defects"
               >
-                <DefectTooltip
+                <TorEntityId
                   v-for="d in runDefectPairs(run).slice(0, RUN_BADGE_CAP)"
                   :id="d.id"
                   :key="d.id"
-                  :project="project"
+                  kind="defect"
                   :state="d.state"
+                  action="card"
+                  variant="chip"
+                  glyph
+                  :project="project"
                 />
                 <router-link
                   v-if="runDefectPairs(run).length > RUN_BADGE_CAP"

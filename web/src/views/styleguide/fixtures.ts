@@ -49,8 +49,10 @@ export const FIXTURE_FOREIGN_IDS = [
 export const FIXTURE_DEFECT_STATES = ['new', 'known', 'fixed', 'verified', 'invalid', 'muted'] as const
 export const FIXTURE_RUN_VERDICTS = ['failed', 'broken', 'passed', 'skipped', 'unstable', 'no-results'] as const
 
-/** card bodies (§3.5's per-kind contents, stubbed): long names, empty
- *  values and counts ride along so every card state shows */
+/** card bodies (§3.5's per-kind contents): the STUB card data (S2's
+ *  FixtureCard — still the body of the Motion and TorPopover section
+ *  demos) — long names, empty values and counts ride along so every
+ *  card state shows */
 export interface FixtureCardData {
   kind: EntityKind
   title: string
@@ -102,6 +104,82 @@ export const FIXTURE_CARDS: Record<EntityKind, FixtureCardData> = {
     openIn: 'Defects',
   },
 }
+
+/** the REAL cards' fixture data (§4.1, the opus-review fix round): WIRE-
+ *  shaped entities — the shapes the API ships, one per card kind — fed
+ *  to components/entity/cards/* through the card contract's `data`
+ *  short-circuit (useEntityFetch's provided path: no fetch, no store).
+ *  The styleguide binder (cardRegistry.ts) renders the real cards from
+ *  these, so the frame, the five cards and the --tor-card-w width rule
+ *  have their visual baseline in /_styleguide and the stub can never
+ *  drift from the real markup. Timestamps sit in relTime's deep "y"
+ *  bucket (Nov 2023 → "2y ago"), stable until Nov 2027 — the coarse
+ *  bucket never flaps between shots.
+ *  result/caseRevision are absent: they have no card (EntityCardKind
+ *  is the allowed set); their ids above still serve the none/copy
+ *  demos. */
+export const FIXTURE_CARD_ENTITIES = {
+  defect: {
+    id: FIXTURE_IDS.defect,
+    projectId: 'demo',
+    title: 'AssertionError: expected 200, got 502 on /api/v1/login',
+    state: 'new',
+    category: 'api',
+    createdBy: 'ada',
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_060_000,
+    occurrences: 12,
+  },
+  run: {
+    id: FIXTURE_IDS.run,
+    projectId: 'demo',
+    title: 'Python demo suite #25',
+    lifecycle: 'finished',
+    verdict: 'failed',
+    createdAt: 1_700_000_000_000,
+    startedAt: 1_700_000_000_000,
+    counters: { total: 412, failed: 398, broken: 12, passed: 2, skipped: 0, unknown: 0, flaky: 2 },
+    resultSeq: 412,
+  },
+  case: {
+    id: FIXTURE_IDS.case,
+    stableKey: 'login-suite#test_login_page_renders_the_form',
+    keyKind: 'name',
+    fullName: 'login.page renders the sign-in form with SSO and password tabs',
+    firstSeen: 1_690_000_000_000,
+    runs: 412,
+    flaky: true,
+    muted: false,
+    currentStatus: 'failed',
+    ownerName: 'ada',
+  },
+  suggestion: {
+    id: FIXTURE_IDS.suggestion,
+    projectId: 'demo',
+    kind: 'fingerprint',
+    caseId: FIXTURE_IDS.case,
+    resultId: FIXTURE_IDS.result,
+    category: 'api',
+    state: 'open',
+    sampleMessage: 'AssertionError: expected 200, got 502 on /api/v1/login\n    at test_login_page_renders_the_form (suite.py:412)',
+    defectId: FIXTURE_IDS.defect,
+    occurrences: 3,
+    firstSeenAt: 1_700_000_000_000,
+    lastSeenAt: 1_700_000_060_000,
+  },
+  link: {
+    id: FIXTURE_IDS.link,
+    typeKey: 'issue',
+    url: 'https://issues.example.com/PROJ-1',
+    tracker: 'github',
+    ref: 'example/proj#1',
+    title: null,
+    state: 'open',
+    source: 'manual',
+    addedBy: 'ada',
+    addedAt: 1_700_000_000_000,
+  },
+} as const
 
 /** pager fixtures (TorLoadMore) */
 export const FIXTURE_PAGER = {

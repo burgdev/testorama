@@ -16,11 +16,13 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { BASE } from './helpers'
 
-/** the S2 sections (S3/S-N/S-L append theirs — the glob is the
- *  registry; this list is the deterministic enumeration of TODAY's) */
+/** the S2 sections + S3's card section (S-N/S-L append theirs —
+ *  the glob is the registry; this list is the deterministic
+ *  enumeration of TODAY's) */
 const SECTIONS = [
   { id: 'TorCopyButton', testid: 'sg-section-tor-copy-button' },
   { id: 'TorEntityId', testid: 'sg-section-tor-entity-id' },
+  { id: 'TorEntityIdCard', testid: 'sg-section-tor-entity-id-card' },
   { id: 'TorLoadMore', testid: 'sg-section-tor-load-more' },
   { id: 'TorMetaLine', testid: 'sg-section-tor-meta-line' },
   { id: 'Motion', testid: 'sg-section-motion' },

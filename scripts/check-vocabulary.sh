@@ -32,6 +32,7 @@ ALLOW=(
   'AGENTS.md|the word "launch"|the law statement names what it bans'
   'AGENTS.md|"launch" does not|the law statement names what it bans (the reworded law-1 line; the pre-fix-round pattern above stays for history)'
   'AGENTS.md|grep -ri launch|the law statement quotes its own gate command'
+  'web/STYLEGUIDE.md|"launch" does not|the copy-law statement names what it bans (the AGENTS.md law-line class; landed with S2 37f8b113 without an entry — the gate was red at HEAD, repaired by the S3 fix round)',
   'cmd/devtool/common.go|// "launch".|the devtool file-header law statement names what it bans (landed 49239b10 without an entry — PRE-EXISTING failing flagged by the fix-report-overview retro lane; the AGENTS.md law-line class)'
   'web/tests/journey/parity-capture.mjs|chromium.launch|Playwright API call — the one legitimate code use (add-review-hygiene task 4)'
   'web/tests/journey/defects-surfaces-capture.mjs|chromium.launch|Playwright API call — the fix-defects-surfaces evidence capture (the popup open at both rail tiers + the filter in use; the parity-capture class)'

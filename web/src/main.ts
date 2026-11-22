@@ -5,6 +5,8 @@ import { router } from './router'
 import { patchThirdPartyAria } from './lib/a11y'
 import { pageViewRoute } from './lib/analytics'
 import { installLayers } from './composables/useLayerRouter'
+import { ENTITY_CARDS } from './components/ui/entityCards'
+import { entityCardRegistry } from './components/entity/registry'
 
 // Layer 1+2 (Allure vars) first, then our brand seam + aliases + base.
 // App.vue (shell layout) and router live beside this entry point.
@@ -26,6 +28,12 @@ import './styles/base.css'
 // loads: the compiled-in no-op, zero outbound requests.
 async function bootstrap(): Promise<void> {
   const app = createApp(App).use(createPinia()).use(router)
+  // THE entity-card registry (add-design-system S3, §3.5): provided
+  // HERE at app root — never App.vue (zones.md's phase-C note) — so
+  // ui/ never imports components/entity/ (the tier law, L5); the
+  // styleguide provides its own FIXTURE registry above this one, and
+  // without any provider TorEntityId's card action falls back to copy
+  app.provide(ENTITY_CARDS, entityCardRegistry())
   // THE layer-stack router binding (add-design-system S2, §2.1/§7.3):
   // installed once, right here — never inside router/index.ts (OUT of
   // this change's zone) and never inside ui/ (the tier law keeps ui/
