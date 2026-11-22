@@ -44,6 +44,7 @@ import DefectBars from '@/components/defects/overview/DefectBars.vue'
 import { sparkBars, type DefectTimelines } from '@/components/defects/overview/defectOverview'
 import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import { relTime } from '@/lib/format'
+import { defectGlyph } from '@/lib/glyphs'
 import { stateLabel } from '@/components/defects/workflow'
 import {
   queueVerb,
@@ -98,20 +99,13 @@ const titleMono = computed(() => props.row.kind === 'mute' && !props.row.mute?.c
 /** THE SELECTION ACCENT (fix-defect-list-ux, the owner's ask 2): the
  *  test-selection law colors the accent with the ROW'S OWN STATUS
  *  (TreeNodeRow's accentVar, the report tree's grammar) — the defect
- *  state's tone via the glyph's own vocabulary; suggestions read
- *  unknown; mutes carry no status hue at all (a suppression is never
- *  a verdict), so they keep the token's neutral default */
-const ACCENT_TONE: Record<string, string> = {
-  new: 'failed',
-  known: 'broken',
-  fixed: 'unstable',
-  verified: 'passed',
-  invalid: 'skipped',
-  queue: 'unknown',
-}
+ *  state's tone via the glyph system's own vocabulary (lib/glyphs
+ *  DEFECT_STATE_GLYPH, ONE tone table: the Open lane is one lane with
+ *  one red); suggestions read unknown; mutes and dismissed candidates
+ *  carry no status hue at all, so they keep the token's neutral default */
 const accentVar = computed(() => {
-  const tone = ACCENT_TONE[status.value]
-  if (!tone) return undefined
+  const tone = defectGlyph(status.value)?.tone
+  if (!tone || tone === 'muted') return undefined
   if (tone === 'unstable') return 'var(--tor-status-unstable-text, #b45309)'
   return `var(--color-status-${tone}-bg)`
 })

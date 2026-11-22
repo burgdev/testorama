@@ -1,6 +1,7 @@
 /**
- * Nav badge store (openspec add-ux-overhaul, lane G6): the counts
- * behind the rail's badges, polled from ONE aggregate endpoint
+ * Nav badge store (openspec add-ux-overhaul, lane G6 +
+ * fix-defect-icon-system §2c): the counts behind the rail's badges,
+ * polled from ONE aggregate endpoint
  * (GET /api/v1/me/nav-badges?project=&since_runs=&since_cases=).
  *
  * Levels (the user's vocabulary, verbatim):
@@ -8,8 +9,12 @@
  *             that surface; CLEARS on visit. The visit stamps are
  *             client-owned (localStorage, keyed by user id): the server
  *             stays stateless, each poll sends the stamps as since_*.
- *   sticky  — the live open-defect count; stays until the underlying
- *             state changes (never visit-cleared).
+ *   defect-open / defect-suggested — the defect view's OWN lane pair
+ *             (owner ruling 2026-11-22: badges "with the same color as
+ *             in the defect view"): the live open-defect and
+ *             open-suggestion totals; sticky, never visit-cleared.
+ *             Defects may carry BOTH at once; every other section
+ *             carries at most one badge.
  *   warning / error — storage usage vs the configured cap; the LEVELS
  *             are UI thresholds over pct (no server config surface):
  *             warn at 80% (mirrors the server's soft-limit default),
@@ -23,7 +28,7 @@ import { defineStore } from 'pinia'
 import { api } from '@/api/client'
 import type { MeProfile } from '@/api/types'
 
-export type BadgeLevel = 'new' | 'sticky' | 'warning' | 'error'
+export type BadgeLevel = 'new' | 'defect-open' | 'defect-suggested' | 'warning' | 'error'
 
 export interface NavBadgeStoragePayload {
   used_bytes: number
@@ -35,6 +40,7 @@ export interface NavBadgesPayload {
   new_testruns: number
   new_testcases: number
   open_defects: number
+  suggested_defects: number
   storage: NavBadgeStoragePayload | null
 }
 
@@ -104,42 +110,48 @@ export const useNavBadgesStore = defineStore('navBadges', {
       new_testruns: 0,
       new_testcases: 0,
       open_defects: 0,
+      suggested_defects: 0,
       storage: null as NavBadgeStoragePayload | null,
     },
     loaded: false,
   }),
   getters: {
-    /** the badge for one nav item name (null = none) */
-    badgeFor(state): (name: string) => NavBadge | null {
+    /** the badges for one nav item name (0..2): the defect rail carries
+     *  BOTH lane badges when both counts are live — open first (the
+     *  urgent lane), then suggested; every other section 0 or 1 */
+    badgesFor(state): (name: string) => NavBadge[] {
       return (name: string) => {
         switch (name) {
           case 'testruns': {
             const n = state.counts.new_testruns
-            if (n <= 0) return null
-            return { level: 'new', count: n, aria: `${plural(n, 'new test run')}` }
+            if (n <= 0) return []
+            return [{ level: 'new', count: n, aria: `${plural(n, 'new test run')}` }]
           }
           case 'cases': {
             const n = state.counts.new_testcases
-            if (n <= 0) return null
-            return { level: 'new', count: n, aria: `${plural(n, 'new test case')}` }
+            if (n <= 0) return []
+            return [{ level: 'new', count: n, aria: `${plural(n, 'new test case')}` }]
           }
           case 'defects': {
-            const n = state.counts.open_defects
-            if (n <= 0) return null
-            return { level: 'sticky', count: n, aria: `${plural(n, 'open defect')}` }
+            const out: NavBadge[] = []
+            const open = state.counts.open_defects
+            const sug = state.counts.suggested_defects
+            if (open > 0) out.push({ level: 'defect-open', count: open, aria: `${plural(open, 'open defect')}` })
+            if (sug > 0) out.push({ level: 'defect-suggested', count: sug, aria: `${plural(sug, 'suggestion')}` })
+            return out
           }
           case 'storage': {
             const st = state.counts.storage
-            if (!st || st.pct == null) return null
+            if (!st || st.pct == null) return []
             const pct = Math.round(st.pct * 100)
             if (pct >= STORAGE_ERROR_PCT * 100)
-              return { level: 'error', count: pct, aria: `storage at ${pct}% of quota cap (error)` }
+              return [{ level: 'error', count: pct, aria: `storage at ${pct}% of quota cap (error)` }]
             if (pct >= STORAGE_WARN_PCT * 100)
-              return { level: 'warning', count: pct, aria: `storage at ${pct}% of quota cap (warning)` }
-            return null
+              return [{ level: 'warning', count: pct, aria: `storage at ${pct}% of quota cap (warning)` }]
+            return []
           }
           default:
-            return null
+            return []
         }
       }
     },

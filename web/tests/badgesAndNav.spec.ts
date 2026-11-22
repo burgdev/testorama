@@ -56,7 +56,7 @@ beforeEach(() => {
     if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [{ id: 'demo', createdAt: 1, testruns: 1 }] })
     if (path === '/api/v1/me') return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
     if (path === '/api/v1/me/nav-badges')
-      return Promise.resolve({ data: { new_testruns: 3, new_testcases: 1, open_defects: 7, storage: null } })
+      return Promise.resolve({ data: { new_testruns: 3, new_testcases: 1, open_defects: 7, suggested_defects: 0, storage: null } })
     return Promise.resolve({ data: [] })
   })
 })
@@ -151,13 +151,54 @@ describe('nav badges on the rail (lane G6)', () => {
     const chips = w.findAll('[data-testid="nav-badge-chip"]')
     expect(chips.length).toBe(3) // testruns (3 new), cases (1 new), defects (7 open)
     const runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
-    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
-    expect(runs?.attributes('title')).toBe('Test runs (3 new test runs)')
+    expect(runs?.attributes('aria-label')).toBe('Test runs, 3 new test runs')
+    expect(runs?.attributes('title')).toBe('Test runs, 3 new test runs')
     const defects = w.findAll('ul li .nav-item').find((it) => it.text().includes('Defects'))
-    expect(defects?.attributes('aria-label')).toBe('Defects (7 open defects)')
+    expect(defects?.attributes('aria-label')).toBe('Defects, 7 open defects')
     // the chips are aria-hidden (the link carries the meaning; no focus
-    // traps inside the link)
-    for (const chip of chips) expect(chip.attributes('aria-hidden')).toBe('true')
+    // traps inside the link); each carries a title for mouse users
+    for (const chip of chips) {
+      expect(chip.attributes('aria-hidden')).toBe('true')
+      expect(chip.attributes('title')).toBeTruthy()
+    }
+    w.unmount()
+  })
+
+  it('the defect rail carries BOTH lanes (fix-defect-icon-system §2c): two stadium chips with the lane glyphs, the aria joins them', async () => {
+    apiMock.mockImplementation((path: string) => {
+      if (path.includes('label-kinds')) return Promise.resolve({ data: [] })
+      if (path === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
+      if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [{ id: 'demo', createdAt: 1, testruns: 1 }] })
+      if (path === '/api/v1/me') return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
+      if (path === '/api/v1/me/nav-badges')
+        return Promise.resolve({ data: { new_testruns: 0, new_testcases: 0, open_defects: 1, suggested_defects: 1211, storage: null } })
+      return Promise.resolve({ data: [] })
+    })
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    const defects = w.findAll('ul li .nav-item').find((it) => it.text().includes('Defects'))
+    expect(defects?.attributes('aria-label')).toBe('Defects, 1 open defect, 1211 suggestions')
+    // both chips render in the lane order (open first), each with its
+    // lane glyph at 12px (never color alone)
+    const laneChips = defects?.findAll('[data-testid="nav-badge-chip"]') ?? []
+    expect(laneChips.length).toBe(2)
+    expect(laneChips[0].classes()).toContain('defect-open')
+    expect(laneChips[0].text()).toBe('1')
+    expect(laneChips[0].find('.nav-badge-glyph').exists()).toBe(true)
+    expect(laneChips[1].classes()).toContain('defect-suggested')
+    expect(laneChips[1].text()).toBe('99+') // the cap holds
+    expect(laneChips[1].find('.nav-badge-glyph').exists()).toBe(true)
+    // mini: the two dots split corners (open top-right, suggestions
+    // bottom-right — the non-hue cue)
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    const dots = defects?.findAll('[data-testid="nav-badge-dot"]') ?? []
+    expect(dots.length).toBe(2)
+    expect(dots[0].classes()).toContain('defect-open')
+    expect(dots[0].classes()).not.toContain('bottom')
+    expect(dots[1].classes()).toContain('defect-suggested')
+    expect(dots[1].classes()).toContain('bottom')
     w.unmount()
   })
 
@@ -177,7 +218,7 @@ describe('nav badges on the rail (lane G6)', () => {
     expect(runsDot?.classes()).toContain('new')
     // the accessible name still carries the full meaning
     const runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
-    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
+    expect(runs?.attributes('aria-label')).toBe('Test runs, 3 new test runs')
     w.unmount()
   })
 
@@ -188,7 +229,7 @@ describe('nav badges on the rail (lane G6)', () => {
     // mounted on the projects overview: NO surface visited, both new
     // badges + the sticky defects badge render
     let runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
-    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
+    expect(runs?.attributes('aria-label')).toBe('Test runs, 3 new test runs')
     // landing on the testruns section: the visit watcher stamps the
     // surface and the badge clears IMMEDIATELY (client-side)
     routeState.name = 'testruns'
@@ -198,9 +239,9 @@ describe('nav badges on the rail (lane G6)', () => {
     expect(runs?.attributes('aria-label')).toBe('Test runs')
     // the OTHER surfaces keep theirs (cases not visited, defects sticky)
     const cases = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test cases'))
-    expect(cases?.attributes('aria-label')).toBe('Test cases (1 new test case)')
+    expect(cases?.attributes('aria-label')).toBe('Test cases, 1 new test case')
     const defects = w.findAll('ul li .nav-item').find((it) => it.text().includes('Defects'))
-    expect(defects?.attributes('aria-label')).toBe('Defects (7 open defects)')
+    expect(defects?.attributes('aria-label')).toBe('Defects, 7 open defects')
     w.unmount()
   })
 
@@ -231,6 +272,7 @@ describe('nav badges on the rail (lane G6)', () => {
             new_testruns: (p.since_runs ?? 0) < SEED_TS ? 3 : 0,
             new_testcases: (p.since_cases ?? 0) < SEED_TS ? 1 : 0,
             open_defects: 7,
+            suggested_defects: 0,
             storage: null,
           },
         })
@@ -248,7 +290,7 @@ describe('nav badges on the rail (lane G6)', () => {
     expect(runs?.attributes('aria-label')).toBe('Test runs') // CLEARED
     // the other surfaces keep theirs (cases not visited, defects sticky)
     const cases = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test cases'))
-    expect(cases?.attributes('aria-label')).toBe('Test cases (1 new test case)')
+    expect(cases?.attributes('aria-label')).toBe('Test cases, 1 new test case')
     // and the poll that answered used the REFRESHED stamp (else the
     // server-honest mock would have re-counted 3)
     const call = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/nav-badges' && !(o as { method?: string })?.method)
@@ -319,7 +361,7 @@ describe('nav badges on the rail (lane G6)', () => {
     const bar = w.find('[data-testid="bottom-bar"]')
     expect(bar.exists()).toBe(true)
     const runs = bar.findAll('.bar-tab').find((t) => t.text().includes('Test runs'))
-    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
+    expect(runs?.attributes('aria-label')).toBe('Test runs, 3 new test runs')
     expect(runs?.find('[data-testid="nav-badge-dot"]').exists()).toBe(true)
     // the mounted surface's own tab carries the active grammar — under
     // the five-item rule (B0R2-01, fix-nav-selectors) Milestones lives
@@ -352,8 +394,11 @@ describe('badge chip placement', () => {
     }
     const runs = w.findAll('ul li .nav-item').find((it) => it.text().includes('Test runs'))
     const row = runs?.element as HTMLElement
+    // fix-defect-icon-system §2c: the chips (1..2) ride inside ONE
+    // 4px-gap cluster at the label's side
     const slots = [...row.children].map((c) => c.className.split(' ')[0])
-    expect(slots).toEqual(['nav-icon', 'nav-label', 'nav-badge-chip'])
+    expect(slots).toEqual(['nav-icon', 'nav-label', 'nav-badges'])
+    expect(runs?.find('.nav-badges [data-testid="nav-badge-chip"]').exists()).toBe(true)
     // the icon slot holds NO chip in expanded form (the dot does not
     // render at all — badges.badgeFor is truthy, mini false)
     expect(runs?.find('.nav-icon [data-testid="nav-badge-chip"]').exists()).toBe(false)

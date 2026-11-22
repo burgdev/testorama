@@ -124,7 +124,7 @@ function open(id: string) {
           :broken="counts.broken"
           :skipped="counts.skipped"
           :unknown="counts.unknown"
-          :pct="passRate"
+          :size="144"
           label="passing"
           :summary="donutAria"
         />

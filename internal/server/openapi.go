@@ -2031,15 +2031,16 @@ func buildSchemas() map[string]any {
 			"updatedAt": num(""), "updatedBy": str(""),
 		}))}),
 		"NavBadges": obj("The nav rail's aggregate counts; visit stamps are client-owned (localStorage per user), the levels over storage.pct are UI thresholds", map[string]any{
-			"new_testruns":  num("testruns created after since_runs (0 when the param is absent)"),
-			"new_testcases": num("test cases first seen after since_cases (0 when the param is absent)"),
-			"open_defects":  num("open defects (state new|known) — sticky, clears only when the defects change"),
+			"new_testruns":      num("testruns created after since_runs (0 when the param is absent)"),
+			"new_testcases":     num("test cases first seen after since_cases (0 when the param is absent)"),
+			"open_defects":      num("open defects (state new|known) — sticky, clears only when the defects change"),
+			"suggested_defects": num("pending suggestions (state open), sticky"),
 			"storage": obj("quota pressure for usage:read holders; null = no badge (no cap set, config unreadable, or the caller lacks usage:read)", map[string]any{
 				"used_bytes": num("global blob usage (ledger SUM, dedupe-aware)"),
 				"cap_bytes":  num("configured global quota (0 = off)"),
 				"pct":        map[string]any{"type": "number", "description": "used/cap; null when cap_bytes <= 0"},
 			}),
-		}, "new_testruns", "new_testcases", "open_defects"),
+		}, "new_testruns", "new_testcases", "open_defects", "suggested_defects"),
 		"SettingsSet": obj("", map[string]any{
 			"values": mapof("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated, as are known domain keys (stale_after_days, resolution_policy, fingerprint_policy, cases.version_label)", nil),
 		}, "values"),

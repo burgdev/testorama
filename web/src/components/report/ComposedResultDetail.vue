@@ -226,7 +226,10 @@ const TABS: TabDef[] = [
   { key: 'history', label: 'History', icon: allureIcons.lineTimeClockStopwatch },
   { key: 'matrix', label: 'Matrix', torIcon: 'matrix-grid' },
   { key: 'retries', label: 'Retries', icon: allureIcons.lineArrowsRefreshCcw1 },
-  { key: 'metrics', label: 'Metrics', icon: allureIcons.lineChartsBarChartSquare },
+  // FIX-ROUND RULING (opus review P1-2, DESIGN §2e): Metrics wears the
+  // GAUGE, never the bar-chart square (the Dashboards entity source
+  // — metrics ≠ dashboards); same ruling as CaseDetailView's tab
+  { key: 'metrics', label: 'Metrics', torIcon: 'gauge' },
   { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
 ]
 

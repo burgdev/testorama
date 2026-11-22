@@ -24,9 +24,9 @@
 import { computed } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DefectBars, { type BarPoint } from '@/components/defects/overview/DefectBars.vue'
+import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
 import {
   TIMELINE_IDS_CAP,
-  isClosedDefect,
   latestDefects,
   oldestOpenDefect,
   runFrequency,
@@ -35,7 +35,6 @@ import {
 } from '@/components/defects/overview/defectOverview'
 import { relTime } from '@/lib/format'
 import type { SignatureDefect } from '@/components/defects/signature'
-import { stateLabel } from '@/components/defects/workflow'
 
 const props = defineProps<{
   /** the current lifecycle's loaded rows (the latest list follows the switch) */
@@ -276,11 +275,10 @@ const virgin = computed(
               @click="emit('open', d.id)"
             >
               <span class="l1">
-                <span
-                  class="state-chip"
-                  :class="{ closed: isClosedDefect(d) }"
-                  :data-state="d.state"
-                >{{ stateLabel(d.state) }}</span>
+                <!-- §2a.6: the row-mark grammar (glyph + tinted word) —
+                     the retired fourth badge grammar (a neutral outlined
+                     word) is gone; one system -->
+                <DefectStatusGlyph :status="d.state" />
                 <span class="dname">{{ d.title }}</span>
               </span>
               <span class="l2">
@@ -505,19 +503,6 @@ const virgin = computed(
 }
 .ovr {
   color: var(--color-intent-primary-text);
-}
-.state-chip {
-  flex: none;
-  padding: 1px 8px;
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-min);
-  border: 1px solid var(--color-border-default);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-.state-chip.closed {
-  color: var(--color-text-muted);
-  border-color: var(--color-border-subtle);
 }
 .ov-spark {
   flex: none;

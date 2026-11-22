@@ -72,6 +72,7 @@ import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 
 import { NModal } from 'naive-ui'
 import { api, storedKey } from '@/api/client'
 import type {
+  Counts,
   Defect,
   ListEnvelope,
   LiveEvent,
@@ -97,7 +98,7 @@ import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
@@ -133,6 +134,8 @@ import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
+import TorStatusCount from '@/components/status/TorStatusCount.vue'
+import TorStatusCounts from '@/components/status/TorStatusCounts.vue'
 import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
 import DetailSheet from '@/components/DetailSheet.vue'
 import ReportDetailBody from '@/components/report/ReportDetailBody.vue'
@@ -1562,8 +1565,25 @@ const paneTabDefs = computed(() =>
  * cuts at 390px ("Transition…" clipped mid-word) become swipes. */
 const quickRowEl = ref<HTMLElement | null>(null)
 const quickFade = useScrollFades(quickRowEl)
-const statusRowEl = ref<HTMLElement | null>(null)
-const statusFade = useScrollFades(statusRowEl)
+/* THE STATUS ROW IS THE GROUP (fix-report-overview §5.3): the row is
+ * a TorStatusCounts with overflow=scroll — the scroller IS the group
+ * element, so the fade composable reads the group's exposed el */
+const statusGroup = ref<InstanceType<typeof TorStatusCounts> | null>(null)
+const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? null))
+/** the status row's counts — the run counters once loaded, the
+ *  results-page total before that (the buttons' honest fallback) */
+const statusCounts = computed<Counts>(() => {
+  const c = counters.value
+  return {
+    failed: c?.failed ?? 0,
+    broken: c?.broken ?? 0,
+    passed: c?.passed ?? 0,
+    skipped: c?.skipped ?? 0,
+    unknown: c?.unknown ?? 0,
+    total: c?.total ?? resultsTotal.value,
+    flaky: c?.flaky ?? 0,
+  }
+})
 
 /* ── fix-mobile-report ask 1: HEADER INFO COLLAPSES ON SCROLL ──
  * "Not many tests visible, when scrolling down remove header info
@@ -3590,75 +3610,35 @@ const durationText = computed(() => {
               >
                 Clear
               </button>
-              <!-- Sort by rides INLINE at the quick-row's right end
-                 (ux-overhaul P1-9: the full-width Order select row is
-                 gone; awesome's own trigger is a link-style dropdown) -->
-              <span
-                class="rp-sortwrap"
-                @keydown="onPopoverKey"
-              >
-                <button
-                  type="button"
-                  class="rp-sortbtn"
-                  :aria-expanded="sortMenuOpen"
-                  aria-haspopup="menu"
-                  :aria-label="`Sort by: ${orderLabel}`"
-                  :title="`Sort by: ${orderLabel}`"
-                  data-testid="report-order"
-                  @click="sortMenuOpen = !sortMenuOpen"
-                >
-                  <PreactIsland
-                    class="rp-sort-ico"
-                    :comp="SvgIcon"
-                    :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
-                  />
-                  <span class="rp-sort-text"><span class="rp-dim">Sort by</span> {{ orderLabel }}</span>
-                  <span
-                    class="rp-caret"
-                    aria-hidden="true"
-                  >▾</span>
-                </button>
-                <div
-                  v-if="sortMenuOpen"
-                  class="rp-pop rp-pop-right rp-sort-pop"
-                  role="menu"
-                  aria-label="Sort results"
-                >
-                  <button
-                    v-for="o in ORDERS"
-                    :key="o.value"
-                    type="button"
-                    class="rp-pop-item tor-ring-inset"
-                    role="menuitem"
-                    :class="{ active: orderKey === o.value }"
-                    :data-testid="`order-${o.value}`"
-                    @click="orderKey = o.value; sortMenuOpen = false"
-                  >
-                    <span class="rp-pop-label">{{ o.label }}</span>
-                    <span
-                      v-if="orderKey === o.value"
-                      class="rp-pop-check"
-                      aria-hidden="true"
-                    >✓</span>
-                  </button>
-                </div>
-              </span>
+              <!-- THE ORDER MENU MOVED (fix-report-overview item 4, the
+                   owner: "move the order menu down to the hierarchy
+                   selection, and just with a order icon") — the sort
+                   trigger rides the hierarchy row now (the sidebar's
+                   head-tools slot), icon-only; this row keeps its
+                   slack for the filter chips (the Failures cut-off) -->
             </div>
 
-            <!-- ONE status row (awesome parity): label + FILLED count badge
-               per status — the badge carries the status color (no dot
-               beside the label). MULTI-SELECT (item 10): a SET, not a
-               slider — Total IS the empty set (on when nothing is
-               picked; clicking it clears the others), every status
-               button toggles independently with its OWN on-state (the
-               single sliding thumb could not represent two picks and
-               was replaced). Sort by rides INLINE at the right end. -->
-            <div
-              ref="statusRowEl"
+            <!-- ONE status row (awesome parity → fix-report-overview
+               §5.3): the row is a TorStatusCounts GROUP (overflow=scroll,
+               zero=show, the measured name ladder) — each .rp-sbtn
+               hosts a TorStatusCount chip: quiet name + the capsule
+               with icon + count; Total gains its Σ. MULTI-SELECT
+               (item 10): a SET — Total IS the empty set (on when
+               nothing is picked; clicking it clears the others),
+               every status button toggles independently; the .on /
+               disabled states stay on the BUTTON, never the count -->
+            <TorStatusCounts
+              ref="statusGroup"
               class="rp-statusrow"
               role="group"
               aria-label="Filter by status"
               :data-scroll="statusFade"
+              :counts="statusCounts"
+              :statuses="['failed', 'broken', 'passed', 'skipped']"
+              variant="chip"
+              name="auto"
+              zero="show"
+              overflow="scroll"
               @keydown="onPopoverKey"
             >
               <button
@@ -3669,16 +3649,17 @@ const durationText = computed(() => {
                 :data-testid="'status-total'"
                 @click="toggleStatus('')"
               >
-                <span class="rp-sbtn-word">Total</span> <b
-                  class="rp-badge tor-nums total"
-                >{{ counters?.total ?? resultsTotal }}</b>
+                <TorStatusCount
+                  status="total"
+                  :count="counters?.total ?? resultsTotal"
+                />
               </button>
               <button
                 v-for="s in [
-                  { key: 'failed', label: 'Failed', n: counters?.failed ?? 0 },
-                  { key: 'broken', label: 'Broken', n: counters?.broken ?? 0 },
-                  { key: 'passed', label: 'Passed', n: counters?.passed ?? 0 },
-                  { key: 'skipped', label: 'Skipped', n: counters?.skipped ?? 0 },
+                  { key: 'failed', n: counters?.failed ?? 0 },
+                  { key: 'broken', n: counters?.broken ?? 0 },
+                  { key: 'passed', n: counters?.passed ?? 0 },
+                  { key: 'skipped', n: counters?.skipped ?? 0 },
                 ]"
                 :key="s.key"
                 type="button"
@@ -3689,21 +3670,12 @@ const durationText = computed(() => {
                 :data-testid="`status-${s.key}`"
                 @click="toggleStatus(s.key as StatusKey)"
               >
-                <span class="rp-sbtn-word">{{ s.label }}</span><!-- ICONS NOT LETTERS (add-web-scale, the owner 2026-11-22): the
-                     run view's own icon shape is the compact-tier glyph on
-                     this surface — the mobile letter law is superseded here
-                     (the tree ROWS keep their letter swap: the row anatomy) --><span
-                  class="rp-sbtn-icon"
-                  aria-hidden="true"
-                ><PreactIsland
-                  :comp="TreeItemIcon"
-                  :island-props="{ status: s.key }"
-                /></span> <b
-                  class="rp-badge tor-nums"
-                  :class="s.key"
-                >{{ s.n }}</b>
+                <TorStatusCount
+                  :status="s.key"
+                  :count="s.n"
+                />
               </button>
-            </div>
+            </TorStatusCounts>
           </div>
 
           <!-- the browser: the grouped tree (hierarchy dropdown rides the
@@ -5692,20 +5664,20 @@ const durationText = computed(() => {
   font-size: var(--tor-text-xs);
 }
 
-/* quick filters — NEVER wraps (after-walk N2): labels keep one line and
- * the Sort-by trigger collapses to icon+caret (see the container query
- * below) instead of stacking words into a 4-line row.
- * fix-mobile-report (the owner's ask 3): the chips row TOUCH-SCROLLS
- * — overflow-x auto + proximity snap + momentum (native), the hidden
- * scrollbar traded for the SAME edge-fade affordance the pane tabs
- * wear (data-scroll / useScrollFades). At 390 the chips stopped
- * being clipped mid-word ("Transition…") and became a swipe.
- * FIX ROUND (the sonnet review): the SCROLL lives on the INNER
- * .rp-quick-scroll only — the wrapper stays overflow:visible so the
- * Transition/Sort MENUS (its absolute children, siblings of the
- * scroller) escape and paint; overflow-x:auto on the wrapper forced
- * overflow-y:auto and clipped both menus at EVERY width (the Sort
- * menu, 191px tall in a 26px row, never showed even at 1280). */
+/* quick filters (fix-report-overview, THE FADE LAW — the owner:
+ * "Failures is cut of. Defects has a transistion to transparent.
+ * Transisiton is only needed when I can scroll it (only on mobile or
+ * with touch)"): on a FINE-POINTER desktop the chips row WRAPS —
+ * every chip reachable, no hidden-scrollbar trap, no decorative
+ * transparency; the touch-scroll strip + the edge fades exist only
+ * under (pointer: coarse) or the ≤640 compact tier, where a finger
+ * can actually swipe. The fades fade the edge that HOLDS MORE (the
+ * edge law, RegistryLane's corrected pair): 'start' fades the RIGHT
+ * edge — the old pair pointed the wrong way and dissolved the FIRST
+ * chip ("Failures…" mid-word) at scroll-0.
+ * The MENUS (Transition/Sort) stay outside the scroller as .rp-quick's
+ * direct children either way: a position:absolute popover must never
+ * live inside a scroll container. */
 .rp-quick {
   display: flex;
   flex-wrap: nowrap;
@@ -5715,40 +5687,45 @@ const durationText = computed(() => {
 }
 .rp-quick-scroll {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   /* the scroller eats the row's slack; the pinned dropdown controls
-   * (Transition / Clear / Sort by) keep their width at the right end
-   * and never scroll away — their menus are the wrapper's children */
+   * (Transition / Clear) keep their width at the right end and never
+   * scroll away — their menus are the wrapper's children */
   flex: 1 1 auto;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  scroll-padding-left: 4px;
-  scroll-padding-right: 24px;
 }
-.rp-quick-scroll::-webkit-scrollbar {
-  display: none;
-}
-.rp-quick-scroll > * {
-  scroll-snap-align: start;
-}
-.rp-quick-scroll[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
-}
-.rp-quick-scroll[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
-}
-.rp-quick-scroll[data-scroll='middle'] {
-  mask-image:
-    linear-gradient(to right, transparent 0, #fff 24px),
-    linear-gradient(to left, transparent 0, #fff 24px);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
+@media (pointer: coarse), (max-width: 640px) {
+  .rp-quick-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scroll-padding-left: 4px;
+    scroll-padding-right: 24px;
+  }
+  .rp-quick-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .rp-quick-scroll > * {
+    scroll-snap-align: start;
+  }
+  .rp-quick-scroll[data-scroll='start'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .rp-quick-scroll[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  }
+  .rp-quick-scroll[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 24px),
+      linear-gradient(to left, transparent 0, #fff 24px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+  }
 }
 .rp-qbtn {
   display: inline-flex;
@@ -5861,7 +5838,41 @@ const durationText = computed(() => {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
+  /* the row IS the scroll-host group now: nowrap + the scroller come
+   * from the component's own .tor-status-counts.ov-scroll rules (the
+   * ladder maxes at the compact rung — scroll hosts never wrap); the
+   * old wrap-above-640 law died with the group) */
+}
+/* THE STATUS ROW'S FADE LAW (fix-report-overview): the row is the
+ * TorStatusCounts scroll host — the fades mark the edge with more
+ * ONLY where a finger can actually swipe ((pointer: coarse) or the
+ * ≤640 compact tier); a fine-pointer desktop gets no decorative
+ * transparency (the owner's "Defects has a transistion to
+ * transparent"). The pair fades the edge that HOLDS MORE: 'start'
+ * fades the RIGHT edge — the old pair pointed the wrong way and
+ * dissolved the row's first chip at scroll-0 (the "Failures is cut
+ * of" report). */
+@media (pointer: coarse), (max-width: 640px) {
+  .rp-statusrow {
+    scroll-snap-type: x proximity;
+    scroll-padding-right: 24px;
+  }
+  .rp-statusrow > * {
+    scroll-snap-align: start;
+  }
+  .rp-statusrow[data-scroll='start'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+  }
+  .rp-statusrow[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+  }
+  .rp-statusrow[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 20px),
+      linear-gradient(to left, transparent 0, #fff 20px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+  }
 }
 /* [V3-0 follow-up] the .rp-sbtn/.rp-badge family (the status filter
  * chips + their filled count badges, every variant) moved VERBATIM
@@ -6104,37 +6115,12 @@ const durationText = computed(() => {
  * the end-truncated names). */
 @media (max-width: 640px) {
   /* the compact indent comes from the registry ladder (tokens.css) */
-  /* the status row's phone law (fix round): nowrap + touch-scroll +
-   * the edge fades ONLY at this tier — above 640 it wraps (the
-   * "Skipp" cut on narrow-desktop panes died with the base rule) */
+  /* the status row IS the TorStatusCounts group now (its ov-scroll
+   * owns the nowrap + scroller geometry at every width); the tier
+   * adds only the swipe padding — the fades live in the coarse/640
+   * block below (THE FADE LAW) */
   .rp-statusrow {
-    flex-wrap: nowrap;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
     scroll-padding-right: 24px;
-  }
-  .rp-statusrow::-webkit-scrollbar {
-    display: none;
-  }
-  .rp-statusrow > * {
-    scroll-snap-align: start;
-  }
-  .rp-statusrow[data-scroll='start'] {
-    mask-image: linear-gradient(to right, transparent 0, #fff 20px);
-  }
-  .rp-statusrow[data-scroll='end'] {
-    mask-image: linear-gradient(to left, transparent 0, #fff 20px);
-  }
-  .rp-statusrow[data-scroll='middle'] {
-    mask-image:
-      linear-gradient(to right, transparent 0, #fff 20px),
-      linear-gradient(to left, transparent 0, #fff 20px);
-    mask-composite: intersect;
-    -webkit-mask-composite: source-in;
   }
   .rp-headrow {
     min-height: 40px;

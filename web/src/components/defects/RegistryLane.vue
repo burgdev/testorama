@@ -37,6 +37,7 @@ import TorFilter from '@/components/filter/TorFilter.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { projectLabel } from '@/lib/nav'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useProjectsStore } from '@/stores/projects'
 import { useFilterEditStore } from '@/stores/filterEdit'
@@ -165,7 +166,7 @@ const projectsStore = useProjectsStore()
 const { projectParams } = useSpaceNav()
 const projectName = computed(() => projectLabel(props.project, projectsStore.items))
 const crumbSegments = computed<CrumbSegment[]>(() => [
-  { label: 'Projects', to: { name: 'dashboard' }, icon: 'projects', title: 'All projects' },
+  { label: 'Projects', to: { name: 'dashboard' }, icon: ENTITY_GLYPH.projects, title: 'All projects' },
   {
     label: projectName.value,
     to: { name: 'testruns', params: projectParams(props.project) },
@@ -1941,50 +1942,54 @@ const showExplainer = computed(
   max-width: none;
 }
 
-/* the quick row: NEVER wraps (the report's rp-quick law) — labels
- * keep one line and the Sort trigger collapses to icon + caret under
- * a 430px filter cluster. fix-mobile-report (the owner's ask 9,
- * "similar issues for defect view"): the row TOUCH-SCROLLS with the
- * pane tabs' own edge-fade affordance (data-scroll /
- * useScrollFades) — nothing clips mid-word on a phone. */
+/* the quick row: THE FADE LAW (fix-report-overview, the owner:
+ * "Defects has a transistion to transparent. Transisiton is only
+ * needed when I can scroll it (only on mobile or with touch)") — on
+ * a fine-pointer desktop the row WRAPS (every control reachable, no
+ * hidden-scrollbar trap, no decorative transparency); the
+ * touch-scroll strip + the edge-fade affordance (data-scroll /
+ * useScrollFades, the EDGE LAW: 'start' fades the edge that holds
+ * more — the corrected pair) live under (pointer: coarse) or the
+ * ≤640 tier, where a finger can actually swipe. */
 .rl-quick {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  scroll-padding-right: 24px;
 }
-.rl-quick::-webkit-scrollbar {
-  display: none;
-}
-.rl-quick > * {
-  scroll-snap-align: start;
-}
-.rl-quick[data-scroll='start'] {
-  /* the EDGE LAW (fix-mobile-defects-comments, the listsMobile §2.3
-   * gate: "the mask fades the edge with more — the gradient points
-   * `to left` so the RIGHT edge dissolves"). 'start' = scrolled to
-   * the start, so MORE sits to the RIGHT: fade the right edge. (The
-   * landed pair pointed the wrong way — the fade painted the edge
-   * that held nothing, so the owner saw Dismissed cut mid-word with
-   * no affordance at all.) */
-  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
-}
-.rl-quick[data-scroll='end'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
-}
-.rl-quick[data-scroll='middle'] {
-  mask-image:
-    linear-gradient(to right, transparent 0, #fff 24px),
-    linear-gradient(to left, transparent 0, #fff 24px);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
+@media (pointer: coarse), (max-width: 640px) {
+  .rl-quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scroll-padding-right: 24px;
+  }
+  .rl-quick::-webkit-scrollbar {
+    display: none;
+  }
+  .rl-quick > * {
+    scroll-snap-align: start;
+  }
+  .rl-quick[data-scroll='start'] {
+    /* the EDGE LAW (fix-mobile-defects-comments, the listsMobile §2.3
+     * gate): 'start' = scrolled to the start, so MORE sits to the
+     * RIGHT: fade the right edge */
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .rl-quick[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  }
+  .rl-quick[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 24px),
+      linear-gradient(to left, transparent 0, #fff 24px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+  }
 }
 .rl-quick .checkbox {
   flex: none;
@@ -2181,41 +2186,47 @@ const showExplainer = computed(
 /* the STATUS CHIP row (U1): the report's rp-statusrow grammar — label +
  * FILLED count badge, the badge carries the status tone (no dot beside
  * the label), multi-select with the accent band ON per chip.
- * fix-mobile-report: nowrap + touch-scroll + the same fades (the
- * wrapped orphan line died with it) */
+ * THE FADE LAW (fix-report-overview): desktop WRAPS (every chip
+ * reachable — the owner's "transition to transparent" report); the
+ * touch-scroll strip + fades live under (pointer: coarse) or ≤640 */
 .chiprow {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  scroll-padding-right: 20px;
 }
-.chiprow::-webkit-scrollbar {
-  display: none;
-}
-.chiprow > * {
-  scroll-snap-align: start;
-}
-.chiprow[data-scroll='start'] {
-  /* the EDGE LAW (see .rl-quick above): 'start' fades the RIGHT edge
-   * — the edge that holds the off-screen chips */
-  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
-}
-.chiprow[data-scroll='end'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
-}
-.chiprow[data-scroll='middle'] {
-  mask-image:
-    linear-gradient(to right, transparent 0, #fff 20px),
-    linear-gradient(to left, transparent 0, #fff 20px);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
+@media (pointer: coarse), (max-width: 640px) {
+  .chiprow {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scroll-padding-right: 20px;
+  }
+  .chiprow::-webkit-scrollbar {
+    display: none;
+  }
+  .chiprow > * {
+    scroll-snap-align: start;
+  }
+  .chiprow[data-scroll='start'] {
+    /* the EDGE LAW (see .rl-quick above): 'start' fades the RIGHT
+     * edge — the edge that holds the off-screen chips */
+    mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+  }
+  .chiprow[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+  }
+  .chiprow[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 20px),
+      linear-gradient(to left, transparent 0, #fff 20px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+  }
 }
 .chipbtn {
   position: relative;

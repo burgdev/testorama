@@ -63,7 +63,6 @@ import {
   Boxes,
   EyeOff,
   Parentheses,
-  Bug,
   ClipboardCheck,
   GitBranch,
   GitPullRequest,
@@ -93,6 +92,9 @@ import {
   TextQuote,
   Reply,
   Split,
+  CircleDashed,
+  CircleOff,
+  Sigma,
 } from 'lucide-vue-next'
 
 /** allureIcons side: the concept exists in the package's icon set */
@@ -112,7 +114,10 @@ const ALLURE: Record<string, string> = {
   'chevron-up': allureIcons.lineArrowsChevronUp,
   external: allureIcons.lineGeneralLinkExternal,
   back: allureIcons.lineArrowsArrowLeft,
-  dot: allureIcons.lineShapesDotCircle,
+  // `dot` (lineShapesDotCircle) was REMOVED (fix round, the opus
+  // review P1-1): the comparison-base mark wore the defect-OPEN source
+  // — no registry name outside the lifecycle set may map to the five
+  // lifecycle SVG sources (glyphLaw 8 pins it by SOURCE, not name)
   refresh: allureIcons.lineArrowsRefreshCcw1,
   alert: allureIcons.lineAlertsAlertCircle,
   regressed: allureIcons.lineAlertsRegressed,
@@ -135,6 +140,30 @@ const ALLURE: Record<string, string> = {
   link: allureIcons.lineGeneralLink1,
   github: allureIcons.github,
   gitlab: allureIcons.gitlab,
+  // DEFECT LIFECYCLE (fix-defect-icon-system DESIGN §2a): the circle
+  // grammar's backbone is Allure's own triage set — the 1:1 mapping
+  // the root DESIGN.md §Iconography promises ("line-alerts-regressed /
+  // -fixed / -malfunctioned / -new map 1:1 to our defect kinds").
+  // Ring = phase (outline active / filled settled), inner mark =
+  // which state; the RESERVED defect-*/suggestion* names live only in
+  // lib/glyphs.ts (pin: tests/glyphLaw.spec.ts). All five ship their
+  // own viewBox 0 0 24 24 (re-sliced in the 3.22.1 bundle — no
+  // ALLURE_VIEWBOX_PATCH entry needed). The five SOURCES are exclusive
+  // to these five names: no other registry name may alias them — the
+  // old `dot` → lineShapesDotCircle leak is why (glyphLaw 8, fix round).
+  'defect-new': allureIcons.lineAlertsNew, // circle + plus: newly found
+  'defect-open': allureIcons.lineShapesDotCircle, // circle + dot: held
+  'defect-fixed': allureIcons.lineAlertsFixed, // outline circle + check
+  'defect-closed': allureIcons.solidCheckCircle, // filled disc + check
+  'defect-invalid': allureIcons.solidMinusCircle, // filled disc + minus
+  // THE OWNER'S RULING (2026-11-22, "Bug" — the shield-with-check read
+  // "verified"): the Defects ENTITY glyph is Allure's own bug — the
+  // same glyph the report prints for defects, so the section icon
+  // says "defect" (fix-defect-icon-system 1c). The `bug` concept moves
+  // from the Lucide fallback to the allure side (allureIcons first:
+  // lineDevBug2 IS the bug noun); the link-icons palette keeps the
+  // name and follows the shape.
+  bug: allureIcons.lineDevBug2,
 }
 
 /**
@@ -212,8 +241,9 @@ const LUCIDE: Record<string, Component> = {
   // the most concept-exact glyph for its noun; the palette export at
   // the bottom is the single list the pickers read. Lucide side (no
   // allureIcons glyph for any of these: checked against the 3.22.1 set
-  // — its icon vocabulary is UI-chrome shaped, not domain-noun shaped).
-  bug: Bug,
+  // — its icon vocabulary is UI-chrome shaped, not domain-noun shaped;
+  // the ONE exception, `bug`, moved to the allure side above — the
+  // owner's 2026-11-22 entity ruling, lineDevBug2 is the bug noun).
   'clipboard-check': ClipboardCheck,
   'git-branch': GitBranch,
   'git-pr': GitPullRequest,
@@ -248,6 +278,24 @@ const LUCIDE: Record<string, Component> = {
   quote: TextQuote,
   reply: Reply,
   split: Split,
+  // DEFECT LIFECYCLE, candidate half (fix-defect-icon-system §2a): the
+  // circle grammar's candidate ring — allureIcons has no dashed or
+  // broken circle concept (checked the 3.22.1 set: only solid
+  // lineShapesDotCircle / line-alerts-* triage circles), so Lucide
+  // carries both: `suggestion` (a dashed ring: a candidate, not yet a
+  // defect) and `suggestion-dismissed` (a broken ring: the dismissed
+  // candidate). The RESERVED suggestion* names live only in
+  // lib/glyphs.ts (pin: tests/glyphLaw.spec.ts).
+  suggestion: CircleDashed,
+  'suggestion-dismissed': CircleOff,
+  // THE TOTAL GLYPH (fix-report-overview DESIGN §2a): Lucide Sigma —
+  // "sum of everything" in every spreadsheet the users know. No
+  // allure sum glyph exists (all ~85 checked); NOT a circle on purpose
+  // — the circle family is reserved for states (fix-defect-icon-system
+  // §2a), and every status mark beside it is a disc, so the absence of
+  // the disc is itself the "not a status" signal. Ink: text-secondary,
+  // never a fill; stroke 2 like the status marks' optical weight.
+  total: Sigma,
 }
 
 const REGISTRY: Record<string, Component | string> = { ...ALLURE, ...LUCIDE }
@@ -280,6 +328,14 @@ const ALLURE_VIEWBOX_PATCH: Record<string, string> = {
   [allureIcons.lineGeneralEye]: '0 0 16 16',
 }
 
+/* ONE STROKE WEIGHT (fix-defect-icon-system §2d.4, a probe-measured
+ * browser fact): allure line icons draw `vector-effect:
+ * non-scaling-stroke` — a constant 1.5px at any size — while Lucide's
+ * default scales the stroke-width with the viewBox (1.5 × 11/24 ≈
+ * 0.69px at the row size), so Lucide glyphs read half-weight next to
+ * Allure ones. The Lucide branch passes `absolute-stroke-width`
+ * (below), keeping every glyph at the same 1.5px at every size — one
+ * visual language at every step of the density scale. */
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })
 
 const entry = computed(() => REGISTRY[props.name])
@@ -315,6 +371,7 @@ const islandProps = computed(() => {
     v-else-if="entry"
     :size="size"
     :stroke-width="1.5"
+    :absolute-stroke-width="true"
     aria-hidden="true"
     style="flex: none"
   />

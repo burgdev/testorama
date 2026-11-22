@@ -103,7 +103,7 @@ beforeEach(() => {
     if (path === '/api/v1/me') return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
     if (path === '/api/v1/me/nav-badges')
       // 3 new runs: the Test runs tab carries a badge dot + meaning
-      return Promise.resolve({ data: { new_testruns: 3, new_testcases: 0, open_defects: 0, storage: null } })
+      return Promise.resolve({ data: { new_testruns: 3, new_testcases: 0, open_defects: 0, suggested_defects: 0, storage: null } })
     if (path === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
     return Promise.resolve({ data: [] })
   })
@@ -140,7 +140,7 @@ describe('the bottom tab bar (D1: the compact primary nav)', () => {
     // aria-label carries the full meaning
     expect(bar.findAll('[data-testid="nav-badge-dot"]').length).toBe(1)
     const runs = bar.findAll('a.bar-tab').find((t) => t.text().includes('Test runs'))
-    expect(runs?.attributes('aria-label')).toBe('Test runs (3 new test runs)')
+    expect(runs?.attributes('aria-label')).toBe('Test runs, 3 new test runs')
     w.unmount()
   })
 

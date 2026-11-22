@@ -5107,12 +5107,18 @@
               }
             },
             "type": "object"
+          },
+          "suggested_defects": {
+            "description": "pending suggestions (state open), sticky",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "new_testruns",
           "new_testcases",
-          "open_defects"
+          "open_defects",
+          "suggested_defects"
         ],
         "type": "object"
       },

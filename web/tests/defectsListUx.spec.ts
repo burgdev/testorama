@@ -311,9 +311,12 @@ describe('ask 2: the selected row wears the shared list-active style', () => {
     await flushPromises()
     const sel = w.find('[data-defect="dfc_01AAAAAAAAAAAAAAAAA1"]')
     expect(sel.classes()).toContain('tor-row-on')
-    // the known state's own tone colors the accent (the tree's law)
+    // the known state's own tone colors the accent (the tree's law);
+    // fix-defect-icon-system §2a: the Open lane rides the FAILED tone
+    // (one lane, one red) — never the salmon broken of result statuses
     expect(sel.attributes('style')).toContain('--tor-row-accent')
-    expect(sel.attributes('style')).toContain('var(--color-status-broken-bg)')
+    expect(sel.attributes('style')).toContain('var(--color-status-failed-bg)')
+    expect(sel.attributes('style')).not.toContain('var(--color-status-broken-bg)')
     w.unmount()
   })
 

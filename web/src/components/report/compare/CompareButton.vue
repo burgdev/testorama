@@ -60,8 +60,12 @@ withDefaults(
     class="cmp-btn cmp-base tor-ring-inset"
     title="Comparison base: the other rows compare against this one"
   >
+    <!-- FIX-ROUND RULING (opus review P1-1, DESIGN §2e): the base mark
+         is a PIN — the anchored reference row — never a circle: the
+         circle family is the defect lifecycle's alone, and `dot` wore
+         the defect-open SOURCE (glyphLaw 8 pins by source) -->
     <TorIcon
-      name="dot"
+      name="pin"
       :size="10"
     />
   </span>

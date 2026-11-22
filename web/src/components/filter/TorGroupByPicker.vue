@@ -313,8 +313,11 @@ const note = computed(() => dimNote(props.modelValue))
       @click="toggle"
       @keydown.esc="open && close()"
     >
+      <!-- fix-defect-icon-system §1c/2b.2: the GROUP BY concept reads
+           `rows` — `layers` is the Test cases entity glyph and may not
+           collide (one icon per concept) -->
       <TorIcon
-        name="layers"
+        name="rows"
         :size="13"
       />
       <span class="tgp-word">Group by</span>

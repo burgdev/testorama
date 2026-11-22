@@ -137,10 +137,13 @@ function onKeydown(e: KeyboardEvent) {
  * the fade masks mark the edge(s) that hold more tabs; smooth scroll
  * is motion-safe only */
 .rp-pane-tabs[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  /* the EDGE LAW (fix-report-overview): 'start' = more tabs to the
+   * RIGHT, so the RIGHT edge dissolves — the old pair faded the edge
+   * that held nothing */
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
 }
 .rp-pane-tabs[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
 }
 .rp-pane-tabs[data-scroll='middle'] {
   mask-image:

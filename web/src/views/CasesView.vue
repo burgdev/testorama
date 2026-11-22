@@ -32,7 +32,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
-import type { CaseItem, ListEnvelope } from '@/api/types'
+import type { CaseItem, Counts, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { errorText } from '@/lib/errorText'
@@ -54,6 +54,8 @@ import TorIcon from '@/components/TorIcon.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
 import DetailSheet from '@/components/DetailSheet.vue'
 import CaseOverview from '@/components/case/CaseOverview.vue'
+import TorStatusCount from '@/components/status/TorStatusCount.vue'
+import TorStatusCounts from '@/components/status/TorStatusCounts.vue'
 import CaseDetailView from '@/views/CaseDetailView.vue'
 import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
 import { NModal } from 'naive-ui'
@@ -530,12 +532,22 @@ const statusCounts = computed(() => {
   return c
 })
 
-/** the counts row's total: the SERVER total (true for the whole match
- *  set) once the histogram lands, else the envelope's page.total; the
- *  "N of M" walk-progress honesty lives on the META LINE only */
-const totalBadgeText = computed(() =>
-  (serverCounts.value?.total ?? total.value).toLocaleString(),
-)
+/** the counts row's group counts: the row's TorStatusCounts drives
+ *  its name ladder off this — the same numbers the buttons render
+ *  (the server's true totals once they land, the loaded window's
+ *  tally before) */
+const groupCounts = computed<Counts>(() => {
+  const c = statusCounts.value
+  return {
+    failed: c.failed ?? 0,
+    broken: c.broken ?? 0,
+    passed: c.passed ?? 0,
+    skipped: c.skipped ?? 0,
+    unknown: c.unknown ?? 0,
+    total: serverCounts.value?.total ?? total.value,
+    flaky: 0,
+  }
+})
 
 /** the composed fetch filter: (base);pill terms [;status term] — parens
  *  keep the base's top-level OR chains intact under the composition.
@@ -732,8 +744,11 @@ const overviewOpen = ref(false)
 const listFade = useScrollFades(listScrollEl)
 const quickRowEl = ref<HTMLElement | null>(null)
 const quickFade = useScrollFades(quickRowEl)
-const statusRowEl = ref<HTMLElement | null>(null)
-const statusFade = useScrollFades(statusRowEl)
+/* THE STATUS ROW IS THE GROUP (fix-report-overview §5.3): the
+ * scroller is the group element — the fade composable reads the
+ * group's exposed el */
+const statusGroup = ref<InstanceType<typeof TorStatusCounts> | null>(null)
+const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? null))
 </script>
 
 <template>
@@ -947,12 +962,23 @@ const statusFade = useScrollFades(statusRowEl)
             Clear
           </button>
         </div>
-        <div
-          ref="statusRowEl"
+        <!-- THE STATUS ROW IS THE GROUP (fix-report-overview §5.3):
+             TorStatusCounts with the measured name ladder — each
+             .rp-sbtn hosts a TorStatusCount chip (quiet name + the
+             capsule with icon + count; Total gains its Σ); the .on /
+             disabled states stay on the BUTTON, never the count -->
+        <TorStatusCounts
+          ref="statusGroup"
           class="rp-statusrow"
           role="group"
           aria-label="Filter by current status"
           :data-scroll="statusFade"
+          :counts="groupCounts"
+          :statuses="['failed', 'broken', 'passed', 'skipped']"
+          variant="chip"
+          name="auto"
+          zero="show"
+          overflow="scroll"
         >
           <button
             type="button"
@@ -963,7 +989,10 @@ const statusFade = useScrollFades(statusRowEl)
             data-testid="case-status-total"
             @click="clearStatus"
           >
-            <span class="rp-sbtn-word">Total</span> <b class="rp-badge total">{{ totalBadgeText }}</b>
+            <TorStatusCount
+              status="total"
+              :count="serverCounts?.total ?? total"
+            />
           </button>
           <button
             v-for="s in STATUS_BUTTONS"
@@ -977,21 +1006,12 @@ const statusFade = useScrollFades(statusRowEl)
             :data-testid="`case-status-${s.key}`"
             @click="toggleStatus(s.key)"
           >
-            <span class="rp-sbtn-word">{{ s.label }}</span><!-- ICONS NOT LETTERS (add-web-scale, the owner 2026-11-22):
-                 the run view's icon shape is the compact-tier glyph on
-                 this surface — the mobile letter law is superseded here
-                 (the LIST ROWS keep their letter swap: the row anatomy) --><span
-              class="rp-sbtn-icon"
-              aria-hidden="true"
-            ><PreactIsland
-              :comp="TreeItemIcon"
-              :island-props="{ status: s.key }"
-            /></span> <b
-              class="rp-badge tor-nums"
-              :class="s.key"
-            >{{ statusCounts[s.key].toLocaleString() }}</b>
+            <TorStatusCount
+              :status="s.key"
+              :count="statusCounts[s.key]"
+            />
           </button>
-        </div>
+        </TorStatusCounts>
       </div>
 
       <RefreshStaleNote
@@ -1654,39 +1674,51 @@ const statusFade = useScrollFades(statusRowEl)
   gap: 6px;
   min-width: 0;
 }
+/* THE FADE LAW (fix-report-overview, the owner: "Transisiton is only
+ * needed when I can scroll it (only on mobile or with touch)"):
+ * fine-pointer desktop WRAPS — every chip reachable, no
+ * hidden-scrollbar trap, no decorative transparency; the touch
+ * strip + fades live under (pointer: coarse) or the ≤640 tier, and
+ * fade the edge that HOLDS MORE ('start' fades the RIGHT edge — the
+ * old pair pointed the wrong way and dissolved the first chip). */
 .quick-scroll {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  scroll-padding-left: 4px;
-  scroll-padding-right: 24px;
 }
-.quick-scroll::-webkit-scrollbar {
-  display: none;
-}
-.quick-scroll > * {
-  scroll-snap-align: start;
-}
-.quick-scroll[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
-}
-.quick-scroll[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
-}
-.quick-scroll[data-scroll='middle'] {
-  mask-image:
-    linear-gradient(to right, transparent 0, #fff 24px),
-    linear-gradient(to left, transparent 0, #fff 24px);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
+@media (pointer: coarse), (max-width: 640px) {
+  .quick-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scroll-padding-left: 4px;
+    scroll-padding-right: 24px;
+  }
+  .quick-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .quick-scroll > * {
+    scroll-snap-align: start;
+  }
+  .quick-scroll[data-scroll='start'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .quick-scroll[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  }
+  .quick-scroll[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 24px),
+      linear-gradient(to left, transparent 0, #fff 24px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+  }
 }
 .quick-sep {
   flex: none;
@@ -1734,15 +1766,16 @@ const statusFade = useScrollFades(statusRowEl)
 .rp-qclear:hover {
   text-decoration: underline;
 }
-/* the status row (the report's rp-statusrow: wraps on wide panes,
- * nowrap + touch-scroll + edge fades on the compact tier — that
- * media law rides at the bottom with the other tier rules) */
+/* the status row (the report's rp-statusrow): the row is the
+ * TorStatusCounts scroll-host group now — nowrap + the scroller
+ * come from the component's own rules (the ladder maxes at the
+ * compact rung; scroll hosts never wrap); the fades live in the
+ * coarse/640 block at the bottom (THE FADE LAW) */
 .rp-statusrow {
   position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
 }
 
 /* ── the list surface (rp-browser's law: rows on the pane, per-pane
@@ -2054,29 +2087,32 @@ const statusFade = useScrollFades(statusRowEl)
     padding: var(--tor-space-1) var(--tor-space-2);
     gap: var(--tor-space-1);
   }
-  /* the status row's phone law (the report's fix round): nowrap +
-   * touch-scroll + the edge fades ONLY at this tier */
+  /* the status row's tier law: swipe padding only — the scroll
+   * geometry comes from the group component; the FADES live in the
+   * coarse/640 block below (THE FADE LAW) */
   .rp-statusrow {
-    flex-wrap: nowrap;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
     scroll-padding-right: 24px;
   }
-  .rp-statusrow::-webkit-scrollbar {
-    display: none;
+}
+
+/* THE STATUS ROW'S FADE LAW (fix-report-overview): the fades mark
+ * the edge with more ONLY where a finger can actually swipe
+ * ((pointer: coarse) or the ≤640 tier); fine-pointer desktop gets no
+ * decorative transparency. The pair fades the edge that HOLDS MORE
+ * ('start' fades the RIGHT edge — the old pair pointed the wrong
+ * way and dissolved the row's first chip at scroll-0). */
+@media (pointer: coarse), (max-width: 640px) {
+  .rp-statusrow {
+    scroll-snap-type: x proximity;
   }
   .rp-statusrow > * {
     scroll-snap-align: start;
   }
   .rp-statusrow[data-scroll='start'] {
-    mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+    mask-image: linear-gradient(to left, transparent 0, #fff 20px);
   }
   .rp-statusrow[data-scroll='end'] {
-    mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+    mask-image: linear-gradient(to right, transparent 0, #fff 20px);
   }
   .rp-statusrow[data-scroll='middle'] {
     mask-image:

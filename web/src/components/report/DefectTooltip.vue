@@ -31,8 +31,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { Defect } from '@/api/types'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import { shortDefectId } from '@/lib/defectIdentity'
 import { useSpaceNav } from '@/lib/spaceNav'
 import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
@@ -157,7 +155,6 @@ const detailRoute = computed(() => ({
       ref="badgeEl"
       type="button"
       class="dtip-badge"
-      :class="`st-${state}`"
       :aria-expanded="open"
       aria-haspopup="dialog"
       :data-testid="`defect-badge-${id}`"
@@ -166,10 +163,13 @@ const detailRoute = computed(() => ({
       @keydown.arrow-down.prevent="show"
       @keydown.esc.stop.prevent="close()"
     >
-      <PreactIsland
+      <!-- §2a.5: the badge's glyph IS the defect's state glyph (the
+           circle grammar, icon-only row variant — one tone table, one
+           component); the DFC- prefix carries the entity -->
+      <DefectStatusGlyph
         class="dtip-ico"
-        :comp="SvgIcon"
-        :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
+        :status="state"
+        :show-label="false"
       />
       <span class="tor-mono tor-nums">{{ short }}</span>
     </button>
@@ -246,8 +246,9 @@ const detailRoute = computed(() => ({
   display: inline-flex;
   max-width: 100%;
 }
-/* the badge: the defect state's own tone on the icon (status is data),
-   the id in mono; hover + focus ring per the control law */
+/* the badge: the state glyph (DefectStatusGlyph row variant, §2a.5 —
+   the glyph + tone come from the ONE table, no private st-* map here)
+   and the id in mono; hover + focus ring per the control law */
 .dtip-badge {
   display: inline-flex;
   align-items: center;
@@ -272,26 +273,6 @@ const detailRoute = computed(() => ({
 .dtip-ico {
   flex: none;
   display: inline-flex;
-}
-/* the icon carries the state's tinted hue (paired with the id text and
-   the title's state word — never color alone) */
-.dtip-badge.st-new .dtip-ico {
-  color: var(--color-status-failed-text);
-}
-.dtip-badge.st-known .dtip-ico {
-  color: var(--color-status-broken-text);
-}
-.dtip-badge.st-fixed .dtip-ico {
-  color: var(--tor-status-unstable-text, #b45309);
-}
-.dtip-badge.st-verified .dtip-ico {
-  color: var(--color-status-passed-text);
-}
-.dtip-badge.st-invalid .dtip-ico {
-  color: var(--color-status-skipped-text);
-}
-.dtip-badge .dtip-ico {
-  color: var(--color-text-secondary);
 }
 
 /* the popover (global: teleported out of the scoped tree) */

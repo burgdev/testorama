@@ -109,7 +109,8 @@ function stripComments(text: string): string {
  *   DefectHeader       .state-item-tag ("confirm" state word)
  *   DefectStatusGlyph  .glyph (the base of every state word outside
  *                      the pill — the sweep's named M7 target)
- *   DefectsOverview    .state-chip (stateLabel words: Open/Suggested)
+ *   DefectsOverview    (no classified uses since fix-defect-icon-system
+ *                      §2a.6 replaced .state-chip with the row glyph)
  *   RegistryRow        .verb (the row's primary action)
  *   CasesTab           .hint (the mutes guidance sentence)
  *   CaseResultsTab     .c-muted-tag ("muted" state word) + .c-msg
@@ -153,7 +154,10 @@ const LEDGER: Record<string, [number, number]> = {
   // one content use (.bval reads the 12px floor — the bar's number is
   // content, never an aux chip)
   'components/defects/overview/DefectBars.vue': [0, 1],
-  'components/defects/overview/DefectsOverview.vue': [0, 1],
+  // fix-defect-icon-system §2a.6: .state-chip is gone (the Overview
+  // renders DefectStatusGlyph's row grammar — its own floors live in
+  // DefectStatusGlyph's ledger entry)
+  'components/defects/overview/DefectsOverview.vue': [0, 0],
   'components/defects/PatternEditor.vue': [1, 0],
   'components/defects/pattern/ServerPreview.vue': [1, 0],
   // NEVER-TOUCH file (FX-3 frame): carets aux + FX-3's own min badges;

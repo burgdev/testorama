@@ -158,19 +158,12 @@
 
 /* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
  * the test detail's padding diet (the owner: "too much padding for the
- * test detail view on mobile") — the 24px side rhythm halves, the
- * tabs' bleed follows, and the status quick-filter row swaps its WORDS
- * for the run view's ICON SHAPES (TreeItemIcon islands riding the
- * .rp-sbtn-icon slots the consuming markup carries). THE ICON LAW
- * (add-web-scale, the owner 2026-11-22): "for the status quick filter
- * and testrunsteps use the icons, not capital letters" — the mobile
- * pass's T/F/B/P/S letters are SUPERSEDED on this surface; the icon is
- * inert above the tier (wide keeps word + badge, the awesome-parity
- * anatomy), and the TOTAL button keeps its word at every tier (no
- * status shape exists for "total" — the word is its glyph) ══ */
-.rp-sbtn .rp-sbtn-icon {
-  display: none;
-}
+ * test detail view on mobile") — the 24px side rhythm halves and the
+ * tabs' bleed follows. THE WORD/ICON SWAP IS RETIRED
+ * (fix-report-overview §5.3): the status rows host TorStatusCount
+ * chips now — the icon ALWAYS rides in the capsule and the name
+ * ladder is MEASURED (useNameFit), so the tier no longer swaps words
+ * for shapes; Total carries its Σ glyph at every tier ══ */
 @media (max-width: 640px) {
   .tabs {
     margin: 0 -12px;
@@ -181,27 +174,7 @@
     gap: 8px;
   }
   .rp-sbtn {
-    min-height: 36px; /* touch, still one line with the badge */
-  }
-  .rp-sbtn:not(.rp-sbtn-total) .rp-sbtn-word {
-    /* the word stays for screen readers (the sr law), the eye reads
-     * the icon + count */
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .rp-sbtn .rp-sbtn-icon {
-    display: inline-flex;
-    align-items: center;
-  }
-  .rp-sbtn .rp-sbtn-icon :deep(.preact-island),
-  .rp-sbtn .rp-sbtn-icon :deep(svg) {
-    display: inline-flex;
+    min-height: 36px; /* touch, still one line with the chip */
   }
 }
 

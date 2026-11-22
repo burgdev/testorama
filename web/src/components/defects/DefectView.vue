@@ -41,6 +41,7 @@ import { errorText, failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { shortCaseId } from '@/lib/caseIdentity'
 import { shortDefectId } from '@/lib/defectIdentity'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
 import {
   DEFERRED_ACTION_KEY,
   useDeferredAction,
@@ -479,12 +480,16 @@ const mergeCandidates = computed(() =>
 // --- the TAB SET (F3): ids identical across kinds, persisted across kinds ----------
 
 type Tab = 'overview' | 'testruns' | 'testcases' | 'links' | 'signature' | 'activity'
-/** R11: an allureIcons icon per tab, exactly the report's tab strip —
- *  the closest existing icons, never hand-rolled (the icon law) */
-const TABS: readonly { key: Tab; label: string; icon: string }[] = [
+/** R11: an icon per tab, exactly the report's tab strip (the closest
+ *  existing icons, never hand-rolled — the icon law). ENTITY tabs read
+ *  ENTITY_GLYPH through TorIcon (fix-defect-icon-system §2b.2): Test
+ *  runs and Test cases wear the SAME glyphs the main menu and every
+ *  other surface draw — the stopwatch is a TIME concept (History, Set
+ *  up, duration, slow), never an entity. */
+const TABS: readonly { key: Tab; label: string; icon?: string; torIcon?: string }[] = [
   { key: 'overview', label: 'Overview', icon: allureIcons.lineGeneralHomeLine },
-  { key: 'testruns', label: 'Test runs', icon: allureIcons.lineTimeClockStopwatch },
-  { key: 'testcases', label: 'Test cases', icon: allureIcons.lineDevCodeSquare },
+  { key: 'testruns', label: 'Test runs', torIcon: ENTITY_GLYPH.testruns },
+  { key: 'testcases', label: 'Test cases', torIcon: ENTITY_GLYPH.testcases },
   { key: 'links', label: 'Links', icon: allureIcons.lineGeneralLink1 },
   { key: 'signature', label: 'Signature', icon: allureIcons.lineSecurityKey },
   { key: 'activity', label: 'Activity', icon: allureIcons.lineGeneralChecklist3 },
@@ -1522,10 +1527,17 @@ function openStandalone() {
         >
           <!-- R11: the icon + label + Counter grammar, byte for byte the
                report's tab (the shared chrome carries the CSS) -->
+          <TorIcon
+            v-if="t.torIcon"
+            class="tab-icon"
+            :name="t.torIcon"
+            :size="14"
+          />
           <PreactIsland
+            v-else
             class="tab-icon"
             :comp="SvgIcon"
-            :island-props="{ id: t.icon, size: 'xs' }"
+            :island-props="{ id: t.icon!, size: 'xs' }"
           />
           <span class="tab-label">{{ t.label }}</span>
           <!-- X6: the disabled reason is EXPOSED (aria-describedby), not

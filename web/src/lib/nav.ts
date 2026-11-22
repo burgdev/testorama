@@ -9,7 +9,13 @@
  * destination — the viewer opens from test-run surfaces. Live has no
  * nav item (the live-updating Test runs table covers it; the SSE store
  * stays).
+ *
+ * Entity icons read lib/glyphs ENTITY_GLYPH (fix-defect-icon-system
+ * §2b): the main menu is the canonical entity glyph set, and every
+ * other surface that draws an entity reads the same map.
  */
+import { ENTITY_GLYPH } from '@/lib/glyphs'
+
 export interface NavItem {
   /** router route name */
   name: string
@@ -63,17 +69,17 @@ export function sectionRouteOf(routeName: string): string {
 export const FIRST_SECTION = 'dashboards'
 
 export const NAV_ITEMS: NavItem[] = [
-  { name: 'dashboards', label: 'Dashboards', icon: 'charts' },
-  { name: 'testruns', label: 'Test runs', icon: 'play' },
-  { name: 'cases', label: 'Test cases', icon: 'layers' },
-  { name: 'defects', label: 'Defects', icon: 'shield' },
+  { name: 'dashboards', label: 'Dashboards', icon: ENTITY_GLYPH.dashboards },
+  { name: 'testruns', label: 'Test runs', icon: ENTITY_GLYPH.testruns },
+  { name: 'cases', label: 'Test cases', icon: ENTITY_GLYPH.testcases },
+  { name: 'defects', label: 'Defects', icon: ENTITY_GLYPH.defects },
   // MILESTONES joins the rail (fix-one-shell, the audit's M10): the
   // page existed with no nav entry - reachable only through Settings'
   // config. It is a project-scoped section like its siblings.
-  { name: 'milestones', label: 'Milestones', icon: 'milestone' },
+  { name: 'milestones', label: 'Milestones', icon: ENTITY_GLYPH.milestones },
   // storage analytics (add-storage-analytics-retention): org-plane,
   // admin-scoped (the view degrades to a guidance state on 403)
-  { name: 'storage', label: 'Storage', icon: 'database', global: true },
+  { name: 'storage', label: 'Storage', icon: ENTITY_GLYPH.storage, global: true },
 ]
 
 /** project-scoped section LIST routes — the project switcher's legal

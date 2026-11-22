@@ -8,15 +8,17 @@
  * with its five equal chips and band captions, and no track node is
  * ever an affordance.
  *
- * Anatomy: four nodes in one line (New, Open, Fixed, verifying, Closed:
- * fixed), the current node filled with the accent and captioned "You
- * are here"; the not-a-defect exit sits BELOW the line, carried by its
- * "from any state" words — never as a fifth step and never as a
- * connector under one node (the sweep's M5: a stem under New read as
- * exit-only-from-New, a false branch; the track is capped ~560px so
- * the four nodes read as one compact path, not sparse dots).
+ * THE LEGEND (fix-defect-icon-system §2a.4): every node renders its
+ * state's own glyph from the circle grammar at 12px — past and future
+ * nodes sit in --color-text-muted, the current node in its lane tone
+ * beside the existing bold word. The track teaches the same marks the
+ * rows and pills use (one system), the not-a-defect exit included.
+ * No new motion (the current-node emphasis stays the static tone +
+ * weight it always was).
  */
 import { computed } from 'vue'
+import TorIcon from '@/components/TorIcon.vue'
+import { DEFECT_STATE_GLYPH } from '@/lib/glyphs'
 import { pathFor, stateLabel } from '@/components/defects/workflow'
 
 const props = defineProps<{
@@ -33,6 +35,19 @@ const ariaLabel = computed(
     `Lifecycle: ${stateLabel(props.state)}. Path: New, then Open, then Fixed, verifying, then Closed: fixed. ` +
     'Closed: not a defect is reachable from any state.',
 )
+
+/** the current node's lane tone → the tone's text token (the muted
+ *  neutral tones never reach here: a current node is one of the five
+ *  path/exit states, all of which carry a lane hue) */
+const TONE_TEXT: Record<string, string> = {
+  failed: 'var(--color-status-failed-text)',
+  unstable: 'var(--tor-status-unstable-text)',
+  passed: 'var(--color-status-passed-text)',
+  skipped: 'var(--color-status-skipped-text)',
+}
+function nodeTone(s: string): string | undefined {
+  return TONE_TEXT[DEFECT_STATE_GLYPH[s as keyof typeof DEFECT_STATE_GLYPH]?.tone ?? '']
+}
 </script>
 
 <template>
@@ -58,9 +73,12 @@ const ariaLabel = computed(
           :class="{ current: n.current }"
           :data-node="n.state"
         >
-          <span
-            class="ltrack-dot"
-            aria-hidden="true"
+          <TorIcon
+            class="ltrack-glyph"
+            :class="{ current: n.current }"
+            :name="DEFECT_STATE_GLYPH[n.state].icon"
+            :size="12"
+            :style="n.current ? { color: nodeTone(n.state) } : undefined"
           />
           <span class="ltrack-word">{{ n.label }}</span>
         </span>
@@ -72,9 +90,12 @@ const ariaLabel = computed(
         :class="{ current: exitCurrent }"
         :data-node="'invalid'"
       >
-        <span
-          class="ltrack-dot"
-          aria-hidden="true"
+        <TorIcon
+          class="ltrack-glyph"
+          :class="{ current: exitCurrent }"
+          :name="DEFECT_STATE_GLYPH.invalid.icon"
+          :size="12"
+          :style="exitCurrent ? { color: nodeTone('invalid') } : undefined"
         />
         <span class="ltrack-word">{{ stateLabel('invalid') }}</span>
         <span class="ltrack-note">from any state</span>
@@ -113,14 +134,9 @@ const ariaLabel = computed(
   flex: none;
   max-width: 132px;
 }
-.ltrack-dot {
-  box-sizing: border-box;
+.ltrack-glyph {
   flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid var(--color-border-strong);
-  background: var(--color-bg-primary);
+  color: var(--color-text-muted);
 }
 .ltrack-word {
   font-size: var(--tor-text-xs);
@@ -146,12 +162,12 @@ const ariaLabel = computed(
 .ltrack-line.done {
   background: var(--color-border-strong);
 }
-/* the current node: filled with the accent ("you are here", never a
- * status hue), label promoted to 600 */
-.ltrack-node.current .ltrack-dot {
-  border-color: var(--color-intent-primary-bg);
-  background: var(--color-intent-primary-bg);
-  box-shadow: 0 0 0 2px var(--color-accent-bg-subtle);
+/* the current node: its lane tone (inline, from the tone table) + the
+ * existing bold word ("you are here" — §2a.4 makes the track the
+ * legend of the circle grammar; the CSS fallback is the readable
+ * primary ink, never a hue) */
+.ltrack-glyph.current {
+  color: var(--color-text-primary);
 }
 .ltrack-node.current .ltrack-word {
   color: var(--color-text-primary);

@@ -846,7 +846,9 @@ const toolbarMore = computed<ToolbarMoreItem[]>(() => [
         {
           key: 'latest-per-group',
           label: 'Latest per group',
-          icon: 'layers',
+          // fix-defect-icon-system §2b.2: grouping reads `rows`, never
+          // the Test cases entity glyph `layers`
+          icon: 'rows',
           on: latestPerGroup.value,
           title: 'Show only the newest run in every group',
           testid: 'more-latest-per-group',
@@ -1335,10 +1337,13 @@ onBeforeUnmount(() => loadSeq++)
   display: none;
 }
 .chips-slot[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+  /* the EDGE LAW (fix-report-overview): 'start' = more to the RIGHT,
+   * so the RIGHT edge dissolves — the old pair faded the edge that
+   * held nothing */
+  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
 }
 .chips-slot[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
 }
 .chips-slot[data-scroll='middle'] {
   mask-image:

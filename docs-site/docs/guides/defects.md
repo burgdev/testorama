@@ -14,6 +14,34 @@ failures all link to open defects is `unstable`, not `failed`.
   The defect registry: triage suggestions and known defects.
 </Shot>
 
+## The state marks
+
+Every state mark is a circle you can read at a glance: the **ring** says
+where the item is in its life (dashed = a candidate suggestion, outline =
+active, filled = closed), the **mark inside** says which state (plus =
+newly found, dot = acknowledged, check = fixed, minus = withdrawn), and
+the **color** is the lane (violet for suggestions, red for the open lane,
+amber while verifying, green closed as fixed, grey closed as not a
+defect). The shape carries the meaning on its own; color never travels
+without it.
+
+| State | Word | The mark |
+| --- | --- | --- |
+| `queue` | Suggested | dashed ring (a candidate, not yet a defect) |
+| `dismissed` | Dismissed | broken ring (the quiet candidate) |
+| `new` | New | outline ring with a plus |
+| `known` | Open | outline ring with a dot |
+| `fixed` | Fixed, verifying | outline ring with a check |
+| `verified` | Closed: fixed | filled disc with a check |
+| `invalid` | Closed: not a defect | filled disc with a minus |
+| muted | Muted | a bell-off modifier over the row |
+
+The same circles follow you everywhere: registry rows, the detail
+header's state pill, the report's defect badges, the lifecycle track
+under a defect, and the two Defects badges on the navigation (an open
+defect count in red, a suggestions count in violet, each with its small
+circle mark beside the number).
+
 ## The triage queue
 
 Failures arrive as **suggestions**: groups the signature engine could

@@ -335,11 +335,15 @@ describe('M4: no wire words, every surface has a visible entry', () => {
     })
     expect(w.find('[data-testid="ov-queue"] .fk').text()).toBe('Suggested')
     expect(w.find('[data-testid="ov-queue"] .fk').text()).not.toBe('Queue')
-    // the chip carries the plain-language state, never the wire word
-    const chip = w.find('[data-testid="ov-defect-da"] .state-chip')
+    // the row-mark grammar (fix-defect-icon-system §2a.6): the retired
+    // fourth badge grammar (.state-chip, a neutral outlined word) is
+    // gone — the latest-defects list renders DefectStatusGlyph, the
+    // same glyph + tinted word every other defect surface wears
+    const chip = w.find('[data-testid="ov-defect-da"] .glyph')
     expect(chip.text()).toBe(stateLabel('known'))
-    expect(chip.attributes('data-state')).toBe('known') // the wire value stays addressable
+    expect(chip.attributes('data-glyph')).toBe('known') // the wire value stays addressable
     expect(chip.text()).not.toBe('known')
+    expect(chip.classes()).toContain('failed') // the Open lane's one red
     // the copy never sends anyone to "the Queue" (the lane is retired)
     expect(w.text()).not.toContain('Queue')
     w.unmount()

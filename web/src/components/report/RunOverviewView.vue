@@ -14,13 +14,13 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
-import { absTime, humanDuration, passRatePct } from '@/lib/format'
+import { absTime, humanDuration } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import TorIcon from '@/components/TorIcon.vue'
-import CounterBar from '@/components/CounterBar.vue'
+import TorStatusCounts from '@/components/status/TorStatusCounts.vue'
 import StatusDonut from '@/components/report/StatusDonut.vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
@@ -99,12 +99,6 @@ onMounted(load)
 
 // --- summary numbers ---
 const counters = computed(() => run.value?.counters)
-/** THE pass rate (shared passRatePct): passed/total, both themes of
- *  every surface agree on it; skipped never counts as passed. */
-const passRate = computed(() => {
-  const c = counters.value
-  return c ? passRatePct(c) : null
-})
 
 const donutCounts = computed(() => {
   const c = counters.value
@@ -227,29 +221,39 @@ const durationText = computed(() => {
 
       <!-- the card grid -->
       <div class="ov-grid">
-        <!-- LEFT: the run totals (fix-run-totals-design: the honest
-             name for the old Summary counters card) — donut + %
-             (proportion, the awesome overview anatomy) + ONE line of
-             status chips carrying every outcome; the chips double as
-             the donut's legend -->
+        <!-- LEFT: the run totals (fix-run-totals-design →
+             fix-report-overview §2b): the STACKED card — heading,
+             the 144px donut centered, then the STAT number row
+             beneath at full card width (Allure's anatomy: name above,
+             the icon-disc swatch, bold count; the capsule row under
+             the donut is retired from the overview — the row
+             replaces it) — then the triage chips -->
         <div class="ov-card ov-summary">
           <h2>Run totals</h2>
-          <!-- the SHARED donut (fix-case-view-parity P0-2): the ring is
-               the one StatusDonut every summary card wears -->
+          <!-- the SHARED donut (fix-case-view-parity P0-2, the
+               overview ruling 2c): Allure's own ring at 144 — the
+               center figure is the oracle's floor rule
+               (formatPassShare) computed inside the component -->
           <StatusDonut
             v-if="donutCounts"
             :passed="donutCounts.passed"
             :failed="donutCounts.failed"
             :broken="donutCounts.broken"
             :skipped="donutCounts.skipped"
-            :pct="passRate"
+            :size="144"
             label="passed"
             :summary="donutCounts.ariaLabel"
           />
-          <CounterBar
+          <!-- THE STAT NUMBER ROW (ruling 2a/2b): Total leads with Σ,
+             worst-first, the name ladder measured by the group —
+             names on while they fit, all off together, compact
+             truncated figures, then the 3-column grid -->
+          <TorStatusCounts
             v-if="counters"
             class="ov-totals"
             :counts="counters"
+            variant="stat"
+            name="auto"
           />
           <!-- THE TRIAGE CHIPS (overhaul-test-detail): the retired
                Summary panel's flaky/untriaged/known figures ride the
@@ -470,9 +474,11 @@ const durationText = computed(() => {
   color: var(--color-text-secondary);
 }
 
-/* run totals card: the heading leads left like every ov-card (the
- * centered heading broke the grid's rhythm beside Trend); the chip
- * row rides under the donut with the card's air */
+/* run totals card (fix-report-overview §2b): the STACKED card —
+ * the heading leads left like every ov-card, the 144px donut centers,
+ * the STAT number row rides beneath at full card width (Allure's
+ * widget row: left-aligned, 16px item gaps, the divider after
+ * Total), the name ladder measured against the card's width */
 .ov-summary {
   display: flex;
   flex-direction: column;
@@ -482,11 +488,10 @@ const durationText = computed(() => {
   align-self: flex-start;
 }
 .ov-totals {
-  margin-top: var(--tor-space-3);
+  margin-top: var(--tor-space-4);
+  align-self: stretch;
   max-width: 100%;
 }
-/* the summary card's donut wears the shared StatusDonut (180px ring);
- * the card centers it like the trend card centers its chart */
 
 /* trend */
 .ov-trend { display: flex; flex-direction: column; }

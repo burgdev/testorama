@@ -25,7 +25,7 @@ function mockCounts(over: Record<string, unknown> = {}) {
   apiMock.mockImplementation((path: string) => {
     if (path === '/api/v1/me/nav-badges')
       return Promise.resolve({
-        data: { new_testruns: 0, new_testcases: 0, open_defects: 0, storage: null, ...over },
+        data: { new_testruns: 0, new_testcases: 0, open_defects: 0, suggested_defects: 0, storage: null, ...over },
       })
     return Promise.resolve({ data: [] })
   })
@@ -47,28 +47,39 @@ describe('levels', () => {
     const s = useNavBadgesStore()
     s.setUser('u1')
     await s.load('demo')
-    expect(s.badgeFor('testruns')).toEqual({ level: 'new', count: 3, aria: '3 new test runs' })
-    expect(s.badgeFor('cases')).toBeNull()
+    expect(s.badgesFor('testruns')).toEqual([{ level: 'new', count: 3, aria: '3 new test runs' }])
+    expect(s.badgesFor('cases')).toEqual([])
     // singular grammar rides the aria text
     mockCounts({ new_testcases: 1 })
     await s.load('demo')
-    expect(s.badgeFor('cases')?.aria).toBe('1 new test case')
+    expect(s.badgesFor('cases')[0]?.aria).toBe('1 new test case')
   })
 
-  it('sticky: the open-defect count survives visits — only the count changes it', async () => {
-    mockCounts({ open_defects: 7 })
+  it('the defect lanes: BOTH sticky badges render, open first; only the counts change them', async () => {
+    // fix-defect-icon-system §2c: Defects carries the defect view's OWN
+    // lane pair — open red, suggested violet — in that order (the
+    // urgent lane first), each only while its count is live
+    mockCounts({ open_defects: 1, suggested_defects: 1211 })
     const s = useNavBadgesStore()
     s.setUser('u1')
     await s.load('demo')
-    expect(s.badgeFor('defects')).toEqual({ level: 'sticky', count: 7, aria: '7 open defects' })
-    // visiting the defects surface does NOT clear it (no stamp for it)
+    expect(s.badgesFor('defects')).toEqual([
+      { level: 'defect-open', count: 1, aria: '1 open defect' },
+      { level: 'defect-suggested', count: 1211, aria: '1211 suggestions' },
+    ])
+    // visiting surfaces does NOT clear them (no stamp for defects)
     s.markVisited('testruns')
     s.markVisited('cases')
-    expect(s.badgeFor('defects')?.count).toBe(7)
-    // the underlying state changes (defects fixed) → the next poll clears
-    mockCounts({ open_defects: 0 })
+    expect(s.badgesFor('defects').map((b) => b.count)).toEqual([1, 1211])
+    // the underlying state changes → the next poll updates
+    mockCounts({ open_defects: 0, suggested_defects: 1211 })
     await s.load('demo')
-    expect(s.badgeFor('defects')).toBeNull()
+    expect(s.badgesFor('defects')).toEqual([
+      { level: 'defect-suggested', count: 1211, aria: '1211 suggestions' },
+    ])
+    mockCounts({ open_defects: 0, suggested_defects: 0 })
+    await s.load('demo')
+    expect(s.badgesFor('defects')).toEqual([])
   })
 
   it('warning + error: storage thresholds over pct (UI-owned levels)', async () => {
@@ -76,22 +87,22 @@ describe('levels', () => {
     s.setUser('u1')
     mockCounts({ storage: { used_bytes: 850, cap_bytes: 1000, pct: 0.85 } })
     await s.load('demo')
-    expect(s.badgeFor('storage')).toEqual({
+    expect(s.badgesFor('storage')).toEqual([{
       level: 'warning',
       count: 85,
       aria: 'storage at 85% of quota cap (warning)',
-    })
+    }])
     mockCounts({ storage: { used_bytes: 960, cap_bytes: 1000, pct: 0.96 } })
     await s.load('demo')
-    expect(s.badgeFor('storage')?.level).toBe('error')
+    expect(s.badgesFor('storage')[0]?.level).toBe('error')
     // under the warn threshold: no badge at all
     mockCounts({ storage: { used_bytes: 400, cap_bytes: 1000, pct: 0.4 } })
     await s.load('demo')
-    expect(s.badgeFor('storage')).toBeNull()
+    expect(s.badgesFor('storage')).toEqual([])
     // no cap configured (quota off): never a badge
     mockCounts({ storage: null })
     await s.load('demo')
-    expect(s.badgeFor('storage')).toBeNull()
+    expect(s.badgesFor('storage')).toEqual([])
     // the thresholds are the decided constants (0.8 mirrors the server's
     // soft-limit default; 0.95 is the error line)
     expect(STORAGE_WARN_PCT).toBe(0.8)
@@ -105,12 +116,12 @@ describe('visit stamps (client-owned, per user)', () => {
     const s = useNavBadgesStore()
     s.setUser('u1')
     await s.load('demo')
-    expect(s.badgeFor('testruns')?.count).toBe(3)
+    expect(s.badgesFor('testruns')[0]?.count).toBe(3)
     s.markVisited('testruns')
     // CLEARED NOW — not on the next poll (the user just SAW the surface)
-    expect(s.badgeFor('testruns')).toBeNull()
+    expect(s.badgesFor('testruns')).toEqual([])
     // the other surface keeps its badge
-    expect(s.badgeFor('cases')?.count).toBe(2)
+    expect(s.badgesFor('cases')[0]?.count).toBe(2)
     // the stamp landed per-user
     const raw = localStorage.getItem('testorama.navbadges.visits.u1')
     expect(raw).toBeTruthy()
@@ -178,9 +189,9 @@ describe('visit stamps (client-owned, per user)', () => {
     s.stamps = { testruns: 111, cases: 222 }
     const pending = s.load('demo')
     s.markVisited('testruns') // the visit lands mid-flight (stamp moves)
-    resolveFetch?.({ data: { new_testruns: 3, new_testcases: 0, open_defects: 0, storage: null } })
+    resolveFetch?.({ data: { new_testruns: 3, new_testcases: 0, open_defects: 0, suggested_defects: 0, storage: null } })
     await pending
-    expect(s.badgeFor('testruns')).toBeNull() // the visit wins
+    expect(s.badgesFor('testruns')).toEqual([]) // the visit wins
   })
 })
 
@@ -198,9 +209,9 @@ describe('quiet failures', () => {
     const s = useNavBadgesStore()
     s.setUser('u1')
     await s.load('demo')
-    expect(s.badgeFor('testruns')?.count).toBe(3)
+    expect(s.badgesFor('testruns')[0]?.count).toBe(3)
     apiMock.mockImplementation(() => Promise.reject(new Error('offline')))
     await s.load('demo')
-    expect(s.badgeFor('testruns')?.count).toBe(3)
+    expect(s.badgesFor('testruns')[0]?.count).toBe(3)
   })
 })

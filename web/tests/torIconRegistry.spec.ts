@@ -120,6 +120,29 @@ describe('TorIcon registry — allureIcons first, Lucide fallback', () => {
     }
   })
 
+  it('the defect lifecycle + entity ruling resolves to the stated sides (fix-defect-icon-system §2a/§2b)', () => {
+    // the circle grammar's backbone is Allure's OWN triage set (the
+    // root DESIGN.md's 1:1 promise); the candidate rings are Lucide
+    // (no dashed/broken circle in the 3.22.1 set — verified)
+    const expectAllure2 = (concept: string, key: string) => {
+      const pair = allureEntries.find(([k]) => k === concept)
+      expect(pair, `concept ${concept} missing from the allure side`).toBeDefined()
+      expect(pair![1]).toBe(key)
+    }
+    expectAllure2('defect-new', 'lineAlertsNew')
+    expectAllure2('defect-open', 'lineShapesDotCircle')
+    expectAllure2('defect-fixed', 'lineAlertsFixed')
+    expectAllure2('defect-closed', 'solidCheckCircle')
+    expectAllure2('defect-invalid', 'solidMinusCircle')
+    // THE OWNER'S RULING (2026-11-22): the Defects ENTITY glyph is
+    // Allure's bug — the concept moved from the Lucide fallback to the
+    // allure side (allureIcons first; lineDevBug2 IS the bug noun)
+    expectAllure2('bug', 'lineDevBug2')
+    expect(lucideNames, 'bug must not also be Lucide').not.toContain('bug')
+    for (const fallback of ['suggestion', 'suggestion-dismissed'])
+      expect(lucideNames, `concept ${fallback} should be a Lucide fallback`).toContain(fallback)
+  })
+
   it('renders an svg through the package components (allure path)', async () => {
     const wrapper = mount(TorIcon, { props: { name: 'x', size: 14 } })
     await new Promise((r) => setTimeout(r, 0))

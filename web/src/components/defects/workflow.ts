@@ -127,6 +127,8 @@ export function stateLabel(state: string): string {
       return 'Closed: not a defect'
     case 'queue':
       return 'Suggested'
+    case 'dismissed':
+      return 'Dismissed'
     case 'muted':
       return 'Muted'
     default:

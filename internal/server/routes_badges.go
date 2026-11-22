@@ -15,6 +15,13 @@
 //	                 read with limit=1 through ListDefects (the table's
 //	                 own visibility boundary applies; the STICKY count
 //	                 clears only when the defects themselves change).
+//	suggested_defects = the queue's OPEN suggestion total (state open),
+//	                 read with limit=1 through ListSuggestions behind the
+//	                 same defects:read gate — equals the registry's
+//	                 Suggested chip count for the project (sticky the
+//	                 same way open_defects is; fix-defect-icon-system
+//	                 §2c: the nav badge pair the owner ruled "with the
+//	                 same color as in the defect view").
 //	storage        = global blob usage vs the configured quota cap
 //	                 (ledger SUM, never a storage-backend call). Reported
 //	                 only to callers holding usage:read — usage is an
@@ -59,10 +66,11 @@ func (s *Server) routesBadges(m *http.ServeMux) {
 
 // navBadgesView is the aggregate response body.
 type navBadgesView struct {
-	NewTestruns  int64            `json:"new_testruns"`
-	NewTestcases int64            `json:"new_testcases"`
-	OpenDefects  int64            `json:"open_defects"`
-	Storage      *navBadgeStorage `json:"storage"` // null = no badge (no cap / unreadable / unprivileged)
+	NewTestruns     int64            `json:"new_testruns"`
+	NewTestcases    int64            `json:"new_testcases"`
+	OpenDefects     int64            `json:"open_defects"`
+	SuggestedDefect int64            `json:"suggested_defects"`
+	Storage         *navBadgeStorage `json:"storage"` // null = no badge (no cap / unreadable / unprivileged)
 }
 
 // navBadgeStorage is the quota-pressure pair; the LEVEL (warning/error)
@@ -169,6 +177,16 @@ func (s *Server) handleNavBadges(w http.ResponseWriter, r *http.Request) {
 			return
 		} else {
 			view.OpenDefects = total
+		}
+		// the suggested twin (fix-defect-icon-system §2c): the queue's
+		// OPEN total through ListSuggestions (state "" = open; the
+		// visibility boundary is inside), same gate — the count the
+		// registry's Suggested chip prints.
+		if _, total, err := s.tri.ListSuggestions(ctx, project, "", "", "", 1, 0); err != nil {
+			s.writeErr(w, asAPIErr(err))
+			return
+		} else {
+			view.SuggestedDefect = total
 		}
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": view})

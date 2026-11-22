@@ -35,6 +35,7 @@ import { useRunContextStore } from '@/stores/runContext'
 import { BADGE_POLL_MS, badgeUserId, useNavBadgesStore } from '@/stores/navBadges'
 import { usePref, usePrefsStore } from '@/stores/prefs'
 import { NAV_ITEMS, FIRST_SECTION, PROJECT_SECTIONS, sectionRouteOf, projectLabel } from '@/lib/nav'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { safeNext } from '@/lib/safeUrl'
@@ -385,7 +386,7 @@ function navTarget(item: { name: string; global?: boolean }): string {
 
 // ── the nav split (UX batch 2): main sections first, Storage + Settings
 // as the separated "not commonly used" tail pinned at the rail's bottom
-const TAIL_SETTINGS: (typeof NAV_ITEMS)[number] = { name: 'settings', label: 'Settings', icon: 'settings', global: true }
+const TAIL_SETTINGS: (typeof NAV_ITEMS)[number] = { name: 'settings', label: 'Settings', icon: ENTITY_GLYPH.settings, global: true }
 const mainNavItems = computed(() => NAV_ITEMS.filter((i) => !i.global))
 const tailNavItems = computed(() => [...NAV_ITEMS.filter((i) => i.global), TAIL_SETTINGS])
 function isNavActive(item: { name: string }): boolean {
@@ -408,7 +409,7 @@ function toBottomTab(item: (typeof NAV_ITEMS)[number]): BottomTab {
     href: navTarget(item),
     active: isNavActive(item),
     aria: navAriaLabel(item),
-    badge: badges.badgeFor(item.name),
+    badges: badges.badgesFor(item.name),
   }
 }
 const BOTTOM_MORE_SECTIONS = new Set(['milestones'])
@@ -420,12 +421,17 @@ const bottomMoreTabs = computed<BottomTab[]>(() => [
   ...tailNavItems.value,
 ].map(toBottomTab))
 
-/** the accessible name of one nav item: label + the badge's meaning —
- *  the DOT (mini) and the count chip (expanded) are aria-hidden, so the
- *  LINK carries the full sense ("Test runs (3 new test runs)") */
+/** the accessible name of one nav item: label + every badge's
+ *  meaning — the DOT (mini) and the count chips (expanded) are
+ *  aria-hidden, so the LINK carries the full sense. ONE form at every
+ *  count (fix round, the opus review P2-3): comma-joined always —
+ *  "Test runs, 3 new test runs"; the defect rail joins BOTH lanes:
+ *  "Defects, 1 open defect, 1211 suggestions" — fix-defect-icon-system
+ *  §2c) */
 function navAriaLabel(item: { name: string; label: string }): string {
-  const badge = badges.badgeFor(item.name)
-  return badge ? `${item.label} (${badge.aria})` : item.label
+  const list = badges.badgesFor(item.name)
+  if (list.length === 0) return item.label
+  return `${item.label}, ${list.map((b) => b.aria).join(', ')}`
 }
 
 /** nav highlight (ux-overhaul #7): a detail view highlights its
@@ -823,22 +829,31 @@ async function onUserMenu(key: string | number) {
                   :name="item.icon"
                   :size="NAV_GLYPH"
                 />
-                <!-- the DOT lives in the icon slot (mini only — the
-                     user's dot-only ruling); the CHIP mounts after the
-                     label -->
+                <!-- the DOTS live in the icon slot (mini only — the
+                     user's dot-only ruling; Defects carries BOTH lanes:
+                     open top-right, suggestions bottom-right); the
+                     chips mount after the label -->
                 <NavBadge
-                  v-if="railMini && badges.badgeFor(item.name)"
-                  :badge="badges.badgeFor(item.name)!"
+                  v-for="(b, i) in railMini ? badges.badgesFor(item.name) : []"
+                  :key="`${b.level}-${i}`"
+                  :badge="b"
                   mini
                 />
               </span>
               <span class="nav-label">{{ item.label }}</span>
-              <!-- the chip at the LABEL'S side (G6: count beside the
-                   label, following it in the left-reading flow) -->
-              <NavBadge
-                v-if="!railMini && badges.badgeFor(item.name)"
-                :badge="badges.badgeFor(item.name)!"
-              />
+              <!-- the chips at the LABEL'S side (G6: count beside the
+                   label, following it in the left-reading flow; the
+                   defect rail's two stadiums share a 4px-gap cluster) -->
+              <span
+                v-if="!railMini && badges.badgesFor(item.name).length"
+                class="nav-badges"
+              >
+                <NavBadge
+                  v-for="(b, i) in badges.badgesFor(item.name)"
+                  :key="`${b.level}-${i}`"
+                  :badge="b"
+                />
+              </span>
             </router-link>
           </li>
         </ul>
@@ -868,16 +883,23 @@ async function onUserMenu(key: string | number) {
                   :size="NAV_GLYPH"
                 />
                 <NavBadge
-                  v-if="railMini && badges.badgeFor(item.name)"
-                  :badge="badges.badgeFor(item.name)!"
+                  v-for="(b, i) in railMini ? badges.badgesFor(item.name) : []"
+                  :key="`${b.level}-${i}`"
+                  :badge="b"
                   mini
                 />
               </span>
               <span class="nav-label">{{ item.label }}</span>
-              <NavBadge
-                v-if="!railMini && badges.badgeFor(item.name)"
-                :badge="badges.badgeFor(item.name)!"
-              />
+              <span
+                v-if="!railMini && badges.badgesFor(item.name).length"
+                class="nav-badges"
+              >
+                <NavBadge
+                  v-for="(b, i) in badges.badgesFor(item.name)"
+                  :key="`${b.level}-${i}`"
+                  :badge="b"
+                />
+              </span>
             </router-link>
           </li>
           <NavInfoItem :mini="railMini" />
@@ -987,7 +1009,7 @@ async function onUserMenu(key: string | number) {
             :to="{ name: 'dashboards', params: projectParams(project) }"
           >
             <TorIcon
-              name="charts"
+              :name="ENTITY_GLYPH.dashboards"
               :size="13"
             />
             <span>{{ sectionLabel }}</span>
@@ -1304,6 +1326,15 @@ async function onUserMenu(key: string | number) {
   text-decoration: none;
   font-size: var(--tor-text-md); /* 15 → 16 (owner: "increase … text size in normal mode") */
   transition: background var(--tor-motion-fast) var(--tor-ease-out), color var(--tor-motion-fast) var(--tor-ease-out);
+}
+/* the badge cluster at the label's side (fix-defect-icon-system §2c):
+ * the defect rail's two stadium chips share a 4px (--tor-space-1) gap —
+ * one cluster, never a 12px row gap */
+.nav-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-1);
+  flex: none;
 }
 /* the icon slot: ONE fixed square (the glyph grid — every rail glyph
  * centers in the same 24px box), the badge dot's anchor (mini) and a

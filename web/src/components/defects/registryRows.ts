@@ -373,10 +373,14 @@ export function rowTitle(row: UnifiedRow): string {
   return row.mute!.caseName || shortCaseId(row.mute!.caseId)
 }
 
-/** the status the glyph renders: the defect's state, or the row kind */
+/** the status the glyph renders: the defect's state, or the row kind.
+ *  A DISMISSED suggestion passes `dismissed` (fix-defect-icon-system
+ *  §2a.3): the broken ring reads on the row, never the live queue's
+ *  dashed ring — a dismissed candidate no longer looks like a live one */
 export function rowStatus(row: UnifiedRow): string {
   if (row.kind === 'defect') return row.defect!.state
-  return row.kind === 'queue' ? 'queue' : 'muted'
+  if (row.kind === 'queue') return row.suggestion!.state === 'dismissed' ? 'dismissed' : 'queue'
+  return 'muted'
 }
 
 /** bulk checkboxes ride defect + queue rows only (a mute's only action

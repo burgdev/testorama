@@ -251,14 +251,27 @@ describe('C2: the state pill', () => {
     }
   })
 
-  it('the Open (broken) pill pairs the salmon subtle fill with the broken text word', () => {
-    // the tinted pair measures 5.7 light / 6.0 dark — the old white
-    // word on the salmon fill read 4.49 light (AA fail, the sweep's
-    // defect-route finding)
-    const r = rule(GlyphRaw, '.statepill.tone-broken {')
-    expect(r).toContain('--sp-bg: var(--color-status-broken-bg-subtle)')
-    expect(r).toContain('--sp-fg: var(--color-status-broken-text)')
-    expect(r).not.toContain('--sp-fg: var(--color-status-failed-on-bg)')
+  it('the Open pill rides the FAILED pair (fix-defect-icon-system §2a: the Open lane is one lane with one red)', () => {
+    // known moved from broken to failed — the registry's Open chip, the
+    // nav badge and the pill print the SAME red; salmon broken keeps its
+    // single meaning, the Allure result status (so no .tone-broken rule
+    // exists at all any more)
+    const r = rule(GlyphRaw, '.statepill.tone-failed {')
+    expect(r).toContain('--sp-bg: var(--color-status-failed-bg-subtle)')
+    expect(r).toContain('--sp-fg: var(--color-status-failed-text)')
+    expect(GlyphRaw).not.toContain('.statepill.tone-broken')
+    expect(GlyphRaw).not.toContain('.glyph.broken')
+  })
+
+  it('every pill is the tinted pair — the two solid inverted variants are gone (§2a.2)', () => {
+    // unstable reads its own --tor-status tinted pair (the token exists,
+    // brand.css), muted the registry Muted chip's neutral pair
+    const u = rule(GlyphRaw, '.statepill.tone-unstable {')
+    expect(u).toContain('--sp-bg: var(--tor-status-unstable-bg-subtle)')
+    expect(u).toContain('--sp-fg: var(--tor-status-unstable-text)')
+    const m = rule(GlyphRaw, '.statepill.tone-muted {')
+    expect(m).toContain('--sp-bg: var(--color-control-bg)')
+    expect(m).toContain('--sp-fg: var(--color-text-secondary)')
   })
 
   it('renders the whole word inside the info line (no truncation attributes)', async () => {

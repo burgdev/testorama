@@ -65,7 +65,7 @@
  * fix-live-tree-merge above); the initial-expansion law applies on the
  * first load of a run/grouping only.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useSlots, watch } from 'vue'
 import { api } from '@/api/client'
 import type { TreeLevelCap, TreeResult, TreeNode } from '@/api/types'
 import { orderLeavesByStart } from '@/lib/treeOrder'
@@ -86,6 +86,8 @@ import TorIcon from '@/components/TorIcon.vue'
  *  Parent + Suite light up. The first load keeps the skeleton until
  *  the root AND the initial expansion finish — no progressive
  *  reflow — and the initial level-1 opens run in PARALLEL. */
+
+const slots = useSlots()
 
 const props = defineProps<{
   project: string
@@ -1306,6 +1308,17 @@ function select(node: TreeNode) {
       >
         {{ railNote }}
       </p>
+      <!-- HEAD TOOLS (fix-report-overview item 4, the owner: "move the
+           order menu down to the hierarchy selection, and just with a
+           order icon"): the host's row-level controls ride the
+           hierarchy row's right end — icon-only, the full words stay
+           in the trigger's title + aria-label -->
+      <div
+        v-if="!!slots['head-tools']"
+        class="tree-head-tools"
+      >
+        <slot name="head-tools" />
+      </div>
     </div>
     <p
       v-if="error"
@@ -1431,6 +1444,16 @@ function select(node: TreeNode) {
   gap: var(--tor-space-2);
   padding: var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
+  flex: none;
+  position: relative;
+}
+/* the host's row-level controls (the order menu) ride the hierarchy
+ * row's right end — margin-left:auto pushes them past the rail */
+.tree-head-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
   flex: none;
   position: relative;
 }

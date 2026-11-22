@@ -50,6 +50,13 @@ func seedNavBadges(t *testing.T, d *db.DB, after int64) {
 	      VALUES ('d-fixed', 'p1', 'fixed one', 'fixed', 'product', 'tester', ?, ?)`, after, after)
 	exec(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
 	      VALUES ('d-fixed', 'r-La', 'p1', 'c-old', 'La', ?)`, after)
+	// suggestions tied to the visible run: one OPEN (the badge's
+	// suggested count), one DISMISSED (never counted — the queue's
+	// state=open boundary; fix-defect-icon-system §2c)
+	exec(`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, case_id, result_id, category, state, occurrences, first_seen_at, last_seen_at, updated_at)
+	      VALUES ('s-open', 'p1', 'fingerprint', 'fp-open', 'c-old', 'r-La', 'product', 'open', 2, ?, ?, ?)`, after, after, after)
+	exec(`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, case_id, result_id, category, state, occurrences, first_seen_at, last_seen_at, updated_at)
+	      VALUES ('s-away', 'p1', 'fingerprint', 'fp-away', 'c-old', 'r-La', 'product', 'dismissed', 1, ?, ?, ?)`, after, after, after)
 }
 
 func getNavBadges(t *testing.T, ts *httptest.Server, path, token string) (int, map[string]any) {
@@ -97,6 +104,21 @@ func TestNavBadgesCountsAndIsolation(t *testing.T) {
 	if got := data["open_defects"]; got != float64(1) {
 		t.Errorf("open_defects = %v, want 1 (open lane only, fixed excluded)", got)
 	}
+	// suggested_defects (fix-defect-icon-system §2c): the OPEN queue
+	// total — one open suggestion, the dismissed one excluded
+	if got := data["suggested_defects"]; got != float64(1) {
+		t.Errorf("suggested_defects = %v, want 1 (state open only, dismissed excluded)", got)
+	}
+	// THE GATE (§2c): the badge count EQUALS the registry's Suggested
+	// chip count — the queue endpoint's own total for the same project
+	qstatus, qbody := getNavBadges(t, ts, "/api/v1/projects/p1/triage/queue?limit=1", "")
+	if qstatus != http.StatusOK {
+		t.Fatalf("queue = %d: %v", qstatus, qbody)
+	}
+	qpage, _ := qbody["page"].(map[string]any)
+	if qtotal, _ := qpage["total"].(float64); qtotal != 1 {
+		t.Errorf("queue total = %v, want 1 (the badge must equal the registry's Suggested chip count)", qpage["total"])
+	}
 	// no cap configured → storage null (no badge), never an error
 	if data["storage"] != nil {
 		t.Errorf("storage = %v, want explicit null (quota off)", data["storage"])
@@ -113,6 +135,9 @@ func TestNavBadgesCountsAndIsolation(t *testing.T) {
 	}
 	if got := data["open_defects"]; got != float64(1) {
 		t.Errorf("open_defects (sticky) = %v, want 1", got)
+	}
+	if got := data["suggested_defects"]; got != float64(1) {
+		t.Errorf("suggested_defects (sticky) = %v, want 1", got)
 	}
 
 	// honest 400s: missing project, malformed or negative since
@@ -134,7 +159,7 @@ func TestNavBadgesCountsAndIsolation(t *testing.T) {
 		t.Fatalf("unknown project (none-mode) = %d, want 200", status)
 	}
 	data, _ = body["data"].(map[string]any)
-	if data["new_testruns"] != float64(0) || data["new_testcases"] != float64(0) || data["open_defects"] != float64(0) {
+	if data["new_testruns"] != float64(0) || data["new_testcases"] != float64(0) || data["open_defects"] != float64(0) || data["suggested_defects"] != float64(0) {
 		t.Errorf("unknown project counts = %v, want all zero", data)
 	}
 }
@@ -161,7 +186,7 @@ func TestNavBadgesPerCountReadScopes(t *testing.T) {
 		t.Fatalf("ingest-only badges = %d: %v", status, body)
 	}
 	data, _ := body["data"].(map[string]any)
-	if data["new_testruns"] != float64(0) || data["new_testcases"] != float64(0) || data["open_defects"] != float64(0) {
+	if data["new_testruns"] != float64(0) || data["new_testcases"] != float64(0) || data["open_defects"] != float64(0) || data["suggested_defects"] != float64(0) {
 		t.Errorf("ingest-only counts = %v, want all zero (no read scope: no badge, never a count leak)", data)
 	}
 	if data["storage"] != nil {
@@ -181,6 +206,9 @@ func TestNavBadgesPerCountReadScopes(t *testing.T) {
 	}
 	if data["new_testruns"] != float64(0) || data["new_testcases"] != float64(0) {
 		t.Errorf("defect-only new counts = %v, want both zero (no testruns/testcases read)", data)
+	}
+	if got := data["suggested_defects"]; got != float64(1) {
+		t.Errorf("defect-only suggested_defects = %v, want 1 (the queue rides the same defects:read gate)", got)
 	}
 }
 

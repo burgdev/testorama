@@ -1,16 +1,26 @@
 <script setup lang="ts">
 /**
- * DefectStatusGlyph (OWNER RULING 2 / U1 → V3 §3.2): the ONE component
- * that owns the state's visible mark, in two grammars:
+ * DefectStatusGlyph: the ONE component that owns the defect state's
+ * visible mark, in two grammars (fix-defect-icon-system §2a.1 — and
+ * ONLY two; the third, the count badge, lives on the registry chips
+ * and the nav badges):
  *
- *   variant="row"  (default) icon + tinted word — the registry row's
- *                  mark (icon + color + label, NEVER color alone; the
- *                  run view's TreeItemIcon grammar)
- *   variant="pill" the detail header's state pill — the report's
- *                  StatusLabel grammar: a filled label in the state's
- *                  tone with an icon disc and the word (§3.3's info
- *                  line leads with it; the tone crossfades 200ms on a
- *                  state change, instant under reduced motion)
+ *   variant="row"  (default) icon + tinted word at 12px — the registry
+ *                  rows, the report tree leaves (icon-only), the result
+ *                  defects tab, the signature tab and the Overview's
+ *                  latest-defects list (never color alone)
+ *   variant="pill" the detail header's state pill — pill radius, a
+ *                  tinted -bg-subtle + -text pair, an 18px disc holding
+ *                  the glyph at 11px, the word at 13px/600 (the tone
+ *                  crossfades 200ms on a state change, instant under
+ *                  reduced motion)
+ *
+ * THE CIRCLE GRAMMAR (DESIGN.md §2a): ring = phase (dashed candidate /
+ * outline active / filled settled), inner mark = which state, tone =
+ * the lane. The icon and tone per state come from lib/glyphs
+ * DEFECT_STATE_GLYPH — one table for the whole app; the titles (the
+ * hover words) stay local. Triangles are alarms (regressed) and
+ * non-circles are modifiers (muted): never a state's glyph.
  *
  * One vocabulary: every word comes from workflow.ts stateLabel() (X1),
  * so the rows, the pill, the groups and the aria names can never drift.
@@ -18,20 +28,22 @@
  * the data-glyph/data-state attributes only.
  *
  * Status hues stay Allure-true (DESIGN.md: statuses are the shared
- * language; brand teal never means a status). fixed keeps the unstable
- * amber set (no filled -bg role exists for it, so the pill fills with
- * the tone's text token over a primary-surface word, the one derived
- * fill in the set).
+ * language; brand teal never means a status). The Open lane is ONE
+ * lane with one red: known reads the failed tone like the registry's
+ * Open chip and the nav badge (§2a's table); salmon `broken` keeps its
+ * single meaning, the Allure result status.
  */
 import { computed } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
+import { defectGlyph } from '@/lib/glyphs'
 import { stateLabel } from '@/components/defects/workflow'
 
 const props = withDefaults(
   defineProps<{
-    /** defect state (new|known|fixed|verified|invalid) or row kind (queue|muted) */
+    /** defect state (new|known|fixed|verified|invalid), row kind
+     *  (queue|muted) or suggestion state (dismissed) */
     status: string
-    /** 'row': icon + tinted word. 'pill': the filled state pill */
+    /** 'row': icon + tinted word. 'pill': the tinted state pill */
     variant?: 'row' | 'pill'
     /** hide the visible word (rows whose context carries it); the
      *  accessible name and title keep the plain word either way */
@@ -40,6 +52,19 @@ const props = withDefaults(
   { variant: 'row', showLabel: true },
 )
 
+/** the hover words (§2a.3: the master may reword; no em-dash, the
+ *  copy law) — keyed alongside DEFECT_STATE_GLYPH's states */
+const TITLES: Record<string, string> = {
+  new: 'New: found, not yet triaged',
+  known: 'Open: acknowledged, still failing',
+  fixed: 'Fixed, verifying: closes after the verification policy is met',
+  verified: 'Closed: fixed. A new failure reopens it',
+  invalid: 'Closed: not a defect. It no longer matches failures',
+  queue: 'Suggested: waiting for a triage decision',
+  dismissed: 'Dismissed: not filed. The fingerprint stays quiet until it changes',
+  muted: 'Muted: failures stay recorded but stop failing verdicts',
+}
+
 interface GlyphSpec {
   icon: string
   /** the CSS tone class (colors bound in the style block, per token) */
@@ -47,45 +72,11 @@ interface GlyphSpec {
   title: string
 }
 
-const SPECS: Record<string, GlyphSpec> = {
-  new: {
-    icon: 'alert',
-    tone: 'failed',
-    title: 'New: found, not yet triaged',
-  },
-  known: {
-    icon: 'dot',
-    tone: 'broken',
-    title: 'Open: acknowledged, still failing',
-  },
-  fixed: {
-    icon: 'check',
-    tone: 'unstable',
-    title: 'Fixed, verifying: closes after the verification policy is met',
-  },
-  verified: {
-    icon: 'shield',
-    tone: 'passed',
-    title: 'Closed: fixed. A new failure reopens it',
-  },
-  invalid: {
-    icon: 'x',
-    tone: 'skipped',
-    title: 'Closed: not a defect. It no longer matches failures',
-  },
-  queue: {
-    icon: 'clock',
-    tone: 'unknown',
-    title: 'Suggested: waiting for a triage decision',
-  },
-  muted: {
-    icon: 'bell-off',
-    tone: 'muted',
-    title: 'Muted: failures stay recorded but stop failing verdicts',
-  },
-}
-
-const spec = computed<GlyphSpec | null>(() => SPECS[props.status] ?? null)
+const spec = computed<GlyphSpec | null>(() => {
+  const g = defectGlyph(props.status)
+  if (!g) return null
+  return { icon: g.icon, tone: g.tone, title: TITLES[props.status] ?? stateLabel(props.status) }
+})
 const label = computed(() => stateLabel(props.status))
 </script>
 
@@ -119,7 +110,7 @@ const label = computed(() => stateLabel(props.status))
   >
     <TorIcon
       :name="spec.icon"
-      :size="11"
+      :size="12"
     />
     <span
       v-if="showLabel"
@@ -154,9 +145,6 @@ const label = computed(() => stateLabel(props.status))
 }
 .glyph.failed {
   color: var(--color-status-failed-text);
-}
-.glyph.broken {
-  color: var(--color-status-broken-text);
 }
 .glyph.unstable {
   color: var(--tor-status-unstable-text, #b45309);
@@ -232,21 +220,18 @@ span.statepill {
   font-weight: 600;
   line-height: 1.2;
 }
-/* fix-status-contrast M1: the five status tones read the TINTED pair
- * (-bg-subtle + -text) like every other status chip this lane touches
- * — the solid fills measured 4.49 (broken/Open), 3.74 (failed/New)
- * and 2.96 (unknown/Suggested) light, 2.58 dark; the pill ANATOMY
- * stays (the filled-disc + word grammar, owner ruling §3.2), only
- * the color pair moves. The tone crossfade (200ms) is unchanged. */
+/* fix-status-contrast M1 + fix-defect-icon-system §2a.2: EVERY pill
+ * is the TINTED pair (-bg-subtle + -text) like every other status
+ * chip — the unstable pair exists (brand.css's own --tor-status-*
+ * family; the old "no filled -bg role" comment was stale), muted is
+ * the neutral control pair the registry's Muted chip badge wears. The
+ * pill ANATOMY stays (the disc + word grammar, owner ruling §3.2),
+ * only the color pairs moved; the tone crossfade (200ms) is
+ * unchanged. */
 .statepill.tone-failed {
   --sp-bg: var(--color-status-failed-bg-subtle);
   --sp-fg: var(--color-status-failed-text);
   --sp-icon: var(--color-status-failed-text);
-}
-.statepill.tone-broken {
-  --sp-bg: var(--color-status-broken-bg-subtle);
-  --sp-fg: var(--color-status-broken-text);
-  --sp-icon: var(--color-status-broken-text);
 }
 .statepill.tone-passed {
   --sp-bg: var(--color-status-passed-bg-subtle);
@@ -263,18 +248,18 @@ span.statepill {
   --sp-fg: var(--color-status-unknown-text);
   --sp-icon: var(--color-status-unknown-text);
 }
-/* fixed/unstable carries no filled -bg role in the shared palette: the
- * pill fills with the tone's text token (amber) and sets the word on
- * the primary surface, lightness-correct in both themes */
+/* fixed/unstable: the amber family's own tinted pair (the --tor-status
+ * family, brand.css) — the solid inverted fill is gone (§2a.2) */
 .statepill.tone-unstable {
-  --sp-bg: var(--tor-status-unstable-text, #b45309);
-  --sp-fg: var(--color-bg-primary);
-  --sp-icon: var(--tor-status-unstable-text, #b45309);
+  --sp-bg: var(--tor-status-unstable-bg-subtle);
+  --sp-fg: var(--tor-status-unstable-text);
+  --sp-icon: var(--tor-status-unstable-text);
 }
-/* muted is a suppression, never a status hue: the neutral fill */
+/* muted is a suppression, never a status hue: the registry's Muted
+ * chip badge's own neutral pair (control surface + secondary text) */
 .statepill.tone-muted {
-  --sp-bg: var(--color-text-secondary);
-  --sp-fg: var(--color-bg-overlay);
+  --sp-bg: var(--color-control-bg);
+  --sp-fg: var(--color-text-secondary);
   --sp-icon: var(--color-text-secondary);
 }
 @media (prefers-reduced-motion: reduce) {

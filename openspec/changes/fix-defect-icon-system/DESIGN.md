@@ -196,7 +196,25 @@ outline ring with the regressed alarm beside it, not a new glyph;
 "won't fix" is a filled disc with a new mark, skipped tone. No state may
 use a non-circle glyph. No circle-family glyph may be used outside the
 defect/suggestion lifecycle: the `defect-*` and `suggestion*` names are
-reserved, and the pin enforces it (2b.4).
+reserved — and, **pinned by SOURCE, not name** (the fix round's opus
+review P1-1), no registry name outside the lifecycle set may map to the
+five lifecycle SVG sources (`lineAlertsNew`, `lineShapesDotCircle`,
+`lineAlertsFixed`, `solidCheckCircle`, `solidMinusCircle`): the old
+`dot` registry entry aliased `lineShapesDotCircle`, so the
+comparison-base mark wore the defect-OPEN glyph under a clean name. The
+pin enforces both (2b.4, glyphLaw 3 + 8).
+
+**THE REPORT-PARITY CARVE-OUT (the written ruling, opus review P1-1):**
+Allure's own status-change kinds — New, Fixed, Regressed, Malfunctioned
+— **share the triage glyph shapes ON PURPOSE on report surfaces**: the
+transitions quick-filters (`TestRunReportView` TRANSITIONS), the
+new-fails stability tag (`TestRunTable`, `TestRunGroupedList` TAG_ICON)
+and the untriaged chip (`RunOverviewView`) keep Allure's raw
+`line-alerts-*` marks because they ARE Allure's status-change concepts
+(the report is the parity surface; the root DESIGN's 1:1 sentence). The
+reservation governs the defect lifecycle's TorIcon NAME space and the
+registry's name→source table — not Allure's raw ids on report surfaces
+(those ride the §2d.3 ratchet, the S3 migration).
 
 **2a.1 The three badge grammars (and only three).**
 
@@ -311,14 +329,22 @@ is the one-line change.**
    TAIL_SETTINGS likewise.
 2. **No entity drift:** a source walk asserts that no `.vue`/`.ts` file
    under `src/` other than `glyphs.ts` and `TorIcon.vue` contains the
-   literal entity glyph names `'play'`, `'layers'`, `'shield'`,
+   literal entity glyph names `'play'`, `'layers'`, `'bug'`,
    `'charts'` as an icon value (`name="play"`, `icon: 'play'`,
    `torIcon: 'play'`). Entities must go through `ENTITY_GLYPH`. Known
    legitimate non-entity uses go on an explicit, commented allowlist
    (verified at this HEAD: `ReDerivePanel.vue:122` = the "run preview" verb,
-   `CaseDetailView.vue:310` = the "Unmute" verb).
+   `CaseDetailView.vue:310` = the "Unmute" verb). The link palette
+   (`lib/linkIcons.ts`) names registry keys as DATA, not renders — it
+   rides a file-level skip (`'bug'` sits in the palette legitimately:
+   `lineDevBug2` is the link-type bug concept too). `'shield'` left the
+   audited set with the owner's bug ruling (AttachmentChip's security
+   shield is no longer an entity collision).
 3. **Reserved names:** the `defect-*`, `suggestion*` TorIcon names
-   appear only in `glyphs.ts` (and TorIcon.vue).
+   appear only in `glyphs.ts` (and TorIcon.vue). **And by source
+   (glyphLaw 8, the fix round):** each of the five lifecycle SVG
+   sources maps from exactly its lifecycle name — no stray alias
+   (`dot` was the leak the review caught).
 4. **The stopwatch stays time-only:** `lineTimeClockStopwatch` / `'clock'`
    do not appear in `components/defects/**` and do not appear in any tab
    definition whose label is an entity ("Test runs", "Test cases").
@@ -348,9 +374,11 @@ count for the same project.
   `badgesFor(name): NavBadge[]` (0..2 entries). Defects returns
   `[open?, suggested?]` in that order, each only when its count > 0. The
   other sections return 0 or 1 badge, unchanged.
-- The link's aria-label joins every badge's aria: "Defects, 1 open
-  defect, 1211 suggestions" (`navAriaLabel` in App.vue; BottomBar
-  likewise).
+- The link's aria-label joins every badge's aria — **ONE form at every
+  count (fix round, the opus review P2-3): comma-joined always**, never
+  the count-dependent paren form: "Test runs, 3 new test runs";
+  "Defects, 1 open defect, 1211 suggestions" (`navAriaLabel` in App.vue;
+  BottomBar likewise).
 
 **NavBadge.vue** (anatomy unchanged for the existing levels):
 - Expanded chip for the two defect levels: the **count-badge grammar**
@@ -428,6 +456,42 @@ Contrast (measured in the probe on the real tokens, canvas
    Dashboards and Settings glyphs beside them (verify in the gate shots).
 
 ---
+
+### 2e. Fix-round rulings (the opus review of the zai round)
+
+The review verdict was FIX-FIRST: no P0s, two P1s, three P2s. The
+rulings this round added (each landed with its code):
+
+1. **The lifecycle sources are exclusive (P1-1).** Reserved NAMES were
+   not enough: `dot` aliased `lineShapesDotCircle`, so the
+   comparison-base mark wore the defect-OPEN glyph under a clean name.
+   Ruled: no registry name outside the lifecycle set may map to the
+   five lifecycle SVG sources — pinned by SOURCE (glyphLaw 8). The
+   `dot` registry entry is deleted; its two consumers move:
+   - **CompareButton's base mark** wears `pin` — the anchored reference
+     row; a non-circle, per the circle-family law above.
+   - **RunsRow's matched mark** wears `target` — the failure HIT the
+     signature (a bullseye, not a lifecycle circle; the pin caught this
+     second `dot` leaker the review had not named).
+2. **Report surfaces keep Allure's status-change marks (P1-1, the
+   §2a parity carve-out above).** The transitions quick-filters, the
+   new-fails tag and the untriaged chip are Allure's own concepts —
+   deliberate parity, now written down, not silent drift.
+3. **The drift list tracks the entity set (P1-2).** The audited
+   literals are `'play'/'layers'/'bug'/'charts'` (the CURRENT glyphs —
+   a stray `name="bug"` must not pass); the link palette rides a
+   file-level skip (data, not renders); `shield` left the list with the
+   owner's bug ruling.
+4. **Metrics ≠ Dashboards (P1-2).** The case tab and the composed
+   result's Metrics tab wore `lineChartsBarChartSquare` — the
+   Dashboards ENTITY source — for a non-entity concept. Ruled: Metrics
+   wears the GAUGE (`torIcon: 'gauge'`; the pinned allure set has no
+   gauge — checked: only BarChartSquare + Timeline — so the concept
+   rides the Lucide side).
+5. **The nav aria-label has ONE form (P2-3).** Comma-joined at every
+   badge count (§2c above); the count-dependent paren form is gone.
+6. **The Milestones nav rationale stays** (P2-2): the fix-one-shell
+   M10 comment is restored in `nav.ts`.
 
 ## 3. WCAG position
 

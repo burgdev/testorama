@@ -362,6 +362,15 @@ status hue. Measured exceptions, all lightness-only (hue never moves):
 The teal-emphasis pass (add-ui-nav): nav active + empty-state verb links carry the
 accent; empty states stay muted copy over the mono watermark with ONE teal action.
 
+**The nav-badge defect exception (fix-defect-icon-system §2c, owner ruling
+2026-11-22 "with the same color as in the defect view")**: the Defects rail
+badge carries the defect view's OWN lane colors — an open lane chip/dot in
+the failed pair, a suggested lane in the unknown pair — the one written
+exception to the nav's intent-only badge law. Status is never color-alone
+there: the chips hold the lane glyph beside the count, the link's aria-label
+carries both meanings, and the mini dots split corners (open top-right,
+suggested bottom-right).
+
 ## Iconography
 
 **Primary: `allureIcons`** (the ~85-icon set shipped by `@allurereport/web-components`:
@@ -376,6 +385,48 @@ Rules: one icon per concept (allureIcons wins when it exists there); never two d
 icons for the same concept within a surface; docs site keeps Zensical's theme icons
 (theme surface). Vue consumption: import the raw SVGs from the package into a `TorIcon`
 wrapper component (tree-shakeable, no Preact runtime needed) — decided in `add-ui-shell`.
+
+### The defect lifecycle grammar (fix-defect-icon-system §2a, normative)
+
+Every defect/suggestion state mark is a CIRCLE with three axes, one job each:
+
+* **Ring = phase**: a *dashed ring* is a candidate (not yet a defect); an
+  *outline ring* is active (on someone's plate: New, Open, Fixed and
+  verifying); a *filled disc* is settled (closed and sealed). A *broken
+  ring* (circle-off) is the candidate's closed form (Dismissed).
+* **Inner mark = which state**: plus = newly found; dot = acknowledged,
+  held; check = fixed; minus = withdrawn, not a defect.
+* **Tone = lane** (the §Color semantics dialect): Suggested violet,
+  Open/New red (one lane, one red — New and Open differ by the inner
+  mark and the word, never a second red), Fixed-verifying amber,
+  Closed: fixed green, Closed: not a defect grey, Dismissed and Muted
+  neutral.
+
+Outside the circle family: **triangles are alarms** (events, not states:
+`regressed` is the "reopened by a new failure" mark, `malfunctioned`
+reserved for the same role); **non-circular glyphs are modifiers** (Muted
+rides bell-off on top of a state). No state may use a non-circle glyph;
+no circle-family glyph is used outside the defect/suggestion lifecycle —
+except Allure's own status-change kinds on REPORT surfaces (the
+transitions quick-filters, the new-fails/untriaged chips), which wear
+the triage shapes deliberately: report parity, ruled in
+fix-defect-icon-system §2a/§2e.
+
+The `defect-*`/`suggestion*` TorIcon names are reserved, as are the
+entity names: **`web/src/lib/glyphs.ts` is the glyph vocabulary** —
+`ENTITY_GLYPH` (the main menu is canonical; every surface that draws an
+entity reads it) and `DEFECT_STATE_GLYPH` (state → icon + tone). No
+other file decides an icon for an entity or a defect state; TorIcon.vue
+stays the only place a name maps to an SVG source. The stopwatch
+(`clock`/`lineTimeClockStopwatch`) means TIME only (history, set-up,
+duration, slow) — never an entity, never a state. The five lifecycle
+SVG sources are EXCLUSIVE to their lifecycle names — pinned by source,
+not name (a stray registry alias may not borrow the Open glyph).
+Pinned by
+`web/tests/glyphLaw.spec.ts` (menu canonicity, entity-drift walk,
+reserved names, the lifecycle-source pin, the stopwatch law,
+state-table completeness, and the raw-`allureIcons.*` file-count
+ratchet).
 
 ## Split separator (one treatment, every resizable split)
 

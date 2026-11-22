@@ -13,6 +13,7 @@ import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
@@ -290,8 +291,17 @@ const tab = computed<CaseTab>(() => {
  *  audit: the ~55-icon allure set has no message glyph) — the house
  *  TorIcon registry is the one vocabulary for it. */
 const CASE_TABS = computed(() => [
-  { key: 'runs', label: 'Test runs', icon: allureIcons.lineTimeClockStopwatch, count: history.value.length },
-  { key: 'metrics', label: 'Metrics', icon: allureIcons.lineChartsBarChartSquare },
+  // ENTITY GLYPH (fix-defect-icon-system §2b.2): Test runs wears the
+  // menu's own play glyph — the stopwatch is a TIME concept, never an
+  // entity (the report's History and Set up keep it, this tab does not)
+  { key: 'runs', label: 'Test runs', torIcon: ENTITY_GLYPH.testruns, count: history.value.length },
+  // FIX-ROUND RULING (opus review P1-2, DESIGN §2e): Metrics wears the
+  // GAUGE — a measurement concept. The bar-chart square is the
+  // Dashboards ENTITY source (ENTITY_GLYPH.dashboards) and may not
+  // double as a tab glyph: metrics ≠ dashboards. No gauge id exists in
+  // the pinned allure set (checked: only BarChartSquare + Timeline), so
+  // the concept rides the Lucide side of the registry
+  { key: 'metrics', label: 'Metrics', torIcon: 'gauge' },
   { key: 'comments', label: 'Comments', torIcon: 'message-square', count: commentsTotal.value },
   { key: 'activity', label: 'Activity', icon: allureIcons.lineChartsTimeline },
   { key: 'links', label: 'Links', icon: allureIcons.lineGeneralLink1 },

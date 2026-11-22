@@ -103,6 +103,35 @@ export function passRatePct(counts: { passed: number; total: number }): number |
   return counts.total > 0 ? Math.round((counts.passed / counts.total) * 100) : null
 }
 
+/** THE pass share, Allure's own floor rule (fix-report-overview DESIGN
+ * §2c, ported from the vendored 3.16 oracle's getSuccessRate math):
+ * floor to TWO decimals, printed without trailing zeros — 996/1000
+ * reads "99.6%", never a rounded "100%" while four tests failed; 0
+ * total reads the EMPTY_VALUE dash (Allure prints "0"; our empty law
+ * carries the em dash). Only the donut's center adopts it this round;
+ * passRatePct keeps its callers (the ruling's §6 backlog owns the
+ * wider switch — it moves numbers on many surfaces). */
+export function formatPassShare(counts: { passed: number; total: number }): string {
+  if (counts.total <= 0) return '—'
+  const pct = Math.floor((counts.passed / counts.total) * 10000) / 100
+  return `${pct}%`
+}
+
+/** COMPACT NUMERALS, truncate-never-round (fix-report-overview DESIGN
+ * §2a rung 3): a 5+ digit count renders as a 3-significant-digit
+ * figure — 12,480 → "12.4k", 11,980 → "11.9k", 99,999 → "99.9k".
+ * TRUNCATION, not rounding, is the honesty rule: rounding made both
+ * 12,480 and 11,980 read "12k" in the probe, so passed looked equal
+ * to total — the same law as the donut's floor (formatPassShare).
+ * The full figure always stays in the sr text + title. */
+export function compactCount(n: number): string {
+  if (n < 10000) return n.toLocaleString()
+  const units = n / 1000
+  // floor to one decimal (truncate): 11,999 → 11.9k, never 12.0k
+  const t = Math.floor(units * 10) / 10
+  return `${t}k`
+}
+
 export function compact(n: number): string {
   if (n < 1000) return String(n)
   if (n < 10_000) return `${(n / 1000).toFixed(1)}k`

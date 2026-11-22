@@ -221,7 +221,9 @@ function onRowClick(v: MatrixVariant, e: Event) {
                 title="Set this variant as the base"
                 :data-testid="`pvt-setbase-${v.rid}`"
                 @click.stop="emit('set-base', v.rid)"
-              >Set as base</button>
+              >
+                Set as base
+              </button>
               <slot
                 name="lead"
                 :variant="v"
@@ -285,7 +287,9 @@ function onRowClick(v: MatrixVariant, e: Event) {
               title="Set this variant as the base"
               :data-testid="`pvt-setbase-${v.rid}`"
               @click.stop="emit('set-base', v.rid)"
-            >Set as base</button>
+            >
+              Set as base
+            </button>
             <slot
               name="lead"
               :variant="v"

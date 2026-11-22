@@ -45,7 +45,9 @@ export interface BottomTab {
   active: boolean
   /** the accessible name incl. the badge's meaning (navAriaLabel) */
   aria: string
-  badge?: NavBadgeModel | null
+  /** 0..2 badges (fix-defect-icon-system §2c: the defect tab carries
+   *  BOTH lane dots — open top-right, suggestions bottom-right) */
+  badges?: NavBadgeModel[]
 }
 
 const props = defineProps<{
@@ -127,8 +129,9 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
           :size="20"
         />
         <NavBadge
-          v-if="t.badge"
-          :badge="t.badge"
+          v-for="(b, i) in t.badges ?? []"
+          :key="`${b.level}-${i}`"
+          :badge="b"
           mini
         />
       </span>
@@ -225,8 +228,9 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
               </span>
               <span class="more-label">{{ t.label }}</span>
               <NavBadge
-                v-if="t.badge"
-                :badge="t.badge"
+                v-for="(b, i) in t.badges ?? []"
+                :key="`${b.level}-${i}`"
+                :badge="b"
               />
             </router-link>
           </li>
