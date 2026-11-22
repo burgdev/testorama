@@ -17,9 +17,11 @@ every change starts from a cited basis and ends verified by eyes.
 1. **The design basis**: which ruling/token/pattern/component
    applies — CITED (DESIGN.md section, STYLEGUIDE heading, or the
    ruling doc). No basis = inventing = rejected at review.
-2. **The reference oracle**: the run view for shells/master-detail/
-   filters/rows; the vendored Allure report for report surfaces.
-   Copy the oracle's anatomy; share its components, never re-invent.
+2. **The reference oracles**: the run view for shells/master-detail/
+   filters/rows; the vendored Allure report for report surfaces —
+   match them by default; deliberate improvements are rulings
+   (record the delta + why in the change's spec), never silent
+   drift.
 3. **Build on the tokens/components**: the .tor-* laws, the ui/
    primitives, the motion tokens. No raw values, no per-component
    focus rings/shadows/keyframes.

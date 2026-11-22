@@ -5,8 +5,10 @@ would a dev mistake this surface for its reference oracle?
 
 ## The method
 
-- The oracle: the run view for shells/master-detail; the vendored
-  Allure report for report surfaces (rule 8 parity).
+- The oracles: the run view for shells; the vendored Allure report
+  for report surfaces — parity is the DEFAULT; a deliberate
+  improvement is fine when the spec records it as a ruling (check
+  the change's spec for the delta before flagging it).
 - Judge the SCREENSHOTS (the lane's pairs) AND the live demo where
   possible: both themes, desktop + 390. Read the source for causes;
   cite file:line.

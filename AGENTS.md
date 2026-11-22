@@ -39,9 +39,11 @@ Raw `go test`/`npm`/`pnpm` are forbidden in lanes.
    `openspec/changes/` (the owner's explicit instructions ARE spec
    content, carried verbatim; deferred items come back BLOCKED with
    the user's wording, never dropped).
-6. **Allure parity** (rule 8): report/tree/icon/hierarchy surfaces
-   follow the `allure-parity` skill — the vendored report is the
-   oracle.
+6. **Allure parity is the default, not the law**: report/tree/icon
+   surfaces match the vendored report WHEN we have no reason to
+   differ; deliberate improvements are welcome and expected — but
+   they are RULINGS (recorded in the spec/design doc with the why),
+   never silent drift.
 7. **ULID display law**: ids shown to readers use the entity prefix +
    the LAST 7 chars (`RUN-2S4RW67`, `DFC-`, `CASE-`, `SUG-`, `LNK-`);
    full id in the title; front-cuts forbidden.
