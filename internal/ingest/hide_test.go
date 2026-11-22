@@ -57,9 +57,13 @@ func newHideEnv(t *testing.T) *hideEnv {
 		}
 	}
 	var err error
-	e.res1Fail, err = s.resultIDForFile(context.Background(), e.run1, "checkout-result.json")
+	ids, err := s.resultIDsForFiles(context.Background(), e.run1, []string{"checkout-result.json"})
 	if err != nil {
 		t.Fatalf("result id: %v", err)
+	}
+	e.res1Fail = ids["checkout-result.json"]
+	if e.res1Fail == "" {
+		t.Fatal("result id: checkout-result.json not found")
 	}
 	if err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
 		`SELECT case_id FROM test_results WHERE id = ?`), e.res1Fail).Scan(&e.caseID); err != nil {
@@ -233,9 +237,13 @@ func TestHideLatestResultRethreadsLatestFlag(t *testing.T) {
 		t.Fatalf("upload: %d %s", aerr.Status, aerr.Message)
 	}
 	run := res.TestRunID
-	latest, err := s.resultIDForFile(ctx, run, "checkout-attempt2-result.json")
+	ids, err := s.resultIDsForFiles(ctx, run, []string{"checkout-attempt2-result.json"})
 	if err != nil {
 		t.Fatalf("latest id: %v", err)
+	}
+	latest := ids["checkout-attempt2-result.json"]
+	if latest == "" {
+		t.Fatal("latest id: checkout-attempt2-result.json not found")
 	}
 	counts := func() (passed, failed, flaky, total int64) {
 		t.Helper()

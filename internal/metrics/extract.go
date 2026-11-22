@@ -123,9 +123,10 @@ func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, at
 	}
 
 	// Resolve producing results (id, case, start_ms): one read per
-	// distinct result file, latest seq wins — mirrors ingest's
-	// resultIDForFile. A result that has not landed yet (out-of-order)
-	// is skipped; the next batch retries.
+	// distinct result file, latest seq wins — the max-seq law ingest's
+	// chunked resolution map (resultIDsForFiles) serves per batch. A
+	// result that has not landed yet (out-of-order) is skipped; the next
+	// batch retries.
 	resultFiles := map[string]bool{}
 	for _, a := range atts {
 		resultFiles[a.ResultFile] = true
@@ -335,11 +336,21 @@ func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, at
 }
 
 // resultFor resolves the latest result row of one result file.
+// add-ingest-batching plan pin: this per-file shape is the retired
+// resultIDForFile probe's exact twin — unpinned, SQLite (stat1 absent)
+// serves it off ix_results_testrun(testrun_id, seq) to avoid the sort
+// and WALKS the run's rows newest-first (14.1ms at the 10k shape,
+// ~240× the indexed cost — EXPLAIN-verified in the change's growth
+// audit). INDEXED BY pins it to ix_results_filename on SQLite; Postgres
+// keeps its own planner (autovacuum ANALYZEs; the pin syntax doesn't
+// exist there).
 func (x *Extractor) resultFor(ctx context.Context, testRunID, file string) (resultCtx, error) {
+	// SHARED CODE (opus review fix 2): db.LatestResultCtxByFilename
+	// renders this statement for this caller AND the EXPLAIN-asserting
+	// test — the pin is suite law, not hand-copied SQL.
 	var rc resultCtx
 	err := x.db.Read.QueryRowContext(ctx, x.db.Rebind(
-		`SELECT id, case_id, start_ms FROM test_results
-		 WHERE testrun_id = ? AND filename = ? ORDER BY seq DESC LIMIT 1`), testRunID, file).
+		db.LatestResultCtxByFilename(x.db.Dialect)), testRunID, file).
 		Scan(&rc.resultID, &rc.caseID, &rc.startMs)
 	return rc, err
 }

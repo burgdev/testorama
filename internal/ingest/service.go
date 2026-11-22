@@ -12,6 +12,7 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -22,9 +23,11 @@ import (
 	"io"
 	"log/slog"
 	"path"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/burgdev/testorama/internal/blobledger"
@@ -120,6 +123,12 @@ type Service struct {
 	categoriesSeed CategoriesSeeder
 	cases          *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
 	metricx        *mh.Extractor        // post-store metric extraction (add-metric-history)
+	// attRefs memoizes per-run declared-attachment indexes across the
+	// run's batches (add-ingest-batching's growth law): ONE incremental
+	// probe per batch instead of an O(run) scan — a 16-batch 10k upload
+	// paid 16 full scans before (quadratic). Zero-value usable; guarded
+	// by its own mutex (concurrent batches on different runs share it).
+	attRefs attRefCache
 	// Audit bridges hide/unhide + resurrection into the audit writer
 	// (openspec add-deletion-hiding); nil = unaudited (bare-constructor
 	// tests). Wired post-construction like triage's Audit field.
@@ -897,10 +906,14 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// for two dead 50k batches — block-5-evidence §2.4); only committed
 	// work counts now.
 	pctx, parseSpan := obs.StartIngestStage(ctx, "parse")
-	parsed := make([]parsedFile, len(p.req.Files))
-	for i := range p.req.Files {
-		parsed[i].results, parsed[i].props, parsed[i].globals, parsed[i].err = parseFile(p.req.Files[i])
-	}
+	// Bounded parallel prepare (add-ingest-batching task 3): parseFile is
+	// pure format dispatch over immutable bytes and the per-file sha256
+	// used to be computed INSIDE the write transaction — both move onto
+	// the prepare pool, hashes minted ONCE per batch and threaded through
+	// every busy restart (file bytes are immutable for the batch's
+	// lifetime). The pool PREPARES ONLY: DB writes stay on the single
+	// serialized writer (the locked-517 law).
+	parsed, fileHashes := parseAndHashFiles(p.req.Files)
 	obs.EndOK(parseSpan)
 
 	// --- 2. Transform hooks (spec 02's order is an OBSERVABLE order —
@@ -944,7 +957,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		org:       p.org,
 		projectID: p.projectID, projectNew: p.projectNew, mintSpace: p.mintSpace,
 		testRun: p.testRun, testRunNew: p.testRunNew, autoFinish: p.autoFinish,
-		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
+		batchID: batchID, files: p.req.Files, parsed: parsed, hashes: fileHashes, now: now,
 		source: p.req.Source, executorProps: p.executorProps, lease: p.req.Lease,
 		chain: chain, transformSkipped: transformSkipped,
 	})
@@ -1132,6 +1145,121 @@ func (s *Service) observeFinish(ctx context.Context, projectID, testRunID string
 	s.opt.Metrics.TestRunFinished(projectID, d)
 }
 
+// ingestPrepareWorkers bounds the ingest prepare pool (add-ingest-batching
+// task 3): parsing, hashing and blob staging fan out over GOMAXPROCS
+// workers — floor 2, cap 8 (past that the single serialized writer and
+// the disk, not CPU, are the wall; zstd encoders run one goroutine each
+// by construction). Workers PREPARE ONLY — every DB write stays on the
+// write pool (the locked-517 single-writer law, never widened).
+func ingestPrepareWorkers() int {
+	n := runtime.GOMAXPROCS(0)
+	if n < 2 {
+		n = 2
+	}
+	if n > 8 {
+		n = 8
+	}
+	return n
+}
+
+// parseAndHashFiles is the batch's bounded parallel prepare: the pure
+// per-file parse and the sha256 (the registry-compare input) computed
+// together, index-ordered — workers write disjoint slots, the outputs
+// are parallel to files whatever the completion order. The serial path
+// is the pool of one (len(files) <= 1 skips the goroutines entirely).
+func parseAndHashFiles(files []FileInput) (parsed []parsedFile, hashes []string) {
+	parsed = make([]parsedFile, len(files))
+	hashes = make([]string, len(files))
+	one := func(i int) {
+		parsed[i].results, parsed[i].props, parsed[i].globals, parsed[i].err = parseFile(files[i])
+		sum := sha256.Sum256(files[i].Content)
+		hashes[i] = hex.EncodeToString(sum[:])
+	}
+	workers := ingestPrepareWorkers()
+	if workers <= 1 || len(files) <= 1 {
+		for i := range files {
+			one(i)
+		}
+		return parsed, hashes
+	}
+	if workers > len(files) {
+		workers = len(files)
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(files) {
+					return
+				}
+				one(i)
+			}
+		}()
+	}
+	wg.Wait()
+	return parsed, hashes
+}
+
+// rawStage is one deferred raw-plane put from commitBatch's staging
+// loop: the storage key is decided (registry versioning happened in the
+// serial loop — the landed-set dedupe is order-law), the bytes immutable
+// for the batch's lifetime.
+type rawStage struct {
+	key     string
+	content []byte
+}
+
+// stageRawFiles lands the batch's raw files on the bounded prepare pool
+// (add-ingest-batching task 3's stage workers): the raw plane was the
+// last serial blob IO inside the store transaction — every result JSON,
+// context/global file and orphan staged one stage+fsync+rename at a time
+// while the write transaction held. The pool PREPARES ONLY (the locked-517
+// single-writer law is about DB writes; these are storage puts, the same
+// law the attachments prep pool runs under) and the first error in
+// DECLARATION order fails the pass — the serial loop's law. Rename-
+// overwrite makes every put idempotent under the batch's busy restarts,
+// and the bytes still land before the transaction commits: the crash
+// window (orphan raw bytes, no registry row) is exactly the inline puts'
+// window.
+func stageRawFiles(ctx context.Context, st storage.Storage, files []rawStage) error {
+	if len(files) == 0 {
+		return nil
+	}
+	workers := ingestPrepareWorkers()
+	if workers > len(files) {
+		workers = len(files)
+	}
+	errs := make([]error, len(files))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(files) {
+					return
+				}
+				if _, perr := st.Put(ctx, files[i].key, bytes.NewReader(files[i].content)); perr != nil {
+					errs[i] = perr
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // parseFile dispatches one file to its parser. Context files contribute
 // testRun properties; categories.json is raw-only.
 func parseFile(f FileInput) ([]model.Result, []model.Property, []model.RunArtifactInput, error) {
@@ -1192,7 +1320,12 @@ type commitParams struct {
 	batchID    string
 	files      []FileInput
 	parsed     []parsedFile // parallel to files
-	now        int64
+	// hashes is the per-file sha256 precomputed by the parse pool
+	// (add-ingest-batching): pure over immutable bytes, so ONE compute
+	// serves every busy restart of this batch. nil (direct callers)
+	// falls back to an inline compute in commitBatch — same values.
+	hashes []string // parallel to files
+	now    int64
 	// chain is the transform chain RESOLVED AND APPLIED by the caller
 	// (fable B3-03): the chain runs before this transaction, so the
 	// recorded chain (testruns.transform_chain) is exactly the chain
@@ -1466,10 +1599,26 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		return out, lerr
 	}
 	out.staged = make([]stagedFile, len(p.files))
+	// sha256 prepare (add-ingest-batching): the pool minted these before
+	// the transaction; a direct caller without the precompute hashes
+	// inline — one branch, identical values (the input is immutable).
+	hashes := p.hashes
+	if len(hashes) != len(p.files) {
+		hashes = make([]string, len(p.files))
+		for i := range p.files {
+			sum := sha256.Sum256(p.files[i].Content)
+			hashes[i] = hex.EncodeToString(sum[:])
+		}
+	}
+	// RAW STAGE POOL (add-ingest-batching task 3): the staging loop's
+	// registry decisions stay serial (the landed-set dedupe is order-law),
+	// but the raw bytes' puts are deferred to the bounded prepare pool —
+	// the store transaction's blob IO was the last serial fsync wall
+	// (12.5k stage+fsync+rename round-trips at the 4000 shape).
+	var rawStaged []rawStage
 	for i := range p.files {
 		f := p.files[i]
-		sum := sha256.Sum256(f.Content)
-		st := stagedFile{input: f, hash: hex.EncodeToString(sum[:])}
+		st := stagedFile{input: f, hash: hashes[i]}
 		prevVer, prevHash, prevKey, rerr := s.latestRegistryTx(ctx, tx, p.testRun.ID, f.Name)
 		if rerr != nil {
 			return out, fmt.Errorf("registry read: %w", rerr)
@@ -1552,11 +1701,16 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 					// rows for a filename whose bytes never changed in the
 					// registry (the guard keeps the old version). Clear it.
 					st.replaced = false
-				} else if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
-					return out, fmt.Errorf("store raw: %w", perr)
+				} else {
+					// RAW STAGE POOL (add-ingest-batching task 3): the mirror-guard
+					// arm's fresh bytes join the deferred raw staging below.
+					rawStaged = append(rawStaged, rawStage{key: st.key, content: f.Content})
 				}
-			} else if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
-				return out, fmt.Errorf("store raw: %w", perr)
+			} else {
+				// RAW STAGE POOL: the general raw arm defers its put too — the
+				// registry decisions stay serial (the landed-set dedupe is
+				// order-law), the bytes' IO is pool work.
+				rawStaged = append(rawStaged, rawStage{key: st.key, content: f.Content})
 			}
 			// Every staged version that KEEPS a registry row joins the
 			// landed set with its anchor (version, key) — blob-plane stores
@@ -1569,6 +1723,15 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			st.blobPlane = true // noop over a legacy blob-keyed row
 		}
 		out.staged[i] = st
+	}
+
+	// The deferred raw staging (task 3's stage workers): every decided
+	// key lands on the bounded prepare pool — rename-overwrite idempotent
+	// under busy restarts, bytes-before-rows exactly as the inline puts
+	// were (the crash window is unchanged; the transaction's hold shrinks
+	// from the serial sum of puts to the pool's wall).
+	if serr := stageRawFiles(ctx, s.st, rawStaged); serr != nil {
+		return out, fmt.Errorf("store raw: %w", serr)
 	}
 
 	// Parse failures quarantine: raw already staged above (append-only); a
@@ -2387,22 +2550,32 @@ type landedRef struct {
 // anchor's registry row is inserted only at commit, after staging, so a
 // DB probe would miss it (optimize-read-paths TASK 0(d)).
 func (s *Service) runLandedRefsTx(ctx context.Context, tx *sql.Tx, testRunID string) (map[string]landedRef, error) {
-	rows, err := tx.QueryContext(ctx, s.db.Rebind(`
-		SELECT content_hash, version, storage_key FROM upload_files
-		WHERE testrun_id = ? AND status != 'noop'
-		ORDER BY created_at, version`), testRunID)
+	// GROWTH-LAW RESHAPE (add-ingest-batching, growth-audit evidence): the
+	// ORDER BY created_at, version forced a TEMP B-TREE sort of the run's
+	// whole registry EVERY batch (72ms at the 10k shape); the newest-wins
+	// argmax moves to Go — strictly-greater (created_at, version)
+	// replaces, same-tuple twins keep the first (any landed row serves:
+	// the bytes are identical by definition, the original walk's own
+	// law — deterministic without the sort).
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(
+		db.LandedRefsScan()), testRunID)
 	if err != nil {
 		return nil, fmt.Errorf("landed refs scan: %w", err)
 	}
 	defer rows.Close()
 	landed := map[string]landedRef{}
+	best := map[string][2]int64{} // hash → (created_at, version)
 	for rows.Next() {
 		var h, key string
 		var v int
-		if err := rows.Scan(&h, &v, &key); err != nil {
+		var ca int64
+		if err := rows.Scan(&h, &v, &key, &ca); err != nil {
 			return nil, fmt.Errorf("scan landed ref: %w", err)
 		}
-		landed[h] = landedRef{version: v, key: key}
+		if b, ok := best[h]; !ok || ca > b[0] || (ca == b[0] && int64(v) > b[1]) {
+			landed[h] = landedRef{version: v, key: key}
+			best[h] = [2]int64{ca, int64(v)}
+		}
 	}
 	return landed, rows.Err()
 }
@@ -2436,10 +2609,17 @@ func (s *Service) latestResultsForCasesTx(ctx context.Context, tx *sql.Tx, testR
 			marks[j] = "?"
 			args = append(args, id)
 		}
+		// GROWTH-LAW PIN (add-ingest-batching, growth-audit evidence on the
+		// audit DB): without stats (sqlite_stat1 absent — never ANALYZE'd)
+		// the planner serves this off ix_results_testrun to satisfy the
+		// ORDER BY and WALKS the run's index filtering the case set —
+		// 34.6µs/row at the 10k shape vs 3.2µs at 600, 3× slower than the
+		// case-led index. SHARED CODE (opus review fix 2): the builder
+		// renders this statement for this caller AND the EXPLAIN-asserting
+		// test — a pin dropped or a shape reshaped fails the suite, not the
+		// next audit.
 		rows, err := tx.QueryContext(ctx, s.db.Rebind(
-			`SELECT case_id, id FROM test_results
-				 WHERE testrun_id = ? AND is_latest = 1 AND case_id IN (`+strings.Join(marks, ",")+`)
-				 ORDER BY seq`), args...)
+			db.LatestResultsForCases(s.db.Dialect, strings.Join(marks, ","))), args...)
 		if err != nil {
 			return nil, err
 		}
@@ -2468,6 +2648,39 @@ type attLink struct {
 	mime       string
 }
 
+// attResolveChunk bounds the filenames per resolution-map IN-probe and
+// attCommitChunk the links per attachment chunk transaction
+// (add-ingest-batching): both sit under every dialect's bind-param floor
+// (999 on old SQLite builds — the latestResultsForCasesTx discipline),
+// and the commit chunk keeps the single writer's hold bounded (the B5-07
+// writer-occupancy metric) while collapsing the per-attachment
+// BeginTx/Commit round-trips to O(chunks).
+const (
+	attResolveChunk = 500
+	attCommitChunk  = 200
+)
+
+// attStage is one attachment link collected for the chunked commit:
+// content resolved (same-batch staged bytes, an earlier batch's registry
+// read-back, or a late file's bytes), the result id known (late links)
+// or pending the batched resolution map (declared refs — resolveByID).
+type attStage struct {
+	content     []byte
+	hash        string
+	name, mime  string
+	resultID    string
+	resultFile  string
+	resolveByID bool
+}
+
+// blobPrep is one DISTINCT blob's prepare result: the stored object
+// (its Size is the ledger's compressed_size input) and the
+// put-if-absent first-sighting verdict (the event's dedup flag).
+type blobPrep struct {
+	obj     storage.Object
+	existed bool
+}
+
 // storeAttachments writes content-addressed blobs (put-if-absent) and
 // attachment ref rows. Same-batch refs link directly; attachments that
 // arrive apart from their result — in an earlier or a later batch — link by
@@ -2475,6 +2688,23 @@ type attLink struct {
 // The pass additionally collects every stored attachment for the metrics
 // extraction hook (add-metric-history) — content plus declared mime with
 // the +metrics marker preserved verbatim (its job is ingest-side).
+//
+// add-ingest-batching: the pass is a pipeline now — (1) collect every
+// link in declaration order, (2) resolve result ids with ONE chunked
+// IN-probe per 500 filenames (the per-file resultIDForFile round-trip —
+// 36.25% flat of ingest CPU at the 4000 shape, pprof in the change's
+// proposal — is dead), (3) gate the cached late links against LIVE
+// result rows (one pk IN-probe per chunk — a link to a deleted row is
+// dropped from the jobs and the cache, never a FOREIGN KEY 500; opus
+// review fix 1), (4) stage the DISTINCT blobs on the bounded prepare
+// pool (put-if-absent stays per-blob: the content-address
+// rewrite-always law, spec 03), (5) land rows + ledger increments +
+// attachment.stored events in ONE transaction per 200 links (the
+// per-blob BeginTx+Exec+Commit plus standalone emit — 42.7% cum —
+// collapses to O(chunks)). Per-link semantics are byte-identical: the
+// unique ref dedupes on (result_id, name, hash), the ledger increments
+// only on NEW ref rows, and the event's dedup flag reports the
+// sequential store's first-sighting verdict per hash.
 func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunID string,
 	staged []stagedFile, parsed []parsedFile, results []model.Result) ([]mh.Attachment, error) {
 	// TEST SEAM (fix-b5-quick B5-04, mirrors commitBatchFault): injects an
@@ -2501,9 +2731,14 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 			ResultFile: resultFile, Name: name, Source: source, Mime: mime, Content: content})
 	}
 
-	// Results carrying attachment refs: same-batch bytes, or a file that
-	// landed in an EARLIER batch (registry lookup by source name).
+	var jobs []attStage
 	linked := map[string]map[string]bool{} // result id → linked names (retirement set)
+
+	// Pass 1 — results carrying attachment refs: same-batch bytes, or a
+	// file that landed in an EARLIER batch (registry lookup by source
+	// name). The result id is DEFERRED to the resolution map below; a
+	// declared source whose bytes are nowhere yet is skipped (it may
+	// arrive in a later batch).
 	for ri := range results {
 		r := &results[ri]
 		for _, att := range r.Attachments {
@@ -2517,27 +2752,26 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 			} else {
 				continue // may arrive in a later batch
 			}
-			resultID, err := s.resultIDForFile(ctx, testRunID, r.Source)
-			if err != nil {
-				// The blob plane is the ONLY copy for this file (the raw Put
-				// was skipped at write time): a failed result lookup must fail
-				// the batch, not silently orphan the registry row's blob key.
-				return nil, fmt.Errorf("attachment result link %s: %w", r.Source, err)
-			}
-			if err := s.storeAttachmentBlob(ctx, org, projectID, testRunID, content, hash,
-				att.Name, att.Type, resultID, r.Source, now); err != nil {
-				return nil, fmt.Errorf("attachment blob store %s: %w", att.Source, err)
-			}
-			recordLinkedRef(linked, resultID, att.Name)
+			jobs = append(jobs, attStage{content: content, hash: hash,
+				name: att.Name, mime: att.Type, resultFile: r.Source, resolveByID: true})
 			collected(r.Source, att.Source, att.Name, att.Type, content)
 		}
 	}
 
-	// Attachment files arriving AFTER their result: link by source name
-	// within the testRun scope (raw-only files with no parsed results).
-	// The reference index is built ONCE, lazily — only when a late
-	// attachment actually needs it (the results-with-attachments common
-	// path never scans).
+	// Pass 2 — attachment files arriving AFTER their result: link by
+	// source name within the testRun scope (raw-only files with no parsed
+	// results). The reference index is the run's CACHED one, built lazily
+	// and INCREMENTALLY (only results landed since the last batch — the
+	// growth law); its links already know their result id. A replacement
+	// anywhere in this batch invalidates the run's cache first: replaced
+	// rows died under fresh seqs and dead links must not survive.
+	anyReplaced := false
+	for i := range staged {
+		if staged[i].replaced {
+			anyReplaced = true
+			break
+		}
+	}
 	var refIndex *attRefIndex
 	for i := range staged {
 		st := &staged[i]
@@ -2552,23 +2786,187 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 		// transient failure heals here. Fresh blob-plane files (no row,
 		// add-storage-v3) flow through too: version > 0, same reasoning.
 		if refIndex == nil {
-			refIndex = s.buildAttRefIndex(ctx, testRunID)
+			refIndex = s.refIndexFor(ctx, testRunID, anyReplaced)
 		}
 		for _, link := range refIndex.linksFor(base) {
-			if err := s.storeAttachmentBlob(ctx, org, projectID, testRunID, st.input.Content, st.hash,
-				link.name, link.mime, link.resultID, link.resultFile, now); err != nil {
-				return nil, fmt.Errorf("late attachment blob store %s: %w", base, err)
-			}
-			recordLinkedRef(linked, link.resultID, link.name)
+			jobs = append(jobs, attStage{content: st.input.Content, hash: st.hash,
+				name: link.name, mime: link.mime, resultID: link.resultID, resultFile: link.resultFile})
 			collected(link.resultFile, base, link.name, link.mime, st.input.Content)
 		}
 	}
+
+	// The resolution map (task 1): ONE filename-IN probe per chunk — the
+	// precedent is the attRefIndex/runLanded single-scan law, and
+	// ix_results_filename serves every name at O(log n). A declared
+	// source with NO result row still fails the batch: the blob plane is
+	// the ONLY copy for this file (the per-file probe's law, verbatim).
+	var pending []string
+	seenFile := map[string]bool{}
+	for i := range jobs {
+		if jobs[i].resolveByID && !seenFile[jobs[i].resultFile] {
+			seenFile[jobs[i].resultFile] = true
+			pending = append(pending, jobs[i].resultFile)
+		}
+	}
+	if len(pending) > 0 {
+		resolved, rerr := s.resultIDsForFiles(ctx, testRunID, pending)
+		if rerr != nil {
+			return nil, fmt.Errorf("attachment result link: %w", rerr)
+		}
+		for i := range jobs {
+			if !jobs[i].resolveByID {
+				continue
+			}
+			id, ok := resolved[jobs[i].resultFile]
+			if !ok {
+				return nil, fmt.Errorf("attachment result link %s: %w", jobs[i].resultFile, sql.ErrNoRows)
+			}
+			jobs[i].resultID = id
+		}
+	}
+
+	// LATE-LINK LIVENESS (opus review fix 1): the cached index's links
+	// can point at result rows that died AFTER the cache folded them —
+	// a replacement deletes rows with no invalidation a later batch can
+	// see (a replacement-only batch never touches the index), and ops'
+	// quota purge deletes results from OUTSIDE ingest entirely
+	// (quota.go — no ingest cache to reach). An unguarded dead link
+	// fails the chunk's INSERT on the attachments FOREIGN KEY: a 500 on
+	// every retry until restart (the review's four-batch repro). ONE pk
+	// IN-probe per chunk of distinct late-link ids, at the moment of
+	// use: dead links drop from the jobs AND from the run's cached
+	// index — every deletion path covered, no invalidation folklore.
+	// Pass-1 (resolveByID) links are EXEMPT: the resolution map just
+	// answered them from live rows, and their fail-batch law is the
+	// blob-plane durability contract, byte-identical to the retired
+	// probe's.
+	var lateIDs []string
+	seenLate := map[string]bool{}
+	for i := range jobs {
+		if jobs[i].resolveByID || seenLate[jobs[i].resultID] {
+			continue
+		}
+		seenLate[jobs[i].resultID] = true
+		lateIDs = append(lateIDs, jobs[i].resultID)
+	}
+	if len(lateIDs) > 0 {
+		alive, aerr := s.aliveResultIDs(ctx, lateIDs)
+		if aerr != nil {
+			return nil, fmt.Errorf("late-link liveness: %w", aerr)
+		}
+		dead := map[string]bool{}
+		for _, id := range lateIDs {
+			if !alive[id] {
+				dead[id] = true
+			}
+		}
+		if len(dead) > 0 {
+			keep := jobs[:0]
+			for i := range jobs {
+				if !jobs[i].resolveByID && dead[jobs[i].resultID] {
+					continue
+				}
+				keep = append(keep, jobs[i])
+			}
+			jobs = keep
+			s.dropDeadAttRefLinks(testRunID, dead)
+		}
+	}
+
+	// The bounded parallel prepare (task 3): ONE put-if-absent per
+	// DISTINCT hash — content addressing makes the write idempotent and
+	// duplicate links (the -dupfrac shapes) share one sighting's verdict.
+	// Storage puts ONLY — the pool overlaps the fs stage's fsync WAITS
+	// (the wall is off-CPU, the review's profile finding: ~59s of the 84s
+	// pass; zstd runs where content is compressible). DB writes stay on
+	// the single serialized writer (locked-517). The first error in
+	// DECLARATION order fails the pass — the sequential store's law, not
+	// whichever worker lost the race.
+	hashes := make([]string, 0, len(jobs))
+	contentByHash := map[string][]byte{}
+	for i := range jobs {
+		h := jobs[i].hash
+		if _, ok := contentByHash[h]; !ok {
+			contentByHash[h] = jobs[i].content
+			hashes = append(hashes, h)
+		}
+	}
+	prep := make(map[string]blobPrep, len(hashes))
+	if len(hashes) > 0 {
+		prepBySlot := make([]blobPrep, len(hashes))
+		prepErrs := make([]error, len(hashes))
+		workers := ingestPrepareWorkers()
+		if workers > len(hashes) {
+			workers = len(hashes)
+		}
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					i := int(next.Add(1)) - 1
+					if i >= len(hashes) {
+						return
+					}
+					h := hashes[i]
+					obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(org, h),
+						bytes.NewReader(contentByHash[h]))
+					if err != nil {
+						prepErrs[i] = fmt.Errorf("blob put %s: %w", h[:12], err)
+						continue
+					}
+					prepBySlot[i] = blobPrep{obj: obj, existed: existed}
+				}
+			}()
+		}
+		wg.Wait()
+		for _, err := range prepErrs {
+			if err != nil {
+				return nil, err
+			}
+		}
+		for i, h := range hashes {
+			prep[h] = prepBySlot[i]
+		}
+	}
+
+	// The chunk transactions (task 2): rows + ledger + events, ONE tx per
+	// attCommitChunk links. seenHash carries the per-hash first-sighting
+	// verdict ACROSS chunks in declaration order — the dedup flag the
+	// sequential per-blob puts would have reported, link for link.
+	seenHash := map[string]bool{}
+	evSeq := ids.NewEventSequencer()
+	for start := 0; start < len(jobs); start += attCommitChunk {
+		end := start + attCommitChunk
+		if end > len(jobs) {
+			end = len(jobs)
+		}
+		chunk := jobs[start:end]
+		if err := s.commitAttachmentChunk(ctx, org, projectID, testRunID,
+			chunk, prep, seenHash, evSeq, now); err != nil {
+			return nil, err
+		}
+		for i := range chunk {
+			recordLinkedRef(linked, chunk[i].resultID, chunk[i].name)
+		}
+	}
+
 	// Storage v2 (add-storage-v2): attachments_json is the LINKING STATE —
 	// refs that now have an attachments row are retired from the JSON in
 	// one bounded pass (best-effort: the one-time migration backfill
 	// converges whatever a crash here leaves behind, and a stale ref can
 	// only produce a deduped no-op re-link).
 	s.retireLinkedAttachmentRefs(ctx, testRunID, linked)
+	// The retirement REWROTE attachments_json: prune the same (result,
+	// name) pairs from the run's cached index so a later batch's late
+	// attachment does not re-link (and re-emit) an already-retired ref —
+	// the full rescan this cache replaced never saw retired refs. If the
+	// retirement itself failed (best-effort law), the pruned cache is the
+	// CONSERVATIVE answer: the leftover declared ref is inert and the
+	// storage backfill converges it.
+	s.pruneAttRefIndex(testRunID, linked)
 	return metricAtts, nil
 }
 
@@ -2716,55 +3114,148 @@ func retireRefs(refsJSON string, linked map[string]bool) (string, bool) {
 // refcount tracks live refs exactly — the increment fires only when a NEW
 // ref row was inserted (the (result_id, name, hash) unique ref dedupes;
 // a conflict means no new ref, no increment).
+//
+// add-ingest-batching: this is the ONE-LINK form of the batched commit —
+// storeAttachments lands its chunk transactions over the same helper, so
+// single-link and batched writes share one law (rows + ledger + event in
+// one tx, the ledger gated on a NEW ref row). The event id is sequenced
+// (monotonic within its own transaction) instead of standalone-minted —
+// consumers replay ids opaquely; ordering within the tx is preserved.
 func (s *Service) storeAttachmentBlob(ctx context.Context, org, projectID, testRunID string,
 	content []byte, hash, name, declaredMime, resultID, resultFile string, now int64) error {
 	orgID := org // the resolved request org (slice 2: never the literal default)
-	obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(orgID, hash), strings.NewReader(string(content)))
+	obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(orgID, hash), bytes.NewReader(content))
 	if err != nil {
 		return fmt.Errorf("blob put %s: %w", hash[:12], err)
 	}
-	mime := effectiveMime(content, declaredMime)
+	lk := attStage{content: content, hash: hash, name: name, mime: declaredMime,
+		resultID: resultID, resultFile: resultFile}
+	return s.commitAttachmentChunk(ctx, orgID, projectID, testRunID,
+		[]attStage{lk}, map[string]blobPrep{hash: {obj: obj, existed: existed}},
+		map[string]bool{}, ids.NewEventSequencer(), now)
+}
+
+// commitAttachmentChunk lands up to attCommitChunk links in ONE write
+// transaction: attachment ref rows (ON CONFLICT (result_id, name, hash)
+// DO NOTHING — the unique-ref dedupe), the blobs-ledger increments for
+// NEW ref rows only (RowsAffected — refcount tracks live refs exactly,
+// the add-storage-quotas law), and the attachment.stored events with
+// sequenced ids (monotonic within the transaction — the commitBatch
+// outbox law). The event's dedup flag is the sequential store's
+// first-sighting verdict: prep[hash].existed for the hash's first link
+// of the pass, true afterwards — exactly what back-to-back per-blob puts
+// would report, link for link. Callers own seenHash ACROSS chunks so the
+// verdict stays declaration-ordered over the whole pass.
+func (s *Service) commitAttachmentChunk(ctx context.Context, orgID, projectID, testRunID string,
+	links []attStage, prep map[string]blobPrep, seenHash map[string]bool,
+	evSeq *ids.EventSequencer, now int64) error {
 	tx, terr := s.db.Write.BeginTx(ctx, nil)
 	if terr != nil {
-		return fmt.Errorf("attachments tx %s: %w", hash[:12], terr)
+		return fmt.Errorf("attachments tx: %w", terr)
 	}
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
-	res, ierr := tx.ExecContext(ctx, q(`
-		INSERT INTO attachments (rid, id, org_id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (result_id, name, hash) DO NOTHING`),
-		model.InternalRid(resultID, name, hash), ids.New(), orgID, projectID, testRunID, resultID, name, mime,
-		len(content), hash, blobKey(orgID, hash), now)
-	if ierr == nil {
-		if n, _ := res.RowsAffected(); n > 0 {
-			// size = uncompressed bytes (usage truth); compressed_size =
-			// stored bytes where the storage layer reports them. The ledger
-			// is keyed (org_id, hash) — cross-org dedupe FORBIDDEN (rule 7b:
-			// a shared hash across tenants is an existence oracle).
-			// blobledger.Ref is the ONE upsert seam (fable B3-04).
-			ierr = blobledger.Ref(ctx, tx, q, orgID, hash, int64(len(content)), obj.Size, now)
+	for i := range links {
+		lk := &links[i]
+		p := prep[lk.hash]
+		mime := effectiveMime(lk.content, lk.mime)
+		res, ierr := tx.ExecContext(ctx, q(`
+			INSERT INTO attachments (rid, id, org_id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (result_id, name, hash) DO NOTHING`),
+			model.InternalRid(lk.resultID, lk.name, lk.hash), ids.New(), orgID, projectID, testRunID, lk.resultID, lk.name, mime,
+			len(lk.content), lk.hash, blobKey(orgID, lk.hash), now)
+		if ierr == nil {
+			if n, _ := res.RowsAffected(); n > 0 {
+				// size = uncompressed bytes (usage truth); compressed_size =
+				// stored bytes where the storage layer reports them. The ledger
+				// is keyed (org_id, hash) — cross-org dedupe FORBIDDEN (rule 7b:
+				// a shared hash across tenants is an existence oracle).
+				// blobledger.Ref is the ONE upsert seam (fable B3-04).
+				ierr = blobledger.Ref(ctx, tx, q, orgID, lk.hash, int64(len(lk.content)), p.obj.Size, now)
+			}
+		}
+		if ierr != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("attachment rows %s: %w", lk.name, ierr)
+		}
+		dedup := p.existed || seenHash[lk.hash]
+		seenHash[lk.hash] = true
+		e := events.New(events.AttachmentStored, projectID, testRunID,
+			map[string]any{"name": lk.name, "hash": lk.hash,
+				"ref": blobKey(orgID, lk.hash), "dedup": dedup, "resultFile": lk.resultFile})
+		e.ID = evSeq.Next()
+		if ierr := s.emit(ctx, tx, e); ierr != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("attachment event %s: %w", lk.name, ierr)
 		}
 	}
-	if ierr != nil {
-		_ = tx.Rollback()
-		return fmt.Errorf("attachment rows %s: %w", name, ierr)
-	}
 	if cerr := tx.Commit(); cerr != nil {
-		return fmt.Errorf("attachment commit %s: %w", name, cerr)
+		return fmt.Errorf("attachment commit: %w", cerr)
 	}
-	s.emitStandalone(ctx, events.New(events.AttachmentStored, projectID, testRunID,
-		map[string]any{"name": name, "hash": hash,
-			"ref": blobKey(orgID, hash), "dedup": existed, "resultFile": resultFile}))
 	return nil
 }
 
-// resultIDForFile resolves the latest result row for a source filename.
-func (s *Service) resultIDForFile(ctx context.Context, testRunID, filename string) (string, error) {
-	var id string
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT id FROM test_results WHERE testrun_id = ? AND filename = ? ORDER BY seq DESC LIMIT 1`),
-		testRunID, filename).Scan(&id)
-	return id, err
+// resultIDsForFiles resolves the LATEST result row per source filename in
+// ONE chunked IN-probe (add-ingest-batching task 1): up to
+// attResolveChunk filenames per statement on ix_results_filename —
+// the batched form of the per-file probe it RETIRED. add-ingest-batching
+// review: the per-file shape `WHERE testrun_id=? AND filename=? ORDER BY
+// seq DESC LIMIT 1` planned onto ix_results_testrun(testrun_id, seq)
+// (chosen to serve the ORDER BY without a sort) and WALKED the run's
+// rows newest-first, fetching each table row to filter filename —
+// 1-6ms at the 4000 shape vs ~25µs through ix_results_filename
+// (~240×, EXPLAIN verified; sqlite_stat1 absent — never ANALYZE'd).
+// The method is DELETED, not fixed: the shape must not survive for any
+// caller. The max-seq row wins per name — the ORDER BY seq DESC LIMIT 1
+// law the retired probe served.
+func (s *Service) resultIDsForFiles(ctx context.Context, testRunID string, filenames []string) (map[string]string, error) {
+	out := make(map[string]string, len(filenames))
+	for start := 0; start < len(filenames); start += attResolveChunk {
+		end := start + attResolveChunk
+		if end > len(filenames) {
+			end = len(filenames)
+		}
+		chunk := filenames[start:end]
+		ph := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)+1)
+		args = append(args, testRunID)
+		for i, f := range chunk {
+			ph[i] = "?"
+			args = append(args, f)
+		}
+		// SHARED CODE (opus review fix 2): the builder renders this
+		// statement for the pass AND the EXPLAIN test.
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			db.ResultIDsForFiles(strings.Join(ph, ","))), args...)
+		if err != nil {
+			return nil, fmt.Errorf("result id map: %w", err)
+		}
+		type mark struct {
+			id  string
+			seq int64
+		}
+		best := map[string]mark{}
+		for rows.Next() {
+			var fn, id string
+			var seq int64
+			if err := rows.Scan(&fn, &id, &seq); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("result id map scan: %w", err)
+			}
+			if b, ok := best[fn]; !ok || seq > b.seq {
+				best[fn] = mark{id: id, seq: seq}
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("result id map walk: %w", err)
+		}
+		rows.Close()
+		for fn, b := range best {
+			out[fn] = b.id
+		}
+	}
+	return out, nil
 }
 
 // attRefIndex groups the testRun's declared attachment refs by source
@@ -2780,21 +3271,83 @@ type attRefIndex struct {
 
 func (x *attRefIndex) linksFor(base string) []attLink { return x.byBase[base] }
 
-// buildAttRefIndex scans the testRun's results once, parsing each
-// result's declared attachments into base → links (late-attachment
-// linking).
-func (s *Service) buildAttRefIndex(ctx context.Context, testRunID string) *attRefIndex {
-	x := &attRefIndex{byBase: map[string][]attLink{}}
+// snapshot deep-copies the index for a caller that reads it OUTSIDE the
+// cache mutex (storeAttachments' pass-2 linksFor loop): a CONCURRENT
+// batch on the same run may fold increments or prune retired links into
+// the shared internal index at any moment — the race the server battery
+// caught (TestConcurrentIdenticalUploadsIdempotent). The copy is one per
+// batch, O(live links) — noise next to the incremental probe it rides.
+func (x *attRefIndex) snapshot() *attRefIndex {
+	cp := &attRefIndex{byBase: make(map[string][]attLink, len(x.byBase))}
+	for base, links := range x.byBase {
+		ls := make([]attLink, len(links))
+		copy(ls, links)
+		cp.byBase[base] = ls
+	}
+	return cp
+}
+
+// attRefCache memoizes per-run declared-attachment indexes across the
+// run's batches (add-ingest-batching's growth law, opus review: the
+// per-batch full scan is O(batches × run) — quadratic at the 10k shape).
+// Zero-value usable (lazy map under the mutex).
+type attRefCache struct {
+	mu    sync.Mutex
+	byRun map[string]*attRefRunState
+}
+
+// attRefRunState is one run's cached index plus its high-water mark: the
+// max test_results.seq folded in. Bounded: a cache past
+// attRefCacheMaxRuns drops everything — upload sessions are few, and a
+// dropped run pays exactly one full scan on its next need.
+type attRefRunState struct {
+	index     *attRefIndex
+	highWater int64
+}
+
+const attRefCacheMaxRuns = 16
+
+// refIndexFor returns the run's declared-attachment index as an
+// immutable SNAPSHOT for the caller (the shared internal index mutates
+// under the mutex — concurrent batches on the same run fold and prune
+// it; the snapshot law above), folding in ONLY the results landed since
+// the last call (`seq > highWater` — ix_results_testrun's exact shape:
+// ONE incremental probe per batch, amortized O(run) across the whole
+// upload instead of O(batches × run)). totalInvalidate drops the run's
+// cached state first: a replaced file DELETED rows and re-landed them
+// under fresh seqs — the cache must not serve links to dead result rows.
+// Reads are best-effort like the scan it replaces (a probe failure
+// returns the cache as-is; the late-link pass tolerates an index that
+// lags a just-failed read).
+func (s *Service) refIndexFor(ctx context.Context, testRunID string, totalInvalidate bool) *attRefIndex {
+	s.attRefs.mu.Lock()
+	defer s.attRefs.mu.Unlock()
+	if s.attRefs.byRun == nil {
+		s.attRefs.byRun = map[string]*attRefRunState{}
+	}
+	st := s.attRefs.byRun[testRunID]
+	if st == nil || totalInvalidate {
+		if st == nil && len(s.attRefs.byRun) >= attRefCacheMaxRuns {
+			s.attRefs.byRun = map[string]*attRefRunState{}
+		}
+		st = &attRefRunState{index: &attRefIndex{byBase: map[string][]attLink{}}}
+		s.attRefs.byRun[testRunID] = st
+	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT id, filename, attachments_json FROM test_results WHERE testrun_id = ?`), testRunID)
+		db.RefIndexIncrement()), testRunID, st.highWater)
 	if err != nil {
-		return x
+		return st.index.snapshot()
 	}
 	defer rows.Close()
+	maxSeq := st.highWater
 	for rows.Next() {
 		var id, filename, refs string
-		if err := rows.Scan(&id, &filename, &refs); err != nil {
-			return x
+		var seq int64
+		if err := rows.Scan(&id, &filename, &refs, &seq); err != nil {
+			return st.index.snapshot()
+		}
+		if seq > maxSeq {
+			maxSeq = seq
 		}
 		var atts []model.AttachmentInput
 		if json.Unmarshal([]byte(refs), &atts) != nil {
@@ -2802,11 +3355,104 @@ func (s *Service) buildAttRefIndex(ctx context.Context, testRunID string) *attRe
 		}
 		for _, a := range atts {
 			base := path.Base(a.Source)
-			x.byBase[base] = append(x.byBase[base], attLink{
+			st.index.byBase[base] = append(st.index.byBase[base], attLink{
 				resultID: id, resultFile: filename, name: a.Name, mime: a.Type})
 		}
 	}
-	return x
+	st.highWater = maxSeq
+	return st.index.snapshot()
+}
+
+// pruneAttRefIndex drops the retired (result, name) links from the run's
+// cached index — the mirror of retireLinkedAttachmentRefs' JSON rewrite,
+// keeping the cache exact for later batches (a retired ref must not
+// re-link and re-emit). No-op when the run is uncached.
+func (s *Service) pruneAttRefIndex(testRunID string, linked map[string]map[string]bool) {
+	if len(linked) == 0 {
+		return
+	}
+	s.attRefs.mu.Lock()
+	defer s.attRefs.mu.Unlock()
+	st := s.attRefs.byRun[testRunID]
+	if st == nil {
+		return
+	}
+	for base, links := range st.index.byBase {
+		kept := links[:0]
+		for _, lk := range links {
+			if linked[lk.resultID][lk.name] {
+				continue
+			}
+			kept = append(kept, lk)
+		}
+		st.index.byBase[base] = kept
+	}
+}
+
+// dropDeadAttRefLinks removes every cached link whose result row died —
+// the liveness sweep's cache half (opus review fix 1): a dead link must
+// not survive to a later batch. No-op when the run is uncached.
+func (s *Service) dropDeadAttRefLinks(testRunID string, dead map[string]bool) {
+	if len(dead) == 0 {
+		return
+	}
+	s.attRefs.mu.Lock()
+	defer s.attRefs.mu.Unlock()
+	st := s.attRefs.byRun[testRunID]
+	if st == nil {
+		return
+	}
+	for base, links := range st.index.byBase {
+		kept := links[:0]
+		for _, lk := range links {
+			if dead[lk.resultID] {
+				continue
+			}
+			kept = append(kept, lk)
+		}
+		st.index.byBase[base] = kept
+	}
+}
+
+// aliveResultIDs answers which of ids still have a live test_results
+// row — ONE primary-key IN-probe per chunk of ids (attResolveChunk
+// bound), the moment-of-use liveness gate for cached late links (opus
+// review fix 1). Covers EVERY deletion path — replacements inside
+// ingest and the ops quota purge alike — without cache invalidation.
+func (s *Service) aliveResultIDs(ctx context.Context, ids []string) (map[string]bool, error) {
+	alive := map[string]bool{}
+	for start := 0; start < len(ids); start += attResolveChunk {
+		end := start + attResolveChunk
+		if end > len(ids) {
+			end = len(ids)
+		}
+		chunk := ids[start:end]
+		ph := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for i, id := range chunk {
+			ph[i] = "?"
+			args = append(args, id)
+		}
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT id FROM test_results WHERE id IN (`+strings.Join(ph, ",")+`)`), args...)
+		if err != nil {
+			return nil, fmt.Errorf("liveness probe: %w", err)
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("liveness scan: %w", err)
+			}
+			alive[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("liveness walk: %w", err)
+		}
+		rows.Close()
+	}
+	return alive, nil
 }
 
 // attachmentFromRegistry reads back a previously uploaded file's bytes by

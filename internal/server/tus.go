@@ -99,6 +99,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/blobledger"
+	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
@@ -826,9 +827,16 @@ type attLinkTus struct {
 // linking, same shape as the batch lane's scan).
 func (p *tusPlane) resolveLinks(ctx context.Context, testRun, base, resultFile string) []attLinkTus {
 	if resultFile != "" {
+		// add-ingest-batching plan pin: the per-file shape is the retired
+		// resultIDForFile probe's twin — unpinned, SQLite (stat1 absent)
+		// walks ix_results_testrun(testrun_id, seq) newest-first to dodge
+		// the sort (the disease the growth audit buried). SHARED CODE (opus
+		// review fix 2): db.LatestResultIDByFilename renders it for this
+		// caller AND the EXPLAIN-asserting test — a pin dropped here fails
+		// the suite, not the next audit.
 		var id string
 		err := p.srv.db.Read.QueryRowContext(ctx, p.srv.db.Rebind(
-			`SELECT id FROM test_results WHERE testrun_id = ? AND filename = ? ORDER BY seq DESC LIMIT 1`),
+			db.LatestResultIDByFilename(p.srv.db.Dialect)),
 			testRun, resultFile).Scan(&id)
 		if err == nil {
 			return []attLinkTus{{resultID: id, name: base}}
