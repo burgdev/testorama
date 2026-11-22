@@ -1,55 +1,100 @@
 <script setup lang="ts">
+/**
+ * THE toast stack (add-design-system S2 containment edit, §7.3 M3c):
+ * teleported to `#tor-toasts` — a DIRECT BODY CHILD `ui/layers.ts`'s
+ * inert set never touches, so a "Copied"/"Saved"/error from inside an
+ * open dialog still reaches the reader. The outlets are created by
+ * `installLayers` (main.ts) before the app mounts; ToastStack also
+ * ensures them itself so unit-test mounts without the binding work.
+ *
+ * THE TABINDEX RULE (§7.3): while a modal layer is open, every toast
+ * action button carries `tabindex="-1"` — clickable, but OUT of the
+ * Tab order, so the modal's containment holds (the reader's Tab
+ * never escapes the dialog into a toast). Reads the live stack state
+ * through `onLayersChange`; the coalescing and the zen queue stay
+ * S-L's. The containment edit also moved the toast surface onto the
+ * shared `--tor-shadow-overlay` token (one shadow ladder — recorded
+ * for the landing; the opus-review fix round asked for the note).
+ */
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useToastStore } from '@/stores/toast'
+import { ensureShellOutlets, hasModalLayer, onLayersChange } from '@/components/ui/layers'
 import TorIcon from './TorIcon.vue'
 
 const store = useToastStore()
 const { toasts } = storeToRefs(store)
+
+// SETUP scope, not onMounted (the opus-review fix round): the Teleport
+// resolves its `to` target during the FIRST render — onMounted ran
+// after it, so a unit-test mount without the router binding failed
+// against a missing #tor-toasts.
+ensureShellOutlets()
+
+const modalOpen = ref(hasModalLayer())
+let unsubscribe: (() => void) | undefined
+
+onMounted(() => {
+  unsubscribe = onLayersChange(() => {
+    modalOpen.value = hasModalLayer()
+  })
+})
+onBeforeUnmount(() => unsubscribe?.())
+
+/** §7.3: toast verbs leave the tab order while a modal layer owns focus */
+const actionTabindex = computed(() => (modalOpen.value ? '-1' : undefined))
 </script>
 
 <template>
-  <div
-    class="toast-region"
-    role="status"
-    aria-live="polite"
-  >
+  <Teleport to="#tor-toasts">
     <div
-      v-for="t in toasts"
-      :key="t.id"
-      class="toast"
-      :class="t.kind"
-      data-testid="toast"
+      class="toast-region"
+      role="status"
+      aria-live="polite"
     >
-      <TorIcon
-        :name="t.kind === 'error' ? 'alert' : t.kind === 'success' ? 'check' : 'help'"
-        :size="14"
-      />
-      <span class="toast-text">{{ t.text }}</span>
-      <button
-        v-if="t.action"
-        class="toast-action"
-        type="button"
-        :data-testid="`toast-action-${t.action.label.toLowerCase()}`"
-        @click="store.runAction(t.id)"
-      >
-        {{ t.action.label }}
-      </button>
-      <button
-        class="toast-close"
-        type="button"
-        aria-label="Dismiss"
-        @click="store.dismiss(t.id)"
+      <div
+        v-for="t in toasts"
+        :key="t.id"
+        class="toast"
+        :class="t.kind"
+        data-testid="toast"
       >
         <TorIcon
-          name="x"
-          :size="12"
+          :name="t.kind === 'error' ? 'alert' : t.kind === 'success' ? 'check' : 'help'"
+          :size="14"
         />
-      </button>
+        <span class="toast-text">{{ t.text }}</span>
+        <button
+          v-if="t.action"
+          class="toast-action"
+          type="button"
+          :tabindex="actionTabindex"
+          :data-testid="`toast-action-${t.action.label.toLowerCase()}`"
+          @click="store.runAction(t.id)"
+        >
+          {{ t.action.label }}
+        </button>
+        <button
+          class="toast-close"
+          type="button"
+          aria-label="Dismiss"
+          :tabindex="actionTabindex"
+          @click="store.dismiss(t.id)"
+        >
+          <TorIcon
+            name="x"
+            :size="12"
+          />
+        </button>
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
+/* the region floats above every layer (§7.3 M3c): layer containers
+ * step z-index by 10 from 1000; toasts outrank them all by an order of
+ * magnitude so a toast from inside a dialog paints above its backdrop */
 .toast-region {
   position: fixed;
   bottom: var(--tor-space-6);
@@ -57,7 +102,7 @@ const { toasts } = storeToRefs(store)
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  z-index: 60;
+  z-index: 100000;
   max-width: min(420px, calc(100vw - 48px));
 }
 .toast {
@@ -68,16 +113,13 @@ const { toasts } = storeToRefs(store)
   border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   border: 1px solid var(--color-border-default);
-  box-shadow: var(--tor-shadow-md);
+  box-shadow: var(--tor-shadow-overlay);
   font-size: var(--tor-text-sm);
   color: var(--color-text-primary);
-  animation: toast-in var(--tor-motion-base) var(--tor-ease-out);
-}
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+  /* the shared reveal keyframe (§6.2/§6.5 — L12: one keyframe set in
+   * base.css): toast rise 8px in, token-driven, off under reduced
+   * motion through the token block */
+  animation: tor-rise-in var(--tor-motion-base) var(--tor-ease-out);
 }
 .toast.error {
   border-color: var(--color-intent-danger-border);

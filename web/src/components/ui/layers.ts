@@ -1,0 +1,541 @@
+/**
+ * THE layer stack (add-design-system S2, DESIGN.md §7.3): the single
+ * owner of Esc, per-layer containers, the inert set, focus on
+ * open/return, and the traversal API the router binding reads.
+ *
+ * ROUTER-FREE BY LAW (§2.1, review M4): this module never imports
+ * vue-router and never reads route state. `composables/
+ * useLayerRouter.ts` (installed from main.ts) is the only binder; it
+ * calls `closeTopForTraversal()` / `closeTransient()` /
+ * `setSettling()` here. That is what keeps `ui/` importable from any
+ * tier without dragging the router in (the L5 allowlist).
+ *
+ * THE CONTRACTS THIS MODULE OWNS (each pinned in web/tests/ui/):
+ *  - Esc: ONE capture-phase window keydown listener closes the TOP
+ *    layer only and **calls `preventDefault()` when it consumes**
+ *    (round-4 review): the real board's own bubbling keydown handler
+ *    checks `e.defaultPrevented`, and without the mark one Esc both
+ *    exits the layer and fires the board's `exitBare()` — two racing
+ *    `router.replace`s, the second dropping `nav` and `tv`.
+ *    Exception (the filter law): a text entry WITH a value consumes
+ *    the first Esc to clear itself; the stack leaves that Esc alone.
+ *  - Containers: every layer gets its own `<div data-tor-layer="<id>"
+ *    data-tor-modal="0|1">` appended to `body`. Wrappers pass it to
+ *    Naive as `:to`; `lib/clipboard.ts` finds it for the fallback
+ *    textarea (the S1 anchor rule — a DOM convention, not an import).
+ *  - The inert set: while a modal layer is open, EVERY body child
+ *    except the TOP modal layer's container, the containers of
+ *    non-modal layers stacked above it, and the two shell outlets
+ *    (`#tor-toasts`, `#tor-live`) is `inert` — including `#app` and
+ *    lower modal layers (nested dialogs make the first one inert;
+ *    closing the top recomputes and gives it back). Recomputed on
+ *    every push and pop, never toggled per component.
+ *  - Focus: on open the layer's container receives focus (read layers
+ *    focus their heading; peek hover previews pass `focusOnOpen:
+ *    false` — §7.3's "previews do not move focus"); on close focus
+ *    returns to the opener if it is still in the DOM.
+ *  - Dirty: a layer may declare `dirty()`. Esc/Back/Forward on a dirty
+ *    layer asks (the layer's own inline "Discard changes?" UI via
+ *    `onDirtyAsk`) and never closes silently. While a dirty-capable
+ *    layer is open on the tab's FIRST entry
+ *    (`history.state.back == null` — the §7.3 first-entry limit), a
+ *    `beforeunload` handler is armed: Back would leave the page and no
+ *    guard can intercept that (the browser's own prompt is allowed).
+ *
+ * SIBLINGS REPLACE, CHILDREN NEST (§3.4): every layer records its
+ * `parent` (the layer its opener sits in). Opening a popover closes
+ * any open SIBLING (`closeSiblings` — TorPopover calls it on open);
+ * popping a layer force-closes its descendants first (their DOM dies
+ * with the parent's container anyway).
+ *
+ * THE SHELL OUTLETS (§7.3 containment M3c): `#tor-toasts` (the
+ * ToastStack teleport) and `#tor-live` (the polite live region
+ * `TorCopyButton` and friends announce into) are direct body children
+ * this module owns the existence of and NEVER marks inert — a
+ * "Copied" or "Saved" from inside a dialog must reach the reader.
+ */
+
+export type LayerHandle = {
+  /** stable id: the `data-tor-layer` value and the debug name */
+  readonly id: string
+  /** the layer's own body container (`[data-tor-layer]`) */
+  readonly root: HTMLElement
+  readonly modal: boolean
+  /** URL-backed layers close through the navigation itself; Back
+   *  never intercepts them and they are never transient-closed */
+  readonly urlBacked: boolean
+  /** the layer this one was opened FROM (siblings replace, children
+   *  nest) — null for root layers */
+  readonly parent: LayerHandle | null
+  /** manual close by the OWNER (the popover's own close path: run the
+   *  leave transition, then `popLayer`). The stack calls the same
+   *  routine through the options' `close`. */
+  close: () => void
+  /** set once the layer has left the stack (idempotent pop guard) */
+  readonly closed: boolean
+}
+
+export interface LayerOptions {
+  /** stable id (debugging, `data-tor-layer`); generated when omitted */
+  id?: string
+  /** ordering weight for future tiers (reserved; default 0) */
+  tier?: number
+  /** modal layers drive the inert set; popovers/menus/peeks are not */
+  modal?: boolean
+  /** see LayerHandle.urlBacked */
+  urlBacked?: boolean
+  /** the element focus returns to on close; defaults to
+   *  `document.activeElement` at push time */
+  opener?: HTMLElement | null
+  /** the layer the opener sits in (`layerOf(opener)` from TorPopover) */
+  parent?: LayerHandle | null
+  /** non-empty ⇒ the layer asks before any close (§7.3 dirty guard) */
+  dirty?: () => boolean
+  /** the layer shows its inline "Discard changes?" ask (never closes
+   *  silently, never the browser's native confirm) */
+  onDirtyAsk?: () => void
+  /** the stack's close entry: Esc top layer, a Back traversal
+   *  (`closeTopForTraversal`), a route change (`closeTransient`) all
+   *  arrive here. The owner runs its leave transition and calls
+   *  `popLayer` when done. */
+  close: () => void
+  /** move focus into the layer on open (peek hover previews pass
+   *  false — §7.3 "previews do not move focus"); default: modal layers
+   *  focus, non-modal do not until pinned */
+  focusOnOpen?: boolean
+}
+
+interface LayerEntry extends LayerHandle {
+  id: string
+  root: HTMLElement
+  modal: boolean
+  urlBacked: boolean
+  parent: LayerEntry | null
+  tier: number
+  opener: HTMLElement | null
+  dirty?: () => boolean
+  onDirtyAsk?: () => void
+  focusOnOpen: boolean
+  closed: boolean
+  /** the options' close routine, hoisted onto the handle (LayerHandle.close) */
+  close: () => void
+}
+
+/** the stack, bottom → top */
+const stack: LayerEntry[] = []
+let nextLayerId = 1
+let escInstalled = false
+let beforeunloadArmed = false
+let settling = false
+
+type ChangeFn = () => void
+const changeFns = new Set<ChangeFn>()
+
+function fireChange(): void {
+  for (const fn of changeFns) fn()
+}
+
+// ── the shell outlets ─────────────────────────────────────────────────
+
+export interface ShellOutlets {
+  toasts: HTMLElement
+  live: HTMLElement
+}
+
+/** `#tor-toasts` and `#tor-live`, created on demand as direct body
+ *  children (idempotent — App's ToastStack, TorCopyButton and
+ *  installLayers all may call this first). The live region is the ONE
+ *  polite announce target (`role="status" aria-live="polite"`). */
+export function ensureShellOutlets(): ShellOutlets {
+  let toasts = document.querySelector<HTMLElement>('#tor-toasts')
+  if (!toasts) {
+    toasts = document.createElement('div')
+    toasts.id = 'tor-toasts'
+    document.body.append(toasts)
+  }
+  let live = document.querySelector<HTMLElement>('#tor-live')
+  if (!live) {
+    live = document.createElement('div')
+    live.id = 'tor-live'
+    live.className = 'tor-sr'
+    live.setAttribute('role', 'status')
+    live.setAttribute('aria-live', 'polite')
+    document.body.append(live)
+  }
+  return { toasts, live }
+}
+
+/** Announce into `#tor-live` (polite). The content node is REPLACED,
+ *  not mutated, so two identical announcements in a row both fire. */
+export function announce(text: string): void {
+  const { live } = ensureShellOutlets()
+  const span = document.createElement('span')
+  span.textContent = text
+  live.replaceChildren(span)
+}
+
+// ── the stack ─────────────────────────────────────────────────────────
+
+/** the opener default: the explicit argument, else the focused
+ *  element at push time (§7.3's opener) */
+function defaultOpener(explicit?: HTMLElement | null): HTMLElement | null {
+  if (explicit !== undefined) return explicit
+  return document.activeElement instanceof HTMLElement ? document.activeElement : null
+}
+
+function makeContainer(id: string, modal: boolean, depth: number): HTMLElement {
+  const root = document.createElement('div')
+  root.dataset.torLayer = id
+  root.dataset.torModal = modal ? '1' : '0'
+  // a positioned, z-indexed no-flow box: the container itself stacks
+  // as ONE unit above #app (children keep their own fixed positioning
+  // and z-index INSIDE this stacking context). z-index steps by 10 so
+  // a nested layer always sits above its parent; toasts outrank every
+  // layer by an order of magnitude (ToastStack's own z-index).
+  root.style.position = 'relative'
+  root.style.zIndex = String(1000 + depth * 10)
+  document.body.append(root)
+  return root
+}
+
+/** Push a layer. Creates its body container, registers the entry,
+ *  recomputes the inert set, moves focus when asked, and arms the
+ *  first-entry `beforeunload` when a dirty-capable layer opens on a
+ *  tab with no in-app back entry. */
+export function pushLayer(opts: LayerOptions): LayerHandle {
+  const id = opts.id ?? `layer-${nextLayerId++}`
+  const modal = opts.modal ?? false
+  const entry: LayerEntry = {
+    id,
+    root: makeContainer(id, modal, stack.length),
+    modal,
+    urlBacked: opts.urlBacked ?? false,
+    parent: (opts.parent as LayerEntry | null | undefined) ?? null,
+    tier: opts.tier ?? 0,
+    opener: defaultOpener(opts.opener),
+    dirty: opts.dirty,
+    onDirtyAsk: opts.onDirtyAsk,
+    focusOnOpen: opts.focusOnOpen ?? modal,
+    closed: false,
+    close: opts.close,
+  }
+  stack.push(entry)
+  installEscListener()
+  refreshBeforeunload()
+  recomputeInert()
+  if (entry.focusOnOpen) {
+    entry.root.tabIndex = -1
+    entry.root.focus()
+  }
+  fireChange()
+  const handle: LayerHandle = entry
+  return handle
+}
+
+/** Remove a layer (idempotent). Descendants are force-closed first —
+ *  synchronously, without their close callbacks: their DOM dies with
+ *  the parent's container (children-nest, §3.4). The owner calls this
+ *  at the end of its leave transition; focus returns to the opener if
+ *  the layer held it. */
+export function popLayer(handle: LayerHandle): void {
+  const entry = handle as LayerEntry
+  if (entry.closed) return
+  const idx = stack.indexOf(entry)
+  if (idx !== -1) {
+    // descendants first, bottom-up order irrelevant (their containers
+    // are all about to die with the parent's)
+    for (let i = stack.length - 1; i >= idx; i--) {
+      const e = stack[i]
+      if (!e || e === entry || e.parent == null) continue
+      // walk up: is this entry a descendant of the popped layer?
+      let p: LayerEntry | null = e.parent
+      let desc = false
+      while (p) {
+        if (p === entry) {
+          desc = true
+          break
+        }
+        p = p.parent
+      }
+      if (desc) {
+        e.closed = true
+        stack.splice(i, 1)
+        e.root.remove()
+      }
+    }
+    const hadFocus = entry.root.contains(document.activeElement)
+    entry.closed = true
+    stack.splice(stack.indexOf(entry), 1)
+    entry.root.remove()
+    if (hadFocus || document.activeElement === document.body) {
+      const opener = entry.opener
+      if (opener && opener.isConnected) opener.focus()
+    }
+  } else {
+    entry.closed = true
+  }
+  refreshBeforeunload()
+  recomputeInert()
+  if (stack.length === 0) uninstallEscListener()
+  fireChange()
+}
+
+/** the open stack, top last (a read-only view for tests/devtools) */
+export function openLayers(): readonly LayerHandle[] {
+  return stack
+}
+
+/** the innermost open layer whose container contains `el` (the
+ *  popover's parent lookup: a popover opened inside a modal layer is
+ *  that layer's child, §7.3 M3a) */
+export function layerOf(el: Element | null | undefined): LayerHandle | null {
+  if (!el) return null
+  let best: LayerEntry | null = null
+  let bestIdx = -1
+  for (const entry of stack) {
+    if (entry.root.contains(el)) {
+      const idx = stack.indexOf(entry)
+      if (!best || idx > bestIdx) {
+        best = entry
+        bestIdx = idx
+      }
+    }
+  }
+  return best
+}
+
+/** the top layer's container — Naive's `:to` target for surfaces that
+ *  belong to the top layer (§7.3: `activeLayerRoot()`). */
+export function activeLayerRoot(): HTMLElement | null {
+  const top = stack.at(-1)
+  return top ? top.root : null
+}
+
+/** true while at least one modal layer is open (ToastStack's
+ *  `tabindex="-1"`-while-modal flip reads this) */
+export function hasModalLayer(): boolean {
+  return stack.some((e) => e.modal && !e.closed)
+}
+
+/** the topmost dirty entry, or null (internal — the public wrapper
+ *  below keeps the readonly handle shape) */
+function topDirtyEntry(): LayerEntry | null {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const e = stack[i]
+    if (e?.dirty?.()) return e
+  }
+  return null
+}
+
+/** the topmost dirty layer, or null (the router binding's block) */
+export function topDirtyLayer(): LayerHandle | null {
+  return topDirtyEntry()
+}
+
+/** Ask the topmost dirty layer (its inline "Discard changes?" UI via
+ *  `onDirtyAsk` — never a native confirm). True when a layer was asked;
+ *  the router binding cancels the traversal either way so the ask can
+ *  be answered before anything moves. */
+export function askTopDirtyLayer(): boolean {
+  const top = topDirtyEntry()
+  if (!top) return false
+  top.onDirtyAsk?.()
+  return true
+}
+
+/** Subscribe to stack changes (push/pop/settle). Returns unsubscribe. */
+export function onLayersChange(fn: ChangeFn): () => void {
+  changeFns.add(fn)
+  return () => changeFns.delete(fn)
+}
+
+// ── the traversal API (the router binding calls these) ───────────────
+
+/** what ONE Back press did (the router binding reads both fields):
+ *  - `{ handled: false }`: the stack is clean — the navigation may
+ *    proceed; URL-backed layers close through the navigation itself.
+ *  - `{ handled: true, replay: false }`: a layer closed, or a dirty
+ *    layer was asked — cancel the traversal, and a later "Discard"
+ *    does NOT replay it (the close was the Back's whole effect).
+ *  - `{ handled: true, replay: true }`: a dirty URL-BACKED layer was
+ *    asked — the traversal itself is what closes it, so its
+ *    "Discard" replays the traversal (goes back for real). */
+export interface TraversalClose {
+  handled: boolean
+  replay: boolean
+}
+
+const TRAVERSAL_PASSED: TraversalClose = { handled: false, replay: false }
+
+/** ONE Back press: a dirty layer anywhere asks FIRST — the same check
+ *  the Forward branch makes (the opus-review fix round: the two
+ *  directions agreed to disagree before; Back skipped URL-backed
+ *  layers before ever checking dirty, so a dirty sheet's input was
+ *  discarded by the navigation). Otherwise close the topmost
+ *  non-URL-backed layer. §7.3: "One Back closes one layer, whatever
+ *  the delta." */
+export function closeTopForTraversal(): TraversalClose {
+  const dirty = topDirtyEntry()
+  if (dirty) {
+    dirty.onDirtyAsk?.()
+    return { handled: true, replay: dirty.urlBacked } // the ask consumes the traversal either way
+  }
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const e = stack[i]
+    if (!e || e.urlBacked) continue
+    e.close()
+    return { handled: true, replay: false }
+  }
+  return TRAVERSAL_PASSED
+}
+
+/** A confirmed route change: every non-URL-backed layer closes
+ *  WITHOUT blocking (clicking "Open in Defects" inside a card
+ *  navigates, and the card goes away) — EXCEPT a layer that is dirty
+ *  RIGHT NOW: it survives (§7.3's "never silently discarded"; the
+ *  opus-review fix round — the guard only blocks page-changing
+ *  navigations, so a same-path query step used to land here and
+ *  silently close a dirty layer). The layer's own host decides its
+ *  fate when it unmounts. */
+export function closeTransient(): void {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const e = stack[i]
+    if (!e || e.urlBacked || e.closed) continue
+    if (e.dirty && e.dirty()) continue // dirty NOW: never closed by a route change
+    e.close()
+  }
+}
+
+/** Close every open layer with the SAME parent as `parent` except
+ *  `keep` — the siblings-replace rule (§3.4): the card on the next id
+ *  in a list closes the first; a second menu in a toolbar closes the
+ *  first. Children (a picker INSIDE a card) nest and stay. */
+export function closeSiblings(parent: LayerHandle | null, keep: LayerHandle): void {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const e = stack[i]
+    if (!e || e === keep || e.urlBacked || e.modal) continue
+    if ((e.parent as unknown) === (parent as unknown)) e.close()
+  }
+}
+
+/** the settle flag (§7.3): true from a cancelled traversal until its
+ *  revert has landed (the binding observes the popstate / 500ms cap).
+ *  A second Back during the window is ONE more close. */
+export function isSettling(): boolean {
+  return settling
+}
+
+/** the binding's setter (never called from ui/ components) */
+export function setSettling(v: boolean): void {
+  if (settling === v) return
+  settling = v
+  fireChange()
+}
+
+// ── Esc ───────────────────────────────────────────────────────────────
+
+/** the filter-law exception: a text entry WITH a value consumes the
+ *  first Esc to clear itself (§7.3). Empty entries and non-text
+ *  targets pass the Esc to the stack. */
+function escConsumedByTextInput(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return target.textContent !== ''
+  if (target instanceof HTMLInputElement) {
+    const textish = !['checkbox', 'radio', 'button', 'submit', 'file', 'range', 'color', 'image'].includes(target.type)
+    return textish && target.value !== ''
+  }
+  if (target instanceof HTMLTextAreaElement) return target.value !== ''
+  return false
+}
+
+function onEsc(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (stack.length === 0) return
+  if (escConsumedByTextInput(event.target)) return
+  const top = stack.at(-1)
+  if (!top) return
+  // CONSUMED: preventDefault is the contract between the stack and
+  // every legacy bubbling handler (round-4 review — the board's
+  // exitBare race). Called for the dirty ask too: the ask IS the
+  // consumption of that Esc.
+  event.preventDefault()
+  if (top.dirty && top.dirty()) {
+    top.onDirtyAsk?.()
+    return
+  }
+  top.close()
+}
+
+function installEscListener(): void {
+  if (escInstalled) return
+  escInstalled = true
+  window.addEventListener('keydown', onEsc, true)
+}
+
+function uninstallEscListener(): void {
+  if (!escInstalled) return
+  escInstalled = false
+  window.removeEventListener('keydown', onEsc, true)
+}
+
+// ── the inert set ─────────────────────────────────────────────────────
+
+/** Recompute the inert set (§7.3 M3b): while a modal layer is open,
+ *  every body child except the TOP modal layer's container, the
+ *  containers of non-modal layers stacked ABOVE it, and the two shell
+ *  outlets is inert — #app and lower modal layers included. Called on
+ *  every push and pop, never per component. */
+function recomputeInert(): void {
+  const body = document.body
+  let topModalIdx = -1
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (stack[i]?.modal) {
+      topModalIdx = i
+      break
+    }
+  }
+  const exempt = new Set<Element>()
+  const topModal = topModalIdx >= 0 ? stack[topModalIdx] : undefined
+  if (topModal) {
+    exempt.add(topModal.root)
+    for (let i = topModalIdx + 1; i < stack.length; i++) {
+      const e = stack[i]
+      if (e) exempt.add(e.root)
+    }
+  }
+  exempt.add(document.querySelector('#tor-toasts') ?? document.createElement('span'))
+  exempt.add(document.querySelector('#tor-live') ?? document.createElement('span'))
+  for (const child of [...body.children]) {
+    // toggleAttribute (not the .inert property): the attribute is what
+    // browsers, CSS ([inert]) and the tests all observe, and jsdom
+    // keeps it faithful
+    ;(child as HTMLElement).toggleAttribute?.('inert', topModalIdx !== -1 && !exempt.has(child))
+  }
+}
+
+// ── the first-entry beforeunload (§7.3, the stated limit) ─────────────
+
+function onBeforeunload(event: BeforeUnloadEvent): void {
+  // armed only while a dirty-capable layer is open; the PROMPT fires
+  // only when a layer is dirty RIGHT NOW (dirty is a live callback)
+  if (stack.some((e) => e.dirty && e.dirty())) {
+    event.preventDefault()
+    // the legacy field some engines still require for the prompt —
+    // deprecated in the DOM spec, part of the beforeunload contract
+    event.returnValue = ''
+  }
+}
+
+/** Arm the browser leave prompt while a dirty-capable layer is open
+ *  on the tab's first entry (`history.state.back == null` — vue-router
+ *  writes `back: null` on the first entry it creates). Non-first
+ *  entries never arm: Back has an in-app entry and the guard owns it. */
+function refreshBeforeunload(): void {
+  const state = window.history.state as { back?: string | null } | null
+  const firstEntry = state == null || state.back === null || state.back === undefined
+  const want = firstEntry && stack.some((e) => e.dirty !== undefined)
+  if (want === beforeunloadArmed) return
+  beforeunloadArmed = want
+  if (want) window.addEventListener('beforeunload', onBeforeunload)
+  else window.removeEventListener('beforeunload', onBeforeunload)
+}

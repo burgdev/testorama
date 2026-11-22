@@ -1,0 +1,30 @@
+{
+  "waivers": {},
+  "L1": [],
+  "L2": [],
+  "L3": [],
+  "L4": [
+    "web/src/components/report/ResultsTreeSidebar.vue"
+  ],
+  "L5": [],
+  "L6": [],
+  "L7": [],
+  "L8": [],
+  "L9": [],
+  "L10": [
+    "web/src/components/report/ResultsTreeSidebar.vue"
+  ],
+  "L11": [],
+  "L12": [
+    "web/src/components/report/ResultsTreeSidebar.vue",
+    "web/src/components/report/TreeNodeRow.vue"
+  ],
+  "L13": [],
+  "L14": [],
+  "L15": [],
+  "L16": [],
+  "L17": [],
+  "L18": [],
+  "L19": [],
+  "L20": []
+}

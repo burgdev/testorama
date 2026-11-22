@@ -4,6 +4,7 @@ import App from './App.vue'
 import { router } from './router'
 import { patchThirdPartyAria } from './lib/a11y'
 import { pageViewRoute } from './lib/analytics'
+import { installLayers } from './composables/useLayerRouter'
 
 // Layer 1+2 (Allure vars) first, then our brand seam + aliases + base.
 // App.vue (shell layout) and router live beside this entry point.
@@ -25,6 +26,14 @@ import './styles/base.css'
 // loads: the compiled-in no-op, zero outbound requests.
 async function bootstrap(): Promise<void> {
   const app = createApp(App).use(createPinia()).use(router)
+  // THE layer-stack router binding (add-design-system S2, §2.1/§7.3):
+  // installed once, right here — never inside router/index.ts (OUT of
+  // this change's zone) and never inside ui/ (the tier law keeps ui/
+  // router-free). Creates #tor-toasts/#tor-live and installs the
+  // synchronous history.state.position Back guard. Guard order note
+  // (§7.3): installLoginDoorGuard (router/index.ts, module scope)
+  // still sits AHEAD of this one — the one pre-existing exception.
+  installLayers(router)
   const errorsDsn = document
     .querySelector('meta[name="testorama-errors-dsn"]')
     ?.getAttribute('content')

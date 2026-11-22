@@ -8,5 +8,65 @@
       "enforcedBy": "web/tests/prefsStorageLaw.spec.ts",
       "since": "R1 (2026-11-22)"
     }
-  ]
+  ],
+  "designSystem": {
+    "waivers": {},
+    "L1": [],
+    "L2": [
+      "web/src/components/preferences/MySessions.vue"
+    ],
+    "L3": [
+      "web/src/components/preferences/MyTokens.vue"
+    ],
+    "L4": [],
+    "L5": [],
+    "L6": [
+      "web/src/components/preferences/ProfilePasswordSection.vue"
+    ],
+    "L7": [],
+    "L8": [],
+    "L9": [],
+    "L10": [],
+    "L11": [],
+    "L12": [
+      "web/src/components/settings/InheritableSetting.vue"
+    ],
+    "L13": [
+      "web/src/components/settings/GlobalSettingsSection.vue",
+      "web/src/components/settings/TemplateVarsEditor.vue",
+      "web/src/views/PreferencesView.vue",
+      "web/src/views/SettingsView.vue"
+    ],
+    "L14": [
+      "web/src/components/preferences/MyTokens.vue",
+      "web/src/components/settings/GlobalSettingsSection.vue",
+      "web/src/components/settings/MetricsSettingsForm.vue",
+      "web/src/components/settings/RequirementsConfigForm.vue",
+      "web/src/components/settings/TemplateVarsEditor.vue"
+    ],
+    "L15": [],
+    "L16": [
+      "web/src/components/preferences/MyTokens.vue",
+      "web/src/components/settings/ImportPreviewDialog.vue"
+    ],
+    "L17": [
+      "web/src/components/preferences/MyTokens.vue",
+      "web/src/components/settings/ImportPreviewDialog.vue"
+    ],
+    "L18": [
+      "web/src/components/preferences/MySessions.vue",
+      "web/src/components/preferences/MyTokens.vue",
+      "web/src/components/preferences/NotificationsSection.vue",
+      "web/src/components/settings/FilterGroupsEditor.vue",
+      "web/src/components/settings/GlobalRequirementsSources.vue",
+      "web/src/components/settings/GlobalSettingsSection.vue",
+      "web/src/components/settings/LabelKindRegistry.vue",
+      "web/src/components/settings/RequirementsSourcesSection.vue",
+      "web/src/components/settings/SpacesSection.vue",
+      "web/src/components/settings/TemplateVarsEditor.vue",
+      "web/src/components/settings/VirtualProjectsSection.vue"
+    ],
+    "L19": [],
+    "L20": []
+  }
 }

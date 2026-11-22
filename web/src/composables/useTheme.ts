@@ -49,8 +49,12 @@ function resolve(m: ThemeMode): 'light' | 'dark' {
  *  `.tor-no-motion` (base.css) suppresses transitions for ONE FRAME
  *  around the attribute write; the flip paints instantly, then motion
  *  returns. Double-rAF so the class survives until the changed frame
- *  has actually rendered (a single rAF can run before paint). */
-function writeThemeAttribute(root: HTMLElement, scheme: 'light' | 'dark'): void {
+ *  has actually rendered (a single rAF can run before paint).
+ *
+ *  Exported (add-design-system S2 fix round): the styleguide's
+ *  `?sg-theme=` preview writes a TRANSIENT scheme through the same
+ *  frame discipline — one implementation, no drift. */
+export function writeThemeAttribute(root: HTMLElement, scheme: 'light' | 'dark'): void {
   root.classList.add('tor-no-motion')
   root.setAttribute('data-theme', scheme)
   requestAnimationFrame(() =>

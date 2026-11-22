@@ -1,0 +1,331 @@
+<script setup lang="ts">
+/**
+ * THE entity id (add-design-system S2, DESIGN.md §3 — the flagship):
+ * every ULID a reader sees renders through here, identically on every
+ * surface. The LAW (AGENTS.md rule 9): display prefix + the LAST 7
+ * body chars, uppercased, the FULL id in `title` — front cuts are
+ * impossible through `lib/entityId.ts`; an id with an ellipsis is a
+ * broken id (never truncated, never ellipsized).
+ *
+ * RENDERING (§3.3): `.tor-mono .tor-nums`, nowrap, size --tor-text-min
+ * (ids are CONTENT — readers cite them in tickets), the prefix muted
+ * and the 7-char tail in primary ink (§5.1.7's two-tone signature:
+ * the tail is the only part that distinguishes one id from another, so
+ * it gets the ink). `variant="chip"` is the 18px badge (DefectTooltip
+ * geometry, now canonical); interactive chips get a 24px hit area
+ * through per-mode ::before insets (-3px chip / -6px text; 44px on
+ * coarse pointers, §4.2).
+ *
+ * ONE ACTION, not booleans (§3.2): a primary activation does one
+ * thing. `card` CONTAINS the other actions (copy, open) — S3 wires
+ * the card mode; until `ENTITY_CARDS` is provided (and for kinds with
+ * no card) the card action degrades to COPY. No nesting in a link: a
+ * `card`/`copy` id inside an `<a>` row is `none` (the row navigates) —
+ * warned in dev.
+ *
+ * PASSTHROUGH (§3.3): a foreign or malformed id renders the raw string
+ * as plain mono text — no chip, no card, no copy-as-badge (the
+ * "never a fake badge" law), warned in dev.
+ *
+ * Text-only contexts (toasts, aria-labels, chart axes) call
+ * `shortId()` directly — this component is for DOM contexts.
+ */
+import { computed, inject, onMounted, ref, type CSSProperties } from 'vue'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
+import { ENTITY, isEntityId, shortId, type EntityKind } from '@/lib/entityId'
+import { stateTone, TONE_TOKENS } from '@/lib/stateTones'
+import { copyText } from '@/lib/clipboard'
+import { announce } from '@/components/ui/layers'
+import { ENTITY_CARDS } from '@/components/ui/entityCards'
+import TorIcon from '@/components/TorIcon.vue'
+
+/** one glyph per kind (the entity map of lib/glyphs.ts is NAV-shaped;
+ *  ids need their own kind-keyed map — TorIcon names, never SVGs) */
+const KIND_GLYPH: Record<EntityKind, string> = {
+  run: 'play',
+  result: 'file',
+  defect: 'bug',
+  suggestion: 'suggestion',
+  case: 'layers',
+  caseRevision: 'refresh',
+  link: 'link',
+}
+
+const props = withDefaults(
+  defineProps<{
+    kind: EntityKind
+    /** the FULL wire id */
+    id: string | null | undefined
+    action?: 'none' | 'link' | 'copy' | 'card'
+    /** required when action="link" (a named route) */
+    to?: RouteLocationRaw
+    /** wire state hint that tones the glyph before a card fetch lands */
+    state?: string
+    glyph?: boolean
+    variant?: 'text' | 'chip'
+  }>(),
+  { action: 'none', glyph: false, variant: 'text' },
+)
+
+const emit = defineEmits<{ copied: [ok: boolean] }>()
+
+const cards = inject(ENTITY_CARDS, null)
+const root = ref<HTMLElement | null>(null)
+const copied = ref<'idle' | 'done' | 'fail'>('idle')
+let revertTimer: ReturnType<typeof setTimeout> | undefined
+
+const short = computed(() => shortId(props.kind, props.id))
+const real = computed(() => isEntityId(props.kind, props.id))
+/** the two-tone split: `RUN-` + `STV7QT7` (the hyphen rides the prefix) */
+const parts = computed(() => {
+  const s = short.value
+  const i = s.indexOf('-')
+  return i === -1 ? { prefix: '', tail: s } : { prefix: `${s.slice(0, i + 1)}`, tail: s.slice(i + 1) }
+})
+const spec = computed(() => ENTITY[props.kind])
+/** card mode without a provided registry (or with no card for the
+ *  kind) degrades to COPY (§3.5) */
+const effectiveAction = computed(() => {
+  if (props.action !== 'card') return props.action
+  return cards?.component(props.kind) ? 'card' : 'copy'
+})
+/** the glyph's tone (§3.3): from THE one tone map (lib/stateTones —
+ *  L7), wired as a CSS custom property so the color never leaves the
+ *  token registry; only defect states and run verdicts carry tones */
+const glyphStyle = computed<CSSProperties | undefined>(() => {
+  const k = props.kind === 'defect' || props.kind === 'run' ? props.kind : null
+  const tone = k && props.state ? stateTone(k, props.state) : null
+  return tone ? { color: `var(${TONE_TOKENS[tone].text})` } : undefined
+})
+
+onMounted(() => {
+  if (import.meta.env.DEV) {
+    if (!real.value && props.id) console.warn(`[TorEntityId] foreign id shape for kind=${props.kind}: ${props.id} (passthrough, no chip)`)
+    if (effectiveAction.value !== 'none' && root.value?.closest('a')) {
+      console.warn(`[TorEntityId] action="${effectiveAction.value}" inside an <a> — the row navigates; use action="none" (§3.4, no nesting in a link)`)
+    }
+  }
+})
+
+async function doCopy(): Promise<void> {
+  const ok = await copyText(props.id ?? '', root.value)
+  copied.value = ok ? 'done' : 'fail'
+  announce(ok ? 'Copied' : 'Copy failed')
+  emit('copied', ok)
+  clearTimeout(revertTimer)
+  revertTimer = setTimeout(() => {
+    copied.value = 'idle'
+  }, 1600)
+}
+</script>
+
+<template>
+  <span
+    v-if="!real"
+    ref="root"
+    class="tor-eid tor-eid-plain tor-mono tor-nums"
+    :title="id ?? ''"
+    :data-testid="`entity-id-${kind}-${id ?? ''}`"
+  >{{ id ?? '' }}</span>
+
+  <span
+    v-else-if="effectiveAction === 'none'"
+    ref="root"
+    class="tor-eid tor-mono tor-nums"
+    :class="{ 'tor-eid-chip': variant === 'chip' }"
+    :title="id ?? ''"
+    :data-testid="`entity-id-${kind}-${id ?? ''}`"
+  >
+    <span
+      v-if="glyph"
+      class="tor-eid-glyphw"
+      :style="glyphStyle"
+    >
+      <TorIcon
+        class="tor-eid-glyph"
+        :name="KIND_GLYPH[kind]"
+        :size="12"
+        aria-hidden="true"
+      />
+    </span>
+    <span class="tor-eid-pfx">{{ parts.prefix }}</span><span class="tor-eid-tail">{{ parts.tail }}</span>
+  </span>
+
+  <RouterLink
+    v-else-if="effectiveAction === 'link' && to"
+    class="tor-eid tor-eid-link tor-mono tor-nums"
+    :class="{ 'tor-eid-chip': variant === 'chip' }"
+    :to="to"
+    :title="`${spec.noun} ${id ?? ''}`"
+    :data-testid="`entity-id-${kind}-${id ?? ''}`"
+  >
+    <span
+      v-if="glyph"
+      class="tor-eid-glyphw"
+      :style="glyphStyle"
+    >
+      <TorIcon
+        class="tor-eid-glyph"
+        :name="KIND_GLYPH[kind]"
+        :size="12"
+        aria-hidden="true"
+      />
+    </span>
+    <span class="tor-eid-pfx">{{ parts.prefix }}</span><span class="tor-eid-tail">{{ parts.tail }}</span>
+  </RouterLink>
+
+  <button
+    v-else
+    ref="root"
+    class="tor-eid tor-eid-btn tor-mono tor-nums"
+    :class="{ 'tor-eid-chip': variant === 'chip', [`is-${copied}`]: copied !== 'idle' }"
+    type="button"
+    :aria-label="`Copy ${spec.noun.toLowerCase()} id ${short}`"
+    :title="`${spec.noun} ${id ?? ''} — click to copy`"
+    :data-testid="`entity-id-${kind}-${id ?? ''}`"
+    @click="doCopy()"
+  >
+    <span
+      v-if="glyph"
+      class="tor-eid-glyphw"
+      :style="glyphStyle"
+    >
+      <TorIcon
+        class="tor-eid-glyph"
+        :name="KIND_GLYPH[kind]"
+        :size="12"
+        aria-hidden="true"
+      />
+    </span>
+    <span class="tor-eid-pfx">{{ parts.prefix }}</span><span class="tor-eid-tail">{{ parts.tail }}</span>
+    <TorIcon
+      class="tor-eid-mark"
+      :name="copied === 'done' ? 'check' : 'copy'"
+      :size="11"
+      aria-hidden="true"
+    />
+  </button>
+</template>
+
+<style scoped>
+.tor-eid {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--tor-text-min);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+.tor-eid-plain {
+  color: var(--color-text-muted);
+}
+/* THE TWO-TONE (§5.1.7): the prefix muted, the 7-char tail in primary
+ * ink — same size, same mono, same hyphen; the distinguishing part
+ * reads first */
+.tor-eid-pfx {
+  color: var(--color-text-muted);
+}
+.tor-eid-tail {
+  color: var(--color-text-primary);
+}
+.tor-eid-glyphw {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted); /* the tone (when present) rides inline */
+}
+.tor-eid-glyph {
+  display: inline-flex;
+}
+/* text mode hover affordance only on interactive ids */
+.tor-eid-link:hover .tor-eid-tail,
+.tor-eid-btn:hover .tor-eid-tail {
+  color: var(--color-link-text);
+}
+.tor-eid-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* focus: the global :focus-visible outline (§5.1.7) — no local ring */
+
+/* THE CHIP (§3.3): DefectTooltip's badge geometry, now canonical —
+ * 18px visual height, control radius, 1px subtle border, primary bg,
+ * padding 0 5px, gap 3px */
+.tor-eid-chip {
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+}
+.tor-eid-chip.tor-eid-btn {
+  cursor: pointer;
+}
+.tor-eid-chip.tor-eid-btn:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-control-bg-hover);
+}
+.tor-eid-chip.tor-eid-btn:active {
+  background: var(--color-control-bg-active);
+}
+/* THE HIT AREA (§3.3/§4.2): the ::before inset pads the VISUAL box
+ * up to the 24px floor without growing the row — PER MODE, because
+ * the visual boxes differ (the opus-review fix round: one inset for
+ * both modes left the 12px text line at ~18px). */
+.tor-eid-btn::before {
+  content: '';
+  position: absolute;
+  inset: -6px; /* text mode: the 12px line + 2×6 = 24px */
+}
+/* the geometry the ::before pads */
+.tor-eid-btn {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+}
+/* the 18px chip: -3px reaches the same 24px floor */
+.tor-eid-chip.tor-eid-btn::before {
+  inset: -3px;
+}
+.tor-eid-chip.tor-eid-btn {
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-primary);
+}
+/* THE COARSE FLOOR (§4.2): under (pointer: coarse) every interactive
+ * target reaches 44x44 through the same per-mode ::before insets —
+ * the visual geometry does not change; where neighbours would overlap
+ * in a dense row, the host clamps the inset at the neighbour and gives
+ * the control the full row's vertical extent (the zone sweeps apply
+ * it) */
+@media (pointer: coarse) {
+  .tor-eid-btn::before {
+    inset: -16px -6px; /* text mode: 12 + 2×16 = 44px */
+  }
+  .tor-eid-chip.tor-eid-btn::before {
+    inset: -13px -6px; /* the chip: 18 + 2×13 = 44px */
+  }
+}
+/* the copy mark: quiet, and the success crossfade rides tokens */
+.tor-eid-mark {
+  flex: none;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+}
+.tor-eid-btn:hover .tor-eid-mark,
+.tor-eid-btn.is-done .tor-eid-mark,
+.tor-eid-btn.is-fail .tor-eid-mark {
+  opacity: 1;
+}
+.tor-eid-btn.is-done .tor-eid-mark {
+  color: var(--color-intent-success-text);
+}
+.tor-eid-btn.is-fail .tor-eid-mark {
+  color: var(--color-intent-danger-text);
+}
+</style>

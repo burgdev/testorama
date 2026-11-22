@@ -1,0 +1,249 @@
+/**
+ * THE two-sided law honesty test (add-design-system S2, §4.3): every
+ * law FLAGS a violating fixture AND PASSES a clean one — a scan that
+ * over- or under-matches fails BEFORE it gates anyone (the round-1
+ * L2 lesson: a grammar matching `valid`/`grid` would have flagged
+ * lines that can never be fixed).
+ *
+ * The pairs run the REAL scanners over synthetic files, including the
+ * round-2/3 wideners: L2's `.value`, the parenthesized `|| ''` /
+ * `?? ''` short-circuits, the `!`/`?` assertion markers, and the
+ * optional-chaining dotted path `(row?.caseId || '').slice(0, 8)`.
+ */
+import { describe, expect, it } from 'vitest'
+import { runLaw } from './designLaw/scan'
+import type { Files } from './designLaw/scan'
+
+const V = 'web/src/fixture/violating.vue'
+const C = 'web/src/fixture/clean.vue'
+
+function pair(violating: string, clean: string): Files {
+  return new Map([
+    [V, violating],
+    [C, clean],
+  ])
+}
+
+function expectFlags(law: Parameters<typeof runLaw>[0], files: Files, file = V): void {
+  const hits = runLaw(law, files).filter((v) => v.file === file)
+  expect(hits.length, `${law} must flag the violating fixture`).toBeGreaterThan(0)
+}
+
+function expectClean(law: Parameters<typeof runLaw>[0], files: Files, file = C): void {
+  const hits = runLaw(law, files).filter((v) => v.file === file)
+  expect(hits, `${law} must pass the clean fixture:\n${hits.map((h) => `${h.line}: ${h.text}`).join('\n')}`).toHaveLength(0)
+}
+
+describe('the law grammars — every law flags + passes (§4.3)', () => {
+  it('L1: the id format lives in one file', () => {
+    const files = pair(
+      `const label = \`(RUN-\${id.slice(-7)})\``,
+      `const label = shortId('run', id)`,
+    )
+    expectFlags('L1', files)
+    expectClean('L1', files)
+  })
+
+  it('L2: every front-cut shape flags; semantic names pass', () => {
+    const violating = [
+      'const a = resultId.slice(0, 8)',
+      'const b = row.caseId?.slice(0,10)',
+      'const c = caseId.value.slice(0, 10)',
+      "const d = (suggestion.defectId || '').slice(0, 10)",
+      "const e = (row?.caseId || '').slice(0, 8)",
+      "const f = (x.linkId ?? '').substring(0, 6)",
+      'const g = s.defectId!.slice(0, 10)',
+      'const h = caseIds.substring(0, 4)',
+      'const i = myId.substr(0, 3)',
+    ].join('\n')
+    const clean = [
+      'const a = valid.slice(0, 3)',
+      'const b = grid.slice(0, 2)',
+      'const c = shortId("run", row.testrunId)',
+      'const d = name.slice(0, 10)',
+      'const e = body.slice(0, 11)',
+      '// a waiver still counts, but never lists: see the waiver test below',
+    ].join('\n')
+    const files = pair(violating, clean)
+    const hits = runLaw('L2', files)
+    expect(hits.length).toBe(9) // every shape, counted
+    expectClean('L2', files)
+  })
+
+  it('L3: one clipboard', () => {
+    const files = pair(
+      `await navigator.clipboard.writeText(id)\ndocument.execCommand('copy')`,
+      `const ok = await copyText(id, btn)`,
+    )
+    expectFlags('L3', files)
+    expectClean('L3', files)
+  })
+
+  it('L4: one outside-click engine (document AND window, click/pointerdown/mousedown/touchstart)', () => {
+    const files = pair(
+      `document.addEventListener('click', h)\nwindow.addEventListener('pointerdown', h)`,
+      `layers.ownsTheOutsideClose()`,
+    )
+    expectFlags('L4', files)
+    expectClean('L4', files)
+  })
+
+  it('L5: the tier allowlist (router imports, api/stores/views, the root shelf)', () => {
+    const files = new Map<string, string>([
+      ['web/src/components/ui/Bad.vue', `import { useRoute } from 'vue-router'\nimport { api } from '@/api/client'\nimport Weird from '@/components/ToastStack.vue'`],
+      ['web/src/components/ui/Good.vue', `import { RouterLink, type RouteLocationRaw } from 'vue-router'\nimport { shortId } from '@/lib/entityId'\nimport TorIcon from '@/components/TorIcon.vue'\nimport { NPopover } from 'naive-ui'\nimport { announce } from '@/components/ui/layers'`],
+    ])
+    const hits = runLaw('L5', files)
+    expect(hits.filter((h) => h.file.endsWith('Bad.vue')).length).toBe(3)
+    expect(hits.filter((h) => h.file.endsWith('Good.vue'))).toHaveLength(0)
+  })
+
+  it('L6: one null mark', () => {
+    const files = pair(
+      `const none = '—'`,
+      `import { EMPTY_VALUE } from '@/lib/format'`,
+    )
+    expectFlags('L6', files)
+    expectClean('L6', files)
+  })
+
+  it('L7: one tone map (the dead hex fallback)', () => {
+    const files = pair(
+      `color: var(--tor-status-unstable-text, #b45309);`,
+      `color: var(--tor-status-unstable-text);`,
+    )
+    expectFlags('L7', files)
+    expectClean('L7', files)
+  })
+
+  it('L8: breakpoints 640 / 1023 only', () => {
+    const files = pair(
+      `@media (max-width: 720px) { }`,
+      `@media (max-width: 640px) { }\n@media (max-width: 1023px) { }\n@media (min-width: 1024px) { }`,
+    )
+    expectFlags('L8', files)
+    expectClean('L8', files)
+  })
+
+  it('L10: motion through tokens (raw curves/durations)', () => {
+    const files = pair(
+      `transition: opacity 200ms cubic-bezier(0.25, 1, 0.5, 1);\nanimation: fade 0.3s ease;`,
+      `transition: opacity var(--tor-motion-base) var(--tor-ease-out);`,
+    )
+    expectFlags('L10', files)
+    expectClean('L10', files)
+  })
+
+  it('L11: no layout animation (all included — it silently animates later adds)', () => {
+    const files = pair(
+      `transition: all 120ms;\ntransition: max-height 200ms;\ntransition: 200ms;`,
+      `transition: opacity var(--tor-motion-base), transform var(--tor-motion-base);`,
+    )
+    const hits = runLaw('L11', files)
+    expect(hits.length).toBe(3)
+    expectClean('L11', files)
+  })
+
+  it('L12: one keyframe set', () => {
+    const files = pair(`@keyframes my-fade { }`, `<div class="tor-fade"></div>`)
+    expectFlags('L12', files)
+    expectClean('L12', files)
+  })
+
+  it('L13: the type ladder (weights + tracking)', () => {
+    const files = pair(
+      `font-weight: 650;\nletter-spacing: 0.08em;`,
+      `font-weight: 500;\nletter-spacing: var(--tor-tracking-caps);\nletter-spacing: 0;`,
+    )
+    const hits = runLaw('L13', files)
+    expect(hits.length).toBe(2)
+    expectClean('L13', files)
+  })
+
+  it('L14: one focus ring (focus outlines + .tor-row-on shadows)', () => {
+    const violating = `.x:focus-visible {\n  outline: 2px solid red;\n}\n.r.tor-row-on {\n  box-shadow: 0 0 0 2px teal;\n}`
+    const clean = `.x:focus-visible {\n  background: var(--color-control-bg-hover);\n}\n.r.tor-row-on {\n  background: var(--color-row-bg-selected);\n}`
+    const files = pair(violating, clean)
+    const hits = runLaw('L14', files)
+    expect(hits.length).toBe(2)
+    expectClean('L14', files)
+  })
+
+  it('L15: one Esc/key owner', () => {
+    const files = pair(
+      `document.addEventListener('keydown', h)`,
+      `const closed = escThroughTheLayerStack()`,
+    )
+    expectFlags('L15', files)
+    expectClean('L15', files)
+  })
+
+  it('L16: one modal engine', () => {
+    const files = pair(`<NModal v-model:show="open" />`, `<TorDialog transient />`)
+    expectFlags('L16', files)
+    expectClean('L16', files)
+  })
+
+  it('L17: one containment (useFocusTrap + role=dialog)', () => {
+    const files = new Map<string, string>([
+      [V, `import { useFocusTrap } from '@/composables/useFocusTrap'\n<div role="dialog"></div>`],
+      [C, `import { pushLayer } from '@/components/ui/layers'\n<TorPopover kind="dialog" />`],
+    ])
+    const hits = runLaw('L17', files)
+    expect(hits.length).toBe(2)
+    expectClean('L17', files)
+  })
+
+  it('L18: no native dialogs', () => {
+    const files = pair(
+      `if (window.confirm('Delete?')) del()\nalert('nope')\nprompt('rename')`,
+      `askInline({ discard: () => del() })`,
+    )
+    expectFlags('L18', files)
+    expectClean('L18', files)
+  })
+
+  it('L19: open state declared (TorSheet/TorFullscreen bind the URL)', () => {
+    const files = pair(`<TorSheet v-model:open="s" />`, `<TorSheet v-model:open="s" url-key="summary" />`)
+    expectFlags('L19', files)
+    expectClean('L19', files)
+  })
+
+  it('L20: one chrome-off spelling', () => {
+    const files = pair(
+      `router.push({ query: { nav: '0' } })\nrouter.push({ query: { zen: '1' } })`,
+      `router.push(withFlags(route, { page: 2 }))`,
+    )
+    expectFlags('L20', files)
+    expectClean('L20', files)
+  })
+
+  it('THE WAIVER: a reasoned inline marker counts, never lists; a short reason does not count', () => {
+    const files = new Map<string, string>([
+      // same-line waiver with a real reason (>=12 chars after the colon)
+      ['web/src/fixture/waived.vue', `const short = rowId.slice(0, 8) // design-law-ok L2: commit-style short SHA shown raw, not an entity id`],
+      // the marker with too SHORT a reason: not a waiver
+      ['web/src/fixture/short.vue', `const short = rowId.slice(0, 8) // design-law-ok L2: sha`],
+    ])
+    const hits = runLaw('L2', files)
+    expect(hits.map((h) => h.file)).toEqual(['web/src/fixture/short.vue'])
+    expect(hits).toHaveLength(1) // the reasoned one never lists
+  })
+
+  it('L9: the inventory (section + chapter + the STYLEGUIDE link)', () => {
+    const files = new Map<string, string>([
+      ['web/src/components/ui/TorWidget.vue', '<template><div /></template>'],
+      // the section exists, the chapter exists, the index links it — clean
+      ['web/src/views/styleguide/sections/TorWidget.vue', '<template><div /></template>'],
+      ['web/styleguide/TorWidget.md', '# TorWidget'],
+      ['web/STYLEGUIDE.md', 'see [TorWidget](styleguide/TorWidget.md)'],
+      // this one has NO section and NO chapter — flagged twice
+      ['web/src/components/ui/TorOrphan.vue', '<template><div /></template>'],
+    ])
+    const hits = runLaw('L9', files)
+    // the orphan fails ALL THREE checks: no section, no chapter, no
+    // STYLEGUIDE.md link
+    expect(hits.filter((h) => h.text.includes('TorOrphan')).length).toBe(3)
+    expect(hits.filter((h) => h.text.includes('TorWidget'))).toHaveLength(0)
+  })
+})

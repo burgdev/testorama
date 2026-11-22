@@ -1,0 +1,163 @@
+# The Testorama web style guide
+
+The normative text for Testorama's web UI components: the tier model,
+the decision rules, one chapter per primitive, the patterns, and the
+laws (copy, motion, a11y floors, navigation). It lives next to the
+code it governs; the token **values** are never retyped here — root
+`DESIGN.md` is the token and visual truth, this file is the
+**which-component-to-reach-for** truth. The living route
+`/_styleguide` renders every primitive in every state from pure
+fixtures (unlinked, noindex — owner call 11.2).
+
+Laws are enforced by the ratchet gate `web/tests/designSystemLaw.spec.ts`
+(L1–L20, §4.3): a file not on a known list fails, a listed file that no
+longer violates fails, and inline waivers
+(`design-law-ok L<n>: reason`) are counted exactly per owning slice in
+`web/tests/designLaw/known/<slice>.json`.
+
+## The tier model (one direction of dependency)
+
+| Tier | What | Where |
+|---|---|---|
+| T0 tokens | values, no markup | `styles/tokens.css`, `brand.css`, `lib/statusPalette.ts` |
+| T1 CSS laws | `.tor-*` classes styling NATIVE elements | `styles/base.css` |
+| T2 primitives | domain-free markup + behavior + a11y | `components/ui/Tor*.vue` |
+| T3 composites | know an entity: fetch, route, domain copy | `components/<domain>/` |
+| T4 views | pages | `views/` |
+
+A tier imports only from tiers below it. `ui/` never imports from
+`@/api`, `@/stores`, `@/views`, `@/router` or `@/components/<domain>`
+(L5): from `vue-router` it may import **only** the `RouterLink`
+component and the `RouteLocationRaw` type; `TorIcon` is the one glyph
+source. `ui/layers.ts` is **router-free** — the router binding
+(`composables/useLayerRouter.ts`, installed from `main.ts`) is the only
+bridge.
+
+**T1 vs T2 decision rule.** "A native element that must look a certain
+way" is a `.tor-*` class in `base.css` with a law test. Anything that
+owns **markup structure, behavior, or a11y wiring** is a `ui/`
+component. The CSS law layer is the floor primitives are built on, not
+a replacement.
+
+**The extraction threshold.** A primitive exists only when the same
+intent appears **3 or more times** with evidence. Section headers and
+tables do not clear it; they wait for a third real use.
+
+**Naming.** `ui/` primitives carry the `Tor` prefix; scoped classes are
+`tor-<name>-*`; never a bare `tor-` class that collides with T1.
+
+## The primitives (chapters)
+
+| Primitive | Chapter | Replaces |
+|---|---|---|
+| `ui/TorEntityId.vue` | [TorEntityId](styleguide/TorEntityId.md) | the ~45 id render sites, 10 class names |
+| `ui/TorPopover.vue` | [TorPopover](styleguide/TorPopover.md) | the 18 hand-rolled popovers |
+| `ui/TorCopyButton.vue` | [TorCopyButton](styleguide/TorCopyButton.md) | the 11 direct clipboard calls |
+| `ui/TorLoadMore.vue` | [TorLoadMore](styleguide/TorLoadMore.md) | the 20 pager footers |
+| `ui/TorMetaLine.vue` | [TorMetaLine](styleguide/TorMetaLine.md) | the "·" fact lines |
+| `.tor-empty-note` (T1, `base.css`) | [TorMetaLine's empty-note section](styleguide/TorMetaLine.md) | the ~68 inline empties |
+
+The layer stack (`ui/layers.ts`) and the router binding
+(`composables/useLayerRouter.ts`) are documented in the
+[navigation chapter](#navigation-and-presentation-the-three-verbs) —
+they are infrastructure, not composites. New primitives arrive with
+their `/_styleguide` section file and their chapter (L9): a new
+primitive adds files and edits no shared one.
+
+## Patterns (compositions, not components)
+
+- **The page state ladder**: `ResourceState` > `ErrorState` >
+  `LoadingSkeleton` > `EmptyState` > `.tor-empty-note`. The note is
+  the rung BELOW a page state: a quiet fact inside a panel, never an
+  action, never a centered pane.
+- **The list row**: `.tor-row-on` for activation, hover = background
+  only, hairline separators, no zebra. A row that navigates carries
+  `action="none"` ids inside it (the row is the link).
+- **The inline confirmation** (`DismissSuggestionAsk` shape): local,
+  visible consequences confirm in place; a dialog is for global,
+  off-screen or irreversible ones. `window.confirm`, `alert` and
+  `prompt` are banned (L18).
+- **The pager**: `TorLoadMore` — one copy everywhere.
+- **The fact line**: `TorMetaLine` — a typed "·" is a violation.
+- **The split**: `report/SplitDivider` (the one split; relocates in S7).
+
+## The copy laws
+
+- No em dashes in UI copy, with ONE exception: `EMPTY_VALUE` (the
+  `—` data mark for an absent value) exists only in `lib/format.ts`
+  (L6) and always pairs with the screen-reader word "none".
+- **Vocabulary**: "test run" / "test case" / "defect" — the AGENTS.md
+  vocabulary law; "launch" does not exist.
+- **Sentence case** for every label, button, heading, tab, menu item
+  and toast ("Load more", "Copy id", "Open in Defects"). Capitals only
+  for proper nouns (Testorama, Allure, Jira), entity display prefixes
+  (`RUN-`, `DFC-`), and `.tor-eyebrow` (uppercased by CSS, never in
+  the source string). Lowercase-only labels are a violation.
+- The ellipsis character `…`, never `...`; loading reads "Loading…".
+- Errors say what happened and what to do next (`errorText`).
+- Counts use `.tor-nums` + `toLocaleString()`; times use `relTime`
+  with the absolute time in `title`; ids use `TorEntityId` /
+  `shortId`, nothing else; facts join through `TorMetaLine`.
+- No toast for copy, ever.
+
+## Motion
+
+120 / 200 / 320ms + draw 600ms + ambient 1600ms, ease-out-quart
+entrances, ease-in exits (next-faster duration), `--tor-ease-move`
+(expo-out, no overshoot — springs are banned) for spatial moves.
+**Transform and opacity only** — never layout (L11); hover previews
+300ms in / 150ms out. Reduced motion re-steps every token from one
+block: 80ms opacity-only fades, zero draw, ambient off. Every duration
+and curve comes from a token (L10); the one shared keyframe set lives
+in `base.css` (L12). Motion never appears on route changes, initial
+list renders, polling refreshes (only the changed count flashes), KPI
+count-ups, theme switches (instant, one no-motion frame), focus rings,
+ids or status capsules. See the `/_styleguide` "Motion patterns"
+section for the living FLIP / expand / reveal demos.
+
+## A11y floors
+
+- 12px text floor (`--tor-text-min`); the 11px auxiliary licence stays
+  scoped to `.tor-type-v1`.
+- **24px** interactive hit area on fine pointers (32 controls, 28
+  quick chips, 24 via the `::before` inset on 18px chips);
+  **44px on coarse pointers** (`@media (pointer: coarse)`), same
+  technique, visual geometry unchanged. Every hover affordance has a
+  tap and a keyboard equivalent.
+- Focus ring everywhere: the global 1px/2px outline (candidate D);
+  rows and tabs inside scrollers use `.tor-ring-inset` (L14 — no
+  component writes its own focus ring).
+- Status never by color alone; every chip/dot carries its label.
+- Breakpoints **640** and **1023** only (L8).
+- i18n and RTL are out of scope: English-only, LTR; primitives use
+  logical properties where it costs nothing.
+
+## Navigation and presentation: the three verbs
+
+Every "open" is exactly one of **Navigate / Select / Layer** — decided
+by what changes (another entity's home / an item within this page's
+list / something on top of this page). The full contract — the URL
+law, the presentation ladder (peek, inline, pane/sheet, dialog,
+fullscreen, zen) with its per-rung table, Back/Esc semantics and zen —
+is the navigation chapter of this document (below); S-N will carry it
+to `web/styleguide/navigation.md` as its own chapter file and add the
+key registry.
+
+### The layer stack (S2's floor)
+
+`ui/layers.ts` owns Esc, focus, the inert set and per-layer containers;
+`composables/useLayerRouter.ts` binds it to the router through the
+synchronous `history.state.position` delta guard (Back closes ONE
+non-URL layer; Forward never intercepts a clean stack; a dirty layer
+blocks pushes and traversals with its inline ask; a cancelled traversal
+is replayed only through `replayBlockedTraversal()` — wait for settle,
+then `router.go(delta)`, never a push). **No component handles Esc for
+its own layer** (L15); no component builds its own dialog engine (L16)
+or containment (L17 — `inert` only, Naive's trap off, popovers
+teleported into their layer). **No guard registered before the layer
+guard may await beyond a microtask** (the login door is the one
+pre-existing, bounded exception). Every popover renders in its OWN
+layer container (M3a amended) — a popover nested in a dialog is the
+dialog's child, but its panel never teleports into the dialog's
+container; a dirty layer survives `closeTransient()` (never silently
+discarded), and Back asks a dirty layer first, exactly like Forward.

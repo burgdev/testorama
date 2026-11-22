@@ -1,0 +1,95 @@
+{
+  "waivers": {},
+  "L1": [],
+  "L2": [],
+  "L3": [
+    "web/src/components/dashboards/DashboardTabs.vue",
+    "web/src/views/DashboardBoardView.vue"
+  ],
+  "L4": [
+    "web/src/components/ToolbarMore.vue",
+    "web/src/components/filter/TorFilter.vue",
+    "web/src/components/filter/TorFilterQuickChips.vue",
+    "web/src/components/filter/TorGroupByPicker.vue",
+    "web/src/components/nav/NavInfoItem.vue"
+  ],
+  "L5": [],
+  "L6": [
+    "web/src/views/DashboardView.vue",
+    "web/src/views/SpaceView.vue"
+  ],
+  "L7": [
+    "web/src/views/DashboardView.vue"
+  ],
+  "L8": [],
+  "L9": [],
+  "L10": [
+    "web/src/components/dashboards/BoardBareHeader.vue",
+    "web/src/components/filter/TorFilter.vue",
+    "web/src/components/filter/TorFilterLane.vue",
+    "web/src/views/DashboardView.vue",
+    "web/src/views/SpaceView.vue",
+    "web/src/views/StorageView.vue"
+  ],
+  "L11": [
+    "web/src/components/filter/TorFilterLane.vue",
+    "web/src/views/StorageView.vue"
+  ],
+  "L12": [
+    "web/src/components/dashboards/BoardBareHeader.vue",
+    "web/src/components/dashboards/DashboardGridEditor.vue",
+    "web/src/components/filter/TorFilter.vue",
+    "web/src/components/filter/TorFilterLane.vue",
+    "web/src/components/filter/TorGroupByPicker.vue",
+    "web/src/views/DashboardView.vue",
+    "web/src/views/StorageView.vue"
+  ],
+  "L13": [
+    "web/src/components/dashboards/DashboardTabs.vue",
+    "web/src/components/dashboards/WidgetRenderer.vue",
+    "web/src/components/filter/TorFilter.vue",
+    "web/src/components/filter/TorFilterPicker.vue",
+    "web/src/components/filter/TorFilterQuickChips.vue",
+    "web/src/components/filter/TorFilterValueStep.vue",
+    "web/src/components/filter/TorGroupByPicker.vue",
+    "web/src/components/nav/SpaceGlyph.vue",
+    "web/src/views/DashboardBoardView.vue",
+    "web/src/views/DashboardView.vue",
+    "web/src/views/DashboardsLanding.vue",
+    "web/src/views/DashboardsManage.vue",
+    "web/src/views/LoginView.vue",
+    "web/src/views/SpaceView.vue",
+    "web/src/views/StorageView.vue"
+  ],
+  "L14": [
+    "web/src/components/FilterHelpDialog.vue",
+    "web/src/components/filter/TorFilter.vue",
+    "web/src/views/LoginView.vue"
+  ],
+  "L15": [
+    "web/src/components/dashboards/DashboardBuilder.vue",
+    "web/src/components/nav/NavInfoItem.vue",
+    "web/src/views/DashboardBoardView.vue"
+  ],
+  "L16": [
+    "web/src/components/dashboards/DashboardTabs.vue",
+    "web/src/components/nav/BottomBar.vue"
+  ],
+  "L17": [
+    "web/src/components/FilterHelpDialog.vue",
+    "web/src/components/filter/TorFilter.vue",
+    "web/src/components/filter/TorFilterPicker.vue",
+    "web/src/components/filter/TorFilterQuickChips.vue",
+    "web/src/components/filter/TorGroupByPicker.vue",
+    "web/src/components/nav/BottomBar.vue",
+    "web/src/views/DashboardView.vue"
+  ],
+  "L18": [
+    "web/src/views/DashboardBoardView.vue",
+    "web/src/views/DashboardsManage.vue"
+  ],
+  "L19": [],
+  "L20": [
+    "web/src/components/dashboards/DashboardTabs.vue"
+  ]
+}

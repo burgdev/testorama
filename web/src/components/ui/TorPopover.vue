@@ -1,0 +1,456 @@
+<script lang="ts">
+/** MODULE scope (one per MODULE — not per instance; the opus-review
+ *  fix round): the outside-pointerdown registry and the ONE document
+ *  listener live here so N open popovers still register exactly one
+ *  listener (§3.6's one-listener law — in <script setup> every
+ *  instance got its own registry and its own listener).
+ */
+import type { LayerHandle } from '@/components/ui/layers'
+import { layerOf } from '@/components/ui/layers'
+
+interface OutsideReg {
+  /** the registered layer — the descendant walk needs the handle,
+ *  not just the container (M3a amended) */
+  layer: LayerHandle
+  root: HTMLElement
+  trigger: HTMLElement | null
+  close: () => void
+}
+const openRegs = new Set<OutsideReg>()
+let docListener = false
+
+function onDocPointerdown(event: PointerEvent): void {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  for (const reg of [...openRegs]) {
+    if (reg.root.contains(target)) continue
+    if (reg.trigger && reg.trigger.contains(target)) continue
+    // a pointerdown inside a DESCENDANT layer is not outside this
+    // popover either (M3a amended): every panel lives in its OWN
+    // container now, so the child's panel is no longer inside this
+    // popover's root — walk the target's layer ancestry instead
+    let anc: LayerHandle | null = layerOf(target)
+    let inDescendant = false
+    while (anc && !inDescendant) {
+      if (anc === reg.layer) inDescendant = true
+      else anc = anc.parent
+    }
+    if (inDescendant) continue
+    reg.close()
+  }
+}
+</script>
+
+<script setup lang="ts">
+/**
+ * THE popover engine (add-design-system S2, DESIGN.md §3.6): a thin
+ * wrapper over NPopover that owns everything Naive leaves to the
+ * caller. Replaces the 18 hand-rolled popovers (§1.2) as the zones
+ * migrate; S3's entity card rides it.
+ *
+ * WHAT THE WRAPPER ADDS (the §3.6 list):
+ *  - `:animated="false"` on NPopover (§3.6): Naive's own motion is
+ *    OFF inside every wrapper — all motion is token-driven (the
+ *    `tor-pop` enter preset; a 120ms opacity-only exit), so the
+ *    reduced-motion token block covers it (L10).
+ *  - THE TELEPORT TARGET IS OURS (§7.3 M3a, AMENDED by the opus-review
+ *    fix round): EVERY popover renders in its OWN non-modal container —
+ *    including one opened inside a modal layer. It is still that
+ *    layer's CHILD for the sibling/parent rules, and the inert rule
+ *    already exempts its container (a non-modal container above the
+ *    top modal is never inert). The original "teleport into the
+ *    parent's container" wording is RETIRED: it left the popover's
+ *    own registered container EMPTY, and everything the stack keys on
+ *    containers — the outside-pointerdown check, focus-on-close,
+ *    layerOf — read the empty container, so a click inside the panel
+ *    closed it, a third nesting level mis-parented, and Esc dropped
+ *    focus to <body>.
+ *  - dialog/menu/listbox semantics (`kind`), the trigger's aria wiring
+ *    (`aria-expanded`/`haspopup`/`controls`) through the trigger slot.
+ *  - Esc closes and returns focus to the trigger — through the LAYER
+ *    STACK's one capture-phase listener (§7.3), never a local one.
+ *  - Outside `pointerdown` closes: ONE document listener for the
+ *    whole app (MODULE scope, shared by every instance), registered
+ *    only while a popover is open (the 3N leak of DefectTooltip's
+ *    per-instance listeners, fixed — and actually ONE, not one per
+ *    instance).
+ *  - SIBLINGS REPLACE, CHILDREN NEST (§3.4): opening closes any open
+ *    popover with the same layer parent; a popover opened from inside
+ *    an open layer nests above it and the parent stays open.
+ *  - Route close: the layer is transient — the router binding's
+ *    `closeTransient()` (§7.3) closes it on every confirmed route
+ *    change. No router import here (the tier law, L5).
+ *  - THE RESIZE RULE (§3.6): closes on a `visualViewport` WIDTH
+ *    change (orientation, a desktop resize); repositions without
+ *    closing on height-only or scale changes (the soft keyboard and
+ *    the collapsing URL bar change only the height — closing a picker
+ *    because its own input focused the keyboard is a bug).
+ *  - Triggers: `click` toggles; `hover-click` previews on a MOUSE
+ *    pointerenter (300ms in, 150ms out unless the pointer is in the
+ *    content — per event, never a `(hover: hover)` media query: a
+ *    hybrid laptop previews for the trackpad and pins on tap) and
+ *    click PINS — including a click on an ALREADY-OPEN preview; a
+ *    re-click during the exit fade CANCELS the close; `manual` is
+ *    v-model only.
+ *  - Menu/listbox arrow roving is NOT here (§3.6): pickers keep their
+ *    own roving; they adopt this component's open/close/outside/Esc
+ *    core.
+ */
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { NPopover, type PopoverPlacement } from 'naive-ui'
+import {
+  closeSiblings,
+  popLayer,
+  pushLayer,
+} from '@/components/ui/layers'
+
+/** hover preview timings (§3.4/§6.2): 300ms in, 150ms out */
+const HOVER_IN_MS = 300
+const HOVER_OUT_MS = 150
+/** the exit opacity fade (§6.2 reveal tier): exit is the
+ *  next-faster duration, opacity only */
+const EXIT_MS = 120
+
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    trigger?: 'click' | 'hover-click' | 'manual'
+    placement?: PopoverPlacement
+    /** the aria semantics of the panel */
+    kind?: 'dialog' | 'menu' | 'listbox'
+    /** the panel's accessible name (its aria-label) */
+    label: string
+    /** fixed panel width (the entity card passes --tor-card-w); omit
+     *  for content-sized menus */
+    width?: number
+    disabled?: boolean
+  }>(),
+  { trigger: 'click', placement: 'bottom-start', kind: 'dialog', disabled: false },
+)
+
+const emit = defineEmits<{ 'update:open': [open: boolean] }>()
+
+const triggerEl = ref<HTMLElement | null>(null)
+const panelEl = ref<HTMLElement | null>(null)
+const pinned = ref(false)
+const closing = ref(false)
+const teleportTarget = ref<HTMLElement | null>(null)
+// NOT a ref: a ref would deep-proxy the entry (reactive), and the
+// stack's indexOf(proxy) would miss the raw object — popLayer would
+// no-op and the layer would leak. Nothing renders FROM this handle,
+// so a plain let is the correct store.
+let layer: LayerHandle | null = null
+/** the layer whose exit fade is mid-flight (popped when it ends;
+ *  re-taken by a cancel-exit re-click; popped on unmount so a
+ *  mid-fade teardown cannot leak it) */
+let closingEntry: LayerHandle | null = null
+const uid = useId()
+const panelId = `tor-pop-${uid.replace(/[^a-zA-Z0-9-]/g, '')}`
+
+let hoverInTimer: ReturnType<typeof setTimeout> | undefined
+let hoverOutTimer: ReturnType<typeof setTimeout> | undefined
+let exitTimer: ReturnType<typeof setTimeout> | undefined
+
+function setTriggerEl(el: unknown): void {
+  triggerEl.value = el instanceof HTMLElement ? el : null
+}
+
+/** the trigger slot props: identity, aria and the mode's own event
+ *  handlers — `v-bind` them onto the trigger element verbatim */
+const triggerProps = computed<Record<string, unknown>>(() => {
+  const base: Record<string, unknown> = {
+    id: `${panelId}-t`,
+    'aria-haspopup': props.kind,
+    'aria-expanded': props.open,
+    'aria-controls': props.open ? panelId : undefined,
+    ref: setTriggerEl,
+  }
+  if (props.disabled) return base
+  if (props.trigger === 'click') {
+    base.onClick = () => {
+      if (closing.value || !props.open) openNow(true)
+      else closeNow()
+    }
+  } else if (props.trigger === 'hover-click') {
+    base.onPointerenter = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return // per EVENT, not per device (§3.4)
+      clearTimeout(hoverOutTimer)
+      if (props.open) return
+      clearTimeout(hoverInTimer)
+      hoverInTimer = setTimeout(() => openNow(false), HOVER_IN_MS)
+    }
+    base.onPointerleave = () => {
+      clearTimeout(hoverInTimer)
+      if (props.open && !pinned.value) scheduleHoverClose()
+    }
+    base.onClick = () => {
+      if (props.open && pinned.value && !closing.value) closeNow()
+      else openNow(true) // pins an open preview; cancels a closing exit
+    }
+  }
+  return base
+})
+
+/** cancel a pending hover-out (the pointer entered the content — the
+ * 150ms grace keeps the preview alive between trigger and panel) */
+function cancelHoverClose(): void {
+  clearTimeout(hoverOutTimer)
+}
+
+function scheduleHoverClose(): void {
+  clearTimeout(hoverOutTimer)
+  hoverOutTimer = setTimeout(() => {
+    if (!pinned.value) closeNow()
+  }, HOVER_OUT_MS)
+}
+
+/** pin an open preview (a click on an already-open hover preview —
+ * §3.4; the opus-review fix round: openNow early-returned here
+ * before, so preview → click → leave closed a popover the reader
+ * had just pinned) */
+function pinOpen(): void {
+  pinned.value = true
+  clearTimeout(hoverInTimer)
+  clearTimeout(hoverOutTimer)
+  void nextTick(() => panelEl.value?.focus())
+}
+
+/** open: register a NON-MODAL transient layer whose container IS the
+ * teleport target (its OWN container — M3a amended), replace
+ * same-parent siblings, arm the outside listener + viewport rule */
+function openNow(focusPanel: boolean): void {
+  if (props.disabled) return
+  if (closing.value) {
+    // a re-click DURING the exit fade cancels the close: the layer is
+    // still in the stack — take it back (the 120ms lock used to
+    // swallow the click; opus-review should-fix 11)
+    const entry = closingEntry
+    if (!entry) return
+    clearTimeout(exitTimer)
+    exitTimer = undefined
+    closing.value = false
+    closingEntry = null
+    layer = entry
+    pinned.value = focusPanel
+    registerOutside()
+    watchViewport()
+    if (focusPanel) void nextTick(() => panelEl.value?.focus())
+    return
+  }
+  if (layer) {
+    pinOpen() // already open (a preview): this click PINS it
+    return
+  }
+  pinned.value = focusPanel
+  const parent = layerOf(triggerEl.value)
+  const entry = pushLayer({
+    id: panelId,
+    modal: false,
+    urlBacked: false,
+    parent,
+    opener: triggerEl.value,
+    focusOnOpen: false,
+    close: () => closeNow(),
+  })
+  layer = entry
+  teleportTarget.value = entry.root // its OWN container, always (M3a amended)
+  closeSiblings(parent, entry)
+  emit('update:open', true)
+  registerOutside()
+  watchViewport()
+  if (focusPanel) {
+    void nextTick(() => panelEl.value?.focus())
+  }
+}
+
+/** close: the exit fade is REAL (§6.2; opus-review should-fix 11) —
+ * the panel stays mounted (`.tor-pop-closing`, opacity only) through
+ * the 120ms fade; the layer pops when it ends (focus return +
+ * container removal land then). The stack's close paths (Esc, Back,
+ * route change) arrive here too. */
+function closeNow(): void {
+  const entry = layer
+  if (!entry) return
+  layer = null
+  clearTimeout(hoverInTimer)
+  clearTimeout(hoverOutTimer)
+  pinned.value = false
+  closing.value = true
+  closingEntry = entry
+  unregisterOutside()
+  unwatchViewport()
+  exitTimer = setTimeout(() => {
+    exitTimer = undefined
+    closing.value = false
+    closingEntry = null
+    emit('update:open', false)
+    popLayer(entry)
+  }, EXIT_MS)
+}
+
+// v-model driven opens/closes (manual mode and programmatic control)
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (isOpen && !layer) openNow(true)
+    else if (!isOpen && layer) closeNow()
+  },
+)
+
+// ── the outside registration (the registry + the ONE listener are
+// MODULE scope — see the <script> block above; §3.6) ────────────────
+
+function registerOutside(): void {
+  const entry = layer
+  if (!entry) return
+  // `closeNow` is one function object per instance: the registry entry
+  // is this instance's, removable by identity
+  openRegs.add({ layer: entry, root: entry.root, trigger: triggerEl.value, close: closeNow })
+  if (!docListener) {
+    docListener = true
+    document.addEventListener('pointerdown', onDocPointerdown)
+  }
+}
+
+function unregisterOutside(): void {
+  for (const reg of [...openRegs]) {
+    if (reg.close === closeNow) openRegs.delete(reg)
+  }
+  if (openRegs.size === 0 && docListener) {
+    docListener = false
+    document.removeEventListener('pointerdown', onDocPointerdown)
+  }
+}
+
+// ── the resize rule (§3.6): width change closes; height-only or
+// scale changes reposition (Naive recomputes on a window resize) ─────
+
+let vvWidth = 0
+let vvListening = false
+
+function onViewportResize(): void {
+  const vv = window.visualViewport
+  if (!vv) return
+  const widthChanged = Math.abs(vv.width - vvWidth) > 0.5
+  vvWidth = vv.width
+  if (widthChanged) {
+    // orientation or a desktop resize: the anchor may have moved
+    // under the panel — close (§3.6)
+    closeNow()
+    return
+  }
+  // height-only (the soft keyboard, the collapsing URL bar) or a
+  // pinch-zoom scale change: REPOSITION, never close — closing a
+  // picker because its own input focused the keyboard is the bug the
+  // rule exists for. Naive recomputes placement on a window resize.
+  window.dispatchEvent(new Event('resize'))
+}
+
+function watchViewport(): void {
+  if (vvListening || !window.visualViewport) return
+  vvListening = true
+  vvWidth = window.visualViewport.width
+  window.visualViewport.addEventListener('resize', onViewportResize)
+}
+
+function unwatchViewport(): void {
+  if (!vvListening) return
+  vvListening = false
+  window.visualViewport?.removeEventListener('resize', onViewportResize)
+}
+
+onBeforeUnmount(() => {
+  clearTimeout(hoverInTimer)
+  clearTimeout(hoverOutTimer)
+  clearTimeout(exitTimer)
+  if (layer) {
+    const entry = layer
+    layer = null
+    popLayer(entry)
+  }
+  if (closingEntry) {
+    // a teardown mid-fade: the entry never reached its timer's pop —
+    // pop it HERE or it leaks (the fade no longer pops eagerly)
+    const entry = closingEntry
+    closingEntry = null
+    popLayer(entry)
+  }
+  // drop this instance's outside registration (its root is gone)
+  for (const reg of [...openRegs]) {
+    if (!reg.root.isConnected) openRegs.delete(reg)
+  }
+  if (openRegs.size === 0 && docListener) {
+    docListener = false
+    document.removeEventListener('pointerdown', onDocPointerdown)
+  }
+  unwatchViewport()
+})
+
+function onPanelPointerleave(): void {
+  if (props.trigger === 'hover-click' && props.open && !pinned.value) scheduleHoverClose()
+}
+
+const panelStyle = computed(() => (props.width ? { width: `min(${props.width}px, calc(100vw - 16px))` } : undefined))
+</script>
+
+<template>
+  <NPopover
+    :show="open || closing"
+    trigger="manual"
+    :animated="false"
+    :placement="placement"
+    :to="teleportTarget ?? undefined"
+    :show-arrow="false"
+    raw
+  >
+    <template #trigger>
+      <slot
+        name="trigger"
+        :props="triggerProps"
+        :open="open"
+      />
+    </template>
+    <div
+      :id="panelId"
+      ref="panelEl"
+      class="tor-pop"
+      :class="{ 'tor-pop-closing': closing }"
+      :role="kind"
+      :aria-label="label"
+      tabindex="-1"
+      :style="panelStyle"
+      @pointerenter="cancelHoverClose()"
+      @pointerleave="onPanelPointerleave()"
+    >
+      <slot />
+    </div>
+  </NPopover>
+</template>
+
+<style scoped>
+/* raw NPopover: our own surface — overlay bg, border, radius, the
+ * FLOATING shadow (§5.1: shadow = on top, Esc closes it). A focused
+ * child's ring composes through base.css's rule; the panel's own
+ * shadow is painted here, never through a component-level token
+ * declaration (the token-registry law). */
+.tor-pop {
+  display: block;
+  padding: var(--tor-space-3);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
+  border: 1px solid var(--color-border-default);
+  box-shadow: var(--tor-shadow-overlay);
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+  outline: none;
+  animation: tor-pop-in var(--tor-motion-base) var(--tor-ease-out);
+}
+/* the exit: opacity only, the next-faster duration (§6.2); under
+ * reduced motion the token block already re-stepped both durations to
+ * the 80ms opacity fade */
+.tor-pop-closing {
+  animation: none;
+  opacity: 0;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in);
+}
+</style>

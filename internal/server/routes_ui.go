@@ -143,7 +143,14 @@ var (
 	// add-settings-redesign R1: /preferences/:section? — the personal
 	// home deep-links like /preferences/tokens, so the PREFIX rides too
 	// (the drift law walks routes.ts against this table).
-	shellPathExact    = []string{"/", "/projects", "/settings", "/login", "/storage", "/preferences"}
+	//
+	// add-design-system S2 [FLAGGED shared-wiring hand-over — this lane
+	// owns routes.ts, not this file; the drift law test
+	// (TestClientRoutesDeepLinkReachable) FAILS without this line]:
+	// /_styleguide — the living styleguide route (hidden by contract:
+	// unlinked, noindex'd by the view itself; served so deep links and
+	// the visual/journey suites can reach it).
+	shellPathExact    = []string{"/", "/projects", "/settings", "/login", "/storage", "/preferences", "/_styleguide"}
 	shellPathPrefixes = []string{"/projects/", "/spaces/", "/preferences/"}
 )
 

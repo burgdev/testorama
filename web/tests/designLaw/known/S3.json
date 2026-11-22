@@ -1,0 +1,42 @@
+{
+  "waivers": {},
+  "L1": [],
+  "L2": [],
+  "L3": [
+    "web/src/components/report/ComposedResultDetail.vue"
+  ],
+  "L4": [
+    "web/src/components/report/DefectTooltip.vue"
+  ],
+  "L5": [],
+  "L6": [],
+  "L7": [
+    "web/src/components/defects/DefectStatusGlyph.vue"
+  ],
+  "L8": [],
+  "L9": [],
+  "L10": [
+    "web/src/components/report/ComposedResultDetail.vue"
+  ],
+  "L11": [],
+  "L12": [
+    "web/src/components/report/ComposedResultDetail.vue",
+    "web/src/components/report/DefectTooltip.vue"
+  ],
+  "L13": [
+    "web/src/components/report/ComposedResultDetail.vue"
+  ],
+  "L14": [
+    "web/src/components/report/DefectTooltip.vue"
+  ],
+  "L15": [
+    "web/src/components/report/DefectTooltip.vue"
+  ],
+  "L16": [],
+  "L17": [
+    "web/src/components/report/DefectTooltip.vue"
+  ],
+  "L18": [],
+  "L19": [],
+  "L20": []
+}

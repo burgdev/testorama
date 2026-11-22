@@ -688,10 +688,20 @@ components/entity/
 
 - Wraps `NPopover` (`trigger="manual"`, `:show` controlled), so
   positioning, flip and viewport clamp are Naive's. The **teleport
-  target is ours**: `:to` is the active layer's container (§7.3,
-  `activeLayerRoot()`). A popover opened inside a modal layer renders
-  inside that layer's container, so it is never inert and never
-  outside the layer's focus scope (review M3a).
+  target is ours**: EVERY popover renders in its own non-modal layer
+  container (§7.3 M3a, as amended by the S2 opus review's fix round).
+  A popover opened inside another layer (a dialog, another popover) is
+  that layer's child for the sibling/parent rules, but its panel still
+  lives in its own container — which the inert rule already exempts (a
+  non-modal container above the top modal is never inert), so it is
+  reachable and inside the layer's scope by parent linkage. The
+  original "teleport into the parent layer's container" wording is
+  RETIRED: it left the popover's own registered container empty, and
+  everything the stack keys on containers — the outside-pointerdown
+  check, focus-on-close, `layerOf` — read the empty container (a
+  pointerdown inside the panel closed it; a third nesting level
+  mis-parented and sibling-closed the middle; Esc dropped focus to
+  `<body>`).
 - **Naive's own motion is off** (review should-fix): `NPopover`,
   `NModal` and `NDrawer` are rendered with `:animated="false"` inside
   every wrapper, and the wrapper animates its own content with the
@@ -1385,11 +1395,21 @@ It is a first-class state, not an empty pane:
     entry has not changed yet, because vue-router writes history after
     the guards. It is never intercepted (route-change rule below).
   - `delta < 0` is **Back** (any depth, including a long-press history
-    jump). With a non-URL-backed layer on top, the guard calls
-    `closeTopForTraversal()` and returns `false`. vue-router then
-    reverts the URL with `history.go(-delta)`, which is asynchronous:
-    the revert's own `popstate` arrives later and vue-router swallows
-    it (`pauseListeners`). One Back closes one layer, whatever the delta.
+    jump). A dirty layer anywhere asks FIRST — the same check the
+    Forward branch makes (the S2 opus review's fix round: Back used to
+    skip URL-backed layers before ever checking dirty, so Back over a
+    dirty URL-backed sheet silently discarded its input while Forward
+    blocked — the directions disagreed). Otherwise, with a non-URL
+    layer on top, the guard calls `closeTopForTraversal()` and returns
+    `false`. vue-router then reverts the URL with
+    `history.go(-delta)`, which is asynchronous: the revert's own
+    `popstate` arrives later and vue-router swallows it
+    (`pauseListeners`). One Back closes one layer, whatever the delta.
+    The dirty ask's replay rule (fix round): a dirty **URL-backed**
+    layer's "Discard" replays the traversal (the traversal itself is
+    what closes it); a **non-URL** layer's does not — the Discard IS
+    the close, the Back's whole effect, and replaying `go(delta)`
+    after it would close a second layer.
   - `delta > 0` is **Forward**. It is **never intercepted while the
     stack is clean**. Forward means "go to where I was", and it
     behaves like a route change: every non-URL layer closes (transient
@@ -1533,13 +1553,24 @@ It is a first-class state, not an empty pane:
     the top one recomputes the set and gives the lower one back. The
     set is recomputed on every push and pop, never toggled per
     component.
-  - **Popovers pinned inside a dialog (M3a): teleport into the
-    layer.** A popover whose opener is inside a modal layer is that
-    layer's child (§3.4) and teleports into the **same** container
-    (`activeLayerRoot()` at open). It is therefore never inert, it
-    stays in the dialog's scope, and closing the dialog removes it with
-    the container. A popover opened while no modal is open gets its own
-    non-modal container.
+  - **Popovers pinned inside a dialog (M3a, AMENDED by the S2 opus
+    review's fix round): a popover's panel lives in its OWN
+    container.** A popover whose opener is inside a modal layer is
+    that layer's child (§3.4) and its container stacks above the
+    modal's — which M3b's inert rule already exempts (non-modal
+    containers above the top modal are never inert), so it is
+    reachable and inside the dialog's scope by parent linkage. The
+    original "teleport into the same container" ruling is RETIRED
+    with the why: a nested panel in the parent's container left the
+    popover's own registered container EMPTY, and everything the
+    stack keys on containers read the empty one — the
+    outside-pointerdown check closed the popover on a pointerdown
+    INSIDE its own panel, `layerOf` mis-parented a third level (the
+    grandchild attached to the grandparent, and `closeSiblings`
+    killed the middle popover), and focus-on-close fell to `<body>`.
+    Closing the dialog still removes the popover: popping a layer
+    force-closes its descendants. A popover opened while no modal is
+    open likewise gets its own non-modal container.
   - **Toasts and the live region stay outside the inert set (M3c).**
     S2 teleports `ToastStack` into `#tor-toasts`, and the polite live
     region that `TorCopyButton` and the others announce into lives at
@@ -1564,7 +1595,11 @@ It is a first-class state, not an empty pane:
   close there would close a second layer for one Back. A dirty layer
   is the exception: it blocks a push **and a Forward traversal** with
   its inline "Discard changes?" ask and returns `false` until the
-  user answers.
+  user answers. `closeTransient()` itself also SKIPS a layer that is
+  dirty right now (fix round): the guard only blocks page-changing
+  navigations, so a same-path query push/replace passes and used to
+  land in `afterEach` and silently close the dirty layer — "never
+  silently discarded" now holds on that path too.
 
 ### 7.4 The URL law for open states
 
@@ -1862,6 +1897,17 @@ repo.
   the S2 lane owns `web/package.json` for that one line) runs over
   every `/_styleguide` section in both themes plus the six key pages in
   the journey suite. Zero serious or critical violations is the gate.
+  **Scope of the gate (RECORDED RULING, the S2 opus review's fix
+  round — never silent drift):** the scan covers `#main` and the
+  styleguide; the shared shell chrome (sidenav/topbar/bottombar)
+  belongs to the nav/dashboards zones (S6b per zones.md) — its
+  findings are REPORTED to `_work/a11y` for the owning lane (one live
+  finding at S2 review time: the sidenav's Defects item carries
+  `aria-label="Defects, N suggestions"` against visible text
+  "Defects" — label-content-name-mismatch, WCAG 2.5.3), never
+  silently swallowed, but they cannot gate this slice without an
+  out-of-zone edit. The per-surface known-findings list
+  (`tests/visual/a11y-known.json`) carries zero waivers today.
   S1 extends `statusContrast.spec.ts` to every `lib/stateTones.ts`
   pair (defect states, verdicts, the id chip's muted prefix on all
   four surfaces).

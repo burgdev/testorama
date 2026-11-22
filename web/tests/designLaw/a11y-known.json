@@ -1,0 +1,66 @@
+{
+  "_comment": "The §8.1 a11y ratchet: PRE-EXISTING serious/critical axe findings in PHASE-E zone files (zones.md), seeded by S2 on the 2026-11-23 tree. The gate fails on NEW findings and on stale entries (shrink-only) — the owning zone lane deletes its entry when it fixes the finding. Never an out-of-zone edit from S2.",
+  "key-runs-light": [
+    {
+      "id": "color-contrast",
+      "selector": ".tgp-value",
+      "owner": "S6b",
+      "reason": "the group-by picker's unset value reads 4.0:1 on the token tint (components/filter/ — S6b's zone)"
+    }
+  ],
+  "key-defects-dark": [
+    {
+      "id": "label-content-name-mismatch",
+      "selector": "button[aria-label=\"Total (every row)\"]",
+      "owner": "S4",
+      "reason": "the registry's total toggle: visible text not contained in the aria-label (components/defects/ — S4's zone)"
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "selector": "li[data-row-id",
+      "owner": "S4",
+      "reason": "the registry's suggestion rows: visible text not contained in the row's accessible name (components/defects/ — S4's zone)"
+    }
+  ],
+  "key-cases-dark": [
+    {
+      "id": "color-contrast",
+      "selector": ".quiet-toggle",
+      "owner": "S5",
+      "reason": "the cases header's show-hidden toggle reads 3.95:1 in dark (CasesView — S5's zone)"
+    }
+  ],
+  "key-board-light": [
+    {
+      "id": "aria-required-children",
+      "selector": ".dtabs",
+      "owner": "S6b",
+      "reason": "the dashboard tab strip's tablist/tab DOM nesting (DashboardTabs — S6b's zone)"
+    },
+    {
+      "id": "aria-required-parent",
+      "selector": ".tor-ring-inset",
+      "owner": "S6b",
+      "reason": "a dashboard tab link rendered outside its tablist's DOM (DashboardTabs — S6b's zone)"
+    },
+    {
+      "id": "color-contrast",
+      "selector": ".tgp-value",
+      "owner": "S6b",
+      "reason": "the group-by picker's unset value, 4.0:1 on the token tint (components/filter/ — S6b's zone)"
+    },
+    {
+      "id": "list",
+      "selector": ".dtabs-list",
+      "owner": "S6b",
+      "reason": "the dashboard tab list's ul children (DashboardTabs — S6b's zone)"
+    }
+  ],
+  "_reported-not-gated": [
+    {
+      "finding": "the runs table's live pill reads --tor-live-pulse green on the light canvas (~2:1) while a testrun is LIVE",
+      "owner": "S5",
+      "why-not-gated": "seed-state dependent — fires only while a seeded live run is actually running; S5 sweeps it with the live-dot migration (S-L's TorLiveDot + the zones' adoption)"
+    }
+  ]
+}

@@ -95,8 +95,16 @@ web/tests/designLaw/**
 web/tests/visual/**
 web/tests/ui/**
 web/package.json
+web/pnpm-lock.yaml
+web/tsconfig.vitest.json
+web/tests/designSystemLaw.fixtures.spec.ts
 justfile
 ```
+
+(The `pnpm-lock.yaml`, `tsconfig.vitest.json` and
+`designSystemLaw.fixtures.spec.ts` entries were missing until the S2
+opus review's fix round flagged them — S2's gate files, added so the
+landing pathspec is complete.)
 
 S2 appends to `base.css`, `justfile` and `web/tests/visual/**` after S1b
 has committed (rule 4). S2 owns `ToastStack.vue` for the teleport out
@@ -290,6 +298,19 @@ web/src/components/report/ResultsTreeSidebar.vue
 web/src/components/report/TreeNodeRow.vue
 web/tests/journey/scale/**
 ```
+
+```zone REPORT-OVERVIEW
+web/src/components/status/**
+web/tests/designLaw/known/REPORT-OVERVIEW.json
+```
+
+`REPORT-OVERVIEW` is `fix-report-overview`'s bucket, added by the S2
+lane (2026-11-23) under the orphan rule: its `components/status/**`
+files were COMMITTED (f9738d79) while phase B was open, after the
+phase-E partition was written, and carry design-law violations the S2
+gate cannot list silently. Like `SCALE`, the bucket lives until that
+change closes; the files then re-home by a spec update to this file
+(the report family reads S6).
 
 `SCALE` is `add-web-scale`'s zone for its whole life. When that change
 commits, the two report files pass to S6 through a one-line edit of this
