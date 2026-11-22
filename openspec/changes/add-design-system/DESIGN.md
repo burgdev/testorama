@@ -84,7 +84,7 @@ per-fix decisions:
 
 | # | Fix | Decision (and why) | Where |
 |---|---|---|---|
-| M1 | The Back guard's `afterEach` | vue-router 4.6.4 fires `afterEach` for a cancelled Back, after `go(-info.delta)` is issued and before the revert lands, with the failure set. `stablePosition` updates and `closeTransient()` therefore run **only when `failure === undefined`**; the guard is **synchronous** (no `await` before a `false` — the failure mode corrected in round 3: an awaiting guard leaves Back 1 pending, Back 2's `popstate` supersedes it as `NAVIGATION_CANCELLED`, and vue-router then skips the revert, so the URL really moves); the revert is stated as vue-router's **relative** `go(-info.delta)` from its last accepted entry (safe because traversals process in order, not because reverts are absolute); and a **dirty layer blocks Forward too** — no traversal silently discards input; the ask cancels first, and a cancelled traversal is never auto-replayed. | §7.3 |
+| M1 | The Back guard's `afterEach` | vue-router 4.6.4 fires `afterEach` for a cancelled Back, after `go(-info.delta)` is issued and before the revert lands, with the failure set. `stablePosition` updates and `closeTransient()` therefore run **only when `failure === undefined`**; the guard is **synchronous** (no `await` before a `false` — the failure mode corrected in round 3 and its mechanics corrected again in round 4: an awaiting guard leaves Back 1 pending and unreverted, so Back 2's guard misreads its delta as −2, and Back 1's late `NAVIGATION_ABORTED` revert then overlaps Back 2's on vue-router's single `pauseState` slot, so one revert's `popstate` leaks through as a new navigation — §7.3); the revert is stated as vue-router's **relative** `go(-info.delta)` from its last accepted entry (safe because traversals process in order, not because reverts are absolute); and a **dirty layer blocks Forward too** — no traversal silently discards input; the ask cancels first, and a cancelled traversal is never auto-replayed. | §7.3 |
 | M2 | S-N's journeys need foreign files | S-N proves every mechanism (Esc/Back order, the double-Back race, Forward, the first-entry `?fs=` deep link, no-remount, flags survival) on the styleguide harness it owns; the real-surface counters, alias URLs and flags journeys ride with their zone lanes (`ds-defects-zen`, `ds-report-zen`, `ds-shell-zen`) — the real-surface half superseded in round 3: S-N's own journeys now load real surfaces as runtime steps, no counters needed (§7.6). S2's popover-containment test uses a bare modal-layer fixture (TorDialog arrives in S-N, which tests the nested popover itself). | §7.6, §7.4, tasks N.8, 2.15 |
 | M3 | `DefectStatusGlyph` crosses zones | S3 **adds** `components/entity/DefectStatusGlyph.vue` and leaves the old defects file as a **re-export shim** (the DetailSheet pattern); the shim stays in S4's bucket (marked), zones rewire their own imports, S7 deletes the shim. | §3.5, zones S3/S4, tasks 3.4, 7.2 |
 | M4 | Waiver totals collide | No shared `WAIVERS` constant in the spec file: each zone's `known/<slice>.json` carries its own `"waivers"` counts (the single `foundation.json` this round added was itself superseded in round 3 by one file per foundation slice, §4.3), and the test sums them. | §4.3 |
@@ -106,10 +106,31 @@ per-fix decisions:
 | # | Fix | Decision (and why) | Where |
 |---|---|---|---|
 | M1 | L2 still misses `(row?.caseId \|\| '')` | The dotted-path grammar inside the parenthesized short-circuit is widened to `(?:\w+\??\.)*` — path segments may end in optional chaining — verified in node against the flagged and the passing fixtures before landing; `(row?.caseId \|\| '').slice(0, 8)` joins the two-sided fixture test. | §1.1, §4.3 |
-| M2 | The sync-guard story was wrong | The real failure of an awaiting guard is a **lost revert**, not a pause window: Back 2's `popstate` supersedes pending Back 1 (`NAVIGATION_CANCELLED`), and `vue-router.mjs:1422` skips `go(-info.delta)` for cancelled navigations, so Back 1's step is never undone and the URL really moves. Corrected in §7.3 and in the round-2 row above. The **ordering law** is added: in-component leave guards run before the global `beforeEach`, the live board draft guard (`DashboardBoardView.vue:147`, whose `discardAndLeave` replays with a `push`) moves onto the layer stack's dirty contract in task 6b, and no guard registered before the layer guard may await beyond a microtask (`installLoginDoorGuard` complies; `useDeferredAction` registers after). | §7.3, tasks 6b |
-| M3 | The no-remount proof was vacuous | `/styleguide` is never in `embedMode`, so the harness proof could not fail — while S-N's own commit moves board and defect-detail out of `embedMode` (user-visible, owner call 11). S-N's own journeys (`ds-nav-*.spec.ts`, its zone) now load a real board `?nav=0` and a real defect `?nav=0&full=1`, assert `.shell.is-zen` + the exit pill, and prove no remount with `page.evaluate` identity marks on the surface root and `<main>` (no foreign files). The `data-tor-mount` counters stay with the zone lanes; the harness counter's file is named (`sections/TorZenPill.vue`); `/styleguide` is named zen-capable in §7.4's table and `ZEN_ROUTES` defines "supports zen". | §7.4, §7.6, tasks N.8 |
+| M2 | The sync-guard story was wrong | The guard must be synchronous, and round 4 corrected the failure story round 3 told: an awaiting guard's eventual `false` fails `NAVIGATION_ABORTED`, not `NAVIGATION_CANCELLED` (the cancel check is queued **after** the guards, `vue-router.mjs:1341,1346`, so it never runs for a `false`), which means the superseded Back 1's revert at `:1422` **is** issued — the skip fires only for a superseded guard that resolves **truthy**. The real breakage is two-fold: Back 2's `popstate` lands before Back 1 is reverted (its guard reads delta −2, not −1), and the two reverts then overlap on vue-router's single `pauseState` slot (`:30-40`), letting one revert's `popstate` leak through as a new navigation. Corrected in §7.3 and in the round-2 row above. The **ordering law** is added: in-component leave guards run before the global `beforeEach`, the live board draft guard (`DashboardBoardView.vue:147`, whose `discardAndLeave` replays with a `push`) moves onto the layer stack's dirty contract in task 6b, and no guard registered before the layer guard may await beyond a microtask (`installLoginDoorGuard` is the one pre-existing exception, worded exactly by the round-4 review — §7.3; `useDeferredAction` registers after). | §7.3, tasks 6b |
+| M3 | The no-remount proof was vacuous | `/styleguide` is never in `embedMode`, so the harness proof could not fail — while S-N's own commit moves board and defect-detail out of `embedMode` (user-visible, owner call 11). S-N's own journeys (`ds-nav-*.e2e.ts`, its zone) now load a real board `?nav=0` and a real defect `?nav=0&full=1`, assert `.shell.is-zen` + the exit pill, and prove no remount with `page.evaluate` identity marks on the surface root and `<main>` (no foreign files). The `data-tor-mount` counters stay with the zone lanes; the harness counter's file is named (`sections/TorZenPill.vue`); `/styleguide` is named zen-capable in §7.4's table and `ZEN_ROUTES` defines "supports zen". | §7.4, §7.6, tasks N.8 |
 | M4 | `foundation.json` re-created the collision | One file per foundation slice: `known/S3.json`, `known/S-N.json`, `known/S-L.json`, each listed in its own zone block in `zones.md` — no foundation waiver ever edits S2's `web/tests/designLaw/**` zone. | §4.3, `zones.md` |
 | S | Should-fixes | §9's S2 row names the whole ToastStack containment edit (teleport + `tabindex="-1"`), aligning with `zones.md` (§9); proposal.md's owner-call list gains call 11, the board `?nav=0` → zen change (proposal); the cancelled-traversal paragraph is un-indented and its replay specified — wait for `isSettling() === false`, then `router.go(delta)` with the original delta, never a `push` (§7.3); S7 rewires remaining shim importers (`TreeNodeRow.vue`, if `add-web-scale` ends owner-paused) before deleting the shim (§2.4, tasks 7.2, `zones.md`); §1.1's inventory claim is softened — the audit lists shapes, the scan is the authority, with the extra S4 sites cited (§1.1). | inline |
+
+**Round 4 (opus re-review of the round-3 fixes, FIX-FIRST, applied
+2026-11-22).** The re-review held the verified core once more (the
+zone partition, the zen decision, the containment, the tier law, the
+pipeline) and returned 5 must-fixes and 2 should-fixes, **all in the
+documents**: the sync-guard story was still mechanically wrong, the
+journey files carried a suffix the Playwright config never collects,
+the delta spec lagged three round-3 decisions, the Esc contract on
+the real board was unstated, and a live front cut sat outside the
+scan's grammar. All are applied in place below; per the review's
+verdict, once applied a short re-check suffices to open phase A.
+The per-fix decisions:
+
+| # | Fix | Decision (and why) | Where |
+|---|---|---|---|
+| M1 | The sync-guard explanation was still wrong | A guard resolving `false` fails `NAVIGATION_ABORTED`, not `NAVIGATION_CANCELLED` — the cancel check is queued **after** the guards (`vue-router.mjs:1341,1346`), so the superseded Back 1's revert at `:1422` **is** issued; the skip only fires for a superseded guard that resolves truthy. The real failure is two-fold: Back 2's `popstate` arrives before Back 1 is reverted, so its guard reads delta −2 instead of −1; and the two reverts overlap on vue-router's single `pauseState` slot (`:30-40`), so one revert's `popstate` leaks through as a new navigation. §7.3 and both earlier ledger rows rewritten (STYLEGUIDE copies §7.3 — it must be right). | §7.3, §0 rows round-2 M1 / round-3 M2 |
+| M2 | The journey file suffix was wrong everywhere | `playwright.config.ts:26` collects only `*.e2e.ts` and the journey folder header bans `.spec.ts` (vitest includes `web/tests/**/*.spec.ts`; a journey `.spec.ts` would import Playwright into vitest and die). Every `ds-*.spec.ts` filename and glob became `ds-*.e2e.ts` — the zone check enforces the globs, so they must match what the lanes will create. | `zones.md`, §7.3, §7.4, §7.6, tasks N.8 |
+| M3 | The delta spec lagged | `foundation.json` is gone from the spec file (the per-slice lists, round-3 M4); the No-remount scenario carries S-N's real-surface board/defect proof with its real toggles (the exit pill, Esc, Back, a pushed `?zen=1` — no button until S4/S6b's writers, `f` stated as S-N's own registration); and the replay sentence gains its binding rules: `router.go(delta)` with the original delta after `isSettling() === false`, never a `push`; no guard before the layer guard awaits beyond a microtask; dirty state goes onto the layer's dirty contract, not a route-leave guard. | `specs/web-ui-shell/spec.md` |
+| M4 | Esc double-handling on the real board | The stack's capture-phase Esc listener **calls `preventDefault()` when it consumes**: the board's own keydown (`DashboardBoardView.vue:330-346`) respects `defaultPrevented`, and without the mark one Esc exits the layer **and** fires `exitBare()` (`:282-287`) — two racing `router.replace`s, the second dropping `nav` **and** `tv`, so TV mode is lost. Task 2.1 carries it. S-N's real-surface zen steps are the exit pill, Esc, Back and a pushed `?zen=1`; `f` is included because S-N registers the global `f` zen binding in `ui/keys.ts` (its own file) in the same slice. | §7.3, §7.6, tasks 2.1, N.8 |
+| M5 | A live front cut the scan misses | `RunsRow.vue:130-131` — `ridShort(rid)` = `rid.slice(0, 11)`, the `res_` prefix plus the **first 7** body chars (the timestamp part), rendered at `:425`; the receiver `rid` is not id-like, so the grammar and the audit both missed it and it would have sailed through S7's empty-list closeout. Cited in §1.1 and task 4, and §4.3's honesty clause now states the limit: the grammar matches receiver **names**, so helper parameters with non-id names are out of the scan's reach by construction. | §1.1, §4.3, task 4 |
+| S | Should-fixes | The login-door wording: `installLoginDoorGuard` also awaits `ssoStatus()` when SSO is unconfigured and then returns `true` (`loginDoor.ts:33-38`) — not always `location.replace`; it is worded as the one pre-existing exception ahead of the layer guard (`router/index.ts` is `OUT`; the exposure, a Back landing on `/login` during the probe, is bounded by one fetch and recorded, §7.3). The stale `App.vue` cites refreshed: the `embedMode` computed at `:164-171` (was `:155-161`), the embed `v-if` tree `:661-668` and the `v-else` shell at `:670` (was `:666`). | §7, §7.3, §7.4, §7.6 |
 
 ---
 
@@ -133,11 +154,15 @@ and rendered at **~45 sites** with no shared component.
   last 7, uppercase, prepend display prefix". Two of the docstrings
   contain the author arguing with themselves (`caseIdentity.ts:26-28`
   "…no — last SEVEN", `linkIdentity.ts:11` "…wait, precisely").
-- **Two private re-implementations that bypass the helpers.**
+- **Three private re-implementations that bypass the helpers.**
   `components/defects/runs/RunsSurface.vue:781` (inline
   `RUN-${id.slice(-7)}`, skipping the short-body guard);
   `components/cases/CaseChangelogPanel.vue:110` (a local copy of
-  `shortCaseRevisionId`).
+  `shortCaseRevisionId`);
+  `components/defects/runs/RunsRow.vue:130-131` (`ridShort(rid)` =
+  `rid.slice(0, 11)` — the `res_` prefix plus the **first 7** body
+  chars, the timestamp part, the exact cut rule 9 forbids — rendered
+  at `:425`; round-4 review).
 - **Front-cut violations (forbidden by rule 9).**
   `components/defects/tabs/SignatureTab.vue:1009,1014`
   (`resultId.slice(0, 8)`, visible and in an aria-label);
@@ -163,9 +188,17 @@ and rendered at **~45 sites** with no shared component.
   (`s.id.slice(0, 12)`), `registryRows.ts:336` (the retired
   `id.slice(0, 24)` fallback, in a comment), `MuteDefectCases.vue:188`
   (`c.caseId.slice(0, 14)`) and `tabs/SignatureTab.vue:894`
-  (`candidate.id.slice(0, 14)`) — all in S4's bucket. The
+  (`candidate.id.slice(0, 14)`) — all in S4's bucket, as is the one
+  cut round 4 found by reading: `RunsRow.vue:130-131`'s
+  `ridShort(rid)` = `rid.slice(0, 11)`, rendered at `:425`, whose
+  receiver name matches no id-like token and is therefore invisible
+  to the scan grammar (§4.3's honesty clause states the limit). The
   `known/S4.json` seed is built **from the scan**, so completeness
-  lives in the gate, not in this list.
+  lives in the gate, not in this list — with that one stated limit:
+  the grammar matches receiver **names**, not semantics, so a cut
+  hidden behind a helper parameter with a non-id name is out of the
+  scan's reach by construction and is caught by reading (the zone
+  sweeps) instead.
 - **Full raw ids shown to readers.**
   `components/defects/runs/RunsRow.vue:385` (`{{ row.resultId }}`),
   `views/CaseMetricsView.vue:69`, the run-name fallbacks
@@ -384,7 +417,7 @@ only when the same intent appears **3 or more times**. Everything in
 
 | Primitive / lib | Replaces (evidence) | Tier |
 |---|---|---|
-| `lib/entityId.ts` (one formatter + kind registry) | the 6 formatters + 2 private copies (§1.1) | lib |
+| `lib/entityId.ts` (one formatter + kind registry) | the 6 formatters + 3 private copies (§1.1) | lib |
 | `ui/TorEntityId.vue` | ~45 id render sites, 10 class names (§1.1) | T2 |
 | `ui/TorPopover.vue` | 18 hand-rolled popovers + DefectTooltip's engine (§1.2) | T2 |
 | `lib/clipboard.ts` + `ui/TorCopyButton.vue` | 11 direct clipboard calls (§1.3) | lib + T2 |
@@ -913,9 +946,18 @@ is empty. This lets the gate land in slice 2, before the migration.
   node before landing here) and
   `s.defectId!.slice(0, 10)` (live at `SuggestionOverview.vue:69`),
   and it passes
-  `valid.slice(0, 3)` and `grid.slice(0, 2)`. Every law gets the same
-  two-sided fixture test (`designSystemLaw.fixtures.spec.ts`), so a
-  scan that over- or under-matches fails before it gates anyone.
+  `valid.slice(0, 3)` and `grid.slice(0, 2)`. What it cannot see is
+  stated plainly (round-4 review): the grammar matches receiver
+  **names**, not semantics, so a front cut inside a helper whose
+  parameter is not id-like is invisible to it — live:
+  `RunsRow.vue:130-131`'s `ridShort(rid)` = `rid.slice(0, 11)`, the
+  `res_` prefix plus the first seven body chars (the timestamp
+  part), rendered at `:425` with the full id only in `title`, which
+  neither this scan nor the hand audit caught (round 4 found it by
+  reading; it is cited in §1.1 and task 4, and S4 sweeps it). Every
+  law gets the same two-sided fixture test
+  (`designSystemLaw.fixtures.spec.ts`), so a scan that over- or
+  under-matches fails before it gates anyone.
 
 Plus visual evidence: a journey spec screenshots each `/styleguide`
 section in both themes and at 390px into `_work/` (the screenshot-pair
@@ -1191,7 +1233,7 @@ view-state flags, so on a phone hardware Back **leaves the report**
 instead of closing the trace); the compact report's Overview as a
 view-state flag (`TestRunReportView.vue:703` `overviewSheet`), so Back
 skips it; and **three spellings of "chrome off"**: `?nav=0` (the bare
-embed contract, `App.vue:155-161`), `?nav=0` again as the fullscreen
+embed contract, `App.vue:164-171`), `?nav=0` again as the fullscreen
 board (`DashboardsShell.vue:33`), and `?nav=0&full=1` as the standalone
 defect (`DefectsView.vue:1045`, `DefectView.vue:1130`). One
 `window.confirm` survives (`MilestoneSourcesCard.vue:185`).
@@ -1250,9 +1292,18 @@ It is a first-class state, not an empty pane:
   and children-nest rule of §3.4 needs).
   `opener` is `document.activeElement` at open time.
 - **Esc:** one capture-phase window listener closes the **top** layer
-  only. No component handles Esc for its own layer. Exception: a text
-  input with a value consumes the first Esc to clear itself (the
-  filter law), then the next Esc reaches the stack.
+  only, and it **calls `preventDefault()` when it consumes**
+  (round-4 review): the real board's own bubbling `keydown` handler
+  (`DashboardBoardView.vue:330-346`) checks `e.defaultPrevented`, and
+  without the stack marking its consumption one Esc both exits the
+  top layer and fires the board's `exitBare()`
+  (`DashboardBoardView.vue:282-287`) — two racing `router.replace`s,
+  the second dropping `nav` **and** `tv`, so TV mode is lost;
+  `preventDefault()` is the contract between the stack and every
+  legacy bubbling handler. No component handles Esc for its own
+  layer. Exception: a text input with a value consumes the first Esc
+  to clear itself (the filter law), then the next Esc reaches the
+  stack.
 - **Back: the mechanism** (review M2). There is one `router.beforeEach`
   guard, installed by `useLayerRouter` (§2.1). The guard tells a
   history traversal from a push or replace with **the
@@ -1268,21 +1319,40 @@ It is a first-class state, not an empty pane:
   an unconditional update would fold the cancelled entry into
   `stablePosition` and blind the next delta. The guard itself is
   **synchronous**: it computes the delta and returns `true` / `false`
-  without awaiting anything (round-3 review). The failure mode of an
-  awaiting guard is a **lost revert**, not a pause window: while Back
-  1's navigation sits pending in the guard, Back 2's `popstate`
-  supersedes it — vue-router marks Back 1 `NAVIGATION_CANCELLED`
-  (`checkCanceledNavigation`, `pendingLocation !== to`) — and for a
-  cancelled navigation vue-router.mjs:1422 **skips the revert**
+  without awaiting anything (round-3 review; the mechanics corrected
+  in round 4). The failure mode of an awaiting guard is a **corrupted
+  revert pair, not a lost revert**. A guard that resolves `false`
+  rejects its navigation with `NAVIGATION_ABORTED` — the `false`
+  rejects inside the guard queue itself, and the cancellation check
+  that would relabel a superseded navigation `NAVIGATION_CANCELLED` is
+  **queued after the guards** (`canceledNavigationCheck` is pushed
+  into the queue behind the `beforeEach` guards, `vue-router.mjs:1341,1346`),
+  so it never runs for a `false`. The revert at `vue-router.mjs:1422`
   (`if (info.delta && !isNavigationFailure(failure,
-  NAVIGATION_CANCELLED)) go(-info.delta)`), because reverting a
-  superseded navigation would clobber the newer one's position. Back
-  1's step is therefore never undone: the URL really moves (by Back
-  2's own jump) while the app believes it cancelled — the exact bug
-  the guard exists to prevent. A synchronous guard has returned its
-  `false` before any second `popstate` can arrive, so Back 1's revert
-  is always issued (as `NAVIGATION_ABORTED`, for which the revert
-  does run). Inside `beforeEach`, `delta =
+  NAVIGATION_CANCELLED)) go(-info.delta)`) therefore **is** issued for
+  a superseded guard-`false`: the skip fires only for a failure that
+  is `NAVIGATION_CANCELLED` — a superseded navigation whose guard
+  resolved **truthy** (caught by the queued check, or by the one
+  inside `finalizeNavigation`). So an awaiting guard breaks twice,
+  both live: (1) Back 2's `popstate` arrives while Back 1 is still
+  pending in the guard — Back 1 has not been reverted — so Back 2's
+  guard reads `history.state.position` two steps back and computes
+  **delta −2 instead of −1**, and vue-router's own revert for Back 2
+  then jumps the browser forward two entries; (2) when Back 1's guard
+  finally resolves `false`, its `NAVIGATION_ABORTED` revert is issued
+  **on top of** Back 2's, and the two reverts share vue-router's
+  single `pauseState` slot (`vue-router.mjs:30-40`:
+  `pauseListeners()` stores one location, and a `popstate` is
+  swallowed only while it matches): the second revert overwrites the
+  slot, the first revert's `popstate` no longer matches it, and it
+  leaks through `popStateHandler` as a **new navigation** — the URL
+  moves while the app believes everything was cancelled, the exact
+  bug the guard exists to prevent. A synchronous guard returns its
+  `false` inside the same task as Back 1's `popstate`, so Back 1's
+  revert is issued before any second `popstate` can be processed; the
+  settle-flag window below is the only interleaving that remains, and
+  it is the case that window's processing-order argument owns.
+  Inside `beforeEach`, `delta =
   window.history.state?.position - stablePosition`:
   - `delta === 0` means a `push` or `replace` in progress: the browser
     entry has not changed yet, because vue-router writes history after
@@ -1333,7 +1403,7 @@ It is a first-class state, not an empty pane:
   handles history events strictly in arrival order against that one
   bookkeeping, so it does not matter in which order the swallowed
   `popstate`s land. The
-  journey `ds-nav-back-race.spec.ts` opens three non-URL layers,
+  journey `ds-nav-back-race.e2e.ts` opens three non-URL layers,
   sends two `page.goBack()` calls 30ms apart, and asserts exactly two
   layers closed, the URL unchanged, `history.length` unchanged, and the
   surface not remounted. A sibling test sends Back then Forward
@@ -1356,10 +1426,23 @@ It is a first-class state, not an empty pane:
   one guard owns the order. The global rule, restated in
   STYLEGUIDE.md's navigation chapter: **no guard registered before
   the layer guard may await anything beyond a microtask.**
-  `installLoginDoorGuard` meets it (its one `await`, `ssoStatus()`,
-  runs only on a navigation to `/login` that ends in
-  `window.location.replace` — a full page load, never an in-app
-  traversal); `useDeferredAction` registers its guard from component
+  `installLoginDoorGuard` is the one **pre-existing exception**, worded
+  exactly (round-4 review): it is registered at `router/index.ts`
+  module scope — which runs before `main.ts` can call
+  `installLayers`, so it sits **ahead** of the layer guard — and it
+  awaits `ssoStatus()` on every navigation to `/login`
+  (`loginDoor.ts:33-38`). With SSO configured the await ends in
+  `window.location.replace`, a full page load: the SPA unloads, so no
+  in-app traversal completes behind it. With SSO unconfigured, or the
+  probe failed, it resolves `true` and the traversal proceeds — an
+  in-app traversal that did await beyond a microtask. The exposure is
+  a Back traversal landing on `/login` while the probe is in flight:
+  a second Back inside that window misreads its delta exactly as the
+  awaiting-guard failure above describes. `router/index.ts` is `OUT`
+  in `zones.md`; re-homing the install behind `installLayers` would
+  be a one-line wiring edit to a file this change does not own,
+  against a window bounded by one probe fetch — recorded here, not
+  waved through. `useDeferredAction` registers its guard from component
   setup, after `installLayers(router)` ran in `main.ts`, so it sits
   behind the layer guard and may await.
 - **The first-entry hole** (review M2). When a page is the **first
@@ -1480,7 +1563,7 @@ which meaning wins where the two collide today:
 
 | URL | Meaning (decided) | Why |
 |---|---|---|
-| report `?nav=0` | **embed**, unchanged | the external contract: the parity harness and iframes (`App.vue:155-161`, `routes.ts:233`) |
+| report `?nav=0` | **embed**, unchanged | the external contract: the parity harness and iframes (`App.vue:164-171`, `routes.ts:233`) |
 | any route `?embed=1` | **embed**, unchanged | the metrics iframe contract |
 | board `?nav=0` | **zen** (a read-only alias of `?zen=1`) | it was always the user's wall-screen mode, with its own header and Esc to leave, and `docs-site/docs/guides/dashboards.md:71` documents it to users as Fullscreen. An iframe that wants a bare board uses `?embed=1`, which already works on every route |
 | defect `?nav=0&full=1` | **zen** (alias), with `full=1` keeping its own in-place meaning | the standalone defect is a user mode with an exit |
@@ -1552,7 +1635,7 @@ target route **supports zen** — defined once, in `lib/chromeFlags.ts`
 "Where it exists" (the report, the defects surface, a dashboard board,
 compare) plus `/styleguide`, the harness surface named in the table
 above; a writer navigating to any other route drops `zen` along with
-`fs`. A journey (`ds-nav-flags.spec.ts`, on
+`fs`. A journey (`ds-nav-flags.e2e.ts`, on
 S-N's styleguide harness — round-2 fix: the real surfaces' counters
 and readers are phase-E files S-N must not touch) enters zen,
 opens the fixture fullscreen, closes it, and steps every query
@@ -1638,8 +1721,8 @@ Per-rung contract (the stack of §7.3 enforces it):
   starts with chrome on.
 - **Zen never touches the embed branch** (review M1). `App.vue`
   renders two different trees: `v-if="embedMode"` (the bare
-  `embed-shell`, `App.vue:661-666`) and `v-else` (the full shell, from
-  `:666`, with its own `<router-view>` at `:1090`). Any flag that moves
+  `embed-shell`, `App.vue:661-668`) and `v-else` (the full shell, its
+  `v-else` at `:670`, with its own `<router-view>` at `:1090`). Any flag that moves
   a route between those branches **remounts the whole surface**. So:
   `zen` is never an input to `embedMode`. It is a class
   (`.shell.is-zen`) on the `v-else` root that hides the side nav, the
@@ -1654,17 +1737,26 @@ Per-rung contract (the stack of §7.3 enforces it):
   the board and defect-detail routes out of `embedMode`: a change
   that user-visible is proven on the surfaces it changes). Loading a
   surface is a runtime step in a journey, not a file edit —
-  `web/tests/journey/ds-nav-*.spec.ts` is S-N's zone — so
-  `ds-nav-zen.spec.ts` navigates to a **real board with `?nav=0`**
+  `web/tests/journey/ds-nav-*.e2e.ts` is S-N's zone (the journey
+  files are `*.e2e.ts`, never `*.spec.ts`: Playwright's config
+  collects only `*.e2e.ts` and the journey folder header bans the
+  vitest suffix — round-4 review) — so
+  `ds-nav-zen.e2e.ts` navigates to a **real board with `?nav=0`**
   and a **real defect with `?nav=0&full=1`** (seeded journey data),
   asserts each landed in the full shell in zen (`.shell.is-zen`
   present, the exit pill visible) — the exact render its commit
   changed — and proves no remount without touching a phase-E file: a
   `page.evaluate` probe sets an identity mark (an expando property)
   on the surface root and on `<main>`, zen is entered and exited
-  (button, `f`, Esc, Back) and re-entered via a pushed `?zen=1` URL,
-  and the same nodes must still carry their marks — a remount would
-  build fresh nodes without them. The styleguide harness keeps a
+  (the exit pill, `f`, Esc, Back) and re-entered via a pushed `?zen=1`
+  URL, and the same nodes must still carry their marks — a remount
+  would build fresh nodes without them. The real board has no zen
+  toggle **button** yet — its chrome-off writers are S6b's
+  (`DashboardBoardView.vue:248`), and the defect's are S4's — so the
+  pill, Esc, Back and the pushed `?zen=1` are the real-surface steps,
+  and `f` is included because S-N registers the global `f` zen
+  binding in `ui/keys.ts` (its own file, §8.3's grammar) in the same
+  slice (round-4 review). The styleguide harness keeps a
   mount-counter proof of the pattern itself: in test builds
   (`import.meta.env.MODE === 'test'` or the journey build flag) a
   surface root carries `data-tor-mount="<n>"` from a module counter

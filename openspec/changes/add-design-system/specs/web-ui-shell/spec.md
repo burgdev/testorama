@@ -128,8 +128,11 @@ SHALL fail when a primitive lacks either entry.
 
 `web/tests/designSystemLaw.spec.ts` SHALL enforce the laws in
 DESIGN.md §4.3 (L1 to L20). Each law has an allowlist of known
-violators, kept per owning zone in `web/tests/designLaw/known/<slice>.json`
-(with a seeded-empty `foundation.json` for foundation-owned files).
+violators, kept per owning slice in `web/tests/designLaw/known/<slice>.json`
+— one file per slice, the phase-E zones and the foundation slices
+alike (`known/S3.json`, `known/S-N.json`, `known/S-L.json`), each
+listed in its own slice's zone block in `zones.md`; there is no
+shared foundation file.
 The test SHALL fail when an unlisted file violates a law, and also when
 a listed file no longer violates (the list only shrinks). A legitimate
 match SHALL carry an inline `design-law-ok L<n>: <reason>` waiver, and
@@ -212,7 +215,12 @@ intercepted while the stack is clean: non-URL layers close and the
 navigation proceeds; a dirty top layer SHALL block a Forward traversal
 with the same inline "Discard changes?" ask as a push, and a cancelled
 traversal SHALL NOT be auto-replayed (on "Discard" the layer closes
-and the app replays it). The `afterEach` hook SHALL update the stable
+and the app replays it: the replay waits for `isSettling() === false`,
+then calls `router.go(delta)` with the cancelled traversal's original
+delta, never a `push`). A guard registered before the layer guard
+SHALL NOT await beyond a microtask, and a surface with a dirty state
+SHALL register it on its layer's dirty contract instead of keeping
+an `onBeforeRouteLeave` guard. The `afterEach` hook SHALL update the stable
 position and close transient layers **only for confirmed navigations**
 (`failure === undefined`); a cancelled navigation runs it with the
 failure set and changes nothing. A second Back that
@@ -326,8 +334,8 @@ flags (`zen`, `tv`, `fs`, `embed`, `nav`, `navcol`, `show`).
 
 #### Scenario: No remount
 
-- **WHEN** the journey toggles zen three times through the button, `f` and Back — on the styleguide harness in S-N, and again on each zen surface (defects, report, compare, board) in its zone lane's journey
-- **THEN** that surface's mount counter and its `<main>` element are unchanged
+- **WHEN** the journey toggles zen through the exit pill, `f`, Esc and Back, and re-enters with a pushed `?zen=1` — on the styleguide harness in S-N, on the real board (`?nav=0`) and real defect (`?nav=0&full=1`) surfaces S-N's own commit moves out of the embed branch, and again on each zen surface (defects, report, compare, board) in its zone lane's journey
+- **THEN** the surface root and `<main>` still carry the identity marks set before the toggles (a remount would build fresh nodes), and where a `data-tor-mount` counter exists — the harness, the zone lanes' real roots — it is unchanged
 
 #### Scenario: An old fullscreen board link
 

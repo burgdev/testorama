@@ -156,7 +156,7 @@ web/styleguide/TorFullscreen.md
 web/styleguide/TorZenPill.md
 web/styleguide/keys.md
 web/styleguide/navigation.md
-web/tests/journey/ds-nav-*.spec.ts
+web/tests/journey/ds-nav-*.e2e.ts
 web/tests/nav/**
 web/tests/designLaw/known/S-N.json
 docs-site/docs/guides/web-navigation.md
@@ -200,7 +200,7 @@ web/src/views/DefectsView.vue
 web/src/composables/useDefectsRoute.ts
 web/src/composables/useRegistryBulk.ts
 web/tests/designLaw/known/S4.json
-web/tests/journey/ds-defects-*.spec.ts
+web/tests/journey/ds-defects-*.e2e.ts
 ```
 
 Marked inside the `defects/**` glob: `defects/DefectStatusGlyph.vue`,
@@ -222,7 +222,7 @@ web/src/views/TestRunsView.vue
 web/src/views/Case*.vue
 web/src/views/MilestonesView.vue
 web/tests/designLaw/known/S5.json
-web/tests/journey/ds-runs-*.spec.ts
+web/tests/journey/ds-runs-*.e2e.ts
 ```
 
 `case/**` matches nothing on the 2026-11-22 tree (round-2 fix): it is
@@ -247,7 +247,7 @@ web/src/views/BareAttachmentView.vue
 web/src/lib/reportHash.ts
 web/src/styles/detail-chrome.css
 web/tests/designLaw/known/S6.json
-web/tests/journey/ds-report-*.spec.ts
+web/tests/journey/ds-report-*.e2e.ts
 ```
 
 `ResultDefectsTab.vue` sits under `components/report/`, so it is **S6's**,
@@ -272,7 +272,7 @@ web/src/views/ProjectHomeRedirect.vue
 web/src/views/ProjectSpaceRedirect.vue
 web/src/composables/useDashboardDraft.ts
 web/tests/designLaw/known/S6b.json
-web/tests/journey/ds-shell-*.spec.ts
+web/tests/journey/ds-shell-*.e2e.ts
 docs-site/docs/guides/dashboards.md
 ```
 
