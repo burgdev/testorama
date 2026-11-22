@@ -394,6 +394,42 @@
         },
         "type": "object"
       },
+      "CaseCounters": {
+        "description": "True status totals for the whole case match set (openspec add-web-scale)",
+        "properties": {
+          "broken": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "passed": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unknown": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CaseDescription": {
         "description": "The case's description block: markdown synced from the last result until manually edited (then pinned, resettable)",
         "properties": {
@@ -15834,6 +15870,28 @@
       }
     },
     "/api/v1/me/prefs": {
+      "delete": {
+        "description": "Reset EVERY own preference (add-settings-redesign: the total reset — keys unknown to this registry included). The shared anonymous principal (auth=none) is refused: prefs sync needs a signed-in user",
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Reset my preferences",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "description": "Own preferences (settings:self — the principal is the resource)",
         "responses": {
@@ -24657,6 +24715,63 @@
           }
         },
         "summary": "List test cases",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testcases/counters": {
+      "get": {
+        "description": "Per-current-status counts (failed/broken/passed/skipped/unknown + total) over the WHOLE match set — the same filter/visibility the case list walks, one GROUP BY. Pass the base+pills filter WITHOUT the status quick-pick so the counts stay meaningful while a status is selected",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter expression (the match set; omit the status term)",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "hidden — the maintainer view counts hidden cases too",
+            "in": "query",
+            "name": "show",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseCounters"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Get case status counters",
         "tags": [
           "query"
         ]

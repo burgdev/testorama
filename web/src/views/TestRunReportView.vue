@@ -67,8 +67,8 @@
  * parity: collapsible summary sections, hide-with-confirmation, the
  * transition quick filter, full-size dialog, external view.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api, storedKey } from '@/api/client'
 import type {
@@ -91,12 +91,13 @@ import { cloneChains, fromRsqlChains, isChip, isGroup, quoteValue, splitTopLevel
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
-import { parseReportHash, selectionReportHash, tabReportHash } from '@/lib/reportHash'
+import { overlayReportHash, parseReportHash, selectionReportHash, tabReportHash } from '@/lib/reportHash'
+import { reportOverlayKey, type ReportOverlayHash } from '@/lib/reportOverlay'
 import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
@@ -605,6 +606,76 @@ function writeReportHash(hash: string, mode: 'push' | 'replace') {
   const to = { hash, query: { ...route.query } }
   void (mode === 'push' ? router.push(to) : router.replace(to))
 }
+
+/** ── THE OVERLAY RUNGS (fix-attachment-back, the owner: "In mobile
+ *  when i open an attachment i want to use back button to close it")
+ *  ── the fullscreen family's open state IS the URL: opening PUSHES a
+ *  rung segment over the selection+tab facts (`att=<id>` — an
+ *  attachment preview, `full=result` — the full-size details dialog),
+ *  hardware Back pops it and the overlay closes while the report
+ *  stays (same scroll, same selection); dismissing (X, Esc, backdrop)
+ *  REPLACES (no history litter); the shared URL reopens the rung.
+ *  The view is the ONE provider (the DetailSheet law: the deep
+ *  surfaces stay controlled and never touch the router — external /
+ *  compare hosts provide nothing and their chips keep view-state
+ *  flags). */
+const overlayCtx: ReportOverlayHash = {
+  att: computed(() => parsedHash.value.att ?? ''),
+  full: computed(() => parsedHash.value.full ?? ''),
+  seeding: ref(false),
+  openAtt: (id) => writeReportHash(overlayReportHash({ att: id }, parsedHash.value), 'push'),
+  closeAtt: () => writeReportHash(overlayReportHash({ att: null }, parsedHash.value), 'replace'),
+  openFull: (key) => writeReportHash(overlayReportHash({ full: key }, parsedHash.value), 'push'),
+  closeFull: () => writeReportHash(overlayReportHash({ full: null }, parsedHash.value), 'replace'),
+}
+provide(reportOverlayKey, overlayCtx)
+
+/** a seed dance step FAILED when vue-router resolved its navigation
+ *  with a cancelled/duplicated failure — vue-router RESOLVES aborted
+ *  navigations with a NavigationFailure, it never rejects (the
+ *  fix-round review's must-fix 2: the old try/catch was dead code, a
+ *  cancelled boot replace silently skipped the base seed) */
+const seedStepFailed = (r: unknown): boolean =>
+  isNavigationFailure(r, NavigationFailureType.cancelled) || isNavigationFailure(r, NavigationFailureType.duplicated)
+
+/** THE DEEP-LINK BASE ENTRY: a shared overlay URL landing as the
+ *  FIRST history entry has nothing beneath it — hardware Back would
+ *  leave the page entirely (the exact bug class this change kills).
+ *  Seed the base once at mount: replace to the rung-stripped hash,
+ *  then push the rung back — Back from the opened preview lands ON
+ *  THE REPORT (the gate's law), Forward reopens it. In-app opens
+ *  already sit on a real prior entry and never re-seed (the rung
+ *  write itself pushed). REMOUNTS never re-seed either (the
+ *  fix-round review's must-fix 3: report → preview → away → Back
+ *  remounted on the rung and stacked [R, R, R#att] — two Backs to
+ *  leave); the gate is the entry itself: vue-router writes
+ *  history.state.back on every navigation, so `back != null` means a
+ *  real entry sits beneath and the seed stays off. A concurrent boot
+ *  navigation (the att reveal's tab write can fire while the doc
+ *  lands) may CANCEL the seed's replace — each awaited result is
+ *  checked with seedStepFailed and the dance retried once: the
+ *  competitor has landed by then, the second dance is uncontended.
+ *  The SEEDING FLAG holds the detail's tab→URL writes off for the
+ *  whole dance: a tab write replacing mid-compose would eat the base
+ *  entry exactly like a cancelled replace. */
+onMounted(async () => {
+  const { att, full } = parsedHash.value
+  if (!att && !full) return
+  if (history.state?.back != null) return
+  const withRung = route.hash
+  const base = overlayReportHash({ att: null, full: null }, parsedHash.value)
+  overlayCtx.seeding.value = true
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await router.replace({ hash: base, query: { ...route.query } })
+      if (seedStepFailed(r)) continue
+      const p = await router.push({ hash: withRung, query: { ...route.query } })
+      if (!seedStepFailed(p)) return
+    }
+  } finally {
+    overlayCtx.seeding.value = false
+  }
+})
 
 function selectResult(r: ResultItem, mode: 'push' | 'replace' = 'push') {
   selected.value = r
@@ -2348,6 +2419,25 @@ function selectAttachment(id: string) {
   selectedDefectId.value = ''
 }
 
+/** THE ATT RUNG'S PANE ADOPT (fix-attachment-back): a hash-named
+ *  attachment that is one of the run's globals reopens in the
+ *  Attachments tab's right plane — the hash drives the pane pick so
+ *  the shared URL (`#tab=attachments&att=<id>`) restores the expanded
+ *  chip beneath the reopened preview. Adopt-only (never clears): the
+ *  pane pick is the reader's own while no rung is open, and the rows
+ *  land async after the globals fetch — hence the paired watch. */
+watch(
+  () => [parsedHash.value.att, globalAttachmentRows.value, globalCaptureRows.value] as const,
+  ([att, atts, caps]) => {
+    if (!att) return
+    if ([...atts, ...caps].some((a) => a.id === att)) {
+      selectedAttachmentId.value = att
+      selectedDefectId.value = ''
+    }
+  },
+  { immediate: true },
+)
+
 /** links (Result section): the rendered report links (commit/ticket/log
  *  templates + the run's own declared links). */
 const resultLinks = computed(() => (report.value?.links ?? []).slice(0, 8))
@@ -2466,7 +2556,7 @@ function onMenu(key: string | number) {
     const href = safeHref(report.value?.url)
     if (href) window.open(href, '_blank', 'noopener')
   }
-  else if (key === 'fullsize' && selected.value) fullSize.value = true
+  else if (key === 'fullsize' && selected.value) openFullSize()
   else if (key === 'external' && selected.value) void router.push({ path: externalHref.value })
   else if (key === 'hide') hideConfirm.value = true
 }
@@ -2494,7 +2584,17 @@ function onMenuKeydown(e: KeyboardEvent) {
 
 // --- beyond-Allure views ----------------------------------------------------------------
 
-const fullSize = ref(false)
+/** the full-size details dialog rides the overlay rungs
+ *  (fix-attachment-back): its open state IS the hash's full=result
+ *  segment — push on open (Back closes it, staying on the report),
+ *  replace on dismissal; a shared URL reopens it over the selected
+ *  result. Gated on a selection like its button always was: the
+ *  dialog is the SELECTED test's full size, an empty frame for a
+ *  rung-less hash is a lie. */
+const fullSize = computed(() => overlayCtx.full.value === 'result' && !!selected.value)
+function openFullSize() {
+  if (selected.value) overlayCtx.openFull('result')
+}
 const awesomeHref = computed(() => awesomeStyleUrl(testrunId.value))
 const externalHref = computed(() =>
   selected.value ? externalResultPath(project.value, testrunId.value, selected.value.id, projectParams(project.value).spaceId) : '',
@@ -2692,7 +2792,6 @@ watch(
       defectOnly.value = false
       resultsFilter.value = ''
       transitionMap.value = new Map()
-      fullSize.value = false
       hideConfirm.value = false
       // the run-scoped tab data belongs to the OLD run — drop it now (a
       // stale Defects badge under the new run's header for the fetch
@@ -3115,7 +3214,7 @@ const durationText = computed(() => {
                 v-for="item in menuItems"
                 :key="item.key"
                 type="button"
-                class="rp-menu-item"
+                class="rp-menu-item tor-ring-inset"
                 :class="{ danger: item.danger }"
                 role="menuitem"
                 :disabled="item.disabled"
@@ -3301,7 +3400,7 @@ const durationText = computed(() => {
                   v-for="t in tagOptions"
                   :key="t.value"
                   type="button"
-                  class="rp-pop-item"
+                  class="rp-pop-item tor-ring-inset"
                   role="menuitem"
                   :class="{ active: tagActive(t.value) }"
                   @click="addTagChip(t.value)"
@@ -3328,7 +3427,7 @@ const durationText = computed(() => {
                     v-for="m in messageOptions"
                     :key="m.value"
                     type="button"
-                    class="rp-pop-item"
+                    class="rp-pop-item tor-ring-inset"
                     role="menuitem"
                     :class="{ active: messageActive(m.value) }"
                     :title="`message contains: ${m.value}`"
@@ -3462,7 +3561,7 @@ const durationText = computed(() => {
                     v-for="t in TRANSITIONS"
                     :key="t.value"
                     type="button"
-                    class="rp-pop-item"
+                    class="rp-pop-item tor-ring-inset"
                     role="menuitem"
                     :class="{ active: transition === t.value }"
                     :title="t.hint"
@@ -3529,7 +3628,7 @@ const durationText = computed(() => {
                     v-for="o in ORDERS"
                     :key="o.value"
                     type="button"
-                    class="rp-pop-item"
+                    class="rp-pop-item tor-ring-inset"
                     role="menuitem"
                     :class="{ active: orderKey === o.value }"
                     :data-testid="`order-${o.value}`"
@@ -3564,25 +3663,22 @@ const durationText = computed(() => {
             >
               <button
                 type="button"
-                class="rp-sbtn"
+                class="rp-sbtn rp-sbtn-total"
                 :class="{ on: !statusActive }"
                 :aria-pressed="!statusActive"
                 :data-testid="'status-total'"
                 @click="toggleStatus('')"
               >
-                <span class="rp-sbtn-word">Total</span><span
-                  class="rp-sbtn-letter"
-                  aria-hidden="true"
-                >T</span> <b
+                <span class="rp-sbtn-word">Total</span> <b
                   class="rp-badge tor-nums total"
                 >{{ counters?.total ?? resultsTotal }}</b>
               </button>
               <button
                 v-for="s in [
-                  { key: 'failed', label: 'Failed', letter: 'F', n: counters?.failed ?? 0 },
-                  { key: 'broken', label: 'Broken', letter: 'B', n: counters?.broken ?? 0 },
-                  { key: 'passed', label: 'Passed', letter: 'P', n: counters?.passed ?? 0 },
-                  { key: 'skipped', label: 'Skipped', letter: 'S', n: counters?.skipped ?? 0 },
+                  { key: 'failed', label: 'Failed', n: counters?.failed ?? 0 },
+                  { key: 'broken', label: 'Broken', n: counters?.broken ?? 0 },
+                  { key: 'passed', label: 'Passed', n: counters?.passed ?? 0 },
+                  { key: 'skipped', label: 'Skipped', n: counters?.skipped ?? 0 },
                 ]"
                 :key="s.key"
                 type="button"
@@ -3593,10 +3689,16 @@ const durationText = computed(() => {
                 :data-testid="`status-${s.key}`"
                 @click="toggleStatus(s.key as StatusKey)"
               >
-                <span class="rp-sbtn-word">{{ s.label }}</span><span
-                  class="rp-sbtn-letter"
+                <span class="rp-sbtn-word">{{ s.label }}</span><!-- ICONS NOT LETTERS (add-web-scale, the owner 2026-11-22): the
+                     run view's own icon shape is the compact-tier glyph on
+                     this surface — the mobile letter law is superseded here
+                     (the tree ROWS keep their letter swap: the row anatomy) --><span
+                  class="rp-sbtn-icon"
                   aria-hidden="true"
-                >{{ s.letter }}</span> <b
+                ><PreactIsland
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: s.key }"
+                /></span> <b
                   class="rp-badge tor-nums"
                   :class="s.key"
                 >{{ s.n }}</b>
@@ -3985,7 +4087,7 @@ const durationText = computed(() => {
                 >
                   <button
                     type="button"
-                    class="rp-global-row"
+                    class="rp-global-row tor-ring-inset"
                     :class="{ sel: selectedAttachmentId === a.id }"
                     :aria-pressed="selectedAttachmentId === a.id"
                     :data-testid="`run-global-row-${a.id}`"
@@ -4015,7 +4117,7 @@ const durationText = computed(() => {
                 >
                   <button
                     type="button"
-                    class="rp-global-row"
+                    class="rp-global-row tor-ring-inset"
                     :class="{ sel: selectedAttachmentId === a.id }"
                     :aria-pressed="selectedAttachmentId === a.id"
                     :data-testid="`run-global-row-${a.id}`"
@@ -4146,7 +4248,7 @@ const durationText = computed(() => {
           title="Full size: the details alone in a centered dialog"
           aria-label="Full size details"
           data-testid="report-fullsize"
-          @click="fullSize = true"
+          @click="openFullSize"
         >
           <TorIcon
             name="fullscreen"
@@ -4268,7 +4370,7 @@ const durationText = computed(() => {
             >
               <button
                 type="button"
-                class="rp-dt-row"
+                class="rp-dt-row tor-ring-inset"
                 :class="{ sel: selected?.id === t.resultId }"
                 :aria-current="selected?.id === t.resultId ? 'true' : undefined"
                 :data-testid="`run-defect-test-${t.resultId}`"
@@ -4452,11 +4554,14 @@ const durationText = computed(() => {
       </div>
     </NModal>
 
-    <!-- full size: centered dialog, details only, sensible max-width -->
+    <!-- full size: centered dialog, details only, sensible max-width —
+         the full=result overlay rung (fix-attachment-back): Back
+         closes it staying on the report, X/Esc/mask replace (no
+         history litter) -->
     <NModal
       :show="fullSize"
       class="rp-fullsize-modal"
-      @update:show="(v: boolean) => (fullSize = v)"
+      @update:show="(v: boolean) => { if (!v) overlayCtx.closeFull() }"
     >
       <div
         v-if="fullSize"
@@ -4473,7 +4578,7 @@ const durationText = computed(() => {
             title="Close (Esc)"
             aria-label="Close full-size details"
             data-testid="fullsize-close"
-            @click="fullSize = false"
+            @click="overlayCtx.closeFull()"
           >
             <TorIcon
               name="x"
@@ -4678,16 +4783,7 @@ const durationText = computed(() => {
 .rp-extchip:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.rp-extchip:focus-visible {
-  outline: 2px solid var(--color-border-focus, var(--color-border-strong));
-  outline-offset: 1px;
-}
-.rp-back:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-/* [V3-0 follow-up] the .rp-iconbtn family (base + hover + disabled +
+}/* [V3-0 follow-up] the .rp-iconbtn family (base + hover + disabled +
  * focus-visible, the latter split out of the combined rule above)
  * moved VERBATIM into ../styles/detail-chrome.css — the shared
  * list-pane chrome (same scoped-src pattern as the detail tabs). */
@@ -4896,10 +4992,6 @@ const durationText = computed(() => {
 .rp-fail:focus-visible {
   background: var(--color-control-bg-hover);
 }
-.rp-fail:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .rp-fail-msg {
   flex: 1;
   min-width: 0;
@@ -4926,10 +5018,6 @@ const durationText = computed(() => {
 .rp-inline-retry:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.rp-inline-retry:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rp-none.bad {
   color: var(--color-status-failed-text);
@@ -5029,10 +5117,6 @@ const durationText = computed(() => {
 .rp-defect-row:focus-visible {
   background: var(--color-control-bg-hover);
 }
-.rp-defect-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .rp-defect-row.sel {
   background: var(--color-accent-bg-subtle);
   box-shadow: inset 3px 0 0 var(--color-intent-primary-bg);
@@ -5058,10 +5142,6 @@ const durationText = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.rp-defect-open:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rp-defect-state.sugg {
   background: var(--tor-chip-bg);
   color: var(--tor-status-unstable-text);
@@ -5084,10 +5164,6 @@ const durationText = computed(() => {
 .rp-suggest-confirm:focus-visible {
   border-color: var(--color-accent);
   color: var(--color-text-primary);
-}
-.rp-suggest-confirm:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rp-suggest-confirm:disabled {
   opacity: 0.6;
@@ -5142,10 +5218,6 @@ const durationText = computed(() => {
 .rp-global-row:hover,
 .rp-global-row:focus-visible {
   background: var(--color-control-bg-hover);
-}
-.rp-global-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .rp-global-row.sel {
   background: var(--color-accent-bg-subtle);
@@ -5215,10 +5287,6 @@ const durationText = computed(() => {
   border-color: var(--color-border-strong);
   background: var(--color-control-bg-hover);
 }
-.rp-dchip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rp-dchip.active {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
@@ -5277,10 +5345,6 @@ const durationText = computed(() => {
   border-color: var(--color-border-subtle);
   background: var(--color-control-bg-hover);
 }
-.rp-defrow-main:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rp-defrow.sel .rp-defrow-main {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
@@ -5310,10 +5374,6 @@ const durationText = computed(() => {
 .rp-defrow-confirm:hover:not(:disabled),
 .rp-defrow-confirm:focus-visible {
   filter: brightness(1.05);
-}
-.rp-defrow-confirm:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rp-defrow-confirm:disabled {
   opacity: 0.6;
@@ -5384,10 +5444,6 @@ const durationText = computed(() => {
 .rp-linklike:focus-visible {
   text-decoration: underline;
 }
-.rp-linklike:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rp-dt-row {
   display: flex;
   align-items: center;
@@ -5407,12 +5463,7 @@ const durationText = computed(() => {
 .rp-dt-row:hover,
 .rp-dt-row:focus-visible {
   background: var(--color-control-bg-hover);
-}
-.rp-dt-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-/* the OPEN test's row: the same selected family as the tree's rows */
+}/* the OPEN test's row: the same selected family as the tree's rows */
 .rp-dt-row.sel {
   background: var(--color-accent-bg-subtle);
   box-shadow: inset 3px 0 0 var(--color-intent-primary-bg);
@@ -5622,10 +5673,6 @@ const durationText = computed(() => {
 .rp-pop-item:hover {
   background: var(--color-control-bg-hover);
 }
-.rp-pop-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
 .rp-pop-item.active {
   color: var(--color-intent-primary-text);
   background: var(--color-accent-bg-subtle);
@@ -5724,10 +5771,6 @@ const durationText = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.rp-qbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rp-qbtn.on {
   color: var(--color-intent-primary-text);
   border-color: var(--color-accent-border);
@@ -5783,10 +5826,6 @@ const durationText = computed(() => {
 .rp-menu-item:hover:not(:disabled),
 .rp-menu-item:focus-visible:not(:disabled) {
   background: var(--color-control-bg-hover);
-}
-.rp-menu-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .rp-menu-item:disabled {
   opacity: 0.45;
@@ -5901,10 +5940,6 @@ const durationText = computed(() => {
 .rp-sortbtn:hover {
   text-decoration: underline;
 }
-.rp-sortbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rp-sort-pop {
   top: calc(100% + 4px);
 }
@@ -6003,10 +6038,6 @@ const durationText = computed(() => {
 }
 .rp-btn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
-}
-.rp-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rp-btn.danger {
   background: var(--color-status-failed-bg);

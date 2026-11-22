@@ -58,16 +58,22 @@ describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
     expect(css.match(/@media \(max-width: 640px\)/g)).toHaveLength(1)
   })
 
-  it('the report status row carries word+letter spans for every chip', () => {
+  it('the report status row carries word+ICON slots for every chip (add-web-scale: icons not letters)', () => {
+    // THE ICON LAW (the owner, 2026-11-22): "for the status quick filter
+    // and testrunsteps use the icons, not capital letters" — the mobile
+    // pass's letter law is SUPERSEDED on this surface. The chips carry
+    // the word (accessible name) + a TreeItemIcon island slot; the
+    // letters are GONE (no .rp-sbtn-letter anywhere, no >T< total glyph)
     expect(REPORT).toContain('rp-sbtn-word')
-    expect(REPORT).toContain("letter: 'F'")
-    expect(REPORT).toContain("letter: 'B'")
-    expect(REPORT).toContain("letter: 'P'")
-    expect(REPORT).toContain("letter: 'S'")
-    expect(REPORT).toContain('>T</span>')
-    // the letter is inert above the tier (the swap lives in detail-chrome)
-    expect(CHROME).toContain('.rp-sbtn .rp-sbtn-letter')
-    expect(CHROME).toContain('.rp-sbtn .rp-sbtn-word')
+    expect(REPORT).toContain('rp-sbtn-icon')
+    expect(REPORT).toContain(':comp="TreeItemIcon"')
+    expect(REPORT).not.toContain('rp-sbtn-letter')
+    expect(REPORT).not.toContain('>T</span>')
+    // the icon is inert above the tier (wide keeps word + badge, the
+    // awesome-parity anatomy); the swap lives in detail-chrome
+    expect(CHROME).toContain('.rp-sbtn .rp-sbtn-icon')
+    expect(CHROME).toContain('.rp-sbtn:not(.rp-sbtn-total) .rp-sbtn-word')
+    expect(CHROME).not.toContain('.rp-sbtn .rp-sbtn-letter')
   })
 })
 

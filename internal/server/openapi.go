@@ -264,6 +264,13 @@ func apiRoutes() []apiRoute {
 			Tags: query, RespRef: "CaseList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
 				{"order", "sort keys"}, {"group_by", "facet key to group over"}, {"format", "json (default) or csv"}}},
+		// TRUE STATUS TOTALS (openspec add-web-scale): the cases view's
+		// counts row reads this server-side histogram over the whole match
+		// set — the run view's counters law, never the loaded window's sums.
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/counters", Summary: "Get case status counters",
+			Desc: "Per-current-status counts (failed/broken/passed/skipped/unknown + total) over the WHOLE match set — the same filter/visibility the case list walks, one GROUP BY. Pass the base+pills filter WITHOUT the status quick-pick so the counts stay meaningful while a status is selected",
+			Tags: query, RespRef: "CaseCounters",
+			Query: []apiParam{{"filter", "RSQL filter expression (the match set; omit the status term)"}, {"show", "hidden — the maintainer view counts hidden cases too"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/resolve", Summary: "Resolve short-id refs",
 			Desc:  "Batch-resolve RUN|DFC|SUG|CASE short-id tokens (prefix + the id's last 7 chars) to full entity ids for the comment autolink chips: unique ids answer with count=1, shared suffixes with id=\"\" and their count (ambiguous — the chip never links a guess); backed by the suffix-expression index",
 			Tags:  query,
@@ -736,6 +743,8 @@ func apiRoutes() []apiRoute {
 			Desc: "Merge own preferences (default project, theme, density, table columns — server-side, per principal)", Tags: settags, BodyRef: "SettingsSet", RespRef: "SettingEntryList"},
 		{Method: "DELETE", Path: "/api/v1/me/prefs/{key}", Summary: "Remove a preference",
 			Desc: "Remove one own preference", Tags: settags, NoBody: true, Status: 204},
+		{Method: "DELETE", Path: "/api/v1/me/prefs", Summary: "Reset my preferences",
+			Desc: "Reset EVERY own preference (add-settings-redesign: the total reset — keys unknown to this registry included). The shared anonymous principal (auth=none) is refused: prefs sync needs a signed-in user", Tags: settags, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/me/prefs/export", Summary: "Export my preferences",
 			Desc: "Own-preferences export document", Tags: settags, RespRef: "SettingsDoc"},
 		{Method: "POST", Path: "/api/v1/me/prefs/import", Summary: "Import my preferences",
@@ -1876,6 +1885,10 @@ func buildSchemas() map[string]any {
 		"CaseList": obj("Paged cases or grouped rows", map[string]any{
 			"data": arr(ref("CaseSummary")), "page": ref("PageInfo"), "links": ref("Links"),
 			"groupBy": arr(map[string]any{"type": "string"}),
+		}),
+		"CaseCounters": obj("True status totals for the whole case match set (openspec add-web-scale)", map[string]any{
+			"total": num(""), "failed": num(""), "broken": num(""), "passed": num(""),
+			"skipped": num(""), "unknown": num(""),
 		}),
 		"FacetValue": obj("", map[string]any{"value": str(""), "count": num("")}),
 		"PropertyList": obj("", map[string]any{

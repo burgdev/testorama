@@ -53,6 +53,13 @@ func (s *Server) routesQuery(m *http.ServeMux) {
 	// the web's single source for the hierarchy tab list.
 	m.HandleFunc("GET /api/v1/projects/{project}/results/groupings", s.handleResultsGroupings)
 	m.HandleFunc("GET /api/v1/projects/{project}/testcases", s.handleCasesList)
+	// TRUE STATUS TOTALS (openspec add-web-scale): the cases view's
+	// counts row reads this server-side histogram over the whole match
+	// set — the run view's counters law (testcases:read, the list's own
+	// scope; mounted BEFORE the {case} segment patterns it could be
+	// confused with, though none collide today — Go 1.22 mux prefers
+	// the literal).
+	m.HandleFunc("GET /api/v1/projects/{project}/testcases/counters", s.handleCaseCounters)
 	m.HandleFunc("GET /api/v1/projects/{project}/testcases/{case}/results", s.handleCaseHistory)
 	m.HandleFunc("GET /api/v1/projects/{project}/properties", s.handleProperties)
 	m.HandleFunc("GET /api/v1/projects/{project}/facets", s.handleFacets)
@@ -662,6 +669,27 @@ func (s *Server) handleCasesList(w http.ResponseWriter, r *http.Request) {
 		"page":  page,
 		"links": map[string]any{"next": next},
 	})
+}
+
+// handleCaseCounters serves the cases view's TRUE totals row (openspec
+// add-web-scale): per-current-status counts over the whole match set —
+// the run view's counters law. The client passes the base+pills filter
+// WITHOUT the status quick-pick (the counts stay meaningful while a
+// status is selected); ?show=hidden rides the shared maintainer gate.
+func (s *Server) handleCaseCounters(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	o, aerr := parseListOpts(r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	o.ShowHidden = s.showHidden(r, project)
+	c, aerr := s.q.CaseStatusCounts(r.Context(), s.org(r), project, o)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": c})
 }
 
 func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {

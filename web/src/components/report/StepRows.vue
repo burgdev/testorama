@@ -11,6 +11,12 @@
  * StatusLabel rendered a flag-shaped ribbon, unlike the compact icon row
  * Awesome shows).
  *
+ * THE ICON LAW (add-web-scale, the owner 2026-11-22): "for the status
+ * quick filter and testrunsteps use the icons, not capital letters" —
+ * the TreeItemIcon shape is the step glyph at EVERY tier, compact
+ * included. The mobile report pass's StatusLetter swap is superseded on
+ * this surface (the tree ROWS keep their letter: the row anatomy law).
+ *
  * Step parameters render as quiet mono rows under the step name when
  * expanded (Awesome's TrStepParameters: a one-column MetadataList), not
  * chips — quieter than the old secondary-skin Tag pills.
@@ -29,7 +35,6 @@ import type { ViewerStep } from '@/api/types'
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { ArrowButton, TreeItemIcon, allureIcons, SvgIcon } from '@allurereport/web-components/core'
-import StatusLetter from '@/components/report/StatusLetter.vue'
 import AttachmentChip from './AttachmentChip.vue'
 import TracebackView from './TracebackView.vue'
 import { expansionOf } from './stepExpansion'
@@ -149,7 +154,6 @@ function toggleStep(step: ViewerStep, index: number) {
               :comp="TreeItemIcon"
               :island-props="{ status: row.step.status || 'unknown' }"
             />
-            <StatusLetter :status="row.step.status || 'unknown'" />
           </span>
           <!-- their TrStepHeader pattern: a sequential Code-style index
                after the status icon (user round 13: read their code) -->
@@ -240,7 +244,6 @@ function toggleStep(step: ViewerStep, index: number) {
             :comp="TreeItemIcon"
             :island-props="{ status: row.step.status || 'unknown' }"
           />
-          <StatusLetter :status="row.step.status || 'unknown'" />
         </span>
         <span class="step-index tor-nums">{{ i + 1 }}</span>
         <span
@@ -295,10 +298,6 @@ function toggleStep(step: ViewerStep, index: number) {
 }
 .step-head:not(.leaf):hover {
   background: var(--color-row-bg-hover);
-}
-details.step > summary.step-head:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 details.step > summary.step-head::-webkit-details-marker {
   display: none;
@@ -357,7 +356,8 @@ details.step > summary.step-head::-webkit-details-marker {
  * dangling `.step-head:hover` left by the retired hover arrow had scoped
  * this whole rule to hover, so the icon box went 24x25 → 24x20 under the
  * cursor and every row below jumped 4-5px). Hover is visual-only.
- * fix-mobile-report: the slot WRAPS icon + letter (the tier swap) */
+ * THE ICON LAW (add-web-scale): the icon is the glyph at EVERY tier —
+ * no letter swap hides it below 640 (the owner's 2026-11-22 ruling) */
 .step-ico-slot {
   flex: none;
   display: inline-flex;
@@ -422,9 +422,10 @@ details.step > summary.step-head::-webkit-details-marker {
  * (24 → 20 desktop, 16 at the compact tier — the owner: "decrease
  * indentation (also on desktop, more on mobile)"). */
 .step-content {
-  /* the caret column measured: summary pad 8 + ArrowButton xs
-   * (icon ~12px inside padding 0 4px) ≈ 18px to the glyph's center */
-  --tor-step-guide-x: 18px;
+  /* the caret column measured (summary pad 8 + ArrowButton xs icon
+   * ~12px inside padding 0 4px) ≈ 18px to the glyph's center — the
+   * guide line's x rides the REGISTRY token (the lint law: only
+   * tokens/brand.css define --tor-*) */
   padding-left: 20px;
   min-width: 0;
   position: relative;
@@ -444,13 +445,13 @@ details.step > summary.step-head::-webkit-details-marker {
 }
 
 /* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
- * tighter indent, denser rows, the letter glyph (StatusLetter swaps
- * itself in), and step names clip the FRONT (...long_name — the
- * rtl/plaintext child pair, same law as the tree rows) ══ */
+ * tighter indent, denser rows, and step names clip the FRONT
+ * (...long_name — the rtl/plaintext child pair, same law as the tree
+ * rows). THE ICON LAW (add-web-scale): the status ICON stays the glyph
+ * on this tier too — the letter swap is superseded on the steps ══ */
 @media (max-width: 640px) {
   .step-content {
     padding-left: 16px;
-    --tor-step-guide-x: 18px;
   }
   .step-head {
     min-height: 28px;
@@ -461,7 +462,6 @@ details.step > summary.step-head::-webkit-details-marker {
   }
   .step-icon {
     width: 18px;
-    display: none; /* the letter is the glyph on this tier */
   }
   .step-name {
     direction: rtl;

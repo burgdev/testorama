@@ -38,6 +38,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { errorText } from '@/lib/errorText'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { useViewport } from '@/lib/viewport'
+import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useSplitWidth } from '@/composables/useSplitWidth'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -135,39 +136,83 @@ const caseColumns = computed(() =>
     : 'minmax(0, 1fr)',
 )
 
-// ── the list data: server-paged (the millions bar) ──────────────────────
+// ── the list data: THE FETCH-ALL WALK (openspec add-web-scale) ───────────
+// The owner's 2026-11-22 ask: "Is it not possible to load it virtual,
+// maybe even all?" — the fully-expanded 10k tree proved the data
+// envelope, so the flat list loads the WHOLE match set at open: page
+// one paints, the walk appends the rest following the server's keyset
+// cursor (rows land as you scroll — scroll-loading DURING the walk),
+// and the Load-more button is dead. The scrollbar is the interface.
 
 const cases = ref<CaseItem[]>([])
 const total = ref(0)
 const loading = ref(false)
-const loadingMore = ref(false)
+/** the append walk is still pulling pages (the meta line's honesty window) */
+const walking = ref(false)
 const error = ref<ReturnType<typeof errorText> | null>(null)
 const staleDays = ref(30)
 let seq = 0
 let loadedProject = ''
 
-async function fetchCases(append = false) {
-  const mySeq = ++seq
-  if (append) loadingMore.value = true
-  else loading.value = true
-  if (!append) error.value = null
+/** the walk's page size: the server's MaxLimit — 10k cases = 10 pages */
+const WALK_PAGE = 1000
+
+/** the keyset cursor from the envelope's links.next (deep-paging safe) */
+function cursorOf(env: ListEnvelope<CaseItem>): string | undefined {
+  const next = env.links?.next
+  if (!next) return undefined
   try {
-    const params: Record<string, string | number | undefined> = { limit: PAGE, order: order.value }
-    if (effectiveFilter.value) params.filter = effectiveFilter.value
-    if (showHidden.value) params.show = 'hidden'
-    if (append && cases.value.length) params.offset = offsetCount.value
-    const env = await api<ListEnvelope<CaseItem>>(
-      `/api/v1/projects/${project.value}/testcases`,
-      { params },
+    return (
+      new URLSearchParams(new URL(next, window.location.origin).search).get('after') ??
+      undefined
     )
+  } catch {
+    return undefined
+  }
+}
+
+async function fetchCases() {
+  const mySeq = ++seq
+  loading.value = true
+  walking.value = false
+  error.value = null
+  const params: Record<string, string | number | undefined> = {
+    limit: WALK_PAGE,
+    order: order.value,
+  }
+  if (effectiveFilter.value) params.filter = effectiveFilter.value
+  if (showHidden.value) params.show = 'hidden'
+  try {
+    let env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/testcases`, {
+      params,
+    })
     if (mySeq !== seq) return
     loadedProject = project.value
-    if (append) cases.value = [...cases.value, ...(env.data ?? [])]
-    else cases.value = env.data ?? []
+    cases.value = env.data ?? []
     total.value = env.page?.total ?? cases.value.length
-    staleDays.value = (env.page as { stale_after_days?: number } | undefined)?.stale_after_days ?? 30
+    staleDays.value =
+      (env.page as { stale_after_days?: number } | undefined)?.stale_after_days ?? 30
+    // THE WALK: keep pulling until the whole match set is loaded. Any
+    // input change bumps seq and the walk dies mid-flight (its next
+    // page lands into the guard and returns); an empty page or a dead
+    // cursor must never spin the loop.
+    walking.value = true
+    let after = cursorOf(env)
+    while (after && mySeq === seq && cases.value.length < total.value) {
+      params.after = after
+      env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/testcases`, {
+        params,
+      })
+      if (mySeq !== seq) return
+      if (!env.data?.length) break
+      cases.value = cases.value.concat(env.data)
+      total.value = env.page?.total ?? cases.value.length
+      after = cursorOf(env)
+    }
   } catch (err) {
     if (mySeq !== seq) return
+    // a failed walk keeps every page already landed (the stale-note
+    // pattern); a walk another project owns is dropped
     if (loadedProject !== project.value) {
       cases.value = []
       total.value = 0
@@ -176,17 +221,12 @@ async function fetchCases(append = false) {
   } finally {
     if (mySeq === seq) {
       loading.value = false
-      loadingMore.value = false
+      walking.value = false
     }
   }
 }
 
-const PAGE = 50
-
-/** the offset is the RAW row count the server already paged (the health
- *  reorder is client-side over loaded rows only — the pager never skips) */
-const offsetCount = computed(() => rawRows.value.length)
-/** the raw loaded rows before the client health reorder */
+/** the raw loaded rows (the walk's progress denominator) */
 const rawRows = computed(() => cases.value)
 
 const healthSorted = computed(() => {
@@ -198,6 +238,184 @@ const healthSorted = computed(() => {
 
 const hasMore = computed(() => rawRows.value.length < total.value)
 
+// ── the hierarchy view (full-name path tree over the loaded window) ─────
+
+interface HierarchyNode {
+  name: string
+  path: string
+  children: Map<string, HierarchyNode>
+  /** every case whose fullName ends at this node (a LIST: parameterized
+   *  cases share fullName — one slot would drop them) */
+  leaves: CaseItem[]
+}
+
+const foldedGroups = ref<Set<string>>(new Set())
+// a fold toggle REINDEXES the tree's rendered rows — the window's
+// measured heights die with the old indexes (the vlist's reset)
+watch([tree, foldedGroups], () => vReset())
+function toggleFold(path: string) {
+  const next = new Set(foldedGroups.value)
+  if (next.has(path)) next.delete(path)
+  else next.add(path)
+  foldedGroups.value = next
+}
+
+const hierarchy = computed<HierarchyNode[]>(() => {
+  const root: HierarchyNode = { name: '', path: '', children: new Map(), leaves: [] }
+  for (const c of healthSorted.value) {
+    // P1-7 (the opus UX review): the hierarchy comes from the PACKAGE
+    // PATH — the structured fullName beyond the display label — NEVER
+    // from the label's own dots (a name like "v1.2 renders ok", or a
+    // fullName that IS the label, must not grow bogus groups); with no
+    // structured path the case rides as ONE segment and every leaf
+    // keeps flat mode's label source (caseLabel — see leafRows)
+    const path =
+      c.fullName && c.fullName.includes('.') && c.fullName !== caseLabel(c) ? c.fullName : ''
+    const segs = path ? path.split('.') : [caseLabel(c)]
+    let node = root
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i]!
+      const p = segs.slice(0, i + 1).join('.')
+      let child = node.children.get(seg)
+      if (!child) {
+        child = { name: seg, path: p, children: new Map(), leaves: [] }
+        node.children.set(seg, child)
+      }
+      if (i === segs.length - 1) child.leaves.push(c)
+      node = child
+    }
+  }
+  return [...root.children.values()]
+})
+
+/** flattened render rows for the tree view */
+interface TreeRow {
+  kind: 'group' | 'case'
+  depth: number
+  name: string
+  path: string
+  leaf?: CaseItem
+}
+
+const treeRows = computed<TreeRow[]>(() => {
+  const out: TreeRow[] = []
+  /** every leaf of a node renders its own case row (a shared fullName
+   *  never collapses to one); the leaf's label is FLAT MODE'S SOURCE —
+   * caseLabel (P1-7: the groups carry the ancestry, the leaf carries
+   * its own name, exactly the run tree's law) */
+  const leafRows = (node: HierarchyNode, depth: number) => {
+    for (const leaf of node.leaves) {
+      out.push({
+        kind: 'case',
+        depth,
+        name:
+          node.leaves.length === 1
+            ? caseLabel(leaf)
+            : `${caseLabel(leaf)} [${leaf.stableKey.slice(-4)}]`,
+        path: node.path,
+        leaf,
+      })
+    }
+  }
+  const walk = (nodes: HierarchyNode[], depth: number) => {
+    for (const n of nodes) {
+      const kids = [...n.children.values()]
+      if (n.leaves.length === 0 && kids.length === 0) continue
+
+      // single-child chains collapse: com → other → Edge renders ONE
+      // group row labeled com.other (a lone case at the chain's end
+      // renders through leafRows — its own label, P1-7)
+      if (n.leaves.length === 0 && kids.length === 1) {
+        let end = kids[0]!
+        const parts = [n.name, end.name]
+        while (end.leaves.length === 0 && end.children.size === 1) {
+          end = [...end.children.values()][0]!
+          parts.push(end.name)
+        }
+        const label = parts.join('.')
+        if (end.leaves.length > 0 && end.children.size === 0) {
+          leafRows(end, depth)
+          continue
+        }
+        out.push({ kind: 'group', depth, name: label, path: end.path })
+        if (!foldedGroups.value.has(end.path)) walk([...end.children.values()], depth + 1)
+        continue
+      }
+
+      if (n.leaves.length > 0 && kids.length === 0) {
+        leafRows(n, depth)
+        continue
+      }
+      // a node with its own leaves AND children: the case rows, then the group
+      leafRows(n, depth)
+      out.push({ kind: 'group', depth, name: n.name, path: n.path })
+      if (!foldedGroups.value.has(n.path)) walk(kids, depth + 1)
+    }
+  }
+  walk(hierarchy.value, 0)
+  return out
+})
+
+// ── THE VIRTUAL WINDOW (openspec add-web-scale): the flat list mounts
+// only the rows inside the scroll viewport (+ overscan); two spacer
+// divs stand in for everything above and below, so 10,000 loaded rows
+// browse at O(viewport) DOM cost. THE TREE WINDOWS TOO (the owner's
+// mid-flight ruling, 2026-11-22: "In flat make it a proper infinity
+// list, but dont load all into dom… Same for hierarchy with many
+// tests" — a fully-expanded 10k-row hierarchy must not put 10k nodes
+// in the DOM; one vlist serves both modes, the count follows the
+// rendered row set)
+const listScrollEl = ref<HTMLElement | null>(null)
+const {
+    start: vStart,
+    end: vEnd,
+    padTop: vPadTop,
+    padBottom: vPadBottom,
+    measure: vMeasure,
+    reset: vReset,
+    scrollToIndex: vScrollToIndex,
+    isVisible: vIsVisible,
+} = useVirtualList({
+    container: listScrollEl,
+    count: computed(() => (tree.value ? treeRows.value.length : healthSorted.value.length)),
+    // the .crow/.group row PITCH as measured on the 1440px journey
+    // viewport (the two-line .crow is 38px; the old 34 estimate made
+    // deep-scroll windows drift ~12% ahead of the true row — coverage
+    // held, the ordinals ran long into unmeasured rows); measured rows
+    // replace the estimate as they mount
+    estimate: 38,
+})
+
+/** the flat list's windowed slice — the rows that actually mount */
+const windowedRows = computed(() => healthSorted.value.slice(vStart.value, vEnd.value))
+// STALE-HEIGHT GUARD (opus minor): healthSorted re-sorts on the client
+// as walk pages land (a newly-failing case jumps the queue) — a non-tail
+// change reindexes rows under the per-index height cache, so it resets;
+// pure tail appends (indexes stable) keep the cache. The tree/fold
+// watcher above owns the tree's reindexes
+let prevSorted: CaseItem[] = []
+watch(healthSorted, (rows) => {
+  const tail = isTailAppend(prevSorted, rows, (c) => c.id)
+  prevSorted = rows
+  if (!tail) vReset()
+})
+/** the tree's windowed slice (groups + leaves — the flattened rows) */
+const windowedTreeRows = computed(() => treeRows.value.slice(vStart.value, vEnd.value))
+
+/** a selection that jumps outside the mounted window (the pager's ←/→
+  *  step can leap further than overscan) scrolls the row into view —
+  *  full-DOM scrolled natively, the window must be told. In tree mode
+  *  the row's index is its slot in the flattened tree rows */
+watch(selectedCase, (id) => {
+    if (!id) return
+    if (!tree.value) {
+        const idx = healthSorted.value.findIndex((c) => c.id === id)
+        if (idx >= 0 && !vIsVisible(idx)) vScrollToIndex(idx)
+        return
+    }
+    const tidx = treeRows.value.findIndex((r) => r.kind === 'case' && r.leaf!.id === id)
+    if (tidx >= 0 && !vIsVisible(tidx)) vScrollToIndex(tidx)
+})
 interface QuickFilter {
   key: string
   label: string
@@ -240,11 +458,11 @@ function togglePill(key: string) {
 // law's grammar), ANDed into the fetch filter like the pills
 const STATUS_KEYS = ['failed', 'broken', 'passed', 'skipped'] as const
 type StatusKey = (typeof STATUS_KEYS)[number]
-const STATUS_BUTTONS: { key: StatusKey; label: string; letter: string }[] = [
-  { key: 'failed', label: 'Failed', letter: 'F' },
-  { key: 'broken', label: 'Broken', letter: 'B' },
-  { key: 'passed', label: 'Passed', letter: 'P' },
-  { key: 'skipped', label: 'Skipped', letter: 'S' },
+const STATUS_BUTTONS: { key: StatusKey; label: string }[] = [
+  { key: 'failed', label: 'Failed' },
+  { key: 'broken', label: 'Broken' },
+  { key: 'passed', label: 'Passed' },
+  { key: 'skipped', label: 'Skipped' },
 ]
 
 const statusSet = computed(() => {
@@ -261,11 +479,49 @@ function clearStatus() {
   if (statusSet.value.size) patchQuery({ status: undefined })
 }
 
-/** per-status counts over the LOADED window — the honest data-in
- *  source (the server has no case-status aggregate endpoint; the
- *  totals card says the same thing). When the millions bar still
- *  holds pages back, each badge's title says so. */
+/** TRUE STATUS TOTALS (openspec add-web-scale): the counts row reads
+ *  the SERVER-SIDE histogram over the whole match set — the run view's
+ *  counters law ("Show actual numbers in the status, like on testrun",
+ *  the owner 2026-11-22), never the loaded window's sums. The counts
+ *  fetch carries base+pills WITHOUT the status quick-pick (the badges
+ *  stay meaningful while a status is selected); until it lands, the
+ *  loaded window's tally is the honest fallback. */
+const serverCounts = ref<Record<string, number> | null>(null)
+let countsSeq = 0
+
+async function fetchStatusCounts() {
+  const mySeq = ++countsSeq
+  try {
+    const params: Record<string, string | undefined> = {}
+    if (countsFilter.value) params.filter = countsFilter.value
+    if (showHidden.value) params.show = 'hidden'
+    const env = await api<{ data: Record<string, number> }>(
+      `/api/v1/projects/${project.value}/testcases/counters`,
+      { params },
+    )
+    if (mySeq !== countsSeq) return
+    // shape guard: only a counters OBJECT with a numeric total counts
+    // (a degraded/mock envelope answering something else keeps the
+    // loaded-window fallback — never a bogus histogram)
+    const d = env.data as unknown
+    if (
+      d &&
+      typeof d === 'object' &&
+      !Array.isArray(d) &&
+      typeof (d as { total?: unknown }).total === 'number'
+    ) {
+      serverCounts.value = d as Record<string, number>
+    }
+  } catch {
+    // the honest degrade: keep the loaded-window tally (the badges'
+    // titles say which world they describe)
+  }
+}
+
+/** per-status counts: the server's true totals once they land, the
+ *  loaded window's tally before (and on a counts-fetch failure) */
 const statusCounts = computed(() => {
+  if (serverCounts.value) return serverCounts.value
   const c: Record<string, number> = { failed: 0, broken: 0, passed: 0, skipped: 0, unknown: 0 }
   for (const r of rawRows.value) {
     const k = r.currentStatus ?? 'unknown'
@@ -274,34 +530,49 @@ const statusCounts = computed(() => {
   return c
 })
 
-/** THE COUNTS HONESTY (P1-2, the opus UX review): the status row's
- *  Total leads with the LOADED figure when the millions bar still
- *  holds pages back ("50 of 87" — F+B+P+S over the window sum to the
- *  leading figure, and the right-pane stepper's denominator agrees:
- *  it walks the same loaded window); fully loaded, the plain total. */
+/** the counts row's total: the SERVER total (true for the whole match
+ *  set) once the histogram lands, else the envelope's page.total; the
+ *  "N of M" walk-progress honesty lives on the META LINE only */
 const totalBadgeText = computed(() =>
-  hasMore.value ? `${rawRows.value.length.toLocaleString()} of ${total.value.toLocaleString()}` : total.value.toLocaleString(),
+  (serverCounts.value?.total ?? total.value).toLocaleString(),
 )
 
-/** the fetch filter: (base);pill+status terms ANDed — parens keep the
- *  base's top-level OR chains intact under the composition. THE
- *  STATUS LIST WEARS ITS OWN PARENS (A1, the sonnet review): the
+/** the composed fetch filter: (base);pill terms [;status term] — parens
+ *  keep the base's top-level OR chains intact under the composition.
+ *  THE STATUS LIST WEARS ITS OWN PARENS (A1, the sonnet review): the
  *  grammar parses a bare `=in=a,b` at the TOP level as OR — the
  *  second word is no value, the server 400s on 2+ statuses; inside
  *  the parens the comma is a list separator (the pill's own pred
- *  has always carried them). */
-const effectiveFilter = computed(() => {
+ *  has always carried them). The COUNTS fetch composes the same way
+ *  WITHOUT the status term (the badges keep their meaning while a
+ *  status is picked). */
+function composeFilter(withStatus: boolean): string {
   const terms = QUICK_FILTERS.filter((f) => pillOn(f.key)).map((f) => f.pred)
-  if (statusSet.value.size)
+  if (withStatus && statusSet.value.size)
     terms.push(`current_status=in=(${[...STATUS_KEYS].filter((s) => statusSet.value.has(s)).join(',')})`)
   if (!terms.length) return filter.value
   if (!filter.value) return terms.join(';')
   return `(${filter.value});${terms.join(';')}`
-})
+}
+
+/** the list's filter (base + pills + status quick-pick) */
+const effectiveFilter = computed(() => composeFilter(true))
+/** the counts histogram's filter (base + pills — the run view's counters
+ *  law: the numbers describe the match set, not the picked status) */
+const countsFilter = computed(() => composeFilter(false))
 
 watch(
   () => [project.value, filter.value, order.value, showHidden.value, effectiveFilter.value],
-  () => void fetchCases(),
+  () => {
+    // a replaced array reindexes every row — the virtual window's
+    // measured heights die with it (appends keep indexes stable)
+    vReset()
+    void fetchCases()  },
+  { immediate: true },
+)
+watch(
+  () => [project.value, countsFilter.value, showHidden.value],
+  () => void fetchStatusCounts(),
   { immediate: true },
 )
 onBeforeUnmount(() => seq++)
@@ -418,121 +689,6 @@ function caseSubtitle(c: CaseItem): string {
   return c.stableKey
 }
 
-// ── the hierarchy view (full-name path tree over the loaded window) ─────
-
-interface HierarchyNode {
-  name: string
-  path: string
-  children: Map<string, HierarchyNode>
-  /** every case whose fullName ends at this node (a LIST: parameterized
-   *  cases share fullName — one slot would drop them) */
-  leaves: CaseItem[]
-}
-
-const foldedGroups = ref<Set<string>>(new Set())
-function toggleFold(path: string) {
-  const next = new Set(foldedGroups.value)
-  if (next.has(path)) next.delete(path)
-  else next.add(path)
-  foldedGroups.value = next
-}
-
-const hierarchy = computed<HierarchyNode[]>(() => {
-  const root: HierarchyNode = { name: '', path: '', children: new Map(), leaves: [] }
-  for (const c of healthSorted.value) {
-    // P1-7 (the opus UX review): the hierarchy comes from the PACKAGE
-    // PATH — the structured fullName beyond the display label — NEVER
-    // from the label's own dots (a name like "v1.2 renders ok", or a
-    // fullName that IS the label, must not grow bogus groups); with no
-    // structured path the case rides as ONE segment and every leaf
-    // keeps flat mode's label source (caseLabel — see leafRows)
-    const path =
-      c.fullName && c.fullName.includes('.') && c.fullName !== caseLabel(c) ? c.fullName : ''
-    const segs = path ? path.split('.') : [caseLabel(c)]
-    let node = root
-    for (let i = 0; i < segs.length; i++) {
-      const seg = segs[i]!
-      const p = segs.slice(0, i + 1).join('.')
-      let child = node.children.get(seg)
-      if (!child) {
-        child = { name: seg, path: p, children: new Map(), leaves: [] }
-        node.children.set(seg, child)
-      }
-      if (i === segs.length - 1) child.leaves.push(c)
-      node = child
-    }
-  }
-  return [...root.children.values()]
-})
-
-/** flattened render rows for the tree view */
-interface TreeRow {
-  kind: 'group' | 'case'
-  depth: number
-  name: string
-  path: string
-  leaf?: CaseItem
-}
-
-const treeRows = computed<TreeRow[]>(() => {
-  const out: TreeRow[] = []
-  /** every leaf of a node renders its own case row (a shared fullName
-   *  never collapses to one); the leaf's label is FLAT MODE'S SOURCE —
-   * caseLabel (P1-7: the groups carry the ancestry, the leaf carries
-   * its own name, exactly the run tree's law) */
-  const leafRows = (node: HierarchyNode, depth: number) => {
-    for (const leaf of node.leaves) {
-      out.push({
-        kind: 'case',
-        depth,
-        name:
-          node.leaves.length === 1
-            ? caseLabel(leaf)
-            : `${caseLabel(leaf)} [${leaf.stableKey.slice(-4)}]`,
-        path: node.path,
-        leaf,
-      })
-    }
-  }
-  const walk = (nodes: HierarchyNode[], depth: number) => {
-    for (const n of nodes) {
-      const kids = [...n.children.values()]
-      if (n.leaves.length === 0 && kids.length === 0) continue
-
-      // single-child chains collapse: com → other → Edge renders ONE
-      // group row labeled com.other (a lone case at the chain's end
-      // renders through leafRows — its own label, P1-7)
-      if (n.leaves.length === 0 && kids.length === 1) {
-        let end = kids[0]!
-        const parts = [n.name, end.name]
-        while (end.leaves.length === 0 && end.children.size === 1) {
-          end = [...end.children.values()][0]!
-          parts.push(end.name)
-        }
-        const label = parts.join('.')
-        if (end.leaves.length > 0 && end.children.size === 0) {
-          leafRows(end, depth)
-          continue
-        }
-        out.push({ kind: 'group', depth, name: label, path: end.path })
-        if (!foldedGroups.value.has(end.path)) walk([...end.children.values()], depth + 1)
-        continue
-      }
-
-      if (n.leaves.length > 0 && kids.length === 0) {
-        leafRows(n, depth)
-        continue
-      }
-      // a node with its own leaves AND children: the case rows, then the group
-      leafRows(n, depth)
-      out.push({ kind: 'group', depth, name: n.name, path: n.path })
-      if (!foldedGroups.value.has(n.path)) walk(kids, depth + 1)
-    }
-  }
-  walk(hierarchy.value, 0)
-  return out
-})
-
 // ── the right pane's pager (the report's rightbar law) ───────────────────
 
 /** the display order the pager walks: the flat list or the tree's
@@ -573,7 +729,6 @@ const overviewOpen = ref(false)
 
 // ── scroll fades (the touch-scroll law's edge affordances) ───────────────
 
-const listScrollEl = ref<HTMLElement | null>(null)
 const listFade = useScrollFades(listScrollEl)
 const quickRowEl = ref<HTMLElement | null>(null)
 const quickFade = useScrollFades(quickRowEl)
@@ -715,6 +870,11 @@ const statusFade = useScrollFades(statusRowEl)
               · {{ mutedCount.toLocaleString() }} muted
             </template><template v-if="staleCount">
               · {{ staleCount.toLocaleString() }} not seen in {{ staleDays }}d
+            </template><!-- THE WALK HONESTY (add-web-scale): the "N of M"
+                 progress rides the META LINE while pages still land — the
+                 counts row stays server-true, the Load-more button is dead
+                 --><template v-if="walking && hasMore">
+              · loading {{ rawRows.length.toLocaleString() }} of {{ total.toLocaleString() }}
             </template>
           </p>
         </div>
@@ -796,19 +956,14 @@ const statusFade = useScrollFades(statusRowEl)
         >
           <button
             type="button"
-            class="rp-sbtn"
+            class="rp-sbtn rp-sbtn-total"
             :class="{ on: !statusSet.size }"
             :aria-pressed="!statusSet.size"
-            :title="hasMore
-              ? `${rawRows.length.toLocaleString()} loaded of ${total.toLocaleString()} cases — Load more pulls the next page (the badges count the loaded window)`
-              : `${total.toLocaleString()} cases in this project`"
+            :title="`${(serverCounts?.total ?? total).toLocaleString()} cases in this match set${anyFilterActive ? ' (under the active filters)' : ''}`"
             data-testid="case-status-total"
             @click="clearStatus"
           >
-            <span class="rp-sbtn-word">Total</span><span
-              class="rp-sbtn-letter"
-              aria-hidden="true"
-            >T</span> <b class="rp-badge total">{{ totalBadgeText }}</b>
+            <span class="rp-sbtn-word">Total</span> <b class="rp-badge total">{{ totalBadgeText }}</b>
           </button>
           <button
             v-for="s in STATUS_BUTTONS"
@@ -818,16 +973,20 @@ const statusFade = useScrollFades(statusRowEl)
             :class="[s.key, { on: statusSet.has(s.key) }]"
             :aria-pressed="statusSet.has(s.key)"
             :disabled="!statusCounts[s.key]"
-            :title="hasMore
-              ? `${statusCounts[s.key]} of the first ${rawRows.length.toLocaleString()} loaded cases currently ${s.label.toLowerCase()}`
-              : `${statusCounts[s.key]} cases currently ${s.label.toLowerCase()}`"
+            :title="`${statusCounts[s.key].toLocaleString()} case${statusCounts[s.key] === 1 ? '' : 's'} currently ${s.label.toLowerCase()}${serverCounts ? '' : ' — counting the loaded rows so far'}`"
             :data-testid="`case-status-${s.key}`"
             @click="toggleStatus(s.key)"
           >
-            <span class="rp-sbtn-word">{{ s.label }}</span><span
-              class="rp-sbtn-letter"
+            <span class="rp-sbtn-word">{{ s.label }}</span><!-- ICONS NOT LETTERS (add-web-scale, the owner 2026-11-22):
+                 the run view's icon shape is the compact-tier glyph on
+                 this surface — the mobile letter law is superseded here
+                 (the LIST ROWS keep their letter swap: the row anatomy) --><span
+              class="rp-sbtn-icon"
               aria-hidden="true"
-            >{{ s.letter }}</span> <b
+            ><PreactIsland
+              :comp="TreeItemIcon"
+              :island-props="{ status: s.key }"
+            /></span> <b
               class="rp-badge tor-nums"
               :class="s.key"
             >{{ statusCounts[s.key].toLocaleString() }}</b>
@@ -872,156 +1031,193 @@ const statusFade = useScrollFades(statusRowEl)
         class="lscroll"
         :data-scroll="listFade"
         data-testid="cases-list"
+        :data-loaded="rawRows.length"
+        :data-total="total"
+        :data-vstart="vStart"
+        :data-vend="vEnd"
       >
-        <!-- the flat list: the run view's leaf anatomy (status icon +
-             letter, two-line name/mono identity, markers, numbers) -->
-        <ul
-          v-if="!tree"
-          class="rows"
-        >
-          <li
-            v-for="(c, i) in healthSorted"
-            :key="c.id"
-          >
-            <button
-              class="crow"
-              type="button"
-              :class="{ 'tor-row-on': c.id === selectedCase }"
-              :style="{ '--tor-row-accent': `var(--color-status-${c.currentStatus || 'unknown'}-text)` }"
-              :data-case-row="c.id"
-              :title="`${caseLabel(c)} · ${c.fullName || c.stableKey}`"
-              @click="openCase(c.id)"
+        <!-- THE VIRTUAL WINDOW (add-web-scale): the flat list mounts only
+             the rows inside the viewport (+ overscan) — two spacer divs
+             stand in for the loaded-but-unmounted rows so 10,000 rows
+             browse at O(viewport) DOM cost. Row anatomy unchanged (the
+             run view's leaf: status icon + letter, two-line name/mono
+             identity, markers, numbers). The spacers sit OUTSIDE the
+             <ul> (its children are li's only). -->
+        <template v-if="!tree">
+          <div
+            class="vpad"
+            :style="{ height: `${vPadTop}px` }"
+            aria-hidden="true"
+          />
+          <ul class="rows">
+            <li
+              v-for="(c, wi) in windowedRows"
+              :key="c.id"
+              :ref="(el) => vMeasure(vStart + wi, el as HTMLElement | null)"
             >
-              <span class="sicon">
-                <PreactIsland
-                  class="sicon-svg"
-                  :comp="TreeItemIcon"
-                  :island-props="{ status: c.currentStatus || 'unknown' }"
-                />
-                <StatusLetter :status="c.currentStatus || 'unknown'" />
-              </span>
-              <span
-                class="ord tor-nums"
-                aria-hidden="true"
-              >{{ i + 1 }}</span>
-              <span
-                v-if="c.flaky"
-                class="leaf-marker flaky"
-                :title="`Flaky (retries disagreed in the trailing window: ${Math.round(share(c) * 100)}%)`"
+              <button
+                class="crow tor-ring-inset"
+                type="button"
+                :class="{ 'tor-row-on': c.id === selectedCase }"
+                :style="{ '--tor-row-accent': `var(--color-status-${c.currentStatus || 'unknown'}-text)` }"
+                :data-case-row="c.id"
+                :title="`${caseLabel(c)} · ${c.fullName || c.stableKey}`"
+                @click="openCase(c.id)"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
-                />
-              </span>
-              <span class="crow-main">
-                <span class="label"><span class="end-bidi">{{ caseLabel(c) }}</span></span>
+                <span class="sicon">
+                  <PreactIsland
+                    class="sicon-svg"
+                    :comp="TreeItemIcon"
+                    :island-props="{ status: c.currentStatus || 'unknown' }"
+                  />
+                  <StatusLetter :status="c.currentStatus || 'unknown'" />
+                </span>
                 <span
-                  class="crow-sub tor-mono"
-                  :title="c.fullName || c.stableKey"
-                ><span class="end-bidi">{{ caseSubtitle(c) }}</span></span>
-              </span>
-              <span
-                v-if="c.muted"
-                class="row-badge"
-                title="An active mute suppresses this case's failures"
-              ><TorIcon
-                name="bell-off"
-                :size="11"
-              /> muted</span>
-              <span
-                v-if="c.stale"
-                class="row-badge stale"
-                :title="`Not seen in a run within the project's stale window (${staleDays} days)`"
-              >{{ staleDays }}d</span>
-              <span class="crow-meta tor-nums">{{ c.runs }} run{{ c.runs === 1 ? '' : 's' }}<template v-if="c.lastSeen"> · {{ relTime(c.lastSeen) }}</template></span>
-            </button>
-          </li>
-        </ul>
+                  class="ord tor-nums"
+                  aria-hidden="true"
+                >{{ vStart + wi + 1 }}</span>
+                <span
+                  v-if="c.flaky"
+                  class="leaf-marker flaky"
+                  :title="`Flaky (retries disagreed in the trailing window: ${Math.round(share(c) * 100)}%)`"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                  />
+                </span>
+                <span class="crow-main">
+                  <span class="label"><span class="end-bidi">{{ caseLabel(c) }}</span></span>
+                  <span
+                    class="crow-sub tor-mono"
+                    :title="c.fullName || c.stableKey"
+                  ><span class="end-bidi">{{ caseSubtitle(c) }}</span></span>
+                </span>
+                <span
+                  v-if="c.muted"
+                  class="row-badge"
+                  title="An active mute suppresses this case's failures"
+                ><TorIcon
+                  name="bell-off"
+                  :size="11"
+                /> muted</span>
+                <span
+                  v-if="c.stale"
+                  class="row-badge stale"
+                  :title="`Not seen in a run within the project's stale window (${staleDays} days)`"
+                >{{ staleDays }}d</span>
+                <span class="crow-meta tor-nums">{{ c.runs }} run{{ c.runs === 1 ? '' : 's' }}<template v-if="c.lastSeen"> · {{ relTime(c.lastSeen) }}</template></span>
+              </button>
+            </li>
+          </ul>
+          <div
+            class="vpad"
+            :style="{ height: `${vPadBottom}px` }"
+            aria-hidden="true"
+          />
+        </template>
 
-        <!-- the hierarchy tree -->
-        <ul
-          v-else
-          class="rows tree"
-          data-testid="cases-tree"
-        >
-          <li
-            v-for="(r, i) in treeRows"
-            :key="`${r.path}-${i}`"
+        <!-- THE HIERARCHY TREE — WINDOWED TOO (the owner's mid-flight
+             ruling: "Same for hierarchy with many tests" — a
+             fully-expanded 10k-row tree must not put 10k nodes in the
+             DOM; the same virtual window mounts groups+leaves inside
+             the viewport, spacers stand in for the rest) -->
+        <template v-else-if="tree">
+          <div
+            class="vpad"
+            :style="{ height: `${vPadTop}px` }"
+            aria-hidden="true"
+          />
+          <ul
+            class="rows tree"
+            data-testid="cases-tree"
           >
-            <button
-              v-if="r.kind === 'group'"
-              class="row group"
-              type="button"
-              :style="{ paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)` }"
-              :aria-expanded="!foldedGroups.has(r.path)"
-              @click="toggleFold(r.path)"
+            <!-- STABLE KEYS (the window's slide cost): leaves key by
+                 their case id, groups by their path — an index in the
+                 key would remount EVERY mounted row each frame the
+                 window moves (measured: Δ41ms/frame vs Δ4 for the
+                 flat list's stable ids) -->
+            <li
+              v-for="(r, i) in windowedTreeRows"
+              :key="r.kind === 'case' ? r.leaf!.id : r.path"
+              :ref="(el) => vMeasure(vStart + i, el as HTMLElement | null)"
             >
-              <TorIcon
-                name="chevron-down"
-                :size="13"
-                :class="{ folded: foldedGroups.has(r.path) }"
-              />
-              <span class="row-name">{{ r.name }}</span>
-            </button>
-            <button
-              v-else
-              class="crow"
-              type="button"
-              :class="{ 'tor-row-on': r.leaf!.id === selectedCase }"
-              :style="{
-                '--tor-row-accent': `var(--color-status-${r.leaf!.currentStatus || 'unknown'}-text)`,
-                paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)`,
-              }"
-              :data-case-row="r.leaf!.id"
-              :title="r.leaf!.fullName || r.leaf!.stableKey"
-              @click="openCase(r.leaf!.id)"
-            >
-              <span class="sicon">
-                <PreactIsland
-                  class="sicon-svg"
-                  :comp="TreeItemIcon"
-                  :island-props="{ status: r.leaf!.currentStatus || 'unknown' }"
-                />
-                <StatusLetter :status="r.leaf!.currentStatus || 'unknown'" />
-              </span>
-              <span class="crow-main">
-                <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
-                <span
-                  class="crow-sub tor-mono"
-                  :title="r.leaf!.fullName || r.leaf!.stableKey"
-                ><span class="end-bidi">{{ caseSubtitle(r.leaf!) }}</span></span>
-              </span>
-              <span
-                v-if="r.leaf!.flaky"
-                class="leaf-marker flaky"
-                title="Flaky (retries disagreed in the trailing window)"
+              <button
+                v-if="r.kind === 'group'"
+                class="row group tor-ring-inset"
+                type="button"
+                :style="{ paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)` }"
+                :aria-expanded="!foldedGroups.has(r.path)"
+                @click="toggleFold(r.path)"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                <TorIcon
+                  name="chevron-down"
+                  :size="13"
+                  :class="{ folded: foldedGroups.has(r.path) }"
                 />
-              </span>
-              <span class="crow-meta tor-nums">{{ r.leaf!.runs }} run{{ r.leaf!.runs === 1 ? '' : 's' }}<template v-if="r.leaf!.lastSeen"> · {{ relTime(r.leaf!.lastSeen) }}</template></span>
-            </button>
-          </li>
-        </ul>
-
-        <!-- the millions bar: server paging, load more -->
-        <div
-          v-if="hasMore"
-          class="more"
+                <span class="row-name">{{ r.name }}</span>
+              </button>
+              <button
+                v-else
+                class="crow tor-ring-inset"
+                type="button"
+                :class="{ 'tor-row-on': r.leaf!.id === selectedCase }"
+                :style="{
+                  '--tor-row-accent': `var(--color-status-${r.leaf!.currentStatus || 'unknown'}-text)`,
+                  paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)`,
+                }"
+                :data-case-row="r.leaf!.id"
+                :title="r.leaf!.fullName || r.leaf!.stableKey"
+                @click="openCase(r.leaf!.id)"
+              >
+                <span class="sicon">
+                  <PreactIsland
+                    class="sicon-svg"
+                    :comp="TreeItemIcon"
+                    :island-props="{ status: r.leaf!.currentStatus || 'unknown' }"
+                  />
+                  <StatusLetter :status="r.leaf!.currentStatus || 'unknown'" />
+                </span>
+                <span class="crow-main">
+                  <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
+                  <span
+                    class="crow-sub tor-mono"
+                    :title="r.leaf!.fullName || r.leaf!.stableKey"
+                  ><span class="end-bidi">{{ caseSubtitle(r.leaf!) }}</span></span>
+                </span>
+                <span
+                  v-if="r.leaf!.flaky"
+                  class="leaf-marker flaky"
+                  title="Flaky (retries disagreed in the trailing window)"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                  />
+                </span>
+                <span class="crow-meta tor-nums">{{ r.leaf!.runs }} run{{ r.leaf!.runs === 1 ? '' : 's' }}<template v-if="r.leaf!.lastSeen"> · {{ relTime(r.leaf!.lastSeen) }}</template></span>
+              </button>
+            </li>
+          </ul>
+          <div
+            class="vpad"
+            :style="{ height: `${vPadBottom}px` }"
+            aria-hidden="true"
+          />
+        </template>
+        <!-- THE WALK NOTE (both modes): pages still landing — the meta
+             line carries the N-of-M; this is the in-list affordance. It
+             rides the container OUTSIDE the flat/tree branches so tree
+             mode reports walk progress too (its rows stream in the same
+             walk) -->
+        <p
+          v-if="walking && hasMore"
+          class="walk-note tor-nums"
+          data-testid="cases-walk-note"
+          aria-busy="true"
         >
-          <button
-            class="more-btn"
-            type="button"
-            :disabled="loadingMore"
-            data-testid="cases-load-more"
-            @click="fetchCases(true)"
-          >
-            {{ loadingMore ? 'Loading…' : `Load more (${rawRows.length.toLocaleString()} of ${total.toLocaleString()})` }}
-          </button>
-        </div>
+          loading {{ rawRows.length.toLocaleString() }} of {{ total.toLocaleString() }} cases…
+        </p>
       </div>
     </aside>
 
@@ -1286,12 +1482,7 @@ const statusFade = useScrollFades(statusRowEl)
 .ovbtn:hover,
 .ovbtn:focus-visible {
   background: var(--color-control-bg-hover);
-}
-.ovbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-/* THE TITLE BLOCK (P1-3): the run's own rp-titleblock/rp-title
+}/* THE TITLE BLOCK (P1-3): the run's own rp-titleblock/rp-title
  * anatomy — the parity scale's md, semibold, the 2-line clamp; the
  * counts ride the meta line below (the run's rp-sub posture) */
 .titleblock {
@@ -1343,10 +1534,6 @@ const statusFade = useScrollFades(statusRowEl)
 .groupsel-btn:hover {
   background: var(--color-control-bg-hover);
 }
-.groupsel-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .groupsel-label {
   min-width: 0;
   overflow: hidden;
@@ -1393,10 +1580,6 @@ const statusFade = useScrollFades(statusRowEl)
 .groupsel-item:hover,
 .groupsel-item:focus-visible {
   background: var(--color-control-bg-hover);
-}
-.groupsel-item:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
 }
 .groupsel-item.active {
   color: var(--color-intent-primary-text);
@@ -1532,10 +1715,6 @@ const statusFade = useScrollFades(statusRowEl)
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.rp-qbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
 .rp-qbtn.on {
   color: var(--color-intent-primary-text);
   border-color: var(--color-accent-border);
@@ -1555,11 +1734,6 @@ const statusFade = useScrollFades(statusRowEl)
 .rp-qclear:hover {
   text-decoration: underline;
 }
-.rp-qclear:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-
 /* the status row (the report's rp-statusrow: wraps on wide panes,
  * nowrap + touch-scroll + edge fades on the compact tier — that
  * media law rides at the bottom with the other tier rules) */
@@ -1614,9 +1788,9 @@ const statusFade = useScrollFades(statusRowEl)
 .crow:hover {
   background: var(--color-row-bg-hover);
 }
-.crow:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
-}
+/* the focus ring is .tor-ring-inset (tokens.css): the 1px inset ring
+ * composes with the .tor-row-on selection bar in the shared layered
+ * box-shadow — no local ring rule */
 .sicon {
   display: inline-flex;
   align-items: center;
@@ -1713,10 +1887,7 @@ const statusFade = useScrollFades(statusRowEl)
 .row.group:hover {
   background: var(--color-row-bg-hover);
 }
-.row.group:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
-  outline: none;
-}
+/* the group row's ring: the same .tor-ring-inset carrier */
 .row-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1726,28 +1897,20 @@ const statusFade = useScrollFades(statusRowEl)
   transform: rotate(-90deg);
 }
 
-/* the millions bar */
-.more {
-  display: flex;
-  justify-content: center;
-  padding: var(--tor-space-2) 0 var(--tor-space-3);
+/* ── THE VIRTUAL WINDOW's chrome (add-web-scale): the spacers are
+ * inert height boxes (no content, no pointer events); the walk note
+ * rides under the windowed rows while pages land — the scrollbar is
+ * the interface, the Load-more button is dead */
+.vpad {
+  flex: none;
+  pointer-events: none;
 }
-.more-btn {
-  padding: 5px 16px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.more-btn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-}
-.more-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
+.walk-note {
+  margin: 0;
+  padding: var(--tor-space-2) 12px var(--tor-space-3);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  text-align: center;
 }
 
 /* ── the RIGHT pane (rp-right's law: the bar, then the scrolling

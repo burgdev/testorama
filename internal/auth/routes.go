@@ -184,6 +184,9 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodOptions, Scope{"testruns", "write"}, KindProject, testRun("attachments", "upload", pID)),
 
 		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases")),
+		// TRUE STATUS TOTALS (openspec add-web-scale): the cases view's
+		// counts histogram — the list's own read scope, its own route
+		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases", "counters")),
 		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases", "{case}", "results")),
 		// the autolink resolver (openspec fix-case-view task 3b): serves the
 		// case-comment chips — rides the case read bundle (viewer+)
@@ -467,6 +470,7 @@ func buildSpecs() []routeSpec {
 		// handler binds every read/write to the caller's own row).
 		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "prefs"),
 		sp(http.MethodPut, Scope{}, KindSelf, "api", "v1", "me", "prefs"),
+		sp(http.MethodDelete, Scope{}, KindSelf, "api", "v1", "me", "prefs"),
 		sp(http.MethodDelete, Scope{}, KindSelf, "api", "v1", "me", "prefs", "{key}"),
 		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "prefs", "export"),
 		sp(http.MethodPost, Scope{}, KindSelf, "api", "v1", "me", "prefs", "import"),

@@ -10,7 +10,7 @@
  * view. Glyph + label, never hue-only; the pure helpers live in
  * @/lib/runStability (re-exported below for existing importers).
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -18,6 +18,7 @@ import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import { stabilityTags, windowMedianMs, type StabilityTag } from '@/lib/runStability'
+import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useStickyColumns } from '@/composables/useStickyColumns'
 import StatusLabel from './StatusLabel.vue'
@@ -31,7 +32,8 @@ const props = defineProps<{
   groupKeys?: string[]
   order: string
   total: number
-  loadingMore: boolean
+  /** the append walk is still pulling pages (the honest in-table note) */
+  walking?: boolean
   /** LIVE-PATCH FLASH (ux-overhaul P2): the live store bumps a per-run
    *  sequence on every in-place progress patch — the counters cell keys
    *  on it and its flash animation replays (reduced-motion: none) */
@@ -43,7 +45,6 @@ const { projectParams } = useSpaceNav()
 const emit = defineEmits<{
   'update:order': [value: string]
   open: [id: string]
-  'load-more': []
 }>()
 
 type SortKey = 'created' | 'start' | 'total' | 'verdict' | 'external_ref' | 'success_ratio'
@@ -75,8 +76,11 @@ function sortAria(key: SortKey): string {
 }
 
 /** keyboard roving: ArrowUp/Down move focus between rows (DESIGN.md
- *  a11y: arrow-key tables), Enter/Space opens the testrun like a click */
-function onRowKeydown(e: KeyboardEvent, id: string) {
+ *  a11y: arrow-key tables), Enter/Space opens the testrun like a click.
+ *  VIRTUAL WINDOW (add-web-scale): a step beyond the mounted window
+ *  scrolls first (full-DOM focus just worked; the window must be told),
+ *  the row focuses once it mounts. */
+async function onRowKeydown(e: KeyboardEvent, id: string) {
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
     emit('open', id)
@@ -87,6 +91,8 @@ function onRowKeydown(e: KeyboardEvent, id: string) {
     const next = focusedRow.value + (e.key === 'ArrowDown' ? 1 : -1)
     if (next >= 0 && next < props.items.length) {
       focusedRow.value = next
+      if (!vlist.isVisible(next)) vlist.scrollToIndex(next)
+      await nextTick()
       void nextTick(() => rowEls.value[next]?.focus())
     }
   }
@@ -155,6 +161,39 @@ function tagsOf(l: TestRunItem): StabilityTag[] {
 
 const showLoadMore = computed(() => (props.groups ? props.groups.length < props.total : props.items.length < props.total))
 
+// ── THE VIRTUAL WINDOW (openspec add-web-scale): the flat table mounts
+// only the rows inside the pane's scroll viewport (+ overscan) — spacer
+// <tbody> rows stand in for everything above and below, so the fetch-all
+// walk's 10k rows browse at O(viewport) DOM cost. The table rides the
+// app shell's per-pane scroll law (main.content scrolls — the util
+// resolves the scroller up the tree); the GROUPED table stays full-DOM
+// (bounded by top N).
+const tableEl = ref<HTMLElement | null>(null)
+const vlist = useVirtualList({
+  container: tableEl,
+  count: computed(() => (props.groups ? 0 : props.items.length)),
+  estimate: 35, // the 34px row-height token + hairline; measured rows replace it
+})
+// STALE-HEIGHT GUARD (opus minor): a non-tail change to the loaded rows
+// (a live merge prepending arrivals, a filter's replacement) reindexes
+// rows under the per-index height cache — reset it; the walk's tail
+// appends keep indexes stable and keep the cache (a page landing used
+// to leave shifted heights behind when anything reordered the list)
+let prevItems: TestRunItem[] = []
+watch(
+  () => props.items,
+  (rows) => {
+    const tail = isTailAppend(prevItems, rows, (r) => r.id)
+    prevItems = rows
+    if (!tail) vlist.reset()
+  },
+)
+
+/** the flat table's windowed slice — the rows that actually mount */
+const windowedItems = computed(() =>
+  props.groups ? [] : props.items.slice(vlist.start.value, vlist.end.value),
+)
+
 // ── the scroll-fade scroller (fable Block 0 R5, §2.3 + D3) ────────────────
 // Narrow/compact keeps the TABLE (D3, the owner's leaning: scrolling
 // with fades, cards only if the scroll proves awkward) — the tables
@@ -188,8 +227,11 @@ useStickyColumns(scrollEl)
       :data-scroll="fade"
     >
       <table
+        ref="tableEl"
         class="ltable"
         :class="{ grouped: !!groups }"
+        :data-vstart="vlist.start.value"
+        :data-vend="vlist.end.value"
         data-testid="testrun-table"
       >
         <thead>
@@ -337,18 +379,38 @@ useStickyColumns(scrollEl)
             </td>
           </tr>
         </tbody>
-        <tbody v-else>
+        <!-- THE VIRTUAL WINDOW (add-web-scale): spacer tbody rows stand
+             in for the loaded-but-unmounted rows (their td carries the
+             pad height — one cell spans the full width); the flat rows
+             iterate the windowed slice, and the roving keyboard's
+             focusedRow keeps the ABSOLUTE index (the ord math uses
+             vlist.start). -->
+        <tbody
+          v-if="!groups"
+          aria-hidden="true"
+        >
           <tr
-            v-for="(l, i) in items"
+            v-if="vlist.padTop.value > 0"
+            :style="{ height: `${vlist.padTop.value}px` }"
+          >
+            <td :colspan="8" />
+          </tr>
+        </tbody>
+        <tbody
+          v-if="!groups"
+          class="vwin"
+        >
+          <tr
+            v-for="(l, i) in windowedItems"
             :key="l.id"
-            :ref="(el) => { if (el) rowEls[i] = el as HTMLTableRowElement }"
+            :ref="(el) => { if (el) { rowEls[vlist.start.value + i] = el as HTMLTableRowElement; vlist.measure(vlist.start.value + i, el as HTMLElement | null) } }"
             class="row"
-            :class="{ focused: focusedRow === i }"
+            :class="{ focused: focusedRow === vlist.start.value + i }"
             tabindex="0"
             :data-testrun="l.id"
             @click="emit('open', l.id)"
             @keydown="onRowKeydown($event, l.id)"
-            @focus="focusedRow = i"
+            @focus="focusedRow = vlist.start.value + i"
           >
             <td class="pin pin-1">
               <StatusLabel :status="l.verdict || 'unknown'" />
@@ -433,20 +495,29 @@ useStickyColumns(scrollEl)
             </td>
           </tr>
         </tbody>
+        <tbody
+          v-if="!groups"
+          aria-hidden="true"
+        >
+          <tr
+            v-if="vlist.padBottom.value > 0"
+            :style="{ height: `${vlist.padBottom.value}px` }"
+          >
+            <td :colspan="8" />
+          </tr>
+          <!-- the walk's in-table note: pages still landing (the
+               subtitle carries the N-of-M; this is the local
+               affordance now the button is gone) -->
+          <tr v-if="walking && showLoadMore">
+            <td
+              :colspan="8"
+              class="walk-note tor-nums"
+            >
+              loading {{ items.length.toLocaleString() }} of {{ total.toLocaleString() }} runs…
+            </td>
+          </tr>
+        </tbody>
       </table>
-    </div>
-    <div
-      v-if="!groups && showLoadMore"
-      class="more"
-    >
-      <button
-        class="more-btn"
-        type="button"
-        :disabled="loadingMore"
-        @click="emit('load-more')"
-      >
-        {{ loadingMore ? 'Loading…' : `Load more (${items.length} of ${total})` }}
-      </button>
     </div>
   </div>
 </template>
@@ -540,8 +611,8 @@ tbody tr:last-child td {
   background: var(--color-row-bg-hover);
 }
 .row.focused:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  
+  
   background: var(--color-row-bg-hover);
 }
 .refcell {
@@ -640,28 +711,20 @@ td.num.ok {
 .groupkey {
   color: var(--color-text-primary);
 }
-.more {
-  display: flex;
-  justify-content: center;
-  padding: var(--tor-space-3);
-  border-top: 1px solid var(--color-border-subtle);
+/* ── THE VIRTUAL WINDOW's chrome (add-web-scale): the spacer rows are
+ * inert height carriers (borderless — the hairline rhythm belongs to
+ * the data rows); the walk note rides the table's last row while
+ * pages land — the scrollbar is the interface, the Load-more button
+ * is dead */
+tbody[aria-hidden='true'] td {
+  padding: 0;
+  border: 0;
 }
-.more-btn {
-  padding: 5px 16px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.more-btn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-}
-.more-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
+td.walk-note {
+  padding: var(--tor-space-2) 12px;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  text-align: center;
 }
 
 /* ── narrow + compact: the scroll-fade table (Block 0 R5, D3) ────────────

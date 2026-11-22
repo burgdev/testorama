@@ -122,12 +122,7 @@
 .tab[aria-selected='true'] {
   color: var(--color-intent-primary-text);
   border-bottom-color: var(--color-intent-primary-bg);
-}
-.tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-/* ITEM 7 (empty-tab honesty): dimmed + no pointer; native disabled makes
+}/* ITEM 7 (empty-tab honesty): dimmed + no pointer; native disabled makes
  * the tab keyboard-skip by construction (no extra tabindex games) */
 .tab:disabled,
 .tab[aria-disabled='true'] {
@@ -164,13 +159,16 @@
 /* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
  * the test detail's padding diet (the owner: "too much padding for the
  * test detail view on mobile") — the 24px side rhythm halves, the
- * tabs' bleed follows, and the STATUS CHIPS go letter-grade
- * (T/P/B/F/S + count — the owner's list; the full word moves to the
- * accessible name via the .rp-sbtn-letter/.rp-sbtn-word swap the
- * consuming markup carries). The base letter rule (display:none)
- * sits ABOVE this block ON PURPOSE: a media query adds no
- * specificity, so the swap only wins by source order ══ */
-.rp-sbtn .rp-sbtn-letter {
+ * tabs' bleed follows, and the status quick-filter row swaps its WORDS
+ * for the run view's ICON SHAPES (TreeItemIcon islands riding the
+ * .rp-sbtn-icon slots the consuming markup carries). THE ICON LAW
+ * (add-web-scale, the owner 2026-11-22): "for the status quick filter
+ * and testrunsteps use the icons, not capital letters" — the mobile
+ * pass's T/F/B/P/S letters are SUPERSEDED on this surface; the icon is
+ * inert above the tier (wide keeps word + badge, the awesome-parity
+ * anatomy), and the TOTAL button keeps its word at every tier (no
+ * status shape exists for "total" — the word is its glyph) ══ */
+.rp-sbtn .rp-sbtn-icon {
   display: none;
 }
 @media (max-width: 640px) {
@@ -185,9 +183,9 @@
   .rp-sbtn {
     min-height: 36px; /* touch, still one line with the badge */
   }
-  .rp-sbtn .rp-sbtn-word {
+  .rp-sbtn:not(.rp-sbtn-total) .rp-sbtn-word {
     /* the word stays for screen readers (the sr law), the eye reads
-     * the letter + count */
+     * the icon + count */
     position: absolute;
     width: 1px;
     height: 1px;
@@ -197,7 +195,12 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .rp-sbtn .rp-sbtn-letter {
+  .rp-sbtn .rp-sbtn-icon {
+    display: inline-flex;
+    align-items: center;
+  }
+  .rp-sbtn .rp-sbtn-icon :deep(.preact-island),
+  .rp-sbtn .rp-sbtn-icon :deep(svg) {
     display: inline-flex;
   }
 }
@@ -224,10 +227,6 @@
 .rp-iconbtn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.rp-iconbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rp-iconbtn:disabled {
   opacity: 0.4;
@@ -266,10 +265,6 @@
 .rp-sbtn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
-}
-.rp-sbtn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
 }
 .rp-sbtn:disabled {
   opacity: 0.4;

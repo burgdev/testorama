@@ -25,6 +25,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useViewport } from '@/lib/viewport'
 import { useUserPref } from '@/composables/useUserPref'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { apiBase } from '@/lib/runtimeEnv'
 import { DOCS_LINKS } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
@@ -165,22 +166,53 @@ const groups = ref<TestRunGroup[] | null>(null)
 const groupKeys = ref<string[]>([])
 const total = ref(0)
 const loading = ref(false)
+/** THE FETCH-ALL WALK (openspec add-web-scale): page one paints, the
+ *  keyset cursor pulls the rest — rows append while you scroll, the
+ *  Load-more button is dead, the scrollbar is the interface (the
+ *  grouped/hierarchy view already scaled and stays as-is).
+ *  THE REFRESH LAW (the opus fix round): a fetch that REPLACES the
+ *  inputs paints page one at once, but a fetch over an already-walked
+ *  list builds the new walk into a LOCAL array and swaps once at the
+ *  end — the old 10k rows stay on screen (scroll position intact)
+ *  instead of clobbering back to page one and re-walking every page;
+ *  live arrivals don't walk at all (mergeArrivals merges page one). */
+const walking = ref(false)
+/** the walk ended INCOMPLETE (a failed page, a dead cursor): the meta
+ *  line keeps the partial count honest (opus minor — the note used to
+ *  clear and the list sat quietly short of the total) */
+const walkFailedAt = ref<{ loaded: number; total: number } | null>(null)
 const error = ref<Error | null>(null)
 const propKeys = ref<PropKeyInfo[]>([])
-const loadingMore = ref(false)
 const exporting = ref(false)
 let loadSeq = 0
 /** the project the loaded list/groups belong to (blocker #2 ownership) */
 let loadedProject = ''
 
-async function fetchTestruns(append = false) {
+/** the walk's page size: the server's MaxLimit */
+const WALK_PAGE = 1000
+
+/** the keyset cursor from the envelope's links.next (deep-paging safe) */
+function cursorOf(env: ListEnvelope<TestRunItem | TestRunGroup>): string | undefined {
+  const next = env.links?.next
+  if (!next) return undefined
+  try {
+    return (
+      new URLSearchParams(new URL(next, window.location.origin).search).get('after') ?? undefined
+    )
+  } catch {
+    return undefined
+  }
+}
+
+async function fetchTestruns(keep = false) {
   const mySeq = ++loadSeq
-  if (!append) loading.value = true
-  else loadingMore.value = true
+  loading.value = true
+  walking.value = false
   error.value = null
+  walkFailedAt.value = null
   try {
     const params: Record<string, string | number | undefined> = {
-      limit: 50,
+      limit: groupBy.value ? 50 : WALK_PAGE,
       order: order.value,
     }
     if (filter.value) params.filter = filter.value
@@ -189,8 +221,7 @@ async function fetchTestruns(append = false) {
       params.group_by = groupBy.value
       params.top = topN.value
     }
-    if (append && items.value.length && !groupBy.value) params.offset = items.value.length
-    const env = await api<ListEnvelope<TestRunItem | TestRunGroup>>(
+    let env = await api<ListEnvelope<TestRunItem | TestRunGroup>>(
       `/api/v1/projects/${project.value}/testruns`,
       { params },
     )
@@ -218,8 +249,39 @@ async function fetchTestruns(append = false) {
         })
       }
     } else {
-      items.value = append ? [...items.value, ...(env.data as TestRunItem[])] : (env.data as TestRunItem[])
       groups.value = null
+      // THE WALK (the opus fix round): pages accumulate into a LOCAL
+      // array; the reactive list swaps only at the controlled points —
+      // an input change paints page one at once and appends as pages
+      // land, a REFRESH (keep) holds the OLD walked list until the
+      // fresh walk completes (one swap, no clobber, no scroll snap).
+      // Any input change bumps loadSeq and the walk dies mid-flight; an
+      // empty page or a dead cursor must never spin the loop.
+      const keepLoaded = keep && items.value.length > 0
+      const local = env.data as TestRunItem[]
+      items.value = keepLoaded ? items.value : [...local]
+      walking.value = true
+      let after = cursorOf(env)
+      while (after && mySeq === loadSeq && local.length < total.value) {
+        params.after = after
+        env = await api<ListEnvelope<TestRunItem | TestRunGroup>>(
+          `/api/v1/projects/${project.value}/testruns`,
+          { params },
+        )
+        if (mySeq !== loadSeq) return
+        if (!env.data?.length) break
+        local.push(...(env.data as TestRunItem[]))
+        total.value = env.page?.total ?? local.length
+        if (!keepLoaded) items.value = [...local]
+        after = cursorOf(env)
+      }
+      if (mySeq === loadSeq) {
+        if (keepLoaded) items.value = local
+        // the walk ended short of the total (empty page, dead cursor):
+        // the meta line keeps the partial count honest
+        if (local.length < total.value)
+          walkFailedAt.value = { loaded: items.value.length, total: total.value }
+      }
     }
   } catch (err) {
     if (mySeq !== loadSeq) return
@@ -231,11 +293,13 @@ async function fetchTestruns(append = false) {
       groups.value = null
       total.value = 0
     }
+    if (!groupBy.value && items.value.length < total.value)
+      walkFailedAt.value = { loaded: items.value.length, total: total.value }
     error.value = err as Error
   } finally {
     if (mySeq === loadSeq) {
       loading.value = false
-      loadingMore.value = false
+      walking.value = false
     }
   }
 }
@@ -247,10 +311,6 @@ async function fetchProps() {
   } catch {
     /* property suggestions are enhancement; silent degrade */
   }
-}
-
-function loadMore() {
-  void fetchTestruns(true)
 }
 
 async function exportCsv() {
@@ -415,8 +475,60 @@ function scheduleRefetch() {
   if (arrivalsTimer) return
   arrivalsTimer = setTimeout(() => {
     arrivalsTimer = null
-    void fetchTestruns()
+    void mergeArrivals()
   }, 1500)
+}
+
+/** LIVE ARRIVALS (the opus fix round): the debounced refetch fetches
+ *  PAGE ONE ONLY and merges by id — the walked 10k list stays put (no
+ *  snap-back to page one, no 10-page re-walk per arrival). Rows the
+ *  page already knows settle to the fresh snapshot in place; unseen
+ *  rows are arrivals and land where the current order puts the top of
+ *  the list (front under :desc, end under :asc — the manual refresh is
+ *  the full truth-sync). A walk in flight owns the list: the merge
+ *  re-arms and lands right after it. */
+async function mergeArrivals() {
+  if (groupBy.value) {
+    void fetchTestruns() // grouped aggregates need the group plane
+    return
+  }
+  if (!items.value.length || walking.value) {
+    if (items.value.length) scheduleRefetch() // retry once the walk lands
+    else void fetchTestruns() // nothing to merge into — the full load
+    return
+  }
+  const mySeq = ++loadSeq
+  const params: Record<string, string | number | undefined> = {
+    limit: WALK_PAGE,
+    order: order.value,
+  }
+  if (filter.value) params.filter = filter.value
+  if (showHidden.value) params.show = 'hidden'
+  try {
+    const env = await api<ListEnvelope<TestRunItem>>(
+      `/api/v1/projects/${project.value}/testruns`,
+      { params },
+    )
+    if (mySeq !== loadSeq) return
+    loadedProject = project.value
+    const page = env.data ?? []
+    // merge by id: settled rows take the fresh snapshot at their slot
+    const at = new Map(items.value.map((r, i) => [r.id, i] as const))
+    const fresh: TestRunItem[] = []
+    const next = items.value.slice()
+    for (const row of page) {
+      const i = at.get(row.id)
+      if (i !== undefined) next[i] = row
+      else fresh.push(row)
+    }
+    total.value = env.page?.total ?? next.length
+    items.value = /:asc$/.test(order.value) ? [...next, ...fresh] : [...fresh, ...next]
+    if (walkFailedAt.value)
+      walkFailedAt.value = { loaded: items.value.length, total: total.value }
+  } catch {
+    /* the debounced next arrival (or the manual refresh) retries; the
+       stale-note pattern only matters for full fetches */
+  }
 }
 
 /** testrun.progress: patch the row in place — counters tick (full counter
@@ -506,8 +618,10 @@ async function settleRow(testrunId: string) {
 function onVisibility() {
   docHidden.value = document.hidden
   if (!docHidden.value) {
-    // returning to the tab: true up whatever happened while hidden
-    void fetchTestruns()
+    // returning to the tab: true up whatever happened while hidden —
+    // page one merges into the walked list (the opus fix round: the
+    // tab-return refetch must not throw the walked 10k away either)
+    void mergeArrivals()
   }
 }
 
@@ -566,14 +680,82 @@ const filteredEmpty = computed(() => !loading.value && !error.value && !groupBy.
 type RunsView = 'table' | 'cards'
 const { value: view, set: setView } = useUserPref<RunsView>('testruns_view', 'table')
 
+// ── THE CARD GRID'S VIRTUAL WINDOW (add-web-scale): the fetch-all walk
+// can leave 10k runs loaded — the grid mounts only the card ROWS inside
+// the pane's viewport. perRow derives from the grid's own clientWidth
+// (auto-fill minmax(280px,1fr) → floor((w+gap)/(280+gap))); rows of cards
+// are the window's units, spacer divs pad above and below the <ul>.
+const cardsEl = ref<HTMLElement | null>(null)
+const CARDS_GAP = 12 // var(--tor-space-3) — the grid's gap
+const cardsPerRow = ref(1)
+const cardsVlist = useVirtualList({
+  container: cardsEl,
+  count: computed(() =>
+    view.value === 'cards' && !groupBy.value ? Math.ceil(items.value.length / cardsPerRow.value) : 0,
+  ),
+  // the PITCH is card height + the 12px row gap (the opus fix round:
+  // offsets built from offsetHeight alone drifted a gap per row —
+  // ~30,000px of spacer short at 10k runs, 4 per row)
+  estimate: 170 + CARDS_GAP, // a summary card's resting height + gap; measured rows replace it
+  gap: CARDS_GAP,
+  // 4 rows of overscan (~730px at the 182px pitch) — the 8-row default
+  // holds ~1.5 screens of full card components beyond the fold on a
+  // grid whose row unit is 4-5 TestRunCard mounts; 4 rows still buys
+  // >5 frames of fling lookahead at the probe's 8k px/s
+  overscan: 4,
+})
+// STALE-HEIGHT GUARD (opus minor): a non-tail change to the loaded list
+// (a live merge prepending arrivals, a filter's replacement) reindexes
+// rows under the height cache — reset it; the walk's tail appends and
+// the refresh's whole-list swap keep indexes stable and keep the cache
+let cardsPrev: TestRunItem[] = []
+watch(items, (rows) => {
+  const tail = isTailAppend(cardsPrev, rows, (r) => r.id)
+  cardsPrev = rows
+  if (!tail) cardsVlist.reset()
+})
+/** the card rows that actually mount: [start,end) grid rows of perRow cards */
+const windowedCards = computed(() => {
+  if (view.value !== 'cards' || groupBy.value) return []
+  const per = cardsPerRow.value
+  const from = cardsVlist.start.value * per
+  const to = cardsVlist.end.value * per
+  return items.value.slice(from, to).map((l, i) => ({ run: l, idx: from + i }))
+})
+/** re-derive cards-per-row on width changes (ResizeObserver on the grid) */
+watch(cardsEl, (el) => {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  const ro = new ResizeObserver(() => {
+    const per = Math.max(1, Math.floor((el.clientWidth + CARDS_GAP) / (280 + CARDS_GAP)))
+    if (per !== cardsPerRow.value) {
+      cardsPerRow.value = per
+      cardsVlist.reset()
+    }
+  })
+  ro.observe(el)
+  onBeforeUnmount(() => ro.disconnect())
+})
+
 // --- THE HONEST SUBTITLE (overhaul-grouping task 2 + 4): counts RUNS,
 // never groups-as-runs; under latest-per-group the global count and
 // the last-run recency describe the SELECTED runs only (spec
 // ui-shell: latest-per-group drives the statistics).
 const subtitle = computed(() => {
   const match = filter.value ? ' matching' : ''
+  // THE WALK HONESTY (add-web-scale): while the fetch-all walk still
+  // pulls pages, the meta line says so — same law as the case view; a
+  // walk that ended SHORT keeps the partial count visible (the opus
+  // fix round: the note used to clear and the list sat quietly
+  // incomplete under a true total)
+  const walkNote = !groupBy.value
+    ? walking.value && items.value.length < total.value
+      ? ` · loading ${items.value.length.toLocaleString()} of ${total.value.toLocaleString()}`
+      : walkFailedAt.value
+        ? ` · loaded ${walkFailedAt.value.loaded.toLocaleString()} of ${walkFailedAt.value.total.toLocaleString()} — load interrupted`
+        : ''
+    : ''
   if (!singleKeyGroup.value || !groups.value) {
-    return `${total.value.toLocaleString()} test run${total.value === 1 ? '' : 's'}${match}`
+    return `${total.value.toLocaleString()} test run${total.value === 1 ? '' : 's'}${match}${walkNote}`
   }
   const rendered = groups.value.length
   const allShown = rendered >= total.value
@@ -734,7 +916,7 @@ onBeforeUnmount(() => loadSeq++)
             type="button"
             title="Refresh now (always available, even with Auto off)"
             data-testid="manual-refresh"
-            @click="fetchTestruns()"
+            @click="fetchTestruns(true)"
           >
             <TorIcon
               name="refresh"
@@ -898,14 +1080,14 @@ onBeforeUnmount(() => loadSeq++)
       v-if="error && (items.length || groups)"
       subject="the testrun list"
       :reason="error.message"
-      @retry="fetchTestruns()"
+      @retry="fetchTestruns(true)"
     />
     <LoadingSkeleton v-if="loading && !items.length && !groups" />
     <ErrorState
       v-else-if="error && !items.length && !groups"
       :message="error.message"
       :guidance="error instanceof Error && 'guidance' in error ? String((error as Error & { guidance?: string }).guidance) : undefined"
-      @retry="fetchTestruns()"
+      @retry="fetchTestruns(true)"
     />
     <EmptyState
       v-else-if="filteredEmpty"
@@ -976,35 +1158,50 @@ onBeforeUnmount(() => loadSeq++)
       @retry="(g) => fetchGroupRows(g, latestPerGroup && !expandedGroups.has(groupKey(g)))"
     />
     <!-- THE CARD VIEW (task 3): the run summary tiles — the persisted
-         per-user presentation choice; the table stays the default -->
+         per-user presentation choice; the table stays the default.
+         THE VIRTUAL WINDOW (add-web-scale): only the card ROWS inside
+         the viewport mount (spacer divs pad the rest) — the fetch-all
+         walk's 10k runs browse at O(viewport) DOM cost; the cards'
+         Load-more button is dead like the table's -->
     <template v-else-if="view === 'cards'">
-      <ul
-        class="runcards"
-        data-testid="runs-cards"
-      >
-        <li
-          v-for="l in items"
-          :key="l.id"
-        >
-          <TestRunCard
-            :testrun="l"
-            @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
-          />
-        </li>
-      </ul>
       <div
-        v-if="items.length < total"
-        class="cards-more"
+        ref="cardsEl"
+        data-testid="runs-cards-window"
+        :data-vstart="cardsVlist.start.value"
+        :data-vend="cardsVlist.end.value"
       >
-        <button
-          class="more-btn"
-          type="button"
-          :disabled="loadingMore"
-          data-testid="cards-load-more"
-          @click="loadMore"
+        <div
+          v-if="cardsVlist.padTop.value > 0"
+          :style="{ height: `${cardsVlist.padTop.value}px` }"
+          aria-hidden="true"
+        />
+        <ul
+          class="runcards"
+          data-testid="runs-cards"
         >
-          {{ loadingMore ? 'Loading…' : `Load more (${items.length} of ${total})` }}
-        </button>
+          <li
+            v-for="c in windowedCards"
+            :key="c.run.id"
+            :ref="(el) => cardsVlist.measure(Math.floor(c.idx / cardsPerRow), el as HTMLElement | null)"
+          >
+            <TestRunCard
+              :testrun="c.run"
+              @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
+            />
+          </li>
+        </ul>
+        <div
+          v-if="cardsVlist.padBottom.value > 0"
+          :style="{ height: `${cardsVlist.padBottom.value}px` }"
+          aria-hidden="true"
+        />
+        <p
+          v-if="walking && items.length < total"
+          class="cards-walk tor-nums"
+          aria-busy="true"
+        >
+          loading {{ items.length.toLocaleString() }} of {{ total.toLocaleString() }} runs…
+        </p>
       </div>
     </template>
     <TestRunTable
@@ -1015,11 +1212,10 @@ onBeforeUnmount(() => loadSeq++)
       :group-keys="groupKeys"
       :order="order"
       :total="total"
-      :loading-more="loadingMore"
+      :walking="walking"
       :flash-seq="flashSeq"
       @update:order="setOrder"
       @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
-      @load-more="loadMore"
     />
   </section>
 </template>
@@ -1062,9 +1258,10 @@ onBeforeUnmount(() => loadSeq++)
   justify-content: flex-end;
 }
 
-/* THE CARD VIEW (overhaul-grouping task 3): the run summary tiles —
- * auto-fill on a 280px floor (the projects landing's grid rhythm),
- * the load-more row pinned under the grid (the table's own grammar) */
+/* ── THE CARD VIEW (overhaul-grouping task 3): the run summary tiles —
+ * auto-fill on a 280px floor (the projects landing's grid rhythm); the
+ * virtual window's spacer divs pad the unloaded rows (add-web-scale)
+ * and the walk note replaces the dead Load-more row */
 .runcards {
   list-style: none;
   margin: 0;
@@ -1073,27 +1270,12 @@ onBeforeUnmount(() => loadSeq++)
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: var(--tor-space-3);
 }
-.cards-more {
-  display: flex;
-  justify-content: center;
+.cards-walk {
+  margin: 0;
   padding: var(--tor-space-3);
-}
-.more-btn {
-  padding: 5px 16px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.more-btn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-}
-.more-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  text-align: center;
 }
 
 /* the view toggle: the projects landing's segmented-control vocabulary
@@ -1124,12 +1306,7 @@ onBeforeUnmount(() => loadSeq++)
 .vt-btn.on {
   background: var(--color-accent-bg-subtle);
   color: var(--color-nav-item-text-active);
-}
-.vt-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-/* Control clusters: thin dividers separate [live/refresh | saved/grouping |
+}/* Control clusters: thin dividers separate [live/refresh | saved/grouping |
  * export]; every control shares --tor-control-h/--tor-radius-control and
  * padding 0 12px (DESIGN.md control tokens, review D1). */
 .cluster {

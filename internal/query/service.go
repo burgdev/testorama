@@ -1302,6 +1302,7 @@ func (s *Service) caseQuery(ctx context.Context, org, project string, o ListOpts
 			&it.P50, &it.P95, &it.FlakyPct,
 			&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge, &lastSeenAgg}
 		targets = append(targets, ptrs...)
+		// pi-lens-ignore: gorm-n-plus-one
 		if err := rows.Scan(targets...); err != nil {
 			return nil, nil, "", s.internalQ(err)
 		}
@@ -3104,6 +3105,65 @@ func (s *Service) CaseCount(ctx context.Context, org, project string, o ListOpts
 		return 0, s.internalQ(err)
 	}
 	return total, nil
+}
+
+// CaseCounters is the cases view's TRUE totals row (openspec
+// add-web-scale): per-current-status counts over the WHOLE match set —
+// the server-side aggregate mirroring the run view's counters, never
+// the loaded window's sums. Computed over the same caseWhere the list
+// walks (filter + hidden + visibility boundary), one GROUP BY.
+type CaseCounters struct {
+	Total   int64 `json:"total"`
+	Failed  int64 `json:"failed"`
+	Broken  int64 `json:"broken"`
+	Passed  int64 `json:"passed"`
+	Skipped int64 `json:"skipped"`
+	Unknown int64 `json:"unknown"`
+}
+
+// CaseStatusCounts answers GET /projects/{p}/testcases/counters: the
+// current-status histogram for the match set. The client passes its
+// base+pills filter (NOT the status quick-pick itself — the counts row
+// stays meaningful while a status is selected, the run view's counters
+// law); unknown covers ” and any non-status vocabulary value.
+func (s *Service) CaseStatusCounts(ctx context.Context, org, project string, o ListOpts) (*CaseCounters, *ingest.APIError) {
+	where, args, aerr := s.caseWhere(ctx, time.Now().UnixMilli(), org, project, o)
+	if aerr != nil {
+		return nil, aerr
+	}
+	status := caseFields["current_status"].expr
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		"WITH n(now) AS (SELECT CAST(? AS BIGINT)) SELECT "+status+", COUNT(*) FROM test_cases c WHERE "+where+
+			" GROUP BY "+status), args...)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	c := &CaseCounters{}
+	for rows.Next() {
+		var st string
+		var n int64
+		if err := rows.Scan(&st, &n); err != nil {
+			return nil, s.internalQ(err)
+		}
+		c.Total += n
+		switch st {
+		case "failed":
+			c.Failed = n
+		case "broken":
+			c.Broken = n
+		case "passed":
+			c.Passed = n
+		case "skipped":
+			c.Skipped = n
+		default:
+			c.Unknown += n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return c, nil
 }
 
 // WriteTestRunsCSV streams the filtered testRun set as CSV (no paging).
