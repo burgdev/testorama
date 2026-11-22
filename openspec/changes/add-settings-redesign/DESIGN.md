@@ -83,6 +83,48 @@ fallback is stated properly, every old item is mapped in §4, the
 page pattern uses the landed tokens, the tasks slice cleanly once
 item 7 was fixed).
 
+**Round 2 (re-check of the round-1 fixes, applied 2026-11-22;
+documents only).** The re-check verified nine of the ten round-1
+fixes hold against the code; the three residuals were all in item 7,
+checked against `add-design-system/zones.md`, and are fixed here in
+§5, §6 and task 0.4:
+
+1. `compareModePrefs.ts` is **S6**, not "DONE-zone or unzoned": it
+   lives at `web/src/components/report/compare/compareModePrefs.ts`,
+   inside S6's `report/**` glob. §5's shared-wiring bullet, task 0.4
+   and R1's takes list now carry the named S6 hand-over.
+2. `App.vue` and `router/routes.ts` are **DONE** (zones.md's DONE
+   block lists both); §5 had named them only inside the "(DONE-zone
+   or unzoned)" parenthesis. Task 0.4 now names both — R1 takes
+   `App.vue`, R2 takes `App.vue` + `routes.ts` (R3 takes both again,
+   §6) — plus `TestRunsView.vue` (S5; §5's own last bullet already
+   called it a named hand-over), and 0.4 now enumerates EVERY
+   cross-zone file §5/§6 touch.
+3. The new SETTINGS files are in zone **OUT** today — `OUT` covers
+   `stores/**` and `lib/**` (globs) and lists
+   `composables/useUserPref.ts` explicitly, so `stores/auth.ts`,
+   `stores/historyPrefs.ts`, `stores/dashboards.ts`, `useUserPref.ts`
+   are OUT right now and the new `stores/prefs.ts`, `lib/prefs/**`,
+   `lib/settingsIndex.ts` would be born inside OUT's globs — so
+   "shared wiring no zone holds today" was false. §5's
+   `stores/auth.ts` wording now states the OUT→SETTINGS move; the
+   `!` exclusions in the `OUT` block joined §5's edit list and task
+   0.4 (the zones.md orphan rule: no file silently ownerless); and
+   `stores/dashboards.ts` is named OUT→R1 (a lend; it returns to OUT
+   when R1 commits).
+
+Also applied, non-blocking: task 0.4 now says its zone check gates on
+`scripts/check-design-zones.sh`, delivered by add-design-system's own
+task S0.4 (not in the repo at HEAD) — the gate runs once that lands.
+And the A8 citation is now precise: `middleware.go:419–422` is the
+single-admin mode's separate read-only `Principal{Kind:
+KindAnonymous}` (`read:*` scopes behind a `!isWriteMethod` guard),
+NOT `adminPrincipal` — it cannot write, so the refusal logic is
+unaffected; the live cite is `middleware.go:386`
+(`adminPrincipal(KindAnonymous)` on ModeNone) + `principal.go:14,183`
+(`KindAnonymous` const; `Actor()`'s default returns the kind string).
+Round 1's ledger above keeps its wording as the record of round 1.
+
 ---
 
 ## 0. The owner's requirements (carried verbatim)
@@ -255,7 +297,7 @@ closes every page.
 | A5 | **The API-key "Connection" field sits in Preferences** with a primary-filled Save: a credential slot in a personal-taste page, and the only filled button on the page | `UserPlane.vue` conn card | medium |
 | A6 | **Six independent prefs loaders.** `useUserPref`, `historyPrefs`, `dashboards`, `ResultsTreeSidebar`, `AppLanding` and `UserPlane` each `GET /me/prefs` on their own; writes are fire-and-forget; no shared cache, no offline story | grep `me/prefs` | medium |
 | A7 | **Two storage dialects.** Server-synced: `nav_collapsed`, `testruns_view`, `grouping_last`, `history_columns`, `dashboards`. Local-only: `testorama.theme`, `tor-projects-view`, `tor.compare-mode.*`, `tor.compare-split`, split widths, `testorama.lastProject`. Key prefixes drift (`tor-`, `tor.`, `testorama.`). Which prefs follow you is accidental, not designed | §2.3 | medium |
-| A8 | **auth=none shares one server prefs row across every browser.** The principal is `adminPrincipal(KindAnonymous)` (`middleware.go:386`/`420`), whose audit actor is the literal string `"anonymous"` (`Actor()` at `principal.go:183`), so in auth=none every visitor reads and writes the same `user_prefs` rows (the evidence shows "by unknown") | `00015_project_properties.sql:125`, `routes_settings.go:556` | medium (correctness) |
+| A8 | **auth=none shares one server prefs row across every browser.** The principal is `adminPrincipal(KindAnonymous)` (`middleware.go:386`; `KindAnonymous` at `principal.go:14`), whose audit actor is the literal string `"anonymous"` (`Actor()` at `principal.go:183`), so in auth=none every visitor reads and writes the same `user_prefs` rows (the evidence shows "by unknown") | `00015_project_properties.sql:125`, `routes_settings.go:556` | medium (correctness) |
 | A9 | **No save-model law.** Five forms carry a Save button, six carry their own dirty tracking, others write on change; cards (`.card` with border + radius + padding) wrap every section, the Export/import card is dashed | grep `Save` / `dirty` in settings | medium |
 | A10 | **Missing surfaces.** APIs without UI: `admin/users`, `admin/groups`, `admin/keys`, `admin/audit`, `admin/orgs`, `me/password`. There is no members/access page and no change-password control | `internal/auth/routes.go` vs `web/src` grep | noted (scope: §4.4) |
 | A11 | **About is not a setting.** The version/build footer repeats on every settings page; the sidebar build chip (`NavInfoItem`) already owns that fact | `before-*.png` | low |
@@ -647,9 +689,14 @@ acting on its own.
    sync needs a signed-in user; this browser keeps them locally.").
    `GET /me/prefs` answers `[]` and `GET /me/prefs/export` answers
    empty for `anonymous`. (In auth=none the principal is
-   `adminPrincipal(KindAnonymous)` — `middleware.go:386`/`420`; its
-   audit actor is the literal string `"anonymous"`, `Actor()` at
-   `principal.go:183`.) Existing `anonymous` rows are left in place
+   `adminPrincipal(KindAnonymous)` — `middleware.go:386`,
+   `KindAnonymous` at `principal.go:14`; its audit actor is the
+   literal string `"anonymous"`, `Actor()` at `principal.go:183`.
+   The anonymous principal at `middleware.go:419–422` is a different
+   construct — the single-admin mode's optional anonymous READ, a
+   bare `Principal{Kind: KindAnonymous}` with `read:*` scopes behind
+   a `!isWriteMethod` guard; it cannot write, so the refusal above
+   does not touch it.) Existing `anonymous` rows are left in place
    (dev DBs regenerate, rule 5) and become unreachable.
 3. Value shape validation for registered keys stays the existing
    `validateSettingValue` (theme vocab etc.); the 4 KiB value cap
@@ -782,14 +829,29 @@ orchestrator, not done by this lane):
   `web/src/components/settings/**`, `web/src/components/preferences/**`,
   `web/src/views/SettingsView.vue`, `web/src/views/PreferencesView.vue`,
   `web/src/stores/prefs.ts`, `web/src/stores/auth.ts` (the auth-unknown
-  state and the `canWriteSettings` getter need an owner; it is shared
-  wiring no zone holds today), `web/src/lib/prefs/**`,
+  state and the `canWriteSettings` getter need an owner; it is `OUT`
+  today — the `stores/**` glob — and moves OUT→SETTINGS by the `!`
+  exclusion in the bullet below), `web/src/lib/prefs/**`,
   `web/src/lib/settingsIndex.ts`, `web/src/composables/useUserPref.ts`,
   `web/src/stores/historyPrefs.ts`,
   `web/tests/journey/settings-*.e2e.ts`,
   `web/tests/designLaw/known/SETTINGS.json`,
   `docs-site/docs/guides/projects-settings.md`,
   `docs-site/docs/guides/preferences.md`.
+* The SETTINGS paths above sit in zone **`OUT`** today: `OUT` covers
+  `web/src/stores/**` and `web/src/lib/**` (globs) and lists
+  `composables/useUserPref.ts` explicitly, so `stores/auth.ts`,
+  `stores/historyPrefs.ts` and `useUserPref.ts` are `OUT` right now,
+  and the new `stores/prefs.ts`, `lib/prefs/**`,
+  `lib/settingsIndex.ts` would be born inside `OUT`'s globs. The same
+  zones.md edit therefore adds the `!` exclusions to the `OUT` block
+  — the OUT→SETTINGS moves the orphan rule requires (no file
+  silently ownerless): `!web/src/stores/auth.ts`,
+  `!web/src/stores/historyPrefs.ts`, `!web/src/stores/prefs.ts`,
+  `!web/src/lib/prefs/**`, `!web/src/lib/settingsIndex.ts`,
+  `!web/src/composables/useUserPref.ts`. `stores/dashboards.ts`
+  moves **OUT→R1 only** — a lend: R1 makes the store a registry
+  client (the resolution law is unchanged), then it returns to `OUT`.
 * `useTheme.ts` stays S1b/DONE; it switches to `usePref('theme')` in
   R1 by a one-line hand-over noted in zones.md (it returns to its
   home zone after). `ThemeToggle.vue`, `AppLanding.vue`,
@@ -811,15 +873,28 @@ orchestrator, not done by this lane):
   contract). If S2 has not committed when R4 runs, R4 keeps NModal and
   reports those items BLOCKED (with the owner's wording), never drops
   them.
-* Shared wiring outside both zones — `App.vue` (identity menu,
-  `settingsProject`), `router/routes.ts`, `compareModePrefs.ts`,
-  `useSplitWidth.ts`, `stores/dashboards.ts` (DONE-zone or unzoned) —
-  has one owner at a time (rule 3): each R-slice below names which it
-  takes and hands back. Every file this change touches inside another
-  change's zone (the S6b lends above, `useTheme.ts` under S1b/DONE,
-  `ResultsTreeSidebar.vue` under SCALE, `TestRunsView.vue` under S5)
+* Shared wiring outside both zones, each with its true bucket today
+  (round 2 replaced round 1's "(DONE-zone or unzoned)" blanket):
+  `App.vue` and `router/routes.ts` are **DONE** (zones.md's DONE
+  block lists both; a DONE file is edited only through the zones.md
+  spec update, never silently), `compareModePrefs.ts` is **S6**
+  (`web/src/components/report/compare/compareModePrefs.ts` sits
+  inside S6's `report/**` glob), `useSplitWidth.ts` is in **no
+  bucket at all** (`OUT` lists its composables one by one and omits
+  it — an orphan the zones.md edit must place for R1's window), and
+  `stores/dashboards.ts` is **OUT** (the OUT→R1 lend above). One
+  owner at a time (rule 3); each R-slice below names which it takes
+  and hands back — R1 takes `App.vue` (nav_collapsed),
+  `compareModePrefs.ts`, `useSplitWidth.ts`, `stores/dashboards.ts`;
+  R2 takes `App.vue` (identity menu) and `router/routes.ts`; R3
+  takes `router/routes.ts` and `App.vue` (`settingsProject`). Every
+  file this change touches inside another change's zone or bucket —
+  the S6b lends above, `useTheme.ts` under S1b/DONE,
+  `ResultsTreeSidebar.vue` under SCALE, `TestRunsView.vue` under S5,
+  `App.vue` + `router/routes.ts` under DONE, `compareModePrefs.ts`
+  under S6, `useSplitWidth.ts` unzoned, and the `OUT` moves above —
   is a NAMED hand-over in the zones.md edit (task 0.4); no file has
-  two owners (round 1, item 7).
+  two owners (round 1, item 7; round 2).
 
 ---
 
@@ -835,10 +910,12 @@ R2–R4.
 **R0 spec review.** Opus, fresh context, on this change before R1.
 
 **R1 the prefs core** (zones: SETTINGS lib/store files +
-`stores/auth.ts`; takes `App.vue` (nav_collapsed), `compareModePrefs.ts`,
-`useSplitWidth.ts`, `stores/dashboards.ts`; lent by hand-over:
-`useTheme.ts` (S1b/DONE), `ThemeToggle.vue`, `AppLanding.vue`,
-`DashboardView.vue` (S6b); server: `routes_settings.go`,
+`stores/auth.ts`; takes `App.vue` (nav_collapsed; DONE hand-over),
+`compareModePrefs.ts` (S6 hand-over), `useSplitWidth.ts` (unzoned
+today; placed by the zones.md edit), `stores/dashboards.ts` (OUT→R1
+lend); lent by hand-over: `useTheme.ts` (S1b/DONE), `ThemeToggle.vue`,
+`AppLanding.vue`, `DashboardView.vue` (S6b); server:
+`routes_settings.go`,
 `query/settings.go`, `auth/routes.go`, `openapi.go`,
 `api/openapi-v1.json`). `ResultsTreeSidebar.vue` (`grouping_last`,
 SCALE) and `TestRunsView.vue` (S5, SCALE-dirty in the worktree) join
@@ -866,7 +943,7 @@ has committed by then, else R2 (round 1, item 7).
 
 **R2 Preferences** (zones: `views/PreferencesView.vue`,
 `components/preferences/**`; takes `App.vue` identity menu and
-`router/routes.ts`).
+`router/routes.ts` — both DONE hand-overs).
 * Route `/preferences/:section?`, the rail (§3.1), Appearance, Defaults,
   Notifications, Profile & password (new), Access tokens, Sessions,
   Connection & data; instant apply + the sync status line.
@@ -879,9 +956,9 @@ has committed by then, else R2 (round 1, item 7).
   reduced-motion tokens.
 
 **R3 the Settings shell** (zones: `views/SettingsView.vue`,
-`components/settings/frame/**`; takes `router/routes.ts`, `App.vue`
-`settingsProject`, `NavInfoItem.vue` for the About move by hand-over
-from S6b).
+`components/settings/frame/**`; takes `router/routes.ts` + `App.vue`
+`settingsProject` (both DONE hand-overs), `NavInfoItem.vue` for the
+About move by hand-over from S6b).
 * Path routes for org/space/project, the rail with the scope select,
   scope-filtered topics in canonical order, the compact master-detail,
   the legacy redirect table (§4.3), the About move.
