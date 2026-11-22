@@ -97,7 +97,7 @@ Canonical (the main menu, `lib/nav.ts:65-77` + `App.vue:388`):
 | Dashboards | bar-chart square | `charts` → allure `lineChartsBarChartSquare` |
 | Test runs | play triangle | `play` → Lucide `Play` |
 | Test cases | layers | `layers` → Lucide `Layers` |
-| Defects | shield-check | `shield` → Lucide `ShieldCheck` |
+| Defects | shield-check | **`bug` → Allure `lineDevBug2`** (THE OWNER'S RULING, 2026-11-22: "Bug" — the shield-with-check read "verified") |
 | Milestones | signpost | `milestone` → Lucide `Milestone` |
 | Storage | database | `database` → Lucide `Database` |
 | Settings | settings | `settings` → allure `lineGeneralSettings1` |
