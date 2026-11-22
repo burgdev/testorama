@@ -13,7 +13,7 @@
 import { api } from '@/api/client'
 import { CHART_LANGUAGE, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echartsCore'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
-import { CATEGORICAL_PALETTE, STATUS_PALETTE } from '@/styles/statusPalette'
+import { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE, type StatusPalette } from '@/styles/statusPalette'
 import type {
   CountsBarData,
   KpiValue,
@@ -107,18 +107,15 @@ function stackTopData(columns: number[][], s: number): (number | { value: number
   return out
 }
 
-// STATUS_PALETTE is the two-scheme status hex map keyed [scheme][status]
-// (statusPalette.ts, sourced from @allurereport/web-components).
-function palette(): Record<'light' | 'dark', Record<string, string>> {
-  // SAFETY: the runtime shape matches this Record exactly — the cast only
-  // widens the literal key union for lookups by status string.
-  return STATUS_PALETTE as unknown as Record<'light' | 'dark', Record<string, string>>
-}
-
-// --- option builders --------------------------------------------------------
-
-function statusColor(status: string, scheme?: 'light' | 'dark'): string {
-  return palette()[scheme ?? theme()]?.[status] ?? '#999'
+/** THE CHART-STATUS RULING (the owner, 2026-11-22): chart marks paint
+ *  the DARK status entries in BOTH schemes — CHART_STATUS_PALETTE is
+ *  one fixed map, never scheme-keyed (the light STATUS_PALETTE entries
+ *  are the AA text steps, tuned as ink not as marks; the dark entries
+ *  hold as marks on light surfaces too). SAFETY: the map covers every
+ *  status key the builders pass — the cast only widens the literal key
+ *  union for lookups by status string. */
+function statusColor(status: string): string {
+  return CHART_STATUS_PALETTE[status as keyof StatusPalette] ?? '#999'
 }
 
 // ── category axis labels: the 0/45/90 escalation (§6.4) ────────────────────
@@ -361,7 +358,7 @@ export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {})
       type: 'bar' as const,
       stack: 'verdicts',
       cursor: 'pointer' as const,
-      itemStyle: { color: statusColor(s, ctx.scheme) },
+      itemStyle: { color: statusColor(s) },
       ...SERIES_EMPHASIS,
       data: stackTopData(columns, i),
     })),
@@ -373,9 +370,9 @@ export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {})
 export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points, runLabelSelection(ctx.display))
   const fields = [
-    { key: 'knownFails', name: 'known fails', color: statusColor('skipped', ctx.scheme) },
-    { key: 'newFails', name: 'new fails', color: statusColor('failed', ctx.scheme) },
-    { key: 'flaky', name: 'flaky', color: statusColor('unstable', ctx.scheme) },
+    { key: 'knownFails', name: 'known fails', color: statusColor('skipped') },
+    { key: 'newFails', name: 'new fails', color: statusColor('failed') },
+    { key: 'flaky', name: 'flaky', color: statusColor('unstable') },
   ] as const
   // per-stack top radius: the columns in stack order (bottom → top)
   const columns = fields.map((f) => points.map((p) => p[f.key] ?? 0))
@@ -433,7 +430,7 @@ export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) 
       type: 'bar' as const,
       stack: 'verdicts',
       cursor: 'default' as const,
-      itemStyle: { color: statusColor(s, ctx.scheme) },
+      itemStyle: { color: statusColor(s) },
       ...SERIES_EMPHASIS,
       data: stackTopData(columns, i),
     })),
@@ -446,9 +443,9 @@ export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}
   const buckets = data.buckets ?? []
   const keys = buckets.map((b) => b.key)
   const fields = [
-    { key: 'knownFails', name: 'known fails', color: statusColor('skipped', ctx.scheme) },
-    { key: 'newFails', name: 'new fails', color: statusColor('failed', ctx.scheme) },
-    { key: 'flaky', name: 'flaky', color: statusColor('unstable', ctx.scheme) },
+    { key: 'knownFails', name: 'known fails', color: statusColor('skipped') },
+    { key: 'newFails', name: 'new fails', color: statusColor('failed') },
+    { key: 'flaky', name: 'flaky', color: statusColor('unstable') },
   ] as const
   // per-stack top radius: the columns in stack order (bottom → top)
   const columns = fields.map((f) => buckets.map((b) => b.counts?.[f.key] ?? 0))
@@ -509,8 +506,11 @@ export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
 /** verdict-pie: the latest run's status mix. Not a trend, but it
  *  plots ONE run's data — the whole chart links to that run's report
  *  (any segment opens it; the renderer maps single-link charts to
- *  link 0 regardless of dataIndex). */
-export function verdictPieOption(run: LatestRun, ctx: ChartContext = {}) {
+ *  link 0 regardless of dataIndex). ctx keeps the uniform builder
+ *  signature (the renderer passes it to every builder); the 2026-11-22
+ *  chart-status ruling removed its only read — status marks are
+ *  scheme-fixed now. */
+export function verdictPieOption(run: LatestRun, _ctx: ChartContext = {}) {
   const c = run.counts ?? ({} as LatestRun['counts'])
   return {
     ...ANIM(),
@@ -529,7 +529,7 @@ export function verdictPieOption(run: LatestRun, ctx: ChartContext = {}) {
         data: STACK_STATUSES.filter((s) => (c[s] ?? 0) > 0).map((s) => ({
           name: s,
           value: c[s],
-          itemStyle: { color: statusColor(s, ctx.scheme) },
+          itemStyle: { color: statusColor(s) },
         })),
       },
     ],

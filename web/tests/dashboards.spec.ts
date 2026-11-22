@@ -107,11 +107,14 @@ describe('dashboardCharts — the option builders', () => {
     expect((flaky.data[0] as { itemStyle: { borderRadius: number[] } }).itemStyle.borderRadius).toEqual([2, 2, 0, 0])
     // l2's flaky point is NOT its stack's top — a plain number, no radius
     expect(typeof flaky.data[1] === 'number').toBe(true)
-    // jsdom defaults to the light scheme: the unstable amber token
-    // (#a04a06 light / #f59e0b dark — brand.css --tor-status-unstable-text,
-    // re-stepped in S1b for AA on the light canvas),
-    // NOT statusColor('broken') (#a23b38)
-    expect(flaky.itemStyle.color).toBe('#a04a06')
+    // jsdom defaults to the light scheme (pinned deterministic here):
+    // THE CHART-STATUS RULING (2026-11-22) — chart marks paint the DARK
+    // entries in BOTH schemes, so flaky/unstable takes the FIXED chart
+    // amber #f59e0b even under light, NOT the light AA text step
+    // #a04a06 (brand.css --tor-status-unstable-text) and NOT
+    // statusColor('broken') (#a23b38)
+    expect(flaky.itemStyle.color).toBe('#f59e0b')
+    expect(flaky.itemStyle.color).not.toBe('#a04a06')
     expect(flaky.itemStyle.color).not.toBe('#a23b38')
   })
 

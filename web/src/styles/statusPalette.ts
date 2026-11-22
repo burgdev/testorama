@@ -79,6 +79,25 @@ export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
 }
 
 /**
+ * THE CHART-STATUS RULING (the owner, 2026-11-22 — "In the light theme
+ * the color of the echart donut and bars for status is wrong (mainly
+ * passed) … Use for both the one we have in the dark theme"): the CHART
+ * MARKS — the status donut, the status count bars, every status series
+ * in a chart — paint the DARK entries in BOTH schemes. ONE fixed
+ * chart-status palette, never scheme-keyed: the light entries above
+ * are the AA TEXT steps (fix-status-contrast M1 — tuned as chip/row
+ * ink, not as marks) and read wrong painted on canvas, while the dark
+ * entries are the raw palette values that hold as marks on light
+ * surfaces too. Chart code reads THIS map (dashboardCharts' statusColor,
+ * StatusDonut) — never STATUS_PALETTE; the per-scheme text/fill grammar
+ * elsewhere (chips, rows, the AA-tuned tokens) is untouched and
+ * STATUS_PALETTE stays the two-scheme seam for TEXT consumers only
+ * (App.vue's Naive themeOverrides feed). Pinned scheme-invariant by
+ * web/tests/statusContrast.spec.ts (every entry === the dark binding).
+ */
+export const CHART_STATUS_PALETTE: StatusPalette = { ...STATUS_PALETTE.dark }
+
+/**
  * THE CATEGORICAL CHART RAMP (DESIGN.md "Charts: categorical ramp 1-8 =
  * spring, teal, amber, violet, rose, sky, slate, lime — brand-led, then
  * complementary"; implemented fix-b2-tokens B2-05, FABLE-DECIDED after

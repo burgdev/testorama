@@ -5,14 +5,14 @@
  * pass-share figure — pulled out of RunOverviewView into the ONE
  * shared component so every summary card wears the SAME ring (the
  * case overview feeds it the case counts). One palette law: the ring
- * reads STATUS_PALETTE's hexes like every chart, never a hand-rolled
- * conic or an inset box-shadow impostor (the review's finding: the
- * shadow ring painted the wrong arc).
+ * reads the CHART-status hexes like every chart (CHART_STATUS_PALETTE
+ * — the dark entries in BOTH schemes, the 2026-11-22 ruling), never a
+ * hand-rolled conic or an inset box-shadow impostor (the review's
+ * finding: the shadow ring painted the wrong arc).
  */
 import { computed } from 'vue'
 import { VChart, CHART_TEXT_STYLE, chartAnim, useChartTheme } from '@/lib/echartsCore'
-import { useTheme } from '@/composables/useTheme'
-import { STATUS_PALETTE } from '@/styles/statusPalette'
+import { CHART_STATUS_PALETTE } from '@/styles/statusPalette'
 
 const props = withDefaults(
   defineProps<{
@@ -36,13 +36,14 @@ const props = withDefaults(
 )
 
 const { chartTheme } = useChartTheme()
-const { resolved } = useTheme()
 
 const option = computed(() => {
-  // ONE status palette (ux-overhaul P1-4): the donut reads the same
-  // statusPalette.ts hexes as every other chart — passed is GREEN,
-  // never the brand teal; broken stays the salmon override.
-  const colors = STATUS_PALETTE[resolved.value === 'dark' ? 'dark' : 'light']
+  // THE CHART-STATUS RULING (2026-11-22): the ring reads the FIXED
+  // chart-status palette — the DARK entries in BOTH schemes (the light
+  // STATUS_PALETTE entries are AA text steps, not marks). passed is
+  // GREEN, never the brand teal; broken stays the salmon override; and
+  // every status hue is identical across themes.
+  const colors = CHART_STATUS_PALETTE
   const data = [
     { value: props.passed, itemStyle: { color: colors.passed } },
     { value: props.failed, itemStyle: { color: colors.failed } },
