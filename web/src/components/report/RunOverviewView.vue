@@ -19,11 +19,11 @@ import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { useSpaceNav } from '@/lib/spaceNav'
 import CounterBar from '@/components/CounterBar.vue'
+import StatusDonut from '@/components/report/StatusDonut.vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
-import { STATUS_PALETTE } from '@/styles/statusPalette'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
 const route = useRoute()
@@ -99,29 +99,17 @@ const passRate = computed(() => {
   return c ? passRatePct(c) : null
 })
 
-const donutOption = computed(() => {
+const donutCounts = computed(() => {
   const c = counters.value
-  if (!c) return null
-  // ONE status palette (ux-overhaul P1-4): the donut reads the same
-  // statusPalette.ts hexes as every other chart — passed is GREEN, never
-  // the brand teal; broken stays the salmon override; skipped slate.
-  const colors = STATUS_PALETTE[resolved.value === 'dark' ? 'dark' : 'light']
-  return {
-    textStyle: { ...CHART_TEXT_STYLE },
-    series: [{
-      type: 'pie' as const,
-      radius: ['70%', '90%'],
-      center: ['50%', '50%'],
-      label: { show: false },
-      silent: true,
-      data: [
-        { value: c.passed, itemStyle: { color: colors.passed } },
-        { value: c.failed, itemStyle: { color: colors.failed } },
-        { value: c.broken, itemStyle: { color: colors.broken } },
-        { value: c.skipped, itemStyle: { color: colors.skipped } },
-      ].filter((d) => d.value > 0),
-    }],
-  }
+  return c
+    ? {
+        passed: c.passed,
+        failed: c.failed,
+        broken: c.broken,
+        skipped: c.skipped,
+        ariaLabel: `${c.total} results: ${c.passed} passed, ${c.failed} failed, ${c.broken} broken, ${c.skipped} skipped`,
+      }
+    : null
 })
 
 // --- properties split ---
@@ -239,19 +227,18 @@ const durationText = computed(() => {
              the donut's legend -->
         <div class="ov-card ov-summary">
           <h2>Run totals</h2>
-          <div class="donut-wrap">
-            <VChart
-              v-if="donutOption"
-              :option="donutOption"
-              :theme="chartTheme"
-              autoresize
-              class="donut"
-            />
-            <div class="donut-center">
-              <span class="donut-pct tor-nums">{{ passRate === null ? '—' : `${passRate}%` }}</span>
-              <span class="donut-label">passed</span>
-            </div>
-          </div>
+          <!-- the SHARED donut (fix-case-view-parity P0-2): the ring is
+               the one StatusDonut every summary card wears -->
+          <StatusDonut
+            v-if="donutCounts"
+            :passed="donutCounts.passed"
+            :failed="donutCounts.failed"
+            :broken="donutCounts.broken"
+            :skipped="donutCounts.skipped"
+            :pct="passRate"
+            label="passed"
+            :summary="donutCounts.ariaLabel"
+          />
           <CounterBar
             v-if="counters"
             class="ov-totals"
@@ -488,18 +475,8 @@ const durationText = computed(() => {
   margin-top: var(--tor-space-3);
   max-width: 100%;
 }
-.donut-wrap { position: relative; width: 180px; height: 180px; }
-.donut { width: 100%; height: 100%; }
-.donut-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  pointer-events: none;
-}
-.donut-pct { font-size: var(--tor-text-kpi); font-weight: 650; color: var(--color-text-primary); }
-.donut-label { display: block; font-size: var(--tor-text-min); color: var(--color-text-muted); }
+/* the summary card's donut wears the shared StatusDonut (180px ring);
+ * the card centers it like the trend card centers its chart */
 
 /* trend */
 .ov-trend { display: flex; flex-direction: column; }

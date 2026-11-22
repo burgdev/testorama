@@ -1,15 +1,35 @@
 <script setup lang="ts">
 /**
- * Cases (openspec fix-case-view task 3): the run-like master-detail —
- * LEFT the case names (flat, or by full-name HIERARCHY with the same
- * grouping vocabulary the runs speak), the case filters (failing /
- * flaky / muted quick pills over the RSQL grammar), server paging for
- * the millions bar; RIGHT the detail panel (Test Runs · Metrics ·
- * Comments · Activity · Links · Requirements) with ?case= as the
- * shareable selection. Narrow screens stack: the list navigates to the
- * standalone case-detail route instead of the split.
+ * Cases (fix-case-view task 3, REBASED by fix-case-view-parity): the
+ * RUN EXPERIENCE'S SHELL, not a cousin — the owner's verdict, verbatim
+ * (2026-11-21): "Should have same style as test run view. Overview
+ * when nothing is selected, exact the same splitter (use component or
+ * at least same css). Tests only on the left (more or less exact the
+ * same). Also filters and stuff (maybe different ones?)"
+ *
+ * The shell laws (openspec fix-case-view-parity):
+ *  - THE SPLIT: the report's width model VERBATIM (px bounds
+ *    240..560 with a DETAIL_MIN-aware max, ±32px keys, per-user
+ *    localStorage, release-persist, reset-forgets) on the shared
+ *    SplitDivider; the grid columns are the report's own expression.
+ *  - OVERVIEW WHEN NOTHING SELECTED: the right pane is NEVER blank —
+ *    CaseOverview wears RunOverviewView's card language; the
+ *    Overview button (the report's headrow verb) clears the
+ *    selection at wide, opens the overview sheet below wide.
+ *  - TESTS ON THE LEFT: the case rows wear the report tree's leaf
+ *    anatomy (TreeItemIcon + StatusLetter, the two-line name/mono
+ *    subtitle, .tor-row-on selection with the status accent, markers
+ *    for flaky/muted/stale — never color alone).
+ *  - FILTERS: the report's cluster patterns — TorFilter (the same
+ *    bar), the quick row with the touch-scroll law, the status row
+ *    in the shared rp-sbtn/rp-badge family — with CASE fields
+ *    (current_status, flaky, muted over the RSQL grammar).
+ *
+ * Narrow (<1024): the list owns the viewport (the report's narrow
+ * posture); a selection NAVIGATES to the standalone case route (the
+ * mobile pattern), the Overview button opens the sheet.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
@@ -19,16 +39,23 @@ import { errorText } from '@/lib/errorText'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { useViewport } from '@/lib/viewport'
 import { useScrollFades } from '@/composables/useScrollFades'
-import StatusChip from '@/components/StatusChip.vue'
+import { useSplitWidth } from '@/composables/useSplitWidth'
+import { PreactIsland } from '@/lib/preactIsland'
+import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import StatusLetter from '@/components/report/StatusLetter.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
+import DetailSheet from '@/components/DetailSheet.vue'
+import CaseOverview from '@/components/case/CaseOverview.vue'
 import CaseDetailView from '@/views/CaseDetailView.vue'
 import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
+import { NModal } from 'naive-ui'
 
 const route = useRoute()
 const router = useRouter()
@@ -63,9 +90,50 @@ function setTree(v: boolean) {
 /** select a case in the split (wide) or navigate (narrow: the standalone
  *  case route owns the whole viewport — the mobile pattern) */
 function openCase(id: string) {
+  overviewOpen.value = false
   if (wide.value) patchQuery({ case: id })
   else router.push({ name: 'case-detail', params: { ...projectParams(project.value), caseId: id } })
 }
+
+/** the headrow's Overview verb (the report's law): wide clears the
+ *  selection (the pane IS the overview), narrow opens the sheet */
+function onOverviewButton() {
+  if (!wide.value) {
+    overviewOpen.value = true
+    return
+  }
+  patchQuery({ case: undefined })
+}
+
+// ── the split: the report's width model, VERBATIM ────────────────────────
+// (fix-case-view-parity P0-3 + the sonnet review's A3): the SHARED
+// useSplitWidth composable — the same law the report and the defects
+// registry wear (240..560 px bounds with the 280 detail floor, ±32px
+// keys, per-user localStorage, release-persist, reset-forgets) with a
+// PANE-TRUE width source (the split element's clientWidth at mount +
+// a ResizeObserver, the window event only as the no-observer
+// fallback): beside the app shell's sidebar rail window.innerWidth
+// overcounts forever and the ≥280 detail bound could breach.
+const splitEl = ref<HTMLElement | null>(null)
+const {
+  width: listWidth,
+  splitMax,
+  min: SPLIT_MIN,
+  onResize: onSplitResize,
+  onKeyStep: onSplitKeyStep,
+  onBound: onSplitBound,
+  persist: persistSplit,
+  reset: resetSplit,
+} = useSplitWidth('tor.case.listWidth', splitEl)
+
+/** the grid: LEFT pane | the separator track | the detail (fills) —
+ *  the report's rpColumns expression; the ≤1023px media query
+ *  overrides the whole template (single column, divider hidden) */
+const caseColumns = computed(() =>
+  wide.value
+    ? `${listWidth.value}px var(--tor-split-track) minmax(0, 1fr)`
+    : 'minmax(0, 1fr)',
+)
 
 // ── the list data: server-paged (the millions bar) ──────────────────────
 
@@ -119,7 +187,7 @@ const PAGE = 50
  *  reorder is client-side over loaded rows only — the pager never skips) */
 const offsetCount = computed(() => rawRows.value.length)
 /** the raw loaded rows before the client health reorder */
-const rawRows = computed(() => (route.query.order ? cases.value : cases.value))
+const rawRows = computed(() => cases.value)
 
 const healthSorted = computed(() => {
   if (route.query.order) return cases.value
@@ -133,7 +201,12 @@ const hasMore = computed(() => rawRows.value.length < total.value)
 interface QuickFilter {
   key: string
   label: string
-  icon: string
+  /** TorIcon concept name (the house registry) when the icon lives
+   *  there; else `iconId` carries an allureIcons id rendered through
+   *  the package's own SvgIcon (P1-4: the run's toolbar vocabulary —
+   *  flaky is the bomb glyph, failing the alert — never a close ×) */
+  icon?: string
+  iconId?: string
   pred: string
   title: string
 }
@@ -142,11 +215,11 @@ const QUICK_FILTERS: QuickFilter[] = [
   {
     key: 'failing',
     label: 'failing',
-    icon: 'x',
+    iconId: allureIcons.lineAlertsAlertCircle,
     pred: 'current_status=in=(failed,broken)',
     title: 'cases whose latest run failed or broke (the last-fails ask)',
   },
-  { key: 'flaky', label: 'flaky', icon: 'split', pred: 'flaky==true', title: 'cases that ever disagreed in the trailing window' },
+  { key: 'flaky', label: 'flaky', iconId: allureIcons.lineIconBomb2, pred: 'flaky==true', title: 'cases that ever disagreed in the trailing window' },
   { key: 'muted', label: 'muted', icon: 'bell-off', pred: 'muted==true', title: 'cases with an active mute' },
 ]
 
@@ -161,10 +234,66 @@ function pillOn(key: string): boolean {
 function togglePill(key: string) {
   patchQuery({ [key]: pillOn(key) ? undefined : '1' })
 }
-/** the fetch filter: (base);pill terms ANDed — parens keep the base's
- *  top-level OR chains intact under the composition. */
+
+// ── the status row: the report's rp-sbtn family, case fields ────────────
+// current_status quick chips — one structured ?status= key (the pill
+// law's grammar), ANDed into the fetch filter like the pills
+const STATUS_KEYS = ['failed', 'broken', 'passed', 'skipped'] as const
+type StatusKey = (typeof STATUS_KEYS)[number]
+const STATUS_BUTTONS: { key: StatusKey; label: string; letter: string }[] = [
+  { key: 'failed', label: 'Failed', letter: 'F' },
+  { key: 'broken', label: 'Broken', letter: 'B' },
+  { key: 'passed', label: 'Passed', letter: 'P' },
+  { key: 'skipped', label: 'Skipped', letter: 'S' },
+]
+
+const statusSet = computed(() => {
+  const raw = ((route.query.status as string) ?? '').split(',')
+  return new Set(raw.filter((s): s is StatusKey => (STATUS_KEYS as readonly string[]).includes(s)))
+})
+function toggleStatus(s: StatusKey) {
+  const next = new Set(statusSet.value)
+  if (next.has(s)) next.delete(s)
+  else next.add(s)
+  patchQuery({ status: next.size ? [...next].join(',') : undefined })
+}
+function clearStatus() {
+  if (statusSet.value.size) patchQuery({ status: undefined })
+}
+
+/** per-status counts over the LOADED window — the honest data-in
+ *  source (the server has no case-status aggregate endpoint; the
+ *  totals card says the same thing). When the millions bar still
+ *  holds pages back, each badge's title says so. */
+const statusCounts = computed(() => {
+  const c: Record<string, number> = { failed: 0, broken: 0, passed: 0, skipped: 0, unknown: 0 }
+  for (const r of rawRows.value) {
+    const k = r.currentStatus ?? 'unknown'
+    c[k] = (c[k] ?? 0) + 1
+  }
+  return c
+})
+
+/** THE COUNTS HONESTY (P1-2, the opus UX review): the status row's
+ *  Total leads with the LOADED figure when the millions bar still
+ *  holds pages back ("50 of 87" — F+B+P+S over the window sum to the
+ *  leading figure, and the right-pane stepper's denominator agrees:
+ *  it walks the same loaded window); fully loaded, the plain total. */
+const totalBadgeText = computed(() =>
+  hasMore.value ? `${rawRows.value.length.toLocaleString()} of ${total.value.toLocaleString()}` : total.value.toLocaleString(),
+)
+
+/** the fetch filter: (base);pill+status terms ANDed — parens keep the
+ *  base's top-level OR chains intact under the composition. THE
+ *  STATUS LIST WEARS ITS OWN PARENS (A1, the sonnet review): the
+ *  grammar parses a bare `=in=a,b` at the TOP level as OR — the
+ *  second word is no value, the server 400s on 2+ statuses; inside
+ *  the parens the comma is a list separator (the pill's own pred
+ *  has always carried them). */
 const effectiveFilter = computed(() => {
   const terms = QUICK_FILTERS.filter((f) => pillOn(f.key)).map((f) => f.pred)
+  if (statusSet.value.size)
+    terms.push(`current_status=in=(${[...STATUS_KEYS].filter((s) => statusSet.value.has(s)).join(',')})`)
   if (!terms.length) return filter.value
   if (!filter.value) return terms.join(';')
   return `(${filter.value});${terms.join(';')}`
@@ -177,7 +306,7 @@ watch(
 )
 onBeforeUnmount(() => seq++)
 
-// ── the case filters: quick pills over the RSQL grammar ─────────────────
+// ── the filter bar: TorFilter + quick chips + pills (one cluster) ───────
 
 /** quick favorite chips + the pills patch in ONE coalesced navigation
  *  (the established pattern) */
@@ -205,8 +334,88 @@ function onQuickPatch(patch: { filter?: string; saved?: string }) {
 const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
 const staleCount = computed(() => cases.value.filter((c) => c.stale).length)
 
-function clearFilter() {
-  patchQuery({ filter: undefined, saved: undefined })
+/** any filter term active (typed, saved, pills, status)? — the quick
+ *  row's Clear verb appears only then (the report's rp-qclear law) */
+const anyFilterActive = computed(() =>
+  !!filter.value || !!savedId.value || QUICK_FILTERS.some((f) => pillOn(f.key)) || statusSet.value.size > 0,
+)
+function clearAllFilters() {
+  patchQuery({
+    filter: undefined,
+    saved: undefined,
+    failing: undefined,
+    flaky: undefined,
+    muted: undefined,
+    status: undefined,
+  })
+}
+
+const toolbarMore = computed<ToolbarMoreItem[]>(() => [
+  {
+    key: 'view',
+    label: tree.value ? 'Flat' : 'By package',
+    icon: tree.value ? 'rows' : 'sitemap',
+    title: 'Flat list, or group the names by their package path (the suite tree)',
+    testid: 'more-tree-toggle',
+    action: () => setTree(!tree.value),
+  },
+  {
+    key: 'show-hidden',
+    label: showHidden.value ? 'Showing hidden' : 'Show hidden',
+    icon: 'eye',
+    on: showHidden.value,
+    title: 'Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)',
+    testid: 'more-show-hidden',
+    action: () => setShowHidden(!showHidden.value),
+  },
+])
+
+function share(c: CaseItem): number {
+  return flakyShare(c)
+}
+
+// ── the grouping select (P1-4, the opus UX review): the run's own
+// 'Flat ▾' control — the tree-menu-btn pattern the report's sidebar
+// ships (the current pick + caret + menu), options Flat / By package
+const groupMenuOpen = ref(false)
+function setGrouping(v: 'flat' | 'tree') {
+  setTree(v === 'tree')
+  groupMenuOpen.value = false
+}
+/** Escape closes the menu (the popover law); ↓/↑ are native on the
+ *  trigger for pointer users — the menu items are buttons */
+function onGroupselKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    groupMenuOpen.value = false
+    ;(e.target as HTMLElement).querySelector<HTMLButtonElement>('.groupsel-btn')?.focus()
+  }
+}
+/** a pointerdown outside closes the menu (the popover law) */
+function onDocPointerdown(e: PointerEvent) {
+  if (!(e.target as HTMLElement).closest('.groupsel')) groupMenuOpen.value = false
+}
+onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdown))
+
+// ── the full-size dialog (P1-5): the report's ⤢ verb — the case
+// detail alone in a centered dialog, Esc/⤫ closes (NModal)
+const fullSize = ref(false)
+/** the dialog's title: the selected case's label (flat mode's source) */
+const fullSizeTitle = computed(() => {
+  const c = rawRows.value.find((r) => r.id === selectedCase.value)
+  return c ? caseLabel(c) : 'Case details'
+})
+
+function caseLabel(c: CaseItem): string {
+  return c.name || c.fullName || c.stableKey
+}
+
+/** the two-line law's second line: the mono full identity (the run
+ *  view's flat rows show the full ID the same way) */
+function caseSubtitle(c: CaseItem): string {
+  const label = caseLabel(c)
+  if (c.fullName && c.fullName !== label) return c.fullName
+  return c.stableKey
 }
 
 // ── the hierarchy view (full-name path tree over the loaded window) ─────
@@ -231,17 +440,22 @@ function toggleFold(path: string) {
 const hierarchy = computed<HierarchyNode[]>(() => {
   const root: HierarchyNode = { name: '', path: '', children: new Map(), leaves: [] }
   for (const c of healthSorted.value) {
-    const full = c.fullName || c.name || c.stableKey
-    const segs = full.includes('.')
-      ? full.split('.')
-      : [full]
+    // P1-7 (the opus UX review): the hierarchy comes from the PACKAGE
+    // PATH — the structured fullName beyond the display label — NEVER
+    // from the label's own dots (a name like "v1.2 renders ok", or a
+    // fullName that IS the label, must not grow bogus groups); with no
+    // structured path the case rides as ONE segment and every leaf
+    // keeps flat mode's label source (caseLabel — see leafRows)
+    const path =
+      c.fullName && c.fullName.includes('.') && c.fullName !== caseLabel(c) ? c.fullName : ''
+    const segs = path ? path.split('.') : [caseLabel(c)]
     let node = root
     for (let i = 0; i < segs.length; i++) {
-      const seg = segs[i]
-      const path = segs.slice(0, i + 1).join('.')
+      const seg = segs[i]!
+      const p = segs.slice(0, i + 1).join('.')
       let child = node.children.get(seg)
       if (!child) {
-        child = { name: seg, path, children: new Map(), leaves: [] }
+        child = { name: seg, path: p, children: new Map(), leaves: [] }
         node.children.set(seg, child)
       }
       if (i === segs.length - 1) child.leaves.push(c)
@@ -263,13 +477,18 @@ interface TreeRow {
 const treeRows = computed<TreeRow[]>(() => {
   const out: TreeRow[] = []
   /** every leaf of a node renders its own case row (a shared fullName
-   *  never collapses to one); lone leaves take the chain's label */
-  const leafRows = (node: HierarchyNode, depth: number, label?: string) => {
+   *  never collapses to one); the leaf's label is FLAT MODE'S SOURCE —
+   * caseLabel (P1-7: the groups carry the ancestry, the leaf carries
+   * its own name, exactly the run tree's law) */
+  const leafRows = (node: HierarchyNode, depth: number) => {
     for (const leaf of node.leaves) {
       out.push({
         kind: 'case',
         depth,
-        name: node.leaves.length === 1 ? (label ?? node.name) : `${label ?? node.name} [${leaf.stableKey.slice(-4)}]`,
+        name:
+          node.leaves.length === 1
+            ? caseLabel(leaf)
+            : `${caseLabel(leaf)} [${leaf.stableKey.slice(-4)}]`,
         path: node.path,
         leaf,
       })
@@ -280,8 +499,9 @@ const treeRows = computed<TreeRow[]>(() => {
       const kids = [...n.children.values()]
       if (n.leaves.length === 0 && kids.length === 0) continue
 
-      // single-child chains collapse: com → other → Edge renders ONE row
-      // labeled com.other (a group) or com.other.Edge (a lone case)
+      // single-child chains collapse: com → other → Edge renders ONE
+      // group row labeled com.other (a lone case at the chain's end
+      // renders through leafRows — its own label, P1-7)
       if (n.leaves.length === 0 && kids.length === 1) {
         let end = kids[0]!
         const parts = [n.name, end.name]
@@ -291,11 +511,10 @@ const treeRows = computed<TreeRow[]>(() => {
         }
         const label = parts.join('.')
         if (end.leaves.length > 0 && end.children.size === 0) {
-          leafRows(end, depth, label)
+          leafRows(end, depth)
           continue
         }
         out.push({ kind: 'group', depth, name: label, path: end.path })
-        leafRows(end, depth + 1)
         if (!foldedGroups.value.has(end.path)) walk([...end.children.values()], depth + 1)
         continue
       }
@@ -314,65 +533,176 @@ const treeRows = computed<TreeRow[]>(() => {
   return out
 })
 
-// ── the split: width model like the report's (px, bounds 240..560) ──────
+// ── the right pane's pager (the report's rightbar law) ───────────────────
 
-const listWidth = ref(360)
+/** the display order the pager walks: the flat list or the tree's
+ *  leaf order — whatever the left pane currently shows */
+const displayRows = computed(() =>
+  tree.value
+    ? treeRows.value.filter((r) => r.kind === 'case').map((r) => r.leaf!)
+    : healthSorted.value,
+)
+
+const pagerContext = computed(() => {
+  const list = displayRows.value
+  const index = list.findIndex((c) => c.id === selectedCase.value)
+  return { list, index, total: list.length, prev: index - 1 >= 0, next: index + 1 < list.length }
+})
+
+/** stepping never piles entries (the report's goNeighbor law) */
+function goCaseNeighbor(dir: -1 | 1) {
+  const { list, index } = pagerContext.value
+  const target = list[index + dir]
+  if (target) patchQuery({ case: target.id })
+}
+
+/** keyboard: ←/→ prev/next case while the detail pane holds focus (the
+ *  report reader's hands stay home); fields and tab strips own their
+ *  arrows first */
+function onPanelKeydown(e: KeyboardEvent) {
+  if (!selectedCase.value) return
+  const t = e.target as HTMLElement | null
+  if (t?.closest('input, textarea, select, [contenteditable], [role="tab"], [role="tablist"]')) return
+  if (e.key === 'ArrowLeft') goCaseNeighbor(-1)
+  else if (e.key === 'ArrowRight') goCaseNeighbor(1)
+}
+
+// ── the narrow tier's overview sheet (the report's DetailSheet posture) ──
+
+const overviewOpen = ref(false)
+
+// ── scroll fades (the touch-scroll law's edge affordances) ───────────────
+
 const listScrollEl = ref<HTMLElement | null>(null)
 const listFade = useScrollFades(listScrollEl)
-
-function onSplitResize(clientX: number) {
-  const rect = (splitEl.value?.getBoundingClientRect())
-  if (!rect) return
-  const w = clientX - rect.left
-  listWidth.value = Math.max(240, Math.min(560, Math.round(w)))
-}
-function onSplitKey(delta: 1 | -1) {
-  listWidth.value = Math.max(240, Math.min(560, listWidth.value + delta * 24))
-}
-const splitEl = ref<HTMLElement | null>(null)
-
-const toolbarMore = computed<ToolbarMoreItem[]>(() => [
-  {
-    key: 'view',
-    label: tree.value ? 'Flat list' : 'By hierarchy',
-    icon: tree.value ? 'rows' : 'tree',
-    title: 'Group the names by their full-name path (the suite tree), or keep the flat list',
-    testid: 'more-tree-toggle',
-    action: () => setTree(!tree.value),
-  },
-  {
-    key: 'show-hidden',
-    label: showHidden.value ? 'Showing hidden' : 'Show hidden',
-    icon: 'eye',
-    on: showHidden.value,
-    title: 'Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)',
-    testid: 'more-show-hidden',
-    action: () => setShowHidden(!showHidden.value),
-  },
-])
-
-function share(c: CaseItem): number {
-  return flakyShare(c)
-}
-
-function caseLabel(c: CaseItem): string {
-  return c.name || c.fullName || c.stableKey
-}
+const quickRowEl = ref<HTMLElement | null>(null)
+const quickFade = useScrollFades(quickRowEl)
+const statusRowEl = ref<HTMLElement | null>(null)
+const statusFade = useScrollFades(statusRowEl)
 </script>
 
 <template>
   <section
     ref="splitEl"
-    class="cases"
-    :data-split="wide && selectedCase ? 'on' : undefined"
+    class="cases tor-type-v1"
+    :data-split="wide ? 'on' : undefined"
   >
-    <!-- ── the LEFT pane: names, filters, the millions bar ─────────────── -->
-    <div
-      class="pane list"
-      :style="wide && selectedCase ? { width: `${listWidth}px`, flex: 'none' } : undefined"
-    >
+    <!-- ── the LEFT pane: the tests, in the run view's anatomy ─────── -->
+    <aside class="pane list">
       <header class="head">
-        <div>
+        <div class="headrow">
+          <button
+            type="button"
+            class="ovbtn"
+            data-testid="cases-overview-btn"
+            title="Show the cases overview"
+            @click="onOverviewButton"
+          >
+            <span>Overview</span>
+          </button>
+          <span class="head-spacer" />
+          <ToolbarMore
+            v-if="compact"
+            label="Test cases toolbar, more actions"
+            testid="cases-toolbar-more"
+            :items="toolbarMore"
+          />
+          <div
+            v-else
+            class="head-actions"
+          >
+            <!-- THE GROUPING SELECT (P1-4): the run's 'Flat ▾' control —
+                 the tree-menu-btn pattern the report's sidebar ships,
+                 options Flat / By package -->
+            <div
+              class="groupsel"
+              @keydown="onGroupselKey"
+            >
+              <button
+                type="button"
+                class="groupsel-btn"
+                aria-haspopup="menu"
+                :aria-expanded="groupMenuOpen"
+                title="Group the list"
+                data-testid="cases-grouping"
+                @click="groupMenuOpen = !groupMenuOpen"
+              >
+                <span class="groupsel-label">{{ tree ? 'By package' : 'Flat' }}</span>
+                <span
+                  class="groupsel-caret"
+                  :class="{ open: groupMenuOpen }"
+                  aria-hidden="true"
+                >▾</span>
+              </button>
+              <div
+                v-if="groupMenuOpen"
+                class="groupsel-pop"
+                role="menu"
+                aria-label="Group the list"
+              >
+                <button
+                  type="button"
+                  class="groupsel-item"
+                  role="menuitem"
+                  :class="{ active: !tree }"
+                  data-testid="cases-group-flat"
+                  @click="setGrouping('flat')"
+                >
+                  <TorIcon
+                    name="rows"
+                    :size="13"
+                    class="groupsel-item-icon"
+                  />
+                  <span class="groupsel-item-label">Flat</span>
+                  <span
+                    v-if="!tree"
+                    class="groupsel-check"
+                    aria-hidden="true"
+                  >✓</span>
+                </button>
+                <button
+                  type="button"
+                  class="groupsel-item"
+                  role="menuitem"
+                  :class="{ active: tree }"
+                  data-testid="cases-group-package"
+                  @click="setGrouping('tree')"
+                >
+                  <TorIcon
+                    name="sitemap"
+                    :size="13"
+                    class="groupsel-item-icon"
+                  />
+                  <span class="groupsel-item-label">By package</span>
+                  <span
+                    v-if="tree"
+                    class="groupsel-check"
+                    aria-hidden="true"
+                  >✓</span>
+                </button>
+              </div>
+            </div>
+            <button
+              class="quiet-toggle"
+              :class="{ on: showHidden }"
+              type="button"
+              :aria-pressed="showHidden"
+              title="Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)"
+              data-testid="cases-show-hidden"
+              @click="setShowHidden(!showHidden)"
+            >
+              <TorIcon
+                name="eye"
+                :size="13"
+              />
+              {{ showHidden ? 'showing hidden' : 'show hidden' }}
+            </button>
+          </div>
+        </div>
+        <!-- THE TITLE BLOCK (P1-3): the run's own header anatomy — the
+             title at the report's rp-title size/weight (the parity
+             scale's md), the counts riding the meta line below -->
+        <div class="titleblock">
           <h1 class="title">
             Test cases
           </h1>
@@ -388,104 +718,121 @@ function caseLabel(c: CaseItem): string {
             </template>
           </p>
         </div>
-        <ToolbarMore
-          v-if="compact"
-          label="Test cases toolbar, more actions"
-          testid="cases-toolbar-more"
-          :items="toolbarMore"
-        />
-        <div
-          v-else
-          class="head-actions"
-        >
+      </header>
+
+      <!-- THE FILTER CLUSTER (the report's rp-controls pattern): the
+           unified TorFilter bar, the quick row with the touch-scroll
+           law, the status row — same components, case fields -->
+      <div class="controls">
+        <div class="search">
+          <TorFilter
+            class="torfilter"
+            context="cases"
+            :filter="filter"
+            placeholder="Search cases: words, milestone:v1.2, owner:u-alice"
+            label="Search test cases (words match names; key:value tokens match the case fields)"
+            @update:filter="(v) => onQuickPatch({ filter: v })"
+          />
+        </div>
+        <div class="quick">
           <div
-            class="viewtoggle"
-            role="group"
-            aria-label="Case list view"
-            data-testid="cases-view-toggle"
+            ref="quickRowEl"
+            class="quick-scroll"
+            :data-scroll="quickFade"
           >
+            <TorFilterQuickChips
+              context="cases"
+              :filter="filter"
+              :saved="savedId"
+              @update:filter="(v) => onQuickPatch({ filter: v })"
+              @update:saved="(v) => onQuickPatch({ saved: v })"
+            />
+            <span
+              class="quick-sep"
+              aria-hidden="true"
+            />
             <button
+              v-for="f in QUICK_FILTERS"
+              :key="f.key"
+              class="rp-qbtn"
               type="button"
-              class="vt-btn"
-              :class="{ on: !tree }"
-              :aria-pressed="!tree"
-              title="Flat list"
-              data-testid="cases-view-flat"
-              @click="setTree(false)"
+              :class="{ on: pillOn(f.key) }"
+              :aria-pressed="pillOn(f.key)"
+              :title="f.title"
+              :data-testid="`pill-${f.key}`"
+              @click="togglePill(f.key)"
             >
-              <TorIcon
-                name="rows"
-                :size="14"
+              <!-- P1-4: the run's toolbar icon vocabulary — the status
+                   glyph (alert/bomb), never a close × on a toggle -->
+              <PreactIsland
+                v-if="f.iconId"
+                :comp="SvgIcon"
+                :island-props="{ id: f.iconId, size: 'xs' }"
               />
-              <span class="tor-sr">Flat list</span>
-            </button>
-            <button
-              type="button"
-              class="vt-btn"
-              :class="{ on: tree }"
-              :aria-pressed="tree"
-              title="By hierarchy (the full-name path tree)"
-              data-testid="cases-view-tree"
-              @click="setTree(true)"
-            >
               <TorIcon
-                name="sitemap"
-                :size="14"
+                v-else-if="f.icon"
+                :name="f.icon"
+                :size="12"
               />
-              <span class="tor-sr">By hierarchy</span>
+              <span class="rp-qbtn-text">{{ f.label }}</span>
             </button>
           </div>
           <button
-            class="quiet-toggle"
-            :class="{ on: showHidden }"
+            v-if="anyFilterActive"
             type="button"
-            :aria-pressed="showHidden"
-            title="Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)"
-            data-testid="cases-show-hidden"
-            @click="setShowHidden(!showHidden)"
+            class="rp-qclear"
+            data-testid="cases-clear-filters"
+            @click="clearAllFilters"
           >
-            <TorIcon
-              name="eye"
-              :size="13"
-            />
-            {{ showHidden ? 'showing hidden' : 'show hidden' }}
+            Clear
           </button>
         </div>
-      </header>
-
-      <TorFilterQuickChips
-        context="cases"
-        :filter="filter"
-        :saved="savedId"
-        @update:filter="(v) => onQuickPatch({ filter: v })"
-        @update:saved="(v) => onQuickPatch({ saved: v })"
-      />
-
-      <!-- the case filters: quick pills over the RSQL grammar (the
-           last-fails / flaky / muted ask) -->
-      <div
-        class="pills"
-        role="group"
-        aria-label="Case filters"
-        data-testid="case-filter-pills"
-      >
-        <button
-          v-for="f in QUICK_FILTERS"
-          :key="f.key"
-          class="pill"
-          type="button"
-          :class="{ on: pillOn(f.key) }"
-          :aria-pressed="pillOn(f.key)"
-          :title="f.title"
-          :data-testid="`pill-${f.key}`"
-          @click="togglePill(f.key)"
+        <div
+          ref="statusRowEl"
+          class="rp-statusrow"
+          role="group"
+          aria-label="Filter by current status"
+          :data-scroll="statusFade"
         >
-          <TorIcon
-            :name="f.icon"
-            :size="12"
-          />
-          {{ f.label }}
-        </button>
+          <button
+            type="button"
+            class="rp-sbtn"
+            :class="{ on: !statusSet.size }"
+            :aria-pressed="!statusSet.size"
+            :title="hasMore
+              ? `${rawRows.length.toLocaleString()} loaded of ${total.toLocaleString()} cases — Load more pulls the next page (the badges count the loaded window)`
+              : `${total.toLocaleString()} cases in this project`"
+            data-testid="case-status-total"
+            @click="clearStatus"
+          >
+            <span class="rp-sbtn-word">Total</span><span
+              class="rp-sbtn-letter"
+              aria-hidden="true"
+            >T</span> <b class="rp-badge total">{{ totalBadgeText }}</b>
+          </button>
+          <button
+            v-for="s in STATUS_BUTTONS"
+            :key="s.key"
+            type="button"
+            class="rp-sbtn"
+            :class="[s.key, { on: statusSet.has(s.key) }]"
+            :aria-pressed="statusSet.has(s.key)"
+            :disabled="!statusCounts[s.key]"
+            :title="hasMore
+              ? `${statusCounts[s.key]} of the first ${rawRows.length.toLocaleString()} loaded cases currently ${s.label.toLowerCase()}`
+              : `${statusCounts[s.key]} cases currently ${s.label.toLowerCase()}`"
+            :data-testid="`case-status-${s.key}`"
+            @click="toggleStatus(s.key)"
+          >
+            <span class="rp-sbtn-word">{{ s.label }}</span><span
+              class="rp-sbtn-letter"
+              aria-hidden="true"
+            >{{ s.letter }}</span> <b
+              class="rp-badge tor-nums"
+              :class="s.key"
+            >{{ statusCounts[s.key].toLocaleString() }}</b>
+          </button>
+        </div>
       </div>
 
       <RefreshStaleNote
@@ -494,6 +841,9 @@ function caseLabel(c: CaseItem): string {
         :reason="error.message"
         @retry="fetchCases()"
       />
+
+      <!-- the list surface: rows directly on the pane (the report's
+           browser law — no card wrapper), per-pane scroll -->
       <LoadingSkeleton v-if="loading && !cases.length" />
       <ErrorState
         v-else-if="error && !cases.length"
@@ -503,197 +853,463 @@ function caseLabel(c: CaseItem): string {
       />
       <EmptyState
         v-else-if="!healthSorted.length"
-        :title="filter ? 'No cases match this filter' : 'No cases yet'"
-        :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results and the stable cases appear here.'"
+        :title="anyFilterActive ? 'No cases match these filters' : 'No cases yet'"
+        :hint="anyFilterActive ? 'Loosen the filters or clear them to see everything.' : 'Upload results and the stable cases appear here.'"
       >
         <button
-          v-if="filter"
+          v-if="anyFilterActive"
           class="tor-verb"
           type="button"
-          @click="clearFilter"
+          @click="clearAllFilters"
         >
-          Clear the filter
+          Clear the filters
         </button>
       </EmptyState>
 
       <div
         v-else
-        class="listwrap"
+        ref="listScrollEl"
+        class="lscroll"
+        :data-scroll="listFade"
+        data-testid="cases-list"
       >
-        <div
-          ref="listScrollEl"
-          class="lscroll"
-          :data-scroll="listFade"
-          data-testid="cases-list"
+        <!-- the flat list: the run view's leaf anatomy (status icon +
+             letter, two-line name/mono identity, markers, numbers) -->
+        <ul
+          v-if="!tree"
+          class="rows"
         >
-          <!-- the flat list -->
-          <ul
-            v-if="!tree"
-            class="rows"
-          >
-            <li
-              v-for="c in healthSorted"
-              :key="c.id"
-            >
-              <button
-                class="row"
-                type="button"
-                :class="{ 'tor-row-on': c.id === selectedCase }"
-                :style="{ '--tor-row-accent': `var(--color-status-${c.currentStatus || 'unknown'}-text)` }"
-                :data-case-row="c.id"
-                :title="`${caseLabel(c)} · ${c.fullName || c.stableKey}`"
-                @click="openCase(c.id)"
-              >
-                <StatusChip :status="c.currentStatus || 'unknown'" />
-                <span class="row-main">
-                  <span class="row-name">{{ caseLabel(c) }}</span>
-                  <span class="row-meta tor-nums">
-                    {{ c.runs }} run{{ c.runs === 1 ? '' : 's' }} · {{ Math.round(share(c) * 100) }}% flaky · {{ relTime(c.lastSeen) }}
-                  </span>
-                </span>
-                <span
-                  v-if="c.muted"
-                  class="row-badge"
-                  title="An active mute suppresses this case's failures"
-                >muted</span>
-                <span
-                  v-if="c.stale"
-                  class="row-badge stale"
-                  :title="`Not seen in a run within the project's stale window (${staleDays} days)`"
-                >{{ staleDays }}d</span>
-              </button>
-            </li>
-          </ul>
-
-          <!-- the hierarchy tree -->
-          <ul
-            v-else
-            class="rows tree"
-            data-testid="cases-tree"
-          >
-            <li
-              v-for="(r, i) in treeRows"
-              :key="`${r.path}-${i}`"
-            >
-              <button
-                v-if="r.kind === 'group'"
-                class="row group"
-                type="button"
-                :style="{ paddingLeft: `${8 + r.depth * 14}px` }"
-                :aria-expanded="!foldedGroups.has(r.path)"
-                @click="toggleFold(r.path)"
-              >
-                <TorIcon
-                  name="chevron-down"
-                  :size="13"
-                  :class="{ folded: foldedGroups.has(r.path) }"
-                />
-                <span class="row-name">{{ r.name }}</span>
-              </button>
-              <button
-                v-else
-                class="row"
-                type="button"
-                :class="{ 'tor-row-on': r.leaf!.id === selectedCase }"
-                :style="{ '--tor-row-accent': `var(--color-status-${r.leaf!.currentStatus || 'unknown'}-text)`, paddingLeft: `${20 + r.depth * 14}px` }"
-                :data-case-row="r.leaf!.id"
-                :title="r.leaf!.fullName || r.leaf!.stableKey"
-                @click="openCase(r.leaf!.id)"
-              >
-                <StatusChip :status="r.leaf!.currentStatus || 'unknown'" />
-                <span class="row-main">
-                  <span class="row-name">{{ r.name }}</span>
-                  <span class="row-meta tor-nums">
-                    {{ r.leaf!.runs }} run{{ r.leaf!.runs === 1 ? '' : 's' }} · {{ relTime(r.leaf!.lastSeen) }}
-                  </span>
-                </span>
-              </button>
-            </li>
-          </ul>
-
-          <!-- the millions bar: server paging, load more -->
-          <div
-            v-if="hasMore"
-            class="more"
+          <li
+            v-for="(c, i) in healthSorted"
+            :key="c.id"
           >
             <button
-              class="more-btn"
+              class="crow"
               type="button"
-              :disabled="loadingMore"
-              data-testid="cases-load-more"
-              @click="fetchCases(true)"
+              :class="{ 'tor-row-on': c.id === selectedCase }"
+              :style="{ '--tor-row-accent': `var(--color-status-${c.currentStatus || 'unknown'}-text)` }"
+              :data-case-row="c.id"
+              :title="`${caseLabel(c)} · ${c.fullName || c.stableKey}`"
+              @click="openCase(c.id)"
             >
-              {{ loadingMore ? 'Loading…' : `Load more (${rawRows.length.toLocaleString()} of ${total.toLocaleString()})` }}
+              <span class="sicon">
+                <PreactIsland
+                  class="sicon-svg"
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: c.currentStatus || 'unknown' }"
+                />
+                <StatusLetter :status="c.currentStatus || 'unknown'" />
+              </span>
+              <span
+                class="ord tor-nums"
+                aria-hidden="true"
+              >{{ i + 1 }}</span>
+              <span
+                v-if="c.flaky"
+                class="leaf-marker flaky"
+                :title="`Flaky (retries disagreed in the trailing window: ${Math.round(share(c) * 100)}%)`"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                />
+              </span>
+              <span class="crow-main">
+                <span class="label"><span class="end-bidi">{{ caseLabel(c) }}</span></span>
+                <span
+                  class="crow-sub tor-mono"
+                  :title="c.fullName || c.stableKey"
+                ><span class="end-bidi">{{ caseSubtitle(c) }}</span></span>
+              </span>
+              <span
+                v-if="c.muted"
+                class="row-badge"
+                title="An active mute suppresses this case's failures"
+              ><TorIcon
+                name="bell-off"
+                :size="11"
+              /> muted</span>
+              <span
+                v-if="c.stale"
+                class="row-badge stale"
+                :title="`Not seen in a run within the project's stale window (${staleDays} days)`"
+              >{{ staleDays }}d</span>
+              <span class="crow-meta tor-nums">{{ c.runs }} run{{ c.runs === 1 ? '' : 's' }}<template v-if="c.lastSeen"> · {{ relTime(c.lastSeen) }}</template></span>
             </button>
-          </div>
+          </li>
+        </ul>
+
+        <!-- the hierarchy tree -->
+        <ul
+          v-else
+          class="rows tree"
+          data-testid="cases-tree"
+        >
+          <li
+            v-for="(r, i) in treeRows"
+            :key="`${r.path}-${i}`"
+          >
+            <button
+              v-if="r.kind === 'group'"
+              class="row group"
+              type="button"
+              :style="{ paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)` }"
+              :aria-expanded="!foldedGroups.has(r.path)"
+              @click="toggleFold(r.path)"
+            >
+              <TorIcon
+                name="chevron-down"
+                :size="13"
+                :class="{ folded: foldedGroups.has(r.path) }"
+              />
+              <span class="row-name">{{ r.name }}</span>
+            </button>
+            <button
+              v-else
+              class="crow"
+              type="button"
+              :class="{ 'tor-row-on': r.leaf!.id === selectedCase }"
+              :style="{
+                '--tor-row-accent': `var(--color-status-${r.leaf!.currentStatus || 'unknown'}-text)`,
+                paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)`,
+              }"
+              :data-case-row="r.leaf!.id"
+              :title="r.leaf!.fullName || r.leaf!.stableKey"
+              @click="openCase(r.leaf!.id)"
+            >
+              <span class="sicon">
+                <PreactIsland
+                  class="sicon-svg"
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: r.leaf!.currentStatus || 'unknown' }"
+                />
+                <StatusLetter :status="r.leaf!.currentStatus || 'unknown'" />
+              </span>
+              <span class="crow-main">
+                <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
+                <span
+                  class="crow-sub tor-mono"
+                  :title="r.leaf!.fullName || r.leaf!.stableKey"
+                ><span class="end-bidi">{{ caseSubtitle(r.leaf!) }}</span></span>
+              </span>
+              <span
+                v-if="r.leaf!.flaky"
+                class="leaf-marker flaky"
+                title="Flaky (retries disagreed in the trailing window)"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                />
+              </span>
+              <span class="crow-meta tor-nums">{{ r.leaf!.runs }} run{{ r.leaf!.runs === 1 ? '' : 's' }}<template v-if="r.leaf!.lastSeen"> · {{ relTime(r.leaf!.lastSeen) }}</template></span>
+            </button>
+          </li>
+        </ul>
+
+        <!-- the millions bar: server paging, load more -->
+        <div
+          v-if="hasMore"
+          class="more"
+        >
+          <button
+            class="more-btn"
+            type="button"
+            :disabled="loadingMore"
+            data-testid="cases-load-more"
+            @click="fetchCases(true)"
+          >
+            {{ loadingMore ? 'Loading…' : `Load more (${rawRows.length.toLocaleString()} of ${total.toLocaleString()})` }}
+          </button>
         </div>
       </div>
-    </div>
+    </aside>
 
-    <!-- ── the split + the RIGHT pane: the detail panel ────────────────── -->
-    <template v-if="wide && selectedCase">
-      <SplitDivider
-        label="Case list width"
-        :min="240"
-        :max="560"
-        :now="listWidth"
-        testid="cases-split"
-        @resize="onSplitResize"
-        @key="onSplitKey"
-        @bound:min="listWidth = 240"
-        @bound:max="listWidth = 560"
-        @reset="listWidth = 360"
-      />
-      <div class="pane detail">
+    <!-- ── the DRAGGABLE SPLIT: the shared SplitDivider, the report's
+         width model (§ the split section above) ─────────────────────── -->
+    <SplitDivider
+      v-if="wide"
+      label="Resize the case list pane"
+      :min="SPLIT_MIN"
+      :max="splitMax"
+      :now="listWidth"
+      testid="cases-split"
+      @resize="onSplitResize"
+      @key="onSplitKeyStep"
+      @bound="onSplitBound"
+      @dragend="persistSplit"
+      @reset="resetSplit"
+    />
+
+    <!-- ── the RIGHT pane: the detail, or the OVERVIEW (never blank) ── -->
+    <section
+      v-if="wide"
+      class="pane right"
+      aria-label="Case details"
+      @keydown="onPanelKeydown"
+    >
+      <div class="rp-rightbar">
+        <span class="rightbar-spacer" />
+        <!-- the pager hides until a case is picked (the report's law:
+             with nothing selected, "N cases" beside dead arrows was
+             noise — the overview already says it) -->
+        <template v-if="selectedCase">
+          <span
+            class="pager-pos tor-nums"
+            :style="{ minWidth: `${String(pagerContext.total).length * 2 + 3}ch` }"
+            data-testid="cases-pager-pos"
+          >{{ pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} cases` }}</span>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="!pagerContext.prev"
+            title="Previous case (←)"
+            aria-label="Previous case"
+            data-testid="cases-prev"
+            @click="goCaseNeighbor(-1)"
+          >
+            <TorIcon
+              name="chevron-up"
+              :size="15"
+            />
+          </button>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="!pagerContext.next"
+            title="Next case (→)"
+            aria-label="Next case"
+            data-testid="cases-next"
+            @click="goCaseNeighbor(1)"
+          >
+            <TorIcon
+              name="chevron-down"
+              :size="15"
+            />
+          </button>
+          <span class="rightbar-sep" />
+        </template>
+        <!-- P1-5 (the opus UX review): ⤢ + ⧉ stay in BOTH states —
+             disabled while nothing is selected (the report's own
+             rightbar law), never an empty strip over the overview -->
+        <button
+          type="button"
+          class="rp-iconbtn"
+          :disabled="!selectedCase"
+          title="Full size: the case detail alone in a centered dialog"
+          aria-label="Full size case details"
+          data-testid="cases-fullsize"
+          @click="fullSize = true"
+        >
+          <TorIcon
+            name="fullscreen"
+            :size="14"
+          />
+        </button>
+        <button
+          type="button"
+          class="rp-iconbtn"
+          :disabled="!selectedCase"
+          title="Open this case standalone (chrome-free, shareable)"
+          aria-label="Open external"
+          data-testid="cases-external"
+          @click="selectedCase && router.push({ name: 'case-detail', params: { ...projectParams(project), caseId: selectedCase } })"
+        >
+          <TorIcon
+            name="external"
+            :size="14"
+          />
+        </button>
+        <button
+          v-if="selectedCase"
+          type="button"
+          class="rp-iconbtn"
+          title="Close the selection"
+          aria-label="Close selection"
+          data-testid="cases-close-selection"
+          @click="patchQuery({ case: undefined })"
+        >
+          <TorIcon
+            name="x"
+            :size="14"
+          />
+        </button>
+      </div>
+      <div class="rightbody">
         <CaseDetailView
+          v-if="selectedCase"
           :key="selectedCase"
           :embedded="true"
         />
+        <!-- OVERVIEW WHEN NOTHING SELECTED (the owner's ask): the run
+             view's summary-card language — never a blank pane; the
+             FILTERED flag (A5) qualifies the ring's window honestly
+             when the filters narrow the list -->
+        <CaseOverview
+          v-else
+          :cases="healthSorted"
+          :total="total"
+          :stale-days="staleDays"
+          :filtered="anyFilterActive"
+          @select="openCase"
+        />
       </div>
-    </template>
+    </section>
+
+    <!-- the narrow tier: the list owns the viewport; the overview rides
+         the DETAIL SHEET (the report's non-wide posture) — titled
+         Overview (P2): the sheet IS the overview, the list header
+         already names the section -->
+    <DetailSheet
+      v-else
+      :open="overviewOpen"
+      title="Overview"
+      label="Case overview"
+      @close="overviewOpen = false"
+    >
+      <CaseOverview
+        :cases="healthSorted"
+        :total="total"
+        :stale-days="staleDays"
+        :filtered="anyFilterActive"
+        @select="openCase"
+      />
+    </DetailSheet>
+
+    <!-- P1-5: full size — the case detail alone in a centered dialog
+         (the report's ⤢ verb; NModal owns Esc + the click-away) -->
+    <NModal
+      :show="fullSize"
+      class="case-fullsize-modal"
+      @update:show="(v: boolean) => (fullSize = v)"
+    >
+      <div
+        v-if="fullSize"
+        class="case-fullsize"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Full-size case details"
+      >
+        <header class="case-fullsize-bar">
+          <span class="case-fullsize-title">{{ fullSizeTitle }}</span>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            title="Close (Esc)"
+            aria-label="Close full-size details"
+            data-testid="case-fullsize-close"
+            @click="fullSize = false"
+          >
+            <TorIcon
+              name="x"
+              :size="14"
+            />
+          </button>
+        </header>
+        <div class="case-fullsize-body">
+          <CaseDetailView
+            v-if="selectedCase"
+            :key="selectedCase"
+            :embedded="true"
+          />
+        </div>
+      </div>
+    </NModal>
   </section>
 </template>
 
+<style scoped src="../styles/detail-chrome.css"></style>
+
 <style scoped>
+/* ══ THE SHELL = THE RUN SHELL: .rp's grid law, verbatim ═════════════ */
 .cases {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
+  display: grid;
+  grid-template-columns: v-bind(caseColumns);
+  height: 100%;
   min-height: 0;
+  background: var(--color-bg-primary);
 }
+/* THE NARROW TIER (≤1023, the tier line): single column, the list owns
+ * the viewport, the split + right pane leave the grid (the report's
+ * own override; the JS split is v-if=wide, this is the pre-mount
+ * frame belt) */
+@media (max-width: 1023px) {
+  .cases {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cases :deep(.tor-split) {
+    display: none;
+  }
+  .cases .pane.right {
+    display: none;
+  }
+}
+
+/* ── the LEFT pane (rp-left's law) ─────────────────────────────────── */
 .pane.list {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-3);
-  min-height: 0;
-}
-.cases[data-split='on'] .pane.list {
-  overflow: hidden;
-}
-.pane.detail {
-  flex: 1;
   min-width: 0;
-  padding-left: var(--tor-space-4);
-  overflow-y: auto;
   min-height: 0;
+  background: var(--color-bg-raised);
 }
 .head {
+  flex: none;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+.headrow {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
-  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tor-space-2);
+  min-height: 44px;
+  padding: var(--tor-space-1) var(--tor-space-2);
+}
+.head-spacer {
+  flex: 1;
+}
+.ovbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 2px 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.ovbtn:hover,
+.ovbtn:focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.ovbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+/* THE TITLE BLOCK (P1-3): the run's own rp-titleblock/rp-title
+ * anatomy — the parity scale's md, semibold, the 2-line clamp; the
+ * counts ride the meta line below (the run's rp-sub posture) */
+.titleblock {
+  padding: var(--tor-space-1) var(--tor-space-3) var(--tor-space-2);
 }
 .title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
+  margin: 0 0 4px;
+  font-size: var(--tor-text-md);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .subtitle {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
 }
@@ -702,36 +1318,103 @@ function caseLabel(c: CaseItem): string {
   align-items: center;
   gap: var(--tor-space-2);
 }
-.viewtoggle {
+/* THE GROUPING SELECT (P1-4): the run's 'Flat ▾' — the report
+ * sidebar's tree-menu family (button + caret + popover menu, the
+ * house popover law) */
+.groupsel {
+  position: relative;
   display: inline-flex;
+}
+.groupsel-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 8px 2px 10px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
-  overflow: hidden;
-  background: var(--color-bg-primary);
-}
-.vt-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 9px;
-  border: 0;
-  background: none;
-  color: var(--color-text-secondary);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
   cursor: pointer;
 }
-.vt-btn + .vt-btn {
-  border-left: 1px solid var(--color-border-subtle);
+.groupsel-btn:hover {
+  background: var(--color-control-bg-hover);
 }
-.vt-btn:hover {
-  background: var(--color-row-bg-hover);
+.groupsel-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.groupsel-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.groupsel-caret {
+  flex: none;
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.groupsel-caret.open {
+  transform: rotate(180deg);
+}
+.groupsel-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  min-width: 160px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
+}
+.groupsel-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  border-radius: var(--tor-radius-control);
   color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  padding: 6px 10px;
+  cursor: pointer;
 }
-.vt-btn.on {
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-nav-item-text-active);
+.groupsel-item:hover,
+.groupsel-item:focus-visible {
+  background: var(--color-control-bg-hover);
 }
-.vt-btn:focus-visible {
+.groupsel-item:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
+}
+.groupsel-item.active {
+  color: var(--color-intent-primary-text);
+  background: var(--color-accent-bg-subtle);
+}
+.groupsel-item-icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.groupsel-item.active .groupsel-item-icon {
+  color: var(--color-intent-primary-text);
+}
+.groupsel-item-label {
+  flex: 1;
+}
+.groupsel-check {
+  flex: none;
+  color: var(--color-intent-primary-text);
 }
 .quiet-toggle {
   display: inline-flex;
@@ -752,70 +1435,171 @@ function caseLabel(c: CaseItem): string {
   color: var(--color-nav-item-text-active);
   background: var(--color-nav-item-bg-active);
 }
-/* the pills: one coherent filter family beside the saved chips */
-.pills {
+
+/* ── THE FILTER CLUSTER (rp-controls' law, sticky against the list) ── */
+.controls {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+  container-type: inline-size;
+}
+.search {
   display: flex;
   align-items: center;
-  gap: var(--tor-space-1);
-  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
 }
-.pill {
+.torfilter {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+
+/* the quick row + its touch-scroll law (rp-quick/rp-quick-scroll,
+ * copied verbatim from the report's cluster — the chips row and the
+ * pills share one scroller; Clear pins at the right end) */
+.quick {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.quick-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-padding-left: 4px;
+  scroll-padding-right: 24px;
+}
+.quick-scroll::-webkit-scrollbar {
+  display: none;
+}
+.quick-scroll > * {
+  scroll-snap-align: start;
+}
+.quick-scroll[data-scroll='start'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+}
+.quick-scroll[data-scroll='end'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+}
+.quick-scroll[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 24px),
+    linear-gradient(to left, transparent 0, #fff 24px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+.quick-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--color-border-subtle);
+}
+.rp-qbtn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 10px;
+  gap: 6px;
+  min-height: 26px;
+  padding: 1px 10px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
   cursor: pointer;
 }
-.pill:hover:not(:disabled),
-.pill:focus-visible {
+.rp-qbtn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.pill:focus-visible {
+.rp-qbtn:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-.pill.on {
-  color: var(--color-nav-item-text-active);
-  background: var(--color-nav-item-bg-active);
+.rp-qbtn.on {
+  color: var(--color-intent-primary-text);
   border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
 }
-/* the list */
-.listwrap {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-pane);
-  background: var(--color-bg-primary);
-  box-shadow: var(--tor-shadow-sm);
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+.rp-qclear {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+.rp-qclear:hover {
+  text-decoration: underline;
+}
+.rp-qclear:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* the status row (the report's rp-statusrow: wraps on wide panes,
+ * nowrap + touch-scroll + edge fades on the compact tier — that
+ * media law rides at the bottom with the other tier rules) */
+.rp-statusrow {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
 }
+
+/* ── the list surface (rp-browser's law: rows on the pane, per-pane
+ *     scroll, no card wrapper) ─────────────────────────────────────── */
 .lscroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
-  min-height: 0;
 }
 .rows {
   list-style: none;
   margin: 0;
   padding: 4px 0;
 }
-.row {
+
+/* THE CASE ROW = the report tree's leaf anatomy (TreeNodeRow's law):
+ * status icon + letter at the arrow's x, markers, the two-line
+ * main (name + mono identity), spacer, the numbers cluster; flat,
+ * ~36px, no dividers; selection = the shared .tor-row-on band +
+ * the status accent via --tor-row-accent (never color alone: the
+ * icon shape and the letter both carry the status) */
+.crow {
   display: flex;
   align-items: center;
-  gap: var(--tor-space-2);
+  gap: 6px;
+  min-height: 36px;
   width: 100%;
-  padding: 6px 12px;
+  padding: 0 12px 0 8px;
   border: 0;
   background: none;
   font: inherit;
@@ -823,28 +1607,63 @@ function caseLabel(c: CaseItem): string {
   color: var(--color-text-primary);
   text-align: left;
   cursor: pointer;
+  user-select: none;
   min-width: 0;
+  outline: none;
 }
-.row:hover {
+.crow:hover {
   background: var(--color-row-bg-hover);
 }
-.row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+.crow:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
 }
-.row-main {
+.sicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.sicon-svg {
+  display: inline-flex;
+}
+.ord {
+  flex: none;
+  min-width: 16px;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  text-align: center;
+}
+.leaf-marker {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-left: -2px;
+  color: var(--color-text-muted);
+}
+.leaf-marker.flaky {
+  /* flaky is the amber unstable family — never a broken-red (P1-4) */
+  color: var(--tor-status-unstable-text);
+}
+.leaf-marker :deep(svg) {
+  display: inline-flex;
+}
+.crow-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  /* fix round 2 P2 (the UX re-check): the name↔mono-identity gap
+   * read as nearly touching on the desktop rows — one more step */
+  gap: 2px;
 }
-.row-name {
+.crow .label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.row-meta {
+.crow-sub {
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
   white-space: nowrap;
@@ -853,27 +1672,61 @@ function caseLabel(c: CaseItem): string {
 }
 .row-badge {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 0 7px;
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   background: var(--color-control-bg-hover);
+  white-space: nowrap;
 }
 .row-badge.stale {
   color: var(--color-status-failed-text);
   border: 1px dashed var(--color-status-failed-border);
 }
+.crow-meta {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+  white-space: nowrap;
+}
+
+/* the tree's group rows (chevron + label; the run tree's branch law) */
 .row.group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
   font-weight: 500;
-  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+.row.group:hover {
+  background: var(--color-row-bg-hover);
+}
+.row.group:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
+  outline: none;
+}
+.row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 :deep(.folded) {
   transform: rotate(-90deg);
 }
-.rows.tree .row {
-  padding-left: 8px;
-}
+
+/* the millions bar */
 .more {
   display: flex;
   justify-content: center;
@@ -896,15 +1749,178 @@ function caseLabel(c: CaseItem): string {
   opacity: 0.6;
   cursor: default;
 }
-/* narrow: the list owns the viewport (selection navigates instead of
- * splitting) */
-@media (max-width: 1023px) {
-  .cases {
-    flex-direction: column;
+
+/* ── the RIGHT pane (rp-right's law: the bar, then the scrolling
+ *     payload — detail or overview) ────────────────────────────────── */
+.pane.right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-primary);
+}
+.rightbar-spacer {
+  flex: 1;
+}
+.rightbar-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--color-border-subtle);
+}
+.pager-pos {
+  min-width: 4ch;
+  text-align: right;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.rightbody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+/* the embedded detail wears the report detail body's own air (the
+ * payload keeps its markup; the pane owns the chrome) */
+.rightbody :deep(.cdetail) {
+  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
+}
+/* the overview centers like the report's overview pane (a reading-
+ * friendly cap, a dashboard — never a full-bleed table) */
+.rightbody :deep(.overview) {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--tor-space-4) var(--tor-space-5) var(--tor-space-6);
+}
+
+/* P1-5: the full-size dialog — the report's rp-fullsize anatomy,
+ * mirrored (centered, capped, its own scrolling body) */
+.case-fullsize {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 94vw);
+  max-height: 92dvh;
+  border-radius: var(--tor-radius-pane);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay);
+  overflow: hidden;
+}
+.case-fullsize-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-3);
+  min-height: 44px;
+  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+.case-fullsize-title {
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.case-fullsize-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.case-fullsize-body :deep(.cdetail) {
+  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
+}
+
+/* ══ THE COMPACT TIER (≤640 — the report's phone laws) ═══════════════ */
+@media (max-width: 640px) {
+  /* the owner's density + letter + end-truncation laws (the report
+   * tree's compact block, the same three trades): rows 36 → 30px, the
+   * icon island hides (StatusLetter's letter is the glyph), long
+   * names clip the FRONT (direction rtl + a plaintext child keeps
+   * the tail visible — the full name stays in the title) */
+  .crow {
+    min-height: 30px;
+    padding-right: 8px;
   }
-  .pane.list {
-    width: 100% !important;
-    flex: none;
+  .crow .sicon {
+    width: 16px;
+  }
+  .crow .sicon :deep(.preact-island) {
+    display: none; /* the letter is the glyph on this tier */
+  }
+  .crow .ord {
+    min-width: 14px;
+  }
+  .crow .label,
+  .crow .crow-sub {
+    direction: rtl;
+    text-align: left;
+  }
+  .crow .end-bidi {
+    unicode-bidi: plaintext;
+  }
+  .row.group {
+    min-height: 30px;
+    padding-right: 8px;
+  }
+  .headrow {
+    min-height: 40px;
+    padding: 2px var(--tor-space-1);
+    gap: var(--tor-space-1);
+  }
+  .ovbtn {
+    min-height: 36px;
+    padding: 2px 8px;
+  }
+  .title {
+    font-size: var(--tor-text-sm);
+  }
+  .subtitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .controls {
+    padding: var(--tor-space-1) var(--tor-space-2);
+    gap: var(--tor-space-1);
+  }
+  /* the status row's phone law (the report's fix round): nowrap +
+   * touch-scroll + the edge fades ONLY at this tier */
+  .rp-statusrow {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scroll-padding-right: 24px;
+  }
+  .rp-statusrow::-webkit-scrollbar {
+    display: none;
+  }
+  .rp-statusrow > * {
+    scroll-snap-align: start;
+  }
+  .rp-statusrow[data-scroll='start'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+  }
+  .rp-statusrow[data-scroll='end'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+  }
+  .rp-statusrow[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 20px),
+      linear-gradient(to left, transparent 0, #fff 20px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
   }
 }
 </style>

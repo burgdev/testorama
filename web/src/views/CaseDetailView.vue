@@ -19,13 +19,15 @@ import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
 import { runStripPoints } from '@/lib/caseHealth'
-import { useScrollFades } from '@/composables/useScrollFades'
+import { allureIcons } from '@allurereport/web-components/core'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ResourceState from '@/components/ResourceState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
+import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
+import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
 import CaseMembersPanel from '@/components/cases/CaseMembersPanel.vue'
 import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
@@ -75,6 +77,8 @@ const muting = ref(false)
 const muteOpen = ref(false)
 const muteReason = ref('')
 const muteDays = ref('')
+/** the Comments tab's badge figure (P1-6); 0 = no badge renders */
+const commentsTotal = ref(0)
 let seq = 0
 
 async function loadAll() {
@@ -107,6 +111,19 @@ async function loadAll() {
     } else {
       mutes.value = []
       mutesError.value = failText('Mute state did not load', m.reason)
+    }
+    // the Comments tab's badge (P1-6): one tiny count fetch, degraded
+    // ALONE — a comments outage never blanks the case page (the tab
+    // renders, just without its badge)
+    try {
+      const env = await api<ListEnvelope<unknown>>(
+        `/api/v1/projects/${project.value}/testcases/${caseId.value}/comments`,
+        { params: { limit: 1 } },
+      )
+      if (mySeq !== seq) return
+      commentsTotal.value = env.page?.total ?? 0
+    } catch {
+      commentsTotal.value = 0
     }
     // the case summary rides on the newest history row's context; fetch it
     // from the cases list ADDRESSED by id — one row regardless of how old
@@ -263,11 +280,82 @@ const tab = computed<CaseTab>(() => {
   if (t === 'metrics' || t === 'comments' || t === 'activity' || t === 'links' || t === 'requirements') return t
   return 'runs'
 })
-/* the tab strip's touch-scroll affordance (fix-mobile-defects-comments:
- * the case view missed the mobile report pass — the strip overflows
- * 390 with no scroller; the fades mark the edge that holds more) */
-const ctabsEl = ref<HTMLElement | null>(null)
-const ctabsFade = useScrollFades(ctabsEl)
+
+/** THE TAB DEFS (P1-6, the opus UX review): the run's strip vocabulary
+ *  — icon + sentence-case label + Counter badge (hidden when 0), the
+ *  shared PaneTabStrip carries the anatomy + WAI-ARIA pattern once.
+ *  Icons: allureIcons where the set has the concept (Test runs rides
+ *  the defect view's own stopwatch, Links its link); the message
+ *  concept exists ONLY on the Lucide fallback side (the registry's
+ *  audit: the ~55-icon allure set has no message glyph) — the house
+ *  TorIcon registry is the one vocabulary for it. */
+const CASE_TABS = computed(() => [
+  { key: 'runs', label: 'Test runs', icon: allureIcons.lineTimeClockStopwatch, count: history.value.length },
+  { key: 'metrics', label: 'Metrics', icon: allureIcons.lineChartsBarChartSquare },
+  { key: 'comments', label: 'Comments', torIcon: 'message-square', count: commentsTotal.value },
+  { key: 'activity', label: 'Activity', icon: allureIcons.lineChartsTimeline },
+  { key: 'links', label: 'Links', icon: allureIcons.lineGeneralLink1 },
+  { key: 'requirements', label: 'Requirements', torIcon: 'clipboard-check' },
+])
+
+// P0-4 (the opus UX review): the header's case ACTIONS live behind the
+// run's ⋮ menu (ToolbarMore, the house ghost-menu grammar) — the old
+// naked .case-hide-btn buttons had NO CSS anywhere and floated unstyled
+// in the meta line
+const caseMenu = computed<ToolbarMoreItem[]>(() => [
+  ...(isMuted.value
+    ? [{
+        key: 'unmute',
+        label: 'Unmute',
+        icon: 'play',
+        disabled: muting.value || !activeMute.value,
+        title: 'Lift the active mute',
+        testid: 'case-unmute',
+        action: () => void liftMute(),
+      }]
+    : [{
+        key: 'mute',
+        label: 'Mute…',
+        icon: 'pause',
+        title: 'Mute this case (reason required, auditable)',
+        testid: 'case-mute-open',
+        action: () => {
+          muteOpen.value = !muteOpen.value
+        },
+      }]),
+  ...(detail.value?.hidden
+    ? [{
+        key: 'unhide',
+        label: 'Unhide',
+        icon: 'eye',
+        disabled: hideBusy.value,
+        title: 'Return this case to the list and its stats',
+        testid: 'case-unhide',
+        action: () => void hideCase(false),
+      }]
+    : [
+        {
+          key: 'hide',
+          label: 'Hide',
+          icon: 'eye-off',
+          disabled: hideBusy.value,
+          title: 'Hide this case: it exits the cases list and its stats; a NEW ingest resurrects it automatically',
+          testid: 'case-hide',
+          action: () => void hideCase(true),
+        },
+        {
+          key: 'delete',
+          label: 'Delete…',
+          icon: 'trash',
+          disabled: hideBusy.value,
+          title: 'Hide with purge intent: the GC removes the case row once its results have expired',
+          testid: 'case-delete-open',
+          action: () => {
+            confirmDelete.value = true
+          },
+        },
+      ]),
+])
 function setTab(t: CaseTab) {
   // preserve the sibling query keys (the split view's ?case= selection
   // lives in the same URL; a tab switch is a refinement, never a wipe)
@@ -352,8 +440,18 @@ async function onMembersChanged() {
     <template v-else>
       <header class="head">
         <div class="head-main">
-          <div class="head-line">
-            <StatusChip :status="detail?.currentStatus || history[0]?.status || 'unknown'" />
+          <!-- P1-6 (the opus UX review): the title leads and the STATUS
+               CHIP rides INLINE AFTER IT (the run overview's own
+               ov-title + ov-verdict posture) — never a floating strip
+               above the name -->
+          <div class="title-line">
+            <h1 class="title">
+              {{ detail?.name || detail?.fullName || caseId }}
+            </h1>
+            <StatusChip
+              compact
+              :status="detail?.currentStatus || history[0]?.status || 'unknown'"
+            />
             <span
               v-if="flakyLabel"
               class="badge flaky"
@@ -363,6 +461,8 @@ async function onMembersChanged() {
               class="badge muted"
               :title="activeMute ? `muted: ${activeMute.reason}` : 'muted'"
             >muted</span>
+          </div>
+          <div class="sub-line">
             <span
               v-if="detail?.ownerName"
               class="badge owner"
@@ -384,51 +484,17 @@ async function onMembersChanged() {
               assign me
             </button>
           </div>
-          <h1 class="title">
-            {{ detail?.name || detail?.fullName || caseId }}
-          </h1>
           <p
             v-if="detail?.hidden"
             class="meta"
             :title="`hidden by ${detail.hiddenBy || 'unknown'}${detail.hiddenReason ? `: ${detail.hiddenReason}` : ''}`"
           >
-            {{ detail.purge ? 'deleted: purge pending' : 'hidden: a new ingest resurrects it' }}
-            <button
-              type="button"
-              class="case-hide-btn"
-              :disabled="hideBusy"
-              @click="hideCase(false)"
-            >
-              Unhide
-            </button>
+            {{ detail.purge ? 'deleted: purge pending' : 'hidden: a new ingest resurrects it' }} — Unhide lives in the ⋮ menu
           </p>
-          <p
-            v-else-if="detail"
-            class="meta"
-          >
-            <button
-              v-if="!confirmDelete"
-              type="button"
-              class="case-hide-btn"
-              :disabled="hideBusy"
-              title="Hide this case: it exits the cases list and its stats; a NEW ingest resurrects it automatically"
-              @click="hideCase(true)"
-            >
-              Hide
-            </button>
-            <button
-              v-if="!confirmDelete"
-              ref="deleteTrigger"
-              type="button"
-              class="case-hide-btn danger"
-              :disabled="hideBusy"
-              title="Hide with purge intent: the GC removes the case row once its results have expired"
-              data-testid="case-delete-open"
-              @click="confirmDelete = true"
-            >
-              Delete
-            </button>
-          </p>
+          <!-- P0-4 (the opus UX review): the case actions (mute/unmute,
+               hide/unhide, delete) live behind the run's ⋮ header menu
+               (ToolbarMore) — the old naked .case-hide-btn buttons had
+               no CSS anywhere and rendered unstyled in the meta line -->
           <!-- ux-overhaul F4: the house T2 inline confirm (no
                window.confirm anywhere) -->
           <ConsequenceStrip
@@ -456,33 +522,11 @@ async function onMembersChanged() {
           </p>
         </div>
         <div class="head-actions">
-          <template v-if="isMuted">
-            <button
-              class="action"
-              type="button"
-              :disabled="muting || !activeMute"
-              @click="liftMute"
-            >
-              <TorIcon
-                name="play"
-                :size="13"
-              />
-              Unmute
-            </button>
-          </template>
-          <template v-else>
-            <button
-              class="action"
-              type="button"
-              @click="muteOpen = !muteOpen"
-            >
-              <TorIcon
-                name="pause"
-                :size="13"
-              />
-              Mute…
-            </button>
-          </template>
+          <ToolbarMore
+            label="Case actions"
+            testid="case-actions"
+            :items="caseMenu"
+          />
         </div>
       </header>
 
@@ -533,89 +577,18 @@ async function onMembersChanged() {
         </button>
       </form>
 
-      <!-- tabs: Overview | Metrics (roving tabindex pattern like the pane).
-           fix-mobile-defects-comments: the strip TOUCH-SCROLLS with the
-           edge fades at the tiers below wide (the case view missed the
-           mobile report pass — six tabs overflowed 390 with no scroller
-           and no affordance, escaping the viewport) -->
-      <div
-        ref="ctabsEl"
-        class="ctabs"
-        role="tablist"
-        aria-label="Case sections"
-        :data-scroll="ctabsFade"
-      >
-        <button
-          class="ctab"
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'runs'"
-          data-testid="case-tab-runs"
-          @click="setTab('runs')"
-        >
-          Test Runs
-        </button>
-        <button
-          class="ctab"
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'metrics'"
-          data-testid="case-tab-metrics"
-          @click="setTab('metrics')"
-        >
-          Metrics
-        </button>
-        <button
-          class="ctab"
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'comments'"
-          data-testid="case-tab-comments"
-          @click="setTab('comments')"
-        >
-          Comments
-        </button>
-        <button
-          class="ctab"
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'activity'"
-          data-testid="case-tab-activity"
-          @click="setTab('activity')"
-        >
-          Activity
-        </button>
-        <button
-          class="ctab"
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'links'"
-          data-testid="case-tab-links"
-          @click="setTab('links')"
-        >
-          Links
-        </button>
-        <button
-          class="ctab"
-          type="button"
-          role="tab"
-          :aria-selected="tab === 'requirements'"
-          data-testid="case-tab-requirements"
-          @click="setTab('requirements')"
-        >
-          Requirements
-        </button>
-        <router-link
-          v-if="tab === 'metrics'"
-          class="ctab-open"
-          :to="{ name: 'case-metrics', params: { ...projectParams(project), caseId } }"
-        >
-          open standalone <TorIcon
-            name="external"
-            :size="12"
-          />
-        </router-link>
-      </div>
+      <!-- P1-6 (the opus UX review): THE RUN'S TAB STRIP — the shared
+           PaneTabStrip (icon + sentence-case label + Counter badge,
+           WAI-ARIA roaming keys, the touch-scroll law + edge fades it
+           carried since fix-mobile-defects-comments) wearing the case
+           sections; ids keep the pinned case-tab-* names -->
+      <PaneTabStrip
+        :tabs="CASE_TABS"
+        :model-value="tab"
+        label="Case sections"
+        id-prefix="case-tab"
+        @update:model-value="setTab($event as CaseTab)"
+      />
 
       <template v-if="tab === 'runs'">
         <!-- the description block (openspec add-case-descriptions-
@@ -746,12 +719,26 @@ async function onMembersChanged() {
         </div>
       </template>
 
-      <MetricHistoryPanel
-        v-else-if="tab === 'metrics'"
-        :project="project"
-        :case-id="caseId"
-        data-testid="case-metrics-tab"
-      />
+      <!-- the metrics tab's standalone escape (P1-6): the full-screen
+           route for sharing + the tier-2 iframe -->
+      <template v-else-if="tab === 'metrics'">
+        <p class="metrics-open">
+          <router-link
+            class="ctab-open"
+            :to="{ name: 'case-metrics', params: { ...projectParams(project), caseId } }"
+          >
+            open standalone <TorIcon
+              name="external"
+              :size="12"
+            />
+          </router-link>
+        </p>
+        <MetricHistoryPanel
+          :project="project"
+          :case-id="caseId"
+          data-testid="case-metrics-tab"
+        />
+      </template>
 
       <!-- collaboration (add-case-collaboration 2.1): members panel + the
            comment thread; two columns on wide screens, stacked when narrow -->
@@ -820,11 +807,13 @@ async function onMembersChanged() {
   gap: var(--tor-space-4);
   flex-wrap: wrap;
 }
-.head-line {
+/* P1-6: the title leads; the status chip + the triage badges ride
+ * INLINE AFTER IT (the run overview's ov-title + ov-verdict posture) */
+.title-line {
   display: flex;
   align-items: center;
-  gap: var(--tor-space-3);
-  margin-bottom: var(--tor-space-2);
+  gap: var(--tor-space-2);
+  flex-wrap: wrap;
 }
 .title {
   margin: 0;
@@ -832,6 +821,13 @@ async function onMembersChanged() {
   font-weight: 600;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
+}
+.sub-line {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  margin: 2px 0 var(--tor-space-2);
+  flex-wrap: wrap;
 }
 .meta {
   margin: 2px 0 0;
@@ -909,70 +905,17 @@ async function onMembersChanged() {
 .muteform label:not(.until) .minput {
   min-width: 320px;
 }
-.ctabs {
-  display: flex;
-  gap: var(--tor-space-1);
-  border-bottom: 1px solid var(--color-border-subtle);
-  /* the touch-scroll law (the mobile report pass's strip pattern): bar
-   * hidden, the data-scroll fades mark the edge that holds more —
-   * 'start' fades the RIGHT edge (the gradient points `to left`) */
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-}
-.ctabs::-webkit-scrollbar {
-  display: none;
-}
-.ctabs > * {
-  scroll-snap-align: start;
-  flex: none;
-}
-.ctabs[data-scroll='start'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
-}
-.ctabs[data-scroll='end'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
-}
-.ctabs[data-scroll='middle'] {
-  mask-image:
-    linear-gradient(to left, transparent 0, #fff 24px),
-    linear-gradient(to right, transparent 0, #fff 24px);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ctabs {
-    scroll-behavior: smooth;
-  }
-}
-.ctab {
-  appearance: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  padding: 6px 12px;
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-.ctab:hover {
-  color: var(--color-text-primary);
-}
-.ctab[aria-selected='true'] {
-  color: var(--color-nav-item-text-active);
-  border-bottom-color: var(--color-nav-item-text-active);
-  font-weight: 500;
+/* the tab strip's CSS lives in the SHARED PaneTabStrip (P1-6); the
+ * metrics tab's standalone escape keeps the link verb's own style */
+.metrics-open {
+  margin: 0 0 var(--tor-space-2);
+  text-align: right;
 }
 .ctab-open {
-  align-self: center;
-  margin-left: auto;
   font-size: var(--tor-text-xs);
   color: var(--color-link-text);
   text-decoration: none;
+  white-space: nowrap;
 }
 .ctab-open:hover {
   text-decoration: underline;

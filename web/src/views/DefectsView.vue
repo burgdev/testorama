@@ -77,6 +77,7 @@ import {
   type SignatureSuggestion,
 } from '@/components/defects/signature'
 import { useDefectsRoute } from '@/composables/useDefectsRoute'
+import { useSplitWidth } from '@/composables/useSplitWidth'
 import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferredAction'
 import { runDefectsKeymap } from '@/components/defects/keymap'
 import { useRegistryBulk } from '@/composables/useRegistryBulk'
@@ -857,117 +858,28 @@ function confirmCursorRow() {
 
 // --- the registry|detail resizable split (R2/R3: the report's law) ------
 //
-// The shared SplitDivider carries interaction + style; this shell
-// keeps the WIDTH MODEL exactly as the report owns it (V3-A R3): the
-// LEFT PANE IN PIXELS — default clamp(340px, 30% of the pane, 460px),
-// bounds 240/560 with a 280px detail floor, ←/→ step 32px, positions
-// saved under the defects' own key tor.defects.listWidth. The old
-// RATIO key (tor.defects-split) retires with this change.
+// The shared SplitDivider carries interaction + style; the WIDTH
+// MODEL is the shared useSplitWidth composable (fix-case-view-parity
+// P0-3 — the same law as the report + the case view: px bounds
+// 240/560 with a 280px detail floor, ←/→ step 32px, release-persist,
+// keys persist per press) under the defects' own key
+// tor.defects.listWidth. The old RATIO key (tor.defects-split)
+// retired with the V3-A change.
 //
-// WHEN it persists (the review round's MUST 2 law): a DRAG writes
-// only on RELEASE (dragend) — never per pointer move; DISCRETE
-// keystrokes (←/→, Home/End) persist immediately, one keystroke is
-// one committed intent.
-//
-// WHAT the default is worth (MUST 1): until the user picks a width
-// (fresh visit, or after a reset forgets the pick) the default
-// KEEPS FOLLOWING THE PANE — recomputed on mount and on every
-// resize, up and down. A pick replaces that: it re-clamps into
-// today's bounds and survives the big window again.
+// MUST 1 (the default keeps following the pane until a pick) and
+// MUST 2 (drag writes only on release) live IN THE COMPOSABLE now.
 
-const LIST_MIN_PX = 240
-const LIST_MAX_PX = 560
-const LIST_STEP_PX = 32
-const RIGHT_MIN_PX = 280
-const SPLIT_KEY = 'tor.defects.listWidth'
 const splitEl = ref<HTMLElement | null>(null)
-/** the split body's live width (bounds honest on resize) */
-const splitWidth = ref(0)
-
-const paneWidth = computed(() => Math.max(1, splitWidth.value || splitEl.value?.clientWidth || 1200))
-const splitMax = computed(() =>
-  Math.max(LIST_MIN_PX, Math.min(LIST_MAX_PX, paneWidth.value - RIGHT_MIN_PX)),
-)
-function clampWidth(w: number): number {
-  return Math.round(Math.max(LIST_MIN_PX, Math.min(splitMax.value, w)))
-}
-/** the report's default: clamp(340px, 30%, 460px) of the split body */
-function splitDefault(): number {
-  return clampWidth(Math.min(460, Math.max(340, paneWidth.value * 0.3)))
-}
-function storedWidth(): number | null {
-  try {
-    const v = Number.parseFloat(localStorage.getItem(SPLIT_KEY) ?? '')
-    return Number.isFinite(v) ? clampWidth(v) : null
-  } catch {
-    return null // storage unavailable: the default stands
-  }
-}
-const storedOnLoad = storedWidth()
-const listWidth = ref<number>(storedOnLoad ?? splitDefault())
-/** whether a pick owns the width: a stored px, or any user gesture
- *  since. While false the default keeps following the pane (MUST 1) */
-const userPickedWidth = ref(storedOnLoad !== null)
-function persistWidth() {
-  try {
-    localStorage.setItem(SPLIT_KEY, String(listWidth.value))
-  } catch {
-    /* no storage — the width still applies for this view */
-  }
-}
-function setListWidth(w: number, persist = true) {
-  // every caller is a user gesture (a drag position, an arrow step, a
-  // bound): from here on a PICK owns the width — the default stops
-  // following the pane (a drag move marks it early; its release
-  // persists)
-  userPickedWidth.value = true
-  listWidth.value = clampWidth(w)
-  if (persist) persistWidth()
-}
-
-/** SplitDivider events → the px model. A drag position is
- *  pane-relative; persistence lands on RELEASE (dragend), never per
- *  move — the report split's law. The discrete keys (below) persist
- *  per press: each keystroke is one committed intent. */
-function onSplitResize(clientX: number) {
-  const left = splitEl.value?.getBoundingClientRect().left ?? 0
-  setListWidth(clientX - left, false)
-}
-function onSplitKeyStep(delta: 1 | -1) {
-  setListWidth(listWidth.value + delta * LIST_STEP_PX)
-}
-function onSplitBound(which: 'min' | 'max') {
-  setListWidth(which === 'min' ? LIST_MIN_PX : splitMax.value)
-}
-/** double-click / Enter resets to the default split AND forgets the
- *  stored pick (the report's law): unwritten, the default keeps
- *  following the pane again (MUST 1 — it recomputes on every resize) */
-function onSplitReset() {
-  userPickedWidth.value = false
-  listWidth.value = splitDefault()
-  try {
-    localStorage.removeItem(SPLIT_KEY)
-  } catch {
-    /* no storage — the width still resets for this view */
-  }
-}
-
-/** the width against today's pane: a PICK only re-clamps (it survives
- *  the big window again); no pick means the DEFAULT follows the pane
- * (MUST 1: recompute, never a downward-only clamp) */
-function syncWidthToPane() {
-  if (userPickedWidth.value) {
-    if (listWidth.value > splitMax.value) listWidth.value = splitMax.value
-  } else {
-    listWidth.value = splitDefault()
-  }
-}
-
-function onBodyResize() {
-  splitWidth.value = splitEl.value?.clientWidth ?? 0
-  syncWidthToPane()
-}
-
+const {
+  width: listWidth,
+  splitMax,
+  min: LIST_MIN_PX,
+  onResize: onSplitResize,
+  onKeyStep: onSplitKeyStep,
+  onBound: onSplitBound,
+  persist: persistWidth,
+  reset: onSplitReset,
+} = useSplitWidth('tor.defects.listWidth', splitEl)
 /** the registry's grid track (R2): the report grid — left pane in px,
  *  the shared separator track, the detail fills */
 const defectsColumns = computed(
@@ -1069,18 +981,11 @@ watch(selectionId, (id, prev) => {
 
 onMounted(() => {
   void load()
-  splitWidth.value = splitEl.value?.clientWidth ?? 0
-  // the pane is REAL now: recompute against today's bounds — a stored
-  // pick re-clamps (the px model also clamps at read, storedWidth);
-  // with no pick the default is re-derived from the pane (MUST 1: the
-  // setup-time fallback no longer sticks)
-  syncWidthToPane()
-  window.addEventListener('resize', onBodyResize)
+  // the split's pane-true width + resize law lives in the composable
   window.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
-  window.removeEventListener('resize', onBodyResize)
   window.removeEventListener('keydown', onKeydown)
 })
 </script>

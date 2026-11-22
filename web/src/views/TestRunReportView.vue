@@ -96,7 +96,7 @@ import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
@@ -122,11 +122,13 @@ import {
 import { useRegistryBulk } from '@/composables/useRegistryBulk'
 import { useDeferredAction } from '@/composables/useDeferredAction'
 import type { RegistrySortKey } from '@/composables/useDefectsRoute'
+import { useSplitWidth } from '@/composables/useSplitWidth'
 import type { SignatureSuggestion } from '@/components/defects/signature'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import SplitDivider from '@/components/report/SplitDivider.vue'
+import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
@@ -272,48 +274,22 @@ function onMilestoneAssigned() {
 // --- the draggable split (add-report-refinements item 3; separator
 //     unified add-report-ux-refinements item 1) -------------------------
 // The shared SplitDivider carries the SEPARATOR (interaction + style,
-// the --tor-split-* tokens); this view owns only the WIDTH MODEL: the
-// left pane in px. Bounds (report-ux-refinements item 1.2, user-set):
-// a LOWER min on BOTH panes (240 left / 280 detail) and a LEFT max of
-// 560px (the 500–600 band); ←/→ move ±32px; the width persists
-// per-user in localStorage. The default stays clamp(340px, 30% of the
-// pane, 460px).
-const SPLIT_MIN = 240
-const SPLIT_STEP = 32
-const SPLIT_MAX = 560
-const SPLIT_KEY = 'tor.report.treeWidth'
-const DETAIL_MIN = 280
-
-const rpWidth = ref(window.innerWidth)
-const splitMax = computed(() =>
-  Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, rpWidth.value - DETAIL_MIN)),
-)
-function clampSplit(w: number): number {
-  return Math.round(Math.max(SPLIT_MIN, Math.min(splitMax.value, w)))
-}
-function splitDefault(): number {
-  return Math.round(Math.min(460, Math.max(340, rpWidth.value * 0.3)))
-}
-function storedSplit(): number | null {
-  try {
-    const v = Number.parseFloat(localStorage.getItem(SPLIT_KEY) ?? '')
-    return Number.isFinite(v) ? clampSplit(v) : null
-  } catch {
-    return null // storage unavailable (private mode) — the default stands
-  }
-}
-const treeWidth = ref<number>(storedSplit() ?? splitDefault())
-function persistSplit() {
-  try {
-    localStorage.setItem(SPLIT_KEY, String(treeWidth.value))
-  } catch {
-    /* no storage — the width still applies for this view */
-}
-}
-function setTreeWidth(w: number, persist = true) {
-  treeWidth.value = clampSplit(w)
-  if (persist) persistSplit()
-}
+// the --tor-split-* tokens); the WIDTH MODEL is the shared
+// useSplitWidth composable (fix-case-view-parity P0-3: the same law
+// as the case view + the defects registry — bounds, ±32px keys,
+// per-user persistence, release-persist, reset-forgets, pane-true
+// ResizeObserver) keyed under this surface's own localStorage id.
+const rpEl = ref<HTMLElement | null>(null)
+const {
+  width: treeWidth,
+  splitMax,
+  min: SPLIT_MIN,
+  onResize: onSplitResize,
+  onKeyStep: onSplitKeyStep,
+  onBound: onSplitBound,
+  persist: persistSplit,
+  reset: resetSplit,
+} = useSplitWidth('tor.report.treeWidth', rpEl)
 
 /** the grid: LEFT pane | the separator track | the detail (fills) —
  *  the ≤980px media query overrides the whole template (single column,
@@ -327,41 +303,6 @@ const rpColumns = computed(() =>
   treeCollapsed.value
     ? 'minmax(0, 1fr)'
     : `${treeWidth.value}px var(--tor-split-track) minmax(0, 1fr)`)
-
-const rpEl = ref<HTMLElement | null>(null)
-/** SplitDivider events → this view's width model. A drag position is
- *  pane-relative (the rp element's left edge); persistence lands on
- *  RELEASE (dragend), never per move. */
-function onSplitResize(clientX: number) {
-  const left = rpEl.value?.getBoundingClientRect().left ?? 0
-  setTreeWidth(clientX - left, false)
-}
-function onSplitKeyStep(delta: 1 | -1) {
-  setTreeWidth(treeWidth.value + delta * SPLIT_STEP)
-}
-function onSplitBound(which: 'min' | 'max') {
-  setTreeWidth(which === 'min' ? SPLIT_MIN : splitMax.value)
-}
-/** double-click resets to the default split (Allure's own gutter
- * reset) — and FORGETS the stored pick (fix round): persisting the
- * numeric default pinned one viewport's number forever; unwritten,
- * the default keeps following the pane */
-function resetSplit() {
-  treeWidth.value = splitDefault()
-  try {
-    localStorage.removeItem(SPLIT_KEY)
-  } catch {
-    /* no storage — the width still resets for this view */
-  }
-}
-function onViewportResize() {
-  // the window event is the first approximation (the no-op jsdom
-  // polyfill never fires the observer); a real observer's pane-true
-  // callback then refines it in the same frame, before paint
-  rpWidth.value = window.innerWidth
-  // re-clamp only (the stored pick survives for the big window again)
-  if (treeWidth.value > splitMax.value) treeWidth.value = splitMax.value
-}
 
 // --- the flat results set (pager + search + summary derivations) ---------------
 
@@ -1536,18 +1477,11 @@ function pickPaneTab(key: PaneTab) {
   writeReportHash(tabReportHash(key, parsedHash.value.rid), 'push')
 }
 
-/** WAI-ARIA tabs, the full pattern (review round): ROVING tabindex
- *  (0 on the selected tab, -1 on the rest) + ←/→/Home/End — selection
- *  follows focus (automatic activation, the ARIA Authoring Practices
- *  guidance for short strips). The buttons keep native Enter/Space.
- *  Real ids + aria-labelledby link strip and panel. */
-const paneTabsEl = ref<HTMLElement | null>(null)
-/** M5 (fix-one-shell): the strip's overflow affordance — the C3
- *  edge-fade pattern (a passive scroll listener + ResizeObserver key
- *  `data-scroll`; the CSS masks fade the edge(s) that hold more tabs,
- *  so "A…" never clips with no sign more exists). Shared logic with
- *  the defect detail's tab strip: composables/useScrollFades. */
-const paneTabsFade = useScrollFades(paneTabsEl)
+/** the strip's TAB DEFS for the shared PaneTabStrip (counts ride the
+ *  badges — hidden when 0, the report's own law) */
+const paneTabDefs = computed(() =>
+  PANE_TABS.map((t) => ({ ...t, count: paneTabCount(t.key) })),
+)
 
 /* ── fix-mobile-report: the compact filter band's touch-scroll rows ──
  * The owner's ask 3: "The quick filters are cut off, make them
@@ -1613,30 +1547,6 @@ function onPaneTabClick(key: PaneTab) {
   // NOW (the numbers named this pause: the endpoints answer in
   // single-digit ms; the 250ms wait was the whole of it)
   if (key === 'defects') flushTabData()
-}
-
-/** WAI-ARIA tab keys: ←/→ roam, Home/End jump — selection follows
- *  focus (automatic activation); the focused tab regains focus */
-function onPaneTabsKeydown(e: KeyboardEvent) {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
-  e.preventDefault()
-  const idx = PANE_TABS.findIndex((t) => t.key === paneTab.value)
-  const move = (n: number) => (n + PANE_TABS.length) % PANE_TABS.length
-  const next =
-    e.key === 'ArrowLeft'
-      ? move(idx - 1)
-      : e.key === 'ArrowRight'
-        ? move(idx + 1)
-        : e.key === 'Home'
-          ? 0
-          : PANE_TABS.length - 1
-  if (next === idx) return
-  const key = PANE_TABS[next]!.key
-  pickPaneTab(key)
-  // focus the TARGET key, not paneTab.value: the derived tab follows
-  // the pushed hash asynchronously (router navigation), so a paneTab
-  // read at nextTick could still name the OLD tab
-  void nextTick(() => paneTabsEl.value?.querySelector<HTMLButtonElement>(`#pane-tab-${key}`)?.focus())
 }
 
 /** the tab badges (TrTabs parity — Counter islands; hidden when 0):
@@ -2927,32 +2837,15 @@ function onDocClick(e: MouseEvent) {
   if (!t.closest('.rp-sortwrap')) sortMenuOpen.value = false
   if (!t.closest('.rp-menuwrap')) menuOpen.value = false
 }
-let rpObserver: ResizeObserver | undefined
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   // ITEM 3: tab re-focus re-checks a finished run immediately (the
   // user's "on tab in view again")
   document.addEventListener('visibilitychange', onVisibilityChange)
-  // the split: keep the bounds honest when the pane resizes — the
-  // ResizeObserver carries the pane-true width (fix round); the
-  // window listener stays as the no-observer fallback (jsdom)
-  const el = rpEl.value
-  if (el && el.clientWidth > 0) rpWidth.value = el.clientWidth
-  if (el && typeof ResizeObserver !== 'undefined') {
-    rpObserver = new ResizeObserver((entries) => {
-      const w = entries[entries.length - 1]?.contentRect.width ?? el.clientWidth
-      if (w > 0) rpWidth.value = Math.round(w)
-      if (treeWidth.value > splitMax.value) treeWidth.value = splitMax.value
-    })
-    rpObserver.observe(el)
-  }
-  window.addEventListener('resize', onViewportResize)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('visibilitychange', onVisibilityChange)
-  window.removeEventListener('resize', onViewportResize)
-  rpObserver?.disconnect()
   document.documentElement.classList.remove('tor-split-dragging')
   // ITEM 3: the finished-run cadence timer dies with the view
   if (finishedTimer) {
@@ -3330,39 +3223,16 @@ const durationText = computed(() => {
              under Tests; the height-capped panel and its compact fold
              are retired. -->
       <div class="rp-pane-head">
-        <div
-          ref="paneTabsEl"
-          class="rp-pane-tabs"
-          role="tablist"
-          aria-label="Run summary sections"
-          :data-scroll="paneTabsFade"
-          @keydown="onPaneTabsKeydown"
-        >
-          <button
-            v-for="t in PANE_TABS"
-            :id="`pane-tab-${t.key}`"
-            :key="t.key"
-            type="button"
-            class="rp-pane-tab"
-            role="tab"
-            :aria-selected="paneTab === t.key"
-            :tabindex="paneTab === t.key ? 0 : -1"
-            :data-testid="`pane-tab-${t.key}`"
-            @click="onPaneTabClick(t.key)"
-          >
-            <PreactIsland
-              class="rp-pane-tab-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: t.icon, size: 'xs' }"
-            />
-            <span class="rp-pane-tab-label">{{ t.label }}</span>
-            <PreactIsland
-              v-if="paneTabCount(t.key) > 0"
-              :comp="Counter"
-              :island-props="{ count: paneTabCount(t.key), size: 's' }"
-            />
-          </button>
-        </div>
+        <!-- the SHARED strip (fix-case-view-parity P1-6): PaneTabStrip
+             carries the anatomy + WAI-ARIA pattern once for every
+             surface — ids keep the pinned pane-tab-* names -->
+        <PaneTabStrip
+          :tabs="paneTabDefs"
+          :model-value="paneTab"
+          label="Run summary sections"
+          id-prefix="pane-tab"
+          @update:model-value="onPaneTabClick($event as PaneTab)"
+        />
       </div>
       <!-- THE TAB PANES (task 2 persistence): each pane is its own
              scroll container, mounts on first visit, and STAYS MOUNTED
@@ -4638,12 +4508,11 @@ const durationText = computed(() => {
 .rp {
   display: grid;
   grid-template-columns: v-bind(rpColumns);
-  /* the tree's indent ladder (fix-mobile-report ask 8): the desktop
-   * step DROPPED 30 → 24 (the owner: "decrease indentation (also on
-   * desktop…)"), the compact tier tightens further below — the
-   * ladder lives here so every TreeNodeRow (inline calc) and the
-   * load-more row read the SAME var */
-  --tor-tree-indent: 24px;
+  /* the tree's indent ladder (fix-mobile-report ask 8) lives in the
+   * TOKEN REGISTRY now (tokens.css's --tor-tree-indent ladder,
+   * hoisted by fix-case-view-parity per the lint law: only
+   * tokens/brand define --tor-*); every TreeNodeRow (inline calc)
+   * and the load-more row read the registry's var */
   /* fix round (height overflow): under the app shell the report lives
    * in .content.uncapped (padding 0, no scroll of its own — App.vue)
    * and fills that box EXACTLY; 100dvh here overflowed by the topbar
@@ -4952,85 +4821,9 @@ const durationText = computed(() => {
   flex: none;
   margin: var(--tor-space-2) var(--tor-space-3) 0;
 }
-/* ── ITEM 2 (report-v3): the run-summary TAB strip — the L1 detail-tab
- * ── vocabulary (bottom-accent underline, quiet icons, Counter islands)
- * ── sized for the pane (the left column clamps at ~340px: tight gaps,
- * ── horizontal overflow never grows a scrollbar) */
-.rp-pane-tabs {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--color-border-default);
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex: none;
-  padding: 0 var(--tor-space-2);
-  background: var(--color-bg-raised);
-}
-.rp-pane-tabs::-webkit-scrollbar {
-  display: none;
-}
-/* M5 (fix-one-shell): the overflow affordance — the strip scrolls
- * with the bar hidden and the fade masks (keyed to data-scroll /
- * useScrollFades, the C3 pattern the defect detail ships) mark the
- * edge(s) that hold more tabs; smooth scroll is motion-safe only */
-.rp-pane-tabs[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
-}
-.rp-pane-tabs[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
-}
-.rp-pane-tabs[data-scroll='middle'] {
-  mask-image:
-    linear-gradient(to right, transparent 0, #fff 24px),
-    linear-gradient(to left, transparent 0, #fff 24px);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .rp-pane-tabs {
-    scroll-behavior: smooth;
-  }
-}
-.rp-pane-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  padding: 7px 8px;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-  margin-bottom: -1px;
-}
-.rp-pane-tab:hover {
-  color: var(--color-text-primary);
-}
-.rp-pane-tab[aria-selected='true'] {
-  color: var(--color-intent-primary-text);
-  border-bottom-color: var(--color-intent-primary-bg);
-}
-.rp-pane-tab:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-/* the tab icon: quiet, never the selected accent (the label carries
- * state — the detail-strip law) */
-.rp-pane-tab-icon :deep(.preact-island),
-.rp-pane-tab-icon :deep(svg),
-.rp-pane-tab-icon {
-  display: inline-flex;
-  color: var(--color-text-secondary);
-}
-.rp-pane-tab[aria-selected='true'] .rp-pane-tab-icon {
-  color: var(--color-text-secondary); /* the icon stays quiet when selected */
-}
-.rp-pane-tab-label {
-  min-width: 0;
-}
+/* ── ITEM 2 (report-v3): the run-summary TAB strip's CSS lives in the
+ * ── SHARED PaneTabStrip component now (fix-case-view-parity P1-6);
+ * ── the pane-head keeps only its own box */
 /* the Meta tab's sections ride MetadataSection's own anatomy; the
  * one-column kv grid adaptation for the narrow pane mount stays */
 .rp-meta :deep(.meta-grid) {
@@ -6279,9 +6072,7 @@ const durationText = computed(() => {
  * StatusLetter swaps the glyphs; TreeNodeRow owns the 30px rows and
  * the end-truncated names). */
 @media (max-width: 640px) {
-  .rp {
-    --tor-tree-indent: 14px;
-  }
+  /* the compact indent comes from the registry ladder (tokens.css) */
   /* the status row's phone law (fix round): nowrap + touch-scroll +
    * the edge fades ONLY at this tier — above 640 it wraps (the
    * "Skipp" cut on narrow-desktop panes died with the base rule) */
@@ -6349,9 +6140,8 @@ const durationText = computed(() => {
     width: 36px;
     height: 36px;
   }
-  .rp-pane-tab {
-    padding: 6px 6px;
-  }
+  /* the pane tabs' compact padding lives in the shared PaneTabStrip's
+   * own ≤640 block now (the strip is its component) */
 }
 </style>
 
