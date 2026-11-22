@@ -743,24 +743,33 @@ demo_base := env_var_or_default("DEMO_BASE", "http://127.0.0.1") + ":" + demo_po
 # .demo/, auth-free loopback). Idempotent: re-runs reuse a live server.
 [group('demo')]
 _demo-serve:
-    @mkdir -p .demo
-    @if [ -f .demo/serve.pid ] && kill -0 $(cat .demo/serve.pid) 2>/dev/null; then \
-        echo "demo: server already running (pid $(cat .demo/serve.pid)) at {{ demo_base }}"; \
-        exit 0; \
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p .demo
+    # ONE shell for the whole recipe: the early return must end the
+    # RECIPE, not one recipe line's shell (the both-messages bug).
+    if [ -f .demo/serve.pid ] && kill -0 "$(cat .demo/serve.pid)" 2>/dev/null \
+        && curl -sf {{ demo_base }}/healthz >/dev/null 2>&1; then
+        echo "demo: server already running (pid $(cat .demo/serve.pid)) at {{ demo_base }}"
+        exit 0
     fi
-    @go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
+    go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
         -o .demo/testorama ./cmd/testorama
-    @echo "demo: starting server at {{ demo_base }} — auth=none (loopback only), sqlite+fs under .demo/, log .demo/serve.log"
-    @(TESTORAMA_ADDR=${DEMO_ADDR:-127.0.0.1:{{ demo_port }}} \
+    echo "demo: starting server at {{ demo_base }} — auth=none (loopback only), sqlite+fs under .demo/, log .demo/serve.log"
+    ( TESTORAMA_ADDR=${DEMO_ADDR:-127.0.0.1:{{ demo_port }}} \
         TESTORAMA_DB=sqlite://.demo/testorama.db \
         TESTORAMA_STORAGE=fs://.demo/data \
         TESTORAMA_AUTH=none \
-        ./.demo/testorama serve >> .demo/serve.log 2>&1 & echo $! > .demo/serve.pid)
-    @for i in $(seq 1 60); do \
-        curl -sf {{ demo_base }}/healthz >/dev/null 2>&1 && { echo "demo: server ready ({{ demo_base }}/healthz)"; exit 0; }; \
-        sleep 0.25; \
-    done; \
-    echo "demo: server did not become ready — check .demo/serve.log" >&2; exit 1
+        ./.demo/testorama serve >> .demo/serve.log 2>&1 & echo $! > .demo/serve.pid )
+    for i in $(seq 1 60); do
+        if curl -sf {{ demo_base }}/healthz >/dev/null 2>&1; then
+            echo "demo: server ready ({{ demo_base }}/healthz)"
+            exit 0
+        fi
+        sleep 0.25
+    done
+    echo "demo: server did not become ready — check .demo/serve.log" >&2
+    exit 1
 
 # Run the example suite once, local only (no server, no upload). Fails by
 # design: the suite ships a deterministic failure palette (DEVELOPMENT.md).
@@ -2081,7 +2090,10 @@ _example-huge results="4000" *flags: _demo-serve
     set -euo pipefail
     out="examples/synthetic/.allure-results"
     mkdir -p "$out"
-    go run ./examples/synthetic/gen -results "{{ results }}" -out "$out" -force -quiet {{ flags }}
+    echo "examples: generating {{ results }} results (~10s)..."
+    go run ./examples/synthetic/gen -results "{{ results }}" -out "$out" -force -quiet {{ flags }} \
+        && echo "examples: generated $(find "$out" -type f | wc -l) files, $(du -sh "$out" | cut -f1)"
+    echo "examples: uploading to {{ demo_base }} (progress in .demo/huge-upload.jsonl)..."
     ref="huge-{{ results }}-$(date +%Y%m%d%H%M%S)"
     ./.demo/testorama watch --once \
         --api-url {{ demo_base }} --project examples-huge \
