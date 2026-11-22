@@ -12,6 +12,7 @@ package server_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -135,6 +136,64 @@ func TestFinishedRunDataCaching(t *testing.T) {
 		}
 		if code == 200 && hdr.Get("Cache-Control") == frozenCC {
 			t.Fatalf("%s: live run must not answer the frozen policy", path)
+		}
+	}
+}
+
+// The retro review's fix-1 law: ERROR ANSWERS NEVER CARRY THE FROZEN
+// POLICY. runDataCaching stamps ETag + max-age=300 BEFORE the handler
+// validates (the cheap pre-check answers 304 ahead of the expensive
+// query), so without the error-writer guard a bad limit (400) or an
+// invisible run (404) on a FINISHED run would cache the error body for
+// five minutes. Every error answer must carry the API plane's no-store
+// default and no validator.
+func TestFinishedCacheErrorAnswersNeverCached(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "alpha")
+	run := hideITIngest(t, e, "retro-cache-run")
+
+	// the bad limit on every runDataCaching surface: 400 + no-store + no
+	// etag (the tree and census write their 400s directly through
+	// writeJSON too — the guard lives in the ONE error writer)
+	for _, path := range []string{
+		"/api/v1/projects/alpha/testruns/" + run + "/results?limit=abc",
+		"/api/v1/projects/alpha/testruns/" + run + "/results/tree?limit=abc&group_by=suite",
+		"/api/v1/projects/alpha/testruns/" + run + "/failure-groups?limit=abc",
+	} {
+		status, hdr, b := e.call("GET", path, adminToken, nil, nil)
+		if status != http.StatusBadRequest {
+			t.Fatalf("%s: %d %v (want the bad-limit 400)", path, status, b)
+		}
+		if cc := hdr.Get("Cache-Control"); cc != "no-store" {
+			t.Fatalf("%s: error Cache-Control = %q, want no-store", path, cc)
+		}
+		if et := hdr.Get("ETag"); et != "" {
+			t.Fatalf("%s: error carries etag %q", path, et)
+		}
+	}
+
+	// the invisible run: the run EXISTS and is finished (the pre-check
+	// found it and stamped the policy), but the hidden-run boundary 404s
+	// the data read for a caller without ?show=hidden
+	if status, _, b := e.call("POST", "/api/v1/projects/alpha/testruns/"+run+"/hide",
+		adminToken, strings.NewReader(`{"reason":"retro fix 1"}`), nil); status != http.StatusOK {
+		t.Fatalf("hide: %d %v", status, b)
+	}
+	for _, path := range []string{
+		"/api/v1/projects/alpha/testruns/" + run + "/results?limit=10",
+		"/api/v1/projects/alpha/testruns/" + run + "/results/tree?group_by=suite",
+		"/api/v1/projects/alpha/testruns/" + run + "/failure-groups",
+	} {
+		status, hdr, _ := e.call("GET", path, adminToken, nil, nil)
+		if status != http.StatusNotFound {
+			t.Fatalf("%s: %d (want the invisible-run 404)", path, status)
+		}
+		if cc := hdr.Get("Cache-Control"); cc != "no-store" {
+			t.Fatalf("%s: 404 Cache-Control = %q, want no-store", path, cc)
+		}
+		if et := hdr.Get("ETag"); et != "" {
+			t.Fatalf("%s: 404 carries etag %q", path, et)
 		}
 	}
 }

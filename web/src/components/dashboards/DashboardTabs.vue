@@ -1125,10 +1125,13 @@ defineExpose({
   display: none;
 }
 .dtabs-list.scroll[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  /* the EDGE LAW (useScrollFades): 'start' = scrolled to the start,
+   * more tabs to the RIGHT, so the RIGHT edge dissolves — the old
+   * pair faded the edge that held nothing (the retro review's fix 5) */
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
 }
 .dtabs-list.scroll[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
 }
 .dtabs-list.scroll[data-scroll='middle'] {
   mask-image:
@@ -1170,10 +1173,12 @@ defineExpose({
   display: none;
 }
 .dchips[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+  /* the EDGE LAW (useScrollFades, the mirrored pair above): 'start' =
+   * more chips to the RIGHT, so the RIGHT edge dissolves */
+  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
 }
 .dchips[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
 }
 .dchips[data-scroll='middle'] {
   mask-image:

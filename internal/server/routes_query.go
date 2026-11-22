@@ -559,8 +559,9 @@ func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 // viewer data already ships (serveSynthesized). A reload then reuses
 // the stored response (or the free 304) instead of re-transferring
 // the whole projection. The etag hashes every input: org, project,
-// run, lifecycle, result_seq and the FULL query string (filters,
-// order, pagination, fields and show-hidden all vary it). Live runs
+// run, lifecycle, result_seq, the FULL query string (filters, order,
+// pagination, fields and show-hidden all vary it), the PRINCIPAL
+// boundary and the resolved show-hidden flag (fix 4 below). Live runs
 // and misses keep the no-store default (mutable data, nothing won).
 // Returns true when the conditional GET answered 304 — the caller
 // returns immediately, skipping the expensive query.
@@ -573,8 +574,26 @@ func (s *Server) runDataCaching(w http.ResponseWriter, r *http.Request, project,
 	if !ok || lifecycle == "live" {
 		return false
 	}
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%d|%s",
-		s.org(r), project, testRun, lifecycle, seq, r.URL.RawQuery)))
+	// THE PRINCIPAL BOUNDARY RIDES THE ETAG (the retro review's fix 4):
+	// the standing-filter seam is principal-aware (a user's boundary
+	// composes their groups' predicates + their own), so two principals
+	// hitting the SAME url can hold different bytes under one validator.
+	// The hash folds the principal identity (kind:id; instance admins
+	// and none-mode collapse to the unbounded class — they share bytes
+	// by construction) plus the resolved show-hidden flag (the ?show=
+	// hidden param is role-gated: a viewer asking for it silently gets
+	// the ordinary view, so the URL alone does not vary the answer).
+	// Standing-filter EDITS move the answer within the boundary's own
+	// 15s resolution TTL — the same staleness posture the visibility
+	// seam already ships; a full boundary digest per conditional GET
+	// would cost more than the projection read the etag saves.
+	who := "unbounded" // none-mode / instance admins: no standing boundary
+	if p := auth.PrincipalFromContext(r.Context()); p != nil && !p.InstanceAdmin {
+		who = p.Kind + ":" + p.ID
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%d|%s|%s|%t",
+		s.org(r), project, testRun, lifecycle, seq, r.URL.RawQuery, who,
+		s.showHidden(r, project))))
 	etag := "rd-" + hex.EncodeToString(sum[:16])
 	w.Header().Set("ETag", quoteETag(etag))
 	w.Header().Set("Cache-Control", "private, max-age=300")

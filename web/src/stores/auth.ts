@@ -26,6 +26,7 @@
  */
 import { defineStore } from 'pinia'
 import { api, storeKey } from '@/api/client'
+import { __resetReportCache } from '@/lib/reportCache'
 import type { LoginResponse, MeProfile } from '@/api/types'
 
 export type AuthState = 'loading' | 'user' | 'principal' | 'anonymous' | 'signed-out' | 'unknown'
@@ -162,6 +163,14 @@ export const useAuthStore = defineStore('auth', {
       } catch {
         /* the session may already be gone — clearing locally is still right */
       }
+      // the report cache must never outlive the session (the retro
+      // review's fix 3): the tor.rc.* entries are principal-scoped
+      // data — clear them BEFORE the keychange wave refetches, so the
+      // next user in this tab never sees the previous user's frozen
+      // projections. (reportCache also self-clears on tor:keychange;
+      // this is the explicit logout-side guarantee even if the report
+      // views never mounted in this tab.)
+      __resetReportCache()
       storeKey('')
       window.dispatchEvent(new CustomEvent('tor:keychange'))
       this.profile = null

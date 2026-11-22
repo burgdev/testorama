@@ -726,6 +726,18 @@ func (s *Server) Metrics() *obs.Metrics { return s.metrics }
 
 func (s *Server) writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	// ERROR ANSWERS NEVER CARRY FRESHNESS (the retro review's fix 1):
+	// the finished-run pre-check (runDataCaching) stamps ETag +
+	// `private, max-age=300` BEFORE the handler's own validation runs,
+	// so a 400 (bad limit), 404 (invisible run) or 500 slipping past
+	// that stamp would otherwise cache the ERROR for five minutes.
+	// Every JSON error path funnels through this writer — strip the
+	// validator and force the API plane's no-store default, so only
+	// successful (or 304) answers ever carry the frozen policy.
+	if status >= 400 {
+		w.Header().Del("ETag")
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		s.log.Error("write response", "err", err)

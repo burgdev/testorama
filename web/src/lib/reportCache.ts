@@ -98,10 +98,16 @@ export async function swrApi<T>(path: string, opts: Pick<ApiOptions, 'params' | 
   const url = buildUrl(path, opts.params).toString()
   const hit = readEntry(url)
   if (hit && hit.finished) {
-    // stale-while-revalidate: serve NOW, true up behind the paint
+    // stale-while-revalidate: serve NOW, true up behind the paint.
+    // THE SPLIT-DEPLOYMENT LAW (the retro review's fix 2): revalidate
+    // with the ORIGINAL path + params — the absolute URL is the CACHE
+    // KEY only. Handing api() the absolute url would re-prepend
+    // apiBase() inside buildUrl ('https://api.xhttps://…') in a split
+    // deployment, so every revalidation would reject and the rejection
+    // is swallowed below — the stale entry would live forever.
     let refreshed = true
-    void api<unknown>(url, {
-      signal: opts.signal,
+    void api<unknown>(path, {
+      ...opts,
       onResponse: (resp) => {
         refreshed = isFinished(resp)
       },
@@ -143,4 +149,14 @@ export function __resetReportCache(): void {
   } catch {
     /* storage unavailable */
   }
+}
+
+// THE SESSION LIFETIME LAW (the retro review's fix 3): the frozen
+// projections are PRINCIPAL-scoped server-side (the etag folds the
+// visibility boundary), so the client cache must never outlive the
+// auth session — a logout/login swap in the same tab would otherwise
+// serve the previous user's projections. Every tor:keychange (login,
+// logout, an API-key swap in Settings) wipes both tiers.
+if (typeof window !== 'undefined') {
+  window.addEventListener('tor:keychange', () => __resetReportCache())
 }
