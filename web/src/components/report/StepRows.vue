@@ -33,11 +33,13 @@
  */
 import type { ViewerStep } from '@/api/types'
 import { computed } from 'vue'
+import { allureDuration } from '@/lib/format'
 import { PreactIsland } from '@/lib/preactIsland'
 import { ArrowButton, TreeItemIcon, allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import AttachmentChip from './AttachmentChip.vue'
 import TracebackView from './TracebackView.vue'
 import { expansionOf } from './stepExpansion'
+import { subtreeWindow } from './stageTiming'
 
 
 const props = withDefaults(
@@ -81,18 +83,30 @@ function countDescendantAttachments(step: ViewerStep): number {
   }, 0)
 }
 
-/** step duration from start/stop when the doc carries them (the current
- * synthesis drops step timings — "unknown" is the honest answer, exactly
- * what the vendored pane shows for the same data) */
-function stepDuration(step: ViewerStep): string {
-  const st = (step as ViewerStep & { start?: number; stop?: number }).start
-  const sp = (step as ViewerStep & { start?: number; stop?: number }).stop
-  if (typeof st === 'number' && typeof sp === 'number' && sp > st) {
-    const ms = sp - st
-    if (ms < 1000) return `${Math.round(ms)}ms`
-    return `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`
+/** step duration — the VENDORED formatter (format.ts allureDuration,
+ * extracted from the awesome dist): undefined → "unknown", <0.5ms →
+ * "0s", else the two-unit "12s 340ms" rhythm. A COLLAPSED parent
+ * shows the SUBTREE TOTAL (the window its children span — the ruling
+ * in the change's spec): a collapsed row must answer "how long is
+ * hidden in here", and the parent's own duration under-reports when
+ * the adapter timed the children but not the parent. */
+function stepDuration(step: ViewerStep, open: boolean): string {
+  if (!open && step.steps?.length) {
+    const w = subtreeWindow([step])
+    if (w && w.stop > w.start) return allureDuration(w.stop - w.start)
   }
-  return ''
+  return allureDuration(step.duration)
+}
+
+/** THE FIXTURE FADE (fix-report-steps): the SYNTHESIS marks shared
+ *  stages (`shared: true` on the node — a window re-listed by ≥2
+ *  results of the run AND outside this result's own window; the
+ *  cross-result identity is what a naive window comparison cannot
+ *  prove — function-scoped fixtures run ADJACENT to the result window
+ *  and would over-fade). Only the stage ROOT carries the flag; the
+ *  whole subtree fades through the DOM. */
+function isSharedStage(step: ViewerStep): boolean {
+  return step.shared === true
 }
 
 
@@ -118,6 +132,8 @@ function toggleStep(step: ViewerStep, index: number) {
       v-for="(row, i) in rows"
       :key="row.step.stepId || `${i}-${row.step.name}`"
       class="row"
+      :class="{ 'shared-fixture': isSharedStage(row.step) }"
+      :data-shared="isSharedStage(row.step) || undefined"
     >
       <!-- attachment child: a full-width row (Awesome's TrAttachment) -->
       <AttachmentChip
@@ -162,6 +178,14 @@ function toggleStep(step: ViewerStep, index: number) {
             class="step-name"
             :title="row.step.name"
           >{{ row.step.name }}</span>
+          <!-- THE FIXTURE FADE NOTE (fix-report-steps): a shared stage's
+               row carries the quiet badge; the whole subtree is faded
+               (opacity, below) and the title explains why -->
+          <span
+            v-if="isSharedStage(row.step)"
+            class="shared-note"
+            title="Fixture ran outside this test's own window, not re-run here"
+          >shared</span>
           <!-- TrStepInfo (Awesome source, exact): recursive step count
                with ↳ icon, attachment count with 📎 icon, duration. Pinned
                FIXED at the far right; the hover-revealed expand arrow is the
@@ -192,7 +216,7 @@ function toggleStep(step: ViewerStep, index: number) {
               />
               <span class="step-info-num">{{ countDescendantAttachments(row.step) }}</span>
             </span>
-            <span class="step-info-dur">{{ stepDuration(row.step) || 'unknown' }}</span>
+            <span class="step-info-dur">{{ stepDuration(row.step, row.open) }}</span>
           </span>
         </summary>
         <div
@@ -251,9 +275,18 @@ function toggleStep(step: ViewerStep, index: number) {
           :title="row.step.name"
         ><span class="end-bidi">{{ row.step.name }}</span></span>
         <span
+          v-if="isSharedStage(row.step)"
+          class="shared-note"
+          title="Fixture ran outside this test's own window, not re-run here"
+        >shared</span>
+        <span
           v-if="row.step.parameters?.length"
           class="step-params-inline"
         >{{ row.step.parameters.map((p) => `${p.name}: ${paramText(p.value)}`).join(' · ') }}</span>
+        <!-- every row carries its duration (fix-report-steps task 2 —
+             the vendored pane renders it on leaves too; "unknown" when
+             the adapter wrote no timing) -->
+        <span class="step-info"><span class="step-info-dur">{{ stepDuration(row.step, true) }}</span></span>
       </div>
     </li>
   </ul>
@@ -272,6 +305,28 @@ function toggleStep(step: ViewerStep, index: number) {
 }
 .row {
   min-width: 0;
+}
+/* THE FIXTURE FADE (fix-report-steps task 3): a shared stage's row
+ * (and its whole subtree — the opacity cascades) renders dimmed; the
+ * badge explains why. Hover restores a little so the content stays
+ * readable when inspected. */
+.row.shared-fixture {
+  opacity: 0.55;
+}
+.row.shared-fixture:hover {
+  opacity: 0.8;
+}
+.shared-note {
+  flex: none;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--tor-radius-control);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-min);
+  line-height: 16px;
+  white-space: nowrap;
 }
 .row + .row {
   border-top: 1px solid var(--color-border-subtle);

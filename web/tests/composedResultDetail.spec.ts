@@ -29,6 +29,7 @@ vi.mock('@/api/client', async () => {
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import { resultDocUrl } from '@/components/report/resultDoc'
+import { sharedFixturesHidden } from '@/components/report/stepExpansion'
 const ComposedResultDetail = (await import('@/components/report/ComposedResultDetail.vue')).default
 // PRE-LOAD the lazy report route target (the dot pushes onto it)
 await import('@/views/TestRunReportView.vue')
@@ -183,6 +184,10 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.innerHTML = ''
+  // module-level report state resets between tests (the shared-fixture
+  // toggle is SESSION-wide by design — a test that hides shared stages
+  // must not leak the hidden state into the next mount)
+  sharedFixturesHidden.value = false
 })
 
 describe('ComposedResultDetail — the one-fetch contract', () => {
@@ -557,8 +562,10 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(sev.find('.severity-name').text()).toBe('Critical')
     // the tags row spacing law is pinned at its source (jsdom runs no SFC
     // styles — the scrollLaw rule-pinning pattern): gap 8px, never 4px
+    // (lastIndexOf: the file carries a second .tags-below inside the
+    // ≤640 media block — the law lives in the trailing base block)
     const src = readFileSync(resolve(process.cwd(), 'src/components/report/ComposedResultDetail.vue'), 'utf8')
-    const tagsBlock = src.slice(src.indexOf('.tags-below {'), src.indexOf('.tags-below {') + 400)
+    const tagsBlock = src.slice(src.lastIndexOf('.tags-below {'), src.lastIndexOf('.tags-below {') + 400)
     expect(tagsBlock).toContain('gap: 8px')
     w.unmount()
   })
@@ -641,10 +648,9 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('stage durations render compactly next to the total when the doc carries step timings (only non-zero stages)', async () => {
-    // the synthesized doc drops step timings today (server pickup in
-    // flight); when convStepList carries start/stop, the header lights up —
-    // pin the render path with a timed doc
+  it('fix-report-steps task 4: the header duration row — clock icon + three values (setup/teardown faded, body bold), plain total when untimed', async () => {
+    // TIMED doc: setup 0.8s, body falls back to the doc duration (5ms),
+    // teardown 0.2s — the composite renders all three, vendored format
     const timedDoc: ResultDetail = JSON.parse(JSON.stringify(doc))
     const sb0 = (timedDoc.setup ?? [])[0] as ViewerStep & { start?: number; stop?: number }
     sb0.start = 1000; sb0.stop = 1800 // setup 0.8s
@@ -657,12 +663,28 @@ describe('ComposedResultDetail — composed sections', () => {
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
     })
-    const w = await mountDetail()
-    const header = w.find('.info')
-    expect(header.text()).toContain('800ms') // humanDuration(0.8s) sub-second form
-    expect(header.text()).toContain('200ms')
-    const stages = w.findAll('.info-stage')
-    expect(stages).toHaveLength(2)
+    let w = await mountDetail()
+    const row = w.find('[data-testid="info-duration-row"]')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toContain('800ms') // allureDuration(0.8s)
+    expect(row.text()).toContain('200ms')
+    expect(row.find('.dur-body').text()).toBe('5ms') // doc.duration fallback, BOLD
+    expect(row.findAll('.dur-stage.dur-faded')).toHaveLength(2) // setup + teardown
+    expect(row.find('.info-dur-icon').exists()).toBe(true) // the clock icon
+    w.unmount()
+
+    // UNTIMED doc (classic arrays): no stage timings → the plain bold
+    // total keeps the slot (no composite)
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return doc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    w = await mountDetail()
+    expect(w.find('[data-testid="info-duration-row"]').exists()).toBe(false)
+    expect(w.find('.info-duration').text()).toContain('5ms')
     w.unmount()
   })
 
@@ -728,38 +750,220 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('D0.4 stage groups: OPEN by default (the oracle renders them expanded), collapsible via the tri-state', async () => {
+  it('fix-report-steps task 1: stage defaults — setup/teardown COLLAPSED, body open (the owner\'s ruling); a first failure in setup opens Set up', async () => {
+    // DEFAULTS (the doc has its failure in the BODY): body expanded,
+    // setup + teardown collapsed
     const w = await mountDetail()
     const setup = w.find('[data-testid="composed-setup"]')
     expect(setup.exists()).toBe(true)
     expect(setup.text()).toContain('Set up')
-    // open by default — the steps are visible with no click (awesome
-    // renders the body expanded on selection)
+    expect(setup.find('.steps-body').exists()).toBe(false) // collapsed
+    expect(setup.find('.steps-head').attributes('aria-expanded')).toBe('false')
+    const teardown = w.find('[data-testid="composed-teardown"]')
+    expect(teardown.find('.steps-body').exists()).toBe(false) // collapsed
+    // the BODY is open (and carries the failed path)
+    const body = w.find('[data-testid="composed-steps"]')
+    expect(body.text()).toContain('assert total')
+    // a click opens the section (tri-state from collapsed → first)
+    await setup.find('.steps-head').trigger('click')
+    await flushPromises()
     expect(setup.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
-    // the head cycles: onlyLeaves subtree open → 'none' (section closes)
+    // …and closes again
+    // (onlyLeaves subtree: open → 'none' → section closes)
     await setup.find('.steps-head').trigger('click')
     await flushPromises()
     expect(setup.find('.steps-body').exists()).toBe(false)
-    // …and back: collapsed-all → 'first' reopens it
-    await setup.find('.steps-head').trigger('click')
+    w.unmount()
+
+    // THE RULE: a doc whose FIRST failed/broken step lives in Set up
+    // opens the setup section (a broken fixture must reveal itself)
+    const brokenSetup: ResultDetail = JSON.parse(JSON.stringify(doc))
+    ;((brokenSetup.setup ?? [])[0] as ViewerStep).status = 'failed'
+    ;((brokenSetup.setup ?? [])[0].steps ?? [])[0].status = 'failed'
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return brokenSetup
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w2 = await mountDetail()
+    const setup2 = w2.find('[data-testid="composed-setup"]')
+    expect(setup2.find('.steps-body').exists()).toBe(true) // OPEN by the rule
+    expect(setup2.find('.steps-head').attributes('aria-expanded')).toBe('true')
+    // the teardown stays collapsed (its failure-free)
+    expect(w2.find('[data-testid="composed-teardown"]').find('.steps-body').exists()).toBe(false)
+    w2.unmount()
+  })
+
+  it('fix-report-steps task 3: shared fixture stages fade + note, and the toggle hides them entirely', async () => {
+    // the synthesis marks shared stages (`shared: true` — the window
+    // re-listed by ≥2 results AND outside this result's window); the
+    // doc carries one shared + one fresh before stage, one shared after
+    const sharedDoc: ResultDetail = JSON.parse(JSON.stringify(doc))
+    ;(sharedDoc.setup ?? [])[0].shared = true
+    const freshStage: ViewerStep = {
+      stepId: 'sb-fresh', name: 'per_test_env', status: 'passed', type: 'step',
+      parameters: [], steps: [{ stepId: 'sb-fresh-1', name: 'fresh context', status: 'passed', type: 'step', parameters: [], steps: [] }],
+    }
+    sharedDoc.setup = [...(sharedDoc.setup ?? []), freshStage]
+    ;(sharedDoc.teardown ?? [])[0].shared = true
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return sharedDoc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    const setup = w.find('[data-testid="composed-setup"]')
+    await setup.find('.steps-head').trigger('click') // open (collapsed by default)
     await flushPromises()
-    expect(setup.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
+    // the shared stage row fades + carries the note; the fresh one does not
+    const sharedRow = setup.findAll('.row').find((r) => r.text().includes('dashboard_session'))
+    expect(sharedRow?.classes()).toContain('shared-fixture')
+    expect(sharedRow?.find('.shared-note').text()).toBe('shared')
+    const freshRow = setup.findAll('.row').find((r) => r.text().includes('per_test_env'))
+    expect(freshRow?.classes()).not.toContain('shared-fixture')
+    expect(freshRow?.find('.shared-note').exists()).toBe(false)
+    // the toggle is present (this result carries shared stages) and hides them
+    const toggle = setup.find('[data-testid="shared-fixture-toggle"]')
+    expect(toggle.exists()).toBe(true)
+    expect(setup.text()).toContain('dashboard_session')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(setup.text()).not.toContain('dashboard_session')
+    expect(setup.text()).toContain('per_test_env') // fresh stages stay
+    w.unmount()
 
-    const teardown = w.find('[data-testid="composed-teardown"]')
-    expect(teardown.exists()).toBe(true)
-    expect(teardown.text()).toContain('Tear down')
-    // open by default — teardown steps visible immediately
-    expect(teardown.text()).toContain('release session')
+    // ALL-shared section: the honest empty note + the one-click restore
+    // (reset the session toggle first — part 1 left it hidden; the module
+    // state survives mounts by design)
+    sharedFixturesHidden.value = false
+    const allShared: ResultDetail = JSON.parse(JSON.stringify(doc))
+    ;(allShared.setup ?? [])[0].shared = true
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return allShared
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w2 = await mountDetail()
+    const setup2 = w2.find('[data-testid="composed-setup"]')
+    await setup2.find('.steps-head').trigger('click')
+    await flushPromises()
+    await setup2.find('[data-testid="shared-fixture-toggle"]').trigger('click')
+    await flushPromises()
+    const note = w2.find('[data-testid="setup-all-shared"]')
+    expect(note.exists()).toBe(true)
+    expect(note.text()).toContain('All setup fixtures ran outside this test')
+    await note.find('button').trigger('click') // Show them — restores
+    await flushPromises()
+    expect(w2.find('[data-testid="composed-setup"]').text()).toContain('dashboard_session')
+    w2.unmount()
 
-    // the test body section carries its own (distinct) recursion — all
-    // three groups coexist on Overview, each open
+    // FIX ROUND — the span law: a shared stage's window NEVER counts
+    // toward the section's span (the deep-hierarchy specimen's teardown
+    // read ~168ms when its real teardown was ~1ms — the session window
+    // polluted it), and the eye toggle does NOT flip the span (a
+    // visibility choice, never a redefinition of the stage's own cost).
+    sharedFixturesHidden.value = false
+    const spanDoc: ResultDetail = JSON.parse(JSON.stringify(doc))
+    const sharedBig = (spanDoc.setup ?? [])[0]
+    sharedBig.shared = true
+    sharedBig.start = 0
+    sharedBig.stop = 168_000 // the polluting session window (168s)
+    const freshSmall: ViewerStep = { ...freshStage, start: 1000, stop: 1010 } // 10ms of real setup
+    spanDoc.setup = [sharedBig, freshSmall]
+    ;((spanDoc.teardown ?? [])[0]).shared = true
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return spanDoc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w3 = await mountDetail()
+    const setup3 = w3.find('[data-testid="composed-setup"]')
+    // the header shows ONLY the fresh window (10ms), never the shared 168s
+    const dur = setup3.find('.steps-head-dur')
+    expect(dur.exists()).toBe(true)
+    expect(dur.text()).toBe('10ms')
+    // FIX ROUND — the toggle is a SIBLING of the head button inside the
+    // steps-head-row wrapper (a button inside a button is invalid HTML;
+    // Firefox misdispatched the clicks)
+    expect(setup3.find('.steps-head [data-testid="shared-fixture-toggle"]').exists()).toBe(false)
+    expect(setup3.find('.steps-head-row > [data-testid="shared-fixture-toggle"]').exists()).toBe(true)
+    // hiding the shared stages does NOT change the span
+    await setup3.find('[data-testid="shared-fixture-toggle"]').trigger('click')
+    await flushPromises()
+    expect(setup3.find('.steps-head-dur').text()).toBe('10ms')
+    w3.unmount()
+  })
+
+  it('fix-report-steps task 2: per-step durations on every row (the vendored formatter, the 0s rule), collapsed parents show the subtree total', async () => {
+    const timedDoc: ResultDetail = JSON.parse(JSON.stringify(doc))
+    // body: a leaf 0-length (start==stop → "0s") + a parent whose window
+    // spans its children (collapsed shows the WINDOW)
+    timedDoc.steps = [
+      { stepId: 't0', name: 'instant check', status: 'passed', type: 'step', parameters: [], steps: [], start: 100, stop: 100, duration: 0 },
+      {
+        stepId: 't1', name: 'parent window', status: 'passed', type: 'step', parameters: [],
+        start: 1000, stop: 1500, duration: 500,
+        steps: [
+          { stepId: 't1a', name: 'child a', status: 'passed', type: 'step', parameters: [], steps: [], start: 1000, stop: 1300, duration: 300 },
+          { stepId: 't1b', name: 'child b', status: 'passed', type: 'step', parameters: [], steps: [], start: 1300, stop: 1500, duration: 200 },
+        ],
+      },
+    ]
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return timedDoc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
     const body = w.find('[data-testid="composed-steps"]')
-    expect(body.text()).toContain('Test body')
-    expect(body.text()).toContain('assert total')
-    const branch = body.find('details.step summary')
-    if (branch.exists()) await branch.trigger('click')
+    // LEAF durations render (the 0-length rule: "0s", never "0ms")
+    const leaf = body.findAll('[data-testid="step-leaf"]').find((r) => r.text().includes('instant check'))
+    expect(leaf?.text()).toContain('0s')
+    // the PARENT (expanded by the roots-open default) shows its OWN duration
+    const parent = body.findAll('details.step').find((d) => d.text().includes('parent window'))
+    expect(parent?.find('.step-info-dur').text()).toBe('500ms')
+    // collapsing it swaps to the SUBTREE total (window 1000→1500 = 500ms;
+    // a nested-children doc would differ from the own duration)
+    await parent!.find('summary').trigger('click')
     await flushPromises()
-    expect(body.text()).toContain('assert total')
+    expect(parent!.find('.step-info-dur').text()).toBe('500ms')
+    // untimed rows stay honest ("unknown")
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return doc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w2 = await mountDetail()
+    const untimedLeaf = w2.find('[data-testid="composed-steps"]').findAll('[data-testid="step-leaf"]')[0]
+    expect(untimedLeaf.text()).toContain('unknown')
+    w2.unmount()
+    w.unmount()
+  })
+
+  it('fix-report-steps task 5: the subtitle renders the RAW fullName with the copy-first pattern (no Report/ crumbs)', async () => {
+    const w = await mountDetail()
+    const row = w.find('[data-testid="fullname-row"]')
+    expect(row.exists()).toBe(true)
+    // ONE raw string — no "Report" prefix, no crumb separators
+    expect(row.find('.info-fullname-text').text()).toBe('test_demo#test_checkout_total')
+    expect(row.text()).not.toContain('Report /')
+    expect(row.findAll('.info-crumb')).toHaveLength(0)
+    expect(row.findAll('.info-crumb-sep')).toHaveLength(0)
+    // the copy button precedes the text (the vendored pattern) and copies it
+    expect(row.find('button').classes()).toContain('info-copy')
+    expect(row.find('[data-testid="fullname-copy"]').exists()).toBe(true)
     w.unmount()
   })
 

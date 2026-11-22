@@ -18,7 +18,7 @@
  * state, so unmounting the detail view keeps the user's place.
  */
 import type { ViewerStep } from '@/api/types'
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 
 const FAILED = new Set(['failed', 'broken'])
 
@@ -88,6 +88,13 @@ interface ResultExpansion {
 }
 
 const STORE = new Map<string, ResultExpansion>()
+
+/** SHARED-FIXTURE VISIBILITY (fix-report-steps, the owner's "maybe even
+ * enable/disable this"): session-scoped, NOT per-result — hiding shared
+ * fixtures is a reading preference about a whole report session, not a
+ * per-test expansion decision (re-toggling it on every test would be
+ * the annoyance). Default: VISIBLE (faded + noted). */
+export const sharedFixturesHidden = ref(false)
 
 /** reactive: Map mutations made here must re-render the step rows —
  * plain Maps are invisible to Vue's dependency tracking */

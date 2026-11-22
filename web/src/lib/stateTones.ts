@@ -90,11 +90,15 @@ export type StateKind = 'defect' | 'run'
 export const stateTones: Record<StateKind, Record<string, StateTone>> = {
   defect: {
     new: 'failed', // found, not yet triaged
-    known: 'broken', // acknowledged, still failing
+    // fix-defect-icon-system §2a: the Open lane is ONE lane with one
+    // red (the registry chip, the pill, the nav badge) — salmon broken
+    // keeps its single meaning, the Allure result status
+    known: 'failed', // acknowledged, still failing
     fixed: 'unstable', // fixed, verifying
     verified: 'passed', // closed: fixed
     invalid: 'skipped', // closed: not a defect
     queue: 'unknown', // suggested, waiting for triage
+    dismissed: 'neutral', // the dismissed candidate: quiet, never a hue
     muted: 'neutral', // recorded, but never a status hue
   },
   run: {

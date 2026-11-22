@@ -62,7 +62,7 @@ import type {
   ViewerAttachmentLink,
   ViewerStep,
 } from '@/api/types'
-import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
+import { absTime, humanDuration, relTime, stripAnsi, allureDuration } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
@@ -92,7 +92,8 @@ import HistoryKeyPicker from './HistoryKeyPicker.vue'
 import DescriptionSection from './DescriptionSection.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 import { historyFilterHints, matchesHistory } from '@/lib/historyFilter'
-import { expansionOf } from './stepExpansion'
+import { expansionOf, sharedFixturesHidden } from './stepExpansion'
+import { stageHasFailure, stageSpanMs } from './stageTiming'
 
 // The /core import above evaluates the design system's theme module,
 // which writes data-theme on <html> at import time (its own storage key,
@@ -418,18 +419,12 @@ const failed = computed(() => doc.value?.status === 'failed' || doc.value?.statu
 
 const heading = computed(() => doc.value?.name || props.result.name || props.result.stableKey)
 
-/** the FULLNAME breadcrumb (S1): suite#test — their header row carries it
- * with a one-click copy */
+/** the FULLNAME (fix-report-steps task 5, Allure parity): the RAW
+ *  fullName string renders as the subtitle with a copy-first button —
+ *  their test-result-fullname pattern. The old crumb TRAIL ("Report /
+ *  …") is retired: the owner's screenshot showed module context where
+ *  Allure shows the copyable full id. */
 const fullName = computed(() => doc.value?.fullName || '')
-
-/** the breadcrumb trail (round 14): Report › …crumbs — from the doc's
- *  breadcrumbs (falls back to the fullname's suite#test split) */
-const breadcrumbTrail = computed(() => {
-  const crumbs = (doc.value?.breadcrumbs ?? []).flat().filter(Boolean)
-  if (crumbs.length) return ['Report', ...crumbs]
-  if (fullName.value.includes('#')) return ['Report', ...fullName.value.split('#')]
-  return fullName.value ? ['Report', fullName.value] : []
-})
 async function copyFullName() {
   try {
     if (fullName.value) await navigator.clipboard.writeText(fullName.value)
@@ -494,27 +489,34 @@ const severityLabel = computed(() => severity.value.charAt(0).toUpperCase() + se
  *  outcomes, oldest → newest, rightmost = latest. Rendered at the END of
  *  the meta row (user call — Awesome places them right after the status
  *  pill; ours read better as a trailing trend). */
-/** stage durations: summed step timings WHEN the doc carries them (the
- *  current synthesis drops step start/stop — server pickup; renders
- *  nothing until then, exactly like Awesome's honest "unknown") */
-function stageDuration(steps: ViewerStep[]): number {
-  let total = 0
-  for (const s of steps ?? []) {
-    const st = (s as ViewerStep & { start?: number; stop?: number }).start
-    const sp = (s as ViewerStep & { start?: number; stop?: number }).stop
-    if (typeof st === 'number' && typeof sp === 'number' && sp > st) total += sp - st
-    total += stageDuration(s.steps ?? [])
-  }
-  return total
-}
-const setupDuration = computed(() => {
-  const ms = stageDuration(setupSteps.value)
-  return ms > 0 ? humanDuration(ms) : ''
+/** stage durations (fix-report-steps): the WINDOW SPAN each stage's
+ *  steps cover (max stop − min start across the subtree — stageTiming;
+ *  never a recursive duration sum: nested children sit inside the
+ *  parent's window and summing double-counts them; SHARED stage roots
+ *  excluded by law — their one-time window is another result's cost,
+ *  never this result's span, and the eye toggle does not flip it).
+ *  Values render with the vendored formatter (allureDuration —
+ *  "12s 340ms", "0s", honest "unknown" when the adapter wrote no
+ *  timing). */
+const setupMs = computed(() => stageSpanMs(doc.value?.setup ?? []))
+const teardownMs = computed(() => stageSpanMs(doc.value?.teardown ?? []))
+/** the body span; the doc's own duration stands in when the body steps
+ *  carry no timings (the result window IS the honest body answer for
+ *  classic allure2 arrays) */
+const bodyMs = computed(() => {
+  const span = stageSpanMs(doc.value?.steps ?? [])
+  return span > 0 ? span : (doc.value?.duration ?? 0)
 })
-const teardownDuration = computed(() => {
-  const ms = stageDuration(teardownSteps.value)
-  return ms > 0 ? humanDuration(ms) : ''
-})
+const setupDuration = computed(() => (setupMs.value > 0 ? allureDuration(setupMs.value) : ''))
+const teardownDuration = computed(() =>
+  teardownMs.value > 0 ? allureDuration(teardownMs.value) : '',
+)
+const bodyDuration = computed(() => allureDuration(bodyMs.value > 0 ? bodyMs.value : undefined))
+/** the three-value composite needs at least ONE timed value to render
+ *  (untimed classic docs keep the plain total) */
+const hasStageTimings = computed(
+  () => setupMs.value > 0 || stageSpanMs(doc.value?.steps ?? []) > 0 || teardownMs.value > 0,
+)
 
 const HISTORY_DOTS = 6
 /** NAMED history dots (ux-overhaul P1-7): every dot carries its
@@ -580,6 +582,13 @@ watch(
     }
     matrixLoaded.value = false
     matrixDocs.value = {}
+    // fix-report-steps: the stage collapse flags reset — a new test
+    // derives FRESH defaults (setup/teardown collapsed, the
+    // first-failure rule), the previous test's manual toggles do not
+    // leak into it
+    setupTouched.value = null
+    testTouched.value = null
+    teardownTouched.value = null
   },
 )
 
@@ -711,9 +720,51 @@ function stageToggle(stageId: string, steps: ViewerStep[], sectionOpen: boolean)
   return next !== 'none'
 }
 
-const setupOpen = ref(true)
-const testOpen = ref(true)
-const teardownOpen = ref(true)
+/** THE STAGE DEFAULTS (fix-report-steps, the owner's ruling + the
+ *  documented expansion rule):
+ *    DEFAULT  the Test body starts EXPANDED; Set up and Tear down
+ *             start COLLAPSED (the owner: "per default setup and
+ *             teardown should be collapsed" — a RULING over the
+ *             vendored report, which opens all three: its Set
+ *             up/Tear down headers default to !collapsedTrees.has(id)
+ *             with no failure awareness, measured in the dist).
+ *    RULE     a stage starts expanded instead of collapsed iff it
+ *             contains the FIRST failed/broken step in document order
+ *             (setup → body → teardown) — a failure inside a collapsed
+ *             stage (a broken fixture, a teardown crash) must reveal
+ *             itself; with no failure anywhere the plain default
+ *             holds. The body's own error item counts as a body
+ *             failure. Deterministic: same doc, same start state.
+ *  A NULL open flag means "untouched by the user" — the default derives
+ *  from the doc DYNAMICALLY (the doc loads async; the derived default
+ *  must not freeze at mount). An explicit user toggle wins and survives
+ *  until the result switches (the selection watcher resets the flags). */
+const firstFailureStage = computed<'setup' | 'body' | 'teardown' | null>(() => {
+  if (stageHasFailure(setupSteps.value)) return 'setup'
+  if (stageHasFailure(testSteps.value) || failed.value) return 'body'
+  if (stageHasFailure(teardownSteps.value)) return 'teardown'
+  return null
+})
+
+const setupTouched = ref<boolean | null>(null)
+const testTouched = ref<boolean | null>(null)
+const teardownTouched = ref<boolean | null>(null)
+
+const setupOpen = computed(() => setupTouched.value ?? firstFailureStage.value === 'setup')
+const testOpen = computed(() => testTouched.value ?? true)
+const teardownOpen = computed(
+  () => teardownTouched.value ?? firstFailureStage.value === 'teardown',
+)
+
+function onSetupToggle(open: boolean) {
+  setupTouched.value = open
+}
+function onTestToggle(open: boolean) {
+  testTouched.value = open
+}
+function onTeardownToggle(open: boolean) {
+  teardownTouched.value = open
+}
 
 const setupSteps = computed(() => doc.value?.setup ?? [])
 const testSteps = computed(() => doc.value?.steps ?? [])
@@ -722,6 +773,33 @@ const teardownSteps = computed(() => doc.value?.teardown ?? [])
 function stepCount(steps: ViewerStep[]): number {
   return steps.reduce((n, s) => n + 1 + stepCount(s.steps ?? []), 0)
 }
+
+// --- the fixture fade (fix-report-steps task 3) ---------------------------------
+
+/** shared stages in THIS result: the synthesis marked them (`shared:
+ *  true` — a one-time window re-listed by ≥2 results of the run and
+ *  lying outside this result's own window; verified against real
+ *  allure-pytest output, see stageTiming.ts). Before stages: session/
+ *  class fixtures re-listed per test; after stages: the symmetric
+ *  teardown case (a class/session teardown whose one-time window lies
+ *  in this result's future). */
+const sharedSetupSteps = computed(() => setupSteps.value.filter((s) => s.shared === true))
+const sharedTeardownSteps = computed(() => teardownSteps.value.filter((s) => s.shared === true))
+const hasSharedStages = computed(
+  () => sharedSetupSteps.value.length > 0 || sharedTeardownSteps.value.length > 0,
+)
+/** the sections render the filtered lists — the toggle (session-wide,
+ *  stepExpansion.sharedFixturesHidden) hides them ENTIRELY */
+const visibleSetupSteps = computed(() =>
+  sharedFixturesHidden.value
+    ? setupSteps.value.filter((s) => s.shared !== true)
+    : setupSteps.value,
+)
+const visibleTeardownSteps = computed(() =>
+  sharedFixturesHidden.value
+    ? teardownSteps.value.filter((s) => s.shared !== true)
+    : teardownSteps.value,
+)
 
 // --- the test-level error item (item 12, awesome parity) -----------------------
 
@@ -1298,8 +1376,15 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         class="info"
         data-testid="composed-verdict"
       >
-        <!-- S1: the fullname breadcrumb + prev/next pager (the vendored
-             pane's header row: hosts without list context omit the pager) -->
+        <!-- S1 → fix-report-steps task 5 (ALLURE PARITY, measured in the
+             vendored dist: data-testid test-result-fullname renders the
+             COPY BUTTON FIRST, then the RAW fullName as ONE string —
+             no home icon, no crumb splitting, no "Report" prefix. The
+             old breadcrumb trail showed module context ("Report /
+             Preferences" in the owner's screenshot) where Allure shows
+             the copyable full id. Copy = click-to-clipboard, hover-
+             revealed like their fullname-copy; mono like their Code
+             style. -->
         <div
           v-if="fullName || neighbors"
           class="info-toprow"
@@ -1307,32 +1392,13 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           <span
             v-if="fullName"
             class="info-fullname"
-            :title="fullName"
+            data-testid="fullname-row"
           >
-            <PreactIsland
-              class="info-crumb-home"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineGeneralHomeLine, size: 's' }"
-            />
-            <template
-              v-for="(crumb, ci) in breadcrumbTrail"
-              :key="ci"
-            >
-              <span
-                v-if="ci > 0"
-                class="info-crumb-sep"
-                aria-hidden="true"
-              >/</span>
-              <span
-                class="info-crumb"
-                :title="crumb"
-              >{{ crumb }}</span>
-            </template>
             <button
               type="button"
-              class="info-copy"
-              title="Copy full name"
-              aria-label="Copy full name"
+              class="info-copy tor-ring-inset"
+              title="Copy to clipboard"
+              aria-label="Copy full name to clipboard"
               data-testid="fullname-copy"
               @click="copyFullName"
             >
@@ -1341,6 +1407,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 :island-props="{ id: allureIcons.lineGeneralCopy3, size: 'xs' }"
               />
             </button>
+            <span
+              class="info-fullname-text"
+              :title="fullName"
+            >{{ fullName }}</span>
           </span>
           <span
             v-if="neighbors"
@@ -1444,34 +1514,54 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :island-props="{ skin: 'warning-light', children: 'flaky' }"
           />
           <!-- tags moved below the title (work order A) -->
+          <!-- THE HEADER DURATION ROW (fix-report-steps task 4, the
+               owner's ruling): one clock icon + the three stage values
+               "20ms · 12s · 2ms" — setup/teardown faded, the body BOLD
+               (a composite; the total keeps the full-date tooltip). A
+               doc without ANY stage timing keeps the plain bold total
+               (classic arrays carry no fixture windows). Mobile (≤640)
+               shows the BODY value only. -->
           <span
+            v-if="hasStageTimings"
+            class="info-duration tor-nums"
+            :title="fullDate"
+            data-testid="info-duration-row"
+          >
+            <PreactIsland
+              class="info-dur-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineTimeClockStopwatch, size: 's' }"
+            />
+            <span
+              v-if="setupDuration"
+              class="dur-stage dur-faded"
+              title="Set up"
+            >{{ setupDuration }}</span>
+            <span
+              v-if="setupDuration && bodyDuration !== 'unknown'"
+              class="dur-sep"
+              aria-hidden="true"
+            >·</span>
+            <span
+              class="dur-body"
+              title="Test body"
+            >{{ bodyDuration }}</span>
+            <template v-if="teardownDuration">
+              <span
+                class="dur-sep"
+                aria-hidden="true"
+              >·</span>
+              <span
+                class="dur-stage dur-faded"
+                title="Tear down"
+              >{{ teardownDuration }}</span>
+            </template>
+          </span>
+          <span
+            v-else
             class="info-duration tor-nums"
             :title="fullDate"
           >{{ timing }}</span>
-          <!-- stage durations (user layout): icon + dimmed time; rendered
-               the moment the doc carries stage timings (server pickup —
-               allure2 container stages have start/stop, the synthesized
-               doc does not carry them yet) -->
-          <span
-            v-if="setupDuration"
-            class="info-stage tor-nums"
-            title="Set up duration"
-          >
-            <PreactIsland
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineTimeClockStopwatch, size: 's' }"
-            />{{ setupDuration }}
-          </span>
-          <span
-            v-if="teardownDuration"
-            class="info-stage tor-nums"
-            title="Tear down duration"
-          >
-            <PreactIsland
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineHelpersFlag, size: 's' }"
-            />{{ teardownDuration }}
-          </span>
         </div>
 
         <!-- the description (report-UX slice 3): free markdown under the
@@ -1660,59 +1750,111 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         />
 
         <!-- the three stage groups: collapsible section headers over
-             Awesome-style step rows (attachments render inline) -->
+             Awesome-style step rows (attachments render inline).
+             fix-report-steps: the headers carry the stage DURATION (the
+             window span — a ruling; Allure's headers show only the
+             count), setup/teardown start COLLAPSED (the owner's ruling;
+             the first-failure rule above can open them), and shared
+             fixture stages fade inside (with the hide toggle — a
+             SIBLING of the head button in the steps-head-row wrapper,
+             fix round: a button inside a button is invalid HTML and
+             misbehaves in Firefox). -->
         <section
           v-if="setupSteps.length"
           class="sec steps-sec"
           aria-label="Set up"
           data-testid="composed-setup"
         >
-          <button
-            type="button"
-            class="steps-head tor-ring-inset"
-            :aria-expanded="setupOpen"
-            @click="setupOpen = stageToggle('setup', setupSteps, setupOpen)"
-          >
-            <span
-              class="steps-caret"
-              aria-hidden="true"
-              :class="{ closed: !setupOpen }"
+          <div class="steps-head-row">
+            <button
+              type="button"
+              class="steps-head tor-ring-inset"
+              :aria-expanded="setupOpen"
+              @click="onSetupToggle(stageToggle('setup', setupSteps, setupOpen))"
+            >
+              <span
+                class="steps-caret"
+                aria-hidden="true"
+                :class="{ closed: !setupOpen }"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                />
+              </span>
+              <PreactIsland
+                class="steps-head-icon"
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineTimeClockStopwatch, size: 's' }"
+              />
+              <span class="steps-title">Set up</span>
+              <span
+                class="steps-head-arrow"
+                aria-hidden="true"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                />
+              </span>
+              <PreactIsland
+                :comp="Counter"
+                :island-props="{ count: stepCount(setupSteps), size: 's' }"
+              />
+              <span
+                v-if="setupDuration"
+                class="steps-head-dur tor-nums"
+                title="Set up duration"
+              >{{ setupDuration }}</span>
+            </button>
+            <!-- the shared-fixture toggle (fix-report-steps): present only
+                 when this result actually CARRIES shared stages; hides them
+                 across BOTH stages (session-wide state). A SIBLING of the
+                 head button, never its child (fix round — invalid HTML) -->
+            <button
+              v-if="hasSharedStages"
+              type="button"
+              class="shared-toggle tor-ring-inset"
+              :aria-pressed="sharedFixturesHidden"
+              :title="
+                sharedFixturesHidden
+                  ? 'Show fixtures that ran outside this test'
+                  : 'Hide fixtures that ran outside this test'
+              "
+              data-testid="shared-fixture-toggle"
+              @click="sharedFixturesHidden = !sharedFixturesHidden"
             >
               <PreactIsland
                 :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                :island-props="{ id: allureIcons.lineGeneralEye, size: 's' }"
               />
-            </span>
-            <PreactIsland
-              class="steps-head-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineTimeClockStopwatch, size: 's' }"
-            />
-            <span class="steps-title">Set up</span>
-            <span
-              class="steps-head-arrow"
-              aria-hidden="true"
-            >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
-              />
-            </span>
-            <PreactIsland
-              :comp="Counter"
-              :island-props="{ count: stepCount(setupSteps), size: 's' }"
-            />
-          </button>
+            </button>
+          </div>
           <div
             v-if="setupOpen"
             class="steps-body"
           >
             <StepRows
-              :steps="setupSteps"
+              v-if="visibleSetupSteps.length"
+              :steps="visibleSetupSteps"
               :testrun-id="testrunId"
               :result-id="result.id"
               :result-uid="resultUid"
             />
+            <p
+              v-else
+              class="shared-all-hidden"
+              data-testid="setup-all-shared"
+            >
+              All setup fixtures ran outside this test.
+              <button
+                type="button"
+                class="shared-restore tor-ring-inset"
+                @click="sharedFixturesHidden = false"
+              >
+                Show them
+              </button>
+            </p>
           </div>
         </section>
 
@@ -1732,7 +1874,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             type="button"
             class="steps-head tor-ring-inset"
             :aria-expanded="testOpen"
-            @click="testOpen = stageToggle('body', testSteps, testOpen)"
+            @click="onTestToggle(stageToggle('body', testSteps, testOpen))"
           >
             <span
               class="steps-caret"
@@ -1764,6 +1906,11 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               :comp="Counter"
               :island-props="{ count: bodyCount, size: 's' }"
             />
+            <span
+              v-if="bodyDuration !== 'unknown'"
+              class="steps-head-dur tor-nums"
+              title="Test body duration"
+            >{{ bodyDuration }}</span>
           </button>
           <div
             v-if="testOpen"
@@ -1867,52 +2014,94 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           aria-label="Tear down"
           data-testid="composed-teardown"
         >
-          <button
-            type="button"
-            class="steps-head tor-ring-inset"
-            :aria-expanded="teardownOpen"
-            @click="teardownOpen = stageToggle('teardown', teardownSteps, teardownOpen)"
-          >
-            <span
-              class="steps-caret"
-              aria-hidden="true"
-              :class="{ closed: !teardownOpen }"
+          <div class="steps-head-row">
+            <button
+              type="button"
+              class="steps-head tor-ring-inset"
+              :aria-expanded="teardownOpen"
+              @click="onTeardownToggle(stageToggle('teardown', teardownSteps, teardownOpen))"
+            >
+              <span
+                class="steps-caret"
+                aria-hidden="true"
+                :class="{ closed: !teardownOpen }"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                />
+              </span>
+              <PreactIsland
+                class="steps-head-icon"
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineHelpersFlag, size: 's' }"
+              />
+              <span class="steps-title">Tear down</span>
+              <span
+                class="steps-head-arrow"
+                aria-hidden="true"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                />
+              </span>
+              <PreactIsland
+                :comp="Counter"
+                :island-props="{ count: stepCount(teardownSteps), size: 's' }"
+              />
+              <span
+                v-if="teardownDuration"
+                class="steps-head-dur tor-nums"
+                title="Tear down duration"
+              >{{ teardownDuration }}</span>
+            </button>
+            <!-- the shared-fixture toggle: SIBLING in the row (the same
+                 pattern as Set up — never a button inside a button) -->
+            <button
+              v-if="hasSharedStages"
+              type="button"
+              class="shared-toggle tor-ring-inset"
+              :aria-pressed="sharedFixturesHidden"
+              :title="
+                sharedFixturesHidden
+                  ? 'Show fixtures that ran outside this test'
+                  : 'Hide fixtures that ran outside this test'
+              "
+              data-testid="shared-fixture-toggle-teardown"
+              @click="sharedFixturesHidden = !sharedFixturesHidden"
             >
               <PreactIsland
                 :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                :island-props="{ id: allureIcons.lineGeneralEye, size: 's' }"
               />
-            </span>
-            <PreactIsland
-              class="steps-head-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineHelpersFlag, size: 's' }"
-            />
-            <span class="steps-title">Tear down</span>
-            <span
-              class="steps-head-arrow"
-              aria-hidden="true"
-            >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
-              />
-            </span>
-            <PreactIsland
-              :comp="Counter"
-              :island-props="{ count: stepCount(teardownSteps), size: 's' }"
-            />
-          </button>
+            </button>
+          </div>
           <div
             v-if="teardownOpen"
             class="steps-body"
           >
             <StepRows
-              :steps="teardownSteps"
+              v-if="visibleTeardownSteps.length"
+              :steps="visibleTeardownSteps"
               :testrun-id="testrunId"
               :result-id="result.id"
               :result-uid="resultUid"
             />
+            <p
+              v-else
+              class="shared-all-hidden"
+              data-testid="teardown-all-shared"
+            >
+              All teardown fixtures ran outside this test.
+              <button
+                type="button"
+                class="shared-restore tor-ring-inset"
+                @click="sharedFixturesHidden = false"
+              >
+                Show them
+              </button>
+            </p>
           </div>
         </section>
 
@@ -2589,28 +2778,20 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
 }
-.info-crumb-home {
-  flex: none;
-  display: inline-flex;
-  color: var(--color-text-muted);
-}
-.info-crumb-home :deep(.preact-island),
-.info-crumb-home :deep(svg) {
-  display: inline-flex;
-}
-.info-crumb {
+/* fix-report-steps task 5 (Allure parity, their test-result-fullname):
+   the RAW fullName as ONE mono string after the copy button — no crumb
+   trail, no separators. Mono like their Code style (their d.Cy). */
+.info-fullname-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
-}
-.info-crumb-sep {
-  flex: none;
-  color: var(--color-text-muted);
+  font-family: var(--tor-font-mono);
   font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
 }
 .info-copy {
+  flex: none;
   display: inline-flex;
   border: 0;
   background: none;
@@ -2621,12 +2802,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   opacity: 0;
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
 }
-.info-fullname:hover .info-copy {
-  opacity: 1;
-}
+.info-fullname:hover .info-copy,
 .info-copy:focus-visible {
   opacity: 1;
-  
 }
 .info-copy :deep(.preact-island),
 .info-copy :deep(svg) {
@@ -2773,10 +2951,30 @@ button.tag-chip:hover {
   font-size: var(--tor-text-sm);
   cursor: default;
 }
-/* stage durations (user layout): dimmed, icon-led */
-.info-stage {
+/* THE HEADER DURATION COMPOSITE (fix-report-steps task 4, the owner's
+ * ruling): clock icon + three values — the faded setup/teardown, the
+ * BOLD body ("20ms · 12s · 2ms"). The plain bold total stays for docs
+ * without any stage timing. */
+.info-dur-icon {
+  display: inline-flex;
+  color: var(--color-text-secondary);
+  margin-right: 2px;
+}
+.info-dur-icon :deep(.preact-island),
+.info-dur-icon :deep(svg) {
+  display: inline-flex;
+}
+.dur-body {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+.dur-stage,
+.dur-sep {
   color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
+  font-weight: 400;
+}
+.dur-sep {
+  padding: 0 2px;
 }
 /* TrSeverity parity: glyph + bold capitalized text, no box */
 /* prev-status dots — Awesome's TrPrevStatuses layout (flex items, 8px/2px
@@ -3116,6 +3314,76 @@ button.tag-chip:hover {
   font-weight: 600;
   color: var(--color-text-primary);
   white-space: nowrap;
+}
+/* the stage DURATION in the section header (fix-report-steps — a ruling:
+  Allure's headers carry only the count; the value uses the vendored
+  formatter and reads muted, right of the counter) */
+.steps-head-dur {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+/* the header ROW (fix round): the head button + the shared-fixture
+   toggle as FLEX SIBLINGS — a button inside a button is invalid HTML
+   (interactive content) and Firefox misdispatches the clicks. The
+   head keeps its full-width hover/click; the toggle rides the row's
+   right edge, aligned with the head's own content. */
+.steps-head-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.steps-head-row .steps-head {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  max-width: none;
+}
+/* the shared-fixture toggle riding the header row (fix-report-steps):
+   quiet icon button; pressed = the fixtures are hidden */
+.shared-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.shared-toggle:hover {
+  background: var(--color-row-bg-hover);
+  color: var(--color-text-primary);
+}
+.shared-toggle[aria-pressed='true'] {
+  color: var(--color-intent-primary-text);
+  background: var(--color-accent-bg-subtle);
+}
+.shared-toggle :deep(.preact-island),
+.shared-toggle :deep(svg) {
+  display: inline-flex;
+}
+/* the empty-state note when EVERY stage of the section is shared and
+   hidden — honest, with the one-click restore */
+.shared-all-hidden {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+.shared-restore {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  color: var(--color-intent-primary-text);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--tor-text-sm);
 }
 .steps-body {
   min-width: 0;
@@ -3521,6 +3789,17 @@ button.dimchip.quick.active {
   }
   .hfilter-torf {
     min-width: 0;
+  }
+  /* fix-report-steps task 4 (the owner: "Hide Severity text on mobile"
+   * + "On mobile only show Test run duration"): the severity chip keeps
+   * its colored icon, the label goes; the header duration composite
+   * trims to the BODY value (the bold one) with the clock icon */
+  .severity-name {
+    display: none;
+  }
+  .dur-stage,
+  .dur-sep {
+    display: none;
   }
 }
 </style>

@@ -18,6 +18,8 @@ import { absTime, humanDuration, passRatePct } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
+import TorIcon from '@/components/TorIcon.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import StatusDonut from '@/components/report/StatusDonut.vue'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -277,10 +279,13 @@ const durationText = computed(() => {
               v-if="counters.knownFails"
               class="ov-chip"
               title="Failures linked to open defects at finish"
-            ><PreactIsland
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
-            /> known <b class="tor-nums">{{ counters.knownFails }}</b></span>
+            ><!-- ENTITY GLYPH (fix-defect-icon-system §2b.2): the
+                 defect-linked chip reads ENTITY_GLYPH.defects through
+                 TorIcon — never a raw id, never the entity drift -->
+              <TorIcon
+                :name="ENTITY_GLYPH.defects"
+                :size="12"
+              /> known <b class="tor-nums">{{ counters.knownFails }}</b></span>
           </div>
         </div>
 

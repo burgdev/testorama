@@ -89,6 +89,11 @@ func resultSnapshot(snap *Snapshot, resultID string) (*Snapshot, error) {
 		Policy:     snap.Policy,
 		MetricRefs: snap.MetricRefs, // read-only share (slice2: pane + augmentation)
 		partial:    snap.partial,    // refined below: only this case's attachments matter
+		// fix-report-steps: the run-wide shared-fixture index rides along
+		// read-only — the fade is a RUN property (≥2 results re-listing the
+		// same window); deriving it from the attempts subset would un-mark
+		// every shared fixture on the per-result doc the UI renders.
+		sharedStageIdx: snap.sharedStageIdx,
 	}
 	for i := range attempts {
 		out.byID[attempts[i].ID] = &attempts[i]

@@ -137,6 +137,22 @@ type Snapshot struct {
 	// counters (which describe the FULL run). Unfiltered snapshots keep
 	// reading Meta — the default path is byte-identical.
 	filtered bool
+
+	// sharedStageIdx (fix-report-steps) maps a staged fixture window
+	// (group|name|start|stop) to its run-wide census (see
+	// sharedStageInfo): the count of DISTINCT results whose staged
+	// carrier lists the window verbatim, plus the window's OWNER — the
+	// one result that actually ran the fixture. That is the data
+	// signature of a session/class fixture: adapters write the
+	// fixture's ONE-TIME window and re-list it verbatim for every
+	// child test, while a function-scoped fixture's window differs per
+	// result. Built once at Build (the run-wide view); derived
+	// snapshots (per-result, filtered) SHARE the map read-only — the
+	// fade is a run-level property and must not degrade to the derived
+	// subset. convStageList marks stage nodes `shared: true` from it
+	// (≥2 results + not the owner + window outside the result's own
+	// window).
+	sharedStageIdx map[string]*sharedStageInfo
 }
 
 // Partial reports whether synthesis had to degrade (pruned blobs) — the
@@ -228,6 +244,9 @@ func (s *Synthesizer) Build(ctx context.Context, project, testRun string) (*Snap
 			snap.retries[results[i].CaseID]++
 		}
 	}
+	// fix-report-steps: the run-wide shared-fixture window index (see
+	// the field doc). Eager, once per build; classic arrays skip fast.
+	snap.sharedStageIdx = buildSharedStageIndex(results)
 
 	// Trend points per the history policy (the testRun's own project — the
 	// viewer mount resolves testRuns by id alone, project "").
@@ -1500,6 +1519,155 @@ func convertSteps(s *Snapshot, r *ResultRow, raw string) []map[string]any {
 	return convStepList(s, r, steps, "")
 }
 
+// buildSharedStageIndex (fix-report-steps) counts staged fixture
+// windows across a run's results: (group|name|start|stop) → the
+// census of DISTINCT results listing that exact window plus the
+// window's OWNER (sharedStageInfo). A window in ≥2 results is a
+// session/class fixture's re-listed ONE-TIME window (verified against
+// real allure-pytest output: the adapter writes the fixture's window
+// once, verbatim, for every child test; a function-scoped fixture's
+// window differs per result). Classic allure2 arrays contribute
+// nothing — the staged OBJECT shape is the only carrier with stages.
+//
+// fix round (the review's perf concern): the decode is the TYPED
+// window-only carrier (stagedCarrier), never map[string]any —
+// encoding/json tokenizes past the nested steps/attachments/
+// parameters bodies without allocating them. Build runs this over
+// EVERY result of the run on the cold path;
+// BenchmarkBuildSharedStageIndex4000 pins the difference (the full-map
+// decode: ~175ms and ~93.5MB/1.34M allocs per 4000-result pass).
+func buildSharedStageIndex(results []ResultRow) map[string]*sharedStageInfo {
+	idx := map[string]*sharedStageInfo{}
+	for i := range results {
+		raw := results[i].StepsJSON()
+		if raw == "" {
+			continue
+		}
+		var staged stagedCarrier
+		if json.Unmarshal([]byte(raw), &staged) != nil {
+			continue // classic array or unparsable — no stage windows
+		}
+		r := &results[i]
+		// ONE voice per result per window: a result re-listing the same
+		// window twice (nested carriers do) is still one witness — the
+		// shared test counts DISTINCT results, not occurrences.
+		seen := map[string]bool{}
+		for k := range staged.BeforeStages {
+			countStageWindow(idx, r, "before", &staged.BeforeStages[k], seen)
+		}
+		for k := range staged.AfterStages {
+			countStageWindow(idx, r, "after", &staged.AfterStages[k], seen)
+		}
+	}
+	return idx
+}
+
+// stagedCarrier is the TYPED decode of a staged steps payload for the
+// index: the stage IDENTITY + TIMING only. The render path still
+// decodes the full generic tree per result (stagedBody); this carrier
+// never materializes the nested step bodies — that is the perf fix.
+type stagedCarrier struct {
+	BeforeStages []stageWindowJSON `json:"beforeStages"`
+	AfterStages  []stageWindowJSON `json:"afterStages"`
+}
+
+// stageWindowJSON is one stage's identity+timing, covering both
+// adapter shapes: allure-pytest writes bare top-level start/stop on
+// fixture stages; the java line writes the nested time object. The
+// window() precedence mirrors stepTimes — nested wins, top-level
+// fills only what it didn't set (fix round: stages timed via
+// time:{start,stop} rendered durations but never entered the index,
+// so they never faded).
+type stageWindowJSON struct {
+	Name  string `json:"name"`
+	Start *int64 `json:"start"`
+	Stop  *int64 `json:"stop"`
+	Time  *struct {
+		Start *int64 `json:"start"`
+		Stop  *int64 `json:"stop"`
+	} `json:"time"`
+}
+
+// window resolves the stage's timing window (both timestamps present
+// or no claim — an untimed stage can never be marked shared).
+func (st *stageWindowJSON) window() (start, stop int64, ok bool) {
+	s, e := st.Start, st.Stop
+	if st.Time != nil {
+		if st.Time.Start != nil {
+			s = st.Time.Start
+		}
+		if st.Time.Stop != nil {
+			e = st.Time.Stop
+		}
+	}
+	if s == nil || e == nil {
+		return 0, 0, false
+	}
+	return *s, *e, true
+}
+
+// sharedStageInfo is one staged window's run-wide census.
+type sharedStageInfo struct {
+	// results = DISTINCT results listing the window verbatim (the
+	// ≥2-witness test reads this; per-occurrence counting over-marked
+	// a single result that re-listed its own window twice).
+	results int
+	// ownerID = the ONE result that RAN the fixture (the fix round's
+	// owner-fade bug: only `stop < r.StartMs` was tested, so the FIRST
+	// result — whose setup ends just before its own start, the real
+	// data's fleet_session [702,703] vs result-start 705 — faded
+	// too). For before windows the owner is the earliest-starting
+	// witness (the run's first test); for after windows the
+	// latest-stopping one (the last test). The fade applies to every
+	// result EXCEPT the owner — the generator's own documented rule.
+	ownerID string
+	// ownerMs = the election key (start for befores, stop for
+	// afters); 0 = no timed witness has stepped forward yet.
+	ownerMs int64
+}
+
+// countStageWindow adds one result's voice for a window (deduped via
+// seen) and elects the window's owner.
+func countStageWindow(idx map[string]*sharedStageInfo, r *ResultRow, group string, st *stageWindowJSON, seen map[string]bool) {
+	start, stop, ok := st.window()
+	if !ok {
+		return
+	}
+	key := stageWindowKey(group, st.Name, start, stop)
+	if seen[key] {
+		return // the same window twice inside ONE result = one witness
+	}
+	seen[key] = true
+	info := idx[key]
+	if info == nil {
+		info = &sharedStageInfo{}
+		idx[key] = info
+	}
+	info.results++
+	// Owner election: earliest start (before) / latest stop (after)
+	// among TIMED witnesses — an untimed result cannot own a window.
+	ms := r.StartMs
+	if group == "after" {
+		ms = r.StopMs
+	}
+	if ms <= 0 {
+		return
+	}
+	if info.ownerID == "" || (group == "before" && ms < info.ownerMs) || (group == "after" && ms > info.ownerMs) {
+		info.ownerID = r.ID
+		info.ownerMs = ms
+	}
+}
+
+// stageWindowKey is the shared-fixture identity: same group, same
+// name, the SAME one-time window. ms-resolution collisions between
+// two distinct function fixtures are possible in principle (both at
+// [X,X]) — the window-outside guard in convStageList keeps those from
+// fading when they ran inside the result's own window.
+func stageWindowKey(group, name string, start, stop int64) string {
+	return group + "|" + name + "|" + strconv.FormatInt(start, 10) + "|" + strconv.FormatInt(stop, 10)
+}
+
 // stagedBody is the per-result test body split into its three stage
 // groups (add-ui-refactor D0.4: the testorama style — and the vendored
 // viewer's own Set up / Tear down sections — render all three).
@@ -1536,6 +1704,18 @@ func stagedBody(s *Snapshot, r *ResultRow, raw string) (steps, setup, teardown [
 // children = the stage's own steps recursion + attachment children —
 // the exact node shape convertSteps emits, so both report styles and
 // StepRows render stages with the same machinery.
+//
+// fix-report-steps: a stage whose window is listed VERBATIM by ≥2
+// DISTINCT results of the run (the shared-fixture signature — see
+// buildSharedStageIndex), is not the window's OWNER, AND lies entirely
+// OUTSIDE this result's own window is marked `shared: true`: the UI
+// fades it (session/class fixtures re-listed per test were not re-run
+// in THIS test). The window-outside guard alone proved insufficient
+// against real allure-pytest output — function-scoped fixtures run
+// ADJACENT to the result window (setup ends ms before the result's
+// start, teardown starts ms after its stop) and would over-fade; the
+// cross-result window identity is the honest discriminator. Untimed
+// stages are never marked.
 func convStageList(s *Snapshot, r *ResultRow, stages []map[string]any, group string) []map[string]any {
 	out := []map[string]any{}
 	for i, stage := range stages {
@@ -1572,9 +1752,52 @@ func convStageList(s *Snapshot, r *ResultRow, stages []map[string]any, group str
 			"hasSimilarErrorInSubSteps": false,
 		}
 		stepTimes(stage, node)
+		if isSharedStageWindow(s, r, group, name, stage) {
+			node["shared"] = true
+		}
 		out = append(out, node)
 	}
 	return out
+}
+
+// isSharedStageWindow decides the shared-fixture mark: the window is
+// re-listed by ≥2 DISTINCT results of the run, THIS result is not the
+// window's OWNER (the one result that ran it — earliest start for
+// befores, latest stop for afters; the fix round's owner-fade bug:
+// the owner's own setup ends just before its start and must not
+// fade), AND the window lies entirely outside THIS result's own
+// window (before: ends before the result's start; after: starts
+// after its stop — the symmetric teardown case).
+//
+// Timing resolution mirrors stepTimes: the nested time object first,
+// the top-level fields filling what it didn't set (fix round: stages
+// timed via time:{start,stop} render durations and must fade by the
+// same window as the bare top-level shape).
+func isSharedStageWindow(s *Snapshot, r *ResultRow, group, name string, stage map[string]any) bool {
+	start, okStart := numAny(stage["start"])
+	stop, okStop := numAny(stage["stop"])
+	if t, ok := stage["time"].(map[string]any); ok {
+		if v, ok := numAny(t["start"]); ok {
+			start, okStart = v, true
+		}
+		if v, ok := numAny(t["stop"]); ok {
+			stop, okStop = v, true
+		}
+	}
+	if !okStart || !okStop {
+		return false // untimed — no window, no claim
+	}
+	info := s.sharedStageIdx[stageWindowKey(group, name, start, stop)]
+	if info == nil || info.results < 2 {
+		return false
+	}
+	if info.ownerID == r.ID {
+		return false // the owner RAN this fixture in its own test
+	}
+	if group == "before" {
+		return r.StartMs > 0 && stop < r.StartMs
+	}
+	return r.StopMs > 0 && start > r.StopMs
 }
 
 // bodyStages splits the raw stored steps JSON into the three stage

@@ -8,8 +8,11 @@ A 13-item suite exercising the full status palette: stable passes, a
 deterministic failure, a broken (unexpected exception), a skip, a
 seeded flaky test with retries, a parameterized browser×user matrix
 (one combo failing), and attachments of every flavor (text log, JSON,
-CSV, and a PNG generated with the stdlib — no pillow). Expect
-`9 passed, 2 failed, 1 broken, 1 skipped (+1 flaky) — total 13`; the
+CSV, and a PNG generated with the stdlib — no pillow). Together with
+`test_step_tree.py` (the steps-view generator: 10-level hierarchies,
+large multi-level class setup/teardowns, first-only shared fixtures,
+5 items) a full run expects
+`12 passed, 3 failed, 2 broken, 1 skipped (+1 flaky) — total 18`; the
 suite exits non-zero **on purpose** — the failure palette is the demo.
 
 ## Run it

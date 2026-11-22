@@ -58,6 +58,43 @@ export function pct(ratio: number): string {
   return `${Math.round(ratio * 100)}%`
 }
 
+/** The vendored Awesome report's duration format (fix-report-steps:
+ * extracted verbatim from the vendored dist's formatter — the step
+ * rows, stage headers and the header duration row all read it, so our
+ * values render with EXACTLY the report oracle's rhythm):
+ *   undefined        "unknown"
+ *   < 0.5ms          "0s"        (the 0-length rule — a 0ms step
+ *                                   renders "0s", never "0ms")
+ *   otherwise        the first nonzero unit + the next smaller one,
+ *                   space-joined: "12s 340ms", "1m 30s", "2h 0m",
+ *                   "500ms" (a single unit when nothing larger is
+ *                   nonzero)
+ * Days wrap hours at 24 (fix round, the review's port gap: the
+ * vendored units are d = ⌊ms/864e5⌋ and h = ⌊ms/36e5⌋ % 24 — a 25h
+ * run reads "1d 1h", never "25h"). */
+const ALLURE_UNITS: { suffix: string; of: (ms: number) => number }[] = [
+  { suffix: 'd', of: (ms) => Math.floor(ms / 864e5) },
+  { suffix: 'h', of: (ms) => Math.floor(ms / 36e5) % 24 },
+  { suffix: 'm', of: (ms) => Math.floor(ms / 6e4) % 60 },
+  { suffix: 's', of: (ms) => Math.floor(ms / 1e3) % 60 },
+  { suffix: 'ms', of: (ms) => Math.round(ms) % 1e3 },
+]
+
+export function allureDuration(ms: number | undefined): string {
+  if (ms === undefined) return 'unknown'
+  if (ms < 0.5) return '0s'
+  const parts: string[] = []
+  for (const { suffix, of } of ALLURE_UNITS) {
+    // the first unit is taken only when nonzero; every unit after it
+    // is taken unconditionally — exactly two components, ever
+    if (parts.length !== 0 || of(ms) !== 0) {
+      parts.push(`${of(ms)}${suffix}`)
+      if (parts.length > 1) break
+    }
+  }
+  return parts.join(' ')
+}
+
 /** THE pass rate (ux-overhaul P1-3, awesome parity): passed/total.
  * Skipped never counts as passed, failed and broken stay labeled
  * separately. ONE definition for every surface — dashboards, report

@@ -63,3 +63,81 @@ demoed on the generator's shared fixtures; mobile 390 pairs.
 
 The focus-ring sweep owns report-component outline rules this round;
 this lane dispatches after it lands (the zone hand-over).
+
+## The verified answers + rulings (implementation, 2026-11-22)
+
+Measured in the vendored dist (`internal/reports/vendor/awesome`),
+read from the minified source; the real-data checks ran against the
+demo suite's actual allure-pytest output:
+
+1. THE VENDORED DEFAULT (measured): the awesome report opens ALL
+   THREE stages — Set up/Tear down read `!collapsedTrees.has(id)`
+   (localStorage-persisted user toggles, no failure awareness), the
+   body follows `expand_failed_only`. Collapsed-by-default setup and
+   teardown is therefore the OWNER'S RULING (an improvement, not
+   parity), recorded here.
+2. THE EXPANSION RULE (documented, deterministic): a stage starts
+   expanded iff it is the test body OR it contains the FIRST
+   failed/broken step in document order (setup → body → teardown; the
+   body's own error item counts as a body failure). No failure → the
+   plain defaults hold. A broken fixture (setup failure) must reveal
+   itself — that is the rule's reason.
+3. THE DURATION FORMAT (extracted from the vendored dist formatter):
+   undefined → `unknown`; < 0.5ms → `0s` (the 0-length rule); else
+   the first nonzero unit + the next smaller one, space-joined
+   (`12s 340ms`, `1m 30s`, `2h 0m`, `500ms`). The units are
+   d (⌊ms/864e5⌋), h (⌊ms/36e5⌋ % 24), m (%60), s (%60), ms
+   (round %1e3) — a 25h run reads `1d 1h`, never `25h` (the fix
+   round closed the port's missing day unit + hour wrap;
+   web/tests/formatDuration.spec.ts pins it). Ported verbatim as
+   `allureDuration` (web/src/lib/format.ts); the step rows, stage
+   headers and the header duration row all read it.
+4. THE STAGE-SPAN METRIC (a ruling): stage duration = the WINDOW
+   span (max stop − min start over the subtree), never a recursive
+   duration sum — nested children sit inside the parent's window and
+   summing double-counts them. Untimed stages render no value
+   (honest). FIX ROUND, a second ruling on top: SHARED stage roots
+   are excluded from the span — always, regardless of the eye
+   toggle. A shared stage's one-time window is another result's
+   cost, not this result's stage cost (the specimen's teardown span
+   read ~168ms when its real teardown was ~1ms — the fleet_session
+   window polluted it); the toggle is a VISIBILITY choice over the
+   rows, never a redefinition of the stage's own cost.
+5. THE FADE DETECTION — the naive window rule REFUTED, the honest
+   rule shipped (the spec mandated verifying against real output,
+   and the verification changed the design): real allure-pytest
+   writes EVERY fixture stage's one-time start/stop, and
+   function-scoped fixtures run only ADJACENT to the result window
+   (setup ends ms before the result's start; teardown starts ms
+   after its stop) — so "window outside the result" alone over-marks
+   per-test fixtures. The honest discriminator is CROSS-RESULT: a
+   session/class fixture's stage window is re-listed VERBATIM by ≥2
+   results of the run, while a function fixture's window differs per
+   result. The SYNTHESIS marks such nodes `shared: true`; the client
+   renders the flag. Untimed stages are never marked. The per-result
+   doc keeps the marking (the run-wide index is shared into the
+   derived snapshot). FIX ROUND refinements, all three review
+   must-fixes: (a) the witness test counts DISTINCT results, not
+   occurrences — one result listing its window twice is one witness;
+   (b) the window's OWNER never fades — the earliest-starting witness
+   for a before window (the run's first test, whose setup ended just
+   before its own start: fleet_session [702,703] vs result-start 705
+   in the real data), the latest-stopping witness for an after
+   window; (c) the window resolution covers the NESTED time object
+   (`time:{start,stop}`, stepTimes' precedence — nested wins,
+   top-level fills) — stages timed that way used to render durations
+   but never enter the index. The index decode is the TYPED
+   window-only carrier (stagedCarrier), never map[string]any:
+   BenchmarkBuildSharedStageIndex4000 measured the full-map decode at
+   ~175ms/93.5MB/1.34M-allocs per 4000-result pass vs ~113ms/45.5MB/
+   90k-allocs typed (encoding/json still tokenizes the payload — the
+   remaining cost — but never materializes the nested bodies).
+6. COLLAPSED SUBTREE TOTALS (a ruling): a collapsed parent row shows
+   the subtree window total; an expanded parent shows its own
+   duration (the vendored pane always shows the step's own duration —
+   always-subtree would hide the per-step truth the owner asked for).
+7. THE HEADER COMPOSITE: one clock icon + three values, setup and
+   teardown faded, the body bold; the plain bold total stays for docs
+   without any stage timing (classic arrays). Mobile (≤640) trims to
+   the body value; the severity label hides (the colored icon chip
+   stays) — the owner's mobile rulings.

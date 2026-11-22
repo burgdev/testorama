@@ -855,10 +855,12 @@ _demo-live runs="1" non_clean="": _demo-serve
     done
 
 # Full tour: live run + SSE evidence + counter check + viewer URL.
-# Expected: passed=9 failed=2 broken=1 skipped=1 total=13 (+flaky=1 when the
+# Expected: passed=12 failed=3 broken=2 skipped=1 total=18 (+flaky=1 when the
 # seeded strike hits and a rerun passes; DEMO_SEED defaults to 3 in _demo-live
-# so the default run is deterministic). pytest prints "3 failed" = these
-# failed+broken; allure-pytest separates the vocabularies.
+# so the default run is deterministic) — 13 palette items (test_demo.py) + 5
+# steps-view generator items (test_step_tree.py: deep hierarchies, large
+# shared stages). pytest prints "4 failed" = these failed+broken;
+# allure-pytest separates the vocabularies.
 # NOTE: this just version does not interpolate placeholder braces in
 # parenthesized dependencies — pass the arg positionally via subprocess.
 [group('demo')]

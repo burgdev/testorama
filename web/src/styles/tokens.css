@@ -56,6 +56,12 @@
   --tor-space-5: 20px;
   --tor-space-6: 24px;
   --tor-space-8: 32px;
+  /* the 10 step (fix-report-steps fix round): the scale's missing rung
+     — PreferencesView's page padding (24/32/40) already referenced
+     --tor-space-10 while only steps ≤8 and 12 existed, so the bottom
+     padding silently collapsed to 0 (the token-lint catch). 40 = the
+     scale's n×4 law. */
+  --tor-space-10: 40px;
   --tor-space-12: 48px;
 
   /* ONE radius scale (fixes the chip=999 / card=8 / control=4 drift):

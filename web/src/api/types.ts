@@ -328,6 +328,22 @@ export interface ViewerStep {
   statusDetails?: { message?: string; trace?: string }
   /** attachment children ride the same steps array with type 'attachment' */
   link?: ViewerAttachmentLink
+  /** timing carried by the synthesis (stepTimes in synthesize.go):
+   *  allure2's `time` object spread top-level. allure-pytest writes
+   *  bare start/stop; the duration is derived (stop-start, clamped)
+   *  when absent. Both missing = untimed (the honest "unknown"). */
+  start?: number
+  stop?: number
+  duration?: number
+  /** SHARED FIXTURE MARK (fix-report-steps, set by the synthesis): the
+   *  stage's one-time window is re-listed verbatim by ≥2 DISTINCT
+   *  results of the run, this result is NOT the window's owner (the
+   *  earliest-start witness for befores / latest-stop for afters —
+   *  the one that actually ran it), and the window lies entirely
+   *  outside THIS result's own window — a session/class fixture that
+   *  was not re-run in this test. The UI fades it; its window never
+   *  counts toward the stage span (stageTiming's non-shared law). */
+  shared?: boolean
 }
 
 export interface ViewerLabel {

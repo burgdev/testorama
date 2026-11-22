@@ -11,8 +11,13 @@ Composition (the numbers the report viewer should show after a run):
     6 parameterized ........... test_login_matrix[chromium|firefox x alice|bob|carol]
                                  — exactly one combo (firefox x bob) fails
 
-    => 13 test items: 9 passed, 2 failed, 1 broken, 1 skipped
+    => 13 test items here: 9 passed, 2 failed, 1 broken, 1 skipped
        (+ 1 flaky case in Testorama when a rerun pass follows a strike)
+
+ test_step_tree.py adds the steps-view generator (5 more items: 3
+ passed, 1 failed, 1 broken — deep hierarchies, large shared stages),
+ so a FULL suite run reads 12 passed, 3 failed, 2 broken, 1 skipped,
+ total 18 in the report viewer.
 
 Attachments cover every type: text log, JSON body, CSV, and a PNG encoded
 with stdlib struct+zlib (demo_png.py) — no pillow anywhere. The metric
