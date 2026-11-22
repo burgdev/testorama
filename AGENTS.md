@@ -1,90 +1,54 @@
 # AGENTS.md — Testorama
 
-Self-hosted, Allure-native test-results platform. Go single static binary,
-SQLite default / Postgres optional, embedded Allure viewer, Vue 3 SPA in
-`web/`. Architecture context: `DESIGN.md`, `PRODUCT.md`, `DEVELOPMENT.md`,
-`openspec/`.
+Self-hosted, Allure-native test-results platform. Go single binary,
+SQLite/Postgres, embedded Allure viewer, Vue 3 SPA in `web/`.
+Architecture: `DESIGN.md`, `PRODUCT.md`, `openspec/`.
 
-**Working a lane (implement / fix / review / continue)? Read
-`.agents/skills/testorama-lane/SKILL.md` first.** Skills live under
-`.agents/skills/` and are added only with the owner's approval.
-`.claude/skills` is a SINGLE symlink to `../.agents/skills`
-(Claude-Code discoverability — the user: "just link .agents/skills to
-.claude"; guarded by `scripts/check-skill-links.sh` in the CI lane);
-no real skill content ever lives in `.claude/`, and there is still no
-`CLAUDE.md`.
+**Working a lane (any role)? Load your skill first** — `.agents/skills/`:
+`lane-master` (orchestration), `lane-worker` (implement/fix),
+`lane-spec-reviewer` / `lane-code-reviewer` / `lane-ui-reviewer`
+(reviews), `lane-designer`, `lane-advisor`, `testorama-design` (the
+web UI law + process), `allure-parity`. Skills are added only with
+the owner's approval.
 
 ## Commands — always through just
 
-```sh
-just help               # the grouped menu — start here
-just setup             # once per worktree: TMPDIR + toolchain checks
-just check [fast|full] # verify tiers: no arg = lane gate; fast = cached inner loop
-just check committed   # build + vet the COMMITTED tree (post-commit gate)
-just testf RUN PKG     # focused race suite: just testf TestE2ETus ./cmd/testorama
-just build [dev|release]
-just web / just docs / just demo   # workspace dispatchers
-just docs build        # Zensical strict docs build
-```
-
-Raw `go test` / `npm` / `pnpm` invocations are forbidden in lanes — the
-recipes carry the TMPDIR/disk-cap and toolchain conventions.
+`just help` for the grouped menu. `just check` (lane gate),
+`just testf <Focus> <pkg>` (focused), `just build`, `just web`.
+Raw `go test`/`npm`/`pnpm` are forbidden in lanes.
 
 ## Hard rules
 
-1. **Vocabulary**: `testrun` / `testcase` everywhere; the word "launch"
-   does not exist (gate: `grep -ri launch` minus `archive/ _work/
-   node_modules/ _site/ vendor/` = 0).
-1b. **THE PIPELINE LAW** (the owner, 2026-11-21, verbatim):
-    "Spec, review, apply, check, commit, review, check, commit" —
-    every change, no exceptions: (1) the spec exists; (2) the SPEC is
-    REVIEWED (opus) BEFORE implementation starts; (3) apply;
-    (4) the gates/check; (5) a fresh-context CODE REVIEW of the
-    delivery — sonnet OR opus by complexity (the owner, 2026-11-21:
-    "Review is either sonnet or claude, depending on complexity"):
-    sonnet for routine changes, opus for complex, architectural, or
-    security-critical ones (UX work additionally gets the opus UX
-    review); (6) fix-first verdicts get a fix round, then re-check;
-    (7) commit (strict pathspec) + catchup; (8) the committed tree
-    re-checked. Skipping any review step to move faster is a
-    violation, not an optimization.
-2. Implementers never commit. The orchestrator commits with pathspecs,
-   then runs `just check committed-full` (the catchup battery: build,
-   vet, lint, full race suite, web gates, token lint — on the clean
-   committed tree, never the worktree).
-3. Parallel lanes own disjoint file zones; `go.mod`, `web/package.json`
-   and shared wiring files have exactly one owner at a time.
-4. One fresh-context review per change, fix-first. Security-critical code
-   (SSRF, auth, CSP, attachments) gets adversarial tests, not happy paths.
-5. Raw portable SQL + sqlc migrations only (`internal/db/migrations/`),
-   no ORM; dev DBs regenerate.
-6. Docs ship with the change: how-to page + `docs/zensical.toml` nav +
-   spec deltas; a change archives only with tasks ticked and specs updated.
-7. **Every change has a spec** (user law): before a lane starts, the
-   change exists in `openspec/changes/` (proposal + specs + tasks) —
-   either a new spec for new work, or an UPDATE to the current lane's
-   spec when the work grows or pivots (mid-work updates are fine and
-   expected). No spec, no lane. Explicit user instructions ARE spec
-   content: they land verbatim in the change's proposal/specs (never in
-   side files), and the lane report restates each carried requirement
-   with its delivered state — deferred items come back as BLOCKED with
-   the user's wording, never silently dropped.
-8. **Allure parity** (user law): report/tree/icon/hierarchy surfaces
-   follow `.agents/skills/allure-parity/SKILL.md` — the vendored
-   AWESOME report is the parity oracle; `@allurereport/web-components`
-   is reused, never re-invented (thin Vue wrappers fine; custom only
-   for different features/behavior); screenshot pairs (ours vs
-   awesome, same run) are the evidence.
-9. **ULID display law**: ids shown to readers use the entity prefix +
-   the LAST 7 characters of the ULID (runs: `RUN-2S4RW67`, defects:
-   `DFC-2S4RW67`, cases: `CASE-B29BC54` — the last 7 of the c-hash24,
-   full id in the title; suggestions: `SUG-`); the first 10 ULID chars are a timestamp and collide
-   within ~17 minutes, so front-cuts are forbidden; the full id rides
-   in the tooltip/title.
-10. **Design resources are law** (user law): any web UI (and TUI)
-   design or redesign work USES the impeccable skill plus `DESIGN.md`
-   and `PRODUCT.md` as its references — tokens and product truth come
-   from there, not from memory. Interactions must work correctly
-   (hover/focus/active, keyboard, real state) and purposeful animation
-   is added wherever it aids understanding (impeccable motion guidance,
-   reduced-motion respected).
+1. **Vocabulary**: `testrun`/`testcase` everywhere; "launch" does not
+   exist (gate: grep = 0).
+2. **THE PIPELINE LAW**: "Spec, review, apply, check, commit, review,
+   check, commit" — every change, no exceptions: the spec exists and
+   is reviewed (opus) BEFORE implementation; a fresh-context code
+   review after (sonnet OR opus by complexity); UX work additionally
+   gets the opus UI review; fix-first verdicts get a fix round;
+   implementers never commit — the master lands by strict pathspec,
+   then the committed tree re-checked. Skipping a review step is a
+   violation, not an optimization.
+3. Parallel lanes own disjoint zones; shared files have exactly one
+   owner at a time (the change's zone map or the design system's
+   `zones.md`).
+4. Raw portable SQL + sqlc migrations only (`internal/db/migrations/`);
+   new columns ship as NEW migrations, never edits to applied ones;
+   no ORM.
+5. Docs ship with the change; every change has a spec in
+   `openspec/changes/` (the owner's explicit instructions ARE spec
+   content, carried verbatim; deferred items come back BLOCKED with
+   the user's wording, never dropped).
+6. **Allure parity** (rule 8): report/tree/icon/hierarchy surfaces
+   follow the `allure-parity` skill — the vendored report is the
+   oracle.
+7. **ULID display law**: ids shown to readers use the entity prefix +
+   the LAST 7 chars (`RUN-2S4RW67`, `DFC-`, `CASE-`, `SUG-`, `LNK-`);
+   full id in the title; front-cuts forbidden.
+8. **Design resources are law**: any web UI design or redesign uses
+   the `testorama-design` skill + `DESIGN.md`/`PRODUCT.md` — tokens
+   and product truth come from there, not memory; interactions must
+   actually work; purposeful animation wherever it aids understanding
+   (reduced-motion respected); every UI change is visually verified
+   (glm-5.3-flash / sonnet / opus by complexity) with screenshot
+   evidence.
