@@ -755,12 +755,20 @@ _demo-serve:
     fi
     go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
         -o .demo/testorama ./cmd/testorama
-    echo "demo: starting server at {{ demo_base }} — auth=none (loopback only), sqlite+fs under .demo/, log .demo/serve.log"
-    ( TESTORAMA_ADDR=${DEMO_ADDR:-127.0.0.1:{{ demo_port }}} \
+    # .demo/bind (optional, gitignored): the host's persistent demo bind
+    # (e.g. "0.0.0.0:8670" for LAN access) + allowed hosts — survives
+    # rebuilds so `just demo rebuild` never silently drops to loopback.
+    BIND=${DEMO_ADDR:-127.0.0.1:{{ demo_port }}}
+    [ -f .demo/bind ] && BIND=$(cat .demo/bind)
+    HOSTS=""
+    case "$BIND" in 127.0.0.1*|localhost*|\[::1\]*) ;; *) HOSTS=$(cat .demo/bind-hosts 2>/dev/null || echo "home,home.*,localhost,127.0.0.1") ;; esac
+    echo "demo: starting server at $BIND — auth=none, sqlite+fs under .demo/, log .demo/serve.log${HOSTS:+ (hosts: $HOSTS)}"
+    ( TESTORAMA_ADDR="$BIND" \
+        TESTORAMA_AUTH_ALLOWED_HOSTS="$HOSTS" \
         TESTORAMA_DB=sqlite://.demo/testorama.db \
         TESTORAMA_STORAGE=fs://.demo/data \
         TESTORAMA_AUTH=none \
-        ./.demo/testorama serve >> .demo/serve.log 2>&1 & echo $! > .demo/serve.pid )
+        ./.demo/testorama serve --insecure >> .demo/serve.log 2>&1 & echo $! > .demo/serve.pid )
     for i in $(seq 1 60); do
         if curl -sf {{ demo_base }}/healthz >/dev/null 2>&1; then
             echo "demo: server ready ({{ demo_base }}/healthz)"
