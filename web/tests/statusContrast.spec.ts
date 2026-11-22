@@ -595,17 +595,18 @@ describe('stateTones gate (S1, §8.1): every state tone pair clears AA, both the
   })
 })
 
-/** the ONE below-AA text pair, pinned EXACTLY (the same
+/** below-AA text pairs, pinned EXACTLY (the same
  *  conscious-decision rule as UNMEASURABLE_ALLOWLIST: a skip is never
- *  a silent pass). brand.css is S1b's zone, so the amber re-step is
- *  S1b's; the exact-ratio pin means their fix BREAKS this test and
- *  forces the entry's deletion — the pin cannot go stale. */
+ *  a silent pass) — EMPTY since S1b: the light unstable amber was
+ *  re-stepped (#b45309 → #a04a06, brand.css) so every pair clears AA;
+ *  the old light/unstable/canvas @ 4.25 pin broke on the token change
+ *  exactly as designed and was deleted with it. */
 const BELOW_AA_TEXT_PINS: readonly {
   theme: Theme
   tone: StateTone
   surface: string
   ratio: number
-}[] = [{ theme: 'light', tone: 'unstable', surface: '--color-bg-canvas', ratio: 4.25 }]
+}[] = []
 
 describe("the id chip's muted prefix (S1, §5.1/§8.1): AA on all four surfaces, both themes", () => {
   // DESIGN.md §5.1: the display prefix renders --color-text-muted, the

@@ -69,6 +69,29 @@
   --tor-radius-popover: 8px;
   --tor-radius-pill: 999px;
 
+  /* TYPOGRAPHY RHYTHM (§5.1.4): tracking tokens replace the five ad-hoc
+   * letter-spacings — caps for the ONE uppercase eyebrow (12px, 500,
+   * text-muted — .tor-eyebrow in base.css), tight for sizes -xl and
+   * -kpi only, and 0 everywhere else (no token needed for zero). */
+  --tor-tracking-caps: 0.06em;
+  --tor-tracking-tight: -0.015em;
+
+  /* THE HALO RING (§5.1.7): one focus treatment for every interactive
+   * element — a 2px gap then the 2px focus color, following the
+   * element's own radius, instant (never animated). --tor-focus-gap is
+   * the gap COLOR: transparent by default, so the band shows whatever
+   * the element sits on — literally "the element's own surface" for
+   * every opaque element, with no per-surface wiring. A surface that
+   * overlaps busy content (over a chart, an image) overrides it with
+   * its own solid surface color. The ring VALUE is composed in the
+   * --tor-ring declarations below (the composition law). */
+  --tor-focus-gap: transparent;
+
+  /* THE ENTITY CARD FRAME (§3.5): one popover width for every entity
+   * kind's card — min(340px, 100vw - 16px); the 340 DefectTooltip
+   * hard-coded becomes the token. */
+  --tor-card-w: 340px;
+
   /* control geometry: EVERY toolbar control shares one height + radius
    * (DESIGN.md control tokens — the toolbar reads as one cluster, not a
    * mix of pills and squares; padding 0 12px, gap 8px at the cluster). */
@@ -79,11 +102,29 @@
   /* density: 14px cells need the air — 32 → 34 (§6.3); controls stay 32 */
   --tor-row-height: 34px;
 
-  /* motion: 120/200/320ms ease-out-quart; layout properties never animate */
+  /* THE MOTION SYSTEM (add-design-system §6.1 — the token table):
+   * tiers instant/fast/base/slow + draw (chart first draw, the counter
+   * flash) + ambient (the ONLY looping tier: live pulse, shimmer,
+   * spinner). Entrances ease out (quart), exits ease IN on the
+   * next-faster duration, spatial moves take the expo curve — fast
+   * start, long settle, NO overshoot (the impeccable ban: no springs,
+   * no bounce). --tor-shift is the entrance translate, -pane the
+   * detail-pane entrance, -scale-pop the popover entrance scale.
+   * Every duration and curve comes from a token — that is what makes
+   * the reduced-motion block below able to re-step the whole system
+   * from one place (§6.4). */
+  --tor-motion-instant: 80ms;
   --tor-motion-fast: 120ms;
   --tor-motion-base: 200ms;
   --tor-motion-slow: 320ms;
+  --tor-motion-draw: 600ms;
+  --tor-motion-ambient: 1600ms;
   --tor-ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+  --tor-ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  --tor-ease-move: cubic-bezier(0.16, 1, 0.3, 1);
+  --tor-shift: 4px;
+  --tor-shift-pane: 8px;
+  --tor-scale-pop: 0.98;
 
   /* the EDIT GRID lattice (add-dashboard-refactoring §3.2): the snap
    * lanes the builder paints behind widgets in edit mode. Neutral or
@@ -169,24 +210,48 @@
 }
 
 /* shadows: 3 steps, tinted per theme (brand.css owns the surfaces they
- * lift off; these ride the same theme switch, same-matching selectors). */
+ * lift off; these ride the same theme switch, same-matching selectors).
+ *
+ * --tor-shadow-sm IS RETIRED (§5.1.1, owner call 11.6 — default
+ * "retired", a one-token revert if the owner prefers the lift after
+ * the S1b pairs): depth comes from the surface ramp + a 1px border,
+ * NOT from shadow — panes read flat; shadow is reserved for things
+ * that FLOAT above the page (popovers, menus, toasts, sheets: -md and
+ * -overlay). The token resolves to `none` so every pane still
+ * referencing it (the zone lanes drop those references in phase E)
+ * loses its lift TODAY without an unresolved-var lint break — a
+ * one-token revert restores the old value in both schemes. */
 :root:not([data-theme='dark']) {
-  --tor-shadow-sm: 0 1px 2px rgba(16, 32, 31, 0.06);
+  --tor-shadow-sm: none;
   --tor-shadow-md: 0 4px 12px rgba(16, 32, 31, 0.1);
   --tor-shadow-overlay: 0 12px 32px rgba(16, 32, 31, 0.18);
 }
 :root[data-theme='dark'] {
-  --tor-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --tor-shadow-sm: none;
   --tor-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.5);
   --tor-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.6);
   --tor-live-pulse: var(--tor-spring-500);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* THE REDUCED-MOTION LAW (§6.4): tokens re-step the whole system —
+   * no per-component media queries. Every entrance becomes an 80ms
+   * OPACITY-ONLY fade (a short fade is not vestibular motion and
+   * still marks the change), the translate/scale distances collapse
+   * to zero/the identity, and the data-draw duration zeroes (nothing
+   * the user waits on). Ambient loops are keyed to the shared classes
+   * in base.css (.tor-live-dot, .tor-shimmer, .tor-spin → animation:
+   * none there); the ambient token collapsing to 0s is the backstop
+   * for any loop that reads the token without a shared carrier. */
   :root {
-    --tor-motion-fast: 0ms;
-    --tor-motion-base: 0ms;
-    --tor-motion-slow: 0ms;
+    --tor-motion-fast: var(--tor-motion-instant);
+    --tor-motion-base: var(--tor-motion-instant);
+    --tor-motion-slow: var(--tor-motion-instant);
+    --tor-motion-draw: 0ms;
+    --tor-motion-ambient: 0s;
+    --tor-shift: 0px;
+    --tor-shift-pane: 0px;
+    --tor-scale-pop: 1;
   }
 }
 
@@ -194,6 +259,118 @@
   /* the edit-grid lane reads one step stronger on the darker canvas */
   --tor-grid-lane: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
 }
+
+/* THE TREE INDENT LADDER (fix-case-view-parity, hoisted here per the
+ * token registry law): the default rung every tree host reads — 24px
+ * at the wide tiers, 14px at the compact tier (the report's own
+ * density ruling, 2026-11-21, now the app-wide default; the report's
+ * .rp-scoped assignment stays as a host-local pin of these same
+ * values). */
+:root {
+  --tor-tree-indent: 24px;
+  /* StepRows' guide line x: the measured caret column (summary pad 8 +
+   * the xs arrow glyph ≈ 18px to its center); hoisted from the
+   * component per the registry law */
+  --tor-step-guide-x: 18px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --tor-tree-indent: 14px;
+  }
+  /* the step rows' guide line x (StepRows' measured caret column —
+   * hoisted per the registry law; both tiers read the same 18px) */
+  :root {
+    --tor-step-guide-x: 18px;
+  }
+}
+
+/* ── THE RING COMPOSITION (§5.1.7, add-design-system S1b) ───────────────
+ *
+ * These declarations live HERE (not base.css) by the token-registry
+ * law: only tokens.css/brand.css may DEFINE --tor-* custom properties
+ * — base.css PAINTS them. One focus treatment for every interactive
+ * element: :focus-visible sets --tor-ring (the halo), and the one
+ * composed box-shadow rule in base.css paints ring + row-mark +
+ * elevation as layers, so nothing ever erases the .tor-row-on
+ * selection bar by writing its own focus shadow:
+ *
+ *   --tor-ring      the halo (free-standing controls) or the inset
+ *                   ring (rows/trees/tabs inside a scroller — an
+ *                   outer ring is clipped by `overflow: auto`);
+ *                   .tor-row-on carries the inset form because a
+ *                   selected row always lives in a scroller
+ *   --tor-row-mark  .tor-row-on's 2px left status accent (the
+ *                   selection bar, previously its own box-shadow)
+ *   --tor-elev      a floating surface's own shadow (--tor-shadow-md
+ *                   / -overlay), composed instead of overwritten so
+ *                   the ring survives on top of it
+ *
+ * NO component writes a focus box-shadow or a row-mark box-shadow
+ * itself (the L14 scan lands in S2; zone lanes migrate their
+ * surfaces in phase E).
+ *
+ * THE INHERITANCE SEAL (S1b fix round, review finding 1): custom
+ * properties INHERIT — without the @property registrations below,
+ * a row's --tor-row-mark reaches its OWN CHILDREN (a focused .dopen
+ * button inside a selected row painted the status bar on itself,
+ * next to its outline — three marks), a focused container's
+ * --tor-ring leaks halo shadows onto every row inside it, and a
+ * popover's --tor-elev would shadow every focused control in it.
+ * Registered as non-inherited, each variable resolves ONLY on the
+ * element that declares it; on every other element it is unset, so
+ * the var() FALLBACKS in base.css's composed rule apply (0 0 #0000
+ * = no layer). syntax '*' + NO initial-value is the required pair
+ * (a universal syntax must not carry one); the unset value is the
+ * guaranteed-invalid value, which is exactly what a var() fallback
+ * consumes.
+ *
+ * BROWSER SUPPORT: @property is Baseline newly available 2024
+ * (Chromium 85+, Safari 16.4+, Firefox 128+) — every supported
+ * browser of our floor. Where a browser does NOT support @property,
+ * the rules are simply ignored and the variables inherit as plain
+ * custom properties: the pre-seal leak returns, which is the OLD
+ * behavior — a harmless stray 2px mark on a focused child, never a
+ * broken render. */
+@property --tor-ring {
+  syntax: '*';
+  inherits: false;
+}
+@property --tor-row-mark {
+  syntax: '*';
+  inherits: false;
+}
+@property --tor-elev {
+  syntax: '*';
+  inherits: false;
+}
+
+/* the elevation layer's EMPTY default, DECLARED for the registry
+ * (the token lint requires every referenced --tor-* to be defined
+ * here) and for the root element's own value. With the seal above
+ * it does NOT reach descendants — a floating surface (popover, menu,
+ * toast, sheet) sets --tor-elev to its own shadow (e.g.
+ * var(--tor-shadow-md)) so the ring composes WITH it instead of
+ * being overwritten; every other element reads the var() FALLBACK
+ * in the composed box-shadow rule (base.css). */
+:root {
+  --tor-elev: 0 0 #0000;
+}
+
+:focus-visible {
+  --tor-ring: 0 0 0 2px var(--tor-focus-gap), 0 0 0 4px var(--color-focus-ring);
+}
+/* elements inside a scroller (list rows, tree nodes, tab strips):
+ * the ring draws INSIDE the border box — clipped edges still read */
+.tor-ring-inset:focus-visible,
+.tor-row-on:focus-visible {
+  --tor-ring: inset 0 0 0 2px var(--color-focus-ring);
+}
+.tor-row-on {
+  --tor-row-mark: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border));
+}
+/* the elevation layer's default is the :root declaration above the
+ * focus rules (the registry + the seal explain why it is there) */
 
 /* ALLURE PARITY PIN (add-dashboard-refactoring §6.3): the composed
  * report surfaces (components/report/*) are matched to the AWESOME

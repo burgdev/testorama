@@ -82,7 +82,7 @@ vi.mock('@/lib/echartsCore', async () => {
     props: { option: { type: Object, required: false, default: undefined } },
     setup: () => () => h('div', { class: 'chart-stub' }),
   })
-  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' }, useChartTheme: () => ({ chartTheme: ref('tor-light') }), SERIES_EMPHASIS: {} }
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' }, useChartTheme: () => ({ chartTheme: ref('tor-light') }), CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: 'quarticOut' }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: 'quarticOut', animationEasingUpdate: 'quarticOut' }), SERIES_EMPHASIS: {} }
 })
 vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 

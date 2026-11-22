@@ -27,7 +27,7 @@
  */
 import type { SeriesGroup, SeriesPoint } from '@/api/types'
 import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
-import { activeChartScheme } from '@/lib/echartsCore'
+import { activeChartScheme, chartAnim } from '@/lib/echartsCore'
 
 /** the JSON-safe subset an option tree may carry after validation */
 export type JsonSafe =
@@ -171,13 +171,19 @@ export function composeOption(input: ComposeInput): Record<string, unknown> {
   delete template.datasetIndex
 
   const kind = seriesKind(option, input.metric)
+  // the §6.1 motion block rides EVERY composed option (S1b fix round,
+  // review finding 4): gauges/lanes/lines keep ECharts' 1000ms default
+  // without it and animate under reduced motion — MetricPlot re-spreads
+  // the same values at its mount; the composed option is motion-correct
+  // wherever it renders
+  const withAnim = (o: Record<string, unknown>) => ({ ...o, ...chartAnim() })
   if (kind === 'gauge') {
-    return composeGauge(option, template, name, input.metric.unit, groups)
+    return withAnim(composeGauge(option, template, name, input.metric.unit, groups))
   }
   if (kind === 'state-lanes') {
-    return composeStateLanes(option, name, groups)
+    return withAnim(composeStateLanes(option, name, groups))
   }
-  return composeLines(option, template, name, groups, input.metric.type)
+  return withAnim(composeLines(option, template, name, groups, input.metric.type))
 }
 
 function seriesKind(

@@ -11,7 +11,7 @@
  * the category-axis label rotation escalation (0 → 45 → 90).
  */
 import { api } from '@/api/client'
-import { SERIES_EMPHASIS, chartVar } from '@/lib/echartsCore'
+import { CHART_LANGUAGE, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echartsCore'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import { CATEGORICAL_PALETTE, STATUS_PALETTE } from '@/styles/statusPalette'
 import type {
@@ -61,6 +61,50 @@ export interface ChartContext {
   scheme?: 'light' | 'dark'
   widthPx?: number
   display?: WidgetDisplay
+}
+
+/** THE MOTION BLOCK (§6.1, add-design-system S1b): first draw 600ms
+ *  quartOut (left to right), data updates morph in 200ms — zeroed by
+ *  echartsCore's MOTION under prefers-reduced-motion (§6.4: no chart
+ *  animation at all there). Spread into every option builder. The
+ *  mapping itself is echartsCore's chartAnim (S1b fix round, review
+ *  finding 4: ONE mapping shared by every mount — dashboard builders,
+ *  the report donut/trend, the metric surfaces — never re-derived).
+ *  (The jsdom echartsCore mocks pin the same literals — MOTION and
+ *  chartAnim are module surfaces like REGISTERED/CHART_TEXT_STYLE;
+ *  the visual suite pins the rendered pixels.) */
+const ANIM = chartAnim
+
+/** THE STACK TOP RADIUS (§5.1.3, S1b fix round — review finding 5):
+ *  the 2px radius belongs to the BAR — the whole stacked column's
+ *  top edge — never to every segment (the retired theme-level radius
+ *  notched each stack member). ECharts stacks series[0] at the base
+ *  and each later series ABOVE it (dataStack.js: stackOrder
+ *  'seriesAsc', each result = own value + the series below), so the
+ *  column's top edge at x is the LAST series with a non-zero value
+ *  there — this builds each series' data with the radius attached to
+ *  exactly those points (as object items; a series-level radius on a
+ *  zero-filled top series would round nothing, and a theme-level one
+ *  rounds everything). */
+function stackTopData(columns: number[][], s: number): (number | { value: number; itemStyle: { borderRadius: number[] } })[] {
+  const xCount = columns[0]?.length ?? 0
+  const out: (number | { value: number; itemStyle: { borderRadius: number[] } })[] = []
+  for (let i = 0; i < xCount; i++) {
+    let top = -1
+    for (let t = columns.length - 1; t >= 0; t--) {
+      if ((columns[t]?.[i] ?? 0) > 0) {
+        top = t
+        break
+      }
+    }
+    const value = columns[s]?.[i] ?? 0
+    out.push(
+      top === s
+        ? { value, itemStyle: { borderRadius: [CHART_LANGUAGE.barTopRadius, CHART_LANGUAGE.barTopRadius, 0, 0] } }
+        : value,
+    )
+  }
+  return out
 }
 
 // STATUS_PALETTE is the two-scheme status hex map keyed [scheme][status]
@@ -303,21 +347,23 @@ function legendBlock(
  *  cursor default instead, never a false affordance. */
 export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points, runLabelSelection(ctx.display))
+  // per-stack top radius: the columns in stack order (bottom → top)
+  const columns = STACK_STATUSES.map((s) => points.map((p) => p.counts?.[s] ?? 0))
   return {
-    animationDurationUpdate: 200,
+    ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
     legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
     xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels),
     yAxis: { type: 'value' as const },
-    series: STACK_STATUSES.map((s) => ({
+    series: STACK_STATUSES.map((s, i) => ({
       name: s,
       type: 'bar' as const,
       stack: 'verdicts',
       cursor: 'pointer' as const,
       itemStyle: { color: statusColor(s, ctx.scheme) },
       ...SERIES_EMPHASIS,
-      data: points.map((p) => p.counts?.[s] ?? 0),
+      data: stackTopData(columns, i),
     })),
   }
 }
@@ -331,21 +377,23 @@ export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {
     { key: 'newFails', name: 'new fails', color: statusColor('failed', ctx.scheme) },
     { key: 'flaky', name: 'flaky', color: statusColor('unstable', ctx.scheme) },
   ] as const
+  // per-stack top radius: the columns in stack order (bottom → top)
+  const columns = fields.map((f) => points.map((p) => p[f.key] ?? 0))
   return {
-    animationDurationUpdate: 200,
+    ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
     legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
     xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels),
     yAxis: { type: 'value' as const },
-    series: fields.map((f) => ({
+    series: fields.map((f, i) => ({
       name: f.name,
       type: 'bar' as const,
       stack: 'quality',
       cursor: 'pointer' as const,
       itemStyle: { color: f.color },
       ...SERIES_EMPHASIS,
-      data: points.map((p) => p[f.key] ?? 0),
+      data: stackTopData(columns, i),
     })),
   }
 }
@@ -367,8 +415,10 @@ export function isGroupedWidgetData(d: unknown): d is CountsBarData {
 export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) {
   const buckets = data.buckets ?? []
   const keys = buckets.map((b) => b.key)
+  // per-stack top radius: the columns in stack order (bottom → top)
+  const columns = STACK_STATUSES.map((s) => buckets.map((b) => b.counts?.[s] ?? 0))
   return {
-    animationDurationUpdate: 200,
+    ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
     legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
@@ -378,14 +428,14 @@ export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) 
       axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels),
     },
     yAxis: { type: 'value' as const },
-    series: STACK_STATUSES.map((s) => ({
+    series: STACK_STATUSES.map((s, i) => ({
       name: s,
       type: 'bar' as const,
       stack: 'verdicts',
       cursor: 'default' as const,
       itemStyle: { color: statusColor(s, ctx.scheme) },
       ...SERIES_EMPHASIS,
-      data: buckets.map((b) => b.counts?.[s] ?? 0),
+      data: stackTopData(columns, i),
     })),
   }
 }
@@ -400,8 +450,10 @@ export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}
     { key: 'newFails', name: 'new fails', color: statusColor('failed', ctx.scheme) },
     { key: 'flaky', name: 'flaky', color: statusColor('unstable', ctx.scheme) },
   ] as const
+  // per-stack top radius: the columns in stack order (bottom → top)
+  const columns = fields.map((f) => buckets.map((b) => b.counts?.[f.key] ?? 0))
   return {
-    animationDurationUpdate: 200,
+    ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
     legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
@@ -411,14 +463,14 @@ export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}
       axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels),
     },
     yAxis: { type: 'value' as const },
-    series: fields.map((f) => ({
+    series: fields.map((f, i) => ({
       name: f.name,
       type: 'bar' as const,
       stack: 'quality',
       cursor: 'default' as const,
       itemStyle: { color: f.color },
       ...SERIES_EMPHASIS,
-      data: buckets.map((b) => b.counts?.[f.key] ?? 0),
+      data: stackTopData(columns, i),
     })),
   }
 }
@@ -431,7 +483,7 @@ export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
   const buckets = data.buckets ?? []
   const pal = CATEGORICAL_PALETTE[ctx.scheme ?? theme()]
   return {
-    animationDurationUpdate: 200,
+    ...ANIM(),
     tooltip: { trigger: 'item' as const },
     legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
     series: [
@@ -461,7 +513,7 @@ export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
 export function verdictPieOption(run: LatestRun, ctx: ChartContext = {}) {
   const c = run.counts ?? ({} as LatestRun['counts'])
   return {
-    animationDurationUpdate: 200,
+    ...ANIM(),
     tooltip: { trigger: 'item' as const },
     legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
     series: [
@@ -493,7 +545,7 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
   const valueKey = data.source === 'results' ? 'results' : 'testRuns'
   const keys = buckets.map((b) => b.key)
   return {
-    animationDurationUpdate: 200,
+    ...ANIM(),
     grid: { left: 8, right: 8, top: 8, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
     xAxis: {
@@ -509,9 +561,12 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
         // non-status counts paint CATEGORICAL-1, never a status hue
         // (fix-b2-tokens B2-05: this was statusColor('unknown') — violet
         // is the unknown STATUS binding; counts by registry key/label
-        // kind are not status data — the color-semantics law)
+        // kind are not status data — the color-semantics law). The 2px
+        // top radius rides the series (a single bar IS its own top —
+        // see stackTopData for the stacked builders)
         itemStyle: {
           color: CATEGORICAL_PALETTE[ctx.scheme ?? theme()][0],
+          borderRadius: [CHART_LANGUAGE.barTopRadius, CHART_LANGUAGE.barTopRadius, 0, 0],
         },
         ...SERIES_EMPHASIS,
         data: buckets.map((b) => (b[valueKey] ?? 0) as number),
@@ -529,7 +584,7 @@ export function metricLineOption(
 ) {
   const series = data.series ?? []
   return {
-    animationDurationUpdate: 200,
+    ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const },
     legend: legendBlock(

@@ -25,11 +25,18 @@ describe('B1B-01 — the button law is DEFINED (one shared floor in base.css)', 
     }
     // the states: hover, disabled, and FOCUS-VISIBLE in the token (the
     // judgment: "the browser defaults also replace the token hover,
-    // focus and active states")
+    // focus and active states"). S1b fix round (review finding 3):
+    // the family's focus-visible rule is GONE BY DESIGN — a per-family
+    // `outline: none` at (0,3,0) beat the forced-colors fallback and
+    // primary/ghost lost ALL focus indication under forced colors. The
+    // family's focus state is now the GLOBAL halo ring (§5.1.7): one
+    // composed rule for every interactive element, with the
+    // forced-colors outline fallback right after it.
     expect(block).toContain('.primary:hover:not(:disabled)')
-    expect(block).toContain('.primary:focus-visible')
     expect(block).toContain('.primary:disabled')
     expect(baseCss).toContain('--color-focus-ring')
+    expect(baseCss).toContain('box-shadow: var(--tor-row-mark, 0 0 #0000), var(--tor-ring, 0 0 #0000), var(--tor-elev, 0 0 #0000)')
+    expect(baseCss).toContain('outline: 2px solid Highlight')
   })
 
   it('the .ghost verb: the quiet control surface, hover + focus + disabled', () => {
@@ -39,11 +46,13 @@ describe('B1B-01 — the button law is DEFINED (one shared floor in base.css)', 
       '--color-control-bg',
       '--color-text-secondary',
       '.ghost:hover:not(:disabled)',
-      '.ghost:focus-visible',
       '.ghost:disabled',
     ]) {
       expect(block, `.ghost must style ${needle}`).toContain(needle)
     }
+    // focus-visible: the GLOBAL halo ring owns it (see the .primary
+    // verb — S1b fix round, review finding 3); no per-family rule
+    expect(baseCss).toContain('box-shadow: var(--tor-row-mark, 0 0 #0000), var(--tor-ring, 0 0 #0000), var(--tor-elev, 0 0 #0000)')
   })
 
   it('the .small modifier: the compact 24px geometry on the 12px text floor', () => {

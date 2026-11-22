@@ -16,6 +16,20 @@ vi.mock('@/api/client', () => ({
   storedKey: () => '',
 }))
 
+// the overview's donut is the SHARED StatusDonut (echarts) — the
+// canvas is opaque to jsdom; stub the chart core (the runOverviewTrend
+// spec's own pattern) and keep the assertions on the DOM around it
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h, ref } = await import('vue')
+  const VChartStub = defineComponent({
+    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, default: false } },
+    setup() {
+      return () => h('div', { class: 'chart-stub', 'data-testid': 'case-overview-donut' })
+    },
+  })
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' }, useChartTheme: () => ({ chartTheme: ref('tor-light') }), CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: 'quarticOut' }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: 'quarticOut', animationEasingUpdate: 'quarticOut' }), SERIES_EMPHASIS: { emphasis: { focus: 'series' } } }
+})
+
 const { routeState, replaceMock, pushMock } = vi.hoisted(() => ({
   routeState: {
     params: { project: 'p1' } as Record<string, string>,
@@ -166,25 +180,40 @@ describe('the left list', () => {
     w.unmount()
   })
 
-  it('the hierarchy view groups by the full-name path', async () => {
+  it('the hierarchy view groups by the package path (P1-7: leaves keep flat mode\'s label)', async () => {
     routeApi(
       /\/testcases$/,
-      envelope([caseItem('c1', 'login'), caseItem('c2', 'logout'), caseItem('c3', 'edge', { fullName: 'com.other.Edge' })]),
+      envelope([
+        caseItem('c1', 'login'),
+        caseItem('c2', 'logout'),
+        // a dotted NAME is the host's own label, never a path: no bogus
+        // groups may grow from its dots
+        caseItem('c4', 'v1.2 renders ok', { fullName: '' }),
+        caseItem('c3', 'edge', { fullName: 'com.other.Edge' }),
+      ]),
     )
     routeState.query = { view: 'tree' }
     const w = mount(CasesView)
     await flushPromises()
     const tree = w.find('[data-testid="cases-tree"]')
     expect(tree.exists()).toBe(true)
-    // single-child chains collapse: com.example.Suite is ONE group,
-    // com.other.Edge renders as one case row labeled other.Edge
+    // single-child chains collapse: com.example.Suite is ONE group
     const groups = w.findAll('.row.group')
     expect(groups.map((g) => g.text())).toEqual(['com', 'example.Suite'])
-    expect(tree.text()).toContain('other.Edge')
-    expect(w.findAll('[data-case-row]')).toHaveLength(3)
-    // folding com hides every leaf under it (all three share the root)
+    // the leaf keeps FLAT MODE'S LABEL SOURCE: its own name (edge),
+    // the mono subtitle carrying the full identity — never the path's
+    // last segment (the old 'other.Edge')
+    const edge = w.find('[data-case-row="c3"]')
+    expect(edge.text()).toContain('edge')
+    expect(edge.find('.crow-sub').text()).toBe('com.other.Edge')
+    expect(edge.attributes('title')).toBe('com.other.Edge')
+    // the dotted label rides as ONE segment — no groups from its dots
+    expect(tree.text()).toContain('v1.2 renders ok')
+    expect(w.findAll('[data-case-row]')).toHaveLength(4)
+    // folding com hides every leaf under it (all the path cases share
+    // the root; the dotted-label case rides at the top level)
     await groups[0].trigger('click')
-    expect(w.findAll('[data-case-row]').length).toBe(0)
+    expect(w.findAll('[data-case-row]').length).toBe(1)
     w.unmount()
   })
 })

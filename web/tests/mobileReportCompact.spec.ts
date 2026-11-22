@@ -29,6 +29,7 @@ const styleOf = (src: string) => src.slice(src.indexOf('<style'), src.lastIndexO
 
 const TREE = read('components/report/TreeNodeRow.vue')
 const STEPS = read('components/report/StepRows.vue')
+const TOKENS = read('styles/tokens.css')
 const ATT = read('components/report/AttachmentChip.vue')
 const REPORT = read('views/TestRunReportView.vue')
 const SHELL = read('App.vue')
@@ -78,9 +79,12 @@ describe('ask 5: the tree rows densify and end-truncate at the tier', () => {
 
   it('the indent ladder reads --tor-tree-indent (24 default, 14 at compact)', () => {
     expect(TREE).toContain('calc(${props.depth} * var(--tor-tree-indent, 24px) + 8px)')
-    expect(REPORT).toContain('--tor-tree-indent: 24px')
-    expect(REPORT).toContain('--tor-tree-indent: 14px')
-    expect(REPORT).toContain('@media (max-width: 640px)')
+    // fix-case-view-parity's gate round: the ladder lives in the TOKEN
+    // REGISTRY (the token-lint law — only tokens.css/brand.css may
+    // define --tor-*); the report reads the registry's var
+    expect(TOKENS).toContain('--tor-tree-indent: 24px')
+    expect(TOKENS).toContain('--tor-tree-indent: 14px')
+    expect(TOKENS).toContain('@media (max-width: 640px)')
   })
 
   it('the compact block: 30px rows, the icon island hides, names clip the FRONT', () => {
@@ -100,7 +104,9 @@ describe('ask 5: the tree rows densify and end-truncate at the tier', () => {
 describe('ask 8: the steps tree — indent, the guide below the arrow, alignment', () => {
   it('indent decreased (20px, 16 at compact) and the guide sits at the arrow x', () => {
     const css = styleOf(STEPS)
-    expect(css).toContain('--tor-step-guide-x: 18px')
+    // the guide x rides the REGISTRY token (the lint law; hoisted by
+    // fix-case-view-parity's gate round)
+    expect(TOKENS).toContain('--tor-step-guide-x: 18px')
     expect(css).toContain('left: var(--tor-step-guide-x)')
     expect(css).toContain('padding-left: 20px')
     const compact = css.slice(css.indexOf('@media (max-width: 640px)'))

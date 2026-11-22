@@ -22,7 +22,7 @@ import CounterBar from '@/components/CounterBar.vue'
 import StatusDonut from '@/components/report/StatusDonut.vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
-import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
+import { VChart, CHART_TEXT_STYLE, chartAnim, useChartTheme } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
@@ -65,7 +65,12 @@ onBeforeUnmount(() => trendRO?.disconnect())
 
 const trendOption = computed(() => {
   if (!trendPoints.value.length) return null
-  return { textStyle: { ...CHART_TEXT_STYLE }, ...verdictTrendOption(trendPoints.value, { scheme: resolved.value, widthPx: trendWidth.value }) }
+  // chartAnim is spread here EXPLICITLY (S1b fix round, review finding
+  // 4): verdictTrendOption carries it through its own ANIM, but the
+  // mount's option build owns the §6.4 contract too — a builder whose
+  // mock (or future refactor) drops the spread must not put the trend
+  // chart back on ECharts' 1000ms default.
+  return { textStyle: { ...CHART_TEXT_STYLE }, ...chartAnim(), ...verdictTrendOption(trendPoints.value, { scheme: resolved.value, widthPx: trendWidth.value }) }
 })
 
 async function load() {

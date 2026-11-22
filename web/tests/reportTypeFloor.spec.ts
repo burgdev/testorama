@@ -64,8 +64,11 @@ const LEDGER: Record<string, [number, number]> = {
   // fix-report-defects-ux task 3 → fix-defect-surfaces-2 A: the test's
   // defect surface reshaped COMPACT (collapsed lists, the DFC id chip,
   // the row actions) — all content (the rows, the id, the actions);
-  // the retired picker-composition uses left with the old shape
-  'src/components/report/ResultDefectsTab.vue': [0, 8],
+  // the retired picker-composition uses left with the old shape.
+  // +1 aux (the suggestion-lifecycle lane's miss, caught by this fix
+  // round): .rdt-idc — the suggestion's id chip, auxiliary by the
+  // ruling's own examples
+  'src/components/report/ResultDefectsTab.vue': [1, 8],
   // fix-defect-surfaces-2 B: the history badge + tooltip — all content
   // (the badge's DFC id, the popover's title/facts/id/degraded note and
   // the deep-link action; no auxiliary uses)
@@ -74,10 +77,14 @@ const LEDGER: Record<string, [number, number]> = {
   'src/components/report/StepRows.vue': [0, 2],
   // fix-run-totals-design: [0,1] — the counts dl left with one of its
   // two --tor-text-min uses (the totals ride CounterBar's chips now);
-  // the donut's "passed" label stays
+  // fix-case-view-parity P0-2: the donut (and its "passed" caption,
+  // the content use) moved into the shared StatusDonut below → [1,0]
   // [aux=1]: the trend run-link strip's anchors (the a11y fallback —
   // the same 2xs classification WidgetRenderer's own strip carries)
-  'src/components/report/RunOverviewView.vue': [1, 1],
+  'src/components/report/RunOverviewView.vue': [1, 0],
+  // the SHARED donut (fix-case-view-parity P0-2): the center figure's
+  // caption — content (a label the reader reads)
+  'src/components/report/StatusDonut.vue': [0, 1],
   'src/components/report/compare/AttachmentsSection.vue': [0, 2],
   'src/components/report/TagLabelPopup.vue': [1, 0],
   'src/components/report/compare/PairHeader.vue': [1, 0],

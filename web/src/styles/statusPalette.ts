@@ -63,7 +63,10 @@ export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
     passed: '#006f2d',
     skipped: '#64748b',
     unknown: '#7e22ce',
-    unstable: '#b45309',
+    // re-stepped with brand.css (add-design-system S1b): the mirror
+    // contract above — the old #b45309 measured 4.25:1 as TEXT on the
+    // light canvas; #a04a06 clears AA everywhere (5.11:1 on canvas)
+    unstable: '#a04a06',
   },
   dark: {
     failed: '#ffaca5',

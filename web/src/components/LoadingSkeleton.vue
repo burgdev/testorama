@@ -1,7 +1,11 @@
 <script setup lang="ts">
 /** Table skeleton (no spinners in content): quiet rows on the pane
- *  surface, opacity shimmer (static under reduced-motion), shape-matched
- *  to the testrun table. */
+ *  surface, riding the ONE shared shimmer keyframe + the ambient
+ *  token (§6.2/§6.4 — add-design-system S1b): the private `skel`
+ *  keyframes are gone, and the reduced-motion path (a static quiet
+ *  block) is base.css's single ambient reduce block via the
+ *  `.tor-shimmer` carrier — no per-component media query here.
+ *  shape-matched to the testrun table. */
 defineProps<{ rows?: number }>()
 const ROWS = 8
 </script>
@@ -15,7 +19,7 @@ const ROWS = 8
       <div
         v-for="c in 6"
         :key="c"
-        class="skel-block w20"
+        class="skel-block w20 tor-shimmer"
       />
     </div>
     <div
@@ -23,12 +27,12 @@ const ROWS = 8
       :key="r"
       class="skel-row"
     >
-      <div class="skel-block w10" />
-      <div class="skel-block w25" />
-      <div class="skel-block w10" />
-      <div class="skel-block w12" />
-      <div class="skel-block w20" />
-      <div class="skel-block w12" />
+      <div class="skel-block w10 tor-shimmer" />
+      <div class="skel-block w25 tor-shimmer" />
+      <div class="skel-block w10 tor-shimmer" />
+      <div class="skel-block w12 tor-shimmer" />
+      <div class="skel-block w20 tor-shimmer" />
+      <div class="skel-block w12 tor-shimmer" />
     </div>
   </div>
 </template>
@@ -58,21 +62,9 @@ const ROWS = 8
   height: 10px;
   border-radius: var(--tor-radius-control);
   background: var(--color-border-subtle);
-  animation: skel 1.4s ease-in-out infinite;
-}
-@keyframes skel {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skel-block {
-    animation: none;
-  }
+  /* the animation rides the shared .tor-shimmer carrier (base.css):
+  *  tor-shimmer over var(--tor-motion-ambient), animation:none under
+  *  prefers-reduced-motion from the ONE ambient reduce block */
 }
 .w10 { width: 55%; }
 .w12 { width: 70%; }

@@ -10,7 +10,7 @@
  * shadow ring painted the wrong arc).
  */
 import { computed } from 'vue'
-import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
+import { VChart, CHART_TEXT_STYLE, chartAnim, useChartTheme } from '@/lib/echartsCore'
 import { useTheme } from '@/composables/useTheme'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 
@@ -54,6 +54,10 @@ const option = computed(() => {
   ].filter((d) => d.value > 0)
   return {
     textStyle: { ...CHART_TEXT_STYLE },
+    // the §6.1 motion block (S1b fix round, review finding 4): the
+    // pie's default 1000ms expansion becomes the 600ms draw — and 0
+    // under reduced motion (§6.4), like every chart in the app
+    ...chartAnim(),
     series: [
       {
         type: 'pie' as const,

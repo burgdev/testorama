@@ -55,14 +55,96 @@ export const REGISTERED: readonly unknown[] = Object.freeze([...REGISTRATION])
 
 use(REGISTRATION)
 
-/** ECharts renders to canvas — CSS never reaches it, so chart text
- * falls back to the canvas default font unless every option says
- * otherwise. THE UI FONT (DESIGN.md: IBM Plex Sans everywhere) rides
- * this root textStyle; the three VChart mounts (MetricPlot,
- * WidgetRenderer, RunOverviewView) spread it so axis labels, legends
- * and tooltips match the page (ux-overhaul P2: non-Plex ECharts). */
+/** the UI font rides this root textStyle; the three VChart mounts
+ * (MetricPlot, WidgetRenderer, RunOverviewView) spread it so axis
+ * labels, legends and tooltips match the page (ux-overhaul P2:
+ * non-Plex ECharts). */
 export const CHART_TEXT_STYLE = {
   fontFamily: "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+} as const
+
+/** the mono voice for NUMBERS on charts (§5.1.3: axis labels at
+ * --tor-text-min, mono for numbers — ids, durations and counts are
+ * the instrument's voice, DESIGN.md); canvas cannot resolve CSS vars,
+ * so the stack rides this literal next to CHART_TEXT_STYLE */
+export const CHART_MONO_TEXT_STYLE = {
+  fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+} as const
+
+// ── THE MOTION CONSTANTS (§6.1, add-design-system S1b) ─────────────────
+
+export interface ChartMotion {
+  /** first draw: left to right over 600ms (0 under reduced motion) */
+  readonly draw: number
+  /** data updates morph over 200ms (0 under reduced motion) */
+  readonly update: number
+  /** echarts' own AnimationEasing vocabulary (quarticOut | linear);
+   *  the union — not bare string — so option objects stay assignable
+   *  to ECBasicOption (typed during the fix-case-view-parity gate
+   *  round: the build broke on string) */
+  readonly easing: 'quarticOut' | 'linear'
+}
+
+/** canvas cannot resolve CSS vars, so the §6.1 token table rides
+ *  these literals — read through GETTERS so the reduced-motion probe
+ *  is evaluated per option build (a user toggling the OS preference
+ *  mid-session is picked up on the next data/theme render, not the
+ *  next page load). `MOTION` matches the design table exactly:
+ *  draw 600 / update 200 / quarticOut, all zeroed (linear) under
+ *  prefers-reduced-motion (§6.4: no animation under reduced motion). */
+function reducedMotion(): boolean {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    return false // no DOM (SSR-ish harness): the visual language applies
+  }
+}
+
+export const MOTION: ChartMotion = {
+  get draw() {
+    return reducedMotion() ? 0 : 600
+  },
+  get update() {
+    return reducedMotion() ? 0 : 200
+  },
+  get easing() {
+    return reducedMotion() ? 'linear' : 'quarticOut'
+  },
+}
+
+/** the MOTION table as an ECharts option SPREAD — the one mapping
+ * every chart mount and option builder shares (S1b fix round,
+ * review finding 4: ANIM() lived only in dashboardCharts, so the
+ * report donut/trend and the metric surfaces kept ECharts' default
+ * 1000ms and animated under reduced motion, breaking §6.4). Spread
+ * it at option level: `...chartAnim()`; evaluated per build, so the
+ * reduced-motion getters apply at each render. */
+export function chartAnim(): {
+  animationDuration: number
+  animationDurationUpdate: number
+  animationEasing: ChartMotion['easing']
+  animationEasingUpdate: ChartMotion['easing']
+} {
+  return {
+    animationDuration: MOTION.draw,
+    animationDurationUpdate: MOTION.update,
+    animationEasing: MOTION.easing,
+    animationEasingUpdate: MOTION.easing,
+  }
+}
+
+/** THE CHART LANGUAGE (§5.1.3: thin, exact, quiet grid) — the numeric
+ *  constants canvas needs because it cannot read tokens. Lines 1.5px;
+ *  area fills 12% alpha; bars 2px top radius (per stack: the TOP
+ *  segment only — see chartChrome.bar); the stack gap 1px. */
+export const CHART_LANGUAGE = {
+  lineWidth: 1.5,
+  areaFillOpacity: 0.12,
+  barTopRadius: 2,
+  stackGapWidth: 1,
+  /** the y-axis number-label size: --tor-text-min is 12px app-wide
+   *  (parse with a fallback — chartVar returns the raw string) */
+  axisNumberSize: 12,
 } as const
 
 // ── chart chrome: ECharts reads the theme (add-dashboard-refactoring §6.2) ────────────
@@ -108,6 +190,13 @@ export interface ChartChrome {
   timeAxis: Record<string, unknown>
   tooltip: Record<string, unknown>
   axisPointer: Record<string, unknown>
+  /** THE CHART LANGUAGE (§5.1.3, S1b): theme-level series defaults —
+   *  lines draw at 1.5px; bars carry the 1px stack gap (the border
+   *  in the pane's own surface color). The 2px top radius is NOT a
+   *  theme value (it belongs to the bar's top edge, not every
+   *  segment — see chartChrome.bar) */
+  line: Record<string, unknown>
+  bar: Record<string, unknown>
 }
 
 /** resolve one CSS var from the documentElement — the seam canvas
@@ -136,7 +225,14 @@ export function chartChrome(_scheme: ChartScheme): ChartChrome {
     borderStrong: chartVar('--color-border-strong', CHROME_FALLBACK.borderStrong),
     bgOverlay: chartVar('--color-bg-overlay', CHROME_FALLBACK.bgOverlay),
     accentBgSubtle: chartVar('--color-accent-bg-subtle', CHROME_FALLBACK.accentBgSubtle),
+    bgPrimary: chartVar('--color-bg-primary', '#f6f8f8'),
   }
+  // THE CHART LANGUAGE (§5.1.3, S1b): thin, exact, quiet grid. Grid
+  // lines are DASHED --color-border-subtle hairlines on the Y AXIS
+  // ONLY; the value axis drops its own line (no chart borders — the
+  // plot is not a box); number labels print in the mono voice at
+  // --tor-text-min (12px) so counts/durations read as the
+  // instrument's, while category labels stay Plex.
   const axes = {
     axisLabel: { color: v.textSecondary },
     axisLine: { lineStyle: { color: v.borderDefault } },
@@ -144,13 +240,34 @@ export function chartChrome(_scheme: ChartScheme): ChartChrome {
     splitLine: { lineStyle: { color: v.borderSubtle } },
     nameTextStyle: { color: v.textMuted },
   }
+  const valueAxes = {
+    ...axes,
+    axisLabel: {
+      ...axes.axisLabel,
+      ...CHART_MONO_TEXT_STYLE,
+      fontSize: CHART_LANGUAGE.axisNumberSize,
+    },
+    // the y baseline is a chart border — the quiet grid replaces it
+    axisLine: { show: false },
+    splitLine: {
+      lineStyle: { color: v.borderSubtle, width: 1, type: 'dashed' },
+    },
+  }
+  const categoryAxes = {
+    ...axes,
+    // grid hairlines live on the value axis only
+    splitLine: { show: false },
+  }
   return {
     color: CATEGORICAL_PALETTE[activeChartScheme()],
     textStyle: { ...CHART_TEXT_STYLE, fontSize: 13, color: v.textSecondary },
     legend: { textStyle: { color: v.textSecondary }, inactiveColor: v.borderStrong },
-    categoryAxis: axes,
-    valueAxis: axes,
-    timeAxis: axes,
+    categoryAxis: categoryAxes,
+    valueAxis: valueAxes,
+    // the time axis is an X axis in every current mount (metric-line):
+    // the category treatment — baseline kept, no grid hairlines, Plex
+    // labels (dates, not bare numbers)
+    timeAxis: categoryAxes,
     tooltip: {
       backgroundColor: v.bgOverlay,
       borderColor: v.borderDefault,
@@ -160,6 +277,24 @@ export function chartChrome(_scheme: ChartScheme): ChartChrome {
       extraCssText: '',
     },
     axisPointer: { shadowStyle: { color: v.accentBgSubtle } },
+    // theme-level series defaults (§5.1.3): every line 1.5px; every
+    // bar carries the 1px stack gap in the pane surface color (a
+    // chart on another surface overrides borderColor — rare, and 1px
+    // off-surface is invisible). NO borderRadius here (S1b fix
+    // round, review finding 5): a theme-level radius rounds EVERY
+    // segment of a stacked bar — each stack member notched — while
+    // §5.1.3 rounds the BAR (the whole column's top edge). The
+    // radius is applied per stack by the builders that know their
+    // order (stackTopData in dashboardCharts) and per single-series
+    // bars (countsBarOption); stored/custom options render square
+    // tops, which is the honest default for unknown stacking.
+    line: { lineStyle: { width: CHART_LANGUAGE.lineWidth } },
+    bar: {
+      itemStyle: {
+        borderWidth: CHART_LANGUAGE.stackGapWidth,
+        borderColor: v.bgPrimary,
+      },
+    },
   }
 }
 

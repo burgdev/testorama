@@ -651,8 +651,9 @@ describe('R3 fix round: the default follows the pane until a pick exists (MUST 1
 
   it('with no pick, a resize recomputes the default up AND down; nothing is written', async () => {
     const w = await mountDefects()
-    // the jsdom fallback model: 30% of 1200 = 360
-    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('360')
+    // fix-case-view-parity P0-3: the shared model seeds from the
+    // WINDOW (jsdom 1024 → 30% = 307 → the 340 floor)
+    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('340')
     const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
     // the window grows: the default follows it up (460 = the ceiling)
     cw.mockReturnValue(1600)
@@ -679,7 +680,7 @@ describe('R3 fix round: the default follows the pane until a pick exists (MUST 1
     // reset: the pick is forgotten
     await w.find('[data-testid="defects-split"]').trigger('dblclick')
     expect(localStorage.getItem('tor.defects.listWidth')).toBe(null)
-    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('360')
+    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('340')
     // and the default tracks the pane again — the old law was false,
     // resize only re-clamped DOWN
     const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600)
@@ -741,9 +742,11 @@ describe('R3 fix round: persistence timing (MUST 2)', () => {
     const w = await mountDefects()
     const split = w.find('[data-testid="defects-split"]')
     // one press = one committed 32px step, persisted immediately
+    // (fix-case-view-parity P0-3: the shared model's jsdom default is
+    // 340 — the window-seeded pane, not the old 1200 fallback)
     await split.trigger('keydown', { key: 'ArrowRight' })
-    expect(split.attributes('aria-valuenow')).toBe('392') // 360 + 32
-    expect(localStorage.getItem('tor.defects.listWidth')).toBe('392')
+    expect(split.attributes('aria-valuenow')).toBe('372') // 340 + 32
+    expect(localStorage.getItem('tor.defects.listWidth')).toBe('372')
     // the floor: repeated left presses stop at 240 (LIST_MIN_PX)
     for (let i = 0; i < 8; i++) await split.trigger('keydown', { key: 'ArrowLeft' })
     expect(split.attributes('aria-valuenow')).toBe('240')

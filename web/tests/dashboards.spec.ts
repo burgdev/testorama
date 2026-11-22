@@ -22,7 +22,7 @@ vi.mock('@/lib/echartsCore', async () => {
   const { defineComponent, h, ref } = await import("vue")
   const VChartStub = defineComponent({ props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, required: false, default: false } }, setup: () => () => h('div', { class: 'chart-stub' }) })
   const useChartTheme = () => ({ chartTheme: ref("tor-light") })
-  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: "test-font" }, useChartTheme, SERIES_EMPHASIS: { emphasis: { focus: "series" }, blur: { itemStyle: { opacity: 0.55 } } } }
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: "test-font" }, useChartTheme, CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: "quarticOut" }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: "quarticOut", animationEasingUpdate: "quarticOut" }), SERIES_EMPHASIS: { emphasis: { focus: "series" }, blur: { itemStyle: { opacity: 0.55 } } } }
 })
 
 const replaceMock = vi.fn()
@@ -96,12 +96,22 @@ describe('dashboardCharts — the option builders', () => {
       { testrunId: 'l1', createdAt: 1, knownFails: 1, newFails: 2, flaky: 3 },
       { testrunId: 'l2', createdAt: 2, knownFails: 0, newFails: 1, flaky: 0 },
     ] as never)
-    const flaky = opt.series.find((s: { name: string }) => s.name === 'flaky')!
-    expect(flaky.data).toEqual([3, 0])
+    const flaky = opt.series.find((s: { name: string }) => s.name === 'flaky')! as {
+      data: (number | { value: number; itemStyle?: { borderRadius?: number[] } })[]
+      itemStyle: { color: string }
+    }
+    // S1b fix round (review finding 5): the topmost non-zero series
+    // carries its point as an object with the 2px top radius — l1's
+    // stack tops at flaky (3), l2's tops at new fails (flaky = 0)
+    expect(flaky.data.map((d) => (typeof d === 'number' ? d : d.value))).toEqual([3, 0])
+    expect((flaky.data[0] as { itemStyle: { borderRadius: number[] } }).itemStyle.borderRadius).toEqual([2, 2, 0, 0])
+    // l2's flaky point is NOT its stack's top — a plain number, no radius
+    expect(typeof flaky.data[1] === 'number').toBe(true)
     // jsdom defaults to the light scheme: the unstable amber token
-    // (#b45309 light / #f59e0b dark — brand.css --tor-status-unstable-text),
+    // (#a04a06 light / #f59e0b dark — brand.css --tor-status-unstable-text,
+    // re-stepped in S1b for AA on the light canvas),
     // NOT statusColor('broken') (#a23b38)
-    expect(flaky.itemStyle.color).toBe('#b45309')
+    expect(flaky.itemStyle.color).toBe('#a04a06')
     expect(flaky.itemStyle.color).not.toBe('#a23b38')
   })
 

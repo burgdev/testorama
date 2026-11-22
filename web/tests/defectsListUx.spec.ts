@@ -318,11 +318,24 @@ describe('ask 2: the selected row wears the shared list-active style', () => {
   })
 
   it("the law outranks scoped rules (the review fix round): the band ships at 0,3,0 and the selected-hover at 0,4,0 — Vue's [data-v] attribute puts every consumer's single class at 0,2,0 and its :hover at 0,3,0, and a 0,2,0 tie loses on injection order", () => {
-    // the band + accent ride the TRIPLE class (0,3,0: above scoped
-    // background resets like ChangeList's / ReportCompareView's)
+    // the band rides the TRIPLE class (0,3,0: above scoped background
+    // resets like ChangeList's / ReportCompareView's)
     expect(baseCss).toContain('.tor-row-on.tor-row-on.tor-row-on {')
     expect(baseCss).toContain('background: var(--color-row-bg-selected)')
-    expect(baseCss).toContain('box-shadow: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border))')
+    // the accent bar is now a LAYER (add-design-system S1b, §5.1.7 the
+    // composition law): --tor-row-mark is declared on .tor-row-on
+    // (tokens.css) and painted by the ONE composed box-shadow rule,
+    // whose row arm carries the SAME TRIPLE class (0,3,0) — a focused
+    // selected row composes ring + bar instead of the ring erasing
+    // the bar (the old single-declaration pin, superseded by DESIGN.md
+    // §5.1.7). THE LAYER ORDER (S1b fix round, review finding 2):
+    // box-shadow paints the FIRST layer on top, so the order is
+    // row-mark, ring, elev — the selection bar stays visible above
+    // the inset ring's left 2px on a focused selected row
+    expect(baseCss).toContain(
+      'box-shadow: var(--tor-row-mark, 0 0 #0000), var(--tor-ring, 0 0 #0000), var(--tor-elev, 0 0 #0000)',
+    )
+    expect(baseCss).toMatch(/:focus-visible,\n\.tor-elev,\n\.tor-row-on\.tor-row-on\.tor-row-on\s*\{/)
     // the selected row's hover reads the family's selected-hover (0,4,0:
     // above scoped hovers — a selected row never falls back to the
     // plain hover tint under the cursor)

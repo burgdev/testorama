@@ -104,6 +104,19 @@ table,
   font-size: var(--tor-text-sm);
 }
 
+/* THE EYEBROW (§5.1.4): the one uppercase label anatomy — 12px (the
+ * content floor; an eyebrow is content, readers scan for it), weight
+ * 500, caps tracking, muted ink. Replaces the per-surface
+ * 0.04/0.05/0.08em variants; the zone lanes migrate their local
+ * eyebrows onto this class in phase E. */
+.tor-eyebrow {
+  font-size: var(--tor-text-min);
+  font-weight: 500;
+  letter-spacing: var(--tor-tracking-caps);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+}
+
 /* code/error surfaces NEVER ligate (ux-overhaul): assertion text must
  * read byte-for-byte — `!=` stays `!=`, `==` stays `==`, `=>` stays
  * `=>`. JetBrains Mono renders those as single glyphs via calt; kill
@@ -151,10 +164,7 @@ button.nav-item {
   color: var(--color-text-primary);
   border-color: var(--color-border-strong);
 }
-.tor-ghost-chip:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
+/* focus: the global halo ring (§5.1.7) — no per-class outline */
 
 a {
   color: var(--color-link-text);
@@ -163,11 +173,50 @@ a:hover {
   color: var(--color-link-text-hover);
 }
 
-/* visible focus rings, our token */
-:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-  border-radius: var(--tor-radius-control);
+/* THE HALO RING (§5.1.7, add-design-system S1b): one focus treatment
+ * for every interactive element — a 2px transparent gap (the element's
+ * own surface shows through) then 2px of the focus color, following
+ * the element's own radius, instant (never animated). It replaces the
+ * mixed `outline: 2px; offset: 1px|2px` variants (the zone lanes
+ * retire their scoped copies in phase E; L14 lands in S2).
+ *
+ * THE COMPOSITION LAW: ONE box-shadow declaration paints ring +
+ * row-mark + elevation as LAYERS — .tor-row-on's selection bar
+ * survives focus (a naive ring rule either lost to its
+ * triple-specificity mark or erased it), and a floating surface
+ * carries .tor-elev + --tor-elev so its own shadow composes with the
+ * ring instead of being overwritten by it. The --tor-ring VALUE and
+ * the inset variants live in tokens.css (the token-registry law);
+ * .tor-row-on focuses with the INSET ring (rows always live in a
+ * scroller — an outer ring is clipped by `overflow: auto`); free-
+ * standing controls take the halo. No component writes a focus
+ * box-shadow or a row-mark box-shadow itself.
+ *
+ * THE LAYER ORDER (S1b fix round, review finding 2): in box-shadow
+ * the FIRST layer paints ON TOP. The order is row-mark, ring, elev:
+ * the selection bar tops the ring — on .tor-row-on:focus-visible the
+ * inset ring covers the left 2px where the bar sits, and the bar
+ * must survive ON SCREEN, not just in the cascade — and the ring
+ * tops the elevation so a focused control on a floating surface
+ * still reads its halo above the surface's own shadow. */
+:focus-visible,
+.tor-elev,
+.tor-row-on.tor-row-on.tor-row-on {
+  outline: none;
+  box-shadow: var(--tor-row-mark, 0 0 #0000), var(--tor-ring, 0 0 #0000), var(--tor-elev, 0 0 #0000);
+}
+/* forced-colors (§5.1.7): shadows do not survive the forced palette —
+ * focus falls back to the system-color outline there */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  :focus-visible,
+  .tor-elev,
+  .tor-row-on.tor-row-on.tor-row-on {
+    box-shadow: none;
+  }
 }
 
 ::selection {
@@ -298,25 +347,168 @@ a:hover {
   border-color: var(--color-border-default);
 }
 
-/* lifecycle: live is a brand moment (spring), never a status hue */
+/* ── THE MOTION SYSTEM (§6, add-design-system S1b) ────────────────────
+ *
+ * Motion tells the user that something changed, appeared, or moved,
+ * and where it went — never decoration, never a wait, never layout
+ * (§6.1 principle). One shared keyframe set (the 23 local keyframes
+ * across the views — 4 separate shimmers, 2 pulses, 2 fades —
+ * collapse onto THESE as the zone lanes migrate); every duration and
+ * curve reads a token, which is what lets the reduced-motion block in
+ * tokens.css re-step the whole system from one place. */
+
+/* entrances (one-shot): fade, rise 4px, pop (scale 0.98 + 4px) */
+@keyframes tor-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tor-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--tor-shift));
+  }
+}
+@keyframes tor-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--tor-scale-pop)) translateY(var(--tor-shift));
+  }
+}
+/* a changed count flashes its background once (§6.2 data tier —
+ * once per change, never on first paint; consumers animate with
+ * var(--tor-motion-draw), which zeroes under reduced motion) */
+@keyframes tor-flash {
+  from {
+    background-color: var(--color-accent-bg-subtle);
+  }
+}
+/* ambient (the ONLY looping tier, §6.2): the live dot's ring scales
+ * 1→2.2 while fading to nothing over the ambient cycle */
+@keyframes tor-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--tor-live-pulse) 50%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 5px color-mix(in oklab, var(--tor-live-pulse) 0%, transparent);
+  }
+}
+/* the skeleton shimmer: an opacity oscillation over the ambient cycle
+ * (LoadingSkeleton rides this carrier class — no private keyframes) */
+@keyframes tor-shimmer {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+/* the spinner (0.9s/rev is the mechanical period, deliberately NOT a
+ * motion-ladder duration — the ladder governs entrances; the loop is
+ * off entirely under reduced motion, its surface carries the state in
+ * text) */
+@keyframes tor-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* the AMBIENT CARRIERS: an element wearing one of these classes runs
+ * its loop off the ambient cycle — and the ONE reduce block at the
+ * end of this section turns every carrier off (no per-component
+ * media queries, §6.4). */
 .tor-live-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--tor-live-pulse);
-  animation: tor-pulse 1.6s var(--tor-ease-out) infinite;
+  animation: tor-pulse var(--tor-motion-ambient) var(--tor-ease-out) infinite;
 }
-@keyframes tor-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--tor-live-pulse) 45%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 5px color-mix(in oklab, var(--tor-live-pulse) 0%, transparent);
-  }
+.tor-shimmer {
+  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
+.tor-spin {
+  animation: tor-spin 0.9s linear infinite;
+}
+
+/* Vue <Transition> presets (§6.2 reveal tier), shipped as classes so
+ * every surface says `name="tor-fade|tor-rise|tor-pop"` and
+ * `<TransitionGroup name="tor-move">`: enter 200ms opacity + the
+ * preset's scale/shift, exit 120ms opacity ONLY (the next-faster
+ * duration, ease-in — exits never introduce new transforms). The
+ * move preset is the FLIP reorder: transform only, 320ms, the move
+ * curve (fast start, long settle, no overshoot). Under reduced motion
+ * the token block in tokens.css collapses the distances and drops
+ * every duration to the 80ms opacity fade — these presets carry no
+ * media query of their own. */
+.tor-fade-enter-active {
+  transition: opacity var(--tor-motion-base) var(--tor-ease-out);
+}
+.tor-fade-leave-active {
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in);
+}
+.tor-fade-enter-from,
+.tor-fade-leave-to {
+  opacity: 0;
+}
+
+.tor-rise-enter-active {
+  transition:
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    transform var(--tor-motion-base) var(--tor-ease-out);
+}
+.tor-rise-leave-active {
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in);
+}
+.tor-rise-enter-from {
+  opacity: 0;
+  transform: translateY(var(--tor-shift));
+}
+.tor-rise-leave-to {
+  opacity: 0;
+}
+
+.tor-pop-enter-active {
+  transition:
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    transform var(--tor-motion-base) var(--tor-ease-out);
+}
+.tor-pop-leave-active {
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in);
+}
+.tor-pop-enter-from {
+  opacity: 0;
+  transform: scale(var(--tor-scale-pop)) translateY(var(--tor-shift));
+}
+.tor-pop-leave-to {
+  opacity: 0;
+}
+
+.tor-move-move {
+  transition: transform var(--tor-motion-slow) var(--tor-ease-move);
+}
+
+/* THE NO-MOTION FRAME (§6.3): useTheme adds .tor-no-motion to <html>
+ * for ONE FRAME around a scheme flip — a theme change re-steps
+ * hundreds of custom properties at once and every color transition
+ * on the page would fire simultaneously (the mid-frame wash).
+ * Transitions only: ambient loops are not property flips and resume
+ * their cycle cleanly after the frame. */
+.tor-no-motion,
+.tor-no-motion * {
+  transition: none !important;
+}
+
+/* THE REDUCED-MOTION AMBIENT BLOCK (§6.4): the ONE place ambient
+ * loops turn off — the pulse becomes a solid dot (its surface adds
+ * the word "running"), the shimmer a static quiet block, the spinner
+ * nothing (text carries the state). Durations and distances are
+ * already re-stepped by the token block in tokens.css. */
 @media (prefers-reduced-motion: reduce) {
-  .tor-live-dot {
+  .tor-live-dot,
+  .tor-shimmer,
+  .tor-spin {
     animation: none;
   }
 }
@@ -350,11 +542,7 @@ a:hover {
 .tor-verb:hover {
   color: var(--color-link-text-hover);
 }
-.tor-verb:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--tor-radius-control);
-}
+/* focus: the global halo ring (§5.1.7) — no per-class outline */
 
 /* --- the button law (fix-b1b-musts B1B-01) --------------------------------
  * primary / ghost / small are the app's action-verb vocabulary (~30
@@ -417,11 +605,14 @@ a:hover {
   opacity: 0.45;
   cursor: default;
 }
-.tor-btn.primary:focus-visible,
-.tor-btn.ghost:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
+/* the button family's focus contract (§5.1.7): the ONE indicator is
+ * the global halo ring from the composed rule above — the same
+ * :focus-visible (0,1,0) `outline: none`. A HIGHER-specificity
+ * `outline: none` here would also beat the forced-colors fallback
+ * (`:focus-visible { outline: 2px solid Highlight }`, same origin,
+ * later but (0,1,0)) and primary/ghost buttons would lose focus
+ * indication ENTIRELY under forced colors, where shadows do not
+ * render (S1b fix round, review finding 3) — so no local rule. */
 /* the compact modifier: the table-row / panel actions (24px, xs text —
  * xs is 13px, above the 12px content floor) */
 .tor-btn.small {
@@ -467,7 +658,10 @@ a:hover {
  * scoped hovers are untouched. */
 .tor-row-on.tor-row-on.tor-row-on {
   background: var(--color-row-bg-selected);
-  box-shadow: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border));
+  /* the 2px left status accent is --tor-row-mark (tokens.css), painted
+   * by the composed box-shadow rule at the focus section — no own
+   * box-shadow here, so focus composes WITH the bar instead of
+   * erasing it (§5.1.7, the composition law) */
 }
 .tor-row-on.tor-row-on.tor-row-on:hover {
   background: var(--color-row-bg-selected-hover);

@@ -38,6 +38,8 @@ vi.mock('@/lib/echartsCore', async () => {
     REGISTERED: [],
     CHART_TEXT_STYLE: { fontFamily: 'test-font' },
     useChartTheme,
+    // MOTION (add-design-system S1b): the §6.1 token-table literals
+    CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: 'quarticOut' }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: 'quarticOut', animationEasingUpdate: 'quarticOut' }),
     SERIES_EMPHASIS: { emphasis: { focus: 'series' }, blur: { itemStyle: { opacity: 0.55 } } },
   }
 })
@@ -210,8 +212,11 @@ describe('dashboardCharts: the grouped builders', () => {
   it('groupedQualityOption: known/new/flaky summed per group', async () => {
     const { groupedQualityOption } = await import('@/lib/dashboardCharts')
     const opt = groupedQualityOption(BUCKETS, {})
-    const known = (opt.series as { name: string; data: number[] }[]).find((s) => s.name === 'known fails')
-    expect(known?.data).toEqual([3, 1])
+    const known = (opt.series as { name: string; data: (number | { value: number })[] }[]).find((s) => s.name === 'known fails')
+    // S1b fix round (review finding 5): stack data may carry object
+    // items on the points that top their stack (the 2px bar radius);
+    // the VALUES are the sums either way
+    expect(known?.data.map((d) => (typeof d === 'number' ? d : d.value))).toEqual([3, 1])
     expect((opt.xAxis as { data: string[] }).data).toEqual(['im910', 'elara'])
   })
 

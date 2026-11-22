@@ -225,7 +225,7 @@ function leafOrder(child: TreeNode): number | undefined {
        passes no rovingKey and is not a role=tree — a constant level=1
        on every flat row is hierarchy noise, so it strips there -->
   <div
-    class="trow"
+    class="trow tor-ring-inset"
     :class="{ selected: isSelected, 'tor-row-on': isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch }"
     :style="{ paddingLeft: `calc(${props.depth} * var(--tor-tree-indent, 24px) + 8px)`, '--tor-row-accent': accentVar }"
     role="treeitem"
@@ -436,16 +436,18 @@ function leafOrder(child: TreeNode): number | undefined {
  * law's source (the test selection); the accent's per-row color
  * still binds inline via --tor-row-accent (leaf status / worst
  * subtree status; the neutral default when a row carries no status
- * at all). Keyboard focus keeps its own ring below. */
+ * at all). Keyboard focus is the shared INSET ring: the root carries
+ * .tor-ring-inset and the ONE composed box-shadow rule in base.css
+ * paints it WITH the band — S1b fix round (review finding 2): the
+ * scoped .trow:focus-visible box-shadow below used to REPLACE the
+ * composed value (same specificity, later injection), so a focused
+ * SELECTED tree row lost its band on screen; no component writes a
+ * focus box-shadow itself (§5.1.7, the composition law). */
 /* an ANCESTOR of the selected leaf: muted context, never a selection —
  * label steps up to primary + 500 weight, no band, no ring */
 .trow.has-selected .label {
   color: var(--color-text-primary);
   font-weight: 500;
-}
-.trow:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
-  outline: none;
 }
 
 /* chevron: 10px, rotates 90° when expanded */

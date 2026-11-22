@@ -80,7 +80,9 @@ test('nav: Test runs lists the seeded runs', async ({ page, clean }) => {
 test('nav: Test cases lists cases derived from the seeded runs', async ({ page, clean }) => {
   await page.locator('nav.sidenav a.nav-item', { hasText: 'Test cases' }).click()
   await expect(page).toHaveURL(/\/projects\/demo\/testcases$/)
-  await expect(page.getByTestId('cases-table')).toBeVisible()
+  // the surface is the LIST now (fix-case-view: the table became the
+  // stacked .lscroll rows — cases-list is its testid)
+  await expect(page.getByTestId('cases-list')).toBeVisible()
   // a case every seeded nightly carries
   await expect(page.getByText('api/login', { exact: true })).toBeVisible()
   clean('nav Test cases')
@@ -251,11 +253,15 @@ test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ p
   await expect(runs).toHaveAttribute('aria-label', /Test runs \(\d+ new test runs?\)/)
   await expect(page.getByTestId('nav-badge-chip').first()).toBeVisible()
 
-  // visiting the surface clears it immediately (visit-clears, G6)
+  // visiting the surface clears it immediately (visit-clears, G6).
+  // SCOPED to the Test runs item: other surfaces may legitimately
+  // carry badges on the shared journey state (a lane's created
+  // defect badges Defects) — this journey owns only ITS surface's
+  // badge
   await runs.click()
   await expect(page).toHaveURL(/\/projects\/demo\/testruns$/)
   await expect(runs).toHaveAttribute('aria-label', 'Test runs')
-  await expect(page.getByTestId('nav-badge-chip')).toHaveCount(0)
+  await expect(runs.getByTestId('nav-badge-chip')).toHaveCount(0)
   clean('nav badge visit-clears')
 })
 

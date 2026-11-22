@@ -37,9 +37,25 @@ function resolve(m: ThemeMode): 'light' | 'dark' {
   return m === 'system' ? (media.matches ? 'dark' : 'light') : m
 }
 
+/** THE NO-MOTION FRAME (add-design-system §6.3): a scheme flip
+ *  re-steps hundreds of custom properties at once — without this,
+ *  every color transition on the page fires simultaneously and
+ *  mid-frame every surface sits between schemes (the wash).
+ *  `.tor-no-motion` (base.css) suppresses transitions for ONE FRAME
+ *  around the attribute write; the flip paints instantly, then motion
+ *  returns. Double-rAF so the class survives until the changed frame
+ *  has actually rendered (a single rAF can run before paint). */
+function writeThemeAttribute(root: HTMLElement, scheme: 'light' | 'dark'): void {
+  root.classList.add('tor-no-motion')
+  root.setAttribute('data-theme', scheme)
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => root.classList.remove('tor-no-motion')),
+  )
+}
+
 function apply() {
   resolved.value = resolve(mode.value)
-  document.documentElement.setAttribute('data-theme', resolved.value)
+  writeThemeAttribute(document.documentElement, resolved.value)
   try {
     // mirror so the package's import-time bootstrap writes OUR scheme
     // (a concrete light/dark — never "auto" — so its media fallback never
@@ -51,9 +67,10 @@ function apply() {
 }
 
 /** re-assert the app's theme on <html> — call after importing the design
- *  system's JS (its module-load side effect writes data-theme once) */
+ *  system's JS (its module-load side effect writes data-theme once); the
+ *  same no-motion frame guards the correction (§6.3) */
 export function reapplyTheme(): void {
-  document.documentElement.setAttribute('data-theme', resolved.value)
+  writeThemeAttribute(document.documentElement, resolved.value)
 }
 
 media.addEventListener('change', () => {

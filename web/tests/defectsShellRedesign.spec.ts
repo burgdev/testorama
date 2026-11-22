@@ -608,8 +608,9 @@ describe('the split width on load (V3-A R3: the report px model, key tor.defects
 
   it('the default is the report law: clamp(340px, 30% of the pane, 460px)', async () => {
     const w = await mountDefects()
-    // the 1200px fallback model: 30% = 360, inside 340..460
-    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('360')
+    // fix-case-view-parity P0-3: the shared useSplitWidth model — the
+    // jsdom fallback is the WINDOW (1024): 30% = 307, lifted to 340
+    expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('340')
     w.unmount()
   })
 })

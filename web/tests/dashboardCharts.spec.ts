@@ -43,6 +43,11 @@ vi.mock('@/lib/echartsCore', async () => {
     CHART_TEXT_STYLE: { fontFamily: 'test-font' },
     useChartTheme: () => ({ chartTheme: ref('tor-light') }),
     chartVar: (_n: string, f: string) => f,
+    // MOTION/chartAnim (add-design-system S1b): the §6.1 token-table
+    // literals the builders spread — jsdom never renders pixels; the
+    // visual suite pins them. chartAnim is the option-level mapping
+    // (S1b fix round, review finding 4) every mount and builder shares.
+    CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: 'quarticOut' }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: 'quarticOut', animationEasingUpdate: 'quarticOut' }),
     SERIES_EMPHASIS: { emphasis: { focus: 'series' }, blur: { itemStyle: { opacity: 0.55 } } },
   }
 })

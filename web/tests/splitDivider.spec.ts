@@ -90,6 +90,7 @@ describe('the token source + the consumers (one separator everywhere)', () => {
   const brand = readFileSync(resolve(process.cwd(), 'src/styles/brand.css'), 'utf8')
   const report = readFileSync(resolve(process.cwd(), 'src/views/TestRunReportView.vue'), 'utf8')
   const compare = readFileSync(resolve(process.cwd(), 'src/views/TestRunCompareView.vue'), 'utf8')
+  const splitModel = readFileSync(resolve(process.cwd(), 'src/composables/useSplitWidth.ts'), 'utf8')
 
   it('brand.css owns the separator values under the item-1 comment block', () => {
     expect(brand).toContain('SPLIT SEPARATOR TOKENS (add-report-ux-refinements item 1)')
@@ -127,10 +128,13 @@ describe('the token source + the consumers (one separator everywhere)', () => {
   })
 
   it('the width bounds law (item 1.2): min 240 both panes, left pane capped 560', () => {
-    // report: SPLIT_MIN 240 / DETAIL_MIN 280 / SPLIT_MAX 560
-    expect(report).toContain('const SPLIT_MIN = 240')
-    expect(report).toContain('const SPLIT_MAX = 560')
-    expect(report).toContain('const DETAIL_MIN = 280')
+    // fix-case-view-parity P0-3: the px bounds live ONCE in the shared
+    // useSplitWidth composable (the report + the case view + the
+    // defects registry consume it; compare keeps its ratio model)
+    expect(splitModel).toContain('SPLIT_MIN_PX = 240')
+    expect(splitModel).toContain('SPLIT_MAX_PX = 560')
+    expect(splitModel).toContain('SPLIT_DETAIL_MIN_PX = 280')
+    expect(report).toContain("useSplitWidth('tor.report.treeWidth'")
     // compare: the same bounds in px, expressed as ratios
     expect(compare).toContain('const LIST_MIN_PX = 240')
     expect(compare).toContain('const LIST_MAX_PX = 560')

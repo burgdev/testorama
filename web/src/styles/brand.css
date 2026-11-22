@@ -82,11 +82,16 @@
  * dark selector and comes later) looked correct. Same specificity +
  * later import = our binding wins in both schemes. */
 :root:not([data-theme='dark']) {
-  /* elevation: recessed gutter → pane → raised card → overlay */
+  /* elevation: recessed gutter → pane → raised card → overlay.
+   * The overlay is the TINTED near-white (§5.1.1, the no-#fff law):
+   * oklch(0.995 0.003 190) — the same cool teal tint as the rest of
+   * the ramp instead of raw #fff. Written as its exact sRGB hex so
+   * the fail-closed contrast gate (statusContrast.spec.ts refuses
+   * oklch() shapes) still measures every ink on it. */
   --color-bg-canvas: #e8edee;
   --color-bg-primary: #f6f8f8;
   --color-bg-raised: #fcfdfd;
-  --color-bg-overlay: #ffffff;
+  --color-bg-overlay: #fbfefe;
   --color-border-subtle: #e3e8e8;
   --color-border-default: #cdd5d5;
   --color-border-strong: #aab5b5;
@@ -167,12 +172,27 @@
   --color-status-unknown-bg: var(--palette-violet-day-darken-4);
   --color-status-unknown-on-bg: var(--tor-status-on-fill);
 
+  /* THE EDGE HIGHLIGHT (§5.1.1): light keeps NO edge (hairline borders
+   * carry structure on the bright canvas — `none` so consumers can
+   * read the token in both schemes without a fallback); dark adds the
+   * 1px top highlight to raised surfaces below, the panel-edge look
+   * that makes dark read as layered without glow. */
+  --tor-edge-highlight: none;
+
   /* unstable / flaky (Testorama verdict + every flaky chip): amber —
    * the warning family, never a broken-red. One token set, every
-   * flaky surface reads from here (ux-overhaul P1-4). */
-  --tor-status-unstable-text: #b45309;
-  --tor-status-unstable-bg-subtle: color-mix(in oklab, #b45309 10%, transparent);
-  --tor-status-unstable-border: color-mix(in oklab, #b45309 32%, transparent);
+   * flaky surface reads from here (ux-overhaul P1-4). RE-STEPPED one
+   * lightness step darker (add-design-system S1b, the §8.1 gate): the
+   * old #b45309 measured 4.25:1 on the light canvas — below AA; #a04a06
+   * is the same hue (~33°) one step down and measures 5.11:1 on
+   * canvas / 5.67:1 on primary / 5.93:1+ on raised and overlay — every
+   * pair clears 4.5:1 and the BELOW_AA_TEXT_PINS tripwire in
+   * statusContrast.spec.ts is DELETED (its exact-ratio pin broke on
+   * purpose — that was its job). The subtle/border mixes follow the
+   * same hex so the family never splits two ambers. */
+  --tor-status-unstable-text: #a04a06;
+  --tor-status-unstable-bg-subtle: color-mix(in oklab, #a04a06 10%, transparent);
+  --tor-status-unstable-border: color-mix(in oklab, #a04a06 32%, transparent);
 
   /* diff/changed marks (add-compare-structure, DESIGN.md first): a
    * DATA MARK, not a status — golden amber, one step yellower than
@@ -248,7 +268,13 @@
   --color-status-broken-chart: #8f4a44;
   --color-status-broken-chart-fill: #8f4a44;
 
-  /* unstable / flaky: amber on dark — same warning family, one token set */
+  /* the 1px top highlight raised dark surfaces carry (§5.1.1) — flat
+   * panes lift by lightness PLUS this edge; see the light block for
+   * the light `none` */
+  --tor-edge-highlight: inset 0 1px 0 oklch(1 0 0 / 0.04);
+
+  /* unstable / flaky: amber on dark — same warning family, one token
+   * set (measures 8.0:1+ on every dark surface — no re-step needed) */
   --tor-status-unstable-text: #f59e0b;
   --tor-status-unstable-bg-subtle: color-mix(in oklab, #f59e0b 12%, transparent);
   --tor-status-unstable-border: color-mix(in oklab, #f59e0b 34%, transparent);

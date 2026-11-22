@@ -47,29 +47,47 @@ async function assertScrollGate(page: Page, where: string) {
 }
 
 /** the scroller fades the edge that holds more and pins the identity
- *  column while the row scrolls away under it */
-async function assertScrollFade(page: Page, where: string, pinSelector: string) {
-  const scroller = page.locator('[data-scroll]').first()
-  await expect(scroller, `${where}: the [data-scroll] scroller renders`).toBeVisible()
+ * column while the row scrolls away under it.
+ *
+ * THE AFFORDANCE LAW (B0R2-02 + the listsMobile §2.3 gate): the
+ * tables paint the right-edge fade as an ::after OVERLAY on the wrap
+ * keyed data-fade (the old mask revealed the same-colored pane
+ * background and measured flat at scroll-0); where a surface still
+ * uses the mask family, the gradient must point `to left` so the
+ * RIGHT edge dissolves. Both assert the edge that HOLDS MORE. */
+async function assertScrollFade(page: Page, where: string, scrollerSel: string, pinSelector: string) {
+  const scroller = page.locator(scrollerSel)
+  await expect(scroller, `${where}: the table scroller renders`).toBeVisible()
   const state = await scroller.evaluate((el) => el.getAttribute('data-scroll'))
   expect(['start', 'middle'], `${where}: the table overflows (state=${state})`).toContain(state)
-  // the fade RENDERS (B0-07): the mask fades the edge with more — the
-  // gradient points `to left` so the RIGHT edge dissolves
-  const mask = await scroller.evaluate((el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage)
-  expect(mask, `${where}: the right-edge fade mask computes`).toContain('to left')
+  // the fade RENDERS (B0-07 + B0R2-02): the overlay family paints the
+  // pane color over the scrolled right edge; the mask family's
+  // gradient points `to left` — either way the RIGHT edge dissolves
+  const affordance = await scroller.evaluate((el) => {
+    const host = el.closest('[data-fade]')
+    if (host && host.getAttribute('data-fade') === 'right') {
+      const after = getComputedStyle(host, '::after')
+      return `overlay:${after.backgroundImage}:${after.content}`
+    }
+    return `mask:${getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage}`
+  })
+  expect(
+    /overlay:.*to right/.test(affordance) || /mask:.*to left/.test(affordance),
+    `${where}: the fade paints the edge that holds more (${affordance.slice(0, 60)})`,
+  ).toBe(true)
   // §2.6: the identity column stays at the scroller's left edge
   await scroller.evaluate((el) => {
     el.scrollLeft = 220
   })
   await expect(page.locator(pinSelector).first()).toBeVisible()
   const pinned = await page.evaluate(
-    ([sel]) => {
-      const sc = document.querySelector('[data-scroll]')
+    ([sel, scSel]) => {
+      const sc = document.querySelector(scSel!)
       const pin = document.querySelector(sel!)
       if (!sc || !pin) return null
       return { pinLeft: Math.round(pin.getBoundingClientRect().left), scLeft: Math.round(sc.getBoundingClientRect().left) }
     },
-    [pinSelector],
+    [pinSelector, scrollerSel],
   )
   expect(pinned, `${where}: the pinned identity column exists`).not.toBeNull()
   expect(Math.abs(pinned!.pinLeft - pinned!.scLeft), `${where}: the identity column stays pinned at the scroller edge`).toBeLessThanOrEqual(2)
@@ -96,7 +114,7 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
   await page.waitForSelector('[data-testid="testrun-table"]')
   await page.waitForTimeout(600) // the live SSE settles
   await assertScrollGate(page, 'testruns')
-  await assertScrollFade(page, 'testruns', 'td.refcell')
+  await assertScrollFade(page, 'testruns', '.tablewrap .tscroll[data-scroll]', 'td.refcell')
 
   // the compact toolbar (§2.4 + §2.5): Auto + refresh inline, the
   // secondary actions behind the ⋯, a menu verb drives the URL
@@ -122,14 +140,13 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
   await menu.getByTestId('more-show-hidden').click()
   await expect(page).not.toHaveURL(/show=hidden/)
 
-  // ── TEST CASES ─────────────────────────────────────────────────────────
+  // ── TEST CASES (the surface is a LIST now, not a table: rows stack
+  // vertically in .lscroll — no horizontal scroller to fade, no
+  // pinned identity; the §2.4 compact ⋯ toolbar carries the verbs) ──
   await page.goto('/projects/demo/testcases')
-  await page.waitForSelector('[data-testid="cases-table"]')
+  await page.waitForSelector('[data-testid="cases-list"]')
   await assertScrollGate(page, 'cases')
-  await assertScrollFade(page, 'cases', 'td.cname')
-  // §2.4: "muted only / show hidden into ⋯" — nothing else to inline
   await expect(page.getByTestId('cases-toolbar-more')).toBeVisible()
-  await expect(page.locator('.muted-toggle')).toHaveCount(0)
 
   // ── MILESTONES (the seed has none: create one, verify, clean up) ───────
   const msName = `r5-scroll-${Date.now()}`
@@ -142,7 +159,7 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
     await page.goto('/projects/demo/milestones')
     await page.waitForSelector('[data-testid="milestones-table"]')
     await assertScrollGate(page, 'milestones')
-    await assertScrollFade(page, 'milestones', 'td.namecell')
+    await assertScrollFade(page, 'milestones', '.tbl-wrap[data-testid="milestones-table"] .tscroll[data-scroll]', 'td.namecell')
     // the row ⋮ menu ESCAPES the contained scroller (teleported): the
     // last row's menu must render in full at the viewport
     await page.getByTestId(`milestone-menu-${msName}`).click()
@@ -165,7 +182,7 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
   await page.goto('/storage')
   await page.waitForSelector('.table-pane table')
   await assertScrollGate(page, 'storage')
-  await assertScrollFade(page, 'storage', '.table-pane tbody th[scope="row"]')
+  await assertScrollFade(page, 'storage', '.table-pane .tscroll[data-scroll]', '.table-pane tbody th[scope="row"]')
 
   expect(failures, 'lists at 390: zero failed fetches').toEqual([])
   await context.close()

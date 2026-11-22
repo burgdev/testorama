@@ -27,7 +27,7 @@ vi.mock('@/composables/useTheme', async () => ({
   useTheme: () => ({ theme: { value: 'light' }, setTheme: () => {} }),
   reapplyTheme: () => {},
 }))
-vi.mock('@/lib/echartsCore', async () => ({ initChart: () => ({ dispose: () => {}, setOption: () => {}, resize: () => {} }) }))
+vi.mock('@/lib/echartsCore', async () => ({ CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: 'quarticOut' }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: 'quarticOut', animationEasingUpdate: 'quarticOut' }), initChart: () => ({ dispose: () => {}, setOption: () => {}, resize: () => {} }) }))
 vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 
 const { routes } = await import('@/router/routes')

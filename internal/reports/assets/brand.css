@@ -96,11 +96,13 @@
  * mode no matter the import order. Same specificity + later import =
  * our binding wins in both schemes. */
 :root:not([data-theme='dark']) {
-  /* elevation: recessed gutter → pane → raised card → overlay */
+  /* elevation: recessed gutter → pane → raised card → overlay; the
+   * overlay is the TINTED near-white (§5.1.1 sync, S1b — oklch(0.995
+   * 0.003 190) as its exact sRGB hex), never raw #fff */
   --color-bg-canvas: #e8edee;
   --color-bg-primary: #f6f8f8;
   --color-bg-raised: #fcfdfd;
-  --color-bg-overlay: #ffffff;
+  --color-bg-overlay: #fbfefe;
   --color-border-subtle: #e3e8e8;
   --color-border-default: #cdd5d5;
   --color-border-strong: #aab5b5;

@@ -1269,6 +1269,7 @@ _journey-serve:
     @mkdir -p .journey
     @if [ -f .journey/serve.pid ] && kill -0 $(cat .journey/serve.pid) 2>/dev/null; then \
         echo "journey: server already running (pid $(cat .journey/serve.pid)) at {{ journey_base }}"; \
+        echo "journey: WARNING — reusing the RUNNING binary; a Go/seed change since it started is NOT in it (visual baselines and pairs would capture a stale build). Run 'just journey-clean' first to rebuild from the current tree" >&2; \
     else \
         go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
             -o .journey/testorama ./cmd/testorama; \
@@ -1286,7 +1287,7 @@ _journey-serve:
         sleep 0.25; \
     done; \
     echo "journey: server did not become ready — check .journey/serve.log" >&2; exit 1
-    @DEMO_BASE={{ journey_base }} DEMO_DB=.journey/testorama.db bash web/scripts/demo-seed.sh
+    @DEMO_BASE={{ journey_base }} DEMO_DB=.journey/testorama.db DEMO_DIR=.journey bash web/scripts/demo-seed.sh
     @bash web/tests/journey/seed-journey.sh {{ journey_base }}
 
 # The journey suite (layer 1, hard gate): ~15 user journeys against the
@@ -1328,6 +1329,28 @@ _journey-stop:
 journey-clean: _journey-stop
     @rm -rf .journey
     @echo "journey: removed .journey/"
+
+# The visual regression suite (openspec add-design-system §8.4; the
+# skeleton lands in S1b): the six key views on the seeded journey
+# server, both themes, frozen clock (page.clock), volatile regions
+# masked, animations off through reduced-motion emulation, Chromium /
+# Linux, pixel threshold maxDiffPixelRatio 0.001. Baselines live
+# committed under web/tests/visual/__screenshots__/ (owner call 11.9)
+# and NEVER refresh automatically or in CI: a lane that changes
+# visuals on purpose runs `just visual update` and the diff images
+# ride with its review. S2 appends the styleguide sections to the
+# suite.
+[group('verify')]
+visual what="": _journey-serve
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{ what }}" in
+        "")     mode="" ;;
+        update) mode="--update-snapshots" ;;
+        *) echo "usage: just visual [update]" >&2; exit 2 ;;
+    esac
+    cd web && pnpm install --frozen-lockfile
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/visual/playwright.config.ts $mode
 
 # The catchup battery (layer 2, standing commit gate): the FULL suite
 # against a clean `git archive` of HEAD — never the working tree (lanes
