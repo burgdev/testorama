@@ -71,6 +71,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref,
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api, storedKey } from '@/api/client'
+import { swrApi } from '@/lib/reportCache'
 import type {
   Counts,
   Defect,
@@ -223,7 +224,11 @@ async function fetchRun() {
   runError.value = null
   runStale.value = ''
   try {
-    const env = await api<TestRunDetailEnvelope>(
+    // THE RESULT CACHE (fix-report-overview item 6): the frozen detail
+    // answers from the SWR cache instantly on reload (the server's
+    // finished-run Cache-Control marks it); live runs always hit the
+    // network (SSE true-ups)
+    const env = await swrApi<TestRunDetailEnvelope>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}`,
       { params: showHidden.value ? { show: 'hidden' } : {} },
     )
@@ -389,7 +394,9 @@ async function fetchResults() {
   resultsLoading.value = true
   resultsStale.value = ''
   try {
-    const env = await api<ListEnvelope<ResultItem>>(
+    // THE RESULT CACHE (item 6): the frozen projection serves stale
+    // instantly + revalidates behind the paint
+    const env = await swrApi<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
       {
         params: {
@@ -552,7 +559,9 @@ async function resolveRid(rid: string) {
   selectLoading.value = true
   selectMissing.value = false
   try {
-    const env = await api<ListEnvelope<ResultItem>>(
+    // THE RESULT CACHE (item 6): the per-result lookup rides the same
+    // finished-run SWR store (keyed by the exact filter URL)
+    const env = await swrApi<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
       { params: { filter: `id==${rid}`, limit: 1, ...showParams.value } },
     )
@@ -2386,7 +2395,8 @@ async function fetchFailureGroups() {
   }
   failuresLoading.value = true
   try {
-    const env = await api<{ data?: FailureReasonGroup[] }>(
+    // THE RESULT CACHE (item 6): the frozen census rides the SWR store
+    const env = await swrApi<{ data?: FailureReasonGroup[] }>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/failure-groups`,
       { params: { limit: 50 } },
     )
@@ -3687,25 +3697,6 @@ const durationText = computed(() => {
             tabindex="-1"
             @keydown="onBrowserKeydown"
           >
-            <!-- THE HONEST LOADING (the owner's report 2): the flat
-                 set's first load renders the LIST's shape (status dot +
-                 name line + count), never a text-only pause -->
-            <ul
-              v-if="resultsLoading && !results.length"
-              class="rp-skelrows"
-              data-testid="report-results-loading"
-              aria-busy="true"
-            >
-              <li
-                v-for="i in 9"
-                :key="i"
-                class="rp-skelrow"
-              >
-                <span class="rp-skblock sq" />
-                <span class="rp-skblock w60" />
-                <span class="rp-skblock w15" />
-              </li>
-            </ul>
             <ResultsTreeSidebar
               v-show="!searchActive && transition === '' && !defectOnly"
               ref="treeRef"
@@ -3722,13 +3713,156 @@ const durationText = computed(() => {
                 if (node?.type === 'result' && node.result) selectResult(node.result)
               }"
               @group-by="onHierarchyChoice"
-            />
+            >
+              <!-- THE ORDER MENU ON THE HIERARCHY ROW (fix-report-overview
+                   item 4, the owner: "move the order menu down to the
+                   hierarchy selection, and just with a order icon"):
+                   icon-only trigger — the full words ride the title +
+                   aria-label; the menu is the same rp-pop vocabulary -->
+              <template #head-tools>
+                <span
+                  class="rp-sortwrap"
+                  @keydown="onPopoverKey"
+                >
+                  <button
+                    type="button"
+                    class="rp-sortbtn rp-sortbtn-ico"
+                    :aria-expanded="sortMenuOpen"
+                    aria-haspopup="menu"
+                    :aria-label="`Sort by: ${orderLabel}`"
+                    :title="`Sort by: ${orderLabel}`"
+                    data-testid="report-order"
+                    @click="sortMenuOpen = !sortMenuOpen"
+                  >
+                    <PreactIsland
+                      class="rp-sort-ico"
+                      :comp="SvgIcon"
+                      :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
+                    />
+                    <span
+                      class="rp-caret"
+                      aria-hidden="true"
+                    >▾</span>
+                  </button>
+                  <div
+                    v-if="sortMenuOpen"
+                    class="rp-pop rp-pop-right rp-sort-pop"
+                    role="menu"
+                    aria-label="Sort results"
+                  >
+                    <button
+                      v-for="o in ORDERS"
+                      :key="o.value"
+                      type="button"
+                      class="rp-pop-item tor-ring-inset"
+                      role="menuitem"
+                      :class="{ active: orderKey === o.value }"
+                      :data-testid="`order-${o.value}`"
+                      @click="orderKey = o.value; sortMenuOpen = false"
+                    >
+                      <span class="rp-pop-label">{{ o.label }}</span>
+                      <span
+                        v-if="orderKey === o.value"
+                        class="rp-pop-check"
+                        aria-hidden="true"
+                      >✓</span>
+                    </button>
+                  </div>
+                </span>
+              </template>
+            </ResultsTreeSidebar>
             <div
               v-if="flatMode"
               class="rp-flatwrap"
             >
+              <!-- the order trigger's FLAT-MODE HOME: the sidebar (and
+                   its hierarchy row) hides while search / transition /
+                   defect filters own the pane — the same icon-only
+                   trigger rides the flat list's head so sorting never
+                   loses its handle -->
+              <div
+                v-if="searchActive || transition !== '' || defectOnly"
+                class="rp-flat-head"
+              >
+                <span
+                  class="rp-sortwrap"
+                  @keydown="onPopoverKey"
+                >
+                  <button
+                    type="button"
+                    class="rp-sortbtn rp-sortbtn-ico"
+                    :aria-expanded="sortMenuOpen"
+                    aria-haspopup="menu"
+                    :aria-label="`Sort by: ${orderLabel}`"
+                    :title="`Sort by: ${orderLabel}`"
+                    data-testid="report-order"
+                    @click="sortMenuOpen = !sortMenuOpen"
+                  >
+                    <PreactIsland
+                      class="rp-sort-ico"
+                      :comp="SvgIcon"
+                      :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
+                    />
+                    <span
+                      class="rp-caret"
+                      aria-hidden="true"
+                    >▾</span>
+                  </button>
+                  <div
+                    v-if="sortMenuOpen"
+                    class="rp-pop rp-pop-right rp-sort-pop"
+                    role="menu"
+                    aria-label="Sort results"
+                  >
+                    <button
+                      v-for="o in ORDERS"
+                      :key="o.value"
+                      type="button"
+                      class="rp-pop-item tor-ring-inset"
+                      role="menuitem"
+                      :class="{ active: orderKey === o.value }"
+                      :data-testid="`order-${o.value}`"
+                      @click="orderKey = o.value; sortMenuOpen = false"
+                    >
+                      <span class="rp-pop-label">{{ o.label }}</span>
+                      <span
+                        v-if="orderKey === o.value"
+                        class="rp-pop-check"
+                        aria-hidden="true"
+                      >✓</span>
+                    </button>
+                  </div>
+                </span>
+              </div>
+              <!-- THE HONEST LOADING, IN THE LIST BODY
+                   (fix-report-overview item 5, the owner: "When I open
+                   a test run I see a list loading placeholder above
+                   The hiearchy seelctor, thies does not make sense"):
+                   the tree's first load is covered by the sidebar's OWN
+                   skeleton (below the hierarchy dropdown,
+                   show-when-ready); this LIST-shaped placeholder
+                   (status dot + name line + count — the owner's
+                   report 2) renders only inside the flat list's body,
+                   never floating above the hierarchy selector or the
+                   quick-filter row -->
+              <ul
+                v-if="resultsLoading && !results.length"
+                class="rp-skelrows"
+                data-testid="report-results-loading"
+                aria-busy="true"
+              >
+                <li
+                  v-for="i in 9"
+                  :key="i"
+                  class="rp-skelrow"
+                >
+                  <span class="rp-skblock sq" />
+                  <span class="rp-skblock w60" />
+                  <span class="rp-skblock w15" />
+                </li>
+              </ul>
               <p
-                v-if="transitionsLoading"
+                v-else-if="transitionsLoading"
                 class="rp-none"
                 aria-busy="true"
               >
@@ -5901,9 +6035,21 @@ const durationText = computed(() => {
   cursor: pointer;
 }
 /* the collapsed-trigger icon: hidden at full width, shown only inside
- * the squeezed container query below (N2) */
+ * the squeezed container query below (N2) — EXCEPT the icon-only
+ * variant (fix-report-overview item 4): the hierarchy-row trigger is
+ * icon + caret at every width (the words ride title/aria-label) */
 .rp-sortbtn .rp-sort-ico {
   display: none;
+}
+.rp-sortbtn-ico .rp-sort-ico {
+  display: inline-flex;
+}
+/* the flat list's head: the order trigger's flat-mode home (the
+ * sidebar hides while search/transition/defect filters own the pane) */
+.rp-flat-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 6px;
 }
 /* SQUEEZED PANES (after-walk N2): once the filter cluster's content
  * box drops below ~430px the full "Sort by Run order \u25be" trigger

@@ -282,10 +282,12 @@ a:hover {
 /* unstable (Testorama verdict): amber — distinct from failed (red) and
  * broken (salmon); the warning family per the design system */
 .tor-status-label.unstable {
-  color: var(--tor-status-unstable-text, #b45309);
+  /* L7 (add-design-system): no dead hex fallback — the token is always
+   * defined in brand.css (both themes; the S1b drift this removes) */
+  color: var(--tor-status-unstable-text);
 }
 :root[data-theme='dark'] .tor-status-label.unstable {
-  color: var(--tor-status-unstable-text, #f59e0b);
+  color: var(--tor-status-unstable-text);
 }
 /* no-results (fix-honest-verdicts, audit C1): NEUTRAL by law — a run
  * that uploaded nothing is an observation, not a status hue (the wire
@@ -316,7 +318,7 @@ a:hover {
   background: var(--color-status-skipped-text);
 }
 .tor-status-dot.unstable {
-  background: var(--tor-status-unstable-text, #f59e0b);
+  background: var(--tor-status-unstable-text);
 }
 .tor-status-dot.unknown {
   background: var(--color-status-unknown-text);
@@ -691,4 +693,22 @@ a:hover {
 }
 .tor-row-on.tor-row-on.tor-row-on:hover {
   background: var(--color-row-bg-selected-hover);
+}
+
+/* ── THE INLINE EMPTY/LOADING NOTE (add-design-system S2, §2.3/§1.7) ──
+ *
+ * The muted one-line "nothing here" / "still loading" INSIDE a panel —
+ * one anatomy for the ~68 ad-hoc *-empty/*-none classes and the 17
+ * "loading…" texts (§1.7; the zone lanes migrate them in phase E).
+ * Page-level empties stay on TorEmptyState (the ladder: ResourceState
+ * > ErrorState > Skeleton > EmptyState > .tor-empty-note — the NOTE is
+ * the rung BELOW a page state: it never carries an action and never
+ * centers itself in a pane; it reads as a quiet fact inside a list,
+ * a tab body or a card). Copy law: "Loading…" with the ellipsis
+ * character; an empty note says what is absent ("No links yet"). */
+.tor-empty-note {
+  padding: var(--tor-space-2) var(--tor-space-3);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+  line-height: var(--tor-lh-body);
 }

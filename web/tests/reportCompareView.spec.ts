@@ -23,7 +23,9 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
-vi.mock('@/api/client', async () => ({
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<object>()), // the real buildUrl rides the report cache
+
   api: vi.fn(),
   apiBlob: vi.fn(),
   storedKey: () => '',

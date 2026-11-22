@@ -4,7 +4,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -419,6 +421,11 @@ func (s *Server) handleProjectGet(w http.ResponseWriter, r *http.Request) {
 // gate answers the honest 404).
 func (s *Server) handleTestRunFailureGroups(w http.ResponseWriter, r *http.Request) {
 	project, run := r.PathValue("project"), r.PathValue("testRun")
+	// THE FINISHED-RUN CACHE (fix-report-overview item 6): the frozen
+	// census answers 304 before the aggregation runs
+	if s.runDataCaching(w, r, project, run) {
+		return
+	}
 	limit := query.DefaultLimit
 	if v := r.URL.Query().Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -526,6 +533,14 @@ func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 	// attachments ride the detail envelope as their own key — counts +
 	// capped previews, absent when the run carries none (every optional
 	// section's law). Full bodies serve from the artifacts endpoints.
+	//
+	// THE FINISHED-RUN CACHE (fix-report-overview item 6): a frozen
+	// run's detail is private-cacheable — the event etag above stays
+	// the validator (its links-caveat 304 law keeps ruling); live runs
+	// keep the middleware's no-store.
+	if lc := d.Lifecycle; lc != "" && lc != "live" {
+		w.Header().Set("Cache-Control", "private, max-age=300")
+	}
 	env := map[string]any{"data": d}
 	if globals := s.runGlobalsSection(r); globals != nil {
 		env["globals"] = globals
@@ -533,8 +548,51 @@ func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSONRaw(w, http.StatusOK, env)
 }
 
+// runDataCaching implements THE FINISHED-RUN CACHE (fix-report-overview
+// item 6, the owner: "Are test resutls properly cached? When I reaload
+// a test detail view it always takes quite long, should be almost
+// instand the second time"): the API plane's default stays no-store
+// (authenticated JSON), but a FINISHED/CLOSED run's report data is
+// frozen — only ingest-shaped events move result_seq/lifecycle, and
+// both ride the etag — so those answers carry `private, max-age=300`
+// plus the data etag, the same two-class policy the synthesized
+// viewer data already ships (serveSynthesized). A reload then reuses
+// the stored response (or the free 304) instead of re-transferring
+// the whole projection. The etag hashes every input: org, project,
+// run, lifecycle, result_seq and the FULL query string (filters,
+// order, pagination, fields and show-hidden all vary it). Live runs
+// and misses keep the no-store default (mutable data, nothing won).
+// Returns true when the conditional GET answered 304 — the caller
+// returns immediately, skipping the expensive query.
+func (s *Server) runDataCaching(w http.ResponseWriter, r *http.Request, project, testRun string) bool {
+	lifecycle, seq, ok, aerr := s.q.RunCacheState(r.Context(), project, testRun)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return true
+	}
+	if !ok || lifecycle == "live" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%d|%s",
+		s.org(r), project, testRun, lifecycle, seq, r.URL.RawQuery)))
+	etag := "rd-" + hex.EncodeToString(sum[:16])
+	w.Header().Set("ETag", quoteETag(etag))
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	if etagMatch(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return true
+	}
+	return false
+}
+
 func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 	project, testRun := r.PathValue("project"), r.PathValue("testRun")
+	// THE FINISHED-RUN CACHE (fix-report-overview item 6): the cheap
+	// conditional pre-check — a finished run's projection is frozen,
+	// so an unchanged etag answers 304 and skips the whole list query.
+	if s.runDataCaching(w, r, project, testRun) {
+		return
+	}
 	o, aerr := parseListOpts(r)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -590,6 +648,11 @@ func fieldsWants(r *http.Request, name string) bool {
 // report_tree_group effective setting decides (default none — no
 // behavior change without opt-in). The param wins over the setting.
 func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
+	// THE FINISHED-RUN CACHE (fix-report-overview item 6): the frozen
+	// tree answers 304 before the grouping query runs
+	if s.runDataCaching(w, r, r.PathValue("project"), r.PathValue("testRun")) {
+		return
+	}
 	q := r.URL.Query()
 	limit := query.DefaultTreeChildren
 	if v := q.Get("limit"); v != "" {

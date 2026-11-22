@@ -280,6 +280,26 @@ func (s *Service) RunProject(ctx context.Context, org, testRun string) (string, 
 	return project, true
 }
 
+// RunCacheState reads one run's cache-relevant row — lifecycle +
+// result_seq — for the API plane's finished-run caching policy
+// (fix-report-overview item 6): a single cheap read that lets the
+// handlers mint the data etag and answer conditional GETs BEFORE the
+// expensive projection query. Visibility enforcement stays with the
+// handlers' own data queries (an invisible run 404s there); this read
+// only shapes headers for data that is about to be served, same
+// posture as RunProject above.
+func (s *Service) RunCacheState(ctx context.Context, project, testRun string) (lifecycle string, seq int64, ok bool, aerr *ingest.APIError) {
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT lifecycle, result_seq FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&lifecycle, &seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, false, nil
+	}
+	if err != nil {
+		return "", 0, false, s.internalQ(err)
+	}
+	return lifecycle, seq, true, nil
+}
+
 // RunVisible reports whether one testRun is inside the caller's boundary
 // (always true for unrestricted callers). The report viewers, the SSE
 // frame gate and per-run entry points check here — they bypass the list

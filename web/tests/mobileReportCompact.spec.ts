@@ -32,6 +32,9 @@ const STEPS = read('components/report/StepRows.vue')
 const TOKENS = read('styles/tokens.css')
 const ATT = read('components/report/AttachmentChip.vue')
 const REPORT = read('views/TestRunReportView.vue')
+// the unified status badge (fix-report-overview §2a): the chip
+// capsule's law lives here now
+const COUNT = read('components/status/TorStatusCount.vue')
 const SHELL = read('App.vue')
 const LANE = read('components/defects/RegistryLane.vue')
 const REGROW = read('components/defects/RegistryRow.vue')
@@ -58,22 +61,28 @@ describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
     expect(css.match(/@media \(max-width: 640px\)/g)).toHaveLength(1)
   })
 
-  it('the report status row carries word+ICON slots for every chip (add-web-scale: icons not letters)', () => {
-    // THE ICON LAW (the owner, 2026-11-22): "for the status quick filter
-    // and testrunsteps use the icons, not capital letters" — the mobile
-    // pass's letter law is SUPERSEDED on this surface. The chips carry
-    // the word (accessible name) + a TreeItemIcon island slot; the
-    // letters are GONE (no .rp-sbtn-letter anywhere, no >T< total glyph)
-    expect(REPORT).toContain('rp-sbtn-word')
-    expect(REPORT).toContain('rp-sbtn-icon')
-    expect(REPORT).toContain(':comp="TreeItemIcon"')
+  it('the report status row hosts the unified TorStatusCount chips (icons not letters)', () => {
+    // THE ICON LAW (the owner, 2026-11-22) → THE UNIFIED BADGE
+    // (fix-report-overview §2a/§5.3): every .rp-sbtn hosts a
+    // TorStatusCount chip — the icon ALWAYS rides the capsule
+    // (CounterBar's fixed icon box), the name ladder is MEASURED, and
+    // Total carries Σ. The word/badge markup and the ≤640 tier swap
+    // are retired (no letters anywhere, no >T< total glyph)
+    expect(REPORT).toContain('<TorStatusCount')
+    expect(REPORT).toContain('ref="statusGroup"')
+    expect(REPORT).toContain('overflow="scroll"')
+    expect(REPORT).not.toContain('rp-sbtn-word')
+    expect(REPORT).not.toContain('rp-sbtn-icon')
     expect(REPORT).not.toContain('rp-sbtn-letter')
     expect(REPORT).not.toContain('>T</span>')
-    // the icon is inert above the tier (wide keeps word + badge, the
-    // awesome-parity anatomy); the swap lives in detail-chrome
-    expect(CHROME).toContain('.rp-sbtn .rp-sbtn-icon')
-    expect(CHROME).toContain('.rp-sbtn:not(.rp-sbtn-total) .rp-sbtn-word')
-    expect(CHROME).not.toContain('.rp-sbtn .rp-sbtn-letter')
+    // the chip's own anatomy: the icon box + the capsule (the law
+    // lives in TorStatusCount now, verbatim CounterBar's)
+    expect(COUNT).toContain('--tree-item-icon-fg: currentColor')
+    expect(COUNT).toContain('width: 14px')
+    // detail-chrome's word/icon SWAP block is gone — the compact tier
+    // only diets the padding and keeps the touch chip height
+    expect(CHROME).not.toContain('.rp-sbtn .rp-sbtn-icon')
+    expect(CHROME).not.toContain('.rp-sbtn:not(.rp-sbtn-total) .rp-sbtn-word')
   })
 })
 
@@ -163,52 +172,60 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     expect(REPORT).toContain('el.scrollTop > (rpScrolled.value ? RP_UNFOLD_AT : RP_FOLD_AT)')
   })
 
-  it('the quick chips row and the compact status row scroll with snap + the edge fades', () => {
+  it('THE FADE LAW: the strips scroll + fade ONLY under touch/coarse or the tier', () => {
     const css = styleOf(REPORT)
-    // FIX ROUND: the SCROLL lives on the INNER .rp-quick-scroll — the
-    // .rp-quick wrapper stays overflow:visible so the Transition/Sort
-    // menus (its absolute children) escape at EVERY width
-    const block = css.slice(css.indexOf('.rp-quick-scroll {'))
-    expect(block.slice(0, 600)).toContain('overflow-x: auto')
-    expect(block.slice(0, 700)).toContain('scroll-snap-type: x proximity')
-    expect(block.slice(0, 900)).toContain('-webkit-overflow-scrolling: touch')
+    // fix-report-overview item 3 (the owner: "Transisiton is only
+    // needed when I can scroll it (only on mobile or with touch)"):
+    // fine-pointer desktop WRAPS — every chip reachable, no
+    // hidden-scrollbar trap, no decorative transparency; the scroll
+    // strip + the edge fades live under (pointer: coarse) or the
+    // ≤640 compact tier
+    const coarse = '@media (pointer: coarse), (max-width: 640px)'
+    const baseQuick = css.slice(css.indexOf('.rp-quick-scroll {'), css.indexOf(coarse))
+    expect(baseQuick).toContain('flex-wrap: wrap')
+    const strip = css.slice(css.indexOf(coarse))
+    const quick = strip.slice(strip.indexOf('.rp-quick-scroll {'))
+    expect(quick.slice(0, 700)).toContain('overflow-x: auto')
+    expect(quick.slice(0, 800)).toContain('scroll-snap-type: x proximity')
+    expect(quick.slice(0, 1000)).toContain('-webkit-overflow-scrolling: touch')
+    // the wrapper stays overflow-free so the Transition menu escapes
     const wrap = css.slice(css.indexOf('.rp-quick {'), css.indexOf('.rp-quick-scroll {'))
     expect(wrap).not.toContain('overflow')
-    // the status row: WRAP at base (the "Skipp" cut on narrow-desktop
-    // panes died), nowrap + scroll ONLY at the compact tier
-    const base = css.slice(css.indexOf('.rp-statusrow {'), css.indexOf('.rp-statusrow {') + 400)
-    expect(base).toContain('flex-wrap: wrap')
-    expect(base).not.toContain('overflow-x: auto')
-    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
-    const srow = compact.slice(compact.indexOf('.rp-statusrow {'))
-    expect(srow.slice(0, 600)).toContain('flex-wrap: nowrap')
-    expect(srow.slice(0, 600)).toContain('overflow-x: auto')
-    expect(srow.slice(0, 900)).toContain('scroll-snap-type: x proximity')
-    expect(srow.slice(0, 1100)).toContain('-webkit-overflow-scrolling: touch')
+    // the EDGE LAW: 'start' fades the edge that HOLDS MORE (the
+    // right) — the old pair dissolved the first chip ("Failures is
+    // cut of")
+    const qStart = strip.slice(strip.indexOf(".rp-quick-scroll[data-scroll='start']"))
+    expect(qStart.slice(0, 200)).toContain('linear-gradient(to left, transparent 0, #fff 24px)')
+    const sStart = strip.slice(strip.indexOf(".rp-statusrow[data-scroll='start']"))
+    expect(sStart.slice(0, 200)).toContain('linear-gradient(to left, transparent 0, #fff 20px)')
     expect(REPORT).toContain(':data-scroll="quickFade"')
     expect(REPORT).toContain(':data-scroll="statusFade"')
-    expect(css).toContain(".rp-quick-scroll[data-scroll='start']")
-    expect(css).toContain(".rp-statusrow[data-scroll='middle']")
   })
 
   it('FIX ROUND: the popovers never live inside a scroll container', () => {
-    // the Transition + Sort menus are .rp-quick's direct children,
-    // SIBLINGS of .rp-quick-scroll — an absolute popover inside an
-    // overflow-x:auto row is clipped at every width (the sonnet
-    // review's 1280 repro: the 191px Sort menu inside a 26px row)
+    // the Transition menu stays .rp-quick's direct child, a SIBLING of
+    // .rp-quick-scroll — an absolute popover inside an overflow-x:auto
+    // row is clipped at every width (the sonnet review's 1280 repro).
+    // THE ORDER MENU MOVED (fix-report-overview item 4, the owner:
+    // "move the order menu down to the hierarchy selection, and just
+    // with a order icon"): the icon-only sort trigger rides the
+    // sidebar's head-tools slot — .rp-quick keeps its slack for the
+    // filter chips (the Failures cut-off)
     const quickOpen = REPORT.indexOf('class="rp-quick"')
     const scrollOpen = REPORT.indexOf('class="rp-quick-scroll"', quickOpen)
-    const scrollClose = REPORT.indexOf('</div>', REPORT.indexOf('class="rp-trans"'))
-    // between the scroller's open and .rp-trans there is the scroller's
-    // OWN close: the chips end before the menus begin
     const chipsZone = REPORT.slice(scrollOpen, REPORT.indexOf('class="rp-trans"'))
     expect(chipsZone).not.toContain('rp-pop')
     expect(chipsZone).not.toContain('rp-sortwrap')
-    // and the menus ARE inside .rp-quick (the wrapper owns them)
-    const quickZone = REPORT.slice(quickOpen, REPORT.indexOf('class="rp-statusrow"'))
+    const quickZone = REPORT.slice(quickOpen, REPORT.indexOf('ref="statusGroup"'))
     expect(quickZone).toContain('class="rp-pop rp-pop-right"')
-    expect(quickZone).toContain('class="rp-pop rp-pop-right rp-sort-pop"')
-    void scrollClose
+    expect(quickZone).not.toContain('rp-sort-pop')
+    // the sort trigger + its menu ride the hierarchy row now, icon-only
+    expect(REPORT).toContain('#head-tools')
+    expect(REPORT).toContain('class="rp-sortbtn rp-sortbtn-ico"')
+    expect(REPORT).toContain('class="rp-pop rp-pop-right rp-sort-pop"')
+    // the flat list's fallback mount (the sidebar hides under
+    // search/transition/defect filters — sorting keeps its handle)
+    expect(REPORT).toContain('class="rp-flat-head"')
   })
 
   it('icon-only collapse: Failures/Retry are the low chips (text goes first)', () => {

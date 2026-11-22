@@ -35,7 +35,10 @@ import type { Mute, TriageSuggestion } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 
 const apiMock = vi.fn()
-vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<object>()), // the real buildUrl rides the report cache
+  api: (...a: unknown[]) => apiMock(...a),
+}))
 
 const routeState = reactive({
   params: { project: 'p1' } as Record<string, string>,

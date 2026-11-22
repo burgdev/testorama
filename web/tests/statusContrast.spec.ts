@@ -56,7 +56,10 @@ const webDir = join(import.meta.dirname, '..')
 const brandCss = readFileSync(join(webDir, 'src', 'styles', 'brand.css'), 'utf8')
 const baseCss = readFileSync(join(webDir, 'src', 'styles', 'base.css'), 'utf8')
 const detailChrome = readFileSync(join(webDir, 'src', 'styles', 'detail-chrome.css'), 'utf8')
-const counterBar = readFileSync(join(webDir, 'src', 'components', 'CounterBar.vue'), 'utf8')
+// the capsule law's home since fix-report-overview §2a: the unified
+// TorStatusCount carries the filled capsule (CounterBar is the thin
+// wrapper); the ink gate follows the law
+const torStatusCount = readFileSync(join(webDir, 'src', 'components', 'status', 'TorStatusCount.vue'), 'utf8')
 const runOverview = readFileSync(
   join(webDir, 'src', 'components', 'report', 'RunOverviewView.vue'),
   'utf8',
@@ -361,6 +364,147 @@ describe('nav badge chip gate (B2-04): intent text on its subtle bg clears AA', 
   }
 })
 
+// ── the defect-lane nav badges (fix-defect-icon-system §2c) ───────────────
+//
+// The owner's 2026-11-22 ruling: the Defects rail badge carries the
+// defect view's OWN lane colors (the written exception to NavBadge's
+// intent-only law). These are the ruled pairs, measured through the
+// same fail-closed math: the two stadium chips (text on its tinted
+// fill over the canvas) and the two dots' GRAPHICAL minimum (the
+// tone's -text fill on the canvas — the ruling's numbers: light 5.82
+// red / 5.91 violet, dark 10.36 / 11.79; the -bg fill measured 2.83:1
+// dark and was rejected).
+//
+// THE COLOR-MIX PAIRS are computed through the premultiplied-with-
+// transparent equivalence (mixing a color with transparent in oklab
+// yields the same color at reduced alpha — an 8-digit-hex shape the
+// fail-closed parser already accepts): the chips on the ACTIVE RAIL
+// BAND (a 16% teal color-mix) and the unstable pill's tinted fill
+// (a 10-12% amber color-mix). The probe (the change's evidence/)
+// measured the band pair on the real tokens at dark 6.95 (open) /
+// 8.40 (suggested) — the computed math below must agree with those,
+// which is exactly what makes it a gate and not a guess.
+
+describe('the defect-lane nav badges (§2c): the ruled pairs clear AA, both themes', () => {
+  it('chip text on its tinted lane fill over the canvas >= 4.5:1 (measured)', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const canvas = resolve('--color-bg-canvas', theme)
+      const lanes = [
+        ['defect-open', 'failed'],
+        ['defect-suggested', 'unknown'],
+      ] as const
+      for (const [lane, tone] of lanes) {
+        const ink = resolve(`--color-status-${tone}-text`, theme)
+        const fill = resolve(`--color-status-${tone}-bg-subtle`, theme)
+        const ratio = measurePair(ink, fill, canvas)
+        expect(ratio, `${theme}/${lane}: ${ink} on ${fill} — unmeasurable shape (B2R2-01)`).not.toBeNull()
+        expect(ratio!, `${theme}/${lane} chip pair`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('the lane DOTS carry the graphical minimum: the tone text fill on the canvas >= 3:1, both themes (the -bg fill was rejected at 2.83:1 dark)', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const canvas = resolve('--color-bg-canvas', theme)
+      for (const tone of ['failed', 'unknown'] as const) {
+        const dot = resolve(`--color-status-${tone}-text`, theme)
+        const ratio = measurePair(dot, canvas, canvas)
+        expect(ratio, `${theme}/${tone} dot — unmeasurable shape`).not.toBeNull()
+        expect(ratio!, `${theme}/${tone} dot on canvas (WCAG 1.4.11)`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
+  it('the chips on the ACTIVE rail band (dark AA; light PINNED at its measured values — the master flag)', () => {
+    // --color-nav-item-bg-active is a teal/spring color-mix over the
+    // canvas — unmeasurable as written. Premultiplied interpolation
+    // with transparent yields the SAME color at reduced alpha, so the
+    // computed equivalent is the mix's own color at its own % over the
+    // canvas (verified: this math reproduces the change's probe on the
+    // real tokens — dark 6.96/8.31 here vs 6.95/8.40 measured).
+    const bandOf = (theme: Theme): string | null => {
+      const raw = resolve('--color-nav-item-bg-active', theme)
+      const mix = raw.match(/var\((--[a-zA-Z0-9-]+)\)\s+([\d.]+)%/)
+      if (!mix) return null
+      const color = parseCssColor(resolve(mix[1]!, theme))
+      const canvas = parseCssColor(resolve('--color-bg-canvas', theme))
+      if (!color || !canvas) return null
+      const band = composite([color[0], color[1], color[2], parseFloat(mix[2]!) / 100], canvas)
+      if (!band) return null
+      return `rgb(${band.map((v) => Math.round(v)).join(', ')})`
+    }
+    // LIGHT ON THE BAND, PINNED EXACTLY (the one gap the ruling's probe
+    // did not measure — it measured dark only): the chips read 4.47
+    // (open) / 4.34 (suggested) on the light active band, a hair under
+    // the 4.5 content floor. The status TEXT tokens are the Allure
+    // dialect's own (shared, never stepped for chrome), so the fix is a
+    // master ruling, not a silent token change: an opaque chip fill, a
+    // lighter band mix, or a conscious trade recorded in the change's
+    // DESIGN. The pin keeps the fact testable; loosen it and AA drifts
+    // silently. (Dark clears with margin: 6.96 / 8.31.)
+    const LIGHT_BAND_PINS: Record<string, number> = { 'defect-open': 4.47, 'defect-suggested': 4.33 }
+    for (const theme of ['light', 'dark'] as const) {
+      const band = bandOf(theme)
+      expect(band, `${theme}: the band equivalent computed (the mix % parsed from the token)`).toBeTruthy()
+      for (const [lane, tone] of [
+        ['defect-open', 'failed'],
+        ['defect-suggested', 'unknown'],
+      ] as const) {
+        const ink = resolve(`--color-status-${tone}-text`, theme)
+        const fill = resolve(`--color-status-${tone}-bg-subtle`, theme)
+        const ratio = measurePair(ink, fill, band!)
+        expect(ratio, `${theme}/${lane} on the active band — unmeasurable`).not.toBeNull()
+        if (theme === 'light') {
+          expect(ratio!, `${theme}/${lane} pinned (drift = re-measure and re-pin, never delete)`).toBeCloseTo(
+            LIGHT_BAND_PINS[lane]!,
+            1,
+          )
+          expect(ratio!).toBeGreaterThan(4) // the graphical floor holds even here
+        } else {
+          expect(ratio!, `${theme}/${lane} chip on the active band`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    }
+  })
+
+  it('the unstable pill pair (§2a.2): amber text on its own tint over the surfaces the pill renders on', () => {
+    // --tor-status-unstable-bg-subtle = color-mix(in oklab, <amber> 10%
+    // light / 12% dark, transparent) — the premultiplied-with-transparent
+    // equivalence again: the amber hex at that alpha. The pill renders
+    // on RAISED surfaces only (the detail header pane, the defect
+    // tooltip's popover): bg-primary and bg-overlay are its real
+    // backdrops, both measured here. On the raw canvas (a surface the
+    // pill never sits on) the light pair would read 4.44 — recorded
+    // here so nobody mistakes the floor for the fact.
+    const pillPairs: string[] = []
+    for (const [theme, alphaPct] of [
+      ['light', 10],
+      ['dark', 12],
+    ] as const) {
+      const amberRaw = resolve('--tor-status-unstable-text', theme)
+      const amber = parseCssColor(amberRaw)
+      expect(amber, `${theme}: amber resolves to a hex`).toBeTruthy()
+      for (const surface of ['--color-bg-primary', '--color-bg-overlay'] as const) {
+        const base = parseCssColor(resolve(surface, theme))
+        if (!base) {
+          pillPairs.push(`${theme}: ${surface} unmeasurable — pin it consciously`)
+          continue
+        }
+        const tint = composite(
+          [amber![0], amber![1], amber![2], alphaPct / 100],
+          base,
+        )
+        const ratio = contrast(amber!, tint!)
+        expect(
+          ratio,
+          `${theme}: unstable pill on ${surface} (${ratio?.toFixed(2)}:1)`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    expect(pillPairs, pillPairs.join('\n')).toEqual([])
+  })
+})
+
 // ── the capsule grammar gate: SAME-RULE pairing everywhere ────────────────
 //
 // The round-2 package blind spots: a fill rule with NO color
@@ -409,7 +553,9 @@ describe('capsule grammar gate: every status-fill rule pairs its fill with its i
   const seamSources: [string, string][] = [
     ['src/styles/base.css', baseCss],
     ['src/styles/detail-chrome.css', detailChrome],
-    ['src/components/CounterBar.vue', counterBar],
+    // the capsule moved home (fix-report-overview §2a): the thin
+    // wrapper carries no capsule rules; the gate reads the unified chip
+    ['src/components/status/TorStatusCount.vue', torStatusCount],
     ['src/components/report/RunOverviewView.vue', runOverview],
   ]
   for (const [name, css] of seamSources) {
@@ -482,7 +628,7 @@ describe('the same-rule pairing closes the round-2 package blind spots (the synt
 describe('stateTones gate (S1, §8.1): every state tone pair clears AA, both themes', () => {
   it('the map covers the full defect-state and verdict vocabularies (the walk is not vacuous)', () => {
     expect(Object.keys(stateTones.defect).sort()).toEqual(
-      ['fixed', 'invalid', 'known', 'muted', 'new', 'queue', 'verified'].sort(),
+      ['dismissed', 'fixed', 'invalid', 'known', 'muted', 'new', 'queue', 'verified'].sort(),
     )
     expect(Object.keys(stateTones.run).sort()).toEqual(
       ['broken', 'failed', 'no-results', 'passed', 'skipped', 'unknown', 'unstable'].sort(),

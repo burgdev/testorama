@@ -114,7 +114,9 @@ export function passRatePct(counts: { passed: number; total: number }): number |
 export function formatPassShare(counts: { passed: number; total: number }): string {
   if (counts.total <= 0) return '—'
   const pct = Math.floor((counts.passed / counts.total) * 10000) / 100
-  return `${pct}%`
+  // the oracle prints a bare "0" when nothing passed (label =
+  // percentage === 0 ? "0" : `${percentage}%`)
+  return pct === 0 ? '0' : `${pct}%`
 }
 
 /** COMPACT NUMERALS, truncate-never-round (fix-report-overview DESIGN

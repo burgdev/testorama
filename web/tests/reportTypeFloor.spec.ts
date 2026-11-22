@@ -74,7 +74,10 @@ const LEDGER: Record<string, [number, number]> = {
   // the deep-link action; no auxiliary uses)
   'src/components/report/DefectTooltip.vue': [0, 5],
   'src/components/report/compare/TextCompare.vue': [1, 2],
-  'src/components/report/StepRows.vue': [0, 2],
+  // fix-report-steps' fix round added a third content use (the
+  // stage-header duration row); the ledger debt is squared here —
+  // found at HEAD by fix-report-overview's suite run
+  'src/components/report/StepRows.vue': [0, 3],
   // fix-run-totals-design: [0,1] — the counts dl left with one of its
   // two --tor-text-min uses (the totals ride CounterBar's chips now);
   // fix-case-view-parity P0-2: the donut (and its "passed" caption,
@@ -85,6 +88,11 @@ const LEDGER: Record<string, [number, number]> = {
   // the SHARED donut (fix-case-view-parity P0-2): the center figure's
   // caption — content (a label the reader reads)
   'src/components/report/StatusDonut.vue': [0, 1],
+  // the unified status badge (fix-report-overview §2a): the STAT
+  // variant's name line (Allure's stats-row label) + the CHIP
+  // capsule's numeral — both content (labels and counts the reader
+  // reads; CounterBar's own pill law, verbatim)
+  'src/components/status/TorStatusCount.vue': [0, 2],
   'src/components/report/compare/AttachmentsSection.vue': [0, 2],
   'src/components/report/TagLabelPopup.vue': [1, 0],
   'src/components/report/compare/PairHeader.vue': [1, 0],
@@ -147,6 +155,6 @@ describe('report type floor — RECORDED USER RULING 2', () => {
       (acc, [, content]) => acc + content,
       0,
     )
-    expect(total).toBe(54)
+    expect(total).toBe(57)
   })
 })

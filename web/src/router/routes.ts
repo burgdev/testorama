@@ -76,6 +76,15 @@
 import type { RouteRecordRaw } from 'vue-router'
 
 export const routes: RouteRecordRaw[] = [
+  // THE LIVING STYLEGUIDE (add-design-system §4.1, S2): `/_styleguide`
+  // — every ui/ primitive in every state, pure fixtures, real tokens.
+  // HIDDEN BY CONTRACT (owner call 11.2): lazy chunk in the release
+  // build, UNLINKED from every nav (this table is the only writer —
+  // no nav item, no footer, no docs link), noindex'd by the view
+  // itself, never in any sitemap. The URL carries the view's state
+  // (?s=, ?sg-theme=, ?sg-scale=, ?sg-frame=) so deep links and the
+  // visual suite are deterministic.
+  { path: '/_styleguide', name: 'styleguide', component: () => import('@/views/StyleguideView.vue') },
   // the landing resolves ASYNC (user pref / last project / first
   // project) — a redirect record cannot fetch, so `/` mounts the tiny
   // AppLanding resolver (§1.3, the ProjectHomeRedirect pattern)

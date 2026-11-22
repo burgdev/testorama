@@ -10,7 +10,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
-vi.mock('@/api/client', () => ({
+vi.mock('@/api/client', async (importOriginal) => ({
+  // keep the REAL buildUrl (the report cache mints its key with it —
+  // fix-report-overview item 6); only api is mocked
+  ...(await importOriginal<object>()),
   api: (...a: unknown[]) => apiMock(...a),
 }))
 vi.spyOn(console, 'error').mockImplementation(() => {})

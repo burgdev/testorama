@@ -69,15 +69,21 @@ export interface ApiOptions {
    *  encoding entirely; contentType is REQUIRED with it */
   rawBody?: BodyInit
   contentType?: string
+  /** a read-only tap on the raw Response (fix-report-overview item 6):
+   *  called as soon as fetch resolves, before the ok check — the
+   *  report cache reads Cache-Control to detect finished-run data; it
+   *  must never read the body or mutate the response */
+  onResponse?: (resp: Response) => void
 }
 
-async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
-  // Base comes from runtime env (add-static-ui): '' = same-origin
-  // (the embedded default); a rewritten /env.js points split
-  // deployments at the API origin without a rebuild.
+/** the request URL builder (fix-report-overview item 6): path +
+ *  params resolved against the runtime base — exported so the report
+ *  cache can mint the EXACT cache key a request will use (array
+ *  params append, scalars set, undefined/empty skip — one law). */
+export function buildUrl(path: string, params?: ApiOptions['params']): URL {
   const url = new URL(apiBase() + path, window.location.origin)
-  if (opts.params) {
-    for (const [k, v] of Object.entries(opts.params)) {
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
       if (Array.isArray(v)) {
         for (const item of v) {
           if (item !== undefined && item !== '') url.searchParams.append(k, String(item))
@@ -87,6 +93,14 @@ async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
       }
     }
   }
+  return url
+}
+
+async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
+  // Base comes from runtime env (add-static-ui): '' = same-origin
+  // (the embedded default); a rewritten /env.js points split
+  // deployments at the API origin without a rebuild.
+  const url = buildUrl(path, opts.params)
   const headers: Record<string, string> = {}
   const key = storedKey()
   if (key) headers['Authorization'] = `Bearer ${key}`
@@ -123,6 +137,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     if ((err as Error).name === 'AbortError') throw err
     throw new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')
   }
+  opts.onResponse?.(resp)
   if (!resp.ok) {
     let body: ApiErrorBody | undefined
     try {

@@ -67,6 +67,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useSlots, watch } from 'vue'
 import { api } from '@/api/client'
+import { swrApi } from '@/lib/reportCache'
 import type { TreeLevelCap, TreeResult, TreeNode } from '@/api/types'
 import { orderLeavesByStart } from '@/lib/treeOrder'
 import { mergeLevel, treeRowKey } from '@/lib/treeMerge'
@@ -371,7 +372,10 @@ onBeforeUnmount(() => {
 })
 
 async function fetchLevel(node: string, limit = TREE_PAGE): Promise<TreeResult> {
-  const env = await api<{ data: TreeResult }>(
+  // THE RESULT CACHE (fix-report-overview item 6): a frozen run's
+  // tree levels serve stale-instant + revalidate behind the paint
+  // (live runs always hit the network — SSE waves refetch levels)
+  const env = await swrApi<{ data: TreeResult }>(
     `/api/v1/projects/${encodeURIComponent(props.project)}/testruns/${encodeURIComponent(props.testrunId)}/results/tree`,
     {
       params: {

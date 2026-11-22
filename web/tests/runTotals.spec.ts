@@ -32,8 +32,11 @@ import { join } from 'node:path'
 import CounterBar from '@/components/CounterBar.vue'
 import type { Counts, TestRunItem } from '@/api/types'
 
-vi.mock('@/api/client', async () => {
+vi.mock('@/api/client', async (importOriginal) => {
   return {
+    // keep the REAL buildUrl (the report cache mints its key with it
+    // — fix-report-overview item 6); only api/apiBlob are mocked
+    ...(await importOriginal<object>()),
     api: vi.fn(),
     apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
     storedKey: () => '',
@@ -102,7 +105,9 @@ describe('CounterBar: one line of status chips', () => {
       const status = p.classes().find((c) => c !== 'pill')!
       expect(p.find(`.glyph.${status}`).exists()).toBe(true)
     }
-    expect(pills[0]!.find('.glyph').exists()).toBe(false)
+    // TOTAL GAINS ITS Σ (fix-report-overview DESIGN §2a): the neutral
+    // capsule carries the total glyph — never a status circle
+    expect(pills[0]!.find('.glyph.total-glyph').exists()).toBe(true)
     expect(pills[0]!.text()).toBe('13')
     // the counts ride their chips (12px-floor numerals)
     expect(pills[1]!.text()).toBe('2')
@@ -130,8 +135,10 @@ describe('CounterBar: one line of status chips', () => {
   })
 
   it('the icon box is a FIXED SQUARE (identical centering) with the optical nudge for the low-mass glyphs', () => {
+    // the capsule's law moved into the unified TorStatusCount
+    // (fix-report-overview §2a — CounterBar is the thin wrapper)
     const src = readFileSync(
-      join(import.meta.dirname, '..', 'src', 'components', 'CounterBar.vue'),
+      join(import.meta.dirname, '..', 'src', 'components', 'status', 'TorStatusCount.vue'),
       'utf8',
     )
     const rule = (sel: string) =>
@@ -201,7 +208,9 @@ describe('the section is "Run totals" everywhere', () => {
     expect(card.exists()).toBe(true)
     // the honest name heads the card; the chip row carries the totals
     expect(card.find('h2').text()).toBe('Run totals')
-    expect(card.find('.counters').exists()).toBe(true)
+    // THE STAT NUMBER ROW (fix-report-overview §2b): Allure's anatomy
+    // replaces the capsule row on the overview (the stat variant)
+    expect(card.find('.tor-status-counts.v-stat').exists()).toBe(true)
     // the old per-status dl is gone — one line, one grammar
     expect(card.find('.counts').exists()).toBe(false)
     w.unmount()

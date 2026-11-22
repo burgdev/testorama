@@ -131,25 +131,27 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.s-broken': 'the compact status letter: hue + letter name the result status',
     '.s-failed': 'the compact status letter: hue + letter name the result status',
   },
-  // fix-mobile-report (gate repair): DefectTooltip.vue landed in
-  // 67f66bd7 with the defect-state tints never ledgered (red on
-  // main). Status-TRUE, same family as DefectStatusGlyph: the
-  // badge icon's tint carries the defect's state, paired with the
-  // state word in the title — never hue alone.
-  'src/components/report/DefectTooltip.vue': {
-    '.dtip-badge.st-new .dtip-ico': 'the defect badge icon: the new state tint beside the state word',
-    '.dtip-badge.st-known .dtip-ico': 'the defect badge icon: the known state tint beside the state word',
-    '.dtip-badge.st-verified .dtip-ico': 'the defect badge icon: the verified state tint beside the state word',
+  // fix-defect-icon-system §2a.5: DefectTooltip's badge renders
+  // DefectStatusGlyph — the tint rides the glyph's OWN classes (this
+  // ledger), and the private st-* tone map is deleted (one tone
+  // table, one component).
+  // fix-defect-icon-system §2c (the owner's 2026-11-22 ruling, written
+  // into root DESIGN.md §Color semantics): the Defects nav badge pair
+  // carries the defect view's OWN lane colors — the ONE written
+  // exception to NavBadge's intent-only law; status-TRUE by
+  // construction (the hue IS the lane's state), never color alone (the
+  // lane glyph rides in the chip; the link's aria carries the words)
+  'src/components/nav/NavBadge.vue': {
+    '.nav-badge-dot.defect-open': 'the defect-open lane dot: the fill names the open-defect lane (the owner ruling; corner + aria beside)',
+    '.nav-badge-chip.defect-open': 'the defect-open lane chip: the tinted pair names the open-defect lane (the owner ruling; the lane glyph rides inside)',
   },
   'src/components/defects/DefectStatusGlyph.vue': {
-    '.glyph.failed': "the defect's worst-status glyph",
-    '.glyph.broken': "the defect's worst-status glyph",
-    '.glyph.passed': "the defect's worst-status glyph",
-    // V3-B (DESIGN-DETAIL-V3 §3.2): the state pill — the fill IS the
-    // state's tone, the report's StatusLabel grammar
-    '.statepill.tone-failed': 'V3 state pill: the fill names the defect state (New rides the failed tone)',
-    '.statepill.tone-broken': 'V3 state pill: the fill names the defect state (Open rides the broken tone)',
-    '.statepill.tone-passed': 'V3 state pill: the fill names the defect state (Closed: fixed rides the passed tone)',
+    '.glyph.failed': "the defect state's lane glyph and word (New AND Open ride the failed tone — §2a: one lane, one red)",
+    '.glyph.passed': "the defect state's lane glyph and word (Closed: fixed)",
+    // V3-B (DESIGN-DETAIL-V3 §3.2) + §2a.2: the state pill — the tinted
+    // fill IS the state's tone, the report's StatusLabel grammar
+    '.statepill.tone-failed': 'V3 state pill: the tinted fill names the defect state (New and Open ride the failed tone)',
+    '.statepill.tone-passed': 'V3 state pill: the tinted fill names the defect state (Closed: fixed rides the passed tone)',
   },
   // V3-B (DESIGN-DETAIL-V3 §3.3): the info line's hit/miss dots ride
   // the report's history-dots grammar verbatim — the dot hue IS the

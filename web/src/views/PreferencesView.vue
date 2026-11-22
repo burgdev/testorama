@@ -223,8 +223,10 @@ function isActive(key: string): boolean {
 .topic-body {
   max-width: 880px;
 }
-/* compact: the rail becomes a horizontal scroller above the topic */
-@media (max-width: 767px) {
+/* compact: the rail becomes a horizontal scroller above the topic
+ * (the house 640 tier — fix-report-overview: the ad-hoc 767 from the
+ * train yields to the media law) */
+@media (max-width: 640px) {
   .prefs-shell {
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr;

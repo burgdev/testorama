@@ -5,8 +5,8 @@
  * (DefectStatusGlyph's SPECS, DefectTooltip's st-* classes,
  * RegistryRow's ACCENT_TONE — §1.4). LAW L7 (fix round): defect state
  * tones BELONG here alone — the law's gate lands in S2 with a KNOWN
- * ratchet seeded by today's raw `--tor-status-unstable-text, #hex`
- * fallback sites (DashboardView, DefectTooltip, DefectStatusGlyph,
+ * ratchet seeded by today's raw unstable-text-with-hex-fallback sites
+ * (DashboardView, DefectTooltip, DefectStatusGlyph,
  * RegistryRow, base.css); each slice that adopts this map deletes its
  * entries. The claim is the destination: THIS map binds tokens with
  * no fallback — the token is always defined.

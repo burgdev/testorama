@@ -77,7 +77,9 @@ defineProps<{
 .setting-control > :deep(.n-radio-group) {
   --control-height: var(--tor-control-h);
 }
-@media (max-width: 719px) {
+/* the house 640 compact tier (fix-report-overview: the ad-hoc 719
+ * from the train yields to the media law) */
+@media (max-width: 640px) {
   .setting-row {
     grid-template-columns: 1fr;
     gap: var(--tor-space-3);

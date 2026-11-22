@@ -26,7 +26,10 @@ import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/
 import { DEFECTS_KEYMAP } from '@/components/defects/keymap'
 
 const apiMock = vi.fn()
-vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<object>()), // the real buildUrl rides the report cache
+  api: (...a: unknown[]) => apiMock(...a),
+}))
 
 // the shared router stubs (mutable so tests can assert push/replace)
 const routerPush = vi.fn()
