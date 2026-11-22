@@ -17,10 +17,35 @@ export const MAX_FILE_BYTES = 4 << 20
  * editor inserts ![name](attachment:name) at the caret and collects the
  * File; submit uploads them WITH the comment (no staging blobs, the
  * 5x4MiB cap applies here, PATCH-edit can never add attachments).
+ *
+ * THE MOBILE CHROME (fix-mobile-defects-comments §4, the opus advisor's
+ * ruling, 2026-11-21: KEEP THE TEXTAREA, FIX ITS CHROME — a native
+ * textarea IS the best mobile input: IME/autocorrect/dictation/text
+ * handles for free; CM6 is a later owner-gated upgrade, the probe stays
+ * unwired in _work/). The concrete fixes, each keyed to its law:
+ *   - the 14px input font → 16px on touch (iOS zooms any focused
+ *     input under 16px — the main pain), via max(--tor-text-md, 16px)
+ *     so the parity scale's 15px cannot sneak under the threshold
+ *   - the toolbar owns its row at compact with touch-scroll fades;
+ *     tool targets are 44px under (hover:none) (today 26×24)
+ *   - the Ctrl+Enter hint only where a keyboard exists
+ *     (@media (hover: hover) and (pointer: fine)) + enterkeyhint="enter"
+ *     (a MULTILINE composer with list-continue: 'enter' is the honest
+ *     key — iOS 'done' reads as dismiss)
+ *   - @pointerdown.prevent on the tool buttons (a toolbar tap used to
+ *     blur the textarea and close the phone keyboard)
+ *   - insertions go through execCommand('insertText') /
+ *     setRangeText — the whole-value rewrites wiped native undo
+ *   - Enter continues `- ` / `* ` / `1. ` lists (exit on the empty
+ *     item), skipped while isComposing
+ *   - field-sizing: content growth (rows stays the fallback)
+ *   - over-cap file drops get REAL feedback (the counts were voided)
+ *   - Ctrl+Enter skips isComposing
  */
-import { computed, ref, useModel } from 'vue'
+import { computed, onBeforeUnmount, ref, useModel } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
 import TorMarkdown from '@/components/markdown/TorMarkdown.vue'
+import { useScrollFades } from '@/composables/useScrollFades'
 
 const props = withDefaults(
   defineProps<{
@@ -66,6 +91,23 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const textarea = ref<HTMLTextAreaElement | null>(null)
 const dragging = ref(false)
 
+/** the over-cap feedback line (role=status, quiet, self-clearing) —
+ *  the voided rejection counters became real words (§4) */
+const notice = ref('')
+let noticeTimer: ReturnType<typeof setTimeout> | null = null
+
+function say(msg: string) {
+  notice.value = msg
+  if (noticeTimer) clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => {
+    notice.value = ''
+  }, 4000)
+}
+
+onBeforeUnmount(() => {
+  if (noticeTimer) clearTimeout(noticeTimer)
+})
+
 function nameTaken(name: string): boolean {
   return files.value.some((f) => f.name === name) || body.value.includes(`attachment:${name}`)
 }
@@ -90,10 +132,15 @@ function takeFiles(incoming: File[]) {
     }
     accepted.push(f)
   }
-  // silent-ish: the chips below carry the state; over-cap drops are
-  // visible in the count (n/5) and size (the 4 MiB law rides the title)
-  void rejectedSize
-  void rejectedCount
+  // REAL feedback (§4): the caps were silent drops before — the held
+  // count could only drift, never say why
+  if (rejectedSize)
+    say(
+      rejectedSize === 1
+        ? 'not attached: 1 file is over the 4 MiB cap'
+        : `not attached: ${rejectedSize} files are over the 4 MiB cap`,
+    )
+  else if (rejectedCount) say(`file cap reached: ${MAX_FILES} held is the most`)
   if (!accepted.length) return
   let insert = ''
   const renamed: File[] = []
@@ -112,24 +159,48 @@ function takeFiles(incoming: File[]) {
     insert += insert ? '\n' : ''
     insert += `![${name}](attachment:${name})`
   }
-  insertAtCaret(`\n${insert}\n`)
+  insertAtSelection(`\n${insert}\n`)
   files.value = [...files.value, ...renamed]
 }
 
-function insertAtCaret(text: string) {
+// ── undo-safe edits (§4: the whole-value rewrites wiped native undo) ────
+//
+// execCommand('insertText') keeps the browser's native undo stack and
+// fires input natively (v-model follows); where it refuses (jsdom,
+// exotic engines) setRangeText + a dispatched input is the fallback.
+
+function execEdit(cmd: 'insertText' | 'delete', text = ''): boolean {
+  try {
+    return document.execCommand(cmd, false, text)
+  } catch {
+    return false
+  }
+}
+
+/** replace [from,to) with text, then place the caret (a point) or a
+ *  SELECTION (a [from,to] pair — the wrap tools re-select the inner
+ *  text so a bare Bold tap leaves it ready to type over) */
+function replaceRange(from: number, to: number, text: string, caret?: number | [number, number]) {
   const ta = textarea.value
   if (!ta) {
-    body.value += text
+    body.value = body.value.slice(0, from) + text + body.value.slice(to)
     return
   }
-  const start = ta.selectionStart ?? body.value.length
-  const end = ta.selectionEnd ?? start
-  body.value = body.value.slice(0, start) + text + body.value.slice(end)
-  void Promise.resolve().then(() => {
-    ta.focus()
-    const at = start + text.length
-    ta.setSelectionRange(at, at)
-  })
+  ta.focus()
+  ta.setSelectionRange(from, to)
+  if (!(text === '' ? execEdit('delete') : execEdit('insertText', text))) {
+    ta.setRangeText(text, from, to, 'end')
+    ta.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  if (typeof caret === 'number') ta.setSelectionRange(caret, caret)
+  else if (caret) ta.setSelectionRange(caret[0], caret[1])
+}
+
+function insertAtSelection(text: string) {
+  const ta = textarea.value
+  const start = ta?.selectionStart ?? body.value.length
+  const end = ta?.selectionEnd ?? start
+  replaceRange(start, end, text)
 }
 
 function dropFile(i: number) {
@@ -185,23 +256,23 @@ function applyTool(t: Tool) {
   const end = ta?.selectionEnd ?? start
   const sel = body.value.slice(start, end)
   if (t.wrap) {
-    const next = `${t.wrap[0]}${sel || t.label.toLowerCase()}${t.wrap[1]}`
-    body.value = body.value.slice(0, start) + next + body.value.slice(end)
-    void Promise.resolve().then(() => {
-      ta?.focus()
-      const s = start + t.wrap![0].length
-      ta?.setSelectionRange(s, s + (sel || t.label.toLowerCase()).length)
-    })
+    const middle = sel || t.label.toLowerCase()
+    // the wrap path SELECTS the middle (the review's must-fix 1: the
+    // caret-only restore left 'bold' collapsed at its end — the old
+    // editor left the inner text selected, ready to type over)
+    const s = start + t.wrap[0].length
+    replaceRange(start, end, `${t.wrap[0]}${middle}${t.wrap[1]}`, [s, s + middle.length])
   } else if (t.prefix) {
     const prefix = t.prefix
     const lineStart = body.value.lastIndexOf('\n', Math.max(0, start - 1)) + 1
-    body.value = body.value.slice(0, lineStart) + prefix + body.value.slice(lineStart)
-    void Promise.resolve().then(() => {
-      ta?.focus()
-      ta?.setSelectionRange(start + prefix.length, start + prefix.length)
-    })
+    replaceRange(lineStart, lineStart, prefix, start + prefix.length)
   }
 }
+
+// ── the toolbar's touch-scroll affordance (§4: own row at compact) ──────
+
+const toolsEl = ref<HTMLElement | null>(null)
+const toolsFade = useScrollFades(toolsEl)
 
 // ── preview: the local files stand in for the not-yet-uploaded refs ─────
 
@@ -213,14 +284,47 @@ const localFiles = computed(() => {
 
 const totalKb = computed(() => Math.round(heldBytes() / 1024))
 
+// ── keys: Ctrl+Enter posts, Enter continues lists (§4) ─────────────────
+
+/** the list prefix a bare Enter continues under the caret: `- `/`* `/`+ `
+ *  and `1. `/`1) ` (numbered entries increment); null = not a list.
+ *  markerLen is the consumed prefix's length — the empty rest exits. */
+function listPrefixOf(line: string): { next: string; markerLen: number } | null {
+  const m = /^(\s*)(?:([-*+])\s|(\d+)([.)])\s)/.exec(line)
+  if (!m) return null
+  const next =
+    m[3] !== undefined ? `${m[1] ?? ''}${Number(m[3]) + 1}${m[4] ?? '.'} ` : `${m[1] ?? ''}${m[2] ?? '-'} `
+  return { next, markerLen: m[0].length }
+}
+
 function onKeydown(e: KeyboardEvent) {
+  // IME composition owns the keys while it runs — neither submit nor
+  // list continuation may fire mid-composition (§4)
+  if (e.isComposing) return
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault()
     emit('submit')
+    return
+  }
+  if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+  const ta = textarea.value
+  if (!ta) return
+  const start = ta.selectionStart ?? ta.value.length
+  const end = ta.selectionEnd ?? start
+  if (start !== end) return // a selection is never list-continued
+  const lineStart = ta.value.lastIndexOf('\n', Math.max(0, start - 1)) + 1
+  const line = ta.value.slice(lineStart, start)
+  const p = listPrefixOf(line)
+  if (p == null) return
+  e.preventDefault()
+  // the empty item exits the list (GitLab/GitHub behavior); anything
+  // else continues it on a fresh line
+  if (!line.slice(p.markerLen).trim()) {
+    replaceRange(lineStart, start, '')
+  } else {
+    replaceRange(start, end, `\n${p.next}`)
   }
 }
-
-void props
 </script>
 
 <template>
@@ -261,10 +365,14 @@ void props
       </div>
       <div
         v-if="mode === 'write'"
+        ref="toolsEl"
         class="tme-tools"
         role="toolbar"
         aria-label="Formatting"
+        :data-scroll="toolsFade"
       >
+        <!-- pointerdown.prevent (§4): the tap never blurs the textarea,
+             so the phone keyboard stays up while the tool applies -->
         <button
           v-for="t in TOOLS"
           :key="t.key"
@@ -273,6 +381,7 @@ void props
           :title="t.label"
           :aria-label="t.label"
           :data-testid="`${testid}-tool-${t.key}`"
+          @pointerdown.prevent
           @click="applyTool(t)"
         >
           <TorIcon
@@ -292,6 +401,7 @@ void props
       :placeholder="placeholder"
       :aria-label="label"
       :data-testid="`${testid}-input`"
+      enterkeyhint="enter"
       @paste="onPaste"
       @keydown="onKeydown"
     />
@@ -344,38 +454,54 @@ void props
       </span>
     </div>
 
+    <!-- the footer (§3/§4): two clusters — attach+bytes left, the hint
+         and the caller's actions right. Labels never break mid-word;
+         a cluster that cannot fit wraps WHOLE to its own line -->
     <div class="tme-row">
-      <button
-        v-if="canAttach"
-        class="tme-attach"
-        type="button"
-        :disabled="files.length >= MAX_FILES"
-        :title="`attach up to ${MAX_FILES} files, 4 MiB each`"
-        :data-testid="`${testid}-attach`"
-        @click="fileInput?.click()"
-      >
-        <TorIcon
-          name="image"
-          :size="12"
-        />
-        attach ({{ files.length }}/{{ MAX_FILES }})
-      </button>
-      <input
-        ref="fileInput"
-        type="file"
-        multiple
-        class="tor-sr"
-        accept="image/*,text/*,.log,.json,.txt,.har"
-        @change="onPick"
-      >
-      <span
-        v-if="files.length"
-        class="tme-bytes tor-nums"
-      >{{ totalKb }} KB held</span>
-      <span class="tme-spacer" />
-      <span class="tme-hint">markdown · Ctrl+Enter posts</span>
-      <slot name="actions" />
+      <div class="tme-cluster">
+        <button
+          v-if="canAttach"
+          class="tme-attach"
+          type="button"
+          :disabled="files.length >= MAX_FILES"
+          :title="`attach up to ${MAX_FILES} files, 4 MiB each`"
+          :data-testid="`${testid}-attach`"
+          @click="fileInput?.click()"
+        >
+          <TorIcon
+            name="image"
+            :size="12"
+          />
+          attach ({{ files.length }}/{{ MAX_FILES }})
+        </button>
+        <input
+          ref="fileInput"
+          type="file"
+          multiple
+          class="tor-sr"
+          accept="image/*,text/*,.log,.json,.txt,.har"
+          @change="onPick"
+        >
+        <span
+          v-if="files.length"
+          class="tme-bytes tor-nums"
+        >{{ totalKb }} KB held</span>
+      </div>
+      <div class="tme-cluster tme-right">
+        <!-- touch-honest (§3): Ctrl+Enter is a KEYBOARD fact — the kbd
+             half of the hint only renders where one exists -->
+        <span class="tme-hint">markdown <span class="kbd">· Ctrl+Enter posts</span></span>
+        <slot name="actions" />
+      </div>
     </div>
+    <p
+      v-if="notice"
+      class="tme-note"
+      role="status"
+      data-testid="md-editor-note"
+    >
+      {{ notice }}
+    </p>
   </div>
 </template>
 
@@ -433,6 +559,7 @@ void props
   display: inline-flex;
   align-items: center;
   gap: 1px;
+  min-width: 0;
 }
 .tme-tool {
   appearance: none;
@@ -446,6 +573,7 @@ void props
   justify-content: center;
   border-radius: var(--tor-radius-control);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .tme-tool:hover,
 .tme-tool:focus-visible {
@@ -454,6 +582,11 @@ void props
 }
 .tme-tool:focus-visible {
   outline: 2px solid var(--color-focus-ring);
+  /* INSET ring: the tools scroll inside overflow-x at ≤640, and an
+   * outset ring clips at the scroller's edge — the -2px offset keeps
+   * the ring inside the button box (the stopgap until the design
+   * system lands its inset focus variant) */
+  outline-offset: -2px;
 }
 .tme-input {
   width: 100%;
@@ -464,6 +597,13 @@ void props
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
+  /* §4: the box grows with its content where field-sizing is
+   * supported (Chromium/Safari); the rows attribute stays the
+   * fallback everywhere else. The cap keeps a long note from
+   * owning the whole viewport — it scrolls past 50vh */
+  field-sizing: content;
+  max-height: 50vh;
+  overflow-y: auto;
   resize: vertical;
 }
 .tme-input:focus-visible {
@@ -513,10 +653,25 @@ void props
 .tme-file-x:hover {
   color: var(--color-intent-danger-text);
 }
+/* the footer (§3): two clusters, labels nowrap — a cluster wraps WHOLE,
+ * so "attach (0/5)" and the hint never break mid-label */
 .tme-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-2);
+}
+.tme-cluster {
+  display: inline-flex;
   align-items: center;
   gap: var(--tor-space-2);
+  min-width: 0;
+}
+.tme-cluster.tme-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 4px;
 }
 .tme-attach {
   display: inline-flex;
@@ -530,6 +685,7 @@ void props
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-xs);
+  white-space: nowrap;
   cursor: pointer;
 }
 .tme-attach:hover:not(:disabled),
@@ -544,12 +700,91 @@ void props
 .tme-bytes {
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
-}
-.tme-spacer {
-  flex: 1;
+  white-space: nowrap;
 }
 .tme-hint {
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
+  white-space: nowrap;
+}
+/* touch-honest (§3): the kbd half renders only where a keyboard
+ * exists — hover+fine pointer; a phone never promises Ctrl */
+.tme-hint .kbd {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tme-hint .kbd {
+    display: inline;
+  }
+}
+/* §4: the over-cap feedback line */
+.tme-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+
+/* ── §4: the touch chrome ────────────────────────────────────────────
+ * iOS Safari zooms any focused input whose font is under 16px — the
+ * 14px body size made every focus jump the viewport. max() holds 16
+ * even inside the parity scale (where --tor-text-md is 15px). */
+@media (hover: none) and (pointer: coarse) {
+  .tme-input {
+    font-size: max(var(--tor-text-md), 16px);
+  }
+  /* real thumb targets for the tools (WCAG 2.5.8's 44px guidance —
+   * the viewport.ts §2.6 law: touch affordance keys on hover, never
+   * on width: a 1024px tablet gets them too) */
+  .tme-tool {
+    width: 44px;
+    height: 44px;
+  }
+  .tme-mode-btn {
+    min-height: 36px;
+  }
+  .tme-attach {
+    min-height: 44px;
+  }
+}
+
+/* ── compact (≤640, the tier literal): the toolbar owns its row and
+ * touch-scrolls with edge fades when it cannot fit (§4) ───────────── */
+@media (max-width: 640px) {
+  .tme-bar {
+    flex-wrap: wrap;
+    row-gap: var(--tor-space-2);
+  }
+  .tme-tools {
+    order: 3;
+    flex: 1 1 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    padding-bottom: 2px;
+  }
+  .tme-tools::-webkit-scrollbar {
+    display: none;
+  }
+  .tme-tools > * {
+    scroll-snap-align: start;
+  }
+  /* the EDGE LAW (the listsMobile §2.3 gate): 'start' = more tools to
+   * the RIGHT, so the gradient points `to left` and the RIGHT edge
+   * dissolves; 'end' mirrors it */
+  .tme-tools[data-scroll='start'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 28px);
+  }
+  .tme-tools[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 28px);
+  }
+  .tme-tools[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to left, transparent 0, #fff 28px),
+      linear-gradient(to right, transparent 0, #fff 28px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+  }
 }
 </style>

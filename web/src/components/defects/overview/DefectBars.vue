@@ -1,3 +1,11 @@
+<script lang="ts">
+/** the geometry module is the strip's own law — re-exported so the
+ *  component's importers (the overview, the tests) keep importing
+ *  BarPoint from the .vue as before */
+export { plotBars } from './defectBarsGeometry'
+export type { BarPoint, PlotBar } from './defectBarsGeometry'
+</script>
+
 <script setup lang="ts">
 /**
  * DefectBars (openspec add-defect-view-refactoring R2/D1, design §5.3):
@@ -10,15 +18,22 @@
  *
  * Interactive bars (the overview's per-run links) are focusable SVG
  * links: role=link + tabindex + Enter — click a bar, open that run.
+ *
+ * THE VALUE-LABEL LAW (fix-mobile-defects-comments, the owner's
+ * report: "the occurrences chart renders no axis/value labels" — a
+ * touch finger has no hover, so the plot's numbers must be ON it):
+ * the interactive plot renders in MEASURED pixel space (ResizeObserver
+ * on the svg; jsdom/unmeasured falls back to the unit path below) and
+ * a slot carries its value as a 12px label in a 14px band above the
+ * bars when it FITS the label — the 24px floor AND the widest value's
+ * digit width (plotBars' LABEL-SLOT LAW; the review's must-fix 3 — a
+ * 4-digit count must not collide or clip at the svg edge). The
+ * sparkline (registry rows) is decorative by design and stays
+ * label-free.
  */
-import { computed } from 'vue'
-
-export interface BarPoint {
-  /** occurrence count; 0 renders no bar */
-  v: number
-  /** tooltip + aria text (run label) */
-  label?: string
-}
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { plotBars } from './defectBarsGeometry'
+import type { BarPoint } from './defectBarsGeometry'
 
 const props = withDefaults(
   defineProps<{
@@ -62,6 +77,36 @@ const bars = computed<Bar[]>(() => {
   })
 })
 
+// ── the measured pixel space (the interactive plot only) ──────────────
+
+const svgEl = ref<SVGSVGElement | null>(null)
+/** the svg's rendered width in px; 0 until measured (jsdom and the
+ *  first pre-paint frame keep the unit path below) */
+const measuredW = ref(0)
+let barRo: ResizeObserver | undefined
+watch(
+  svgEl,
+  (node) => {
+    barRo?.disconnect()
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const read = () => {
+      measuredW.value = node.clientWidth || 0
+    }
+    barRo = new ResizeObserver(read)
+    barRo.observe(node)
+    read()
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => barRo?.disconnect())
+
+/** the plot's px-space geometry once the svg is measured */
+const plot = computed(() =>
+  props.interactive && measuredW.value > 0
+    ? plotBars(props.points, measuredW.value, props.height)
+    : null,
+)
+
 function onBar(e: KeyboardEvent, i: number) {
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
@@ -82,7 +127,55 @@ const widthStyle = computed(() => {
 </script>
 
 <template>
+  <!-- the MEASURED plot (interactive + rendered): pixel space, the
+       value labels riding a 14px band above the bars when slots fit
+       them — the geometry law lives in plotBars() -->
   <svg
+    v-if="plot"
+    ref="svgEl"
+    class="bars"
+    :viewBox="`0 0 ${measuredW} ${height}`"
+    :style="{ width: widthStyle, height: `${height}px` }"
+    preserveAspectRatio="none"
+    role="img"
+    :aria-label="aria"
+    :data-testid="interactive ? 'defect-bars-plot' : 'defect-bars'"
+  >
+    <g
+      v-for="(b, i) in plot.bars"
+      :key="i"
+    >
+      <text
+        v-if="plot.values && b.v > 0"
+        class="bval tor-nums"
+        :x="b.x + b.w / 2"
+        :y="b.valueY"
+        text-anchor="middle"
+        data-testid="defect-bar-value"
+      >{{ b.v }}</text>
+      <rect
+        v-if="b.v > 0"
+        :x="b.x"
+        :y="b.y"
+        :width="b.w"
+        :height="b.h"
+        :class="{ link: interactive }"
+        :tabindex="interactive ? 0 : undefined"
+        :role="interactive ? 'link' : undefined"
+        :aria-label="b.label"
+        data-testid="defect-bar"
+        @click="interactive && emit('pick', i)"
+        @keydown="interactive && onBar($event, i)"
+      >
+        <title>{{ b.label }}</title>
+      </rect>
+    </g>
+  </svg>
+  <!-- the unit path (sparklines + the unmeasured first frame) —
+       byte-identical to the landed strip -->
+  <svg
+    v-else
+    ref="svgEl"
     class="bars"
     :viewBox="`0 0 ${width} ${height}`"
     :style="{ width: widthStyle, height: `${height}px` }"
@@ -137,5 +230,14 @@ rect.link:focus-visible {
   /* a visible focus ring on the data itself (never color alone) */
   stroke: var(--color-focus-ring);
   stroke-width: 1;
+}
+/* the value labels (the plot's honest numbers): the 12px floor, the
+ * muted metadata ink — the bar keeps the failed hue, the number
+ * never borrows it (status color only ever means status) */
+.bval {
+  fill: var(--color-text-secondary);
+  font-size: var(--tor-text-min);
+  line-height: 1;
+  user-select: none;
 }
 </style>

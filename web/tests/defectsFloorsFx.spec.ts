@@ -149,6 +149,10 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/DefectHeader.vue': [0, 1],
   'components/defects/DefectStatusGlyph.vue': [0, 1],
   'components/defects/KeyboardHelp.vue': [1, 0],
+  // fix-mobile-defects-comments: the VALUE-LABEL LAW gave the plot
+  // one content use (.bval reads the 12px floor — the bar's number is
+  // content, never an aux chip)
+  'components/defects/overview/DefectBars.vue': [0, 1],
   'components/defects/overview/DefectsOverview.vue': [0, 1],
   'components/defects/PatternEditor.vue': [1, 0],
   'components/defects/pattern/ServerPreview.vue': [1, 0],

@@ -1971,10 +1971,17 @@ const showExplainer = computed(
   scroll-snap-align: start;
 }
 .rl-quick[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  /* the EDGE LAW (fix-mobile-defects-comments, the listsMobile §2.3
+   * gate: "the mask fades the edge with more — the gradient points
+   * `to left` so the RIGHT edge dissolves"). 'start' = scrolled to
+   * the start, so MORE sits to the RIGHT: fade the right edge. (The
+   * landed pair pointed the wrong way — the fade painted the edge
+   * that held nothing, so the owner saw Dismissed cut mid-word with
+   * no affordance at all.) */
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
 }
 .rl-quick[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
 }
 .rl-quick[data-scroll='middle'] {
   mask-image:
@@ -2216,10 +2223,12 @@ const showExplainer = computed(
   scroll-snap-align: start;
 }
 .chiprow[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+  /* the EDGE LAW (see .rl-quick above): 'start' fades the RIGHT edge
+   * — the edge that holds the off-screen chips */
+  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
 }
 .chiprow[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
 }
 .chiprow[data-scroll='middle'] {
   mask-image:

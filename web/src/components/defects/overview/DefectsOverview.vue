@@ -135,56 +135,69 @@ const virgin = computed(
       >
         <span class="fk">Open</span> <span class="fv tor-nums">{{ openTotal }}</span>
       </button>
-      <span
-        class="fsep"
-        aria-hidden="true"
-      >·</span>
-      <button
-        type="button"
-        class="fact"
-        data-testid="ov-closed"
-        @click="emit('filter', 'closed'); emit('table')"
-      >
-        <span class="fk">Closed</span> <span class="fv tor-nums">{{ closedTotal }}</span>
-      </button>
-      <span
-        class="fsep"
-        aria-hidden="true"
-      >·</span>
-      <button
-        type="button"
-        class="fact"
-        data-testid="ov-queue"
-        @click="emit('filter', 'queue'); emit('table')"
-      >
-        <span class="fk">Suggested</span> <span class="fv tor-nums">{{ queueTotal }}</span>
-      </button>
-      <span
-        class="fsep"
-        aria-hidden="true"
-      >·</span>
-      <button
-        type="button"
-        class="fact"
-        data-testid="ov-mutes"
-        @click="emit('filter', 'muted'); emit('table')"
-      >
-        <span class="fk">Mutes</span> <span class="fv tor-nums">{{ mutesTotal }}</span>
-      </button>
-      <span
-        class="fsep"
-        aria-hidden="true"
-      >·</span>
-      <button
-        type="button"
-        class="fact"
-        data-testid="ov-oldest"
-        :disabled="!oldest"
-        :title="oldest ? `Open ${oldest.title}, open since ${relTime(oldest.createdAt)}` : 'No open defects'"
-        @click="oldest && emit('open', oldest.id)"
-      >
-        <span class="fk">Oldest open</span> <span class="fv tor-nums">{{ oldest ? relTime(oldest.createdAt).replace(' ago', '') : '-' }}</span>
-      </button>
+      <!-- THE SEPARATOR LAW (fix-mobile-defects-comments, the owner's
+           report: the stats line ended in a dangling "·"): every
+           separator rides INSIDE its fact's wrapper, so when the line
+           wraps the dot travels WITH the fact it introduces — a line
+           can never end on an orphan separator -->
+      <span class="factwrap">
+        <span
+          class="fsep"
+          aria-hidden="true"
+        >·</span>
+        <button
+          type="button"
+          class="fact"
+          data-testid="ov-closed"
+          @click="emit('filter', 'closed'); emit('table')"
+        >
+          <span class="fk">Closed</span> <span class="fv tor-nums">{{ closedTotal }}</span>
+        </button>
+      </span>
+      <span class="factwrap">
+        <span
+          class="fsep"
+          aria-hidden="true"
+        >·</span>
+        <button
+          type="button"
+          class="fact"
+          data-testid="ov-queue"
+          @click="emit('filter', 'queue'); emit('table')"
+        >
+          <span class="fk">Suggested</span> <span class="fv tor-nums">{{ queueTotal }}</span>
+        </button>
+      </span>
+      <span class="factwrap">
+        <span
+          class="fsep"
+          aria-hidden="true"
+        >·</span>
+        <button
+          type="button"
+          class="fact"
+          data-testid="ov-mutes"
+          @click="emit('filter', 'muted'); emit('table')"
+        >
+          <span class="fk">Mutes</span> <span class="fv tor-nums">{{ mutesTotal }}</span>
+        </button>
+      </span>
+      <span class="factwrap">
+        <span
+          class="fsep"
+          aria-hidden="true"
+        >·</span>
+        <button
+          type="button"
+          class="fact"
+          data-testid="ov-oldest"
+          :disabled="!oldest"
+          :title="oldest ? `Open ${oldest.title}, open since ${relTime(oldest.createdAt)}` : 'No open defects'"
+          @click="oldest && emit('open', oldest.id)"
+        >
+          <span class="fk">Oldest open</span> <span class="fv tor-nums">{{ oldest ? relTime(oldest.createdAt).replace(' ago', '') : '-' }}</span>
+        </button>
+      </span>
     </div>
 
     <EmptyState
@@ -332,13 +345,22 @@ const virgin = computed(
 /* the facts line (m3, the sweep): ONE inline line, the header's
  * grammar — five identical stat cards are the banned card-grid
  * pattern. Each fact stays its own click target (whole facts wrap,
- * words never), values tabular 600, separators quiet dots */
+ * words never), values tabular 600, separators quiet dots.
+ * THE SEPARATOR LAW (fix-mobile-defects-comments): each separator
+ * rides inside its fact's wrapper — the wrap unit is dot+fact, so a
+ * wrapped line starts with its dot and never ends on an orphan */
 .ov-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   row-gap: 4px;
   column-gap: 2px;
+}
+.factwrap {
+  display: inline-flex;
+  align-items: baseline;
+  column-gap: 2px;
+  max-width: 100%;
 }
 .fact {
   display: inline-flex;
@@ -378,7 +400,7 @@ const virgin = computed(
 .fsep {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
 .ov-plot {

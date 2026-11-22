@@ -698,10 +698,16 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: var(--tor-space-2);
 }
+/* THE THREAD LAW (fix-mobile-defects-comments, the owner's report:
+ * a reply rendered as a SIDE-BY-SIDE column, clipped at the viewport
+ * edge): the thread is a COLUMN — the root row first, the replies
+ * indented BELOW it (one level, the GitLab nesting), full-width at
+ * every tier. Never a flex-row beside the root. */
 .thread {
   display: flex;
-  align-items: flex-start;
-  gap: 4px;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  min-width: 0;
 }
 .chev {
   appearance: none;
@@ -712,7 +718,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
+  width: 28px;
   height: 28px;
   flex: none;
   border-radius: var(--tor-radius-control);
@@ -741,21 +747,29 @@ onBeforeUnmount(() => {
   gap: var(--tor-space-2);
   min-width: 0;
 }
+/* the root row carries the collapse chevron BESIDE its content (the
+ * GitLab rail read — the landed column stack put it above the head);
+ * replies and edit cards keep the plain column */
 .crow.root {
-  flex: 1;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 2px;
 }
 .crow.deleted {
   background: var(--color-bg-canvas);
 }
 .replies {
   list-style: none;
-  margin: 4px 0 0 24px;
+  margin: 0;
+  /* the one nesting level reads as the thread's rail — a border +
+     inset, never a colored side-stripe (the ban); the inset rides
+     under the root's chevron column (28px + the card's side padding)
+     so the rail and the toggle read as one spine at every width */
+  margin-left: 28px;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  /* the one nesting level reads as the thread's rail — a border + inset,
-     never a colored side-stripe (the ban) */
   border-left: 1px solid var(--color-border-subtle);
   padding-left: var(--tor-space-3);
 }
@@ -766,7 +780,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin: 2px 0 0 24px;
+  margin: 0 0 0 28px;
   padding: 2px 6px;
   color: var(--color-text-muted);
   font: inherit;
@@ -782,15 +796,25 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
+  min-width: 0;
 }
 .cauthor {
   font-weight: 500;
   font-size: var(--tor-text-sm);
   color: var(--color-text-primary);
+  /* a long name yields before the timestamp does (the owner's
+   * report: the timestamp wrapped mid-phrase) */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cwhen {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
+  /* "2h ago" is one phrase: it never breaks across lines */
+  white-space: nowrap;
+  flex: none;
 }
 .cbadge {
   padding: 0 6px;
@@ -798,6 +822,8 @@ onBeforeUnmount(() => {
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
+  white-space: nowrap;
+  flex: none;
 }
 .cspacer {
   flex: 1;
@@ -812,6 +838,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 3px;
   border-radius: var(--tor-radius-control);
+  flex: none;
 }
 .cact:hover:not(:disabled),
 .cact:focus-visible {

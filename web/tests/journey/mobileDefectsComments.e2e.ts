@@ -1,0 +1,295 @@
+/**
+ * The mobile breakages the owner reported, 2026-11-21 (openspec
+ * fix-mobile-defects-comments — the e2e leg of the gates): "Defects
+ * dont work on mobile. Comments with reply dont work on mobile."
+ *
+ * Both pages reproduce at 390×844 (the screenshots' width) against
+ * the seeded journey server:
+ *
+ *   DEFECTS  the stacked column OWNS the scroll (the landed flex-shrink
+ *            squeezed the lane into an inner 198px pane — the hard
+ *            seam that clipped the open-defect row in half where the
+ *            Overview starts); no row crosses the overview's top edge;
+ *            the chip row's fade paints the edge that holds more (the
+ *            landed masks painted the wrong edge — no affordance,
+ *            Dismissed cut mid-word); the overview's tail clears the
+ *            bottom bar; the facts line's separators ride with their
+ *            facts; the plot carries value labels (no hover on touch).
+ *
+ *   COMMENTS the reply nests BELOW its parent at full width (the
+ *            landed .thread was a flex-ROW: the reply rendered as a
+ *            side-by-side column clipped at the viewport edge); the
+ *            collapse + reply controls present; the timestamp is one
+ *            phrase; the composer's labels never break mid-word and
+ *            the Ctrl+Enter hint only renders where a keyboard exists.
+ *
+ * A dedicated touch context with the zero-failed-fetches guard (the
+ * listsMobile precedent — the fixture's `clean` guard is bound to the
+ * fixture page). The comment thread is CREATED ONCE via the API and
+ * reused (soft-delete cannot unmake it on the shared .journey state).
+ */
+import { test, expect } from './helpers'
+import type { Page } from '@playwright/test'
+
+const VW = 390
+
+/** §4.3 (listsMobile): the document never grows a horizontal
+ *  scrollbar, and nothing escapes the viewport outside a
+ *  [data-scroll] scroll-fade container. An element whose layout box
+ *  extends past the edge but is VISUALLY CLIPPED by an
+ *  overflow:hidden ancestor inside the viewport (the registry row's
+ *  ellipsized facts line) is not an escape — the gate asserts what
+ *  renders, not pre-clip layout geometry */
+async function assertScrollGate(page: Page, where: string) {
+  const docSW = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(docSW, `${where}: documentElement.scrollWidth <= ${VW}`).toBeLessThanOrEqual(VW)
+  const escapers = await page.evaluate((vw) => {
+    const clippedInside = (el: Element) => {
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const cs = getComputedStyle(a)
+        const clips = [cs.overflowX, cs.overflowY].some((v) => v === 'hidden' || v === 'clip')
+        if (clips && a.getBoundingClientRect().right <= vw + 1) return true
+      }
+      return false
+    }
+    const out: string[] = []
+    for (const el of document.querySelectorAll('*')) {
+      const b = el.getBoundingClientRect()
+      if (b.width > 0 && b.right > vw + 1 && !el.closest('[data-scroll]') && !clippedInside(el)) {
+        out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}→${Math.round(b.right)}`)
+        if (out.length >= 5) break
+      }
+    }
+    return out
+  }, VW)
+  expect(escapers, `${where}: no element crosses the right edge outside [data-scroll]`).toEqual([])
+}
+
+const ROOT_MARK = 'journey mobile gate: the nesting root'
+const REPLY_MARK = 'journey mobile gate: the nested reply'
+
+test('the defects page at 390: the column scrolls, no clipped seam, the tab affordance paints, the overview clears the nav', async ({ browser }) => {
+  const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: VW, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  const failures: string[] = []
+  const page = await context.newPage()
+  page.on('response', (r) => {
+    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+  })
+  page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
+  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+
+  // the plot needs a DEFECT with occurrences (the seed ships 10 queue
+  // suggestions, 0 open defects) — confirm the first one ONCE; the
+  // created defect is legitimate seed state for every later run
+  const open = await (await page.request.get('/api/v1/projects/demo/defects?limit=1&state=open')).json()
+  if ((open?.page?.total ?? 0) === 0) {
+    const queue = await (await page.request.get('/api/v1/projects/demo/triage/queue?limit=1')).json()
+    const sug = queue?.data?.[0]
+    if (sug) {
+      const confirmed = await page.request.post(`/api/v1/projects/demo/triage/queue/${sug.id}/confirm`, { data: {} })
+      expect(confirmed.ok(), 'the gate confirms one suggestion so the plot has a defect').toBeTruthy()
+    }
+  }
+
+  await page.goto('/projects/demo/defects')
+  await page.waitForSelector('[data-testid="registry-chips"]')
+  await page.waitForTimeout(900) // the feeds + the timeline settle
+
+  // ── THE SEAM LAW: the lane released into the page column (the
+  //    landed inner pane clipped a row mid-height at the overview's
+  //    top edge — the page's core data hidden behind a scroll nobody
+  //    could find)
+  const lane = await page.evaluate(() => ({
+    laneOverflowY: getComputedStyle(document.querySelector('.lane-scroll')!).overflowY,
+    paneOverflow: getComputedStyle(document.querySelector('.def-body .lane')!).overflow,
+  }))
+  expect(lane.laneOverflowY, 'the lane rows render in the page flow (no inner pane)').toBe('visible')
+  expect(lane.paneOverflow).toBe('visible')
+
+  // the page column scrolls (list above, overview below — one scroll)
+  const column = await page.evaluate(() => {
+    const d = document.querySelector('.defects') as HTMLElement
+    return { sh: d.scrollHeight, ch: d.clientHeight, oy: getComputedStyle(d).overflowY }
+  })
+  expect(column.oy).toBe('auto')
+  expect(column.sh, 'the stacked column overflows and owns the scroll').toBeGreaterThan(column.ch)
+
+  // no treeitem is cut at the overview seam: every visible row's
+  // bottom stops at or above the overview pane's top edge
+  const seam = await page.evaluate(() => {
+    const rightTop = document.querySelector('.def-right')!.getBoundingClientRect().top
+    const rows = [...document.querySelectorAll('[role="treeitem"]')]
+      .map((r) => r.getBoundingClientRect())
+      .filter((r) => r.height > 0)
+    return {
+      rows: rows.length,
+      cut: rows.filter((r) => r.bottom > rightTop + 1).length,
+    }
+  })
+  expect(seam.rows, 'the registry rows render').toBeGreaterThan(0)
+  expect(seam.cut, 'no row is clipped mid-height where the Overview starts').toBe(0)
+
+  // ── THE TAB AFFORDANCE: the chip row overflows and the fade paints
+  //    the RIGHT edge — the edge that holds the cut-off Dismissed
+  const chips = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="registry-chips"]') as HTMLElement
+    return {
+      state: el.getAttribute('data-scroll'),
+      mask: getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage,
+      overflowX: getComputedStyle(el).overflowX,
+    }
+  })
+  expect(['start', 'middle'], `the status tabs overflow (state=${chips.state})`).toContain(chips.state)
+  expect(chips.overflowX).toBe('auto')
+  expect(chips.mask, "the fade points 'to left' so the RIGHT edge dissolves").toContain('to left')
+
+  // ── THE SEPARATOR: every dot rides inside its fact's wrapper — a
+  //    wrapped line can never end on an orphan '·'
+  const seps = await page.evaluate(
+    () =>
+      [...document.querySelectorAll('.ov-facts .fsep')].every(
+        (s) => s.parentElement!.classList.contains('factwrap') &&
+          !!s.parentElement!.querySelector('.fact'),
+      ),
+  )
+  expect(seps, 'the overview facts separators ride with their facts').toBe(true)
+
+  // ── THE PLOT LABELS: the seeded defect's occurrences read without
+  //    a hover (values on the bars)
+  await page.evaluate(() => {
+    ;(document.querySelector('.defects') as HTMLElement).scrollTo({ top: 1e9 })
+  })
+  await page.waitForTimeout(200)
+  const labels = await page.locator('[data-testid="defect-bar-value"]').count()
+  expect(labels, 'the occurrences plot carries value labels').toBeGreaterThan(0)
+
+  // ── NO UNDER-NAV: fully scrolled, the overview's tail clears the
+  //    bottom bar (the landed 320px floor + clip made the tail vanish
+  //    exactly at the bar's edge)
+  const clear = await page.evaluate(() => {
+    const barTop = document.querySelector('[data-testid="bottom-bar"]')!.getBoundingClientRect().top
+    const ov = document.querySelector('[data-testid="defects-overview"]')!.getBoundingClientRect()
+    return { barTop: Math.round(barTop), ovBottom: Math.round(ov.bottom) }
+  })
+  expect(clear.ovBottom, 'the overview fully clears the bottom nav').toBeLessThanOrEqual(clear.barTop + 1)
+
+  await assertScrollGate(page, 'defects')
+  expect(failures, 'defects at 390: zero failed fetches').toEqual([])
+  await context.close()
+})
+
+test('the case comments at 390: the reply nests full-width below its parent; the composer never breaks mid-label', async ({ browser }) => {
+  const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: VW, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  const failures: string[] = []
+  const page = await context.newPage()
+  page.on('response', (r) => {
+    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+  })
+  page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
+  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+
+  // the marker thread: created once, reused (a soft delete cannot
+  // unmake comments on the shared .journey state — the dashboards
+  // journeys' create-once pattern)
+  const cases = await (await page.request.get('/api/v1/projects/demo/testcases?limit=5')).json()
+  const caseId = cases.data[0].id as string
+  const existing = await (
+    await page.request.get(`/api/v1/projects/demo/testcases/${caseId}/comments`)
+  ).json()
+  const root = (existing.data ?? []).find((c: { body: string }) => c.body === ROOT_MARK)
+  if (!root) {
+    const made = await page.request.post(`/api/v1/projects/demo/testcases/${caseId}/comments`, {
+      data: { body: ROOT_MARK },
+    })
+    expect(made.ok()).toBeTruthy()
+    const created = (await made.json()).data as { id: string }
+    const reply = await page.request.post(`/api/v1/projects/demo/testcases/${caseId}/comments`, {
+      data: { body: REPLY_MARK, parentId: created.id },
+    })
+    expect(reply.ok()).toBeTruthy()
+  }
+
+  await page.goto(`/projects/demo/testcases/${caseId}?tab=comments`)
+  await page.waitForSelector('[data-thread]')
+  await page.locator('.thread').first().scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+
+  // ── THE THREAD LAW: the thread is a column; the reply starts BELOW
+  //    its parent's bottom edge, indented one level, inside the
+  //    viewport — never a side-by-side column clipped at the edge
+  const thread = await page.evaluate(() => {
+    const th = document.querySelector('.thread') as HTMLElement
+    const rootCard = th.querySelector('.crow.root')!.getBoundingClientRect()
+    const repliesEl = th.querySelector('.replies')!
+    const reply = repliesEl.querySelector('.crow')!.getBoundingClientRect()
+    return {
+      dir: getComputedStyle(th).flexDirection,
+      rootBottom: Math.round(rootCard.bottom),
+      replyTop: Math.round(reply.top),
+      replyLeft: Math.round(reply.left),
+      rootLeft: Math.round(rootCard.left),
+      replyRight: Math.round(reply.right),
+      vw: innerWidth,
+    }
+  })
+  expect(thread.dir, 'the thread stacks vertically (never side-by-side panes)').toBe('column')
+  expect(thread.replyTop, 'the reply nests below its parent').toBeGreaterThanOrEqual(thread.rootBottom - 1)
+  expect(thread.replyLeft, 'the reply is indented one level under the root').toBeGreaterThan(thread.rootLeft + 12)
+  expect(thread.replyRight, 'the reply card is not clipped at the viewport edge').toBeLessThanOrEqual(thread.vw - 8)
+
+  // the controls present at mobile width (the clipped column lost them)
+  await expect(page.locator('[data-testid^="thread-collapse-"]').first()).toBeVisible()
+  await expect(page.locator('[data-testid^="thread-reply-"]').first()).toBeVisible()
+
+  // the timestamp is one phrase (never wrapped mid-word)
+  const cwhen = await page.evaluate(() => getComputedStyle(document.querySelector('.cwhen')!).whiteSpace)
+  expect(cwhen).toBe('nowrap')
+
+  // ── THE COMPOSER: labels never break mid-word, and the hint is
+  //    touch-honest (Ctrl+Enter only where a keyboard exists)
+  const composer = await page.evaluate(() => {
+    const oneLine = (sel: string) => {
+      const el = document.querySelector(sel) as HTMLElement | null
+      return el ? el.scrollHeight <= el.clientHeight + 1 : null
+    }
+    return {
+      attach: oneLine('.tme-attach'),
+      hint: oneLine('.tme-hint'),
+      kbdShown: (() => {
+        const el = document.querySelector('.tme-hint .kbd') as HTMLElement | null
+        return el ? getComputedStyle(el).display !== 'none' : null
+      })(),
+      hoverCapable: matchMedia('(hover: hover) and (pointer: fine)').matches,
+      inputFont: parseFloat(getComputedStyle(document.querySelector('.tme-input')!).fontSize),
+    }
+  })
+  expect(composer.attach, '"attach (0/5)" keeps one line').toBe(true)
+  expect(composer.hint, 'the hint keeps one line').toBe(true)
+  expect(composer.kbdShown, 'the Ctrl+Enter half renders exactly where a keyboard exists').toBe(composer.hoverCapable)
+  if (!composer.hoverCapable) {
+    // the iOS zoom law: a focused input under 16px zooms the viewport
+    expect(composer.inputFont).toBeGreaterThanOrEqual(16)
+    // and the tool targets are thumb-sized under (hover:none)
+    const tool = await page.evaluate(() => {
+      const el = document.querySelector('.tme-tool') as HTMLElement
+      return Math.min(el.offsetWidth, el.offsetHeight)
+    })
+    expect(tool).toBeGreaterThanOrEqual(44)
+  }
+
+  await assertScrollGate(page, 'comments')
+  expect(failures, 'comments at 390: zero failed fetches').toEqual([])
+  await context.close()
+})

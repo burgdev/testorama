@@ -1435,10 +1435,21 @@ onBeforeUnmount(() => {
  * is the surface, the divider has no pane pair. FX-3 (M1): the route
  * is UNCAPPED like the report's, so .content no longer scrolls
  * (overflow: hidden, padding 0), and at the NARROW tier (<=1023) the
- * VIEW owns the
- * scroll: the stacked list-above-detail posture stays reachable
- * (at wide widths nothing changes: the panes still scroll
- * themselves, the page never scrolls) */
+ * VIEW owns the scroll: the stacked list-above-detail posture stays
+ * reachable (at wide widths nothing changes: the panes still scroll
+ * themselves, the page never scrolls).
+ *
+ * THE STACK LAW (fix-mobile-defects-comments, the owner's report: the
+ * open-defect row clipped mid-height by a hard seam where the
+ * Overview starts): flex children SHRINK by default, so the stacked
+ * column never actually overflowed — .def-body squeezed until its
+ * inner pane clipped a row in half and .def-right sat at its 320px
+ * floor with the overview's tail clipped inside its own
+ * overflow:hidden box (the "content under the bottom nav" read).
+ * flex:none gives every pane its natural height and the page column
+ * above owns the ONE scroll — the lane's internal pane scroll and
+ * the overview's clip release with it (the lane's own styles stay
+ * byte-identical: the report's Defects tab still scrolls itself). */
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 980px */
 @media (max-width: 1023px) {
   .defects {
@@ -1447,6 +1458,27 @@ onBeforeUnmount(() => {
     height: 100%;
     min-height: 0;
     overflow-y: auto;
+  }
+  /* the stack law: natural heights, never shrink (see the block
+   * comment) — the page column scrolls as one */
+  .defects > .def-body,
+  .defects > .def-right {
+    flex: none;
+  }
+  /* the lane's flush-pane law releases for the stacked column: rows
+   * render in the page flow (deep() — the release belongs to THIS
+   * shell's posture, never to RegistryLane itself: the report's
+   * Defects tab keeps its internal pane scroll at every width) */
+  .defects .def-body :deep(.lane) {
+    overflow: visible;
+  }
+  .defects .def-body :deep(.lane-scroll) {
+    /* BOTH axes: overflow-x stays hidden in the base rule, and a
+     * hidden x-axis forces a visible y back to auto (the spec's
+     * clamping rule — the same trap the report's rp-quick comment
+     * records); the release must be whole */
+    overflow: visible;
+    flex: none;
   }
   .defects.is-full {
     /* full width keeps its own single-row posture even on narrow
@@ -1462,6 +1494,10 @@ onBeforeUnmount(() => {
   .def-right {
     margin-top: var(--tor-space-3);
     min-height: 320px;
+    /* the pane's wide-tier clip law releases with the stack: the
+     * overview (and the stacked detail) render at natural height in
+     * the page column instead of spilling under their own box */
+    overflow: visible;
   }
   .defects.is-full .def-right {
     margin-top: 0;

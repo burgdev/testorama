@@ -19,6 +19,7 @@ import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
 import { runStripPoints } from '@/lib/caseHealth'
+import { useScrollFades } from '@/composables/useScrollFades'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -262,6 +263,11 @@ const tab = computed<CaseTab>(() => {
   if (t === 'metrics' || t === 'comments' || t === 'activity' || t === 'links' || t === 'requirements') return t
   return 'runs'
 })
+/* the tab strip's touch-scroll affordance (fix-mobile-defects-comments:
+ * the case view missed the mobile report pass — the strip overflows
+ * 390 with no scroller; the fades mark the edge that holds more) */
+const ctabsEl = ref<HTMLElement | null>(null)
+const ctabsFade = useScrollFades(ctabsEl)
 function setTab(t: CaseTab) {
   // preserve the sibling query keys (the split view's ?case= selection
   // lives in the same URL; a tab switch is a refinement, never a wipe)
@@ -527,11 +533,17 @@ async function onMembersChanged() {
         </button>
       </form>
 
-      <!-- tabs: Overview | Metrics (roving tabindex pattern like the pane) -->
+      <!-- tabs: Overview | Metrics (roving tabindex pattern like the pane).
+           fix-mobile-defects-comments: the strip TOUCH-SCROLLS with the
+           edge fades at the tiers below wide (the case view missed the
+           mobile report pass — six tabs overflowed 390 with no scroller
+           and no affordance, escaping the viewport) -->
       <div
+        ref="ctabsEl"
         class="ctabs"
         role="tablist"
         aria-label="Case sections"
+        :data-scroll="ctabsFade"
       >
         <button
           class="ctab"
@@ -901,6 +913,40 @@ async function onMembersChanged() {
   display: flex;
   gap: var(--tor-space-1);
   border-bottom: 1px solid var(--color-border-subtle);
+  /* the touch-scroll law (the mobile report pass's strip pattern): bar
+   * hidden, the data-scroll fades mark the edge that holds more —
+   * 'start' fades the RIGHT edge (the gradient points `to left`) */
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.ctabs::-webkit-scrollbar {
+  display: none;
+}
+.ctabs > * {
+  scroll-snap-align: start;
+  flex: none;
+}
+.ctabs[data-scroll='start'] {
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+}
+.ctabs[data-scroll='end'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+}
+.ctabs[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to left, transparent 0, #fff 24px),
+    linear-gradient(to right, transparent 0, #fff 24px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ctabs {
+    scroll-behavior: smooth;
+  }
 }
 .ctab {
   appearance: none;

@@ -1828,10 +1828,13 @@ function openStandalone() {
   padding: 0 var(--tor-space-4);
 }
 .tabs[data-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 28px);
+  /* the EDGE LAW (fix-mobile-defects-comments, the listsMobile §2.3
+   * gate): 'start' = more tabs to the RIGHT, so the gradient points
+   * `to left` and the RIGHT edge dissolves */
+  mask-image: linear-gradient(to left, transparent 0, #fff 28px);
 }
 .tabs[data-scroll='end'] {
-  mask-image: linear-gradient(to left, transparent 0, #fff 28px);
+  mask-image: linear-gradient(to right, transparent 0, #fff 28px);
 }
 .tabs[data-scroll='middle'] {
   mask-image:
