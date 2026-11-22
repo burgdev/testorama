@@ -31,6 +31,16 @@ just dev <args>      just devtool <args>      (both recipes → go run ./cmd/dev
 - `ReportLinks(runRef)`: resolves the base URL + the run/testrun
   links (reusing the demo_base/env resolution).
 
+## The flags
+
+`spf13/pflag` (ALREADY a direct dep — testo uses it; the owner,
+2026-11-22: "user proper paramters (not stdlib) with two dats and a
+short form (we have this dep already)"): POSIX long + short forms
+for every flag — `--tier lane` / `-t lane`, `--runs 5` / `-r 5`,
+`--quiet`/`-q`, `--json`, `--dry-run`/`-n`, `--series`/`-s`, the
+recipe passthrough after `--`. NOT stdlib flag (single-dash only,
+no short/long duality). The help output renders both forms.
+
 ## The command registry
 
 One table: name → runner (recipe delegate | native) + flags + help

@@ -14,5 +14,6 @@ parameters and structured output, with the examples command
 
 - **WHEN** `just dev examples huge 2000 --series nightly --runs 5`
 - **THEN** five uploads run against the demo with per-run report
-  links and one summary, and the underlying recipe output is
+  links and one summary, flags parse in POSIX long+short form via
+  pflag (the existing dep), and the underlying recipe output is
   unchanged for direct `just examples` users
