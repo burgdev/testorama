@@ -67,9 +67,8 @@
  * parity: collapsible summary sections, hide-with-confirmation, the
  * transition quick filter, full-size dialog, external view.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
-import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
-import { NModal } from 'naive-ui'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, storedKey } from '@/api/client'
 import { swrApi } from '@/lib/reportCache'
 import type {
@@ -88,13 +87,13 @@ import type {
   ViewerAttachmentLink,
 } from '@/api/types'
 import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
+import { shortId } from '@/lib/entityId'
 import { failText } from '@/lib/errorText'
 import { cloneChains, fromRsqlChains, isChip, isGroup, quoteValue, splitTopLevel, toRsqlChains, tokenToRsql, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
-import { overlayReportHash, parseReportHash, selectionReportHash, tabReportHash } from '@/lib/reportHash'
-import { reportOverlayKey, type ReportOverlayHash } from '@/lib/reportOverlay'
+import { parseReportHash, selectionReportHash, summaryReportHash, tabReportHash } from '@/lib/reportHash'
 import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
@@ -126,6 +125,15 @@ import { useRegistryBulk } from '@/composables/useRegistryBulk'
 import { useDeferredAction } from '@/composables/useDeferredAction'
 import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 import { useSplitWidth } from '@/composables/useSplitWidth'
+import { useOverlayRoute } from '@/composables/useOverlayRoute'
+import { useZen } from '@/composables/useZen'
+import { useLiveList } from '@/composables/useLiveList'
+import TorPopover from '@/components/ui/TorPopover.vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
+import TorFullscreen from '@/components/ui/TorFullscreen.vue'
+import TorLiveDot from '@/components/ui/TorLiveDot.vue'
+import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import type { SignatureSuggestion } from '@/components/defects/signature'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
@@ -153,6 +161,16 @@ import { useViewport } from '@/lib/viewport'
 
 const route = useRoute()
 const router = useRouter()
+
+/** the no-remount probe counter (§7.6): ds-report-zen reads it across
+ *  zen toggles — a remount would build a fresh node without it */
+let mountTotal = 0
+const mountN = ref<string | null>(null)
+/** zen (S6, §7.6): a ZEN_ROUTES surface — the toolbar writer + `f`/Esc/
+ *  the exit pill through the shell; a no-op in bare (?nav=0 is embed).
+ *  `zenOn` top-level so the template unwraps it (the vue-tsc catch) */
+const zen = useZen()
+const zenOn = zen.active
 const { projectParams } = useSpaceNav()
 const toast = useToastStore()
 const projectsStore = useProjectsStore()
@@ -389,8 +407,33 @@ function orderParams(): (string | number)[] {
   return orderKey.value.startsWith('start:') ? [orderKey.value, 'seq:asc'] : [orderKey.value]
 }
 
-async function fetchResults() {
+/** §8.5's client sort for a reveal merge: the pill's held rows join
+ *  the rendered set IN THE ACTIVE ORDER (the server's own keys, the
+ *  seq tiebreak included — orderParams' grammar, client-side) */
+function sortLiveRows(rows: ResultItem[]): ResultItem[] {
+  const dir = orderKey.value.endsWith(':desc') ? -1 : 1
+  if (orderKey.value.startsWith('start:')) {
+    return [...rows].sort((a, b) => (a.startMs - b.startMs || a.seq - b.seq) * dir)
+  }
+  if (orderKey.value.startsWith('name:')) {
+    return [...rows].sort((a, b) => (a.name || a.stableKey).localeCompare(b.name || b.stableKey) * dir)
+  }
+  return [...rows].sort((a, b) => (a.duration - b.duration) * dir)
+}
+
+async function fetchResults(mode: 'boot' | 'live' = 'boot') {
   const mySeq = ++rseq
+  // a LIVE true-up never swaps the list wholesale: updates settle in
+  // place, arrivals land only at top-of-newest-first with the pointer
+  // clear (§8.5 rows 1–2) — everything else waits in the pill
+  const settleLive = (page: ResultItem[]) => {
+    const verdict = liveList.classify(page, results.value)
+    const merged = [
+      ...results.value.map((r) => verdict.updates.find((u) => u.id === r.id) ?? r),
+      ...verdict.land,
+    ]
+    return sameResults(results.value, merged) ? results.value : sortLiveRows(merged)
+  }
   resultsLoading.value = true
   resultsStale.value = ''
   try {
@@ -414,7 +457,8 @@ async function fetchResults() {
     if (mySeq !== rseq) return
     // NO-FLICKER (3.2): an unchanged set keeps the array identity —
     // the tree and the flat list never rebuild on a no-op true-up
-    if (!sameResults(results.value, env.data)) results.value = env.data
+    const next = mode === 'live' ? settleLive(env.data) : env.data
+    if (!sameResults(results.value, next)) results.value = next
     resultsTotal.value = env.page?.total ?? env.data.length
     // the flat set is now HONESTLY this run's — the run-scoped tab data
     // (defects/attachments) is the [run, results] watcher's job (review
@@ -615,79 +659,30 @@ function onHashChange() {
  *  writes keep the hash's own tab beside the rid (canonical), tab
  *  interactions push the explicit segment. */
 function writeReportHash(hash: string, mode: 'push' | 'replace') {
-  const to = { hash, query: { ...route.query } }
+  // the `?fs=` rung DROPS on every hash write (the rung law carried
+  // over from fix-attachment-back): selection/tab/summary interactions
+  // happen with the fullscreens closed — a stale artifact flag never
+  // rides a fresh selection entry
+  const to = { hash, query: { ...route.query, fs: undefined } }
   void (mode === 'push' ? router.push(to) : router.replace(to))
 }
 
-/** ── THE OVERLAY RUNGS (fix-attachment-back, the owner: "In mobile
- *  when i open an attachment i want to use back button to close it")
- *  ── the fullscreen family's open state IS the URL: opening PUSHES a
- *  rung segment over the selection+tab facts (`att=<id>` — an
- *  attachment preview, `full=result` — the full-size details dialog),
- *  hardware Back pops it and the overlay closes while the report
- *  stays (same scroll, same selection); dismissing (X, Esc, backdrop)
- *  REPLACES (no history litter); the shared URL reopens the rung.
- *  The view is the ONE provider (the DetailSheet law: the deep
- *  surfaces stay controlled and never touch the router — external /
- *  compare hosts provide nothing and their chips keep view-state
- *  flags). */
-const overlayCtx: ReportOverlayHash = {
-  att: computed(() => parsedHash.value.att ?? ''),
-  full: computed(() => parsedHash.value.full ?? ''),
-  seeding: ref(false),
-  openAtt: (id) => writeReportHash(overlayReportHash({ att: id }, parsedHash.value), 'push'),
-  closeAtt: () => writeReportHash(overlayReportHash({ att: null }, parsedHash.value), 'replace'),
-  openFull: (key) => writeReportHash(overlayReportHash({ full: key }, parsedHash.value), 'push'),
-  closeFull: () => writeReportHash(overlayReportHash({ full: null }, parsedHash.value), 'replace'),
-}
-provide(reportOverlayKey, overlayCtx)
-
-/** a seed dance step FAILED when vue-router resolved its navigation
- *  with a cancelled/duplicated failure — vue-router RESOLVES aborted
- *  navigations with a NavigationFailure, it never rejects (the
- *  fix-round review's must-fix 2: the old try/catch was dead code, a
- *  cancelled boot replace silently skipped the base seed) */
-const seedStepFailed = (r: unknown): boolean =>
-  isNavigationFailure(r, NavigationFailureType.cancelled) || isNavigationFailure(r, NavigationFailureType.duplicated)
-
-/** THE DEEP-LINK BASE ENTRY: a shared overlay URL landing as the
- *  FIRST history entry has nothing beneath it — hardware Back would
- *  leave the page entirely (the exact bug class this change kills).
- *  Seed the base once at mount: replace to the rung-stripped hash,
- *  then push the rung back — Back from the opened preview lands ON
- *  THE REPORT (the gate's law), Forward reopens it. In-app opens
- *  already sit on a real prior entry and never re-seed (the rung
- *  write itself pushed). REMOUNTS never re-seed either (the
- *  fix-round review's must-fix 3: report → preview → away → Back
- *  remounted on the rung and stacked [R, R, R#att] — two Backs to
- *  leave); the gate is the entry itself: vue-router writes
- *  history.state.back on every navigation, so `back != null` means a
- *  real entry sits beneath and the seed stays off. A concurrent boot
- *  navigation (the att reveal's tab write can fire while the doc
- *  lands) may CANCEL the seed's replace — each awaited result is
- *  checked with seedStepFailed and the dance retried once: the
- *  competitor has landed by then, the second dance is uncontended.
- *  The SEEDING FLAG holds the detail's tab→URL writes off for the
- *  whole dance: a tab write replacing mid-compose would eat the base
- *  entry exactly like a cancelled replace. */
-onMounted(async () => {
-  const { att, full } = parsedHash.value
-  if (!att && !full) return
-  if (history.state?.back != null) return
-  const withRung = route.hash
-  const base = overlayReportHash({ att: null, full: null }, parsedHash.value)
-  overlayCtx.seeding.value = true
-  try {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await router.replace({ hash: base, query: { ...route.query } })
-      if (seedStepFailed(r)) continue
-      const p = await router.push({ hash: withRung, query: { ...route.query } })
-      if (!seedStepFailed(p)) return
-    }
-  } finally {
-    overlayCtx.seeding.value = false
-  }
-})
+/** ── THE FULLSCREEN RUNGS (add-design-system S6, DESIGN §7.4/§7.8):
+ *  ── the fullscreen family's open state IS the `?fs=` QUERY rung
+ *  through composables/useOverlayRoute (the global CHROME_FLAGS
+ *  grammar — the fix-attachment-back hash segments it replaces):
+ *  `?fs=result:<rid>` is the full-size details dialog THIS view owns;
+ *  `?fs=att:<id>` (AttachmentChip's preview), `?fs=trace:<rid>` and
+ *  `?fs=desc:<rid>` (the detail's error/description artifacts) and
+ *  `?fs=globals:<runId>` (RunGlobalsFold's full body) are the deep
+ *  surfaces' own rungs on the same composable — every host can carry
+ *  them, so the provide/inject contract is retired. Opening PUSHES
+ *  (hardware Back pops the rung while the report stays), dismissing
+ *  (X, Esc) drops the flag; the shared URL reopens the rung. The
+ *  deep-link base entry (§7.3's first-entry rule) is the
+ *  composable's own seed — the view-level replace+push dance it
+ *  replaces lived here through fix-attachment-back. */
+const overlay = useOverlayRoute()
 
 function selectResult(r: ResultItem, mode: 'push' | 'replace' = 'push') {
   selected.value = r
@@ -718,21 +713,22 @@ watch(
 // stopgap stays as the pane posture) and the selection — the #res_
 // hash, the URL law — pushes the DETAIL SHEET: hardware Back pops the
 // pushed hash and the sheet closes with zero new state. The sheet is
-// open exactly when a result is selected; the OVERVIEW sheet (the
-// Overview button at the non-wide tiers, §2.4: "the Overview is
-// reached by the Overview button and is the sheet too") is VIEW
-// state like the shell's More sheet — never URL state, no history
-// entry.
+// open exactly when a result is selected. THE RUN-SUMMARY SHEET (the
+// Overview button below the wide tier; S6 §7.8, the audit's "wrong
+// history" row) is `#summary` — the SAME URL law: hardware Back
+// closes it, the overview URL is shareable, and a selection takes the
+// sheet over (the selection's canonical hash write drops the segment).
 const { compact, wide } = useViewport()
-const overviewSheet = ref(false)
+const summarySheet = computed(() => parsedHash.value.summary)
 const sheetOpen = computed(
-  () => !wide.value && (!!selected.value || selectLoading.value || selectMissing.value || overviewSheet.value),
+  () => !wide.value && (!!selected.value || selectLoading.value || selectMissing.value || summarySheet.value),
 )
 
-/** a selection arriving under an open overview sheet takes the sheet
- *  over (the hash is the truth; the overview flag folds away) */
+/** a selection arriving under an open summary sheet takes the sheet
+ *  over (the hash is the truth; the summary segment drops from the
+ *  selection's own canonical write) */
 watch(selected, (s) => {
-  if (s) overviewSheet.value = false
+  if (s && summarySheet.value) writeReportHash(summaryReportHash(false, parsedHash.value), 'replace')
 })
 
 const sheetTitle = computed(() =>
@@ -742,8 +738,9 @@ const sheetTitle = computed(() =>
 )
 
 /** every close path (the sheet's Back, Escape, the backdrop tap)
- *  routes here: a selection clears via the URL law, the overview
- *  sheet just folds its flag */
+ *  routes here: a selection clears via the URL law, the summary sheet
+ *  REPLACES its segment away (a dismissal, not a navigation — no
+ *  history litter) */
 function onSheetClose() {
   // selectLoading closes like a resolved selection (the review fix):
   // a sheet that opened for an in-flight deep link must dismiss even
@@ -752,17 +749,18 @@ function onSheetClose() {
     clearSelection()
     return
   }
-  overviewSheet.value = false
+  if (summarySheet.value) writeReportHash(summaryReportHash(false, parsedHash.value), 'replace')
 }
 
 /** the Overview button: at wide it IS the dismissal (the pane shows
- *  the overview); below wide there is no pane — the button opens the
- *  overview sheet instead. The dismissal also folds the tab-local
- *  master-detail selections (a defect's test list / an attachment
- *  preview) — the overview is the whole right plane. */
+ *  the overview); below wide there is no pane — the button PUSHES the
+ *  run-summary sheet rung (`#summary`: Back closes it, the URL shares
+ *  it). The dismissal also folds the tab-local master-detail
+ * selections (a defect's test list / an attachment preview) — the
+ * overview is the whole right plane. */
 function onOverviewButton() {
   if (!wide.value) {
-    overviewSheet.value = true
+    if (!summarySheet.value) writeReportHash(summaryReportHash(true, parsedHash.value), 'push')
     return
   }
   clearSelection()
@@ -2449,24 +2447,13 @@ function selectAttachment(id: string) {
   selectedDefectId.value = ''
 }
 
-/** THE ATT RUNG'S PANE ADOPT (fix-attachment-back): a hash-named
- *  attachment that is one of the run's globals reopens in the
- *  Attachments tab's right plane — the hash drives the pane pick so
- *  the shared URL (`#tab=attachments&att=<id>`) restores the expanded
- *  chip beneath the reopened preview. Adopt-only (never clears): the
- *  pane pick is the reader's own while no rung is open, and the rows
- *  land async after the globals fetch — hence the paired watch. */
-watch(
-  () => [parsedHash.value.att, globalAttachmentRows.value, globalCaptureRows.value] as const,
-  ([att, atts, caps]) => {
-    if (!att) return
-    if ([...atts, ...caps].some((a) => a.id === att)) {
-      selectedAttachmentId.value = att
-      selectedDefectId.value = ''
-    }
-  },
-  { immediate: true },
-)
+// (the old hash-`att=` pane-adopt watcher died with the rung move —
+// DESIGN §8.6/§8.7: the artifact rungs are `?fs=` QUERY state now and
+// the CHIP owns its rung on every host (the preview opens itself
+// wherever it mounts); the Attachments tab's pane pick stays the
+// reader's own. The dead watcher read `parsedHash.value.att`, a field
+// the S6 grammar no longer carries — removed by the fix round's
+// vue-tsc gate)
 
 /** links (Result section): the rendered report links (commit/ticket/log
  *  templates + the run's own declared links). */
@@ -2563,7 +2550,6 @@ const menuItems = computed<MenuItem[]>(() => [
   { key: 'hide', label: run.value?.hidden ? 'Unhide run' : 'Hide run…', danger: !run.value?.hidden },
 ])
 const menuOpen = ref(false)
-const menuBtn = ref<HTMLButtonElement | null>(null)
 const menuEl = ref<HTMLElement | null>(null)
 
 /** WAI-ARIA: opening with ↓ lands on the first item, ↑ on the last */
@@ -2578,7 +2564,7 @@ function openMenu(from: 'first' | 'last') {
 
 function onMenu(key: string | number) {
   menuOpen.value = false
-  void nextTick(() => menuBtn.value?.focus())
+  // focus return is the layer stack's (the trigger was the opener)
   if (key === 'awesome') window.open(awesomeHref.value, '_blank', 'noopener')
   else if (key === 'reporturl') {
     // B0-19: the compact menu carries the chip's target (the
@@ -2605,25 +2591,25 @@ function onMenuKeydown(e: KeyboardEvent) {
   else if (e.key === 'ArrowUp') move(idx < 0 ? items.length - 1 : idx - 1)
   else if (e.key === 'Home') move(0)
   else if (e.key === 'End') move(items.length - 1)
-  else if (e.key === 'Escape') {
-    e.preventDefault()
-    menuOpen.value = false
-    menuBtn.value?.focus()
-  }
+  // Esc is the layer stack's (§7.3's one owner) — never handled here
 }
 
 // --- beyond-Allure views ----------------------------------------------------------------
 
-/** the full-size details dialog rides the overlay rungs
- *  (fix-attachment-back): its open state IS the hash's full=result
- *  segment — push on open (Back closes it, staying on the report),
- *  replace on dismissal; a shared URL reopens it over the selected
- *  result. Gated on a selection like its button always was: the
- *  dialog is the SELECTED test's full size, an empty frame for a
- *  rung-less hash is a lie. */
-const fullSize = computed(() => overlayCtx.full.value === 'result' && !!selected.value)
-function openFullSize() {
-  if (selected.value) overlayCtx.openFull('result')
+/** THE FULL-SIZE DETAILS RUNG (S6, §7.4/§7.8): the full-size dialog
+ *  is a TorFullscreen artifact — its open state IS the `?fs=result:
+ *  <rid>` query rung (useOverlayRoute): open PUSHES (Back closes it,
+ *  staying on the report), the dismissal paths drop the flag, a
+ *  shared URL reopens it over the selected result, and the panel
+ *  GROWS from the opener's rect (§7.5's spatial motion). Gated on a
+ *  selection like its button always was: the fullscreen is the
+ *  SELECTED test's full size; an empty frame for a rung that names
+ *  nothing is a lie. */
+const fullSize = computed(
+  () => overlay.overlay.value?.kind === 'result' && overlay.overlay.value.key === selected.value?.id && !!selected.value,
+)
+function openFullSize(anchor?: Element | null) {
+  if (selected.value) overlay.openOverlay('result', selected.value.id, anchor)
 }
 const awesomeHref = computed(() => awesomeStyleUrl(testrunId.value))
 const externalHref = computed(() =>
@@ -2644,6 +2630,25 @@ const externalHref = computed(() =>
 // subscribes during setup, so the state it touches must already exist.
 const live = useLiveStore()
 const treeRef = ref<{ refresh: () => Promise<void> } | null>(null)
+/** THE NEW-ITEMS LAW (§8.5 row 2) on the report's own list surface:
+ *  arrivals from a background true-up land only at the top of a
+ *  newest-first order with the pointer clear — anything else waits in
+ *  the pill (TorNewItemsPill rides the sticky filter cluster), never
+ *  shifting rows under the reader. The pane IS the scroller. */
+const liveList = useLiveList<ResultItem>({
+  keyOf: (r) => r.id,
+  newestFirst: () => orderKey.value === 'start:desc',
+})
+const livePending = computed(() => liveList.pendingCount.value)
+/** the pill's Show: merge the held rows in the active order and
+ *  re-read the tree (its held refresh lands with them — the tree's
+ *  live re-sort resumes only now) */
+function revealLiveRows() {
+  const rows = liveList.reveal()
+  if (!rows.length) return
+  results.value = sortLiveRows([...results.value, ...rows])
+  void treeRef.value?.refresh()
+}
 let liveUnsub: (() => void) | null = null
 let liveTimer: ReturnType<typeof setTimeout> | null = null
 let liveSeq = 0
@@ -2662,9 +2667,12 @@ async function refreshLive() {
   // defects/attachments ride the [run, results] watcher (their owner —
   // review round: calling fetchDefects here AND letting the watcher
   // re-fire on run/results writes doubled the fan-out per settle)
-  await Promise.all([fetchRun(), fetchResults()])
+  await Promise.all([fetchRun(), fetchResults('live')])
   if (mySeq !== liveSeq) return // a newer settle owns the state
-  await treeRef.value?.refresh()
+  // §8.5: while the pill HOLDS arrivals the tree holds too — its live
+  // re-sort would slide new rows under the reader exactly like the
+  // list's would; the reveal re-reads it with the merged rows
+  if (liveList.pendingCount.value === 0) await treeRef.value?.refresh()
 }
 
 function onLiveEvent(ev: LiveEvent) {
@@ -2823,6 +2831,9 @@ watch(
       resultsFilter.value = ''
       transitionMap.value = new Map()
       hideConfirm.value = false
+      // §8.5: the pill's held rows belong to the OLD run's stream —
+      // a scope switch invalidates them
+      liveList.clear()
       // the run-scoped tab data belongs to the OLD run — drop it now (a
       // stale Defects badge under the new run's header for the fetch
       // window is a lie, even a brief one)
@@ -2848,9 +2859,8 @@ watch(
       // blanks until the next tab switch
       paneVisited.clear()
       paneVisited.add(paneTab.value)
-      // R3: the sheet posture's view state never leaks across runs —
-      // the overview sheet folds
-      overviewSheet.value = false
+      // R3: the sheet posture never leaks across runs — the run
+      // switch's own push drops the old hash (#summary rides in it)
       // fix-report-tab-hash: nothing to reset — the tab is DERIVED from
       // the URL (switchRun's push drops the old hash; the new run's own
       // counters answer the fresh-run law)
@@ -2955,25 +2965,22 @@ watch(orderKey, () => void fetchResults())
 // — the loaded set must reflect the server-side resolution (beyond any
 // client page cap). Words/tags stay client-side (no refetch).
 watch(resultsWire, (now, before) => {
-  if (now !== before) void fetchResults()
+  if (now !== before) {
+    liveList.clear()
+    void fetchResults()
+  }
 })
 
-// click-outside for the four inline popovers (tags + transition + sort + menu)
-function onDocClick(e: MouseEvent) {
-  const t = e.target as HTMLElement
-  if (!t.closest('.rp-search')) tagMenuOpen.value = false
-  if (!t.closest('.rp-trans')) transitionMenuOpen.value = false
-  if (!t.closest('.rp-sortwrap')) sortMenuOpen.value = false
-  if (!t.closest('.rp-menuwrap')) menuOpen.value = false
-}
+// (S6) the four inline popovers ride TorPopover now — outside-close,
+// Esc and route-close are the layer stack's (L4/L15's one engine)
 onMounted(() => {
-  document.addEventListener('click', onDocClick)
+  mountTotal += 1
+  mountN.value = String(mountTotal)
   // ITEM 3: tab re-focus re-checks a finished run immediately (the
   // user's "on tab in view again")
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
 onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocClick)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   document.documentElement.classList.remove('tor-split-dragging')
   // ITEM 3: the finished-run cadence timer dies with the view
@@ -2997,14 +3004,6 @@ onBeforeUnmount(() => {
 })
 
 const sortMenuOpen = ref(false)
-
-function onPopoverKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    tagMenuOpen.value = false
-    transitionMenuOpen.value = false
-    sortMenuOpen.value = false
-  }
-}
 
 // --- tree keyboard (arrows walk rows, ± expand/collapse; the rows
 //     themselves are tabindex=0 with Enter-select) --------------------------------------
@@ -3110,6 +3109,7 @@ const durationText = computed(() => {
     v-else
     ref="rpEl"
     class="rp tor-type-v1"
+    :data-tor-mount="mountN"
     :class="{ 'rp-bare': !shellPresent, 'rp-scrolled': rpScrolled }"
     data-testid="testrun-report"
   >
@@ -3210,34 +3210,61 @@ const durationText = computed(() => {
                is absent (?nav=0) — with the shell on, the topbar's
                ThemeToggle is the one control, never a duplicate -->
           <ThemeToggle v-if="!shellPresent" />
-          <span
-            class="rp-menuwrap"
-            @keydown="onPopoverKey"
+          <!-- THE ONE LIVE DOT (S6, §8.5): the connection state of the
+               report's own SSE consumer — the run's lifecycle badge
+               beside it says WHAT is live; this says whether updates
+               flow (idle renders nothing) -->
+          <TorLiveDot
+            :state="live.conn"
+            testid="report-live-dot"
+          />
+          <!-- ZEN (S6, §7.6): the report is a zen surface — reading
+               without app chrome; a no-op in bare (embed has none) -->
+          <button
+            v-if="shellPresent && zen.capable"
+            type="button"
+            class="rp-iconbtn"
+            data-testid="report-zen"
+            :class="{ on: zenOn }"
+            :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
+            :aria-label="zenOn ? 'Exit zen' : 'Zen'"
+            :aria-pressed="zenOn"
+            @click="zen.toggle()"
           >
-            <button
-              ref="menuBtn"
-              type="button"
-              class="rp-iconbtn"
-              data-testid="report-menu"
-              aria-label="Report menu"
-              title="More actions"
-              :aria-haspopup="'menu'"
-              :aria-expanded="menuOpen"
-              @click="menuOpen = !menuOpen"
-              @keydown.down.prevent="openMenu('first')"
-              @keydown.up.prevent="openMenu('last')"
-            >
-              <TorIcon
-                name="more"
-                :size="16"
-              />
-            </button>
+            <TorIcon
+              name="maximize"
+              :size="14"
+            />
+          </button>
+          <!-- THE 3-DOT MENU (S6): TorPopover's menu engine — the stack
+               owns Esc/outside/route-close and focus return; the WAI-ARIA
+               roving stays here (§3.6: pickers keep their own roving) -->
+          <TorPopover
+            v-model:open="menuOpen"
+            kind="menu"
+            label="Report actions"
+            placement="bottom-end"
+          >
+            <template #trigger="{ props: tp }">
+              <button
+                v-bind="tp"
+                type="button"
+                class="rp-iconbtn"
+                data-testid="report-menu"
+                aria-label="Report menu"
+                title="More actions"
+                @keydown.down.prevent="openMenu('first')"
+                @keydown.up.prevent="openMenu('last')"
+              >
+                <TorIcon
+                  name="more"
+                  :size="16"
+                />
+              </button>
+            </template>
             <div
-              v-if="menuOpen"
               ref="menuEl"
-              class="rp-pop rp-pop-right rp-menu"
-              role="menu"
-              aria-label="Report actions"
+              class="rp-pop-in rp-menu"
               @keydown="onMenuKeydown"
             >
               <button
@@ -3254,15 +3281,18 @@ const durationText = computed(() => {
                 {{ item.label }}
               </button>
             </div>
-          </span>
+          </TorPopover>
         </div>
 
         <div class="rp-titleblock">
+          <!-- the id fallback is shortId (S6, §3.7.3: name fallbacks
+               become name || shortId) — a raw 26-char ULID is never the
+               resting label -->
           <h1
             class="rp-title"
-            :title="run?.title || run?.externalRef || testrunId"
+            :title="run?.title || run?.externalRef || shortId('run', testrunId)"
           >
-            {{ run?.title || run?.externalRef || testrunId }}
+            {{ run?.title || run?.externalRef || shortId('run', testrunId) }}
           </h1>
           <div class="rp-sub">
             <StatusChip
@@ -3309,27 +3339,32 @@ const durationText = computed(() => {
               @assigned="onMilestoneAssigned"
             />
           </div>
+          <!-- THE FACT LINE (S6): the pure facts join through TorMetaLine
+               (one separator law); the ref and the build LINK are their
+               own elements beside it — rich items never fake a string
+               fact -->
           <p
             v-if="run"
-            class="rp-meta tor-nums"
+            class="rp-meta"
           >
             <span
               v-if="run.externalRef && run.title && run.externalRef !== run.title"
               class="tor-mono rp-ref"
-            >{{ run.externalRef }} · </span><a
+            >{{ run.externalRef }}</span><a
               v-if="buildOrder && safeHref(buildUrl)"
               class="tor-mono rp-ref rp-build"
               :href="safeHref(buildUrl)"
               target="_blank"
               rel="noopener noreferrer"
               :title="`build.order ${buildOrder} (build ${buildOrder} of this CI job); opens the CI build`"
-            >build {{ buildOrder }} · </a><span
+            >build {{ buildOrder }}</a><span
               v-else-if="buildOrder"
               class="tor-mono rp-ref"
               :title="`build.order ${buildOrder} (the CI run number, captured by testo watch)`"
-            >build {{ buildOrder }} · </span>started {{ absTime(run.startedAt || run.createdAt) }} ({{ relTime(run.startedAt || run.createdAt) }})<template v-if="durationText">
-              · ran {{ durationText }}
-            </template>
+            >build {{ buildOrder }}</span><TorMetaLine
+              class="tor-nums"
+              :items="[`started ${absTime(run.startedAt || run.createdAt)} (${relTime(run.startedAt || run.createdAt)})`, durationText ? `ran ${durationText}` : '']"
+            />
           </p>
         </div>
       </header>
@@ -3385,10 +3420,20 @@ const durationText = computed(() => {
           <!-- the STICKY filter cluster (awesome pins its search+filters
              above the tree; ours does exactly that) -->
           <div class="rp-controls">
-            <div
-              class="rp-search"
-              @keydown="onPopoverKey"
-            >
+            <!-- §8.5 row 2: the new-items pill — arrivals from a live
+                 true-up wait here while the reader is anywhere but the
+                 top of a newest-first list; Show merges + re-reads the
+                 tree -->
+            <TorNewItemsPill
+              v-if="livePending > 0"
+              class="rp-live-pill"
+              :count="livePending"
+              noun="results"
+              noun-singular="result"
+              testid="report-new-results-pill"
+              @reveal="revealLiveRows"
+            />
+            <div class="rp-search">
               <!-- THE unified filter (task 7): the search bar IS TorFilter,
                  context run-results — the typed words/tags/message:
                  grammar, the picker's Result/Label/Text groups, and
@@ -3403,77 +3448,80 @@ const durationText = computed(() => {
                 label="Search tests (words match names; key:value tokens match tags; message: tokens search failure messages)"
                 @update:filter="resultsFilter = $event"
               />
-              <button
-                type="button"
-                class="rp-search-tags"
-                :aria-expanded="tagMenuOpen"
-                aria-haspopup="menu"
-                title="Filter by tag"
-                data-testid="report-tags-btn"
-                @click="toggleTagMenu"
+              <TorPopover
+                v-model:open="tagMenuOpen"
+                kind="menu"
+                label="Tags"
+                placement="bottom-start"
               >
-                <TorIcon
-                  name="tag"
-                  :size="13"
-                />
-              </button>
-              <div
-                v-if="tagMenuOpen"
-                class="rp-pop"
-                role="menu"
-                aria-label="Tags"
-              >
-                <p class="rp-pop-hint">
-                  click to add: or type <code>key:value</code> in the bar
-                </p>
-                <button
-                  v-for="t in tagOptions"
-                  :key="t.value"
-                  type="button"
-                  class="rp-pop-item tor-ring-inset"
-                  role="menuitem"
-                  :class="{ active: tagActive(t.value) }"
-                  @click="addTagChip(t.value)"
-                >
-                  <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
-                  <span class="rp-dim tor-nums">{{ t.n }}</span>
-                </button>
-                <p
-                  v-if="!tagOptions.length"
-                  class="rp-pop-hint"
-                >
-                  no tags in this run
-                </p>
-                <!-- the message lane (add-message-search): the run's top
-                   failure messages with counts (the failure census the
-                   Failures tab already loads); click adds a quoted
-                   message: chip. Full-text, word-prefix, server-side. -->
-                <template v-if="messageOptions.length">
-                  <p class="rp-pop-hint rp-pop-sep">
-                    failure messages (full-text): or type
-                    <code>message:term</code> in the bar
+                <template #trigger="{ props: tp }">
+                  <button
+                    v-bind="tp"
+                    type="button"
+                    class="rp-search-tags"
+                    title="Filter by tag"
+                    data-testid="report-tags-btn"
+                    @click="toggleTagMenu"
+                  >
+                    <TorIcon
+                      name="tag"
+                      :size="13"
+                    />
+                  </button>
+                </template>
+                <div class="rp-pop-in rp-pop-tags">
+                  <p class="rp-pop-hint">
+                    click to add: or type <code>key:value</code> in the bar
                   </p>
                   <button
-                    v-for="m in messageOptions"
-                    :key="m.value"
+                    v-for="t in tagOptions"
+                    :key="t.value"
                     type="button"
                     class="rp-pop-item tor-ring-inset"
                     role="menuitem"
-                    :class="{ active: messageActive(m.value) }"
-                    :title="`message contains: ${m.value}`"
-                    @click="addMessageChip(m.value)"
+                    :class="{ active: tagActive(t.value) }"
+                    @click="addTagChip(t.value)"
                   >
-                    <span class="rp-pop-msg">{{ m.value }}</span>
-                    <span class="rp-dim tor-nums">{{ m.n }}</span>
+                    <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
+                    <span class="rp-dim tor-nums">{{ t.n }}</span>
                   </button>
-                </template>
-                <p
-                  v-else-if="!tagOptions.length && !messageOptions.length"
-                  class="rp-pop-hint"
-                >
-                  no tags or failure messages in this run
-                </p>
-              </div>
+                  <p
+                    v-if="!tagOptions.length"
+                    class="rp-pop-hint"
+                  >
+                    no tags in this run
+                  </p>
+                  <!-- the message lane (add-message-search): the run's top
+                   failure messages with counts (the failure census the
+                   Failures tab already loads); click adds a quoted
+                   message: chip. Full-text, word-prefix, server-side. -->
+                  <template v-if="messageOptions.length">
+                    <p class="rp-pop-hint rp-pop-sep">
+                      failure messages (full-text): or type
+                      <code>message:term</code> in the bar
+                    </p>
+                    <button
+                      v-for="m in messageOptions"
+                      :key="m.value"
+                      type="button"
+                      class="rp-pop-item tor-ring-inset"
+                      role="menuitem"
+                      :class="{ active: messageActive(m.value) }"
+                      :title="`message contains: ${m.value}`"
+                      @click="addMessageChip(m.value)"
+                    >
+                      <span class="rp-pop-msg">{{ m.value }}</span>
+                      <span class="rp-dim tor-nums">{{ m.n }}</span>
+                    </button>
+                  </template>
+                  <p
+                    v-else-if="!tagOptions.length && !messageOptions.length"
+                    class="rp-pop-hint"
+                  >
+                    no tags or failure messages in this run
+                  </p>
+                </div>
+              </TorPopover>
             </div>
 
             <!-- fix round (the sonnet review): the row SPLITS — the
@@ -3560,56 +3608,55 @@ const durationText = computed(() => {
                   <span class="rp-qbtn-text">Defect</span>
                 </button>
               </div>
-              <div
-                class="rp-trans"
-                @keydown="onPopoverKey"
-              >
-                <button
-                  type="button"
-                  class="rp-qbtn"
-                  :class="{ on: transition !== '' }"
-                  :aria-expanded="transitionMenuOpen"
-                  aria-haspopup="menu"
-                  title="Filter by status transition (vs the previous run)"
-                  data-testid="quick-transition"
-                  @click="transitionMenuOpen = !transitionMenuOpen"
+              <div class="rp-trans">
+                <TorPopover
+                  v-model:open="transitionMenuOpen"
+                  kind="menu"
+                  label="Transition"
+                  placement="bottom-end"
                 >
-                  <PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
-                  />
-                  <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
-                  <span class="rp-caret">▾</span>
-                </button>
-                <div
-                  v-if="transitionMenuOpen"
-                  class="rp-pop rp-pop-right"
-                  role="menu"
-                  aria-label="Transition"
-                >
-                  <button
-                    v-for="t in TRANSITIONS"
-                    :key="t.value"
-                    type="button"
-                    class="rp-pop-item tor-ring-inset"
-                    role="menuitem"
-                    :class="{ active: transition === t.value }"
-                    :title="t.hint"
-                    :data-testid="`transition-${t.value}`"
-                    @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
-                  >
-                    <PreactIsland
-                      :comp="SvgIcon"
-                      :island-props="{ id: t.icon, size: 'xs' }"
-                    />
-                    <span class="rp-pop-label">{{ t.label }}</span>
-                    <span
-                      v-if="transition === t.value"
-                      class="rp-pop-check"
-                      aria-hidden="true"
-                    >✓</span>
-                  </button>
-                </div>
+                  <template #trigger="{ props: tp }">
+                    <button
+                      v-bind="tp"
+                      type="button"
+                      class="rp-qbtn"
+                      :class="{ on: transition !== '' }"
+                      title="Filter by status transition (vs the previous run)"
+                      data-testid="quick-transition"
+                    >
+                      <PreactIsland
+                        :comp="SvgIcon"
+                        :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
+                      />
+                      <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
+                      <span class="rp-caret">▾</span>
+                    </button>
+                  </template>
+                  <div class="rp-pop-in">
+                    <button
+                      v-for="t in TRANSITIONS"
+                      :key="t.value"
+                      type="button"
+                      class="rp-pop-item tor-ring-inset"
+                      role="menuitem"
+                      :class="{ active: transition === t.value }"
+                      :title="t.hint"
+                      :data-testid="`transition-${t.value}`"
+                      @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
+                    >
+                      <PreactIsland
+                        :comp="SvgIcon"
+                        :island-props="{ id: t.icon, size: 'xs' }"
+                      />
+                      <span class="rp-pop-label">{{ t.label }}</span>
+                      <span
+                        v-if="transition === t.value"
+                        class="rp-pop-check"
+                        aria-hidden="true"
+                      >✓</span>
+                    </button>
+                  </div>
+                </TorPopover>
               </div>
               <button
                 v-if="anyFilter"
@@ -3649,7 +3696,6 @@ const durationText = computed(() => {
               name="auto"
               zero="show"
               overflow="scroll"
-              @keydown="onPopoverKey"
             >
               <button
                 type="button"
@@ -3720,36 +3766,33 @@ const durationText = computed(() => {
                    icon-only trigger — the full words ride the title +
                    aria-label; the menu is the same rp-pop vocabulary -->
               <template #head-tools>
-                <span
-                  class="rp-sortwrap"
-                  @keydown="onPopoverKey"
+                <TorPopover
+                  v-model:open="sortMenuOpen"
+                  kind="menu"
+                  label="Sort results"
+                  placement="bottom-end"
                 >
-                  <button
-                    type="button"
-                    class="rp-sortbtn rp-sortbtn-ico"
-                    :aria-expanded="sortMenuOpen"
-                    aria-haspopup="menu"
-                    :aria-label="`Sort by: ${orderLabel}`"
-                    :title="`Sort by: ${orderLabel}`"
-                    data-testid="report-order"
-                    @click="sortMenuOpen = !sortMenuOpen"
-                  >
-                    <PreactIsland
-                      class="rp-sort-ico"
-                      :comp="SvgIcon"
-                      :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
-                    />
-                    <span
-                      class="rp-caret"
-                      aria-hidden="true"
-                    >▾</span>
-                  </button>
-                  <div
-                    v-if="sortMenuOpen"
-                    class="rp-pop rp-pop-right rp-sort-pop"
-                    role="menu"
-                    aria-label="Sort results"
-                  >
+                  <template #trigger="{ props: tp }">
+                    <button
+                      v-bind="tp"
+                      type="button"
+                      class="rp-sortbtn rp-sortbtn-ico"
+                      :aria-label="`Sort by: ${orderLabel}`"
+                      :title="`Sort by: ${orderLabel}`"
+                      data-testid="report-order"
+                    >
+                      <PreactIsland
+                        class="rp-sort-ico"
+                        :comp="SvgIcon"
+                        :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
+                      />
+                      <span
+                        class="rp-caret"
+                        aria-hidden="true"
+                      >▾</span>
+                    </button>
+                  </template>
+                  <div class="rp-pop-in rp-sort-pop">
                     <button
                       v-for="o in ORDERS"
                       :key="o.value"
@@ -3768,7 +3811,7 @@ const durationText = computed(() => {
                       >✓</span>
                     </button>
                   </div>
-                </span>
+                </TorPopover>
               </template>
             </ResultsTreeSidebar>
             <div
@@ -3784,36 +3827,33 @@ const durationText = computed(() => {
                 v-if="searchActive || transition !== '' || defectOnly"
                 class="rp-flat-head"
               >
-                <span
-                  class="rp-sortwrap"
-                  @keydown="onPopoverKey"
+                <TorPopover
+                  v-model:open="sortMenuOpen"
+                  kind="menu"
+                  label="Sort results"
+                  placement="bottom-end"
                 >
-                  <button
-                    type="button"
-                    class="rp-sortbtn rp-sortbtn-ico"
-                    :aria-expanded="sortMenuOpen"
-                    aria-haspopup="menu"
-                    :aria-label="`Sort by: ${orderLabel}`"
-                    :title="`Sort by: ${orderLabel}`"
-                    data-testid="report-order"
-                    @click="sortMenuOpen = !sortMenuOpen"
-                  >
-                    <PreactIsland
-                      class="rp-sort-ico"
-                      :comp="SvgIcon"
-                      :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
-                    />
-                    <span
-                      class="rp-caret"
-                      aria-hidden="true"
-                    >▾</span>
-                  </button>
-                  <div
-                    v-if="sortMenuOpen"
-                    class="rp-pop rp-pop-right rp-sort-pop"
-                    role="menu"
-                    aria-label="Sort results"
-                  >
+                  <template #trigger="{ props: tp }">
+                    <button
+                      v-bind="tp"
+                      type="button"
+                      class="rp-sortbtn rp-sortbtn-ico"
+                      :aria-label="`Sort by: ${orderLabel}`"
+                      :title="`Sort by: ${orderLabel}`"
+                      data-testid="report-order"
+                    >
+                      <PreactIsland
+                        class="rp-sort-ico"
+                        :comp="SvgIcon"
+                        :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
+                      />
+                      <span
+                        class="rp-caret"
+                        aria-hidden="true"
+                      >▾</span>
+                    </button>
+                  </template>
+                  <div class="rp-pop-in rp-sort-pop">
                     <button
                       v-for="o in ORDERS"
                       :key="o.value"
@@ -3832,7 +3872,7 @@ const durationText = computed(() => {
                       >✓</span>
                     </button>
                   </div>
-                </span>
+                </TorPopover>
               </div>
               <!-- THE HONEST LOADING, IN THE LIST BODY
                    (fix-report-overview item 5, the owner: "When I open
@@ -4354,7 +4394,7 @@ const durationText = computed(() => {
           title="Full size: the details alone in a centered dialog"
           aria-label="Full size details"
           data-testid="report-fullsize"
-          @click="openFullSize"
+          @click="openFullSize($event.currentTarget as Element)"
         >
           <TorIcon
             name="fullscreen"
@@ -4616,95 +4656,64 @@ const durationText = computed(() => {
       />
     </DetailSheet>
 
-    <!-- hide confirmation (ALWAYS before hiding; no delete lives here) -->
-    <NModal
-      :show="hideConfirm"
-      @update:show="(v: boolean) => (hideConfirm = v)"
+    <!-- hide confirmation (ALWAYS before hiding; no delete lives here)
+         — TorDialog (S6 §7.8: the consequence is global, the dialog
+         rung is right; the engine is the primitive's) -->
+    <TorDialog transient
+      v-model:open="hideConfirm"
+      :title="run?.hidden ? 'Unhide this test run?' : 'Hide this test run?'"
+      data-testid="hide-confirm-dialog"
     >
-      <div
-        v-if="hideConfirm"
-        class="rp-confirm"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="rp-hide-title"
-      >
-        <h2 id="rp-hide-title">
-          {{ run?.hidden ? 'Unhide this test run?' : 'Hide this test run?' }}
-        </h2>
-        <p>
-          {{
-            run?.hidden
-              ? 'The run returns to every list, statistic, dashboard and report.'
-              : 'Hiding exits the run from every list, statistic, dashboard and report; maintainers can unhide it under ?show=hidden. This never deletes data.'
-          }}
-        </p>
-        <div class="rp-confirm-actions">
-          <button
-            type="button"
-            class="rp-btn"
-            data-testid="hide-cancel"
-            @click="hideConfirm = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="rp-btn danger"
-            :disabled="hideBusy"
-            data-testid="hide-confirm"
-            @click="confirmHide"
-          >
-            {{ hideBusy ? 'Working…' : run?.hidden ? 'Unhide' : 'Hide run' }}
-          </button>
-        </div>
-      </div>
-    </NModal>
+      <p class="rp-confirm-copy">
+        {{
+          run?.hidden
+            ? 'The run returns to every list, statistic, dashboard and report.'
+            : 'Hiding exits the run from every list, statistic, dashboard and report; maintainers can unhide it under ?show=hidden. This never deletes data.'
+        }}
+      </p>
+      <template #footer>
+        <button
+          type="button"
+          class="rp-btn"
+          data-testid="hide-cancel"
+          @click="hideConfirm = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="rp-btn danger"
+          :disabled="hideBusy"
+          data-testid="hide-confirm"
+          @click="confirmHide"
+        >
+          {{ hideBusy ? 'Working…' : run?.hidden ? 'Unhide' : 'Hide run' }}
+        </button>
+      </template>
+    </TorDialog>
 
-    <!-- full size: centered dialog, details only, sensible max-width —
-         the full=result overlay rung (fix-attachment-back): Back
-         closes it staying on the report, X/Esc/mask replace (no
-         history litter) -->
-    <NModal
-      :show="fullSize"
-      class="rp-fullsize-modal"
-      @update:show="(v: boolean) => { if (!v) overlayCtx.closeFull() }"
+    <!-- full size (S6, §7.8 rung 5): a TorFullscreen ARTIFACT —
+         `?fs=result:<rid>` (useOverlayRoute): Back closes it staying
+         on the report, X/Esc drop the flag, the shared URL reopens it,
+         and the panel grows from the opener's rect -->
+    <TorFullscreen url-key="fs"
+      :open="fullSize"
+      :title="selected?.name || selected?.stableKey || 'Test details'"
+      subtitle="Full-size test details"
+      @close="overlay.closeOverlay()"
     >
-      <div
-        v-if="fullSize"
-        class="rp-fullsize"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Full-size test details"
-      >
-        <header class="rp-fullsize-bar">
-          <span class="rp-fullsize-title">{{ selected?.name || selected?.stableKey || 'Test details' }}</span>
-          <button
-            type="button"
-            class="rp-iconbtn"
-            title="Close (Esc)"
-            aria-label="Close full-size details"
-            data-testid="fullsize-close"
-            @click="overlayCtx.closeFull()"
-          >
-            <TorIcon
-              name="x"
-              :size="14"
-            />
-          </button>
-        </header>
-        <div class="rp-fullsize-body">
-          <ComposedResultDetail
-            v-if="selected"
-            :project="project"
-            :testrun-id="testrunId"
-            :result="selected"
-            offer-filter-tags
-            @filter-tag="addTagChip"
-            @defects-changed="onTestDefectsChanged"
-          />
-        </div>
+      <div class="rp-fullsize-body">
+        <ComposedResultDetail
+          v-if="selected"
+          :project="project"
+          :testrun-id="testrunId"
+          :result="selected"
+          offer-filter-tags
+          @filter-tag="addTagChip"
+          @defects-changed="onTestDefectsChanged"
+        />
       </div>
-    </NModal>
+    </TorFullscreen>
   </div>
 </template>
 
@@ -4889,6 +4898,16 @@ const durationText = computed(() => {
 .rp-extchip:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* the zen toggle's on state (the compact-bar toggle family) */
+.rp-iconbtn.on {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+}
+/* the new-items pill's seat in the sticky cluster: centered, one row */
+.rp-live-pill {
+  align-self: center;
+  margin-bottom: var(--tor-space-2);
 }/* [V3-0 follow-up] the .rp-iconbtn family (base + hover + disabled +
  * focus-visible, the latter split out of the combined rule above)
  * moved VERBATIM into ../styles/detail-chrome.css — the shared
@@ -4903,14 +4922,10 @@ const durationText = computed(() => {
    * reveal is instant under reduced motion (below) */
   max-height: 120px;
   overflow: hidden;
-  transition: max-height var(--tor-motion-base) var(--tor-ease-out),
-    opacity var(--tor-motion-base) var(--tor-ease-out),
-    padding var(--tor-motion-base) var(--tor-ease-out);
-}
-@media (prefers-reduced-motion: reduce) {
-  .rp-titleblock {
-    transition: none;
-  }
+  /* S6 (§6.2): the fold's height SNAPS — layout never animates (L11);
+   * only the content fades (the reveal's rise rides the shared
+   * tor-rise preset on the block's children, tokens re-step it) */
+  transition: opacity var(--tor-motion-base) var(--tor-ease-out);
 }
 .rp-scrolled .rp-titleblock {
   max-height: 0;
@@ -5140,9 +5155,9 @@ const durationText = computed(() => {
   padding: 0 6px;
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-min);
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tor-tracking-caps);
   background: var(--color-control-bg);
   color: var(--color-text-muted);
 }
@@ -5288,7 +5303,7 @@ const durationText = computed(() => {
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .rp-defect-filter {
   margin: 0 calc(-1 * var(--tor-space-1)) 0;
@@ -5517,9 +5532,9 @@ const durationText = computed(() => {
   align-items: baseline;
   gap: var(--tor-space-2);
   font-size: var(--tor-text-min);
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .rp-rtests-h .rp-dim {
@@ -5597,7 +5612,12 @@ const durationText = computed(() => {
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
   background: var(--color-border-subtle);
-  animation: rp-skel-shimmer 1.4s ease-in-out infinite;
+}
+/* the shared shimmer carrier (base.css) — the animation and its
+ * reduced-motion path are the carrier's, never a private keyframe */
+.rp-skelbar,
+.rp-skblock {
+  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .rp-skelrows {
   list-style: none;
@@ -5618,7 +5638,10 @@ const durationText = computed(() => {
   height: 10px;
   border-radius: var(--tor-radius-control);
   background: var(--color-border-subtle);
-  animation: rp-skel-shimmer 1.4s ease-in-out infinite;
+  /* (the S6 fix round) the private `rp-skel-shimmer` keyframe was
+   * deleted with the consolidation but this line still named it — the
+   * skeleton never animated. The shared carrier rule above (with
+   * .rp-skelbar) already covers this block; the L10 literal dies here */
 }
 .rp-skblock.sq {
   flex: none;
@@ -5637,21 +5660,6 @@ const durationText = computed(() => {
 .rp-skblock.w25k {
   flex: none;
   width: 25%;
-}
-@keyframes rp-skel-shimmer {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rp-skelbar,
-  .rp-skblock {
-    animation: none;
-  }
 }
 /* the attachment preview pane: the chip's preview grows (the inline
  * cap is a detail-column constraint, not a pane law) */
@@ -5732,27 +5740,17 @@ const durationText = computed(() => {
 }
 
 /* the inline popover (tags menu, transition menu) */
-.rp-pop {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 30;
+/* the menu CONTENT (S6): TorPopover owns the panel surface, the
+ * reveal motion, positioning and outside/Esc — this is the item list
+ * inside it (the tags menu's wide lane + the scroll cap stay) */
+.rp-pop-in {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 4px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
   max-height: 46vh;
   overflow-y: auto;
-}
-.rp-pop-right {
-  left: auto;
-  width: max-content;
-  min-width: 180px;
+  margin: calc(var(--tor-space-2) * -1); /* eat the panel's padding:
+   * menu items bleed to the panel edge like the old 4px gutter */
 }
 .rp-pop-hint {
   margin: 2px 4px 4px;
@@ -5913,10 +5911,6 @@ const durationText = computed(() => {
 }
 /* the 3-dot menu (P1-6): rp-pop vocabulary + the danger variant —
  * real buttons, WAI-ARIA menu keys handled in onMenuKeydown */
-.rp-menuwrap {
-  position: relative;
-  display: inline-flex;
-}
 .rp-menu {
   min-width: 180px;
 }
@@ -6098,7 +6092,7 @@ const durationText = computed(() => {
   text-decoration: underline;
 }
 .rp-sort-pop {
-  top: calc(100% + 4px);
+  min-width: 180px;
 }
 
 /* the browser (tree / flat list) */
@@ -6113,18 +6107,9 @@ const durationText = computed(() => {
   list-style: none;
   margin: 0;
   padding: var(--tor-space-1);
-  /* 120ms (ux-overhaul P2: the flat list swaps fast, it is a filter view) */
-  animation: rp-fade-in var(--tor-motion-fast) var(--tor-ease-out);
-}
-@keyframes rp-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  /* the fast swap (ux-overhaul P2) rides the SHARED rise keyframe
+   * (L12): tokens re-step it under reduced motion */
+  animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 
 /* ── RIGHT: full-height details ───────────────────────────────────── */
@@ -6158,29 +6143,12 @@ const durationText = computed(() => {
   flex: 1;
 }
 
-/* confirm dialog */
-.rp-confirm {
-  width: min(440px, 92vw);
-  padding: var(--tor-space-5);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  border: 1px solid var(--color-border-default);
-  box-shadow: var(--tor-shadow-overlay);
-}
-.rp-confirm h2 {
-  margin: 0 0 var(--tor-space-2);
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-}
-.rp-confirm p {
-  margin: 0 0 var(--tor-space-4);
+/* the hide-confirm's copy (the panel, the heading, the footer and
+ * the Esc/backdrop behavior are TorDialog's) */
+.rp-confirm-copy {
+  margin: 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
-}
-.rp-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--tor-space-2);
 }
 .rp-btn {
   min-height: 30px;
@@ -6205,41 +6173,11 @@ const durationText = computed(() => {
   background: var(--color-status-failed-bg-hover, var(--color-status-failed-bg));
 }
 
-/* full-size dialog: centered, details only, sensible max-width */
-.rp-fullsize {
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, 94vw);
-  max-height: 92dvh;
-  border-radius: var(--tor-radius-pane);
-  border: 1px solid var(--color-border-default);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
-  overflow: hidden;
-}
-.rp-fullsize-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
-  min-height: 44px;
-  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-4);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-}
-.rp-fullsize-title {
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* the full-size fullscreen's content (the panel, header, × and Esc
+ * are TorFullscreen's): the detail keeps its centered reading column */
 .rp-fullsize-body {
-  flex: 1;
-  min-height: 0;
+  width: min(1100px, 100%);
+  margin: 0 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
@@ -6308,16 +6246,3 @@ const durationText = computed(() => {
 }
 </style>
 
-<style>
-/* reduced motion, UNSCOPED (review fix 10): the two report dialogs
- * teleport to body — their naive-ui fade/mask transitions collapse to
- * instant state changes under prefers-reduced-motion. */
-@media (prefers-reduced-motion: reduce) {
-  .n-modal-container,
-  .n-modal-mask,
-  .n-modal-body-wrapper {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-</style>

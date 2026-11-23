@@ -27,7 +27,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { HistoryItem, ListEnvelope, ResultDetail } from '@/api/types'
-import { absTime, humanDuration } from '@/lib/format'
+import { absTime, humanDuration, EMPTY_VALUE } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { fetchResultDoc } from '@/components/report/resultDoc'
@@ -243,7 +243,7 @@ function markersOf(d: ResultDetail): { flaky: boolean; retry: boolean } {
  *  the entropy-suffix short form (RUN-…), never the shared timestamp
  *  prefix (add-run-identity-labels) */
 function shortRun(id: string): string {
-  return shortRunId(id) || '—'
+  return shortRunId(id) || EMPTY_VALUE
 }
 
 // --- attachments: the ONE shared disclosure (AttachmentsSection) ------------------
@@ -431,7 +431,14 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
               >
                 <dt>env</dt>
                 <dd :class="{ changed: headerDiff.envChanged }">
-                  {{ headerDiff.leftEnv || '—' }}
+                  <template v-if="headerDiff.leftEnv">
+                    {{ headerDiff.leftEnv }}
+                  </template>
+                  <template v-else>
+                    <span
+                      aria-hidden="true"
+                    >{{ EMPTY_VALUE }}</span><span class="sr-only">none</span>
+                  </template>
                 </dd>
               </div>
             </dl>
@@ -488,7 +495,14 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
               >
                 <dt>env</dt>
                 <dd :class="{ changed: headerDiff.envChanged }">
-                  {{ headerDiff.rightEnv || '—' }}
+                  <template v-if="headerDiff.rightEnv">
+                    {{ headerDiff.rightEnv }}
+                  </template>
+                  <template v-else>
+                    <span
+                      aria-hidden="true"
+                    >{{ EMPTY_VALUE }}</span><span class="sr-only">none</span>
+                  </template>
                 </dd>
               </div>
             </dl>
@@ -625,7 +639,7 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
   width: 2.5em;
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   font-size: var(--tor-text-2xs);
 }
 .cmp-meta-row dd {

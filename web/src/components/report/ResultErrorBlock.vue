@@ -20,6 +20,8 @@
  */
 import { ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
+import { copyText } from '@/lib/clipboard'
+import { announce } from '@/components/ui/layers'
 import { IconButton, allureIcons } from '@allurereport/web-components/core'
 import TracebackView from './TracebackView.vue'
 
@@ -29,18 +31,19 @@ const props = defineProps<{
   status: string
   message: string
   trace: string
+  /** the fullscreen rung's key (S6): the result id — `?fs=trace:<id>` */
+  fsKey?: string
 }>()
 
 /** report-v3 item 3: Download + Fullscreen call the shared
  *  TracebackView's exposed handlers (the strip owns neither here) */
 const errTraceRef = ref<{ download: () => void; openFullscreen: () => void } | null>(null)
 
+/** L3: the ONE clipboard (lib/clipboard — the layer-aware fallback
+ *  covers insecure origins); the island button keeps the parity look */
 async function copyError() {
-  try {
-    await navigator.clipboard.writeText(props.trace || props.message)
-  } catch {
-    /* clipboard unavailable (insecure context) — silent */
-  }
+  const ok = await copyText(props.trace || props.message)
+  announce(ok ? 'Copied' : 'Copy failed')
 }
 </script>
 
@@ -96,6 +99,7 @@ async function copyError() {
       variant="block"
       testid="err"
       :strip-actions="false"
+      :fs-key="fsKey"
     />
   </section>
 </template>

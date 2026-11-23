@@ -30,11 +30,12 @@
  * RunsTab's laws, carried unchanged (see RunsRow/RunsGroupHeader for
  * the row and band anatomy).
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { DefectOccurrenceView, HistoryItem, ResultDetail } from '@/api/types'
 import { errorText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { shortId as runShortId } from '@/lib/entityId'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import CompareFilterBar, {
   type FilterChip,
@@ -493,33 +494,6 @@ function rowPropChips(r: RunsFeedRow): [string, string][] {
   return orderedRunProps(r.runProperties, false).slice(0, PROP_ROW_CAP)
 }
 
-/** which run's property popover is open ('' = none) */
-const propsOpenRun = ref('')
-
-function toggleProps(runId: string) {
-  propsOpenRun.value = propsOpenRun.value === runId ? '' : runId
-}
-
-function onDocClick(e: MouseEvent) {
-  if (!propsOpenRun.value) return
-  const t = e.target as HTMLElement | null
-  if (t?.closest?.('.r-propwrap, .r-props-more')) return
-  propsOpenRun.value = ''
-}
-
-function onDocKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && propsOpenRun.value) propsOpenRun.value = ''
-}
-
-onMounted(() => {
-  document.addEventListener('click', onDocClick)
-  document.addEventListener('keydown', onDocKeydown)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocClick)
-  document.removeEventListener('keydown', onDocKeydown)
-})
-
 const loadedAll = computed(() => !cursor.value)
 
 // --- the in-tab filters: the match dimension + the M8 compare bar's
@@ -776,9 +750,11 @@ const visibleGroups = computed(() => {
   return out
 })
 
+/** the run id's display form, through the ONE entity law (S4): the
+ *  old private formatter retired — shortId('run', …) owns prefix + the
+ *  last-7 tail + passthrough for foreign shapes */
 function shortId(id: string): string {
-  // RUN- + the last 7 chars of the ULID body (runIdentity's law)
-  return id.startsWith('run_') ? `RUN-${id.slice(-7)}`.toUpperCase() : id
+  return runShortId('run', id)
 }
 
 // --- the By-test-name grouping (owner round 3, item 7) -----------------------------
@@ -1020,7 +996,6 @@ watch(
     expandedRows.value = new Set()
     rowDocs.value = new Map()
     resetFilter()
-    propsOpenRun.value = ''
   },
 )
 
@@ -1242,10 +1217,8 @@ const emptyCopy = computed(() => {
               :project="project"
               :group="g"
               :expanded="expanded.has(g.key)"
-              :props-open="propsOpenRun === g.key"
               :tree-tabindex="stopTabIndex(g.key)"
               @toggle="toggleKey(g.key)"
-              @toggle-props="toggleProps(g.key)"
             />
             <div
               v-if="expanded.has(g.key)"
@@ -1271,18 +1244,31 @@ const emptyCopy = computed(() => {
       </template>
       <!-- the pager stays reachable under an active filter: a later
            page may hold the matches the current one lacks -->
+      <!-- S4 (the recorded ruling): this feed pages by cursor with NO
+           honest total, so TorLoadMore's "x of y" count cannot live
+           here — the pager adopts the shared ghost-button anatomy
+           instead (the label STAYS while loading, a 12px spinner fades
+           in, §5.2 minus the impossible count) -->
       <p
         v-if="!loadedAll"
         class="r-more"
       >
         <button
-          class="r-retry"
+          class="tor-btn ghost small r-retry"
           type="button"
           :disabled="loading"
+          :aria-busy="loading || undefined"
           data-testid="runs-load-more"
           @click="load(false)"
         >
-          {{ loading ? "loading…" : "Load more" }}
+          <TorIcon
+            v-if="loading"
+            class="tor-spin"
+            name="refresh"
+            :size="12"
+            aria-hidden="true"
+          />
+          Load more
         </button>
       </p>
     </template>

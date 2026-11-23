@@ -284,12 +284,14 @@ describe('the run properties surface (owner round 3, item 8)', () => {
     expect(more.attributes('aria-expanded')).toBe('false')
     await more.trigger('click')
     await flushPromises()
-    const pop = byTid(w, `runs-propop-${RUN_B}`)
-    expect(pop.exists()).toBe(true)
+    // S4: the popover rides TorPopover — the panel renders in its layer
+    // container at body level
+    const pop = document.querySelector(`[data-testid="runs-propop-${RUN_B}"]`)
+    expect(pop).toBeTruthy()
     expect(more.attributes('aria-expanded')).toBe('true')
     // the Labels-grid grammar: EVERY property incl. branch, dt/dd pairs
-    const dts = pop.findAll('dt').map((d) => d.text())
-    const dds = pop.findAll('dd').map((d) => d.text())
+    const dts = [...pop!.querySelectorAll('dt')].map((d) => d.textContent)
+    const dds = [...pop!.querySelectorAll('dd')].map((d) => d.textContent)
     expect(dts).toEqual([
       'env.stage',
       'build.order',
@@ -301,10 +303,11 @@ describe('the run properties surface (owner round 3, item 8)', () => {
     expect(dds[0]).toBe('production')
     expect(dds[4]).toBe('high')
     expect(dds[5]).toBe('main')
-    // Esc closes (the popover is never a trap)
-    await document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    await flushPromises()
-    expect(byTid(w, `runs-propop-${RUN_B}`).exists()).toBe(false)
+    // Esc closes through the layer stack (§7.3's one owner); the
+    // panel rides its exit fade
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await new Promise((r) => setTimeout(r, 170))
+    expect(document.querySelector(`[data-testid="runs-propop-${RUN_B}"]`)).toBeNull()
     w.unmount()
   })
 

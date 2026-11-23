@@ -2,9 +2,7 @@
   "waivers": {},
   "L1": [],
   "L2": [],
-  "L3": [
-    "web/src/components/report/ComposedResultDetail.vue"
-  ],
+  "L3": [],
   "L4": [],
   "L5": [],
   "L6": [],
@@ -13,13 +11,9 @@
   ],
   "L8": [],
   "L9": [],
-  "L10": [
-    "web/src/components/report/ComposedResultDetail.vue"
-  ],
+  "L10": [],
   "L11": [],
-  "L12": [
-    "web/src/components/report/ComposedResultDetail.vue"
-  ],
+  "L12": [],
   "L13": [
     "web/src/components/report/ComposedResultDetail.vue"
   ],

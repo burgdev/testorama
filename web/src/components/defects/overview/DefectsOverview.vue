@@ -24,7 +24,7 @@
 import { computed } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DefectBars, { type BarPoint } from '@/components/defects/overview/DefectBars.vue'
-import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
+import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import {
   TIMELINE_IDS_CAP,
   latestDefects,
@@ -331,7 +331,6 @@ const virgin = computed(
   margin: 0;
   font-size: var(--tor-text-lg);
   font-weight: 600;
-  letter-spacing: -0.01em;
   color: var(--color-text-primary);
 }
 .ov-sub {

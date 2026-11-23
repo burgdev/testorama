@@ -31,6 +31,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
 import TorIcon from '@/components/TorIcon.vue'
+import TorLoadMore from '@/components/ui/TorLoadMore.vue'
 import { relTime } from '@/lib/format'
 import { shortRunId, runNameTail } from '@/lib/runIdentity'
 import type { CaseRunRow } from '@/api/types'
@@ -492,24 +493,51 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
       class="crg-more"
       data-testid="crg-more-row"
     >
-      <span class="crg-more-info">
-        <span class="tor-nums">showing {{ viewGroups.length }} of {{ total ?? viewGroups.length }} cases</span>
+      <!-- S4 fix round: an honest total pages with TorLoadMore (§5.2's
+           ONE copy — the label stays while the spinner fades in, the
+           shared bare "x of y" counter); NO total (a cursor walk whose
+           count the server never sent) is RunsSurface's ghost-button
+           ruling: §5.2 minus the impossible count — the lane's own
+           testids and the inline retry live HERE, and the row can
+           never silently vanish under a falsified total -->
+      <TorLoadMore
+        v-if="total != null"
+        :shown="viewGroups.length"
+        :total="total"
+        :loading="loadingMore"
+        :error="moreError ?? null"
+        label="Load more"
+        @load-more="emit('more')"
+        @retry="emit('more')"
+      />
+      <p
+        v-else
+        class="crg-more-ghost"
+      >
         <span
           v-if="moreError"
           class="crg-more-err"
           role="alert"
           data-testid="crg-more-error"
         >{{ moreError }}</span>
-      </span>
-      <button
-        type="button"
-        class="crg-more-btn"
-        :disabled="loadingMore"
-        data-testid="crg-more"
-        @click="emit('more')"
-      >
-        {{ loadingMore ? 'loading…' : moreError ? 'retry' : 'load more' }}
-      </button>
+        <button
+          class="tor-btn ghost small"
+          type="button"
+          :disabled="loadingMore"
+          :aria-busy="loadingMore || undefined"
+          data-testid="crg-more"
+          @click="emit('more')"
+        >
+          <TorIcon
+            v-if="loadingMore"
+            class="tor-spin"
+            name="refresh"
+            :size="12"
+            aria-hidden="true"
+          />
+          Load more
+        </button>
+      </p>
     </div>
     <p
       v-else-if="viewGroups.length"
@@ -751,38 +779,21 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
 .crg-more {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--tor-space-2);
+  justify-content: center;
   padding: var(--tor-space-2) var(--tor-space-3);
 }
-.crg-more-info {
+/* S4 fix round: the no-total ghost form (RunsSurface's ruling) — the
+ * shared button anatomy (.tor-btn.ghost.small), no count possible */
+.crg-more-ghost {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
+  align-items: center;
+  justify-content: center;
+  gap: var(--tor-space-3);
+  margin: 0;
 }
 .crg-more-err {
   color: var(--color-status-failed-text);
-}
-.crg-more-btn {
-  flex: none;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  padding: 1px 10px;
-  cursor: pointer;
-}
-.crg-more-btn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.crg-more-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
+  font-size: var(--tor-text-sm);
 }
 .crg-done {
   margin: 0;

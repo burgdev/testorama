@@ -228,21 +228,21 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
 .tc-seg-btn[aria-pressed='true'] {
   background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 /* sameness is a muted text mark (never green — that hue is a status) */
 .tc-same {
   margin-left: auto;
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .tc-changed {
   margin-left: auto;
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
   border-radius: var(--tor-radius-pill);
@@ -269,7 +269,7 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .tc-code {
   min-width: 0;

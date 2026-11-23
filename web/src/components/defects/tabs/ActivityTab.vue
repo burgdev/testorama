@@ -12,6 +12,7 @@ import { api } from '@/api/client'
 import type { DefectActivityEntry } from '@/api/types'
 import { errorText } from '@/lib/errorText'
 import { absTime, relTime } from '@/lib/format'
+import TorLoadMore from '@/components/ui/TorLoadMore.vue'
 
 const props = defineProps<{
   project: string
@@ -91,7 +92,7 @@ function actorLabel(actor: string): string {
       loading the triage log…
     </p>
     <p
-      v-else-if="error"
+      v-else-if="error && !rows.length"
       class="a-note a-err"
     >
       The log did not load: {{ error }}
@@ -128,20 +129,20 @@ function actorLabel(actor: string): string {
           </span>
         </li>
       </ol>
-      <p
-        v-if="shown < total"
+      <!-- S4: the pager is TorLoadMore — one copy, one count, the
+           label stays while the spinner fades in; the fix round wires
+           the paging error INLINE (§5.2: "Did not load. Retry" — the
+           list stays up, the failed page retries in place) -->
+      <TorLoadMore
         class="a-more-row"
-      >
-        <button
-          class="a-more"
-          type="button"
-          :disabled="loading"
-          data-testid="activity-load-more"
-          @click="load(false)"
-        >
-          {{ loading ? 'loading…' : `More (${shown} of ${total})` }}
-        </button>
-      </p>
+        :shown="shown"
+        :total="total"
+        :loading="loading"
+        :error="error"
+        label="More"
+        @load-more="load(false)"
+        @retry="load(false)"
+      />
     </template>
   </div>
 </template>

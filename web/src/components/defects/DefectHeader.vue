@@ -34,7 +34,7 @@ import { useToastStore } from '@/stores/toast'
 import type { DefectTimelineTick, EffectiveResolution, Mute } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
-import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
+import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import DefectLifecycleTrack from '@/components/defects/DefectLifecycleTrack.vue'
 import {
   actionTier,
@@ -80,6 +80,10 @@ const props = defineProps<{
   /** the compare target picker's open state (the split caret's
    *  aria-expanded mirror; the picker itself lives on the view) */
   compareOpen?: boolean
+  /** THE LIVE LAYER's update counter (S4, §8.5 row 1): bumped on every
+   *  in-place true-up — the status capsule's crossfade keys on it, so
+   *  a background refresh reads as a change, never a flicker */
+  seq?: number
 }>()
 
 const emit = defineEmits<{
@@ -535,10 +539,16 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
          nowrap so a wrap always moves a whole fact, never a word, and
          the dots hide under a 520px container (the query below) -->
     <div class="info-data dhead-info">
-      <DefectStatusGlyph
-        variant="pill"
-        :status="glyphStatus"
-      />
+      <!-- §8.5 row 1: a live state change CROSSFADES the capsule (keyed
+           on seq, the shared fade preset) — an in-place update is a
+           change the eye catches, never a remount -->
+      <Transition name="tor-fade">
+        <DefectStatusGlyph
+          :key="`${glyphStatus}-${seq ?? 0}`"
+          variant="pill"
+          :status="glyphStatus"
+        />
+      </Transition>
       <span
         v-if="dots.length"
         class="info-history"

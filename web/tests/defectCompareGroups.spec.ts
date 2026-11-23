@@ -462,13 +462,87 @@ describe('cursor paging', () => {
     const w = await mountView([page1, page2])
     // matches complete on page 1 → no auto-walk
     expect(w.find('[data-testid="crg-group-case-2"]').exists()).toBe(false)
+    // the honest pager with a total (the S4 fix round): TorLoadMore —
+    // §5.2's one copy, the shared bare "x of y" counter (the 'cases'
+    // noun stays on the completion line; a no-total walk gets the
+    // ghost form, covered in the describe below)
     expect(w.find('[data-testid="crg-more-row"]').exists()).toBe(true)
-    expect(w.find('[data-testid="crg-more-row"]').text()).toContain('showing 1 of 2 cases')
+    expect(w.find('[data-testid="crg-more-row"]').text()).toContain('1 of 2')
     // Only matches off so the passed page-2 group renders once loaded
     await w.find('[data-testid="crg-chip-matches"]').trigger('click')
-    await w.find('[data-testid="crg-more"]').trigger('click')
+    await w.find('[data-testid="tor-more"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="crg-group-case-2"]').exists()).toBe(true)
+  })
+})
+
+// ── the pager without an honest total (the S4 fix round's ghost form) ─────────
+
+describe("the pager with no honest total (RunsSurface's ghost ruling)", () => {
+  function mountPager(
+    props: { hasMore?: boolean; loadingMore?: boolean; moreError?: string; total?: number } = {},
+  ) {
+    return mount(CaseRunGroups, {
+      props: {
+        viewGroups: [viewGroup(sketchRuns())],
+        selectedRid: '',
+        baseRid: 'cr-base',
+        selectedRids: [],
+        resetKey: 'd1:cr-base',
+        hasMore: props.hasMore ?? true,
+        loadingMore: props.loadingMore ?? false,
+        moreError: props.moreError ?? '',
+        ...(props.total !== undefined ? { total: props.total } : {}),
+      },
+      attachTo: document.body,
+    })
+  }
+
+  it('no total: the ghost Load more keeps the row alive (the vanishing-pager regression)', async () => {
+    const w = mountPager({ hasMore: true })
+    // THE REGRESSION: `total ?? viewGroups.length` made shown equal
+    // total, so the pager silently vanished while pages remained —
+    // the ghost-button form (§5.2 minus the impossible count) can
+    // never hide
+    expect(w.find('[data-testid="crg-more-row"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-more"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-more"]').text()).toContain('Load more')
+    // no honest count exists to show — no counter anywhere in the row
+    expect(w.find('[data-testid="crg-more-row"]').text()).not.toContain(' of ')
+    await w.find('[data-testid="crg-more"]').trigger('click')
+    expect(w.emitted('more')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('no total: a failed walk surfaces inline with the lane retry testid', async () => {
+    const w = mountPager({ hasMore: true, moreError: 'cursor expired' })
+    expect(w.find('[data-testid="crg-more-error"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-more-error"]').text()).toContain('cursor expired')
+    await w.find('[data-testid="crg-more"]').trigger('click')
+    expect(w.emitted('more')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('loading state: the label stays and the button disables (§5.2, no text swap)', async () => {
+    const w = mountPager({ hasMore: true, loadingMore: true })
+    expect(w.find('[data-testid="crg-more"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="crg-more"]').text()).toContain('Load more')
+    w.unmount()
+  })
+
+  it('a total present: the shared TorLoadMore answers instead (the honest counter)', async () => {
+    const w = mountPager({ hasMore: true, total: 4 })
+    expect(w.find('[data-testid="crg-more"]').exists()).toBe(false)
+    expect(w.find('[data-testid="tor-more"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tor-more-count"]').text()).toContain('1 of 4')
+    w.unmount()
+  })
+
+  it('no more pages: the completion line keeps the cases noun', async () => {
+    const w = mountPager({ hasMore: false })
+    expect(w.find('[data-testid="crg-more-row"]').exists()).toBe(false)
+    expect(w.text()).toContain('1 of 1 cases shown')
+    w.unmount()
   })
 })
 

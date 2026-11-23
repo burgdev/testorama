@@ -21,7 +21,7 @@
  * enabled (ruling Q8: an honest empty state for kinds whose feed has
  * not landed, never a disabled tab).
  */
-import { computed, inject, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
@@ -37,10 +37,16 @@ import type {
   Mute,
 } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
+import { useLiveStore } from '@/stores/live'
+import { useLiveEntity } from '@/composables/useLiveEntity'
+import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import { errorText, failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { shortCaseId } from '@/lib/caseIdentity'
 import { shortDefectId } from '@/lib/defectIdentity'
+import { shortId } from '@/lib/entityId'
+import { copyText } from '@/lib/clipboard'
+import { withFlags, flagValue } from '@/lib/chromeFlags'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import {
   DEFERRED_ACTION_KEY,
@@ -283,7 +289,7 @@ async function fastMergeIntoCurrent(memberIds: string[]) {
     } catch (err) {
       // honest per twin: NAME the one that failed and why (guidance
       // rides along — errorText, never a bare message)
-      const t = detail.value?.rootCauseGroup?.defects.find((d) => d.id === id)?.title ?? id.slice(0, 10)
+      const t = detail.value?.rootCauseGroup?.defects.find((d) => d.id === id)?.title ?? shortId('defect', id)
       const { message, guidance } = errorText(err)
       failedTitles.push(`"${t}" (${guidance ? `${message} ${guidance}` : message})`)
     }
@@ -442,6 +448,57 @@ watch(
   { immediate: true },
 )
 
+// ── THE LIVE LAYER (S4, DESIGN §8.5 row 3): the OPEN DEFECT ────────
+//
+// A defect.updated / defect.state_changed frame for the open subject
+// true-ups the detail through useLiveEntity: with NO unsaved state the
+// update lands in place (the status capsule crossfades — the header's
+// glyph keys on updateSeq) and the quiet "Updated just now" line
+// dwells 6s; while a strip/ask/composer is ARMED the update NEVER
+// overwrites — the inline conflict banner asks (Reload · Keep
+// editing), RefreshStaleNote's conflict variant.
+const liveStore = useLiveStore()
+const liveEnt = useLiveEntity({
+  // the armed surfaces whose copy states a consequence over the data
+  // a reload would swap — never silently discarded (§8.5)
+  dirty: () =>
+    compareOpen.value ||
+    composerOpen.value ||
+    muteOpen.value ||
+    dismissAsk.value ||
+    !!strip.value ||
+    !!qStrip.value,
+})
+
+async function liveTrueUp() {
+  const id = props.defectId
+  if (!id) return
+  try {
+    const res = await fetchDetail(id)
+    if (id !== props.defectId) return // the subject moved on
+    liveEnt.apply(() => {
+      detail.value = res
+    })
+  } catch {
+    /* a failed true-up retries on the next frame (or onResume) */
+  }
+}
+
+let liveUnsub: (() => void) | null = null
+onMounted(() => {
+  liveUnsub = liveStore.subscribe({
+    topics: [`project.${props.project}`],
+    onEvent: (ev: { event: string; data: Record<string, unknown> }) => {
+      if (ev.event !== 'defect.updated' && ev.event !== 'defect.state_changed') return
+      const id = typeof ev.data.defectId === 'string' ? ev.data.defectId : ''
+      if (!id || id !== props.defectId) return
+      void liveTrueUp()
+    },
+    onResume: () => void liveTrueUp(),
+  })
+})
+onBeforeUnmount(() => liveUnsub?.())
+
 // --- the side subjects' one-fetch facts (candidate / driver titles) ---------------
 
 const candidateTitle = ref('')
@@ -505,12 +562,11 @@ const activeTab = computed<Tab>(() =>
 function setTab(t: Tab) {
   if (preferredTab.value === t) return
   preferredTab.value = t
-  const next: Record<string, string> = {}
-  for (const [k, v] of Object.entries(route.query)) {
-    if (v !== undefined && v !== '' && k !== 'tab') next[k] = String(v)
-  }
-  if (t !== 'overview') next.tab = t
-  void router.replace({ query: next })
+  // §7.4's contract (the S4 fix round's ride-along): every query
+  // writer goes through withFlags — the session flags survive the
+  // tab step (the hand-built copy kept them, but duplicated the
+  // writer law)
+  void router.replace({ query: withFlags(route, { tab: t !== 'overview' ? t : undefined }) })
 }
 
 /** deep links / Back-Forward drive the tab back from the URL: a
@@ -719,7 +775,7 @@ const confirmStripLines = computed(() => {
   const s = props.suggestion
   if (!s) return []
   return [
-    `Create defect "${s.sampleMessage?.split('\n')[0]?.slice(0, 60) || s.id.slice(0, 12)}" from this failure shape.`,
+    `Create defect "${s.sampleMessage?.split('\n')[0]?.slice(0, 60) || shortId('suggestion', s.id)}" from this failure shape.`,
     `• ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} attach now.`,
     '• Future failures with the same signature attach automatically and skip triage.',
   ]
@@ -937,12 +993,10 @@ function unlinkCase(link: DefectLink) {
 }
 
 async function copyLink() {
-  try {
-    await navigator.clipboard.writeText(window.location.href)
-    toast.success('Link copied.')
-  } catch {
-    toast.info('Copy is unavailable in this context.')
-  }
+  // TorCopyButton's engine (S1's layer-aware fallback), no toast for
+  // copy ever (§5.2): the polite #tor-live region says "Copied"
+  const ok = await copyText(window.location.href)
+  if (!ok) toast.info('Copy is unavailable in this context.')
 }
 
 // --- the issues actions (F5) -------------------------------------------------------
@@ -1060,6 +1114,19 @@ function detailKey(e: KeyboardEvent): boolean {
   return false
 }
 
+/** the registry's letter-binding GATE (S4's F-RE-RULING): does the
+ *  open subject answer THIS detail letter right now? Mirrors
+ *  detailKey's own acceptance, cheaply — `f` with no defect open
+ *  stays the GLOBAL zen key instead of a consumed no-op. A LOADING
+ *  defect owns its letters too (the fix round's ride-along: the
+ *  press consumes without acting instead of leaking to the zen
+ *  toggle mid-load — at HEAD it did nothing) */
+function detailAccepts(key: string): boolean {
+  if (kind.value === 'suggestion') return key === 'e' || key === 's'
+  if (kind.value !== 'defect') return false
+  return key in KEY_INTENTS || ['m', 'e', 's', 'r', 'C'].includes(key)
+}
+
 // --- the Esc ladder's first rung (F2): the view closes its own open
 //     things before the shell acts; true = consumed ---------------------
 
@@ -1123,16 +1190,18 @@ function overlayOpen(): boolean {
 
 const rootEl = ref<HTMLElement | null>(null)
 
-defineExpose({ escClose, detailKey, overlayOpen })
+defineExpose({ escClose, detailKey, detailAccepts, overlayOpen })
 
-/** the standalone URL (?nav=0&full=1): defect subjects only — the
- *  registry route is the only home for ?s=/?m= */
+/** the standalone URL (the zen writer, S4): defect subjects only —
+ *  the registry route is the only home for ?s=/?m=. The chrome-off
+ *  spelling is `?zen=1` (§7.4's table); the old `?nav=0&full=1`
+ *  links keep working as read-in-place aliases (chromeOf folds them) */
 function openStandalone() {
   if (!defect.value) return
   void router.push({
     name: 'defect-detail',
     params: { ...projectParams(props.project), defectId: defect.value.id },
-    query: { ...route.query, nav: '0', full: '1' },
+    query: withFlags(route, { zen: flagValue(true), full: flagValue(true) }),
   })
 }
 </script>
@@ -1293,6 +1362,7 @@ function openStandalone() {
         :rename-hint="renameHint"
         :tracker-names="trackerNames"
         :compare-open="compareOpen"
+        :seq="liveEnt.updateSeq.value"
         @intent="onIntent"
         @mute="muteOpen = true"
         @merge="openPatternSurface('merge')"
@@ -1309,6 +1379,31 @@ function openStandalone() {
         @open-tab="(t) => setTab(t as Tab)"
         @open-defect="(id) => emit('open-defect', id)"
       />
+
+      <!-- THE LIVE LAYER's two lines (§8.5 row 3): the conflict ask
+           (never an overwrite while a strip is armed) and the quiet
+           updated line (6s, dismissed by Show changes) -->
+      <RefreshStaleNote
+        v-if="liveEnt.conflict.value"
+        variant="conflict"
+        subject="defect"
+        @reload="liveEnt.reload"
+        @keep-editing="liveEnt.keepEditing"
+      />
+      <p
+        v-if="liveEnt.updatedJustNow.value"
+        class="dv-updated tor-nums"
+        data-testid="defect-updated-line"
+      >
+        Updated just now.
+        <button
+          type="button"
+          class="dv-updated-link"
+          @click="liveEnt.showChanges"
+        >
+          Show changes
+        </button>
+      </p>
 
       <!-- ══ the COMPARE TARGET PICKER (V3-D, Shift+C): the strip slot's
            first resident; every landing is a link into the composed
@@ -1471,7 +1566,7 @@ function openStandalone() {
           v-if="qStrip === 'merge'"
           label="Confirm the merge into the candidate defect"
           testid="queue-merge-strip"
-          :verb="`Merge into &quot;${candidateTitle || (suggestion.defectId || '').slice(0, 10)}&quot;`"
+          :verb="`Merge into &quot;${candidateTitle || shortDefectId(suggestion.defectId || '')}&quot;`"
           verb-testid="queue-merge-strip-ok"
           primary
           :busy="acting === suggestion.id"
@@ -1761,6 +1856,25 @@ function openStandalone() {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* THE QUIET LIVE LINE (§8.5 row 3): one line under the header, 6s */
+.dv-updated {
+  margin: 0 0 var(--tor-space-2);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.dv-updated-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.dv-updated-link:hover,
+.dv-updated-link:focus-visible {
+  text-decoration: underline;
+}
 /* the right bar: the report's rp-rightbar grammar (R9), 40px bar,
  * bottom rule, xs pager, 30x30 icon buttons, 1x18 separators; re-point
  * to the shared chrome when V3-0 extracts it. FX-3 (M1): only the
@@ -1858,28 +1972,16 @@ function openStandalone() {
 }
 /* the tab body owns the pane's scroll (A1: the page never scrolls)
  * over the shared .tabpanel rhythm; the keyed remount crossfades the
- * switch (120ms, opacity only). Sides follow the container (16px)
- * where the report's unpadded frame gives the body its 24px */
+ * switch through the SHARED fade preset (token duration + curve; the
+ * reduced-motion token block covers it). Sides follow the container
+ * (16px) where the report's unpadded frame gives the body its 24px */
 .tabpanel.tab-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
-  animation: tabfade 120ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-@keyframes tabfade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tabpanel.tab-body {
-    animation: none;
-  }
+  animation: tor-fade-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 /* X6: the disabled-tab reason rides a visually hidden span */
 .sr-only {

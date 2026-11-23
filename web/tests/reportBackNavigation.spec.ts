@@ -36,6 +36,20 @@ vi.mock('@/composables/useTheme', async () => {
 
 vi.mock('@/api/client', async () => ({
   api: vi.fn(),
+  // reportCache (the SWR data plane) mints its cache keys through
+  // buildUrl — the mock mirrors the real law (arrays append, scalars
+  // set, undefined/empty skip) so distinct fetches keep distinct keys
+  buildUrl: (path: string, params?: Record<string, string | number | undefined | (string | number)[]>) => {
+    const url = new URL(path, 'http://x')
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        if (Array.isArray(v)) {
+          for (const item of v) if (item !== undefined && item !== '') url.searchParams.append(k, String(item))
+        } else if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
+      }
+    }
+    return url
+  },
   apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
   storedKey: () => '',
   storeKey: () => {},
@@ -63,6 +77,10 @@ const apiMock = vi.mocked((await import('@/api/client')).api)
 const { createRouter, createMemoryHistory, RouterView } = await import('vue-router')
 const { defineComponent, h } = await import('vue')
 const { routes } = await import('@/router/routes')
+// S6: the rungs are the `?fs=` query grammar (useOverlayRoute) and
+// the deep-link seed is ONCE-PER-LOAD module state — the reset hook
+// keeps every probe below seeding its own base entry
+const { __resetOverlaySeed } = await import('@/composables/useOverlayRoute')
 // PRE-LOAD the lazy route targets the probes navigate through
 await import('@/views/TestRunsView.vue')
 await import('@/views/ReportExternalView.vue')
@@ -158,9 +176,18 @@ function mockApi() {
       }
       return { data: rows, page: { limit: 500, offset: 0, total: rows.length } }
     }
+    // the runs LIST (the honest back's deterministic destination —
+    // TestRunsView mounts on the route-away and its row walk iterates
+    // the envelope; the old generic {data:{}} starved it and the
+    // iteration throw corrupted the tree, crashing the unmount)
+    if (eff.pathname.endsWith('/testruns')) return { data: [run], page: { total: 1 } }
     if (u.includes(`/testruns/${TESTRUN}/report`) && u.includes('api')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok' } }
     if (u.includes(`/testruns/${TESTRUN}`) && u.includes('api')) return { data: run }
-    return { data: {} }
+    // the generic fallback answers the project's many list-ish reads
+    // (filters, properties, label-kinds, groupings…) — an ARRAY, never
+    // a bare object: every consumer iterates or .finds, and a {}
+    // payload throws inside the render that eats it
+    return { data: [] }
   })
 }
 
@@ -184,6 +211,29 @@ const settle = async () => {
   await flushPromises()
 }
 
+/** TorFullscreen's exit SHRINK runs 320ms before its layer pops — a
+ *  close assertion must let the leave finish (the real browser waits
+ *  for hidden; jsdom needs the wall clock — mirrors attachmentBack) */
+const settleClose = async () => {
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 400))
+  await flushPromises()
+}
+
+/** bounded poll — the deterministic replacement for fixed sleeps on
+ *  multi-hop async chains (fetch → auto-pick → detail fetch → render):
+ *  a fixed ms wait is exactly what made the drill-down flaky (the
+ *  chain's length varies with the mock's resolution order, so any
+ *  fixed number is wrong once in a while; waiting for the WORLD to
+ *  be in the asserted state never is) */
+const waitFor = async (pred: () => boolean, what: string, ms = 2000) => {
+  const t0 = Date.now()
+  while (!pred()) {
+    if (Date.now() - t0 > ms) throw new Error(`waitFor timeout: ${what}`)
+    await new Promise((r) => setTimeout(r, 10))
+  }
+}
+
 /** click the Failing suite's auto-expanded first leaf (test_login) */
 async function clickFirstLeaf(w: Awaited<ReturnType<typeof mountReport>>['w']) {
   const leaf = w.findAll('.trow').find((r) => r.text().includes('test_login'))
@@ -195,6 +245,10 @@ async function clickFirstLeaf(w: Awaited<ReturnType<typeof mountReport>>['w']) {
 beforeEach(() => {
   setActivePinia(createPinia())
   mockApi()
+  // the composable-level seed (useOverlayRoute) is once-per-load
+  // module state — reset it or only the FIRST deep-link probe of the
+  // file would plant its base entry
+  __resetOverlaySeed()
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -269,24 +323,41 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/defects/') && u.includes('/occurrences'))
         return { data: [{ resultId: 'rd', caseId: 'case-d', testrunId: TESTRUN, status: 'broken', createdAt: 5 }] }
-      if (u.includes('/defects') && u.includes('api'))
-        return { data: [{ id: 'dfx1', projectId: 'demo', title: 'boom group', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 2, occurrences: 2 }], page: { total: 1 } }
+      // THE MOCK FIX this test pins: the single-defect GET (DefectView's
+      // fetchDetail) is an EXACT /defects/{id} path and must answer the
+      // DETAIL shape — the old list branch (u.includes('/defects'))
+      // caught it too, the list shape came back, detail.defect stayed
+      // undefined and the Overview tab threw on props.defect.id (the
+      // unmount crash behind the 1-in-5 flake). Reserved id-less
+      // collection literals (/defects/timeline is the BATCHED feed,
+      // /defects/resolution-policy the project policy) are excluded;
+      // the id SUB-paths (/timeline, /extlinks, /activity) fall through
+      // to `inner`, whose defects branch answers array shapes.
+      const path = new URL(u, 'http://x').pathname
+      if (/\/defects\/(?!timeline$|resolution-policy$)[^/]+$/.test(path))
+        return { data: { defect: { id: 'dfx1', projectId: PROJECT, title: 'boom group', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 2, occurrences: 2 }, links: [], occurrences: [] } }
+      if (path.endsWith('/defects'))
+        return { data: [{ id: 'dfx1', projectId: PROJECT, title: 'boom group', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 2, occurrences: 2 }], page: { total: 1 } }
       return inner(u, opts as never)
     })
     const { w, router } = await mountReport(RUNS_LIST)
-    await new Promise((r) => setTimeout(r, 400)) // the debounced tab data
+    // the tab CLICK itself flushes the tab-data debounce (the feed
+    // answers in single-digit ms — the wait was the pause, not the
+    // fetch); no fixed 400ms sleep anymore
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
-    await new Promise((r) => setTimeout(r, 60))
+    await settle()
     // fix-report-tab-hash: the tab click PUSHED its own hash entry
     expect(router.currentRoute.value.hash).toBe('#tab=defects')
-    // fix-defect-tab-ux: the feed's landing auto-picked dfx1 — its
-    // tests list LEFT under the picker; the picker opens for a MANUAL
-    // re-pick (the popup is where the rows live now)
-    await w.find('[data-testid="run-defect-picker"]').trigger('click')
-    await new Promise((r) => setTimeout(r, 30))
-    await w.find('[data-testid="run-defect-row-dfx1"]').trigger('click')
-    await new Promise((r) => setTimeout(r, 60))
-    expect(w.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
+    // the registry's flat list (the picker is gone) renders the row;
+    // a click picks it — the landing's auto-pick may already have
+    // (the manual re-pick is the list's own law, pinned here)
+    const row = () => w.findAll('button.dopen').find((b) => b.text().includes('boom group'))
+    await waitFor(() => !!row(), 'the defect row to render')
+    await row()!.trigger('click')
+    // the pick owns the report's detail plane: the run-scoped tests
+    // list above the FULL DefectView, whose single-defect fetch now
+    // gets the DETAIL shape (the fix above)
+    await waitFor(() => w.find('[data-testid="run-defect-tests"]').exists(), 'the run-scoped tests list')
     await w.find('[data-testid="run-defect-test-rd"]').trigger('click')
     await settle()
     // the open COMPOSES: the rid and the tab both ride the hash (the
@@ -357,25 +428,33 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
   })
 })
 
-describe('the overlay rungs (fix-attachment-back, the owner: "In mobile when i open an attachment i want to use back button to close it")', () => {
-  /** NModal teleports its panel to <body> — the assertions read the
-   *  document, not the component tree */
-  const fullsizeInBody = () => document.body.querySelector('.rp-fullsize')
+describe('the overlay rungs (fix-attachment-back → S6, the owner: "In mobile when i open an attachment i want to use back button to close it")', () => {
+  /** TorFullscreen teleports its panel into the layer root under
+   *  <body> — the assertions read the document, not the component
+   *  tree. S6 moved the rungs onto the `?fs=<kind>:<key>` QUERY
+   *  grammar (useOverlayRoute, DESIGN §7.4/§7.8): the hash keeps the
+   *  #<rid> selection, the query carries the artifact — the hash
+   *  assertions below read both (mirrors attachmentBack.spec.ts) */
+  const fullsizeInBody = () => document.body.querySelector('[data-testid="tor-fullscreen"] .rp-fullsize-body')
 
-  it('the full-size details dialog PUSHES full=result: Back closes it STAYING on the report, selection intact', async () => {
+  it('the full-size details dialog PUSHES ?fs=result:<rid>: Back closes it STAYING on the report, selection intact', async () => {
     const { w, router } = await mountReport(RUNS_LIST)
     await clickFirstLeaf(w)
     expect(router.currentRoute.value.hash).toBe('#ra')
     await w.find('[data-testid="report-fullsize"]').trigger('click')
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#ra&full=result')
+    // S6: the rung is the `?fs=` query now — the hash keeps the
+    // selection beneath it (useOverlayRoute's hash-rides law)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBe('result:ra')
     expect(fullsizeInBody()).toBeTruthy()
     // BACK: the rung pops — the dialog closes, the report beneath is
     // the SAME page (the selection survived, never left the report)
     router.back()
-    await settle()
+    await settleClose()
     expect(router.currentRoute.value.path).toBe(REPORT)
     expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBeUndefined()
     expect(fullsizeInBody()).toBeNull()
     expect(w.find('.rp-detail-body').exists()).toBe(true)
     w.unmount()
@@ -384,23 +463,29 @@ describe('the overlay rungs (fix-attachment-back, the owner: "In mobile when i o
   it('the full-size dialog\'s X close REPLACES (no history litter): the dismissal never pushes — Back after it lands on the selection, never on a reopened dialog', async () => {
     const { w, router } = await mountReport(RUNS_LIST)
     await clickFirstLeaf(w)
-    // THE no-litter pin, directly: the dismissal goes through REPLACE
-    // (a pushed close would plant an entry Back must walk through —
-    // here the URL-walk alone cannot tell, the close target EQUALS the
-    // pre-open base, so the router method itself is the evidence)
+    // THE no-litter pin, directly: the dismissal NEVER pushes (a
+    // pushed close would plant an entry Back must walk through — here
+    // the URL-walk alone cannot tell, the close target EQUALS the
+    // pre-open base, so the router method itself is the evidence).
+    // closeOverlay picks its branch by history.state: memory history
+    // carries none, so the X lands on the REPLACE branch (the flag
+    // dropped); a real browser's pushed-open case reads state.back
+    // and pops with back() — never a push in either branch
     const replaceSpy = vi.spyOn(router, 'replace')
     const pushSpy = vi.spyOn(router, 'push')
     await w.find('[data-testid="report-fullsize"]').trigger('click')
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#ra&full=result')
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBe('result:ra')
     expect(pushSpy).toHaveBeenCalled()
     pushSpy.mockClear()
     replaceSpy.mockClear()
-    const x = document.body.querySelector('[data-testid="fullsize-close"]')
+    const x = document.body.querySelector('[data-testid="tor-fullscreen-close"]')
     expect(x).toBeTruthy()
     x!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await settle()
+    await settleClose()
     expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBeUndefined()
     expect(fullsizeInBody()).toBeNull()
     expect(replaceSpy, 'the X close replaces').toHaveBeenCalled()
     expect(pushSpy, 'the X close never pushes').not.toHaveBeenCalled()
@@ -408,7 +493,7 @@ describe('the overlay rungs (fix-attachment-back, the owner: "In mobile when i o
     // inside the report — a pushed close would plant an extra entry
     // the walk must first climb (the spy above already pinned the law)
     router.back()
-    await settle()
+    await settleClose()
     expect(router.currentRoute.value.path).toBe(REPORT)
     expect(router.currentRoute.value.hash).toBe('#ra')
     expect(fullsizeInBody()).toBeNull()
@@ -416,39 +501,43 @@ describe('the overlay rungs (fix-attachment-back, the owner: "In mobile when i o
   })
 
   it('a deep-linked rung SEEDS its base entry: Back from the opened dialog lands ON the report, never off the page', async () => {
-    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}#ra&full=result`)
-    await settle()
-    await settle()
+    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}?fs=result:ra#ra`)
+    // the selection restore (hash → filtered fetch → selected) gates
+    // the dialog's open — wait for the WORLD, not a fixed sleep
+    await waitFor(() => !!fullsizeInBody(), 'the deep-linked full-size dialog to open')
     // the seed kept the shareable URL intact (replace stripped, push
     // re-added) while planting a base entry BENEATH it
-    expect(router.currentRoute.value.hash).toBe('#ra&full=result')
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBe('result:ra')
     expect(fullsizeInBody()).toBeTruthy()
     router.back()
-    await settle()
+    await settleClose()
     // THE deep-link law: Back stays inside the report (the unseeded
     // first entry would leave the page entirely)
     expect(router.currentRoute.value.path).toBe(REPORT)
     expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBeUndefined()
     expect(fullsizeInBody()).toBeNull()
     w.unmount()
   })
 
-  it('a deep-linked attachment preview (#att=) reopens on load — the reveal mounts its chip under the Attachments tab, Back closes the preview and keeps the selection', async () => {
-    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}#ra&att=ha1`)
+  it('a deep-linked attachment preview (?fs=att:) reopens on load — the reveal mounts its chip under the Attachments tab, Back closes the preview and keeps the selection', async () => {
+    const { w, router } = await mountReport(RUNS_LIST, `${REPORT}?fs=att:ha1#ra`)
     // the doc lands async; the reveal waits for it, then the chip's
-    // immediate rung watcher opens the preview
-    await settle()
-    await settle()
-    expect(router.currentRoute.value.hash).toBe('#ra&att=ha1')
-    const modal = document.body.querySelector('[data-testid="att-modal"]')
-    expect(modal).toBeTruthy()
-    expect(modal!.textContent).toContain('note.txt')
+    // immediate rung watcher opens the preview — wait for the WORLD
+    await waitFor(() => !!document.body.querySelector('[data-testid="att-modal"]'), 'the deep-linked preview to open')
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBe('att:ha1')
+    // the name rides the TorFullscreen header now (S6: the primitive's
+    // title bar); the att-modal body is the artifact itself
+    expect(document.body.querySelector('[data-testid="tor-fullscreen"]')!.textContent).toContain('note.txt')
     // BACK: the preview closes; the report keeps the selection and the
     // revealed tab (the reader stays where the preview left them)
     router.back()
-    await settle()
+    await settleClose()
     expect(router.currentRoute.value.path).toBe(REPORT)
     expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBeUndefined()
     expect(document.body.querySelector('[data-testid="att-modal"]')).toBeNull()
     expect(w.find('.rp-detail-body').exists()).toBe(true)
     w.unmount()
@@ -462,25 +551,27 @@ describe('the deep-link seed\'s race and remount laws (the fix-round review\'s m
     // replace is still pending
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
-    await router.push(`${REPORT}#ra&att=ha1`)
+    await router.push(`${REPORT}?fs=att:ha1#ra`)
     const View = (await import('@/views/TestRunReportView.vue')).default
     const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
-    // THE concurrent boot write (the att reveal's tab replace shape)
-    // cancels the seed's pending replace — vue-router RESOLVES it with
-    // a NavigationFailure instead of rejecting (the pre-fix catch was
-    // dead code: the loop ran once, the base never landed)
-    void router.replace({ hash: '#ra&tab=attachments' })
-    await settle()
-    await settle()
-    expect(router.currentRoute.value.hash).toBe('#ra&att=ha1')
-    expect(document.body.querySelector('[data-testid="att-modal"]')).toBeTruthy()
+    // THE concurrent boot write (the att reveal's tab replace shape —
+    // ComposedResultDetail's tab→URL writer keeps the `?fs=` rung and
+    // rides the hash) cancels the seed's pending replace — vue-router
+    // RESOLVES it with a NavigationFailure instead of rejecting (the
+    // pre-fix catch was dead code: the loop ran once, the base never
+    // landed)
+    void router.replace({ query: { fs: 'att:ha1', tab: 'attachments' }, hash: '#ra' })
+    await waitFor(() => !!document.body.querySelector('[data-testid="att-modal"]'), 'the deep-linked preview to open')
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBe('att:ha1')
     // THE pin: the RETRY planted the rung-stripped base beneath — Back
-    // lands on #ra; the dead-catch bug left the competitor's
-    // #ra&tab=attachments entry there instead
+    // lands on the bare #ra selection; the dead-catch bug left the
+    // competitor's tab entry there instead
     router.back()
-    await settle()
+    await settleClose()
     expect(router.currentRoute.value.path).toBe(REPORT)
     expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBeUndefined()
     expect(document.body.querySelector('[data-testid="att-modal"]')).toBeNull()
     w.unmount()
   })
@@ -494,16 +585,18 @@ describe('the deep-link seed\'s race and remount laws (the fix-round review\'s m
     const router = createRouter({ history: createMemoryHistory(), routes })
     router.addRoute({ path: '/away', component: defineComponent({ render: () => h('div', 'away') }) })
     await router.push(RUNS_LIST)
-    await router.push(`${REPORT}#ra&att=ha1`)
+    await router.push(`${REPORT}?fs=att:ha1#ra`)
     const App = defineComponent({ render: () => h(RouterView) })
     const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })
     await settle()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#ra&att=ha1')
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBe('att:ha1')
     // away-and-Back remounts the view on the SAME rung entry; in a
     // real browser vue-router has written history.state.back on it by
     // then (memory history keeps no window.state — the test plants
-    // exactly what the seed's gate reads)
+    // exactly what the seed's gate reads: the base beneath the rung
+    // is the fs-stripped selection entry)
     window.history.replaceState({ back: `${REPORT}#ra` }, '')
     await router.push('/away')
     await settle()
@@ -512,11 +605,12 @@ describe('the deep-link seed\'s race and remount laws (the fix-round review\'s m
     await settle()
     // THE pin (ONE dance only): Back pops the rung onto the single
     // base entry, the next Back LEAVES the report — the re-seeding
-    // bug stacked [R, R, R#att] and needed a third
+    // bug stacked [R, R, R?fs=att] and needed a third
     router.back()
     await settle()
     expect(router.currentRoute.value.path).toBe(REPORT)
     expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(router.currentRoute.value.query.fs).toBeUndefined()
     router.back()
     await settle()
     expect(router.currentRoute.value.name).toBe('testruns')

@@ -27,6 +27,9 @@ import type { RouteLocationRaw } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import SplitDivider from '@/components/report/SplitDivider.vue'
+import { registerKey } from '@/components/ui/keys'
+import { useZen } from '@/composables/useZen'
+import TorIcon from '@/components/TorIcon.vue'
 import ModeSwitch from './ModeSwitch.vue'
 import type { CompareModeKey, ModeSegment } from './compareModes'
 
@@ -66,35 +69,46 @@ function setViewMode(m: 'diff' | 'dual') {
   emit('update:viewMode', m)
 }
 
-// --- keyboard (S4) -----------------------------------------------------------------
+// --- keyboard (S4 → S6: THE REGISTRY) ----------------------------------------------
+// The compare verbs register into ui/keys.ts (scope surface — the
+// registry owns field suppression and the layer-stack dispatch, L15's
+// one owner). THIS registration is what re-rules the free keys on the
+// compare routes: with the surface's own keys in the registry, App.vue
+// drops them from LEGACY_KEYMAP_ROUTES and the global `f`/`?`/`/`/`g`
+// grammar wakes up here too (§7.6/§8.3's interim gate, closed by S6).
 
-function onWindowKeydown(e: KeyboardEvent) {
-  // THE DISPATCH CONTRACT (§7.3, the fix-round belt+suspenders): an
-  // event the key registry's window listener already consumed (it
-  // installs at App mount, before this async route component) is not
-  // ours to answer — one key, one action
-  if (e.defaultPrevented) return
-  const t = e.target
-  if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.key === 'j' || e.key === 'ArrowDown') {
-    e.preventDefault()
-    emit('rail-step', 1)
-  } else if (e.key === 'k' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    emit('rail-step', -1)
-  } else if (e.key === 'b') {
-    e.preventDefault()
-    emit('rail-set-base')
-  } else if (e.key === 'd') {
-    setViewMode('diff')
-  } else if (e.key === 's') {
-    setViewMode('dual')
-  }
-}
+/** the no-remount probe counter (§7.6): ds-report-zen reads it across
+ *  zen toggles — a remount would build a fresh node without it */
+let mountTotal = 0
+const mountN = ref<string | null>(null)
 
-onMounted(() => window.addEventListener('keydown', onWindowKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+/** ZEN (S6, §7.6): the compare surfaces are ZEN_ROUTES — the toolbar
+ *  writer (f/Esc/the exit pill ride the shell + the registry).
+ *  `zenOn` is a TOP-LEVEL ref binding — the template unwraps it;
+ *  `zen.active` nested inside the plain composable object would
+ *  never unwrap (the fix round's vue-tsc catch: the toggle's
+ *  on-state was a truthy ref object, always "on") */
+const zen = useZen()
+const zenOn = zen.active
+
+const offs: Array<() => void> = []
+onMounted(() => {
+  mountTotal += 1
+  mountN.value = String(mountTotal)
+  offs.push(
+    registerKey({ id: 'cmp:rail-next', key: 'j', scope: 'surface', label: 'Next rail row', run: () => emit('rail-step', 1) }),
+    registerKey({ id: 'cmp:rail-prev', key: 'k', scope: 'surface', label: 'Previous rail row', run: () => emit('rail-step', -1) }),
+    registerKey({ id: 'cmp:rail-next-arrow', key: 'ArrowDown', scope: 'surface', label: 'Next rail row', run: () => emit('rail-step', 1) }),
+    registerKey({ id: 'cmp:rail-prev-arrow', key: 'ArrowUp', scope: 'surface', label: 'Previous rail row', run: () => emit('rail-step', -1) }),
+    registerKey({ id: 'cmp:set-base', key: 'b', scope: 'surface', label: 'Set the base on the focused rail row', run: () => emit('rail-set-base') }),
+    registerKey({ id: 'cmp:view-diff', key: 'd', scope: 'surface', label: 'Diff view', run: () => setViewMode('diff') }),
+    registerKey({ id: 'cmp:view-dual', key: 's', scope: 'surface', label: 'Side by side view', run: () => setViewMode('dual') }),
+  )
+})
+onBeforeUnmount(() => {
+  for (const off of offs) off()
+  offs.length = 0
+})
 
 // --- the resizable split (the bounds law: 240/560 rail, 280 right) ------------------
 
@@ -169,6 +183,7 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
     class="csh"
     data-testid="compare-shell"
     :data-mode="mode"
+    :data-tor-mount="mountN"
   >
     <header class="csh-head">
       <div class="csh-row1">
@@ -197,6 +212,22 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
              runs" link — M2: the run-scope tool stays reachable) -->
         <slot name="extra" />
         <span class="csh-spacer" />
+        <button
+          v-if="zen.capable"
+          type="button"
+          class="csh-zen"
+          data-testid="compare-zen"
+          :class="{ on: zenOn }"
+          :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
+          :aria-label="zenOn ? 'Exit zen' : 'Zen'"
+          :aria-pressed="zenOn"
+          @click="zen.toggle()"
+        >
+          <TorIcon
+            name="maximize"
+            :size="13"
+          />
+        </button>
         <slot name="base" />
         <button
           type="button"
@@ -336,6 +367,24 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
 .csh-spacer {
   flex: 1;
 }
+.csh-zen {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.csh-zen:hover,
+.csh-zen.on {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+}
 .csh-swap {
   flex: none;
   display: inline-flex;
@@ -425,7 +474,7 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
  * the dashboards precedent (the host keys the body by mode) */
 .csh-body :deep(.csh-fade-enter-active),
 .csh-body :deep(.csh-fade-leave-active) {
-  transition: opacity 120ms ease;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
 }
 .csh-body :deep(.csh-fade-enter-from),
 .csh-body :deep(.csh-fade-leave-to) {

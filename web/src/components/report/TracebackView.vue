@@ -26,13 +26,14 @@
  *   variant keeps its in-body controls.
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import { NModal } from 'naive-ui'
 import { PreactIsland } from '@/lib/preactIsland'
 import { h as ph } from 'preact'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { IconButton, allureIcons } from '@allurereport/web-components/core'
 import LangIcon from './LangIcon.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import { useOverlayRoute } from '@/composables/useOverlayRoute'
+import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -50,8 +51,22 @@ const props = withDefaults(
      *  them (report-v3 item 3: the error-block title renders them next
      *  to Copy; wrap + syntax stay in the strip) */
     stripActions?: boolean
+    /** THE FULLSCREEN RUNG'S KEY (S6, §7.8: `?fs=trace:<key>` — the
+     *  result id on a result-scoped mount). Without it (inline compare
+     *  cells, step rows) there is no fullscreen affordance at all, so
+     *  the flag never dangles */
+    fsKey?: string
   }>(),
-  { message: '', trace: '', variant: 'block', testid: 'traceback', stripActions: true },
+  { message: '', trace: '', variant: 'block', testid: 'traceback', stripActions: true, fsKey: '' },
+)
+
+/** the fullscreen rung (S6): `?fs=trace:<key>` through useOverlayRoute —
+ *  Back closes it staying on the surface, the dismissal paths drop the
+ *  flag, the shared URL reopens it (the artifact grows from the trace
+ *  body's rect) */
+const overlay = useOverlayRoute()
+const fullscreen = computed(
+  () => !!props.fsKey && overlay.overlay.value?.kind === 'trace' && overlay.overlay.value.key === props.fsKey,
 )
 
 /** report-v3 item 3: the clip. Block-variant bodies over this many LINES
@@ -62,7 +77,6 @@ const TRACE_CLIP_LINES = 15
 
 const highlight = ref(true)
 const expanded = ref(false)
-const fullscreen = ref(false)
 /** item 3: line-wrap mode (pre-wrap + anywhere-breaking on message and
  *  trace, body and dialog alike) — off by default: code scrolls, prose
  *  wraps */
@@ -189,7 +203,7 @@ const clamped = computed(() => props.variant === 'inline' && !expanded.value && 
  * the real handlers in strip mounts; with stripActions=false the HOST
  * title buttons call these (download itself is Blob + anchor + revoke) */
 function openFullscreen() {
-  fullscreen.value = true
+  if (props.fsKey) overlay.openOverlay('trace', props.fsKey, bodyEl.value)
 }
 defineExpose({ download, openFullscreen })
 </script>
@@ -289,12 +303,12 @@ defineExpose({ download, openFullscreen })
           />
         </span>
         <span
-          v-if="variant === 'block' && stripActions"
+          v-if="variant === 'block' && stripActions && fsKey"
           title="Open fullscreen"
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => (fullscreen = true) }"
+            :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => openFullscreen() }"
           />
         </span>
       </span>
@@ -332,60 +346,42 @@ defineExpose({ download, openFullscreen })
       </button>
     </div>
 
-    <!-- fullscreen: the same renderer, a scrollable overlay that opens AT
-         THE END (the error line), per the scroll contract -->
-    <NModal
-      :show="fullscreen"
-      @update:show="(v: boolean) => (fullscreen = v)"
+    <!-- fullscreen (S6, §7.8 rung 5): a TorFullscreen artifact over the
+         `?fs=trace:<key>` rung — Back closes it staying on the surface,
+         X/Esc drop the flag, the shared URL reopens it; the body opens
+         AT THE END (the error line), per the scroll contract -->
+    <TorFullscreen url-key="fs"
+      :open="fullscreen"
+      title="Traceback"
+      @close="overlay.closeOverlay()"
     >
+      <template #actions>
+        <PreactIsland
+          :comp="IconButton"
+          :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
+        />
+      </template>
       <div
-        class="dialog"
-        role="dialog"
-        aria-label="Traceback"
-        :data-testid="`${testid}-dialog`"
+        class="tbv-full-body"
+        :class="{ 'tbv-wrap': wrap }"
+        data-testid="traceback-dialog-body"
       >
-        <header class="dialog-head">
-          <h3>Traceback</h3>
-          <div class="dialog-head-actions">
-            <PreactIsland
-              :comp="IconButton"
-              :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
-            />
-            <button
-              class="iconbtn"
-              type="button"
-              aria-label="Close"
-              @click="fullscreen = false"
-            >
-              <TorIcon
-                name="x"
-                :size="14"
-              />
-            </button>
-          </div>
-        </header>
         <div
-          class="dialog-body"
-          :class="{ 'tbv-wrap': wrap }"
-          data-testid="traceback-dialog-body"
+          v-if="props.message"
+          class="tbv-message"
         >
-          <div
-            v-if="props.message"
-            class="tbv-message"
-          >
-            <PreactIsland
-              :comp="CodeViewer"
-              :island-props="{ code: props.message }"
-            />
-          </div>
-          <!-- the DIALOG is the expansion surface: every line, no clip -->
           <PreactIsland
             :comp="CodeViewer"
-            :island-props="fullTraceIslandProps"
+            :island-props="{ code: props.message }"
           />
         </div>
+        <!-- the DIALOG is the expansion surface: every line, no clip -->
+        <PreactIsland
+          :comp="CodeViewer"
+          :island-props="fullTraceIslandProps"
+        />
       </div>
-    </NModal>
+    </TorFullscreen>
   </div>
 </template>
 
@@ -530,53 +526,12 @@ defineExpose({ download, openFullscreen })
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
 }
-.dialog {
-  width: min(860px, calc(100vw - 32px));
-  height: min(85vh, 960px);
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--tor-radius-popover);
-  border: 1px solid var(--color-border-default);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
-}
-.dialog-head {
-  display: flex;
-  align-items: center;
-  padding: var(--tor-space-3) var(--tor-space-5);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.dialog-head h3 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-  flex: 1;
-}
-.dialog-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.iconbtn:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.dialog-body {
-  padding: var(--tor-space-4) var(--tor-space-5);
-  overflow-y: auto; /* scrolls inside the dialog, never the page */
-  min-height: 0;
+/* the fullscreen body's content (TorFullscreen owns the panel, the
+ * header and the ×): the code slab reads on the page surface, opens
+ * scrolled to the error line */
+.tbv-full-body {
+  width: min(860px, 100%);
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 8px;

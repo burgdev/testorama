@@ -42,9 +42,10 @@
 import { computed, ref } from 'vue'
 import DefectBars from '@/components/defects/overview/DefectBars.vue'
 import { sparkBars, type DefectTimelines } from '@/components/defects/overview/defectOverview'
-import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
+import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import { relTime } from '@/lib/format'
 import { defectGlyph } from '@/lib/glyphs'
+import { TONE_TOKENS } from '@/lib/stateTones'
 import { stateLabel } from '@/components/defects/workflow'
 import {
   queueVerb,
@@ -106,7 +107,9 @@ const titleMono = computed(() => props.row.kind === 'mute' && !props.row.mute?.c
 const accentVar = computed(() => {
   const tone = defectGlyph(status.value)?.tone
   if (!tone || tone === 'muted') return undefined
-  if (tone === 'unstable') return 'var(--tor-status-unstable-text, #b45309)'
+  // unstable has NO filled -bg role (stateTones' law): its text token is
+  // the accent — never a raw hex fallback (L7)
+  if (tone === 'unstable') return `var(${TONE_TOKENS.unstable.text})`
   return `var(--color-status-${tone}-bg)`
 })
 

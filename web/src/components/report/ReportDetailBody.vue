@@ -129,7 +129,7 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
    * NO MAX-WIDTH CAP (item 4): the detail fills the pane at every
    * width — 1920 and 2560 verified by screenshot assertions; the
    * readable-length law yields to the user's explicit fill order. */
-  animation: rp-fade-in var(--tor-motion-fast) var(--tor-ease-out);
+  animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
 }
 /* the last-10 history strip rides the detail body's top and separates
@@ -180,16 +180,6 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
   max-width: 1080px;
   margin: 0 auto;
   padding: var(--tor-space-4) var(--tor-space-5) var(--tor-space-6);
-}
-@keyframes rp-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 /* THE SHEET POSTURE (§2.6): the payload rides DetailSheet's frame —
  * flex:1 against the sheet's header column, and the home-indicator

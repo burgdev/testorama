@@ -31,8 +31,11 @@
  * selection honestly refuses. The lane renders, arms and emits; the
  * shell owns data + actions.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
+import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
+import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { useScrollFades } from '@/composables/useScrollFades'
@@ -117,6 +120,16 @@ const props = defineProps<{
   bare?: boolean
   /** the batched timeline feed (S0) — the rows' sparkline source */
   timelines: DefectTimelines
+  /** THE LIVE LAYER (S4, §8.5): rows held by the new-items pill (the
+   *  shell owns useLiveList; this lane renders the pill at the top
+   *  of its scroller — 0 renders nothing) */
+  pendingCount?: number
+  /** the SSE connection state (the shell's store read; drives the
+   *  one live dot in the pane head) */
+  liveState?: string
+  /** zen is active (the shell's useZen read; the head's Zen button
+   *  reflects it) */
+  zen?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -133,6 +146,10 @@ const emit = defineEmits<{
   'toggle-override': []
   /** the visible `?` trigger: the shell owns the sheet's state */
   'toggle-help': []
+  /** the new-items pill's Show: the shell drains useLiveList */
+  'reveal-pending': []
+  /** the head's Zen toggle: the shell owns useZen (§7.6) */
+  'toggle-zen': []
   sort: [k: RegistrySortKey]
   'toggle-row': [row: UnifiedRow, on: boolean]
   'toggle-all': [on: boolean]
@@ -190,30 +207,24 @@ const countLine = computed(() => {
 // --- R8: the ⋯ menu (the List|Table toggle's new home) -----------------------
 
 const moreMenuOpen = ref(false)
-const moreBtnEl = ref<HTMLButtonElement | null>(null)
 const moreItemEls = useTemplateRef<HTMLButtonElement[]>('moreItemEls')
 
-function toggleMoreMenu() {
-  moreMenuOpen.value = !moreMenuOpen.value
-  if (moreMenuOpen.value) void nextTick(() => (moreItemEls.value?.[0] ?? moreBtnEl.value)?.focus())
-}
+watch(moreMenuOpen, (on) => {
+  if (on) void nextTick(() => moreItemEls.value?.[0]?.focus())
+})
 
 function onMorePick(v: 'list' | 'table') {
   moreMenuOpen.value = false
   emit('view', v)
-  moreBtnEl.value?.focus()
 }
 
-// --- the shared popover-key law (arrows rove, Esc closes + returns focus) ----
+// --- the shared popover-key law (arrows rove; Esc/outside belong to
+//     TorPopover's layer — the stack consumes Esc at capture phase and
+//     returns focus to the trigger) ----------------------------------
 
-function popoverKey(items: () => HTMLButtonElement[], close: () => void, restore: () => void) {
+function popoverKey(items: () => HTMLButtonElement[]) {
   return (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      close()
-      restore()
-      e.preventDefault()
-      e.stopPropagation() // this Escape closes the menu, not the detail
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const list = items()
       if (!list.length) return
       e.preventDefault()
@@ -225,122 +236,24 @@ function popoverKey(items: () => HTMLButtonElement[], close: () => void, restore
   }
 }
 
-const onMoreKey = popoverKey(
-  () => moreItemEls.value ?? [],
-  () => (moreMenuOpen.value = false),
-  () => moreBtnEl.value?.focus(),
-)
-function onMoreFocusOut(e: FocusEvent) {
-  if (!moreMenuOpen.value) return
-  const to = e.relatedTarget as HTMLElement | null
-  if (!to || !to.closest?.('.rl-menuwrap')) moreMenuOpen.value = false
-}
+const onMoreKey = popoverKey(() => moreItemEls.value ?? [])
 
 // --- R6: the quick row — Category ▾ · Override · Sort ------------------------
 
 const catMenuOpen = ref(false)
-const catBtnEl = ref<HTMLButtonElement | null>(null)
 const catItemEls = useTemplateRef<HTMLButtonElement[]>('catItemEls')
 
-// THE CLIPPING FIX (fix-defects-surfaces task 4): the Category popup
-// TELEPORTS TO BODY — fixed under its trigger, left-aligned so it
-// opens over the pane's open side, clamped to the viewport. The old
-// in-pane popup right-aligned under the button and extended LEFT past
-// the pane's edge, where the lane's overflow clipped it against the
-// rail. Body-level, it paints above BOTH — the MilestonesTable
-// row-menu law: focus moves in on open (preventScroll), Escape
-// returns it to the trigger, ANY scroll repositions (or closes when
-// the anchor leaves the viewport), an outside pointerdown closes.
-const catMenuStyle = ref<Record<string, string>>({})
-const catMenuEl = useTemplateRef<HTMLElement>('catMenuEl')
-
-function positionCatMenu() {
-  const btn = catBtnEl.value
-  if (!btn) return
-  const r = btn.getBoundingClientRect()
-  const width = catMenuEl.value?.offsetWidth || 170
-  // left-aligned under the trigger; clamped so the menu never leaves
-  // the viewport's right edge (the one honest bound a fixed popup has)
-  const left = Math.min(Math.max(8, Math.round(r.left)), Math.max(8, window.innerWidth - width - 8))
-  catMenuStyle.value = {
-    top: `${Math.round(r.bottom) + 4}px`,
-    left: `${left}px`,
-  }
-}
-
-function toggleCatMenu() {
-  if (catMenuOpen.value) {
-    catMenuOpen.value = false
-    return
-  }
-  catMenuOpen.value = true
-  void nextTick(() => {
-    positionCatMenu()
-    // the popover law: opening a menu moves focus INTO it (the menu
-    // lives at body level — far from the trigger in tab order). The
-    // query goes through the DOCUMENT: the menu is a body citizen now
-    // (its class is this surface's own), and a teleported node's
-    // template ref is only a promise the stubbed test mounts break.
-    // preventScroll: the browser's focus-scroll would trip the
-    // scroll-tracker below and slam the menu shut the instant it opens
-    document
-      .querySelector<HTMLElement>('.rl-cat-fixed button.rl-pop-item:not(:disabled)')
-      ?.focus({ preventScroll: true })
-  })
-}
-
-/** ANY scroll (the lane's rows, the page, anything) repositions the
- *  menu under its trigger — or closes it when the anchor left the
- *  viewport (the sticky-popover law; a detached menu is a lie) */
-function onCatScroll() {
-  if (!catMenuOpen.value) return
-  const btn = catBtnEl.value
-  if (!btn) return
-  const r = btn.getBoundingClientRect()
-  if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) {
-    catMenuOpen.value = false
-  } else {
-    positionCatMenu()
-  }
-}
-
-/** a pointerdown outside the trigger AND the teleported menu closes */
-function onCatDocPointerdown(e: PointerEvent) {
-  if (!catMenuOpen.value) return
-  const t = e.target as Node
-  if (catBtnEl.value?.contains(t) || catMenuEl.value?.contains(t)) return
-  catMenuOpen.value = false
-}
-
+// S4: the menu rides TorPopover (the ONE popover engine — §3.6): the
+// clipping fix it used to hand-roll (body-level teleport, viewport
+// clamping, outside-pointerdown, Esc + focus return) is the engine's
+// own law now. Opening still moves focus onto the first item (the
+// popover law; TorPopover focuses the panel, the roving takes over).
 watch(catMenuOpen, (on) => {
-  if (on) {
-    window.addEventListener('scroll', onCatScroll, true)
-    document.addEventListener('pointerdown', onCatDocPointerdown)
-  } else {
-    window.removeEventListener('scroll', onCatScroll, true)
-    document.removeEventListener('pointerdown', onCatDocPointerdown)
-  }
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('scroll', onCatScroll, true)
-  document.removeEventListener('pointerdown', onCatDocPointerdown)
+  if (!on) return
+  void nextTick(() => catItemEls.value?.[0]?.focus({ preventScroll: true }))
 })
 
-const onCatKey = popoverKey(
-  () => catItemEls.value ?? [],
-  () => (catMenuOpen.value = false),
-  () => catBtnEl.value?.focus(),
-)
-function onCatFocusOut(e: FocusEvent) {
-  if (!catMenuOpen.value) return
-  const to = e.relatedTarget as HTMLElement | null
-  // relatedTarget null = focus left the DOCUMENT (window blur) — the
-  // menu waits (Esc/outside-pointerdown/scroll own the close); a real
-  // in-page focus move always carries the target, and THAT is the
-  // question: did focus stay on the trigger, the wrap or the menu body
-  if (!to) return
-  if (!(to.closest?.('.rl-catwrap') || catMenuEl.value?.contains(to))) catMenuOpen.value = false
-}
+const onCatKey = popoverKey(() => catItemEls.value ?? [])
 
 /** the menu's categories: the known vocabulary plus whatever the
  *  loaded rows actually carry (never a category no row owns) */
@@ -356,7 +269,6 @@ const categories = computed(() => {
 function pickCategory(c: string) {
   catMenuOpen.value = false
   emit('update:cat', c)
-  catBtnEl.value?.focus()
 }
 
 const catLabel = computed(() => (props.cat ? props.cat.charAt(0).toUpperCase() + props.cat.slice(1) : 'Category'))
@@ -377,49 +289,19 @@ const SORT_LABELS: Record<RegistrySortKey, string> = {
 const SORT_MENU: readonly RegistrySortKey[] = ['lastFound', 'occurrences', 'cases', 'age', 'updated']
 
 const sortMenuOpen = ref(false)
-const sortBtnEl = ref<HTMLButtonElement | null>(null)
-/** the v-for menu item refs (the roving focus targets) */
 const sortItemEls = useTemplateRef<HTMLButtonElement[]>('sortItemEls')
 
-function onDocClick(e: MouseEvent) {
-  const t = e.target as HTMLElement
-  if (!t?.closest?.('.sortwrap')) sortMenuOpen.value = false
-  if (!t?.closest?.('.rl-menuwrap')) moreMenuOpen.value = false
-  // the Category menu is TELEPORTED (task 4): its body sits outside
-  // .rl-catwrap — both must keep it open
-  if (!t?.closest?.('.rl-catwrap') && !catMenuEl.value?.contains(t)) catMenuOpen.value = false
-  if (!t?.closest?.('.rl-groupwrap')) groupMenuOpen.value = false
-}
-
-function focusSortBtn() {
-  sortBtnEl.value?.focus()
-}
-
-const onSortKey = popoverKey(
-  () => sortItemEls.value ?? [],
-  () => (sortMenuOpen.value = false),
-  focusSortBtn,
-)
+const onSortKey = popoverKey(() => sortItemEls.value ?? [])
 
 /** opening the menu moves focus in (the checked item when set) */
-function toggleSortMenu() {
-  sortMenuOpen.value = !sortMenuOpen.value
-  if (sortMenuOpen.value)
-    void nextTick(() => {
-      const items = sortItemEls.value ?? []
-      const checked = items.findIndex((b) => b?.getAttribute('aria-checked') === 'true')
-      ;(items[checked >= 0 ? checked : 0] ?? sortBtnEl.value)?.focus()
-    })
-}
-
-function onSortFocusOut(e: FocusEvent) {
-  if (!sortMenuOpen.value) return
-  const to = e.relatedTarget as HTMLElement | null
-  if (!to || !to.closest?.('.sortwrap')) sortMenuOpen.value = false
-}
-
-onMounted(() => document.addEventListener('click', onDocClick))
-onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
+watch(sortMenuOpen, (on) => {
+  if (!on) return
+  void nextTick(() => {
+    const items = sortItemEls.value ?? []
+    const checked = items.findIndex((b) => b?.getAttribute('aria-checked') === 'true')
+    items[checked >= 0 ? checked : 0]?.focus()
+  })
+})
 
 // --- R7: Group by — the tree-menu-btn grammar at the head of the rows --------
 
@@ -438,23 +320,16 @@ function loadGroupBy(): RegistryGroupBy {
  *  opt-in, never the resting posture) */
 const groupBy = ref<RegistryGroupBy>(loadGroupBy())
 const groupMenuOpen = ref(false)
-const groupBtnEl = ref<HTMLButtonElement | null>(null)
 const groupItemEls = useTemplateRef<HTMLButtonElement[]>('groupItemEls')
 
 const groupLabel = computed(
   () => GROUP_BY_OPTIONS.find((o) => o.value === groupBy.value)?.label ?? 'None',
 )
 
-const onGroupKey = popoverKey(
-  () => groupItemEls.value ?? [],
-  () => (groupMenuOpen.value = false),
-  () => groupBtnEl.value?.focus(),
-)
-function onGroupFocusOut(e: FocusEvent) {
-  if (!groupMenuOpen.value) return
-  const to = e.relatedTarget as HTMLElement | null
-  if (!to || !to.closest?.('.rl-groupwrap')) groupMenuOpen.value = false
-}
+const onGroupKey = popoverKey(() => groupItemEls.value ?? [])
+watch(groupMenuOpen, (on) => {
+  if (on) void nextTick(() => groupItemEls.value?.[0]?.focus())
+})
 
 function pickGroup(v: RegistryGroupBy) {
   groupMenuOpen.value = false
@@ -464,7 +339,6 @@ function pickGroup(v: RegistryGroupBy) {
   } catch {
     /* no storage: the choice still holds for this session */
   }
-  groupBtnEl.value?.focus()
 }
 
 /** the rows, grouped client-side (no backend); root rows (rows with no
@@ -610,6 +484,10 @@ defineExpose({
   focusRow,
   overlayOpen,
   escClose,
+  escAvailable,
+  /** the rows scroller — the shell binds useLiveList's container to
+   *  it (the at-top/hover probes + the reveal scroll) */
+  scrollEl: laneScrollEl,
 })
 
 /** the Esc ladder's lane rung: close this pane's own open things
@@ -631,6 +509,26 @@ function escClose(): boolean {
     if (close()) closed = true
   }
   return closed
+}
+
+/** does the lane rung have anything to close? MIRRORS escClose's
+ *  closable list exactly (the S4 fix round): `filterEdit.editing` is
+ *  an overlayOpen() state with NO lane rung — the filter editor
+ *  owns its own Esc — so it must not claim the press here either;
+ *  a claimed-but-unanswered Esc is swallowed and blocks zen's exit */
+function escAvailable(): boolean {
+  return !!(
+    sortMenuOpen.value ||
+    moreMenuOpen.value ||
+    catMenuOpen.value ||
+    groupMenuOpen.value ||
+    stripTo.value ||
+    queueBulkStrip.value ||
+    queueMergeStrip.value ||
+    mergeOpen.value ||
+    catOpen.value ||
+    props.bulkMuteCases
+  )
 }
 
 // --- the bulk bar (§1.3): kind-aware since U1 ----------------------------
@@ -864,6 +762,30 @@ const showExplainer = computed(
           Defects
         </h1>
         <span class="rl-head-spacer" />
+        <!-- THE ONE LIVE DOT (S4, §8.5): the SSE connection's state on
+             the pane head — spring pulse = live, muted = retrying; no
+             second dot anywhere on the surface -->
+        <TorLiveDot
+          v-if="liveState"
+          :state="liveState as never"
+        />
+        <!-- the zen toggle (§7.6's enter rule — a toolbar button beside
+             the help trigger; the shell owns useZen) -->
+        <button
+          class="rl-iconbtn"
+          type="button"
+          :class="{ on: zen }"
+          :title="zen ? 'Exit zen (f)' : 'Zen: hide app chrome (f)'"
+          :aria-label="zen ? 'Exit zen' : 'Zen'"
+          :aria-pressed="zen"
+          data-testid="registry-zen"
+          @click="emit('toggle-zen')"
+        >
+          <TorIcon
+            name="maximize-2"
+            :size="14"
+          />
+        </button>
         <!-- the cheat sheet's visible trigger (X11: the sheet is the
              explainer's other home); `?` stays the keyboard path -->
         <button
@@ -881,33 +803,28 @@ const showExplainer = computed(
           />
         </button>
         <!-- R8: the ⋯ menu — the List|Table toggle's new home -->
-        <span
-          class="rl-menuwrap"
-          @keydown="onMoreKey"
-          @focusout="onMoreFocusOut"
+        <TorPopover
+          v-model:open="moreMenuOpen"
+          kind="menu"
+          label="Registry actions"
+          placement="bottom-end"
         >
-          <button
-            ref="moreBtnEl"
-            type="button"
-            class="rl-iconbtn"
-            data-testid="registry-menu"
-            aria-label="Registry menu"
-            title="More actions"
-            aria-haspopup="menu"
-            :aria-expanded="moreMenuOpen"
-            @click="toggleMoreMenu()"
-          >
-            <TorIcon
-              name="more"
-              :size="16"
-            />
-          </button>
-          <div
-            v-if="moreMenuOpen"
-            class="rl-pop rl-pop-right rl-menu"
-            role="menu"
-            aria-label="Registry actions"
-          >
+          <template #trigger="{ props: tp }">
+            <button
+              v-bind="tp"
+              type="button"
+              class="rl-iconbtn"
+              data-testid="registry-menu"
+              aria-label="Registry menu"
+              title="More actions"
+            >
+              <TorIcon
+                name="more"
+                :size="16"
+              />
+            </button>
+          </template>
+          <div @keydown="onMoreKey">
             <button
               v-if="view === 'list'"
               ref="moreItemEls"
@@ -933,7 +850,7 @@ const showExplainer = computed(
               Show as list
             </button>
           </div>
-        </span>
+        </TorPopover>
       </div>
       <p
         class="rl-count tor-nums"
@@ -996,62 +913,52 @@ const showExplainer = computed(
           data-testid="bulk-all"
           @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
         >
-        <span
-          class="rl-catwrap"
-          @keydown="onCatKey"
-          @focusout="onCatFocusOut"
+        <!-- S4: the menus ride TorPopover (the ONE popover engine):
+             the trigger slot carries the aria pair, the panel is the
+             engine's own (teleported, viewport-clamped, outside-close,
+             Esc + focus return through the layer stack) -->
+        <TorPopover
+          v-model:open="catMenuOpen"
+          kind="menu"
+          label="Filter by category"
         >
-          <button
-            ref="catBtnEl"
-            type="button"
-            class="rl-qbtn"
-            :class="{ on: !!cat }"
-            :aria-expanded="catMenuOpen"
-            aria-haspopup="menu"
-            :title="cat ? `Category: ${cat}` : 'Filter by category'"
-            data-testid="registry-category"
-            @click="toggleCatMenu()"
-          >
-            {{ catLabel }}
-            <span class="rl-caret">▾</span>
-          </button>
-          <!-- THE CLIPPING FIX (task 4): the menu TELEPORTS TO BODY —
-               fixed under the trigger (left-aligned, viewport-clamped),
-               above the lane's overflow and the navigation rail. The
-               wrap keeps only the trigger; the menu's key/focus laws
-               ride the teleported root. -->
-          <Teleport to="body">
-            <div
-              v-if="catMenuOpen"
-              ref="catMenuEl"
-              class="rl-pop rl-cat-fixed"
-              :style="catMenuStyle"
-              role="menu"
-              aria-label="Filter by category"
-              @keydown="onCatKey"
-              @focusout="onCatFocusOut"
+          <template #trigger="{ props: tp }">
+            <button
+              v-bind="tp"
+              type="button"
+              class="rl-qbtn"
+              :class="{ on: !!cat }"
+              :title="cat ? `Category: ${cat}` : 'Filter by category'"
+              data-testid="registry-category"
             >
-              <button
-                v-for="c in [''].concat(categories)"
-                :key="c || 'all'"
-                ref="catItemEls"
-                type="button"
-                class="rl-pop-item tor-ring-inset"
-                role="menuitemradio"
-                :aria-checked="cat === c"
-                :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
-                @click="pickCategory(c)"
-              >
-                <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
-                <span
-                  v-if="cat === c"
-                  class="rl-pop-check"
-                  aria-hidden="true"
-                >✓</span>
-              </button>
-            </div>
-          </Teleport>
-        </span>
+              {{ catLabel }}
+              <span class="rl-caret">▾</span>
+            </button>
+          </template>
+          <div
+            class="rl-pop-items"
+            @keydown="onCatKey"
+          >
+            <button
+              v-for="c in [''].concat(categories)"
+              :key="c || 'all'"
+              ref="catItemEls"
+              type="button"
+              class="rl-pop-item tor-ring-inset"
+              role="menuitemradio"
+              :aria-checked="cat === c"
+              :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
+              @click="pickCategory(c)"
+            >
+              <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
+              <span
+                v-if="cat === c"
+                class="rl-pop-check"
+                aria-hidden="true"
+              >✓</span>
+            </button>
+          </div>
+        </TorPopover>
         <button
           type="button"
           class="rl-qbtn"
@@ -1066,35 +973,33 @@ const showExplainer = computed(
         <span class="rl-quick-spacer" />
         <!-- the split-mode sort menu (A2): the report's link-style
              trigger; same key re-clicked flips the direction -->
-        <span
-          class="sortwrap"
-          @keydown="onSortKey"
-          @focusout="onSortFocusOut"
+        <TorPopover
+          v-model:open="sortMenuOpen"
+          kind="menu"
+          label="Sort the registry"
+          placement="bottom-end"
         >
-          <button
-            ref="sortBtnEl"
-            type="button"
-            class="sortbtn"
-            :aria-expanded="sortMenuOpen"
-            aria-haspopup="menu"
-            :aria-label="`Sort: ${SORT_LABELS[sortKey]}`"
-            :title="`Sort: ${SORT_LABELS[sortKey]}`"
-            data-testid="registry-sort"
-            @click="toggleSortMenu()"
-          >
-            <TorIcon
-              class="sort-ico"
-              :name="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
-              :size="11"
-            />
-            <span class="sort-text"><span class="sort-dim">Sort:</span> {{ SORT_LABELS[sortKey] }}</span>
-            <span class="rl-caret">▾</span>
-          </button>
+          <template #trigger="{ props: tp }">
+            <button
+              v-bind="tp"
+              type="button"
+              class="sortbtn"
+              :aria-label="`Sort: ${SORT_LABELS[sortKey]}`"
+              :title="`Sort: ${SORT_LABELS[sortKey]}`"
+              data-testid="registry-sort"
+            >
+              <TorIcon
+                class="sort-ico"
+                :name="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
+                :size="11"
+              />
+              <span class="sort-text"><span class="sort-dim">Sort:</span> {{ SORT_LABELS[sortKey] }}</span>
+              <span class="rl-caret">▾</span>
+            </button>
+          </template>
           <div
-            v-if="sortMenuOpen"
-            class="rl-pop rl-pop-right rl-sort-pop"
-            role="menu"
-            aria-label="Sort the registry"
+            class="rl-pop-items"
+            @keydown="onSortKey"
           >
             <button
               v-for="k in SORT_MENU"
@@ -1105,7 +1010,7 @@ const showExplainer = computed(
               role="menuitemradio"
               :aria-checked="sortKey === k"
               :data-testid="`registry-sort-${k}`"
-              @click="emit('sort', k); sortMenuOpen = false; focusSortBtn()"
+              @click="emit('sort', k); sortMenuOpen = false"
             >
               <span class="rl-pop-label">{{ SORT_LABELS[k] }}</span>
               <span
@@ -1115,7 +1020,7 @@ const showExplainer = computed(
               >✓</span>
             </button>
           </div>
-        </span>
+        </TorPopover>
       </div>
 
       <!-- 3. the STATUS CHIP row (U1): the ratified rp-statusrow
@@ -1489,6 +1394,15 @@ const showExplainer = computed(
       :class="{ 'lane-scrolled': laneScrolled }"
       @scroll.passive="onLaneScroll"
     >
+      <!-- THE NEW-ITEMS PILL (§8.5 row 2): sticky at the scroller's top —
+           arrivals from a background refresh wait here until the user
+           asks; never a row shifted under anyone -->
+      <TorNewItemsPill
+        :count="pendingCount ?? 0"
+        noun="defects"
+        testid="registry-new-items"
+        @reveal="emit('reveal-pending')"
+      />
       <!-- R7 + fix-defect-list-ux (the owner's ask 3: "The group by
            should be buttons if enough space"): the BUTTON RAIL is the
            control when the lane has room (the report's tree-rail
@@ -1500,7 +1414,6 @@ const showExplainer = computed(
         v-if="view === 'list' && rows.length"
         class="rl-groupwrap"
         @keydown="onGroupKey"
-        @focusout="onGroupFocusOut"
       >
         <!-- the RAIL: one button per grouping, aria-pressed marks the
              active one (the tree rail's own grammar) -->
@@ -1531,47 +1444,50 @@ const showExplainer = computed(
         <!-- the DROPDOWN fallback: the same picker as a menu, shown only
              when the rail cannot fit -->
         <div class="rl-group-menu">
-          <button
-            ref="groupBtnEl"
-            type="button"
-            class="rl-group-btn"
-            aria-haspopup="menu"
-            :aria-expanded="groupMenuOpen"
-            data-testid="registry-group-by"
-            @click="groupMenuOpen = !groupMenuOpen"
+          <TorPopover
+            v-model:open="groupMenuOpen"
+            kind="menu"
+            label="Group the registry by"
           >
-            <span class="rl-group-label">Group by: {{ groupLabel }}</span>
-            <span
-              class="rl-group-caret"
-              :class="{ open: groupMenuOpen }"
-              aria-hidden="true"
-            >▾</span>
-          </button>
-          <div
-            v-if="groupMenuOpen"
-            class="rl-pop rl-group-pop"
-            role="menu"
-            aria-label="Group the registry by"
-          >
-            <button
-              v-for="o in GROUP_BY_OPTIONS"
-              :key="o.value"
-              ref="groupItemEls"
-              type="button"
-              class="rl-pop-item tor-ring-inset"
-              role="menuitemradio"
-              :aria-checked="groupBy === o.value"
-              :data-testid="`registry-group-${o.value}`"
-              @click="pickGroup(o.value)"
+            <template #trigger="{ props: tp }">
+              <button
+                v-bind="tp"
+                type="button"
+                class="rl-group-btn"
+                data-testid="registry-group-by"
+              >
+                <span class="rl-group-label">Group by: {{ groupLabel }}</span>
+                <span
+                  class="rl-group-caret"
+                  :class="{ open: groupMenuOpen }"
+                  aria-hidden="true"
+                >▾</span>
+              </button>
+            </template>
+            <div
+              class="rl-pop-items"
+              @keydown="onGroupKey"
             >
-              <span class="rl-pop-label">{{ o.label }}</span>
-              <span
-                v-if="groupBy === o.value"
-                class="rl-pop-check"
-                aria-hidden="true"
-              >✓</span>
-            </button>
-          </div>
+              <button
+                v-for="o in GROUP_BY_OPTIONS"
+                :key="o.value"
+                ref="groupItemEls"
+                type="button"
+                class="rl-pop-item tor-ring-inset"
+                role="menuitemradio"
+                :aria-checked="groupBy === o.value"
+                :data-testid="`registry-group-${o.value}`"
+                @click="pickGroup(o.value)"
+              >
+                <span class="rl-pop-label">{{ o.label }}</span>
+                <span
+                  v-if="groupBy === o.value"
+                  class="rl-pop-check"
+                  aria-hidden="true"
+                >✓</span>
+              </button>
+            </div>
+          </TorPopover>
         </div>
       </div>
       <!-- quiet lane empty (ux-overhaul P2): NO second watermark —
@@ -1887,12 +1803,12 @@ const showExplainer = computed(
   font-size: var(--tor-text-xs);
   /* fix-mobile-report (the report's rp-scrolled law, the owner's ask
    * 9): the count line folds away once the rows scroll — rows win the
-   * viewport; back at the top it returns. Motion-safe only. */
+   * viewport; back at the top it returns. §6.2's collapse law (L11):
+   * the height SNAPS, only the content fades — never an animated
+   * max-height */
   overflow: hidden;
   max-height: 40px;
-  transition: max-height var(--tor-motion-base) var(--tor-ease-out),
-    opacity var(--tor-motion-base) var(--tor-ease-out),
-    padding var(--tor-motion-base) var(--tor-ease-out);
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
 }
 .lane-scrolled .rl-count {
   max-height: 0;
@@ -2025,51 +1941,16 @@ const showExplainer = computed(
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
-.rl-catwrap {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-}
-
-/* the inline popover (the rp-pop grammar: the report's own values) */
-.rl-pop {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 30;
+/* S4: the menus ride TorPopover (its own panel chrome — overlay bg,
+ * border, radius, the FLOATING shadow, the scroll cap); this is only
+ * the ITEM LIST anatomy inside the engine's panel */
+.rl-pop-items {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 4px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
+  min-width: 170px;
   max-height: 46vh;
   overflow-y: auto;
-}
-.rl-pop-right {
-  left: auto;
-  right: 0;
-  width: max-content;
-  min-width: 170px;
-}
-/* THE CLIPPING FIX (task 4): the teleported Category menu — fixed at
- * the viewport, body-level (the MilestonesTable row-menu law), above
- * every contained scroller and the navigation rail (z-index 2 in the
- * shell's grid); left-aligned under its trigger, viewport-clamped by
- * the script. Declared AFTER .rl-pop so the fixed/z law wins the
- * cascade; the pop skin (border, radius, overlay bg, shadow) rides
- * .rl-pop as ever. */
-.rl-cat-fixed {
-  position: fixed;
-  top: auto;
-  left: auto;
-  right: auto;
-  margin: 0;
-  z-index: 1000;
-  min-width: 170px;
-  width: max-content;
 }
 .rl-pop-item {
   display: flex;
@@ -2100,13 +1981,11 @@ const showExplainer = computed(
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-xs);
 }
-.rl-menu {
-  min-width: 180px;
-}
 .rl-menu-item {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 180px;
   border: 0;
   background: none;
   border-radius: var(--tor-radius-control);
@@ -2121,10 +2000,6 @@ const showExplainer = computed(
 .rl-menu-item:focus-visible {
   background: var(--color-control-bg-hover);
 }
-.rl-menuwrap {
-  position: relative;
-  display: inline-flex;
-}
 
 /* the sort trigger: the report's link-style rp-sortbtn. m6 (the
  * sweep): the label NEVER collapses away — the trigger read icon-only
@@ -2132,11 +2007,6 @@ const showExplainer = computed(
  * viewport is wide), while the report shows its text. The shorter
  * "Sort:" prefix + the direction icon both stay visible at every
  * width; only the squeeze law for the QUICK ROW's paddings remains */
-.sortwrap {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-}
 .sortbtn {
   display: inline-flex;
   align-items: center;
@@ -2161,9 +2031,6 @@ const showExplainer = computed(
 .sort-ico {
   display: inline-flex;
   color: var(--color-text-muted);
-}
-.rl-sort-pop {
-  top: calc(100% + 4px);
 }
 /* SQUEEZED PANES (the report's N2 law): under a 430px filter cluster
  * the quick row tightens its paddings so Category/Override/Sort keep
@@ -2451,12 +2318,6 @@ const showExplainer = computed(
 .rl-group-caret.open {
   transform: rotate(180deg);
 }
-.rl-group-pop {
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-}
-
 /* the group header row (the TreeNodeRow branch anatomy: chevron,
  * label, count pill — 36px, no dividers) */
 .group {
@@ -2606,7 +2467,6 @@ li.group[aria-expanded='true'] .chev {
   color: inherit;
   font: inherit;
   text-transform: inherit;
-  letter-spacing: inherit;
   cursor: pointer;
   padding: 0;
 }

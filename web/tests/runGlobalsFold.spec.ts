@@ -58,15 +58,39 @@ const globals = (): RunGlobalsSection => ({
   ],
 })
 
-function mountFold(g: RunGlobalsSection | null) {
-  return mount(RunGlobalsFold, {
+/** S6: the full-body rung rides ?fs=globals:<id> (useOverlayRoute) —
+ *  every mount carries a real router (memory history) */
+async function makeRouter() {
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+  })
+  await router.push('/report')
+  return router
+}
+
+async function mountFold(g: RunGlobalsSection | null) {
+  const router = await makeRouter()
+  const w = mount(RunGlobalsFold, {
     props: { project: 'demo', testrunId: 'l1', globals: g },
     attachTo: document.body,
+    global: { plugins: [router] },
   })
+  await flushPromises()
+  return w
+}
+
+/** TorFullscreen's exit shrink runs 320ms before its layer pops */
+const settleClose = async () => {
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 400))
+  await flushPromises()
 }
 
 /** open a fold by its header testid and return the toggle button */
-async function openFold(w: ReturnType<typeof mountFold>, title: string) {
+type FoldWrap = Awaited<ReturnType<typeof mountFold>>
+async function openFold(w: FoldWrap, title: string) {
   const btn = w.findAll('button.csec-head').find((b) => b.text().includes(title))
   if (!btn) throw new Error(`fold ${title} not found`)
   await btn.trigger('click')
@@ -89,21 +113,21 @@ afterEach(() => {
 })
 
 describe('the render law (from the envelope, nothing fetched)', () => {
-  it('renders NOTHING when the globals key is absent (a clean run never sees a fold)', () => {
-    const w = mountFold(null)
+  it('renders NOTHING when the globals key is absent (a clean run never sees a fold)', async () => {
+    const w = await mountFold(null)
     expect(w.find('[data-testid="run-globals-fold"]').exists()).toBe(false)
     expect(w.text()).toBe('')
     w.unmount()
   })
 
-  it('renders NOTHING for an empty section (every count zero)', () => {
-    const w = mountFold({ counts: { errors: 0, attachments: 0, stdout: 0, stderr: 0, total: 0 }, artifacts: [] })
+  it('renders NOTHING for an empty section (every count zero)', async () => {
+    const w = await mountFold({ counts: { errors: 0, attachments: 0, stdout: 0, stderr: 0, total: 0 }, artifacts: [] })
     expect(w.find('[data-testid="run-globals-fold"]').exists()).toBe(false)
     w.unmount()
   })
 
-  it('two C2 folds, ERRORS FIRST, collapsed by default, counts on the headers, no fetch on render', () => {
-    const w = mountFold(globals())
+  it('two C2 folds, ERRORS FIRST, collapsed by default, counts on the headers, no fetch on render', async () => {
+    const w = await mountFold(globals())
     const heads = w.findAll('button.csec-head')
     expect(heads.length).toBe(2)
     // errors lead (the TUI's order)
@@ -123,7 +147,7 @@ describe('the render law (from the envelope, nothing fetched)', () => {
 
 describe('error rows: the capped preview + the open-full expand', () => {
   it('each error carries name, environment, source and the ANSI-clean capped preview', async () => {
-    const w = mountFold(globals())
+    const w = await mountFold(globals())
     await openFold(w, 'Global errors')
     const rows = w.findAll('[data-testid="global-error"]')
     expect(rows.length).toBe(2)
@@ -139,94 +163,95 @@ describe('error rows: the capped preview + the open-full expand', () => {
     w.unmount()
   })
 
-  it('Open full fetches the body endpoint ONLY on click, into the C2 dialog; Esc closes and returns focus', async () => {
+  it('Open full fetches the body endpoint ONLY on click, into the ?fs=globals rung; Esc closes and returns focus', async () => {
     apiBlobMock.mockResolvedValue(textBlob('RuntimeError: DB unreachable\n' + 'frame line\n'.repeat(900)))
-    const w = mountFold(globals())
+    const w = await mountFold(globals())
     await openFold(w, 'Global errors')
     // still nothing fetched: only the click opens the body plane
     expect(apiBlobMock).not.toHaveBeenCalled()
     const btn = w.findAll('[data-testid="global-error-open-full"]')[0]!
     // jsdom does not focus on synthetic clicks: focus the trigger the
-    // way a real click would (the component captures it for the return)
+    // way a real click would (the layer stack captures the opener for
+    // the return)
     ;(btn.element as HTMLButtonElement).focus()
     await btn.trigger('click')
     await flushPromises()
     // the run-scoped body endpoint, project + testrun + id encoded
     expect(apiBlobMock).toHaveBeenCalledTimes(1)
     expect(apiBlobMock.mock.calls[0]![0]).toBe('/api/v1/projects/demo/testruns/l1/artifacts/ge1')
-    // the C2 expand pattern: modal semantics, focus lands INSIDE
-    const dialog = document.body.querySelector('[data-testid="global-error-dialog"]')!
+    // S6: the rung is ?fs=globals:<id> on the TorFullscreen engine —
+    // modal semantics, focus lands on the panel, the title names it
+    const dialog = document.body.querySelector('[data-testid="tor-fullscreen"]')!
     expect(dialog).toBeTruthy()
     expect(dialog.getAttribute('role')).toBe('dialog')
     expect(dialog.getAttribute('aria-modal')).toBe('true')
-    // the overlay is labelled by the REAL name element (aria-labelledby
-    // beats a duplicated aria-label in AT)
     const labelledBy = dialog.getAttribute('aria-labelledby')
     expect(labelledBy).toBeTruthy()
     expect(document.getElementById(labelledBy!)?.textContent).toContain('environment bootstrap failed')
-    expect((document.activeElement as HTMLElement).closest('.rgf-modal-panel')).toBeTruthy()
+    expect(document.activeElement).toBe(dialog)
     // the FULL body (beyond the 4 KiB preview) renders
     const body = dialog.querySelector('[data-testid="global-error-full-body"]')
     expect(body!.textContent).toContain('frame line')
     expect(body!.textContent!.length).toBeGreaterThan(4096)
-    // Esc closes the dialog and returns focus to the trigger
+    // Esc closes the fullscreen and returns focus to the trigger
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    await flushPromises()
-    expect(document.body.querySelector('[data-testid="global-error-dialog"]')).toBeNull()
+    await settleClose()
+    expect(document.body.querySelector('[data-testid="global-error-full-body"]')).toBeNull()
     expect(document.activeElement).toBe(btn.element)
     w.unmount()
   })
 
-  it('focus lands inside the dialog BEFORE the body resolves (the fetch window never leaves focus behind the backdrop)', async () => {
+  it('focus lands on the panel BEFORE the body resolves (the fetch window never leaves focus behind)', async () => {
     let release!: (b: Blob) => void
     apiBlobMock.mockImplementation(
       async () => new Promise<Blob>((res) => (release = res)),
     )
-    const w = mountFold(globals())
+    const w = await mountFold(globals())
     await openFold(w, 'Global errors')
     const btn = w.findAll('[data-testid="global-error-open-full"]')[0]!
     ;(btn.element as HTMLButtonElement).focus()
     await btn.trigger('click')
-    // the fetch is STILL PENDING, yet the modal panel already holds
-    // focus (fix round: the panel focuses before the apiBlob call)
+    // the rung's route write settles (one microtask batch): the panel
+    // opens and the fetch FIRES — then stays pending
+    await flushPromises()
+    // the fetch is STILL PENDING, yet the fullscreen panel already
+    // holds focus (the layer takes focus on open, before any load)
     expect(apiBlobMock).toHaveBeenCalledTimes(1)
-    expect((document.activeElement as HTMLElement).closest('.rgf-modal-panel')).toBeTruthy()
+    const dialog = document.body.querySelector('[data-testid="tor-fullscreen"]')!
+    expect(document.activeElement).toBe(dialog)
     release(textBlob('the late body'))
     await flushPromises()
     expect(document.body.querySelector('[data-testid="global-error-full-body"]')!.textContent).toContain('the late body')
     w.unmount()
   })
 
-  it('the FOCUS TRAP: Tab from the LAST control wraps to the first; Shift+Tab from the first wraps back', async () => {
+  it('CONTAINMENT (S6): while the fullscreen is open every body child outside its layer is inert (§7.3 M3b — the stack owns it, no Tab handler)', async () => {
     apiBlobMock.mockResolvedValue(textBlob('body'))
-    const w = mountFold(globals())
+    const w = await mountFold(globals())
     await openFold(w, 'Global errors')
     await w.findAll('[data-testid="global-error-open-full"]')[0]!.trigger('click')
     await flushPromises()
-    const panel = document.body.querySelector('.rgf-modal-panel') as HTMLElement
-    // the dialog's focusable cycle: copy, download, close (the panel
-    // itself is the tabindex=-1 landing pad, not a tab stop)
-    const buttons = Array.from(panel.querySelectorAll('button'))
-    expect(buttons.length).toBe(3)
-    const [first, , last] = [buttons[0]!, buttons[1]!, buttons[2]!]
-    // Tab from the last control wraps to the first
-    last.focus()
-    last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-    expect(document.activeElement).toBe(first)
-    // Shift+Tab from the first wraps back to the last
-    first.focus()
-    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
-    expect(document.activeElement).toBe(last)
+    const layer = document.body.querySelector('[data-tor-layer]')
+    expect(layer).toBeTruthy()
+    // the fold's mount sits OUTSIDE the layer container: its
+    // body-level ancestor is inert — the page behind the modal is
+    // unreachable by Tab by construction
+    const foldRoot = w.element as HTMLElement
+    const bodyChild = foldRoot.closest('body > *')
+    expect(bodyChild && bodyChild !== layer).toBeTruthy()
+    expect(bodyChild!.hasAttribute('inert')).toBe(true)
+    // the layer container itself (the fullscreen) is NOT inert
+    expect(layer!.hasAttribute('inert')).toBe(false)
     w.unmount()
   })
 
   it('a failed full-body fetch renders the honest error state, never a stuck dialog', async () => {
     apiBlobMock.mockRejectedValue(new Error('artifact pruned'))
-    const w = mountFold(globals())
+    const w = await mountFold(globals())
     await openFold(w, 'Global errors')
     await w.findAll('[data-testid="global-error-open-full"]')[0]!.trigger('click')
     await flushPromises()
-    const dialog = document.body.querySelector('[data-testid="global-error-dialog"]')!
+    const dialog = document.body.querySelector('[data-testid="tor-fullscreen"]')!
     expect(dialog.querySelector('[role="alert"]')!.textContent).toContain('artifact pruned')
     w.unmount()
   })
@@ -234,7 +259,7 @@ describe('error rows: the capped preview + the open-full expand', () => {
 
 describe('the attachment viewer reuse (never re-invented)', () => {
   it('attachment + capture rows render through AttachmentChip, pointed at the run-artifact body endpoint', async () => {
-    const w = mountFold(globals())
+    const w = await mountFold(globals())
     await openFold(w, 'Global attachments')
     // the landed text attachment + the stdout capture: text-plane chips
     expect(w.find('[data-att-kind="text"]').exists()).toBe(true)
@@ -255,7 +280,7 @@ describe('the attachment viewer reuse (never re-invented)', () => {
 
   it('opening a chip fetches the RUN-PLANE body URL (the override), never the per-result attachment mount', async () => {
     apiBlobMock.mockResolvedValue(textBlob('captured stdout tail'))
-    const w = mountFold(globals())
+    const w = await mountFold(globals())
     await openFold(w, 'Global attachments')
     const chipBtn = w.findAll('[data-testid="att-chip-text"]').at(-1)!
     await chipBtn.trigger('click')

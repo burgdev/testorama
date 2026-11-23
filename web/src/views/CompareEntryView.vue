@@ -55,10 +55,11 @@ const mappable = computed(() => {
   return null
 })
 
-/** non-own query keys ride along (the back-link law: ?tab, ?nav, ?show) */
+/** non-own query keys ride along (the back-link law: ?tab, ?nav
+ *  (+ its navcol rename), ?show) */
 const passthrough = computed<Record<string, string>>(() => {
   const out: Record<string, string> = {}
-  for (const k of ['tab', 'nav', 'show']) {
+  for (const k of ['tab', 'nav', 'navcol', 'show']) {
     const v = q(k)
     if (v) out[k] = v
   }

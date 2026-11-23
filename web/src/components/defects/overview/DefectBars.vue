@@ -220,11 +220,12 @@ rect.link {
   cursor: pointer;
   fill: var(--tor-seg-failed);
   transition: fill var(--tor-motion-fast) var(--tor-ease-out);
+  /* SVG shapes take no outline box; the focus ring is the STROKE below */
+  outline: none;
 }
 rect.link:hover,
 rect.link:focus-visible {
   fill: var(--color-status-failed-chart-fill);
-  outline: none;
 }
 rect.link:focus-visible {
   /* a visible focus ring on the data itself (never color alone) */

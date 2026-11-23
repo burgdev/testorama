@@ -138,6 +138,15 @@ function bindingKeys(b: KeyBinding): string {
   return b.mod ? `Ctrl+${b.key ?? ''}` : (b.key ?? '')
 }
 
+/** the help sheet's key SPELL-OUT (the S4 fix round): a shifted
+ *  letter binding ('X' matches `e.key` only with Shift held) reads
+ *  `Shift+X` — never a bare capital beside its lowercase sibling
+ *  (the old hand-written sheet already said Shift+X) */
+function helpKeys(b: KeyBinding): string {
+  const raw = bindingKeys(b)
+  return /^[A-Z]$/.test(raw) ? `Shift+${raw}` : raw
+}
+
 function detectConflict(b: KeyBinding): void {
   for (const other of bindings.values()) {
     if (other === b || other.reserved || b.reserved) continue
@@ -294,6 +303,17 @@ export function __clearRegisteredKeys(): void {
 export function keyHelp(): HelpGroup[] {
   const top = topModalLayer()
   const active = [...bindings.values()].filter((b) => b.when?.() !== false)
+  // THE TAKEN-KEY LAW (the S4 fix round): a key a live surface or
+  // top-layer binding owns is TAKEN — the global grammar's same-key
+  // entry would describe an action the key does not do there (with a
+  // defect open, `f` marks it fixed; listing `f Zen` under Everywhere
+  // would be the lie the interim gate's own comment warns about). The
+  // surface wins the sheet the way it wins the dispatch
+  const taken = new Set(
+    active
+      .filter((b) => b.scope === 'surface' || (top !== null && b.scope === 'layer' && b.layer === top))
+      .map(bindingKeys),
+  )
   const group = (name: string, list: KeyBinding[]): HelpGroup | null => {
     const seen = new Set<string>()
     const entries = list
@@ -304,12 +324,12 @@ export function keyHelp(): HelpGroup[] {
         return true
       })
       .sort((a, b) => bindingKeys(a).localeCompare(bindingKeys(b)))
-      .map((b) => ({ keys: bindingKeys(b), label: b.reserved ? `${b.label} (reserved)` : b.label }))
+      .map((b) => ({ keys: helpKeys(b), label: b.reserved ? `${b.label} (reserved)` : b.label }))
     return entries.length ? { group: name, entries } : null
   }
   const layerBindings = active.filter((b) => b.scope === 'layer' && b.layer === top)
   const surface = active.filter((b) => b.scope === 'surface')
-  const global = active.filter((b) => b.scope === 'global')
+  const global = active.filter((b) => b.scope === 'global' && !taken.has(bindingKeys(b)))
   return [
     ...(top && layerBindings.length ? [group('In this dialog', layerBindings)]! : []),
     ...[group('On this page', surface)]!,

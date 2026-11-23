@@ -96,6 +96,7 @@ import { humanDuration } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import { shortId } from '@/lib/entityId'
 import TorIcon from '@/components/TorIcon.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import CompareButton from '@/components/report/compare/CompareButton.vue'
@@ -126,9 +127,11 @@ function primaryLabel(r: RunsRowData): string {
   return r.caseFullName || r.resultFullName || r.caseName || r.resultId
 }
 
-/** the auxiliary mono id (res_ + 7; the full id rides the title) */
+/** the auxiliary mono id: the ULID display law's RESULT form (RES- +
+ * the last 7 body chars) through lib/entityId — the full id rides the
+ * title (S4: the old front cut is retired) */
 function ridShort(rid: string): string {
-  return rid.slice(0, 11)
+  return shortId('result', rid)
 }
 
 function matchTitle(state: RunsRowData['matchState']): string {
@@ -490,7 +493,7 @@ function statusWord(r: RunsRowData): string {
 }
 .r-caret {
   color: var(--color-text-muted);
-  transition: transform var(--tor-motion-fast) cubic-bezier(0.25, 1, 0.5, 1);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }
 .r-caret:not(.open) {
   transform: rotate(-90deg);

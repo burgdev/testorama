@@ -28,7 +28,7 @@ import { join } from 'node:path'
 import { reactive } from 'vue'
 import DefectView from '@/components/defects/DefectView.vue'
 import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
-import { DEFECTS_KEYMAP } from '@/components/defects/keymap'
+import { DEFECTS_KEY_ROWS } from '@/components/defects/keymap'
 import { stateLabel } from '@/components/defects/workflow'
 import type { Mute } from '@/api/types'
 import type { SignatureDefect } from '@/components/defects/signature'
@@ -304,15 +304,14 @@ describe('M4: no wire words, every surface has a visible entry', () => {
   })
 
   it('the ? sheet lists Shift+C and speaks the verb table, never the wire verbs', () => {
-    const detail = DEFECTS_KEYMAP.find((s) => s.title === 'Detail')!
-    const rows = Object.fromEntries(detail.rows)
-    expect(rows['Shift+C']).toBe('pick what to compare')
+    const rows = Object.fromEntries(DEFECTS_KEY_ROWS.map(({ key: k, label }) => [k, label]))
+    expect(rows['C']).toBe('pick what to compare')
     expect(rows['v']).toBe('close as fixed')
     expect(rows['i']).toBe('close as not a defect (opens the strip)')
     expect(rows['a']).toBe('acknowledge')
     expect(rows['f']).toBe('mark fixed')
     // the wire words never ride the sheet
-    const sheet = DEFECTS_KEYMAP.flatMap((s) => s.rows.map(([, what]) => what)).join(' ')
+    const sheet = DEFECTS_KEY_ROWS.map(({ label }) => label).join(' ')
     expect(sheet).not.toMatch(/\bverify\b/)
     expect(sheet).not.toMatch(/\binvalidate\b/)
   })

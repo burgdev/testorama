@@ -31,10 +31,22 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+// S6: the fullscreen rides the ?fs= query rung (useOverlayRoute) —
+// every mount carries a real router; the dialog tests push the rung
+const makeRouter = async () => {
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const { routes } = await import('@/router/routes')
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push('/')
+  return router
+}
+
 async function mountTb(props: Record<string, unknown> = {}) {
+  const router = await makeRouter()
   const w = mount(TracebackView, {
     props: { message: 'AssertionError: 5898 != 6797', trace: PY_TRACE, testid: 'err', ...props },
     attachTo: document.body,
+    global: { plugins: [router] },
   })
   await flushPromises()
   return w
@@ -75,15 +87,11 @@ describe('TracebackView', () => {
     await w.find('[data-testid="step-error-0-more"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="step-error-0-body"]').classes()).not.toContain('clamped')
-    // the fullscreen dialog teleports to body
-    expect(document.querySelector('[data-testid="step-error-0-dialog"]')).toBeNull() // closed
-    const fsBtn = w.findAll('.tbv-strip-actions span').at(-1)
-    ;(fsBtn?.element as HTMLElement)?.querySelector('button, .preact-island')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    ;(fsBtn?.element as HTMLElement)?.click()
-    await flushPromises()
-    const dlg = document.querySelector('[data-testid="step-error-0-dialog"]')
-    // (island-driven open may need the strip button; assert via component vm fallback)
-    expect(dlg || w.vm).toBeTruthy()
+    // S6: the inline variant carries NO fullscreen affordance (the
+    // rung needs a result-scoped key; the clamp's Show more is the
+    // inline expansion) — nothing mounts, nothing navigates
+    expect(document.querySelector('[data-testid="step-error-0-dialog"]')).toBeNull()
+    expect(w.find('[title="Open fullscreen"]').exists()).toBe(false)
     w.unmount()
   })
 
@@ -143,13 +151,19 @@ describe('TracebackView — report-v3 item 3 (clip, wrap, moved actions)', () =>
     expect(body2.text()).toContain('the tail line')
     expect(body2.find('[data-testid="clip-clip"]').attributes('aria-expanded')).toBe('true')
     expect(body2.find('[data-testid="clip-clip"]').text()).toContain('show less')
-    // the exposed openFullscreen → the DIALOG carries the FULL trace
-    const vm = w.vm as unknown as { openFullscreen: () => void }
+    // the exposed openFullscreen → the ?fs=trace: rung opens the
+    // TorFullscreen artifact carrying the FULL trace (every line)
+    const w2 = await mountTb({ trace: LONG_TRACE, testid: 'clip', fsKey: 'r1' })
+    await w2.find('[data-testid="clip-message"]').trigger('click')
+    const vm = w2.vm as unknown as { openFullscreen: () => void }
     vm.openFullscreen()
     await flushPromises()
-    const dlg = document.querySelector('[data-testid="clip-dialog"]')
+    await flushPromises()
+    // TorFullscreen's own testid (attrs never fall through Teleport)
+    const dlg = document.querySelector('[data-testid="tor-fullscreen"]')
     expect(dlg?.textContent).toContain('mod_29')
     w.unmount()
+    w2.unmount()
   })
 
   it('block variant: at or under the clip there is NO "…" row (the clip is a long-trace affordance only)', async () => {
@@ -184,7 +198,7 @@ describe('TracebackView — report-v3 item 3 (clip, wrap, moved actions)', () =>
   })
 
   it('stripActions=false: the strip keeps wrap + syntax only — download/fullscreen are the HOST\u2019s (exposed methods)', async () => {
-    const w = await mountTb({ testid: 'host', stripActions: false })
+    const w = await mountTb({ testid: 'host', stripActions: false, fsKey: 'rh' })
     const strip = w.find('.tbv-strip-actions')
     expect(strip.exists()).toBe(true)
     expect(strip.find('[data-testid="host-wrap"]').exists()).toBe(true)
@@ -196,7 +210,7 @@ describe('TracebackView — report-v3 item 3 (clip, wrap, moved actions)', () =>
     expect(typeof vm.openFullscreen).toBe('function')
     vm.openFullscreen()
     await flushPromises()
-    expect(document.querySelector('[data-testid="host-dialog"]')).toBeTruthy()
+    expect(document.querySelector('[data-testid="tor-fullscreen"]')).toBeTruthy()
     w.unmount()
   })
 })

@@ -35,6 +35,8 @@
  * the pairing wire (reported to the C3 owner).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useZen } from '@/composables/useZen'
+import TorIcon from '@/components/TorIcon.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, ResultDetail, ResultItem, TestRunDetail } from '@/api/types'
@@ -737,7 +739,19 @@ function onBodyResize() {
   bodyWidth.value = bodyEl.value?.clientWidth ?? 0
   split.value = clampSplit(split.value)
 }
+/** ZEN (S6, §7.6): the compare page is a ZEN_ROUTES surface — the
+ *  toolbar writer (f/Esc/the exit pill ride the shell + the registry);
+ *  `zenOn` top-level so the template unwraps it (the vue-tsc catch) */
+const zen = useZen()
+const zenOn = zen.active
+/** the no-remount probe counter (§7.6): ds-report-zen reads it across
+ *  zen toggles — a remount would build a fresh node without it */
+let mountTotal = 0
+const mountN = ref<string | null>(null)
+
 onMounted(() => {
+  mountTotal += 1
+  mountN.value = String(mountTotal)
   bodyWidth.value = bodyEl.value?.clientWidth ?? 0
   window.addEventListener('resize', onBodyResize)
 })
@@ -820,6 +834,7 @@ const pageTitle = 'Compare'
     class="cv tor-type-v1"
     data-testid="testrun-compare"
     :data-mode="mode"
+    :data-tor-mount="mountN"
   >
     <!-- the header: the page's h1 + the two selectors + swap + delta
          strip. ONE SHELL (fix-one-shell M4): the trail lives in the
@@ -829,6 +844,22 @@ const pageTitle = 'Compare'
         <h1 class="cv-title">
           {{ pageTitle }}
         </h1>
+        <button
+          v-if="zen.capable"
+          type="button"
+          class="cv-zen"
+          data-testid="compare-zen"
+          :class="{ on: zenOn }"
+          :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
+          :aria-label="zenOn ? 'Exit zen' : 'Zen'"
+          :aria-pressed="zenOn"
+          @click="zen.toggle()"
+        >
+          <TorIcon
+            name="maximize"
+            :size="13"
+          />
+        </button>
         <span class="cv-side">
           <span class="cv-side-label">Base</span>
           <RunSwitcher
@@ -1150,7 +1181,7 @@ const pageTitle = 'Compare'
   flex: none;
   font-size: var(--tor-text-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .cv-swap {
@@ -1216,7 +1247,7 @@ const pageTitle = 'Compare'
 .cv-mode-btn.on {
   background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* the delta strip's own rules retired with the markup (B1/D4: the

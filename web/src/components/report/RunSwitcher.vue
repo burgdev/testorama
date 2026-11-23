@@ -28,7 +28,7 @@
  * returns focus to the trigger. Options are li[role=option] with real
  * ids so the active descendant is always addressable.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { ListEnvelope, TestRunDetail, TestRunItem } from '@/api/types'
 import { absTime, relTime } from '@/lib/format'
@@ -36,6 +36,8 @@ import { quoteValue } from '@/lib/rsql'
 import CounterBar from '@/components/CounterBar.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
+import TorLoadMore from '@/components/ui/TorLoadMore.vue'
 
 /** a list row; `properties` is the wire gap noted above — optional,
  * rendered the moment the server ships it */
@@ -82,6 +84,10 @@ const open = ref(false)
 const loading = ref(false)
 const error = ref('')
 const rows = ref<SwitchRun[]>([])
+const rootEl = ref<HTMLElement | null>(null)
+/** the list's full count (the envelope's page block; the pager's
+ * "N of M" line) */
+const runsTotal = ref(0)
 /** the next page's keyset cursor, parsed off links.next (the client
  * builds relative URLs; the envelope's next link is absolute) */
 let afterCursor = ''
@@ -101,13 +107,13 @@ watch(
     onlyRef.value = !!v
     rows.value = []
     afterCursor = ''
+    runsTotal.value = 0
     if (open.value) void loadPage()
   },
   { immediate: true },
 )
 const filterText = ref('')
 const active = ref(-1)
-const triggerEl = ref<HTMLButtonElement | null>(null)
 const filterEl = ref<HTMLInputElement | null>(null)
 const popEl = ref<HTMLElement | null>(null)
 const uid = `rs-${Math.random().toString(36).slice(2, 9)}`
@@ -133,6 +139,7 @@ async function loadPage(after = '') {
     )
     if (mySeq !== seq) return // a newer page or a rescope owns the list
     rows.value = after ? rows.value.concat(env.data ?? []) : (env.data ?? [])
+    runsTotal.value = env.page?.total ?? rows.value.length
     const next = env.links?.next ?? ''
     afterCursor = next ? new URL(next, window.location.origin).searchParams.get('after') ?? '' : ''
   } catch (err) {
@@ -211,36 +218,48 @@ function runTitle(r: SwitchRun): string {
 }
 
 // --- open / close / select ---------------------------------------------------------------
+// S6: TorPopover owns the trigger's open/close/outside/Esc and the
+// focus return; THIS component keeps the combobox's own roving (§3.6)
 
-function openMenu() {
-  if (open.value) {
-    close()
-    return
-  }
-  open.value = true
+/** the panel's opening settles the list state once (the fetch, the
+ *  active option) — driven by the open flag itself (the trigger's
+ *  tp.onClick and ArrowDown's pin both land here through the v-model) */
+watch(open, (on) => {
+  if (!on) return
   filterText.value = ''
   if (!rows.value.length && !loading.value) void loadPage()
   const at = visible.value.findIndex((r) => r.id === props.current)
   active.value = at >= 0 ? at : (visible.value.length ? 0 : -1)
   void nextTick(() => filterEl.value?.focus())
+})
+
+function close() {
+  open.value = false
 }
 
-function close(focusTrigger = true) {
+/** focus leaving the popover (Tab past the footer buttons) closes it —
+ * THE S6 FIX ROUND's restore (the opus review's item 4: the old
+ * engine's relay was retired with the TorPopover migration and the
+ * path was silently lost). Kept as a component-scoped `@focusout` on
+ * the panel — never a document listener (L4's one outside-click
+ * engine stays TorPopover's) — and never when focus lands INSIDE the
+ * panel, on the TRIGGER (its own click owns the toggle), or on a null
+ * relatedTarget (a click in flight — the mousedown blur — which the
+ * pointerdown engine owns; closing here would kill the pick). The
+ * engine-level adoption (TorPopover owning focus containment) is the
+ * hand-back note to the layers lane. */
+function onPopFocusout(e: FocusEvent) {
   if (!open.value) return
-  open.value = false
-  if (focusTrigger) triggerEl.value?.focus()
+  const to = e.relatedTarget as Node | null
+  if (!to) return
+  if (popEl.value?.contains(to)) return
+  if (to instanceof Node && rootEl.value?.contains(to)) return
+  close()
 }
 
 function pick(r: SwitchRun) {
   close()
   if (r.id !== props.current) emit('select', r)
-}
-
-function onTriggerKey(e: KeyboardEvent) {
-  if (!open.value && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-    e.preventDefault()
-    openMenu()
-  }
 }
 
 /** the combobox keys on the filter input (the filter bar's shape):
@@ -305,6 +324,7 @@ function toggleScope() {
   filterText.value = ''
   rows.value = []
   afterCursor = ''
+  runsTotal.value = 0
   void loadPage()
 }
 
@@ -312,30 +332,10 @@ function retry() {
   void loadPage()
 }
 
-// --- click-outside (the popover closes when focus or a click leaves it) ---------------
-
-function onDocPointer(e: Event) {
-  if (!open.value) return
-  const t = e.target as Node | null
-  if (popEl.value?.contains(t) || triggerEl.value?.contains(t)) return
-  close(false)
-}
-
-onMounted(() => document.addEventListener('pointerdown', onDocPointer))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
-
-/** focus leaving the popover (Tab past the footer buttons) closes it —
- * never when focus lands INSIDE (an option, the footer) or on the
- * trigger (its own click owns the toggle), and never on a null
- * relatedTarget: that is a click in flight (mousedown blur), which the
- * pointerdown listener owns — closing here would kill the pick */
-function onPopFocusout(e: FocusEvent) {
-  if (!open.value) return
-  const to = e.relatedTarget as Node | null
-  if (!to) return
-  if (popEl.value?.contains(to) || triggerEl.value?.contains(to)) return
-  close(false)
-}
+// (S6) outside-pointerdown close, Esc and the focus RETURN are the
+// layer stack's through TorPopover (L4/L15's one engine); the one
+// relay TorPopover does not own — focus LEAVING the panel closing it
+// — is the component's own @focusout above (the fix round's restore)
 
 // the project can change under a mounted switcher (C4's page scope):
 // the cached rows belong to the old project — drop and reload on open
@@ -368,216 +368,227 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 </script>
 
 <template>
-  <span class="rs">
-    <button
-      ref="triggerEl"
-      type="button"
-      class="rs-trigger"
-      data-testid="run-switcher"
-      :aria-label="`${triggerLabel}: ${currentRow ? runTitle(currentRow) : current}`"
-      :aria-expanded="open"
-      aria-haspopup="listbox"
-      :title="triggerLabel"
-      @click="openMenu"
-      @keydown="onTriggerKey"
+  <span
+    ref="rootEl"
+    class="rs"
+  >
+    <TorPopover
+      v-model:open="open"
+      kind="listbox"
+      :label="role === 'base' ? 'Compare base candidates' : 'Test runs of this project'"
+      placement="bottom-start"
+      :width="400"
     >
-      <span
-        class="tor-status-dot rs-dot"
-        :class="(currentRow?.verdict || 'unknown') + (currentRow?.lifecycle === 'live' ? ' live-run' : '')"
-        :data-status="currentRow?.verdict || 'unknown'"
-        aria-hidden="true"
-      />
-      <span class="rs-trigger-name">{{ currentRow ? runTitle(currentRow) : current }}</span>
-      <TorIcon
-        class="rs-caret"
-        name="chevron-down"
-        :size="12"
-      />
-    </button>
-
-    <div
-      v-if="open"
-      ref="popEl"
-      class="rs-pop"
-      data-testid="run-switcher-pop"
-      @keydown.escape="close()"
-      @focusout="onPopFocusout"
-    >
-      <div class="rs-search">
-        <TorIcon
-          name="search"
-          :size="12"
-        />
-        <input
-          ref="filterEl"
-          v-model="filterText"
-          class="rs-filter"
-          type="text"
-          role="combobox"
-          :aria-expanded="visible.length > 0"
-          :aria-controls="`${uid}-list`"
-          :aria-activedescendant="activeId"
-          aria-autocomplete="list"
-          :aria-label="role === 'base' ? 'Quick filter the compare base candidates' : 'Quick filter runs'"
-          placeholder="Quick filter: title, ref, verdict, labels"
-          spellcheck="false"
-          data-testid="run-switcher-filter"
-          @keydown="onFilterKey"
-        >
+      <template #trigger="{ props: tp, pin }">
         <button
-          v-if="filterText"
+          v-bind="tp"
           type="button"
-          class="rs-filter-x"
-          aria-label="Clear the quick filter"
-          data-testid="run-switcher-filter-clear"
-          @click="filterText = ''"
+          class="rs-trigger"
+          data-testid="run-switcher"
+          :aria-label="`${triggerLabel}: ${currentRow ? runTitle(currentRow) : current}`"
+          :title="triggerLabel"
+          @keydown.down.prevent="pin()"
+          @keydown.up.prevent="pin()"
         >
+          <span
+            class="tor-status-dot rs-dot"
+            :class="(currentRow?.verdict || 'unknown') + (currentRow?.lifecycle === 'live' ? ' live-run' : '')"
+            :data-status="currentRow?.verdict || 'unknown'"
+            aria-hidden="true"
+          />
+          <span class="rs-trigger-name">{{ currentRow ? runTitle(currentRow) : current }}</span>
           <TorIcon
-            name="x"
+            class="rs-caret"
+            name="chevron-down"
             :size="12"
           />
         </button>
-      </div>
+      </template>
 
-      <p
-        v-if="loading && !rows.length"
-        class="rs-state"
-        aria-busy="true"
+      <div
+        v-if="open"
+        ref="popEl"
+        class="rs-pop"
+        data-testid="run-switcher-pop"
+        @focusout="onPopFocusout"
       >
-        Loading runs…
-      </p>
-      <p
-        v-else-if="error"
-        class="rs-state bad"
-        role="alert"
-      >
-        Could not load runs: {{ error }}
-        <button
-          type="button"
-          class="rs-mini"
-          data-testid="run-switcher-retry"
-          @click="retry"
+        <div class="rs-search">
+          <TorIcon
+            name="search"
+            :size="12"
+          />
+          <input
+            ref="filterEl"
+            v-model="filterText"
+            class="rs-filter"
+            type="text"
+            role="combobox"
+            :aria-expanded="visible.length > 0"
+            :aria-controls="`${uid}-list`"
+            :aria-activedescendant="activeId"
+            aria-autocomplete="list"
+            :aria-label="role === 'base' ? 'Quick filter the compare base candidates' : 'Quick filter runs'"
+            placeholder="Quick filter: title, ref, verdict, labels"
+            spellcheck="false"
+            data-testid="run-switcher-filter"
+            @keydown="onFilterKey"
+          >
+          <button
+            v-if="filterText"
+            type="button"
+            class="rs-filter-x"
+            aria-label="Clear the quick filter"
+            data-testid="run-switcher-filter-clear"
+            @click="filterText = ''"
+          >
+            <TorIcon
+              name="x"
+              :size="12"
+            />
+          </button>
+        </div>
+
+        <p
+          v-if="loading && !rows.length"
+          class="rs-state"
+          aria-busy="true"
         >
-          Retry
-        </button>
-      </p>
-      <p
-        v-else-if="!visible.length"
-        class="rs-state"
-      >
-        No runs match
-        <template v-if="filterText">
-          “{{ filterText.trim() }}”
+          Loading runs…
+        </p>
+        <p
+          v-else-if="error"
+          class="rs-state bad"
+          role="alert"
+        >
+          Could not load runs: {{ error }}
           <button
             type="button"
             class="rs-mini"
-            data-testid="run-switcher-clear"
-            @click="filterText = ''"
+            data-testid="run-switcher-retry"
+            @click="retry"
           >
-            Clear filter
+            Retry
           </button>
-        </template>
-      </p>
+        </p>
+        <p
+          v-else-if="!visible.length"
+          class="rs-state"
+        >
+          No runs match
+          <template v-if="filterText">
+            “{{ filterText.trim() }}”
+            <button
+              type="button"
+              class="rs-mini"
+              data-testid="run-switcher-clear"
+              @click="filterText = ''"
+            >
+              Clear filter
+            </button>
+          </template>
+        </p>
 
-      <ul
-        v-if="visible.length"
-        :id="`${uid}-list`"
-        class="rs-list"
-        role="listbox"
-        :aria-label="role === 'base' ? 'Compare base candidates' : 'Test runs of this project'"
-      >
-        <li
-          v-for="(r, i) in visible"
-          :id="`${uid}-opt-${i}`"
-          :key="r.id"
-          role="option"
-          :aria-selected="i === active"
-          class="rs-opt"
-          :class="{ active: i === active, current: r.id === current }"
-          :data-testid="`run-switcher-opt-${r.id}`"
-          :aria-label="`${runTitle(r)}, ${r.verdict || r.lifecycle}`"
-          @click="pick(r)"
-          @mousemove="active = i"
+        <ul
+          v-if="visible.length"
+          :id="`${uid}-list`"
+          class="rs-list"
+          role="listbox"
+          :aria-label="role === 'base' ? 'Compare base candidates' : 'Test runs of this project'"
         >
-          <span class="rs-row1">
-            <StatusLabel
-              class="rs-status"
-              :status="r.verdict || 'unknown'"
-            />
-            <span
-              v-if="r.lifecycle === 'live'"
-              class="rs-live"
-            ><span
-              class="tor-live-dot"
-              aria-hidden="true"
-            /> live</span>
-            <span
-              class="rs-title"
-              :title="runTitle(r)"
-            >{{ runTitle(r) }}</span>
-            <span
-              class="rs-when tor-nums"
-              :title="absTime(r.startedAt || r.createdAt)"
-            >{{ relTime(r.startedAt || r.createdAt) }}</span>
-          </span>
-          <span class="rs-row2">
-            <CounterBar
-              class="rs-counters"
-              :counts="r.counters"
-            />
-            <span
-              v-for="l in rowLabels(r)"
-              :key="l.key"
-              class="rs-chip tor-mono"
-              :data-testid="`run-switcher-label-${l.key}`"
-              :title="`${l.key}: ${l.value}`"
-            >{{ l.key }}:{{ l.value }}</span>
-            <span
-              v-if="hint && hint.id === r.id && hint.resolved === 'default'"
-              class="rs-mark rs-mark-base"
-              :title="hint.policy ? `the default compare base (history policy: ${hint.policy})` : 'the default compare base under the history policy'"
-            >compare base{{ hint.policy ? ` · ${hint.policy}` : '' }}</span>
-            <span
-              v-if="r.id === current"
-              class="rs-mark rs-mark-current"
-            >this run</span>
-            <span
-              v-if="r.hidden"
-              class="rs-mark rs-mark-hidden"
-              :title="`hidden by ${r.hiddenBy || 'unknown'}${r.hiddenReason ? `: ${r.hiddenReason}` : ''}`"
-            >hidden</span>
-          </span>
-        </li>
-      </ul>
+          <li
+            v-for="(r, i) in visible"
+            :id="`${uid}-opt-${i}`"
+            :key="r.id"
+            role="option"
+            :aria-selected="i === active"
+            class="rs-opt"
+            :class="{ active: i === active, current: r.id === current }"
+            :data-testid="`run-switcher-opt-${r.id}`"
+            :aria-label="`${runTitle(r)}, ${r.verdict || r.lifecycle}`"
+            @click="pick(r)"
+            @mousemove="active = i"
+          >
+            <span class="rs-row1">
+              <StatusLabel
+                class="rs-status"
+                :status="r.verdict || 'unknown'"
+              />
+              <span
+                v-if="r.lifecycle === 'live'"
+                class="rs-live"
+              ><span
+                class="tor-live-dot"
+                aria-hidden="true"
+              /> live</span>
+              <span
+                class="rs-title"
+                :title="runTitle(r)"
+              >{{ runTitle(r) }}</span>
+              <span
+                class="rs-when tor-nums"
+                :title="absTime(r.startedAt || r.createdAt)"
+              >{{ relTime(r.startedAt || r.createdAt) }}</span>
+            </span>
+            <span class="rs-row2">
+              <CounterBar
+                class="rs-counters"
+                :counts="r.counters"
+              />
+              <span
+                v-for="l in rowLabels(r)"
+                :key="l.key"
+                class="rs-chip tor-mono"
+                :data-testid="`run-switcher-label-${l.key}`"
+                :title="`${l.key}: ${l.value}`"
+              >{{ l.key }}:{{ l.value }}</span>
+              <span
+                v-if="hint && hint.id === r.id && hint.resolved === 'default'"
+                class="rs-mark rs-mark-base"
+                :title="hint.policy ? `the default compare base (history policy: ${hint.policy})` : 'the default compare base under the history policy'"
+              >compare base{{ hint.policy ? ` · ${hint.policy}` : '' }}</span>
+              <span
+                v-if="r.id === current"
+                class="rs-mark rs-mark-current"
+              >this run</span>
+              <span
+                v-if="r.hidden"
+                class="rs-mark rs-mark-hidden"
+                :title="`hidden by ${r.hiddenBy || 'unknown'}${r.hiddenReason ? `: ${r.hiddenReason}` : ''}`"
+              >hidden</span>
+            </span>
+          </li>
+        </ul>
 
-      <div class="rs-foot">
-        <button
-          v-if="refScope"
-          type="button"
-          class="rs-mini rs-scope"
-          :aria-pressed="onlyRef"
-          :title="onlyRef ? `Only runs of ref ${refScope}; toggle to list every run of the project` : `Every run of the project; toggle back to only ref ${refScope}`"
-          data-testid="run-switcher-scope"
-          @click="toggleScope"
-        >
-          {{ onlyRef ? scopeLabel : 'All runs' }}
-        </button>
-        <span
-          v-else
-          class="rs-count"
-        >{{ visible.length }} run{{ visible.length === 1 ? '' : 's' }}</span>
-        <button
-          v-if="afterCursor"
-          type="button"
-          class="rs-mini"
-          data-testid="run-switcher-more"
-          :disabled="loading"
-          @click="loadPage(afterCursor)"
-        >
-          {{ loading ? 'Loading…' : 'Load older runs' }}
-        </button>
+        <div class="rs-foot">
+          <button
+            v-if="refScope"
+            type="button"
+            class="rs-mini rs-scope"
+            :aria-pressed="onlyRef"
+            :title="onlyRef ? `Only runs of ref ${refScope}; toggle to list every run of the project` : `Every run of the project; toggle back to only ref ${refScope}`"
+            data-testid="run-switcher-scope"
+            @click="toggleScope"
+          >
+            {{ onlyRef ? scopeLabel : 'All runs' }}
+          </button>
+          <span
+            v-else
+            class="rs-count"
+          >{{ visible.length }} run{{ visible.length === 1 ? '' : 's' }}</span>
+          <TorLoadMore
+            v-if="afterCursor"
+            class="rs-more"
+            :shown="rows.length"
+            :total="Math.max(runsTotal, rows.length + 1)"
+            :loading="loading"
+            :error="error"
+            label="Load older runs"
+            @load-more="loadPage(afterCursor)"
+            @retry="retry"
+          />
+        </div>
       </div>
-    </div>
+    </TorPopover>
   </span>
 </template>
 
@@ -624,39 +635,21 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 .rs-caret {
   flex: none;
   color: var(--color-text-muted);
-  transition: transform 120ms cubic-bezier(0.25, 1, 0.5, 1);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }
 .rs-trigger[aria-expanded='true'] .rs-caret {
   transform: rotate(180deg);
 }
 
-/* the popover: the rp-pop vocabulary (overlay bg, popover radius,
- * overlay shadow) sized for two-line rows */
+/* the panel CONTENT (S6: TorPopover owns the surface, the reveal
+ * motion and the positioning — L10/L12 retired with the private
+ * keyframe): the search + list + footer stack, sized for two-line rows */
 .rs-pop {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 40;
-  width: min(400px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
-  animation: rs-in 120ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-@keyframes rs-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  margin: calc(var(--tor-space-2) * -1); /* eat the panel's padding:
+   * the list bleeds to the panel edge like the old 6px gutter */
 }
 
 .rs-search {
@@ -669,9 +662,10 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   background: var(--color-control-bg);
   color: var(--color-text-muted);
 }
-.rs-search:focus-within {
-  border-color: var(--color-focus-ring);
-}
+/* (the S6 fix round) no private focus rules: base.css's global
+ * :focus-visible ring is the input's indicator — the old wrapper's
+ * :focus-within border + the inner `outline: none` were two rings and
+ * an L14 violation (the ratchet's empty-list demand) */
 .rs-filter {
   flex: 1;
   min-width: 0;
@@ -681,9 +675,6 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   font: inherit;
   font-size: var(--tor-text-sm);
   line-height: 26px;
-}
-.rs-filter:focus {
-  outline: none;
 }
 .rs-filter::placeholder {
   color: var(--color-text-muted);
@@ -859,9 +850,6 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rs-pop {
-    animation: none;
-  }
   .rs-caret {
     transition: none;
   }

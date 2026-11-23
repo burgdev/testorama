@@ -263,7 +263,7 @@ function showPane(side: 'base' | 'current') {
   background: var(--color-bg-primary);
   border-color: var(--color-border-default);
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* the two detail columns: an even split with a hairline divider (the
@@ -314,7 +314,7 @@ function showPane(side: 'base' | 'current') {
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .dr-col-body {
   flex: 1;

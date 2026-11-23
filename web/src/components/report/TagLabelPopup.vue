@@ -16,9 +16,10 @@
  * actions render from a list, so future entries (hide, link, …) slot
  * in without touching the hosts.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { copyText } from '@/lib/clipboard'
 
 const props = defineProps<{
   /** the chip's own text — the Copy payload */
@@ -59,33 +60,11 @@ const actions = computed<Action[]>(() => {
 const copied = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
-/** copy with the legacy fallback: navigator.clipboard is undefined on
- *  insecure origins (http://host:port) — execCommand works there (the
- *  same two-path copy the old label button used) */
+/** L3: the ONE clipboard (lib/clipboard — the layer-aware execCommand
+ *  fallback covers insecure origins, the reason this file hand-rolled
+ *  its own two-path copy) */
 async function doCopy(): Promise<void> {
-  let ok = false
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(props.text)
-      ok = true
-    }
-  } catch {
-    ok = false
-  }
-  if (!ok) {
-    const ta = document.createElement('textarea')
-    ta.value = props.text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    try {
-      ok = document.execCommand('copy')
-    } catch {
-      ok = false
-    }
-    ta.remove()
-  }
+  const ok = await copyText(props.text)
   if (ok) {
     copied.value = true
     clearTimeout(copiedTimer)
@@ -116,31 +95,10 @@ function onKeydown(e: KeyboardEvent) {
   else if (e.key === 'ArrowUp') move(idx < 0 ? items.length - 1 : idx - 1)
   else if (e.key === 'Home') move(0)
   else if (e.key === 'End') move(items.length - 1)
-  else if (e.key === 'Escape') {
-    e.preventDefault()
-    emit('close')
-  }
+  // Esc/outside are the layer stack's through the host's TorPopover
 }
 
-/** click/pointer outside closes (capture-phase: the opening click's own
- *  pointerdown already happened before mount — only later ones land).
- *  The ANCHOR is exempt (fix round): its pointerdown rides through to
- *  the host's click handler, which owns the toggle-closed decision */
-function onDocPointerdown(e: PointerEvent) {
-  const target = e.target as Node | null
-  if (!target) return
-  if (rootEl.value?.contains(target)) return
-  if (props.anchor?.contains(target)) return
-  emit('close')
-}
-
-onMounted(() => {
-  document.addEventListener('pointerdown', onDocPointerdown, true)
-  // the menu pattern: opening moves focus to the first item
-  void nextTick(() => rootEl.value?.querySelector<HTMLButtonElement>('.tlp-item:not([disabled])')?.focus())
-})
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onDocPointerdown, true)
   clearTimeout(copiedTimer)
 })
 </script>
@@ -149,8 +107,6 @@ onBeforeUnmount(() => {
   <div
     ref="rootEl"
     class="tlp"
-    role="menu"
-    :aria-label="`Actions for ${text}`"
     data-testid="tag-label-popup"
     @keydown="onKeydown"
   >
@@ -188,20 +144,14 @@ onBeforeUnmount(() => {
 /* the rp-pop vocabulary (the report's inline menus): overlay surface,
  * popover radius, overlay shadow — reads as the same menu language as
  * the tags/transition/sort popovers in the filter cluster */
+/* the menu CONTENT (S6: the host's TorPopover owns the surface and
+ * the positioning) */
 .tlp {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 40;
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 148px;
-  padding: 4px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
+  margin: calc(var(--tor-space-2) * -1); /* eat the panel's padding */
   text-align: left;
 }
 .tlp-text {

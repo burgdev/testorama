@@ -29,6 +29,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
+import { navColumnOff, withFlags, offValue } from '@/lib/chromeFlags'
 import type { ListEnvelope, ResultItem, TestRunItem, TreeLevelCap, TreeNode, TreeResult } from '@/api/types'
 import { humanDuration } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
@@ -46,12 +47,21 @@ const router = useRouter()
 
 const testrunId = computed(() => String(route.params.testrunId ?? ''))
 
-/** left NAV column visibility (?nav=0 hides it — a pure two-pane
- * comparison surface; the header button toggles it, user round 9) */
-const navVisible = computed(() => route.query.nav !== '0')
+/** left NAV column visibility (S6, §7.4's fourth-meaning ruling: the
+ * flag is `?navcol=0` — ONE flag, ONE meaning; the compare family's
+ * legacy `?nav=0` reads as the alias through lib/chromeFlags'
+ * navColumnOff, never rewritten). The header button toggles it. */
+const navVisible = computed(() => !navColumnOff(route))
 function toggleNav() {
+  // THE S6 REVIEW ROUND's fix (broken both ways before): hiding writes
+  // `navcol=0` — the reader's own spelling (`navColumnOff` reads
+  // `navcol === '0'`, and `flagValue` could only build `'1'`) — and
+  // showing REMOVES the flag (the shown state is the default; a
+  // `navcol=1` would be an unread third state) while dropping the
+  // legacy `nav=0` alias in the same patch (an alias landing keeps
+  // its column hidden forever otherwise — one flag, one meaning)
   void router.replace({
-    query: { ...route.query, nav: navVisible.value ? '0' : undefined },
+    query: withFlags(route, { navcol: offValue(navVisible.value), nav: undefined }),
     hash: window.location.hash || undefined,
   })
 }
@@ -380,7 +390,7 @@ const awesomeHref = computed(
       <button
         type="button"
         class="cmp-nav-toggle"
-        :title="navVisible ? 'Hide the navigation column (?nav=0: pure two-pane comparison)' : 'Show the navigation column'"
+        :title="navVisible ? 'Hide the navigation column (?navcol=0: pure two-pane comparison)' : 'Show the navigation column'"
         :aria-pressed="!navVisible"
         data-testid="compare-nav-toggle"
         @click="toggleNav"
@@ -708,7 +718,7 @@ const awesomeHref = computed(
   flex: none;
   font-size: var(--tor-text-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .nav-runs-icon {
@@ -757,7 +767,7 @@ const awesomeHref = computed(
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -900,7 +910,7 @@ const awesomeHref = computed(
   padding: 4px var(--tor-space-3);
   font-size: var(--tor-text-xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);

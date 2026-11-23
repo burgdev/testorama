@@ -100,10 +100,14 @@ export function useZen() {
    *  elsewhere: settings and lists of lists do not get zen) */
   const capable = computed(() => ZEN_ROUTES.has(String(route.name ?? '')))
 
-  /** enter: PUSH `?zen=1` keeping every flag (§7.4's contract) */
+  /** enter: PUSH `?zen=1` keeping every flag (§7.4's contract); THE
+   *  HASH RIDES TOO (the S6 fix round's hand-back, same class as the
+   *  seed below): S6 put zen on the hash-grammar report, where a
+   *  query-only push drops the `#<rid>` selection — vue-router never
+   *  inherits the hash into a query-only location */
   function enter(): void {
     if (active.value || !capable.value) return
-    void router.push({ query: withFlags(route, { zen: flagValue(true) }) })
+    void router.push({ query: withFlags(route, { zen: flagValue(true) }), hash: route.hash })
   }
 
   /** exit: Back when the previous entry is this same route without the
@@ -116,7 +120,7 @@ export function useZen() {
       router.back()
       return
     }
-    await router.replace({ query: dropZenFlags(route) })
+    await router.replace({ query: dropZenFlags(route), hash: route.hash })
   }
 
   function toggle(): void {
@@ -143,8 +147,12 @@ export function useZen() {
       const deepQuery = withFlags(route)
       const baseQuery = dropDeepLinkFlags(route.query)
       void (async () => {
-        await router.replace({ query: baseQuery })
-        await router.push({ query: deepQuery })
+        // THE HASH RIDES BOTH STEPS (the opus review's fix 3, the same
+        // class as useOverlayRoute's seed): a shared `?zen=1#<rid>`
+        // first entry kept losing its selection — the seed's replace
+        // blanked the hash and the push never re-added it
+        await router.replace({ query: baseQuery, hash: route.hash })
+        await router.push({ query: deepQuery, hash: route.hash })
       })()
     },
     { immediate: true },

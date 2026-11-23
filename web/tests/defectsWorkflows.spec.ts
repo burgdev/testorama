@@ -23,7 +23,7 @@ import DefectsView from '@/views/DefectsView.vue'
 import { useToastStore, type Toast } from '@/stores/toast'
 import type { CaseItem, Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
-import { DEFECTS_KEYMAP } from '@/components/defects/keymap'
+import { DEFECTS_KEY_ROWS } from '@/components/defects/keymap'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', async (importOriginal) => ({
@@ -269,6 +269,18 @@ async function key(k: string, target: EventTarget | null = window) {
   await nextTick()
 }
 
+/** wait out a TorDialog/TorPopover exit fade (the layer pops at its
+ *  end — S4: the help sheet + composer are TorDialogs now) */
+async function settle(ms = 170): Promise<void> {
+  await new Promise((r) => setTimeout(r, ms))
+}
+
+/** the help sheet lives in its LAYER CONTAINER at body level (TorDialog
+ *  teleports out of the wrapper tree) — find it on the document */
+function helpEl(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-testid="keyboard-help"]')
+}
+
 function toastWith(pred: (t: Toast) => boolean): Toast | undefined {
   return useToastStore().toasts.find(pred)
 }
@@ -353,9 +365,11 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     // keepalive send, never discarded
     wrapper.unmount()
     await flushPromises() // the chain's microtask runs the keepalive
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
-    const [url, init] = fetchSpy.mock.calls[0]! as [string, RequestInit]
-    expect(String(url)).toContain('/defects/d1/transition')
+    // S4: the live layer's SSE connection also rides window.fetch —
+    // count the TRANSITION sends, not every fetch on the page
+    const sends = fetchSpy.mock.calls.filter(([u]) => String(u).includes('/defects/d1/transition'))
+    expect(sends).toHaveLength(1)
+    const [, init] = sends[0]! as [string, RequestInit]
     expect(init.method).toBe('POST')
     expect(init.keepalive).toBe(true)
     // credentials: 'include' — the pagehide lifeboat must carry the
@@ -407,7 +421,9 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     const fetchSpy = vi
       .spyOn(window, 'fetch')
       .mockImplementation((input: RequestInfo | URL) => {
-        wire.push(`fetch:${String(input)}`)
+        // S4: the live layer's SSE connection also rides window.fetch —
+        // the wire records the ACTION sends, never the event stream
+        if (!String(input).includes('/api/v1/events')) wire.push(`fetch:${String(input)}`)
         return Promise.resolve(new Response(null, { status: 204 }))
       })
     const wrapper = await mountDefects()
@@ -419,7 +435,9 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     wrapper.unmount() // the keepalive for mark fixed must QUEUE, not fire
     await flushPromises()
     expect(wire).toEqual(['api:/defects/d1/transition']) // ordering held
-    expect(fetchSpy).not.toHaveBeenCalled()
+    // no ACTION fetch left the page (the live layer's event stream is
+    // not an action send)
+    expect(fetchSpy.mock.calls.filter(([u]) => !String(u).includes('/api/v1/events'))).toHaveLength(0)
     // release the ack: only now does the keepalive leave, behind it
     releaseAck!()
     await flushPromises()
@@ -989,13 +1007,16 @@ describe('the keyboard map (§2.5)', () => {
   it('? toggles the cheat sheet; Esc closes it, then the detail', async () => {
     const wrapper = await mountDefects()
     await key('?')
-    expect(wrapper.find('[data-testid="keyboard-help"]').exists()).toBe(true)
+    expect(helpEl()).not.toBeNull()
     // the lane keys retired with the lanes (U1): the sheet never lists
-    // a key that does nothing
-    expect(wrapper.find('[data-testid="keyboard-help"]').text()).not.toContain('g q')
-    expect(wrapper.find('[data-testid="keyboard-help"]').text()).toContain('j / k')
+    // a key that does nothing — S4: the rows are GENERATED from the
+    // registry (keyHelp()), so the labels are the bindings' own
+    expect(helpEl()!.textContent).not.toContain('g q')
+    expect(helpEl()!.textContent).toContain('move to the next row')
+    // Esc closes through the stack; the panel rides its 120ms exit fade
     await key('Escape')
-    expect(wrapper.find('[data-testid="keyboard-help"]').exists()).toBe(false)
+    await settle()
+    expect(helpEl()).toBeNull()
     // Esc with the detail open closes it (Back semantics)
     await openDetail(wrapper)
     await key('Escape')
@@ -1007,7 +1028,7 @@ describe('the keyboard map (§2.5)', () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper)
     await key('?')
-    expect(wrapper.find('[data-testid="keyboard-help"]').exists()).toBe(true)
+    expect(helpEl()).not.toBeNull()
     // j must NOT move the cursor while the sheet is up
     await key('j')
     expect(wrapper.find('li[data-defect="d2"]').classes()).not.toContain('cursor')
@@ -1015,25 +1036,26 @@ describe('the keyboard map (§2.5)', () => {
     await key('a')
     expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeFalsy()
     expect(transitionCalls).toBe(0)
-    // ? still answers: it CLOSES the sheet
+    // ? still answers (the dialog's own LAYER binding): it CLOSES the sheet
     await key('?')
-    expect(wrapper.find('[data-testid="keyboard-help"]').exists()).toBe(false)
+    await settle()
+    expect(helpEl()).toBeNull()
     // the sheet closed, the map is live again: j moves the cursor
     await key('j')
     expect(wrapper.find('li[data-defect="d2"]').classes()).toContain('cursor')
     wrapper.unmount()
   })
 
-  it('ONE truth: the sheet renders DEFECTS_KEYMAP verbatim (the sheet can never drift from the dispatcher)', async () => {
+  it('ONE truth: the sheet renders the registered bindings verbatim (the sheet can never drift from the registry)', async () => {
     const wrapper = await mountDefects()
+    // a subject open: every letter binding is live (the sheet never
+    // lists an inert key — keyHelp folds the `when` gates in)
+    await openDetail(wrapper)
     await key('?')
-    const sheet = wrapper.find('[data-testid="keyboard-help"]').text()
-    for (const section of DEFECTS_KEYMAP) {
-      expect(sheet).toContain(section.title)
-      for (const [keys, what] of section.rows) {
-        expect(sheet).toContain(keys)
-        expect(sheet).toContain(what)
-      }
+    const sheet = helpEl()!.textContent ?? ''
+    for (const { key: k, label } of DEFECTS_KEY_ROWS) {
+      expect(sheet).toContain(k)
+      expect(sheet).toContain(label)
     }
     wrapper.unmount()
   })

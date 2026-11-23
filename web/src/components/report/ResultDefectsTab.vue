@@ -30,11 +30,12 @@ import { api } from '@/api/client'
 import type { Defect, ListEnvelope, ResultItem, TriageSuggestion } from '@/api/types'
 import { failText } from '@/lib/errorText'
 import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
+import TorEntityId from '@/components/ui/TorEntityId.vue'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useToastStore } from '@/stores/toast'
 import TorFilter from '@/components/filter/TorFilter.vue'
-import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
+import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import IssueComposer from '@/components/defects/IssueComposer.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
 import DismissSuggestionAsk from '@/components/defects/DismissSuggestionAsk.vue'
@@ -419,12 +420,14 @@ async function onDismissAskDone() {
             <span class="rdt-line1">
               <DefectStatusGlyph status="queue" />
               <!-- the SUG- identity chip (the ULID law): the dismiss ask
-                   names this id - it must exist on the surface it names -->
-              <span
-                class="rdt-idc tor-mono"
-                :title="suggestion.id"
-              >{{ shortSuggestionId(suggestion.id) }}</span>
-              <span class="rdt-title">{{ suggestion.sampleMessage || suggestion.id }}</span>
+                   names this id - it must exist on the surface it names.
+                   TorEntityId (S6): inside a clickable row, action="none" -->
+              <TorEntityId
+                :id="suggestion.id"
+                class="rdt-idc"
+                kind="suggestion"
+              />
+              <span class="rdt-title">{{ suggestion.sampleMessage || shortSuggestionId(suggestion.id) }}</span>
               <!-- ONE-CLICK CONFIRM rides on the collapsed row (the
                    tier law: a T0 row fires here, a tiered one routes) -->
               <span @click.stop>

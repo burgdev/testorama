@@ -60,6 +60,8 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | `DetailSheet` generalized (right + bottom placements; DetailSheet is the shim) |
 | `ui/TorFullscreen.vue` | [TorFullscreen](styleguide/TorFullscreen.md) | the four view-flag fullscreens (S6 migrates them onto `?fs=`) |
 | `ui/TorZenPill.vue` | [TorZenPill](styleguide/TorZenPill.md) | zen's one explicit exit (with `useZen`) |
+| `ui/TorNewItemsPill.vue` | [TorNewItemsPill](styleguide/TorNewItemsPill.md) | §8.5's new-items law (with `useLiveList` — arrivals never shift rows) |
+| `ui/TorLiveDot.vue` | [TorLiveDot](styleguide/TorLiveDot.md) | the ONE live connection dot (states of `stores/live.ts`'s `conn`) |
 
 The layer stack (`ui/layers.ts`) and the router binding
 (`composables/useLayerRouter.ts`) are documented in the

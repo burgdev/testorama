@@ -37,6 +37,7 @@ import type {
 import { absTime, relTime } from '@/lib/format'
 import { reportRoutePath, resultReportPath } from '@/lib/reportUrls'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { shortId } from '@/lib/entityId'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { safeHref } from '@/lib/safeUrl'
@@ -386,7 +387,7 @@ const mutesSummary = computed(() => {
             class="ov-link"
             :to="lastFound.caseLink"
             :title="`open this result (${lastFound.row.resultId})`"
-          >{{ lastFound.row.caseName || lastFound.row.resultId.slice(0, 14) }}</router-link>
+          >{{ lastFound.row.caseName || shortId('result', lastFound.row.resultId) }}</router-link>
           in
           <router-link
             class="ov-link ov-mono"
@@ -482,7 +483,7 @@ const mutesSummary = computed(() => {
               class="ov-link ov-case"
               :to="created.caseLink"
               :title="`open this exact result (${created.row.resultId})`"
-            >{{ created.row.caseName || created.row.resultId.slice(0, 14) }}</router-link>
+            >{{ created.row.caseName || shortId('result', created.row.resultId) }}</router-link>
             <span> in </span>
             <router-link
               class="ov-link ov-mono"
@@ -510,7 +511,7 @@ const mutesSummary = computed(() => {
               class="ov-link ov-case"
               :to="lastFound.caseLink"
               :title="`open this exact result (${lastFound.row.resultId})`"
-            >{{ lastFound.row.caseName || lastFound.row.resultId.slice(0, 14) }}</router-link>
+            >{{ lastFound.row.caseName || shortId('result', lastFound.row.resultId) }}</router-link>
             <span> in </span>
             <router-link
               class="ov-link ov-mono"

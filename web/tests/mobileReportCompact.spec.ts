@@ -137,8 +137,18 @@ describe('ask 8: the steps tree — indent, the guide below the arrow, alignment
 
 describe('ask 8: the screenshot fullscreen opens above the sheet (the z fix)', () => {
   it('the modal clears Naive drawer stack (z 2000+)', () => {
+    // S6: the att modal is a TorFullscreen ARTIFACT — the stacking is
+    // the LAYER ENGINE's own law, no longer a private z literal: the
+    // engine's containers step z by depth (1000 + depth*10), each
+    // layer clearing everything beneath it by construction
+    const LAYERS = read('components/ui/layers.ts')
+    expect(LAYERS).toContain('1000 + depth * 10')
+    expect(ATT).toContain('<TorFullscreen')
+    expect(ATT).toContain('url-key="fs"')
+    // the old private literal is gone (the naive z 2000 race died
+    // with the hand-rolled modal)
     const css = styleOf(ATT)
-    expect(css).toContain('z-index: 3000')
+    expect(css).not.toContain('z-index: 3000')
   })
 
   it('the attachment controls keep 44px touch targets at the tier', () => {
@@ -156,8 +166,10 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     expect(REPORT).toContain("'rp-scrolled': rpScrolled")
     const css = styleOf(REPORT)
     expect(css).toContain('.rp-scrolled .rp-titleblock')
-    // motion-safe: the fold transitions and reduced motion kills it
-    expect(css).toMatch(/\.rp-titleblock \{[^}]*transition: max-height/s)
+    // motion-safe (S6 §6.2): the fold's HEIGHT SNAPS (layout never
+    // animates — L11); the transition rides opacity, and reduced
+    // motion kills it (the block below)
+    expect(css).toMatch(/\.rp-titleblock \{[^}]*transition: opacity/s)
     expect(css).toContain('max-height: 0')
   })
 
@@ -206,26 +218,33 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     // the Transition menu stays .rp-quick's direct child, a SIBLING of
     // .rp-quick-scroll — an absolute popover inside an overflow-x:auto
     // row is clipped at every width (the sonnet review's 1280 repro).
+    // S6: the menus ride TorPopover — the panel TELEPORTS into its own
+    // layer container on <body>, so a scroll parent can never clip it
+    // by construction; the pins read the S6 structure (the trigger in
+    // place, no hand-rolled .rp-pop markup anywhere)
+    const quickOpen = REPORT.indexOf('class="rp-quick"')
+    const scrollOpen = REPORT.indexOf('class="rp-quick-scroll"', quickOpen)
+    const chipsZone = REPORT.slice(scrollOpen, REPORT.indexOf('class="rp-trans"'))
+    expect(chipsZone).not.toContain('TorPopover')
+    expect(chipsZone).not.toContain('rp-sortwrap')
+    // the hand-rolled positioning form is gone (rp-pop-in is panel
+    // CONTENT inside TorPopover, a different thing — the pin is the
+    // dead rp-pop/rp-pop-right positioning engine)
+    expect(REPORT).not.toContain('rp-pop rp-pop-right')
+    const quickZone = REPORT.slice(quickOpen, REPORT.indexOf('ref="statusGroup"'))
+    expect(quickZone).toContain('<TorPopover')
     // THE ORDER MENU MOVED (fix-report-overview item 4, the owner:
     // "move the order menu down to the hierarchy selection, and just
     // with a order icon"): the icon-only sort trigger rides the
     // sidebar's head-tools slot — .rp-quick keeps its slack for the
     // filter chips (the Failures cut-off)
-    const quickOpen = REPORT.indexOf('class="rp-quick"')
-    const scrollOpen = REPORT.indexOf('class="rp-quick-scroll"', quickOpen)
-    const chipsZone = REPORT.slice(scrollOpen, REPORT.indexOf('class="rp-trans"'))
-    expect(chipsZone).not.toContain('rp-pop')
-    expect(chipsZone).not.toContain('rp-sortwrap')
-    const quickZone = REPORT.slice(quickOpen, REPORT.indexOf('ref="statusGroup"'))
-    expect(quickZone).toContain('class="rp-pop rp-pop-right"')
     expect(quickZone).not.toContain('rp-sort-pop')
-    // the sort trigger + its menu ride the hierarchy row now, icon-only
     expect(REPORT).toContain('#head-tools')
     expect(REPORT).toContain('class="rp-sortbtn rp-sortbtn-ico"')
-    expect(REPORT).toContain('class="rp-pop rp-pop-right rp-sort-pop"')
     // the flat list's fallback mount (the sidebar hides under
     // search/transition/defect filters — sorting keeps its handle)
     expect(REPORT).toContain('class="rp-flat-head"')
+    expect(REPORT).toContain('<TorPopover')
   })
 
   it('icon-only collapse: Failures/Retry are the low chips (text goes first)', () => {

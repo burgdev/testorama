@@ -63,7 +63,10 @@ function src(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 }
 const HeaderRaw = src('../src/components/defects/DefectHeader.vue')
-const GlyphRaw = src('../src/components/defects/DefectStatusGlyph.vue')
+// S3 moved the glyph to components/entity/ (the defects-path file is
+// the re-export shim until S7 deletes it) — the CSS laws read the
+// component's real home
+const GlyphRaw = src('../src/components/entity/DefectStatusGlyph.vue')
 const TrackRaw = src('../src/components/defects/DefectLifecycleTrack.vue')
 const ViewRaw = src('../src/components/defects/DefectView.vue')
 

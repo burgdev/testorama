@@ -459,9 +459,15 @@ describe('the per-mode filters (S1)', () => {
     const facet = w.find('[data-testid="cmp-facet-browser"]')
     expect(facet.exists()).toBe(true)
     await facet.trigger('click')
-    const opt = w.find('[data-testid="cmp-facet-browser-firefox"]')
-    expect(opt.exists()).toBe(true)
-    await opt.find('input').setValue(true)
+    // the facet menu rides TorPopover (S6) — teleported to the layer
+    // container on <body>; the option reads the document, never the
+    // component tree
+    const optEl = document.querySelector('[data-testid="cmp-facet-browser-firefox"]')
+    expect(optEl).toBeTruthy()
+    const optInput = optEl!.querySelector('input')
+    expect(optInput).toBeTruthy()
+    optInput!.checked = true
+    optInput!.dispatchEvent(new Event('change', { bubbles: true }))
     await flushPromises()
     // only the firefox variant stays in the rail
     const rows = w.findAll('tr[data-testid^="pvt-row-"]')

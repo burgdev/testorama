@@ -19,7 +19,7 @@
  * standalone component — it never routes, it emits.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { mount, flushPromises, DOMWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/composables/useTheme', async () => {
@@ -34,6 +34,20 @@ vi.mock('@/api/client', async () => ({
   storeKey: () => {},
   downloadUrl: vi.fn(),
   ApiError: class extends Error {},
+  // reportCache (fetchRun/fetchResults ride swrApi) keys through
+  // buildUrl — the same minimal same-origin resolver
+  // reportBackNavigation's mock carries (the boot fetch moved onto
+  // swrApi in a landed change; this spec's mock never widened with
+  // it, so every view-mount test died in rp-boot-error — the S6 fix
+  // round's catch)
+  buildUrl: (path: string, params?: Record<string, unknown>) => {
+    const u = new URL(path, 'http://x')
+    for (const [k, v] of Object.entries(params ?? {})) {
+      if (Array.isArray(v)) for (const it of v) u.searchParams.append(k, String(it))
+      else if (v !== undefined) u.searchParams.set(k, String(v))
+    }
+    return u
+  },
 }))
 // jsdom has no canvas — the composed overview pane's VChart stubs out
 // (report-ux-refinements item 2: the overview now mounts inside the
@@ -190,8 +204,25 @@ async function mountSwitcher(props: Record<string, unknown> = {}) {
 
 const listCalls = () =>
   apiMock.mock.calls.filter(([u]) => /\/testruns(\?|$)|\/testruns$/.test(String(u).replace('http://x', '')) && String(u).includes('/api/'))
-const rowIds = (w: VueWrapper) =>
-  w.findAll('[data-testid^="run-switcher-opt-"]').map((o) => o.attributes('data-testid'))
+
+// ── THE TORPOPOVER READ (the S6 fix round's port): RunSwitcher's
+// panel rides TorPopover, which TELEPORTS it into the layer stack's
+// own container on <body> — `w.find` (the component tree) can never
+// see it. Every panel assertion reads the DOCUMENT; the trigger (not
+// teleported) still reads through `w`. Closes that go through the
+// layer stack (Esc on the footer, outside pointerdown) ride the
+// engine's 120ms exit fade before the content unmounts.
+const bodyHas = (sel: string) => document.querySelector(sel) !== null
+const bodyFind = (sel: string) => {
+  const el = document.querySelector<HTMLElement>(sel)
+  return el ? new DOMWrapper(el) : undefined
+}
+const bodyText = (sel: string) => document.querySelector(sel)?.textContent ?? ''
+/** the exit fade (TorPopover's 120ms opacity fade) + slack */
+const fadeSettled = () => new Promise((r) => setTimeout(r, 170))
+/** the panel rows, from the document (see bodyHas) */
+const rowIds = () =>
+  [...document.querySelectorAll('[data-testid^="run-switcher-opt-"]')].map((o) => o.getAttribute('data-testid'))
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -255,15 +286,16 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
     const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     await w.find('[data-testid="run-switcher"]').trigger('click')
     await flushPromises()
-    await w.find('[data-testid="run-switcher-opt-r-prev"]').trigger('click')
+    ;(document.querySelector('[data-testid="run-switcher-opt-r-prev"]') as HTMLElement).click()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('testrun-report')
     expect(router.currentRoute.value.params.testrunId).toBe('r-prev')
     // the popover closed; the boot watcher re-fetched the new run and
-    // the trigger re-labels onto it
+    // the trigger re-labels onto it (the panel is teleported — the
+    // document, never the component tree)
     await new Promise((r) => setTimeout(r, 20))
     await flushPromises()
-    expect(w.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(false)
     // the trigger re-labels onto the NEW run (its cached list row — the
     // boot watcher refetched the detail under the same title)
     expect(w.find('[data-testid="run-switcher"]').text()).toContain('Nightly #141')
@@ -278,21 +310,21 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
     // the lineage rode the run list's RSQL filter
     const scoped = listCalls().find(([, o]) => (o?.params?.filter as string)?.includes(`external_ref==${REF}`))
     expect(scoped).toBeTruthy()
-    expect(rowIds(w)).toEqual([`run-switcher-opt-${TESTRUN}`, 'run-switcher-opt-r-prev', 'run-switcher-opt-r-old'])
+    expect(rowIds()).toEqual([`run-switcher-opt-${TESTRUN}`, 'run-switcher-opt-r-prev', 'run-switcher-opt-r-old'])
     // row anatomy: the status word (color never alone), the relative
     // date, the label chips (the current run merges its detail
     // properties), and the this-run mark
-    const nowRow = w.find(`[data-testid="run-switcher-opt-${TESTRUN}"]`)
+    const nowRow = bodyFind(`[data-testid="run-switcher-opt-${TESTRUN}"]`)!
     expect(nowRow.text()).toContain('failed')
     expect(nowRow.text()).toContain('this run')
     expect(nowRow.find('[data-testid="run-switcher-label-branch"]').text()).toBe('branch:main')
     expect(nowRow.find('[data-testid="run-switcher-label-env.browser"]').exists()).toBe(true)
     // a wire-carried properties map renders its chips too
-    expect(w.find('[data-testid="run-switcher-opt-r-old"]').find('[data-testid="run-switcher-label-env.browser"]').text()).toBe('env.browser:firefox')
-    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').text()).toContain('passed')
-    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').text()).toContain('1h ago')
+    expect(bodyFind('[data-testid="run-switcher-opt-r-old"]')!.find('[data-testid="run-switcher-label-env.browser"]').text()).toBe('env.browser:firefox')
+    expect(bodyFind('[data-testid="run-switcher-opt-r-prev"]')!.text()).toContain('passed')
+    expect(bodyFind('[data-testid="run-switcher-opt-r-prev"]')!.text()).toContain('1h ago')
     // aria: listbox + options + the combobox wiring on the filter input
-    const input = w.find('[data-testid="run-switcher-filter"]')
+    const input = bodyFind('[data-testid="run-switcher-filter"]')!
     expect(input.attributes('role')).toBe('combobox')
     expect(input.attributes('aria-controls')).toBeTruthy()
     expect(nowRow.attributes('aria-selected')).toBe('true') // parked on the current run
@@ -301,26 +333,26 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
 
   it('the quick filter narrows client-side; no-match is honest with a clear button', async () => {
     const w = await mountSwitcher()
-    const input = w.find('[data-testid="run-switcher-filter"]')
+    const input = bodyFind('[data-testid="run-switcher-filter"]')!
     await input.setValue('141')
-    expect(rowIds(w)).toEqual(['run-switcher-opt-r-prev'])
+    expect(rowIds()).toEqual(['run-switcher-opt-r-prev'])
     // labels are searchable too
     await input.setValue('firefox')
-    expect(rowIds(w)).toEqual(['run-switcher-opt-r-old'])
+    expect(rowIds()).toEqual(['run-switcher-opt-r-old'])
     await input.setValue('zzz-nothing')
-    expect(rowIds(w)).toEqual([])
-    expect(w.find('[data-testid="run-switcher-pop"]').text()).toContain('No runs match')
-    await w.find('[data-testid="run-switcher-clear"]').trigger('click')
-    expect(rowIds(w).length).toBe(3)
+    expect(rowIds()).toEqual([])
+    expect(bodyText('[data-testid="run-switcher-pop"]')).toContain('No runs match')
+    await bodyFind('[data-testid="run-switcher-clear"]')!.trigger('click')
+    expect(rowIds().length).toBe(3)
     w.unmount()
   })
 
   it('the scope toggle widens to every run of the project (a second, unscoped fetch)', async () => {
     const w = await mountSwitcher()
-    await w.find('[data-testid="run-switcher-scope"]').trigger('click')
+    await bodyFind('[data-testid="run-switcher-scope"]')!.trigger('click')
     await flushPromises()
     expect(listCalls().some(([, o]) => !o?.params?.filter)).toBe(true)
-    const ids = rowIds(w)
+    const ids = rowIds()
     expect(ids).toContain('run-switcher-opt-r-foreign')
     expect(ids.length).toBe(4)
     w.unmount()
@@ -328,14 +360,14 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
 
   it('keyboard-complete: ↓ walks (aria-activedescendant follows), Home/End jump, Enter selects, Escape returns focus', async () => {
     const w = await mountSwitcher()
-    const input = w.find('[data-testid="run-switcher-filter"]')
+    const input = bodyFind('[data-testid="run-switcher-filter"]')!
     // active parked on the current run (opt 0); one ↓ walks to r-prev
     await input.trigger('keydown', { key: 'ArrowDown' })
     const activeId = input.attributes('aria-activedescendant')
     expect(activeId).toMatch(/-opt-1$/)
-    const activeOpt = w.findAll('[data-testid^="run-switcher-opt-"]').find((o) => o.attributes('id') === activeId)
-    expect(activeOpt!.attributes('aria-selected')).toBe('true')
-    expect(activeOpt!.text()).toContain('Nightly #141')
+    const activeOpt = [...document.querySelectorAll('[data-testid^="run-switcher-opt-"]')].find((o) => o.getAttribute('id') === activeId)
+    expect(activeOpt!.getAttribute('aria-selected')).toBe('true')
+    expect(activeOpt!.textContent).toContain('Nightly #141')
     await input.trigger('keydown', { key: 'End' })
     expect(input.attributes('aria-activedescendant')).toMatch(/-opt-2$/)
     await input.trigger('keydown', { key: 'Home' })
@@ -345,10 +377,11 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
     await input.trigger('keydown', { key: 'ArrowDown' })
     await input.trigger('keydown', { key: 'Enter' })
     expect(w.emitted('select')![0]![0]).toMatchObject({ id: 'r-prev' })
-    expect(w.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(false)
     w.unmount()
     // Escape path: a FRESH closed switcher — focus the trigger, open,
-    // Escape closes and focus returns to the trigger
+    // Escape closes and focus returns to the trigger (through the
+    // layer stack's Esc + the exit fade's focus return)
     const w2 = mount(RunSwitcher, {
       props: { project: PROJECT, current: TESTRUN, refScope: REF, currentDetail: run },
       attachTo: document.body,
@@ -358,10 +391,11 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
     ;(t2.element as HTMLElement).focus()
     await t2.trigger('click')
     await flushPromises()
-    const i2 = w2.find('[data-testid="run-switcher-filter"]')
+    const i2 = bodyFind('[data-testid="run-switcher-filter"]')!
     expect(document.activeElement).toBe(i2.element)
     await i2.trigger('keydown', { key: 'Escape' })
-    expect(w2.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    await fadeSettled()
+    expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(false)
     expect(document.activeElement).toBe(t2.element)
     w2.unmount()
   })
@@ -373,18 +407,21 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
     })
     await w.find('[data-testid="run-switcher"]').trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
-    expect(w.find('[data-testid="run-switcher-pop"]').exists()).toBe(true)
+    expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(true)
     w.unmount()
   })
 
   it('paging: Load older runs follows the keyset cursor and appends', async () => {
     mockBehavior.page2 = true
     const w = await mountSwitcher()
-    expect(w.find('[data-testid="run-switcher-more"]').exists()).toBe(true)
-    await w.find('[data-testid="run-switcher-more"]').trigger('click')
+    // the pager is TorLoadMore (S6) — the shared component's own
+    // `tor-more` testid, scoped to THIS panel
+    const more = bodyFind('[data-testid="run-switcher-pop"] [data-testid="tor-more"]')
+    expect(more).toBeTruthy()
+    await more!.trigger('click')
     await flushPromises()
     expect(listCalls().some(([, o]) => o?.params?.after === 'CURSOR')).toBe(true)
-    expect(w.find('[data-testid="run-switcher-opt-r-ancient"]').exists()).toBe(true)
+    expect(bodyHas('[data-testid="run-switcher-opt-r-ancient"]')).toBe(true)
     w.unmount()
   })
 
@@ -393,17 +430,17 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
     mockBehavior.failList = false
     // fail the NEXT load (the scope toggle's re-query)
     mockBehavior.failList = true
-    await w.find('[data-testid="run-switcher-scope"]').trigger('click')
+    await bodyFind('[data-testid="run-switcher-scope"]')!.trigger('click')
     await flushPromises()
-    const state = w.find('[data-testid="run-switcher-pop"] p[role="alert"]')
-    expect(state.exists()).toBe(true)
-    expect(state.text()).toContain('Could not load runs')
+    const state = bodyFind('[data-testid="run-switcher-pop"] p[role="alert"]')
+    expect(state).toBeTruthy()
+    expect(state!.text()).toContain('Could not load runs')
     // the current run never disappears (its detail merges in)
-    expect(w.find(`[data-testid="run-switcher-opt-${TESTRUN}"]`).exists()).toBe(true)
+    expect(bodyHas(`[data-testid="run-switcher-opt-${TESTRUN}"]`)).toBe(true)
     mockBehavior.failList = false
-    await w.find('[data-testid="run-switcher-retry"]').trigger('click')
+    await bodyFind('[data-testid="run-switcher-retry"]')!.trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').exists()).toBe(true)
+    expect(bodyHas('[data-testid="run-switcher-opt-r-prev"]')).toBe(true)
     w.unmount()
   })
 
@@ -417,10 +454,10 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
     })
     await w.find('[data-testid="run-switcher"]').trigger('click')
     await flushPromises()
-    const cur = w.find(`[data-testid="run-switcher-opt-${TESTRUN}"]`)
-    expect(cur.exists()).toBe(true) // merged from the detail, not the list
-    expect(cur.text()).toContain('hidden')
-    expect(cur.text()).toContain('this run')
+    const cur = bodyFind(`[data-testid="run-switcher-opt-${TESTRUN}"]`)
+    expect(cur).toBeTruthy() // merged from the detail, not the list
+    expect(cur!.text()).toContain('hidden')
+    expect(cur!.text()).toContain('this run')
     w.unmount()
   })
 })
@@ -431,18 +468,18 @@ describe('the C4 contract — role / exclude / hint', () => {
     const trigger = w.find('[data-testid="run-switcher"]')
     expect(trigger.attributes('aria-label')).toContain('Choose the compare base run')
     expect(trigger.text()).toContain('Nightly #141')
-    const ids = rowIds(w)
+    const ids = rowIds()
     expect(ids).not.toContain(`run-switcher-opt-${TESTRUN}`) // the excluded side is gone
     expect(ids).toContain('run-switcher-opt-r-old')
-    expect(w.find('[data-testid="run-switcher-opt-r-old"]').text()).toContain('compare base · branch')
+    expect(bodyFind('[data-testid="run-switcher-opt-r-old"]')!.text()).toContain('compare base · branch')
     w.unmount()
   })
 
   it('the resolved-base mark is for DEFAULT resolutions only: an explicit base carries no chip (the review ruling)', async () => {
     const w = await mountSwitcher({ hint: { id: 'r-old', resolved: 'explicit' } })
-    const hinted = w.find('[data-testid="run-switcher-opt-r-old"]')
-    expect(hinted.exists()).toBe(true)
-    expect(hinted.text()).not.toContain('compare base')
+    const hinted = bodyFind('[data-testid="run-switcher-opt-r-old"]')
+    expect(hinted).toBeTruthy()
+    expect(hinted!.text()).not.toContain('compare base')
     w.unmount()
   })
 })
@@ -457,27 +494,27 @@ describe('the review round — scope ownership under change', () => {
     })
     await w.find('[data-testid="run-switcher"]').trigger('click')
     await flushPromises()
-    expect(rowIds(w)).toContain('run-switcher-opt-r-foreign')
+    expect(rowIds()).toContain('run-switcher-opt-r-foreign')
     // the detail lands: refScope arrives under the OPEN popover
     await w.setProps({ refScope: REF } as never)
     await flushPromises()
     expect(listCalls().some(([, o]) => (o?.params?.filter as string)?.includes(`external_ref==${REF}`))).toBe(true)
     // the stale whole-project rows are GONE; the toggle's pressed state
     // now tells the truth over the lineage
-    expect(rowIds(w)).not.toContain('run-switcher-opt-r-foreign')
-    expect(w.find('[data-testid="run-switcher-scope"]').attributes('aria-pressed')).toBe('true')
+    expect(rowIds()).not.toContain('run-switcher-opt-r-foreign')
+    expect(bodyFind('[data-testid="run-switcher-scope"]')!.attributes('aria-pressed')).toBe('true')
     w.unmount()
   })
 
   it('a run switch landing on another ref keeps nothing of the old lineage (the cache resets)', async () => {
     const w = await mountSwitcher()
-    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').exists()).toBe(true)
+    expect(bodyHas('[data-testid="run-switcher-opt-r-prev"]')).toBe(true)
     await w.setProps({ refScope: 'feature-9' } as never)
     await flushPromises()
     // the old ref's rows dropped; the new lineage (scoped server-side)
     // is what renders
-    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').exists()).toBe(false)
-    expect(w.find('[data-testid="run-switcher-opt-r-foreign"]').exists()).toBe(true)
+    expect(bodyHas('[data-testid="run-switcher-opt-r-prev"]')).toBe(false)
+    expect(bodyHas('[data-testid="run-switcher-opt-r-foreign"]')).toBe(true)
     expect(listCalls().some(([, o]) => (o?.params?.filter as string)?.includes('external_ref==feature-9'))).toBe(true)
     w.unmount()
   })
@@ -508,12 +545,12 @@ describe('the review round — scope ownership under change', () => {
     mockBehavior.holdList = false
     await w.setProps({ refScope: REF } as never)
     await flushPromises() // the scoped re-query lands (the newer seq owns the list)
-    expect(rowIds(w)).not.toContain('run-switcher-opt-r-foreign')
+    expect(rowIds()).not.toContain('run-switcher-opt-r-foreign')
     // the STALE response resolves LAST — the seq guard must drop it
     listGate!.resolve({ data: ALL_RUNS, page: { total: ALL_RUNS.length }, links: { next: '' } })
     await flushPromises()
-    expect(rowIds(w)).not.toContain('run-switcher-opt-r-foreign')
-    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').exists()).toBe(true)
+    expect(rowIds()).not.toContain('run-switcher-opt-r-foreign')
+    expect(bodyHas('[data-testid="run-switcher-opt-r-prev"]')).toBe(true)
     w.unmount()
   })
 
@@ -521,35 +558,40 @@ describe('the review round — scope ownership under change', () => {
     mockBehavior.holdList = true
     const w = await mountSwitcher()
     expect(listGate).toBeTruthy()
-    await w.find('[data-testid="run-switcher-scope"]').trigger('click')
+    await bodyFind('[data-testid="run-switcher-scope"]')!.trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="run-switcher-pop"]').text()).toContain('Loading runs…')
+    expect(bodyText('[data-testid="run-switcher-pop"]')).toContain('Loading runs…')
     // only the merged current row survives the drop (its detail law)
-    expect(rowIds(w)).toEqual([`run-switcher-opt-${TESTRUN}`])
+    expect(rowIds()).toEqual([`run-switcher-opt-${TESTRUN}`])
     listGate!.resolve({ data: ALL_RUNS, page: { total: ALL_RUNS.length }, links: { next: '' } })
     await flushPromises()
-    expect(rowIds(w).length).toBe(4)
+    expect(rowIds().length).toBe(4)
     w.unmount()
   })
 
   it('Escape closes from the FOOTER too (scope/Load-older focus), and focus leaving the popover closes it', async () => {
     const w = await mountSwitcher()
-    await w.find('[data-testid="run-switcher-scope"]').trigger('keydown', { key: 'Escape' })
-    expect(w.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    // the footer's Escape goes through the LAYER STACK's one Esc
+    // owner — the panel rides its 120ms exit fade before leaving
+    await bodyFind('[data-testid="run-switcher-scope"]')!.trigger('keydown', { key: 'Escape' })
+    await fadeSettled()
+    expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(false)
     w.unmount()
 
     // focusout: focus moves from the filter input to an element OUTSIDE
+    // (the S6 fix round RESTORED the relay — a component-scoped
+    // @focusout on the panel, never a document listener)
     const outside = document.createElement('button')
     document.body.appendChild(outside)
     const w2 = await mountSwitcher()
-    const input = w2.find('[data-testid="run-switcher-filter"]')
+    const input = bodyFind('[data-testid="run-switcher-filter"]')!
     await input.trigger('focusout', { relatedTarget: outside })
-    expect(w2.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(false)
     // focus landing on the TRIGGER does not double-close (its click owns the toggle)
     const w3 = await mountSwitcher()
     const t3 = w3.find('[data-testid="run-switcher"]')
-    await w3.find('[data-testid="run-switcher-filter"]').trigger('focusout', { relatedTarget: t3.element })
-    expect(w3.find('[data-testid="run-switcher-pop"]').exists()).toBe(true)
+    await bodyFind('[data-testid="run-switcher-filter"]')!.trigger('focusout', { relatedTarget: t3.element })
+    expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(true)
     w3.unmount()
     w2.unmount()
     outside.remove()

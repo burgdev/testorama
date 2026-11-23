@@ -23,13 +23,14 @@
  * shadow-overlay + radius 8), takes focus on open, and returns it to
  * its trigger on close.
  */
-import { nextTick, ref } from 'vue'
+import { ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
 import { relTime } from '@/lib/format'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
 import { useSpaceNav } from '@/lib/spaceNav'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 /** one group's display shape (built by RunsSurface) */
 export interface RunsGroupData {
@@ -59,45 +60,26 @@ const props = defineProps<{
   project: string
   group: RunsGroupData
   expanded: boolean
-  /** the popover's open state is the surface's (one at a time) */
-  propsOpen: boolean
   /** the tree's roving tabindex (fix-ui-polish item 8): 0 on the
    *  surface's ONE focused stop, -1 on every other band */
   treeTabindex?: number
 }>()
 
-const emit = defineEmits<{
-  toggle: []
-  'toggle-props': []
-}>()
+const emit = defineEmits<{ toggle: [] }>()
 
 const { projectParams } = useSpaceNav()
 
-const popoverEl = ref<HTMLElement | null>(null)
-/** the +N trigger, for the focus return on close (opus 5.2) */
-const moreBtnEl = ref<HTMLButtonElement | null>(null)
+/** the props popover's open state — S4: TorPopover owns the open/
+ *  close/outside/Esc/focus-return laws (and closes same-parent
+ *  siblings, so “one at a time” is the engine's, not the surface's) */
+const propsOpen = ref(false)
 
 /** the band's proxy click (opus 5.1): anything interactive inside the
  *  band keeps its own meaning — only the quiet surface toggles */
 function onBandClick(e: MouseEvent) {
   const t = e.target as HTMLElement | null
-  if (t?.closest?.('a, button, [role="button"], [role="dialog"]')) return
+  if (t?.closest?.('a, button, [role="button"]')) return
   emit('toggle')
-}
-
-/** focus the popover on open (opus 5.2) */
-async function afterOpen() {
-  await nextTick()
-  popoverEl.value?.focus()
-}
-
-/** the surface flips propsOpen; the focus law rides the watcher-less
- *  pair: open → focus in; close → focus back to the trigger */
-function onToggleProps() {
-  const wasOpen = props.propsOpen
-  emit('toggle-props')
-  if (wasOpen) moreBtnEl.value?.focus()
-  else void afterOpen()
 }
 
 function groupTail(): string {
@@ -221,49 +203,43 @@ function groupTail(): string {
         class="r-prop"
         :title="`${k} = ${v}`"
       >{{ k }}={{ v }}</span>
-      <button
+      <!-- opus 5.2 → S4: the full-set popover rides TorPopover (the ONE
+           engine): focus in on open, back to the trigger on close, Esc
+           through the layer stack, outside-pointerdown, siblings
+           replace; the Labels grid grammar stays this band's own -->
+      <TorPopover
         v-if="group.hiddenProps.length"
-        ref="moreBtnEl"
-        class="r-props-more"
-        type="button"
-        tabindex="-1"
-        :aria-expanded="propsOpen"
-        :aria-controls="`runs-propop-${group.key}`"
-        :data-testid="`runs-props-more-${group.key}`"
-        :title="`Show every property of run ${group.key}`"
-        @click.stop="onToggleProps"
+        v-model:open="propsOpen"
+        kind="dialog"
+        :label="`Properties of test run ${group.runTitle || group.key}`"
       >
-        +{{ group.hiddenProps.length }}
-      </button>
-    </div>
-  </div>
-  <!-- opus 5.2: the full-set popover — the overlay surface, focus in
-       on open, focus back to the trigger on close; the Labels grid
-       grammar (key left, value right) -->
-  <div
-    v-if="group.kind === 'run' && propsOpen && group.lineProps.length"
-    class="r-propwrap"
-  >
-    <div
-      :id="`runs-propop-${group.key}`"
-      ref="popoverEl"
-      class="r-propop tor-ring-inset"
-      role="dialog"
-      tabindex="-1"
-      :aria-label="`Properties of test run ${group.runTitle || group.key}`"
-      :data-testid="`runs-propop-${group.key}`"
-    >
-      <dl class="r-propop-grid">
-        <template
-          v-for="[k, v] in group.allProps"
-          :key="k"
-        >
-          <dt class="tor-mono">
-            {{ k }}
-          </dt>
-          <dd>{{ v }}</dd>
+        <template #trigger="{ props: tp }">
+          <button
+            v-bind="tp"
+            type="button"
+            class="r-props-more"
+            tabindex="-1"
+            :data-testid="`runs-props-more-${group.key}`"
+            :title="`Show every property of run ${group.key}`"
+          >
+            +{{ group.hiddenProps.length }}
+          </button>
         </template>
-      </dl>
+        <dl
+          class="r-propop-grid"
+          :data-testid="`runs-propop-${group.key}`"
+        >
+          <template
+            v-for="[k, v] in group.allProps"
+            :key="k"
+          >
+            <dt class="tor-mono">
+              {{ k }}
+            </dt>
+            <dd>{{ v }}</dd>
+          </template>
+        </dl>
+      </TorPopover>
     </div>
   </div>
 </template>
@@ -311,7 +287,7 @@ function groupTail(): string {
 }
 .r-caret {
   color: var(--color-text-muted);
-  transition: transform var(--tor-motion-fast) cubic-bezier(0.25, 1, 0.5, 1);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }
 .r-caret.open {
   transform: rotate(0deg);

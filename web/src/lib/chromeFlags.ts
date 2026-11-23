@@ -119,10 +119,19 @@ export function navColumnOff(route: ChromeRouteLike): boolean {
   return COMPARE_ROUTES.has(name) && q(route, 'nav') === '0'
 }
 
-/** the flag literal builder — L20's single-writer rule means the
- * `'1'`/`'0'` literals live only in this file */
+/** the flag literal builders — L20's single-writer rule means the
+ * `'1'`/`'0'` literals live only in this file. `flagValue` is the ON
+ * builder (`zen=1`); `offValue` writes a flag whose SET state is an
+ * explicit `'0'` (`navcol=0` — the S6 review round: the compare
+ * column toggle hides with `navcol=0` and shows by REMOVING the
+ * flag, the shown state being the default; `navcol=1` would be an
+ * unread third state) */
 export function flagValue(on: boolean): '1' | undefined {
   return on ? '1' : undefined
+}
+
+export function offValue(off: boolean): '0' | undefined {
+  return off ? '0' : undefined
 }
 
 function firstString(v: unknown): string | undefined {

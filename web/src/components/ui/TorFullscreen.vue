@@ -27,7 +27,7 @@
  * `takePendingRect()` (the composable captured it at open time).
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { popLayer, pushLayer, takePendingRect, type LayerHandle } from '@/components/ui/layers'
+import { popLayer, pushLayer, retakeLayer, takePendingRect, type LayerHandle } from '@/components/ui/layers'
 import TorIcon from '@/components/TorIcon.vue'
 
 /** the exit's duration: the layer pops when the SHRINK (the slow
@@ -147,7 +147,33 @@ function beginClose(): void {
 watch(
   () => props.open,
   (isOpen) => {
-    if (isOpen && !layer && !closing.value) openNow()
+    // THE RETAKE (the S6 fix round, mirroring TorPopover's opus-review
+    // fix): `open` flipping TRUE again while the exit shrink is still
+    // running (a deep-link seed's base-entry dance, a fast Back-
+    // Forward) must CANCEL the close and take the layer back — the
+    // old guard (`!closing.value`) skipped the open, the timer popped
+    // the layer, and the panel sat closed under a truthy `open` prop
+    if (isOpen && closing.value) {
+      const entry = closingEntry
+      if (entry) {
+        clearTimeout(exitTimer)
+        exitTimer = undefined
+        closing.value = false
+        closingEntry = null
+        layer = entry
+        retakeLayer(entry)
+        // re-grow from the same anchor (the shrink reverses — the
+        // transform-only law holds; no second layer is ever pushed)
+        fromStyle.value = openRect ? styleFromRect(openRect) : null
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            fromStyle.value = null
+          })
+        })
+      }
+      return
+    }
+    if (isOpen && !layer) openNow()
     else if (!isOpen && layer) beginClose()
   },
   { immediate: true },

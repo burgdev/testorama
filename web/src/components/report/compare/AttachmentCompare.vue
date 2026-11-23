@@ -161,7 +161,7 @@ const sameFoldProps = computed(() => ({
   margin-left: auto;
   font-size: var(--tor-text-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .att-cmp-same-fold {
   visibility: hidden;

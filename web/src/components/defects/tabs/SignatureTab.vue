@@ -43,16 +43,18 @@ import { Counter } from '@allurereport/web-components/core'
 import { api } from '@/api/client'
 import type { DefectOccurrenceView, ResultDetail } from '@/api/types'
 import { relTime } from '@/lib/format'
+import { shortId } from '@/lib/entityId'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
+import TorCopyButton from '@/components/ui/TorCopyButton.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
 import MergeDefects from '@/components/defects/MergeDefects.vue'
 import { takeSplitHandoff } from '@/components/defects/compare/splitHandoff'
-import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
+import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import type { DefectOccurrence } from '@/api/types'
 import {
   generatePatterns,
@@ -99,7 +101,6 @@ const emit = defineEmits<{
   'draft-change': [state: DraftPatternState]
 }>()
 
-const toast = useToastStore()
 const auth = useAuthStore()
 
 const isDefect = computed(() => !!props.defect)
@@ -265,14 +266,8 @@ const isMaintainer = computed(() => {
   return !!p?.roles?.some((r) => r === 'maintainer' || r === 'admin')
 })
 
-async function copy(value: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(value)
-    toast.success(`${what} copied.`)
-  } catch {
-    toast.info('Copy is unavailable in this context.')
-  }
-}
+// (the copy verbs are TorCopyButton in the template — the ONE copy
+// UI, its feedback contract and its layer-aware fallback; S4)
 
 // --- 3. Sample: the report's ONE error renderer (V3 §2) --------------------------
 
@@ -584,14 +579,11 @@ const splitPhrase = computed(
             <dt>Fingerprint</dt>
             <dd class="kcopy-row">
               <code class="tor-mono kwrap">{{ fingerprint }}</code>
-              <button
-                class="kcopy"
-                type="button"
+              <TorCopyButton
+                :text="fingerprint"
+                aria-label="Copy fingerprint"
                 data-testid="signature-copy-fingerprint"
-                @click="copy(fingerprint, 'Fingerprint')"
-              >
-                Copy
-              </button>
+              />
             </dd>
           </div>
           <!-- the fingerprint registry (fix-suggestion-lifecycle S5): the
@@ -686,14 +678,11 @@ const splitPhrase = computed(
               <dt>Message regex</dt>
               <dd class="kcopy-row">
                 <code class="tor-mono kwrap">{{ generated.message }}</code>
-                <button
-                  class="kcopy"
-                  type="button"
+                <TorCopyButton
+                  :text="generated.message"
+                  aria-label="Copy message regex"
                   data-testid="signature-copy-message-re"
-                  @click="copy(generated.message, 'Message regex')"
-                >
-                  Copy
-                </button>
+                />
               </dd>
             </div>
             <div
@@ -703,14 +692,11 @@ const splitPhrase = computed(
               <dt>Trace regex</dt>
               <dd class="kcopy-row">
                 <code class="tor-mono kwrap">{{ generated.trace }}</code>
-                <button
-                  class="kcopy"
-                  type="button"
+                <TorCopyButton
+                  :text="generated.trace"
+                  aria-label="Copy trace regex"
                   data-testid="signature-copy-trace-re"
-                  @click="copy(generated.trace, 'Trace regex')"
-                >
-                  Copy
-                </button>
+                />
               </dd>
             </div>
           </template>
@@ -891,7 +877,7 @@ const splitPhrase = computed(
           class="trow"
           data-testid="signature-root-candidate"
         >
-          <span class="ttitle tor-mono">{{ candidate.id.slice(0, 14) }}</span>
+          <span class="ttitle tor-mono">{{ shortId('defect', candidate.id) }}</span>
           <span class="tmeta tor-nums">the pinned merge candidate</span>
           <span class="tverbs">
             <button
@@ -960,28 +946,22 @@ const splitPhrase = computed(
             class="kcopy-row"
           >
             <code class="tor-mono kwrap">{{ generated.message }}</code>
-            <button
-              class="kcopy"
-              type="button"
+            <TorCopyButton
+              :text="generated.message"
+              aria-label="Copy message regex"
               data-testid="signature-copy-message-re"
-              @click="copy(generated.message, 'Message regex')"
-            >
-              Copy
-            </button>
+            />
           </div>
           <div
             v-if="generated.trace"
             class="kcopy-row"
           >
             <code class="tor-mono kwrap">{{ generated.trace }}</code>
-            <button
-              class="kcopy"
-              type="button"
+            <TorCopyButton
+              :text="generated.trace"
+              aria-label="Copy trace regex"
               data-testid="signature-copy-trace-re"
-              @click="copy(generated.trace, 'Trace regex')"
-            >
-              Copy
-            </button>
+            />
           </div>
         </div>
         <!-- the compare rail's split handoff, taken on mount: the
@@ -1006,12 +986,12 @@ const splitPhrase = computed(
               :data-testid="`split-pin-rid-${o.resultId}`"
               :title="o.resultId"
             >
-              <span class="split-rid tor-mono">{{ o.resultId.slice(0, 8) }}</span>
+              <span class="split-rid tor-mono">{{ shortId('result', o.resultId) }}</span>
               <button
                 class="split-x"
                 type="button"
                 :data-testid="`split-pin-remove-${o.resultId}`"
-                :aria-label="`Remove ${o.resultId.slice(0, 8)} from the split set`"
+                :aria-label="`Remove ${shortId('result', o.resultId)} from the split set`"
                 title="Remove from the split set"
                 @click="removeSplitPin(o.resultId)"
               >
@@ -1409,7 +1389,7 @@ const splitPhrase = computed(
   cursor: pointer;
   white-space: nowrap;
   opacity: 0;
-  transition: opacity var(--tor-motion-fast) cubic-bezier(0.25, 1, 0.5, 1);
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
 }
 .trow:hover .tverb,
 .trow:focus-within .tverb,
@@ -1523,24 +1503,14 @@ const splitPhrase = computed(
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
 }
-/* the reveal: opacity + 4px translate over 200ms, never height;
- * instant under reduced motion (X10) */
+/* the reveal: the shared tor-rise-in preset (opacity + 4px rise,
+ * 200ms) — token motion, instant under reduced motion; never height */
 .pat-body {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
   min-width: 0;
-  animation: patopen 200ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-@keyframes patopen {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  animation: tor-rise-in var(--tor-motion-base) var(--tor-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
   .pat-body {
@@ -1604,7 +1574,6 @@ const splitPhrase = computed(
 }
 .split-rid {
   color: var(--color-text-secondary);
-  letter-spacing: 0.02em;
 }
 .split-x {
   display: inline-flex;

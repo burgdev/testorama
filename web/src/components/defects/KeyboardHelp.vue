@@ -1,75 +1,68 @@
 <script setup lang="ts">
 /**
- * KeyboardHelp (openspec add-defect-view-refactoring §2.5, slice S2 →
- * ux-overhaul #10's keymap half): the `?` cheat-sheet popover — the
- * whole keyboard map in one quiet panel. An inline popover, never a
- * modal: no backdrop, Esc or `?` closes it.
+ * KeyboardHelp (openspec add-defect-view-refactoring §2.5 → S4's
+ * engine migration): the `?` cheat sheet — now a TorDialog whose rows
+ * are GENERATED from the one key registry (`keyHelp()`), so the sheet
+ * can never document a key that does nothing (the feature-check law,
+ * §8.3: "KeyboardHelp stops being hand-written"). The hand-written
+ * DEFECTS_KEYMAP sections retired with the window listener: the
+ * registry's own labels are the sheet's truth.
  *
- * ONE truth (the keymap consolidation): the sections render
- * DEFECTS_KEYMAP verbatim — keymap.ts is the same structure the
- * shell's dispatcher implements, so the sheet can never document a key
- * that does nothing (the feature-check law). This component owns NO
- * key handling of its own: the shell's Esc ladder's first rung closes
- * the sheet, wherever focus sits.
- *
- * Focus discipline (lane F's contract, consumed via useFocusTrap's
- * remember/focus/restore primitives): the sheet takes focus when it
- * opens (the audit: it never did) and hands it back to the opener on
- * close. Tab wrap and a window Esc listener are deliberately NOT used
- * here — a non-modal popover keeps the page's Tab order, and Esc has
- * exactly one owner (the ladder).
+ * The engine is TorDialog (§7.8's ladder verdict: the licensed help
+ * dialog): the layer stack owns Esc, focus and containment — this
+ * component owns NO key handling of its own. Groups render in the
+ * registry's order: the top layer's bindings (when a modal is open —
+ * not this one), the surface ("On this page"), then the global
+ * grammar ("Everywhere").
  */
-import { ref, watch } from 'vue'
-import { useFocusTrap } from '@/composables/useFocusTrap'
-import TorIcon from '@/components/TorIcon.vue'
-import { DEFECTS_KEYMAP } from '@/components/defects/keymap'
+import { nextTick, ref, watch } from 'vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
+import { keyHelp, registerKey, type HelpGroup } from '@/components/ui/keys'
+import { openLayers } from '@/components/ui/layers'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
-const panelEl = ref<HTMLElement | null>(null)
-const { rememberTrigger, focusPanel, restoreTrigger } = useFocusTrap({
-  panel: panelEl,
-  active: () => props.open,
-})
+/** the registry snapshot, taken on every open (the bindings' `when`
+ *  gates fold in: `f` documents itself as mark-fixed while a defect is
+ *  open, and the sheet never lists an inert key) */
+const groups = ref<HelpGroup[]>([])
 
+/** THE DIALOG'S OWN `?` (the licensed toggle): under a modal layer the
+ *  registry yields every surface and global binding (the dialog owns
+ *  the keyboard), so the close-on-? rides a LAYER binding on the
+ *  help dialog's own layer — one key, one action, still the toggle */
+let offHelpKey: (() => void) | null = null
 watch(
   () => props.open,
   (open) => {
     if (open) {
-      rememberTrigger()
-      void focusPanel()
+      groups.value = keyHelp()
+      void nextTick(() => {
+        const stack = openLayers()
+        const top = stack[stack.length - 1]
+        if (!top?.modal) return
+        offHelpKey = registerKey({
+          id: 'defects:help-close',
+          key: '?',
+          scope: 'layer',
+          layer: top,
+          label: 'close this cheat sheet',
+          run: () => emit('close'),
+        })
+      })
     } else {
-      restoreTrigger()
+      offHelpKey?.()
+      offHelpKey = null
     }
   },
+  { immediate: true },
 )
 </script>
 
 <template>
-  <div
-    v-if="open"
-    ref="panelEl"
-    class="khelp tor-ring-inset"
-    role="dialog"
-    aria-label="Keyboard shortcuts"
-    tabindex="-1"
-    data-testid="keyboard-help"
-  >
-    <div class="khelp-head">
-      <h3>Keyboard</h3>
-      <button
-        class="khelp-x"
-        type="button"
-        aria-label="Close the keyboard shortcuts"
-        @click="emit('close')"
-      >
-        <TorIcon
-          name="x"
-          :size="13"
-        />
-      </button>
-    </div>
+  <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
+  <TorDialog transient :open="open" title="Keyboard" :width="480" data-testid="keyboard-help" @update:open="(v: boolean) => !v && emit('close')">
     <!-- X11 (DESIGN-DETAIL-V3 §7): the cheat sheet is the new home of
          the explainer the canvas subtitle used to carry (R1 removed it
          from the page): one quiet intro, same copy, no em dash -->
@@ -79,69 +72,29 @@ watch(
       every action states its consequence first.
     </p>
     <div
-      v-for="s in DEFECTS_KEYMAP"
-      :key="s.title"
+      v-for="g in groups"
+      :key="g.group"
       class="khelp-sec"
     >
-      <h4>{{ s.title }}</h4>
+      <h4>{{ g.group }}</h4>
       <dl>
         <template
-          v-for="[k, what] in s.rows"
-          :key="k"
+          v-for="e in g.entries"
+          :key="e.keys"
         >
-          <dt><kbd>{{ k }}</kbd></dt>
-          <dd>{{ what }}</dd>
+          <dt><kbd>{{ e.keys }}</kbd></dt>
+          <dd>{{ e.label }}</dd>
         </template>
       </dl>
     </div>
-  </div>
+  </TorDialog>
 </template>
 
 <style scoped>
-.khelp {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 40;
-  width: 300px;
-  max-height: 70vh;
-  overflow-y: auto;
-  padding: var(--tor-space-3);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
-  font-size: var(--tor-text-xs);
-}
-.khelp-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--tor-space-2);
-}
 .khelp-intro {
   margin: 0 0 var(--tor-space-2);
   color: var(--color-text-secondary);
   line-height: var(--tor-lh-body);
-}
-.khelp-head h3 {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-}
-.khelp-x {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  border-radius: var(--tor-radius-control);
-}
-.khelp-x:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
 }
 .khelp-sec h4 {
   margin: var(--tor-space-2) 0 4px;
@@ -150,10 +103,7 @@ watch(
   color: var(--color-text-muted);
 }
 /* m7 (the Opus sweep): ONE shared grid template for every section —
- * the old auto column measured each section's own keys, so
- * Everywhere's descriptions started ~50px left of Registry's and
- * Detail's. The fixed first track fits the widest key in the map
- * (Shift+X / Shift+C keycaps) so all three dl grids align */
+ * the fixed first track fits the widest keycap so all dl grids align */
 .khelp-sec dl {
   display: grid;
   grid-template-columns: 3.75rem 1fr;

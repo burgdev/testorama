@@ -15,6 +15,7 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
+import { shortCaseId } from '@/lib/caseIdentity'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 
 export interface MuteCaseRow {
@@ -185,7 +186,7 @@ async function mute() {
             :checked="checked.has(c.caseId)"
             @change="toggle(c.caseId, ($event.target as HTMLInputElement).checked)"
           >
-          {{ c.fullName || c.caseId.slice(0, 14) }}
+          {{ c.fullName || shortCaseId(c.caseId) }}
         </label>
       </fieldset>
     </template>

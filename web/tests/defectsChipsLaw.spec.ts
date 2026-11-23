@@ -98,7 +98,10 @@ beforeEach(() => {
   apiMock.mockImplementation((path: string, o?: { method?: string; params?: Record<string, unknown> }) => {
     const method = o?.method ?? 'GET'
     const p = o?.params ?? {}
-    if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions))
+    // the queue endpoint answers state=dismissed with the DISMISSED set
+    // only (the S3 second feed)
+    if (path.endsWith('/triage/queue') && method === 'GET')
+      return Promise.resolve(env(p.state === 'dismissed' ? [] : suggestions))
     if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env(mutes))
     if (path.endsWith('/defects/timeline') && method === 'GET') return Promise.resolve({ data: {} })
     if (path.endsWith('/defects') && method === 'GET') {

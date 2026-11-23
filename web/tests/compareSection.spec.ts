@@ -61,6 +61,14 @@ const baseDoc = (over: Partial<ResultDetail>): ResultDetail => ({
   ...over,
 })
 
+// S6: the error diff's traceback reads the ?fs= rung — real router
+const { createRouter, createMemoryHistory } = await import('vue-router')
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+})
+await router.push('/')
+
 const rowByKey = (w: ReturnType<typeof mount>, key: string) =>
   w.findAll('[data-testid="step-row"]').find((r) => r.attributes('data-key') === key)
 
@@ -73,6 +81,7 @@ describe('CompareSection — the C2 disclosure anatomy', () => {
     const left = baseDoc({ labels: [{ name: 'env', value: 'staging' }], parameters: [{ name: 'browser', value: 'chromium' }] })
     const right = baseDoc({ labels: [{ name: 'env', value: 'staging' }], parameters: [{ name: 'browser', value: 'chromium' }] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Properties', left, right, diffType: 'properties' },
     })
     // present + identical → the collapsed line state (not hidden: the
@@ -94,6 +103,7 @@ describe('CompareSection — the C2 disclosure anatomy', () => {
     const left = baseDoc({ labels: [{ name: 'env', value: 'staging' }] })
     const right = baseDoc({ labels: [{ name: 'env', value: 'staging' }] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Properties', left, right, diffType: 'properties' },
     })
     const toggle = w.find('[data-testid="sec-toggle-properties"]')
@@ -119,6 +129,7 @@ describe('CompareSection — the C2 disclosure anatomy', () => {
     w.unmount()
 
     const w2 = mount(CompareSection, {
+      global: { plugins: [router] },
       props: {
         title: 'Properties',
         left: baseDoc({ labels: [{ name: 'env', value: 'a' }, { name: 'severity', value: 'critical' }] }),
@@ -139,6 +150,7 @@ describe('CompareSection — the C2 disclosure anatomy', () => {
     const left = baseDoc({ labels: [{ name: 'env', value: 'staging' }] })
     const right = baseDoc({ labels: [{ name: 'env', value: 'prod' }] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Properties', left, right, diffType: 'properties' },
     })
     expect(w.find('[data-testid="sec-toggle-properties"]').attributes('aria-expanded')).toBe('true')
@@ -150,12 +162,14 @@ describe('CompareSection — the C2 disclosure anatomy', () => {
     const left = baseDoc({ setup: [step('dashboard_session', 'passed')], steps: [step('open cart', 'passed')] })
     const right = baseDoc({ steps: [step('open cart', 'passed')] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
     })
     expect(w.find('[data-testid="stage-head-setup"]').text()).toContain('base only')
     w.unmount()
 
     const w2 = mount(CompareSection, {
+      global: { plugins: [router] },
       props: {
         title: 'Properties',
         left: baseDoc({ labels: [{ name: 'env', value: 'a' }] }),
@@ -172,6 +186,7 @@ describe('CompareSection — the C2 disclosure anatomy', () => {
 
   it('renders values as the quiet chip grid (the item-1 kv anatomy), tinting changed cells', () => {
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: {
         title: 'Properties',
         left: baseDoc({ labels: [{ name: 'env', value: 'staging' }] }),
@@ -202,6 +217,7 @@ describe('CompareSection — steps diff', () => {
       teardown: [step('release session', 'failed')],
     })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
     // all three stage groups render (finding: all three stage groups)
@@ -229,6 +245,7 @@ describe('CompareSection — steps diff', () => {
       steps: [step('open', 'passed'), step('open', 'failed'), step('close', 'passed')],
     })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
     // sections open changed-first: show the identical rows first
@@ -264,6 +281,7 @@ describe('CompareSection — steps diff', () => {
       ],
     })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
     // --- stage toggle: aria-expanded flips, rows unmount
@@ -314,6 +332,7 @@ describe('CompareSection — steps diff', () => {
       ],
     })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
     // the changed row and its ancestor survive by DEFAULT (changed-first)
@@ -324,11 +343,11 @@ describe('CompareSection — steps diff', () => {
     // the identical siblings wait behind the summary row (2 hidden)
     expect(rowByKey(w, 'steps/unrelated#0')).toBeUndefined()
     const summary = w.find('[data-testid="sec-summary"]')
-    expect(summary.text()).toBe('2 identical steps · show')
+    expect(summary.text()).toBe('2 identical steps·show')
     await summary.trigger('click')
     await flushPromises()
     expect(rowByKey(w, 'steps/unrelated#0')).toBeTruthy()
-    expect(w.find('[data-testid="sec-summary"]').text()).toBe('2 identical steps · hide')
+    expect(w.find('[data-testid="sec-summary"]').text()).toBe('2 identical steps·hide')
     w.unmount()
   })
 
@@ -336,6 +355,7 @@ describe('CompareSection — steps diff', () => {
     const left = baseDoc({ steps: [step('open cart', 'passed'), step('close cart', 'passed')] })
     const right = baseDoc({ steps: [step('open cart', 'passed'), step('close cart', 'failed')] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
     // show all first (changed-first is the default view)
@@ -354,6 +374,7 @@ describe('CompareSection — steps diff', () => {
     const left = baseDoc({ steps: [step('only here', 'passed'), step('shared', 'passed')] })
     const right = baseDoc({ steps: [step('shared', 'passed')] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
     const row = rowByKey(w, 'steps/only here#0')
@@ -369,6 +390,7 @@ describe('CompareSection — steps diff', () => {
       step('the change', 'passed'),
     ]
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: {
         title: 'Steps',
         left: baseDoc({ steps: mkSteps() }),
@@ -390,6 +412,7 @@ describe('CompareSection — steps diff', () => {
     const left = baseDoc({ setup: [step('dashboard_session', 'passed')], steps: [step('open cart', 'passed')] })
     const right = baseDoc({ setup: [step('dashboard_session', 'passed')], steps: [step('open cart', 'failed')] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
     expect(w.find('[data-testid="stage-head-setup"]').text()).toContain('= identical')
@@ -403,6 +426,7 @@ describe('CompareSection — error diff', () => {
     const left = baseDoc({ status: 'failed', error: {} })
     const right = baseDoc({ status: 'failed', error: { message: 'AssertionError: 1 != 2', trace: 'line 42' } })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Error', left, right, diffType: 'error' },
     })
     // finding 2: changedCount HAS an error case — one side errored
@@ -412,6 +436,7 @@ describe('CompareSection — error diff', () => {
 
     const same = baseDoc({ error: { message: 'boom', trace: 'trace' } })
     const w2 = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Error', left: same, right: baseDoc({ error: { message: 'boom', trace: 'trace' } }), diffType: 'error' },
     })
     expect(w2.find('.sec-same').text()).toBe('= identical')
@@ -426,6 +451,7 @@ describe('CompareSection — error diff', () => {
 
   it('counts message and trace changes separately', () => {
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: {
         title: 'Error',
         left: baseDoc({ error: { message: 'a', trace: 't1' } }),
@@ -441,6 +467,7 @@ describe('CompareSection — error diff', () => {
 describe('CompareSection — properties diff', () => {
   it('flags changed values and one-sided keys (one-sided keeps the tint + glyph)', () => {
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: {
         title: 'Properties',
         left: baseDoc({ labels: [{ name: 'env', value: 'staging' }], parameters: [{ name: 'browser', value: 'chromium' }] }),
@@ -457,6 +484,7 @@ describe('CompareSection — properties diff', () => {
     // one-sided: the present cell keeps the tint and carries the +/−
     // gutter glyph; a difference is never dimmed (the old .dim died)
     const w2 = mount(CompareSection, {
+      global: { plugins: [router] },
       props: {
         title: 'Properties',
         left: baseDoc({ labels: [{ name: 'thread', value: 'pid-1' }] }),
@@ -477,6 +505,7 @@ describe('CompareSection — add-compare-structure: fuzzy renames + step paramet
     const left = baseDoc({ steps: [step('allocate dashboard session sess-10c6', 'passed')] })
     const right = baseDoc({ steps: [step('allocate dashboard session sess-1edf', 'passed')] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
     })
     // ONE row — not a removed+added pair
@@ -503,6 +532,7 @@ describe('CompareSection — add-compare-structure: fuzzy renames + step paramet
     const left = baseDoc({ steps: [step('acquire lease 0xdeadbeef', 'passed')] })
     const right = baseDoc({ steps: [step('acquire lease 0xcafebabe', 'failed')] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
     })
     const row = w.find('[data-testid="step-row"]')
@@ -522,6 +552,7 @@ describe('CompareSection — add-compare-structure: fuzzy renames + step paramet
       steps: [step('outer sess-1edf', 'passed', [step('inner', 'passed')])],
     })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
     })
     const outer = rowByKey(w, 'steps/outer sess-10c6#0')
@@ -530,7 +561,7 @@ describe('CompareSection — add-compare-structure: fuzzy renames + step paramet
     // the child PAIRED (identical under the renamed parent), it did not
     // split into one-sided rows — it waits behind the changed-first
     // summary like every identical row
-    expect(w.find('[data-testid="sec-summary"]').text()).toBe('1 identical steps · show')
+    expect(w.find('[data-testid="sec-summary"]').text()).toBe('1 identical steps·show')
     await w.find('[data-testid="sec-summary"]').trigger('click')
     const inner = rowByKey(w, 'steps/outer sess-10c6#0/inner#0')
     expect(inner).toBeTruthy()
@@ -543,6 +574,7 @@ describe('CompareSection — add-compare-structure: fuzzy renames + step paramet
     const left = baseDoc({ steps: [step('open cart', 'passed'), step('checkout', 'passed')] })
     const right = baseDoc({ steps: [step('close cart', 'passed')] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
     })
     expect(w.findAll('.step-row.only-left')).toHaveLength(2)
@@ -559,6 +591,7 @@ describe('CompareSection — add-compare-structure: fuzzy renames + step paramet
     const left = baseDoc({ steps: [withParams('alice'), step('open cart', 'passed')] })
     const right = baseDoc({ steps: [withParams('bob'), step('open cart', 'passed')] })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
     })
     // the API would call this pair content changed (its digest counts
@@ -585,6 +618,7 @@ describe('CompareSection — add-compare-structure: fuzzy renames + step paramet
       parameters: [{ name: 'user', value: 'alice' }],
     })
     const w = mount(CompareSection, {
+      global: { plugins: [router] },
       props: {
         title: 'Steps',
         left: baseDoc({ steps: [mk()] }),

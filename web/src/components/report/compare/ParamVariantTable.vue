@@ -363,7 +363,7 @@ function onRowClick(v: MatrixVariant, e: Event) {
   color: var(--color-text-muted);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tor-tracking-caps);
   white-space: nowrap;
 }
 .pvt-h-lead {
@@ -385,7 +385,10 @@ function onRowClick(v: MatrixVariant, e: Event) {
   color: inherit;
   font: inherit;
   text-transform: inherit;
-  letter-spacing: inherit;
+  /* the S6 fix round: the header cell's caps tracking spelled as the
+   * token (the L13 law reads no `inherit` — the th's own
+   * --tor-tracking-caps is the value this button renders) */
+  letter-spacing: var(--tor-tracking-caps);
   cursor: pointer;
 }
 .pvt-sort:hover {

@@ -425,7 +425,9 @@ const durationText = computed(() => {
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  /* the S6 fix round: the headline's tight tracking rides the token
+   * (the raw -0.01em was the last L13 violator in-zone) */
+  letter-spacing: var(--tor-tracking-tight);
 }
 .ov-verdict {
   padding: 2px 10px;

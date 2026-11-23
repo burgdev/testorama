@@ -69,10 +69,16 @@ const LEDGER: Record<string, [number, number]> = {
   // round): .rdt-idc — the suggestion's id chip, auxiliary by the
   // ruling's own examples
   'src/components/report/ResultDefectsTab.vue': [1, 8],
-  // fix-defect-surfaces-2 B: the history badge + tooltip — all content
-  // (the badge's DFC id, the popover's title/facts/id/degraded note and
-  // the deep-link action; no auxiliary uses)
-  'src/components/report/DefectTooltip.vue': [0, 5],
+  // the entity card family (design-system S3 replaced the report's
+  // DefectTooltip with entity/cards — the S6 fix round re-ledgers
+  // them: each card's one content use + the status glyph's status
+  // word; the old tooltip's [0, 5] entry left with the file)
+  'src/components/entity/cards/CaseCard.vue': [0, 1],
+  'src/components/entity/cards/DefectCard.vue': [0, 1],
+  'src/components/entity/cards/LinkCard.vue': [0, 1],
+  'src/components/entity/cards/RunCard.vue': [0, 1],
+  'src/components/entity/cards/SuggestionCard.vue': [0, 1],
+  'src/components/entity/DefectStatusGlyph.vue': [0, 1],
   'src/components/report/compare/TextCompare.vue': [1, 2],
   // fix-report-steps' fix round added a third content use (the
   // stage-header duration row); the ledger debt is squared here —
@@ -150,11 +156,11 @@ describe('report type floor — RECORDED USER RULING 2', () => {
     expect(drift.join('\n')).toBe('')
   })
 
-  it('every use classified content actually reads the floor token (54 of 89: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design + 2 fix-defect-tab-ux + 11 fix-report-defects-ux + 9 fix-defect-surfaces-2: the history badge/tooltip (5) + the run tab\'s flat list & plane detail (4) + the row overflow chip (1) − the compact tab\'s reshape (9→8))', () => {
+  it('every use classified content actually reads the floor token (54 of 89: 25 original + 9 content-miss floors − the RunOverview counts dl, fix-run-totals-design + 2 fix-defect-tab-ux + 11 fix-report-defects-ux + 9 fix-defect-surfaces-2: the history badge/tooltip (5) + the run tab\'s flat list & plane detail (4) + the row overflow chip (1) − the compact tab\'s reshape (9→8) + the S6 fix round\'s re-ledger: the tooltip\'s 5 uses became the entity card family\'s 6)', () => {
     const total = Object.values(LEDGER).reduce(
       (acc, [, content]) => acc + content,
       0,
     )
-    expect(total).toBe(57)
+    expect(total).toBe(58)
   })
 })

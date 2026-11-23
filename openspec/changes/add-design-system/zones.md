@@ -253,6 +253,7 @@ web/src/views/ReportExternalView.vue
 web/src/views/ReportRedirectView.vue
 web/src/views/BareAttachmentView.vue
 web/src/lib/reportHash.ts
+web/src/lib/reportOverlay.ts
 web/src/styles/detail-chrome.css
 web/tests/designLaw/known/S6.json
 web/tests/journey/ds-report-*.e2e.ts

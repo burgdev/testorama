@@ -150,7 +150,7 @@ const attFoldProps = computed(() => ({
 .attsec-same {
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 /* "changed" is a DIFF mark, not a status — the diff amber, never the
@@ -158,7 +158,7 @@ const attFoldProps = computed(() => ({
 .attsec-changed {
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--tor-diff-text);
   background: var(--tor-diff-bg-subtle);
   border-radius: var(--tor-radius-control);

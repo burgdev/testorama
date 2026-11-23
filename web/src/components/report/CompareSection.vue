@@ -30,6 +30,8 @@
 import { computed, ref, useId, watch } from 'vue'
 import type { ResultDetail, ViewerStep } from '@/api/types'
 import { PreactIsland } from '@/lib/preactIsland'
+import { EMPTY_VALUE } from '@/lib/format'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import { StatusLabel, SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
 import {
   nameDiffSegments,
@@ -881,12 +883,26 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
                     :class="{ changed: row.changed }"
                   >
                     <span class="step-params-name tor-mono">{{ row.name }}</span>
-                    <span class="step-params-val tor-mono">{{ row.leftValues.join(', ') || '—' }}</span>
+                    <span
+                      v-if="row.leftValues.length"
+                      class="step-params-val tor-mono"
+                    >{{ row.leftValues.join(', ') }}</span>
+                    <span
+                      v-else
+                      class="step-params-val tor-mono"
+                    ><span aria-hidden="true">{{ EMPTY_VALUE }}</span><span class="sr-only">none</span></span>
                     <span
                       class="step-params-arrow"
                       aria-hidden="true"
                     >→</span>
-                    <span class="step-params-val tor-mono">{{ row.rightValues.join(', ') || '—' }}</span>
+                    <span
+                      v-if="row.rightValues.length"
+                      class="step-params-val tor-mono"
+                    >{{ row.rightValues.join(', ') }}</span>
+                    <span
+                      v-else
+                      class="step-params-val tor-mono"
+                    ><span aria-hidden="true">{{ EMPTY_VALUE }}</span><span class="sr-only">none</span></span>
                   </div>
                 </div>
               </template>
@@ -978,7 +994,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
           data-testid="sec-summary"
           @click="showOnlyChanged = !showOnlyChanged"
         >
-          {{ identicalRowCount }} identical {{ rowNoun }} · {{ showOnlyChanged ? 'show' : 'hide' }}
+          <TorMetaLine :items="[`${identicalRowCount} identical ${rowNoun}`, showOnlyChanged ? 'show' : 'hide']" />
         </button>
       </div>
     </div>
@@ -1043,7 +1059,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   flex: none;
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   /* "changed" is a DIFF mark, not a status — the diff amber, never
    * the salmon broken hue (a changed chip beside real broken tests
    * must not read as broken) */
@@ -1058,7 +1074,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   flex: none;
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 /* identical sections sit quiet: the collapsed state reads as reviewed */
@@ -1127,7 +1143,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   padding-bottom: 4px;
 }
 .prop-header.right {
@@ -1240,7 +1256,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
     padding-right: 6px;
     font-size: var(--tor-text-2xs);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tor-tracking-caps);
     color: var(--color-text-muted);
     align-self: flex-start;
     padding-top: 2px;
@@ -1411,7 +1427,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   font-size: var(--tor-text-min);
   line-height: 16px;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   padding: 1px 8px;
   cursor: pointer;
 }
@@ -1469,7 +1485,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
   font-weight: 600;
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   cursor: pointer;
   text-align: left;
 }

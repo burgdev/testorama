@@ -12,10 +12,11 @@
  * Allure atoms used: Counter (the count badge), ArrowButton (the
  * chevron) — islands through PreactIsland like every composed atom.
  */
-import { computed, nextTick, onBeforeUnmount, ref, useSlots } from 'vue'
+import { computed, ref, useSlots } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { allureIcons, Button, Counter, SvgIcon } from '@allurereport/web-components/core'
 import TagLabelPopup from './TagLabelPopup.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -52,23 +53,12 @@ const showAll = ref(false)
 /** ITEM 11 (tag/label popup): clicking a value chip opens the action
  *  popup — Copy (the old hover-revealed copy button moved in) and,
  *  when filterEnabled, Filter by `name:value`. One popup at a time,
- *  keyed by the value's identity; the anchor element gets focus back
- *  on close (Esc/outside) so keyboard users never lose their place. */
+ *  keyed by the value's identity; the layer stack returns focus to
+ *  the chip on close (S6: TorPopover owns it — the anchor bookkeeping
+ *  retired with the hand-rolled engine). */
 const openKey = ref('')
-let openAnchor: HTMLElement | null = null
-function toggleValuePopup(key: string, el: EventTarget | null) {
-  if (openKey.value === key) {
-    closeValuePopup()
-    return
-  }
-  openKey.value = key
-  openAnchor = (el as HTMLElement | null) ?? null
-}
 function closeValuePopup() {
-  const anchor = openAnchor
   openKey.value = ''
-  openAnchor = null
-  void nextTick(() => anchor?.focus())
 }
 function valueToken(name: string, v: string): string | undefined {
   return props.filterEnabled ? `${name}:${v}` : undefined
@@ -77,9 +67,6 @@ function onValueFilter(token: string) {
   emit('filter', token)
   closeValuePopup()
 }
-onBeforeUnmount(() => {
-  openAnchor = null
-})
 
 const visibleRows = computed(() =>
   showAll.value ? props.rows : props.rows.slice(0, props.limit),
@@ -146,24 +133,33 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
               :key="v"
               class="meta-kv-anchor"
             >
-              <button
-                type="button"
-                class="meta-kv-value"
-                :title="v"
-                :data-testid="`label-value-${row.name}:${v}`"
-                :aria-expanded="openKey === `${row.name}:${v}`"
-                @click="toggleValuePopup(`${row.name}:${v}`, $event.currentTarget)"
+              <!-- S6: the chip rides TorPopover (the ONE engine); the
+                   popup content (Copy/Filter) is TagLabelPopup's -->
+              <TorPopover
+                :open="openKey === `${row.name}:${v}`"
+                kind="menu"
+                :label="`Actions for ${v}`"
+                placement="bottom-start"
+                @update:open="(on: boolean) => (on ? (openKey = `${row.name}:${v}`) : openKey === `${row.name}:${v}` && closeValuePopup())"
               >
-                <span class="meta-kv-text">{{ v }}</span>
-              </button>
-              <TagLabelPopup
-                v-if="openKey === `${row.name}:${v}`"
-                :text="v"
-                :token="valueToken(row.name, v)"
-                :anchor="openAnchor"
-                @filter="onValueFilter"
-                @close="closeValuePopup"
-              />
+                <template #trigger="{ props: tp }">
+                  <button
+                    v-bind="tp"
+                    type="button"
+                    class="meta-kv-value"
+                    :title="v"
+                    :data-testid="`label-value-${row.name}:${v}`"
+                  >
+                    <span class="meta-kv-text">{{ v }}</span>
+                  </button>
+                </template>
+                <TagLabelPopup
+                  :text="v"
+                  :token="valueToken(row.name, v)"
+                  @filter="onValueFilter"
+                  @close="closeValuePopup"
+                />
+              </TorPopover>
             </span>
           </span>
         </div>

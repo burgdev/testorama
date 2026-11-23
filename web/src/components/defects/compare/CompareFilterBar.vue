@@ -21,10 +21,11 @@
  * The bar is presentation + the `/` law only; counts are ALWAYS the
  * host's whole-set numbers (never recomputed here).
  */
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
 import TorFilter from '@/components/filter/TorFilter.vue'
+import { installKeyRegistry, registerKey } from '@/components/ui/keys'
 
 export interface FilterChip {
   key: string
@@ -59,19 +60,21 @@ const emit = defineEmits<{
 
 const torfEl = ref<InstanceType<typeof TorFilter> | null>(null)
 
-/** `/` focuses the filter from anywhere on the page (the report
- * reader's law; inert while an editable holds focus so typing a `/`
- * in the box itself never steals it) */
-function onWindowKeydown(e: KeyboardEvent) {
-  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
-  const t = e.target
-  if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
-  e.preventDefault()
-  torfEl.value?.focus()
-}
-
-onMounted(() => window.addEventListener('keydown', onWindowKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+// S4 (L15: one key owner): `/` focuses the filter from anywhere on
+// the page (the report reader's law) — a SURFACE binding in the one
+// key registry (ui/keys.ts); the registry owns field suppression
+// (typing a `/` in the box itself never steals it) and the yield
+// under a modal layer; the compare routes still run the interim
+// global gate until S6, so this binding is the one that answers there
+installKeyRegistry()
+const unregisterFilterKey = registerKey({
+  id: 'defects:compare-filter',
+  key: '/',
+  scope: 'surface',
+  label: 'focus the compare filter',
+  run: () => torfEl.value?.focus(),
+})
+onBeforeUnmount(() => unregisterFilterKey())
 
 function chipTitle(c: FilterChip): string {
   if (c.title) return c.title

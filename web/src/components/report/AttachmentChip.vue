@@ -18,12 +18,11 @@
  * against @allurereport/core-api + web-commons — first cut is the plain
  * typed preview (decision recorded in tasks.md).
  */
-import { computed, inject, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { h as ph } from 'preact'
 import { api, apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
-import { reportOverlayKey } from '@/lib/reportOverlay'
 import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, looksLikeEchartsOption } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
 import { useTheme } from '@/composables/useTheme'
@@ -33,6 +32,8 @@ import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/c
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { MarkdownPreview } from '@allurereport/web-components'
 import { humanBytes } from '@/lib/format'
+import { useOverlayRoute } from '@/composables/useOverlayRoute'
+import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 const props = withDefaults(
   defineProps<{
     testrunId: string
@@ -367,19 +368,18 @@ const showSyntaxToggle = computed(() => {
  * owner: "In mobile when i open an attachment i want to use back
  * button to close it"): when the host provides the overlay context
  * (only TestRunReportView does — the grammar is the report route's
- * own), `fullscreen` is DERIVED from the hash's att= segment — the
- * expand button PUSHES `att=<this id>`, hardware Back pops it and the
- * preview closes while the report stays beneath (same scroll, same
- * selection — the overlay is position:fixed, the page never moved);
- * the dismissal paths (X, Esc, backdrop) REPLACE so they leave no
- * history litter; a shared URL reopens the preview on load. Hosts
- * without the context (the external standalone view, the compare
- * surfaces) keep the honest view-state flag — a chip never navigates
- * a route it does not own. */
-const overlay = inject(reportOverlayKey, null)
-const localFullscreen = ref(false)
-const fullscreen = computed(() =>
-  overlay ? overlay.att.value === props.link.id : localFullscreen.value,
+ * own), `fullscreen` is DERIVED from the `?fs=att:<id>` query rung
+ * (S6, §7.4/§7.8 — the grammar is GLOBAL now: the fix-attachment-back
+ * hash segment it replaces was the report route's own, but the
+ * CHROME_FLAGS rung works on every host, so the provide/inject
+ * contract is retired and the chip owns its rung everywhere) — the
+ * expand button PUSHES it, hardware Back pops it and the preview
+ * closes while the surface stays beneath (same scroll, same
+ * selection); the dismissal paths (X, Esc) drop the flag so they
+ * leave no history litter; a shared URL reopens the preview on load. */
+const overlay = useOverlayRoute()
+const fullscreen = computed(
+  () => overlay.overlay.value?.kind === 'att' && overlay.overlay.value.key === props.link.id,
 )
 /** ONE preview per URL: when the same attachment mounts on MORE THAN
  *  ONE chip (the step's inline chip AND the Attachments panel's), the
@@ -427,25 +427,18 @@ function ensurePreviewLoaded() {
  *  have no visible surface to return from) */
 watch(
   fullscreen,
-  (open, was) => {
-    const wasRendering = !!(was && rendersModal.value)
-    rendersModal.value = open && (!overlay || claimModal())
+  (open) => {
+    rendersModal.value = open && claimModal()
     if (open) ensurePreviewLoaded()
-    else if (wasRendering) expandBtn.value?.querySelector('button')?.focus()
   },
   { immediate: true },
 )
 
 function openFullscreen() {
-  if (overlay) overlay.openAtt(props.link.id)
-  else localFullscreen.value = true
+  overlay.openOverlay('att', props.link.id, expandBtn.value)
 }
 function closeFullscreen() {
-  if (overlay) overlay.closeAtt()
-  else localFullscreen.value = false
-}
-function onFullscreenKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && fullscreen.value) closeFullscreen()
+  void overlay.closeOverlay()
 }
 /** THE CLAIM HAND-OFF (the fix-round review's cheap note): the
  *  claimer unmounting with the rung still open (the reader switches
@@ -459,7 +452,6 @@ function onAttReclaim(e: Event) {
   if (fullscreen.value && !rendersModal.value) rendersModal.value = claimModal()
 }
 onMounted(() => {
-  window.addEventListener('keydown', onFullscreenKey)
   document.addEventListener(ATT_RECLAIM_EVENT, onAttReclaim)
   // a deep-link mount opens the rung BEFORE the chip's element exists
   // (the watcher's immediate run sees attEl null) — settle the claim
@@ -467,7 +459,6 @@ onMounted(() => {
   if (fullscreen.value) rendersModal.value = claimModal()
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onFullscreenKey)
   urlSeq++ // a load still in flight must not mint an object URL after unmount (the review's leak)
   revokeObjectUrl()
 })
@@ -476,7 +467,7 @@ onUnmounted(() => {
   // dispatched AFTER the DOM teardown (unmounted, not beforeUnmount):
   // the survivors' claimModal() query must not find this dead chip's
   // element still in the document
-  if (overlay && rendersModal.value) {
+  if (rendersModal.value) {
     document.dispatchEvent(new CustomEvent(ATT_RECLAIM_EVENT, { detail: props.link.id }))
   }
 })
@@ -487,10 +478,6 @@ const highlight = ref(true)
 
 watch(href, () => {
   open.value = false
-  // URL-backed mode never writes here: the link identity changed, so
-  // no chip matches the hash's att any more and the rung writes (the
-  // host's) own the URL — a stale segment is inert, never navigated
-  if (!overlay) localFullscreen.value = false
   text.value = ''
   textError.value = ''
   urlSeq++ // a stale in-flight load must not attach the old attachment's blob to the new href
@@ -1063,159 +1050,139 @@ function prettyHtml(src: string): string {
       />
     </div>
 
-    <!-- the fullscreen preview (Awesome's expandAttachment → modal):
-         body-level overlay, Esc/backdrop/✕ close, focus returns to the
-         expand button — RENDERED BY THE DOM-ORDER CLAIMER ONLY (the
-         same attachment can mount on several chips; one URL, one
-         preview) -->
-    <Teleport to="body">
+    <!-- the fullscreen preview (S6, §7.8 rung 5): a TorFullscreen
+         ARTIFACT over the `?fs=att:<id>` rung — the panel, ×, Esc, the
+         layer and the focus return are the primitive's; RENDERED BY
+         THE DOM-ORDER CLAIMER ONLY (the same attachment can mount on
+         several chips; one URL, one preview) -->
+    <TorFullscreen url-key="fs"
+      :open="fullscreen && rendersModal"
+      :title="name"
+      :subtitle="sizeText"
+      @close="closeFullscreen"
+    >
+      <template #actions>
+        <span
+          v-if="hasRenderedView && !tooBigForInline"
+          :title="sourceMode ? 'Rendered view' : 'Source code'"
+        >
+          <PreactIsland
+            :comp="IconButton"
+            :island-props="{ icon: sourceMode ? allureIcons.lineGeneralEye : allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
+          />
+        </span>
+        <span
+          v-if="showSyntaxToggle"
+          :title="highlight ? `${prismLang} highlighted: click for plain text` : 'Plain text: click for syntax highlighting'"
+        >
+          <PreactIsland
+            :comp="IconButton"
+            :island-props="{ icon: highlight ? allureIcons.lineDevCodeSquare : allureIcons.lineGeneralEqual, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
+          />
+        </span>
+        <span :title="`Download ${name}`">
+          <PreactIsland
+            :comp="IconButton"
+            :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+          />
+        </span>
+      </template>
+      <!-- the testid rides the CONTENT (attrs never fall through
+           TorFullscreen's Teleport root; the panel's own id is
+           tor-fullscreen) -->
       <div
-        v-if="rendersModal"
-        class="att-modal"
+        class="att-modal-body"
         data-testid="att-modal"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="name"
-        @click.self="closeFullscreen"
       >
-        <div class="att-modal-panel">
-          <header class="att-modal-head">
-            <PreactIsland
-              class="att-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: icon, size: 's' }"
-            />
-            <span class="att-modal-name">{{ name }}</span>
-            <span
-              v-if="mime"
-              class="att-mime"
-            >{{ mime }}</span>
-            <span class="att-size tor-nums">{{ sizeText }}</span>
-            <span class="att-modal-actions">
-              <span
-                v-if="hasRenderedView && !tooBigForInline"
-                :title="sourceMode ? 'Rendered view' : 'Source code'"
+        <p
+          v-if="textError"
+          class="att-text-err"
+          role="alert"
+        >
+          Failed to load attachment: {{ textError }}
+        </p>
+        <img
+          v-else-if="kind === 'image' && objectUrl"
+          :src="objectUrl"
+          :alt="name"
+        >
+        <video
+          v-else-if="kind === 'video' && objectUrl"
+          :src="objectUrl"
+          controls
+          preload="metadata"
+        />
+        <p
+          v-else-if="tooBigForInline"
+          class="att-text-err"
+        >
+          {{ sizeText }} is too large for preview: use the download button.
+        </p>
+        <!-- csv: the TABLE in the dialog too (unless source mode) -->
+        <table
+          v-else-if="kind === 'csv' && !sourceMode && csvRows.length"
+          class="att-table att-modal-table"
+        >
+          <tbody>
+            <tr
+              v-for="(r, ri) in csvRows"
+              :key="ri"
+              :class="{ head: ri === 0 }"
+            >
+              <td
+                v-for="(cell, ci) in r"
+                :key="ci"
               >
-                <PreactIsland
-                  :comp="IconButton"
-                  :island-props="{ icon: sourceMode ? allureIcons.lineGeneralEye : allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
-                />
-              </span>
-              <span
-                v-if="showSyntaxToggle"
-                :title="highlight ? `${prismLang} highlighted: click for plain text` : 'Plain text: click for syntax highlighting'"
-              >
-                <PreactIsland
-                  :comp="IconButton"
-                  :island-props="{ icon: highlight ? allureIcons.lineDevCodeSquare : allureIcons.lineGeneralEqual, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
-                />
-              </span>
-              <span :title="`Download ${name}`">
-                <PreactIsland
-                  :comp="IconButton"
-                  :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', onClick: download }"
-                />
-              </span>
-              <span title="Close (Esc)">
-                <PreactIsland
-                  :comp="IconButton"
-                  :island-props="{ icon: allureIcons.lineGeneralXClose, style: 'ghost', size: 's', iconSize: 's', onClick: closeFullscreen }"
-                />
-              </span>
-            </span>
-          </header>
-          <div class="att-modal-body">
-            <p
-              v-if="textError"
-              class="att-text-err"
-              role="alert"
-            >
-              Failed to load attachment: {{ textError }}
-            </p>
-            <img
-              v-else-if="kind === 'image' && objectUrl"
-              :src="objectUrl"
-              :alt="name"
-            >
-            <video
-              v-else-if="kind === 'video' && objectUrl"
-              :src="objectUrl"
-              controls
-              preload="metadata"
-            />
-            <p
-              v-else-if="tooBigForInline"
-              class="att-text-err"
-            >
-              {{ sizeText }} is too large for preview: use the download button.
-            </p>
-            <!-- csv: the TABLE in the dialog too (unless source mode) -->
-            <table
-              v-else-if="kind === 'csv' && !sourceMode && csvRows.length"
-              class="att-table att-modal-table"
-            >
-              <tbody>
-                <tr
-                  v-for="(r, ri) in csvRows"
-                  :key="ri"
-                  :class="{ head: ri === 0 }"
-                >
-                  <td
-                    v-for="(cell, ci) in r"
-                    :key="ci"
-                  >
-                    {{ cell }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <!-- html: the sandboxed RENDER in the dialog too (object-URL
+                {{ cell }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <!-- html: the sandboxed RENDER in the dialog too (object-URL
                  src for progressive paint) -->
-            <iframe
-              v-else-if="kind === 'html' && !sourceMode && (objectUrl || text)"
-              :src="objectUrl || undefined"
-              :srcdoc="objectUrl ? undefined : htmlSrcDoc"
-              :sandbox="sandboxAttr"
-              :title="name"
-              class="att-html-frame att-modal-html"
-            />
-            <!-- echarts: the LIVE chart in the dialog too (our kind —
+        <iframe
+          v-else-if="kind === 'html' && !sourceMode && (objectUrl || text)"
+          :src="objectUrl || undefined"
+          :srcdoc="objectUrl ? undefined : htmlSrcDoc"
+          :sandbox="sandboxAttr"
+          :title="name"
+          class="att-html-frame att-modal-html"
+        />
+        <!-- echarts: the LIVE chart in the dialog too (our kind —
                  att-modal-echarts-frame existed but no branch rendered
                  it, so fullscreen fell through to raw JSON; found by the
                  journey suite's ECharts attachment journey) -->
-            <div
-              v-else-if="effectiveKind === 'echarts' && !sourceMode && themedEchartsOption"
-              class="att-modal-echarts"
-            >
-              <div class="att-modal-echarts-frame">
-                <VChart
-                  :option="themedEchartsOption"
-                  :theme="chartTheme"
-                  autoresize
-                  style="width: 100%; height: 100%"
-                  @error="echartsError = 'Invalid chart option'"
-                />
-              </div>
-            </div>
-            <div
-              v-else-if="text"
-              class="att-modal-code-wrap"
-            >
-              <PreactIsland
-                :key="`modal-code-${highlight}-${sourceMode}`"
-                class="att-modal-code"
-                :comp="CodeViewer"
-                :island-props="sourceIslandProps"
-              />
-            </div>
-            <span
-              v-else
-              class="att-loading"
-            >loading…</span>
+        <div
+          v-else-if="effectiveKind === 'echarts' && !sourceMode && themedEchartsOption"
+          class="att-modal-echarts"
+        >
+          <div class="att-modal-echarts-frame">
+            <VChart
+              :option="themedEchartsOption"
+              :theme="chartTheme"
+              autoresize
+              style="width: 100%; height: 100%"
+              @error="echartsError = 'Invalid chart option'"
+            />
           </div>
         </div>
+        <div
+          v-else-if="text"
+          class="att-modal-code-wrap"
+        >
+          <PreactIsland
+            :key="`modal-code-${highlight}-${sourceMode}`"
+            class="att-modal-code"
+            :comp="CodeViewer"
+            :island-props="sourceIslandProps"
+          />
+        </div>
+        <span
+          v-else
+          class="att-loading"
+        >loading…</span>
       </div>
-    </Teleport>
+    </TorFullscreen>
   </div>
 </template>
 
@@ -1279,9 +1246,6 @@ function prettyHtml(src: string): string {
 .att-actions :deep(.preact-island) {
   display: inline-flex;
 }
-.att-row:focus-within {
-  outline: none;
-}
 .att-icon {
   flex: none;
   display: inline-flex;
@@ -1323,7 +1287,7 @@ function prettyHtml(src: string): string {
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .att-caret {
   flex: none;
@@ -1388,59 +1352,11 @@ function prettyHtml(src: string): string {
  * live: modal in DOM, elementFromPoint at its center = the drawer's
  * step row). 3000 sits above every realistic drawer/mask stack while
  * staying under nothing the app renders above it. */
-.att-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--tor-space-6);
-  background: color-mix(in oklab, var(--color-bg-canvas) 72%, transparent);
-  backdrop-filter: blur(2px);
-}
-.att-modal-panel {
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, 94vw);
-  max-height: 92dvh;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  box-shadow: var(--tor-shadow-overlay, 0 12px 40px rgb(0 0 0 / 0.24));
-  overflow: hidden;
-}
-.att-modal-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-3);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-  min-width: 0;
-}
-.att-modal-name {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--tor-font-mono);
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.att-modal-actions {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.att-modal-actions :deep(.preact-island) {
-  display: inline-flex;
-}
+/* the fullscreen preview's content (TorFullscreen owns the panel +
+ * scroll container; this styles the artifact itself: wide media, the
+ * code wrap, the tables) */
 .att-modal-body {
-  flex: 1;
+  width: 100%;
   min-height: 0;
   max-height: calc(100vh - 140px);
   overflow: auto;
@@ -1522,7 +1438,7 @@ function prettyHtml(src: string): string {
 }
 .att-table tr.head td {
   background: var(--color-bg-raised);
-  font-weight: 600;
+  font-weight: 500;
   position: sticky;
   top: 0;
 }
@@ -1633,21 +1549,6 @@ function prettyHtml(src: string): string {
   }
   .att-mime {
     max-width: 12ch;
-  }
-  .att-modal {
-    padding: var(--tor-space-2);
-  }
-  .att-modal-panel {
-    width: 100%;
-    max-height: 100dvh;
-    border-radius: 0;
-  }
-  .att-modal-head {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-  .att-modal-body {
-    max-height: none;
   }
 }
 </style>

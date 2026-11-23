@@ -1,7 +1,9 @@
 /**
  * fix-attachment-back — THE 390 GATES (the owner, 2026-11-22, verbatim:
  * "In mobile when i open an attachment i want to use back button to
- * close it").
+ * close it"). S6 moved the rung onto the `?fs=att:<id>` query grammar
+ * (useOverlayRoute + TorFullscreen); the walk below pins the same
+ * laws on the new spelling.
  *
  * The hardware Back law of the attachment preview, walked on a phone
  * viewport (390×844, isMobile, hasTouch) against the real server:
@@ -117,7 +119,7 @@ test('the attachment preview at 390: Back closes it onto the intact report; the 
   })
   await openAttachmentFullscreen(page)
   const sharedUrl = page.url()
-  expect(new URL(sharedUrl).hash, 'the open pushed the rung into the URL (shareable)').toMatch(/#.*att=/)
+  expect(new URL(sharedUrl).searchParams.get('fs'), 'the open pushed the rung into the URL (shareable)').toMatch(/^att:/)
 
   await page.goBack()
   await expect(page.getByTestId('att-modal'), 'Back closed the preview').toBeHidden()
@@ -143,7 +145,7 @@ test('the attachment preview at 390: Back closes it onto the intact report; the 
   await page.goBack()
   await expect(page.getByTestId('att-modal'), 'the preview closed').toBeHidden()
   await expect(page.getByTestId('composed-result-detail'), 'Back landed ON the report — the detail still open').toBeVisible()
-  expect(new URL(page.url()).hash, 'the landed hash is the selection, not the rung').not.toContain('att=')
+  expect(new URL(page.url()).searchParams.get('fs'), 'the landed URL dropped the rung; the hash is the selection').toBeNull()
   expect(page.url(), 'still inside the report').toContain('/report')
   expect(failures, 'deep-link back: zero failed fetches').toEqual([])
 

@@ -209,25 +209,15 @@ const SWEEP_LEN = 2 * Math.PI * RING.outer
 /* THE SWEEP (§2c motion): the mask circle starts fully dashed out
  * (the ring invisible) and runs in over the draw window — only after
  * mount (the `mounted` class), so late hydration paints the full ring
- * rather than replaying; reduced-motion: complete immediately */
+ * rather than replaying. S6 (L10/L12): a TRANSITION over the draw
+ * token, never a private keyframe — the token block re-steps it to 0ms
+ * under reduced motion (the ring lands complete, instantly) */
 .sweep {
   stroke-dashoffset: 0;
+  transition: stroke-dashoffset var(--tor-motion-draw) var(--tor-ease-out);
 }
 .donut-wrap:not(.mounted) .sweep {
   stroke-dashoffset: v-bind('SWEEP_LEN');
-}
-@media (prefers-reduced-motion: no-preference) {
-  .donut-wrap.mounted .sweep {
-    animation: tor-donut-draw var(--tor-motion-draw, 600ms) var(--tor-ease-out) both;
-  }
-}
-@keyframes tor-donut-draw {
-  from {
-    stroke-dashoffset: v-bind('SWEEP_LEN');
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
 }
 .donut-center {
   position: absolute;
@@ -239,7 +229,7 @@ const SWEEP_LEN = 2 * Math.PI * RING.outer
   white-space: nowrap;
 }
 .donut-pct {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--color-text-primary);
 }
 /* the type steps by size (ruling 2c) */

@@ -45,11 +45,15 @@ const routerReplace = vi.fn()
  *  `routeQuery.value = { status: 'open' }` before mount and the view
  *  reads ?status= exactly as a real arrival would */
 const routeQuery = { value: {} as Record<string, unknown> }
+/** the mocked route's name (undefined by default — pre-S4 mocks had
+ *  none); the S4 fix round's R1 case needs a REAL route name: the
+ *  zen reader (chromeOf) only folds `?zen=1` on a named ZEN route */
+const routeName = { value: undefined as string | undefined }
 vi.mock('vue-router', async (importOriginal) => {
   const real = await importOriginal<typeof import('vue-router')>()
   return {
     ...real,
-    useRoute: () => ({ params: { project: 'p1' }, query: routeQuery.value }),
+    useRoute: () => ({ params: { project: 'p1' }, name: routeName.value, query: routeQuery.value }),
     useRouter: () => ({ push: routerPush, replace: routerReplace }),
   }
 })
@@ -123,7 +127,12 @@ function mockApi(opts?: { open?: SignatureDefect[]; closed?: SignatureDefect[]; 
   apiMock.mockImplementation((path: string, o?: { method?: string; params?: Record<string, string> }) => {
     const method = o?.method ?? 'GET'
     const state = o?.params?.state
-    if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(queue))
+    if (path.endsWith('/triage/queue') && method === 'GET')
+      // the server's queue endpoint answers state=dismissed with the
+      // DISMISSED set only (fix-suggestion-lifecycle S3's second feed);
+      // answering the full queue here double-counted every suggestion
+      // in the unified registry
+      return Promise.resolve(env(state === 'dismissed' ? [] : queue))
     if (path.endsWith('/defects') && method === 'GET') {
       if (state === 'closed') return Promise.resolve(env(closed))
       return Promise.resolve(env(open))
@@ -151,6 +160,7 @@ beforeEach(() => {
   routerPush.mockReset()
   routerReplace.mockReset()
   routeQuery.value = {}
+  routeName.value = undefined
   mockApi()
 })
 
@@ -220,16 +230,20 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
     expect(w.text()).not.toContain('One registry: defects, triage suggestions and mutes')
     w.unmount()
 
-    // the BARE mount (?nav=0: no shell, the pane trail is the registry's
-    // only navigation context) keeps the crumb row through the ONE crumb
-    // component, ending in the aria-current leaf "Defects"
-    routeQuery.value = { nav: '0' }
+    // the ZEN registry (S4's successor to the old bare mount — the
+    // §7.4 table retired `?nav=0` on the registry route): with the
+    // shell's chrome hidden the pane trail is the registry's only
+    // navigation context, so the crumb row stays through the ONE
+    // crumb component, ending in the aria-current leaf "Defects"
+    routeName.value = 'defects'
+    routeQuery.value = { zen: '1' }
     const bare = await mountDefects()
     const crumb = bare.find('[data-testid="defects-breadcrumb"]')
     expect(crumb.exists()).toBe(true)
     expect(crumb.find('[aria-current="page"]').text()).toBe('Defects')
     bare.unmount()
     routeQuery.value = {}
+    routeName.value = undefined
   })
 
   it('the explainer moved: the empty state carries it when no filter is active', async () => {
@@ -242,14 +256,23 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
 
   it('the ? sheet carries the explainer too (X11)', async () => {
     const w = await mountDefects()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))
-    await nextTick()
-    const sheet = w.find('[data-testid="keyboard-help"]')
-    expect(sheet.exists()).toBe(true)
-    expect(sheet.text()).toContain('One registry: defects, triage suggestions and mutes')
-    // the c key documents itself (the sheet renders the map verbatim)
-    expect(sheet.text()).toContain('confirm the suggestion under the cursor')
-    w.unmount()
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))
+      await nextTick()
+      // S4: the sheet is a TorDialog — it renders in its layer container
+      // at BODY level (outside the wrapper tree), generated from the
+      // key registry
+      const sheet = document.querySelector<HTMLElement>('[data-testid="keyboard-help"]')
+      expect(sheet).not.toBeNull()
+      expect(sheet!.textContent).toContain('One registry: defects, triage suggestions and mutes')
+      // the c key documents itself (the generated rows are the
+      // registered bindings' own labels)
+      expect(sheet!.textContent).toContain('confirm the suggestion under the cursor')
+    } finally {
+      // NEVER leak the help modal into later tests (a leaked top modal
+      // makes the registry yield every surface binding)
+      w.unmount()
+    }
   })
 })
 
@@ -414,7 +437,9 @@ describe('R6: the report filter order (search → quick row → chips)', () => {
     // URL state: links reproduce the view
     const call = routerReplace.mock.calls.at(-1)![0] as { query: Record<string, string> }
     expect(call.query.cat).toBe('product')
-    // All categories clears it
+    // All categories clears it (the pick's close rides the engine's
+    // 120ms exit fade — settle before the reopen)
+    await new Promise((r) => setTimeout(r, 170))
     await w.find('[data-testid="registry-category"]').trigger('click')
     await nextTick()
     catItem('all').click()
@@ -548,14 +573,18 @@ describe('R8: the List|Table toggle lives in the ⋯ menu', () => {
     expect(w.find('[data-testid="view-table"]').exists()).toBe(false)
     await w.find('[data-testid="registry-menu"]').trigger('click')
     await nextTick()
-    expect(w.find('[data-testid="view-table"]').exists()).toBe(true)
-    await w.find('[data-testid="view-table"]').trigger('click')
+    // S4: the menu rides TorPopover — the panel renders at body level
+    const viewTable = () => document.querySelector<HTMLElement>('[data-testid="view-table"]')
+    expect(viewTable()).not.toBeNull()
+    viewTable()!.click()
     await nextTick()
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(true)
-    // and the menu now offers the way back
+    // and the menu now offers the way back (body-level panel; the
+    // pick's close rides the exit fade — settle before the reopen)
+    await new Promise((r) => setTimeout(r, 170))
     await w.find('[data-testid="registry-menu"]').trigger('click')
     await nextTick()
-    expect(w.find('[data-testid="view-list"]').exists()).toBe(true)
+    expect(document.querySelector('[data-testid="view-list"]')).not.toBeNull()
     w.unmount()
   })
 })
@@ -897,7 +926,10 @@ describe('the review leftovers: a stale quick filter keeps a visible way out', (
     const btn = w.find('[data-testid="registry-category"]')
     expect(btn.classes()).toContain('on')
     expect(btn.attributes('title')).toBe('Category: product')
-    // the way out stays visible: the menu's All categories item
+    // the way out stays visible: the menu's All categories item (the
+    // TorPopover panel renders at body level; the close rides the
+    // engine's 120ms exit fade before a reopen is honest)
+    await new Promise((r) => setTimeout(r, 170))
     await btn.trigger('click')
     await nextTick()
     expect(catItem('all')).toBeTruthy()

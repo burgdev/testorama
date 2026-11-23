@@ -2,87 +2,21 @@
   "waivers": {},
   "L1": [],
   "L2": [],
-  "L3": [
-    "web/src/components/report/ResultErrorBlock.vue",
-    "web/src/components/report/RunGlobalsFold.vue",
-    "web/src/components/report/TagLabelPopup.vue"
-  ],
-  "L4": [
-    "web/src/components/report/HistoryKeyPicker.vue",
-    "web/src/components/report/RunSwitcher.vue",
-    "web/src/components/report/TagLabelPopup.vue",
-    "web/src/components/report/compare/BaseTrigger.vue",
-    "web/src/components/report/compare/FacetMenu.vue",
-    "web/src/views/TestRunReportView.vue"
-  ],
+  "L3": [],
+  "L4": [],
   "L5": [],
-  "L6": [
-    "web/src/components/report/CompareSection.vue",
-    "web/src/views/CompareResultsView.vue"
-  ],
+  "L6": [],
   "L7": [],
   "L8": [],
   "L9": [],
-  "L10": [
-    "web/src/components/report/RunSwitcher.vue",
-    "web/src/components/report/StatusDonut.vue",
-    "web/src/components/report/compare/CompareShell.vue",
-    "web/src/views/TestRunReportView.vue"
-  ],
-  "L11": [
-    "web/src/views/TestRunReportView.vue"
-  ],
-  "L12": [
-    "web/src/components/report/ReportDetailBody.vue",
-    "web/src/components/report/RunSwitcher.vue",
-    "web/src/components/report/StatusDonut.vue",
-    "web/src/views/TestRunReportView.vue"
-  ],
-  "L13": [
-    "web/src/components/report/AttachmentChip.vue",
-    "web/src/components/report/CompareSection.vue",
-    "web/src/components/report/HistoryKeyPicker.vue",
-    "web/src/components/report/RunGlobalsFold.vue",
-    "web/src/components/report/RunOverviewView.vue",
-    "web/src/components/report/StatusDonut.vue",
-    "web/src/components/report/compare/AttachmentCompare.vue",
-    "web/src/components/report/compare/AttachmentPairView.vue",
-    "web/src/components/report/compare/AttachmentsSection.vue",
-    "web/src/components/report/compare/ChangeList.vue",
-    "web/src/components/report/compare/DualReport.vue",
-    "web/src/components/report/compare/ParamVariantTable.vue",
-    "web/src/components/report/compare/TextCompare.vue",
-    "web/src/views/CompareModeView.vue",
-    "web/src/views/CompareResultsView.vue",
-    "web/src/views/ReportCompareView.vue",
-    "web/src/views/TestRunCompareView.vue",
-    "web/src/views/TestRunReportView.vue"
-  ],
-  "L14": [
-    "web/src/components/report/AttachmentChip.vue",
-    "web/src/components/report/RunSwitcher.vue",
-    "web/src/components/report/SplitDivider.vue"
-  ],
-  "L15": [
-    "web/src/components/report/AttachmentChip.vue",
-    "web/src/components/report/compare/BaseTrigger.vue",
-    "web/src/components/report/compare/CompareShell.vue",
-    "web/src/components/report/compare/FacetMenu.vue"
-  ],
-  "L16": [
-    "web/src/components/report/DescriptionSection.vue",
-    "web/src/components/report/TracebackView.vue",
-    "web/src/views/TestRunReportView.vue"
-  ],
-  "L17": [
-    "web/src/components/report/AttachmentChip.vue",
-    "web/src/components/report/DescriptionSection.vue",
-    "web/src/components/report/HistoryKeyPicker.vue",
-    "web/src/components/report/RunGlobalsFold.vue",
-    "web/src/components/report/TracebackView.vue",
-    "web/src/components/report/compare/BaseTrigger.vue",
-    "web/src/views/TestRunReportView.vue"
-  ],
+  "L10": [],
+  "L11": [],
+  "L12": [],
+  "L13": [],
+  "L14": [],
+  "L15": [],
+  "L16": [],
+  "L17": [],
   "L18": [],
   "L19": [],
   "L20": []

@@ -30,7 +30,7 @@
  * present).
  */
 import { computed } from 'vue'
-import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { withFlags, dropDeepLinkFlags } from '@/lib/chromeFlags'
 import { setPendingRect } from '@/components/ui/layers'
 import { isFirstEntry, claimBaseEntrySeed, __resetZenSeed } from '@/composables/useZen'
@@ -64,16 +64,20 @@ export function useOverlayRoute() {
 
   /** open: PUSH (Back closes the fullscreen; §7.1's Select law — push
    *  from the overview state). The anchor's rect rides along for the
-   *  grow animation. */
+   *  grow animation. THE HASH RIDES TOO: vue-router does NOT inherit
+   *  the current hash into a query-only location — a route with its
+   *  own hash grammar (the report's #<rid> selection) would lose the
+   *  selection under the fullscreen without it (S6's hand-over fix).
+   */
   function openOverlay(kind: string, key: string, anchor?: Element | null): void {
     setPendingRect(anchor?.getBoundingClientRect() ?? null)
-    void router.push({ query: withFlags(route, { fs: `${kind}:${key}` }) })
+    void router.push({ query: withFlags(route, { fs: `${kind}:${key}` }), hash: route.hash })
   }
 
   /** step between artifacts: REPLACE (however many you step through,
    *  ONE Back returns to the overview) */
   function stepOverlay(kind: string, key: string): void {
-    void router.replace({ query: withFlags(route, { fs: `${kind}:${key}` }) })
+    void router.replace({ query: withFlags(route, { fs: `${kind}:${key}` }), hash: route.hash })
   }
 
   /** close: Back when the previous entry is this route without `fs`
@@ -86,7 +90,7 @@ export function useOverlayRoute() {
       router.back()
       return
     }
-    await router.replace({ query: withFlags(route, { fs: undefined }) })
+    await router.replace({ query: withFlags(route, { fs: undefined }), hash: route.hash })
   }
 
   /** a raw navigation target that closes the overlay (hosts that
@@ -96,12 +100,30 @@ export function useOverlayRoute() {
   }
 
   // ── the first-entry seed (§7.3) ───────────────────────────────────
+  // THE RETRY (S6's hand-over note): vue-router RESOLVES an aborted
+  // navigation with a NavigationFailure, never rejects — a concurrent
+  // boot write (a tab reveal landing on the same tick) cancels the
+  // seed's replace and the base entry silently never lands; the dance
+  // checks each step's failure and retries once (the competitor has
+  // landed by then, the second dance is uncontended). This is the
+  // retry fix-attachment-back's view-level seed carried; S6's report
+  // migration onto this composable inherited the obligation with it.
   if (isOpen.value && isFirstEntry() && claimBaseEntrySeed()) {
     const deepQuery = withFlags(route)
     const baseQuery = dropDeepLinkFlags(route.query)
     void (async () => {
-      await router.replace({ query: baseQuery })
-      await router.push({ query: deepQuery })
+      for (let attempt = 0; attempt < 2; attempt++) {
+        // THE HASH RIDES BOTH STEPS (the opus review's fix 2 — same law
+        // as openOverlay): vue-router does not inherit the current hash
+        // into a query-only location, so a shared `?fs=result:<rid>#<rid>`
+        // first entry lost its selection on load (the seed's replace
+        // blanked the hash and the push never re-added it)
+        const r = await router.replace({ query: baseQuery, hash: route.hash })
+        if (isNavigationFailure(r, NavigationFailureType.cancelled) || isNavigationFailure(r, NavigationFailureType.duplicated)) continue
+        const p = await router.push({ query: deepQuery, hash: route.hash })
+        if (isNavigationFailure(p, NavigationFailureType.cancelled) || isNavigationFailure(p, NavigationFailureType.duplicated)) continue
+        return
+      }
     })()
   }
 

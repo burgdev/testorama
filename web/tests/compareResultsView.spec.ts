@@ -83,7 +83,10 @@ const CompareResultsView = (await import('@/views/CompareResultsView.vue')).defa
 async function mountCompare(path: string) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
-  const w = mount(CompareResultsView, { global: { plugins: [router] } })
+  // the attachments disclosure reads the compare-mode prefs store —
+  // an active pinia rides the mount
+  const { createPinia } = await import('pinia')
+  const w = mount(CompareResultsView, { global: { plugins: [createPinia(), router] } })
   await flushPromises()
   return w
 }

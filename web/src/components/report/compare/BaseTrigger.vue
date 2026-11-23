@@ -8,8 +8,9 @@
  * the occurrence list. One anatomy replaces RunSwitcher-as-base and
  * the defect view's custom <details> menu (S3).
  */
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 defineProps<{
   /** the trigger's value line (the base's short identity) */
@@ -20,74 +21,48 @@ defineProps<{
   title?: string
 }>()
 
+// S6: TorPopover owns open/close/outside/Esc/focus (L4/L15/L17)
 const open = ref(false)
-const rootEl = ref<HTMLElement | null>(null)
-const triggerEl = ref<HTMLElement | null>(null)
-
-function toggle() {
-  open.value = !open.value
-}
-
-function onDocClick(e: MouseEvent) {
-  if (!open.value) return
-  if (rootEl.value?.contains(e.target as Node)) return
-  open.value = false
-}
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return
-  if (!open.value) return
-  open.value = false
-  void nextTick(() => triggerEl.value?.focus())
-}
-
-onMounted(() => {
-  document.addEventListener('click', onDocClick)
-  document.addEventListener('keydown', onKeydown)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocClick)
-  document.removeEventListener('keydown', onKeydown)
-})
 
 defineExpose({ close: () => (open.value = false) })
 </script>
 
 <template>
-  <div
-    ref="rootEl"
-    class="bt"
-  >
-    <button
-      ref="triggerEl"
-      type="button"
-      class="bt-trigger"
-      :title="title ?? 'The pinned comparison base — every target in the rail compares against it'"
-      :aria-expanded="open"
-      aria-haspopup="true"
-      data-testid="cmp-base-trigger"
-      @click="toggle"
+  <div class="bt">
+    <TorPopover
+      v-model:open="open"
+      kind="dialog"
+      label="Pick the comparison base"
+      placement="bottom-end"
+      :width="460"
     >
-      <span class="bt-label">Base</span>
-      <span class="bt-value">{{ label }}</span>
-      <span
-        v-if="meta"
-        class="bt-meta tor-nums"
-      >{{ meta }}</span>
-      <span class="bt-caret"><TorIcon
-        name="chevron-down"
-        :size="11"
-      /></span>
-    </button>
-    <div
-      v-if="open"
-      class="bt-menu"
-      data-testid="cmp-base-menu"
-      role="dialog"
-      aria-label="Pick the comparison base"
-    >
-      <slot @close="open = false" />
-    </div>
+      <template #trigger="{ props: tp }">
+        <button
+          v-bind="tp"
+          type="button"
+          class="bt-trigger"
+          :title="title ?? 'The pinned comparison base — every target in the rail compares against it'"
+          data-testid="cmp-base-trigger"
+        >
+          <span class="bt-label">Base</span>
+          <span class="bt-value">{{ label }}</span>
+          <span
+            v-if="meta"
+            class="bt-meta tor-nums"
+          >{{ meta }}</span>
+          <span class="bt-caret"><TorIcon
+            name="chevron-down"
+            :size="11"
+          /></span>
+        </button>
+      </template>
+      <div
+        class="bt-menu"
+        data-testid="cmp-base-menu"
+      >
+        <slot @close="open = false" />
+      </div>
+    </TorPopover>
   </div>
 </template>
 
@@ -118,7 +93,7 @@ defineExpose({ close: () => (open.value = false) })
 }
 .bt-label {
   color: var(--color-text-muted);
-  font-weight: 600;
+  font-weight: 500;
   font-size: var(--tor-text-sm);
 }
 .bt-value {
@@ -134,19 +109,11 @@ defineExpose({ close: () => (open.value = false) })
   color: var(--color-text-muted);
   display: inline-flex;
 }
+/* the menu CONTENT (S6: TorPopover owns surface/positioning); wide
+ * enough for the mode pickers' two-line rows */
 .bt-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 40;
-  min-width: 300px;
-  max-width: min(560px, 90vw);
   max-height: 420px;
   overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
+  margin: calc(var(--tor-space-2) * -1); /* eat the panel's padding */
 }
 </style>

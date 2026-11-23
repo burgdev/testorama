@@ -160,6 +160,10 @@ afterEach(() => {
   localStorage.clear()
 })
 
+/** S4: the menus ride TorPopover — panels render at body level and
+ *  close through a 120ms exit fade; settle before a reopen */
+const settle = (ms = 170) => new Promise((r) => setTimeout(r, ms))
+
 async function mountDefects() {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -238,18 +242,21 @@ describe('the 36px list rows (V3-A R5, the TreeNodeRow anatomy)', () => {
     expect(w.find('[data-testid="registry-sort"]').exists()).toBe(true)
     await w.find('[data-testid="registry-sort"]').trigger('click')
     await nextTick()
-    expect(w.find('[data-testid="registry-sort-occurrences"]').attributes('aria-checked')).toBe('false')
-    await w.find('[data-testid="registry-sort-occurrences"]').trigger('click')
+    const sortItem = () => document.querySelector<HTMLElement>('[data-testid="registry-sort-occurrences"]')
+    expect(sortItem()!.getAttribute('aria-checked')).toBe('false')
+    sortItem()!.click()
     await flushPromises()
     // replace-written into the URL (not a push), and the rows follow
     expect(routerReplace).toHaveBeenCalled()
     const sortCall = routerReplace.mock.calls.at(-1)![0] as { query: Record<string, string> }
     expect(sortCall.query.sort).toBe('occurrences:desc')
     expect(w.find('[data-testid="registry-sort"]').attributes('aria-label')).toBe('Sort: Occurrences')
-    // clicking the SAME key flips the direction
+    // clicking the SAME key flips the direction (settle the exit fade
+    // before the reopen)
+    await settle()
     await w.find('[data-testid="registry-sort"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="registry-sort-occurrences"]').trigger('click')
+    sortItem()!.click()
     await flushPromises()
     const flip = routerReplace.mock.calls.at(-1)![0] as { query: Record<string, string> }
     expect(flip.query.sort).toBe('occurrences:asc')
@@ -319,10 +326,11 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     expect(w.find('[data-testid="status-closed"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(true)
     expect(w.text()).toContain('old ssl issue')
-    // back to the list: the toggle lives in the ⋯ menu since R8
+    // back to the list: the toggle lives in the ⋯ menu since R8 (the
+    // TorPopover panel renders at body level)
     await w.find('[data-testid="registry-menu"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="view-list"]').trigger('click')
+    ;(document.querySelector('[data-testid="view-list"]') as HTMLElement).click()
     await nextTick()
     expect(w.find('[data-testid="registry-table"]').exists()).toBe(false)
     // the Suggested stat selects the suggested chip — this mock's queue
@@ -409,7 +417,7 @@ describe('the table behind the ⋯ menu (A1 + R8: the full sortable table)', () 
     const w = await mountDefects()
     await w.find('[data-testid="registry-menu"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="view-table"]').trigger('click')
+    ;(document.querySelector('[data-testid="view-table"]') as HTMLElement).click()
     await nextTick()
     const table = w.find('[data-testid="registry-table"]')
     expect(table.exists()).toBe(true)
@@ -435,7 +443,7 @@ describe('the table behind the ⋯ menu (A1 + R8: the full sortable table)', () 
     const w = await mountDefects()
     await w.find('[data-testid="registry-menu"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="view-table"]').trigger('click')
+    ;(document.querySelector('[data-testid="view-table"]') as HTMLElement).click()
     await nextTick()
     await w.find('[data-defect="d2"] .dopen').trigger('click')
     await flushPromises()
@@ -527,7 +535,7 @@ describe('the batched timeline feed (S0): the 50-id cap + the memoized refetch',
     expect(count()).toBe(1) // the initial feed
     await w.find('[data-testid="registry-sort"]').trigger('click')
     await nextTick()
-    await w.find('[data-testid="registry-sort-occurrences"]').trigger('click')
+    ;(document.querySelector('[data-testid="registry-sort-occurrences"]') as HTMLElement).click()
     await flushPromises()
     // same 3 ids, merely reordered: the endpoint stays quiet
     expect(count()).toBe(1)
@@ -540,20 +548,21 @@ describe('the sort menu keyboard law (A2: role=menu means arrows + focus return)
     const w = await mountDefects()
     await w.find('[data-testid="registry-sort"]').trigger('click')
     await nextTick()
-    await nextTick() // toggleSortMenu focuses via nextTick
+    await nextTick() // the open watcher focuses via nextTick
+    const item = (id: string) => document.querySelector<HTMLElement>(`[data-testid="registry-sort-${id}"]`)
     // focus entered the menu on the checked item (the default sort: updated)
-    const updated = w.find('[data-testid="registry-sort-updated"]')
-    expect(document.activeElement).toBe(updated.element)
+    expect(document.activeElement).toBe(item('updated'))
     // updated is the LAST item: ArrowDown wraps to the first (lastFound),
     // a second ArrowDown walks to occurrences
-    await updated.trigger('keydown', { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(w.find('[data-testid="registry-sort-lastFound"]').element)
-    await w.find('[data-testid="registry-sort-lastFound"]').trigger('keydown', { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(w.find('[data-testid="registry-sort-occurrences"]').element)
-    // Escape closes the menu and hands focus back to the sort button
-    await w.find('[data-testid="registry-sort-occurrences"]').trigger('keydown', { key: 'Escape' })
-    await nextTick()
-    expect(w.find('[data-testid="registry-sort-updated"]').exists()).toBe(false)
+    item('updated')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(document.activeElement).toBe(item('lastFound'))
+    item('lastFound')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(document.activeElement).toBe(item('occurrences'))
+    // Escape (the stack's one owner) closes the menu and hands focus
+    // back to the sort button; the panel rides its exit fade
+    item('occurrences')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle()
+    expect(document.querySelector('[data-testid="registry-sort-updated"]')).toBeNull()
     expect(document.activeElement).toBe(w.find('[data-testid="registry-sort"]').element)
     w.unmount()
   })

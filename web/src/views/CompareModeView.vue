@@ -41,6 +41,7 @@ import { useDeferredAction } from '@/composables/useDeferredAction'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import { matchesHistory } from '@/lib/historyFilter'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
@@ -1226,7 +1227,10 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
               @click="setBase(h.id)"
             >
               <span class="cmv-baseopt-main">{{ shortRunId(h.testrun?.id) }} {{ runNameTail(h.testrun?.title) || '' }}</span>
-              <span class="cmv-baseopt-meta tor-nums">{{ h.status }} · {{ absTime(h.createdAt) }}</span>
+              <TorMetaLine
+                class="cmv-baseopt-meta"
+                :items="[h.status, absTime(h.createdAt)]"
+              />
             </button>
           </template>
           <template v-else-if="mode === 'matrix'">
@@ -1359,7 +1363,9 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
           v-if="historyLoading"
           class="cmv-note"
           aria-busy="true"
-        >loading the test's attempts…</p>
+        >
+          loading the test's attempts…
+        </p>
         <template v-else>
           <ul class="cmv-hist-list">
             <li
@@ -1434,11 +1440,15 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
           <p
             v-if="!historyRows.filter(hFilterPasses).length"
             class="cmv-note"
-          >No attempts match the current filter.</p>
+          >
+            No attempts match the current filter.
+          </p>
           <p
             v-if="!historyRows.length && !historyLoading"
             class="cmv-note"
-          >No other attempt for this test yet.</p>
+          >
+            No other attempt for this test yet.
+          </p>
         </template>
       </div>
 
@@ -1452,7 +1462,9 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
           v-if="matrixLoading"
           class="cmv-note"
           aria-busy="true"
-        >loading parameter variants…</p>
+        >
+          loading parameter variants…
+        </p>
         <ParamVariantTable
           v-else
           :variants="variants.filter(mFilterPasses)"
@@ -1542,7 +1554,9 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
           class="cmv-note"
           aria-busy="true"
           data-testid="dcv-loading"
-        ><span class="tor-live-dot" /> gathering the case runs…</p>
+        >
+          <span class="tor-live-dot" /> gathering the case runs…
+        </p>
         <p
           v-else-if="walkError"
           class="cmv-note bad"
@@ -1610,13 +1624,17 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
             <p
               class="cmv-samerun"
               data-testid="cmp-same-run"
-            >Same run · <span class="tor-mono">{{ shortRunId(runParam) }}</span></p>
+            >
+              Same run · <span class="tor-mono">{{ shortRunId(runParam) }}</span>
+            </p>
             <section
               class="cmv-pdelta"
               aria-label="Parameters"
               data-testid="cmp-param-delta"
             >
-              <h3 class="cmv-pdelta-title">Parameters</h3>
+              <h3 class="cmv-pdelta-title">
+                Parameters
+              </h3>
               <table class="cmv-pdelta-table">
                 <thead>
                   <tr>
@@ -1632,8 +1650,12 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
                     :class="{ changed: row.changed }"
                     :data-testid="`cmp-pdelta-${row.name}`"
                   >
-                    <td class="cmv-pdelta-key tor-mono">{{ row.name }}</td>
-                    <td class="tor-mono">{{ row.base || '∅' }}</td>
+                    <td class="cmv-pdelta-key tor-mono">
+                      {{ row.name }}
+                    </td>
+                    <td class="tor-mono">
+                      {{ row.base || '∅' }}
+                    </td>
                     <td class="tor-mono">
                       <span
                         v-if="row.changed"
@@ -2052,7 +2074,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-secondary);
   border-bottom: 1px solid var(--color-border-subtle);
 }

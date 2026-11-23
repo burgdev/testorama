@@ -476,10 +476,13 @@ describe('C4 — the page header: selectors, swap, delta strip', () => {
     expect(base.attributes('aria-label')).toContain('Choose the compare base run')
     await base.trigger('click')
     await flushPromises()
-    const opts = w.findAll('[data-testid^="run-switcher-opt-"]')
-    expect(opts.map((o) => o.attributes('data-testid'))).not.toContain(`run-switcher-opt-${CUR}`)
-    const marked = w.find(`[data-testid="run-switcher-opt-${BASE}"]`)
-    expect(marked.text()).toContain('compare base · branch')
+    // the panel is TorPopover-teleported (S6) — the options read the
+    // document, never the component tree
+    const opts = [...document.querySelectorAll('[data-testid^="run-switcher-opt-"]')]
+    expect(opts.map((o) => o.getAttribute('data-testid'))).not.toContain(`run-switcher-opt-${CUR}`)
+    const marked = document.querySelector(`[data-testid="run-switcher-opt-${BASE}"]`)
+    expect(marked).toBeTruthy()
+    expect(marked!.textContent).toContain('compare base · branch')
     w.unmount()
   })
 
@@ -489,7 +492,9 @@ describe('C4 — the page header: selectors, swap, delta strip', () => {
     expect(w.find('[data-testid="compare-base-resolved"]').exists()).toBe(false)
     await w.findAll('[data-testid="run-switcher"]')[0]!.trigger('click')
     await flushPromises()
-    expect(w.find(`[data-testid="run-switcher-opt-${BASE}"]`).text()).not.toContain('compare base')
+    const marked = document.querySelector(`[data-testid="run-switcher-opt-${BASE}"]`)
+    expect(marked).toBeTruthy()
+    expect(marked!.textContent).not.toContain('compare base')
     w.unmount()
   })
 

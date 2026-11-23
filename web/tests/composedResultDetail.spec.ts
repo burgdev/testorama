@@ -167,6 +167,18 @@ async function mountDetail(
   return w
 }
 
+/** S6: the popup rides TorPopover — the panel teleports to its layer
+ *  container on <body>; every popup query reads the document */
+const popDoc = () => document.querySelector('[data-testid="tag-label-popup"]')
+const popBtn = (tid: string) => document.querySelector(`[data-testid="${tid}"]`) as HTMLButtonElement | null
+/** TorPopover's exit fade runs 120ms before the layer pops — a
+ *  closed-popup assertion must let the leave finish */
+const settlePopClose = async () => {
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 200))
+  await flushPromises()
+}
+
 beforeEach(() => {
   apiMock.mockReset()
   apiBlobMock.mockReset()
@@ -641,10 +653,11 @@ describe('ComposedResultDetail — composed sections', () => {
     await long.find('[data-testid="description-show-more"]').trigger('click')
     await flushPromises()
     expect(w.find('.desc-body.clamped').exists()).toBe(false)
-    // fullscreen opens the dialog (teleported to body)
+    // fullscreen opens the TorFullscreen artifact (teleported to its
+    // layer container; attrs never fall through the Teleport root)
     await w.find('[data-testid="description-fullscreen"]').trigger('click')
     await flushPromises()
-    expect(document.querySelector('[data-testid="description-dialog"]')).toBeTruthy()
+    expect(document.querySelector('[data-testid="tor-fullscreen"]')).toBeTruthy()
     w.unmount()
   })
 
@@ -1252,6 +1265,10 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
+  /** S6: the picker rides TorPopover — its panel teleports to a body
+   *  layer container; the row queries read the document */
+  const pickRow = (tid: string) => document.querySelector(`[data-testid="${tid}"]`) as HTMLButtonElement | null
+
   it('v3 item 5: the union picker lists labels+properties ACROSS runs and persists the chosen subset per project', async () => {
     const w = await mountDetail()
     await w.find('[data-testid="detail-tab-history"]').trigger('click')
@@ -1261,14 +1278,14 @@ describe('ComposedResultDetail — composed sections', () => {
     // the UNION: platform+suite (labels), build.name+env+deploy.region
     // (properties — deploy.region only exists on run lprior)
     for (const key of ['platform', 'suite']) {
-      expect(w.find(`[data-testid="history-key-${key}"]`).exists()).toBe(true)
+      expect(pickRow(`history-key-${key}`)).toBeTruthy()
     }
     for (const key of ['build.name', 'env', 'deploy.region']) {
-      expect(w.find(`[data-testid="history-prop-${key}"]`).exists()).toBe(true)
+      expect(pickRow(`history-prop-${key}`)).toBeTruthy()
     }
     // choosing platform + deploy.name renders per attempt: the values
     // each attempt actually carries
-    await w.find('[data-testid="history-key-platform"]').trigger('click')
+    pickRow('history-key-platform')!.click()
     await flushPromises()
     await w.find('[data-testid="history-key-picker-toggle"]').trigger('click') // close
     await flushPromises()
@@ -1290,7 +1307,7 @@ describe('ComposedResultDetail — composed sections', () => {
     await flushPromises()
     await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
     await flushPromises()
-    await w.find('[data-testid="history-key-platform"]').trigger('click')
+    pickRow('history-key-platform')!.click()
     await flushPromises()
     await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
     await flushPromises()
@@ -1314,7 +1331,7 @@ describe('ComposedResultDetail — composed sections', () => {
     await flushPromises()
     await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
     await flushPromises()
-    await w.find('[data-testid="history-prop-build.name"]').trigger('click')
+    pickRow('history-prop-build.name')!.click()
     await flushPromises()
     await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
     await flushPromises()
@@ -1446,7 +1463,7 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('fix-history-matrix: the columns picker anchors to its trigger and clamps inside the content area (never under the sidebar)', async () => {
+  it('fix-history-matrix (S6): the picker rides TorPopover — the panel lives in a body-level layer container, never position:absolute inside the pane (the clipped-menu class is dead)', async () => {
     // one parameter sibling so the Matrix tab stays open (its chipbar
     // hosts the picker at the pane's LEFT edge — the owner's repro)
     apiMock.mockImplementation(async (url: string | URL) => {
@@ -1462,34 +1479,17 @@ describe('ComposedResultDetail — composed sections', () => {
     await w.find('[data-testid="detail-tab-matrix"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="detail-panel-matrix"]').exists()).toBe(true)
-    const rect = (left: number, top: number, width: number, height: number) => ({
-      left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) })
-    const hkp = w.find('.hkp').element as HTMLElement
-    const btn = w.find('.hkp-btn').element as HTMLElement
-    // the matrix chipbar's picker sits at the pane's LEFT edge (the
-    // owner's clipped-menu repro geometry)
-    hkp.getBoundingClientRect = () => rect(200, 10, 90, 24)
-    btn.getBoundingClientRect = () => rect(200, 10, 90, 24)
     await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
     await flushPromises()
-    const pop = w.find('.hkp-pop').element as HTMLElement
-    pop.getBoundingClientRect = () => rect(0, 0, 340, 220)
-    // re-place with the popover measured (the resize leg reuses the
-    // same placement the open uses)
-    window.dispatchEvent(new Event('resize'))
-    await flushPromises()
-    // right-aligned would be 290-340 = -50 → clamped to the 8px
-    // viewport floor → 8 in .hkp space (hkp left = 200)
-    expect(pop.style.left).toBe('-192px')
-    expect(pop.style.right).toBe('auto')
-    // with room to spare the popover right-aligns WITH the trigger:
-    // trigger right 690 − width 340 = 350 viewport → 350 − 600 (hkp
-    // left) = −250 in .hkp space
-    hkp.getBoundingClientRect = () => rect(600, 10, 90, 24)
-    btn.getBoundingClientRect = () => rect(600, 10, 90, 24)
-    window.dispatchEvent(new Event('resize'))
-    await flushPromises()
-    expect(pop.style.left).toBe('-250px')
+    // the panel teleported: it renders inside a [data-tor-layer]
+    // container on <body> — the pane's overflow can never clip it
+    // (Naive's placement owns the clamping; the layer owns the z-order)
+    const pop = document.querySelector('[data-testid="history-key-picker"]') as HTMLElement | null
+    expect(pop).toBeTruthy()
+    const layer = pop!.closest('[data-tor-layer]')
+    expect(layer).toBeTruthy()
+    expect(layer!.parentElement).toBe(document.body)
+    expect(pop!.closest('.detail')).toBeNull() // never inside the pane
     w.unmount()
   })
 
@@ -1515,15 +1515,15 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     expect(chip.element.tagName).toBe('BUTTON')
     await chip.trigger('click')
     await flushPromises()
-    const pop = w.find('[data-testid="tag-label-popup"]')
-    expect(pop.exists()).toBe(true)
-    expect(pop.attributes('role')).toBe('menu')
-    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
+    expect(popDoc()).toBeTruthy()
+    // TorPopover's panel carries the menu semantics
+    expect(popDoc()!.closest('.tor-pop')?.getAttribute('role')).toBe('menu')
+    expect(popBtn('tlp-copy')).toBeTruthy()
     // Filter composes the tag token and rides up to the host
-    await w.find('[data-testid="tlp-filter"]').trigger('click')
-    await flushPromises()
+    popBtn('tlp-filter')!.click()
+    await settlePopClose()
     expect(w.emitted('filter-tag')).toEqual([['tag:smoke']])
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    expect(popDoc()).toBeNull()
     w.unmount()
   })
 
@@ -1532,14 +1532,17 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     // attach so focus moves for real (mountDetail leaves the tree detached)
     document.body.appendChild(w.element)
     const chip = w.find('[data-testid="result-tag-smoke"]')
+    ;(chip.element as HTMLElement).focus()
     await chip.trigger('click')
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
-    const pop = w.find('[data-testid="tag-label-popup"]')
-    expect(pop.exists()).toBe(true)
-    await pop.trigger('keydown', { key: 'Escape' })
+    expect(popDoc()).toBeTruthy()
+    // the layer stack's one Esc owner closes it, focus returns to the
+    // opener (the chip)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await new Promise((r) => setTimeout(r, 200))
     await flushPromises()
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    expect(popDoc()).toBeNull()
     expect(document.activeElement).toBe(chip.element)
     w.unmount()
   })
@@ -1548,8 +1551,8 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     const w = await mountDetail()
     await w.find('[data-testid="result-tag-smoke"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
-    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    expect(popBtn('tlp-copy')).toBeTruthy()
+    expect(popBtn('tlp-filter')).toBeNull()
     w.unmount()
   })
 
@@ -1565,14 +1568,15 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     expect(suite.element.tagName).toBe('BUTTON')
     await suite.trigger('click')
     await flushPromises()
-    await w.find('[data-testid="tlp-filter"]').trigger('click')
-    await flushPromises()
+    popBtn('tlp-filter')!.click()
+    await settlePopClose()
     expect(w.emitted('filter-tag')).toEqual([['suite:test_demo']])
-    // parameters render the same popup but Copy-only
+    // parameters render the same popup but Copy-only (the previous
+    // popup's exit fade has fully left the document)
     await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
-    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    expect(popBtn('tlp-copy')).toBeTruthy()
+    expect(popBtn('tlp-filter')).toBeNull()
     w.unmount()
   })
 
@@ -1583,7 +1587,7 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     window.isSecureContext = true
     await w.find('[data-testid="result-tag-smoke"]').trigger('click')
     await flushPromises()
-    await w.find('[data-testid="tlp-copy"]').trigger('click')
+    popBtn('tlp-copy')!.click()
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith('smoke')
     delete (window as unknown as { isSecureContext?: boolean }).isSecureContext
@@ -1601,23 +1605,24 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     const chip = w.find('[data-testid="result-tag-smoke"]')
     await chip.trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(true)
-    // the real event order on the SAME chip: pointerdown (capture) THEN
-    // click — the pointerdown must ride through to the click toggle
+    expect(popDoc()).toBeTruthy()
+    // the real event order on the SAME chip: pointerdown THEN click —
+    // the pointerdown rides through (the trigger is exempt) and the
+    // click toggles closed
     chip.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
     await flushPromises()
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(true)
+    expect(popDoc()).toBeTruthy()
     await chip.trigger('click')
-    await flushPromises()
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    await settlePopClose()
+    expect(popDoc()).toBeNull()
 
-    // a pointerdown truly outside (popup + anchor) still closes
+    // a pointerdown truly outside (panel + trigger) still closes
     await chip.trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(true)
+    expect(popDoc()).toBeTruthy()
     document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
-    await flushPromises()
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    await settlePopClose()
+    expect(popDoc()).toBeNull()
     w.element.remove()
     w.unmount()
   })
@@ -1636,16 +1641,15 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
     expect(chip.exists()).toBe(true)
     await chip.trigger('click')
     await flushPromises()
-    const pop = w.find('[data-testid="tag-label-popup"]')
-    expect(pop.exists()).toBe(true)
-    expect(pop.attributes('role')).toBe('menu')
-    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
-    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(true)
+    expect(popDoc()).toBeTruthy()
+    expect(popDoc()!.closest('.tor-pop')?.getAttribute('role')).toBe('menu')
+    expect(popBtn('tlp-copy')).toBeTruthy()
+    expect(popBtn('tlp-filter')).toBeTruthy()
     // Filter composes the label token and rides up to the host
-    await w.find('[data-testid="tlp-filter"]').trigger('click')
-    await flushPromises()
+    popBtn('tlp-filter')!.click()
+    await settlePopClose()
     expect(w.emitted('filter-tag')).toEqual([['suite:test_demo']])
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    expect(popDoc()).toBeNull()
     w.unmount()
   })
 
@@ -1653,8 +1657,8 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
     const w = await mountDetail()
     await w.find('[data-testid="label-value-suite:test_demo"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
-    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    expect(popBtn('tlp-copy')).toBeTruthy()
+    expect(popBtn('tlp-filter')).toBeNull()
     w.unmount()
   })
 
@@ -1670,21 +1674,21 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
     // Labels: Copy + Filter
     await w.find('[data-testid="label-value-epic:Demo"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(true)
+    expect(popBtn('tlp-filter')).toBeTruthy()
     await w.find('[data-testid="label-value-epic:Demo"]').trigger('click') // toggle shut
-    await flushPromises()
+    await settlePopClose()
     // Parameters: Copy only
     await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
-    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    expect(popBtn('tlp-copy')).toBeTruthy()
+    expect(popBtn('tlp-filter')).toBeNull()
     await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
-    await flushPromises()
+    await settlePopClose()
     // Environment: Copy only
     await w.find('[data-testid="label-value-environment:staging"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
-    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    expect(popBtn('tlp-copy')).toBeTruthy()
+    expect(popBtn('tlp-filter')).toBeNull()
     w.unmount()
   })
 
@@ -1692,8 +1696,8 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
     const w = await mountDetail({ offerFilterTags: true })
     await w.find('[data-testid="result-tag-smoke"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(true)
-    await w.find('[data-testid="tlp-filter"]').trigger('click')
+    expect(popDoc()).toBeTruthy()
+    popBtn('tlp-filter')!.click()
     await flushPromises()
     expect(w.emitted('filter-tag')).toEqual([['tag:smoke']])
     w.unmount()
@@ -1738,7 +1742,7 @@ describe('ComposedResultDetail — report-v3 item 3: the error-block title owns 
     const w = await mountDetail()
     await w.find('[data-testid="err-fullscreen"] button').trigger('click')
     await flushPromises()
-    const dlg = document.querySelector('[data-testid="err-dialog"]')
+    const dlg = document.querySelector('[data-testid="tor-fullscreen"]')
     expect(dlg).toBeTruthy()
     expect(dlg?.textContent).toContain('mod_39') // the dialog clips nothing
     w.unmount()

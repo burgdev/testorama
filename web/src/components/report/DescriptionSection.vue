@@ -11,18 +11,29 @@
  * `description` yet (reports lane, convStepList-adjacent work) — the
  * section renders nothing until the field flows, like stage durations.
  */
-import { ref } from 'vue'
-import { NModal } from 'naive-ui'
+import { computed, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { MarkdownPreview } from '@allurereport/web-components'
 import TorIcon from '@/components/TorIcon.vue'
+import { useOverlayRoute } from '@/composables/useOverlayRoute'
+import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 
-const props = defineProps<{ description?: string }>()
+const props = defineProps<{
+  description?: string
+  /** the fullscreen rung's key (S6, §7.8): the result id —
+   *  `?fs=desc:<key>`; without it there is no fullscreen affordance */
+  fsKey?: string
+}>()
 
 /** the clamp applies once the content overflows ~5 lines (CSS-driven;
  * the toggle only shows for genuinely long docs) */
 const expanded = ref(false)
-const fullscreen = ref(false)
+/** the description rung: `?fs=desc:<key>` (Back closes it staying on
+ *  the surface; the shared URL reopens the doc) */
+const overlay = useOverlayRoute()
+const fullscreen = computed(
+  () => !!props.fsKey && overlay.overlay.value?.kind === 'desc' && overlay.overlay.value.key === props.fsKey,
+)
 
 /** cheap long-doc heuristic: ~5+ prose lines or explicit breaks */
 const isLong = (props.description?.length ?? 0) > 600 || (props.description?.split('\n').length ?? 0) > 8
@@ -57,10 +68,11 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
         {{ expanded ? 'Show less' : 'Show more' }}
       </button>
       <button
+        v-if="fsKey"
         class="ghost"
         type="button"
         data-testid="description-fullscreen"
-        @click="fullscreen = true"
+        @click="overlay.openOverlay('desc', fsKey, $event.currentTarget as Element | null)"
       >
         <TorIcon
           name="fullscreen"
@@ -70,40 +82,21 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
       </button>
     </div>
 
-    <!-- fullscreen: the same renderer, a scrollable overlay pane -->
-    <NModal
-      :show="fullscreen"
-      class="tor-desc-modal"
-      @update:show="(v: boolean) => (fullscreen = v)"
+    <!-- fullscreen (S6, §7.8 rung 5): a TorFullscreen artifact over the
+         `?fs=desc:<key>` rung — the reading column caps at 75ch (§7.6) -->
+    <TorFullscreen url-key="fs"
+      :open="fullscreen"
+      title="Description"
+      data-testid="description-dialog"
+      @close="overlay.closeOverlay()"
     >
-      <div
-        class="dialog"
-        role="dialog"
-        aria-label="Description"
-        data-testid="description-dialog"
-      >
-        <header class="dialog-head">
-          <h3>Description</h3>
-          <button
-            class="iconbtn"
-            type="button"
-            aria-label="Close"
-            @click="fullscreen = false"
-          >
-            <TorIcon
-              name="x"
-              :size="14"
-            />
-          </button>
-        </header>
-        <div class="dialog-body">
-          <PreactIsland
-            :comp="MarkdownPreview"
-            :island-props="{ attachment: { text: props.description } }"
-          />
-        </div>
+      <div class="desc-full-body">
+        <PreactIsland
+          :comp="MarkdownPreview"
+          :island-props="{ attachment: { text: props.description } }"
+        />
       </div>
-    </NModal>
+    </TorFullscreen>
   </section>
 </template>
 
@@ -148,47 +141,10 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.dialog {
-  width: min(760px, calc(100vw - 32px));
-  height: min(85vh, 900px);
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--tor-radius-popover);
-  border: 1px solid var(--color-border-default);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
-}
-.dialog-head {
-  display: flex;
-  align-items: center;
-  padding: var(--tor-space-4) var(--tor-space-5);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.dialog-head h3 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-  flex: 1;
-}
-.iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.iconbtn:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.dialog-body {
-  padding: var(--tor-space-4) var(--tor-space-5);
-  overflow-y: auto; /* the dialog scrolls its body, never the page */
-  min-height: 0;
+/* the fullscreen's reading column (TorFullscreen owns the panel): the
+ * prose caps at 75ch (§7.6's reading law) */
+.desc-full-body {
+  width: min(760px, 100%);
+  margin: 0 auto;
 }
 </style>

@@ -2081,6 +2081,153 @@ belong to "how it stays true" (§4.3).
   by the runs list, the defects registry, the cases list and the
   report (four uses, so it clears the extraction bar).
 
+### 8.6 The S6 zone-migration rulings (recorded with the why, 2026-11-23)
+
+- **The `?fs=` rungs are GLOBAL, not report-scoped.** The
+  fix-attachment-back hash segments (`#att=`, `#full=result`) were the
+  report route's own grammar; S6 migrates all four §7.8 artifacts onto
+  the `CHROME_FLAGS` query grammar — AttachmentChip, TracebackView,
+  DescriptionSection and RunGlobalsFold call `useOverlayRoute`
+  directly on every host (report, compare, the external view), and
+  the `reportOverlay` provide/inject contract is DELETED. Why: the
+  `fs` flag works on every route by design; a chip that opens the
+  same preview on three surfaces through three mechanisms is the
+  drift the design system exists to kill.
+- **A fifth kind joins the rung vocabulary: `?fs=globals:<id>`.**
+  RunGlobalsFold's full body (the audit's "wrong rung" row: a trapped
+  dialog for READING) is a fullscreen artifact like the other four;
+  the kinds are the callers' vocabulary (§7.4), and the run-level
+  error artifact needs its own key.
+- **The `#summary` rung composes like the old rungs did** (§7.8's
+  audit row): push on open, replace on dismiss, selection writes drop
+  it — the reader shares "the run overview" and Back closes it.
+- **The pill governs the FLAT list and gates the TREE refresh.** The
+  report's live adoption (§8.5) routes every background true-up
+  through `useLiveList.classify`: updates settle in place, arrivals
+  land only at top-of-newest-first with the pointer clear, and while
+  the pill HOLDS arrivals the tree's own live re-read (report-v3 item
+  7's law) is HELD with them — the reveal merges the rows and re-reads
+  the tree. Why: §8.5's never-shift law and item 7's live-ordering law
+  collide on the tree; holding both behind ONE reveal keeps both true
+  (the tree's files are add-web-scale's, re-ruled when it lands).
+- **The connection dot sits in the report's headrow** (`TorLiveDot`,
+  the run's lifecycle badge beside it says WHAT is live); the
+  new-items pill rides the sticky filter cluster (always visible,
+  never shifting rows).
+- **The compare verbs registered into `ui/keys.ts`** (CompareShell,
+  scope surface: j/k/arrows rail, b base, d/s view) — this is the
+  §7.6 re-ruling: App.vue drops the compare routes from the interim
+  gate, and the global grammar (`f` zen, `?`, `/`, `g`) wakes on the
+  compare surfaces. The defects routes stay gated until S4.
+- **useOverlayRoute's seed gained the cancelled-replace retry** the
+  old view-level dance carried (the fix-attachment-back must-fix 2):
+  vue-router resolves aborted navigations with a NavigationFailure,
+  never rejects — without the retry a concurrent boot write (the att
+  reveal's tab replace) silently eats the base entry. S6's migration
+  inherited the obligation; the composable is its one home now.
+
+### 8.7 The S6 fix-round rulings (the opus review, 2026-11-23)
+
+- **The old hash rungs are DROPPED, not aliased.** §7.4's alias law
+  covers the CHROME flags (`nav=0`, `?zen=1` spellings — page MODES
+  a wall screen keeps for months); the artifact rungs are the
+  report's internal spelling of one shareable state, and S6 re-homed
+  the whole family to the query. Reading `#att=`/`#full=result` back
+  in place would mean an overlay that CLOSES by rewriting the shared
+  spelling (the hash segment must drop on close — the alias would be
+  a lie), across every fs host (the chip, the view, the fold). The
+  ruling: a stale rung parses to nothing (reportHash's tolerance
+  law), the PRIMARY fact of every old link — the `#<rid>` selection —
+  still works, and the reader re-opens the artifact with one click.
+  §9's how-to documents `?fs=` links as the contract going forward.
+- **`navcol`'s shown state is the flag's ABSENCE.** The compare
+  column toggle hides with `navcol=0` and shows by REMOVING the flag
+  (plus dropping the legacy `nav=0` alias in the same patch);
+  `navcol=1` would be an unread third state. `flagValue`/`offValue`
+  (lib/chromeFlags) are the two literal builders — L20's shape.
+- **Both first-entry seeds carry the hash.** useOverlayRoute's and
+  useZen's §7.3 dance (`replace` the base, `push` the deep link)
+  passes `hash: route.hash` on both steps: vue-router never inherits
+  the current hash into a query-only location, and a shared
+  `?fs=result:<rid>#<rid>` or `?zen=1#<rid>` link lost its selection
+  on load until this ruling (zen's enter/exit carry it too — the
+  hand-back note to S-N's file).
+- **RunSwitcher's focus-out close is RESTORED, component-scoped.**
+  The TorPopover migration retired the old engine's focusout relay
+  and the close path was silently lost (the review's item 4): Tab
+  past the footer left the popover open. The relay rides a
+  component-scoped `@focusout` on the panel (never a document
+  listener — L4's one outside-click engine stays TorPopover's);
+  engine-level focus containment (TorPopover owning it for every
+  consumer) is the hand-back to the layers lane.
+- **TorFullscreen gained the exit-fade RETAKE** (mirroring
+  TorPopover's opus-review fix): `open` flipping true while the 320ms
+  shrink runs (the seed's base-entry dance, a fast Back-Forward)
+  cancels the close and takes the layer back — the old guard skipped
+  the open and the panel sat closed under a truthy `open` prop.
+
+### 8.8 The S4 zone rulings (recorded with the why, 2026-11-23)
+
+(§8.7 was claimed by S6's fix round in the same tree — this section
+is S4's; the sequencing the review flagged.)
+
+- **THE `f` RE-RULING, restated as the surface's law:** `f` is NOT
+  free on the defects routes — with a subject open it is MARK-FIXED
+  (the surface binding, gated on `detailAccepts`), with no subject
+  the GLOBAL `f` (zen) answers. The letters are gated through
+  `detailAccepts` so every detail letter falls through to the global
+  grammar when no subject answers it — and a LOADING defect owns its
+  letters too (the press consumes without acting; it never leaks to
+  the zen toggle mid-load).
+- **The pill only classifies LIVE loads** (§8.5's adoption edge): a
+  refresh classifies arrivals only when it came from the SSE
+  true-up (`scheduleLiveLoad`/`onResume`); a reload the USER caused
+  (a search, a filter, a scope switch, a confirm's refetch) renders
+  everything it matched. Why: the pill's whole premise is "rows the
+  user did not ask for" — holding newly-matching rows behind an
+  "N new" pill after the user CLEARS a filter, or masking a defect
+  the user just confirmed into existence, hides the result of the
+  user's own action.
+- **ZEN NEVER CARRIES WIDTH** (§7.6's "remembers state", restated
+  for F2): the full layout is the WIDTH KEY's fact alone
+  (`?full=1`); entering zen with the split open keeps the split,
+  opening a row in zen keeps the registry list. The one legacy
+  carry: a bare `?nav=0` (the bookmark spelling without `&full=1`)
+  still means full width, READ ONLY on defect-detail — the route
+  where the alias is legal; the registry never lets a query alias
+  flatten the split.
+- **The no-total pager ruling, extended to CaseRunGroups:** a paged
+  surface whose envelope carries an honest total pages with
+  TorLoadMore (§5.2's one copy — the shared bare "x of y" counter);
+  one whose cursor walk has NO total adopts RunsSurface's
+  ghost-button anatomy (§5.2 minus the impossible count) with the
+  surface's own testids. The "cases" noun stays on CRG's completion
+  line ("N of M cases shown") — the shared counter is bare by §5.2's
+  law, and a noun slot would fork TorLoadMore's anatomy. (Host note:
+  CompareModeView's `page?.total ?? groups.length` fallback is S6's
+  file — flagged to that lane; the falsified total hides the pager
+  exactly the way this ruling forbids.)
+- **The generated help sheet's TRUTH LAW:** a key a live surface or
+  top-layer binding owns is TAKEN — the global grammar's same-key
+  entry is hidden from `?` (the sheet lists what the key DOES, and
+  the surface wins the sheet the way it wins the dispatch); shifted
+  letters spell `Shift+X` (never a bare capital beside its lowercase
+  sibling). The help sheet itself became a MODAL layer (TorDialog):
+  the registry yields every surface binding under it, and the
+  sheet's own `?`/Esc close through the stack.
+- **Esc in an EMPTY field walks the ladder:** the old map ignored
+  every key while focus sat in an editable field; the registry's
+  filter law passes an empty entry's Esc (a valued one consumes it
+  to clear itself), so Esc now closes the sheet/lane/detail chain
+  from inside an empty search box. It fits §7.3's filter law —
+  recorded here because it is observable behavior change.
+- **The Esc gate MIRRORS the ladder, step for step:** `escAvailable`
+  returns true only where a rung exists (the sheet, the lane's
+  closables, the open detail); an error banner or the filter
+  EDITING overlay — neither has a rung — no longer claims the press.
+  Why: a claimed-but-unanswered Esc is swallowed, and zen's Esc exit
+  never fires (a background reload failing while in zen was enough).
+
 ---
 
 ## 9. The rollout (becomes tasks.md)

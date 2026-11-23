@@ -157,12 +157,11 @@ onBeforeUnmount(() => {
 }
 .tor-split:hover::before,
 .tor-split[data-dragging]::before,
+/* S6 (L14): the global outline is the ONE ring — the accent line
+ * widens as the mover affordance, never as a focus-ring replacement */
 .tor-split:focus-visible::before {
   background: var(--tor-split-line-hover);
   width: var(--tor-split-line-hover-w);
-}
-.tor-split:focus-visible {
-  outline: none; /* the accent line above IS the focus indicator */
 }
 /* the grip chip: a small centered handle that fades in on hover, drag
  * and keyboard focus — the "this moves" affordance the user asked for */

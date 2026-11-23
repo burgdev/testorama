@@ -333,7 +333,8 @@ export function sortValueOf(row: UnifiedRow, k: RegistrySortKey): string | numbe
  *  merge-stray): the occurrence's MESSAGE HEAD, never a bare id hash.
  *  A post-merge suggestion minted from an empty-message failure used
  *  to title itself `6922e4af09851e6435cf5b12` — the raw suggestion id
- *  cut to 24 hex chars (registryRows' old `id.slice(0, 24)` fallback).
+ *  cut to 24 hex chars (registryRows' old front-cut fallback, retired
+ *  by the ULID display law).
  *  The head is the first NON-EMPTY line (a leading blank line is not
  *  a title), the TRACE's head stands in when the message carries
  *  nothing, and the honest floor names the shape in the demo's own

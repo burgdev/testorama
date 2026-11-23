@@ -68,7 +68,11 @@ beforeEach(() => {
   routerReplace.mockReset()
   apiMock.mockImplementation((path: string, opts?: { params?: Record<string, string> }) => {
     const params = (opts?.params ?? {}) as Record<string, string>
-    if (path.endsWith('/triage/queue')) return Promise.resolve(env(suggestions))
+    // the server's queue endpoint answers state=dismissed with the
+    // DISMISSED set only (the S3 second feed); answering the full queue
+    // here double-counted every suggestion in the unified registry
+    if (path.endsWith('/triage/queue'))
+      return Promise.resolve(env(params.state === 'dismissed' ? [] : suggestions))
     if (path.endsWith('/defects')) {
       defectFetches.push({ state: params.state, params })
       if (params.state === 'closed') return Promise.resolve(env(closedDefects))

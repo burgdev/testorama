@@ -15,9 +15,10 @@
  * control). Each key row samples its distinct values so the union's
  * shape is visible before committing.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import { PreactIsland } from '@/lib/preactIsland'
+import TorPopover from '@/components/ui/TorPopover.vue'
 import type { HistoryItem } from '@/api/types'
 import { historyColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 
@@ -34,60 +35,14 @@ const props = defineProps<{ rows: HistoryPickerRow[]; project: string }>()
 const store = useHistoryPrefs()
 const open = ref(false)
 const search = ref('')
-const root = ref<HTMLElement | null>(null)
-const btnEl = ref<HTMLElement | null>(null)
-const popEl = ref<HTMLElement | null>(null)
+const filterEl = ref<HTMLInputElement | null>(null)
 
-/** fix-history-matrix (the clipped columns menu): the popover anchors
- *  to its TRIGGER and clamps inside the content area. The old static
- *  `right: 0` aligned the popover's right edge with the trigger's —
- *  fine where the picker ends a full chipbar (the History tab), but
- *  the Matrix chipbar's picker sits at the pane's LEFT edge, so a
- *  340px popover slid left UNDER the nav sidebar. Measured on open
- *  (and on window/pane resize): right-aligned under the trigger when
- *  there is room, else slid right to stay clear of the sidebar (the
- *  app shell's in-flow nav column, when present) and inside the
- *  nearest clipping pane, never past the viewport's right edge. */
-const popStyle = ref<{ left: string; right: string; maxWidth: string } | null>(null)
-
-function placePopover() {
-  const btn = btnEl.value
-  const pop = popEl.value
-  const host = root.value
-  if (!btn || !pop || !host) return
-  const b = btn.getBoundingClientRect()
-  const vwRight = (window.innerWidth || document.documentElement.clientWidth || 1024) - 8
-  // the content area's left bound: the nearest clipping ancestor
-  // (the report's detail pane), the shell's sidenav when mounted, and
-  // an 8px viewport floor — bare embeds (?nav=0) carry no sidenav
-  let leftFloor = 8
-  let el: HTMLElement | null = host.parentElement
-  while (el) {
-    const o = getComputedStyle(el)
-    if ([o.overflow, o.overflowX, o.overflowY].some((v) => v && v !== 'visible')) {
-      leftFloor = Math.max(leftFloor, el.getBoundingClientRect().left + 4)
-      break
-    }
-    el = el.parentElement
-  }
-  const nav = document.querySelector('nav.sidenav')
-  if (nav) leftFloor = Math.max(leftFloor, nav.getBoundingClientRect().right + 8)
-  const width = Math.min(pop.getBoundingClientRect().width || 340, Math.max(180, vwRight - leftFloor))
-  let left = b.right - width // right-aligned with the trigger…
-  left = Math.max(left, leftFloor) // …slid right when it would leave the content area
-  left = Math.min(left, Math.max(leftFloor, vwRight - width)) // never past the viewport's right
-  popStyle.value = {
-    left: `${Math.round(left - host.getBoundingClientRect().left)}px`,
-    right: 'auto',
-    maxWidth: `${Math.round(width)}px`,
-  }
-}
-
-let ro: ResizeObserver | null = null
-function onWindowResize() {
-  if (open.value) placePopover()
-}
-
+/** S6: the picker rides TorPopover (kind dialog, 340px panel) — the
+ *  primitive owns anchoring, clamping, outside-close, Esc and the
+ *  focus return; the hand-rolled placement + the document click
+ *  listener + the resize observer are retired with it (L4/L15). The
+ *  search input takes focus on open (the combobox law).
+ */
 /** the UNION across runs: label kinds from the attempts' labels,
  *  property keys from the owning runs' properties — each with its
  *  distinct values (attempt-weighted count shown per key). */
@@ -166,35 +121,10 @@ function sample(vals: string[]): string {
   return vals.length > 2 ? `${head} +${vals.length - 2} more` : head
 }
 
-async function setOpen(on: boolean) {
-  open.value = on
-  if (on) {
-    void store.load()
-    await nextTick()
-    // anchored + clamped BEFORE the focus lands (fix-history-matrix)
-    placePopover()
-    if (typeof ResizeObserver !== 'undefined') {
-      ro?.disconnect()
-      ro = new ResizeObserver(() => placePopover())
-      if (root.value) ro.observe(root.value)
-      if (popEl.value) ro.observe(popEl.value)
-    }
-    document.getElementById('history-key-search')?.focus()
-  } else {
-    ro?.disconnect()
-    ro = null
-  }
-}
-
-function onDocClick(e: MouseEvent) {
-  if (open.value && root.value && !root.value.contains(e.target as Node)) open.value = false
-}
-window.addEventListener('resize', onWindowResize)
-onMounted(() => document.addEventListener('click', onDocClick))
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocClick)
-  window.removeEventListener('resize', onWindowResize)
-  ro?.disconnect()
+watch(open, (on) => {
+  if (!on) return
+  void store.load()
+  void nextTick(() => filterEl.value?.focus())
 })
 
 /** a remembered column the current history no longer carries (the
@@ -203,119 +133,110 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <span
-    ref="root"
-    class="hkp"
-  >
-    <button
-      ref="btnEl"
-      class="hkp-btn"
-      type="button"
-      :aria-expanded="open"
-      :title="`Choose which labels and properties each attempt shows (a personal preference, remembered per project)${chosenCount ? ` — ${chosenCount} chosen` : ''}`"
-      data-testid="history-key-picker-toggle"
-      @click="setOpen(!open)"
+  <span class="hkp">
+    <TorPopover
+      v-model:open="open"
+      kind="dialog"
+      label="Choose history columns"
+      placement="bottom-end"
+      :width="340"
     >
-      <PreactIsland
-        :comp="SvgIcon"
-        :island-props="{ id: allureIcons.lineLayoutsColumns2, size: 'xs' }"
-        class="hkp-ic"
-      />
-      <span>columns</span>
-      <span
-        v-if="chosenCount"
-        class="hkp-count tor-nums"
-        data-testid="history-key-picker-count"
-      >{{ chosenCount }}</span>
-    </button>
-    <div
-      v-if="open"
-      ref="popEl"
-      class="hkp-pop"
-      :style="popStyle"
-      role="dialog"
-      aria-label="Choose history columns"
-      data-testid="history-key-picker"
-      @keydown.esc="setOpen(false)"
-    >
-      <div class="hkp-head">
-        <p class="hkp-title">
-          Labels &amp; properties per attempt
-        </p>
+      <template #trigger="{ props: tp }">
         <button
-          class="hkp-x"
+          v-bind="tp"
+          class="hkp-btn"
           type="button"
-          aria-label="Close column picker"
-          @click="setOpen(false)"
+          :title="`Choose which labels and properties each attempt shows (a personal preference, remembered per project)${chosenCount ? ` — ${chosenCount} chosen` : ''}`"
+          data-testid="history-key-picker-toggle"
         >
-          <span aria-hidden="true">✕</span>
+          <PreactIsland
+            :comp="SvgIcon"
+            :island-props="{ id: allureIcons.lineLayoutsColumns2, size: 'xs' }"
+            class="hkp-ic"
+          />
+          <span>columns</span>
+          <span
+            v-if="chosenCount"
+            class="hkp-count tor-nums"
+            data-testid="history-key-picker-count"
+          >{{ chosenCount }}</span>
         </button>
-      </div>
-      <input
-        id="history-key-search"
-        v-model="search"
-        class="hkp-search"
-        type="text"
-        placeholder="Search keys…"
-        spellcheck="false"
-        data-testid="history-key-search"
-      >
-      <p
-        v-if="!shownLabels.length && !shownProps.length"
-        class="hkp-empty"
-      >
-        No label or property keys across this history.
-      </p>
+      </template>
       <div
-        v-else
-        class="hkp-list"
-        role="group"
-        aria-label="Label kinds"
+        class="hkp-pop"
+        data-testid="history-key-picker"
       >
+        <div class="hkp-head">
+          <p class="hkp-title">
+            Labels &amp; properties per attempt
+          </p>
+        </div>
+        <input
+          ref="filterEl"
+          v-model="search"
+          class="hkp-search"
+          type="text"
+          placeholder="Search keys…"
+          spellcheck="false"
+          data-testid="history-key-search"
+        >
         <p
-          v-if="shownLabels.length"
-          class="hkp-lane"
+          v-if="!shownLabels.length && !shownProps.length"
+          class="hkp-empty"
         >
-          labels
+          No label or property keys across this history.
         </p>
-        <button
-          v-for="r in shownLabels"
-          :key="r.token"
-          class="hkp-row tor-ring-inset"
-          type="button"
-          role="menuitemcheckbox"
-          :aria-checked="chosen.has(r.token)"
-          :data-testid="`history-key-${r.key}`"
-          @click="toggle(r.token)"
+        <div
+          v-else
+          class="hkp-list"
+          role="group"
+          aria-label="Label kinds"
         >
-          <span class="hkp-check">{{ chosen.has(r.token) ? '✓' : '' }}</span>
-          <span class="tor-mono">{{ r.key }}</span>
-          <span class="hkp-sample">{{ sample(r.values) }}</span>
-          <span class="hkp-count tor-nums">{{ r.count }}</span>
-        </button>
-        <p
-          v-if="shownProps.length"
-          class="hkp-lane"
-        >
-          properties
-        </p>
-        <button
-          v-for="r in shownProps"
-          :key="r.token"
-          class="hkp-row tor-ring-inset"
-          type="button"
-          role="menuitemcheckbox"
-          :aria-checked="chosen.has(r.token)"
-          :data-testid="`history-prop-${r.key}`"
-          @click="toggle(r.token)"
-        >
-          <span class="hkp-check">{{ chosen.has(r.token) ? '✓' : '' }}</span>
-          <span class="tor-mono">{{ r.key }}</span>
-          <span class="hkp-sample">{{ sample(r.values) }}</span>
-          <span class="hkp-count tor-nums">{{ r.count }}</span>
-        </button>
+          <p
+            v-if="shownLabels.length"
+            class="hkp-lane"
+          >
+            labels
+          </p>
+          <button
+            v-for="r in shownLabels"
+            :key="r.token"
+            class="hkp-row tor-ring-inset"
+            type="button"
+            role="menuitemcheckbox"
+            :aria-checked="chosen.has(r.token)"
+            :data-testid="`history-key-${r.key}`"
+            @click="toggle(r.token)"
+          >
+            <span class="hkp-check">{{ chosen.has(r.token) ? '✓' : '' }}</span>
+            <span class="tor-mono">{{ r.key }}</span>
+            <span class="hkp-sample">{{ sample(r.values) }}</span>
+            <span class="hkp-count tor-nums">{{ r.count }}</span>
+          </button>
+          <p
+            v-if="shownProps.length"
+            class="hkp-lane"
+          >
+            properties
+          </p>
+          <button
+            v-for="r in shownProps"
+            :key="r.token"
+            class="hkp-row tor-ring-inset"
+            type="button"
+            role="menuitemcheckbox"
+            :aria-checked="chosen.has(r.token)"
+            :data-testid="`history-prop-${r.key}`"
+            @click="toggle(r.token)"
+          >
+            <span class="hkp-check">{{ chosen.has(r.token) ? '✓' : '' }}</span>
+            <span class="tor-mono">{{ r.key }}</span>
+            <span class="hkp-sample">{{ sample(r.values) }}</span>
+            <span class="hkp-count tor-nums">{{ r.count }}</span>
+          </button>
+        </div>
       </div>
-    </div>
+    </TorPopover>
   </span>
 </template>
 
@@ -357,21 +278,14 @@ onBeforeUnmount(() => {
  * right/max-width ride the inline :style — anchored to the trigger,
  * clamped to the content area (never under the sidenav). The CSS
  * right:0/top stay the no-measure fallback (and the vertical anchor). */
+/* the panel CONTENT (S6: TorPopover owns the surface, the anchoring
+ * and the reveal — the placement engine retired with it) */
 .hkp-pop {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
-  width: 340px;
-  max-width: calc(100vw - 48px);
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  padding: var(--tor-space-3);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
+  margin: calc(var(--tor-space-3) * -1); /* eat the panel's padding:
+   * the list rows bleed to the panel edge like the old 12px gutter */
 }
 .hkp-head {
   display: flex;
@@ -384,21 +298,8 @@ onBeforeUnmount(() => {
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
-}
-.hkp-x {
-  display: inline-flex;
-  border: 0;
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  padding: 3px;
-  border-radius: var(--tor-radius-control);
-}
-.hkp-x:hover {
-  color: var(--color-text-primary);
-  background: var(--color-control-bg-hover);
 }
 .hkp-search {
   height: 28px;
@@ -422,7 +323,7 @@ onBeforeUnmount(() => {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .hkp-row {
   display: flex;

@@ -169,12 +169,12 @@ async function dismiss() {
         <label
           v-if="runId"
         ><input
-           v-model="mode"
-           type="radio"
-           value="run"
-           name="dismiss-scope"
-           data-testid="dismiss-ask-mode-run"
-         > For this run</label>
+          v-model="mode"
+          type="radio"
+          value="run"
+          name="dismiss-scope"
+          data-testid="dismiss-ask-mode-run"
+        > For this run</label>
         <label><input
           v-model="mode"
           type="radio"

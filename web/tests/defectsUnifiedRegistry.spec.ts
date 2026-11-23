@@ -122,7 +122,11 @@ beforeEach(() => {
   apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
     const method = opts?.method ?? 'GET'
     const state = opts?.params?.state
-    if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions))
+    // the queue endpoint answers state=dismissed with the DISMISSED set
+    // only (the S3 second feed) — the full-queue answer inflated every
+    // whole-set badge by the open suggestions
+    if (path.endsWith('/triage/queue') && method === 'GET')
+      return Promise.resolve(env(state === 'dismissed' ? [] : suggestions))
     if (path.endsWith('/defects') && method === 'GET') {
       if (state === 'closed') return Promise.resolve(env(closedDefects))
       return Promise.resolve(env(openDefects))
@@ -378,10 +382,11 @@ describe('the unified registry (mounted)', () => {
       return va === vb ? (a.id < b.id ? -1 : 1) : vb - va
     })
     expect(byOcc.map((r) => r.id).slice(0, 3)).toEqual(['sug-scope', 'd-fixed', 'd-invalid'])
-    // and the menu drives the DOM through the same key
+    // and the menu drives the DOM through the same key (the TorPopover
+    // panel renders at body level)
     await w.find('[data-testid="registry-sort"]').trigger('click')
     await flushPromises()
-    await w.find('[data-testid="registry-sort-occurrences"]').trigger('click')
+    ;(document.querySelector('[data-testid="registry-sort-occurrences"]') as HTMLElement).click()
     await flushPromises()
     expect(ids()[0]).toBe('sug-scope')
     w.unmount()
@@ -535,12 +540,15 @@ describe('the registry bulk MERGE verb', () => {
       expect(w.find(`[data-testid="bulk-survivor-${id}"]`).exists()).toBe(true)
     }
     // pick the survivor and confirm: TWO atomic merges, into the pick
-    apiMock.mockImplementation((path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
+    apiMock.mockImplementation((path: string, opts?: { method?: string; body?: Record<string, unknown>; params?: Record<string, string> }) => {
       const method = opts?.method ?? 'GET'
       if (/\/defects\/[^/]+\/merge$/.test(path) && method === 'POST')
         return Promise.resolve({ data: { defect: openDefects[0], source: closedDefects[0], broadened: true, detached: 1, absorbed: 0 } })
       if (path.endsWith('/defects') && method === 'GET') return Promise.resolve(env(openDefects))
-      if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions))
+      // the queue endpoint answers state=dismissed with the DISMISSED
+      // set only (the S3 second feed)
+      if (path.endsWith('/triage/queue') && method === 'GET')
+        return Promise.resolve(env(opts?.params?.state === 'dismissed' ? [] : suggestions))
       if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env(mutes))
       if (path.endsWith('/defects/timeline') && method === 'GET') return Promise.resolve({ data: {} })
       return Promise.reject(new Error(`unmocked ${method} ${path}`))
@@ -567,11 +575,15 @@ describe('the registry bulk MERGE verb', () => {
   it('queue Merge: medium-tier selections merge into their own candidates behind the strip', async () => {
     apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
       const method = opts?.method ?? 'GET'
-      if (path.endsWith('/triage/queue') && method === 'GET')
+      if (path.endsWith('/triage/queue') && method === 'GET') {
+        // the dismissed set is empty (the S3 second feed): answering the
+        // full queue here double-listed every suggestion
+        if (opts?.params?.state === 'dismissed') return Promise.resolve(env([]))
         return Promise.resolve(env([
           { ...suggestions[1]!, id: 'sug-m1' },
           { ...suggestions[1]!, id: 'sug-m2', defectId: 'd-known' },
         ]))
+      }
       if (path.endsWith('/defects') && method === 'GET')
         return Promise.resolve(env(method === 'GET' && path.includes('state=closed') ? [] : openDefects))
       if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env([] as Mute[]))

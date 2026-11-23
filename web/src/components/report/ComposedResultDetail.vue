@@ -49,7 +49,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
@@ -66,15 +66,17 @@ import { absTime, humanDuration, relTime, stripAnsi, allureDuration } from '@/li
 import { shortRunId } from '@/lib/runIdentity'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
+import { copyText } from '@/lib/clipboard'
+import { parseFs } from '@/composables/useOverlayRoute'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { reportOverlayKey } from '@/lib/reportOverlay'
 import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
 import StatusLetter from '@/components/report/StatusLetter.vue'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { fetchResultDoc } from './resultDoc'
 import CompareButton from './compare/CompareButton.vue'
@@ -104,11 +106,12 @@ reapplyTheme()
 
 const router = useRouter()
 const route = useRoute()
-/** the report's overlay-rung context (fix-attachment-back): provided
- *  ONLY by TestRunReportView — null on the external/compare hosts,
- *  whose rungs stay view state. Read by the tab watchers (the seed
- *  hold-off + the att reveal) — declared before both. */
-const overlay = inject(reportOverlayKey, null)
+/** the fullscreen rungs (S6): `?fs=` is a global query grammar now —
+ *  no provide/inject; the att reveal below reads the route directly */
+const attRung = computed(() => {
+  const fs = parseFs(route.query.fs)
+  return fs?.kind === 'att' ? fs.key : ''
+})
 const { projectParams } = useSpaceNav()
 
 /** the session flags a compare-bound link must carry (the
@@ -274,14 +277,9 @@ watch(
 
 /** tab → URL: REPLACE, never push (opus M7: a tab switch is not a
  *  history entry); Summary = the ABSENT param (clean report URLs);
- *  the hash (the selection) and every other query flag ride along.
- *  While the view's deep-link SEED composes the overlay rung's base
- *  entry (fix-attachment-back), this write HOLDS OFF — a tab replace
- *  landing mid-dance would eat the seed's base entry — and re-runs
- *  on the flag's falling edge, so the revealed tab still reaches the
- *  URL. */
-watch([activeTab, () => overlay?.seeding.value ?? false], ([tab, seeding]) => {
-  if (seeding) return
+ *  the hash (the selection) and every other query flag (the `?fs=`
+ *  rung included) ride along. */
+watch(activeTab, (tab) => {
   if (tabFromQuery() === tab) return
   const query: Record<string, string> = {}
   for (const [k, v] of Object.entries(route.query)) {
@@ -430,7 +428,7 @@ const heading = computed(() => doc.value?.name || props.result.name || props.res
 const fullName = computed(() => doc.value?.fullName || '')
 async function copyFullName() {
   try {
-    if (fullName.value) await navigator.clipboard.writeText(fullName.value)
+    if (fullName.value) await copyText(fullName.value)
   } catch {
     /* clipboard unavailable — silent */
   }
@@ -634,25 +632,12 @@ const hiddenTags = computed(() => allTags.value.slice(MAX_TAGS))
 const hiddenTagCount = computed(() => hiddenTags.value.length)
 const expandedTags = ref(false)
 
-/** ITEM 11 (the tag popup): clicking a tag chip opens the action popup
- *  — Copy (the raw value) + Filter by `tag:<value>` (only where the
- *  host offers filtering). One popup at a time; the chip regains focus
- *  on close. */
+/** ITEM 11 (the tag popup, S6): each tag chip rides TorPopover — the
+ *  layer stack owns outside-close, Esc and the focus return (the old
+ *  anchor bookkeeping retired with it). One popup at a time. */
 const openTag = ref('')
-let openTagAnchor: HTMLElement | null = null
-function toggleTagPopup(value: string, el: EventTarget | null) {
-  if (openTag.value === value) {
-    closeTagPopup()
-    return
-  }
-  openTag.value = value
-  openTagAnchor = (el as HTMLElement | null) ?? null
-}
 function closeTagPopup() {
-  const anchor = openTagAnchor
   openTag.value = ''
-  openTagAnchor = null
-  void nextTick(() => anchor?.focus())
 }
 function onTagFilter(token: string) {
   if (props.offerFilterTags) emit('filter-tag', token)
@@ -861,9 +846,9 @@ const allAttachments = computed<FlatAttachment[]>(() => {
  *  compare hosts) or a foreign id → no-op: no tab is forced for a
  *  preview that is not this detail's. */
 watch(
-  () => [overlay?.att.value, allAttachments.value] as const,
+  () => [attRung.value, allAttachments.value] as const,
   ([att, list]) => {
-    if (!overlay || !att) return
+    if (!att) return
     if (list.some((a) => a.link.id === att) && activeTab.value !== 'attachments') {
       activeTab.value = 'attachments'
     }
@@ -1570,7 +1555,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         <!-- the description (report-UX slice 3): free markdown under the
              title; clamp + fullscreen for long docs. Dark until the
              synthesized doc carries `description` (reports lane pickup). -->
-        <DescriptionSection :description="doc?.description" />
+        <DescriptionSection
+          :description="doc?.description"
+          :fs-key="result.id"
+        />
 
         <!-- tab bar (D0.4 + items 7/14; v3 item 1: the meta tabs are GONE —
              only Summary + the data tabs remain): Counter badges (TrTabs
@@ -1643,6 +1631,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           :status="doc!.status"
           :message="errorMessage"
           :trace="errorTrace"
+          :fs-key="result.id"
         />
 
         
@@ -1660,22 +1649,29 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :key="t"
             class="tag-anchor"
           >
-            <button
-              type="button"
-              class="hdr-chip tag-chip"
-              :title="t"
-              :data-testid="`result-tag-${t}`"
-              :aria-expanded="openTag === t"
-              @click="toggleTagPopup(t, $event.currentTarget)"
-            >{{ t }}</button>
-            <TagLabelPopup
-              v-if="openTag === t"
-              :text="t"
-              :token="offerFilterTags ? `tag:${t}` : undefined"
-              :anchor="openTagAnchor"
-              @filter="onTagFilter"
-              @close="closeTagPopup"
-            />
+            <TorPopover
+              :open="openTag === t"
+              kind="menu"
+              :label="`Actions for ${t}`"
+              placement="bottom-start"
+              @update:open="(v: boolean) => (v ? (openTag = t) : openTag === t && closeTagPopup())"
+            >
+              <template #trigger="{ props: tp }">
+                <button
+                  v-bind="tp"
+                  type="button"
+                  class="hdr-chip tag-chip"
+                  :title="t"
+                  :data-testid="`result-tag-${t}`"
+                >{{ t }}</button>
+              </template>
+              <TagLabelPopup
+                :text="t"
+                :token="offerFilterTags ? `tag:${t}` : undefined"
+                @filter="onTagFilter"
+                @close="closeTagPopup"
+              />
+            </TorPopover>
           </span>
           <button
             v-if="hiddenTagCount > 0 || expandedTags"
@@ -1987,6 +1983,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :trace="errorTrace || errorMessage"
                   variant="block"
                   testid="body-error-trace"
+                  :fs-key="result.id"
                 />
               </div>
             </div>
@@ -2659,7 +2656,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   width: 55%;
   border-radius: var(--tor-radius-control);
   background: var(--color-border-subtle);
-  animation: doc-skel-shimmer 1.4s ease-in-out infinite;
+  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .doc-skel-chips {
   display: flex;
@@ -2671,7 +2668,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   width: 64px;
   border-radius: var(--tor-radius-control);
   background: var(--color-border-subtle);
-  animation: doc-skel-shimmer 1.4s ease-in-out infinite;
+  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .doc-skel-chip.w30 {
   width: 44px;
@@ -2683,7 +2680,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   height: 10px;
   border-radius: var(--tor-radius-control);
   background: var(--color-border-subtle);
-  animation: doc-skel-shimmer 1.4s ease-in-out infinite;
+  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .doc-skel-line.w90 {
   width: 90%;
@@ -2713,22 +2710,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   margin-top: var(--tor-space-3);
   padding-top: var(--tor-space-3);
   border-top: 1px solid var(--color-border-subtle);
-}
-@keyframes doc-skel-shimmer {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .doc-skel-h,
-  .doc-skel-chip,
-  .doc-skel-line {
-    animation: none;
-  }
 }
 .state {
   display: flex;

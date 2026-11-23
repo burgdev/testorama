@@ -550,7 +550,7 @@ function dl(side: 'base' | 'current') {
   align-items: center;
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   /* the difference flags are DIFF marks, not statuses — the diff
    * amber, never the salmon broken hue ("content differs" beside real
    * broken tests must not read as broken) */
@@ -583,7 +583,7 @@ function dl(side: 'base' | 'current') {
 .pair-togglebtn[aria-pressed='true'] {
   background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* the collapsed previews */
@@ -669,7 +669,7 @@ function dl(side: 'base' | 'current') {
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 
 /* the fold: the house C2 disclosure law (grid-rows 0fr→1fr + opacity,
@@ -718,7 +718,7 @@ function dl(side: 'base' | 'current') {
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .pair-media {
   max-width: 100%;

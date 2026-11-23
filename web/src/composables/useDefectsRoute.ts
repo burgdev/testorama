@@ -31,13 +31,26 @@
  *
  * State is the source the view reads (refs, initialized from a deep
  * link once at setup); every write mirrors into the query, keeping the
- * other non-empty keys and dropping empties. The route's :defectId
+ * other non-empty keys and dropping empties.
+ *
+ * S4 (add-design-system): the composable ADOPTS the shared law —
+ * `useSelectionRoute` owns the ?s=/?m= side-row channels (its
+ * selected/open/step/close state machines; §7.1's Select verb), and
+ * EVERY query write goes through `withFlags` (§7.4's preservation
+ * contract: the session flags zen/tv/fs/embed/nav/navcol/show survive
+ * every step, and the '1'/'0' literals live only in chromeFlags —
+ * L20). The defectId channel stays bespoke BY DESIGN: it is a PATH
+ * param on the defect-detail route (§7.1's table), not a query key,
+ * and its three-channel exclusivity (defect | suggestion | mute) is
+ * this surface's own law — the shared composable models one key. The route's :defectId
  * param is watched back into the selection so deep links and
  * Back/Forward drive the pane.
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { useSelectionRoute } from '@/composables/useSelectionRoute'
+import { withFlags, flagValue } from '@/lib/chromeFlags'
 
 export type DefectsLifecycle = 'open' | 'closed'
 export type RegistrySortKey =
@@ -190,11 +203,19 @@ export function useDefectsRoute() {
     } catch {
       /* no storage: the width still works for this session */
     }
-    writeQuery({ full: v ? '1' : undefined })
+    writeQuery({ full: flagValue(v) })
   }
-  /** the selected queue row (the unified registry's suggestion channel) */
+  /** the selected queue row (the unified registry's suggestion
+   *  channel): a local optimistic mirror over the query — the LAW is
+   *  useSelectionRoute's (§7.1's Select verb: its open PUSHES from the
+   *  overview, its step REPLACEs, Back returns to the overview); the
+   *  ref stays because the three channels are EXCLUSIVE (defect |
+   *  suggestion | mute) and this surface's own orchestration clears
+   * the others on every write — a single-key composable cannot model
+   * that, so the channels ride its law, not its state */
+  const sideS = useSelectionRoute({ key: 's' })
+  const sideM = useSelectionRoute({ key: 'm' })
   const s = ref(typeof route.query.s === 'string' ? route.query.s : '')
-  /** the selected mute row */
   const m = ref(typeof route.query.m === 'string' ? route.query.m : '')
   /** the detail's selected occurrence (S3's OccurrenceTable writes it) */
   const occ = ref(typeof route.query.occ === 'string' ? route.query.occ : '')
@@ -206,16 +227,11 @@ export function useDefectsRoute() {
   const defectId = ref(typeof route.params.defectId === 'string' ? route.params.defectId : '')
 
   // --- the URL write: relative replace, other non-empty keys kept ------
-  /** patch entries with a falsy value are REMOVED from the query */
+  /** patch entries with a falsy value are REMOVED from the query;
+   *  withFlags starts from the current query (§7.4: the session flags
+   *  ride every step) */
   function writeQuery(patch: Record<string, string | undefined>) {
-    const next: Record<string, string> = {}
-    for (const [k, v] of Object.entries(route.query)) {
-      if (v !== undefined && v !== '' && !(k in patch)) next[k] = String(v)
-    }
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next[k] = v
-    }
-    void router.replace({ query: next })
+    void router.replace({ query: withFlags(route, patch) })
   }
 
   /** push with a graceful degrade to replace for replace-only router
@@ -243,16 +259,26 @@ export function useDefectsRoute() {
       // (or compare) route never carries them, or a later side-row open
       // would resurrect the stale channel and show the wrong pane
       if (
-        v !== undefined &&
-        v !== '' &&
-        k !== 'occ' &&
-        k !== 'sec' &&
-        k !== 's' &&
-        k !== 'm' &&
-        (keepTab || k !== 'tab')
-      ) {
-        query[k] = String(v)
+        v === undefined ||
+        v === '' ||
+        k === 'occ' ||
+        k === 'sec' ||
+        k === 's' ||
+        k === 'm' ||
+        (!keepTab && k === 'tab')
+      )
+        continue
+      // THE ALIAS TRANSLATION (S4, §7.4's one-flag-one-meaning): the
+      // zen alias `nav=0` lives ONLY on defect-detail — every internal
+      // write that carries the query forward translates it to the
+      // route-appropriate `zen=1` (identical meaning on the detail,
+      // the live spelling on the registry), so the dead flag never
+      // lands on a route where it means nothing
+      if (k === 'nav' && String(v) === '0') {
+        query.zen = flagValue(true)!
+        continue
       }
+      query[k] = String(v)
     }
     return query
   }
@@ -387,7 +413,8 @@ export function useDefectsRoute() {
     const query = carriedQuery()
     // Q2: an outside entry lands full when this session last chose full
     if (fromOutside && route.query.full === undefined && sessionFull() === '1') {
-      query.full = '1'
+      const rememberedFull = flagValue(true)
+      if (rememberedFull) query.full = rememberedFull
       full.value = true
     }
     go(
@@ -401,10 +428,14 @@ export function useDefectsRoute() {
   }
 
   /** open a queue/mute row's detail (U1: every row kind opens the right
-   *  pane). Same law as openDefect: PUSH when nothing was selected (a
-   *  new place — Back closes it), REPLACE when switching inside a
-   *  detail. The keys are exclusive: selecting one channel clears the
-   *  others, so ?s=?m= never fight over the pane. */
+   *  pane). The LAW is useSelectionRoute's (§7.1's Select verb):
+   *  - a FRESH open from the overview delegates to the channel's
+   *    composable (its open PUSHES, its withFlags keeps the session
+   *    flags — one implementation for report, defects and cases);
+   *  - switching channels, or switching out of a defect detail, is a
+   *    selection CHANGE and REPLACEs (the shared single-key model
+   *    cannot express the exclusive three-channel switch, so that
+   *    orchestration stays here). */
   function openSideRow(key: 's' | 'm', id: string) {
     if (!id) return
     const wasSelected = !!selectionId.value
@@ -428,6 +459,11 @@ export function useDefectsRoute() {
       m: key === 'm' ? id : undefined,
     }
     if (wasSelected) writeQuery(patch)
+    else if (typeof router.push === 'function')
+      // the shared composable's open PUSHES (§7.1) with withFlags;
+      // the stub-safe fallback below keeps the replace-only router
+      // mocks the component specs mount with honest behavior
+      (key === 's' ? sideS : sideM).open(id)
     else
       go(
         {
@@ -508,7 +544,7 @@ export function useDefectsRoute() {
       // it says, always wins)
       if (selectionId.value && fullQ === undefined && sessionFull() === '1' && !full.value) {
         full.value = true
-        writeQuery({ full: '1' })
+        writeQuery({ full: flagValue(true) })
       }
     },
   )

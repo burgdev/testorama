@@ -10,6 +10,7 @@ import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { shortCaseId } from '@/lib/caseIdentity'
 import { shortDefectId } from '@/lib/defectIdentity'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import type { Mute } from '@/api/types'
 
 const props = defineProps<{
@@ -42,11 +43,16 @@ const law = computed(() =>
       <p class="m-sentence">
         {{ mute.reason || '(no reason recorded)' }}
       </p>
-      <p class="m-meta tor-nums">
-        by {{ mute.createdBy }} · {{ relTime(mute.createdAt) }}<template v-if="mute.until">
-          · expires {{ relTime(mute.until) }}
-        </template>
-      </p>
+      <!-- S4: the facts line is TorMetaLine — the separator law is
+           the component's (a mid-dot only between present items) -->
+      <TorMetaLine
+        class="m-meta tor-nums"
+        :items="[
+          `by ${mute.createdBy}`,
+          relTime(mute.createdAt),
+          mute.until ? `expires ${relTime(mute.until)}` : false,
+        ]"
+      />
     </section>
 
     <section class="m-sec">

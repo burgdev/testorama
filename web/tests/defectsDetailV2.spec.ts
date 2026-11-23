@@ -46,6 +46,13 @@ const routeState = reactive({
 })
 const routerReplace = vi.fn()
 const routerPush = vi.fn()
+// S4: the composer copies through lib/clipboard (TorCopyButton's
+// engine) — mock it once for the whole file
+const clipboardMock = vi.fn(async (_text: string, _anchor: Element | null) => true)
+vi.mock('@/lib/clipboard', () => ({
+  copyText: (text: string, anchor: Element | null) => clipboardMock(text, anchor),
+}))
+
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
   useRouter: () => ({ replace: routerReplace, push: routerPush }),
@@ -443,10 +450,14 @@ describe('F2: the widths (one component, in-place full, the Esc ladder)', () => 
     expect(w.emitted('toggle-full')).toHaveLength(1)
     routerPush.mockClear()
     await w.find('[data-testid="defect-standalone"]').trigger('click')
+    // S4 (§7.4's table): the chrome-off spelling is `?zen=1` (+ the
+    // surface's own ?full=1); the old `?nav=0&full=1` links stay
+    // readable as aliases — the writer changed, the contract's meaning
+    // did not
     expect(routerPush).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'defect-detail',
-        query: expect.objectContaining({ nav: '0', full: '1' }),
+        query: expect.objectContaining({ zen: '1', full: '1' }),
       }),
     )
     w.unmount()
@@ -672,21 +683,22 @@ describe('F5: the Links tab', () => {
     await tab.find('[data-testid="links-compose"]').trigger('click')
     await flushPromises()
     await new Promise((r) => setTimeout(r, 400))
-    const dialog = w.find('[data-testid="issue-composer"]')
-    expect(dialog.exists()).toBe(true)
-    expect(dialog.text()).toContain('login 500s (d1)')
-    expect(dialog.find('[data-testid="composer-section-links"]').exists()).toBe(true)
+    // S4: the composer is a TorDialog — the panel renders in its layer
+    // container at body level
+    const dlg = document.querySelector<HTMLElement>('[data-testid="issue-composer"]')
+    expect(dlg).not.toBeNull()
+    expect(dlg!.textContent).toContain('login 500s (d1)')
+    expect(dlg!.querySelector('[data-testid="composer-section-links"]')).not.toBeNull()
     // the format toggle re-renders through the server
-    await dialog.find('[data-testid="composer-format-text"]').trigger('click')
+    ;(dlg!.querySelector('[data-testid="composer-format-text"]') as HTMLElement).click()
     await new Promise((r) => setTimeout(r, 400))
     const draftCall = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/issue-draft'))
     expect(draftCall).toBeTruthy()
-    // Copy writes title + body
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-    await dialog.find('[data-testid="issue-composer-copy"]').trigger('click')
+    // Copy writes title + body through lib/clipboard (the ONE engine)
+    clipboardMock.mockClear()
+    ;(dlg!.querySelector('[data-testid="issue-composer-copy"]') as HTMLElement).click()
     await flushPromises()
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('login 500s (d1)'))
+    expect(clipboardMock).toHaveBeenCalledWith(expect.stringContaining('login 500s (d1)'), undefined)
     w.unmount()
   })
 })

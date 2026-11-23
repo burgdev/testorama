@@ -66,7 +66,7 @@ const consequencePreview = computed(() => {
   const s = props.suggestion
   if (s.kind === 'verify') return 'Verifying records the human decision now instead of waiting for the green-run count.'
   if (isMerge.value)
-    return `Confirming attaches this failure to "${props.candidateTitle || s.defectId!.slice(0, 10)}" and links the case. The pattern does not change; the shape is claimed for the future (its next failures route to the same defect).`
+    return `Confirming attaches this failure to "${props.candidateTitle || shortDefectId(s.defectId)}" and links the case. The pattern does not change; the shape is claimed for the future (its next failures route to the same defect).`
   return `Confirming creates the known defect, links the case, attaches its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} and policy-mutes it.`
 })
 

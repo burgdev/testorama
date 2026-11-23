@@ -180,13 +180,27 @@ test('a real defect at ?nav=0&full=1: zen with full=1 keeping its own meaning, n
   await expect(page.locator('.shell')).toHaveClass(/is-zen/)
   await expect(page).toHaveURL(/nav=0&full=1/)
 
-  // Esc exits zen (§7.6: no layer above it) — ONE action: the press
-  // does not also drop full=1 (the defects ladder yields to the
-  // consumed Esc; the keymap's defaultPrevented bail)
+  // Esc, THE S4 WORLD (this step's interim-world wording retired with
+  // the defects zone's registry adoption — the file header and §7.6's
+  // fix round both name S4 as the slice that re-rules here): the
+  // surface's own RATIFIED Esc ladder (DETAIL V2 F2: an open thing →
+  // full width → the detail) outranks the global zen exit, one rung
+  // per press. Press 1 drops the in-place full width — zen stays
+  // exactly as it was (ONE action, never a double-fire)
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(/full=1/)
+  await expect(page.locator('.shell')).toHaveClass(/is-zen/)
+
+  // press 2 closes the detail (Back semantics — the overview state);
+  // the alias's chrome-off part survives on the registry URL
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-testid="defect-view"]')).toBeHidden()
+  await expect(page.locator('.shell')).toHaveClass(/is-zen/)
+
+  // press 3: no rung left — the press reaches the registry's zen exit
   await page.keyboard.press('Escape')
   await expect(page.locator('.shell')).not.toHaveClass(/is-zen/)
   await expect(page).not.toHaveURL(/nav=0/)
-  await expect(page).toHaveURL(/full=1/)
   await assertMarks()
 
   // leave no visible trace: close the probe defect (invalid drops it

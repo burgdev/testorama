@@ -1,72 +1,23 @@
 {
   "waivers": {},
   "L1": [],
-  "L2": [
-    "web/src/components/defects/DefectView.vue",
-    "web/src/components/defects/MuteDefectCases.vue",
-    "web/src/components/defects/PatternEditor.vue",
-    "web/src/components/defects/registryRows.ts",
-    "web/src/components/defects/tabs/OverviewTab.vue",
-    "web/src/components/defects/tabs/SignatureTab.vue",
-    "web/src/components/defects/tabs/SuggestionOverview.vue"
-  ],
-  "L3": [
-    "web/src/components/defects/DefectView.vue",
-    "web/src/components/defects/IssueComposer.vue",
-    "web/src/components/defects/tabs/SignatureTab.vue"
-  ],
-  "L4": [
-    "web/src/components/defects/RegistryLane.vue",
-    "web/src/components/defects/runs/RunsSurface.vue"
-  ],
+  "L2": [],
+  "L3": [],
+  "L4": [],
   "L5": [],
   "L6": [],
-  "L7": [
-    "web/src/components/defects/RegistryRow.vue"
-  ],
+  "L7": [],
   "L8": [],
   "L9": [],
-  "L10": [
-    "web/src/components/defects/DefectView.vue",
-    "web/src/components/defects/PatternEditor.vue",
-    "web/src/components/defects/runs/RunsGroupHeader.vue",
-    "web/src/components/defects/runs/RunsRow.vue",
-    "web/src/components/defects/tabs/SignatureTab.vue"
-  ],
-  "L11": [
-    "web/src/components/defects/PatternEditor.vue",
-    "web/src/components/defects/RegistryLane.vue"
-  ],
-  "L12": [
-    "web/src/components/defects/ConsequenceStrip.vue",
-    "web/src/components/defects/DefectView.vue",
-    "web/src/components/defects/tabs/SignatureTab.vue"
-  ],
-  "L13": [
-    "web/src/components/defects/RegistryLane.vue",
-    "web/src/components/defects/overview/DefectsOverview.vue",
-    "web/src/components/defects/tabs/SignatureTab.vue"
-  ],
-  "L14": [
-    "web/src/components/defects/overview/DefectBars.vue"
-  ],
-  "L15": [
-    "web/src/components/defects/IssueComposer.vue",
-    "web/src/components/defects/compare/CompareFilterBar.vue",
-    "web/src/components/defects/runs/RunsSurface.vue",
-    "web/src/views/DefectsView.vue"
-  ],
+  "L10": [],
+  "L11": [],
+  "L12": [],
+  "L13": [],
+  "L14": [],
+  "L15": [],
   "L16": [],
-  "L17": [
-    "web/src/components/defects/IssueComposer.vue",
-    "web/src/components/defects/KeyboardHelp.vue",
-    "web/src/components/defects/runs/RunsGroupHeader.vue"
-  ],
+  "L17": [],
   "L18": [],
   "L19": [],
-  "L20": [
-    "web/src/components/defects/DefectView.vue",
-    "web/src/composables/useDefectsRoute.ts",
-    "web/src/views/DefectsView.vue"
-  ]
+  "L20": []
 }

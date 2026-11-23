@@ -36,6 +36,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
+import { shortId } from '@/lib/entityId'
 import StatusChip from '@/components/StatusChip.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -848,7 +849,7 @@ async function clearOverride() {
               data-testid="browser-preview-splitmark"
               title="pinned for split (from the compare view): leads the preview"
             >split</span>
-            <span class="pat-row-meta tor-nums">case {{ r.occ.caseId.slice(0, 8) }}</span>
+            <span class="pat-row-meta tor-nums">case {{ shortId('case', r.occ.caseId) }}</span>
           </li>
         </ul>
         <p class="pat-hint">
@@ -990,7 +991,7 @@ async function clearOverride() {
           aria-label="Re-triage progress"
         ><span
           class="pat-reti-fill"
-          :style="{ width: `${Math.min(100, Math.round((retriage.scanned / Math.max(retriage.total, 1)) * 100))}%` }"
+          :style="{ transform: `scaleX(${Math.min(1, retriage.scanned / Math.max(retriage.total, 1))})` }"
         /></span>
       </template>
       <template v-else>
@@ -1002,7 +1003,9 @@ async function clearOverride() {
           data-testid="pattern-retriage-rerun"
           title="Replay the project's failures through the saved pattern (idempotent): matches attach, moves carry audit"
           @click="rerunRetriage"
-        >{{ rerunning ? 'Starting…' : 'Re-run re-triage' }}</button>
+        >
+          {{ rerunning ? 'Starting…' : 'Re-run re-triage' }}
+        </button>
       </template>
     </div>
 
@@ -1223,10 +1226,13 @@ async function clearOverride() {
 }
 .pat-reti-fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: var(--tor-radius-pill);
   background: var(--color-intent-primary-bg);
-  transition: width 200ms cubic-bezier(0.25, 1, 0.5, 1);
+  transform-origin: left;
+  /* §6.5: meters animate transform, never width */
+  transition: transform var(--tor-motion-base) var(--tor-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
   .pat-reti-fill {

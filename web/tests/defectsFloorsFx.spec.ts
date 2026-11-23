@@ -48,6 +48,10 @@ function zoneFiles(): string[] {
   }
   walk(join(SRC, 'components', 'defects'))
   out.push(join(SRC, 'views', 'DefectsView.vue'))
+  // S3 moved DefectStatusGlyph to components/entity/ (the defects path
+  // is the re-export shim until S7 deletes it): the glyph IS this
+  // zone's row grammar — its floors stay ledgered here
+  out.push(join(SRC, 'components', 'entity', 'DefectStatusGlyph.vue'))
   return out.sort()
 }
 
@@ -148,7 +152,9 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/compare/CompareFilterBar.vue': [1, 0],
   'components/defects/DefectCasesSection.vue': [3, 2],
   'components/defects/DefectHeader.vue': [0, 1],
-  'components/defects/DefectStatusGlyph.vue': [0, 1],
+  // S3 moved the glyph to components/entity/ (the defects path is the
+  // re-export shim until S7 deletes it): the ledger follows the home
+  'components/entity/DefectStatusGlyph.vue': [0, 1],
   'components/defects/KeyboardHelp.vue': [1, 0],
   // fix-mobile-defects-comments: the VALUE-LABEL LAW gave the plot
   // one content use (.bval reads the 12px floor — the bar's number is
@@ -255,7 +261,7 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
       return text.slice(i, text.indexOf('}', i))
     }
     // state words
-    expect(block('components/defects/DefectStatusGlyph.vue', '.glyph {')).toContain(
+    expect(block('components/entity/DefectStatusGlyph.vue', '.glyph {')).toContain(
       'var(--tor-text-min)',
     )
     expect(block('components/defects/DefectHeader.vue', '.state-item-tag {')).toContain(

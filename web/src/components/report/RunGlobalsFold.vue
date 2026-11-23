@@ -27,13 +27,16 @@
  * clean runs; a pending attachment row honestly says its bytes never
  * landed, mirroring the TUI).
  */
-import { computed, ref, useId } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { apiBlob } from '@/api/client'
 import type { RunArtifactView, RunGlobalsSection, ViewerAttachmentLink } from '@/api/types'
 import { stripAnsi } from '@/lib/format'
+import { copyText } from '@/lib/clipboard'
 import { PreactIsland } from '@/lib/preactIsland'
-import { useFocusTrap } from '@/composables/useFocusTrap'
 import { IconButton, SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import { useOverlayRoute } from '@/composables/useOverlayRoute'
+import TorFullscreen from '@/components/ui/TorFullscreen.vue'
+import { announce } from '@/components/ui/layers'
 import AttachmentChip from './AttachmentChip.vue'
 import CollapsibleSection from './CollapsibleSection.vue'
 
@@ -84,66 +87,57 @@ function chipLink(a: RunArtifactView): ViewerAttachmentLink {
  *  trace's control sequences must never reach the render) */
 const previewOf = (a: RunArtifactView): string => stripAnsi(a.body ?? '')
 
-// --- the error full-body dialog (the C2 expand pattern) -----------------------
+// --- the error full-body rung (S6, §7.8 rung 5: `?fs=globals:<id>` —
+//     READING is a fullscreen artifact, never a trapped dialog; the
+//     layer stack owns focus, Esc and the focus return) --------------
 
-const openErr = ref<RunArtifactView | null>(null)
+/** the rung: the URL names the error artifact; the open state derives
+ *  from it (Back closes it staying on the report; the shared URL
+ *  reopens the body) */
+const overlay = useOverlayRoute()
+const openErr = computed(() => {
+  const fs = overlay.overlay.value
+  if (fs?.kind !== 'globals') return null
+  return errorRows.value.find((e) => e.id === fs.key) ?? null
+})
 const fullBody = ref('')
 const fullLoading = ref(false)
 const fullError = ref('')
-const dialogRef = ref<HTMLElement | null>(null)
-/** the dialog's name element: the overlay is aria-LABELLED-BY it (the
- *  real element reads better in AT than a duplicated aria-label) */
-const nameId = useId()
 let fullSeq = 0
 
-// the FOCUS TRAP (ux-overhaul F3): the discipline this dialog shipped
-// (the audit's model to copy) lives in the useFocusTrap composable now
-// — focus lands inside on open, Tab wraps the panel, Esc closes, focus
-// returns to the trigger.
-const { rememberTrigger, focusPanel, restoreTrigger, trapTab } = useFocusTrap({
-  panel: dialogRef,
-  active: () => !!openErr.value,
-  onEscape: () => closeFull(),
-})
+/** the load every open path needs (the button, a deep link, Forward):
+ *  one watcher, seq-guarded, driven by the rung */
+watch(
+  openErr,
+  async (e) => {
+    if (!e) return
+    const my = ++fullSeq
+    fullLoading.value = true
+    fullError.value = ''
+    fullBody.value = ''
+    try {
+      const blob = await apiBlob(bodyUrl(e.id))
+      if (my !== fullSeq) return
+      fullBody.value = stripAnsi(await blob.text())
+    } catch (err) {
+      if (my !== fullSeq) return
+      fullError.value = (err as Error).message
+    } finally {
+      if (my === fullSeq) fullLoading.value = false
+    }
+  },
+  { immediate: true },
+)
 
-async function openFull(e: RunArtifactView) {
-  rememberTrigger()
-  openErr.value = e
-  // focus lands INSIDE the dialog the moment the modal exists, BEFORE
-  // the fetch: through the whole loading window the focusable page
-  // behind the backdrop is never the active element (WAI-ARIA: the
-  // modal takes focus on open); close returns it to the trigger
-  await focusPanel()
-  const my = ++fullSeq
-  fullLoading.value = true
-  fullError.value = ''
-  fullBody.value = ''
-  try {
-    const blob = await apiBlob(bodyUrl(e.id))
-    if (my !== fullSeq) return
-    fullBody.value = stripAnsi(await blob.text())
-  } catch (err) {
-    if (my !== fullSeq) return
-    fullError.value = (err as Error).message
-  } finally {
-    if (my === fullSeq) fullLoading.value = false
-  }
+function openFull(e: RunArtifactView, anchor?: Element | null) {
+  overlay.openOverlay('globals', e.id, anchor)
 }
 
-function closeFull() {
-  fullSeq++
-  openErr.value = null
-  restoreTrigger()
-}
-
-/** copy the loaded body (clipboard unavailable stays silent: the
- *  insecure-context posture every report surface takes) */
+/** copy the loaded body — L3's one clipboard (the layer-aware fallback
+ *  covers insecure origins) + the polite announce */
 async function copyFull() {
-  try {
-    await navigator.clipboard.writeText(fullBody.value)
-  } catch {
-    /* clipboard unavailable: silent */
-  }
+  const ok = await copyText(fullBody.value)
+  announce(ok ? 'Copied' : 'Copy failed')
 }
 
 /** client-side download of the already-loaded body (no second fetch) */
@@ -212,7 +206,7 @@ function downloadFull() {
             class="rgf-open"
             data-testid="global-error-open-full"
             :title="`Open the full body of ${e.name}`"
-            @click="openFull(e)"
+            @click="openFull(e, $event.currentTarget as Element | null)"
           >
             <PreactIsland
               :comp="SvgIcon"
@@ -292,79 +286,51 @@ function downloadFull() {
       </template>
     </CollapsibleSection>
 
-    <!-- the full-body dialog (C2 expand): modal semantics, focus inside,
-         Esc/backdrop close, focus returns to the trigger -->
-    <Teleport to="body">
-      <div
-        v-if="openErr"
-        class="rgf-modal"
-        data-testid="global-error-dialog"
-        role="dialog"
-        aria-modal="true"
-        :aria-labelledby="nameId"
-        @click.self="closeFull"
-      >
-        <div
-          ref="dialogRef"
-          class="rgf-modal-panel tor-ring-inset"
-          tabindex="-1"
-          @keydown.tab="trapTab"
+    <!-- the full-body rung (S6): a TorFullscreen artifact over
+         `?fs=globals:<id>` — Back closes it staying on the report, X/Esc
+         drop the flag, the panel grows from the Open full button -->
+    <TorFullscreen url-key="fs"
+      :open="!!openErr"
+      :title="openErr?.name || 'Global error'"
+      :subtitle="openErr?.environment || undefined"
+      data-testid="global-error-dialog"
+      @close="overlay.closeOverlay()"
+    >
+      <template #actions>
+        <span
+          v-if="openErr"
+          title="Copy the full body"
+        ><PreactIsland
+          :comp="IconButton"
+          :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', title: 'Copy the full body', onClick: copyFull }"
+        /></span>
+        <span
+          v-if="openErr"
+          title="Download the full body"
+        ><PreactIsland
+          :comp="IconButton"
+          :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download the full body', onClick: downloadFull }"
+        /></span>
+      </template>
+      <div class="rgf-full-body">
+        <p
+          v-if="fullError"
+          class="rgf-modal-err"
+          role="alert"
         >
-          <header class="rgf-modal-head">
-            <PreactIsland
-              class="rgf-err-ico"
-              :comp="TreeItemIcon"
-              :island-props="{ status: 'failed' }"
-            />
-            <span
-              :id="nameId"
-              class="rgf-modal-name"
-              :title="openErr.name"
-            >{{ openErr.name }}</span>
-            <span
-              v-if="openErr.environment"
-              class="rgf-meta rgf-env"
-            >{{ openErr.environment }}</span>
-            <span class="rgf-modal-actions">
-              <span
-                title="Copy the full body"
-              ><PreactIsland
-                :comp="IconButton"
-                :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', title: 'Copy the full body', onClick: copyFull }"
-              /></span>
-              <span
-                title="Download the full body"
-              ><PreactIsland
-                :comp="IconButton"
-                :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download the full body', onClick: downloadFull }"
-              /></span>
-              <span title="Close (Esc)"><PreactIsland
-                :comp="IconButton"
-                :island-props="{ icon: allureIcons.lineGeneralXClose, style: 'ghost', size: 's', iconSize: 's', title: 'Close (Esc)', onClick: closeFull }"
-              /></span>
-            </span>
-          </header>
-          <div class="rgf-modal-body">
-            <p
-              v-if="fullError"
-              class="rgf-modal-err"
-              role="alert"
-            >
-              Failed to load the full body: {{ fullError }}
-            </p>
-            <span
-              v-else-if="fullLoading"
-              class="rgf-modal-loading"
-            >loading…</span>
-            <pre
-              v-else
-              class="rgf-modal-pre"
-              data-testid="global-error-full-body"
-            >{{ fullBody }}</pre>
-          </div>
-        </div>
+          Failed to load the full body: {{ fullError }}
+        </p>
+        <span
+          v-else-if="fullLoading"
+          class="rgf-modal-loading"
+        >loading…</span>
+        <pre
+          v-else
+          class="rgf-modal-pre"
+          data-testid="global-error-full-body"
+        >{{ fullBody }}</pre>
       </div>
-    </Teleport>
+    </TorFullscreen>
   </div>
 </template>
 
@@ -468,7 +434,7 @@ function downloadFull() {
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 /* the pending row: honest, muted, never interactive (no bytes exist) */
 .rgf-pending {
@@ -499,65 +465,14 @@ function downloadFull() {
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
-/* the full-body dialog: body-level fixed overlay (the AttachmentChip
- * modal's established shape), panel scroll-locked inside */
-.rgf-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--tor-space-6);
-  background: color-mix(in oklab, var(--color-bg-canvas) 72%, transparent);
-  backdrop-filter: blur(2px);
-}
-.rgf-modal-panel {
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, 94vw);
-  max-height: 92dvh;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  box-shadow: var(--tor-shadow-overlay, 0 12px 40px rgb(0 0 0 / 0.24));
-  overflow: hidden;
-}
-.rgf-modal-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-3);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-  min-width: 0;
-}
-.rgf-modal-name {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--tor-font-mono);
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rgf-modal-actions {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.rgf-modal-actions :deep(.preact-island) {
-  display: inline-flex;
-}
-.rgf-modal-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+/* the fullscreen's content column (TorFullscreen owns the panel, the
+ * header and the ×): the error body reads in the wide mono slab */
+.rgf-full-body {
+  width: min(1100px, 100%);
+  margin: 0 auto;
+  overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--tor-space-3);
   scrollbar-width: thin;

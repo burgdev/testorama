@@ -1,17 +1,17 @@
 /**
- * The Category quick-filter popup (openspec fix-defects-surfaces,
- * task 4): the popup renders at BODY level — fixed under its trigger,
- * above every contained scroller and above the navigation rail — so it
- * can never clip behind the lane's overflow or the rail's stacking
- * context (the MilestonesTable row-menu law: focus moves in on open,
- * Escape returns it, outside pointerdown closes, scroll tracks the
- * anchor or closes when the anchor leaves the viewport).
+ * The Category quick-filter menu (openspec fix-defects-surfaces task
+ * 4 → add-design-system S4): the hand-rolled body-level fixed popup is
+ * retired — the menu rides TorPopover (the ONE popover engine, §3.6).
+ * The clipping fix's OUTCOME is unchanged (the panel renders in its
+ * OWN layer container at body level, above every contained scroller
+ * and the navigation rail); the MECHANICS are the engine's: Esc +
+ * focus return through the layer stack (§7.3), outside pointerdown
+ * through the ONE document listener (§3.6), viewport-width closes /
+ * height repositions (§3.6's resize rule).
  *
  * jsdom notes: the behavioral suites stub the Teleport (the house
- * pattern — milestones.spec); the body-level proof runs ONE unstubbed
- * mount with a single open (jsdom's teleport patching trips on toggle
- * cycles, a test-runner artifact, not a browser behavior). The real
- * above-the-rail rendering is the capture evidence (both tiers).
+ * pattern); the body-level proof runs ONE unstubbed mount. Naive's
+ * real geometry is the capture evidence (both tiers).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -94,39 +94,43 @@ async function mountLane(stubTeleport = true) {
 }
 
 describe('the Category quick-filter popup (the clipping fix)', () => {
-  it('renders at BODY level, outside the lane pane — one open, no toggle cycle', async () => {
+  it('renders at BODY level, in its OWN layer container — one open, no toggle cycle', async () => {
     const w = await mountLane(false)
     await w.find('[data-testid="registry-category"]').trigger('click')
-    const menu = document.body.querySelector('[data-testid="registry-cat-all"]')?.closest('.rl-pop')
-    expect(menu).toBeTruthy()
-    // TELEPORTED: the menu's ancestry never passes through the lane —
-    // no .lane overflow can clip it — and it sits at body level, above
-    // the rail's stacking (z-index 2 in the shell grid)
-    expect(menu!.closest('.lane')).toBeNull()
-    expect(menu!.parentElement).toBe(document.body)
-    expect(menu!.classList.contains('rl-cat-fixed')).toBe(true)
+    const item = document.body.querySelector('[data-testid="registry-cat-all"]')
+    expect(item).toBeTruthy()
+    // the panel rides TorPopover's layer container (data-tor-layer), a
+    // DIRECT body child — the menu's ancestry never passes through the
+    // lane (no .lane overflow can clip it) and sits above the rail's
+    // stacking (§3.6 M3a amended: every popover gets its own container)
+    const container = item!.closest('[data-tor-layer]')
+    expect(container).toBeTruthy()
+    expect(container!.closest('.lane')).toBeNull()
+    expect(container!.parentElement).toBe(document.body)
     w.unmount()
   })
 
-  it('the fixed-pop law: the teleported menu\u2019s class carries position:fixed (the style is the capture evidence\u2019s law)', async () => {
-    const w = await mountLane(true)
+  it('the engine\u2019s panel law: role=menu (TorPopover kind=menu) + the items keep the radio law', async () => {
+    const w = await mountLane(false)
     await w.find('[data-testid="registry-category"]').trigger('click')
-    const menu = w.find('.rl-cat-fixed')
-    expect(menu.exists()).toBe(true)
-    expect(menu.attributes('role')).toBe('menu')
+    const menu = document.body.querySelector('[role="menu"]')
+    expect(menu).toBeTruthy()
+    expect(menu!.getAttribute('aria-label')).toBe('Filter by category')
     // the items keep the radio law + testids
-    expect(menu.find('[data-testid="registry-cat-all"]').exists()).toBe(true)
-    expect(menu.find('[data-testid="registry-cat-product"]').exists()).toBe(true)
+    expect(menu!.querySelector('[data-testid="registry-cat-all"]')).toBeTruthy()
+    expect(menu!.querySelector('[data-testid="registry-cat-product"]')).toBeTruthy()
+    // the trigger carries the engine's aria pair
+    const btn = w.find('[data-testid="registry-category"]')
+    expect(btn.attributes('aria-expanded')).toBe('true')
+    expect(btn.attributes('aria-haspopup')).toBe('menu')
     w.unmount()
   })
 
   it('focus moves into the menu on open; Escape closes and returns focus to the trigger', async () => {
-    const w = await mountLane(true)
+    const w = await mountLane(false)
     const btn = w.find('[data-testid="registry-category"]')
-    // jsdom's focus retention across the stubbed teleport's re-render
-    // is unreliable (the node is replaced); the LAW is the focus CALL:
-    // opening moves focus INTO the menu's first item — spied where the
-    // browser actually resolves it
+    // opening moves focus INTO the menu's first item (the popover law;
+    // TorPopover focuses the panel, the roving watcher takes the item)
     const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus')
     await btn.trigger('click')
     await flushPromises()
@@ -134,12 +138,15 @@ describe('the Category quick-filter popup (the clipping fix)', () => {
     expect(focused.some((el) => el.classList.contains('rl-pop-item'))).toBe(true)
     focusSpy.mockRestore()
 
-    // Escape on the item closes the menu and hands focus back
-    const item = w.find('[data-testid="registry-cat-all"]')
+    // Escape (the STACK's one capture-phase owner, §7.3) closes the
+    // top layer and hands focus back to the opener; the panel rides
+    // its 120ms exit fade
+    const item = document.querySelector<HTMLElement>('[data-testid="registry-cat-all"]')
+    expect(item).toBeTruthy()
     const restoreSpy = vi.spyOn(HTMLElement.prototype, 'focus')
-    await item.trigger('keydown', { key: 'Escape' })
-    await flushPromises()
-    expect(w.find('[data-testid="registry-cat-all"]').exists()).toBe(false)
+    item!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await new Promise((r) => setTimeout(r, 170))
+    expect(document.querySelector('[data-testid="registry-cat-all"]')).toBeNull()
     const restored = restoreSpy.mock.contexts.filter((c): c is HTMLElement => c instanceof HTMLElement)
     expect(restored.some((el) => el.dataset.testid === 'registry-category')).toBe(true)
     restoreSpy.mockRestore()
@@ -147,40 +154,40 @@ describe('the Category quick-filter popup (the clipping fix)', () => {
   })
 
   it('an outside pointerdown closes the menu; a pick closes it and emits the category', async () => {
-    const w = await mountLane(true)
+    const w = await mountLane(false)
     await w.find('[data-testid="registry-category"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="registry-cat-product"]').exists()).toBe(true)
+    expect(document.querySelector('[data-testid="registry-cat-product"]')).toBeTruthy()
+    // the ONE document listener (§3.6) closes on outside pointerdown;
+    // the panel rides its exit fade
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    await flushPromises()
-    expect(w.find('[data-testid="registry-cat-product"]').exists()).toBe(false)
+    await new Promise((r) => setTimeout(r, 170))
+    expect(document.querySelector('[data-testid="registry-cat-product"]')).toBeNull()
 
     await w.find('[data-testid="registry-category"]').trigger('click')
     await flushPromises()
-    await w.find('[data-testid="registry-cat-product"]').trigger('click')
+    ;(document.querySelector('[data-testid="registry-cat-product"]') as HTMLElement).click()
     await flushPromises()
     expect(w.emitted('update:cat')).toEqual([['product']])
-    expect(w.find('[data-testid="registry-cat-product"]').exists()).toBe(false)
+    await new Promise((r) => setTimeout(r, 170))
+    expect(document.querySelector('[data-testid="registry-cat-product"]')).toBeNull()
     w.unmount()
   })
 
-  it('a scroll of the lane\u2019s rows scroller repositions the open menu (it tracks, never detaches)', async () => {
-    const w = await mountLane(true)
+  it('a scroll of the lane\u2019s rows scroller keeps the menu open (the engine tracks, never detaches)', async () => {
+    const w = await mountLane(false)
     await w.find('[data-testid="registry-category"]').trigger('click')
     await flushPromises()
-    const menu = w.find('.rl-cat-fixed')
-    // the open menu carries its fixed-viewport coords (top/left)
-    expect(menu.attributes('style')).toContain('top:')
-    expect(menu.attributes('style')).toContain('left:')
-    // the lane's rows scroller scrolls (the pane's own scroll law): the
-    // capture listener tracks the anchor — the menu stays open and
-    // keeps its coords (jsdom geometry never moves the anchor offscreen)
+    // the panel lives in its layer container (the engine's positioning
+    // owns the geometry; Naive tracks the anchor on scroll)
+    expect(document.querySelector('[data-testid="registry-cat-all"]')).toBeTruthy()
     const scroller = w.find('.lane-scroll').element as HTMLElement
     scroller.scrollTop = 40
     scroller.dispatchEvent(new Event('scroll', { bubbles: false }))
     await flushPromises()
-    expect(w.find('.rl-cat-fixed').exists()).toBe(true)
-    expect(w.find('.rl-cat-fixed').attributes('style')).toContain('top:')
+    // a lane scroll (no viewport WIDTH change) never closes the menu —
+    // §3.6's resize rule closes only on width changes
+    expect(document.querySelector('[data-testid="registry-cat-all"]')).toBeTruthy()
     w.unmount()
   })
 })

@@ -72,3 +72,6 @@ web/tests/security/.artifacts/
 web/tests/.navpolish/
 web/tests/.parity/
 .work-shots/
+
+# S4 lane journey scratch (mirrors .journey/ — justfile-owned state)
+.journey-s4/

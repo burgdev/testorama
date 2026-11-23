@@ -78,13 +78,23 @@ import {
 } from '@/components/defects/signature'
 import { useDefectsRoute } from '@/composables/useDefectsRoute'
 import { useSplitWidth } from '@/composables/useSplitWidth'
+import { useZen } from '@/composables/useZen'
+import { useLiveList } from '@/composables/useLiveList'
+import { useLiveStore } from '@/stores/live'
+import { withFlags, flagValue } from '@/lib/chromeFlags'
 import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferredAction'
-import { runDefectsKeymap } from '@/components/defects/keymap'
+import { installDefectsKeys } from '@/components/defects/keymap'
 import { useRegistryBulk } from '@/composables/useRegistryBulk'
+
+/** module scope: the mount counter the no-remount proof reads
+ *  (§7.6's real-surface proof, ds-defects-zen) — a remount would
+ *  re-run onMounted and bump it; staying put keeps it */
+let mountTotal = 0
 
 const toast = useToastStore()
 const router = useRouter()
 const route = useRoute()
+const zen = useZen()
 const { projectParams } = useSpaceNav()
 
 const {
@@ -166,14 +176,28 @@ const view = ref<'list' | 'table'>('list')
  *  anatomy */
 const splitLayout = computed(() => view.value === 'list' || !!selectionId.value)
 /** DETAIL V2 F2: the in-place FULL width (?full=1 — the list hides, the
- *  shell stays, the view takes the whole content area; Q1) and the
- *  standalone width (?nav=0&full=1: bare, chrome-free via App.vue's
- *  embed rule). At COMPACT the sheet IS the full-screen detail (§2.4
- *  reduces: the width toggle is a wide/narrow capability), so the
- *  full layout never engages there — the list stays the page */
-const standalone = computed(() => route.query.nav === '0')
+ *  shell stays, the view takes the whole content area; Q1). At COMPACT
+ *  the sheet IS the full-screen detail (§2.4 reduces: the width toggle
+ *  is a wide/narrow capability), so the full layout never engages there
+ *  — the list stays the page */
+/** the zen reader (S4, §7.4's table): `?zen=1` — and the legacy
+ *  `?nav=0` on defect-detail folds in as the read-in-place alias
+ *  (chromeOf owns the table; the old private nav reader is retired).
+ *  THE STANDALONE DEFECT is zen + ?full=1: chrome-free through the
+ *  shell's `.is-zen` — and the width comes from the WIDTH KEY alone
+ *  (the S4 fix round's ruling, §7.6's "remembers state"): zen never
+ *  carries width, so entering it keeps the split exactly as it was
+ *  and opening a row in zen keeps the registry list on screen */
+const standalone = computed(() => zen.active.value)
+/** the legacy alias's width, read ONLY on defect-detail (the S4 fix
+ *  round's ruling): a bare `?nav=0` — the bookmark spelling without
+ *  `&full=1` — still opens the standalone detail at full width, but
+ *  only on the route where the alias is legal; the registry never
+ *  lets a query alias flatten the split (zen and the width key are
+ *  separate facts) */
+const legacyNavFull = computed(() => route.name === 'defect-detail' && route.query.nav === '0')
 const fullLayout = computed(
-  () => !!selectionId.value && (full.value || standalone.value) && !compact.value,
+  () => !!selectionId.value && (full.value || legacyNavFull.value) && !compact.value,
 )
 /** the lane's anatomy: a selection forces the two-line rows (the table
  *  cannot live in a 240px pane) */
@@ -238,6 +262,16 @@ function clearDraftFor(s: SignatureSuggestion) {
   if (confirmDraft.value?.suggestionId === s.id) confirmDraft.value = null
 }
 
+// ── THE LIVE LIST (S4, §8.5): declared before the computed chain —
+// the rows mask reads heldIds and computeds evaluate during setup
+const liveList = useLiveList<UnifiedRow>({
+  keyOf: (r) => r.id,
+  // the default sort (updated desc) is newest-first; any other order
+  // holds arrivals — they would land mid-list, far from the anchor
+  newestFirst: () => sortKey.value === 'updated' && sortDir.value === 'desc',
+})
+const heldIds = computed(() => new Set(liveList.pending.value.map((r) => r.id)))
+
 /** every loaded row, one array (the merged registry's universe) */
 const allRows = computed(() =>
   buildUnifiedRows([...openRows.value, ...closedRows.value], [...queue.value, ...dismissedQueue.value], mutes.value),
@@ -279,13 +313,17 @@ const quickRows = computed(() => {
 const rows = computed(() => {
   const filtered = quickRows.value.filter((r) => matchesChips(r, chips.value))
   const dir = sortDir.value === 'asc' ? 1 : -1
-  return [...filtered].sort((a, b) => {
+  const sorted = [...filtered].sort((a, b) => {
     const va = sortValueOf(a, sortKey.value)
     const vb = sortValueOf(b, sortKey.value)
     if (va < vb) return -1 * dir
     if (va > vb) return 1 * dir
     return a.id < b.id ? -1 : 1
   })
+  // THE LIVE MASK (§8.5 row 2): rows held by the new-items pill stay
+  // out of the rendered list until the user reveals them — a held row
+  // never shifts anything under the user
+  return heldIds.value.size ? sorted.filter((r) => !heldIds.value.has(r.id)) : sorted
 })
 
 // --- the chip counts (U3 + the owner round 2026-11-10, item 4): whole-set, always --------
@@ -400,8 +438,14 @@ watch(timelineIdKey, () => void loadTimelines())
 
 // --- the fetch (the four sources, one load) -----------------------------------------
 
-async function load() {
+async function load(classifyLive = false) {
   if (!loadedOnce.value) loading.value = true
+  // THE LIVE CLASSIFY SNAPSHOT (§8.5 + the S4 fix round): taken ONLY
+  // for LIVE-source loads (scheduleLiveLoad/onResume — the SSE
+  // true-up); a reload the USER caused (a search, a filter, a scope
+  // switch, a confirm's refetch) renders everything it matched — the
+  // pill must never hold rows the user's own action produced
+  const prevRows = classifyLive && loadedOnce.value ? rows.value.slice() : null
   error.value = null
   filterError.value = ''
   try {
@@ -500,6 +544,13 @@ async function load() {
   } finally {
     loadedOnce.value = true
     loading.value = false
+    // THE LIVE CLASSIFY (§8.5 rows 1–2): only a refresh over an
+    // already-rendered list classifies — the first load renders
+    // everything (nothing is "new" to an empty list); useLiveList
+    // decides where the user is: at top of a newest-first list with
+    // the pointer clear, arrivals land (the row's flash); otherwise
+    // the pill holds them (the mask keeps them out of `rows`)
+    if (prevRows && prevRows.length) liveList.classify(rows.value, prevRows)
   }
 }
 
@@ -774,7 +825,12 @@ function toggleCursorSelect(range: boolean) {
  *  (the list the registry keys would act on is hidden behind it), the
  *  lane's strips and menus, and the open view's own overlays */
 function overlayOpen(): boolean {
-  if (helpOpen.value || error.value) return true
+  // NOTE (S4): the help sheet no longer rides this guard — it is a
+  // MODAL layer now (TorDialog), and the registry itself yields every
+  // surface binding under a modal (one owner for that law). Keeping
+  // helpOpen here would also hide every gated row from the GENERATED
+  // sheet (keyHelp() reads the same `when` gates).
+  if (error.value) return true
   if (registryLane.value?.overlayOpen()) return true
   return detailRef.value?.overlayOpen() ?? false
 }
@@ -801,45 +857,65 @@ function escLadder(): boolean {
   return false
 }
 
-/** the ONE window handler: every key routes through the dispatcher.
- *  While the COMPACT SHEET covers the registry, the list keys are
- *  inert (the list is hidden under the overlay — j/k would move a
- *  cursor nobody can see); the detail-context letters stay live (the
- *  sheet IS the detail) and Escape is answered by the drawer itself
- *  plus the ladder below */
-function onKeydown(e: KeyboardEvent) {
-  runDefectsKeymap(e, {
-    moveCursor: (d) => {
-      if (compactSheet.value) return
-      moveCursor(d)
-    },
-    openCursorRow: () => {
-      if (compactSheet.value) return
-      const row = rows.value[cursorIndex.value]
-      if (row) onOpenRow(row)
-    },
-    toggleCursorSelect: (range) => {
-      if (compactSheet.value) return
-      toggleCursorSelect(range)
-    },
-    focusSearch: () => {
-      if (compactSheet.value) return
-      registryLane.value?.focusSearch()
-    },
-    confirmCursorRow: () => {
-      if (compactSheet.value) return
-      confirmCursorRow()
-    },
-    undo: () => deferred.undo(),
-    toggleHelp: () => (helpOpen.value = !helpOpen.value),
-    toggleFull: () => {
-      if (selectionId.value) setFull(!full.value)
-    },
-    escape: escLadder,
-    detailKey: (ev) => detailRef.value?.detailKey(ev) ?? false,
-    overlayOpen,
-  })
+/** does the Esc ladder have a rung? (the surface Esc binding's gate —
+ *  with none, the press falls through to the registry's global zen
+ *  exit, §7.6: Esc reaches zen only at the overview). THE GATE MIRRORS
+ *  THE LADDER STEP FOR STEP (the S4 fix round): a gate that claims a
+ *  press the ladder cannot answer SWALLOWS Esc — an error banner or
+ *  the lane's filter EDITING (neither has a rung) must never block
+ *  zen's exit */
+function escAvailable(): boolean {
+  if (helpOpen.value) return true
+  if (registryLane.value?.escAvailable()) return true
+  return !!selectionId.value
 }
+
+/** the registry keys guard against the COMPACT SHEET themselves: while
+ *  the sheet covers the registry the list keys are inert (the list is
+ *  hidden under the overlay — j/k would move a cursor nobody can see);
+ *  the detail-context letters stay live (the sheet IS the detail) and
+ *  Escape is answered by the drawer itself plus the ladder */
+function listKeysLive(): boolean {
+  return !compactSheet.value
+}
+
+// THE ONE KEYMAP, REGISTERED (S4: keymap.ts owns the declarative map;
+// ui/keys.ts owns the dispatch — the surface bindings win over the
+// global grammar here, yield under a modal layer, and suppress in text
+// fields; the install is taken with the view on unmount)
+const uninstallKeys = installDefectsKeys({
+  moveCursor: (d) => {
+    if (!listKeysLive()) return
+    moveCursor(d)
+  },
+  openCursorRow: () => {
+    if (!listKeysLive()) return
+    const row = rows.value[cursorIndex.value]
+    if (row) onOpenRow(row)
+  },
+  toggleCursorSelect: (range) => {
+    if (!listKeysLive()) return
+    toggleCursorSelect(range)
+  },
+  focusSearch: () => {
+    if (!listKeysLive()) return
+    registryLane.value?.focusSearch()
+  },
+  confirmCursorRow: () => {
+    if (!listKeysLive()) return
+    confirmCursorRow()
+  },
+  undo: () => deferred.undo(),
+  toggleHelp: () => (helpOpen.value = !helpOpen.value),
+  toggleFull: () => {
+    if (selectionId.value) setFull(!full.value)
+  },
+  escape: escLadder,
+  escAvailable,
+  detailKey: (ev) => detailRef.value?.detailKey(ev) ?? false,
+  detailAccepts: (key) => detailRef.value?.detailAccepts(key) ?? false,
+  overlayOpen,
+})
 
 /** V3-A (DESIGN-DETAIL-V3 §1.3): `c` confirms the focused SUGGESTION —
  *  a T0 row fires straight from the key; a tiered row opens its
@@ -946,15 +1022,17 @@ function onSheetClose() {
 }
 
 /** the sheet's standalone link (the rightbar's ↗ in the wide pane):
- *  the defect subject's chrome-free URL (?nav=0&full=1) — suggestions
- *  and mutes live on the registry route only, so theirs stays disabled
- *  exactly like the pane's button */
+ *  the defect subject's zen URL — `?zen=1&full=1` through withFlags
+ *  (§7.4: the chrome-off spelling is zen; the old `?nav=0&full=1`
+ *  links keep working as read-in-place aliases). Suggestions and mutes
+ *  live on the registry route only, so theirs stays disabled exactly
+ *  like the pane's button */
 function openStandalone() {
   if (!selectedDefectId.value) return
   void router.push({
     name: 'defect-detail',
     params: { ...projectParams(project.value), defectId: selectedDefectId.value },
-    query: { ...route.query, nav: '0', full: '1' },
+    query: withFlags(route, { zen: flagValue(true), full: flagValue(true) }),
   })
 }
 
@@ -979,14 +1057,80 @@ watch(selectionId, (id, prev) => {
   })
 })
 
+// ── THE LIVE LAYER (S4, DESIGN §8.5 — the registry adopts it) ────────
+//
+// The transport is the SSE store (one connection, project topics); the
+// WHERE-IS-THE-USER decision is useLiveList's: rows arriving from a
+// background refresh NEVER shift under the user — at the top of a
+// newest-first list they land with the one-time flash, anywhere else
+// they wait in the TorNewItemsPill (RegistryLane renders it at the top
+// of the scroller) until the user asks. The registry's list is the
+// COMPUTED rows — held ids are masked out of it, reveal() unmasks and
+// scrolls to the arrival anchor.
+const liveStore = useLiveStore()
+
+// a filter/scope switch invalidates the held rows: the pill counts
+// arrivals for the view the user is looking at
+watch([chips, search, filter, cat, match, sortKey, sortDir], () => liveList.clear())
+
+/** the lane's scroller, bound for the at-top/hover probes + the
+ *  reveal scroll (RegistryLane exposes its scroll element) */
+watch(
+  () => registryLane.value?.scrollEl ?? null,
+  (el) => {
+    liveList.container.value = el ?? null
+  },
+)
+
+/** the pill's click: merge the drained rows (they are already in the
+ *  feeds; the mask is what hid them) and scroll to the anchor */
+function onRevealPending() {
+  liveList.reveal()
+}
+
+let liveUnsub: (() => void) | null = null
+let liveLoadTimer: ReturnType<typeof setTimeout> | null = null
+
+/** a defect.* frame (created/updated/state_changed) means the registry
+ *  changed server-side: true-up through the ONE debounced load lane —
+ *  the classify in load() decides what lands and what waits */
+function scheduleLiveLoad() {
+  if (liveLoadTimer) clearTimeout(liveLoadTimer)
+  liveLoadTimer = setTimeout(() => void load(true), 400)
+}
+
+function liveConsumer(p: string) {
+  return {
+    topics: [`project.${p}`],
+    onEvent: (ev: { event: string; data: Record<string, unknown> }) => {
+      if (ev.event.startsWith('defect.')) scheduleLiveLoad()
+    },
+    onResume: scheduleLiveLoad,
+  }
+}
+
+// ── the no-remount proof's mount counter (§7.6; ds-defects-zen reads
+//     it — a remount re-runs onMounted and bumps the value)
+const mountN = ref<string | null>(null)
+
 onMounted(() => {
+  mountTotal += 1
+  mountN.value = String(mountTotal)
   void load()
-  // the split's pane-true width + resize law lives in the composable
-  window.addEventListener('keydown', onKeydown)
+  liveUnsub = liveStore.subscribe(liveConsumer(project.value))
 })
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
-  window.removeEventListener('keydown', onKeydown)
+  if (liveLoadTimer) clearTimeout(liveLoadTimer)
+  liveUnsub?.()
+  liveUnsub = null
+  uninstallKeys()
+})
+// project switches re-scope the SSE consumer (a different topic set)
+watch(project, (p, old) => {
+  if (p === old || !liveUnsub) return
+  liveUnsub()
+  liveUnsub = liveStore.subscribe(liveConsumer(p))
 })
 </script>
 
@@ -1002,6 +1146,7 @@ onBeforeUnmount(() => {
     class="defects tor-type-v1"
     :class="{ 'is-split': splitLayout, 'is-full': fullLayout }"
     data-testid="defect-list"
+    :data-tor-mount="mountN"
   >
     <!-- the lane column: the one body area that owns its scroll (the
          pane header, the filter cluster and the rows all live in it) -->
@@ -1014,7 +1159,7 @@ onBeforeUnmount(() => {
         v-else-if="error"
         :message="error.message"
         :guidance="error.guidance"
-        @retry="load"
+        @retry="() => load()"
       />
       <!-- the ONE registry (U1): every kind, chip-filtered, one sort -->
       <RegistryLane
@@ -1030,6 +1175,9 @@ onBeforeUnmount(() => {
         :search="search"
         :filter="filter"
         :filter-error="filterError"
+        :pending-count="liveList.pendingCount.value"
+        :live-state="liveStore.conn"
+        :zen="zen.active.value"
         :cat="cat"
         :override="match === 'override'"
         :sort-key="sortKey"
@@ -1064,6 +1212,8 @@ onBeforeUnmount(() => {
         @queue-bulk="queueBulk"
         @clear="selectedIds = new Set()"
         @toggle-help="helpOpen = !helpOpen"
+        @reveal-pending="onRevealPending"
+        @toggle-zen="zen.toggle()"
         @open="onOpenRow"
         @primary="onPrimaryRow"
         @set-cursor="(id: string) => (cursorId = id)"
@@ -1119,7 +1269,7 @@ onBeforeUnmount(() => {
         :confirm-draft="confirmDraft"
         :acting="acting"
         :attached-result-id="attachedResultId"
-        :full="full || standalone"
+        :full="full"
         :standalone="standalone"
         :pager-text="pagerText"
         :pager-index="pagerIndex"
@@ -1239,7 +1389,7 @@ onBeforeUnmount(() => {
         :confirm-draft="confirmDraft"
         :acting="acting"
         :attached-result-id="attachedResultId"
-        :full="full || standalone"
+        :full="full"
         :standalone="standalone"
         :sheet="true"
         :pager-text="pagerText"
