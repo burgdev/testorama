@@ -53,6 +53,7 @@ ALLOW=(
   'web/tests/journey/prefs-after-capture.mjs|chromium.launch|Playwright API call — the preferences journey evidence capture (landed 01082288 without an entry — PRE-EXISTING failing flagged by the fix-report-overview retro lane; the parity-capture class)'
   'web/tests/journey/scale-pairs-capture.mjs|chromium.launch|Playwright API call — the scale-pairs journey evidence capture (landed 01082288 without an entry — PRE-EXISTING failing flagged by the fix-report-overview retro lane; the parity-capture class)'
   'web/tests/visual/capture-pairs.mjs|chromium.launch|Playwright API call — the S1b visual pairs capture (add-design-system; the parity-capture class)'
+  'web/tests/live/sections-capture.mjs|chromium.launch|Playwright API call — the S-L live sections capture (landed 76eeed86 without an entry — PRE-EXISTING failing flagged by the fix-mobile-prefs-settings lane gate; the parity-capture class)'
   'openspec/changes/redo-docs/|launch|the audit change names the vocabulary gate in its prose (gates section); dies when the change archives'
   'openspec/specs/api-vocabulary/spec.md|/launches|the retired upstream path IS the 404 contract (spec data, not prose)'
   'openspec/FOLLOWUPS.md|launch gate|historical ledger line naming this task; dies when the ledger closes to a pointer (task 11)'

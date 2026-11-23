@@ -341,7 +341,7 @@ function onEmptyNavigate(query: Record<string, string>) {
         :disabled="!spaces.length"
         placeholder="No spaces visible"
         data-testid="settings-space-select"
-        style="width: 220px"
+        class="scopesel"
         aria-label="Space"
         @update:value="switchSpace"
       />
@@ -352,7 +352,7 @@ function onEmptyNavigate(query: Record<string, string>) {
         :disabled="!projects.items.length"
         placeholder="No projects yet"
         data-testid="settings-project-select"
-        style="width: 220px"
+        class="scopesel"
         aria-label="Project"
         @update:value="switchProject"
       />
@@ -717,6 +717,13 @@ export default { name: 'SettingsView' }
   gap: var(--tor-space-3);
   flex-wrap: wrap;
 }
+/* the which-one select: the desktop width, CAPPED so no raw width can
+ * push past the column (fix-mobile-prefs-settings: the inline 220px
+ * left dead space at 390 — and any future pane narrowing overflows) */
+.scopesel {
+  width: 220px;
+  max-width: 100%;
+}
 .scopebtn {
   padding: 5px 14px;
   border: 1px solid var(--color-border-default);
@@ -853,6 +860,44 @@ export default { name: 'SettingsView' }
   }
   .nav-group {
     width: 100%;
+  }
+  /* the topic list becomes content-sized chips (fix-mobile-prefs-
+   * settings: the ul stayed a COLUMN + .nav-item's width:100% stacked
+   * all ten topics full-width — a ten-row wall of scroll between the
+   * scope row and the pane at every compact width) */
+  .settings-nav ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--tor-space-1);
+  }
+  .nav-item {
+    width: auto;
+  }
+}
+/* the phone tier: the rail becomes the horizontal scroller the
+ * sibling PreferencesView ratified (its cited @media block) — one row
+ * of nowrap topics scrolling sideways above the pane; the scope
+ * caption hides like the prefs rail's eyebrows (the scope pills in
+ * the row above already say which plane is active) */
+@media (max-width: 640px) {
+  .settings-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .nav-group {
+    display: none;
+  }
+  .settings-nav ul {
+    flex-wrap: nowrap;
+  }
+  .nav-item {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  /* the which-one select takes its own full-width line (the wrap
+   * pattern again — no dead column beside a 220px control) */
+  .scopesel {
+    flex-basis: 100%;
   }
 }
 </style>

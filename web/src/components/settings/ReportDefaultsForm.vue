@@ -94,8 +94,8 @@ function onGroupingMode(mode: InheritMode) {
 /** dropping the override: a PURE draft (Manual opened, nothing stored,
  *  never saved) folds back locally — the server 404s a DELETE for a
  *  missing key and there is nothing to delete anyway (review round);
- *  a stored row DELETEs and reloads, every report renders the built-in
- *  Suites-only default again */
+ *  a stored row issues a DELETE and reloads, every report renders the
+ *  built-in Suites-only default again */
 async function resetTabs() {
   if (!hasStoredTabs.value) {
     manualDraft.value = false
@@ -679,7 +679,7 @@ async function saveTabs() {
         :disabled="saving || !groupByOptions.length"
         placeholder="Choose a grouping"
         data-testid="report-default-groupby"
-        style="width: 260px"
+        class="sel"
         aria-labelledby="rgb-lbl"
         @update:value="save"
       />
@@ -713,6 +713,14 @@ async function saveTabs() {
   color: var(--color-text-secondary);
   padding-top: 4px;
   min-width: 120px;
+}
+/* the Default-group-by select: the desktop width, capped so no raw
+ * width can push past the pane (fix-mobile-prefs-settings: the inline
+ * 260px + the 120px label + gap = 392px inside a 366px column at 390
+ * — the control clipped 14px past the viewport) */
+.sel {
+  width: 260px;
+  max-width: 100%;
 }
 /* the grouping-tabs editor: ordered chips + the offered (off) toggles */
 .tabs {
@@ -949,5 +957,20 @@ async function saveTabs() {
 .cadd:hover {
   border-color: var(--color-border-strong);
   color: var(--color-text-primary);
+}
+/* the house compact tier (LinkTypesEditor's cited basis): the row
+ * wraps with the label on its own line, the select fills the width */
+@media (max-width: 640px) {
+  .row {
+    flex-wrap: wrap;
+  }
+  .lbl {
+    flex-basis: 100%;
+    min-width: 0;
+    padding-top: 0;
+  }
+  .sel {
+    width: 100%;
+  }
 }
 </style>

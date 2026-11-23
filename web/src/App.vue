@@ -203,7 +203,18 @@ const zenActive = computed(() => zen.active.value && !embedMode.value)
  * defects slice, S6's compare slice), the global single keys + `g`
  * sequences gate OFF on their routes — one key, one action, the
  * surface's own. */
-const LEGACY_KEYMAP_ROUTES = new Set(['defects', 'defect-detail', 'testrun-compare', 'compare-mode'])
+// S6 re-ruled the compare free keys (§7.6/§8.3's interim gate): the
+// compare verbs registered into ui/keys.ts with CompareShell, so the
+// compare routes leave the legacy set and the global grammar
+// (`f` zen, `?` help, `/` filter, `g` go) is live there. The defects
+// routes stay gated until S4 lands its registry adoption.
+// S4 HAS LANDED IT (the F-RE-RULING): the defects keymap registers
+// through ui/keys.ts (scope 'surface' — its letters win over the
+// global grammar: `f` marks a defect fixed while one is open and
+// falls through to zen on the bare registry; `?` opens the surface's
+// generated sheet). The legacy set is EMPTY — S7 deletes it with the
+// last pre-registry listener.
+const LEGACY_KEYMAP_ROUTES = new Set<string>([])
 const helpOpen = ref(false)
 const helpGroups = computed(() => keyHelp())
 
@@ -452,6 +463,17 @@ function navTarget(item: { name: string; global?: boolean }): string {
 // ── the nav split (UX batch 2): main sections first, Storage + Settings
 // as the separated "not commonly used" tail pinned at the rail's bottom
 const TAIL_SETTINGS: (typeof NAV_ITEMS)[number] = { name: 'settings', label: 'Settings', icon: ENTITY_GLYPH.settings, global: true }
+/** the More sheet's PERSONAL row (fix-mobile-prefs-settings, the
+ *  owner's "I want a preferences menu entry as well" + "I dont see
+ *  it"): the preferences home rides the sheet's main list AFTER
+ *  Settings — EVERY auth state (anonymous included: the page + the
+ *  local prefs bucket are the whole point). The WIDE rail keeps its
+ *  shape — desktop discovers Preferences through the identity menu
+ *  (userMenu above) — so this row joins the sheet's tabs only. The
+ *  person glyph `user`: the personal-home noun the identity cluster
+ *  below the row already carries; the gear stays Settings' alone
+ *  (two gears in one list would read as duplicates). */
+const TAIL_PREFERENCES: (typeof NAV_ITEMS)[number] = { name: 'preferences', label: 'Preferences', icon: 'user', global: true }
 const mainNavItems = computed(() => NAV_ITEMS.filter((i) => !i.global))
 const tailNavItems = computed(() => [...NAV_ITEMS.filter((i) => i.global), TAIL_SETTINGS])
 function isNavActive(item: { name: string }): boolean {
@@ -484,6 +506,7 @@ const bottomTabs = computed<BottomTab[]>(() =>
 const bottomMoreTabs = computed<BottomTab[]>(() => [
   ...mainNavItems.value.filter((i) => BOTTOM_MORE_SECTIONS.has(i.name)),
   ...tailNavItems.value,
+  TAIL_PREFERENCES,
 ].map(toBottomTab))
 
 /** the accessible name of one nav item: label + every badge's
