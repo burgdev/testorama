@@ -4,18 +4,21 @@
 
 ### Requirement: Mobile parity for the switcher, the status numbers, the defect counts, and the scroll hide
 
-On narrow viewports the project switcher panel SHALL size to
-`min(90vw, max-content)` with uniform row overflow (ellipsis, never
-mixed wrapping) and touch targets of at least 44px; status pills
-SHALL keep their numeric counts at every viewport (the count never
-drops for an icon-only render); the run page's Defects tab and
-run-scoped defect headers SHALL show both the defect and the
-suggestion counts (the navigation-badge grammar); the defects list
-SHALL hide its mobile header on scroll-down and reveal on scroll-up,
-the same mechanism the tests list uses; a run's unattached failures
-SHALL produce suggestions at scale (a 4000-failure run shows a
-corresponding suggestion count, or the data bug is fixed where it
-lives).
+On narrow viewports the project switcher panel (App.vue's NSelect)
+SHALL size to `min(90vw, max-content)` (`consistent-menu-width`
+false) with uniform row overflow (ellipsis, never mixed wrapping —
+the "All projects" row styles restore with the closed comment) and
+touch targets of at least 44px; the shared status components SHALL
+keep a numeric figure at every rung of the responsive ladder (the
+compact figure renders whenever the full figure is hidden); the run
+page's Defects tab SHALL show both the defect and the suggestion
+counts from the feeds' `page.total` (the navigation-badge grammar,
+never capped row lengths); the defects list's mobile header SHALL
+fold by position past 32px and unfold under 8px with the range
+guard — the same composable the tests list uses; a run's suggestion
+count SHALL be measurable against its distinct failing signatures
+(one suggestion per signature, `kind=fingerprint` in vs out of the
+open queue).
 
 #### Scenario: The switcher opens full-width on a phone
 
@@ -37,8 +40,23 @@ lives).
   open suggestions
 - **THEN** the tab label carries both counts in the nav-badge grammar
 
-#### Scenario: The defects header hides on scroll-down
+#### Scenario: The defects header folds by position
 
-- **WHEN** the defects list scrolls down on mobile
-- **THEN** the header collapses like the tests list's (scroll-up
-  reveals it; the never-shift law holds)
+- **WHEN** the defects list scrolls past 32px on mobile
+- **THEN** the header block folds (snap, never animate) through the
+  same composable the tests list uses; scrolling back under 8px
+  unfolds it; the never-shift law holds
+
+#### Scenario: The suggestion count is measurable against signatures
+
+- **WHEN** a run's failing results are measured for distinct
+  signatures and the open queue's rows
+- **THEN** the unattached signatures correspond to open suggestions
+  (with `kind=fingerprint` in and out of the filter reconciled); a
+  server-side gap is handed to the triage lane, never fixed here
+
+#### Scenario: The "All projects" row styles restore
+
+- **WHEN** the switcher renders on any viewport
+- **THEN** the "All projects" row carries its `.switcher-all` styles
+  (the unclosed CSS comment closed) and ellipsizes like its siblings
