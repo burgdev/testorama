@@ -22,11 +22,12 @@
  *     opened dropdown states that plainly (what happened + what to do),
  *     never a dead spinner.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { MilestoneItem, TestRunMilestone } from '@/api/types'
 import { assignRunMilestone, createMilestone, fetchMilestones } from './api'
 import { errorLine } from '@/lib/errorText'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 const props = defineProps<{
   project: string
@@ -51,7 +52,6 @@ const loadError = ref('')
 const rows = ref<MilestoneItem[]>([])
 const acting = ref(false)
 const cursor = ref(0) // highlighted option index
-const rootEl = ref<HTMLElement | null>(null)
 const searchEl = ref<HTMLInputElement | null>(null)
 const listEl = ref<HTMLElement | null>(null)
 
@@ -98,14 +98,20 @@ async function ensureLoaded() {
   }
 }
 
-async function toggle() {
-  open.value = !open.value
-  if (open.value) {
+/** the popover's v-model (S5, §3.6: TorPopover owns anchoring,
+ * outside-close, Esc and the focus return — the document mousedown
+ * listener is retired with it, L4). Opening is the combobox law:
+ * reset the cursor + filter, load lazily, focus the search. */
+async function onOpen(v: boolean) {
+  open.value = v
+  if (v) {
     cursor.value = 0
     query.value = ''
     void ensureLoaded()
     await nextTick()
     searchEl.value?.focus()
+  } else {
+    query.value = ''
   }
 }
 
@@ -113,13 +119,6 @@ function close() {
   open.value = false
   query.value = ''
 }
-
-function onDocClick(e: MouseEvent) {
-  if (open.value && rootEl.value && !rootEl.value.contains(e.target as Node)) close()
-}
-
-onMounted(() => document.addEventListener('mousedown', onDocClick))
-onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
 
 function moveCursor(delta: number) {
   const n = options.value.length
@@ -184,10 +183,9 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault()
     const opt = options.value[cursor.value]
     if (opt) void commit(opt)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    close()
   }
+  // Escape is the layer stack's (§7.3's one owner — focus returns to
+  // the trigger); the old local handler is retired with the engine
 }
 
 /** the trigger label: the milestone name when assigned; explicit
@@ -201,122 +199,124 @@ const label = computed(() =>
 
 <template>
   <span
-    ref="rootEl"
     class="mst-combo"
     :class="{ compact }"
     data-testid="milestone-combobox"
   >
-    <button
-      type="button"
-      class="mst-trigger"
-      :aria-expanded="open"
-      aria-haspopup="listbox"
-      :title="milestone
-        ? `milestone ${milestone.name} (assignment source: ${milestone.source})`
-        : milestone === null
-          ? 'no milestone: unassigned'
-          : 'milestone unknown: this server does not report assignments yet'"
-      data-testid="milestone-trigger"
-      @click="toggle"
-      @keydown.enter.prevent="toggle"
+    <TorPopover
+      :open="open"
+      kind="listbox"
+      label="Milestone"
+      placement="bottom-start"
+      @update:open="onOpen"
     >
-      <TorIcon
-        name="tag"
-        :size="12"
-      />
-      <span class="mst-name">{{ label }}</span>
-      <!-- the source badge: manual = operator truth (always wins),
-           source = rule-derived (Re-derive may rewrite it) -->
-      <span
-        v-if="milestone"
-        class="mst-src"
-        :class="milestone.source"
-        :title="milestone.source === 'manual'
-          ? 'assigned manually: derivation never rewrites it'
-          : 'derived from a source rule: Re-derive may rewrite it'"
-      >{{ milestone.source }}</span>
-      <TorIcon
-        class="mst-caret"
-        name="chevron-down"
-        :size="12"
-      />
-    </button>
-
-    <div
-      v-if="open"
-      class="mst-pop"
-      role="listbox"
-      aria-label="Milestone"
-      data-testid="milestone-pop"
-    >
-      <input
-        ref="searchEl"
-        v-model="query"
-        class="mst-search tor-ring-inset"
-        type="text"
-        placeholder="Filter or type a new name…"
-        aria-label="Filter milestones or create one"
-        data-testid="milestone-search"
-        @keydown="onKeydown"
-      >
-      <p
-        v-if="loading"
-        class="mst-note"
-      >
-        Loading milestones…
-      </p>
-      <p
-        v-else-if="loadError"
-        class="mst-note bad"
-        role="alert"
-        data-testid="milestone-load-error"
-      >
-        {{ loadError }}
-      </p>
-      <p
-        v-else-if="!options.length"
-        class="mst-note"
-      >
-        No milestones yet: type a name below to create the first.
-      </p>
-      <ul
-        v-else
-        ref="listEl"
-        class="mst-list"
-      >
-        <li
-          v-for="(opt, i) in options"
-          :key="opt.kind + opt.id + opt.name"
+      <template #trigger="{ props: tp }">
+        <button
+          v-bind="tp"
+          type="button"
+          class="mst-trigger"
+          :title="milestone
+            ? `milestone ${milestone.name} (assignment source: ${milestone.source})`
+            : milestone === null
+              ? 'no milestone: unassigned'
+              : 'milestone unknown: this server does not report assignments yet'"
+          data-testid="milestone-trigger"
         >
-          <button
-            type="button"
-            class="mst-opt tor-ring-inset"
-            :class="{ cur: opt.kind === 'milestone' && milestone?.id === opt.id, hi: i === cursor }"
-            role="option"
-            :aria-selected="opt.kind === 'milestone' && milestone?.id === opt.id"
-            :data-testid="`mst-opt-${opt.kind}`"
-            :disabled="acting"
-            @mouseenter="cursor = i"
-            @click="commit(opt)"
-          >
-            <TorIcon
-              :name="opt.kind === 'clear' ? 'x' : opt.kind === 'create' ? 'plus' : 'tag'"
-              :size="12"
-            />
-            <span class="mst-opt-name">{{ opt.name }}</span>
-            <span class="mst-opt-meta">{{ opt.meta }}</span>
-          </button>
-        </li>
-      </ul>
-      <p
-        v-if="actionError"
-        class="mst-note bad"
-        role="alert"
-        data-testid="milestone-action-error"
+          <TorIcon
+            name="tag"
+            :size="12"
+          />
+          <span class="mst-name">{{ label }}</span>
+          <!-- the source badge: manual = operator truth (always wins),
+               source = rule-derived (Re-derive may rewrite it) -->
+          <span
+            v-if="milestone"
+            class="mst-src"
+            :class="milestone.source"
+            :title="milestone.source === 'manual'
+              ? 'assigned manually: derivation never rewrites it'
+              : 'derived from a source rule: Re-derive may rewrite it'"
+          >{{ milestone.source }}</span>
+          <TorIcon
+            class="mst-caret"
+            name="chevron-down"
+            :size="12"
+          />
+        </button>
+      </template>
+      <div
+        class="mst-pop"
+        data-testid="milestone-pop"
       >
-        {{ actionError }}
-      </p>
-    </div>
+        <input
+          ref="searchEl"
+          v-model="query"
+          class="mst-search tor-ring-inset"
+          type="text"
+          placeholder="Filter or type a new name…"
+          aria-label="Filter milestones or create one"
+          data-testid="milestone-search"
+          @keydown="onKeydown"
+        >
+        <p
+          v-if="loading"
+          class="mst-note"
+        >
+          Loading milestones…
+        </p>
+        <p
+          v-else-if="loadError"
+          class="mst-note bad"
+          role="alert"
+          data-testid="milestone-load-error"
+        >
+          {{ loadError }}
+        </p>
+        <p
+          v-else-if="!options.length"
+          class="mst-note"
+        >
+          No milestones yet: type a name below to create the first.
+        </p>
+        <ul
+          v-else
+          ref="listEl"
+          class="mst-list"
+        >
+          <li
+            v-for="(opt, i) in options"
+            :key="opt.kind + opt.id + opt.name"
+          >
+            <button
+              type="button"
+              class="mst-opt tor-ring-inset"
+              :class="{ cur: opt.kind === 'milestone' && milestone?.id === opt.id, hi: i === cursor }"
+              role="option"
+              :aria-selected="opt.kind === 'milestone' && milestone?.id === opt.id"
+              :data-testid="`mst-opt-${opt.kind}`"
+              :disabled="acting"
+              @mouseenter="cursor = i"
+              @click="commit(opt)"
+            >
+              <TorIcon
+                :name="opt.kind === 'clear' ? 'x' : opt.kind === 'create' ? 'plus' : 'tag'"
+                :size="12"
+              />
+              <span class="mst-opt-name">{{ opt.name }}</span>
+              <span class="mst-opt-meta">{{ opt.meta }}</span>
+            </button>
+          </li>
+        </ul>
+        <p
+          v-if="actionError"
+          class="mst-note bad"
+          role="alert"
+          data-testid="milestone-action-error"
+        >
+          {{ actionError }}
+        </p>
+      </div>
+    </TorPopover>
   </span>
 </template>
 
@@ -364,21 +364,16 @@ const label = computed(() =>
   color: var(--color-text-muted);
   flex: none;
 }
+/* the panel CONTENT (S5: TorPopover owns the surface — anchoring,
+ * overlay bg/border/radius/shadow, the enter/exit motion); the list
+ * box keeps its width floor + the column stack */
 .mst-pop {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
   min-width: 280px;
   max-width: min(360px, 90vw);
   padding: var(--tor-space-2);
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  background: var(--color-bg-overlay);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  box-shadow: var(--tor-shadow-overlay);
 }
 .mst-search {
   width: 100%;
@@ -419,7 +414,7 @@ const label = computed(() =>
   background: var(--color-control-bg-hover);
 }
 .mst-opt.cur .mst-opt-name {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-nav-item-text-active);
 }
 .mst-opt-name {

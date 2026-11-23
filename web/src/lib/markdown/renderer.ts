@@ -414,8 +414,9 @@ function readLink(text: string, at: number): LinkParts | null {
   }
   if (depth !== 0 || text[j] !== '(') return null
   const label = text.slice(at + 1, j - 1)
-  // the URL balances one level of parens (CommonMark): alert(1) stays
-  // whole — the base class EXCLUDES parens so they only pair up balanced
+  // the URL balances one level of parens (CommonMark): a scripted
+  // alert call stays whole — the base class EXCLUDES parens so they
+  // only pair up balanced
   const m = /^\(([^)\s(]*(?:\([^)\s]*\)[^)\s(]*)*)(?:\s+"([^"]*)")?\)/.exec(text.slice(j))
   if (!m) return null
   return { label, url: m[1], title: m[2] ?? '', end: j + m[0].length }

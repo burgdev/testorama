@@ -1,59 +1,23 @@
 {
   "waivers": {},
   "L1": [],
-  "L2": [
-    "web/src/views/CaseDetailView.vue"
-  ],
-  "L3": [
-    "web/src/views/TestRunsView.vue"
-  ],
-  "L4": [
-    "web/src/components/milestones/MilestoneCombobox.vue",
-    "web/src/components/milestones/MilestonesTable.vue",
-    "web/src/views/CasesView.vue"
-  ],
+  "L2": [],
+  "L3": [],
+  "L4": [],
   "L5": [],
-  "L6": [
-    "web/src/components/MetricSparkline.vue",
-    "web/src/components/TestRunTable.vue",
-    "web/src/components/runs/TestRunGroupedList.vue",
-    "web/src/views/TestRunsView.vue"
-  ],
+  "L6": [],
   "L7": [],
   "L8": [],
   "L9": [],
   "L10": [],
   "L11": [],
   "L12": [],
-  "L13": [
-    "web/src/components/MetricHistoryPanel.vue",
-    "web/src/components/TestRunTable.vue",
-    "web/src/components/analytics/LastRunsStrip.vue",
-    "web/src/components/case/CaseOverview.vue",
-    "web/src/components/cases/CaseChangelogPanel.vue",
-    "web/src/components/cases/CaseCommentsPanel.vue",
-    "web/src/components/cases/CaseDescriptionCard.vue",
-    "web/src/components/cases/CaseMembersPanel.vue",
-    "web/src/components/runs/TestRunGroupedList.vue",
-    "web/src/views/CaseDetailView.vue",
-    "web/src/views/CaseMetricsView.vue",
-    "web/src/views/MilestonesView.vue",
-    "web/src/views/TestRunsView.vue"
-  ],
+  "L13": [],
   "L14": [],
   "L15": [],
-  "L16": [
-    "web/src/views/CasesView.vue"
-  ],
-  "L17": [
-    "web/src/views/CasesView.vue"
-  ],
-  "L18": [
-    "web/src/components/analytics/MilestoneSourcesCard.vue",
-    "web/src/components/milestones/MilestonesTable.vue",
-    "web/src/views/CaseDetailView.vue",
-    "web/src/lib/markdown/renderer.ts"
-  ],
+  "L16": [],
+  "L17": [],
+  "L18": [],
   "L19": [],
   "L20": []
 }

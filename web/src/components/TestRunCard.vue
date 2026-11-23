@@ -2,6 +2,7 @@
 /** Live testrun card: identity, lifecycle pulse, counters, freshness. */
 import type { TestRunItem } from '@/api/types'
 import { humanDuration, relTime } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import StatusLabel from './StatusLabel.vue'
 import CounterBar from './CounterBar.vue'
 
@@ -29,8 +30,11 @@ const emit = defineEmits<{ open: [id: string] }>()
       /> {{ testrun.uploading ? 'uploading' : 'live' }}</span>
       <span class="time tor-nums">{{ relTime(testrun.startedAt || testrun.createdAt, now) }}</span>
     </header>
-    <h3 class="card-ref tor-mono">
-      {{ testrun.externalRef || testrun.title || testrun.id }}
+    <h3
+      class="card-ref tor-mono"
+      :title="testrun.externalRef || testrun.title || testrun.id"
+    >
+      {{ testrun.externalRef || testrun.title || shortRunId(testrun.id) }}
     </h3>
     <p
       v-if="testrun.title && testrun.externalRef"

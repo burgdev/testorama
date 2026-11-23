@@ -31,7 +31,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '@/api/client'
+import { api, storedKey } from '@/api/client'
 import type { CaseItem, Counts, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -58,7 +58,13 @@ import TorStatusCount from '@/components/status/TorStatusCount.vue'
 import TorStatusCounts from '@/components/status/TorStatusCounts.vue'
 import CaseDetailView from '@/views/CaseDetailView.vue'
 import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
-import { NModal } from 'naive-ui'
+import TorPopover from '@/components/ui/TorPopover.vue'
+import TorLiveDot from '@/components/ui/TorLiveDot.vue'
+import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
+import TorFullscreen from '@/components/ui/TorFullscreen.vue'
+import { useOverlayRoute } from '@/composables/useOverlayRoute'
+import { useLiveList } from '@/composables/useLiveList'
+import { useLiveStore } from '@/stores/live'
 
 const route = useRoute()
 const router = useRouter()
@@ -178,6 +184,9 @@ async function fetchCases() {
   loading.value = true
   walking.value = false
   error.value = null
+  // a full load replaces the list the pill's held rows belong to —
+  // input changes and manual loads invalidate them by construction
+  liveList.clear()
   const params: Record<string, string | number | undefined> = {
     limit: WALK_PAGE,
     order: order.value,
@@ -239,6 +248,16 @@ const healthSorted = computed(() => {
 })
 
 const hasMore = computed(() => rawRows.value.length < total.value)
+
+/** ── THE LIVE LIST (S5, DESIGN §8.5 row 2): declared BEFORE the fetch
+ *  chain — fetchCases clears it (the walk is the truth-sync). The
+ *  DEFAULT view is the HEALTH sort (not time-ordered): arrivals would
+ *  land mid-list — held, always. An explicit time order lands them
+ *  only at the top of a newest-first one. */
+const liveList = useLiveList<CaseItem>({
+  keyOf: (r) => r.id,
+  newestFirst: () => !!route.query.order && /:desc$/.test(order.value),
+})
 
 // ── the hierarchy view (full-name path tree over the loaded window) ─────
 
@@ -589,6 +608,111 @@ watch(
 )
 onBeforeUnmount(() => seq++)
 
+// ── THE LIVE LAYER (S5, DESIGN §8.5 — the cases list adopts it) ──────
+//
+// The transport is the SSE store's shared connection on the project
+// topic (the case panels already ride it for their own rows): the
+// LIST cares about testcase.* frames only — first_seen (an arrival,
+// §8.5 row 2) and status_changed/hidden/unhidden/resurrected (row
+// membership/updates, row 1). comment/member/description frames
+// change nothing the list shows; the detail panels own those. The
+// where-is-the-user decision is useLiveList's: arrivals NEVER shift
+// rows under the reader — at the top of a newest-first order with
+// the pointer clear they land, anywhere else they wait in the
+// TorNewItemsPill (sticky at the list scroller's top) until asked.
+const live = useLiveStore()
+let liveUnsub: (() => void) | null = null
+let liveMergeTimer: ReturnType<typeof setTimeout> | null = null
+
+/** a testcase.* frame means the list changed server-side: true-up
+ *  through ONE debounced page-one merge (a burst of first_seen frames is
+ *  one fetch; the classify decides what lands and what waits) */
+function scheduleLiveMerge() {
+  if (liveMergeTimer) return
+  liveMergeTimer = setTimeout(() => {
+    liveMergeTimer = null
+    void mergeCaseArrivals()
+  }, 1500)
+}
+
+/** LIVE ARRIVALS + SETTLES (the runs view's merge law, §8.5): fetch
+ *  PAGE ONE ONLY and merge by id — the walked list stays put (no snap
+ *  back, no re-walk); known rows take the fresh snapshot in place and
+ *  arrivals follow the where-is-the-user verdict (land vs pill). The
+ *  manual reload stays the full truth-sync. */
+async function mergeCaseArrivals() {
+  if (!cases.value.length || walking.value || loading.value) {
+    if (cases.value.length) scheduleLiveMerge() // retry once the walk/load lands
+    return
+  }
+  const mySeq = ++seq
+  const params: Record<string, string | number | undefined> = {
+    limit: WALK_PAGE,
+    order: order.value,
+  }
+  if (effectiveFilter.value) params.filter = effectiveFilter.value
+  if (showHidden.value) params.show = 'hidden'
+  try {
+    const env = await api<ListEnvelope<CaseItem>>(
+      `/api/v1/projects/${project.value}/testcases`,
+      { params },
+    )
+    if (mySeq !== seq) return
+    const page = env.data ?? []
+    const verdict = liveList.classify(page, cases.value)
+    const at = new Map(cases.value.map((r, i) => [r.id, i] as const))
+    const next = cases.value.slice()
+    for (const row of verdict.updates) {
+      const i = at.get(row.id)
+      if (i !== undefined) next[i] = row
+    }
+    if (verdict.land.length) cases.value = [...verdict.land, ...next]
+    else cases.value = next
+    total.value = env.page?.total ?? next.length
+    staleDays.value =
+      (env.page as { stale_after_days?: number } | undefined)?.stale_after_days ?? staleDays.value
+  } catch {
+    /* the debounced next frame (or the manual reload) retries */
+  }
+}
+
+/** the pill's Show: merge the drained rows at the top (a health sort
+ *  re-derives their position anyway — but merging first means the
+ *  reveal is one paint) and let useLiveList scroll to the anchor */
+function onRevealPending() {
+  const rows = liveList.reveal()
+  const known = new Set(cases.value.map((r) => r.id))
+  const fresh = rows.filter((r) => !known.has(r.id))
+  if (fresh.length) cases.value = [...fresh, ...cases.value]
+}
+
+function liveConsumer(p: string) {
+  return {
+    topics: [`project.${p}`],
+    onEvent: (ev: { event: string; data: Record<string, unknown> }) => {
+      if (!ev.event.startsWith('testcase.')) return
+      scheduleLiveMerge()
+    },
+    onResume: scheduleLiveMerge, // connect established / polling fallback: true up
+  }
+}
+
+onMounted(() => {
+  liveUnsub = live.subscribe(liveConsumer(project.value), { apiKey: () => storedKey() })
+})
+onBeforeUnmount(() => {
+  liveUnsub?.()
+  liveUnsub = null
+  if (liveMergeTimer) clearTimeout(liveMergeTimer)
+})
+// project switches re-scope the consumer (a different topic set)
+watch(project, (p, old) => {
+  if (p === old || !liveUnsub) return
+  liveUnsub()
+  liveUnsub = live.subscribe(liveConsumer(p), { apiKey: () => storedKey() })
+  liveList.clear()
+})
+
 // ── the filter bar: TorFilter + quick chips + pills (one cluster) ───────
 
 /** quick favorite chips + the pills patch in ONE coalesced navigation
@@ -665,29 +789,29 @@ function setGrouping(v: 'flat' | 'tree') {
   setTree(v === 'tree')
   groupMenuOpen.value = false
 }
-/** Escape closes the menu (the popover law); ↓/↑ are native on the
- *  trigger for pointer users — the menu items are buttons */
-function onGroupselKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    groupMenuOpen.value = false
-    ;(e.target as HTMLElement).querySelector<HTMLButtonElement>('.groupsel-btn')?.focus()
-  }
-}
-/** a pointerdown outside closes the menu (the popover law) */
-function onDocPointerdown(e: PointerEvent) {
-  if (!(e.target as HTMLElement).closest('.groupsel')) groupMenuOpen.value = false
-}
-onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdown))
 
-// ── the full-size dialog (P1-5): the report's ⤢ verb — the case
-// detail alone in a centered dialog, Esc/⤫ closes (NModal)
-const fullSize = ref(false)
-/** the dialog's title: the selected case's label (flat mode's source) */
+// ── the full-size rung (P1-5 → S5, §7.8 rung 5): the report's ⤢ verb.
+// A DIALOG FOR READING is the wrong rung (the RunGlobalsFold ruling):
+// TorFullscreen — its open state IS the `?fs=case:<id>` query rung
+// (useOverlayRoute): open PUSHES (Back closes it, staying on the
+// split), a shared URL reopens it over the selection, and the panel
+// GROWS from the ⤢ button's rect (§7.5's spatial motion). Gated on a
+// selection like its button always was.
+const overlay = useOverlayRoute()
+const fullSize = computed(
+  () =>
+    overlay.overlay.value?.kind === 'case' &&
+    overlay.overlay.value.key === selectedCase.value &&
+    !!selectedCase.value,
+)
+/** the fullscreen's title: the selected case's label (flat mode's source) */
 const fullSizeTitle = computed(() => {
   const c = rawRows.value.find((r) => r.id === selectedCase.value)
   return c ? caseLabel(c) : 'Case details'
 })
+function openFullSize(anchor?: Element | null) {
+  if (selectedCase.value) overlay.openOverlay('case', selectedCase.value, anchor)
+}
 
 function caseLabel(c: CaseItem): string {
   return c.name || c.fullName || c.stableKey
@@ -771,6 +895,13 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             <span>Overview</span>
           </button>
           <span class="head-spacer" />
+          <!-- THE ONE LIVE DOT (S5, §8.5): the SSE connection's state on
+               the list pane's head — spring pulse = live, muted =
+               retrying; no second dot anywhere on the surface -->
+          <TorLiveDot
+            :state="live.conn"
+            testid="cases-live-dot"
+          />
           <ToolbarMore
             v-if="compact"
             label="Test cases toolbar, more actions"
@@ -784,32 +915,29 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             <!-- THE GROUPING SELECT (P1-4): the run's 'Flat ▾' control —
                  the tree-menu-btn pattern the report's sidebar ships,
                  options Flat / By package -->
-            <div
-              class="groupsel"
-              @keydown="onGroupselKey"
+            <TorPopover
+              v-model:open="groupMenuOpen"
+              kind="menu"
+              label="Group the list"
+              placement="bottom-start"
             >
-              <button
-                type="button"
-                class="groupsel-btn"
-                aria-haspopup="menu"
-                :aria-expanded="groupMenuOpen"
-                title="Group the list"
-                data-testid="cases-grouping"
-                @click="groupMenuOpen = !groupMenuOpen"
-              >
-                <span class="groupsel-label">{{ tree ? 'By package' : 'Flat' }}</span>
-                <span
-                  class="groupsel-caret"
-                  :class="{ open: groupMenuOpen }"
-                  aria-hidden="true"
-                >▾</span>
-              </button>
-              <div
-                v-if="groupMenuOpen"
-                class="groupsel-pop"
-                role="menu"
-                aria-label="Group the list"
-              >
+              <template #trigger="{ props: tp }">
+                <button
+                  v-bind="tp"
+                  type="button"
+                  class="groupsel-btn"
+                  title="Group the list"
+                  data-testid="cases-grouping"
+                >
+                  <span class="groupsel-label">{{ tree ? 'By package' : 'Flat' }}</span>
+                  <span
+                    class="groupsel-caret"
+                    :class="{ open: groupMenuOpen }"
+                    aria-hidden="true"
+                  >▾</span>
+                </button>
+              </template>
+              <div class="groupsel-pop">
                 <button
                   type="button"
                   class="groupsel-item"
@@ -851,7 +979,8 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                   >✓</span>
                 </button>
               </div>
-            </div>
+            </TorPopover>
+
             <button
               class="quiet-toggle"
               :class="{ on: showHidden }"
@@ -1056,6 +1185,16 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         :data-vstart="vStart"
         :data-vend="vEnd"
       >
+        <!-- THE NEW-ITEMS PILL (S5, §8.5 row 2): sticky at the scroller's
+             top — arrivals from a live true-up wait here while the
+             reader is anywhere but the top of a newest-first order;
+             Show merges + scrolls to them -->
+        <TorNewItemsPill
+          :count="liveList.pendingCount.value"
+          noun="cases"
+          testid="cases-new-items"
+          @reveal="onRevealPending"
+        />
         <!-- THE VIRTUAL WINDOW (add-web-scale): the flat list mounts only
              the rows inside the viewport (+ overscan) — two spacer divs
              stand in for the loaded-but-unmounted rows so 10,000 rows
@@ -1312,10 +1451,10 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
           type="button"
           class="rp-iconbtn"
           :disabled="!selectedCase"
-          title="Full size: the case detail alone in a centered dialog"
+          title="Full size: the case detail alone, fullscreen"
           aria-label="Full size case details"
           data-testid="cases-fullsize"
-          @click="fullSize = true"
+          @click="openFullSize($event.currentTarget as Element)"
         >
           <TorIcon
             name="fullscreen"
@@ -1392,45 +1531,25 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
       />
     </DetailSheet>
 
-    <!-- P1-5: full size — the case detail alone in a centered dialog
-         (the report's ⤢ verb; NModal owns Esc + the click-away) -->
-    <NModal
-      :show="fullSize"
-      class="case-fullsize-modal"
-      @update:show="(v: boolean) => (fullSize = v)"
+    <!-- P1-5 → S5 (§7.8 rung 5): full size — the case detail alone in a
+         TorFullscreen ARTIFACT: its open state IS the `?fs=case:<id>`
+         query rung (Back closes it staying on the split, a shared URL
+         reopens it), the panel grows from the ⤢ button, and Esc/outside
+         are the layer stack's -->
+    <TorFullscreen url-key="fs"
+      :open="fullSize"
+      :title="fullSizeTitle"
+      subtitle="Full-size case details"
+      @close="overlay.closeOverlay()"
     >
-      <div
-        v-if="fullSize"
-        class="case-fullsize"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Full-size case details"
-      >
-        <header class="case-fullsize-bar">
-          <span class="case-fullsize-title">{{ fullSizeTitle }}</span>
-          <button
-            type="button"
-            class="rp-iconbtn"
-            title="Close (Esc)"
-            aria-label="Close full-size details"
-            data-testid="case-fullsize-close"
-            @click="fullSize = false"
-          >
-            <TorIcon
-              name="x"
-              :size="14"
-            />
-          </button>
-        </header>
-        <div class="case-fullsize-body">
-          <CaseDetailView
-            v-if="selectedCase"
-            :key="selectedCase"
-            :embedded="true"
-          />
-        </div>
+      <div class="case-fullsize-body">
+        <CaseDetailView
+          v-if="selectedCase"
+          :key="selectedCase"
+          :embedded="true"
+        />
       </div>
-    </NModal>
+    </TorFullscreen>
   </section>
 </template>
 
@@ -1991,39 +2110,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   padding: var(--tor-space-4) var(--tor-space-5) var(--tor-space-6);
 }
 
-/* P1-5: the full-size dialog — the report's rp-fullsize anatomy,
- * mirrored (centered, capped, its own scrolling body) */
-.case-fullsize {
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, 94vw);
-  max-height: 92dvh;
-  border-radius: var(--tor-radius-pane);
-  border: 1px solid var(--color-border-default);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
-  overflow: hidden;
-}
-.case-fullsize-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
-  min-height: 44px;
-  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-4);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-}
-.case-fullsize-title {
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* P1-5 → S5: the full-size rung is TorFullscreen — the primitive owns
+ * the panel anatomy (surface, header, close); only the CONTENT's
+ * scrolling column stays here */
 .case-fullsize-body {
   flex: 1;
   min-height: 0;

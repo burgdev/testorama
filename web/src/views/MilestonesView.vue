@@ -356,7 +356,7 @@ async function commitCreate() {
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
 }
 .subtitle {
   margin: 0;
@@ -395,7 +395,7 @@ async function commitCreate() {
 }
 .tab[aria-selected='true'] {
   color: var(--color-nav-item-text-active);
-  font-weight: 600;
+  font-weight: 500;
   border-bottom-color: var(--color-intent-primary-bg);
 }
 .tab-count {

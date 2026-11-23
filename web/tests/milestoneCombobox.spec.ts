@@ -85,6 +85,24 @@ async function openBox(w: ReturnType<typeof mount>) {
   await flushPromises()
 }
 
+// S5: the dropdown rides TorPopover — its panel teleports to the
+// layer container at the document level, so panel-content queries go
+// through the DOCUMENT (the component root only holds the trigger)
+const popEl = (sel: string) => document.querySelector(sel)
+const popAll = (sel: string) => Array.from(document.querySelectorAll(sel))
+const popText = (sel: string) => popEl(sel)?.textContent ?? ''
+const popClick = (sel: string) => {
+  popEl(sel)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+}
+/** typing into the teleported search input the native way */
+async function typeInto(sel: string, value: string) {
+  const input = popEl(sel) as HTMLInputElement | null
+  if (!input) return
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await flushPromises()
+}
+
 describe('MilestoneCombobox', () => {
   it('fires ZERO milestone fetches on mount (lazy: the report page stays quiet)', async () => {
     stubList()
@@ -122,9 +140,9 @@ describe('MilestoneCombobox', () => {
     stubList()
     const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
     await openBox(w)
-    const opts = w.findAll('[data-testid="mst-opt-milestone"]')
+    const opts = popAll('[data-testid="mst-opt-milestone"]')
     expect(opts).toHaveLength(1)
-    expect(opts[0]!.text()).toContain('1.4.0')
+    expect(opts[0]!.textContent ?? '').toContain('1.4.0')
   })
 
   it('picks a milestone: POSTs the manual assignment and emits', async () => {
@@ -142,13 +160,15 @@ describe('MilestoneCombobox', () => {
     })
     const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
     await openBox(w)
-    await w.find('[data-testid="mst-opt-milestone"]').trigger('click')
+    popClick('[data-testid="mst-opt-milestone"]')
     await flushPromises()
     expect(posts).toHaveLength(1)
     expect(posts[0]!.url).toContain('/testruns/l1/milestone')
     expect(posts[0]!.body).toEqual({ milestoneId: 'mst_open' })
     expect(w.emitted('assigned')).toEqual([['mst_open']])
-    expect(w.find('[data-testid="milestone-pop"]').exists()).toBe(false)
+    // the panel leaves through TorPopover's 120ms exit fade — the OPEN
+    // panel is what must be gone
+    expect(document.querySelector('.tor-pop:not(.tor-pop-closing) [data-testid="milestone-pop"]')).toBeNull()
   })
 
   it('creates a new milestone and assigns it (one flow)', async () => {
@@ -161,11 +181,10 @@ describe('MilestoneCombobox', () => {
     })
     const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
     await openBox(w)
-    await w.find('[data-testid="milestone-search"]').setValue('1.6.0')
-    await flushPromises()
-    const create = w.find('[data-testid="mst-opt-create"]')
-    expect(create.text()).toContain('1.6.0')
-    await create.trigger('click')
+    await typeInto('[data-testid="milestone-search"]', '1.6.0')
+    const create = popEl('[data-testid="mst-opt-create"]')
+    expect(create?.textContent ?? '').toContain('1.6.0')
+    popClick('[data-testid="mst-opt-create"]')
     await flushPromises()
     const post = apiMock.mock.calls.find((c) => (c[1] as { method?: string })?.method === 'POST')
     expect(String(post?.[0])).toContain('/milestones')
@@ -193,23 +212,23 @@ describe('MilestoneCombobox', () => {
     })
     const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
     await openBox(w)
-    await w.find('[data-testid="milestone-search"]').setValue('1.6.0')
+    await typeInto('[data-testid="milestone-search"]', '1.6.0')
     await flushPromises()
-    await w.find('[data-testid="mst-opt-create"]').trigger('click')
+    popClick('[data-testid="mst-opt-create"]')
     await flushPromises()
     // create landed, assign failed: dropdown open, guidance visible
     expect(created).toBe(1)
-    expect(w.find('[data-testid="milestone-pop"]').exists()).toBe(true)
-    expect(w.find('[data-testid="milestone-action-error"]').text()).toContain('pick the milestone again')
+    expect(popEl('[data-testid="milestone-pop"]')).toBeTruthy()
+    expect(popText('[data-testid="milestone-action-error"]')).toContain('pick the milestone again')
     // the created milestone is now cached and pickable under its name
-    await w.find('[data-testid="milestone-search"]').setValue('1.6.0')
+    await typeInto('[data-testid="milestone-search"]', '1.6.0')
     await flushPromises()
-    expect(w.find('[data-testid="mst-opt-create"]').exists()).toBe(false)
-    const opt = w.find('[data-testid="mst-opt-milestone"]')
-    expect(opt.text()).toContain('1.6.0')
+    expect(popEl('[data-testid="mst-opt-create"]')).toBeNull()
+    const opt = popEl('[data-testid="mst-opt-milestone"]')
+    expect(opt?.textContent ?? '').toContain('1.6.0')
     // the retry ASSIGNS the created id — no second create POST
     assignFails = false
-    await opt.trigger('click')
+    popClick('[data-testid="mst-opt-milestone"]')
     await flushPromises()
     expect(created).toBe(1)
     expect(assignAttempts).toBe(2)
@@ -227,7 +246,7 @@ describe('MilestoneCombobox', () => {
       attachTo: document.body,
     })
     await openBox(w)
-    await w.find('[data-testid="mst-opt-clear"]').trigger('click')
+    popClick('[data-testid="mst-opt-clear"]')
     await flushPromises()
     const assign = apiMock.mock.calls.find((c) => String(c[0]).includes('/testruns/l1/milestone'))
     expect(assign?.[1]?.body).toEqual({ milestoneId: '' })
@@ -247,10 +266,10 @@ describe('MilestoneCombobox', () => {
     })
     const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
     await openBox(w)
-    await w.find('[data-testid="mst-opt-milestone"]').trigger('click')
+    popClick('[data-testid="mst-opt-milestone"]')
     await flushPromises()
-    expect(w.find('[data-testid="milestone-pop"]').exists()).toBe(true)
-    expect(w.find('[data-testid="milestone-action-error"]').text()).toContain('merge runs into')
+    expect(popEl('[data-testid="milestone-pop"]')).toBeTruthy()
+    expect(popText('[data-testid="milestone-action-error"]')).toContain('merge runs into')
     expect(w.emitted('assigned')).toBeUndefined()
   })
 
@@ -258,7 +277,7 @@ describe('MilestoneCombobox', () => {
     apiMock.mockRejectedValue(Object.assign(new Error('not found'), { status: 404 }))
     const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
     await openBox(w)
-    expect(w.find('[data-testid="milestone-load-error"]').text()).toContain('not mounted')
+    expect(popText('[data-testid="milestone-load-error"]')).toContain('not mounted')
   })
 
   it('navigates by keyboard and commits on Enter', async () => {
@@ -270,9 +289,9 @@ describe('MilestoneCombobox', () => {
     })
     const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
     await openBox(w)
-    const search = w.find('[data-testid="milestone-search"]')
-    await search.trigger('keydown', { key: 'ArrowDown' })
-    await search.trigger('keydown', { key: 'Enter' })
+    const search = popEl('[data-testid="milestone-search"]')
+    search?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    search?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flushPromises()
     expect(w.emitted('assigned')).toEqual([['mst_open']])
   })

@@ -264,7 +264,7 @@ async function runApply() {
 .nums dd {
   margin: 0;
   font-size: var(--tor-text-sm);
-  font-weight: 600;
+  font-weight: 500;
 }
 .note {
   margin: 0;

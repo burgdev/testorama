@@ -453,7 +453,7 @@ async function remove(l: DefectLinkView) {
   margin: 0 0 2px;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
-  font-weight: 600;
+  font-weight: 500;
 }
 .lt-group-count {
   color: var(--color-text-muted);

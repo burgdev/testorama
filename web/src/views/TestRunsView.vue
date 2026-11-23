@@ -17,7 +17,8 @@ import { api, downloadUrl, storedKey } from '@/api/client'
 import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
 import { quoteValue } from '@/lib/rsql'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { relTime } from '@/lib/format'
+import { EMPTY_VALUE, relTime } from '@/lib/format'
+import { copyText } from '@/lib/clipboard'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { useFilterEditStore } from '@/stores/filterEdit'
@@ -26,6 +27,9 @@ import { useViewport } from '@/lib/viewport'
 import { useUserPref } from '@/composables/useUserPref'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
+import { useLiveList } from '@/composables/useLiveList'
+import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
+import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import { apiBase } from '@/lib/runtimeEnv'
 import { DOCS_LINKS } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
@@ -210,6 +214,10 @@ async function fetchTestruns(keep = false) {
   walking.value = false
   error.value = null
   walkFailedAt.value = null
+  // a full load replaces the list the pill's held rows belong to — the
+  // walk IS the truth-sync (input change or manual refresh); anything
+  // held is stale by construction
+  liveList.clear()
   try {
     const params: Record<string, string | number | undefined> = {
       limit: groupBy.value ? 50 : WALK_PAGE,
@@ -466,6 +474,20 @@ function flashRun(testrunId: string) {
   flashSeq.value = { ...flashSeq.value, [testrunId]: (flashSeq.value[testrunId] ?? 0) + 1 }
 }
 
+/** ── THE LIVE LIST (S5, DESIGN §8.5 row 2 — the runs list adopts
+ *  the shared where-is-the-user decision): arrivals from a background
+ *  refresh NEVER shift rows under the user. At the top of a
+ *  newest-first order with the pointer clear they land (the row's
+ *  flash); anywhere else they wait in the TorNewItemsPill until the
+ *  user asks. The transport stays this view's own (the SSE store +
+ *  mergeArrivals' page-one merge) — useLiveList owns only the
+ *  land/hold verdict so the runs list, the defects registry, the
+ *  cases list and the report cannot drift. */
+const liveList = useLiveList<TestRunItem>({
+  keyOf: (r) => r.id,
+  newestFirst: () => /:desc$/.test(order.value),
+})
+
 /** Arrivals + grouping changes insert/remove rows — a refetch under the
  *  CURRENT RSQL is the only honest answer (non-matching testruns simply
  *  don't appear; no client-side guessing). Debounced 1.5s so a burst of
@@ -512,17 +534,22 @@ async function mergeArrivals() {
     if (mySeq !== loadSeq) return
     loadedProject = project.value
     const page = env.data ?? []
-    // merge by id: settled rows take the fresh snapshot at their slot
+    // THE LIVE VERDICT (§8.5 rows 1–2): useLiveList classifies the page
+    // against the rendered list — known ids settle in place (row 1:
+    // counters tick, nothing moves); arrivals land ONLY at the top of a
+    // newest-first order with the pointer clear, everything else waits
+    // in the pill (row 2: never shift rows under the user)
+    const verdict = liveList.classify(page, items.value)
     const at = new Map(items.value.map((r, i) => [r.id, i] as const))
-    const fresh: TestRunItem[] = []
     const next = items.value.slice()
-    for (const row of page) {
+    for (const row of verdict.updates) {
       const i = at.get(row.id)
       if (i !== undefined) next[i] = row
-      else fresh.push(row)
     }
+    if (verdict.land.length)
+      items.value = /:asc$/.test(order.value) ? [...next, ...verdict.land] : [...verdict.land, ...next]
+    else items.value = next
     total.value = env.page?.total ?? next.length
-    items.value = /:asc$/.test(order.value) ? [...next, ...fresh] : [...fresh, ...next]
     if (walkFailedAt.value)
       walkFailedAt.value = { loaded: items.value.length, total: total.value }
   } catch {
@@ -613,6 +640,18 @@ async function settleRow(testrunId: string) {
   } catch {
     /* the debounced arrivals refetch will true the row up */
   }
+}
+
+/** the pill's click (§8.5 row 2): merge the drained rows where the
+ *  current order puts them — newest-first prepends at the top, an asc
+ *  order appends at the end — and let useLiveList scroll to the
+ *  arrival anchor */
+function onRevealPending() {
+  const rows = liveList.reveal()
+  const known = new Set(items.value.map((r) => r.id))
+  const fresh = rows.filter((r) => !known.has(r.id))
+  if (!fresh.length) return
+  items.value = /:asc$/.test(order.value) ? [...items.value, ...fresh] : [...fresh, ...items.value]
 }
 
 function onVisibility() {
@@ -736,6 +775,46 @@ watch(cardsEl, (el) => {
   onBeforeUnmount(() => ro.disconnect())
 })
 
+// ── THE LIVE PROBES' SCROLL HOST (§8.5): the element that ACTUALLY
+// scrolls the runs list owns the at-top/hover verdict. The per-pane
+// law scrolls the SHELL MAIN, not the table (the table's .tscroll is
+// horizontal-only), so the host is resolved by walking up from the
+// mounted surface to the first vertically-scrollable ancestor; a
+// short list scrolls nothing (null = at top, arrivals land)
+const runTableEl = ref<{ scrollEl: HTMLElement | null } | null>(null)
+
+/** the first ancestor (or the element itself) that scrolls VERTICALLY */
+function verticalScrollHost(el: HTMLElement | null): HTMLElement | null {
+  let node: HTMLElement | null = el
+  while (node) {
+    const oy = getComputedStyle(node).overflowY
+    if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight) return node
+    node = node.parentElement
+  }
+  return null
+}
+
+function rebindLiveHost(): void {
+  const surface =
+    view.value === 'table' && !groupBy.value
+      ? (runTableEl.value?.scrollEl ?? null)
+      : (cardsEl.value ?? null)
+  // a list still filling its pane resolves null — that IS the truth
+  // (nothing to scroll = the reader is at the top); re-resolve as the
+  // walk grows the list (the length watch below)
+  liveList.container.value = verticalScrollHost(surface) ?? surface
+}
+watch(
+  () =>
+    view.value === 'table' && !groupBy.value
+      ? (runTableEl.value?.scrollEl ?? null)
+      : (cardsEl.value ?? null),
+  () => rebindLiveHost(),
+)
+// rows landing change WHO scrolls (main gains overflow once the list
+// outgrows the pane) — the host follows the loaded length
+watch(() => items.value.length, () => rebindLiveHost())
+
 // --- THE HONEST SUBTITLE (overhaul-grouping task 2 + 4): counts RUNS,
 // never groups-as-runs; under latest-per-group the global count and
 // the last-run recency describe the SELECTED runs only (spec
@@ -765,7 +844,7 @@ const subtitle = computed(() => {
       ? `${rendered.toLocaleString()} test run${rendered === 1 ? '' : 's'}, latest per group`
       : `latest run of the top ${rendered} of ${total.value} groups`
     const last = globalLastStart.value
-    return `${scope}${match} · last run ${last ? relTime(last) : '—'}`
+    return `${scope}${match} · last run ${last ? relTime(last) : EMPTY_VALUE}`
   }
   const scope = allShown
     ? `${runsSum.toLocaleString()} test run${runsSum === 1 ? '' : 's'} in ${total.value.toLocaleString()} group${total.value === 1 ? '' : 's'}`
@@ -804,12 +883,12 @@ const uploadCommand = computed(
 )
 const uploadCopied = ref(false)
 async function copyUploadCommand() {
-  try {
-    await navigator.clipboard.writeText(uploadCommand.value)
+  // copyText (L3's one helper): the insecure-context fallback lives
+  // there — the slab stays selectable either way
+  const ok = await copyText(uploadCommand.value)
+  if (ok) {
     uploadCopied.value = true
     setTimeout(() => (uploadCopied.value = false), 2000)
-  } catch {
-    /* clipboard unavailable (insecure context) — the slab stays selectable */
   }
 }
 /** the honest login note (the command adapts to the server it names):
@@ -906,10 +985,13 @@ onBeforeUnmount(() => loadSeq++)
             data-testid="live-auto"
             @click="auto = !auto"
           >
-            <span
-              class="live-dot"
-              :class="liveActive ? 'tor-live-dot' : 'off'"
-              aria-hidden="true"
+            <!-- THE ONE LIVE DOT (S5, §8.5): the SSE connection's state —
+                 spring pulse = live, muted = retrying; the pill's own
+                 word carries the Auto toggle (the user's pause), the dot
+                 never duplicates it -->
+            <TorLiveDot
+              :state="live.conn"
+              testid="runs-live-dot"
             />
             Auto
           </button>
@@ -1172,6 +1254,15 @@ onBeforeUnmount(() => loadSeq++)
         :data-vstart="cardsVlist.start.value"
         :data-vend="cardsVlist.end.value"
       >
+        <!-- THE NEW-ITEMS PILL (§8.5 row 2): sticky at the scroller's top —
+             arrivals wait here while the reader is anywhere but the top
+             of a newest-first order; Show merges + scrolls to them -->
+        <TorNewItemsPill
+          :count="liveList.pendingCount.value"
+          noun="testruns"
+          testid="runs-new-items"
+          @reveal="onRevealPending"
+        />
         <div
           v-if="cardsVlist.padTop.value > 0"
           :style="{ height: `${cardsVlist.padTop.value}px` }"
@@ -1208,6 +1299,7 @@ onBeforeUnmount(() => loadSeq++)
     </template>
     <TestRunTable
       v-else
+      ref="runTableEl"
       :project="project"
       :items="items"
       :groups="groups"
@@ -1216,7 +1308,9 @@ onBeforeUnmount(() => loadSeq++)
       :total="total"
       :walking="walking"
       :flash-seq="flashSeq"
+      :pending-count="liveList.pendingCount.value"
       @update:order="setOrder"
+      @reveal="onRevealPending"
       @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
     />
   </section>
@@ -1239,7 +1333,7 @@ onBeforeUnmount(() => loadSeq++)
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
 }
 .subtitle {
   margin: 2px 0 0;
@@ -1379,10 +1473,6 @@ onBeforeUnmount(() => loadSeq++)
 }
 .live-pill:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
-}
-.live-dot.off {
-  background: var(--color-border-strong);
-  animation: none;
 }
 .refresh {
   display: inline-flex;

@@ -6,14 +6,16 @@
  * consequence-first), inline rename (the old name keeps resolving as an
  * alias), merge-into, and delete (refuses while runs are assigned).
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import type { MilestoneCaseItem, MilestoneItem } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { absTime, relTime } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useSpaceNav } from '@/lib/spaceNav'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
+import TorEntityId from '@/components/ui/TorEntityId.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { deleteMilestone, fetchMilestone, fetchMilestoneCases, mergeMilestones, patchMilestone } from './api'
 import { readinessOf, readinessSummary, transitionsOf, verdictBadge, verdictFrozen } from './milestones'
@@ -24,6 +26,7 @@ const props = defineProps<{ project: string; milestones: MilestoneItem[] }>()
 const emit = defineEmits<{ (e: 'changed'): void }>()
 
 const toast = useToastStore()
+const { projectParams } = useSpaceNav()
 
 // ── the scroll-fade scroller (fable Block 0 R5, §2.3): narrow/compact
 // scrolls the table inside [data-scroll] with edge fades (only while
@@ -200,102 +203,66 @@ async function transition(m: MilestoneItem, to: string) {
   }
 }
 
-// ── the row menu ──────────────────────────────────────────────────────────
+// ── the row menu (S5, §3.6: TorPopover owns open/outside/Esc — the
+// ONE engine; the arrow roving stays here, the picker law) ─────────
 
 const menuFor = ref('')
-/** the teleported menu's viewport coords (fixed; set from the trigger
- *  at open — scroll closes the menu instead of letting it detach) */
-const menuStyle = ref<Record<string, string>>({})
-/** the teleported menu element (refs bind through Teleport; a
- *  FUNCTION ref — a string ref inside the v-for collects an array,
- *  the renameInput lesson two screens up) */
+/** the OPEN panel's element (only one menu renders at a time; a
+ * FUNCTION ref — a string ref inside the v-for collects an array,
+ * the renameInput lesson two screens up) */
 const menuEl = ref<HTMLElement | null>(null)
 function setMenuEl(el: unknown) {
   menuEl.value = el instanceof HTMLElement ? el : null
 }
 
-function toggleMenu(id: string) {
-  if (menuFor.value === id) {
-    menuFor.value = ''
-    return
-  }
+/** the popover's v-model: opening one row closes any other (the
+ * one-open grammar menuFor always had) */
+function onMenuOpen(id: string, v: boolean) {
+  menuFor.value = v ? id : ''
+}
+
+/** opening moves focus INTO the menu's first item (the popover law:
+ * the panel lives far from the trigger in tab order, so the arrows
+ * and Escape work where the user actually is); preventScroll keeps
+ * the browser's focus-scroll from fighting the panel's placement */
+watch(menuFor, (v) => {
+  if (!v) return
+  void nextTick(() =>
+    menuEl.value
+      ?.querySelector<HTMLElement>('button.menu-item:not(:disabled)')
+      ?.focus({ preventScroll: true }),
+  )
+})
+
+/** the trigger's ↓/↑ open focused at the matching end (WAI-ARIA menu
+ * keys — the report's actions-menu grammar) */
+function openRowMenu(id: string, from: 'first' | 'last' = 'first') {
+  if (menuFor.value === id) return
   menuFor.value = id
   void nextTick(() => {
-    positionMenu()
-    // the popover law: opening a menu moves focus INTO it (the menu
-    // lives at body level — far from the trigger in tab order), so
-    // Escape/arrows work where the user actually is. preventScroll:
-    // the browser's focus-scroll would trip the scroll-closer below
-    // and slam the menu shut the instant it opens
-    menuEl.value?.querySelector<HTMLElement>('button.menu-item:not(:disabled)')?.focus({ preventScroll: true })
+    const items = menuEl.value?.querySelectorAll<HTMLElement>('button.menu-item:not(:disabled)')
+    if (!items?.length) return
+    ;(from === 'first' ? items[0] : items[items.length - 1])!.focus({ preventScroll: true })
   })
 }
 
-/** close + hand focus back to the ⋮ (§2.6) */
-function closeRowMenu() {
-  const id = menuFor.value
-  menuFor.value = ''
-  if (id) rowMenuBtns.get(id)?.focus()
-}
-
-function positionMenu() {
-  const btn = rowMenuBtns.get(menuFor.value)
-  if (!btn) return
-  const r = btn.getBoundingClientRect()
-  // right-aligned under the ⋮ (fixed positioning: the menu floats at
-  // the viewport, body-level — safe above every contained scroller)
-  menuStyle.value = {
-    top: `${Math.round(r.bottom) + 4}px`,
-    right: `${Math.round(window.innerWidth - r.right)}px`,
-  }
-}
-
-/** ANY scroll (the pane, the table scroller, the page) either
- *  REPOSITIONS the menu under its ⋮ (the row is still on screen — the
- *  menu tracks it like a sticky popover) or closes it (the anchor
- *  left the viewport). A plain close-on-scroll would also eat the
- *  browser's queued scroll event that lands right after the opening
- *  click (measured: .tscroll fires its scroll event 1ms AFTER the
- *  click that opened the menu). */
-function onAnyScroll() {
-  const open = menuFor.value
-  const btn = open ? rowMenuBtns.get(open) : undefined
-  if (!open || !btn) return
-  const r = btn.getBoundingClientRect()
-  if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) {
-    menuFor.value = ''
-  } else {
-    positionMenu()
-  }
-}
-
-/** a pointerdown outside the trigger and the menu closes (the popover
- *  law — the same one ToolbarMore ships) */
-function onDocPointerdown(e: PointerEvent) {
-  const open = menuFor.value
-  if (!open) return
-  const btn = rowMenuBtns.get(open)
-  const t = e.target as Node
-  if (btn?.contains(t) || menuEl.value?.contains(t)) return
-  menuFor.value = ''
-}
-
-watch(menuFor, (v) => {
-  if (v) {
-    window.addEventListener('scroll', onAnyScroll, true)
-    document.addEventListener('pointerdown', onDocPointerdown)
-  } else {
-    window.removeEventListener('scroll', onAnyScroll, true)
-    document.removeEventListener('pointerdown', onDocPointerdown)
-  }
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('scroll', onAnyScroll, true)
-  document.removeEventListener('pointerdown', onDocPointerdown)
-})
-
+/** WAI-ARIA menu keys: ↑/↓ roam the items, Home/End jump; Escape is
+ * the layer stack's (§7.3's one owner — its close returns focus to
+ * the ⋮ trigger) */
 function onMenuKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') closeRowMenu()
+  const menu = e.currentTarget as HTMLElement | null
+  const items = menu
+    ? Array.from(menu.querySelectorAll<HTMLElement>('button.menu-item:not(:disabled)'))
+    : []
+  const idx = items.indexOf(document.activeElement as HTMLElement)
+  const move = (to: number) => {
+    e.preventDefault()
+    items[Math.max(0, Math.min(items.length - 1, to))]?.focus()
+  }
+  if (e.key === 'ArrowDown') move(idx < 0 ? 0 : idx + 1)
+  else if (e.key === 'ArrowUp') move(idx < 0 ? items.length - 1 : idx - 1)
+  else if (e.key === 'Home') move(0)
+  else if (e.key === 'End') move(items.length - 1)
 }
 
 // ── merge (into a target; old name keeps resolving) ───────────────────────
@@ -325,7 +292,7 @@ async function commitMerge(m: MilestoneItem) {
   const into = mergeTarget.value
   if (!into || actingId.value) return
   // confirm BEFORE closing the picker (ux-overhaul F4: the inline strip,
-  // never window.confirm): a cancel keeps the picker and the chosen
+  // never a native confirm): a cancel keeps the picker and the chosen
   // target on screen (nothing is lost to a closed dialog)
   confirming.value = { kind: 'merge', m }
 }
@@ -557,34 +524,37 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
               </td>
               <td class="acts">
                 <span class="rowmenu">
-                  <button
-                    :ref="setMenuBtn(m.id)"
-                    type="button"
-                    class="iconbtn"
-                    :aria-expanded="menuFor === m.id"
-                    aria-label="Milestone actions"
-                    :data-testid="`milestone-menu-${m.name}`"
-                    @click="toggleMenu(m.id)"
-                    @keydown.escape.prevent="menuFor = ''"
+                  <!-- THE ROW MENU (S5, §3.6): TorPopover owns the open/
+                       outside/Esc core (one engine, one listener — the
+                       old hand-rolled teleport + document pointerdown +
+                       scroll tracking is gone); the trigger keeps its ⋮
+                       identity for the armed strips' focus return -->
+                  <TorPopover
+                    :open="menuFor === m.id"
+                    kind="menu"
+                    label="Milestone actions"
+                    placement="bottom-end"
+                    @update:open="(v: boolean) => onMenuOpen(m.id, v)"
                   >
-                    <TorIcon
-                      name="more"
-                      :size="14"
-                    />
-                  </button>
-                  <!-- TELEPORTED (R5): the table scroller carries contain:
-                     paint (the document-overflow law), which clips an
-                     in-table popover at the table's edge — the menu
-                     floats at the viewport instead (fixed, right-aligned
-                     under its ⋮; any scroll closes it) -->
-                  <Teleport to="body">
+                    <template #trigger="{ props: tp }">
+                      <button
+                        v-bind="tp"
+                        :ref="setMenuBtn(m.id)"
+                        type="button"
+                        class="iconbtn"
+                        :data-testid="`milestone-menu-${m.name}`"
+                        @keydown.down.prevent="openRowMenu(m.id, 'first')"
+                        @keydown.up.prevent="openRowMenu(m.id, 'last')"
+                      >
+                        <TorIcon
+                          name="more"
+                          :size="14"
+                        />
+                      </button>
+                    </template>
                     <div
-                      v-if="menuFor === m.id"
                       :ref="setMenuEl"
-                      class="pop menu teleported"
-                      :style="menuStyle"
-                      role="menu"
-                      aria-label="Milestone actions"
+                      class="pop menu"
                       @keydown="onMenuKeydown"
                     >
                       <button
@@ -626,7 +596,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                         Delete…
                       </button>
                     </div>
-                  </Teleport>
+                  </TorPopover>
                 </span>
               </td>
             </tr>
@@ -740,11 +710,17 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                           >known</span>
                         </td>
                         <td>
-                          <router-link
-                            :to="`/projects/${encodeURIComponent(project)}/testruns/${encodeURIComponent(c.testrunId)}/report`"
-                            class="tor-mono"
-                            :title="c.testrunId"
-                          >{{ shortRunId(c.testrunId) }}</router-link>
+                          <!-- THE RUN LINK (S5, §1.1: the hand-built
+                               /projects/... URL string is gone — the
+                               NAMED route through TorEntityId, the one
+                               id surface: short badge, full id in the
+                               title, the entity's own link shape) -->
+                          <TorEntityId
+                            :id="c.testrunId"
+                            kind="run"
+                            action="link"
+                            :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: c.testrunId } }"
+                          />
                         </td>
                         <td>{{ relTime(c.updatedAt) }}</td>
                       </tr>
@@ -797,7 +773,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                     Cancel
                   </button>
                   <!-- ux-overhaul F4: the T2 confirm lives HERE, in place under
-                     the picker (never window.confirm) -->
+                     the picker (never a native confirm) -->
                   <ConsequenceStrip
                     v-if="confirming && confirming.kind === 'merge' && confirming.m.id === m.id"
                     class="merge-confirm"
@@ -1186,14 +1162,6 @@ button.chip.on {
 .iconbtn:hover {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
-}
-
-/* the teleported row menu (R5): fixed at the viewport, right-aligned
- * under its ⋮ — body-level, above every contained scroller */
-.pop.menu.teleported {
-  position: fixed;
-  margin: 0;
-  z-index: 1000;
 }
 
 /* ── narrow + compact: the scroll-fade table (Block 0 R5, §2.3) ────────

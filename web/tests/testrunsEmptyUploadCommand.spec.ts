@@ -118,6 +118,9 @@ describe('the empty testruns state carries the first-upload on-ramp (B1A-14)', (
   it('the copy button writes the exact rendered command to the clipboard', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.assign(navigator, { clipboard: { writeText } })
+    // S5 (L3): the button routes through lib/clipboard's copyText,
+    // which gates on isSecureContext — jsdom defaults it false
+    window.isSecureContext = true
     const { w } = await mountRuns()
     const cmd = w.find('[data-testid="testruns-empty-upload-command"]').text()
     const btn = w.find('[data-testid="testruns-empty-copy"]')
@@ -128,6 +131,7 @@ describe('the empty testruns state carries the first-upload on-ramp (B1A-14)', (
     expect(writeText).toHaveBeenCalledTimes(1)
     expect(writeText).toHaveBeenCalledWith(cmd)
     expect(btn.text()).toBe('Copied')
+    delete (window as unknown as { isSecureContext?: boolean }).isSecureContext
   })
 
   it('the login note appears exactly on a server with a login (never on auth=none)', async () => {

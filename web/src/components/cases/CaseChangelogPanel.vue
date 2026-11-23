@@ -11,6 +11,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, storedKey } from '@/api/client'
 import type { ChangelogEntry, ListEnvelope } from '@/api/types'
 import { absTime, relTime, shortDate } from '@/lib/format'
+import { shortCaseRevisionId } from '@/lib/caseIdentity'
 import { useLiveStore } from '@/stores/live'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -102,12 +103,6 @@ function revisionMeta(e: ChangelogEntry): RevisionMeta | null {
     tag: typeof after.tag === 'string' && after.tag ? after.tag : undefined,
     value: typeof after.value === 'string' ? after.value : undefined,
   }
-}
-
-/** the short CREV badge (the display law; the full id rides titles) */
-function crevShort(id: string): string {
-  const body = id.startsWith('crev_') ? id.slice(5) : id
-  return body.length < 7 ? id : `CREV-${body.slice(-7).toUpperCase()}`
 }
 
 /** compact value render for the snapshot columns */
@@ -238,7 +233,7 @@ onBeforeUnmount(() => {
             <span
               class="rev-id tor-mono"
               :title="revisionMeta(e)!.revision"
-            >{{ crevShort(revisionMeta(e)!.revision) }}</span>
+            >{{ shortCaseRevisionId(revisionMeta(e)!.revision) }}</span>
           </span>
           <span class="lactor">{{ actorShort(e.actor) }}</span>
           <span
@@ -320,7 +315,7 @@ onBeforeUnmount(() => {
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .head-note {

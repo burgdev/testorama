@@ -369,7 +369,14 @@ describe('MilestoneSourcesCard (project scope)', () => {
 
     await w.find('[data-testid="ms-delete-p1"]').trigger('click')
     await flushPromises()
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Existing testrun assignments stay'))
+    // S5 (§7.8 rung 4): the ask is TorDialog — the consequence copy in
+    // the DIALOG, never the native confirm; Delete confirms, the
+    // request fires
+    expect(window.confirm).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-testid="ms-delete-ask"]')).toBeTruthy()
+    expect(document.querySelector('.ms-ask-copy')?.textContent ?? '').toContain('Existing testrun assignments stay')
+    document.querySelector('[data-testid="ms-delete-confirm"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
     expect(apiMock.mock.calls.some((c) => String(c[0]).includes('/milestones/sources/p1') && String(c[1]?.method) === 'DELETE')).toBe(true)
 
     await w.find('[data-testid="ms-down-p1"]').trigger('click')

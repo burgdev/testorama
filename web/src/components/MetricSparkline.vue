@@ -9,6 +9,7 @@
  * hostile metric values never pass through HTML — text nodes only.
  */
 import { computed } from 'vue'
+import { EMPTY_VALUE } from '@/lib/format'
 
 const props = defineProps<{
   name: string
@@ -73,7 +74,7 @@ function fmt(v: number): string {
     <div class="spark-head">
       <span class="spark-name tor-mono">{{ name }}</span>
       <span class="spark-val tor-nums">
-        {{ last ? fmt(last.v) : '—' }}<span
+        {{ last ? fmt(last.v) : EMPTY_VALUE }}<span
           v-if="unit"
           class="spark-unit"
         >&nbsp;{{ unit }}</span><span
@@ -141,7 +142,7 @@ function fmt(v: number): string {
 }
 .spark-val {
   font-size: var(--tor-text-sm);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-primary);
   white-space: nowrap;
 }

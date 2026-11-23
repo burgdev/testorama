@@ -309,9 +309,9 @@ onBeforeUnmount(() => {
 }
 .owner-label {
   font-size: var(--tor-text-xs);
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
   margin-right: var(--tor-space-1);
 }

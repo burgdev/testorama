@@ -16,11 +16,13 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
-import { humanDuration, passRatePct, relTime } from '@/lib/format'
+import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import { stabilityTags, windowMedianMs, type StabilityTag } from '@/lib/runStability'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useStickyColumns } from '@/composables/useStickyColumns'
+import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import StatusLabel from './StatusLabel.vue'
 import CounterBar from './CounterBar.vue'
 import TorIcon from './TorIcon.vue'
@@ -38,6 +40,10 @@ const props = defineProps<{
    *  sequence on every in-place progress patch — the counters cell keys
    *  on it and its flash animation replays (reduced-motion: none) */
   flashSeq?: Record<string, number>
+  /** THE NEW-ITEMS PILL (S5, §8.5 row 2): arrivals held by the view's
+   *  useLiveList buffer — the pill rides the scroller's top and emits
+   *  reveal; 0/undefined renders nothing */
+  pendingCount?: number
 }>()
 
 const { projectParams } = useSpaceNav()
@@ -45,6 +51,8 @@ const { projectParams } = useSpaceNav()
 const emit = defineEmits<{
   'update:order': [value: string]
   open: [id: string]
+  /** the pill's Show: the view merges the drained rows + scrolls */
+  reveal: []
 }>()
 
 type SortKey = 'created' | 'start' | 'total' | 'verdict' | 'external_ref' | 'success_ratio'
@@ -101,15 +109,23 @@ async function onRowKeydown(e: KeyboardEvent, id: string) {
 const focusedRow = ref(-1)
 const rowEls = ref<HTMLTableRowElement[]>([])
 
-function testrunRef(l: TestRunItem): string {
-  return l.externalRef || l.title || l.id
-}
-
 /** identifier rendered ONCE: ref as the title line, with the human title
  *  as a secondary line only when it actually differs; tooltip carries the
- *  full pair so truncated cells stay complete (review P1: duplicated id). */
+ *  full pair so truncated cells stay complete (review P1: duplicated id).
+ *  THE FALLBACK IS shortId (S5, §3.7.3 — name fallbacks become
+ *  name || shortId): a raw 26-char ULID is never the resting label;
+ *  the tooltip then carries the FULL id (rule 9: readers quote it). */
+function testrunRef(l: TestRunItem): string {
+  return l.externalRef || l.title || shortRunId(l.id)
+}
 const hasDistinctTitle = (l: TestRunItem) =>
   !!(l.title && l.externalRef && l.title !== l.externalRef)
+
+/** the tooltip's identity: the REF (or human title), and under the
+ *  shortId FALLBACK the FULL id — rule 9's “full id in the title” */
+function testrunTitle(l: TestRunItem): string {
+  return l.externalRef || l.title || l.id
+}
 
 /** live lifecycle WITH an ended_at is normal (ended_at is the last
  *  result time, not "testrun over"); what IS inconsistent is a live testrun
@@ -139,7 +155,7 @@ function duration(l: TestRunItem): string {
  *  surfaces were fixed; one definition everywhere */
 function passRate(c: TestRunItem['counters']): string {
   const r = passRatePct(c)
-  return r === null ? '—' : `${r}%`
+  return r === null ? EMPTY_VALUE : `${r}%`
 }
 
 function flashOf(id: string): number {
@@ -206,6 +222,10 @@ const windowedItems = computed(() =>
 const scrollEl = ref<HTMLElement | null>(null)
 const fade = useScrollFades(scrollEl)
 useStickyColumns(scrollEl)
+
+/** the vlist scroller, exposed for the host's live probes (§8.5: the
+ *  at-top/hover verdict + the reveal scroll bind the REAL scroller) */
+defineExpose({ scrollEl })
 </script>
 
 <template>
@@ -221,6 +241,22 @@ useStickyColumns(scrollEl)
          scrolled content, so the fade reads on plain rows and colored
          chips alike; it rides the WRAP (never scrolls with content)
          and stays out of pointer events. -->
+    <!-- THE NEW-ITEMS PILL (S5, §8.5 row 2): sticky at the pane's top
+         — arrivals from a live true-up wait here while the reader is
+         anywhere but the top of a newest-first order. Hoisted OUT of
+         .tscroll (a sibling inside the wrap): .tscroll's
+         overflow-x:auto forces its computed overflow-y:auto, so a
+         sticky inside anchors to a box that never scrolls vertically
+         — the pill would ride away with the page exactly when the
+         reader is scrolled down. The wrap has no overflow, so the
+         sticky walks up to the shell <main> — the SAME host the
+         verticalScrollHost probes resolve (the §8.5 ruling). -->
+    <TorNewItemsPill
+      :count="pendingCount ?? 0"
+      noun="testruns"
+      testid="runs-new-items"
+      @reveal="emit('reveal')"
+    />
     <div
       ref="scrollEl"
       class="tscroll"
@@ -368,14 +404,14 @@ useStickyColumns(scrollEl)
               class="tor-mono groupkey"
               :class="ki === 0 ? 'pin pin-1 pin-last' : undefined"
             >
-              {{ g.group[k] ?? '—' }}
+              {{ g.group[k] ?? EMPTY_VALUE }}
             </td>
             <td class="tor-nums">
               {{ g.testruns }}
             </td>
             <td><CounterBar :counts="g.counters" /></td>
             <td class="tor-nums num">
-              {{ g.successRatio === null || g.successRatio === undefined ? '—' : `${Math.round(g.successRatio * 100)}%` }}
+              {{ g.successRatio === null || g.successRatio === undefined ? EMPTY_VALUE : `${Math.round(g.successRatio * 100)}%` }}
             </td>
           </tr>
         </tbody>
@@ -420,7 +456,7 @@ useStickyColumns(scrollEl)
                 <RouterLink
                   class="tor-mono ref"
                   :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
-                  :title="`${testrunRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
+                  :title="`${testrunTitle(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
                   @click.stop
                 >{{ testrunRef(l) }}</RouterLink>
                 <span
@@ -566,7 +602,7 @@ th {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-border-subtle);
   /* recessed strip inside the pane (the canvas step of the ramp) */
@@ -582,7 +618,7 @@ th button {
   font: inherit;
   color: inherit;
   text-transform: inherit;
-  letter-spacing: inherit;
+  letter-spacing: var(--tor-tracking-caps);
   cursor: pointer;
   padding: 0;
   border-radius: var(--tor-radius-control);

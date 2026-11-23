@@ -25,6 +25,7 @@ import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
 import {
   AUTO_CREATE_DEFAULT,
   AUTO_CREATE_KEY,
@@ -181,11 +182,17 @@ async function toggleEnabled(r: MilestoneSourceRow) {
   }
 }
 
+/** THE DELETE ASK (S5, §7.8 rung 4 — a global consequence: every
+ *  project deriving from a global rule changes): TorDialog, never the
+ *  native confirm. The armed row rides `deleteAsk`; the dialog's copy
+ *  names the rule and what survives (assignments stay). */
+const deleteAsk = ref<MilestoneSourceRow | null>(null)
+
 async function remove(r: MilestoneSourceRow) {
-  if (!window.confirm(`Delete "${r.name}"? Existing testrun assignments stay; only future derivation changes.`)) return
   try {
     await api(rowUrl(r.id), { method: 'DELETE' })
     toast.success(`"${r.name}" deleted`)
+    deleteAsk.value = null
     await load()
   } catch (err) {
     toast.error(`Not deleted: ${(err as Error).message}`)
@@ -609,7 +616,7 @@ const templateHint = computed(() => {
                 class="ghost small"
                 type="button"
                 :data-testid="`ms-delete-${r.id}`"
-                @click="remove(r)"
+                @click="deleteAsk = r"
               >
                 <TorIcon
                   name="trash"
@@ -769,6 +776,41 @@ const templateHint = computed(() => {
         </label>
       </fieldset>
     </template>
+
+    <!-- the delete ask (§7.8 rung 4): TorDialog — transient by type,
+         consequence-first copy, Cancel keeps everything -->
+    <TorDialog transient
+      :open="!!deleteAsk"
+      :title="deleteAsk ? `Delete '${deleteAsk.name}'?` : ''"
+      data-testid="ms-delete-ask"
+      @update:open="(v: boolean) => !v && (deleteAsk = null)"
+    >
+      <p class="ms-ask-copy">
+        {{
+          deleteAsk?.origin === 'global'
+            ? 'Every project deriving from this global rule changes. Existing testrun assignments stay; only future derivation changes.'
+            : 'Existing testrun assignments stay; only future derivation changes.'
+        }}
+      </p>
+      <template #footer>
+        <button
+          type="button"
+          class="ghost small"
+          data-testid="ms-delete-cancel"
+          @click="deleteAsk = null"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="primary small"
+          data-testid="ms-delete-confirm"
+          @click="deleteAsk && remove(deleteAsk)"
+        >
+          Delete
+        </button>
+      </template>
+    </TorDialog>
   </section>
 </template>
 
@@ -827,7 +869,7 @@ export default { name: 'MilestoneSourcesCard' }
   grid-column: 1 / -1;
   margin: 0;
   font-size: var(--tor-text-xs);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-secondary);
 }
 .f {

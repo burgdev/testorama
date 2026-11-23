@@ -687,7 +687,7 @@ onBeforeUnmount(() => {
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .feed {

@@ -11,6 +11,8 @@ import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { shortCaseId } from '@/lib/caseIdentity'
+import TorEntityId from '@/components/ui/TorEntityId.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 
 const route = useRoute()
@@ -57,17 +59,23 @@ watch(
       <p class="cm-kicker">
         Case metrics
       </p>
-      <h1 class="cm-title">
-        {{ caseName || caseId }}
-      </h1>
-      <RouterLink
-        v-if="caseName"
-        class="cm-sub tor-mono"
-        :to="{ name: 'case-detail', params: { ...projectParams(project), caseId } }"
-        title="Open the test case"
+      <h1
+        class="cm-title"
+        :title="caseName || caseId"
       >
-        {{ caseId }}
-      </RouterLink>
+        {{ caseName || shortCaseId(caseId) }}
+      </h1>
+      <!-- the id under the title is TorEntityId (S5, §3.7: the raw
+           24-char c-hash is never reader-facing — the short badge +
+           the full id in the title, the entity's own link shape) -->
+      <TorEntityId
+        v-if="caseName"
+        :id="caseId"
+        class="cm-sub"
+        kind="case"
+        action="link"
+        :to="{ name: 'case-detail', params: { ...projectParams(project), caseId } }"
+      />
     </header>
     <MetricHistoryPanel
       :project="project"
@@ -98,16 +106,16 @@ watch(
 .cm-kicker {
   margin: 0;
   font-size: var(--tor-text-2xs);
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .cm-title {
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
   overflow-wrap: anywhere;
 }
 .cm-sub {

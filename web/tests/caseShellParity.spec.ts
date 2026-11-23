@@ -347,7 +347,9 @@ describe('the fix-round UX laws', () => {
     expect(sel.text()).toContain('Flat')
     expect(w.find('[data-testid="cases-tree"]').exists()).toBe(false)
     await sel.trigger('click')
-    await w.find('[data-testid="cases-group-package"]').trigger('click')
+    // S5: the menu rides TorPopover — the panel teleports to the layer
+    // container, so the item click goes through the document
+    ;(document.querySelector('[data-testid="cases-group-package"]') as HTMLElement).click()
     // one navigation writes the structured view key
     expect(replaceMock.mock.calls.at(-1)![0].query.view).toBe('tree')
     w.unmount()
@@ -371,16 +373,18 @@ describe('the fix-round UX laws', () => {
     expect(full.attributes('disabled')).toBeDefined()
     expect(ext.attributes('disabled')).toBeDefined()
     w.unmount()
-    // selected: enabled, and ⤢ opens the centered dialog
+    // selected: enabled, and ⤢ opens the FULLSCREEN rung (S5, §7.8
+    // rung 5): a TorFullscreen artifact whose open state IS ?fs=case:
+    // <id> — open PUSHES, Back or the ✕ closes it staying on the split
     routeState.query = { case: 'c1' }
     const w2 = mount(CasesView, { attachTo: document.body })
     await flushPromises()
     expect(w2.find('[data-testid="cases-fullsize"]').attributes('disabled')).toBeUndefined()
     await w2.find('[data-testid="cases-fullsize"]').trigger('click')
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="case-fullsize-close"]')).not.toBeNull()
-    ;(document.body.querySelector('[data-testid="case-fullsize-close"]') as HTMLElement).click()
-    await flushPromises()
+    const pushed = pushMock.mock.calls.at(-1)?.[0]
+    expect(pushed?.query?.fs).toBe(`case:c1`)
+    w2.unmount()
     document.body.innerHTML = ''
     w2.unmount()
   })

@@ -484,14 +484,15 @@ describe('MilestonesTable', () => {
       global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
-    // 3 runs assigned: refused, with the reason on the button
+    // 3 runs assigned: refused, with the reason on the button (S5:
+    // scoped to the OPEN panel — the previous menu fades out mounted)
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
-    const withRuns = w.findAll('.menu-item').find((b) => b.text().includes('Delete'))!
+    const withRuns = w.findAll('.tor-pop:not(.tor-pop-closing) .menu-item').find((b) => b.text().includes('Delete'))!
     expect(withRuns.attributes('disabled')).toBeDefined()
     expect(withRuns.attributes('title')).toContain('merge it instead')
     // runless: allowed
     await w.find('[data-testid="milestone-menu-1.3.0"]').trigger('click')
-    const runless = w.findAll('.menu-item').find((b) => b.text().includes('Delete'))!
+    const runless = w.findAll('.tor-pop:not(.tor-pop-closing) .menu-item').find((b) => b.text().includes('Delete'))!
     expect(runless.attributes('disabled')).toBeUndefined()
   })
 
@@ -543,9 +544,16 @@ describe('MilestonesTable', () => {
       global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
+    // S5: the row menu rides TorPopover — a second row's menu opening
+    // leaves the first panel mounted through its 120ms exit fade, so
+    // the verb reads scope to the OPEN panel only, and each switch
+    // lets the previous fade settle (a re-click on a still-fading
+    // trigger is the engine's re-take, not a fresh open)
+    const fade = () => new Promise((r) => setTimeout(r, 140))
     const verbs = async (name: string) => {
+      await fade()
       await w.find(`[data-testid="milestone-menu-${name}"]`).trigger('click')
-      return w.findAll('.menu-item').map((b) => b.text())
+      return w.findAll('.tor-pop:not(.tor-pop-closing) .menu-item').map((b) => b.text())
     }
     // open: release + archive (both freeze the census)
     expect(await verbs('1.4.0')).toEqual(expect.arrayContaining(['Release…', 'Archive…']))
@@ -556,11 +564,16 @@ describe('MilestonesTable', () => {
     // archived: unarchive only — merge renders but is refused
     const archived = await verbs('1.2.0')
     expect(archived).toEqual(['Rename…', 'Merge into…', 'Unarchive…', 'Delete…'])
-    const mergeOnArchived = w.findAll('.menu-item').find((b) => b.text().includes('Merge into'))!
+    const mergeOnArchived = w
+      .findAll('.tor-pop:not(.tor-pop-closing) .menu-item')
+      .find((b) => b.text().includes('Merge into'))!
     expect(mergeOnArchived.attributes('disabled')).toBeDefined()
     // the archive transition PATCHes the freeze
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
-    await w.findAll('.menu-item').find((b) => b.text().includes('Archive…'))!.trigger('click')
+    await w
+      .findAll('.tor-pop:not(.tor-pop-closing) .menu-item')
+      .find((b) => b.text().includes('Archive…'))!
+      .trigger('click')
     await flushPromises()
     await w.find('[data-testid="milestone-confirm-verb-mst_1"]').trigger('click')
     await flushPromises()

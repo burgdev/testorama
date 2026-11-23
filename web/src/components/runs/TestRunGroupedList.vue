@@ -29,7 +29,8 @@ import { RouterLink } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
-import { humanDuration, passRatePct, relTime } from '@/lib/format'
+import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
+import { shortRunId } from '@/lib/runIdentity'
 import { groupSummary } from '@/lib/groupDims'
 import { stabilityTags, type DurationWindow, type StabilityTag } from '@/lib/runStability'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -85,12 +86,17 @@ function summary(g: TestRunGroup) {
 }
 
 function rateOf(summary: { rate: number | null }): string {
-  return summary.rate === null ? '—' : `${summary.rate}%`
+  return summary.rate === null ? EMPTY_VALUE : `${summary.rate}%`
 }
 
 /** a run row's identity: ref as the title line, the human title as a
- *  secondary line only when it differs; the full pair rides the title */
+ *  secondary line only when it differs; the full pair rides the title.
+ *  THE FALLBACK IS shortId (S5, §3.7.3): a raw 26-char ULID is never
+ *  the resting label — the tooltip carries the FULL id (rule 9) */
 function runRef(l: TestRunItem): string {
+  return l.externalRef || l.title || shortRunId(l.id)
+}
+function runTitle(l: TestRunItem): string {
   return l.externalRef || l.title || l.id
 }
 function hasDistinctTitle(l: TestRunItem): boolean {
@@ -205,10 +211,10 @@ const showTopNote = computed(() => props.groups.length < props.total)
             >last run {{ relTime(summary(g).lastStart!) }}</span>
           </td>
           <td class="muted tor-nums">
-            {{ summary(g).scope === 'latest' && summary(g).lastStart ? relTime(summary(g).lastStart!) : '—' }}
+            {{ summary(g).scope === 'latest' && summary(g).lastStart ? relTime(summary(g).lastStart!) : EMPTY_VALUE }}
           </td>
           <td class="muted">
-            —
+            {{ EMPTY_VALUE }}
           </td>
           <td class="gtotals">
             <CounterBar :counts="summary(g).counters" />
@@ -258,7 +264,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
                   <RouterLink
                     class="tor-mono ref"
                     :to="runTo(l)"
-                    :title="`${runRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
+                    :title="`${runTitle(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
                   >{{ runRef(l) }}</RouterLink>
                   <span
                     v-if="hasDistinctTitle(l)"
@@ -304,7 +310,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
                 {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
               </td>
               <td class="muted tor-mono num">
-                {{ duration(l) || '—' }}
+                {{ duration(l) || EMPTY_VALUE }}
               </td>
               <td class="countercell">
                 <CounterBar :counts="l.counters" />
@@ -313,7 +319,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
                 class="tor-nums num"
                 :class="{ ok: l.counters.total > 0 && !l.counters.failed && !l.counters.broken }"
               >
-                {{ passRatePct(l.counters) === null ? '—' : `${passRatePct(l.counters)}%` }}
+                {{ passRatePct(l.counters) === null ? EMPTY_VALUE : `${passRatePct(l.counters)}%` }}
               </td>
             </tr>
             <tr
@@ -401,7 +407,7 @@ th {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-canvas);

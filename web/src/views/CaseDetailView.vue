@@ -13,6 +13,7 @@ import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { shortRunId } from '@/lib/runIdentity'
+import { shortCaseId } from '@/lib/caseIdentity'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { failText } from '@/lib/errorText'
@@ -213,7 +214,7 @@ async function applyMute() {
       method: 'POST',
       body: { caseIds: [caseId.value], reason: muteReason.value.trim(), ...(until ? { until } : {}) },
     })
-    toast.success(`Muted ${detail.value?.name || caseId.value.slice(0, 10)}${until ? ` until ${relTime(until)}` : ' (no expiry)'}`)
+    toast.success(`Muted ${detail.value?.name || shortCaseId(caseId.value)}${until ? ` until ${relTime(until)}` : ' (no expiry)'}`)
     muteOpen.value = false
     muteReason.value = ''
     muteDays.value = ''
@@ -405,7 +406,7 @@ async function assignMe() {
       detail.value.ownerId = meUser.value
       detail.value.ownerName = meName.value
     }
-    toast.success(`You now own ${detail.value?.name || caseId.value.slice(0, 10)}`)
+    toast.success(`You now own ${detail.value?.name || shortCaseId(caseId.value)}`)
   } catch (err) {
     toast.error(failText('Ownership not taken', err))
   } finally {
@@ -506,7 +507,7 @@ async function onMembersChanged() {
                (ToolbarMore) — the old naked .case-hide-btn buttons had
                no CSS anywhere and rendered unstyled in the meta line -->
           <!-- ux-overhaul F4: the house T2 inline confirm (no
-               window.confirm anywhere) -->
+               native confirm anywhere) -->
           <ConsequenceStrip
             v-if="confirmDelete"
             class="case-confirm"
@@ -829,7 +830,7 @@ async function onMembersChanged() {
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
   overflow-wrap: anywhere;
 }
 .sub-line {
@@ -1002,7 +1003,7 @@ async function onMembersChanged() {
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .card-title-row {
