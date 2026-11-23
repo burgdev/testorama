@@ -95,10 +95,18 @@ and components wherever possible, as little custom as possible —
   are owned by ONE audit lane at a time — the cluster specs extend
   them, never fork them.
 - **THE FAIL-ABLE WAIVER (L21)**: a new law id in the design-system
-  ratchet — a new custom style/component without a recorded
-  `design-law-ok L21: <why>` fails; the waiver count is exact in
-  both directions (the existing waivers mechanism,
-  designSystemLaw.spec.ts:237-283); the list seeds empty.
+  ratchet. THE DETECTOR (r3's ruling): a NEW scoped `<style>` block
+  or a NEW scoped class OUTSIDE ui/ and the tokens (a per-file diff
+  against the seeded empty list — the shrink-only ratchet catches
+  additions), or a new .vue file outside ui/ whose name shadows an
+  existing primitive. A new custom style/component without a
+  recorded `design-law-ok L21: <why>` fails; the waiver count is
+  exact in both directions (the existing mechanism,
+  designSystemLaw.spec.ts:237-283); the list seeds empty. **Each L21
+  waiver is a RULING that also updates the S7 closeout test's pinned
+  waiver list (designSystemLaw.spec.ts:237-246 asserts exactly
+  ['S6b L4=1'] today) — the pinned list and the ratchet stay owned
+  by one lane at a time.**
 
 ### 5. THE DESIGN IMPROVEMENTS
 
