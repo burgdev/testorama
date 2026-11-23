@@ -121,21 +121,13 @@ export const LAW_SCANS: Record<LawId, Law> = {
       (f) => src(f) && (isVue(f) || isTs(f)) && !f.startsWith('web/src/components/ui/'),
     ),
 
-  /** L5 — the tier law: ui/ imports only from the §2.1 allowlist */
+  /** L5 — the tier law: ui/ imports only from the §2.1 allowlist.
+   *  S7's collapse: the §2.4 transitional shelves (the root generics
+   *  and the three report generics) are GONE — they relocated into
+   *  ui/ — so ANY `@/components/<non-ui>` import is a violation
+   *  ("ui/ imports ui/", DESIGN.md §2.1). */
   L5: (files) => {
     const out: Violation[] = []
-    const ROOT_GENERICS = new Set([
-      'TorIcon',
-      'EmptyState',
-      'ErrorState',
-      'ResourceState',
-      'LoadingSkeleton',
-      'StatusChip',
-      'StatusLabel',
-      'CounterBar',
-      'DetailSheet',
-    ])
-    const REPORT_GENERICS = new Set(['StatusLetter', 'SplitDivider', 'CollapsibleSection'])
     for (const [file, content] of files) {
       if (!file.startsWith('web/src/components/ui/') || !(isVue(file) || isTs(file))) continue
       const lines = content.split('\n')
@@ -159,12 +151,8 @@ export const LAW_SCANS: Record<LawId, Law> = {
           bad = null
         } else if (from.startsWith('@/components/ui/')) {
           bad = null
-        } else if (from.startsWith('@/components/report/')) {
-          const name = from.split('/').pop()!.replace(/\.vue$/, '')
-          if (!REPORT_GENERICS.has(name)) bad = `non-generic report import: ${from}`
         } else if (from.startsWith('@/components/')) {
-          const name = from.split('/').pop()!.replace(/\.vue$/, '')
-          if (!ROOT_GENERICS.has(name)) bad = `root component outside the §2.4 shelf: ${from}`
+          bad = `ui/ imports ui/ only (S7 collapse): ${from}`
         } else if (from.startsWith('@/api/') || from.startsWith('@/stores') || from.startsWith('@/views') || from.startsWith('@/router')) {
           bad = `tier violation: ${from}`
         } else if (from.startsWith('@/') || from.startsWith('.') || from.startsWith('../')) {

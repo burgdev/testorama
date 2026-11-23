@@ -10,7 +10,7 @@ import { shortId } from '@/lib/entityId'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useEntityFetch, type EntityDataMap } from '../useEntityFetch'
 import EntityCard from '../EntityCard.vue'
-import StatusChip from '@/components/StatusChip.vue'
+import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 
 const props = defineProps<{
@@ -56,7 +56,7 @@ const facts = computed(() => {
         {{ title }}
       </p>
       <div class="case-card-line">
-        <StatusChip
+        <TorStatusChip
           v-if="status"
           :status="status"
         />

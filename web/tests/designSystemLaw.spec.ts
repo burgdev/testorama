@@ -112,10 +112,11 @@ function loadCorpus(): Files {
  *  live under a namespaced `designSystem` sub-object inside it, so
  *  neither change's gate ever rewrites the other's entries (zones.md
  *  lists the file in BOTH zones; the hand-over note). */
-// FROZEN: the §2.4 shelf (S7 deletes useFocusTrap and relocates the
-// generics — its known entries die with the files); SCALE: add-web-scale;
-// REPORT-OVERVIEW: fix-report-overview's status/** (committed mid-phase-B,
-// zones.md's orphan-rule bucket)
+// S7 DONE: the slice files stay (all lists empty, the closeout block
+// above pins it) as the record of who owed what — FROZEN (the §2.4
+// shelf: useFocusTrap deleted, the generics relocated), SCALE
+// (add-web-scale, landed), REPORT-OVERVIEW (fix-report-overview's
+// status/**, promoted into ui/ by the relocation ruling)
 const KNOWN_SLICES = ['S3', 'S-N', 'S-L', 'S4', 'S5', 'S6', 'S6b', 'SCALE', 'FROZEN', 'REPORT-OVERVIEW', 'SETTINGS'] as const
 type Slice = (typeof KNOWN_SLICES)[number]
 
@@ -146,8 +147,6 @@ function bucketOf(file: string): Slice | 'S2' | null {
   const p = file.replace(/^web\//, '')
   const has = (x: string) => p.startsWith(x)
   if (p.startsWith('src/components/report/ResultsTreeSidebar.vue') || p.startsWith('src/components/report/TreeNodeRow.vue')) return 'SCALE'
-  if (p.startsWith('src/components/EmptyState.vue') || p.startsWith('src/components/ErrorState.vue') || p.startsWith('src/components/ResourceState.vue') || p.startsWith('src/components/TorIcon.vue') || p.startsWith('src/composables/useFocusTrap.ts')) return 'FROZEN'
-  if (p.startsWith('src/components/status/')) return 'REPORT-OVERVIEW'
   if (
     has('src/components/settings/') || has('src/components/preferences/') ||
     p.startsWith('src/views/SettingsView.vue') || p.startsWith('src/views/PreferencesView.vue') ||
@@ -165,13 +164,11 @@ function bucketOf(file: string): Slice | 'S2' | null {
   // S3
   if (
     has('src/components/entity/') || p.startsWith('src/components/ui/TorEntityId.vue') ||
-    p.startsWith('src/components/report/DefectTooltip.vue') || p.startsWith('src/components/report/ComposedResultDetail.vue') ||
-    p.startsWith('src/components/defects/DefectStatusGlyph.vue')
+    p.startsWith('src/components/report/DefectTooltip.vue') || p.startsWith('src/components/report/ComposedResultDetail.vue')
   ) return 'S3'
   // S-N
   if (
     /^src\/components\/ui\/(TorDialog|TorSheet|TorFullscreen|TorZenPill|layers|keys)\.(vue|ts)$/.test(p) ||
-    p.startsWith('src/components/DetailSheet.vue') ||
     /^src\/composables\/(useZen|useSelectionRoute|useOverlayRoute)\.ts$/.test(p) ||
     p.startsWith('src/lib/chromeFlags.ts') || p.startsWith('src/App.vue') || p.startsWith('src/router/routes.ts')
   ) return 'S-N'
@@ -179,7 +176,7 @@ function bucketOf(file: string): Slice | 'S2' | null {
   if (
     p.startsWith('src/composables/useLiveList.ts') || p.startsWith('src/composables/useLiveEntity.ts') ||
     /^src\/components\/ui\/(TorNewItemsPill|TorLiveDot)\.vue$/.test(p) ||
-    p.startsWith('src/components/ToastStack.vue') || p.startsWith('src/components/CounterBar.vue') ||
+    p.startsWith('src/components/ToastStack.vue') ||
     p.startsWith('src/components/RefreshStaleNote.vue') || p.startsWith('src/stores/live.ts') || p.startsWith('src/stores/toast.ts')
   ) return 'S-L'
   // S4
@@ -217,6 +214,36 @@ function bucketOf(file: string): Slice | 'S2' | null {
 const corpus = loadCorpus()
 const known = loadKnown()
 const SEED = process.env.SEED_DESIGN_LAW === '1'
+
+/** THE S7 CLOSEOUT (task 7.3): the migration is DONE — every known
+ *  list is empty and stays empty. The ratchet above still runs (any
+ *  new violator fails with no list to land on); this block pins the
+ *  end state so a regression back into listing cannot slip through a
+ *  quiet seed. WAIVERS are exempt: they are rulings (inline
+ *  `design-law-ok` markers), not migration debt — their exactness is
+ *  asserted per-law above (the anchored-overlay ruling, DESIGN §8.9,
+ *  is the one standing waiver: S6b's L4). */
+describe('the S7 closeout — the ratchets are empty and stay empty', () => {
+  for (const slice of KNOWN_SLICES) {
+    it(`${slice}: every known list is empty (the migration is done)`, () => {
+      const lists = known.get(slice) ?? {}
+      const nonEmpty = Object.entries(lists)
+        .filter(([law, v]) => law !== 'waivers' && Array.isArray(v) && v.length > 0)
+        .map(([law, v]) => `${law}: ${(v as string[]).join(', ')}`)
+      expect(nonEmpty, `${slice} still lists design-system debt:\n${nonEmpty.join('\n')}`).toEqual([])
+    })
+  }
+
+  it('the standing waivers are exactly the recorded rulings (S6b L4: the anchored overlay)', () => {
+    const allWaivers: string[] = []
+    for (const slice of KNOWN_SLICES) {
+      for (const [law, n] of Object.entries(known.get(slice)?.waivers ?? {})) {
+        if (typeof n === 'number' && n > 0) allWaivers.push(`${slice} ${law}=${n}`)
+      }
+    }
+    expect(allWaivers).toEqual(['S6b L4=1'])
+  })
+})
 
 describe('the design-system law ratchet (L1–L20, §4.3)', () => {
   for (const law of LAW_IDS) {

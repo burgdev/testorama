@@ -32,15 +32,16 @@ import { api } from '@/api/client'
 import { navColumnOff, withFlags, offValue } from '@/lib/chromeFlags'
 import type { ListEnvelope, ResultItem, TestRunItem, TreeLevelCap, TreeNode, TreeResult } from '@/api/types'
 import { humanDuration } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
+
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { PreactIsland } from '@/lib/preactIsland'
 import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ReportViewer from '@/components/report/ReportViewer.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
-import StatusChip from '@/components/StatusChip.vue'
+import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import { shortId } from '@/lib/entityId'
 
 const route = useRoute()
 const router = useRouter()
@@ -116,11 +117,11 @@ async function loadRuns() {
  *  beyond the newest 50, or a failed fetch, must not break the selector). */
 const runOptions = computed(() => {
   const out = runs.value.map((r) => ({
-    label: `${r.title || r.externalRef || shortRunId(r.id)} · ${r.counters.total}`,
+    label: `${r.title || r.externalRef || shortId('run', r.id)} · ${r.counters.total}`,
     value: r.id,
   }))
   if (!out.some((o) => o.value === testrunId.value)) {
-    out.unshift({ label: shortRunId(testrunId.value), value: testrunId.value })
+    out.unshift({ label: shortId('run', testrunId.value), value: testrunId.value })
   }
   return out
 })
@@ -517,7 +518,7 @@ const awesomeHref = computed(
                     :data-testid="`cmp-result-${n.result!.id}`"
                     @click="selectResult(n.result!)"
                   >
-                    <StatusChip :status="n.result!.status" />
+                    <TorStatusChip :status="n.result!.status" />
                     <span class="res-name">{{ n.result!.name || n.result!.stableKey }}</span>
                     <span class="res-meta tor-nums">{{ humanDuration(n.result!.duration) }}</span>
                   </button>

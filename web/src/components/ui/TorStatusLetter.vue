@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * StatusLetter (fix-mobile-report, the owner's ask 5): the compact
+ * TorStatusLetter (fix-mobile-report, the owner's ask 5): the compact
  * tier's status glyph — ONE letter (T total / P passed / B broken /
  * F failed / S skipped / U unknown) in the status's own text color.
  *

@@ -18,7 +18,7 @@ import type { LabelKind, PropertyKeyItem, PropertyValueType } from '@/api/types'
 import { api } from '@/api/client'
 import { errorLine, failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import {
   confidenceText,
   enumSuggestionText,

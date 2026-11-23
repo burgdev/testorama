@@ -3,11 +3,11 @@
  * Status label: 8px dot + plain status-colored text — the quiet table/tree
  * presentation (DESIGN.md v2 §2: solid pills are gone; the label always
  * rides along so color is never the only signal). For pane headers use
- * StatusChip (the subtle badge); for aggregates use CounterBar.
+ * TorStatusChip (the subtle badge); for aggregates use TorCounterBar.
  *
  * add-design-system S1 (task 1.4): the label vocabulary is THE one
  * map in styles/statusPalette.ts (STATUS_LABEL — shared with
- * StatusChip so the two can never drift again).
+ * TorStatusChip so the two can never drift again).
  */
 import { statusLabel } from '@/styles/statusPalette'
 

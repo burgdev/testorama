@@ -10,7 +10,7 @@
  * URL query; the parent (SettingsView) owns the router. This keeps the
  * component presentational and testable.
  */
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 withDefaults(
   defineProps<{

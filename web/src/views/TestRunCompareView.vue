@@ -36,7 +36,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useZen } from '@/composables/useZen'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, ResultDetail, ResultItem, TestRunDetail } from '@/api/types'
@@ -45,7 +45,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import RunSwitcher, { type BaseHint, type SwitchRun } from '@/components/report/RunSwitcher.vue'
-import SplitDivider from '@/components/report/SplitDivider.vue'
+import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import ChangeList from '@/components/report/compare/ChangeList.vue'
 import DualReport from '@/components/report/compare/DualReport.vue'
 import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
@@ -68,7 +68,7 @@ import {
 } from '@/components/report/compare/comparePage'
 import { reapplyTheme } from '@/composables/useTheme'
 import { useViewport } from '@/lib/viewport'
-import ResourceState from '@/components/ResourceState.vue'
+import TorResourceState from '@/components/ui/TorResourceState.vue'
 import { useRunContextStore } from '@/stores/runContext'
 
 reapplyTheme()
@@ -111,7 +111,7 @@ const MAX_AUTO_WALKS = 12
 
 const loading = ref(false)
 /** C2 (fix-one-shell): the error OBJECT is captured (not just its
- * message) so the shared ResourceState can derive its mode from the
+ * message) so the shared TorResourceState can derive its mode from the
  * status — a bogus run renders "Test run not found" + the way back,
  * never a bare one-line error; other failures keep Retry. */
 const loadError = ref<unknown>(null)
@@ -658,7 +658,7 @@ watch(mode, (m) => {
 })
 
 // --- the resizable split (separator unified, report-ux-refinements
-//     item 1): the shared SplitDivider carries interaction + style; this
+//     item 1): the shared TorSplitDivider carries interaction + style; this
 //     view keeps the RATIO model + persistence. Bounds follow the same
 //     width law as the report's split (item 1.2): min 240px on the
 //     list, 280px on the pair pane, and a 560px cap on the list (the
@@ -707,7 +707,7 @@ function setSplit(v: number, persist = true) {
   }
 }
 
-/** SplitDivider events → the ratio model. Drag positions persist on
+/** TorSplitDivider events → the ratio model. Drag positions persist on
  *  RELEASE (dragend), never per move — the report split's law. */
 function onSplitResize(clientX: number) {
   if (!bodyEl.value) return
@@ -969,7 +969,7 @@ const pageTitle = 'Compare'
       class="cv-statewrap"
       data-testid="compare-error"
     >
-      <ResourceState
+      <TorResourceState
         kind="Test run"
         :error="loadError"
         back-label="Back to test runs"
@@ -1034,7 +1034,7 @@ const pageTitle = 'Compare'
         />
       </aside>
 
-      <SplitDivider
+      <TorSplitDivider
         label="Resize the change list"
         :min="ariaSplitMin"
         :max="ariaSplitMax"
@@ -1165,7 +1165,7 @@ const pageTitle = 'Compare'
   color: var(--color-text-primary);
   white-space: nowrap;
 }
-/* C2: the shared ResourceState fills the pane below the header */
+/* C2: the shared TorResourceState fills the pane below the header */
 .cv-statewrap {
   flex: 1;
   min-height: 0;
@@ -1319,7 +1319,7 @@ const pageTitle = 'Compare'
   background: var(--color-bg-raised);
   overflow: hidden;
 }
-/* the separator itself is the shared SplitDivider (item 1): the
+/* the separator itself is the shared TorSplitDivider (item 1): the
  * --tor-split-* tokens + the component, nothing hand-rolled here */
 /* the right column: the shared pair header over the mode's
  * presentation (the pair diff or the two detail columns) */

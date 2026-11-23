@@ -37,12 +37,12 @@ import { useZen } from '@/composables/useZen'
 import { copyText } from '@/lib/clipboard'
 import { dirtyAskArmed, popLayer, pushLayer, resolveDirtyAsk, type LayerHandle } from '@/components/ui/layers'
 import { installKeyRegistry, registerKey } from '@/components/ui/keys'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
 import DashboardFilterBar from '@/components/dashboards/DashboardFilterBar.vue'
 import DashboardBuilder from '@/components/dashboards/DashboardBuilder.vue'
 import BoardBareHeader from '@/components/dashboards/BoardBareHeader.vue'
-import EmptyState from '@/components/EmptyState.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import type { Dashboard } from '@/api/types'
 
 /** module scope: the mount counter the no-remount proof reads
@@ -572,7 +572,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
         <!-- the EMPTY board (ux-overhaul, major 8): a teaching empty
              state, never a blank grid — the Edit verb is the one teal
              action (DESIGN.md empty-state law) -->
-        <EmptyState
+        <TorEmptyState
           v-if="!dashboard.doc.widgets.length"
           data-testid="board-empty"
           title="This board is empty"
@@ -587,7 +587,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
           >
             {{ editIsCopy ? 'Edit a copy' : 'Add widgets' }}
           </button>
-        </EmptyState>
+        </TorEmptyState>
         <DashboardRuntime
           v-else
           :key="`rt-${dashboard.id}-${dashboard.updatedAt}`"
@@ -757,7 +757,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   color: var(--color-status-failed-text);
 }
 /* the empty-board verb (DESIGN.md empty-state law): ONE teal action,
-   link-styled like every EmptyState verb */
+   link-styled like every TorEmptyState verb */
 .verb {
   margin: 0;
   padding: 0;

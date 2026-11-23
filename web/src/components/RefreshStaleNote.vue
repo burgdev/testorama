@@ -28,7 +28,7 @@
  *  the user is working, so assertive interruption buys nothing.
  */
 import { computed } from 'vue'
-import TorIcon from './TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{

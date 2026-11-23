@@ -4,8 +4,8 @@ The sheet primitive — the **pane/sheet** rung (3) of the presentation
 ladder: scanning items one after another in a master-detail surface.
 At ≥1024 the detail is a split pane beside the list; below it, the
 sheet IS the page (placement right, full width) or the compact menu
-(placement bottom). Generalizes `DetailSheet` (now its re-export
-shim; S7 deletes the shim).
+(placement bottom). Generalized the old `DetailSheet` (the shim is
+gone — S7 relocated every host onto the primitive directly).
 
 ## When to use it
 

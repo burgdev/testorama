@@ -9,7 +9,7 @@
  */
 import { computed, ref } from 'vue'
 import { NSelect } from 'naive-ui'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { OPS, type Op } from '@/lib/rsql'
 
 const props = defineProps<{

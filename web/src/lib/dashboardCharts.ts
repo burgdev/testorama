@@ -12,7 +12,9 @@
  */
 import { api } from '@/api/client'
 import { CHART_LANGUAGE, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echartsCore'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import { shortId } from '@/lib/entityId'
+import { runNameTail } from '@/lib/format'
+
 import { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE, type StatusPalette } from '@/styles/statusPalette'
 import type {
   CountsBarData,
@@ -269,7 +271,7 @@ function identityLabel(
 ): string {
   if (identity === 'date') return date
   if (identity === 'name') return p.title || date
-  const fallback = shortRunId(p.testrunId) || date
+  const fallback = shortId('run', p.testrunId) || date
   if (identity === 'short-id') return fallback
   if (identity === 'sequence' && p.buildOrder != null) return `#${p.buildOrder}`
   return runNameTail(p.title) ?? fallback
@@ -626,7 +628,7 @@ export function widgetRunLinks(type: Widget['type'], data: unknown): WidgetRunLi
   const link = (p: unknown): WidgetRunLink | null => {
     const r = p as { testrunId?: unknown; title?: unknown }
     if (!r || typeof r.testrunId !== 'string' || !r.testrunId) return null
-    return { testrunId: r.testrunId, label: typeof r.title === 'string' && r.title ? r.title : shortRunId(r.testrunId) }
+    return { testrunId: r.testrunId, label: typeof r.title === 'string' && r.title ? r.title : shortId('run', r.testrunId) }
   }
   if (type === 'verdict-trend' || type === 'quality-stack') {
     if (!Array.isArray(data)) return []

@@ -9,7 +9,7 @@
 import { NPopover } from 'naive-ui'
 import { ref } from 'vue'
 import { WIDGET_TYPES } from '@/lib/dashboardCharts'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import type { WidgetType } from '@/api/types'
 
 const emit = defineEmits<{ add: [type: WidgetType] }>()

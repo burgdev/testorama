@@ -19,7 +19,7 @@ import type { SavedFilter } from '@/api/types'
 import type { PickerField, PickerGroup } from '@/lib/filterContexts'
 import { scopeIcon } from '@/lib/filterContexts'
 import type { Chip, Op } from '@/lib/rsql'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorFilterValueStep from './TorFilterValueStep.vue'
 
 const props = defineProps<{

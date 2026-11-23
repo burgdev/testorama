@@ -13,7 +13,10 @@ Laws are enforced by the ratchet gate `web/tests/designSystemLaw.spec.ts`
 (L1–L20, §4.3): a file not on a known list fails, a listed file that no
 longer violates fails, and inline waivers
 (`design-law-ok L<n>: reason`) are counted exactly per owning slice in
-`web/tests/designLaw/known/<slice>.json`.
+`web/tests/designLaw/known/<slice>.json`. Since S7 the migration is DONE:
+every known list is empty and pinned empty by the gate's closeout block —
+a new violation fails with no list to land on, and the one standing waiver
+is a recorded ruling (S6b's L4, the anchored overlay).
 
 ## The tier model (one direction of dependency)
 
@@ -57,11 +60,25 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorMetaLine.vue` | [TorMetaLine](styleguide/TorMetaLine.md) | the "·" fact lines |
 | `.tor-empty-note` (T1, `base.css`) | [TorMetaLine's empty-note section](styleguide/TorMetaLine.md) | the ~68 inline empties |
 | `ui/TorDialog.vue` | [TorDialog](styleguide/TorDialog.md) | the act rung — the NModal dialogs (the zones migrate, §7.8) |
-| `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | `DetailSheet` generalized (right + bottom placements; DetailSheet is the shim) |
+| `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | the drawer rung — right (master-detail) + bottom (menu) placements on the layer stack; the `DetailSheet` shim is gone (S7) |
 | `ui/TorFullscreen.vue` | [TorFullscreen](styleguide/TorFullscreen.md) | the four view-flag fullscreens (S6 migrates them onto `?fs=`) |
 | `ui/TorZenPill.vue` | [TorZenPill](styleguide/TorZenPill.md) | zen's one explicit exit (with `useZen`) |
 | `ui/TorNewItemsPill.vue` | [TorNewItemsPill](styleguide/TorNewItemsPill.md) | §8.5's new-items law (with `useLiveList` — arrivals never shift rows) |
 | `ui/TorLiveDot.vue` | [TorLiveDot](styleguide/TorLiveDot.md) | the ONE live connection dot (states of `stores/live.ts`'s `conn`) |
+| `ui/TorIcon.vue` | [TorIcon](styleguide/TorIcon.md) | the one glyph source (every icon in the app) |
+| `ui/TorEmptyState.vue` | [TorEmptyState](styleguide/TorEmptyState.md) | the page state ladder's EMPTY rung |
+| `ui/TorErrorState.vue` | [TorErrorState](styleguide/TorErrorState.md) | the page state ladder's ERROR rung |
+| `ui/TorResourceState.vue` | [TorResourceState](styleguide/TorResourceState.md) | the page state ladder's TOP rung — absent/errored resource pages |
+| `ui/TorSkeleton.vue` | [TorSkeleton](styleguide/TorSkeleton.md) | the page state ladder's LOADING rung (the `.tor-shimmer` carrier) |
+| `ui/TorStatusChip.vue` | [TorStatusChip](styleguide/TorStatusChip.md) | the filled status capsule (word inside) |
+| `ui/TorStatusLabel.vue` | [TorStatusLabel](styleguide/TorStatusLabel.md) | the quiet status word (tone, no fill) |
+| `ui/TorStatusLetter.vue` | [TorStatusLetter](styleguide/TorStatusLetter.md) | the compact tier's status glyph (letter + hue + aria word) |
+| `ui/TorCounterBar.vue` | [TorCounterBar](styleguide/TorCounterBar.md) | the run totals row (counts group + flaky + the live flash) |
+| `ui/TorStatusCounts.vue` | [TorStatusCounts](styleguide/TorStatusCounts.md) | the counts row (chip/stat variants, the name ladder) |
+| `ui/TorStatusCount.vue` | [TorStatusCount](styleguide/TorStatusCount.md) | ONE status chip (the row's atom; slotted hosts) |
+| `ui/TorToolbarMore.vue` | [TorToolbarMore](styleguide/TorToolbarMore.md) | the compact toolbar's ⋯ secondary actions (on TorPopover) |
+| `ui/TorSplitDivider.vue` | [TorSplitDivider](styleguide/TorSplitDivider.md) | the one split separator (keyboard-resizable panes) |
+| `ui/TorCollapsible.vue` | [TorCollapsible](styleguide/TorCollapsible.md) | the one fold (titled, count badge, inert when closed) |
 
 The layer stack (`ui/layers.ts`) and the router binding
 (`composables/useLayerRouter.ts`) are documented in the
@@ -75,8 +92,8 @@ adds files and edits no shared one.
 
 ## Patterns (compositions, not components)
 
-- **The page state ladder**: `ResourceState` > `ErrorState` >
-  `LoadingSkeleton` > `EmptyState` > `.tor-empty-note`. The note is
+- **The page state ladder**: `TorResourceState` > `TorErrorState` >
+  `TorSkeleton` > `TorEmptyState` > `.tor-empty-note`. The note is
   the rung BELOW a page state: a quiet fact inside a panel, never an
   action, never a centered pane.
 - **The list row**: `.tor-row-on` for activation, hover = background
@@ -88,7 +105,8 @@ adds files and edits no shared one.
   `prompt` are banned (L18).
 - **The pager**: `TorLoadMore` — one copy everywhere.
 - **The fact line**: `TorMetaLine` — a typed "·" is a violation.
-- **The split**: `report/SplitDivider` (the one split; relocates in S7).
+- **The split**: `TorSplitDivider` (the one split; S7 relocated it
+  from `report/`).
 
 ## The copy laws
 

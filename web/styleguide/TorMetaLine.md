@@ -34,7 +34,7 @@ An all-absent list renders nothing at all.
 
 The muted one-line "nothing here" / "still loading" INSIDE a panel —
 the rung BELOW a page state in the ladder
-(`ResourceState > ErrorState > LoadingSkeleton > EmptyState >
+(`TorResourceState > TorErrorState > TorSkeleton > TorEmptyState >
 .tor-empty-note`): it never carries an action and never centers itself
 in a pane. Copy: "Loading…" with the ellipsis character; an empty note
 says what is absent ("No links yet").

@@ -207,7 +207,7 @@ async function save() {
   }
 }
 
-// --- delete: the house inline confirm (no window.confirm anywhere) ----
+// --- delete: the house inline confirm (no native confirm anywhere) ----
 
 const confirmingId = ref('')
 const actingId = ref('')

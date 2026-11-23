@@ -33,9 +33,9 @@ import { api } from '@/api/client'
 import type { ListEnvelope, TestRunDetail, TestRunItem } from '@/api/types'
 import { absTime, relTime } from '@/lib/format'
 import { quoteValue } from '@/lib/rsql'
-import CounterBar from '@/components/CounterBar.vue'
-import StatusLabel from '@/components/StatusLabel.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorLoadMore from '@/components/ui/TorLoadMore.vue'
 
@@ -509,7 +509,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
             @mousemove="active = i"
           >
             <span class="rs-row1">
-              <StatusLabel
+              <TorStatusLabel
                 class="rs-status"
                 :status="r.verdict || 'unknown'"
               />
@@ -530,7 +530,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
               >{{ relTime(r.startedAt || r.createdAt) }}</span>
             </span>
             <span class="rs-row2">
-              <CounterBar
+              <TorCounterBar
                 class="rs-counters"
                 :counts="r.counters"
               />

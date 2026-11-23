@@ -11,7 +11,7 @@ import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { TemplateVar, TemplateVarsDoc } from '@/api/types'
 
@@ -112,7 +112,7 @@ async function removeVar(v: TemplateVar) {
 }
 
 // --- delete: the house T2 inline confirm (ux-overhaul F4 — no
-//     window.confirm anywhere); the strip sits in place under the row
+//     native confirm anywhere); the strip sits in place under the row
 const confirmingName = ref('')
 const actingName = ref('')
 
@@ -436,7 +436,7 @@ tr.locked .name {
   line-height: 16px;
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .in {
   height: 28px;
@@ -450,7 +450,6 @@ tr.locked .name {
 }
 .in:focus {
   border-color: var(--color-focus-ring);
-  outline: none;
 }
 .in.desc {
   width: 180px;

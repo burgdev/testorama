@@ -28,7 +28,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { popLayer, pushLayer, retakeLayer, takePendingRect, type LayerHandle } from '@/components/ui/layers'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 /** the exit's duration: the layer pops when the SHRINK (the slow
  *  motion token, 320ms — the same duration the panel's transition

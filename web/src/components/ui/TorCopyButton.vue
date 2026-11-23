@@ -21,7 +21,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { copyText } from '@/lib/clipboard'
 import { announce } from '@/components/ui/layers'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 /** the revert delay (§5.2): 1600ms of "Copied", then back to Copy */
 const REVERT_MS = 1600

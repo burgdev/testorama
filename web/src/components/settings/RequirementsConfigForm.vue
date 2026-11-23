@@ -221,7 +221,6 @@ async function save() {
 }
 .in:focus {
   border-color: var(--color-focus-ring);
-  outline: none;
 }
 .in[aria-invalid='true'] {
   border-color: var(--color-intent-danger-text);

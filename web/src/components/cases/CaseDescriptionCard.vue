@@ -31,7 +31,7 @@ import { absTime, shortDate } from '@/lib/format'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorMarkdown from '@/components/markdown/TorMarkdown.vue'
 import TorMarkdownEditor from '@/components/markdown/TorMarkdownEditor.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -398,7 +398,7 @@ onBeforeUnmount(() => {
     >
       No description yet<span v-if="!pinned">: the case's newest result carries none</span>.
     </p>
-    <LoadingSkeleton
+    <TorSkeleton
       v-else-if="loading && !desc"
       :rows="3"
     />
@@ -406,8 +406,8 @@ onBeforeUnmount(() => {
 </template>
 
 <script lang="ts">
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-export default { name: 'CaseDescriptionCard', components: { LoadingSkeleton } }
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+export default { name: 'CaseDescriptionCard', components: { TorSkeleton } }
 </script>
 
 <style scoped>

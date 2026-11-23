@@ -138,19 +138,19 @@ import type { SignatureSuggestion } from '@/components/defects/signature'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import RunGlobalsFold from '@/components/report/RunGlobalsFold.vue'
 import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
-import SplitDivider from '@/components/report/SplitDivider.vue'
+import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
-import StatusChip from '@/components/StatusChip.vue'
-import StatusLabel from '@/components/StatusLabel.vue'
-import TorStatusCount from '@/components/status/TorStatusCount.vue'
-import TorStatusCounts from '@/components/status/TorStatusCounts.vue'
+import TorStatusChip from '@/components/ui/TorStatusChip.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorStatusCount from '@/components/ui/TorStatusCount.vue'
+import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
 import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
-import DetailSheet from '@/components/DetailSheet.vue'
 import ReportDetailBody from '@/components/report/ReportDetailBody.vue'
-import ResourceState from '@/components/ResourceState.vue'
+import TorResourceState from '@/components/ui/TorResourceState.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import TorSheet from '@/components/ui/TorSheet.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { projectLabel } from '@/lib/nav'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -300,7 +300,7 @@ function onMilestoneAssigned() {
 
 // --- the draggable split (add-report-refinements item 3; separator
 //     unified add-report-ux-refinements item 1) -------------------------
-// The shared SplitDivider carries the SEPARATOR (interaction + style,
+// The shared TorSplitDivider carries the SEPARATOR (interaction + style,
 // the --tor-split-* tokens); the WIDTH MODEL is the shared
 // useSplitWidth composable (fix-case-view-parity P0-3: the same law
 // as the case view + the defects registry — bounds, ±32px keys,
@@ -3062,7 +3062,7 @@ const durationText = computed(() => {
        renders the empty-state grammar with the page's h1 and the way
        back (never a bare one-line error); a 5xx/network failure keeps
        Retry beside the back link -->
-  <ResourceState
+  <TorResourceState
     v-if="runError"
     class="rp-boot-error"
     data-testid="rp-boot-error"
@@ -3295,7 +3295,7 @@ const durationText = computed(() => {
             {{ run?.title || run?.externalRef || shortId('run', testrunId) }}
           </h1>
           <div class="rp-sub">
-            <StatusChip
+            <TorStatusChip
               v-if="run"
               :status="run.verdict || 'unknown'"
               compact
@@ -4301,12 +4301,12 @@ const durationText = computed(() => {
       </div>
     </aside>
 
-    <!-- the DRAGGABLE SPLIT (item 1, unified): the SHARED SplitDivider
+    <!-- the DRAGGABLE SPLIT (item 1, unified): the SHARED TorSplitDivider
          — compare's obvious hover treatment, thinner line, centered
          grip handle on hover; ←/→ ±32px, Home/End the bounds, drag via
          pointer capture, double-click/Enter reset. The width model
          (pane px + persistence) stays local. -->
-    <SplitDivider
+    <TorSplitDivider
       v-show="!treeCollapsed"
       label="Resize the tree pane"
       :min="SPLIT_MIN"
@@ -4523,7 +4523,7 @@ const durationText = computed(() => {
                 :title="`${t.name} · ${t.status}; click to open the test detail`"
                 @click="openDefectTest(t.resultId)"
               >
-                <StatusLabel :status="t.status" />
+                <TorStatusLabel :status="t.status" />
                 <span class="rp-dt-name">{{ t.name }}</span>
                 <span class="rp-dim tor-nums">{{ relTime(t.createdAt) }}</span>
               </button>
@@ -4585,14 +4585,8 @@ const durationText = computed(() => {
          (hardware Back closes it) or the Overview button's view-state
          flag. The header is the rightbar's law: Back · title · the
          pager/prev/next/external cluster. -->
-    <DetailSheet
-      v-else
-      :open="sheetOpen"
-      :title="sheetTitle"
-      :label="selected || selectLoading || selectMissing ? 'Test details' : 'Run overview'"
-      @close="onSheetClose"
-      @pane-keydown="onPanelKeydown"
-    >
+    <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: route-bound rides the tag line (the sheet's open state rides the URL/navigation, never a URL key of its own) -->
+    <TorSheet v-else route-bound :open="sheetOpen" :title="sheetTitle" :label="selected || selectLoading || selectMissing ? 'Test details' : 'Run overview'" @close="onSheetClose" @pane-keydown="onPanelKeydown">
       <template #actions>
         <template v-if="selected">
           <span
@@ -4654,14 +4648,13 @@ const durationText = computed(() => {
         @filter-tag="addTagChip"
         @defects-changed="onTestDefectsChanged"
       />
-    </DetailSheet>
+    </TorSheet>
 
     <!-- hide confirmation (ALWAYS before hiding; no delete lives here)
          — TorDialog (S6 §7.8: the consequence is global, the dialog
          rung is right; the engine is the primitive's) -->
-    <TorDialog transient
-      v-model:open="hideConfirm"
-      :title="run?.hidden ? 'Unhide this test run?' : 'Hide this test run?'"
+    <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
+    <TorDialog transient v-model:open="hideConfirm" :title="run?.hidden ? 'Unhide this test run?' : 'Hide this test run?'"
       data-testid="hide-confirm-dialog"
     >
       <p class="rp-confirm-copy">
@@ -4696,8 +4689,8 @@ const durationText = computed(() => {
          `?fs=result:<rid>` (useOverlayRoute): Back closes it staying
          on the report, X/Esc drop the flag, the shared URL reopens it,
          and the panel grows from the opener's rect -->
-    <TorFullscreen url-key="fs"
-      :open="fullSize"
+    <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
+    <TorFullscreen url-key="fs" :open="fullSize"
       :title="selected?.name || selected?.stableKey || 'Test details'"
       subtitle="Full-size test details"
       @close="overlay.closeOverlay()"
@@ -4770,7 +4763,7 @@ const durationText = computed(() => {
   }
 }
 
-/* the SEPARATOR itself is the shared SplitDivider (item 1): all its
+/* the SEPARATOR itself is the shared TorSplitDivider (item 1): all its
  * visuals live in --tor-split-* tokens + the component — nothing
  * hand-rolled here anymore */
 
@@ -4781,7 +4774,7 @@ const durationText = computed(() => {
  * body); the wide pane's pixels are unchanged */
 
 /* boot error + link card */
-/* C2 (fix-one-shell): the boot error is the shared ResourceState —
+/* C2 (fix-one-shell): the boot error is the shared TorResourceState —
  * it carries its own grammar (centered watermark state with the h1,
  * the back link, Retry only when retryable); this only places it in
  * the report's uncapped, unpadded frame so it centers in the pane's
@@ -6195,7 +6188,7 @@ const durationText = computed(() => {
  * The space laws: the tree indents tighter (14px/level), the head's
  * rows diet, and the sticky filter cluster keeps its touch rows
  * (the quick/status strips above carry their own scroll + fades;
- * StatusLetter swaps the glyphs; TreeNodeRow owns the 30px rows and
+ * TorStatusLetter swaps the glyphs; TreeNodeRow owns the 30px rows and
  * the end-truncated names). */
 @media (max-width: 640px) {
   /* the compact indent comes from the registry ladder (tokens.css) */

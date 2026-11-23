@@ -22,7 +22,7 @@ import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { KPI_METRICS, runLabelSpec } from '@/lib/dashboardCharts'
 import type { DashboardFilterVar, LabelKind, Widget, WidgetDisplay } from '@/api/types'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 
 const widget = defineModel<Widget>({ required: true })

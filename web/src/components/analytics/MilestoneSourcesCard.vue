@@ -24,7 +24,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import {
   AUTO_CREATE_DEFAULT,

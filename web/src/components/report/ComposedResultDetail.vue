@@ -8,7 +8,7 @@
  *
  *   TrInfo parity   name as its own h1 Heading island; a meta row of
  *                   icon+text status (TreeItemIcon — the exact atom
- *                   Awesome's TrStatus uses; replaces the old StatusLabel
+ *                   Awesome's TrStatus uses; replaces the old TorStatusLabel
  *                   pill whose failed skin rendered a flag "ribbon"),
  *                   severity + flaky Tag islands, bold duration with the
  *                   full-date tooltip, left-border separators.
@@ -63,7 +63,7 @@ import type {
   ViewerStep,
 } from '@/api/types'
 import { absTime, humanDuration, relTime, stripAnsi, allureDuration } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
+
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { copyText } from '@/lib/clipboard'
@@ -72,10 +72,10 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
-import StatusLetter from '@/components/report/StatusLetter.vue'
+import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { fetchResultDoc } from './resultDoc'
@@ -96,6 +96,7 @@ import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 import { historyFilterHints, matchesHistory } from '@/lib/historyFilter'
 import { expansionOf, sharedFixturesHidden } from './stepExpansion'
 import { stageHasFailure, stageSpanMs } from './stageTiming'
+import { shortId } from '@/lib/entityId'
 
 // The /core import above evaluates the design system's theme module,
 // which writes data-theme on <html> at import time (its own storage key,
@@ -530,7 +531,7 @@ const historyDots = computed(() => {
   const h = [...(doc.value?.history ?? [])].sort((a, b) => a.timestamp - b.timestamp)
   return h.slice(-HISTORY_DOTS).map((x) => ({
     ...x,
-    label: `${x.status} · run ${shortRunId(x.id)} · ${relTime(x.timestamp)} (${x.id})`,
+    label: `${x.status} · run ${shortId('run', x.id)} · ${relTime(x.timestamp)} (${x.id})`,
   }))
 })
 
@@ -2270,7 +2271,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :comp="TreeItemIcon"
                   :island-props="{ status: run.latest.status }"
                 />
-                <StatusLetter :status="run.latest.status" />
+                <TorStatusLetter :status="run.latest.status" />
               </span>
               <span class="row-main">
                 <router-link
@@ -2278,7 +2279,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   class="row-link tor-mono"
                   :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(run.latest.id), query: { ...route.query } }"
                   :title="`Open this exact test in ${run.latest.testrun?.title || run.latest.testrun?.externalRef || run.runId}`"
-                >{{ run.latest.testrun?.title || run.latest.testrun?.externalRef || shortRunId(run.runId) }}</router-link>
+                >{{ run.latest.testrun?.title || run.latest.testrun?.externalRef || shortId('run', run.runId) }}</router-link>
                 <span
                   v-else
                   class="row-link current-run"
@@ -2290,7 +2291,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                    (AGENTS.md rule 9), the full id in the title; hover
                    previews / click pins the entity card (§3.4/§3.5 —
                    DefectTooltip's replacement, its testids kept:
-                   defect-badge-* on the trigger, defect-tooltip* on
+                   entity-id-defect-* on the trigger, entity-card* on
                    the card). Three fit; the overflow scopes the
                    registry to this case. -->
               <span
@@ -2395,7 +2396,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :comp="TreeItemIcon"
                   :island-props="{ status: h.status }"
                 />
-                <StatusLetter :status="h.status" />
+                <TorStatusLetter :status="h.status" />
               </span>
               <span class="row-main">
                 <router-link
@@ -3069,7 +3070,7 @@ button.tag-chip:hover {
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .empty-note {
@@ -3487,7 +3488,7 @@ button.tag-chip:hover {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .fchip {
   border: 1px solid var(--tor-chip-border);
@@ -3730,7 +3731,7 @@ button.dimchip.quick.active {
  *   line 3  the label/property chips (when the run carries them)
  * The title clips at the END (ellipsis); the per-character wrap dies
  * (overflow-wrap: anywhere is the desktop nicety that collapsed
- * here). The status letter swaps in inside .row-icon (StatusLetter's
+ * here). The status letter swaps in inside .row-icon (TorStatusLetter's
  * own tier rule). */
 @media (max-width: 640px) {
   .rows .row {

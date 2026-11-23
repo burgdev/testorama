@@ -54,3 +54,9 @@ Raw `go test`/`npm`/`pnpm` are forbidden in lanes.
    (reduced-motion respected); every UI change is visually verified
    (glm-5.3-flash / sonnet / opus by complexity) with screenshot
    evidence.
+9. **The design system laws are pinned**: ids, popovers, clipboard,
+   motion, breakpoints, focus rings, dialogs and layers go through
+   the `ui/` primitives and tokens — the laws live in
+   `web/tests/designSystemLaw.spec.ts` (L1–L20, DESIGN.md §4.3 of the
+   add-design-system change) and `web/STYLEGUIDE.md`; the ratchet
+   lists are EMPTY and stay empty.

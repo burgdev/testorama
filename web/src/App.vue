@@ -18,7 +18,7 @@ import {
   darkTheme,
   type GlobalThemeOverrides,
 } from 'naive-ui'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import IdentityCluster from '@/components/nav/IdentityCluster.vue'
 import ToastStack from '@/components/ToastStack.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'

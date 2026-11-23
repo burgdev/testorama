@@ -16,10 +16,6 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ENTITY, isEntityId, kindOf, shortId, type EntityKind } from '@/lib/entityId'
-import { shortCaseId, shortCaseRevisionId } from '@/lib/caseIdentity'
-import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
-import { shortLinkId } from '@/lib/linkIdentity'
-import { shortRunId } from '@/lib/runIdentity'
 
 // the law examples (§3.1 + the identity libs' docstrings): the wire id
 // on the left reads the short form on the right — display prefix + the
@@ -190,7 +186,7 @@ describe('the identity-lib shims render the OLD formulas\' literal outputs (§3.
     [null, ''],
   ]
   it('shortRunId (old: ^run_(.+)$/i, body last 7, uppercase)', () => {
-    for (const [id, want] of RUN_PINS) expect(shortRunId(id), String(id)).toBe(want)
+    for (const [id, want] of RUN_PINS) expect(shortId('run', id), String(id)).toBe(want)
   })
 
   const DEFECT_PINS: readonly (readonly [string | null | undefined, string])[] = [
@@ -204,25 +200,25 @@ describe('the identity-lib shims render the OLD formulas\' literal outputs (§3.
     [undefined, ''],
   ]
   it('shortDefectId (old: ^dfc_(.+)$/i, body last 7, uppercase)', () => {
-    for (const [id, want] of DEFECT_PINS) expect(shortDefectId(id), String(id)).toBe(want)
+    for (const [id, want] of DEFECT_PINS) expect(shortId('defect', id), String(id)).toBe(want)
   })
 
   it('shortSuggestionId (old: ^sug_(.+)$/i, body last 7, uppercase)', () => {
-    expect(shortSuggestionId('sug_01M7TM3S6ABC2DEF4GHI5JKLM')).toBe('SUG-HI5JKLM')
-    expect(shortSuggestionId('dfc_01M7TM3S6ABC2DEF4GHI5JKLM')).toBe('dfc_01M7TM3S6ABC2DEF4GHI5JKLM')
-    expect(shortSuggestionId('01M6VZA2NM02VB4BP69STV7QT7')).toBe('01M6VZA2NM02VB4BP69STV7QT7')
-    expect(shortSuggestionId('sug_abc')).toBe('sug_abc')
-    expect(shortSuggestionId('')).toBe('')
-    expect(shortSuggestionId(null)).toBe('')
+    expect(shortId('suggestion', 'sug_01M7TM3S6ABC2DEF4GHI5JKLM')).toBe('SUG-HI5JKLM')
+    expect(shortId('suggestion', 'dfc_01M7TM3S6ABC2DEF4GHI5JKLM')).toBe('dfc_01M7TM3S6ABC2DEF4GHI5JKLM')
+    expect(shortId('suggestion', '01M6VZA2NM02VB4BP69STV7QT7')).toBe('01M6VZA2NM02VB4BP69STV7QT7')
+    expect(shortId('suggestion', 'sug_abc')).toBe('sug_abc')
+    expect(shortId('suggestion', '')).toBe('')
+    expect(shortId('suggestion', null)).toBe('')
   })
 
   it('shortLinkId (old: ^lnk_(.+)$/i, body last 7, uppercase)', () => {
-    expect(shortLinkId('lnk_01M7TM3S6ABC2DEF4GHI5JKLM')).toBe('LNK-HI5JKLM')
-    expect(shortLinkId('run_01M6VZA2NM02VB4BP69STV7QT7')).toBe('run_01M6VZA2NM02VB4BP69STV7QT7')
-    expect(shortLinkId('01M6VZA2NM02VB4BP69STV7QT7')).toBe('01M6VZA2NM02VB4BP69STV7QT7')
-    expect(shortLinkId('lnk_abcdefg')).toBe('LNK-ABCDEFG')
-    expect(shortLinkId('lnk_')).toBe('lnk_')
-    expect(shortLinkId('')).toBe('')
+    expect(shortId('link', 'lnk_01M7TM3S6ABC2DEF4GHI5JKLM')).toBe('LNK-HI5JKLM')
+    expect(shortId('link', 'run_01M6VZA2NM02VB4BP69STV7QT7')).toBe('run_01M6VZA2NM02VB4BP69STV7QT7')
+    expect(shortId('link', '01M6VZA2NM02VB4BP69STV7QT7')).toBe('01M6VZA2NM02VB4BP69STV7QT7')
+    expect(shortId('link', 'lnk_abcdefg')).toBe('LNK-ABCDEFG')
+    expect(shortId('link', 'lnk_')).toBe('lnk_')
+    expect(shortId('link', '')).toBe('')
   })
 
   // case ids carry NO wire prefix (c-hash24), so the old formula
@@ -230,42 +226,42 @@ describe('the identity-lib shims render the OLD formulas\' literal outputs (§3.
   // new algorithm preserves exactly that (only the non-ASCII guard,
   // below, narrows it): these literals pin the old behavior as kept.
   it('shortCaseId (old: any id ≥7 chars, last 7, uppercase — c-hash24 has no prefix to check)', () => {
-    expect(shortCaseId('ce00372f83b629e2cdb29bc54')).toBe('CASE-B29BC54') // the law example
-    expect(shortCaseId('run_01M6VZA2NM02VB4BP69STV7QT7')).toBe('CASE-STV7QT7') // foreign wire: still shortened (kept)
-    expect(shortCaseId('01M6VZA2NM02VB4BP69STV7QT7')).toBe('CASE-STV7QT7') // bare ULID: still shortened (kept)
-    expect(shortCaseId('run_abcdefg')).toBe('CASE-ABCDEFG')
-    expect(shortCaseId('run_abc')).toBe('CASE-RUN_ABC') // ≥7 as a WHOLE id — the old formula's own output
-    expect(shortCaseId('not-an-id')).toBe('CASE-T-AN-ID')
-    expect(shortCaseId('abc123')).toBe('abc123') // < 7 passes through
-    expect(shortCaseId('')).toBe('')
-    expect(shortCaseId(null)).toBe('')
+    expect(shortId('case', 'ce00372f83b629e2cdb29bc54')).toBe('CASE-B29BC54') // the law example
+    expect(shortId('case', 'run_01M6VZA2NM02VB4BP69STV7QT7')).toBe('CASE-STV7QT7') // foreign wire: still shortened (kept)
+    expect(shortId('case', '01M6VZA2NM02VB4BP69STV7QT7')).toBe('CASE-STV7QT7') // bare ULID: still shortened (kept)
+    expect(shortId('case', 'run_abcdefg')).toBe('CASE-ABCDEFG')
+    expect(shortId('case', 'run_abc')).toBe('CASE-RUN_ABC') // ≥7 as a WHOLE id — the old formula's own output
+    expect(shortId('case', 'not-an-id')).toBe('CASE-T-AN-ID')
+    expect(shortId('case', 'abc123')).toBe('abc123') // < 7 passes through
+    expect(shortId('case', '')).toBe('')
+    expect(shortId('case', null)).toBe('')
   })
 
   // THE INTENTIONAL DRIFT (fix-round decision): pinned to the NEW
   // uniform semantics, old outputs noted per row. No callers exist.
   it('shortCaseRevisionId (NEW uniform semantics — two intentional deltas, zero callers)', () => {
-    expect(shortCaseRevisionId('crev_01JDM8P5V2KQ4RW67ABCD')).toBe('CREV-W67ABCD') // unchanged
+    expect(shortId('caseRevision', 'crev_01JDM8P5V2KQ4RW67ABCD')).toBe('CREV-W67ABCD') // unchanged
     // DELTA 1 — bare un-prefixed long ids: the old formula shortened
     // them (run_… → 'CREV-STV7QT7', bare ULID → 'CREV-STV7QT7',
     // c-hash24 → 'CREV-B29BC54', 'not-an-id' → 'CREV-T-AN-ID'); the
     // new semantics pass them through — never a fake CREV badge on an
     // id that is not a revision id, uniform with every wire kind.
-    expect(shortCaseRevisionId('run_01M6VZA2NM02VB4BP69STV7QT7')).toBe('run_01M6VZA2NM02VB4BP69STV7QT7')
-    expect(shortCaseRevisionId('01M6VZA2NM02VB4BP69STV7QT7')).toBe('01M6VZA2NM02VB4BP69STV7QT7')
-    expect(shortCaseRevisionId('ce00372f83b629e2cdb29bc54')).toBe('ce00372f83b629e2cdb29bc54')
-    expect(shortCaseRevisionId('not-an-id')).toBe('not-an-id')
-    expect(shortCaseRevisionId('run_abcdefg')).toBe('run_abcdefg')
+    expect(shortId('caseRevision', 'run_01M6VZA2NM02VB4BP69STV7QT7')).toBe('run_01M6VZA2NM02VB4BP69STV7QT7')
+    expect(shortId('caseRevision', '01M6VZA2NM02VB4BP69STV7QT7')).toBe('01M6VZA2NM02VB4BP69STV7QT7')
+    expect(shortId('caseRevision', 'ce00372f83b629e2cdb29bc54')).toBe('ce00372f83b629e2cdb29bc54')
+    expect(shortId('caseRevision', 'not-an-id')).toBe('not-an-id')
+    expect(shortId('caseRevision', 'run_abcdefg')).toBe('run_abcdefg')
     // DELTA 2 — case-SENSITIVE prefix match → case-insensitive: the
     // old startsWith('crev_') missed 'CREV_…' and treated the whole id
     // as the body ('CREV_ABC' → 'CREV-REV_ABC'); the new /i match
     // reads the prefix, and this short body passes through instead.
-    expect(shortCaseRevisionId('CREV_ABC')).toBe('CREV_ABC')
-    expect(shortCaseRevisionId('CREV_01JDM8P5V2KQ4RW67ABCD')).toBe('CREV-W67ABCD') // same output, lawful mechanism
+    expect(shortId('caseRevision', 'CREV_ABC')).toBe('CREV_ABC')
+    expect(shortId('caseRevision', 'CREV_01JDM8P5V2KQ4RW67ABCD')).toBe('CREV-W67ABCD') // same output, lawful mechanism
     // unchanged rows: short body, bare prefix, empty, null
-    expect(shortCaseRevisionId('crev_abc')).toBe('crev_abc')
-    expect(shortCaseRevisionId('crev_')).toBe('crev_')
-    expect(shortCaseRevisionId('')).toBe('')
-    expect(shortCaseRevisionId(null)).toBe('')
+    expect(shortId('caseRevision', 'crev_abc')).toBe('crev_abc')
+    expect(shortId('caseRevision', 'crev_')).toBe('crev_')
+    expect(shortId('caseRevision', '')).toBe('')
+    expect(shortId('caseRevision', null)).toBe('')
   })
 })
 
@@ -293,7 +289,7 @@ describe('the ASCII contract (fix round): a non-ASCII body passes through unshor
   it('the shims inherit the guard (shortCaseId\'s old non-ASCII behavior was itself the bug)', () => {
     // the old shortCaseId would have emitted CASE-<mangled-utf16-tail>
     // here; the guard is the fix-round improvement, kept deliberately
-    expect(shortCaseId('c-hash-≠-ascii-body-ce00372f83b6')).toBe('c-hash-≠-ascii-body-ce00372f83b6')
-    expect(shortRunId('run_π01M6VZA2NM02VB4BP69STV7QT7')).toBe('run_π01M6VZA2NM02VB4BP69STV7QT7')
+    expect(shortId('case', 'c-hash-≠-ascii-body-ce00372f83b6')).toBe('c-hash-≠-ascii-body-ce00372f83b6')
+    expect(shortId('run', 'run_π01M6VZA2NM02VB4BP69STV7QT7')).toBe('run_π01M6VZA2NM02VB4BP69STV7QT7')
   })
 })

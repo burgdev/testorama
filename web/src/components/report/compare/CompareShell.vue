@@ -26,10 +26,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
-import SplitDivider from '@/components/report/SplitDivider.vue'
+import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import { registerKey } from '@/components/ui/keys'
 import { useZen } from '@/composables/useZen'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ModeSwitch from './ModeSwitch.vue'
 import type { CompareModeKey, ModeSegment } from './compareModes'
 
@@ -293,7 +293,7 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
       >
         <slot name="rail" />
       </aside>
-      <SplitDivider
+      <TorSplitDivider
         :label="`Resize the ${railLabel.toLowerCase()}`"
         :min="ariaSplitMin"
         :max="ariaSplitMax"

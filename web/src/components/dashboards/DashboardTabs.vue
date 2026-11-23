@@ -33,7 +33,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NDropdown, NPopover } from 'naive-ui'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorSheet from '@/components/ui/TorSheet.vue'
 import DashboardNewPopover from './DashboardNewPopover.vue'
 import { copyText } from '@/lib/clipboard'

@@ -2,9 +2,10 @@
 /** Live testrun card: identity, lifecycle pulse, counters, freshness. */
 import type { TestRunItem } from '@/api/types'
 import { humanDuration, relTime } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
-import StatusLabel from './StatusLabel.vue'
-import CounterBar from './CounterBar.vue'
+
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import { shortId } from '@/lib/entityId'
 
 defineProps<{ testrun: TestRunItem; now?: number }>()
 const emit = defineEmits<{ open: [id: string] }>()
@@ -20,7 +21,7 @@ const emit = defineEmits<{ open: [id: string] }>()
     @keydown.enter.prevent="emit('open', testrun.id)"
   >
     <header class="card-head">
-      <StatusLabel :status="testrun.lifecycle === 'live' ? 'unknown' : (testrun.verdict || 'unknown')" />
+      <TorStatusLabel :status="testrun.lifecycle === 'live' ? 'unknown' : (testrun.verdict || 'unknown')" />
       <span
         v-if="testrun.lifecycle === 'live'"
         class="livetag"
@@ -34,7 +35,7 @@ const emit = defineEmits<{ open: [id: string] }>()
       class="card-ref tor-mono"
       :title="testrun.externalRef || testrun.title || testrun.id"
     >
-      {{ testrun.externalRef || testrun.title || shortRunId(testrun.id) }}
+      {{ testrun.externalRef || testrun.title || shortId('run', testrun.id) }}
     </h3>
     <p
       v-if="testrun.title && testrun.externalRef"
@@ -42,7 +43,7 @@ const emit = defineEmits<{ open: [id: string] }>()
     >
       {{ testrun.title }}
     </p>
-    <CounterBar
+    <TorCounterBar
       class="card-counters"
       :counts="testrun.counters"
     />

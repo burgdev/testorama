@@ -38,12 +38,12 @@ import TestRunGroupedList from '@/components/runs/TestRunGroupedList.vue'
 import TestRunCard from '@/components/TestRunCard.vue'
 import { filterContains } from '@/lib/filterContexts'
 import TestRunTable, { windowMedianMs } from '@/components/TestRunTable.vue'
-import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import ErrorState from '@/components/ErrorState.vue'
+import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
-import EmptyState from '@/components/EmptyState.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -901,7 +901,7 @@ const needsLogin = computed(() => auth.status !== 'anonymous' && auth.status !==
 // Show hidden, the view (cards/table), Latest per group (grouping
 // only), CSV. Toggles carry their live state as the check glyph; CSV
 // keeps its disabled law.
-const toolbarMore = computed<ToolbarMoreItem[]>(() => [
+const toolbarMore = computed<TorToolbarMoreItem[]>(() => [
   {
     key: 'view',
     label: view.value === 'cards' ? 'Table view' : 'Card view',
@@ -1143,7 +1143,7 @@ onBeforeUnmount(() => loadSeq++)
           <!-- compact (R5 §2.4): the secondary actions collapse behind
                the ⋯ More — the shell's grammar; Auto + refresh (the live
                state, §2.5) and the grouping select stay inline -->
-          <ToolbarMore
+          <TorToolbarMore
             v-if="compact"
             label="Test runs toolbar, more actions"
             testid="testruns-toolbar-more"
@@ -1158,7 +1158,7 @@ onBeforeUnmount(() => loadSeq++)
          and the quick chips above are the fast path. -->
 
     <!-- ux-overhaul blocker #2: a failed refresh KEEPS the loaded
-         table/groups; the stale note rides above them (ErrorState only
+         table/groups; the stale note rides above them (TorErrorState only
          when NOTHING is loaded) -->
     <RefreshStaleNote
       v-if="error && (items.length || groups)"
@@ -1166,14 +1166,14 @@ onBeforeUnmount(() => loadSeq++)
       :reason="error.message"
       @retry="fetchTestruns(true)"
     />
-    <LoadingSkeleton v-if="loading && !items.length && !groups" />
-    <ErrorState
+    <TorSkeleton v-if="loading && !items.length && !groups" />
+    <TorErrorState
       v-else-if="error && !items.length && !groups"
       :message="error.message"
       :guidance="error instanceof Error && 'guidance' in error ? String((error as Error & { guidance?: string }).guidance) : undefined"
       @retry="fetchTestruns(true)"
     />
-    <EmptyState
+    <TorEmptyState
       v-else-if="filteredEmpty"
       :title="filter ? 'No testruns match this filter' : 'No testruns yet'"
       :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results for this project and testruns appear here.'"
@@ -1221,7 +1221,7 @@ onBeforeUnmount(() => loadSeq++)
           :href="DOCS_LINKS.sendResultsCli"
         >See the upload guide</a>
       </div>
-    </EmptyState>
+    </TorEmptyState>
     <!-- THE GROUPED GRID (overhaul-grouping task 2): the group summary
          ON the row columns, labeled columns, fixed badge slots, sums
          that reconcile (groupRatePct) — TestRunGroupedList owns the

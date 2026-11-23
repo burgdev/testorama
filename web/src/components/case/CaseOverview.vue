@@ -21,8 +21,8 @@ import { passRatePct } from '@/lib/format'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
 import StatusDonut from '@/components/report/StatusDonut.vue'
-import CounterBar from '@/components/CounterBar.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -128,7 +128,7 @@ function open(id: string) {
           label="passing"
           :summary="donutAria"
         />
-        <CounterBar
+        <TorCounterBar
           v-if="cases.length"
           class="ov-totals"
           :counts="{ ...counts, flaky: flakyCount, total: cases.length }"
@@ -296,7 +296,7 @@ function open(id: string) {
 }
 
 /** the triage chips — RunOverviewView's ov-chip anatomy (flaky rides
- * the CounterBar's own amber mark, so it is not doubled here) */
+ * the TorCounterBar's own amber mark, so it is not doubled here) */
 .ov-chips {
   display: flex;
   flex-wrap: wrap;

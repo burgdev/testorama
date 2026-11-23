@@ -30,7 +30,7 @@
  */
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { NDrawer } from 'naive-ui'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { popLayer, pushLayer, layerOf, type LayerHandle } from '@/components/ui/layers'
 
 const props = withDefaults(

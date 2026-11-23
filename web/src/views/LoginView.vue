@@ -37,7 +37,7 @@ import { api, storeKey } from '@/api/client'
 import { ssoStatus } from '@/lib/ssoDoor'
 import { apiBase } from '@/lib/runtimeEnv'
 import type { LoginResponse } from '@/api/types'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const route = useRoute()
 const router = useRouter()

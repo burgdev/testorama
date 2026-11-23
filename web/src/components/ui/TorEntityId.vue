@@ -37,7 +37,7 @@ import { stateTone, TONE_TOKENS } from '@/lib/stateTones'
 import { copyText } from '@/lib/clipboard'
 import { announce } from '@/components/ui/layers'
 import { ENTITY_CARDS } from '@/components/ui/entityCards'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
 /** one glyph per kind (the entity map of lib/glyphs.ts is NAV-shaped;
@@ -117,12 +117,7 @@ const cardTitle = computed(() => {
   const base = props.state && props.kind === 'defect' ? `${spec.value.noun} ${props.id ?? ''} · ${props.state}` : `${spec.value.noun} ${props.id ?? ''}`
   return `${base}; click for details`
 })
-/** §3.7's defect aliases: kind=defect keeps DefectTooltip's trigger
- *  testid so the journeys keep passing; S7 deletes the alias (the
- *  scheme becomes entity-id-<kind>-<id> everywhere) */
-const cardTestid = computed(() =>
-  props.kind === 'defect' ? `defect-badge-${props.id ?? ''}` : `entity-id-${props.kind}-${props.id ?? ''}`,
-)
+const cardTestid = computed(() => `entity-id-${props.kind}-${props.id ?? ''}`)
 
 /** the card trigger's slot-prop transformer: ONE click handler that
  *  stops propagation (§3.4: a card id inside a clickable row never

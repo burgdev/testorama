@@ -19,7 +19,7 @@ import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, ResultItem } from '@/api/types'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const route = useRoute()
 

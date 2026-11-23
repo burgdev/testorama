@@ -15,7 +15,6 @@ import TorDialog from '@/components/ui/TorDialog.vue'
 import TorSheet from '@/components/ui/TorSheet.vue'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
-import DetailSheet from '@/components/DetailSheet.vue'
 import {
   ensureShellOutlets,
   hasModalLayer,
@@ -211,7 +210,7 @@ describe('TorSheet — the URL-backed layer', () => {
     )
   }
 
-  it('registers a MODAL URL-BACKED layer; Esc emits close; the testids ride (the DetailSheet contract)', async () => {
+  it('registers a MODAL URL-BACKED layer; Esc emits close; the testids ride (the sheet contract)', async () => {
     const host = mountSheet()
     await host.find('[data-testid="open-btn"]').trigger('click')
     await flushPromises()
@@ -236,18 +235,18 @@ describe('TorSheet — the URL-backed layer', () => {
     host.unmount()
   })
 
-  it('DetailSheet is the thin-wrapper shim over TorSheet (own HMR id; same contract)', async () => {
-    expect(DetailSheet).not.toBe(TorSheet) // a REAL wrapper component, never a re-export
+  it('the direct sheet carries the same contract the DetailSheet shim used to forward (S7 deleted the shim)', async () => {
     const host = mount(
       {
-        components: { DetailSheet },
+        components: { TorSheet },
         template: `
         <div>
           <button type="button" data-testid="ds-open" @click="open = true">open</button>
-          <DetailSheet :open="open" title="Detail" @close="open = false">
+          <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: the marker rides the tag line -->
+          <TorSheet route-bound :open="open" title="Detail" @close="open = false">
             <template #actions><button type="button" data-testid="ds-act">act</button></template>
             <div data-testid="ds-body">payload</div>
-          </DetailSheet>
+          </TorSheet>
         </div>`,
         data: () => ({ open: false }),
       },

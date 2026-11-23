@@ -11,9 +11,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, storedKey } from '@/api/client'
 import type { ChangelogEntry, ListEnvelope } from '@/api/types'
 import { absTime, relTime, shortDate } from '@/lib/format'
-import { shortCaseRevisionId } from '@/lib/caseIdentity'
+
 import { useLiveStore } from '@/stores/live'
-import EmptyState from '@/components/EmptyState.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import { shortId } from '@/lib/entityId'
 
 const PAGE = 30
 
@@ -194,7 +195,7 @@ onBeforeUnmount(() => {
       </button>
     </p>
 
-    <EmptyState
+    <TorEmptyState
       v-else-if="!entries.length && !loading"
       title="Nothing recorded yet"
       hint="Comments, membership changes, link changes and case-field edits land here."
@@ -233,7 +234,7 @@ onBeforeUnmount(() => {
             <span
               class="rev-id tor-mono"
               :title="revisionMeta(e)!.revision"
-            >{{ shortCaseRevisionId(revisionMeta(e)!.revision) }}</span>
+            >{{ shortId('caseRevision', revisionMeta(e)!.revision) }}</span>
           </span>
           <span class="lactor">{{ actorShort(e.actor) }}</span>
           <span

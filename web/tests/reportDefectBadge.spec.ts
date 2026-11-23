@@ -19,9 +19,9 @@
  * behaviour contract is unchanged and still pinned here: one badge
  * per defect, the click opens the card with the open link, the FAILED
  * fetch shows the short id AND the pair's state, and one card is open
- * at a time. The §3.7 aliases (defect-badge-* on the trigger,
- * defect-tooltip* on the card) are what keep this file and the
- * journeys on the same seams; S7 renames them.
+ * at a time. S7 renamed the §3.7 aliases: the trigger is
+ * entity-id-defect-<id>, the card entity-card (entity-card-open on
+ * the open link) — one scheme for every kind.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -127,7 +127,7 @@ async function mountHistory(defects = true) {
     global: {
       plugins: [createPinia(), router],
       // the app's provide (main.ts) — without it the ids degrade to
-      // copy and the defect-badge-* aliases never render
+      // copy and the entity-id-defect-* scheme never renders
       provide: { [ENTITY_CARDS as symbol]: entityCardRegistry() },
     },
   })
@@ -183,17 +183,17 @@ describe('the history badge (task B, the DFC display law)', () => {
     const rowL1 = w.find('[data-testid="history-run-l1"]')
     expect(rowL1.exists()).toBe(true)
     // DFC- + last 7 (AGENTS.md rule 9): …GHI5JKLM reads DFC-HI5JKLM
-    const b1 = rowL1.find('[data-testid="defect-badge-dfc_01M7TM3S6ABC2DEF4GHI5JKLM"]')
+    const b1 = rowL1.find('[data-testid="entity-id-defect-dfc_01M7TM3S6ABC2DEF4GHI5JKLM"]')
     expect(b1.exists()).toBe(true)
     expect(b1.text()).toContain('DFC-HI5JKLM')
     expect(b1.attributes('title')).toContain('dfc_01M7TM3S6ABC2DEF4GHI5JKLM')
     expect(b1.attributes('title')).toContain('known')
-    expect(rowL1.find('[data-testid="defect-badge-dfc_01M7TM3S6ZZZ9AAA4QQQ5WWWW"]').exists()).toBe(true)
+    expect(rowL1.find('[data-testid="entity-id-defect-dfc_01M7TM3S6ZZZ9AAA4QQQ5WWWW"]').exists()).toBe(true)
     // lprior's badge is the UNION over its attempts: the defect rode the
     // EARLIER attempt (r_prior_a), the latest attempt passed — the run
     // still carries it
     const rowPrior = w.find('[data-testid="history-run-lprior"]')
-    expect(rowPrior.find('[data-testid="defect-badge-dfc_01M7TMPRIORABCDEF0AAAAAAA"]').exists()).toBe(true)
+    expect(rowPrior.find('[data-testid="entity-id-defect-dfc_01M7TMPRIORABCDEF0AAAAAAA"]').exists()).toBe(true)
     // a run with no defects carries no badge cluster at all
     expect(w.find('[data-testid="history-run-lclean"]').find('[data-testid="history-run-defects"]').exists()).toBe(false)
     w.unmount()
@@ -207,14 +207,14 @@ describe('the history badge (task B, the DFC display law)', () => {
 
   it('the click opens the card: it lazily fetches the defect and carries glyph, title, count and the deep link; Esc closes', async () => {
     const { w } = await mountHistory()
-    const badge = w.find('[data-testid="defect-badge-dfc_01M7TM3S6ABC2DEF4GHI5JKLM"]')
+    const badge = w.find('[data-testid="entity-id-defect-dfc_01M7TM3S6ABC2DEF4GHI5JKLM"]')
     await badge.trigger('click')
     // the lazy chunk + the fetch: wait for the card's content
     await vi.waitFor(() => {
-      const pop = document.body.querySelector('[data-testid="defect-tooltip"]')
+      const pop = document.body.querySelector('[data-testid="entity-card"]')
       expect(pop?.textContent).toContain('checkout total off by tax')
     })
-    const pop = document.body.querySelector('[data-testid="defect-tooltip"]')
+    const pop = document.body.querySelector('[data-testid="entity-card"]')
     // the lazy fetch: exactly one /defects/{id} detail call, on open
     const detailCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/defects/dfc_01M7TM3S6ABC2DEF4GHI5JKLM'))
     expect(detailCalls).toHaveLength(1)
@@ -227,14 +227,14 @@ describe('the history badge (task B, the DFC display law)', () => {
     // the state mark rides the card (the pill — its display word, not
     // the wire word) and the deep link opens Defects
     expect(pop!.querySelector('[data-testid="state-pill"]')).toBeTruthy()
-    const open = pop!.querySelector('[data-testid="defect-tooltip-open"]')
+    const open = pop!.querySelector('[data-testid="entity-card-open"]')
     expect(open).toBeTruthy()
     expect(open!.getAttribute('href')).toContain('dfc_01M7TM3S6ABC2DEF4GHI5JKLM')
     // Esc closes and returns focus to the badge (the layer stack)
     await badge.trigger('keydown', { key: 'Escape' })
     await flushPromises()
     await new Promise((r) => setTimeout(r, 150))
-    expect(document.body.querySelector('[data-testid="defect-tooltip"]')).toBe(null)
+    expect(document.body.querySelector('[data-testid="entity-card"]')).toBe(null)
     w.unmount()
   })
 })
@@ -247,11 +247,11 @@ describe('the defect card (the DefectTooltip replacement, one card at a time)', 
       return { data: {} }
     })
     const { w } = await mountCard('dfc_01M7TM3S6ABC2DEF4GHI5JKLM', 'known')
-    await w.find('[data-testid="defect-badge-dfc_01M7TM3S6ABC2DEF4GHI5JKLM"]').trigger('click')
+    await w.find('[data-testid="entity-id-defect-dfc_01M7TM3S6ABC2DEF4GHI5JKLM"]').trigger('click')
     await vi.waitFor(() => {
       expect(document.body.querySelector('[data-testid="entity-card-error"]')).toBeTruthy()
     })
-    const pop = document.body.querySelector('[data-testid="defect-tooltip"]')!
+    const pop = document.body.querySelector('[data-testid="entity-card"]')!
     expect(pop).toBeTruthy()
     // the pair's own facts survive the failure: the short id (the
     // header chip) AND the state on the failed line (§3.5 + the fix
@@ -260,7 +260,7 @@ describe('the defect card (the DefectTooltip replacement, one card at a time)', 
     expect(pop.textContent).toContain('Defect unavailable')
     expect(pop.textContent).toContain('known')
     // a failed card carries no open link (the target would 404)
-    expect(pop.querySelector('[data-testid="defect-tooltip-open"]')).toBe(null)
+    expect(pop.querySelector('[data-testid="entity-card-open"]')).toBe(null)
     w.unmount()
   })
 
@@ -272,11 +272,11 @@ describe('the defect card (the DefectTooltip replacement, one card at a time)', 
     })
     const a = await mountCard('dfc_01M7TM3S6ABC2DEF4GHI5JKLM', 'known')
     const b = await mountCard('dfc_01M7TM3S6ZZZ9AAA4QQQ5WWWW', 'fixed')
-    await a.w.find('[data-testid="defect-badge-dfc_01M7TM3S6ABC2DEF4GHI5JKLM"]').trigger('click')
-    await vi.waitFor(() => expect(document.body.querySelectorAll('[data-testid="defect-tooltip"]')).toHaveLength(1))
-    await b.w.find('[data-testid="defect-badge-dfc_01M7TM3S6ZZZ9AAA4QQQ5WWWW"]').trigger('click')
+    await a.w.find('[data-testid="entity-id-defect-dfc_01M7TM3S6ABC2DEF4GHI5JKLM"]').trigger('click')
+    await vi.waitFor(() => expect(document.body.querySelectorAll('[data-testid="entity-card"]')).toHaveLength(1))
+    await b.w.find('[data-testid="entity-id-defect-dfc_01M7TM3S6ZZZ9AAA4QQQ5WWWW"]').trigger('click')
     await vi.waitFor(() => {
-      const cards = document.body.querySelectorAll('[data-testid="defect-tooltip"]')
+      const cards = document.body.querySelectorAll('[data-testid="entity-card"]')
       expect(cards).toHaveLength(1) // siblings replace: ONE card
       expect(cards[0]!.textContent).toContain('DFC-QQ5WWWW')
     })

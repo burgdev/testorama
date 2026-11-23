@@ -14,7 +14,7 @@
 import { computed, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { MarkdownPreview } from '@allurereport/web-components'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 

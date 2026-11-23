@@ -10,6 +10,7 @@
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import { errorLine } from '@/lib/errorText'
+import { EMPTY_VALUE } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import SettingRow from './SettingRow.vue'
 
@@ -60,19 +61,19 @@ async function changePassword() {
         label="Login"
         help="Your sign-in name."
       >
-        <span class="value">{{ user?.login ?? '—' }}</span>
+        <span class="value">{{ user?.login ?? EMPTY_VALUE }}</span>
       </SettingRow>
       <SettingRow
         label="Display name"
         help="Shown on your comments and activity. An administrator can change it."
       >
-        <span class="value">{{ user?.display_name || user?.login || '—' }}</span>
+        <span class="value">{{ user?.display_name || user?.login || EMPTY_VALUE }}</span>
       </SettingRow>
       <SettingRow
         label="Email"
         help="Where notifications address you."
       >
-        <span class="value">{{ user?.email || '—' }}</span>
+        <span class="value">{{ user?.email || EMPTY_VALUE }}</span>
       </SettingRow>
     </div>
 

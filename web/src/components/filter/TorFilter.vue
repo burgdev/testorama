@@ -61,7 +61,7 @@ import {
   type Op,
   type TermHop,
 } from '@/lib/rsql'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import FilterHelpDialog from '@/components/FilterHelpDialog.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import { popLayer, pushLayer, type LayerHandle } from '@/components/ui/layers'

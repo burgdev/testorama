@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ToolbarMore (fable Block 0 R5, §2.4 compact toolbars): at the compact
+ * TorToolbarMore (fable Block 0 R5, §2.4 compact toolbars): at the compact
  * tier a list toolbar's SECONDARY actions collapse behind a ⋯ trigger —
  * the shell's More grammar (BottomBar's aria-expanded trigger, the
  * MilestonesTable row menu's .pop.menu house popover) — while the
@@ -13,11 +13,11 @@
  * .pop.menu rows) is the content and is unchanged.
  */
 import { computed, ref } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
 /** one menu row: a verb or a view toggle (on → the check glyph) */
-export interface ToolbarMoreItem {
+export interface TorToolbarMoreItem {
   key: string
   label: string
   icon?: string
@@ -33,7 +33,7 @@ export interface ToolbarMoreItem {
 const props = defineProps<{
   /** the trigger's accessible name, e.g. "Test runs toolbar, more actions" */
   label: string
-  items: ToolbarMoreItem[]
+  items: TorToolbarMoreItem[]
   testid?: string
 }>()
 
@@ -42,7 +42,7 @@ const anyOff = computed(() => props.items.some((it) => it.on))
 
 /** fire one item: close first (the menu is a means, not a place), then
  * run the verb — the stack returns focus to the trigger (§2.6) */
-function fire(it: ToolbarMoreItem) {
+function fire(it: TorToolbarMoreItem) {
   if (it.disabled) return
   open.value = false
   it.action()

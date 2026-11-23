@@ -12,7 +12,7 @@ import { nextTick, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon } from '@allurereport/web-components/core'
 import { useScrollFades } from '@/composables/useScrollFades'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 /** one tab: the icon (an allureIcons id, or `torIcon` for a concept
  *  the allure set lacks — the house registry's Lucide fallback side,

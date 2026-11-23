@@ -26,9 +26,9 @@ import type {
 import { normalizeGroups, OptionUnsafeError, composeOption } from '@/lib/metricCharts'
 import { runStripPoints } from '@/lib/caseHealth'
 import MetricPlot from './MetricPlot.vue'
-import EmptyState from './EmptyState.vue'
-import ErrorState from './ErrorState.vue'
-import LoadingSkeleton from './LoadingSkeleton.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 
 const props = defineProps<{
   project: string
@@ -327,13 +327,13 @@ function runStatusColor(status: string): string {
     :class="{ embed }"
     data-testid="metric-history-panel"
   >
-    <LoadingSkeleton v-if="loading && !series" />
-    <ErrorState
+    <TorSkeleton v-if="loading && !series" />
+    <TorErrorState
       v-else-if="error"
       :message="error.message"
       @retry="load()"
     />
-    <EmptyState
+    <TorEmptyState
       v-else-if="!registry.length"
       title="No metrics extracted"
       hint="Upload attachments carrying metrics (long/wide CSV or JSON envelope) and enable extraction in the project's metrics settings."
@@ -432,7 +432,7 @@ function runStatusColor(status: string): string {
           :height="embed ? '300px' : '380px'"
           :loading="loading"
         />
-        <EmptyState
+        <TorEmptyState
           v-else-if="series && series.total === 0"
           title="No points in this window"
           hint="Widen the time window or clear the dim filters."

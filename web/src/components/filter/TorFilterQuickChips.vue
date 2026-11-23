@@ -33,7 +33,7 @@ import {
   type FilterContext,
 } from '@/lib/filterContexts'
 import { cloneChains, fromRsqlChains, isChip, isGroup, toRsqlChains, tokenToRsql } from '@/lib/rsql'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
 const props = withDefaults(

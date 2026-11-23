@@ -28,7 +28,7 @@ import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { HistoryItem, ListEnvelope, ResultDetail } from '@/api/types'
 import { absTime, humanDuration, EMPTY_VALUE } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
+
 import { useSpaceNav } from '@/lib/spaceNav'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { reapplyTheme } from '@/composables/useTheme'
@@ -37,6 +37,7 @@ import { StatusLabel, SvgIcon, allureIcons } from '@allurereport/web-components/
 import CompareSection from '@/components/report/CompareSection.vue'
 import AttachmentsSection from '@/components/report/compare/AttachmentsSection.vue'
 import { pairAttachments, type AttachmentSide } from '@/components/report/compare/attachmentPairing'
+import { shortId } from '@/lib/entityId'
 
 reapplyTheme()
 
@@ -243,7 +244,7 @@ function markersOf(d: ResultDetail): { flaky: boolean; retry: boolean } {
  *  the entropy-suffix short form (RUN-…), never the shared timestamp
  *  prefix (add-run-identity-labels) */
 function shortRun(id: string): string {
-  return shortRunId(id) || EMPTY_VALUE
+  return shortId('run', id) || EMPTY_VALUE
 }
 
 // --- attachments: the ONE shared disclosure (AttachmentsSection) ------------------

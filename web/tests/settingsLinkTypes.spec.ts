@@ -10,7 +10,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import LinkTypesEditor from '@/components/settings/LinkTypesEditor.vue'
 import { LINK_ICONS } from '@/lib/linkIcons'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))

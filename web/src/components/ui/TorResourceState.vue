@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * ResourceState (fix-one-shell, the audit's C2): the ONE missing-
+ * TorResourceState (fix-one-shell, the audit's C2): the ONE missing-
  * resource / failed-load state. Every "this specific run/case/defect/
  * project is not here" surface renders through this component instead
- * of a per-surface variant - the EmptyState grammar (mono watermark,
+ * of a per-surface variant - the TorEmptyState grammar (mono watermark,
  * title, hint, ONE teal action) with the page's h1, because this state
  * REPLACES the page content (the h1 law: exactly one h1 per page).
  *
@@ -20,7 +20,7 @@
  */
 import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { errorStatus, errorText } from '@/lib/errorText'
 
 const props = withDefaults(
@@ -120,7 +120,7 @@ const text = computed(() => {
 </template>
 
 <style scoped>
-/* the EmptyState grammar: centered muted copy over the mono mark, the
+/* the TorEmptyState grammar: centered muted copy over the mono mark, the
  * back link as the ONE teal action; the Retry rides beside it only in
  * the error mode (a 404 has nothing to retry) */
 .rstate {

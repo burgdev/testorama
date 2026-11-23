@@ -30,7 +30,7 @@
  * inside the link); the chips carry a title for mouse users.
  */
 import { computed } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { DEFECT_STATE_GLYPH } from '@/lib/glyphs'
 import type { NavBadge } from '@/stores/navBadges'
 

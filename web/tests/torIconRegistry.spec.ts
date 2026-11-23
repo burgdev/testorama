@@ -18,7 +18,7 @@ import { mount } from '@vue/test-utils'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { allureIcons } from '@allurereport/web-components/core'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const SRC = join(import.meta.dirname, '..', 'src')
 
@@ -38,7 +38,7 @@ function walkSrc(dir: string = SRC): string[] {
 // the split honest (a name moving sides without a comment update
 // should fail here, not in a review)
 const source = await import('node:fs').then((fs) =>
-  fs.readFileSync('src/components/TorIcon.vue', 'utf8'),
+  fs.readFileSync('src/components/ui/TorIcon.vue', 'utf8'),
 )
 
 const ALLURE_BLOCK = source.slice(
@@ -165,7 +165,7 @@ describe('TorIcon registry — allureIcons first, Lucide fallback', () => {
     // fix-b2-tokens B2-12: allureIcons render at 1.5; Lucide was pinned
     // to 1.75, mixing weights inside surfaces that use both
     const src = readFileSync(
-      join(import.meta.dirname, '..', 'src', 'components', 'TorIcon.vue'),
+      join(import.meta.dirname, '..', 'src', 'components', 'ui', 'TorIcon.vue'),
       'utf8',
     )
     expect(src).toContain(':stroke-width="1.5"')
@@ -207,7 +207,7 @@ describe('every icon reference in src/ resolves in the registry', () => {
   let torIconTags = 0
 
   for (const file of walkSrc()) {
-    if (file.endsWith('components/TorIcon.vue')) continue // it IS the registry
+    if (file.endsWith('components/ui/TorIcon.vue')) continue // it IS the registry
     const rel = 'src/' + file.slice(SRC.length + 1)
     const text = readFileSync(file, 'utf8')
     for (const tag of text.matchAll(/<TorIcon\b[^>]*>/gs)) {

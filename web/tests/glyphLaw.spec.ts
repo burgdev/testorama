@@ -55,7 +55,7 @@ const read = (f: string) => readFileSync(f, 'utf8')
 // the icon vocabulary TorIcon can render (extracted from its source —
 // the registry's two halves are not exported; the component is the
 // contract, the source is the law, same move as torIconRegistry.spec)
-const torSource = read(join(SRC, 'components', 'TorIcon.vue'))
+const torSource = read(join(SRC, 'components', 'ui', 'TorIcon.vue'))
 const registryNames = new Set(
   [
     ...[...torSource.matchAll(/(?:^|\s)'?([\w-]+)'?:\s*allureIcons\.(\w+)/gm)].map((m) => m[1]),
@@ -114,7 +114,7 @@ describe('glyphLaw 2 — no entity drift (the four audited literals)', () => {
     const offenders: string[] = []
     for (const f of walkSrc()) {
       const r = rel(f)
-      if (r === 'src/lib/glyphs.ts' || r === 'src/components/TorIcon.vue') continue
+      if (r === 'src/lib/glyphs.ts' || r === 'src/components/ui/TorIcon.vue') continue
       // the LINK PALETTE (fix round, the opus review P1-2): linkIcons.ts
       // NAMES registry keys as stored data (the curated palette a
       // picker offers) — it renders nothing, so a palette entry is not
@@ -180,7 +180,7 @@ describe('glyphLaw 3 — reserved names (the circle grammar is the lifecycle alo
     const offenders: string[] = []
     for (const f of walkSrc()) {
       const r = rel(f)
-      if (r === 'src/lib/glyphs.ts' || r === 'src/components/TorIcon.vue') continue
+      if (r === 'src/lib/glyphs.ts' || r === 'src/components/ui/TorIcon.vue') continue
       const text = read(f)
       for (const name of RESERVED) {
         const used =
@@ -296,7 +296,7 @@ describe('glyphLaw 6 — the raw-Allure ratchet (§2d.3)', () => {
     const BASELINE = 28
     let files = 0
     for (const f of walkSrc()) {
-      if (rel(f) === 'src/components/TorIcon.vue') continue
+      if (rel(f) === 'src/components/ui/TorIcon.vue') continue
       if (read(f).includes('allureIcons.')) files++
     }
     expect(

@@ -14,7 +14,8 @@
  * far"), never a fake full strip.
  */
 import type { HistoryItem } from '@/api/types'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import { shortId } from '@/lib/entityId'
+import { runNameTail } from '@/lib/format'
 
 export interface LastRunCell {
   /** the run's LATEST attempt (start-time rule: max startMs, ties by
@@ -72,7 +73,7 @@ const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2
  *  else the short run id (the "short name" law). */
 export function runIdentityOf(entry: HistoryItem): string {
   const t = entry.testrun
-  return runNameTail(t?.title) ?? shortRunId(t?.id) ?? ''
+  return runNameTail(t?.title) ?? shortId('run', t?.id) ?? ''
 }
 
 /** the under-cell labels, one per cell: the compact DATE-TIME alone
@@ -168,7 +169,7 @@ export function lastRunCountLine(shown: LastRunCell[], total: number, limit: num
 export function lastRunTitle(cell: LastRunCell, absTime: (ms: number) => string, humanDuration: (ms: number) => string): string {
   const e = cell.entry
   const t = e.testrun
-  const ref = t?.externalRef || t?.title || shortRunId(t?.id) || t?.id || ''
+  const ref = t?.externalRef || t?.title || shortId('run', t?.id) || t?.id || ''
   const time = entryTime(e)
   const parts = [ref, e.status, time === null ? 'time unknown' : absTime(time), Number.isFinite(e.duration) ? humanDuration(e.duration) : '']
   if (cell.retries > 0) parts.push(`${cell.retries} retr${cell.retries === 1 ? 'y' : 'ies'} before`)

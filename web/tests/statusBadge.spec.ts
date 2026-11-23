@@ -12,15 +12,15 @@ import { ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import TorStatusCount from '../src/components/status/TorStatusCount.vue'
-import TorStatusCounts from '../src/components/status/TorStatusCounts.vue'
-import TorIcon from '../src/components/TorIcon.vue'
-import { useNameFit } from '../src/composables/useNameFit'
+import TorStatusCount from '../src/components/ui/TorStatusCount.vue'
+import TorStatusCounts from '../src/components/ui/TorStatusCounts.vue'
+import TorIcon from '../src/components/ui/TorIcon.vue'
+import { useNameFit } from '../src/components/ui/useNameFit'
 import type { Counts } from '../src/api/types'
 
 const SRC = join(import.meta.dirname, '..', 'src')
-const countSrc = readFileSync(join(SRC, 'components', 'status', 'TorStatusCount.vue'), 'utf8')
-const groupSrc = readFileSync(join(SRC, 'components', 'status', 'TorStatusCounts.vue'), 'utf8')
+const countSrc = readFileSync(join(SRC, 'components', 'ui', 'TorStatusCount.vue'), 'utf8')
+const groupSrc = readFileSync(join(SRC, 'components', 'ui', 'TorStatusCounts.vue'), 'utf8')
 
 function counts(over: Partial<Counts> = {}): Counts {
   return { passed: 6, failed: 2, broken: 1, skipped: 1, unknown: 0, total: 10, flaky: 0, ...over }
@@ -33,7 +33,7 @@ describe('the total glyph: Σ, never a status shape', () => {
     w.unmount()
   })
   it('the registry carries total: Sigma (no allure sum glyph exists)', () => {
-    const iconSrc = readFileSync(join(SRC, 'components', 'TorIcon.vue'), 'utf8')
+    const iconSrc = readFileSync(join(SRC, 'components', 'ui', 'TorIcon.vue'), 'utf8')
     expect(iconSrc).toMatch(/total:\s*Sigma/)
   })
   it('the chip Total = the NEUTRAL capsule + Σ, not a status circle', () => {

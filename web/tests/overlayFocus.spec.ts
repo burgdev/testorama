@@ -183,25 +183,57 @@ describe('MyTokens — the ConsequenceStrip cancel class (MUST 3) + the reveal (
     expect(reveal()!.textContent).toContain('tor_one_time_secret')
     expect(focusTargets).toContain('pat-reveal-done')
 
-    // Esc is inert (the secret is one-way: Done is the only way out)
+    // Esc interposes the dirty ask (S7: the reveal rides TorDialog's
+    // dirty guard — Done stays the CLEAN way out, Esc/mask ask first)
+    const ask = () => document.querySelector('[data-testid="tor-dialog-ask"]')
     esc()
     await flushPromises()
-    expect(reveal()).toBeTruthy()
-    expect(reveal()!.style.display).not.toBe('none')
+    expect(reveal()).toBeTruthy() // still open — the ask is showing
+    expect(ask()).toBeTruthy()
 
-    // the mask is inert too
-    const mask = document.querySelector<HTMLElement>('.n-modal-mask')
-    mask?.click()
-    await new Promise((r) => setTimeout(r, 30))
+    // Keep editing: the secret stays, the ask resolves, nothing closes
+    ;(ask()!.querySelector('[data-ask-keep]') as HTMLElement)?.click()
     await flushPromises()
     expect(reveal()).toBeTruthy()
-    expect(reveal()!.style.display).not.toBe('none')
+    expect(ask()).toBeNull()
 
-    // Done closes — naive-ui keeps the teleported node hidden
-    // (display:none) instead of unmounting it under jsdom's stubbed
-    // transitions, so "closed" reads as gone-or-hidden
+    // the mask tap is a KNOWN BUG (the S6b review's finding, ledgered):
+    // onMaskClick's layerOf guard reads the mask as inside the dialog's
+    // own layer, so genuine mask taps never reach the ask — tested and
+    // documented there, not here (fixing it is the ui/ zone's own round)
+
+    // Done closes CLEAN — TorDialog keeps the panel mounted through
+    // its 120ms exit fade (focus return + container removal land
+    // then), so "closed" reads as gone after the fade
     ;(document.querySelector('[data-testid="pat-reveal-done"]') as HTMLElement).click()
-    await new Promise((r) => setTimeout(r, 30))
+    await new Promise((r) => setTimeout(r, 200))
+    await flushPromises()
+    const closed = reveal()
+    expect(closed === null || closed!.style.display === 'none').toBe(true)
+  })
+
+  it('the one-time reveal: Discard on the dirty ask closes it', async () => {
+    await mountTokens()
+    apiMock.mockResolvedValueOnce({
+      data: { id: 'k3', name: 'testo', prefix: 'tor_cd34', scopes: [], projects: [], created_at: 3, revoked: false },
+      token: 'tor_one_time_secret_2',
+    })
+    ;(document.querySelector('[data-testid="pat-mint-open"]') as HTMLElement).click()
+    await flushPromises()
+    const name = document.querySelector('[data-testid="pat-mint-name"]') as HTMLInputElement
+    name.value = 'testo'
+    name.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="pat-mint-submit"]') as HTMLElement).click()
+    await flushPromises()
+    const reveal = () => document.querySelector<HTMLElement>('[data-testid="pat-reveal"]')
+    expect(reveal()).toBeTruthy()
+    esc()
+    await flushPromises()
+    const discard = document.querySelector('[data-testid="tor-dialog-ask"] [data-ask-discard]') as HTMLElement | null
+    expect(discard).toBeTruthy()
+    discard!.click()
+    await new Promise((r) => setTimeout(r, 200))
     await flushPromises()
     const closed = reveal()
     expect(closed === null || closed!.style.display === 'none').toBe(true)

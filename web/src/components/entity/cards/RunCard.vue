@@ -2,7 +2,7 @@
 /**
  * The run card (§3.5): the title (the name-fallback law: title ||
  * externalRef || shortId — never a raw id), the verdict chip, the
- * counters line (CounterBar, the one counters surface) and the
+ * counters line (TorCounterBar, the one counters surface) and the
  * started-at relative time with the absolute stamp in title.
  */
 import { computed } from 'vue'
@@ -12,8 +12,8 @@ import { absTime, relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useEntityFetch, type EntityDataMap } from '../useEntityFetch'
 import EntityCard from '../EntityCard.vue'
-import CounterBar from '@/components/CounterBar.vue'
-import StatusChip from '@/components/StatusChip.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 
 const props = defineProps<{
   id: string
@@ -57,11 +57,11 @@ const startedAt = computed(() => data.value?.startedAt ?? data.value?.createdAt 
         {{ title }}
       </p>
       <div class="run-card-line">
-        <StatusChip
+        <TorStatusChip
           v-if="verdict"
           :status="verdict"
         />
-        <CounterBar :counts="data.counters" />
+        <TorCounterBar :counts="data.counters" />
       </div>
       <p
         class="run-card-when"

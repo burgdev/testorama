@@ -5,10 +5,9 @@
  * domain): the ONE component that owns the defect state's
  * visible mark, in two grammars (fix-defect-icon-system §2a.1 — and
  * ONLY two; the third, the count badge, lives on the registry chips
- * and the nav badges). The old components/defects/DefectStatusGlyph.vue
- * is a one-line re-export SHIM of this file (the DetailSheet pattern):
- * no import outside S3's zone was rewritten in phase C — S4 and S6
- * rewire their own, and S7 deletes the shim.
+ * and the nav badges). This IS the glyph's home (S7 deleted the old
+ * components/defects/DefectStatusGlyph.vue shim; every import reads
+ * this file).
  *
  *   variant="row"  (default) icon + tinted word at 12px — the registry
  *                  rows, the report tree leaves (icon-only), the result
@@ -39,7 +38,7 @@
  * single meaning, the Allure result status.
  */
 import { computed } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { defectGlyph } from '@/lib/glyphs'
 import { stateLabel } from '@/components/defects/workflow'
 
@@ -152,7 +151,7 @@ const label = computed(() => stateLabel(props.status))
   color: var(--color-status-failed-text);
 }
 .glyph.unstable {
-  color: var(--tor-status-unstable-text, #b45309);
+  color: var(--tor-status-unstable-text);
 }
 .glyph.passed {
   color: var(--color-status-passed-text);
@@ -178,7 +177,7 @@ const label = computed(() => stateLabel(props.status))
   white-space: nowrap;
 }
 
-/* ── the state pill: the report's StatusLabel grammar (§3.2) ──────────
+/* ── the state pill: the report's TorStatusLabel grammar (§3.2) ──────────
  * a filled label in the state's tone: pill radius, an icon disc on the
  * primary surface, the word at 600. The tone crossfades 200ms on a
  * state change (T1 optimistic moves repaint it live), instant under

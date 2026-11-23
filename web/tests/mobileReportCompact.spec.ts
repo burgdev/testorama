@@ -21,8 +21,8 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mount } from '@vue/test-utils'
-import StatusLetter from '@/components/report/StatusLetter.vue'
-import DetailSheet from '@/components/DetailSheet.vue'
+import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
+import TorSheet from '@/components/ui/TorSheet.vue'
 
 const read = (rel: string) => readFileSync(join(import.meta.dirname, '..', 'src', rel), 'utf8')
 const styleOf = (src: string) => src.slice(src.indexOf('<style'), src.lastIndexOf('</style>'))
@@ -34,7 +34,7 @@ const ATT = read('components/report/AttachmentChip.vue')
 const REPORT = read('views/TestRunReportView.vue')
 // the unified status badge (fix-report-overview §2a): the chip
 // capsule's law lives here now
-const COUNT = read('components/status/TorStatusCount.vue')
+const COUNT = read('components/ui/TorStatusCount.vue')
 const SHELL = read('App.vue')
 const LANE = read('components/defects/RegistryLane.vue')
 const REGROW = read('components/defects/RegistryRow.vue')
@@ -46,7 +46,7 @@ describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
   const MAP: Record<string, string> = { total: 'T', passed: 'P', broken: 'B', failed: 'F', skipped: 'S' }
   for (const [status, letter] of Object.entries(MAP)) {
     it(`renders ${letter} for ${status} with the word as the accessible name`, () => {
-      const w = mount(StatusLetter, { props: { status } })
+      const w = mount(TorStatusLetter, { props: { status } })
       expect(w.text()).toBe(letter)
       expect(w.attributes('aria-label')).toBe(status)
       expect(w.attributes('role')).toBe('img')
@@ -54,7 +54,7 @@ describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
   }
 
   it('never renders below the 12px floor and swaps itself in at the tier line', () => {
-    const css = styleOf(read('components/report/StatusLetter.vue'))
+    const css = styleOf(read('components/ui/TorStatusLetter.vue'))
     expect(css).toContain('font-size: var(--tor-text-2xs)')
     expect(css).toContain('display: none')
     expect(css).toContain('@media (max-width: 640px)')
@@ -65,7 +65,7 @@ describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
     // THE ICON LAW (the owner, 2026-11-22) → THE UNIFIED BADGE
     // (fix-report-overview §2a/§5.3): every .rp-sbtn hosts a
     // TorStatusCount chip — the icon ALWAYS rides the capsule
-    // (CounterBar's fixed icon box), the name ladder is MEASURED, and
+    // (TorCounterBar's fixed icon box), the name ladder is MEASURED, and
     // Total carries Σ. The word/badge markup and the ≤640 tier swap
     // are retired (no letters anywhere, no >T< total glyph)
     expect(REPORT).toContain('<TorStatusCount')
@@ -76,7 +76,7 @@ describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
     expect(REPORT).not.toContain('rp-sbtn-letter')
     expect(REPORT).not.toContain('>T</span>')
     // the chip's own anatomy: the icon box + the capsule (the law
-    // lives in TorStatusCount now, verbatim CounterBar's)
+    // lives in TorStatusCount now, verbatim TorCounterBar's)
     expect(COUNT).toContain('--tree-item-icon-fg: currentColor')
     expect(COUNT).toContain('width: 14px')
     // detail-chrome's word/icon SWAP block is gone — the compact tier
@@ -89,7 +89,7 @@ describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
 describe('ask 5: the tree rows densify and end-truncate at the tier', () => {
   it('ONE leading column: no reserved arrow spacer — the leaf icon sits at the arrow x', () => {
     expect(TREE).not.toContain('chev-spacer')
-    expect(TREE).toContain('StatusLetter :status')
+    expect(TREE).toContain('TorStatusLetter :status')
   })
 
   it('the indent ladder reads --tor-tree-indent (24 default, 14 at compact)', () => {
@@ -312,10 +312,10 @@ describe('ask 9: the defect view gets the same treatment', () => {
   })
 })
 
-describe('ask 1: DetailSheet toggles the chrome class (live DOM)', () => {
+describe('ask 1: the detail sheet toggles the chrome class (live DOM)', () => {
   it('open adds html.tor-detail-open; close and unmount remove it', async () => {
     const documentElement = document.documentElement
-    const w = mount(DetailSheet, {
+    const w = mount(TorSheet, {
       props: { open: false, title: 't' },
       global: { stubs: { teleport: true } },
     })

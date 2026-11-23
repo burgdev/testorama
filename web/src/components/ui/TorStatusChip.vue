@@ -7,12 +7,12 @@
  * signal; the fill/text pair is the AA-measured --color-status-*-bg +
  * --tor-status-on-fill binding (brand.css). no-results stays NEUTRAL
  * (an empty run is an observation, not a status). For the quiet
- * table/tree presentation use StatusLabel (dot + colored text); for
- * aggregates use CounterBar.
+ * table/tree presentation use TorStatusLabel (dot + colored text); for
+ * aggregates use TorCounterBar.
  *
  * add-design-system S1 (task 1.4): the label vocabulary is THE one
  * map in styles/statusPalette.ts (STATUS_LABEL — shared with
- * StatusLabel so the two can never drift again); the chip gains the
+ * TorStatusLabel so the two can never drift again); the chip gains the
  * `unstable` verdict it lacked (§1.4's drift). The unstable capsule
  * fill is a base.css token question (S1b's zone), not this file's.
  */

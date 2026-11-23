@@ -33,7 +33,7 @@ import {
 } from '@/lib/dashboardLayout'
 import type { DashboardDraft } from '@/composables/useDashboardDraft'
 import type { Widget, WidgetDataResult, WidgetType } from '@/api/types'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import WidgetRenderer from './WidgetRenderer.vue'
 
 const props = defineProps<{

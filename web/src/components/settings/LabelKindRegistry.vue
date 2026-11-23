@@ -17,7 +17,7 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { LabelKind } from '@/api/types'
 
@@ -124,7 +124,7 @@ async function reset(kind: string) {
 }
 
 // --- reset: the house T2 inline confirm (ux-overhaul F4 — no
-//     window.confirm anywhere); the strip sits in place under the row
+//     native confirm anywhere); the strip sits in place under the row
 const confirmingKind = ref('')
 
 // fix-round MUST 3 (the ConsequenceStrip cancel class): the row trigger

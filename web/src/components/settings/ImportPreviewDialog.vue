@@ -8,11 +8,13 @@
  * never applies implicitly.
  *
  * Reused by all three planes via ExportImportCard; also mounted directly
- * in tests.
+ * in tests. S7: rides TorDialog (the layer stack owns Esc, focus, the
+ * inert set and the mask; the shell's header/footer/role come with the
+ * primitive — the plane chip moved into the body top).
  */
 import { computed } from 'vue'
-import { NModal } from 'naive-ui'
-import TorIcon from '@/components/TorIcon.vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import type { ImportDiff } from '@/api/types'
 
 const props = defineProps<{
@@ -61,187 +63,156 @@ function fmt(v: unknown): string {
 </script>
 
 <template>
-  <NModal
-    :show="show"
-    class="tor-import-modal"
-    @update:show="(v: boolean) => !v && emit('cancel')"
+  <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
+  <TorDialog transient :open="show"
+    title="Import preview"
+    :width="680"
+    data-testid="import-preview"
+    @update:open="(v: boolean) => !v && emit('cancel')"
   >
-    <div
-      class="dialog"
-      role="dialog"
-      aria-label="Import preview"
-      data-testid="import-preview"
-    >
-      <header class="dialog-head">
-        <h2>Import preview</h2>
-        <span
-          v-if="diff?.plane"
-          class="plane-chip"
-        >{{ diff.plane }} plane</span>
-        <button
-          class="ghost icon"
-          type="button"
-          aria-label="Close"
-          @click="emit('cancel')"
-        >
-          <TorIcon
-            name="x"
-            :size="14"
-          />
-        </button>
-      </header>
+    <div class="body">
+      <p
+        v-if="diff?.plane"
+        class="plane-chip"
+      >
+        {{ diff.plane }} plane
+      </p>
 
-      <div class="dialog-body">
-        <p
-          v-if="!changes.length"
-          class="empty"
-        >
-          Nothing changes: the document matches what is already stored.
-        </p>
+      <p
+        v-if="!changes.length"
+        class="empty"
+      >
+        Nothing changes: the document matches what is already stored.
+      </p>
 
-        <table
-          v-if="sectionRows.length"
-          class="counts"
-          data-testid="import-counts"
-        >
-          <thead>
-            <tr>
-              <th>Section</th>
-              <th class="tor-nums">
-                Add
-              </th>
-              <th class="tor-nums">
-                Update
-              </th>
-              <th class="tor-nums">
-                Keep
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in sectionRows"
-              :key="row.section"
-            >
-              <td class="tor-mono">
-                {{ row.section }}
-              </td>
-              <td class="tor-nums">
-                {{ row.add || '·' }}
-              </td>
-              <td class="tor-nums">
-                {{ row.update || '·' }}
-              </td>
-              <td class="tor-nums keep">
-                {{ row.keep || '·' }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <table
+        v-if="sectionRows.length"
+        class="counts"
+        data-testid="import-counts"
+      >
+        <thead>
+          <tr>
+            <th>Section</th>
+            <th class="tor-nums">
+              Add
+            </th>
+            <th class="tor-nums">
+              Update
+            </th>
+            <th class="tor-nums">
+              Keep
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="row in sectionRows"
+            :key="row.section"
+          >
+            <td class="tor-mono">
+              {{ row.section }}
+            </td>
+            <td class="tor-nums">
+              {{ row.add || '·' }}
+            </td>
+            <td class="tor-nums">
+              {{ row.update || '·' }}
+            </td>
+            <td class="tor-nums keep">
+              {{ row.keep || '·' }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
-        <table
-          v-if="changes.length"
-          class="changes"
-          data-testid="import-changes"
-        >
-          <thead>
-            <tr>
-              <th>Section</th>
-              <th>Key</th>
-              <th>Op</th>
-              <th>Before → after</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(c, i) in changes"
-              :key="i"
-            >
-              <td class="tor-mono">
-                {{ c.section }}
-              </td>
-              <td class="tor-mono">
-                {{ c.key || '·' }}
-              </td>
-              <td>
-                <span
-                  class="op"
-                  :class="c.op"
-                >{{ c.op }}</span>
-              </td>
-              <td class="vals">
-                <span class="val before">{{ fmt(c.before) }}</span>
-                <span class="arrow">→</span>
-                <span class="val after">{{ fmt(c.after) }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <ul
-          v-if="warnings.length"
-          class="warnings"
-          data-testid="import-warnings"
-        >
-          <li
-            v-for="(w, i) in warnings"
+      <table
+        v-if="changes.length"
+        class="changes"
+        data-testid="import-changes"
+      >
+        <thead>
+          <tr>
+            <th>Section</th>
+            <th>Key</th>
+            <th>Op</th>
+            <th>Before → after</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(c, i) in changes"
             :key="i"
           >
-            <TorIcon
-              name="alert"
-              :size="13"
-            />
-            {{ w }}
-          </li>
-        </ul>
-      </div>
+            <td class="tor-mono">
+              {{ c.section }}
+            </td>
+            <td class="tor-mono">
+              {{ c.key || '·' }}
+            </td>
+            <td>
+              <span
+                class="op"
+                :class="c.op"
+              >{{ c.op }}</span>
+            </td>
+            <td class="vals">
+              <span class="val before">{{ fmt(c.before) }}</span>
+              <span class="arrow">→</span>
+              <span class="val after">{{ fmt(c.after) }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
-      <footer class="dialog-foot">
-        <button
-          class="ghost"
-          type="button"
-          @click="emit('cancel')"
+      <ul
+        v-if="warnings.length"
+        class="warnings"
+        data-testid="import-warnings"
+      >
+        <li
+          v-for="(w, i) in warnings"
+          :key="i"
         >
-          Cancel
-        </button>
-        <button
-          class="primary"
-          type="button"
-          :disabled="applying || !changes.length"
-          data-testid="import-apply"
-          @click="emit('apply')"
-        >
-          {{ applying ? 'Applying…' : `Apply ${changes.length} change${changes.length === 1 ? '' : 's'}` }}
-        </button>
-      </footer>
+          <TorIcon
+            name="alert"
+            :size="13"
+          />
+          {{ w }}
+        </li>
+      </ul>
     </div>
-  </NModal>
+
+    <template #footer>
+      <button
+        class="ghost"
+        type="button"
+        data-testid="import-cancel"
+        @click="emit('cancel')"
+      >
+        Cancel
+      </button>
+      <button
+        class="primary"
+        type="button"
+        :disabled="applying || !changes.length"
+        data-testid="import-apply"
+        @click="emit('apply')"
+      >
+        {{ applying ? 'Applying…' : `Apply ${changes.length} change${changes.length === 1 ? '' : 's'}` }}
+      </button>
+    </template>
+  </TorDialog>
 </template>
 
 <style scoped>
-.dialog {
-  width: min(680px, calc(100vw - 32px));
-  max-height: min(80vh, 720px);
+.body {
   display: flex;
   flex-direction: column;
-  border-radius: var(--tor-radius-popover);
-  border: 1px solid var(--color-border-default);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
-}
-.dialog-head {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  padding: var(--tor-space-4) var(--tor-space-5);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.dialog-head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
+  gap: var(--tor-space-4);
 }
 .plane-chip {
+  margin: 0;
+  align-self: flex-start;
   padding: 1px 8px;
   border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-default);
@@ -250,16 +221,6 @@ function fmt(v: unknown): string {
   font-size: var(--tor-text-2xs);
   line-height: 16px;
   text-transform: capitalize;
-}
-.dialog-head .icon {
-  margin-left: auto;
-}
-.dialog-body {
-  padding: var(--tor-space-4) var(--tor-space-5);
-  overflow-y: auto; /* the dialog scrolls its body, never the page under it */
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-4);
 }
 .empty {
   margin: 0;
@@ -361,13 +322,6 @@ td.keep {
 .warnings li :deep(svg) {
   flex: none;
   margin-top: 2px;
-}
-.dialog-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-3) var(--tor-space-5);
-  border-top: 1px solid var(--color-border-subtle);
 }
 .primary,
 .ghost {

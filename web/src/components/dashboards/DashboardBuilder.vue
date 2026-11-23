@@ -25,7 +25,7 @@ import { composeWidgetQuery, selectionFromQuery, type FilterSelection } from '@/
 import { useDashboardDraft } from '@/composables/useDashboardDraft'
 import { installKeyRegistry, registerKey } from '@/components/ui/keys'
 import type { DashboardDoc, WidgetDataResult } from '@/api/types'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import DashboardGridEditor from './DashboardGridEditor.vue'
 import DashboardFilterBar from './DashboardFilterBar.vue'
 import WidgetConfigPanel from './WidgetConfigPanel.vue'

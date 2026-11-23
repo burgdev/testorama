@@ -15,7 +15,7 @@ import { relTime } from '@/lib/format'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{
   project: string

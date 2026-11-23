@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * SplitDivider (add-report-ux-refinements item 1): THE shared
+ * TorSplitDivider (add-report-ux-refinements item 1): THE shared
  * separator for every resizable split view — the report's list|detail
  * split and the compare page's list|pair split wear this one
  * component, never their own separator CSS again.

@@ -10,24 +10,24 @@
  * Content law: Total leads (neutral, never a status fill), then
  * worst-first (failed, broken, passed, skipped, unknown); unknown
  * shows only when > 0; flaky is NOT a status — it stays the quiet
- * amber chip outside the group (CounterBar's wrapper keeps it).
+ * amber chip outside the group (TorCounterBar's wrapper keeps it).
  *
  * Two hosts:
  *   default   the group renders its own row of TorStatusCount; a
- *             non-interactive group keeps CounterBar's role="img" +
+ *             non-interactive group keeps TorCounterBar's role="img" +
  *             the counts sentence, the icons stay aria-hidden.
  *   slot      interactive hosts (the filter rows) render their own
  *             buttons wrapping TorStatusCount chips; the component
  *             never owns click behavior — a11y comes from the host.
  */
 import { computed, ref, useSlots } from 'vue'
-import { useNameFit, type NameFitRung } from '@/composables/useNameFit'
-import TorStatusCount, { type TorStatusKey } from './TorStatusCount.vue'
-import type { Counts } from '@/api/types'
+import { useNameFit, type NameFitRung } from '@/components/ui/useNameFit'
+import TorStatusCount, { type TorStatusKey } from '@/components/ui/TorStatusCount.vue'
+import type { StatusCounts } from '@/components/ui/statusCounts'
 
 const props = withDefaults(
   defineProps<{
-    counts: Counts
+    counts: StatusCounts
     variant?: 'chip' | 'stat'
     name?: 'show' | 'auto' | 'hide'
     statuses?: TorStatusKey[]
@@ -86,7 +86,7 @@ const rung = useNameFit(rowEl, {
  *  useScrollFades reads the scroller); the DOM stays the component's */
 defineExpose({ rowEl })
 
-/** the screen-reader summary mirrors the visual order (CounterBar's
+/** the screen-reader summary mirrors the visual order (TorCounterBar's
  *  law): Total leads, every count named */
 const summary = computed(() => {
   const parts = entries.value.map((e) => `${e.n.toLocaleString()} ${e.status === 'total' ? 'total' : e.status}`)
@@ -142,7 +142,7 @@ const summary = computed(() => {
   white-space: nowrap;
 }
 /* the stat row's rhythm: Allure's 16px item gap; the chip row keeps
- * CounterBar's 6px */
+ * TorCounterBar's 6px */
 .tor-status-counts.v-stat {
   gap: 16px;
 }

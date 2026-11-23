@@ -12,8 +12,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
-import { shortCaseId } from '@/lib/caseIdentity'
+
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { failText } from '@/lib/errorText'
@@ -22,14 +21,14 @@ import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
 import { runStripPoints } from '@/lib/caseHealth'
 import { allureIcons } from '@allurereport/web-components/core'
-import StatusChip from '@/components/StatusChip.vue'
-import StatusLabel from '@/components/StatusLabel.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import ResourceState from '@/components/ResourceState.vue'
-import EmptyState from '@/components/EmptyState.vue'
+import TorStatusChip from '@/components/ui/TorStatusChip.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorResourceState from '@/components/ui/TorResourceState.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
-import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
+import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
 import CaseMembersPanel from '@/components/cases/CaseMembersPanel.vue'
 import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
@@ -37,8 +36,9 @@ import CaseDescriptionCard from '@/components/cases/CaseDescriptionCard.vue'
 import CaseLinksTab from '@/components/cases/CaseLinksTab.vue'
 import CaseRequirementsTab from '@/components/cases/CaseRequirementsTab.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import { shortId } from '@/lib/entityId'
 
 const route = useRoute()
 const router = useRouter()
@@ -67,7 +67,7 @@ const history = ref<HistoryItem[]>([])
 const mutes = ref<Mute[]>([])
 const loading = ref(false)
 /** the load error (fix-one-shell C2): the error OBJECT is captured so
- *  the shared ResourceState derives its mode from the status — a 404
+ *  the shared TorResourceState derives its mode from the status — a 404
  *  reads "Test case not found" with the way back (retrying a missing
  *  case is pointless), anything else keeps Retry */
 const error = ref<unknown>(null)
@@ -214,7 +214,7 @@ async function applyMute() {
       method: 'POST',
       body: { caseIds: [caseId.value], reason: muteReason.value.trim(), ...(until ? { until } : {}) },
     })
-    toast.success(`Muted ${detail.value?.name || shortCaseId(caseId.value)}${until ? ` until ${relTime(until)}` : ' (no expiry)'}`)
+    toast.success(`Muted ${detail.value?.name || shortId('case', caseId.value)}${until ? ` until ${relTime(until)}` : ' (no expiry)'}`)
     muteOpen.value = false
     muteReason.value = ''
     muteDays.value = ''
@@ -253,7 +253,7 @@ function runTitle(i: number): string {
   const p = strip.value[i]
   if (!p) return ''
   const h = p.run
-  const ref = h.testrun.externalRef || h.testrun.title || shortRunId(h.testrun.id)
+  const ref = h.testrun.externalRef || h.testrun.title || shortId('run', h.testrun.id)
   return `${ref} · ${h.status} · ${absTime(h.createdAt)} · ${humanDuration(h.duration)}`
 }
 
@@ -310,10 +310,10 @@ const CASE_TABS = computed(() => [
 ])
 
 // P0-4 (the opus UX review): the header's case ACTIONS live behind the
-// run's ⋮ menu (ToolbarMore, the house ghost-menu grammar) — the old
+// run's ⋮ menu (TorToolbarMore, the house ghost-menu grammar) — the old
 // naked .case-hide-btn buttons had NO CSS anywhere and floated unstyled
 // in the meta line
-const caseMenu = computed<ToolbarMoreItem[]>(() => [
+const caseMenu = computed<TorToolbarMoreItem[]>(() => [
   ...(isMuted.value
     ? [{
         key: 'unmute',
@@ -406,7 +406,7 @@ async function assignMe() {
       detail.value.ownerId = meUser.value
       detail.value.ownerName = meName.value
     }
-    toast.success(`You now own ${detail.value?.name || shortCaseId(caseId.value)}`)
+    toast.success(`You now own ${detail.value?.name || shortId('case', caseId.value)}`)
   } catch (err) {
     toast.error(failText('Ownership not taken', err))
   } finally {
@@ -434,13 +434,13 @@ async function onMembersChanged() {
          own h1 carry the context; a second "← Cases" trail read as a
          stacked duplicate of the shell crumb. Section navigation rides
          the nav rail and the browser history. -->
-    <LoadingSkeleton v-if="loading && !history.length" />
+    <TorSkeleton v-if="loading && !history.length" />
     <!-- fix-one-shell C2: the ONE resource state — a missing case reads
          "Test case not found" with the way back to the section list
          (never a Retry: retrying a 404 is pointless); other failures
          keep Retry beside the back link. The state's title is the
          page's h1 (it replaces the page content — the h1 law) -->
-    <ResourceState
+    <TorResourceState
       v-else-if="error"
       kind="Test case"
       :error="error"
@@ -459,7 +459,7 @@ async function onMembersChanged() {
             <h1 class="title">
               {{ detail?.name || detail?.fullName || caseId }}
             </h1>
-            <StatusChip
+            <TorStatusChip
               compact
               :status="detail?.currentStatus || history[0]?.status || 'unknown'"
             />
@@ -504,7 +504,7 @@ async function onMembersChanged() {
           </p>
           <!-- P0-4 (the opus UX review): the case actions (mute/unmute,
                hide/unhide, delete) live behind the run's ⋮ header menu
-               (ToolbarMore) — the old naked .case-hide-btn buttons had
+               (TorToolbarMore) — the old naked .case-hide-btn buttons had
                no CSS anywhere and rendered unstyled in the meta line -->
           <!-- ux-overhaul F4: the house T2 inline confirm (no
                native confirm anywhere) -->
@@ -533,7 +533,7 @@ async function onMembersChanged() {
           </p>
         </div>
         <div class="head-actions">
-          <ToolbarMore
+          <TorToolbarMore
             label="Case actions"
             testid="case-actions"
             :items="caseMenu"
@@ -677,7 +677,7 @@ async function onMembersChanged() {
           <h2 class="card-title">
             History <span class="tor-nums">{{ history.length }}</span>
           </h2>
-          <EmptyState
+          <TorEmptyState
             v-if="!history.length"
             title="No history"
             hint="This case has no retained results."
@@ -693,7 +693,7 @@ async function onMembersChanged() {
               class="trow"
               :data-result="h.id"
             >
-              <StatusLabel :status="h.status" />
+              <TorStatusLabel :status="h.status" />
               <div class="tmain">
                 <router-link
                   class="ttestrun tor-mono"
@@ -707,7 +707,7 @@ async function onMembersChanged() {
                     query: { ...route.query },
                   }"
                   :title="`open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
-                >{{ h.testrun.externalRef || h.testrun.title || shortRunId(h.testrun.id) }}</router-link>
+                >{{ h.testrun.externalRef || h.testrun.title || shortId('run', h.testrun.id) }}</router-link>
                 <span
                   v-if="h.message"
                   class="tmsg"

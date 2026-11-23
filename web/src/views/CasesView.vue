@@ -11,13 +11,13 @@
  *  - THE SPLIT: the report's width model VERBATIM (px bounds
  *    240..560 with a DETAIL_MIN-aware max, ±32px keys, per-user
  *    localStorage, release-persist, reset-forgets) on the shared
- *    SplitDivider; the grid columns are the report's own expression.
+ *    TorSplitDivider; the grid columns are the report's own expression.
  *  - OVERVIEW WHEN NOTHING SELECTED: the right pane is NEVER blank —
  *    CaseOverview wears RunOverviewView's card language; the
  *    Overview button (the report's headrow verb) clears the
  *    selection at wide, opens the overview sheet below wide.
  *  - TESTS ON THE LEFT: the case rows wear the report tree's leaf
- *    anatomy (TreeItemIcon + StatusLetter, the two-line name/mono
+ *    anatomy (TreeItemIcon + TorStatusLetter, the two-line name/mono
  *    subtitle, .tor-row-on selection with the status accent, markers
  *    for flaky/muted/stale — never color alone).
  *  - FILTERS: the report's cluster patterns — TorFilter (the same
@@ -43,21 +43,21 @@ import { useScrollFades } from '@/composables/useScrollFades'
 import { useSplitWidth } from '@/composables/useSplitWidth'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
-import StatusLetter from '@/components/report/StatusLetter.vue'
+import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
-import ErrorState from '@/components/ErrorState.vue'
-import EmptyState from '@/components/EmptyState.vue'
-import TorIcon from '@/components/TorIcon.vue'
-import SplitDivider from '@/components/report/SplitDivider.vue'
-import DetailSheet from '@/components/DetailSheet.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import TorSheet from '@/components/ui/TorSheet.vue'
+import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import CaseOverview from '@/components/case/CaseOverview.vue'
-import TorStatusCount from '@/components/status/TorStatusCount.vue'
-import TorStatusCounts from '@/components/status/TorStatusCounts.vue'
+import TorStatusCount from '@/components/ui/TorStatusCount.vue'
+import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
 import CaseDetailView from '@/views/CaseDetailView.vue'
-import ToolbarMore, { type ToolbarMoreItem } from '@/components/ToolbarMore.vue'
+import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
@@ -757,7 +757,7 @@ function clearAllFilters() {
   })
 }
 
-const toolbarMore = computed<ToolbarMoreItem[]>(() => [
+const toolbarMore = computed<TorToolbarMoreItem[]>(() => [
   {
     key: 'view',
     label: tree.value ? 'Flat' : 'By package',
@@ -902,7 +902,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             :state="live.conn"
             testid="cases-live-dot"
           />
-          <ToolbarMore
+          <TorToolbarMore
             v-if="compact"
             label="Test cases toolbar, more actions"
             testid="cases-toolbar-more"
@@ -1152,14 +1152,14 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 
       <!-- the list surface: rows directly on the pane (the report's
            browser law — no card wrapper), per-pane scroll -->
-      <LoadingSkeleton v-if="loading && !cases.length" />
-      <ErrorState
+      <TorSkeleton v-if="loading && !cases.length" />
+      <TorErrorState
         v-else-if="error && !cases.length"
         :message="error.message"
         :guidance="error.guidance"
         @retry="fetchCases()"
       />
-      <EmptyState
+      <TorEmptyState
         v-else-if="!healthSorted.length"
         :title="anyFilterActive ? 'No cases match these filters' : 'No cases yet'"
         :hint="anyFilterActive ? 'Loosen the filters or clear them to see everything.' : 'Upload results and the stable cases appear here.'"
@@ -1172,7 +1172,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         >
           Clear the filters
         </button>
-      </EmptyState>
+      </TorEmptyState>
 
       <div
         v-else
@@ -1229,7 +1229,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                     :comp="TreeItemIcon"
                     :island-props="{ status: c.currentStatus || 'unknown' }"
                   />
-                  <StatusLetter :status="c.currentStatus || 'unknown'" />
+                  <TorStatusLetter :status="c.currentStatus || 'unknown'" />
                 </span>
                 <span
                   class="ord tor-nums"
@@ -1335,7 +1335,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                     :comp="TreeItemIcon"
                     :island-props="{ status: r.leaf!.currentStatus || 'unknown' }"
                   />
-                  <StatusLetter :status="r.leaf!.currentStatus || 'unknown'" />
+                  <TorStatusLetter :status="r.leaf!.currentStatus || 'unknown'" />
                 </span>
                 <span class="crow-main">
                   <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
@@ -1380,9 +1380,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
       </div>
     </aside>
 
-    <!-- ── the DRAGGABLE SPLIT: the shared SplitDivider, the report's
+    <!-- ── the DRAGGABLE SPLIT: the shared TorSplitDivider, the report's
          width model (§ the split section above) ─────────────────────── -->
-    <SplitDivider
+    <TorSplitDivider
       v-if="wide"
       label="Resize the case list pane"
       :min="SPLIT_MIN"
@@ -1515,13 +1515,8 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
          the DETAIL SHEET (the report's non-wide posture) — titled
          Overview (P2): the sheet IS the overview, the list header
          already names the section -->
-    <DetailSheet
-      v-else
-      :open="overviewOpen"
-      title="Overview"
-      label="Case overview"
-      @close="overviewOpen = false"
-    >
+    <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: route-bound rides the tag line (the sheet's open state rides the URL/navigation, never a URL key of its own) -->
+    <TorSheet v-else route-bound :open="overviewOpen" title="Overview" label="Case overview" @close="overviewOpen = false">
       <CaseOverview
         :cases="healthSorted"
         :total="total"
@@ -1529,15 +1524,15 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         :filtered="anyFilterActive"
         @select="openCase"
       />
-    </DetailSheet>
+    </TorSheet>
 
     <!-- P1-5 → S5 (§7.8 rung 5): full size — the case detail alone in a
          TorFullscreen ARTIFACT: its open state IS the `?fs=case:<id>`
          query rung (Back closes it staying on the split, a shared URL
          reopens it), the panel grows from the ⤢ button, and Esc/outside
          are the layer stack's -->
-    <TorFullscreen url-key="fs"
-      :open="fullSize"
+    <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
+    <TorFullscreen url-key="fs" :open="fullSize"
       :title="fullSizeTitle"
       subtitle="Full-size case details"
       @close="overlay.closeOverlay()"
@@ -2127,7 +2122,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 @media (max-width: 640px) {
   /* the owner's density + letter + end-truncation laws (the report
    * tree's compact block, the same three trades): rows 36 → 30px, the
-   * icon island hides (StatusLetter's letter is the glyph), long
+   * icon island hides (TorStatusLetter's letter is the glyph), long
    * names clip the FRONT (direction rtl + a plaintext child keeps
    * the tail visible — the full name stays in the title) */
   .crow {

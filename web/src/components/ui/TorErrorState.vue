@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Error state: what happened + what to do next, retry affordance. */
-import TorIcon from './TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 defineProps<{ message: string; guidance?: string }>()
 const emit = defineEmits<{ retry: [] }>()

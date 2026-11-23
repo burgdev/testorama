@@ -12,11 +12,12 @@ import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { errorText } from '@/lib/errorText'
 import { relTime } from '@/lib/format'
-import { shortLinkId } from '@/lib/linkIdentity'
+
 import { useToastStore } from '@/stores/toast'
 import { groupLinks, type DefectLinkView, type LinkTypeView } from '@/components/defects/links'
 import { safeHref } from '@/lib/safeUrl'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -274,7 +275,7 @@ async function remove(l: DefectLinkView) {
                   <template v-if="l.addedBy">{{ l.addedBy }} · </template>{{ relTime(l.addedAt) }} · <span
                     class="tor-mono"
                     :title="l.id"
-                  >{{ shortLinkId(l.id) }}</span>
+                  >{{ shortId('link', l.id) }}</span>
                 </span>
               </span>
               <span

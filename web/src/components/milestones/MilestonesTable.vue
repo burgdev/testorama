@@ -13,10 +13,10 @@ import { useToastStore } from '@/stores/toast'
 import { absTime, relTime } from '@/lib/format'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useSpaceNav } from '@/lib/spaceNav'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
-import StatusChip from '@/components/StatusChip.vue'
+import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import { deleteMilestone, fetchMilestone, fetchMilestoneCases, mergeMilestones, patchMilestone } from './api'
 import { readinessOf, readinessSummary, transitionsOf, verdictBadge, verdictFrozen } from './milestones'
 import { failText } from '@/lib/errorText'
@@ -699,7 +699,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                           >{{ c.fullName || c.caseId }}</router-link>
                         </td>
                         <td>
-                          <StatusChip
+                          <TorStatusChip
                             :status="c.status"
                             compact
                           />

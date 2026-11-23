@@ -19,9 +19,9 @@
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, TreeStatusBar, SvgIcon, allureIcons } from '@allurereport/web-components/core'
-import TorIcon from '@/components/TorIcon.vue'
-import StatusLetter from '@/components/report/StatusLetter.vue'
-import DefectStatusGlyph from '@/components/defects/DefectStatusGlyph.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
+import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import { treeRowKey } from '@/lib/treeMerge'
 import type { TreeNode } from '@/api/types'
 
@@ -258,7 +258,7 @@ function leafOrder(child: TreeNode): number | undefined {
     <!-- status icon + markers: LEAVES only (Allure's exact anatomy);
          the ORDER NUMBER follows the icon (awesome's tree-leaf-order:
          muted, centered, min 16px: ux-overhaul P1-9). The LETTER is the
-         compact tier's glyph (StatusLetter carries its own tier swap) -->
+         compact tier's glyph (TorStatusLetter carries its own tier swap) -->
     <span
       v-if="isLeaf"
       class="sicon"
@@ -268,7 +268,7 @@ function leafOrder(child: TreeNode): number | undefined {
         :comp="TreeItemIcon"
         :island-props="{ status: node.result?.status || 'unknown' }"
       />
-      <StatusLetter :status="node.result?.status || 'unknown'" />
+      <TorStatusLetter :status="node.result?.status || 'unknown'" />
     </span>
     <span
       v-if="isLeaf && order !== undefined"
@@ -573,17 +573,13 @@ function leafOrder(child: TreeNode): number | undefined {
 .children {
   display: flex;
   flex-direction: column;
-  animation: tor-tree-reveal var(--tor-motion-fast) var(--tor-ease-out);
-}
-@keyframes tor-tree-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  /* the tree's reveal PARITY (the S7 review's ruling): the original
+     keyframes dropped children in from ABOVE by 2px; tor-rise-in's
+     default --tor-shift (4px, from below) is twice as far the wrong
+     way — the local shift restores the exact original motion on the
+     shared preset (recorded, never silent drift) */
+  --tor-shift: -2px;
+  animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
   .children {
@@ -637,7 +633,7 @@ function leafOrder(child: TreeNode): number | undefined {
  * The owner's density + letter + end-truncation laws:
  *  - rows go 36 → 30px, tighter right padding, the duration column
  *    narrows (ms/s read at 12px);
- *  - the icon island hides (StatusLetter's own tier rule shows the
+ *  - the icon island hides (TorStatusLetter's own tier rule shows the
  *    letter in the same 20px slot — one leading column);
  *  - long names clip the FRONT: direction rtl + a plaintext child
  *    puts the ellipsis LEFT and the tail (...long_name) visible —

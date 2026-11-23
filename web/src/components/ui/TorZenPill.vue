@@ -14,7 +14,7 @@
  * `useZen().exit()`. Zen's URL law lives in the composable.
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 defineProps<{
   /** the accessible label (default "Exit zen") */

@@ -15,7 +15,7 @@ import { ref } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ImportPreviewDialog from './ImportPreviewDialog.vue'
 import type { ImportDiff, SettingsExportDoc } from '@/api/types'
 

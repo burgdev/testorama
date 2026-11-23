@@ -40,7 +40,7 @@ vi.mock('@/composables/useTheme', async () => {
 
 const { COMPACT_MAX } = await import('@/lib/viewport')
 const TestRunTable = (await import('@/components/TestRunTable.vue')).default
-const ToolbarMore = (await import('@/components/ToolbarMore.vue')).default
+const TorToolbarMore = (await import('@/components/ui/TorToolbarMore.vue')).default
 const { useStickyColumns } = await import('@/composables/useStickyColumns')
 import type { TestRunItem } from '@/api/types'
 
@@ -251,10 +251,10 @@ describe('useStickyColumns (the measured pin offset)', () => {
   })
 })
 
-describe('ToolbarMore (the compact ⋯, the shell More grammar)', () => {
+describe('TorToolbarMore (the compact ⋯, the shell More grammar)', () => {
   it('opens on the trigger (aria-expanded + the menu), fires an item, returns focus, closes', async () => {
     const fired = vi.fn()
-    const w = mount(ToolbarMore, {
+    const w = mount(TorToolbarMore, {
       props: { label: 'Test runs toolbar, more actions', items: [{ key: 'a', label: 'Show hidden', action: fired }] },
       attachTo: document.body,
     })
@@ -275,7 +275,7 @@ describe('ToolbarMore (the compact ⋯, the shell More grammar)', () => {
   it('Escape closes with focus returned; a pointerdown outside closes; toggles carry the check glyph; disabled items do not fire', async () => {
     const toggle = vi.fn()
     const dead = vi.fn()
-    const w = mount(ToolbarMore, {
+    const w = mount(TorToolbarMore, {
       props: {
         label: 'more',
         items: [

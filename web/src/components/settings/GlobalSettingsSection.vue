@@ -11,7 +11,7 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { GlobalSettingEntry } from '@/api/types'
 
@@ -84,7 +84,7 @@ async function remove(s: GlobalSettingEntry) {
 }
 
 // --- delete: the house T2 inline confirm (ux-overhaul F4 — no
-//     window.confirm anywhere); the strip sits in place under the row
+//     native confirm anywhere); the strip sits in place under the row
 const confirmingName = ref('')
 const actingName = ref('')
 
@@ -331,7 +331,7 @@ td {
   line-height: 16px;
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .val {
   font-size: var(--tor-text-sm);
@@ -388,7 +388,6 @@ td {
 }
 .in:focus {
   border-color: var(--color-focus-ring);
-  outline: none;
 }
 .name-in {
   width: 180px;

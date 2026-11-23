@@ -229,7 +229,7 @@ const globalEffText = computed(() =>
       </div>
     </header>
 
-    <LoadingSkeleton v-if="loading" />
+    <TorSkeleton v-if="loading" />
     <template v-else>
       <InheritableSetting
         v-if="isProject"
@@ -394,8 +394,8 @@ const globalEffText = computed(() =>
 </template>
 
 <script lang="ts">
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-export default { name: 'ResolutionPolicyForm', components: { LoadingSkeleton } }
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+export default { name: 'ResolutionPolicyForm', components: { TorSkeleton } }
 </script>
 
 <style scoped>

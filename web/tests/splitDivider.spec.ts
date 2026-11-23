@@ -1,5 +1,5 @@
 /**
- * SplitDivider (add-report-ux-refinements item 1): the ONE shared
+ * TorSplitDivider (add-report-ux-refinements item 1): the ONE shared
  * separator for every resizable split — compare's obvious hover
  * treatment (the user's pick), a thinner resting line, a centered grip
  * handle on hover; the full WAI-ARIA separator pattern preserved.
@@ -12,10 +12,10 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import SplitDivider from '@/components/report/SplitDivider.vue'
+import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 
 function mountDivider(over: Record<string, unknown> = {}) {
-  return mount(SplitDivider, {
+  return mount(TorSplitDivider, {
     props: { label: 'Resize the tree pane', min: 240, max: 560, now: 340, testid: 'report-split', ...over },
     attachTo: document.body,
   })
@@ -108,7 +108,7 @@ describe('the token source + the consumers (one separator everywhere)', () => {
   })
 
   it('the component reads ONLY tokens — no hand-rolled separator colors', () => {
-    const comp = readFileSync(resolve(process.cwd(), 'src/components/report/SplitDivider.vue'), 'utf8')
+    const comp = readFileSync(resolve(process.cwd(), 'src/components/ui/TorSplitDivider.vue'), 'utf8')
     expect(comp).toContain('var(--tor-split-line)')
     expect(comp).toContain('var(--tor-split-line-hover)')
     // the thinner resting line + the hover width step are token-driven
@@ -117,8 +117,8 @@ describe('the token source + the consumers (one separator everywhere)', () => {
   })
 
   it('BOTH split views consume the shared component and no longer define their own separator CSS', () => {
-    expect(report).toContain('<SplitDivider')
-    expect(compare).toContain('<SplitDivider')
+    expect(report).toContain('<TorSplitDivider')
+    expect(compare).toContain('<TorSplitDivider')
     // the retired hand-rolled treatments are gone
     expect(report).not.toContain('.rp-divider {')
     expect(compare).not.toContain('.cv-split {')

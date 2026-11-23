@@ -79,10 +79,10 @@ describe('DefectCard — the DefectTooltip body, generalized', () => {
     expect(w.text()).toContain('checkout total off by tax')
     expect(w.text()).toContain('7 occurrences')
     expect(w.text()).toContain('category product')
-    expect(w.get('[data-testid="defect-tooltip-open"]').text()).toBe('Open in Defects')
-    expect(w.get('[data-testid="defect-tooltip-open"]').attributes('href')).toContain(DEFECT_ID)
+    expect(w.get('[data-testid="entity-card-open"]').text()).toBe('Open in Defects')
+    expect(w.get('[data-testid="entity-card-open"]').attributes('href')).toContain(DEFECT_ID)
     // the §3.7 alias rides the card root
-    expect(w.find('[data-testid="defect-tooltip"]').exists()).toBe(true)
+    expect(w.find('[data-testid="entity-card"]').exists()).toBe(true)
   })
 
   it('a failed fetch carries the WIRE PAIR\'S STATE onto the failed line (the state prop TorEntityId threads; the fix round)', async () => {
@@ -93,7 +93,7 @@ describe('DefectCard — the DefectTooltip body, generalized', () => {
     expect(fail.text()).toContain('Defect unavailable (pruned or hidden)')
     expect(fail.text()).toContain('known')
     expect(w.text()).toContain('DFC-9DFC39A') // the header chip keeps the short id
-    expect(w.find('[data-testid="defect-tooltip-open"]').exists()).toBe(false)
+    expect(w.find('[data-testid="entity-card-open"]').exists()).toBe(false)
   })
 })
 

@@ -21,8 +21,8 @@ import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import TorMarkdown from '@/components/markdown/TorMarkdown.vue'
 import TorMarkdownEditor from '@/components/markdown/TorMarkdownEditor.vue'
-import EmptyState from '@/components/EmptyState.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const PAGE = 30
 
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
       Viewers are read-only here; editors and above comment.
     </p>
 
-    <EmptyState
+    <TorEmptyState
       v-if="!threads.length && !loading && !error"
       title="No comments yet"
       :hint="canWrite ? 'Note what you see: flakiness, suspects, fixes in flight.' : 'Editors note what they see: flakiness, suspects, fixes in flight.'"

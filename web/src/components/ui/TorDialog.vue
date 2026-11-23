@@ -41,7 +41,7 @@ import {
   layerOf,
   type LayerHandle,
 } from '@/components/ui/layers'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 /** the exit fade (§6.2 reveal tier): exit is the next-faster duration,
  * opacity only; the layer pops when it ends (focus return + container

@@ -11,7 +11,7 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import { NSelect } from 'naive-ui'
 import type { DigestMode, NotificationChannel, NotificationEventType, NotificationSubscription } from '@/api/types'
@@ -113,7 +113,7 @@ async function remove(s: NotificationSubscription) {
 }
 
 // --- delete: the house T2 inline confirm (ux-overhaul F4 — no
-//     window.confirm anywhere); the strip sits in place under the row
+//     native confirm anywhere); the strip sits in place under the row
 const confirmingId = ref('')
 const actingId = ref('')
 

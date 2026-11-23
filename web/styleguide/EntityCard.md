@@ -126,9 +126,7 @@ never flaps between shots.
 - **Don't**: hand-roll a second card surface; a new kind extends the
   registry, nothing else.
 
-The defect aliases ride this slice: kind=defect keeps
-`defect-badge-<id>` on the trigger and `defect-tooltip` /
-`defect-tooltip-open` on the card (DefectTooltip's testids, so the
-journeys keep passing); slice 7 deletes them — the scheme becomes
+The defect aliases are GONE (S7 landed the deletion): the scheme is
 `entity-card` / `entity-card-open` and `entity-id-<kind>-<id>`
-everywhere.
+everywhere — no `defect-badge-*` or `defect-tooltip*` testids remain
+in the tree.

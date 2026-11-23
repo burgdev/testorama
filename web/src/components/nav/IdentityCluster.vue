@@ -15,7 +15,7 @@
  * lives in the a11y tree per tier.
  */
 import { NDropdown, NTooltip, type DropdownOption } from 'naive-ui'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 
 defineProps<{

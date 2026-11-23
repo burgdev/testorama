@@ -25,7 +25,7 @@
  *                 when alignment needs it (RunsRow's always-on cell)
  */
 import type { RouteLocationRaw } from 'vue-router'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 withDefaults(
   defineProps<{

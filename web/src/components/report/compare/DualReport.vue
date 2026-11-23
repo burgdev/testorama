@@ -33,7 +33,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ResultItem } from '@/api/types'
 import { useViewport } from '@/lib/viewport'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
-import EmptyState from '@/components/EmptyState.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import type { ComparePairW } from './comparePage'
 
 const props = defineProps<{
@@ -164,7 +164,7 @@ function showPane(side: 'base' | 'current') {
             class="dr-col-card"
             data-testid="pane-counterpart-base"
           >
-            <EmptyState
+            <TorEmptyState
               title="Not in this run"
               :hint="baseCounterpart"
             />
@@ -174,7 +174,7 @@ function showPane(side: 'base' | 'current') {
             class="dr-col-card"
             data-testid="pane-empty-base"
           >
-            <EmptyState
+            <TorEmptyState
               title="Select a test"
               hint="Pick a pair in the change list: both sides render here."
             />
@@ -207,7 +207,7 @@ function showPane(side: 'base' | 'current') {
             class="dr-col-card"
             data-testid="pane-counterpart-current"
           >
-            <EmptyState
+            <TorEmptyState
               title="Not in this run"
               :hint="currentCounterpart"
             />
@@ -217,7 +217,7 @@ function showPane(side: 'base' | 'current') {
             class="dr-col-card"
             data-testid="pane-empty-current"
           >
-            <EmptyState
+            <TorEmptyState
               title="Select a test"
               hint="Pick a pair in the change list: both sides render here."
             />

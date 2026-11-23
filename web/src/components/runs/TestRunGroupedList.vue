@@ -30,13 +30,14 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
+
 import { groupSummary } from '@/lib/groupDims'
 import { stabilityTags, type DurationWindow, type StabilityTag } from '@/lib/runStability'
 import { useSpaceNav } from '@/lib/spaceNav'
-import StatusLabel from '@/components/StatusLabel.vue'
-import CounterBar from '@/components/CounterBar.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -94,7 +95,7 @@ function rateOf(summary: { rate: number | null }): string {
  *  THE FALLBACK IS shortId (S5, §3.7.3): a raw 26-char ULID is never
  *  the resting label — the tooltip carries the FULL id (rule 9) */
 function runRef(l: TestRunItem): string {
-  return l.externalRef || l.title || shortRunId(l.id)
+  return l.externalRef || l.title || shortId('run', l.id)
 }
 function runTitle(l: TestRunItem): string {
   return l.externalRef || l.title || l.id
@@ -217,7 +218,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
             {{ EMPTY_VALUE }}
           </td>
           <td class="gtotals">
-            <CounterBar :counts="summary(g).counters" />
+            <TorCounterBar :counts="summary(g).counters" />
           </td>
           <td
             class="tor-nums num grate"
@@ -259,7 +260,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
             >
               <td class="gexp" />
               <td class="idcell">
-                <StatusLabel :status="l.verdict || 'unknown'" />
+                <TorStatusLabel :status="l.verdict || 'unknown'" />
                 <span class="idstack">
                   <RouterLink
                     class="tor-mono ref"
@@ -313,7 +314,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
                 {{ duration(l) || EMPTY_VALUE }}
               </td>
               <td class="countercell">
-                <CounterBar :counts="l.counters" />
+                <TorCounterBar :counts="l.counters" />
               </td>
               <td
                 class="tor-nums num"

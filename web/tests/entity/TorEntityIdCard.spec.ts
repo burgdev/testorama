@@ -106,7 +106,7 @@ describe('the degrades-to-copy paths (§3.5)', () => {
 describe('the card trigger', () => {
   it('with the provider + project: the defect alias testid + the full-id/state title (reportDefectBadge contract)', () => {
     const w = mountId(CARD_PROPS, ENTITY_CARDS)
-    const btn = w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`)
+    const btn = w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`)
     expect(btn.attributes('title')).toBe(`Defect ${DEFECT_ID} · known; click for details`)
     expect(btn.attributes('aria-haspopup')).toBe('dialog')
     expect(btn.attributes('aria-expanded')).toBe('false')
@@ -120,14 +120,14 @@ describe('the card trigger', () => {
 
   it('click opens the panel with the REAL card inside (lazy chunk loaded), the fetch runs once', async () => {
     const w = mountId(CARD_PROPS, ENTITY_CARDS)
-    await w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`).trigger('click')
+    await w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`).trigger('click')
     // the lazy chunk resolves + the fetch lands: wait for the card's
     // content, not just the panel div
     await vi.waitFor(() => {
-      const panel = document.querySelector('[data-testid="defect-tooltip"]')
+      const panel = document.querySelector('[data-testid="entity-card"]')
       expect(panel?.textContent).toContain('checkout total off by tax')
     })
-    const panel = document.querySelector('[data-testid="defect-tooltip"]')
+    const panel = document.querySelector('[data-testid="entity-card"]')
     expect(panel).toBeTruthy() // the alias rides the card root
     expect(panel!.textContent).toContain('7 occurrences')
     expect(apiMock).toHaveBeenCalledTimes(1)
@@ -140,7 +140,7 @@ describe('the hover rule (§3.4: mouse-only, per event)', () => {
     vi.useFakeTimers()
     try {
       const w = mountId(CARD_PROPS, ENTITY_CARDS)
-      const btn = w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`)
+      const btn = w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`)
       await btn.trigger('pointerenter', { pointerType: 'mouse' })
       expect(openLayers()).toHaveLength(0) // not yet — the delay
       await vi.advanceTimersByTimeAsync(310)
@@ -158,7 +158,7 @@ describe('the hover rule (§3.4: mouse-only, per event)', () => {
     vi.useFakeTimers()
     try {
       const w = mountId(CARD_PROPS, ENTITY_CARDS)
-      await w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`).trigger('pointerenter', { pointerType: 'touch' })
+      await w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`).trigger('pointerenter', { pointerType: 'touch' })
       await vi.advanceTimersByTimeAsync(400)
       expect(openLayers()).toHaveLength(0)
       w.unmount()
@@ -171,7 +171,7 @@ describe('the hover rule (§3.4: mouse-only, per event)', () => {
     vi.useFakeTimers()
     try {
       const w = mountId(CARD_PROPS, ENTITY_CARDS)
-      const btn = w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`)
+      const btn = w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`)
       // a mouse-only page: nothing has focus (body), the pointer sweeps in
       ;(document.activeElement as HTMLElement | null)?.blur()
       expect(document.activeElement).toBe(document.body)
@@ -182,7 +182,7 @@ describe('the hover rule (§3.4: mouse-only, per event)', () => {
       await btn.trigger('pointerleave')
       await vi.advanceTimersByTimeAsync(300) // the grace + the exit fade
       expect(openLayers()).toHaveLength(0)
-      // RED before the fix: focus landed on BUTTON defect-badge-… — a
+      // RED before the fix: focus landed on the BUTTON trigger — a
       // page-wide sweep left focus on the last badge, Space opened a
       // card nobody focused, SRs announced phantom focus
       expect(document.activeElement).toBe(document.body)
@@ -196,7 +196,7 @@ describe('the hover rule (§3.4: mouse-only, per event)', () => {
     vi.useFakeTimers()
     try {
       const w = mountId(CARD_PROPS, ENTITY_CARDS)
-      const btn = w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`)
+      const btn = w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`)
       await btn.trigger('pointerenter', { pointerType: 'mouse' })
       await vi.advanceTimersByTimeAsync(310)
       await btn.trigger('click') // pin
@@ -214,11 +214,11 @@ describe('the hover rule (§3.4: mouse-only, per event)', () => {
 describe('the keyboard path (§3.4)', () => {
   it('ArrowDown opens the card and moves focus into the panel; Esc closes and returns focus to the trigger', async () => {
     const w = mountId(CARD_PROPS, ENTITY_CARDS)
-    const btn = w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`)
+    const btn = w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`)
     await btn.trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
     expect(openLayers()).toHaveLength(1)
-    const panel = document.querySelector('[data-testid="defect-tooltip"]')
+    const panel = document.querySelector('[data-testid="entity-card"]')
     expect(panel).toBeTruthy()
     // focus moved INTO the dialog (the popover panel is the focused
     // element and it CONTAINS the card)
@@ -236,7 +236,7 @@ describe('the keyboard path (§3.4)', () => {
     vi.useFakeTimers()
     try {
       const w = mountId(CARD_PROPS, ENTITY_CARDS)
-      const btn = w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`)
+      const btn = w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`)
       ;(btn.element as HTMLElement).focus() // the keyboard reader hovering with the mouse
       await btn.trigger('pointerenter', { pointerType: 'mouse' })
       await vi.advanceTimersByTimeAsync(310) // the preview is open, NOT pinned
@@ -268,11 +268,11 @@ describe('the history site contract (§3.7 rewrite, reportDefectBadge parity)', 
     })
     const a = mountId(CARD_PROPS, ENTITY_CARDS)
     const b = mountId({ ...CARD_PROPS, id: 'dfc_01M7TM3S6ZZZ9AAA4QQQ5WWWW', state: 'fixed' }, ENTITY_CARDS)
-    await a.get(`[data-testid="defect-badge-${DEFECT_ID}"]`).trigger('click')
-    await vi.waitFor(() => expect(document.querySelectorAll('[data-testid="defect-tooltip"]')).toHaveLength(1))
-    await b.get('[data-testid="defect-badge-dfc_01M7TM3S6ZZZ9AAA4QQQ5WWWW"]').trigger('click')
+    await a.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`).trigger('click')
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-testid="entity-card"]')).toHaveLength(1))
+    await b.get('[data-testid="entity-id-defect-dfc_01M7TM3S6ZZZ9AAA4QQQ5WWWW"]').trigger('click')
     await vi.waitFor(() => {
-      const cards = document.querySelectorAll('[data-testid="defect-tooltip"]')
+      const cards = document.querySelectorAll('[data-testid="entity-card"]')
       expect(cards).toHaveLength(1) // siblings replace: ONE card
       expect(cards[0]!.textContent).toContain('DFC-QQ5WWWW')
     })
@@ -284,7 +284,7 @@ describe('the history site contract (§3.7 rewrite, reportDefectBadge parity)', 
     const parent = vi.fn()
     document.getElementById('app')!.addEventListener('click', parent)
     const w = mountId(CARD_PROPS, ENTITY_CARDS)
-    await w.get(`[data-testid="defect-badge-${DEFECT_ID}"]`).trigger('click')
+    await w.get(`[data-testid="entity-id-defect-${DEFECT_ID}"]`).trigger('click')
     await vi.waitFor(() => expect(openLayers()).toHaveLength(1))
     expect(parent).not.toHaveBeenCalled() // the §3.4 propagation law
     expect(openLayers()).toHaveLength(1)

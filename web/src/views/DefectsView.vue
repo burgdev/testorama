@@ -41,11 +41,11 @@ import { errorText, failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { useToastStore } from '@/stores/toast'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import ErrorState from '@/components/ErrorState.vue'
-import SplitDivider from '@/components/report/SplitDivider.vue'
-import DetailSheet from '@/components/DetailSheet.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorSheet from '@/components/ui/TorSheet.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
 import DefectView from '@/components/defects/DefectView.vue'
 import DefectsOverview from '@/components/defects/overview/DefectsOverview.vue'
@@ -157,7 +157,7 @@ const loadedOnce = ref(false)
 const error = ref<ReturnType<typeof errorText> | null>(null)
 /** a FILTER-parse 400 (the server is the parser of record): shown
  *  INLINE in the filter bar (the TorFilter error line every filter
- *  surface carries), never as the whole-view ErrorState — the triager
+ *  surface carries), never as the whole-view TorErrorState — the triager
  *  sees the rejection next to the filter they typed and edits it */
 const filterError = ref('')
 const acting = ref('') // id of the in-flight action (disables its controls)
@@ -450,7 +450,7 @@ async function load(classifyLive = false) {
   filterError.value = ''
   try {
     // NO per-feed swallow: any of the sources failing surfaces as the
-    // load error (ErrorState + Retry), never as an empty list. The
+    // load error (TorErrorState + Retry), never as an empty list. The
     // open/closed totals ride UNSEARCHED count fetches (limit 1, no
     // q): the chip badges are whole-set numbers that never narrow
     // with the search (the owner round 2026-11-10, item 4) — the row
@@ -535,7 +535,7 @@ async function load(classifyLive = false) {
   } catch (err) {
     // a 400 under an active filter is the FILTER's own verdict (bad
     // field, bad vocabulary): inline in the bar, the view stays up —
-    // everything else stays the whole-view ErrorState law
+    // everything else stays the whole-view TorErrorState law
     if (filter.value && err instanceof ApiError && err.status === 400) {
       filterError.value = err.guidance ? `${err.message} ${err.guidance}` : err.message
     } else {
@@ -934,7 +934,7 @@ function confirmCursorRow() {
 
 // --- the registry|detail resizable split (R2/R3: the report's law) ------
 //
-// The shared SplitDivider carries interaction + style; the WIDTH
+// The shared TorSplitDivider carries interaction + style; the WIDTH
 // MODEL is the shared useSplitWidth composable (fix-case-view-parity
 // P0-3 — the same law as the report + the case view: px bounds
 // 240/560 with a 280px detail floor, ←/→ step 32px, release-persist,
@@ -1154,8 +1154,8 @@ watch(project, (p, old) => {
       v-if="!fullLayout"
       class="def-body"
     >
-      <LoadingSkeleton v-if="loading" />
-      <ErrorState
+      <TorSkeleton v-if="loading" />
+      <TorErrorState
         v-else-if="error"
         :message="error.message"
         :guidance="error.guidance"
@@ -1220,7 +1220,7 @@ watch(project, (p, old) => {
       />
     </div>
 
-    <SplitDivider
+    <TorSplitDivider
       v-if="splitLayout && !fullLayout"
       class="def-split"
       label="Resize the defect registry"
@@ -1316,14 +1316,8 @@ watch(project, (p, old) => {
          close path routes to closeDetail() so hardware Back, the Back
          button and Escape all land in the same place; the list under
          the overlay never unmounts, so its scroll survives ══ -->
-    <DetailSheet
-      v-if="compact"
-      :open="compactSheet"
-      :title="sheetTitle"
-      label="Defect details"
-      @close="onSheetClose"
-      @pane-keydown="onRightKeydown"
-    >
+    <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --><!-- L19: route-bound rides the tag line (the sheet's open state rides the URL/navigation, never a URL key of its own) -->
+    <TorSheet v-if="compact" route-bound :open="compactSheet" :title="sheetTitle" label="Defect details" @close="onSheetClose" @pane-keydown="onRightKeydown">
       <template #actions>
         <template v-if="selectionId">
           <span
@@ -1408,7 +1402,7 @@ watch(project, (p, old) => {
         @close="closeDetail()"
         @toggle-full="setFull(!full)"
       />
-    </DetailSheet>
+    </TorSheet>
 
     <KeyboardHelp
       :open="helpOpen"

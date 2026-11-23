@@ -38,9 +38,9 @@ import { fetchResultDoc } from '@/components/report/resultDoc'
 import { reapplyTheme } from '@/composables/useTheme'
 import { useToastStore } from '@/stores/toast'
 import { useDeferredAction } from '@/composables/useDeferredAction'
-import { absTime, humanDuration, relTime } from '@/lib/format'
+import { absTime, humanDuration, relTime, runNameTail} from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
+
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import { matchesHistory } from '@/lib/historyFilter'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -96,6 +96,7 @@ import {
   type MatrixVariant,
 } from '@/components/report/compare/matrixMode'
 import { caseNameOf, defectPairLine, defectPairMeta } from '@/components/report/compare/defectMode'
+import { shortId } from '@/lib/entityId'
 
 reapplyTheme()
 
@@ -1137,7 +1138,7 @@ const baseLabel = computed(() => {
   if (mode.value === 'history') {
     const h = historyRows.value.find((x) => x.id === baseRid.value)
     const tail = runNameTail(h?.testrun?.title)
-    return `${shortRunId(h?.testrun?.id)}${tail ? ` ${tail}` : ''}`
+    return `${shortId('run', h?.testrun?.id)}${tail ? ` ${tail}` : ''}`
   }
   if (mode.value === 'matrix') {
     const v = variants.value.find((x) => x.rid === baseRid.value)
@@ -1146,7 +1147,7 @@ const baseLabel = computed(() => {
     return vals.length ? vals.join(' · ') : 'this variant'
   }
   const row = rowByRid.value.get(baseRid.value)
-  return row ? shortRunId(row.testrunId) : 'oldest'
+  return row ? shortId('run', row.testrunId) : 'oldest'
 })
 
 const baseMeta = computed(() => {
@@ -1226,7 +1227,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
               :data-testid="`cmp-base-${h.id}`"
               @click="setBase(h.id)"
             >
-              <span class="cmv-baseopt-main">{{ shortRunId(h.testrun?.id) }} {{ runNameTail(h.testrun?.title) || '' }}</span>
+              <span class="cmv-baseopt-main">{{ shortId('run', h.testrun?.id) }} {{ runNameTail(h.testrun?.title) || '' }}</span>
               <TorMetaLine
                 class="cmv-baseopt-meta"
                 :items="[h.status, absTime(h.createdAt)]"
@@ -1265,7 +1266,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
             >
               <span class="cmv-baseopt-main">{{ caseNameOf(groups, r.rid) || r.rid }}</span>
               <span class="cmv-baseopt-meta tor-nums">
-                <span class="tor-mono">{{ shortRunId(r.testrunId) }}</span>
+                <span class="tor-mono">{{ shortId('run', r.testrunId) }}</span>
                 {{ relTime(r.at) }}
               </span>
             </button>
@@ -1412,7 +1413,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
                   :to="{ path: reportRoutePath(project, h.testrun?.id ?? runParam, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: {} }"
                   :title="`Open this exact test in ${h.testrun?.title || h.testrun?.id}`"
                   @click.stop
-                >{{ h.testrun?.title || h.testrun?.externalRef || shortRunId(h.testrun?.id) }}</router-link>
+                >{{ h.testrun?.title || h.testrun?.externalRef || shortId('run', h.testrun?.id) }}</router-link>
                 <span
                   v-if="h.id === resultParam"
                   class="cmv-hist-current"
@@ -1625,7 +1626,7 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
               class="cmv-samerun"
               data-testid="cmp-same-run"
             >
-              Same run · <span class="tor-mono">{{ shortRunId(runParam) }}</span>
+              Same run · <span class="tor-mono">{{ shortId('run', runParam) }}</span>
             </p>
             <section
               class="cmv-pdelta"

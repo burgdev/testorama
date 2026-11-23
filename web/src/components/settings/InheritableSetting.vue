@@ -26,7 +26,7 @@
  * dropping this scope's override emits reset. The editor is a slot.
  */
 import { computed, nextTick, ref } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { radioKeyNav, type RovingOption } from './rovingRadio'
 import type { InheritLayer, InheritMode, InheritScope } from './inheritable'
 
@@ -421,17 +421,7 @@ const showSelector = computed(() => props.scope !== 'global')
   flex-direction: column;
   gap: 2px;
   max-width: 52ch;
-  animation: chain-reveal var(--tor-motion-base) var(--tor-ease-out);
-}
-@keyframes chain-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  animation: tor-rise-in var(--tor-motion-base) var(--tor-ease-out);
 }
 .chain-row {
   display: flex;

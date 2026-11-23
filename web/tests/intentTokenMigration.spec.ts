@@ -102,7 +102,7 @@ function scan(): Reader[] {
  * leaving the code (rename/removal) must leave this ledger too — the
  * dead-entry test below enforces it. */
 const STATUS_TRUE: Record<string, Record<string, string>> = {
-  'src/components/CounterBar.vue': {
+  'src/components/ui/TorStatusCount.vue': {
     // fix-status-styles (owner round 2026-11-11) + fix-run-totals-design:
     // the count CHIPS — the fill hue IS the count's status (the tree's
     // own glyph + the numeral on top: never hue-alone)
@@ -126,7 +126,7 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
   // fix-mobile-report (the owner's ask 5): the compact tier's status
   // LETTER — the letter IS the glyph and its hue names the status
   // (never color-alone); the full word rides aria-label
-  'src/components/report/StatusLetter.vue': {
+  'src/components/ui/TorStatusLetter.vue': {
     '.s-passed': 'the compact status letter: hue + letter name the result status',
     '.s-broken': 'the compact status letter: hue + letter name the result status',
     '.s-failed': 'the compact status letter: hue + letter name the result status',
@@ -145,7 +145,7 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.nav-badge-dot.defect-open': 'the defect-open lane dot: the fill names the open-defect lane (the owner ruling; corner + aria beside)',
     '.nav-badge-chip.defect-open': 'the defect-open lane chip: the tinted pair names the open-defect lane (the owner ruling; the lane glyph rides inside)',
   },
-  'src/components/defects/DefectStatusGlyph.vue': {
+  'src/components/entity/DefectStatusGlyph.vue': {
     '.glyph.failed': "the defect state's lane glyph and word (New AND Open ride the failed tone — §2a: one lane, one red)",
     '.glyph.passed': "the defect state's lane glyph and word (Closed: fixed)",
     // V3-B (DESIGN-DETAIL-V3 §3.2) + §2a.2: the state pill — the tinted

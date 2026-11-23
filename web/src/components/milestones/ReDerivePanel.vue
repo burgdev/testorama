@@ -15,7 +15,7 @@ import type { ReDeriveReport } from '@/api/types'
 import { reDeriveApply, reDerivePreview } from './api'
 import { errorLine } from '@/lib/errorText'
 import { reDeriveAppliedLine, reDeriveLine } from './milestones'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{ project: string }>()
 const emit = defineEmits<{ (e: 'applied'): void }>()

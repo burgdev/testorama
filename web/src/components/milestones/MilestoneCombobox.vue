@@ -26,7 +26,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { MilestoneItem, TestRunMilestone } from '@/api/types'
 import { assignRunMilestone, createMilestone, fetchMilestones } from './api'
 import { errorLine } from '@/lib/errorText'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
 const props = defineProps<{

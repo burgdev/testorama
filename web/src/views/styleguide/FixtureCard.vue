@@ -14,7 +14,7 @@ import { ENTITY, type EntityKind } from '@/lib/entityId'
 import { FIXTURE_CARDS, FIXTURE_IDS } from './fixtures'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorCopyButton from '@/components/ui/TorCopyButton.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 
 const props = withDefaults(

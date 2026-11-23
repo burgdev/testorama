@@ -18,12 +18,13 @@
 import { ref, type Ref } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
-import { shortCaseId } from '@/lib/caseIdentity'
+
 import { useToastStore } from '@/stores/toast'
 // pi-lens-ignore: typescript(2614), typescript -- the LSP cascade misfires here: MuteDefectCases.vue exports MuteCaseRow and vue-tsc -b passes this file
 import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
 import type { DeferredActionEngine } from '@/composables/useDeferredAction'
 import type { UnifiedRow } from '@/components/defects/registryRows'
+import { shortId } from '@/lib/entityId'
 
 const PAST_TENSE: Record<string, string> = {
   known: 'acknowledged',
@@ -238,7 +239,7 @@ export function useRegistryBulk(o: RegistryBulkOptions) {
             `/api/v1/projects/${o.project()}/defects/${id}`,
           )
           for (const l of res.data.links)
-            union.set(l.caseId, { caseId: l.caseId, fullName: l.fullName || shortCaseId(l.caseId) })
+            union.set(l.caseId, { caseId: l.caseId, fullName: l.fullName || shortId('case', l.caseId) })
         } catch {
           /* a closed defect may have emptied; the rest still mute */
         }

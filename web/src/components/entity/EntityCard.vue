@@ -23,10 +23,6 @@
  * and its body through the default slot. Adding a kind means one card
  * file plus one registry line (registry.ts).
  *
- * THE DEFECT ALIASES (§3.7): kind=defect keeps DefectTooltip's
- * testids (`defect-tooltip` on the card, `defect-tooltip-open` on the
- * open link) so the journeys keep passing; slice 7 deletes them (the
- * scheme becomes `entity-card` / `entity-card-open` everywhere).
  */
 import { computed } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
@@ -36,7 +32,7 @@ import type { EntityCardKind } from './useEntityFetch'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorCopyButton from '@/components/ui/TorCopyButton.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 /** one glyph per kind (TorEntityId's own map, mirrored here — TorIcon
  *  names, never inline SVGs) */
@@ -71,10 +67,8 @@ const props = withDefaults(
 )
 
 const spec = computed(() => ENTITY[props.kind])
-const isDefect = computed(() => props.kind === 'defect')
-/** the §3.7 defect aliases ride the frame (one place, S7 deletes) */
-const rootTestid = computed(() => (isDefect.value ? 'defect-tooltip' : 'entity-card'))
-const openTestid = computed(() => (isDefect.value ? 'defect-tooltip-open' : 'entity-card-open'))
+const rootTestid = computed(() => 'entity-card')
+const openTestid = computed(() => 'entity-card-open')
 /** the external target through the one safe-URL gate (a foreign
  *  scheme renders nothing — the law: never a clickable javascript:
  *  link); internal routes are router-resolved and need no gate */

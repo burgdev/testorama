@@ -13,7 +13,7 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime, absTime } from '@/lib/format'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { SessionInfo } from '@/api/types'
 
@@ -47,7 +47,7 @@ async function load() {
 onMounted(load)
 
 // --- revoke: the house T2 inline confirm (ux-overhaul F4 — no
-//     window.confirm anywhere); the strip sits in place under the row
+//     native confirm anywhere); the strip sits in place under the row
 const confirmingId = ref('')
 const acting = ref('')
 
@@ -176,7 +176,7 @@ async function revoke(s: SessionInfo) {
                 :ref="setRowTrigger(s.id)"
                 class="iconbtn"
                 type="button"
-                :aria-label="`Revoke session ${s.name || s.id.slice(0, 8)}`"
+                :aria-label="`Revoke session ${s.name || 'unnamed device'}`"
                 :data-testid="`session-revoke-${s.id}`"
                 :disabled="acting === s.id"
                 @click="confirmingId = s.id"
@@ -194,7 +194,7 @@ async function revoke(s: SessionInfo) {
           >
             <td :colspan="5">
               <ConsequenceStrip
-                :label="`Revoke session ${s.name || s.id.slice(0, 8)}`"
+                :label="`Revoke session ${s.name || 'unnamed device'}`"
                 :copy="revokeCopy(s)"
                 verb="Revoke"
                 :busy="acting === s.id"

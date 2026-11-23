@@ -32,13 +32,13 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
-const TorIcon = (await import('@/components/TorIcon.vue')).default
+const TorIcon = (await import('@/components/ui/TorIcon.vue')).default
 const SpaceGlyph = (await import('@/components/nav/SpaceGlyph.vue')).default
 const { PreactIsland } = await import('@/lib/preactIsland')
 const { SvgIcon, allureIcons } = await import('@allurereport/web-components/core')
 
 const AppSource = readFileSync('src/App.vue', 'utf-8')
-const TorIconSource = readFileSync('src/components/TorIcon.vue', 'utf-8')
+const TorIconSource = readFileSync('src/components/ui/TorIcon.vue', 'utf-8')
 const NavInfoSource = readFileSync('src/components/nav/NavInfoItem.vue', 'utf-8')
 
 beforeEach(() => {

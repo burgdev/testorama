@@ -5,6 +5,12 @@
  * dialog (name + optional scopes/projects; the server caps at YOUR
  * effective scopes and refuses excess naming the scope — that refusal is
  * shown verbatim), the one-time tor_… reveal, revoke with confirm.
+ * S7: both dialogs ride TorDialog (the layer stack owns Esc, focus and
+ * the inert set); the reveal declares a DIRTY guard (§7.3) so Esc, Back
+ * or a mask tap never silently drops the one-time secret — the inline
+ * ask interposes, Done is the clean way out (it takes focus on entry
+ * through TorDialog's autofocus pass). Copy is TorCopyButton (the
+ * layer-aware clipboard works inside the open dialog over plain http).
  *
  * The MCP endpoint row (add-mcp-oidc): the hosted /mcp URL an agent
  * client configures alongside a token minted here — copyable, with the
@@ -17,15 +23,16 @@
  * anonymous admin principal before any token work). That renders as the
  * quiet guidance state; a real-auth server shows the full flow.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { NModal } from 'naive-ui'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { apiBase } from '@/lib/runtimeEnv'
 import { DOCS_LINKS } from '@/docs-links'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime, absTime } from '@/lib/format'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
+import TorCopyButton from '@/components/ui/TorCopyButton.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { PatToken } from '@/api/types'
 
@@ -41,23 +48,11 @@ const mintOpen = ref(false)
 const mintName = ref('')
 const mintScopes = ref('')
 const mintProjects = ref('')
-/** the one-time secret — shown exactly once, never refetched */
+/** the one-time secret — shown exactly once, never refetched; while
+ * it is set the reveal dialog is DIRTY (§7.3): Esc/Back/mask show the
+ * inline ask instead of losing it (TorDialog focuses Done on open via
+ * its autofocus pass — the one way out is reachable without hunting) */
 const revealed = ref<{ token: string; name: string } | null>(null)
-const copied = ref(false)
-/** fix-round minor #4: Done takes focus when the reveal enters — the
- *  one way out is reachable without hunting (NModal auto-focus is
- *  off; Esc and the mask are inert by design, F4 audit #10). Two
- *  idempotent paths: @after-enter (the settled modal in real
- *  browsers) and a watch on the reveal (jsdom never resolves the
- *  modal's transition, so the enter hook alone is unverifiable
- *  there — the watch lands the same focus a tick after mount) */
-const revealDoneBtn = ref<HTMLButtonElement | null>(null)
-function focusRevealDone() {
-  void nextTick(() => revealDoneBtn.value?.focus())
-}
-watch(revealed, (v) => {
-  if (v) focusRevealDone()
-})
 
 async function load() {
   loading.value = true
@@ -85,17 +80,6 @@ async function load() {
  * add-mcp-oidc): same-origin by default, the API origin when a split
  * deployment rewrote env.js. */
 const mcpUrl = computed(() => `${apiBase() || window.location.origin}/mcp`)
-const mcpCopied = ref(false)
-
-async function copyMcpUrl() {
-  try {
-    await navigator.clipboard.writeText(mcpUrl.value)
-    mcpCopied.value = true
-    setTimeout(() => (mcpCopied.value = false), 2000)
-  } catch {
-    /* clipboard unavailable — the URL stays selectable for manual copy */
-  }
-}
 
 onMounted(load)
 
@@ -119,7 +103,6 @@ async function mint() {
     tokens.value.unshift(res.data)
     mintOpen.value = false
     revealed.value = { token: res.token, name: res.data.name }
-    copied.value = false
     mintName.value = ''
     mintScopes.value = ''
     mintProjects.value = ''
@@ -128,17 +111,6 @@ async function mint() {
     toast.error(failText('Token not minted', err))
   } finally {
     minting.value = false
-  }
-}
-
-async function copySecret() {
-  if (!revealed.value) return
-  try {
-    await navigator.clipboard.writeText(revealed.value.token)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 2000)
-  } catch {
-    /* clipboard unavailable — the token stays visible for manual copy */
   }
 }
 
@@ -157,7 +129,7 @@ async function revoke(t: PatToken) {
 }
 
 // --- revoke: the house T2 inline confirm (ux-overhaul F4 — no
-//     window.confirm anywhere); the strip sits in place under the row
+//     native confirm anywhere); the strip sits in place under the row
 const confirmingId = ref('')
 const acting = ref('')
 
@@ -231,15 +203,11 @@ function revokeCopy(t: PatToken): string {
         class="mcp-url tor-mono"
         data-testid="mcp-url"
       >{{ mcpUrl }}</code>
-      <button
-        class="ghost"
-        type="button"
-        :aria-label="`Copy ${mcpUrl}`"
+      <TorCopyButton
+        :text="mcpUrl"
+        aria-label="Copy MCP endpoint URL"
         data-testid="mcp-url-copy"
-        @click="copyMcpUrl"
-      >
-        {{ mcpCopied ? 'Copied' : 'Copy' }}
-      </button>
+      />
     </div>
     <p
       v-if="!unavailable"
@@ -374,131 +342,99 @@ function revokeCopy(t: PatToken): string {
       </tbody>
     </table>
 
-    <!-- mint dialog -->
-    <NModal
-      :show="mintOpen"
-      @update:show="(v: boolean) => (mintOpen = v)"
+    <!-- mint dialog (TorDialog: transient by type — §7.4's ladder row
+         for acting on a form; the stack owns Esc, focus and the mask) -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
+    <TorDialog transient :open="mintOpen"
+      title="Mint a personal token"
+      :width="480"
+      data-testid="pat-mint-dialog"
+      @update:open="(v: boolean) => (mintOpen = v)"
     >
-      <div
-        class="dialog"
-        role="dialog"
-        aria-label="Mint token"
-        data-testid="pat-mint-dialog"
-      >
-        <header class="dialog-head">
-          <h3>Mint a personal token</h3>
-          <button
-            class="iconbtn"
-            type="button"
-            aria-label="Close"
-            @click="mintOpen = false"
-          >
-            <TorIcon
-              name="x"
-              :size="14"
-            />
-          </button>
-        </header>
-        <div class="dialog-body">
-          <label class="field">
-            <span>Name <em>(required)</em></span>
-            <input
-              v-model="mintName"
-              type="text"
-              maxlength="64"
-              placeholder="ci-laptop, testo-mcp…"
-              data-testid="pat-mint-name"
-            >
-          </label>
-          <label class="field">
-            <span>Scopes <em>(comma-separated, empty = everything I can do)</em></span>
-            <input
-              v-model="mintScopes"
-              class="tor-mono"
-              type="text"
-              placeholder="read:*, defects:write"
-            >
-            <small>Scoped beyond your own access, the mint is refused naming the scope.</small>
-          </label>
-          <label class="field">
-            <span>Projects <em>(comma-separated, empty = all my projects)</em></span>
-            <input
-              v-model="mintProjects"
-              class="tor-mono"
-              type="text"
-              placeholder="alpha, beta"
-            >
-          </label>
-        </div>
-        <footer class="dialog-foot">
-          <button
-            class="ghost"
-            type="button"
-            @click="mintOpen = false"
-          >
-            Cancel
-          </button>
-          <button
-            class="primary"
-            type="button"
-            :disabled="minting || !mintName.trim()"
-            data-testid="pat-mint-submit"
-            @click="mint"
-          >
-            {{ minting ? 'Minting…' : 'Mint' }}
-          </button>
-        </footer>
-      </div>
-    </NModal>
+      <label class="field">
+        <span>Name <em>(required)</em></span>
+        <input
+          v-model="mintName"
+          type="text"
+          maxlength="64"
+          placeholder="ci-laptop, testo-mcp…"
+          data-testid="pat-mint-name"
+        >
+      </label>
+      <label class="field">
+        <span>Scopes <em>(comma-separated, empty = everything I can do)</em></span>
+        <input
+          v-model="mintScopes"
+          class="tor-mono"
+          type="text"
+          placeholder="read:*, defects:write"
+        >
+        <small>Scoped beyond your own access, the mint is refused naming the scope.</small>
+      </label>
+      <label class="field">
+        <span>Projects <em>(comma-separated, empty = all my projects)</em></span>
+        <input
+          v-model="mintProjects"
+          class="tor-mono"
+          type="text"
+          placeholder="alpha, beta"
+        >
+      </label>
+      <template #footer>
+        <button
+          class="ghost"
+          type="button"
+          @click="mintOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          class="primary"
+          type="button"
+          :disabled="minting || !mintName.trim()"
+          data-testid="pat-mint-submit"
+          @click="mint"
+        >
+          {{ minting ? 'Minting…' : 'Mint' }}
+        </button>
+      </template>
+    </TorDialog>
 
-    <!-- the one-time reveal: NON-DISMISSABLE (ux-overhaul F4, audit
-         #10: Esc or a mask click used to close it and lose the secret —
-         the token is shown exactly once, so Done is the only way out).
-         Done takes focus on entry (fix-round minor #4) -->
-    <NModal
-      :show="!!revealed"
-      :mask-closable="false"
-      :close-on-esc="false"
-      :auto-focus="false"
-      @after-enter="focusRevealDone"
+    <!-- the one-time reveal: TorDialog with a DIRTY guard (§7.3) — Esc,
+         Back or a mask tap never drop the secret silently: the inline
+         ask interposes ("Keep editing" declines) and Done is the clean
+         way out. Done takes focus on entry (TorDialog's autofocus pass) -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
+    <TorDialog transient :open="!!revealed"
+      title="Token minted"
+      :width="480"
+      data-testid="pat-reveal"
+      :dirty="() => !!revealed"
+      dirty-label="The token is shown only once — close without saving it?"
+      @update:open="(v: boolean) => { if (!v) revealed = null }"
     >
-      <div
-        class="dialog"
-        role="dialog"
-        aria-label="Token minted"
-        data-testid="pat-reveal"
-      >
-        <header class="dialog-head">
-          <h3>Token minted</h3>
-        </header>
-        <div class="dialog-body">
-          <p class="onetime">
-            This is the only time the full token is shown: store it now.
-          </p>
-          <div class="secretrow">
-            <code class="secret tor-mono">{{ revealed?.token }}</code>
-            <button
-              class="ghost"
-              type="button"
-              @click="copySecret"
-            >
-              {{ copied ? 'Copied' : 'Copy' }}
-            </button>
-          </div>
-        </div>
-        <footer class="dialog-foot">
-          <button
-            ref="revealDoneBtn"
-            class="primary"
-            type="button"
-            data-testid="pat-reveal-done"
-            @click="revealed = null"
-          >
-            Done
-          </button>
-        </footer>
+      <p class="onetime">
+        This is the only time the full token is shown: store it now.
+      </p>
+      <div class="secretrow">
+        <code class="secret tor-mono">{{ revealed?.token }}</code>
+        <TorCopyButton
+          :text="revealed?.token ?? ''"
+          aria-label="Copy the token"
+        />
       </div>
-    </NModal>
+      <template #footer>
+        <button
+          class="primary"
+          type="button"
+          autofocus
+          data-testid="pat-reveal-done"
+          @click="revealed = null"
+        >
+          Done
+        </button>
+      </template>
+    </TorDialog>
   </section>
 </template>
 
@@ -654,33 +590,6 @@ td {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.dialog {
-  width: min(480px, calc(100vw - 32px));
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--tor-radius-popover);
-  border: 1px solid var(--color-border-default);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
-}
-.dialog-head {
-  display: flex;
-  align-items: center;
-  padding: var(--tor-space-4) var(--tor-space-5);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.dialog-head h3 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-  flex: 1;
-}
-.dialog-body {
-  padding: var(--tor-space-4) var(--tor-space-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-3);
-}
 .field {
   display: flex;
   flex-direction: column;
@@ -706,18 +615,10 @@ td {
 }
 .field input:focus {
   border-color: var(--color-focus-ring);
-  outline: none;
 }
 .field small {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
-}
-.dialog-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-3) var(--tor-space-5);
-  border-top: 1px solid var(--color-border-subtle);
 }
 .primary,
 .ghost {

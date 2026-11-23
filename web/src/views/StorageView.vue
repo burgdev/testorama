@@ -20,8 +20,8 @@ import { errorText } from '@/lib/errorText'
 import { humanBytes } from '@/lib/format'
 import { useScrollFades } from '@/composables/useScrollFades'
 import MetricSparkline from '@/components/MetricSparkline.vue'
-import ErrorState from '@/components/ErrorState.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 
 const DAYS = 14
 
@@ -178,9 +178,9 @@ onMounted(load)
       </div>
     </header>
 
-    <LoadingSkeleton v-if="loading" />
+    <TorSkeleton v-if="loading" />
 
-    <ErrorState
+    <TorErrorState
       v-else-if="loadErr"
       :message="loadErr.message"
       :guidance="loadErr.guidance"

@@ -10,13 +10,13 @@
  *      honestly leaves the raw id). On the compare route it ends in
  *      the run link (into the report) + the Compare leaf.
  *   2. THE H1 LAW (M4): exactly one h1 per page. The split views'
- *      RIGHT pane titles are h2 (the run overview), ResourceState's
+ *      RIGHT pane titles are h2 (the run overview), TorResourceState's
  *      title is the h1 of a page it replaces, and the router 404
  *      adopts it.
  *   3. THE GLOBAL SELECT RULE (M10): the project select exists only
  *      where a project is in scope; global pages read
  *      Projects › <section leaf> with no fake placeholder.
- *   4. RESOURCE STATE (C2): ResourceState derives its mode from
+ *   4. RESOURCE STATE (C2): TorResourceState derives its mode from
  *      errorStatus — 404 renders "<Kind> not found" + the way back
  *      and NO retry; other errors keep Retry beside the back link.
  */
@@ -87,7 +87,7 @@ vi.mock('@/lib/echartsCore', async () => {
 vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 
 const App = (await import('@/App.vue')).default
-const ResourceState = (await import('@/components/ResourceState.vue')).default
+const TorResourceState = (await import('@/components/ui/TorResourceState.vue')).default
 const NotFoundView = (await import('@/views/NotFoundView.vue')).default
 const RunOverviewView = (await import('@/components/report/RunOverviewView.vue')).default
 const { useRunContextStore } = await import('@/stores/runContext')
@@ -290,10 +290,10 @@ describe('ONE SHELL (M4) — the h1 law', () => {
     w.unmount()
   })
 
-  it('the router 404 adopts ResourceState and carries an h1', async () => {
+  it('the router 404 adopts TorResourceState and carries an h1', async () => {
     const w = mount(NotFoundView, { attachTo: document.body })
     await flushPromises()
-    expect(w.findComponent(ResourceState).exists()).toBe(true)
+    expect(w.findComponent(TorResourceState).exists()).toBe(true)
     const h1 = w.find('h1')
     expect(h1.exists()).toBe(true)
     expect(h1.text()).toBe('Nothing at this address')
@@ -302,13 +302,13 @@ describe('ONE SHELL (M4) — the h1 law', () => {
   })
 })
 
-// ── 4. ResourceState, one grammar two modes (C2) ────────────────────────────
+// ── 4. TorResourceState, one grammar two modes (C2) ────────────────────────────
 
-describe('ResourceState (C2) — the ONE missing-resource / failed-load state', () => {
+describe('TorResourceState (C2) — the ONE missing-resource / failed-load state', () => {
   const back = { label: 'Back to test runs', to: { name: 'testruns', params: { project: 'demo' } } }
 
   it('a 404 renders the not-found mode: kind words, honest hint, the way back, NO retry', async () => {
-    const w = mount(ResourceState, {
+    const w = mount(TorResourceState, {
       props: {
         kind: 'Test run',
         error: new ApiError(404, 'not-found', 'no such test run: run_bogus'),
@@ -327,7 +327,7 @@ describe('ResourceState (C2) — the ONE missing-resource / failed-load state', 
   })
 
   it('any other error keeps the error mode: h1 + message/guidance + Retry AND the way back', async () => {
-    const w = mount(ResourceState, {
+    const w = mount(TorResourceState, {
       props: {
         kind: 'Test run',
         error: new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.'),
@@ -348,7 +348,7 @@ describe('ResourceState (C2) — the ONE missing-resource / failed-load state', 
   })
 
   it('an explicit title/hint overrides the derived copy (the router 404 case)', async () => {
-    const w = mount(ResourceState, {
+    const w = mount(TorResourceState, {
       props: {
         title: 'Nothing at this address',
         hint: 'The link may be stale.',

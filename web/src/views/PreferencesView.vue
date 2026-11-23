@@ -178,7 +178,7 @@ function isActive(key: string): boolean {
 .rail-eyebrow {
   font-size: var(--tor-text-xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tor-tracking-caps);
   text-transform: uppercase;
   color: var(--color-text-muted);
   margin: 0 0 var(--tor-space-1) var(--tor-space-3);

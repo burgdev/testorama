@@ -13,7 +13,7 @@ import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { LINK_ICONS } from '@/lib/linkIcons'
 
 interface TypeRow {

@@ -1,11 +1,11 @@
 /**
  * Primitive component tests (openspec add-ui-nav → add-ui-refactor,
  * relabel + view toggle add-report-refinements item 1):
- * - CounterBar renders segments in the severity order (failed first,
+ * - TorCounterBar renders segments in the severity order (failed first,
  *   worst-never-buried — fix-status-styles) with every count on a
  *   filled capsule; screen-reader order equals visual order and zero
  *   counters drop;
- * - StatusLabel falls back to the raw status string when the vocabulary
+ * - TorStatusLabel falls back to the raw status string when the vocabulary
  *   does not know it (ingested reports can carry anything);
  * - DashboardView (the promoted Projects overview) lists projects with
  *   health, never auto-redirects (it is a nav destination), and offers
@@ -17,8 +17,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import CounterBar from '@/components/CounterBar.vue'
-import StatusLabel from '@/components/StatusLabel.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import DashboardView from '@/views/DashboardView.vue'
 import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
 import { routes } from '@/router/routes'
@@ -49,9 +49,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('CounterBar order', () => {
+describe('TorCounterBar order', () => {
   it('renders the chips in the severity order (total first, then failed→unknown, worst first)', () => {
-    const wrapper = mount(CounterBar, {
+    const wrapper = mount(TorCounterBar, {
       props: {
         counts: { passed: 2, failed: 1, broken: 1, skipped: 0, unknown: 3, total: 7, flaky: 0 },
       },
@@ -68,7 +68,7 @@ describe('CounterBar order', () => {
   })
 
   it('an all-zero counter renders the empty state, not an empty chip row', () => {
-    const wrapper = mount(CounterBar, {
+    const wrapper = mount(TorCounterBar, {
       props: { counts: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0 } },
     })
     expect(wrapper.find('.none').exists()).toBe(true)
@@ -82,16 +82,16 @@ function classes(el: { classes: () => string[] }): string {
   return el.classes().find((c) => c !== 'pill' && c !== 'glyph') ?? ''
 }
 
-describe('StatusLabel fallback', () => {
+describe('TorStatusLabel fallback', () => {
   it('a known status renders the vocabulary label', () => {
-    const wrapper = mount(StatusLabel, { props: { status: 'failed' } })
+    const wrapper = mount(TorStatusLabel, { props: { status: 'failed' } })
     expect(wrapper.text()).toContain('failed')
     expect(wrapper.find('[data-status="failed"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
   it('an unknown status falls back to the raw string, never a blank label', () => {
-    const wrapper = mount(StatusLabel, { props: { status: 'interrupted' } })
+    const wrapper = mount(TorStatusLabel, { props: { status: 'interrupted' } })
     expect(wrapper.text()).toContain('interrupted')
     expect(wrapper.find('[data-status="interrupted"]').exists()).toBe(true)
     wrapper.unmount()
@@ -100,7 +100,7 @@ describe('StatusLabel fallback', () => {
   // fix-honest-verdicts (audit C1): the derived no-results verdict has
   // its OWN word — not the raw hyphenated wire value, not a fallback.
   it('the no-results verdict renders the spaced word on its neutral class', () => {
-    const wrapper = mount(StatusLabel, { props: { status: 'no-results' } })
+    const wrapper = mount(TorStatusLabel, { props: { status: 'no-results' } })
     expect(wrapper.text()).toBe('no results')
     expect(wrapper.find('[data-status="no-results"]').exists()).toBe(true)
     wrapper.unmount()

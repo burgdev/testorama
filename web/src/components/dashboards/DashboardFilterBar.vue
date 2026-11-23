@@ -30,7 +30,7 @@ import {
 } from '@/lib/dashboardFilters'
 import { fromRsqlChains, isChip, toRsqlChains, tokenToRsql } from '@/lib/rsql'
 import type { DashboardDoc, FacetValue } from '@/api/types'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TorGroupByPicker from '@/components/filter/TorGroupByPicker.vue'

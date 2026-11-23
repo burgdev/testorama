@@ -12,14 +12,14 @@
  */
 import type { HistoryItem } from '@/api/types'
 import type { PairLineChip } from './compareModes'
-import { absTime } from '@/lib/format'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import { absTime, runNameTail} from '@/lib/format'
+import { shortId } from '@/lib/entityId'
 
 /** the run-identity label of one attempt: `RUN-XXXXXXX · #N` — short
  * id always, the run title's #N tail when it carries one */
 export function attemptRunLabel(h: HistoryItem): string {
   const tail = runNameTail(h.testrun?.title)
-  const id = shortRunId(h.testrun?.id)
+  const id = shortId('run', h.testrun?.id)
   return tail ? `${id} ${tail}` : id
 }
 

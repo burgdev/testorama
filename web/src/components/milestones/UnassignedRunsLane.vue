@@ -10,9 +10,9 @@ import { onMounted, ref } from 'vue'
 import type { TestRunItem } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
-import ErrorState from '@/components/ErrorState.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import StatusChip from '@/components/StatusChip.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import MilestoneCombobox from './MilestoneCombobox.vue'
 import { fetchUnassignedRuns } from './api'
 import { errorLine } from '@/lib/errorText'
@@ -70,8 +70,8 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
       stay here by design; assign one manually when it belongs to a
       milestone (manual assignments always win over derivation).
     </p>
-    <LoadingSkeleton v-if="loading && !runs.length" />
-    <ErrorState
+    <TorSkeleton v-if="loading && !runs.length" />
+    <TorErrorState
       v-else-if="error"
       :message="`Unassigned runs did not load: ${error}`"
       guidance="The runs list API serves this view (milestone=isnull=true); a failure here is a query-plane issue."
@@ -109,7 +109,7 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
             >{{ r.title || r.externalRef || r.id }}</router-link>
           </td>
           <td>
-            <StatusChip
+            <TorStatusChip
               v-if="r.verdict"
               :status="r.verdict"
               compact

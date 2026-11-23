@@ -4,7 +4,7 @@
   "laws": [
     {
       "id": "prefs-storage-law",
-      "statement": "Every preference is declared in lib/prefs/registry.ts and read only through stores/prefs.ts. Direct localStorage access for a registered key (or a legacy pref key) outside stores/prefs.ts is forbidden — the documented exceptions are the LIVE Allure theme mirror (useTheme.ts), the per-uid nav badge stamps (stores/navBadges.ts, reader migrates later) and the bearer credential slot (api/client.ts — a credential, never a pref).",
+      "statement": "Every preference is declared in lib/prefs/registry.ts and read only through stores/prefs.ts. Direct localStorage access for a registered key (or a legacy pref key) outside stores/prefs.ts is forbidden \u2014 the documented exceptions are the LIVE Allure theme mirror (useTheme.ts), the per-uid nav badge stamps (stores/navBadges.ts, reader migrates later) and the bearer credential slot (api/client.ts \u2014 a credential, never a pref).",
       "enforcedBy": "web/tests/prefsStorageLaw.spec.ts",
       "since": "R1 (2026-11-22)"
     }
@@ -12,60 +12,23 @@
   "designSystem": {
     "waivers": {},
     "L1": [],
-    "L2": [
-      "web/src/components/preferences/MySessions.vue"
-    ],
-    "L3": [
-      "web/src/components/preferences/MyTokens.vue"
-    ],
+    "L2": [],
+    "L3": [],
     "L4": [],
     "L5": [],
-    "L6": [
-      "web/src/components/preferences/ProfilePasswordSection.vue"
-    ],
+    "L6": [],
     "L7": [],
     "L8": [],
     "L9": [],
     "L10": [],
     "L11": [],
-    "L12": [
-      "web/src/components/settings/InheritableSetting.vue"
-    ],
-    "L13": [
-      "web/src/components/settings/GlobalSettingsSection.vue",
-      "web/src/components/settings/TemplateVarsEditor.vue",
-      "web/src/views/PreferencesView.vue",
-      "web/src/views/SettingsView.vue"
-    ],
-    "L14": [
-      "web/src/components/preferences/MyTokens.vue",
-      "web/src/components/settings/GlobalSettingsSection.vue",
-      "web/src/components/settings/MetricsSettingsForm.vue",
-      "web/src/components/settings/RequirementsConfigForm.vue",
-      "web/src/components/settings/TemplateVarsEditor.vue"
-    ],
+    "L12": [],
+    "L13": [],
+    "L14": [],
     "L15": [],
-    "L16": [
-      "web/src/components/preferences/MyTokens.vue",
-      "web/src/components/settings/ImportPreviewDialog.vue"
-    ],
-    "L17": [
-      "web/src/components/preferences/MyTokens.vue",
-      "web/src/components/settings/ImportPreviewDialog.vue"
-    ],
-    "L18": [
-      "web/src/components/preferences/MySessions.vue",
-      "web/src/components/preferences/MyTokens.vue",
-      "web/src/components/preferences/NotificationsSection.vue",
-      "web/src/components/settings/FilterGroupsEditor.vue",
-      "web/src/components/settings/GlobalRequirementsSources.vue",
-      "web/src/components/settings/GlobalSettingsSection.vue",
-      "web/src/components/settings/LabelKindRegistry.vue",
-      "web/src/components/settings/RequirementsSourcesSection.vue",
-      "web/src/components/settings/SpacesSection.vue",
-      "web/src/components/settings/TemplateVarsEditor.vue",
-      "web/src/components/settings/VirtualProjectsSection.vue"
-    ],
+    "L16": [],
+    "L17": [],
+    "L18": [],
     "L19": [],
     "L20": []
   }

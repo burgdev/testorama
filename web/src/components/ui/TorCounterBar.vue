@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * CounterBar → the RUN TOTALS row (fix-run-totals-design, owner round
+ * TorCounterBar → the RUN TOTALS row (fix-run-totals-design, owner round
  * 2026-11-15): ONE line of status chips per run/group. Since
  * fix-report-overview this is a THIN WRAPPER over the unified
  * TorStatusCounts (variant="chip" name="hide" — pixel for pixel the
@@ -23,11 +23,11 @@
 import { computed, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
-import TorStatusCounts from '@/components/status/TorStatusCounts.vue'
-import type { Counts } from '@/api/types'
+import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
+import type { StatusCounts } from '@/components/ui/statusCounts'
 
 const props = withDefaults(
-  defineProps<{ counts: Counts; flash?: number }>(),
+  defineProps<{ counts: StatusCounts; flash?: number }>(),
   { flash: 0 },
 )
 
@@ -185,16 +185,8 @@ const summary = computed(() => {
  * flash sequence — every live progress patch replays a soft accent
  * pulse on the counts (a keyed remount restarts the animation);
  * reduced-motion: none, per the motion law */
-@keyframes tor-counter-flash {
-  0% {
-    background: var(--color-accent-bg-subtle);
-  }
-  100% {
-    background: transparent;
-  }
-}
 .nums.flash {
-  animation: tor-counter-flash var(--tor-motion-slow) var(--tor-ease-out);
+  animation: tor-flash var(--tor-motion-slow) var(--tor-ease-out);
   border-radius: var(--tor-radius-control);
 }
 @media (prefers-reduced-motion: reduce) {

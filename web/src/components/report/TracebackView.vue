@@ -31,7 +31,7 @@ import { h as ph } from 'preact'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { IconButton, allureIcons } from '@allurereport/web-components/core'
 import LangIcon from './LangIcon.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 

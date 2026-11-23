@@ -9,7 +9,7 @@
  * the defect view's custom <details> menu (S3).
  */
 import { ref } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
 defineProps<{

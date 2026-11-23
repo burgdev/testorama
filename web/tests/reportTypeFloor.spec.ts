@@ -98,14 +98,14 @@ const LEDGER: Record<string, [number, number]> = {
   // variant's name line (Allure's stats-row label) + the CHIP
   // capsule's numeral — both content (labels and counts the reader
   // reads; CounterBar's own pill law, verbatim)
-  'src/components/status/TorStatusCount.vue': [0, 2],
+  'src/components/ui/TorStatusCount.vue': [0, 2],
   'src/components/report/compare/AttachmentsSection.vue': [0, 2],
   'src/components/report/TagLabelPopup.vue': [1, 0],
   'src/components/report/compare/PairHeader.vue': [1, 0],
   'src/components/report/compare/DualReport.vue': [1, 0],
   'src/components/report/compare/ChangeList.vue': [1, 0],
   'src/components/report/compare/AttachmentCompare.vue': [1, 0],
-  'src/components/report/CollapsibleSection.vue': [0, 1],
+  'src/components/ui/TorCollapsible.vue': [0, 1],
   'src/components/report/AttachmentChip.vue': [0, 1],
   // the shared detail/list-pane chrome (detail-chrome.css), consumed
   // as scoped src by the report + defect views (V3-0 + its follow-up

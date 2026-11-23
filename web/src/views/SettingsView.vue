@@ -702,7 +702,7 @@ export default { name: 'SettingsView' }
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
 }
 .sub {
   margin: 0;
@@ -781,7 +781,7 @@ export default { name: 'SettingsView' }
   font-size: var(--tor-text-2xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;

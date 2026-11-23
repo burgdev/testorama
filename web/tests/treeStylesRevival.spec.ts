@@ -33,7 +33,8 @@ describe('the tree row styles stay inside the style block (the revival law)', ()
     const inside = src.slice(0, src.indexOf(closeTag))
     for (const needle of [
       '.children {',
-      '@keyframes tor-tree-reveal',
+      'animation: tor-rise-in',
+      '--tor-shift: -2px',
       '.load-more-row {',
       '.load-more-btn {',
       '.leaf-marker {',

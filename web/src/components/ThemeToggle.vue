@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import TorIcon from './TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { useTheme, type ThemeMode } from '@/composables/useTheme'
 
 const { mode, resolved, set } = useTheme()

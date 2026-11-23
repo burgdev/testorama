@@ -13,7 +13,7 @@ import { computed, ref } from 'vue'
 import { NSelect } from 'naive-ui'
 import type { DashboardDoc, DashboardTimePreset } from '@/api/types'
 import { MILESTONE_FILTER_KEY, MILESTONE_TOKEN_OPTIONS } from '@/lib/dashboardFilters'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 
 const doc = defineModel<DashboardDoc>({ required: true })

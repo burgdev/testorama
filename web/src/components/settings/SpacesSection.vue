@@ -149,7 +149,7 @@ async function remove(s: SpaceRecord) {
 }
 
 // --- delete: the house T2 inline confirm (ux-overhaul F4 — no
-//     window.confirm anywhere; the rename-vs-delete asymmetry survives:
+//     native confirm anywhere; the rename-vs-delete asymmetry survives:
 //     delete now confirms through the strip instead of a browser dialog)
 const confirmingId = ref('')
 const actingId = ref('')

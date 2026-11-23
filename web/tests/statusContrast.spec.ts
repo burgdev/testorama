@@ -59,7 +59,7 @@ const detailChrome = readFileSync(join(webDir, 'src', 'styles', 'detail-chrome.c
 // the capsule law's home since fix-report-overview §2a: the unified
 // TorStatusCount carries the filled capsule (CounterBar is the thin
 // wrapper); the ink gate follows the law
-const torStatusCount = readFileSync(join(webDir, 'src', 'components', 'status', 'TorStatusCount.vue'), 'utf8')
+const torStatusCount = readFileSync(join(webDir, 'src', 'components', 'ui', 'TorStatusCount.vue'), 'utf8')
 const runOverview = readFileSync(
   join(webDir, 'src', 'components', 'report', 'RunOverviewView.vue'),
   'utf8',
@@ -555,7 +555,7 @@ describe('capsule grammar gate: every status-fill rule pairs its fill with its i
     ['src/styles/detail-chrome.css', detailChrome],
     // the capsule moved home (fix-report-overview §2a): the thin
     // wrapper carries no capsule rules; the gate reads the unified chip
-    ['src/components/status/TorStatusCount.vue', torStatusCount],
+    ['src/components/ui/TorStatusCount.vue', torStatusCount],
     ['src/components/report/RunOverviewView.vue', runOverview],
   ]
   for (const [name, css] of seamSources) {

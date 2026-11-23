@@ -46,7 +46,7 @@ describe('the fixture binder (§4.1: the REAL cards, fed by fixtures)', () => {
   it('defect: the real DefectCard renders the fixture wire entity; NO fetch ever runs', async () => {
     const w = mountBinder('defect')
     // the real card is a defineAsyncComponent — wait for the content
-    await vi.waitFor(() => expect(w.find('[data-testid="defect-tooltip"]').exists()).toBe(true))
+    await vi.waitFor(() => expect(w.find('[data-testid="entity-card"]').exists()).toBe(true))
     expect(w.find('[data-testid="state-pill"]').exists()).toBe(true) // the real card's pill
     expect(w.text()).toContain('AssertionError: expected 200, got 502 on /api/v1/login')
     expect(w.text()).toContain('12 occurrences')
@@ -97,7 +97,7 @@ describe('the fixture binder (§4.1: the REAL cards, fed by fixtures)', () => {
     expect(fail.exists()).toBe(true)
     expect(fail.text()).toContain('Defect unavailable (pruned or hidden)')
     expect(fail.text()).toContain('new') // the fixture defect's state rides the failed line
-    expect(w.find('[data-testid="defect-tooltip-open"]').exists()).toBe(false)
+    expect(w.find('[data-testid="entity-card-open"]').exists()).toBe(false)
     w.unmount()
   })
 })

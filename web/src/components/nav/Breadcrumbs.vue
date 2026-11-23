@@ -23,7 +23,7 @@
  */
 import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { useViewport } from '@/lib/viewport'
 
 /** one trail segment: a link when `to` is set, the aria-current leaf

@@ -24,7 +24,7 @@
  */
 import { computed, ref } from 'vue'
 import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
 const props = defineProps<{

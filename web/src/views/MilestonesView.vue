@@ -14,9 +14,9 @@ import { useRoute } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import type { MilestoneItem } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
-import ErrorState from '@/components/ErrorState.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import MilestonesTable from '@/components/milestones/MilestonesTable.vue'
 import ReDerivePanel from '@/components/milestones/ReDerivePanel.vue'
 import UnassignedRunsLane from '@/components/milestones/UnassignedRunsLane.vue'
@@ -287,8 +287,8 @@ async function commitCreate() {
       <!-- a failed LIST load degrades only the milestones tab: the tabs
            and the Unassigned lane (a LIVE surface) stay navigable, and
            its badge loaded independently above -->
-      <LoadingSkeleton v-if="loading && !milestones.length && tab === 'milestones'" />
-      <ErrorState
+      <TorSkeleton v-if="loading && !milestones.length && tab === 'milestones'" />
+      <TorErrorState
         v-else-if="error && tab === 'milestones'"
         :message="error"
         guidance="The milestones service methods are committed; when the HTTP routes are mounted (the server lane's follow-up) this page lights up without changes."

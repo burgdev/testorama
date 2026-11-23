@@ -22,7 +22,7 @@ import { useRoute } from 'vue-router'
 import { useToastStore } from '@/stores/toast'
 import { chromeOf } from '@/lib/chromeFlags'
 import { ensureShellOutlets, hasModalLayer, onLayersChange } from '@/components/ui/layers'
-import TorIcon from './TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const store = useToastStore()
 const { toasts } = storeToRefs(store)

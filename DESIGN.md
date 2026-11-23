@@ -23,6 +23,16 @@ Layer 3  component aliases    tags, dashboard, density tokens (our additions)
 Theme switching: `data-theme="dark"` on `<html>` drives Allure vars, Naive UI's dark
 theme, and our aliases from one switch (three-way toggle: system → light → dark).
 
+## Components
+
+This file is the token and visual truth. The **component truth** — the tier
+model, which `ui/` primitive to reach for, one chapter per primitive, the
+patterns and the enforced laws (ids, popovers, copy, motion, breakpoints,
+focus, layers) — lives in **`web/STYLEGUIDE.md`** (normative, next to the
+code it governs) with the living `/_styleguide` route. The laws are gated by
+`web/tests/designSystemLaw.spec.ts` (L1–L20): the ratchet lists are EMPTY
+and stay empty (S7); a new violation fails with no list to land on.
+
 <!-- tokens -->
 ## Palette & semantic foundation (consumed, not copied)
 
@@ -139,7 +149,7 @@ before it is code).
   `RUN-` + the last 7 chars of the ULID body, uppercase, mono
   (`run_01M6VZA2NM02VB4BP69STV7QT7` → `RUN-STV7QT7`); the full id rides the element's
   `title` attribute, and non-run ids are never re-cast into this form. One helper owns
-  the format (`web/src/lib/runIdentity.ts` — `shortRunId`); there is no lookup by
+  the format (`web/src/lib/entityId.ts` — `shortId('run', …)`); there is no lookup by
   short id (ids stay full ULIDs server-side). Chart x-axes compose it with the
   "short name" tail (`#N`) and the date (`#25 · Nov 8`, `RUN-… · 14:02`).
 * **Allure parity pin**: the composed report surfaces match the AWESOME oracle's type
@@ -170,9 +180,13 @@ before it is code).
 * **ONE radius scale**: `6` controls/chips/badges · `10` cards · `12` panes/report
   surfaces · `8` popovers/dialogs · pill (`999`) for status dots/toggles and the
   status capsules (count/badge pills — the filled grammar, owner round 2026-11-11).
-  Elevation: 3 shadows (`sm/md/overlay`) + the 4-step surface ramp; panes
-  lift with `sm` + a 1px border. Motion: 120/200/320ms, ease-out-quart; never animate
-  layout properties; `prefers-reduced-motion` honored. Page never scrolls: the shell is
+  Elevation: 3 shadows (`sm/md/overlay`) + the 4-step surface ramp. Panes
+  carry NO shadow (retired, add-design-system S1b): only what floats over
+  the page — popovers, dialogs, drawers — takes an overlay shadow; panes
+  and cards sit on the surface ramp with a 1px border. Motion: the §6
+  token ladder (`--tor-motion-*` / `--tor-ease-*` — the motion chapter of
+  `web/STYLEGUIDE.md`); never animate layout properties;
+  `prefers-reduced-motion` honored. Page never scrolls: the shell is
   a grid of panes and each pane scrolls itself (thin 8px scrollbars).
 * **The edit-grid lattice** (dashboard builder; `--tor-grid-*`): the snap lanes painted
   behind widgets in edit mode — `--tor-grid-lane` (text-primary 4% light / 6% dark),
@@ -329,7 +343,7 @@ status hue. Measured exceptions, all lightness-only (hue never moves):
   same green, so parity and AA hold together; an AA waiver for white
   numerals on the raw green would have to be written HERE explicitly,
   never implicitly in the css. The quiet presentations stay quiet: the table/tree
-  dot+label (StatusLabel) and tinted verdict pills read -bg-subtle +
+  dot+label (TorStatusLabel) and tinted verdict pills read -bg-subtle +
   -text. Status capsules join dots/toggles at pill radius (999). The
   selected tree row = subtle lighter fill + a thin 2px status-colored
   left accent (the row's own status; worst-first for groups).

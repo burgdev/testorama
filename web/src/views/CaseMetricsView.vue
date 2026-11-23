@@ -11,9 +11,10 @@ import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { shortCaseId } from '@/lib/caseIdentity'
+
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
+import { shortId } from '@/lib/entityId'
 
 const route = useRoute()
 const { projectParams } = useSpaceNav()
@@ -63,7 +64,7 @@ watch(
         class="cm-title"
         :title="caseName || caseId"
       >
-        {{ caseName || shortCaseId(caseId) }}
+        {{ caseName || shortId('case', caseId) }}
       </h1>
       <!-- the id under the title is TorEntityId (S5, §3.7: the raw
            24-char c-hash is never reader-facing — the short badge +

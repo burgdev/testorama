@@ -54,7 +54,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import type { Widget, WidgetDataResult } from '@/api/types'
 import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 import { scaleFontSizes } from './tvScale'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{ widget: Widget; result?: WidgetDataResult; mark?: string; interactive?: boolean; scale?: number; project?: string; runLinks?: boolean }>(),

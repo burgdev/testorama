@@ -1,5 +1,5 @@
 /**
- * CollapsibleSection fold-a11y (openspec add-collapse-ui-updates, task
+ * TorCollapsible fold-a11y (openspec add-collapse-ui-updates, task
  * 3): the generic fold adopts the C2 disclosure grammar CompareSection
  * established. The closed body is unreachable: inert takes it out of
  * the tab order and the a11y tree (the jsdom-assertable half; the
@@ -8,15 +8,15 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import CollapsibleSection from '@/components/report/CollapsibleSection.vue'
+import TorCollapsible from '@/components/ui/TorCollapsible.vue'
 
 afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('CollapsibleSection: the C2 disclosure grammar', () => {
+describe('TorCollapsible: the C2 disclosure grammar', () => {
   it('a closed fold is unreachable: inert while collapsed, the region never dangles', async () => {
-    const w = mount(CollapsibleSection, {
+    const w = mount(TorCollapsible, {
       props: { title: 'Summary' },
       slots: { default: '<p data-testid="fold-body">summary text</p>' },
     })
@@ -51,7 +51,7 @@ describe('CollapsibleSection: the C2 disclosure grammar', () => {
   })
 
   it('a default-open section starts reachable and closes back to inert', async () => {
-    const w = mount(CollapsibleSection, {
+    const w = mount(TorCollapsible, {
       props: { title: 'History', open: true },
       slots: { default: '<p>history rows</p>' },
     })

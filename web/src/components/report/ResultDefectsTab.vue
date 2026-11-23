@@ -29,7 +29,7 @@ import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { Defect, ListEnvelope, ResultItem, TriageSuggestion } from '@/api/types'
 import { failText } from '@/lib/errorText'
-import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
+
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -39,9 +39,10 @@ import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import IssueComposer from '@/components/defects/IssueComposer.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
 import DismissSuggestionAsk from '@/components/defects/DismissSuggestionAsk.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { stateLabel } from '@/components/defects/workflow'
 import type { DraftPatternState, SignatureSuggestion } from '@/components/defects/signature'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -354,7 +355,7 @@ async function onDismissAskDone() {
           >
             <span class="rdt-line1">
               <DefectStatusGlyph :status="d.state" />
-              <span class="rdt-id tor-mono">{{ shortDefectId(d.id) }}</span>
+              <span class="rdt-id tor-mono">{{ shortId('defect', d.id) }}</span>
               <span class="rdt-title">{{ d.title }}</span>
             </span>
             <span class="rdt-line2 tor-nums">
@@ -427,7 +428,7 @@ async function onDismissAskDone() {
                 class="rdt-idc"
                 kind="suggestion"
               />
-              <span class="rdt-title">{{ suggestion.sampleMessage || shortSuggestionId(suggestion.id) }}</span>
+              <span class="rdt-title">{{ suggestion.sampleMessage || shortId('suggestion', suggestion.id) }}</span>
               <!-- ONE-CLICK CONFIRM rides on the collapsed row (the
                    tier law: a T0 row fires here, a tiered one routes) -->
               <span @click.stop>

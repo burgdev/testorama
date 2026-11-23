@@ -2,7 +2,7 @@
 /**
  * RunGlobalsFold (openspec add-run-artifacts, task 5): the run-level
  * globals plane in the report's summary panel, the Global errors /
- * Global attachments folds (the C2 CollapsibleSection grammar, the web
+ * Global attachments folds (the C2 TorCollapsible grammar, the web
  * twin of the TUI's [a] fold).
  *
  * SOURCE: the run detail envelope's globals section (counts + capped
@@ -38,7 +38,7 @@ import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 import { announce } from '@/components/ui/layers'
 import AttachmentChip from './AttachmentChip.vue'
-import CollapsibleSection from './CollapsibleSection.vue'
+import TorCollapsible from '@/components/ui/TorCollapsible.vue'
 
 const props = defineProps<{
   project: string
@@ -169,7 +169,7 @@ function downloadFull() {
   >
     <!-- GLOBAL ERRORS (errors first: a run that crashed before or after
          its tests says so at the top of its own summary) -->
-    <CollapsibleSection
+    <TorCollapsible
       v-if="errorRows.length"
       title="Global errors"
       :count="errorRows.length"
@@ -228,11 +228,11 @@ function downloadFull() {
           preview cut at 4 KiB: open full for the whole body
         </p>
       </article>
-    </CollapsibleSection>
+    </TorCollapsible>
 
     <!-- GLOBAL ATTACHMENTS (blob attachments + the stdout/stderr text
          captures, every row through the EXISTING attachment viewer) -->
-    <CollapsibleSection
+    <TorCollapsible
       v-if="attachmentRows.length || captureRows.length"
       title="Global attachments"
       :count="attachmentRows.length + captureRows.length"
@@ -284,7 +284,7 @@ function downloadFull() {
           :href-override="bodyUrl(a.id)"
         />
       </template>
-    </CollapsibleSection>
+    </TorCollapsible>
 
     <!-- the full-body rung (S6): a TorFullscreen artifact over
          `?fs=globals:<id>` — Back closes it staying on the report, X/Esc

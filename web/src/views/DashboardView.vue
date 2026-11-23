@@ -29,12 +29,12 @@ import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
 import { spaceSegmentOf } from '@/lib/spaceNav'
-import StatusLabel from '@/components/StatusLabel.vue'
-import CounterBar from '@/components/CounterBar.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import ErrorState from '@/components/ErrorState.vue'
-import EmptyState from '@/components/EmptyState.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
 
 const router = useRouter()
@@ -401,14 +401,14 @@ function retry() {
       </div>
     </header>
 
-    <LoadingSkeleton v-if="loading" />
-    <ErrorState
+    <TorSkeleton v-if="loading" />
+    <TorErrorState
       v-else-if="projects.error"
       :message="`Projects unavailable: ${projects.error}`"
       guidance="Check the server is reachable and your API key is valid (Settings)."
       @retry="retry"
     />
-    <EmptyState
+    <TorEmptyState
       v-else-if="!projects.items.length"
       title="No projects yet"
       hint="Upload results for a project and it appears here: curl -F files=@results.zip <server>/api/v1/projects/<name>/uploads"
@@ -628,7 +628,7 @@ function retry() {
                 >{{ p.description }}</span>
               </td>
               <td>
-                <StatusLabel
+                <TorStatusLabel
                   v-if="latest[p.id]"
                   :status="latest[p.id]!.verdict || 'unknown'"
                 />
@@ -638,7 +638,7 @@ function retry() {
                 >—</span>
               </td>
               <td>
-                <CounterBar
+                <TorCounterBar
                   v-if="latest[p.id]"
                   :counts="latest[p.id]!.counters"
                 />

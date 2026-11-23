@@ -20,7 +20,7 @@
  */
 import type { FilterToken, TermHop } from '@/lib/rsql'
 import { isChip, isGroup, tokenToRsql } from '@/lib/rsql'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import type { FilterLaneOps, FilterLaneState } from './filterLaneTypes'
 
 const props = defineProps<{

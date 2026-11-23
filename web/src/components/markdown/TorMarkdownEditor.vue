@@ -43,7 +43,7 @@ export const MAX_FILE_BYTES = 4 << 20
  *   - Ctrl+Enter skips isComposing
  */
 import { computed, onBeforeUnmount, ref, useModel } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorMarkdown from '@/components/markdown/TorMarkdown.vue'
 import { useScrollFades } from '@/composables/useScrollFades'
 

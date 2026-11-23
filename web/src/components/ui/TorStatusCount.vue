@@ -7,10 +7,10 @@
  * (show/auto/hide)"). Two anatomies, one component:
  *
  *   chip  `[Name] (icon count)` — the name as quiet text, then
- *         CounterBar's capsule VERBATIM (fix-run-totals-design): the
+ *         TorCounterBar's capsule VERBATIM (fix-run-totals-design): the
  *         filled status pill + the fixed 14px icon box with the bare
  *         TreeItemIcon stroke in currentColor + the count. With the
- *         name hidden this IS today's CounterBar pill, pixel for
+ *         name hidden this IS today's TorCounterBar pill, pixel for
  *         pixel. Total = the neutral capsule + the Σ glyph.
  *   stat  Allure's stats-row anatomy (the oracle's
  *         .styles_metadata family, DESIGN 1e) with our icons: name
@@ -31,7 +31,7 @@
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { compactCount } from '@/lib/format'
 
 export type TorStatusKey = 'total' | 'failed' | 'broken' | 'passed' | 'skipped' | 'unknown'
@@ -74,14 +74,14 @@ const title = computed(() =>
     v-if="variant === 'chip'"
     class="tsc tsc-chip"
     :title="title"
-  ><!-- CHIP: quiet name + CounterBar's capsule, verbatim -->
+  ><!-- CHIP: quiet name + TorCounterBar's capsule, verbatim -->
     <span
       v-if="name !== 'hide'"
       class="tsc-name"
     >{{ label }}</span><span
       class="pill"
       :class="status"
-    ><!-- the capsule (CounterBar's .pill law, verbatim): filled
+    ><!-- the capsule (TorCounterBar's .pill law, verbatim): filled
          status fill + the per-status ON-BG ink (the ink law, gated by
          statusContrast.spec.ts); Total = the neutral capsule (total
          never takes a status fill) with the Σ glyph --><span
@@ -158,7 +158,7 @@ const title = computed(() =>
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
-/* CounterBar's .pill, VERBATIM (fix-run-totals-design + the ink law
+/* TorCounterBar's .pill, VERBATIM (fix-run-totals-design + the ink law
  * fix-b2-tokens B2-01): pill radius, min-height 20, padding 0 7,
  * --tor-text-min 600, tabular figures, the per-status -bg/-on-bg pair
  * (the base color is the fallback for a status not listed here) */
@@ -202,7 +202,7 @@ const title = computed(() =>
   background: var(--color-status-unknown-bg);
   color: var(--color-status-unknown-on-bg);
 }
-/* THE ICON BOX (CounterBar's .glyph law, verbatim): a FIXED SQUARE —
+/* THE ICON BOX (TorCounterBar's .glyph law, verbatim): a FIXED SQUARE —
  * the same geometry for every glyph so the drawn shapes center
  * identically; the TreeItemIcon disc quieted to a bare stroke in
  * currentColor so the glyph follows the capsule's per-status ink */
@@ -223,7 +223,7 @@ const title = computed(() =>
   width: 14px;
   height: 14px;
 }
-/* the optical nudge, MEASURED (CounterBar's 4x zoom probe): the bang
+/* the optical nudge, MEASURED (TorCounterBar's 4x zoom probe): the bang
  * glyphs' mass sits high; the marks ride DOWN a fraction onto the
  * digits' optical midline. The check, the cross and the dash measured
  * centered and stay put */
@@ -286,7 +286,7 @@ const title = computed(() =>
 }
 .tsc-stat .tsc-count {
   font-size: var(--tor-text-md);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

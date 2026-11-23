@@ -17,15 +17,16 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
+
 import { stabilityTags, windowMedianMs, type StabilityTag } from '@/lib/runStability'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useStickyColumns } from '@/composables/useStickyColumns'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
-import StatusLabel from './StatusLabel.vue'
-import CounterBar from './CounterBar.vue'
-import TorIcon from './TorIcon.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -116,7 +117,7 @@ const rowEls = ref<HTMLTableRowElement[]>([])
  *  name || shortId): a raw 26-char ULID is never the resting label;
  *  the tooltip then carries the FULL id (rule 9: readers quote it). */
 function testrunRef(l: TestRunItem): string {
-  return l.externalRef || l.title || shortRunId(l.id)
+  return l.externalRef || l.title || shortId('run', l.id)
 }
 const hasDistinctTitle = (l: TestRunItem) =>
   !!(l.title && l.externalRef && l.title !== l.externalRef)
@@ -409,7 +410,7 @@ defineExpose({ scrollEl })
             <td class="tor-nums">
               {{ g.testruns }}
             </td>
-            <td><CounterBar :counts="g.counters" /></td>
+            <td><TorCounterBar :counts="g.counters" /></td>
             <td class="tor-nums num">
               {{ g.successRatio === null || g.successRatio === undefined ? EMPTY_VALUE : `${Math.round(g.successRatio * 100)}%` }}
             </td>
@@ -449,7 +450,7 @@ defineExpose({ scrollEl })
             @focus="focusedRow = vlist.start.value + i"
           >
             <td class="pin pin-1">
-              <StatusLabel :status="l.verdict || 'unknown'" />
+              <TorStatusLabel :status="l.verdict || 'unknown'" />
             </td>
             <td class="refcell pin pin-2 pin-last">
               <div class="refstack">
@@ -518,7 +519,7 @@ defineExpose({ scrollEl })
               {{ duration(l) }}
             </td>
             <td class="countercell">
-              <CounterBar
+              <TorCounterBar
                 :counts="l.counters"
                 :flash="flashOf(l.id)"
               />

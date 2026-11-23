@@ -10,7 +10,7 @@ import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import type { MetricsSettings } from '@/api/types'
 
 const props = defineProps<{ project: string }>()
@@ -288,7 +288,6 @@ td {
 }
 .in:focus {
   border-color: var(--color-focus-ring);
-  outline: none;
 }
 .rm {
   width: 32px;

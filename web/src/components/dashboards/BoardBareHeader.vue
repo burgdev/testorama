@@ -20,7 +20,7 @@ import { useBoardRefreshState } from './boardRefresh'
 import type { DashboardDoc } from '@/api/types'
 import type { FilterSelection } from '@/lib/dashboardFilters'
 import { fromRsqlChains, isChip, tokenToRsql } from '@/lib/rsql'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{
   name: string

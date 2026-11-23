@@ -66,7 +66,7 @@ describe('EntityCard — the anatomy', () => {
       route: { name: 'defect-detail', params: { spaceId: 'general', project: 'demo', defectId: DEFECT_ID } },
     })
     expect(w.get('.body').text()).toBe('card body')
-    const open = w.get('[data-testid="defect-tooltip-open"]')
+    const open = w.get('[data-testid="entity-card-open"]')
     expect(open.text()).toBe('Open in Defects')
     expect(open.attributes('href')).toContain(DEFECT_ID)
   })
@@ -102,7 +102,7 @@ describe('EntityCard — the three OWNED states (§3.5)', () => {
     expect(skel.attributes('aria-busy')).toBe('true')
     expect(skel.findAll('.tor-shimmer').length).toBeGreaterThan(0)
     expect(w.find('.body').exists()).toBe(false)
-    expect(w.find('[data-testid="defect-tooltip-open"]').exists()).toBe(false)
+    expect(w.find('[data-testid="entity-card-open"]').exists()).toBe(false)
   })
 
   it('failed: the §3.5 copy + the short id + Copy id, and NO Open link (the target would 404); the wire-pair STATE rides the failed line when known', async () => {
@@ -113,7 +113,7 @@ describe('EntityCard — the three OWNED states (§3.5)', () => {
     expect(fail.attributes('role')).toBe('alert')
     // the short id still shows (the header chip) and copies
     expect(w.text()).toContain('DFC-9DFC39A')
-    expect(w.find('[data-testid="defect-tooltip-open"]').exists()).toBe(false)
+    expect(w.find('[data-testid="entity-card-open"]').exists()).toBe(false)
     expect(w.text()).not.toContain('dfc_01M6') // the FULL id never renders visibly
     // without a state the sentence stands alone (the separator never dangles)
     const bare = mountCard({ kind: 'run', id: 'run_01M6VZA2NM02VB4BP69STV7QT7', error: true })
@@ -122,12 +122,13 @@ describe('EntityCard — the three OWNED states (§3.5)', () => {
 })
 
 describe('EntityCard — §3.7 defect aliases (S7 deletes them)', () => {
-  it('kind=defect: the root is defect-tooltip; other kinds: entity-card', () => {
+  it('every kind roots at entity-card (S7: the defect alias is gone)', () => {
     const d = mountCard({ kind: 'defect', id: DEFECT_ID })
-    expect(d.find('[data-testid="defect-tooltip"]').exists()).toBe(true)
+    expect(d.find('[data-testid="entity-card"]').exists()).toBe(true)
     const r = mountCard({ kind: 'run', id: 'run_01M6VZA2NM02VB4BP69STV7QT7' })
     expect(r.find('[data-testid="entity-card"]').exists()).toBe(true)
-    expect(r.find('[data-testid="defect-tooltip"]').exists()).toBe(false)
+    // the §3.7 alias is GONE: no kind renders the old defect-tooltip root
+    expect(d.find('[data-testid="defect-tooltip"]').exists()).toBe(false)
   })
 })
 

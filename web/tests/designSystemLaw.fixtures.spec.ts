@@ -90,11 +90,15 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
 
   it('L5: the tier allowlist (router imports, api/stores/views, the root shelf)', () => {
     const files = new Map<string, string>([
-      ['web/src/components/ui/Bad.vue', `import { useRoute } from 'vue-router'\nimport { api } from '@/api/client'\nimport Weird from '@/components/ToastStack.vue'`],
-      ['web/src/components/ui/Good.vue', `import { RouterLink, type RouteLocationRaw } from 'vue-router'\nimport { shortId } from '@/lib/entityId'\nimport TorIcon from '@/components/TorIcon.vue'\nimport { NPopover } from 'naive-ui'\nimport { announce } from '@/components/ui/layers'`],
+      ['web/src/components/ui/Bad.vue', `import { useRoute } from 'vue-router'\nimport { api } from '@/api/client'\nimport Weird from '@/components/ToastStack.vue'\nimport Old from '@/components/EmptyState.vue'\nimport Letter from '@/components/report/StatusLetter.vue'`],
+      ['web/src/components/ui/Good.vue', `import { RouterLink, type RouteLocationRaw } from 'vue-router'\nimport { shortId } from '@/lib/entityId'\nimport TorIcon from '@/components/ui/TorIcon.vue'\nimport { NPopover } from 'naive-ui'\nimport { announce } from '@/components/ui/layers'`],
     ])
     const hits = runLaw('L5', files)
-    expect(hits.filter((h) => h.file.endsWith('Bad.vue')).length).toBe(3)
+    // 5 = the router's useRoute, the api client, ToastStack (the OLD
+    // shelf rule) + EmptyState and report/StatusLetter (the ROOT and
+    // REPORT generics the S7 review pinned: restoring the deleted
+    // shelf sets must FAIL this fixture — both sides of the law)
+    expect(hits.filter((h) => h.file.endsWith('Bad.vue')).length).toBe(5)
     expect(hits.filter((h) => h.file.endsWith('Good.vue'))).toHaveLength(0)
   })
 

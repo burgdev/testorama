@@ -123,7 +123,7 @@ describe('result grouping v2 (collapsible headers + expand fetch)', () => {
     expect(heads).toHaveLength(2)
     expect(heads[0]!.text()).toContain('main')
     expect(heads[0]!.text()).toContain('2 test runs')
-    expect(heads[0]!.findComponent({ name: 'CounterBar' }).exists()).toBe(true) // aggregate counters
+    expect(heads[0]!.findComponent({ name: 'TorCounterBar' }).exists()).toBe(true) // aggregate counters
 
     // collapsed by default: no rows, no fetch yet
     expect(wrapper.findAll('.grow')).toHaveLength(0)

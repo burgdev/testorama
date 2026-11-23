@@ -27,9 +27,9 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
-const TorIcon = (await import('@/components/TorIcon.vue')).default
+const TorIcon = (await import('@/components/ui/TorIcon.vue')).default
 const AppSource = readFileSync('src/App.vue', 'utf-8')
-const TorIconSource = readFileSync('src/components/TorIcon.vue', 'utf-8')
+const TorIconSource = readFileSync('src/components/ui/TorIcon.vue', 'utf-8')
 
 function cssBlock(source: string, selector: string): string {
   const i = source.indexOf(selector)

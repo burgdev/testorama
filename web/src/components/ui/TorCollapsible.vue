@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * CollapsibleSection (openspec add-report-redesign, task 3.1 + 6.2): the
+ * TorCollapsible (openspec add-report-redesign, task 3.1 + 6.2): the
  * accordion primitive for the report's left-panel summary sections —
  * Testorama's beyond-Allure addition (the awesome report has no
  * collapsible run summary).
@@ -20,7 +20,7 @@
  * geometry (no display:none, the page does not jump on open).
  */
 import { computed, ref, useId } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{

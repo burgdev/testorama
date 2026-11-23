@@ -24,12 +24,12 @@ import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, Counts } from '@/api/types'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf } from '@/lib/spaceNav'
 import { passRatePct, relTime, EMPTY_VALUE } from '@/lib/format'
-import StatusLabel from '@/components/StatusLabel.vue'
-import CounterBar from '@/components/CounterBar.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import ErrorState from '@/components/ErrorState.vue'
-import EmptyState from '@/components/EmptyState.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -172,17 +172,17 @@ onMounted(async () => {
       </div>
     </header>
 
-    <LoadingSkeleton
+    <TorSkeleton
       v-if="loading"
       :rows="4"
     />
-    <ErrorState
+    <TorErrorState
       v-else-if="projects.error"
       :message="`Projects unavailable: ${projects.error}`"
       guidance="Check the server is reachable and your API key is valid (Settings)."
       @retry="projects.load(true)"
     />
-    <EmptyState
+    <TorEmptyState
       v-else-if="!members.length"
       title="No projects in this space"
       hint="Either this space has no member projects yet, or the space id is unknown — projects appear here the moment an admin assigns them (Settings → Space plane)."
@@ -195,7 +195,7 @@ onMounted(async () => {
         data-testid="space-aggregate"
       >
         <div class="agg-counters">
-          <CounterBar :counts="aggregate" />
+          <TorCounterBar :counts="aggregate" />
         </div>
         <ul class="agg-rollup tor-nums">
           <li
@@ -203,7 +203,7 @@ onMounted(async () => {
             :key="verdict"
             class="roll"
           >
-            <StatusLabel
+            <TorStatusLabel
               v-if="verdict !== 'no-runs'"
               :status="String(verdict)"
             />
@@ -239,7 +239,7 @@ onMounted(async () => {
               class="m-kind"
             >virtual</span>
           </div>
-          <StatusLabel :status="latest[p.id]?.verdict ?? 'unknown'" />
+          <TorStatusLabel :status="latest[p.id]?.verdict ?? 'unknown'" />
           <span class="m-rate tor-nums">{{ memberRate(p) }}</span>
           <span
             class="m-runs tor-nums"

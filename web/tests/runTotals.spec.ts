@@ -1,6 +1,6 @@
 /**
  * fix-run-totals-design (the owner round 2026-11-15): the run totals
- * render ONE line. The old CounterBar answered every host with TWO
+ * render ONE line. The old TorCounterBar answered every host with TWO
  * lines (a 3px segmented bar + a label/pill row — twice the same
  * information per run and per group) and its compact pills carried
  * glyph shapes that shared no optical baseline ("the icons are off").
@@ -29,7 +29,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import CounterBar from '@/components/CounterBar.vue'
+import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import type { Counts, TestRunItem } from '@/api/types'
 
 vi.mock('@/api/client', async (importOriginal) => {
@@ -76,16 +76,16 @@ afterEach(() => {
 
 // ── 1 + 2 + 3: the chip row anatomy ─────────────────────────────────────
 
-describe('CounterBar: one line of status chips', () => {
+describe('TorCounterBar: one line of status chips', () => {
   it('renders NO bar and NO segments — the double line is gone', () => {
-    const w = mount(CounterBar, { props: { counts: counts() } })
+    const w = mount(TorCounterBar, { props: { counts: counts() } })
     expect(w.find('.bar').exists()).toBe(false)
     expect(w.findAll('.seg')).toHaveLength(0)
     w.unmount()
   })
 
   it('the row reads Total (neutral) then the outcomes worst-first, each chip with its glyph', () => {
-    const w = mount(CounterBar, {
+    const w = mount(TorCounterBar, {
       props: { counts: counts({ passed: 6, failed: 2, broken: 1, skipped: 1, unknown: 3, total: 13 }) },
     })
     const pills = w.findAll('.pill')
@@ -115,7 +115,7 @@ describe('CounterBar: one line of status chips', () => {
   })
 
   it('the section is named "Run totals" and the summary mirrors the visual order', () => {
-    const w = mount(CounterBar, {
+    const w = mount(TorCounterBar, {
       props: { counts: counts({ passed: 6, failed: 2, broken: 1, skipped: 1, total: 10, flaky: 2 }) },
     })
     expect(w.attributes('role')).toBe('img')
@@ -126,7 +126,7 @@ describe('CounterBar: one line of status chips', () => {
   })
 
   it('an all-zero run renders the honest empty state, not an empty row', () => {
-    const w = mount(CounterBar, {
+    const w = mount(TorCounterBar, {
       props: { counts: counts({ passed: 0, failed: 0, total: 0 }) },
     })
     expect(w.find('.none').exists()).toBe(true)
@@ -136,9 +136,9 @@ describe('CounterBar: one line of status chips', () => {
 
   it('the icon box is a FIXED SQUARE (identical centering) with the optical nudge for the low-mass glyphs', () => {
     // the capsule's law moved into the unified TorStatusCount
-    // (fix-report-overview §2a — CounterBar is the thin wrapper)
+    // (fix-report-overview §2a — TorCounterBar is the thin wrapper)
     const src = readFileSync(
-      join(import.meta.dirname, '..', 'src', 'components', 'status', 'TorStatusCount.vue'),
+      join(import.meta.dirname, '..', 'src', 'components', 'ui', 'TorStatusCount.vue'),
       'utf8',
     )
     const rule = (sel: string) =>

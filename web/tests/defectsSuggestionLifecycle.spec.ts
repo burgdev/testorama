@@ -19,9 +19,10 @@ import DismissSuggestionAsk from '@/components/defects/DismissSuggestionAsk.vue'
 import SuggestionOverview from '@/components/defects/tabs/SuggestionOverview.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
 import SignatureTab from '@/components/defects/tabs/SignatureTab.vue'
-import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
+
 import type { TriageSuggestion } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
+import { shortId } from '@/lib/entityId'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -74,13 +75,13 @@ afterEach(() => {
 
 describe('shortSuggestionId (the ULID display law)', () => {
   it('renders SUG- plus the last 7 chars, uppercase', () => {
-    expect(shortSuggestionId('sug_01M7XRVC2FJZRSXH6BEFT4F2YH')).toBe('SUG-FT4F2YH')
+    expect(shortId('suggestion', 'sug_01M7XRVC2FJZRSXH6BEFT4F2YH')).toBe('SUG-FT4F2YH')
   })
   it('passes non-suggestion ids through untouched (never re-cast)', () => {
-    expect(shortSuggestionId('dfc_01M7XRVC2FJZRSXH6BEFT4F2YH')).toBe('dfc_01M7XRVC2FJZRSXH6BEFT4F2YH')
-    expect(shortSuggestionId('plain')).toBe('plain')
-    expect(shortSuggestionId(undefined)).toBe('')
-    expect(shortDefectId('sug_01M7XRVC2FJZRSXH6BEFT4F2YH')).toBe('sug_01M7XRVC2FJZRSXH6BEFT4F2YH')
+    expect(shortId('suggestion', 'dfc_01M7XRVC2FJZRSXH6BEFT4F2YH')).toBe('dfc_01M7XRVC2FJZRSXH6BEFT4F2YH')
+    expect(shortId('suggestion', 'plain')).toBe('plain')
+    expect(shortId('suggestion', undefined)).toBe('')
+    expect(shortId('defect', 'sug_01M7XRVC2FJZRSXH6BEFT4F2YH')).toBe('sug_01M7XRVC2FJZRSXH6BEFT4F2YH')
   })
 })
 

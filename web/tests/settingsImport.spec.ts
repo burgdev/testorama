@@ -100,7 +100,7 @@ describe('ImportPreviewDialog', () => {
     ;(document.querySelector('[data-testid="import-apply"]') as HTMLButtonElement).click()
     await flushPromises()
     expect(w.emitted('apply')).toHaveLength(1)
-    ;(document.querySelector('.dialog-foot .ghost') as HTMLButtonElement).click()
+    ;(document.querySelector('[data-testid="import-cancel"]') as HTMLButtonElement).click()
     await flushPromises()
     expect(w.emitted('cancel')).toHaveLength(1)
   })

@@ -65,7 +65,7 @@
  * fix-live-tree-merge above); the initial-expansion law applies on the
  * first load of a run/grouping only.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useSlots, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, useSlots, watch } from 'vue'
 import { api } from '@/api/client'
 import { swrApi } from '@/lib/reportCache'
 import type { TreeLevelCap, TreeResult, TreeNode } from '@/api/types'
@@ -74,7 +74,8 @@ import { mergeLevel, treeRowKey } from '@/lib/treeMerge'
 import { treeScopeKey, useTreeStateStore } from '@/stores/treeState'
 import { usePrefsStore } from '@/stores/prefs'
 import TreeNodeRow from './TreeNodeRow.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 /** THE LEVEL RAIL + SHOW-WHEN-READY (fix-report-defects-ux task 1, the
  *  owner's ask 1): the tree API NAMES its levels (TreeResult.levels:
@@ -357,17 +358,10 @@ function pickCustom() {
 const labelEditing = ref(false)
 const labelInputEl = ref<HTMLInputElement | null>( null)
 
-function onMenuKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') menuOpen.value = false
-}
-
-function onDocClick(e: MouseEvent) {
-  if (menuOpen.value && !(e.target as HTMLElement).closest('.tree-head')) menuOpen.value = false
-}
-
-onMounted(() => document.addEventListener('click', onDocClick))
+// S7: the group-by menu rides TorPopover — outside-close, Esc and the
+// focus return are the engine's (the layer stack); no document click
+// listener and no key handler live here anymore
 onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocClick)
   clearTimeout(labelTimer)
 })
 
@@ -1175,91 +1169,93 @@ function select(node: TreeNode) {
     <div
       v-if="!hideGroupBy"
       class="tree-head"
-      @keydown="onMenuKey"
     >
       <div class="tree-menu">
-        <button
-          type="button"
-          class="tree-menu-btn"
-          aria-haspopup="menu"
-          :aria-expanded="menuOpen"
-          data-testid="tree-group-by"
-          @click="menuOpen = !menuOpen"
+        <TorPopover
+          :open="menuOpen"
+          kind="menu"
+          label="Group results by"
+          placement="bottom-start"
+          @update:open="(v: boolean) => (menuOpen = v)"
         >
-          <span class="tree-menu-label">{{ currentLabel }}</span>
-          <span
-            class="tree-menu-caret"
-            :class="{ open: menuOpen }"
-            aria-hidden="true"
-          >▾</span>
-        </button>
-        <div
-          v-if="menuOpen"
-          class="tree-menu-pop"
-          role="menu"
-          aria-label="Group results by"
-        >
-          <button
-            v-for="g in options"
-            :key="g.value"
-            type="button"
-            class="tree-menu-item tor-ring-inset"
-            role="menuitem"
-            :class="{ active: !customLabel.trim() && groupBy === g.value }"
-            :data-testid="`tree-group-${g.value}`"
-            @click="pickFixed(g.value)"
-          >
-            <!-- report-v3 custom hierarchies carry their optional icon —
-                 the same TorIcon name the settings editor picked -->
-            <TorIcon
-              v-if="g.icon"
-              :name="g.icon"
-              :size="13"
-              class="tree-menu-item-icon"
-            />
-            <span class="tree-menu-item-label">{{ g.label }}</span>
-            <span
-              v-if="!customLabel.trim() && groupBy === g.value"
-              class="tree-menu-check"
-              aria-hidden="true"
-            >✓</span>
-          </button>
-          <button
-            type="button"
-            class="tree-menu-item tor-ring-inset"
-            role="menuitem"
-            :class="{ active: !!customLabel.trim() }"
-            data-testid="tree-group-custom"
-            @click="pickCustom"
-          >
-            <span class="tree-menu-item-label">Custom label…</span>
-            <span
-              v-if="customLabel.trim()"
-              class="tree-menu-check"
-              aria-hidden="true"
-            >✓</span>
-          </button>
-          <!-- ONE group-by control (ux-overhaul P1-9): the label editor
-               opens INLINE in the menu: the old always-visible input
-               row cost the left pane a full-width row before any test -->
-          <div
-            v-if="labelEditing"
-            class="tree-menu-label-editor"
-            @keydown.stop
-          >
-            <input
-              ref="labelInputEl"
-              v-model="customLabel"
-              class="tree-label-input"
-              type="text"
-              placeholder="label key… e.g. severity"
-              title="Group by any label key (e.g. env, severity, owner)"
-              data-testid="tree-custom-label"
-              @keydown.enter.prevent="menuOpen = false"
-              @keydown.esc.prevent="menuOpen = false"
+          <template #trigger="{ props: tp }">
+            <button
+              type="button"
+              class="tree-menu-btn"
+              data-testid="tree-group-by"
+              v-bind="tp"
             >
+              <span class="tree-menu-label">{{ currentLabel }}</span>
+              <span
+                class="tree-menu-caret"
+                :class="{ open: menuOpen }"
+                aria-hidden="true"
+              >▾</span>
+            </button>
+          </template>
+          <div class="tree-menu-list">
+            <button
+              v-for="g in options"
+              :key="g.value"
+              type="button"
+              class="tree-menu-item tor-ring-inset"
+              role="menuitem"
+              :class="{ active: !customLabel.trim() && groupBy === g.value }"
+              :data-testid="`tree-group-${g.value}`"
+              @click="pickFixed(g.value)"
+            >
+              <!-- report-v3 custom hierarchies carry their optional icon —
+                   the same TorIcon name the settings editor picked -->
+              <TorIcon
+                v-if="g.icon"
+                :name="g.icon"
+                :size="13"
+                class="tree-menu-item-icon"
+              />
+              <span class="tree-menu-item-label">{{ g.label }}</span>
+              <span
+                v-if="!customLabel.trim() && groupBy === g.value"
+                class="tree-menu-check"
+                aria-hidden="true"
+              >✓</span>
+            </button>
+            <button
+              type="button"
+              class="tree-menu-item tor-ring-inset"
+              role="menuitem"
+              :class="{ active: !!customLabel.trim() }"
+              data-testid="tree-group-custom"
+              @click="pickCustom"
+            >
+              <span class="tree-menu-item-label">Custom label…</span>
+              <span
+                v-if="customLabel.trim()"
+                class="tree-menu-check"
+                aria-hidden="true"
+              >✓</span>
+            </button>
+            <!-- ONE group-by control (ux-overhaul P1-9): the label editor
+                 opens INLINE in the menu: the old always-visible input
+                 row cost the left pane a full-width row before any test -->
+            <div
+              v-if="labelEditing"
+              class="tree-menu-label-editor"
+              @keydown.stop
+            >
+              <input
+                ref="labelInputEl"
+                v-model="customLabel"
+                class="tree-label-input"
+                type="text"
+                placeholder="label key… e.g. severity"
+                title="Group by any label key (e.g. env, severity, owner)"
+                data-testid="tree-custom-label"
+                @keydown.enter.prevent="menuOpen = false"
+                @keydown.esc.prevent="menuOpen = false"
+              >
+            </div>
           </div>
-        </div>
+        </TorPopover>
       </div>
       <!-- THE LEVEL RAIL (task 1, the owner's ask 1: "next to the
            Hierarchy selector buttons to Open the different levels"): one
@@ -1553,19 +1549,9 @@ function select(node: TreeNode) {
 .tree-menu-caret.open {
   transform: rotate(180deg);
 }
-.tree-menu-pop {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 20;
+.tree-menu-list {
   display: flex;
   flex-direction: column;
-  padding: 4px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
   max-height: 50vh;
   overflow-y: auto;
 }
@@ -1661,7 +1647,7 @@ function select(node: TreeNode) {
   height: 10px;
   border-radius: var(--tor-radius-control);
   background: var(--color-border-subtle);
-  animation: tree-skel-shimmer 1.4s ease-in-out infinite;
+  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .tree-skel-block.sq {
   flex: none;
@@ -1675,15 +1661,6 @@ function select(node: TreeNode) {
   height: 14px;
   border-radius: var(--tor-radius-pill);
   margin-left: auto;
-}
-@keyframes tree-skel-shimmer {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .tree-skel-block {

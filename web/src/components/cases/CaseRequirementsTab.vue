@@ -12,10 +12,10 @@ import { api } from '@/api/client'
 import type { ListEnvelope } from '@/api/types'
 import { errorText } from '@/lib/errorText'
 import { safeHref } from '@/lib/safeUrl'
-import EmptyState from '@/components/EmptyState.vue'
-import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
-import StatusLabel from '@/components/StatusLabel.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 /** GET /projects/{p}/requirements items (the server's RequirementItem) */
 interface RequirementRecord {
@@ -88,8 +88,8 @@ const sourceLabel = computed(() => (s: string) =>
         retry
       </button>
     </p>
-    <LoadingSkeleton v-else-if="loading && !rows.length" />
-    <EmptyState
+    <TorSkeleton v-else-if="loading && !rows.length" />
+    <TorEmptyState
       v-else-if="!rows.length"
       title="No requirements linked"
       hint="Requirement links arrive from code markers, imports or the traceability matrix."
@@ -104,7 +104,7 @@ const sourceLabel = computed(() => (s: string) =>
         :key="r.id"
         class="rt-row"
       >
-        <StatusLabel :status="r.status === 'active' ? 'passed' : r.status === 'deprecated' ? 'skipped' : 'unknown'" />
+        <TorStatusLabel :status="r.status === 'active' ? 'passed' : r.status === 'deprecated' ? 'skipped' : 'unknown'" />
         <div class="rt-main">
           <span class="rt-title">
             <span class="rt-key tor-mono">{{ r.key }}</span>
