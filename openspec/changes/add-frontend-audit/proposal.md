@@ -30,10 +30,22 @@ The full-matrix screenshot sweep extends `scripts/screenshot-sweep.mjs`
 + the journey harness into a FIRST-CLASS recipe (`just audit-frontend`):
 - THE MATRIX: every route in the inventory (routes.ts + the hidden
   surfaces: /_styleguide, /preferences, settings, storage, spaces,
-  the org/admin pages) × {mobile 390px, desktop 1440px} × {light,
-  dark} — and the INTERACTIVE STATES: every dropdown/popover/menu/
-  combobox OPEN, the dialogs (confirm/create/import), the sheets,
-  the filters expanded, hover+focus rings on the primaries.
+  the org/admin pages) × {mobile 390px, tablet 820px, desktop
+  1440px} × {light, dark} — THREE widths (DESIGN.md's three bands;
+  the middle 641-1023 band is where panes become TorSheets and the
+  compact-rung bugs live) — and the INTERACTIVE STATES: every
+  dropdown/popover/menu/combobox OPEN (the INVENTORY CHECK: the
+  sweep builds the trigger inventory from the source — every
+  TorPopover/NSelect/TorToolbarMore/menu/TorSheet/dialog trigger
+  keyed by data-testid — and the manifest FAILS when a found trigger
+  is neither captured nor listed skipped-with-reason), the dialogs,
+  the sheets (open at the middle width), the filters expanded, the
+  toasts + tooltips, the mobile nav + bottom bar, the page states
+  (empty/error/not-found/loading), the examples-huge scale cells
+  (named per route), long-text/overflow fixtures (the
+  uniform-overflow rule needs them), a ROLE dimension (admin vs
+  non-admin for settings/org/admin), and focus-visible at 390px
+  (hover is meaningless on touch — never captured there).
 - The DEMO dataset provides the content (demo + examples-huge for
   the scale cells).
 - glm (the implementation model, zai) writes the sweep scripts and
@@ -41,15 +53,16 @@ The full-matrix screenshot sweep extends `scripts/screenshot-sweep.mjs`
 
 ### 2. THE REVIEW LOOP (sonnet reviews the screenshots)
 
-Per batch, claude-sonnet-5-5 reviews each screenshot against the
-laws: DESIGN.md's tokens, the 12px floor, touch targets ≥ 44px,
-status never color-alone, contrast pairs in BOTH themes, uniform
-overflow (never mixed wrap/ellipsis), the count-never-drops rule,
-dropdown min-widths, focus-visible everywhere, the parity grammar.
-Findings land STRUCTURED (page, element, law violated, screenshot
-evidence, file:line where traceable) in the run's FINDINGS.md —
-routed through the pipeline (each cluster specced as its fix change,
-never side-fixed).
+THE MEASUREMENTS ARE THE SWEEP'S, NOT THE REVIEWER'S: the manifest
+carries per-cell DOM measurements — smallest computed font-size,
+interactive boxes under 44px at coarse pointer, axe color-contrast
+in both themes, scrollWidth, dropdown panel width ÷ viewport — so
+claude-sonnet-5-5 reviews MEASUREMENTS + screenshot for gestalt,
+parity, overflow and the L1-L20 law ids (each cited explicitly),
+never pixel-counts by eye. Findings land STRUCTURED (page, element,
+law violated, measurement + screenshot evidence, file:line where
+traceable) in the run's FINDINGS.md — routed through the pipeline
+(each cluster specced as its fix change, never side-fixed).
 
 ### 3. THE STANDING SUITE (opus reviews it BEFORE it runs)
 
