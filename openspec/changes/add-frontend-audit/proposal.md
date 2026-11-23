@@ -87,26 +87,45 @@ and components wherever possible, as little custom as possible —
 - The audit's duplicate-style findings (same visual, two spellings)
   merge into tokens/shared classes; near-identical components merge
   (one primitive, variants by prop — never forks).
-- The design-law ratchet gains the harmonization lens: a NEW custom
-  style/component needs a recorded why (the waiver grammar), the
-  default is the existing primitive.
-- S7's relocation is the foundation (ui/ owns the primitives); this
-  pass continues it into the views' local styles.
+- **HARMONIZATION SHIPS AS PER-CLUSTER FIX CHANGES** (never one
+  cross-cutting pass): each cluster gets its own spec, zone map,
+  code review, and the opus UI review; each merge carries
+  before/after screenshot evidence at both themes and all three
+  widths. THE LAW FILES (designSystemLaw.spec.ts + known/*.json)
+  are owned by ONE audit lane at a time — the cluster specs extend
+  them, never fork them.
+- **THE FAIL-ABLE WAIVER (L21)**: a new law id in the design-system
+  ratchet — a new custom style/component without a recorded
+  `design-law-ok L21: <why>` fails; the waiver count is exact in
+  both directions (the existing waivers mechanism,
+  designSystemLaw.spec.ts:237-283); the list seeds empty.
 
 ### 5. THE DESIGN IMPROVEMENTS
 
 When on it, improve the design — the aggregated findings + the
 improvement proposals go to the UX DESIGNER (claude-opus-5-5) who
-rules each (keep/change/defer) with the impeccable skill +
-DESIGN.md/PRODUCT.md as references; the rulings land recorded (the
-parity precedent: deliberate improvements are rulings, never silent
-drift).
+rules each (keep/change/defer) loading the lane-designer +
+testorama-design + impeccable skills with DESIGN.md/PRODUCT.md as
+references. THE RULINGS land in the run's RULINGS.md, each record:
+finding id, the verdict, the why, the DESIGN.md/PRODUCT.md section
+relied on. change → a spec'd fix change; defer → BLOCKED with the
+wording; **escalate to the owner the rulings that change PRODUCT
+TRUTH — the test: the ruling moves behavior, information
+architecture, or vocabulary (anything a user does or reads
+differently), not just how it looks).**
 
 ## Sequencing (the owner's rule)
 
-"Run it when other tasks are done" — opens AFTER custom-patterns,
-S7, and fix-mobile-parity-2 land (the lanes currently running or
-queued). The sweep + suite then run as the standing audit.
+"Run it when other tasks are done" — opens AFTER custom-patterns
+lands (its task-9 UI follow-up + the shim deletions ride that
+landing) and fix-mobile-parity-2 lands (S7 already landed at
+36208baf + the shim repairs 48419a66/378bfce0; **the audit opens
+only after the shims are deleted by the defects-zone landing** — the
+inventory scan would otherwise count the shim files as triggers).
+The unit specs EXTEND fix-mobile-parity-2's named spec files (the
+fold composable, the badge grammar, TorStatusCount) after it lands —
+never duplicate them. The sweep + suite then run as the standing
+audit.
 
 ## Not changing
 
