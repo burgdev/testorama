@@ -71,3 +71,4 @@ web/tests/security/.artifacts/
 # capture evidence (the .review/.parity law): never committed
 web/tests/.navpolish/
 web/tests/.parity/
+.work-shots/
