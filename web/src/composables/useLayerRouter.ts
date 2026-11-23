@@ -90,6 +90,15 @@ export function lastBlockedDelta(): number | null {
   return blockedDelta
 }
 
+/** THE 'keep' half of the replay rule (§7.3, the fix round): "Keep
+ *  editing" declines the ask — the blocked traversal it answered is
+ *  no longer owed. App.vue wires this through layers' keep hook
+ *  (setDirtyKeepHook), so a later ✕-initiated Discard (which arms no
+ *  replay of its own) can never replay a dead delta. */
+export function clearBlockedTraversal(): void {
+  blockedDelta = null
+}
+
 /** true once installLayers ran (guards against a second install
  *  double-registering the hooks) */
 export function layersInstalled(): boolean {
