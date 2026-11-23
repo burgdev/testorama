@@ -268,3 +268,12 @@ owner-gated (feedback first on what people need).
 4. add-detector-plugin-protocol (the wire + the adapter)
 5. add-js-detectors (SECURITY-CRITICAL: opus spec review + opus
    code review + adversarial tests; the spike gate first)
+
+## Zone ruling with add-custom-patterns (2026-11-23)
+
+Custom PATTERNS are routing rules (owned by `add-custom-patterns`:
+matcher.go, resolveAttachTx, overrides.go, retriage.go). Slice 4's
+custom DETECTORS compose them: the `custom_patterns` table becomes one
+detector kind on the plugin wire. Slice 4 must not re-implement the
+matching engine — it wires the detector platform around the customs
+pass.

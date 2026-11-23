@@ -60,9 +60,11 @@ nullable but not both, target_defect_id nullable, priority int,
 mode replace|supplement, auto_merge bool, match_count int default 0,
 last_matched_at nullable, created_by, created_at, active). One
 pattern = one row (the OR rule: message OR trace — the two-column pair
-today can't express it). **Dedup (fix 8):** a unique ACTIVE
-`(project, message_re, trace_re)` — a duplicate create returns 409
-pointing at the existing pattern.
+today can't express it). **Dedup (fix 8):** the unused column stores
+`''` (never NULL — NULLs are distinct in both dialects' unique
+indexes, which would gut the 409); a unique ACTIVE
+`(project, message_re, trace_re)` on the `''`-filled columns — a
+duplicate create returns 409 pointing at the existing pattern.
 
 ### 2. Tier-0 matching (the customs pass)
 
@@ -76,7 +78,10 @@ a MUTED target still attaches (muting is per case). **Preview guard
 create and edit; a pattern matching >10% of the project's failures in
 preview needs an explicit confirm. Replace mode = today's override
 semantics (the computed match suppressed); supplement = BOTH (the
-computed claim stays, the custom link adds). For a STANDALONE custom
+computed `match` claim stays on the computed defect, a `custom`-KIND
+link lands on the custom's target — the partial unique index covers
+`match` rows only, so a `custom` link coexists; see §7). For a
+STANDALONE custom
 (no ref), mode is meaningless (there is no computed signature to
 replace) — replace|supplement only apply WITH a ref.
 
@@ -96,7 +101,14 @@ new, category from the project default). The `fingerprint`/`fp_type`/
 `trace`; fingerprint = the stable hash of the normalized pattern text;
 signature = the pattern's normalized lines (the round-trip law: the
 editor treats a pattern-born defect's signature as the regex itself).
-**The empty-fingerprint proof:** the computed tier requires a non-empty
+**`message_key` = '' (the message-only tier's partial index keys on
+`message_key <> '' AND match_source='computed'` — a pattern hash can
+never equal a normalized message line, so the tier is excluded by
+construction). **Editing a standalone custom's regex rehashes the
+defect's fingerprint/signature in the same tx** (a registry rewrite;
+occurrences keep their links — they were routed by the pattern, and
+the pattern's identity is the row, not the hash). **The
+empty-fingerprint proof:** the computed tier requires a non-empty
 fingerprint (`fingerprint == ""` short-circuits —
 `fingerprint_aliases.go:96,351`); a pattern-born defect always has the
 pattern hash, and an empty one can never enter the computed tier.
@@ -107,7 +119,8 @@ pattern hash, and an empty one can never enter the computed tier.
 stays; no SQLite table rebuild). A defect's ORIGIN is recorded on
 `custom_patterns` (the pattern row IS the provenance). Pattern-born
 defects get `match_source='computed'` (they carry a real fingerprint
-hash) and JOIN the message-only tier (`00002:175`). **The override
+hash) with `message_key=''` (excluded from the message-only tier by
+its own WHERE clause — `00002:174-175`). **The override
 retirement:** a later migration (the 00055 split-dialect pattern:
 per-block BEGIN IMMEDIATE, resume-safe) copies every override defect's
 pattern columns into custom_patterns rows (replace mode, auto_merge=on,
@@ -132,9 +145,13 @@ in the SAME rebuild; the readers (`defects.go`, `service.go`,
 
 ### 7. The multi-defect write rule (fixes 3-4)
 
-`defect_occurrences` grows `link_kind` (`match` | `manual`) via a new
-migration; existing rows become `match`; a PARTIAL UNIQUE INDEX
-enforces at most one `match` row per result. The manual verb:
+`defect_occurrences` grows `link_kind` (`match` | `manual` | `custom`)
+via a new migration; a PARTIAL UNIQUE INDEX enforces at most one
+`match` row per result. **The existing-rows rule (fix 4):** the row
+whose defect equals `test_results.defect_id` becomes `match` (failing
+that, the earliest `created_at`); every other pre-existing row becomes
+`manual` (today's legacy multi-owner rows are rare — re-triage deletes
+them on sight — but the migration must be total). The manual verb:
 `POST /results/{id}/defects` + `DELETE /results/{id}/defects/{defect}`
 (triage role, audited). **The frozen stamp (fix 3):**
 `test_results.defect_id` stays the FROZEN FIRST MATCH (the snapshot
@@ -177,7 +194,8 @@ THIS change owns `matcher.go`, `resolveAttachTx`, `overrides.go`,
 `retriage.go`. The relationship ruling: custom PATTERNS are routing
 rules (this change); the detector platform's custom DETECTORS (the
 plugin wire) COMPOSE them — the customs table becomes one detector
-kind in slice 4. Recorded in both proposals.
+kind in slice 4. **Recorded in both proposals (landed with this
+commit, not deferred to task 11).**
 
 ## Not changing
 
