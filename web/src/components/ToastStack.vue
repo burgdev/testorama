@@ -16,9 +16,11 @@
  * shared `--tor-shadow-overlay` token (one shadow ladder — recorded
  * for the landing; the opus-review fix round asked for the note).
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute } from 'vue-router'
 import { useToastStore } from '@/stores/toast'
+import { chromeOf } from '@/lib/chromeFlags'
 import { ensureShellOutlets, hasModalLayer, onLayersChange } from '@/components/ui/layers'
 import TorIcon from './TorIcon.vue'
 
@@ -43,6 +45,22 @@ onBeforeUnmount(() => unsubscribe?.())
 
 /** §7.3: toast verbs leave the tab order while a modal layer owns focus */
 const actionTabindex = computed(() => (modalOpen.value ? '-1' : undefined))
+
+// ── THE ZEN QUEUE SYNC (S-L, §8.5 + §7.6) ────────────────────────────
+// While zen is active live toasts QUEUE in the store and replay on
+// exit — this component is the ROUTE-AWARE half: it reads zen through
+// the chrome table (the same truth `useZen().active` computes, without
+// that composable's first-entry seed watch — a second useZen() here
+// would only add a no-op watcher) and pushes the flag into the store.
+// `useRoute()` is undefined in a router-less unit mount (the S2
+// containment test): zen reads as off there, which is the honest
+// default for a mount with no chrome at all.
+const route = useRoute()
+watch(
+  () => (route ? chromeOf(route).zen : false),
+  (on) => store.setZen(on),
+  { immediate: true },
+)
 </script>
 
 <template>

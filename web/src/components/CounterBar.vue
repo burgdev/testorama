@@ -20,7 +20,7 @@
  * glyph (total never takes a status fill). Clusters read WORST FIRST;
  * tabular figures; zero counters render no chip.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import TorStatusCounts from '@/components/status/TorStatusCounts.vue'
@@ -30,6 +30,16 @@ const props = withDefaults(
   defineProps<{ counts: Counts; flash?: number }>(),
   { flash: 0 },
 )
+
+// ── FLASH ON CHANGE ONLY (S-L, §8.5/§6.2: never on FIRST PAINT) ──────
+// The host keys the flash prop on its live-patch sequence; a row that
+// MOUNTS with a stale nonzero sequence (a keyed remount mid-burst, a
+// surface restored from a kept-alive state) must not pulse — motion
+// marks CHANGE, and first paint is not a change. The mount value is
+// remembered once; every value after it flashes (the :key below still
+// remounts the span so consecutive changes REPLAY the pulse).
+const mountedFlash = ref(props.flash)
+const flashOn = computed(() => props.flash > 0 && props.flash !== mountedFlash.value)
 
 const SEGMENTS = [
   { key: 'failed', label: 'failed' },
@@ -63,7 +73,7 @@ const summary = computed(() => {
     <span
       :key="props.flash"
       class="nums"
-      :class="{ flash: props.flash > 0 }"
+      :class="{ flash: flashOn }"
     ><!-- ONE LINE (fix-run-totals-design): the row never wraps and
          never collides with its neighbors — min-width:0 up the chain,
          nowrap, overflow hidden; the aria summary above always names

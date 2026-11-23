@@ -81,12 +81,12 @@ S-N, S4, S6 and S6b, and sonnet for S1, S-L, S5 and S7.
 
 ## Phase D
 ### S-L live updates (after S-N: reads `useZen`)
-- [ ] L.1 `composables/useLiveList.ts` + `useLiveEntity.ts` (the §8.5 table)
-- [ ] L.2 `ui/TorNewItemsPill` (never shift rows under the user)
-- [ ] L.3 ToastStack: coalescing (one per 5s) and the zen queue with replay on exit. **S-L is the only toast owner after S2's teleport**
-- [ ] L.4 `ui/TorLiveDot` (the one dot and its connection states; no shell dot); CounterBar flash on change only; RefreshStaleNote states
-- [ ] L.5 Unsaved-edit conflict banner for the open entity
-- [ ] L.6 The pill section of `web-navigation.md`
+- [x] L.1 `composables/useLiveList.ts` + `useLiveEntity.ts` (the §8.5 table)
+- [x] L.2 `ui/TorNewItemsPill` (never shift rows under the user)
+- [x] L.3 ToastStack: coalescing (one per 5s) and the zen queue with replay on exit. **S-L is the only toast owner after S2's teleport**
+- [x] L.4 `ui/TorLiveDot` (the one dot and its connection states; no shell dot); CounterBar flash on change only; RefreshStaleNote states
+- [x] L.5 Unsaved-edit conflict banner for the open entity
+- [x] L.6 The pill section of `web-navigation.md`
 
 ## Phase E zone migrations (parallel; each applies EVERY primitive, §5/§6 law and §7.8 ladder item in its `zones.md` bucket, empties its own `known/<slice>.json` and keeps its own waiver counts exact, passes `check-design-zones.sh <slice>`, and carries its real-surface zen no-remount + flags journey, §7.6)
 - [ ] 4 Defects zone, bucket `S4` — ADOPTS the live layer: useLiveList + TorNewItemsPill + TorLiveDot on the registry + open defect (the §8.5 rows) (after fix-mobile-defects-comments): ids + front cuts (SignatureTab, PatternEditor, DefectView, SuggestionOverview, `RunsRow.vue:130` `ridShort` — a cut the scan grammar cannot see, §4.3, round-4 review), RunsSurface:781 private formatter, popovers, copy, pagers, meta lines, motion/type/focus/rings; IssueComposer + KeyboardHelp → TorDialog; zen writers (`DefectView.vue:1130`, `DefectsView.vue:1045`) → `?zen=1` and readers → `useZen()`; `useDefectsRoute` → `useSelectionRoute`; keymap → `ui/keys.ts`; the DefectStatusGlyph imports rewired to `components/entity/` (the shim left for S7); live registry + open defect; `ds-defects-zen` (defects-root `data-tor-mount` no-remount, the `?nav=0&full=1` alias, flags across `j`/filter/tab); opus UX review
