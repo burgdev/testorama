@@ -65,6 +65,41 @@ Dashboard wall screens have used `?nav=0` for this for a long time —
 those links keep working forever (they are read as zen); new ones can
 spell it `?zen=1`. The TV scale stays its own flag: `?zen=1&tv=1`.
 
+While you are in zen, notifications wait: background toasts ("3
+testruns finished") queue instead of interrupting and replay once
+you exit zen.
+
+## Live updates while you read (rolling out)
+
+> The pieces below arrive surface by surface (the runs list and the
+> defects registry first). If your instance doesn't show one yet, it
+> is on the way.
+
+Lists that update in the background never move under you:
+
+- **Things changing on screen** update in place — a running testrun's
+  counts tick, a finishing run's status capsule crossfades. No popup,
+  no scroll jump.
+- **New rows** (a testrun that just started, a fresh defect) never
+  shift the list while you are scrolled into it. They collect in a
+  **"3 new testruns · Show" pill** pinned at the top of the list;
+  clicking it inserts them and scrolls you to where they landed.
+  Scrolling back to the top does not reveal them on its own — the
+  reveal is always your click. While you sit at the very top of a
+  list (and are not hovering it), new rows appear directly with a
+  one-time highlight.
+- **The open entity**: if a defect you have open changes underneath
+  you, the page updates in place with a quiet "Updated just now ·
+  Show changes" line in its header. If you were **editing** when it
+  changed, nothing is overwritten: an inline "This defect changed.
+  Reload · Keep editing" banner asks which version you want.
+
+A small dot next to a surface's title says whether live updates flow:
+the green dot pulses while they do, and turns muted with
+"Live updates paused, retrying" while the connection recovers (the
+page keeps working — you see the last loaded data, and a refresh
+note offers to fetch it now).
+
 ## Keyboard keys
 
 | Key | Action |
