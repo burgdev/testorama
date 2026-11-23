@@ -103,6 +103,13 @@ export interface LayerOptions {
    *  false — §7.3 "previews do not move focus"); default: modal layers
    *  focus, non-modal do not until pinned */
   focusOnOpen?: boolean
+  /** the body container's geometry: `flow` (default — a zero-flow
+   *  positioned box; popovers and fixed-position engines) or
+   *  `viewport` (a fixed inset-0 pointer-transparent box whose
+   *  children re-enable pointer events — required by NDrawer, whose
+   *  container is `position: absolute; inset: 0` and only fills the
+   *  viewport against a full-size positioned ancestor; S-N) */
+  container?: 'flow' | 'viewport'
 }
 
 interface LayerEntry extends LayerHandle {
@@ -117,6 +124,11 @@ interface LayerEntry extends LayerHandle {
   onDirtyAsk?: () => void
   focusOnOpen: boolean
   closed: boolean
+  /** a STACK-initiated close is mid-flight (the owner's leave fade
+   *  runs before its popLayer): a later traversal skips the entry —
+   *  the double-Back race closes two layers, not one + a swallowed
+   *  no-op (§7.3's settle window; S-N) */
+  closeRequested?: boolean
   /** the options' close routine, hoisted onto the handle (LayerHandle.close) */
   close: () => void
 }
@@ -183,7 +195,7 @@ function defaultOpener(explicit?: HTMLElement | null): HTMLElement | null {
   return document.activeElement instanceof HTMLElement ? document.activeElement : null
 }
 
-function makeContainer(id: string, modal: boolean, depth: number): HTMLElement {
+function makeContainer(id: string, modal: boolean, depth: number, viewport: boolean): HTMLElement {
   const root = document.createElement('div')
   root.dataset.torLayer = id
   root.dataset.torModal = modal ? '1' : '0'
@@ -192,10 +204,37 @@ function makeContainer(id: string, modal: boolean, depth: number): HTMLElement {
   // and z-index INSIDE this stacking context). z-index steps by 10 so
   // a nested layer always sits above its parent; toasts outrank every
   // layer by an order of magnitude (ToastStack's own z-index).
-  root.style.position = 'relative'
+  //
+  // VIEWPORT mode (S-N): a fixed inset-0 pointer-transparent box for
+  // engines whose internals are `absolute; inset: 0` (NDrawer's
+  // container — a zero-flow box would collapse it to 0×0, found live
+  // by the ds-nav-order journey). The container never intercepts
+  // pointers itself; the injected rule below gives direct children
+  // their events back (NDrawer does the same on its own container).
+  if (viewport) {
+    root.dataset.torViewport = ''
+    root.style.position = 'fixed'
+    root.style.inset = '0'
+    root.style.pointerEvents = 'none'
+  } else {
+    root.style.position = 'relative'
+  }
   root.style.zIndex = String(1000 + depth * 10)
   document.body.append(root)
+  ensureLayerCss()
   return root
+}
+
+/** the ONE injected rule the viewport containers need (idempotent):
+ *  children of a pointer-transparent layer box get their events back */
+let layerCssInstalled = false
+function ensureLayerCss(): void {
+  if (layerCssInstalled) return
+  layerCssInstalled = true
+  const style = document.createElement('style')
+  style.id = 'tor-layer-css'
+  style.textContent = '[data-tor-viewport] > * { pointer-events: auto; }'
+  document.head.append(style)
 }
 
 /** Push a layer. Creates its body container, registers the entry,
@@ -207,7 +246,7 @@ export function pushLayer(opts: LayerOptions): LayerHandle {
   const modal = opts.modal ?? false
   const entry: LayerEntry = {
     id,
-    root: makeContainer(id, modal, stack.length),
+    root: makeContainer(id, modal, stack.length, (opts.container ?? 'flow') === 'viewport'),
     modal,
     urlBacked: opts.urlBacked ?? false,
     parent: (opts.parent as LayerEntry | null | undefined) ?? null,
@@ -217,6 +256,7 @@ export function pushLayer(opts: LayerOptions): LayerHandle {
     onDirtyAsk: opts.onDirtyAsk,
     focusOnOpen: opts.focusOnOpen ?? modal,
     closed: false,
+    closeRequested: false,
     close: opts.close,
   }
   stack.push(entry)
@@ -271,6 +311,9 @@ export function popLayer(handle: LayerHandle): void {
       const opener = entry.opener
       if (opener && opener.isConnected) opener.focus()
     }
+    // a layer that closed while its dirty ask was showing owes the
+    // §7.3 replay (the "Discard" path); fire it AFTER the stack settles
+    fireDiscardIfAsked(entry)
   } else {
     entry.closed = true
   }
@@ -332,6 +375,59 @@ export function topDirtyLayer(): LayerHandle | null {
   return topDirtyEntry()
 }
 
+// ── the dirty-ask resolution (S-N, §7.3's replay rule) ───────────────
+
+/** the layer whose inline "Discard changes?" ask is showing, and the
+ *  hooks fired when it resolves (§7.3: on "Discard" the layer closes
+ *  and the app replays the blocked traversal — the binding's
+ *  `replayBlockedTraversal`, injected here by App.vue so ui/ stays
+ *  router-free; on "Keep editing" the ask is DECLINED, the traversal
+ *  stays cancelled — and the keep hook (the fix round) clears the
+ *  binding's outstanding blocked delta, so nothing replays it later). */
+let askedEntry: LayerEntry | null = null
+let dirtyDiscardHook: (() => void) | null = null
+let dirtyKeepHook: (() => void) | null = null
+
+/** install the discard hook (App.vue wires it to the router binding's
+ *  replay rule; one-shot per ask — a replay with nothing blocked is a
+ *  no-op on the binding's side) */
+export function setDirtyDiscardHook(fn: (() => void) | null): void {
+  dirtyDiscardHook = fn
+}
+
+/** install the keep hook (App.vue wires it to the binding's
+ *  clearBlockedTraversal: "Keep editing" declines the ask, and the
+ *  blocked traversal it answered is no longer owed) */
+export function setDirtyKeepHook(fn: (() => void) | null): void {
+  dirtyKeepHook = fn
+}
+
+/** answer the showing ask: 'keep' declines it (nothing owed — the
+ *  traversal stays cancelled, the keep hook clears any outstanding
+ *  blocked delta, and the layer stays open); 'discard' arms the
+ *  close-replay for an ask the TRAVERSAL armed. A discard answering
+ *  an ask the traversal never armed (the owner's own ✕ flow shows the
+ *  same inline ask WITHOUT marking the entry) adopts NOTHING (the
+ *  fix-round ruling: a ✕-initiated Discard never arms a replay — the
+ *  old adoption fired a long-dead traversal's delta on close). */
+export function resolveDirtyAsk(layer: LayerHandle, answer: 'keep' | 'discard'): void {
+  if (askedEntry !== (layer as LayerEntry)) return
+  if (answer === 'keep') {
+    askedEntry = null
+    dirtyKeepHook?.()
+  }
+}
+
+function markAsked(entry: LayerEntry): void {
+  askedEntry = entry
+}
+
+function fireDiscardIfAsked(entry: LayerEntry): void {
+  if (askedEntry !== entry) return
+  askedEntry = null
+  dirtyDiscardHook?.()
+}
+
 /** Ask the topmost dirty layer (its inline "Discard changes?" UI via
  *  `onDirtyAsk` — never a native confirm). True when a layer was asked;
  *  the router binding cancels the traversal either way so the ask can
@@ -339,6 +435,7 @@ export function topDirtyLayer(): LayerHandle | null {
 export function askTopDirtyLayer(): boolean {
   const top = topDirtyEntry()
   if (!top) return false
+  markAsked(top)
   top.onDirtyAsk?.()
   return true
 }
@@ -377,16 +474,37 @@ const TRAVERSAL_PASSED: TraversalClose = { handled: false, replay: false }
 export function closeTopForTraversal(): TraversalClose {
   const dirty = topDirtyEntry()
   if (dirty) {
+    markAsked(dirty)
     dirty.onDirtyAsk?.()
     return { handled: true, replay: dirty.urlBacked } // the ask consumes the traversal either way
   }
   for (let i = stack.length - 1; i >= 0; i--) {
     const e = stack[i]
-    if (!e || e.urlBacked) continue
+    // SKIP a layer whose stack-initiated close is already mid-flight
+    // (the owner's leave fade runs ~120ms before its popLayer — the
+    // ds-nav-back-race journey's two Backs 30ms apart must close TWO
+    // layers, not have the second swallowed by the first's fading
+    // entry; §7.3's settle window). The one edge: an owner that
+    // CANCELS its exit (TorPopover's re-click-during-fade) retakes
+    // the entry — it MUST call `retakeLayer` to un-arm the flag (the
+    // fix-round stale-flag ruling: never reset meant every later Back
+    // skipped the retaken layer forever).
+    if (!e || e.urlBacked || e.closeRequested) continue
+    e.closeRequested = true
     e.close()
     return { handled: true, replay: false }
   }
   return TRAVERSAL_PASSED
+}
+
+/** RETAKE (§7.3, the fix-round stale-closeRequested ruling): an owner
+ *  that CANCELS a stack-initiated close mid-fade (TorPopover's
+ *  re-click-during-exit) calls this on the entry it keeps — the
+ *  traversal guard must un-arm when the exit never completes, or
+ *  every later Back skips the layer forever. */
+export function retakeLayer(handle: LayerHandle): void {
+  const entry = handle as LayerEntry
+  if (!entry.closed && stack.includes(entry)) entry.closeRequested = false
 }
 
 /** A confirmed route change: every non-URL-backed layer closes
@@ -425,6 +543,28 @@ export function isSettling(): boolean {
   return settling
 }
 
+// ── the grow-anchor rect (S-N, §7.5's fullscreen motion) ───────────
+
+/** the source element's rect captured at overlay-open time — the
+ *  `?fs=` fullscreen GROWS from the opener (transform only, the move
+ *  curve). Lives here (ui-importable) rather than in the overlay
+ *  composable so `ui/TorFullscreen` can read it without crossing the
+ *  tier law (L5): the composable WRITES it, the primitive CONSUMES
+ *  it. Null = the plain reveal (no anchor known). */
+let pendingRect: DOMRect | null = null
+
+export function setPendingRect(rect: DOMRect | null): void {
+  pendingRect = rect
+}
+
+/** consume the captured rect (one read per open; the exit shrink
+ *  re-uses the value the primitive kept) */
+export function takePendingRect(): DOMRect | null {
+  const r = pendingRect
+  pendingRect = null
+  return r
+}
+
 /** the binding's setter (never called from ui/ components) */
 export function setSettling(v: boolean): void {
   if (settling === v) return
@@ -460,6 +600,7 @@ function onEsc(event: KeyboardEvent): void {
   // consumption of that Esc.
   event.preventDefault()
   if (top.dirty && top.dirty()) {
+    markAsked(top)
     top.onDirtyAsk?.()
     return
   }

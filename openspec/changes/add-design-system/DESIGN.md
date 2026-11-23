@@ -1770,8 +1770,22 @@ Per-rung contract (the stack of §7.3 enforces it):
   Settings and lists of lists do not get zen.
 - **Enter:** a toolbar button (`lineLayoutsMaximize2`, labelled "Zen"
   with tooltip "Hide app chrome (F)") and the `f` key when focus is
-  not in a text field. `f` is free in the existing keymaps; `z` is
-  taken by defects undo. `router.push` with `?zen=1`.
+  not in a text field. `router.push` with `?zen=1`.
+  **The free-key finding, corrected (the fix round — the round-4
+  review proved the original claim wrong):** `f` is NOT free in the
+  existing keymaps — on a defect detail it is MARK-FIXED
+  (`defects/keymap.ts`), `/` focuses the compare filter, and the `g`
+  letters are compare verbs (`b` sets the base). The registry's
+  global `f`/`?`/`/`/`g` bindings therefore GATE OFF on the defects
+  and compare routes (an injected `yieldSurface` route check in
+  `installGlobalKeys` — one key, one action, the surface's own) until
+  those zones adopt the registry; **S4 (defects) and S6 (compare)
+  re-rule the free keys when they register into it** — the finding is
+  re-recorded on their slices, and `f`-zen on those routes is theirs
+  to restore, not this slice's to force. Everywhere else `f` works
+  from S-N on. The zen Esc EXIT stays global (its gate is "no layer
+  open above it"); the legacy keymaps bail on `defaultPrevented`
+  (§7.3's dispatch contract), so one Esc is one action there too.
 - **Exit:** the "Exit zen" pill (top right; fades to 40% opacity after
   2s idle, back to full on pointer move or focus; always in the tab
   order), Esc when no layer is open above it, `f` again, and Back.
@@ -1981,9 +1995,16 @@ repo.
   surface filter · `f` zen · `g` then a letter to go to a place
   (`g r` testruns, `g d` defects, `g c` testcases, `g b` boards,
   `g m` milestones) · `Ctrl/Cmd+K` palette (reserved) · existing
-  surface keys stay. **Rejected:** the proposed single-letter tab keys
-  (`t/d/c`). `c` and `d` already mean something on surfaces, and the
-  `g` sequences plus the palette cover navigation without collisions.
+  surface keys stay. **The interim route gate (fix round):** until
+  the defects (S4) and compare (S6) zones register into the registry,
+  the global `f`/`?`/`/`/`g` bindings gate OFF on their routes —
+  their pre-registry keymaps own the keyboard there (`f` is
+  mark-fixed on a defect; §7.6's corrected f-claim) — and every
+  global single key + `g` sequence yields while a MODAL layer is on
+  top (they would otherwise push routes through an open dialog).
+  **Rejected:** the proposed single-letter tab keys (`t/d/c`). `c`
+  and `d` already mean something on surfaces, and the `g` sequences
+  plus the palette cover navigation without collisions.
 - **Its OWN change, `add-command-palette`, built on the primitives:**
   the server name index (an FTS table over titles, names and short
   ids, so `RUN-STV7QT7` and `DFC-…` resolve through `lib/entityId.ts`

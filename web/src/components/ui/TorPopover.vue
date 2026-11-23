@@ -113,6 +113,7 @@ import {
   closeSiblings,
   popLayer,
   pushLayer,
+  retakeLayer,
 } from '@/components/ui/layers'
 
 /** hover preview timings (§3.4/§6.2): 300ms in, 150ms out */
@@ -257,7 +258,10 @@ function openNow(focusPanel: boolean): void {
   if (closing.value) {
     // a re-click DURING the exit fade cancels the close: the layer is
     // still in the stack — take it back (the 120ms lock used to
-    // swallow the click; opus-review should-fix 11)
+    // swallow the click; opus-review should-fix 11). The retake
+    // UN-ARMS the stack's closeRequested flag (the fix-round
+    // stale-flag ruling): a cancelled exit must not leave the entry
+    // skipped by every later Back
     const entry = closingEntry
     if (!entry) return
     clearTimeout(exitTimer)
@@ -265,6 +269,7 @@ function openNow(focusPanel: boolean): void {
     closing.value = false
     closingEntry = null
     layer = entry
+    retakeLayer(entry)
     pinned.value = focusPanel
     if (focusPanel) registerOpener(entry)
     registerOutside()

@@ -1,13 +1,23 @@
 /**
  * The fullscreen board (add-dashboard-refactoring §5.1, slice D):
- * `/projects/:p/dashboards/:id?nav=0` — the derived-bare pattern. App.vue
- * serves the embed shell (no sidenav/topbar), the dashboards shell strips
- * its tab strip, and the board view swaps its normal chrome for the slim
- * BoardBareHeader (name, read-only filter chips, the updated stamp +
- * live dot, Exit + browser fullscreen). `&tv=1` scales the board root
+ * `/projects/:p/dashboards/:id?nav=0`. THE S-N RULING (add-design-system
+ * §7.4, `lib/chromeFlags.ts`) re-meant that URL: on a BOARD, `?nav=0`
+ * is the ZEN alias (read in place — the full shell hides its chrome
+ * through `.shell.is-zen`, the exit pill is the way out), and the BARE
+ * embed form is `?embed=1` (App.vue's embed branch: content only, no
+ * sidenav/topbar/bottombar — the metrics iframe contract). Until S6b
+ * owns the rewrite, the board's own old `nav=0` readers keep running
+ * (DESIGN §7.6 "The phase C→E gap", the documented pre-zen deviation):
+ * `DashboardsShell` still hides its tab strip and the board view still
+ * swaps its normal chrome for the slim BoardBareHeader (name, read-only
+ * filter chips, the updated stamp + live dot, Exit + browser
+ * fullscreen) — so the INNARDS assertions below ride the `?nav=0` boot
+ * where they stay true, while the SHELL assertions prove each form at
+ * App.vue's own branch. `&tv=1` scales the board root
  * (--tor-dash-scale 1.25), hides every interactive affordance, and the
- * header AUTO-HIDES after 3s of no pointer movement. `?focus=<wid>` (§5.2)
- * renders one widget across the full board area; Esc and Back return.
+ * header AUTO-HIDES after 3s of no pointer movement. `?focus=<wid>`
+ * (§5.2) renders one widget across the full board area; Esc and Back
+ * return.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -42,6 +52,8 @@ vi.mock('@/lib/echartsCore', async () => {
 })
 
 const { routes } = await import('@/router/routes')
+const App = (await import('@/App.vue')).default
+const { useAuthStore } = await import('@/stores/auth')
 await Promise.all([
   import('@/views/DashboardsShell.vue'),
   import('@/views/DashboardsLanding.vue'),
@@ -104,14 +116,26 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-async function boot(at: string) {
+async function boot(at: string, opts?: { app?: boolean }) {
   const pinia = createPinia()
   setActivePinia(pinia)
+  // THE PREFS UN-PARK: the preferences foundation rewired
+  // DashboardsStore.loadPrefs through prefs.whenSettled(), which PARKS
+  // while auth.status === 'loading' — and this harness owns no App.vue
+  // mount (App.vue's onMounted is what calls auth.load()), so the
+  // store's load() never left `loading` and the runtime (grid, widget
+  // menus, the focus surface) never rendered. Patch the probe answered
+  // (the dashboards.spec.ts pattern): anonymous → the LOCAL plane
+  // settles instantly, no network round.
+  useAuthStore().$patch({ status: 'anonymous' })
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(at)
   await router.isReady()
-  const harness = defineComponent({ template: '<router-view />' })
-  const w = mount(harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  // `app: true` boots the REAL App root instead of a bare router-view
+  // — the only way to prove the shell branches (the zen class, the
+  // pill, the embed shell) that live above the router-view
+  const root = opts?.app ? App : defineComponent({ template: '<router-view />' })
+  const w = mount(root, { global: { plugins: [pinia, router] }, attachTo: document.body })
   await flushPromises()
   await nextTick()
   await flushPromises()
@@ -120,16 +144,68 @@ async function boot(at: string) {
   return { router, w }
 }
 
-describe('the derived-bare route (?nav=0, §5.1)', () => {
-  it('App.vue carries the board route in embedMode (the ?nav=0 pattern of the report)', () => {
+describe('the chrome-off board (S-N §7.4: ?nav=0 = the zen alias, ?embed=1 = the bare form)', () => {
+  it('the board ?nav=0 ruling lives in the chrome table (chromeOf) — zen, not embed — and App.vue reads the table', () => {
+    // the S-N chrome-flag table moved every per-route clause out of
+    // App.vue into lib/chromeFlags.ts (§7.4): pin the board ruling at
+    // its new source (board ?nav=0 = the zen alias) + the App read
+    const flags = readFileSync('src/lib/chromeFlags.ts', 'utf8')
+    expect(flags).toContain("name === 'board'")
+    expect(flags).toContain("q(route, 'nav') === '0'")
     const appVue = readFileSync('src/App.vue', 'utf8')
-    expect(appVue).toContain("route.name === 'board' && route.query.nav === '0'")
+    expect(appVue).toContain('chromeOf(route)')
+  })
+
+  it('board ?nav=0 is the ZEN alias at the shell: .shell.is-zen, the exit pill, the board still rendering — and the pill exits the alias', async () => {
+    world()
+    const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0', { app: true })
+    // the full shell in zen (§7.4/§7.6): the chrome hides through the
+    // class — the alias is read IN PLACE, no embed swap, no remount
+    const shell = w.find('.shell')
+    expect(shell.exists()).toBe(true)
+    expect(shell.classes()).toContain('is-zen')
+    // the one explicit exit (TorZenPill, App.vue renders it in the
+    // full shell only)
+    expect(w.find('[data-testid="tor-zen-exit"]').exists()).toBe(true)
+    // zen renders the board: the runtime grid is live under the class
+    expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(true)
+    // the pill exits the ALIAS: nav=0 drops, the zen class goes, and
+    // the tab strip returns with the chrome on
+    await w.find('[data-testid="tor-zen-exit"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.nav).toBeUndefined()
+    expect(w.find('.shell').classes()).not.toContain('is-zen')
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('board ?embed=1 is the BARE form at the shell: the embed branch strips the app chrome — no sidenav, no topbar, no bottom bar — and the board still renders', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?embed=1', { app: true })
+    // App.vue's v-if embed branch (chromeOf → embed): content only
+    expect(w.find('.embed-shell').exists()).toBe(true)
+    // the app chrome is GONE from the DOM — not class-hidden, absent
+    // (the strongest chrome-strip proof: the full shell never mounts)
+    expect(w.find('.shell').exists()).toBe(false)
+    expect(w.find('.sidenav').exists()).toBe(false)
+    expect(w.find('.topbar').exists()).toBe(false)
+    expect(w.find('.shell-bottombar').exists()).toBe(false)
+    // the board itself renders inside the embed branch
+    expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(true)
+    // NOTE: the board's own bare innards (the slim header, the hidden
+    // tab strip) still read nav=0 only — DESIGN §7.6's phase note
+    // keeps those private readers running until S6b owns the rewrite,
+    // so the innards assertions live on the zen-alias boot above
+    w.unmount()
   })
 
   it('the bare board strips the chrome: no tab strip, no Edit, no filter bar — the slim header owns the viewport', async () => {
     world()
     const { w } = await boot('/projects/demo/dashboards/p1?nav=0')
-    // the shell's tab strip is GONE (the shell reads the same ?nav=0)
+    // the shell's tab strip is GONE (the S-N phase note keeps the old
+    // nav=0 reader running until S6b — the documented pre-zen
+    // deviation; these innards assertions ride the alias boot because
+    // that is where they stay true)
     expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(false)
     // the slim header: name + the read-only filter chips + Exit/fullscreen
     const head = w.find('[data-testid="board-bare-header"]')

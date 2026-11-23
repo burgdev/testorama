@@ -127,6 +127,11 @@ export function onInteractiveTarget(t: EventTarget | null): boolean {
  * Shift stays live, since '?' and Shift+X ride it.
  */
 export function runDefectsKeymap(e: KeyboardEvent, map: DefectsKeymap): void {
+  // THE DISPATCH CONTRACT (§7.3, the fix-round belt+suspenders): an
+  // event another owner already consumed (the key registry's window
+  // listener runs FIRST — App mounts before the async route component)
+  // never reaches the surface's verbs — one key, one action
+  if (e.defaultPrevented) return
   if (inEditable(e.target)) return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   const k = e.key

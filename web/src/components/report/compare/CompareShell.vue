@@ -69,6 +69,11 @@ function setViewMode(m: 'diff' | 'dual') {
 // --- keyboard (S4) -----------------------------------------------------------------
 
 function onWindowKeydown(e: KeyboardEvent) {
+  // THE DISPATCH CONTRACT (§7.3, the fix-round belt+suspenders): an
+  // event the key registry's window listener already consumed (it
+  // installs at App mount, before this async route component) is not
+  // ours to answer — one key, one action
+  if (e.defaultPrevented) return
   const t = e.target
   if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
   if (e.ctrlKey || e.metaKey || e.altKey) return

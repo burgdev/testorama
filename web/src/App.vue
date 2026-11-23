@@ -39,6 +39,13 @@ import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { safeNext } from '@/lib/safeUrl'
+import { chromeOf } from '@/lib/chromeFlags'
+import { useZen } from '@/composables/useZen'
+import { replayBlockedTraversal, clearBlockedTraversal } from '@/composables/useLayerRouter'
+import { setDirtyDiscardHook, setDirtyKeepHook, openLayers } from '@/components/ui/layers'
+import { installGlobalKeys, installKeyRegistry, keyHelp, type GoPlace } from '@/components/ui/keys'
+import TorDialog from '@/components/ui/TorDialog.vue'
+import TorZenPill from '@/components/ui/TorZenPill.vue'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 
@@ -156,27 +163,85 @@ const filterContext = computed(
  *  that genuinely owns its whole chrome. */
 const hideCrumbs = computed(() => route.meta.hideCrumbs === true)
 
-/** embed mode (add-metric-history slice 2): ?embed=1 renders bare content
- *  — the tier-2 viewer augmentation iframes the metrics page same-origin
- *  and the app chrome (sidenav/topbar) would eat the small frame.
- *  BARE routes (route meta.bare — the dev compare harness) render the
- *  same shell: a fullscreen surface that owns its own chrome.
- *  DERIVED BARE (add-report-refinements item 2): the testrun report
- *  keeps its shell by DEFAULT; ?nav=0 strips it — the same pattern as
- *  ?embed=1, per-URL instead of route meta (legacy meta.bare routes are
- *  unchanged; the report route itself carries no meta.bare anymore).
- *  SLICE D (add-dashboard-refactoring §5.1): a BOARD at ?nav=0 is the
- *  same derived-bare — the fullscreen board for management screens and
- *  TVs (its own slim header replaces the shell chrome; the dashboards
- *  shell hides the tab strip for that route). */
-const embedMode = computed(
-  () =>
-    route.query.embed === '1' ||
-    route.meta.bare === true ||
-    (route.name === 'testrun-report' && route.query.nav === '0') ||
-    (route.name === 'board' && route.query.nav === '0') ||
-    (route.name === 'defect-detail' && route.query.nav === '0'),
-)
+/** embed mode (add-metric-history slice 2 + add-design-system §7.4):
+ *  the chrome table lives in `lib/chromeFlags.ts` — THE one place
+ *  that knows what `?embed=1`, `meta.bare`, the report's `?nav=0`
+ *  (the external embed contract) and the zen aliases mean per route.
+ *  S-N moved the board and defect-detail `?nav=0` clauses OUT of the
+ *  embed branch: those routes now render the FULL shell in zen
+ *  (`.shell.is-zen` hides the chrome) instead of the bare embed
+ *  shell — the aliases are read in place, never rewritten (§7.4),
+ *  and the surfaces' own old readers keep running until their zones
+ *  rewire them (S4/S6b; the §7.4 phase C→E gap, stated). */
+const chrome = computed(() => chromeOf(route))
+const embedMode = computed(() => chrome.value.embed)
+
+/* ZEN (§7.6): a flag on the same route, NEVER an input to embedMode —
+ * any flag that crossed App.vue's v-if/v-else branches would remount
+ * the whole surface. The `.shell.is-zen` class hides the side nav,
+ * the top bar and the bottom bar only; <main> and its <router-view>
+ * stay at the same position in the tree, so selection, tabs, filters
+ * and scroll survive entering and exiting. Zen inside embed is a
+ * no-op: embed already has no chrome, and the pill is not rendered. */
+const zen = useZen()
+const zenActive = computed(() => zen.active.value && !embedMode.value)
+
+/* ── THE §8.3 GLOBAL KEYS (S-N) ─────────────────────────────────────
+ * The registry + the grammar live in ui/keys.ts; the ACTIONS are
+ * injected here (the shell owns the help dialog, the filter mount
+ * and the router). installGlobalKeys registers `?` help, `/` filter,
+ * `f` zen, the `g`-go places and the reserved Ctrl/Cmd+K.
+ *
+ * THE INTERIM ROUTE GATE (the fix-round amendment to §7.6/§8.3): the
+ * defects + compare surfaces still run their OWN pre-registry window
+ * keymaps (components/defects/keymap.ts — DefectsView installs it on
+ * both the list and the detail routes — and report/compare's
+ * CompareShell + CompareFilterBar), and their letters collide with
+ * the §8.3 grammar: `f` is MARK-FIXED on a defect detail, `/`
+ * focuses the compare filter, the `g` letters are compare verbs
+ * (`b` sets the base). Until those zones adopt the registry (S4's
+ * defects slice, S6's compare slice), the global single keys + `g`
+ * sequences gate OFF on their routes — one key, one action, the
+ * surface's own. */
+const LEGACY_KEYMAP_ROUTES = new Set(['defects', 'defect-detail', 'testrun-compare', 'compare-mode'])
+const helpOpen = ref(false)
+const helpGroups = computed(() => keyHelp())
+
+/** `/` focuses the surface filter — the topbar TorFilter on
+ *  filterable routes (the surface-own filters adopt the binding as
+ *  their zones migrate) */
+function focusSurfaceFilter(): void {
+  const input = document.querySelector<HTMLInputElement>(
+    '[data-testid="tor-filter-input"], [data-testid="filter-input"]',
+  )
+  input?.focus()
+}
+
+/** `g <letter>` — the go-to places (§8.3's grammar), project-scoped
+ *  like every shell nav target */
+function goToPlace(place: GoPlace): void {
+  const names: Record<GoPlace, string> = {
+    testruns: 'testruns',
+    defects: 'defects',
+    testcases: 'cases',
+    boards: 'dashboards',
+    milestones: 'milestones',
+  }
+  const p = project.value || projects.items[0]?.id
+  if (!p) return
+  void router.push({ name: names[place], params: projectParams(p) })
+}
+
+installGlobalKeys({
+  help: () => {
+    helpOpen.value = true
+  },
+  filter: focusSurfaceFilter,
+  zen: () => zen.toggle(),
+  zenEsc: () => zenActive.value && openLayers().length === 0,
+  goTo: goToPlace,
+  yieldSurface: () => LEGACY_KEYMAP_ROUTES.has(String(route.name ?? '')),
+})
 const filter = computed(() => (route.query.filter as string) ?? '')
 const savedIds = computed(() => (route.query.saved as string) ?? '')
 
@@ -583,6 +648,23 @@ onMounted(async () => {
   // key-auth lifecycle: client dispatches tor:* window events
   window.addEventListener('tor:unauthorized', onUnauthorized)
   window.addEventListener('tor:keychange', onKeyChange)
+  // THE KEY REGISTRY (§8.3, S-N): the one window listener + the §8.3
+  // global grammar with App-injected actions (zen, help, filter, the
+  // g-go places). `f` therefore works on EVERY surface from this
+  // slice on, before any zone adopts the registry.
+  installKeyRegistry()
+  // the §7.3 replay rule: a dirty layer that closed after its ask
+  // re-issues the blocked traversal through the binding's rule (wait
+  // settled, then router.go(original delta) — never a push). The KEEP
+  // hook is the other half (the fix round): "Keep editing" declines
+  // the ask, and the blocked traversal it answered is no longer owed —
+  // a later ✕-initiated Discard must never replay a dead delta.
+  setDirtyDiscardHook(() => {
+    void replayBlockedTraversal()
+  })
+  setDirtyKeepHook(() => {
+    clearBlockedTraversal()
+  })
   // (the rail's narrow trigger now rides useViewport — @/lib/viewport,
   // Block 0 R1: the shell and the panes change tier together)
   refreshBadges()
@@ -686,7 +768,7 @@ async function onUserMenu(key: string | number) {
     </div>
     <div
       v-else
-      :class="['shell', { 'mini-nav': railMini }]"
+      :class="['shell', { 'mini-nav': railMini, 'is-zen': zenActive }]"
     >
       <a
         href="#main"
@@ -1154,7 +1236,37 @@ async function onUserMenu(key: string | number) {
           />
         </template>
       </BottomBar>
+      <!-- ZEN (§7.6): the one explicit exit — fixed top right (bottom
+           right above the safe area on compact), always in the tab
+           order, idle-faded. Rendered ONLY in the full shell: zen
+           inside embed is a no-op and the pill is not rendered. -->
+      <TorZenPill
+        v-if="zenActive"
+        @exit="zen.exit()"
+      />
     </div>
+    <!-- THE `?` HELP SHEET (§8.3, the licensed help exception — a brief
+         read about the app itself): GENERATED from the key registry, so
+         it never drifts from the live bindings. -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line -->
+    <TorDialog v-model:open="helpOpen" transient title="Keyboard help" :width="480" data-testid="tor-help-dialog">
+      <div
+        v-for="g in helpGroups"
+        :key="g.group"
+        class="tor-help-group"
+      >
+        <span class="tor-eyebrow">{{ g.group }}</span>
+        <dl class="tor-help-list">
+          <template
+            v-for="e in g.entries"
+            :key="e.keys"
+          >
+            <dt><kbd>{{ e.keys }}</kbd></dt>
+            <dd>{{ e.label }}</dd>
+          </template>
+        </dl>
+      </div>
+    </TorDialog>
     <ToastStack />
   </NConfigProvider>
 </template>
@@ -1260,7 +1372,9 @@ async function onUserMenu(key: string | number) {
   line-height: 24px;
 }
 .brand-name {
-  letter-spacing: 0.01em;
+  /* the wordmark sits at 0 tracking (L13: the ladder is the caps/tight
+   * tokens or 0 — 0.01em was invisible slack the law retire) */
+  letter-spacing: 0;
 }
 /* the nav header row: the brand alone flows here — the toggle is
  * absolutely positioned ON the divider (below), vertically aligned
@@ -1951,5 +2065,97 @@ async function onUserMenu(key: string | number) {
     visibility: hidden;
     pointer-events: none;
   }
+}
+
+/* ── ZEN (§7.6, S-N) ────────────────────────────────────────────────
+ * The chrome hides through the `.shell.is-zen` class ONLY — zen is
+ * never an input to the v-if/v-else branch above (that would remount
+ * the whole surface; the no-remount proof lives in the ds-nav-zen
+ * journey). The rail column animates through the ALREADY-transitioned
+ * grid-template-columns (the mini-nav precedent); the chrome elements
+ * fade+slide out through allow-discrete display transitions (the
+ * §7.5 motion column: chrome fades and slides 8px out, 200ms);
+ * <main> and its <router-view> never move in the tree. Ordered AFTER
+ * the tier blocks so the (0,2,0) specificity wins the ties. */
+.shell .sidenav,
+.shell .topbar,
+.shell .shell-bottombar {
+  transition:
+    opacity var(--tor-motion-base) var(--tor-ease-in),
+    transform var(--tor-motion-base) var(--tor-ease-in),
+    display var(--tor-motion-base) allow-discrete;
+}
+.shell.is-zen {
+  /* the rail column collapses through the ONE anchor token (the
+   * centered-mini law's source contract: every rail width reads
+   * var(--tor-nav-rail-w)) — animated by the shell's existing
+   * grid-template-columns transition like the mini flip */
+  grid-template-columns: calc(var(--tor-nav-rail-w) * 0) 1fr;
+}
+/* COMPACT (≤640): the shell is already single-column ('topbar'
+ * 'content' 'bottombar') — zen keeps ONE column and only hides the
+ * rows (the pill moves bottom right, §7.6) */
+@media (max-width: 640px) {
+  .shell.is-zen {
+    grid-template-columns: 1fr;
+  }
+}
+.shell.is-zen .sidenav {
+  opacity: 0;
+  transform: translateX(calc(-1 * var(--tor-shift-pane)));
+  display: none;
+}
+.shell.is-zen .topbar {
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--tor-shift)));
+  display: none;
+}
+.shell.is-zen .shell-bottombar {
+  opacity: 0;
+  transform: translateY(var(--tor-shift));
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* §6.4: the token block already re-steps the durations to the 80ms
+   * opacity-only fade — the slides collapse with the shift tokens */
+  .shell .sidenav,
+  .shell .topbar,
+  .shell .shell-bottombar {
+    transform: none;
+  }
+}
+
+/* THE `?` HELP SHEET's generated content (the TorDialog provides the
+ * chrome; the list is a definition pair per binding — keys in kbd,
+ * the label beside) */
+.tor-help-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-1);
+}
+.tor-help-group + .tor-help-group {
+  margin-top: var(--tor-space-3);
+}
+.tor-help-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--tor-space-1) var(--tor-space-3);
+  margin: 0;
+}
+.tor-help-list dt kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 var(--tor-space-1);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--tor-text-xs);
+  text-align: center;
+}
+.tor-help-list dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
 }
 </style>

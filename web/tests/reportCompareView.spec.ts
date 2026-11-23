@@ -139,14 +139,19 @@ describe('the bare-route contract', () => {
     expect(routes.find((x) => x.name === 'report-external')?.meta?.bare).toBe(true)
   })
 
-  it('App.vue serves the embed shell for bare routes AND the report ?nav=0 (no sidenav/topbar)', () => {
+  it('the embed shell serves bare routes AND the report ?nav=0 (no sidenav/topbar)', () => {
     // jsdom does not run SFC styles, so pin the contract at its source
     // (scrollLaw's rule-pinning pattern): the bare check must include
-    // route.meta.bare AND the derived report ?nav=0 (vitest's cwd is web/)
+    // route.meta.bare AND the derived report ?nav=0 (vitest's cwd is web/).
+    // The S-N chrome-flag table (§7.4) moved the clauses from App.vue
+    // into lib/chromeFlags.ts — pin them there, and App.vue's read of
+    // the table (chromeOf)
+    const flags = readFileSync(resolve(process.cwd(), 'src/lib/chromeFlags.ts'), 'utf8')
+    expect(flags).toContain("q(route, 'embed') === '1'")
+    expect(flags).toContain('route.meta?.bare === true')
+    expect(flags).toContain("name === 'testrun-report' && q(route, 'nav') === '0'")
     const appVue = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
-    expect(appVue).toContain("route.query.embed === '1'")
-    expect(appVue).toContain('route.meta.bare === true')
-    expect(appVue).toContain("route.name === 'testrun-report' && route.query.nav === '0'")
+    expect(appVue).toContain('chromeOf(route)')
   })
 })
 

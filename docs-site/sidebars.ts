@@ -34,6 +34,7 @@ const sidebars: SidebarsConfig = {
         'guides/projects-settings',
         'guides/spaces',
         'guides/tui',
+        'guides/web-navigation',
       ],
     },
     {

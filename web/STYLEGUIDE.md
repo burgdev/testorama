@@ -56,13 +56,20 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorLoadMore.vue` | [TorLoadMore](styleguide/TorLoadMore.md) | the 20 pager footers |
 | `ui/TorMetaLine.vue` | [TorMetaLine](styleguide/TorMetaLine.md) | the "·" fact lines |
 | `.tor-empty-note` (T1, `base.css`) | [TorMetaLine's empty-note section](styleguide/TorMetaLine.md) | the ~68 inline empties |
+| `ui/TorDialog.vue` | [TorDialog](styleguide/TorDialog.md) | the act rung — the NModal dialogs (the zones migrate, §7.8) |
+| `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | `DetailSheet` generalized (right + bottom placements; DetailSheet is the shim) |
+| `ui/TorFullscreen.vue` | [TorFullscreen](styleguide/TorFullscreen.md) | the four view-flag fullscreens (S6 migrates them onto `?fs=`) |
+| `ui/TorZenPill.vue` | [TorZenPill](styleguide/TorZenPill.md) | zen's one explicit exit (with `useZen`) |
 
 The layer stack (`ui/layers.ts`) and the router binding
 (`composables/useLayerRouter.ts`) are documented in the
-[navigation chapter](#navigation-and-presentation-the-three-verbs) —
-they are infrastructure, not composites. New primitives arrive with
-their `/_styleguide` section file and their chapter (L9): a new
-primitive adds files and edits no shared one.
+[navigation chapter](styleguide/navigation.md) — they are
+infrastructure, not composites. The key registry (`ui/keys.ts`) has
+its own [chapter](styleguide/keys.md); the URL/overlay composables
+(`useSelectionRoute`, `useOverlayRoute`, `useZen`) live in the
+navigation chapter with their laws. New primitives arrive with their
+`/_styleguide` section file and their chapter (L9): a new primitive
+adds files and edits no shared one.
 
 ## Patterns (compositions, not components)
 
@@ -87,7 +94,8 @@ primitive adds files and edits no shared one.
   `—` data mark for an absent value) exists only in `lib/format.ts`
   (L6) and always pairs with the screen-reader word "none".
 - **Vocabulary**: "test run" / "test case" / "defect" — the AGENTS.md
-  vocabulary law; "launch" does not exist.
+  vocabulary law; the banned synonym for "start a run" never appears
+  (the gate greps for it).
 - **Sentence case** for every label, button, heading, tab, menu item
   and toast ("Load more", "Copy id", "Open in Defects"). Capitals only
   for proper nouns (Testorama, Allure, Jira), entity display prefixes
@@ -138,10 +146,10 @@ Every "open" is exactly one of **Navigate / Select / Layer** — decided
 by what changes (another entity's home / an item within this page's
 list / something on top of this page). The full contract — the URL
 law, the presentation ladder (peek, inline, pane/sheet, dialog,
-fullscreen, zen) with its per-rung table, Back/Esc semantics and zen —
-is the navigation chapter of this document (below); S-N will carry it
-to `web/styleguide/navigation.md` as its own chapter file and add the
-key registry.
+fullscreen, zen) with its per-rung table, Back/Esc semantics and zen
+— lives in [the navigation chapter](styleguide/navigation.md); the
+[key registry chapter](styleguide/keys.md) carries the §8.3 grammar.
+The sections below are the floor's summary.
 
 ### The layer stack (S2's floor)
 
