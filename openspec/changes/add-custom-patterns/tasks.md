@@ -10,5 +10,5 @@
 - [ ] 8. The optional backfill job (chunked, resumable, below consumer priority; status/cancel; match_count/last_matched_at/preview observability)
 - [ ] 9. The UI (the Signature-tab editor on customs; the registry lane list; the second-defect verb in result detail + case view)
 - [ ] 10. MCP (pattern list/create tools) + OpenAPI + permissions/audit
-- [ ] 11. Gates: the oracle scenarios (all 8) + the generator-corpus equivalence + the suites + the zone note in add-detector-platform's proposal
+- [ ] 11. Gates: the oracle scenarios (all 9) + the generator-corpus equivalence + the suites + the zone note in add-detector-platform's proposal
 - [ ] 12. Docs: the how-to page + zensical nav + the spec deltas (hard rule 5: docs ship with the change)

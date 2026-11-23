@@ -119,10 +119,12 @@ pattern hash, and an empty one can never enter the computed tier.
 `match_source` is NOT extended (the CHECK constraint `00002:154-155`
 stays; no SQLite table rebuild). A defect's ORIGIN is recorded on
 `custom_patterns` (the pattern row IS the provenance). **The
-no-resurrection gate survives (r3 spot 1):** a defect targeted by an
-active replace-mode custom KEEPS `match_source='override'` (set on
-custom create, cleared when the last one clears; supplement targets
-stay `'computed'`) — the computed tier (`defects.go:420`), the
+no-resurrection gate survives (r3 spot 1):** `override` marks a defect
+whose own computed shape a replace custom abandoned — set on the
+ORIGINAL target at create time (and on a supplement-to-replace edit),
+cleared when no active replace custom originally targeted it (or on a
+replace-to-supplement edit); a merge re-point does NOT flip the
+survivor; supplement targets stay `'computed'` — the computed tier (`defects.go:420`), the
 message-only tier (`matcher.go:619` + the partial index) and the alias
 gate (`fingerprint_aliases.go:160,249`) all key on the value; the
 migration must NOT reset it or every migrated defect's abandoned shape
@@ -221,6 +223,8 @@ labels.
 - The no-backfill default (a new pattern attaches only NEW results)
 - Priority and ties (priority, then created_at)
 - An inactive target skipped; a merged target re-pointed
+- A migrated override defect is NOT matched by its old fingerprint shape
+  (the match_source='override' gate survives the migration)
 - The zero-behavior-change for non-custom flows: the generator corpus
   (`internal/triage/*_test.go`'s corpus suites) equivalence — byte-
   identical attachments with zero custom_patterns rows

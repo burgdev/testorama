@@ -92,10 +92,13 @@ trace regex) round-tripped from the stored lines: `<n>` numbers, `<uuid>`,
 `<ts>` epoch|ISO, `<hex>`, `<dur>` duration tokens each expand to a concrete
 value pattern matching raw failure text. Each defect SHALL carry a recorded
 `match_source` (`computed` | `override`; the CHECK constraint is unchanged).
-The migration SHALL NOT reset it: a defect that is the target of an active
-replace-mode custom keeps `match_source='override'` (it is set when such a
-custom is created and cleared when the last one is cleared; supplement-mode
-targets stay `'computed'`) — the computed tier, the message-only tier and the
+The migration SHALL NOT reset it: `override` marks a defect whose own
+computed shape a replace custom abandoned. It is set on the ORIGINAL target
+at create time (and on a supplement-to-replace edit), and cleared when no
+active replace custom originally targeted it (or on a replace-to-supplement
+edit); a merge re-point does NOT flip the survivor (the survivor's own
+legitimate fingerprint stays live); supplement-mode targets stay
+`'computed'` — the computed tier, the message-only tier and the
 alias claim gate all key on this value, and resetting it would resurrect the
 old fingerprint the override meant to abandon (the no-resurrection rule).
 Their pattern lives on in `custom_patterns` — the pattern row is the
@@ -130,6 +133,13 @@ a backfill) and does not touch attached results.
 - **WHEN** a user creates a custom pattern without a signature reference
 - **THEN** a pattern-born defect is created in the same transaction, and the
   next matching incoming result attaches to it
+
+#### Scenario: A migrated override defect is not matched by its old shape
+
+- **WHEN** a defect whose override was migrated into a replace-mode custom
+  recurs with the abandoned fingerprint shape
+- **THEN** it is not attached and produces a fresh suggestion (the
+  `match_source='override'` gate survives the migration)
 
 ### Requirement: Pattern edits re-triage existing results
 
@@ -182,5 +192,3 @@ recounts and auto-verify/reopen evidence count `match` links only. The
   primary to another defect
 - **THEN** the manual link survives the move and the occurrence recount stays
   keyed to the primary
-- A migrated override defect is NOT matched by its old fingerprint shape (the
-  `match_source='override'` gate survives the migration)
