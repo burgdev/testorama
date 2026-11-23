@@ -161,7 +161,7 @@ onMounted(async () => {
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
 }
 .empty h2 {
   margin: 0;

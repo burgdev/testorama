@@ -7,7 +7,7 @@
  * New-dashboard popover (the §2.5 scope chooser), set-default, and the
  * scope-moving row actions. All data flows through the dashboards store
  * now (the ONE data home); delete is an INLINE confirm row (never
- * window.confirm — the impeccable law).
+ * the native confirm — the impeccable law).
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -220,7 +220,7 @@ function open(d: Dashboard) {
               class="default-chip"
               title="The project home opens here"
             >default</span>
-            <!-- the inline confirm replaces window.confirm (the law) -->
+            <!-- the inline confirm replaces the native confirm (the law) -->
             <span
               v-if="confirmingDelete === d.id"
               class="confirm"
@@ -385,7 +385,7 @@ function open(d: Dashboard) {
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
 }
 .sub {
   margin: 0;
@@ -532,7 +532,7 @@ function open(d: Dashboard) {
   color: var(--color-text-primary);
 }
 
-/* the inline delete confirm (never window.confirm) */
+/* the inline delete confirm (never the native confirm) */
 .confirm {
   display: inline-flex;
   align-items: center;

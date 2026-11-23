@@ -564,7 +564,7 @@ import { computed } from 'vue'
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
-  animation: torf-reslot var(--tor-motion-fast, 120ms) var(--tor-ease-out, ease-out);
+  animation: tor-fade-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 .grp-bracket {
   color: var(--color-text-muted);
@@ -574,16 +574,6 @@ import { computed } from 'vue'
 .grp-act {
   color: var(--color-text-muted);
 }
-@keyframes torf-reslot {
-  from {
-    transform: translateX(3px);
-    opacity: 0.4;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
 /* drop zones: thin carets; OR zones pill-wide */
 .torf-dropzone {
   width: 6px;
@@ -591,7 +581,10 @@ import { computed } from 'vue'
   box-sizing: border-box;
   border-radius: 0;
   background: var(--color-border-subtle);
-  transition: background 120ms var(--tor-ease-out, ease-out), width 120ms var(--tor-ease-out, ease-out);
+  /* S6b (L10/L11): the caret's growth is LAYOUT during a drag — it
+   * snaps 1:1 with the pointer (§6.3's splitter law); only the
+   * highlight color animates, on the token duration */
+  transition: background var(--tor-motion-fast) var(--tor-ease-out);
 }
 .torf-dropzone.orz {
   width: 18px;

@@ -15,10 +15,12 @@
  * a fresh session lands on the DEFAULT board; the watcher only cleans
  * up the localStorage key an older build left behind.
  *
- * SLICE D (§5.1): a board at ?nav=0 is the FULLSCREEN board — App.vue
- * serves the embed shell (no sidenav/topbar) and the shell strips its
- * own tab strip for that route: the bare board's slim header
- * (BoardBareHeader, inside DashboardBoardView) is the only chrome.
+ * S6b (§7.6): the board's fullscreen is ZEN — `?zen=1` (the legacy
+ * `?nav=0` reads in place as the alias). The APP chrome hides through
+ * `.shell.is-zen` (App.vue); §7.6's law keeps the tab strip visible
+ * (the pre-zen look that hid it was the one recorded deviation — S6b
+ * ends it), and the board view's slim header (BoardBareHeader) is the
+ * surface's own compact bar while zen is on.
  */
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -29,10 +31,6 @@ const route = useRoute()
 const store = useDashboardsStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
-
-/** the fullscreen board (§5.1): derived bare — no tab strip, the board
- *  view's slim header owns the chrome */
-const bareBoard = computed(() => route.name === 'board' && route.query.nav === '0')
 
 // the slice loads through the store (the ONE data home now; the
 // scattered api() calls in the old views are gone)
@@ -70,12 +68,10 @@ watch(
 
 <template>
   <section class="dash-shell">
-    <!-- the tab strip stays MOUNTED and visible on every child EXCEPT
-         the bare board (?nav=0, §5.1): that route owns the viewport -->
-    <DashboardTabs
-      v-if="!bareBoard"
-      :project="project"
-    />
+    <!-- the tab strip stays MOUNTED and visible on every child (S6b:
+         §7.6's "tab strips stay" — zen hides the APP chrome through
+         .shell.is-zen, the surface's own strip survives it) -->
+    <DashboardTabs :project="project" />
     <div class="board-area">
       <router-view v-slot="{ Component, route: r }">
         <Transition

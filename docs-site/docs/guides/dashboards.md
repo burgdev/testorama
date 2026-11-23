@@ -67,8 +67,11 @@ Selections live in the URL, so a filtered board is a shareable link.
 The ⟳ control picks the cadence: Off, 30s, 1m, 5m, or On run finish.
 The choice lives in the URL (`?refresh=60`), so a cadence is a shareable
 link, and a finished run refreshes the board through the live event
-stream even between ticks. **Fullscreen** (`⛶`) strips the app chrome
-for a wall screen (`?nav=0`); **TV/kiosk** mode (`&tv=1`) scales the
+stream even between ticks. **Fullscreen** (`⛶`) is the board's zen
+mode (`?zen=1`): the app chrome strips away for a wall screen while
+the surface keeps its tab strip and slim header — old `?nav=0` board
+links keep working as the same mode, read in place (the address bar
+keeps the alias spelling); **TV/kiosk** mode (`&tv=1`) scales the
 board up 1.25×, hides interactive affordances, and auto-hides the
 header until the pointer moves. Esc leaves fullscreen.
 

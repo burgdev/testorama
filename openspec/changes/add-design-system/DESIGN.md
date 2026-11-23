@@ -2228,6 +2228,46 @@ is S4's; the sequencing the review flagged.)
   Why: a claimed-but-unanswered Esc is swallowed, and zen's Esc exit
   never fires (a background reload failing while in zen was enough).
 
+### 8.9 The S6b zone rulings (recorded with the why, 2026-11-23)
+
+- **THE BAR'S ANCHORED POPOVERS RIDE THE STACK, NOT THE TELEPORT**
+  (the L4 waiver, the one in `known/S6b.json`): TorFilter's picker/
+  cond/save/named panels push a NON-MODAL TRANSIENT LAYER (manual
+  `pushLayer`, `opener: null`) so Esc, Back and every confirmed route
+  change close them through §7.3's one owner — but the panel DOM
+  stays in-root under the bar, because the fix-filter-unification
+  geometry law pins measured in-root overlays (the +N fit, the inline
+  in-dialog variant) and ~40 spec reads find them through the
+  component tree. TorPopover's shared outside-pointerdown engine only
+  closes TELEPORTED panels, so the bar's one document listener stays
+  local (waived, counted 1). TorGroupByPicker and TorFilterQuickChips
+  — single-trigger pickers with no inline variant — ride REAL
+  TorPopover (the RunSwitcher pattern; their specs read the teleported
+  panel through the document). The anchored panels also lose their
+  hand-rolled `role="dialog"` (L17): the layer carries the open/close
+  semantics, and the picker's own combobox/listbox roles remain.
+- **THE ZEN BOARD KEEPS THE TAB STRIP AND THE SLIM HEADER** (§7.6's
+  "tab strips stay", made concrete): `DashboardsShell` renders
+  `DashboardTabs` unconditionally — the strip and its right cluster
+  (⟳ · ⛶ · Edit) survive zen exactly as the report's headrow does,
+  while `DashboardBoardView` keeps swapping its normal header for the
+  slim BoardBareHeader and the filter bar stays the header's
+  read-only chips (a wall screen's verbs, not a trap: the strip
+  carries them). The zen exit (`zen.exit()`) drops only the
+  chrome-off flag — `tv` stays (§7.6's exit rule; the old exitBare
+  wrongly dropped it).
+- **THE EMBED SNIPPET SPELLS `?embed=1`** (§7.4's table, enforced):
+  Copy-embed-code stopped spelling the zen alias into iframes — an
+  iframe wants the bare form, and `embed` is the one flag that means
+  it on every route.
+- **THE BOARD'S ESC RUNGS RIDE THE REGISTRY**: focus-in-place is a
+  SURFACE binding above zen (the narrower escape first); the zen
+  exit itself stays the global binding's. The blanket pre-registry
+  text-entry guard retired with the window listener — §8.8's
+  empty-entry law governs (a VALUED field consumes Esc; an empty
+  one walks the ladder), and `boardFullscreen.spec` was updated to
+  the new contract.
+
 ---
 
 ## 9. The rollout (becomes tasks.md)

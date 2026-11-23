@@ -269,8 +269,6 @@ onMounted(() => {
   <div
     class="tfp"
     :class="{ narrow }"
-    role="dialog"
-    aria-label="Pick a filter field"
     data-testid="filter-picker"
   >
     <input
@@ -593,7 +591,7 @@ onMounted(() => {
   font-size: var(--tor-text-2xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .tfp-row {

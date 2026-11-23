@@ -114,6 +114,7 @@ beforeEach(() => {
 afterEach(() => {
   document.body.innerHTML = ''
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 async function boot(at: string, opts?: { app?: boolean }) {
@@ -199,22 +200,24 @@ describe('the chrome-off board (S-N §7.4: ?nav=0 = the zen alias, ?embed=1 = th
     w.unmount()
   })
 
-  it('the bare board strips the chrome: no tab strip, no Edit, no filter bar — the slim header owns the viewport', async () => {
+  it('the bare board strips the chrome: the slim header owns the viewport — and the tab strip STAYS (S6b ends the deviation)', async () => {
     world()
     const { w } = await boot('/projects/demo/dashboards/p1?nav=0')
-    // the shell's tab strip is GONE (the S-N phase note keeps the old
-    // nav=0 reader running until S6b — the documented pre-zen
-    // deviation; these innards assertions ride the alias boot because
-    // that is where they stay true)
-    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(false)
+    // §7.6's law: tab strips stay in zen — the S-N phase note's
+    // private nav=0 reader is gone (S6b); zen hides the APP chrome
+    // (.shell.is-zen), the surface's own strip survives it
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
     // the slim header: name + the read-only filter chips + Exit/fullscreen
     const head = w.find('[data-testid="board-bare-header"]')
     expect(head.exists()).toBe(true)
     expect(head.text()).toContain('Health')
     expect(w.find('[data-testid="board-bare-exit"]').exists()).toBe(true)
     expect(w.find('[data-testid="board-bare-fullscreen"]').exists()).toBe(true)
-    // the normal chrome and the interactive filter bar are gone
-    expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(false)
+    // the surface verbs ride the strip's cluster (the report's zen
+    // anatomy: the compact bar keeps them — §7.6), while the
+    // interactive filter bar stays replaced by the bare header's
+    // read-only chips
+    expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(true)
     expect(w.find('[data-testid="board-filter-bar"]').exists()).toBe(false)
     // the board itself renders (the runtime grid)
     expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(true)
@@ -233,16 +236,18 @@ describe('the chrome-off board (S-N §7.4: ?nav=0 = the zen alias, ?embed=1 = th
     w.unmount()
   })
 
-  it('Exit returns to nav on — the query keeps the filters, drops nav/tv', async () => {
+  it("Exit returns to nav on — the query keeps the filters, drops the chrome-off alias and KEEPS tv (§7.6: the surface's own state)", async () => {
     world()
     const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1&v.label.platform=im910')
     await w.find('[data-testid="board-bare-exit"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('board')
     expect(router.currentRoute.value.query.nav).toBeUndefined()
-    expect(router.currentRoute.value.query.tv).toBeUndefined()
+    // tv survives the zen exit (§7.6's exit rule: only the chrome-off
+    // part drops; tv/full are the surface's own facts)
+    expect(router.currentRoute.value.query.tv).toBe('1')
     expect(router.currentRoute.value.query['v.label.platform']).toBe('im910')
-    // back on the normal view the tab strip returns
+    // the tab strip never left (it stays in zen now) and stays after
     expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
     w.unmount()
   })
@@ -342,6 +347,9 @@ describe('focus in place (?focus=<wid>, §5.2)', () => {
     world()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.assign(navigator, { clipboard: { writeText } })
+    // S6b: the copy rides lib/clipboard's copyText — its secure-context
+    // guard must see jsdom as secure to reach the mocked clipboard API
+    vi.stubGlobal('isSecureContext', true)
     const { router, w } = await boot('/projects/demo/dashboards/p1')
     // open the ⋯ menu and pick View larger (the real portal path)
     await w.find('[data-testid="widget-menu-w1"]').trigger('click')
@@ -357,12 +365,14 @@ describe('focus in place (?focus=<wid>, §5.2)', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.focus).toBe('w1')
     expect(w.find('[data-testid="board-focus"]').exists()).toBe(true)
-    // the snippet: same-origin widget URL, the §5.2 shape
+    // the snippet: same-origin widget URL, the §5.2 shape — the frame
+    // carries ?embed=1 (§7.4: an iframe that wants a bare surface uses
+    // the embed flag; S6b stopped spelling the zen alias into iframes)
     const view = w.findComponent({ name: 'DashboardBoardView' })
     await (view.vm as unknown as { copyEmbed: (wid: string) => Promise<void> }).copyEmbed('w1')
     expect(writeText).toHaveBeenCalledWith(
       expect.stringMatching(
-        /<iframe src=".*\/projects\/demo\/dashboards\/p1\/widgets\/w1\?nav=0" width="600" height="320" frameborder="0" title=".*"><\/iframe>/,
+        /<iframe src=".*\/projects\/demo\/dashboards\/p1\/widgets\/w1\?embed=1" width="600" height="320" frameborder="0" title=".*"><\/iframe>/,
       ),
     )
     w.unmount()
@@ -380,9 +390,15 @@ describe('focus in place (?focus=<wid>, §5.2)', () => {
     const input = document.body.querySelector<HTMLInputElement>('.adhoc-pop input')
       ?? document.body.querySelector<HTMLInputElement>('.n-popover input')
     expect(input).toBeTruthy()
+    // §8.8's ruling, restated here (S6b rides the registry): a text
+    // entry WITH a value consumes the first Esc to clear itself; an
+    // EMPTY entry's Esc walks the ladder (the old blanket text guard
+    // retired with the window listener)
+    input!.value = 'env=prod'
+    input!.dispatchEvent(new Event('input'))
+    await flushPromises()
     input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
-    // the editing state consumed the Esc; focus mode STAYS
     expect(router.currentRoute.value.query.focus).toBe('w5')
     expect(w.find('[data-testid="board-focus"]').exists()).toBe(true)
     // an Esc from anywhere NON-text still exits focus mode

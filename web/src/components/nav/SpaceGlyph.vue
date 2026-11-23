@@ -113,7 +113,7 @@ function onImgError() {
   font-size: var(--tor-text-sm);
   font-weight: 600;
   line-height: 1;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   transform: translateY(0.5px);
 }
 </style>

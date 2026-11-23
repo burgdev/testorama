@@ -294,7 +294,7 @@ describe('the More popover (§2.2)', () => {
 })
 
 describe('the tab context menu (§2.2)', () => {
-  it("the vocabulary: my default, unpin, duplicate, copy link; Open fullscreen (slice D): ENABLED and navigates to ?nav=0", async () => {
+  it("the vocabulary: my default, unpin, duplicate, copy link; Open fullscreen (slice D → S6b): ENABLED and navigates to ?zen=1", async () => {
     const w = await mountTabs({ projectDefault: 'p1' })
     const vm = w.vm as unknown as {
       openMenu: (r: TabRow, e: MouseEvent) => void
@@ -313,10 +313,12 @@ describe('the tab context menu (§2.2)', () => {
     const fs = vm.menuOptions.find((o) => o.key === 'fullscreen')!
     expect(fs.disabled).toBeUndefined()
     await vm.onMenuSelect('fullscreen')
+    // S6b: the writer spells ZEN (L20; the legacy nav=0 stays readable
+    // as the alias — the writers never spell it again)
     expect(pushMock).toHaveBeenCalledWith({
       name: 'board',
       params: { spaceId: 'general', project: 'demo', dashboardId: 'me1' },
-      query: { nav: '0' },
+      query: { zen: '1' },
     })
     w.unmount()
   })
@@ -371,6 +373,9 @@ describe('the tab context menu (§2.2)', () => {
   it('Copy link writes the board URL to the clipboard', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.assign(navigator, { clipboard: { writeText } })
+    // S6b: the copy rides lib/clipboard's copyText — its secure-context
+    // guard must see jsdom as secure to reach the mocked clipboard API
+    vi.stubGlobal('isSecureContext', true)
     const w = await mountTabs()
     const vm = w.vm as unknown as { openMenu: (r: TabRow, e: MouseEvent) => void; onMenuSelect: (key: string) => Promise<void> }
     vm.openMenu({ id: 'p2', name: 'Mobile', scope: 'project', widgets: 1, pinned: true }, new MouseEvent('contextmenu'))
@@ -465,10 +470,12 @@ describe('the right cluster: ⟳ refresh + ⛶ fullscreen (§5.1, slice D)', () 
     routeState.query = { 'v.label.platform': 'im910' }
     const w = await mountTabs({ projectDefault: 'p1' })
     await w.find('[data-testid="board-fullscreen"]').trigger('click')
+    // S6b: the writer spells ZEN (L20's one chrome-off spelling; the
+    // legacy nav=0 stays readable as the alias)
     expect(pushMock).toHaveBeenCalledWith({
       name: 'board',
       params: { spaceId: 'general', project: 'demo', dashboardId: 'p1' },
-      query: { 'v.label.platform': 'im910', nav: '0' },
+      query: { 'v.label.platform': 'im910', zen: '1' },
     })
     w.unmount()
   })

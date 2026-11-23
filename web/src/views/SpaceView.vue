@@ -23,7 +23,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, Counts } from '@/api/types'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf } from '@/lib/spaceNav'
-import { passRatePct, relTime } from '@/lib/format'
+import { passRatePct, relTime, EMPTY_VALUE } from '@/lib/format'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -37,7 +37,7 @@ const projects = useProjectsStore()
 
 const loading = ref(true)
 /** newest run per member project id (bounded parallel fetches; a miss is
- *  an honest '—' row, never a blocker for the page) */
+ *  an honest EMPTY_VALUE row, never a blocker for the page) */
 const latest = ref<Record<string, TestRunItem>>({})
 
 const spaceId = computed(() => String(route.params.spaceId ?? ''))
@@ -92,18 +92,18 @@ const rollup = computed(() => {
  *  counts as passed; agrees with every other surface. */
 const aggregateRate = computed(() => {
   const pct = passRatePct(aggregate.value)
-  return pct === null ? '—' : `${pct}%`
+  return pct === null ? EMPTY_VALUE : `${pct}%`
 })
 
 function memberRate(p: ProjectItem): string {
   const run = latest.value[p.id]
   const pct = run ? passRatePct(run.counters) : null
-  return pct === null ? '—' : `${pct}%`
+  return pct === null ? EMPTY_VALUE : `${pct}%`
 }
 
 function lastActivity(p: ProjectItem): string {
   const run = latest.value[p.id]
-  return run ? relTime(run.createdAt) : p.lastTestRunAt ? relTime(p.lastTestRunAt) : '—'
+  return run ? relTime(run.createdAt) : p.lastTestRunAt ? relTime(p.lastTestRunAt) : EMPTY_VALUE
 }
 
 function open(projectId: string) {
@@ -292,7 +292,7 @@ onMounted(async () => {
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
 }
 
 .subtitle {
@@ -353,7 +353,7 @@ onMounted(async () => {
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-card);
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: border-color var(--tor-motion-fast) var(--tor-ease-out), background-color var(--tor-motion-fast) var(--tor-ease-out);
 }
 
 .member:hover {

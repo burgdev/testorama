@@ -109,6 +109,10 @@ describe('the picker gallery (TorGroupByPicker)', () => {
     return wrapper
   }
 
+  // S6b: the picker rides TorPopover — the panel teleports to the layer
+  // container (a body child); the popover reads go through the document
+  const bodyQ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!
+
   it('FAVORITES render and one click applies the preset', async () => {
     apiMock.mockImplementation(async (path: string) => {
       if (String(path).includes('/grouping-presets')) {
@@ -122,11 +126,10 @@ describe('the picker gallery (TorGroupByPicker)', () => {
     const wrapper = await mountPicker()
     await wrapper.find('[data-testid="gp"]').trigger('click')
     await flushPromises()
-    const fav = wrapper.find('[data-testid="gp-preset-gp1"]')
-    expect(fav.exists()).toBe(true)
-    expect(fav.text()).toContain('by platform')
+    expect(!!document.querySelector('[data-testid="gp-preset-gp1"]')).toBe(true)
+    expect(document.querySelector('[data-testid="gp-preset-gp1"]')!.textContent).toContain('by platform')
     // one click applies (the URL state is the HOST's job — the picker emits)
-    await fav.trigger('click')
+    bodyQ('[data-testid="gp-preset-gp1"]').click()
     const emitted = wrapper.emitted('update:modelValue')
     expect(emitted?.at(-1)).toEqual(['platform'])
     wrapper.unmount()
@@ -150,11 +153,9 @@ describe('the picker gallery (TorGroupByPicker)', () => {
     const wrapper = await mountPicker()
     await wrapper.find('[data-testid="gp"]').trigger('click')
     await flushPromises()
-    const tpl = wrapper.find('[data-testid="gp-preset-gp2"]')
-    expect(tpl.exists()).toBe(true)
-    expect(tpl.text()).toContain('template')
-    const builtin = wrapper.find('[data-testid="gp-builtin-by-verdict"]')
-    expect(builtin.exists()).toBe(true)
+    expect(!!document.querySelector('[data-testid="gp-preset-gp2"]')).toBe(true)
+    expect(document.querySelector('[data-testid="gp-preset-gp2"]')!.textContent).toContain('template')
+    expect(!!document.querySelector('[data-testid="gp-builtin-by-verdict"]')).toBe(true)
     wrapper.unmount()
   })
 
@@ -168,14 +169,15 @@ describe('the picker gallery (TorGroupByPicker)', () => {
     const wrapper = await mountPicker('verdict')
     await wrapper.find('[data-testid="gp"]').trigger('click')
     await flushPromises()
-    const star = wrapper.find('[data-testid="gp-star"]')
-    expect(star.exists()).toBe(true)
-    await star.trigger('click')
+    expect(!!document.querySelector('[data-testid="gp-star"]')).toBe(true)
+    bodyQ('[data-testid="gp-star"]').click()
     await flushPromises()
-    const nameInput = wrapper.find('[data-testid="gp-star-name"]')
-    expect(nameInput.exists()).toBe(true)
-    await nameInput.setValue('my verdict view')
-    await wrapper.find('[data-testid="gp-star-save"]').trigger('click')
+    const nameInput = document.querySelector<HTMLInputElement>('[data-testid="gp-star-name"]')
+    expect(nameInput).toBeTruthy()
+    nameInput!.value = 'my verdict view'
+    nameInput!.dispatchEvent(new Event('input'))
+    await flushPromises() // let :disabled re-render before the click
+    bodyQ('[data-testid="gp-star-save"]').click()
     await flushPromises()
     const saveCall = apiMock.mock.calls.find((c) => String(c[0]).includes('/grouping-presets') && (c[1] as { method?: string })?.method === 'POST')
     expect(saveCall).toBeTruthy()

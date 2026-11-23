@@ -476,8 +476,9 @@ const finalOption = computed(() => {
    * the TV scale still multiplies), and wraps rather than clips when
    * even the floor cannot fit one line */
   font-size: clamp(var(--tor-text-lg), 16cqw, calc(var(--tor-text-kpi) * var(--tor-dash-scale)));
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  /* the type ladder (L13): 600 max, the tight tracking token */
+  font-weight: 600;
+  letter-spacing: var(--tor-tracking-tight);
   color: var(--color-text-primary);
   min-width: 0;
   max-width: 100%;

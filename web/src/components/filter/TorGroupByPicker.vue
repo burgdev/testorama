@@ -17,7 +17,7 @@
  *
  * "No grouping" is the pinned first row of every view of the list.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { loadFieldRegistries, type FieldRegistries, type FilterContext, type PickerField, type PickerGroup } from '@/lib/filterContexts'
 import { dimLabel, dimNote, groupDims } from '@/lib/groupDims'
 import {
@@ -28,6 +28,7 @@ import {
   type GroupingTemplate,
 } from '@/lib/groupingPresets'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -50,6 +51,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const registries = ref<FieldRegistries>({ labelKinds: [], propertyKeys: [] })
 const groups = computed<PickerGroup[]>(() => groupDims(props.context, registries.value))
 
+// ── registries mount (unchanged) ──────────────────────────────────────
 onMounted(async () => {
   if (!props.project) return
   try {
@@ -59,34 +61,25 @@ onMounted(async () => {
   }
 })
 
-// ── open/close (never more than one popover on the page) ────────────
+// ── open/close (S6b: TorPopover owns the engine — outside-close, Esc
+// and the focus return ride the layer stack; the picker keeps its own
+// roving, §3.6) ───────────────────────────────────────────────
 const open = ref(false)
-const rootEl = ref<HTMLElement | null>(null)
 const searchEl = ref<HTMLInputElement | null>(null)
 
-function toggle() {
-  open.value = !open.value
-  if (open.value) {
-    search.value = ''
-    scopePrefix.value = ''
-    activeIdx.value = 0
-    starOpen.value = false
-    starError.value = ''
-    void loadPresets() // refresh on open: a star saved elsewhere this session shows immediately
-    void nextTick(() => searchEl.value?.focus())
-  }
-}
 function close() {
   open.value = false
 }
-function onDocPointerdown(e: PointerEvent) {
-  if (!open.value) return
-  const t = e.target as Node | null
-  if (t && rootEl.value?.contains(t)) return
-  close()
-}
-onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdown))
+watch(open, (on) => {
+  if (!on) return
+  search.value = ''
+  scopePrefix.value = ''
+  activeIdx.value = 0
+  starOpen.value = false
+  starError.value = ''
+  void loadPresets() // refresh on open: a star saved elsewhere this session shows immediately
+  void nextTick(() => searchEl.value?.focus())
+})
 
 // ── search + nav state (the TorFilterPicker grammar) ────────────────
 const search = ref('')
@@ -297,49 +290,47 @@ const note = computed(() => dimNote(props.modelValue))
 </script>
 
 <template>
-  <div
-    ref="rootEl"
-    class="tgp"
+  <TorPopover
+    v-model:open="open"
+    kind="dialog"
+    label="Pick a grouping field"
+    placement="bottom-end"
+    :width="480"
   >
-    <button
-      ref="triggerEl"
-      class="tgp-trigger"
-      type="button"
-      :class="{ on: !!modelValue }"
-      :aria-expanded="open"
-      aria-haspopup="dialog"
-      :title="modelValue ? `Grouped by ${label}` : 'Group the runs by any field'"
-      :data-testid="testid"
-      @click="toggle"
-      @keydown.esc="open && close()"
-    >
-      <!-- fix-defect-icon-system §1c/2b.2: the GROUP BY concept reads
-           `rows` — `layers` is the Test cases entity glyph and may not
-           collide (one icon per concept) -->
-      <TorIcon
-        name="rows"
-        :size="13"
-      />
-      <span class="tgp-word">Group by</span>
-      <span
-        v-if="modelValue || !compact"
-        class="tgp-value tor-mono"
-        :class="{ none: !modelValue }"
-      >{{ modelValue ? label : 'nothing' }}</span>
-      <TorIcon
-        name="chevron-down"
-        :size="11"
-        class="tgp-chev"
-      />
-    </button>
-
+    <template #trigger="{ props: tp, pin }">
+      <button
+        v-bind="tp"
+        class="tgp-trigger"
+        type="button"
+        :class="{ on: !!modelValue }"
+        :title="modelValue ? `Grouped by ${label}` : 'Group the runs by any field'"
+        :data-testid="testid"
+        @keydown.down.prevent="pin()"
+        @keydown.up.prevent="pin()"
+      >
+        <!-- fix-defect-icon-system §1c/2b.2: the GROUP BY concept reads
+             `rows` — `layers` is the Test cases entity glyph and may not
+             collide (one icon per concept) -->
+        <TorIcon
+          name="rows"
+          :size="13"
+        />
+        <span class="tgp-word">Group by</span>
+        <span
+          v-if="modelValue || !compact"
+          class="tgp-value tor-mono"
+          :class="{ none: !modelValue }"
+        >{{ modelValue ? label : 'nothing' }}</span>
+        <TorIcon
+          name="chevron-down"
+          :size="11"
+          class="tgp-chev"
+        />
+      </button>
+    </template>
     <div
-      v-if="open"
       class="tgp-pop"
-      role="dialog"
-      aria-label="Pick a grouping field"
       :data-testid="`${testid}-popover`"
-      @keydown.esc="close()"
     >
       <input
         ref="searchEl"
@@ -569,12 +560,11 @@ const note = computed(() => dimNote(props.modelValue))
         </ul>
       </div>
     </div>
-  </div>
+  </TorPopover>
 </template>
 
 <style scoped>
 .tgp {
-  position: relative;
   display: inline-flex;
 }
 /* ── the gallery (fix-dashboards-grouping): Favorites + Templates ── */
@@ -601,7 +591,7 @@ const note = computed(() => dimNote(props.modelValue))
   font-size: var(--tor-text-2xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 .tgp-grow {
   display: flex;
@@ -751,38 +741,15 @@ const note = computed(() => dimNote(props.modelValue))
 .tgp-chev {
   color: var(--color-text-muted);
 }
-/* the popover: the unified picker's geometry + surface */
+/* the popover CONTENT (S6b: TorPopover owns the surface, positioning
+ * and the entrance — the unified picker's INTERNAL geometry stays:
+ * the two panes, the row heights, the picker width token) */
 .tgp-pop {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 41;
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  width: var(--tor-filter-picker-w);
-  max-width: calc(100vw - 48px);
-  padding: var(--tor-space-3);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-md);
-  animation: tgp-in var(--tor-motion-fast) var(--tor-ease-out);
-}
-@keyframes tgp-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tgp-pop {
-    animation: none;
-  }
+  width: 100%;
+  margin: calc(var(--tor-space-3) * -1);
 }
 .tgp-search {
   height: var(--tor-control-h);
@@ -868,7 +835,7 @@ const note = computed(() => dimNote(props.modelValue))
   font-size: var(--tor-text-2xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .tgp-row {

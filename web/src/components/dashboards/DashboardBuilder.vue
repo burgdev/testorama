@@ -23,6 +23,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { fetchWidgetData, type WidgetFetchRequest } from '@/lib/dashboardCharts'
 import { composeWidgetQuery, selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters'
 import { useDashboardDraft } from '@/composables/useDashboardDraft'
+import { installKeyRegistry, registerKey } from '@/components/ui/keys'
 import type { DashboardDoc, WidgetDataResult } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
 import DashboardGridEditor from './DashboardGridEditor.vue'
@@ -188,26 +189,33 @@ function selectWidgetFromError(message: string) {
   if (m) selectedId.value = m[1]
 }
 
-function onGlobalKeydown(e: KeyboardEvent) {
-  // text fields keep their native undo/save: the draft's Ctrl+Z /
-  // Ctrl+S never hijack typing (review should-fix 8)
-  const t = e.target
-  if (t instanceof HTMLElement) {
-    if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) return
-  }
-  const meta = e.ctrlKey || e.metaKey
-  if (!meta) return
-  if (e.key === 's' || e.key === 'S') {
-    e.preventDefault()
-    save()
-  } else if (e.key === 'z' || e.key === 'Z') {
-    e.preventDefault()
-    if (e.shiftKey) redo()
-    else undo()
-  }
-}
-onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
+// S6b (L15, the one key owner): the builder's Ctrl+S / Ctrl+Z / Ctrl+Shift+Z
+// ride the registry as SURFACE bindings — modifier combos are never
+// field-suppressed (the draft's Ctrl+Z / Ctrl+S work while typing too,
+// the review's should-fix 8 preserved by the registry's own law)
+installKeyRegistry()
+const unregisterKeys = [
+  registerKey({
+    id: 'board-builder:save',
+    key: 's',
+    mod: true,
+    scope: 'surface',
+    label: 'Save the dashboard',
+    run: () => save(),
+  }),
+  registerKey({
+    id: 'board-builder:undo',
+    key: 'z',
+    mod: true,
+    scope: 'surface',
+    label: 'Undo the last edit',
+    run: (ev) => {
+      if (ev.shiftKey) redo()
+      else undo()
+    },
+  }),
+]
+onBeforeUnmount(() => unregisterKeys.forEach((off) => off()))
 
 defineExpose({ dirty, save, normalized, selectWidgetFromError })
 </script>

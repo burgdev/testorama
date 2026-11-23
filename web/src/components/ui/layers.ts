@@ -418,6 +418,17 @@ export function resolveDirtyAsk(layer: LayerHandle, answer: 'keep' | 'discard'):
   }
 }
 
+/** is THIS layer's dirty ask traversal-armed right now? The discard
+ *  path asks before popping: armed means popLayer will fire the
+ *  replay (go(delta) once settled) and the owner must NOT push its
+ *  own fallback navigation — a push racing the replay mints an entry
+ *  and eats the Back slot (§7.3's never-a-push law, the S6b review's
+ *  finding). Not armed (the ✕-style ask never marks) means the plain
+ *  pop and the owner's own route fallback. */
+export function dirtyAskArmed(layer: LayerHandle): boolean {
+  return askedEntry === (layer as LayerEntry)
+}
+
 function markAsked(entry: LayerEntry): void {
   askedEntry = entry
 }

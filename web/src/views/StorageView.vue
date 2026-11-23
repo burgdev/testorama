@@ -164,7 +164,7 @@ onMounted(load)
         >
           <span
             v-if="refreshing"
-            class="spin"
+            class="spin tor-spin"
             aria-hidden="true"
           /> {{ refreshing ? 'Refreshing…' : 'Refresh' }}
         </button>
@@ -225,7 +225,7 @@ onMounted(load)
               <div
                 class="bar-fill"
                 :class="{ soft: quota.over_soft, unreachable: quota.quota_unreachable }"
-                :style="{ width: `${quotaPct}%` }"
+                :style="{ '--fill': quotaPct / 100 }"
               />
             </div>
             <span class="tor-nums quota-text">{{ quotaLabel }}</span>
@@ -416,7 +416,7 @@ onMounted(load)
   background: var(--color-bg-raised);
   color: var(--color-text-primary);
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color var(--tor-motion-fast) var(--tor-ease-out), border-color var(--tor-motion-fast) var(--tor-ease-out);
 }
 
 .refresh:hover:not(:disabled),
@@ -429,6 +429,9 @@ onMounted(load)
   opacity: 0.7;
 }
 
+/* S6b (L10/L12): the spinner IS the shared .tor-spin carrier class
+ * (base.css — 0.9s/rev, the deliberately mechanical period, off
+ * entirely under reduced motion); this rule only sizes it */
 .refresh .spin {
   display: inline-block;
   width: 10px;
@@ -436,20 +439,7 @@ onMounted(load)
   border: 2px solid var(--color-text-muted);
   border-top-color: transparent;
   border-radius: 50%;
-  animation: tor-spin 700ms linear infinite;
   vertical-align: -1px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .refresh .spin {
-    animation-duration: 1400ms;
-  }
-}
-
-@keyframes tor-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .refresh-err {
@@ -493,7 +483,7 @@ onMounted(load)
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 
 .stat-value {
@@ -531,10 +521,15 @@ onMounted(load)
 }
 
 .bar-fill {
+  /* S6b (§6.5): the meter animates transform: scaleX (origin left),
+   * never width — the drawn fraction rides a CSS var the transform
+   * reads, so the fill still animates on data refresh */
   height: 100%;
   background: var(--color-intent-primary-bg);
   border-radius: var(--tor-radius-pill);
-  transition: width 200ms cubic-bezier(0.25, 1, 0.5, 1);
+  transform-origin: left center;
+  transform: scaleX(var(--fill, 0));
+  transition: transform var(--tor-motion-base) var(--tor-ease-out);
 }
 
 .bar-fill.soft {
@@ -625,7 +620,7 @@ thead th {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tor-tracking-caps);
 }
 
 tbody tr:last-child td,

@@ -277,26 +277,16 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
 /* the live dot: the intent color (live is a state, not a status hue);
  * a soft opacity pulse — purposeful motion ("this board is live"),
  * transform-free and dropped under reduced motion */
+/* the live dot's pulse (S6b, §6.2 ambient): the ONE shimmer carrier
+ * from base.css — an opacity oscillation over the ambient cycle, off
+ * under reduced motion by the carrier's own rule (no local keyframes,
+ * L10/L12; the depth 0.35→0.55 is the shared preset's) */
 .ldot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--color-intent-primary-bg);
-  animation: ldot-pulse 2s var(--tor-ease-out) infinite;
-}
-@keyframes ldot-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ldot {
-    animation: none;
-  }
+  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .bbtn {
   display: inline-flex;

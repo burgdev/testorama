@@ -17,7 +17,7 @@
  * with or — Linux plus Windows reads "Linux or Windows", never an
  * empty AND. Clicking a pressed chip removes it.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { SavedFilter } from '@/api/types'
@@ -34,6 +34,7 @@ import {
 } from '@/lib/filterContexts'
 import { cloneChains, fromRsqlChains, isChip, isGroup, toRsqlChains, tokenToRsql } from '@/lib/rsql'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -60,6 +61,15 @@ const projectQuickIds = ref<string[]>([])
 const moreOpen = ref(false)
 const moreSearch = ref('')
 const rootEl = ref<HTMLElement | null>(null)
+const moreSearchEl = ref<HTMLInputElement | null>(null)
+
+/** the search takes focus when the More popover opens (the picker law:
+ *  typing is the point) */
+watch(moreOpen, (on) => {
+  if (!on) return
+  moreSearch.value = ''
+  void nextTick(() => moreSearchEl.value?.focus())
+})
 
 const annotatedIds = computed(() => props.saved.split(',').map((s) => s.trim()).filter(Boolean))
 
@@ -88,17 +98,14 @@ async function load() {
   }
 }
 onMounted(load)
-// a save (or remove) updates ?saved= → the prop changes → the list
+// the save (or remove) updates ?saved= → the prop changes → the list
 // must refetch or a freshly-saved favorite stays invisible until a
 // full page reload (the visual-pass finding)
 watch(() => props.saved, () => { void load() })
 
-onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdown))
-function onDocPointerdown(e: PointerEvent) {
-  if (!moreOpen.value) return
-  if (!rootEl.value?.contains(e.target as Node)) moreOpen.value = false
-}
+// S6b: the More popover's ENGINE is TorPopover (L4/L17's one owner —
+// outside-close and Esc ride the layer stack); the searchable rows
+// are the content and keep their own anatomy
 
 /** quick candidates: project quick list, then viewer favorites */
 const candidates = computed(() => quickChipFilters(allFilters.value, projectQuickIds.value))
@@ -252,34 +259,38 @@ function onKeydown(e: KeyboardEvent) {
       />
     </button>
 
-    <!-- the More popover: searchable overflow, scope sections -->
-    <div
+    <!-- the More popover: searchable overflow, scope sections (S6b:
+         TorPopover owns the open/close/outside/Esc engine; the trigger
+         keeps the aria wiring through the slot props) -->
+    <TorPopover
       v-if="overflow.length"
-      class="tqc-morewrap"
+      v-model:open="moreOpen"
+      kind="dialog"
+      label="More quick filters"
+      placement="bottom-start"
+      :width="340"
     >
-      <button
-        class="tqc-chip more"
-        type="button"
-        :aria-expanded="moreOpen"
-        aria-haspopup="dialog"
-        data-testid="quick-chips-more"
-        @click="moreOpen = !moreOpen"
-      >
-        <span class="tqc-label">More</span>
-        <span class="tqc-count tor-nums">{{ candidates.length }}</span>
-        <TorIcon
-          name="chevron-down"
-          :size="12"
-        />
-      </button>
+      <template #trigger="{ props: tp }">
+        <button
+          v-bind="tp"
+          class="tqc-chip more"
+          type="button"
+          data-testid="quick-chips-more"
+        >
+          <span class="tqc-label">More</span>
+          <span class="tqc-count tor-nums">{{ candidates.length }}</span>
+          <TorIcon
+            name="chevron-down"
+            :size="12"
+          />
+        </button>
+      </template>
       <div
-        v-if="moreOpen"
         class="tqc-pop"
-        role="dialog"
-        aria-label="More quick filters"
         data-testid="quick-chips-popover"
       >
         <input
+          ref="moreSearchEl"
           v-model="moreSearch"
           class="tqc-search"
           type="text"
@@ -340,7 +351,7 @@ function onKeydown(e: KeyboardEvent) {
           @click="moreOpen = false"
         >Manage saved filters</a>
       </div>
-    </div>
+    </TorPopover>
   </div>
 </template>
 
@@ -393,24 +404,14 @@ function onKeydown(e: KeyboardEvent) {
   font-size: var(--tor-text-xs);
 }
 /* the More popover */
-.tqc-morewrap {
-  position: relative;
-}
+/* the More content (S6b: TorPopover owns the surface and the
+ * positioning — this is the CONTENT; the negative margin eats the
+ * panel's padding so the sections read as before) */
 .tqc-pop {
-  position: absolute;
-  z-index: 41;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 340px;
-  max-width: calc(100vw - 48px);
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  padding: var(--tor-space-3);
-  background: var(--color-bg-overlay);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  box-shadow: var(--tor-shadow-md);
+  margin: calc(var(--tor-space-3) * -1);
 }
 .tqc-search {
   height: 28px;
@@ -428,7 +429,7 @@ function onKeydown(e: KeyboardEvent) {
   font-size: var(--tor-text-2xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .tqc-row {

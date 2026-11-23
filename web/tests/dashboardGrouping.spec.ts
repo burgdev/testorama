@@ -133,8 +133,10 @@ describe('the filter bar carries the same picker', () => {
 
     await trigger.trigger('click')
     await flushPromises()
-    // the Run group's verdict dimension
-    await wrapper.find('[data-testid="board-group-by-field-verdict"]').trigger('click')
+    // the Run group's verdict dimension (S6b: the picker rides
+    // TorPopover — the panel teleports, so the field reads through the
+    // document)
+    document.querySelector<HTMLElement>('[data-testid="board-group-by-field-verdict"]')!.click()
     await flushPromises()
     expect(router.currentRoute.value.query.group_by).toBe('verdict')
     wrapper.unmount()

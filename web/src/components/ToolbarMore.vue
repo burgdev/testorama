@@ -5,17 +5,16 @@
  * the shell's More grammar (BottomBar's aria-expanded trigger, the
  * MilestonesTable row menu's .pop.menu house popover) — while the
  * primary actions stay inline. Toggle items carry their state as the
- * check glyph (never color alone); the menu owns the overlay laws
- * (§2.6): Escape closes, a pointerdown outside closes, focus returns
- * to the trigger.
+ * check glyph (never color alone).
  *
- * Rendered in place (absolute under the trigger): toolbars sit outside
- * every [data-scroll] scroller, so no paint containment traps the
- * popover — the milestones ROW menu is the one that teleports (its
- * table scroller is contained; see MilestonesTable).
+ * S6b: the ENGINE is TorPopover (L4/L15's one owner — outside-close,
+ * Esc and the focus return ride the layer stack; §7.8's ladder row:
+ * "right rung, TorPopover"); the menu's own anatomy (the house
+ * .pop.menu rows) is the content and is unchanged.
  */
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 /** one menu row: a verb or a view toggle (on → the check glyph) */
 export interface ToolbarMoreItem {
@@ -39,78 +38,48 @@ const props = defineProps<{
 }>()
 
 const open = ref(false)
-const rootEl = useTemplateRef<HTMLElement>('rootEl')
-const triggerEl = useTemplateRef<HTMLButtonElement>('triggerEl')
-
 const anyOff = computed(() => props.items.some((it) => it.on))
 
-function toggle() {
-  open.value = !open.value
-}
-
-/** fire one item: close first (the menu is a means, not a place), hand
- *  focus back to the trigger (§2.6), then run the verb */
+/** fire one item: close first (the menu is a means, not a place), then
+ * run the verb — the stack returns focus to the trigger (§2.6) */
 function fire(it: ToolbarMoreItem) {
   if (it.disabled) return
   open.value = false
-  triggerEl.value?.focus()
   it.action()
 }
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    open.value = false
-    triggerEl.value?.focus()
-  }
-}
-
-/** a pointerdown outside closes (the popover law; the hand-rolled row
- *  menus predate it — new surfaces ship it) */
-function onDocPointerdown(e: PointerEvent) {
-  if (!rootEl.value?.contains(e.target as Node)) open.value = false
-}
-
-watch(open, (v) => {
-  if (v) document.addEventListener('pointerdown', onDocPointerdown)
-  else document.removeEventListener('pointerdown', onDocPointerdown)
-})
-
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdown))
 </script>
 
 <template>
-  <div
-    ref="rootEl"
-    class="tmore"
-    @keydown="onKeydown"
+  <TorPopover
+    v-model:open="open"
+    kind="menu"
+    :label="label"
+    placement="bottom-end"
   >
-    <button
-      ref="triggerEl"
-      class="tmore-btn"
-      type="button"
-      :aria-expanded="open"
-      aria-haspopup="menu"
-      :aria-label="label"
-      :data-testid="testid"
-      @click="toggle"
-    >
-      <TorIcon
-        name="more"
-        :size="16"
-      />
-      <!-- the quiet state dot: a toggle is ON behind this menu (the
-           check glyphs live inside; the trigger says it at rest) -->
-      <span
-        v-if="anyOff"
-        class="tmore-on"
-        aria-hidden="true"
-      />
-    </button>
+    <template #trigger="{ props: tp }">
+      <button
+        v-bind="tp"
+        class="tmore-btn"
+        type="button"
+        :aria-label="label"
+        :data-testid="testid"
+      >
+        <TorIcon
+          name="more"
+          :size="16"
+        />
+        <!-- the quiet state dot: a toggle is ON behind this menu (the
+             check glyphs live inside; the trigger says it at rest) -->
+        <span
+          v-if="anyOff"
+          class="tmore-on"
+          aria-hidden="true"
+        />
+      </button>
+    </template>
     <div
-      v-if="open"
       class="pop menu"
-      role="menu"
-      :aria-label="label"
+      data-testid="tmore-menu"
     >
       <button
         v-for="it in items"
@@ -138,12 +107,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdo
         />
       </button>
     </div>
-  </div>
+  </TorPopover>
 </template>
 
 <style scoped>
 .tmore {
-  position: relative;
   display: inline-flex;
 }
 .tmore-btn {
@@ -174,21 +142,17 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointerdo
   border-radius: var(--tor-radius-pill);
   background: var(--color-intent-primary-bg);
 }
-/* the house popover (MilestonesTable's .pop.menu grammar, verbatim) */
+/* the house menu rows (MilestonesTable's .pop.menu grammar, verbatim;
+ * S6b: TorPopover owns the surface — this is the CONTENT, and the
+ * negative margin eats the panel's padding so the row inset reads as
+ * the house grammar) */
 .pop.menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  z-index: 25;
-  min-width: 200px;
-  padding: var(--tor-space-1);
   display: flex;
   flex-direction: column;
   gap: 1px;
-  background: var(--color-bg-overlay);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  box-shadow: var(--tor-shadow-overlay);
+  min-width: 200px;
+  margin: calc(var(--tor-space-3) * -1);
+  padding: var(--tor-space-1);
 }
 .menu-item {
   display: flex;

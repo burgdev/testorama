@@ -280,20 +280,25 @@ describe('latest-per-group (the "just the last for each group" ask)', () => {
 })
 
 describe('the grouping picker (the TorFilter way)', () => {
+  // S6b: the picker rides TorPopover — the panel TELEPORTS to the
+  // layer container (a body child), so the popover reads go through
+  // the document, never wrapper.find (the RunSwitcher precedent)
+  const bodyQ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!
+  const bodyHas = (sel: string): boolean => !!document.querySelector(sel)
+
   it('offers the project label kinds through the registries (one row per device serial)', async () => {
     const wrapper = await mountReal({})
     await wrapper.find('[data-testid="group-by"]').trigger('click')
     await flushPromises()
-    const pop = wrapper.find('[data-testid="group-by-popover"]')
-    expect(pop.exists()).toBe(true)
+    expect(bodyHas('[data-testid="group-by-popover"]')).toBe(true)
     // the Label group is reachable in the nav...
-    await wrapper.find('[data-testid="group-by-nav-label"]').trigger('click')
+    bodyQ('[data-testid="group-by-nav-label"]').click()
+    await flushPromises()
     // ...and label.serial is offered
-    const field = wrapper.find('[data-testid="group-by-field-label.serial"]')
-    expect(field.exists()).toBe(true)
-    expect(field.text()).toContain('serial')
+    const field = bodyQ('[data-testid="group-by-field-label.serial"]')
+    expect(field.textContent).toContain('serial')
     // picking it writes the URL
-    await field.trigger('click')
+    field.click()
     await flushPromises()
     expect(router.currentRoute.value.query.group_by).toBe('label.serial')
     wrapper.unmount()
@@ -303,14 +308,18 @@ describe('the grouping picker (the TorFilter way)', () => {
     const wrapper = await mountReal({})
     await wrapper.find('[data-testid="group-by"]').trigger('click')
     await flushPromises()
-    await wrapper.find('[data-testid="group-by-search"]').setValue('seri')
+    const setSearch = (v: string) => {
+      const el = bodyQ<HTMLInputElement>('[data-testid="group-by-search"]')
+      el.value = v
+      el.dispatchEvent(new Event('input'))
+    }
+    setSearch('seri')
     await flushPromises()
-    const list = wrapper.find('[data-testid="group-by-list"]')
-    expect(list.text()).toContain('label.serial')
+    expect(bodyQ('[data-testid="group-by-list"]').textContent).toContain('label.serial')
     // a miss answers honestly
-    await wrapper.find('[data-testid="group-by-search"]').setValue('zzznothing')
+    setSearch('zzznothing')
     await flushPromises()
-    expect(wrapper.find('[data-testid="group-by-list"]').text()).toContain('No matching field')
+    expect(bodyQ('[data-testid="group-by-list"]').textContent).toContain('No matching field')
     wrapper.unmount()
   })
 })

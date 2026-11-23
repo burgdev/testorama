@@ -375,7 +375,7 @@ h1 {
   margin: 0;
   font-size: var(--tor-text-lg);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
 }
 .form {
   display: flex;
@@ -405,9 +405,10 @@ h1 {
   font: inherit;
   font-size: var(--tor-text-base);
 }
+/* S6b (L14): the local focus outline retired — the global
+ * :focus-visible ring owns focus indication */
 .field input:focus {
   border-color: var(--color-focus-ring);
-  outline: none;
 }
 .primary {
   height: 34px;
@@ -492,7 +493,6 @@ h1 {
 }
 .ghost.sso:focus-visible {
   border-color: var(--color-focus-ring);
-  outline: none;
 }
 .divider {
   display: flex;

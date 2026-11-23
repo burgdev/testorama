@@ -24,7 +24,7 @@ import { usePref } from '@/stores/prefs'
 import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, VirtualProject } from '@/api/types'
-import { passRatePct, relTime } from '@/lib/format'
+import { passRatePct, relTime, EMPTY_VALUE } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
@@ -35,6 +35,7 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
 
 const router = useRouter()
 const projects = useProjectsStore()
@@ -131,7 +132,7 @@ const loading = ref(true)
  *  runs feed the pass curve, runs[0] is the latest verdict/counters) */
 const TREND_RUNS = 12
 const runsByProject = ref<Record<string, TestRunItem[]>>({})
-/** latest testrun per project id (runs[0]; a miss is an honest '—',
+/** latest testrun per project id (runs[0]; a miss is an honest EMPTY_VALUE,
  *  never a blocker for the dashboard itself) */
 const latest = computed<Record<string, TestRunItem>>(() => {
   const out: Record<string, TestRunItem> = {}
@@ -219,7 +220,7 @@ const recentId = computed(() => {
  *  counts as passed; the report's summary and this column agree. */
 function passRate(p: { id: string }): string {
   const r = passPctOf(p.id)
-  return r === null ? '—' : `${r}%`
+  return r === null ? EMPTY_VALUE : `${r}%`
 }
 function passPctOf(id: string): number | null {
   const l = latest.value[id]
@@ -489,7 +490,7 @@ function retry() {
                   :stroke-dasharray="`${((c.pct ?? 0) / 100) * RING_C} ${RING_C}`"
                 />
               </svg>
-              <span class="ring-num tor-nums">{{ c.pct ?? '—' }}</span>
+              <span class="ring-num tor-nums">{{ c.pct ?? EMPTY_VALUE }}</span>
             </span>
             <span
               v-else
@@ -653,7 +654,7 @@ function retry() {
                 {{ p.testruns }}
               </td>
               <td class="muted tor-nums">
-                {{ p.lastTestRunAt ? relTime(p.lastTestRunAt) : '—' }}
+                {{ p.lastTestRunAt ? relTime(p.lastTestRunAt) : EMPTY_VALUE }}
               </td>
             </tr>
           </tbody>
@@ -661,106 +662,78 @@ function retry() {
       </div>
     </template>
 
-    <!-- New project dialog: the house backdrop/dialog vocabulary
-         (FilterHelpDialog), the login form's field grammar. Esc closes,
-         Enter submits (native form), focus starts in the name field. -->
-    <div
-      v-if="dialogOpen"
-      class="backdrop"
-      @click.self="closeCreateDialog"
-      @keydown.esc="closeCreateDialog"
-    >
-      <div
-        class="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Create project"
-        data-testid="project-create-dialog"
+    <!-- New project dialog (S6b: TorDialog — §7.8's "right rung, wrong
+         engine" fixed; the stack owns Esc, focus and the mask tap) -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
+    <TorDialog transient :open="dialogOpen" title="New project" :width="560" data-testid="project-create-dialog" @update:open="(v: boolean) => v || closeCreateDialog()">
+      <form
+        class="dialog-body"
+        @submit.prevent="createProject"
       >
-        <div class="dialog-head">
-          <h3>New project</h3>
+        <label class="field">
+          <span>Name</span>
+          <input
+            ref="nameInput"
+            v-model="newName"
+            type="text"
+            class="tor-ring-inset"
+            maxlength="128"
+            autocomplete="off"
+            spellcheck="false"
+            data-testid="project-create-name"
+            :disabled="creating"
+          >
+        </label>
+        <p
+          v-if="previewSlug"
+          class="slug-hint tor-mono"
+        >
+          id: {{ previewSlug }}
+        </p>
+        <label class="field">
+          <span>Description <em>(optional)</em></span>
+          <input
+            v-model="newDescription"
+            type="text"
+            class="tor-ring-inset"
+            maxlength="1024"
+            autocomplete="off"
+            data-testid="project-create-description"
+            :disabled="creating"
+          >
+        </label>
+        <p
+          v-if="createError"
+          class="error"
+          role="alert"
+          data-testid="project-create-error"
+        >
+          <TorIcon
+            name="alert"
+            :size="13"
+          />
+          {{ createError }}
+        </p>
+        <div class="dialog-actions">
           <button
-            class="dlg-x"
             type="button"
-            aria-label="Close"
+            class="ghost"
             :disabled="creating"
             @click="closeCreateDialog"
           >
-            <TorIcon
-              name="x"
-              :size="14"
-            />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="primary"
+            :disabled="creating || !newName.trim()"
+            data-testid="project-create-submit"
+          >
+            {{ creating ? 'Creating…' : 'Create project' }}
           </button>
         </div>
-        <form
-          class="dialog-body"
-          @submit.prevent="createProject"
-        >
-          <label class="field">
-            <span>Name</span>
-            <input
-              ref="nameInput"
-              v-model="newName"
-              type="text"
-              class="tor-ring-inset"
-              maxlength="128"
-              autocomplete="off"
-              spellcheck="false"
-              data-testid="project-create-name"
-              :disabled="creating"
-            >
-          </label>
-          <p
-            v-if="previewSlug"
-            class="slug-hint tor-mono"
-          >
-            id: {{ previewSlug }}
-          </p>
-          <label class="field">
-            <span>Description <em>(optional)</em></span>
-            <input
-              v-model="newDescription"
-              type="text"
-              class="tor-ring-inset"
-              maxlength="1024"
-              autocomplete="off"
-              data-testid="project-create-description"
-              :disabled="creating"
-            >
-          </label>
-          <p
-            v-if="createError"
-            class="error"
-            role="alert"
-            data-testid="project-create-error"
-          >
-            <TorIcon
-              name="alert"
-              :size="13"
-            />
-            {{ createError }}
-          </p>
-          <div class="dialog-actions">
-            <button
-              type="button"
-              class="ghost"
-              :disabled="creating"
-              @click="closeCreateDialog"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              class="primary"
-              :disabled="creating || !newName.trim()"
-              data-testid="project-create-submit"
-            >
-              {{ creating ? 'Creating…' : 'Create project' }}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </TorDialog>
   </section>
 </template>
 
@@ -781,7 +754,7 @@ function retry() {
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
 }
 .subtitle {
   margin: 2px 0 0;
@@ -820,65 +793,8 @@ function retry() {
   border-color: var(--color-intent-primary-bg-active);
 }
 
-/* the create dialog: the house backdrop/dialog vocabulary */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  background: color-mix(in oklab, var(--color-bg-canvas) 60%, transparent);
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 8vh var(--tor-space-4) var(--tor-space-4);
-}
-.dialog {
-  width: 440px;
-  max-width: 100%;
-  background: var(--color-bg-overlay);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  box-shadow: var(--tor-shadow-overlay);
-  padding: var(--tor-space-4);
-  animation: dialog-rise 200ms var(--tor-ease-out);
-}
-@keyframes dialog-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dialog {
-    animation: none;
-  }
-}
-.dialog-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--tor-space-3);
-}
-.dialog-head h3 {
-  margin: 0;
-  font-size: var(--tor-text-lg);
-}
-.dlg-x {
-  border: 0;
-  background: none;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-lg);
-  cursor: pointer;
-  padding: 2px 8px;
-  border-radius: var(--tor-radius-control);
-}
-.dlg-x:hover {
-  color: var(--color-text-primary);
-  background: var(--color-row-bg-hover);
-}
+/* the create dialog's BODY (S6b: TorDialog owns the surface, the
+ * header and the footer; the form grammar below stays) */
 .dialog-body {
   display: flex;
   flex-direction: column;
@@ -1038,7 +954,7 @@ function retry() {
   min-width: 0;
   font-size: var(--tor-text-lg);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
   color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1127,7 +1043,7 @@ function retry() {
 /* unstable (Testorama verdict): amber, the warning family — same
  * binding the status dots use */
 .pc-ring.v-unstable .ring-arc {
-  stroke: var(--tor-status-unstable-text, #b45309);
+  stroke: var(--tor-status-unstable-text);
 }
 /* no-results (fix-honest-verdicts, audit C1): the arc never draws
  * (pass rate is null — dasharray 0), but the class law stays complete:
@@ -1207,7 +1123,7 @@ function retry() {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tor-tracking-caps);
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-canvas);

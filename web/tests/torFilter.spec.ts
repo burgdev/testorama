@@ -307,9 +307,14 @@ describe('quick chips (§4)', () => {
     expect(chips.length).toBe(6)
     expect(w.find('[data-testid="quick-chips-more"]').exists()).toBe(true)
     await w.get('[data-testid="quick-chips-more"]').trigger('click')
-    expect(w.find('[data-testid="quick-chips-popover"]').exists()).toBe(true)
-    await w.get('[data-testid="quick-chips-search"]').setValue('Filter 8')
-    expect(w.findAll('.tqc-rowbtn').length).toBe(1)
+    // S6b: the More popover rides TorPopover — the panel teleports to
+    // the layer container (a body child); it reads through the document
+    expect(!!document.querySelector('[data-testid="quick-chips-popover"]')).toBe(true)
+    const search = document.querySelector<HTMLInputElement>('[data-testid="quick-chips-search"]')!
+    search.value = 'Filter 8'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(document.querySelectorAll('.tqc-rowbtn').length).toBe(1)
   })
 })
 

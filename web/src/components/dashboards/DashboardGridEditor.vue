@@ -637,11 +637,11 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
 /* the one-shot 320ms accent pulse on first-fit placement (§3.4) —
  * transform/opacity only, and skipped entirely under reduced motion */
 :deep(.vgl-item.pulse) {
-  animation: tor-pulse var(--tor-motion-slow) var(--tor-ease-out);
-}
-@keyframes tor-pulse {
-  0% { outline: 2px solid var(--color-intent-primary-bg); outline-offset: 3px; }
-  100% { outline: 2px solid transparent; outline-offset: 3px; }
+  /* S6b (L12): the one-shot placement pulse collapses onto the shared
+   * tor-flash preset (§6.5 — the 23 local keyframes die into the
+   * base.css set; a background flash reads as clearly as the outline
+   * ring and survives forced-colors better) */
+  animation: tor-flash var(--tor-motion-slow) var(--tor-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
   :deep(.vgl-item.pulse) {

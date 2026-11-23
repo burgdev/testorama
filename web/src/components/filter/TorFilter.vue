@@ -63,6 +63,8 @@ import {
 } from '@/lib/rsql'
 import TorIcon from '@/components/TorIcon.vue'
 import FilterHelpDialog from '@/components/FilterHelpDialog.vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
+import { popLayer, pushLayer, type LayerHandle } from '@/components/ui/layers'
 import TorFilterPicker from './TorFilterPicker.vue'
 import TorFilterValueStep from './TorFilterValueStep.vue'
 import TorFilterLane from './TorFilterLane.vue'
@@ -633,6 +635,19 @@ function closePopovers(keepEditing = false) {
     scheduleCollapse()
     void nextTick(() => scheduleFit())
   }
+  // §3.4's focus return (the panels are not teleported, so the stack's
+  // container check cannot see their focus): a close that orphaned
+  // PANEL focus onto <body> returns it to the bar's input — the
+  // layer's opener. Focus that was already elsewhere (the input
+  // itself, plain body) is left exactly where it was: the collapse
+  // law reads body focus as "focus left the bar"
+  const panel = rootEl.value?.querySelector('.torf-pop')
+  const wasInPanel = !!(panel && document.activeElement instanceof Node && panel.contains(document.activeElement))
+  if (wasInPanel) {
+    void nextTick(() => {
+      if (document.activeElement === document.body) inputEl.value?.focus()
+    })
+  }
 }
 
 /** the outside-click guard (naive-ui menus teleport to body) */
@@ -643,9 +658,55 @@ function onDocPointerdown(e: PointerEvent) {
   if (t instanceof Element && (t.closest('.n-base-select-menu') || t.closest('.v-binder-follower-container'))) return
   closePopovers()
 }
+// S6b: the anchored popovers adopt the LAYER STACK's core (§7.3): Esc
+// (the one capture-phase owner), Back (one press closes the popover,
+// not the page) and every confirmed route change (closeTransient) now
+// close them through the stack — the panel GEOMETRY stays the
+// fix-filter-unification law (in-root, under the bar, the inline
+// in-dialog variant), so the panels cannot ride TorPopover's
+// teleported engine; the one engine bit that stays local is the
+// outside-tap close below (the L4 waiver, counted in known/S6b.json).
+let popLayerHandle: LayerHandle | null = null
+watch([popKind, () => props.pickersInline], ([kind, inline]) => {
+  if (inline) {
+    // inline popovers live INSIDE a host layer (the expand dialog):
+    // the dialog's own layer is the rung; no layer of their own
+    if (popLayerHandle) {
+      const h = popLayerHandle
+      popLayerHandle = null
+      popLayer(h)
+    }
+    return
+  }
+  if (kind && !popLayerHandle) {
+    popLayerHandle = pushLayer({
+      id: 'torf-pop',
+      modal: false,
+      urlBacked: false,
+      focusOnOpen: false,
+      // opener NULL by design: the panels are not teleported, so the
+      // stack's container cannot see their focus — its body-focus
+      // return clause would land focus on the input after EVERY Esc
+      // close (re-arming the editing overlay the close was collapsing).
+      // closePopovers owns the focus return for panel-orphaned focus.
+      opener: null,
+      close: () => closePopovers(),
+    })
+  } else if (!kind && popLayerHandle) {
+    const h = popLayerHandle
+    popLayerHandle = null
+    popLayer(h)
+  }
+})
+// design-law-ok L4: the bar's anchored overlays keep the fix-filter-unification geometry law (in-root panels, the inline dialog variant), so they cannot ride TorPopover's teleported outside engine; the stack owns Esc/Back/route-close and this stays the bar's one local outside-tap close
 onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocPointerdown)
+  if (popLayerHandle) {
+    const h = popLayerHandle
+    popLayerHandle = null
+    popLayer(h)
+  }
   if (collapseTimer) clearTimeout(collapseTimer)
   editStore.set(false)
   if (ro) ro.disconnect()
@@ -962,7 +1023,6 @@ async function saveCurrent() {
 // ── the expand dialog (§2.3) ──────────────────────────────────────────
 
 const draft = ref('')
-const dialogPanelEl = ref<HTMLElement | null>(null)
 const rsqlLane = ref('')
 /** EXPERT MODE (fix 3): the raw RSQL lane is hidden by default (the
  *  old power-mode law); switched on it renders syntax-highlighted
@@ -977,7 +1037,6 @@ function openDialog() {
   expertMode.value = false
   dialogOpen.value = true
   popKind.value = null
-  void nextTick(() => dialogPanelEl.value?.focus())
 }
 
 function syncLane() {
@@ -2198,8 +2257,6 @@ defineExpose({
       v-else-if="popKind === 'cond' && condWork"
       class="torf-pop cond"
       :class="{ inline: pickersInline }"
-      role="dialog"
-      :aria-label="`Condition ${condWork.key}`"
       data-testid="filter-popover"
       @keydown.esc="closePopovers()"
     >
@@ -2224,8 +2281,6 @@ defineExpose({
     <div
       v-else-if="popKind === 'save'"
       class="torf-pop save"
-      role="dialog"
-      aria-label="Save this query as a filter"
       data-testid="filter-save-popover"
       @keydown.esc="closePopovers()"
     >
@@ -2303,9 +2358,7 @@ defineExpose({
       v-else-if="popKind === 'named' && namedCard"
       ref="namedPanelEl"
       class="torf-pop named"
-      role="dialog"
       tabindex="-1"
-      :aria-label="`Saved filter ${namedCard.name}`"
       data-testid="filter-named-card"
       @keydown.esc="closePopovers()"
     >
@@ -2423,130 +2476,103 @@ defineExpose({
       </template>
     </div>
 
-    <!-- the expand dialog (§2.3): a DRAFT, never auto-applied -->
-    <Teleport to="body">
+    <!-- the expand dialog (§2.3): a DRAFT, never auto-applied (S6b:
+         TorDialog — the stack owns Esc, focus and the mask tap; the
+         inline pickers inside ride their own component-scoped Esc) -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
+    <TorDialog transient :open="dialogOpen" :title="`Filter ${noun}`" :width="640" data-testid="filter-dialog" @update:open="(v: boolean) => (dialogOpen = v)">
       <div
-        v-if="dialogOpen"
-        class="torf-backdrop"
-        @pointerdown.self="dialogOpen = false"
+        class="torf-dialog-body"
+        @keydown.ctrl.enter.prevent="applyDialog"
+        @keydown.meta.enter.prevent="applyDialog"
       >
-        <div
-          ref="dialogPanelEl"
-          class="torf-dialog"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="`Filter ${noun}`"
-          tabindex="-1"
-          data-testid="filter-dialog"
-          @keydown.esc.stop="dialogOpen = false"
-          @keydown.ctrl.enter.prevent="applyDialog"
-          @keydown.meta.enter.prevent="applyDialog"
-        >
-          <div class="torf-dialog-head">
-            <p class="pop-title">
-              Filter {{ noun }}
-            </p>
-            <button
-              class="torf-action"
-              type="button"
-              aria-label="Close"
-              @click="dialogOpen = false"
+        <TorFilter
+          :filter="draft"
+          :context="context"
+          layout="block"
+          :project="project"
+          pickers-inline
+          embedded
+          @update:filter="(v) => { draft = v; syncLane() }"
+        />
+        <!-- EXPERT MODE (fix 3): the raw RSQL lane is OFF by default
+             (the old power-mode law); on = syntax-highlighted,
+             two-way synced with the tokens above -->
+        <div class="torf-expert">
+          <label class="torf-expert-toggle">
+            <input
+              type="checkbox"
+              class="switch"
+              role="switch"
+              :checked="expertMode"
+              aria-label="Expert mode: edit the raw RSQL"
+              data-testid="filter-dialog-expert"
+              @change="expertMode = ($event.target as HTMLInputElement).checked"
             >
-              <TorIcon
-                name="x"
-                :size="13"
-              />
-            </button>
-          </div>
-          <TorFilter
-            :filter="draft"
-            :context="context"
-            layout="block"
-            :project="project"
-            pickers-inline
-            embedded
-            @update:filter="(v) => { draft = v; syncLane() }"
-          />
-          <!-- EXPERT MODE (fix 3): the raw RSQL lane is OFF by default
-               (the old power-mode law); on = syntax-highlighted,
-               two-way synced with the tokens above -->
-          <div class="torf-expert">
-            <label class="torf-expert-toggle">
-              <input
-                type="checkbox"
-                class="switch"
-                role="switch"
-                :checked="expertMode"
-                aria-label="Expert mode: edit the raw RSQL"
-                data-testid="filter-dialog-expert"
-                @change="expertMode = ($event.target as HTMLInputElement).checked"
-              >
-              <span class="torf-expert-label">Expert mode</span>
-              <span class="torf-expert-note">Edit the raw RSQL</span>
-            </label>
-            <div
-              v-if="expertMode"
-              ref="laneWrapEl"
-              class="torf-lanewrap"
-              data-testid="filter-dialog-rsql-lane"
-            >
-              <pre
-                class="torf-lane-hl tor-mono"
-                aria-hidden="true"
-              ><template
-                 v-for="(s, i) in rsqlSpans"
-                 :key="i"
-               ><span :class="`hl-${s.kind}`">{{ s.text }}</span></template><br></pre>
-              <textarea
-                v-model="rsqlLane"
-                class="torf-lane tor-mono"
-                rows="4"
-                aria-label="Raw RSQL"
-                data-testid="filter-dialog-rsql"
-                spellcheck="false"
-                @input="draft = rsqlLane"
-                @scroll="onLaneScroll"
-              />
-            </div>
-          </div>
-          <div class="torf-dialog-foot">
-            <button
-              class="named-btn"
-              type="button"
-              @click="helpOpen = true"
-            >
-              Help
-            </button>
-            <span class="torf-dialog-spacer" />
-            <!-- the order semantics, in the dialog where the full query is
-                 edited (fix-report-defects-ux task 8): one honest line —
-                 the reader never has to open Help to learn why a;b,c
-                 filters the way it does -->
-            <span class="torf-dialog-order">AND (;) binds tighter than OR (,); parentheses group</span>
-            <button
-              class="named-btn"
-              type="button"
-              data-testid="filter-dialog-cancel"
-              @click="dialogOpen = false"
-            >
-              Cancel
-            </button>
-            <button
-              class="named-btn primary"
-              type="button"
-              data-testid="filter-dialog-apply"
-              @click="applyDialog"
-            >
-              Apply
-            </button>
+            <span class="torf-expert-label">Expert mode</span>
+            <span class="torf-expert-note">Edit the raw RSQL</span>
+          </label>
+          <div
+            v-if="expertMode"
+            ref="laneWrapEl"
+            class="torf-lanewrap"
+            data-testid="filter-dialog-rsql-lane"
+          >
+            <pre
+              class="torf-lane-hl tor-mono"
+              aria-hidden="true"
+            ><template
+               v-for="(s, i) in rsqlSpans"
+               :key="i"
+             ><span :class="`hl-${s.kind}`">{{ s.text }}</span></template><br></pre>
+            <textarea
+              v-model="rsqlLane"
+              class="torf-lane tor-mono"
+              rows="4"
+              aria-label="Raw RSQL"
+              data-testid="filter-dialog-rsql"
+              spellcheck="false"
+              @input="draft = rsqlLane"
+              @scroll="onLaneScroll"
+            />
           </div>
         </div>
       </div>
-    </Teleport>
+      <template #footer>
+        <button
+          class="named-btn"
+          type="button"
+          @click="helpOpen = true"
+        >
+          Help
+        </button>
+        <!-- the order semantics, in the dialog where the full query is
+             edited (fix-report-defects-ux task 8): one honest line —
+             the reader never has to open Help to learn why a;b,c
+             filters the way it does -->
+        <span class="torf-dialog-order">AND (;) binds tighter than OR (,); parentheses group</span>
+        <button
+          class="named-btn"
+          type="button"
+          data-testid="filter-dialog-cancel"
+          @click="dialogOpen = false"
+        >
+          Cancel
+        </button>
+        <button
+          class="named-btn primary"
+          type="button"
+          data-testid="filter-dialog-apply"
+          @click="applyDialog"
+        >
+          Apply
+        </button>
+      </template>
+    </TorDialog>
 
     <FilterHelpDialog
-      v-if="helpOpen"
-      @close="helpOpen = false"
+      :open="helpOpen"
+      @update:open="(v: boolean) => (helpOpen = v)"
     />
   </div>
 </template>
@@ -2636,7 +2662,7 @@ defineExpose({
   flex-wrap: wrap;
   max-height: var(--tor-filter-max-h);
   overflow-y: auto;
-  animation: torf-reveal var(--tor-motion-fast) var(--tor-ease-out);
+  animation: tor-fade-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 .torf-bar.editing .inputrow {
   position: sticky;
@@ -2644,14 +2670,6 @@ defineExpose({
   background: inherit;
   margin: calc(var(--tor-filter-gap) * -1) 0;
   padding: var(--tor-filter-gap) 0;
-}
-@keyframes torf-reveal {
-  from {
-    clip-path: inset(0 0 calc(100% - var(--tor-control-h)) 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
 }
 /* the block layout (§2.4): in-flow wrap, 5 lines then scroll */
 .torf-bar.block {
@@ -2796,15 +2814,7 @@ defineExpose({
   font-size: var(--tor-text-xs);
   padding: 0 2px 0 6px;
   cursor: pointer;
-  animation: torf-named-in var(--tor-motion-fast) var(--tor-ease-out);
-}
-@keyframes torf-named-in {
-  from {
-    opacity: 0.4;
-  }
-  to {
-    opacity: 1;
-  }
+  animation: tor-fade-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 .named-name {
   font-weight: 600;
@@ -2911,9 +2921,6 @@ defineExpose({
   font-size: var(--tor-text-sm);
   padding: 0 4px;
 }
-.torf-input:focus {
-  outline: none;
-}
 .torf-input::placeholder {
   color: var(--color-text-muted);
 }
@@ -2970,17 +2977,7 @@ defineExpose({
   border-radius: var(--tor-radius-popover);
   box-shadow: var(--tor-shadow-md);
   padding: var(--tor-space-3);
-  animation: torf-pop-in var(--tor-motion-fast) var(--tor-ease-out);
-}
-@keyframes torf-pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  animation: tor-pop-in var(--tor-motion-base) var(--tor-ease-out);
 }
 .torf-pop.cond,
 .torf-pop.save,
@@ -3001,7 +2998,7 @@ defineExpose({
   font-size: var(--tor-text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .pop-note {
@@ -3170,36 +3167,39 @@ defineExpose({
   max-width: none;
 }
 
-/* the expand dialog */
-.torf-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 10vh var(--tor-space-4) var(--tor-space-4);
-  background: color-mix(in oklab, var(--color-text-primary) 24%, transparent);
-}
-.torf-dialog {
-  width: var(--tor-filter-dialog-w);
-  max-width: calc(100vw - 48px);
-  max-height: 80vh;
-  overflow-y: auto;
+/* the expand dialog's BODY (S6b: TorDialog owns the surface, the
+ * header and the footer bar; these are the dialog's inner layout) */
+.torf-dialog-body {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-  padding: var(--tor-space-4);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay);
 }
-.torf-dialog-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.torf-dialog-order {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+/* ── the inline popover variant (fix 4): nested in a dialog, the
+ * picker/value-step render IN FLOW — the dialog body scrolls, the
+ * footer is pushed down, never covered or clipped ── */
+.torf-pop.inline {
+  position: static;
+  margin-top: var(--tor-space-2);
+  box-shadow: none;
+  animation: none;
+  max-width: none;
+}
+.torf-pop.inline .tfp {
+  width: 100%;
+  max-width: none;
+}
+
+/* the expand dialog (S6b): TorDialog owns the surface, header and
+ * footer bar — only the inner lane/expert styles remain */
 .torf-lane {
   width: 100%;
   box-sizing: border-box;
@@ -3293,22 +3293,6 @@ defineExpose({
 .hl-sep {
   color: var(--color-text-muted);
 }
-.torf-dialog-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-}
-.torf-dialog-spacer {
-  flex: 1;
-}
-/* the order-semantics line (task 8): quiet, one line, beside the
- * footer's Help — the grammar's precedence in plain words */
-.torf-dialog-order {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-  white-space: nowrap;
-}
-
 /* ── the text-mode shell ───────────────────────────────────────────── */
 .torf-text {
   display: flex;
@@ -3337,9 +3321,6 @@ defineExpose({
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
-}
-.torf-textinput:focus {
-  outline: none;
 }
 .torf-textinput::placeholder {
   color: var(--color-text-muted);
@@ -3378,7 +3359,7 @@ defineExpose({
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
-  animation: torf-reslot 120ms var(--tor-ease-out);
+  animation: tor-fade-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 .grp-bracket {
   color: var(--color-text-muted);
@@ -3450,9 +3431,10 @@ defineExpose({
   align-self: stretch;
   border-radius: 0;
   background: var(--color-border-subtle);
-  transition:
-    background 120ms var(--tor-ease-out),
-    width 120ms var(--tor-ease-out);
+  /* S6b (L10/L11): the caret's growth is LAYOUT during a drag — it
+   * snaps 1:1 with the pointer (§6.3's splitter law); only the
+   * highlight color animates, on the token duration */
+  transition: background var(--tor-motion-fast) var(--tor-ease-out);
 }
 .torf-dropzone.orz {
   width: 18px;
@@ -3492,16 +3474,6 @@ defineExpose({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-@keyframes torf-reslot {
-  from {
-    transform: translateX(3px);
-    opacity: 0.4;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

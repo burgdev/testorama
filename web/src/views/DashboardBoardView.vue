@@ -3,9 +3,12 @@
  * DashboardBoardView (M5 → add-dashboard-refactoring §2.1, slice B): ONE
  * custom dashboard under the shell — the same component serves both
  * nested children: `board` (view) and `board-edit` (the builder). Edit
- * is a ROUTE now (shareable URL, Back exits, and the leave guard owns
- * unsaved drafts: onBeforeRouteLeave raises the INLINE confirm bar,
- * never window.confirm). All data flows through the dashboards store
+ * is a ROUTE now (shareable URL, Back exits, and the draft guard rides
+ * the LAYER STACK's dirty contract — S6b, §7.3's guard-ordering fix:
+ * the board-edit surface registers dirty() on its layer, no private
+ * onBeforeRouteLeave, and the discard replay goes through
+ * router.go(delta) once settled, never a push — the live offender the
+ * review named). All data flows through the dashboards store
  * (the list is visibility-scoped and carries docs, so no per-board
  * fetch); the old ?edit=1 query (slice A's create flow) redirects onto
  * the edit route once, so old links keep working.
@@ -20,7 +23,7 @@
  * useBoardAutoRefresh.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { NDropdown } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
@@ -30,6 +33,10 @@ import { selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters
 import { effectiveRefreshMode, modeIsLive, useBoardAutoRefresh } from '@/components/dashboards/boardRefresh'
 import { useViewport } from '@/lib/viewport'
 import { TV_SCALE } from '@/components/dashboards/tvScale'
+import { useZen } from '@/composables/useZen'
+import { copyText } from '@/lib/clipboard'
+import { dirtyAskArmed, popLayer, pushLayer, resolveDirtyAsk, type LayerHandle } from '@/components/ui/layers'
+import { installKeyRegistry, registerKey } from '@/components/ui/keys'
 import TorIcon from '@/components/TorIcon.vue'
 import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
 import DashboardFilterBar from '@/components/dashboards/DashboardFilterBar.vue'
@@ -37,6 +44,11 @@ import DashboardBuilder from '@/components/dashboards/DashboardBuilder.vue'
 import BoardBareHeader from '@/components/dashboards/BoardBareHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import type { Dashboard } from '@/api/types'
+
+/** module scope: the mount counter the no-remount proof reads
+ *  (§7.6's real-surface proof, ds-shell-zen) — a remount would re-run
+ *  onMounted and bump it; staying put keeps it */
+let mountTotal = 0
 
 const route = useRoute()
 const router = useRouter()
@@ -67,7 +79,15 @@ async function load() {
   await store.load(project.value)
 }
 
-onMounted(load)
+/** the counter the journey asserts (null until mounted — the mark is a
+ *  mount fact, not a render fact) */
+const mountN = ref<string | null>(null)
+
+onMounted(() => {
+  mountTotal += 1
+  mountN.value = String(mountTotal)
+  void load()
+})
 watch([project, dashboardId], load)
 
 /** the /edit ROUTE entry gate: a URL-visited edit of a project board
@@ -114,17 +134,15 @@ async function startEdit() {
   router.push({ name: 'board-edit', params: { ...projectParams(project.value), dashboardId: dashboard.value.id } })
 }
 
-/** save the doc, then leave to the view route (or the guard's
- *  original target when the leave-confirm bar initiated the save) */
-async function saveDoc(doc: Dashboard['doc'], target?: RouteLocationNormalized | null) {
+/** save the doc, then leave to the view route (a SAVED draft is not
+ *  dirty — the layer stops asking the moment the save lands) */
+async function saveDoc(doc: Dashboard['doc']) {
   if (!dashboard.value || !doc) return
   saving.value = true
   try {
     await store.saveDoc(project.value, dashboard.value.id, doc)
     toast.success('Dashboard saved')
-    leaveBypass = true
-    if (target) await router.push(target)
-    else await router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboard.value.id } })
+    await router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboard.value.id } })
   } catch (err) {
     // §3.4: a 400 highlights the NAMED widget inline (no hint copy)
     const msg = (err as Error).message
@@ -132,30 +150,67 @@ async function saveDoc(doc: Dashboard['doc'], target?: RouteLocationNormalized |
     builder.value?.selectWidgetFromError(msg)
   } finally {
     saving.value = false
-    leaveBypass = false
   }
 }
 
-// ── the unsaved-draft leave guard (§2.1): inline confirm, never modal ──
-
+// ── the unsaved-draft guard on the LAYER STACK (§2.1 → S6b, §7.3's
+// guard-ordering fix): the board-edit surface registers dirty() on its
+// own URL-BACKED layer — the ONE beforeEach guard owns the order, so a
+// Back with a popover open over a dirty draft asks about the draft
+// (the old onBeforeRouteLeave ran before the layer guard and raced it).
+// The ask is the same inline bar; its Discard resolves through the
+// stack (popLayer fires the replay hook: router.go(delta) with the
+// ORIGINAL delta once isSettling() === false — never a push, which
+// would mint an entry and eat the Back slot the traversal was using).
 const builder = ref<InstanceType<typeof DashboardBuilder> | null>(null)
 const confirmLeave = ref(false)
 const keepBtn = ref<HTMLButtonElement | null>(null)
-let leaveBypass = false
-let pendingTo: RouteLocationNormalized | null = null
+let draftLayer: LayerHandle | null = null
 
-onBeforeRouteLeave((to) => {
-  if (leaveBypass || !editing.value) return true
-  if (!builder.value?.dirty) return true
-  // block and raise the inline confirm bar (never window.confirm)
-  pendingTo = to
-  confirmLeave.value = true
-  return false
+/** the layer exists exactly while the builder route does: pushed on
+ *  edit-mount, popped on leave/unmount — urlBacked (the route IS its
+ *  URL state: Back closes it through the navigation itself), non-modal
+ *  (the builder is the page, not an overlay), never focus-moving */
+watch(
+  () => editing.value && !editIsCopy.value && !!dashboard.value,
+  (on) => {
+    if (on && !draftLayer) {
+      draftLayer = pushLayer({
+        id: 'board-draft',
+        modal: false,
+        urlBacked: true,
+        focusOnOpen: false,
+        opener: null,
+        dirty: () => !!builder.value?.dirty,
+        onDirtyAsk: () => {
+          confirmLeave.value = true
+        },
+        close: () => {
+          // the stack's Esc on the (dirty) layer IS the ask; a clean
+          // draft's Esc is the builder's own (deselect) — the layer
+          // never closes on keypresses, only with the route
+          if (builder.value?.dirty) confirmLeave.value = true
+        },
+      })
+    } else if (!on && draftLayer) {
+      const h = draftLayer
+      draftLayer = null
+      popLayer(h)
+    }
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  if (draftLayer) {
+    const h = draftLayer
+    draftLayer = null
+    popLayer(h)
+  }
 })
 
 function keepEditing() {
   confirmLeave.value = false
-  pendingTo = null
+  if (draftLayer) resolveDirtyAsk(draftLayer, 'keep')
 }
 
 /** the bar takes focus when it appears (ux-overhaul, major 8): a confirm
@@ -166,16 +221,30 @@ watch(confirmLeave, (up) => {
   void nextTick(() => keepBtn.value?.focus())
 })
 
+/** Discard: resolve the ask and CLOSE THE LAYER — popLayer fires the
+ *  stack's replay (go(delta) with the blocked traversal's original
+ *  delta once settled) when the ask was traversal-armed; with nothing
+ *  armed (a ✕-style ask) it falls back to the view route. The probe
+ *  FIRST: armed means the replay owns the navigation and this code
+ *  must NOT push — the push is synchronous, the replay's go(delta)
+ *  settles after whenSettled, so a blind fallback races it, mints an
+ *  entry and eats the Back slot (§7.3's never-a-push law, the S6b
+ *  review's finding) */
 async function discardAndLeave() {
-  const to = pendingTo
-  pendingTo = null
+  const entry = draftLayer
   confirmLeave.value = false
-  leaveBypass = true
-  try {
-    if (to) await router.push(to)
-    else await router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboardId.value } })
-  } finally {
-    leaveBypass = false
+  let replayArmed = false
+  if (entry) {
+    if (entry === draftLayer) {
+      replayArmed = dirtyAskArmed(entry)
+      draftLayer = null
+      popLayer(entry) // fires the replay when the traversal armed it
+    }
+  }
+  // the no-replay fallback (the ask was not traversal-armed): the
+  // plain view route
+  if (!replayArmed && route.name === 'board-edit') {
+    await router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboardId.value } })
   }
 }
 
@@ -190,14 +259,18 @@ async function saveAndLeave() {
     return
   }
   confirmLeave.value = false
-  const to = pendingTo
-  pendingTo = null
-  await saveDoc(doc, to)
+  await saveDoc(doc)
 }
 
-/** the builder's Cancel is an explicit discard: leave immediately */
+/** the builder's Cancel is an explicit discard: leave immediately —
+ *  the layer pops FIRST (the Cancel button IS the answered ask; a
+ *  push over a still-dirty layer would raise it again) */
 function cancelEdit() {
-  leaveBypass = true
+  if (draftLayer) {
+    const h = draftLayer
+    draftLayer = null
+    popLayer(h)
+  }
   router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboardId.value } })
 }
 
@@ -245,10 +318,14 @@ const filterSelection = computed<FilterSelection>(() =>
 
 // ── SLICE D: the bare board, TV mode, focus-in-place, auto-refresh ────
 
-/** ?nav=0 (on the board route): the fullscreen board — App.vue serves
- *  the embed shell and the shell hides the tab strip; this view swaps
- *  its normal header for the slim BoardBareHeader (§5.1) */
-const bare = computed(() => route.name === 'board' && route.query.nav === '0')
+/** the board's zen (S6b, §7.6): the fullscreen board is ZEN — read
+ * through useZen (`?zen=1` is the writers' spelling; the legacy
+ * `?nav=0` stays readable in place as the alias — chromeOf folds it;
+ * it lives in bookmarks and on wall screens). The app shell hides
+ * its chrome via `.shell.is-zen`; this view swaps its normal header
+ * for the slim BoardBareHeader (§5.1's anatomy, now the zen bar) */
+const zen = useZen()
+const bare = computed(() => route.name === 'board' && zen.active.value)
 
 /** the root's RUNTIME token overrides (the one sanctioned --tor-*
  * override lane — static definitions live in tokens.css only, the
@@ -263,8 +340,9 @@ const rootStyle = computed<Record<string, string>>(() => {
   if (bare.value) s['--tor-focus-h'] = 'calc(100dvh - 150px)'
   return s
 })
-/** &tv=1: the TV/kiosk scale + no interactive affordances (§5.1) */
-const tv = computed(() => bare.value && route.query.tv === '1')
+/** &tv=1: the TV/kiosk scale + no interactive affordances (§5.1) —
+ *  tv is the surface's OWN state: zen never carries it in or out */
+const tv = computed(() => zen.active.value && route.query.tv === '1')
 /** ?focus=<wid>: one widget across the full board area (§5.2) */
 const focusId = computed(() => (typeof route.query.focus === 'string' ? route.query.focus : ''))
 
@@ -277,13 +355,13 @@ useBoardAutoRefresh({
   active: () => !editing.value && !!dashboard.value,
 })
 
-/** Exit the bare board (§5.1): back to nav on — the board route minus
- *  the nav/tv tokens, every filter (and focus) param riding along */
+/** Exit the bare board (§5.1 → S6b §7.6): the zen exit — Back when
+ *  the previous entry is this route without the chrome-off state,
+ *  else replace with the flag dropped; the alias spelling (nav=0)
+ *  drops only its chrome-off part, and tv stays (the surface's own
+ *  state). Every filter (and focus) param rides along. */
 function exitBare() {
-  const q: Record<string, unknown> = { ...route.query }
-  delete q.nav
-  delete q.tv
-  void router.replace({ query: q as Record<string, string | undefined> })
+  void zen.exit()
 }
 
 /** leave focus-in-place (§5.2): Esc clears the param (replace — no
@@ -307,46 +385,38 @@ function embedSnippet(wid: string): string {
   const w = dashboard.value?.doc?.widgets.find((x) => x.id === wid)
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
   const title = esc(w?.title || dashboard.value?.doc?.name || 'Dashboard widget')
-  const src = `${window.location.origin}/projects/${encodeURIComponent(project.value)}/dashboards/${encodeURIComponent(dashboardId.value)}/widgets/${encodeURIComponent(wid)}?nav=0`
+  // §7.4: an iframe that wants a bare surface uses ?embed=1 — the
+  // one flag that means "no chrome inside this frame" on every route
+  const src = `${window.location.origin}/projects/${encodeURIComponent(project.value)}/dashboards/${encodeURIComponent(dashboardId.value)}/widgets/${encodeURIComponent(wid)}?embed=1`
   return `<iframe src="${src}" width="600" height="320" frameborder="0" title="${title}"></iframe>`
 }
 
 async function copyEmbed(wid: string) {
   const snippet = embedSnippet(wid)
-  try {
-    await navigator.clipboard.writeText(snippet)
-    toast.success('Embed code copied')
-  } catch {
-    toast.error('The clipboard refused the copy — your browser blocked it')
-  }
+  // S6b L3: the ONE clipboard (the layer-aware execCommand fallback
+  // covers insecure origins — the embed dialog's copy works over http)
+  const ok = await copyText(snippet)
+  if (ok) toast.success('Embed code copied')
+  else toast.error('The clipboard refused the copy — your browser blocked it')
 }
 
-/** Esc returns from focus-in-place (§5.2) and exits the bare/TV board
- *  (ux-overhaul, major 8): focus wins (the narrower escape), then bare.
- *  defaultPrevented guards the Esc a popover/dropdown already consumed;
- *  the builder's own Esc (deselect) lives on the board-edit route where
- *  focus/bare never apply */
-function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || e.defaultPrevented) return
-  // the text-entry guard (review fix-first 3, the consequence-strip bug
-  // class): TorFilter's popover dismissal consumes Esc WITHOUT
-  // preventDefault — an Esc aimed at an input/textarea/select/
-  // contenteditable never steals focus/bare mode from under the cursor
-  const t = e.target
-  if (
-    t instanceof HTMLElement &&
-    (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-  ) {
-    return
-  }
-  if (focusId.value) {
-    exitFocus()
-    return
-  }
-  if (bare.value) exitBare()
-}
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+// S6b (L15, the one key owner): Esc's board rungs ride the registry —
+// focus-in-place is a rung ABOVE zen (the narrower escape first), so a
+// SURFACE binding owns it while a widget is focused; the zen exit
+// itself is the global binding's (ui/keys.ts, gated on the empty
+// stack — §7.6). The registry owns field suppression (an Esc aimed at
+// a text entry is that entry's), and the layer stack consumes Esc for
+// open layers before either (§7.3's one owner).
+installKeyRegistry()
+const unregisterFocusEsc = registerKey({
+  id: 'board:exit-focus',
+  key: 'Escape',
+  scope: 'surface',
+  label: 'leave the larger widget view',
+  when: () => !editing.value && !!focusId.value,
+  run: () => exitFocus(),
+})
+onBeforeUnmount(() => unregisterFocusEsc())
 
 /** a dirty draft also guards the tab/window close itself (ux-overhaul,
  *  major 8): the leave bar only covers in-app routes — beforeunload is
@@ -365,8 +435,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
     class="view"
     :class="{ bare, tv }"
     :style="rootStyle"
+    data-testid="board-surface"
+    :data-tor-mount="mountN"
   >
-    <!-- the inline unsaved-changes confirm bar (replaces window.confirm).
+    <!-- the inline unsaved-changes confirm bar (replaces the native confirm).
          Esc = Keep editing (the safe action); focus lands on that button
          when the bar appears (ux-overhaul, major 8) -->
     <div
@@ -641,7 +713,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   margin: 0;
   font-size: var(--tor-text-xl);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tor-tracking-tight);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

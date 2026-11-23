@@ -24,7 +24,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
-import { NDrawer } from 'naive-ui'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -165,6 +164,10 @@ describe('the More sheet (the rail tail + space selector + build stamp)', () => 
     const btn = w.find('[data-testid="bottombar-more"]')
     expect(btn.attributes('aria-expanded')).toBe('false')
     expect(btn.attributes('aria-haspopup')).toBe('dialog')
+    // jsdom does not focus a button on click — focus it the way the
+    // real browser does, so the layer's opener (focus at push time,
+    // §7.3) is the More button and the close path can return to it
+    ;(btn.element as HTMLElement).focus()
     await btn.trigger('click')
     await flushPromises()
     await flushPromises()
@@ -204,13 +207,9 @@ describe('the More sheet (the rail tail + space selector + build stamp)', () => 
       const el = sheet()
       expect(el === null || el.style.display === 'none').toBe(true)
     })
-    // focus returns to the opener — the drawer's after-leave hook owns
-    // it (jsdom never fires the leave transition's end, so the hook is
-    // emitted here exactly as a real browser would; the lane's
-    // Playwright pass verifies the live path)
-    const drawer = w.findComponent(NDrawer)
-    expect(drawer.exists()).toBe(true)
-    drawer.vm.$emit('after-leave')
+    // focus returns to the opener — the layer stack's popLayer owns it
+    // now (S6b: TorSheet; the opener is the focused element at push
+    // time, §7.3)
     await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-testid')).toBe('bottombar-more'))
     w.unmount()
   })

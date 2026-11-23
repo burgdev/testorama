@@ -10,12 +10,13 @@
  * link's aria-label carries the full meaning).
  *
  * The rail's TAIL (Storage + Settings), the space selector and the
- * build info live in the "More" tab's bottom SHEET (an NDrawer — the
- * app's one modal system, §2.4 overlays): a tab bar shows five
- * sections, not seven. The sheet owns the drawer laws (§2.6): focus
- * trap on (NDrawer default), Escape closes, the opener gets focus
- * back, a navigation closes it. Safe-area insets pad the bar's bottom
- * (home-indicator territory) and the sheet's content.
+ * build info live in the "More" tab's bottom SHEET: a tab bar shows
+ * five sections, not seven. S6b: the sheet is TorSheet
+ * placement="bottom" (§7.8's ladder verdict — the compact menu sheet),
+ * a view-state layer: Esc/Back close it through the layer stack and
+ * the opener gets focus back; a navigation closes it. Safe-area insets
+ * pad the bar's bottom (home-indicator territory) and the sheet's
+ * content.
  *
  * Keyboard: the tabs are real links (Tab walks them in order); the
  * More trigger carries aria-expanded + aria-haspopup="dialog" — the
@@ -23,9 +24,10 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { NDrawer, NSelect } from 'naive-ui'
+import { NSelect } from 'naive-ui'
 import { h } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
+import TorSheet from '@/components/ui/TorSheet.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
 import SpaceGlyph from '@/components/nav/SpaceGlyph.vue'
@@ -69,7 +71,6 @@ const emit = defineEmits<{ (e: 'select-space', id: string): void }>()
 
 const route = useRoute()
 const moreOpen = ref(false)
-const moreBtn = ref<HTMLButtonElement | null>(null)
 
 /** the tail's active state IS the More tab's (R2 review nit, fable-
  *  decided): when Storage or Settings is the page, the tab bar's one
@@ -85,11 +86,6 @@ watch(
     moreOpen.value = false
   },
 )
-
-function onAfterLeave() {
-  // the drawer law (§2.6): the opener gets focus back
-  moreBtn.value?.focus()
-}
 
 function selectSpace(id: string | number | null) {
   if (id === null) return
@@ -140,7 +136,6 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
     <!-- the tail's door: Storage + Settings + the space selector + the
          build stamp, in a bottom sheet (the tab bar holds five) -->
     <button
-      ref="moreBtn"
       class="bar-tab more tor-ring-inset"
       type="button"
       :class="moreActive ? 'active' : undefined"
@@ -160,34 +155,12 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
       <span class="bar-label">{{ moreOpen ? 'Close' : 'More' }}</span>
     </button>
 
-    <!-- the More sheet: an NDrawer from the bottom (§2.4 overlays —
-         Naive is the modal system; trap-focus, close-on-esc and
-         scroll-lock are its defaults). aria-label names the dialog
-         ($attrs land on its role="dialog" root) -->
-    <NDrawer
-      v-model:show="moreOpen"
-      placement="bottom"
-      height="auto"
-      aria-label="More navigation"
-      data-testid="bottombar-more-sheet"
-      @after-leave="onAfterLeave"
-    >
+    <!-- the More sheet (S6b: TorSheet placement="bottom" — the compact
+         menu sheet, §7.5 rung 1/3; view-state: Back closes it through
+         the layer stack, never the URL) -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: route-bound rides the tag line (the sheet closes through the navigation/stack, never a URL key of its own) -->
+    <TorSheet route-bound :open="moreOpen" title="More" label="More navigation" placement="bottom" view-state data-testid="bottombar-more-sheet" @close="moreOpen = false">
       <div class="more-sheet">
-        <div class="more-head">
-          <span class="more-title">More</span>
-          <button
-            class="more-close"
-            type="button"
-            aria-label="Close more navigation"
-            data-testid="bottombar-more-close"
-            @click="moreOpen = false"
-          >
-            <TorIcon
-              name="x"
-              :size="14"
-            />
-          </button>
-        </div>
         <div
           v-if="spaceOptions && spaceOptions.length"
           class="more-space"
@@ -247,7 +220,7 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
           <slot name="sheet-extra" />
         </div>
       </div>
-    </NDrawer>
+    </TorSheet>
   </nav>
 </template>
 
@@ -335,28 +308,6 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-.more-title {
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-.more-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.more-close:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
 }
 .more-space {
   padding: 0 2px;

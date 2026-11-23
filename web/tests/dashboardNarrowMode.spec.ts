@@ -386,6 +386,10 @@ describe('DashboardTabs — the strip per tier', () => {
     const btn = w.find('[data-testid="dashboard-more-trigger"]')
     expect(btn.attributes('aria-haspopup')).toBe('dialog')
     expect(btn.attributes('aria-expanded')).toBe('false')
+    // jsdom does not focus a button on click — focus it the way the
+    // real browser does, so the layer's opener (focus at push time,
+    // §7.3) is the trigger and the close path can return to it
+    ;(btn.element as HTMLElement).focus()
     await btn.trigger('click')
     await flushPromises()
     await flushPromises()
@@ -412,9 +416,9 @@ describe('DashboardTabs — the strip per tier', () => {
     await flushPromises()
     expect(replaceMock).toHaveBeenCalledWith(expect.objectContaining({ query: { refresh: '30' } }))
     expect(btn.attributes('aria-expanded')).toBe('false')
-    // focus returns to the opener (the drawer law; jsdom never fires the
-    // leave transition's end, so the hook is emitted as a browser would)
-    w.findComponent(NDrawer).vm.$emit('after-leave')
+    // focus returns to the opener — the layer stack's popLayer owns it
+    // now (S6b: TorSheet; the opener is the focused element at push
+    // time, §7.3)
     await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-testid')).toBe('dashboard-more-trigger'))
     w.unmount()
   })

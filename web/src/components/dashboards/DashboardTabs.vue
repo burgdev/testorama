@@ -32,9 +32,12 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NDropdown, NDrawer, NPopover } from 'naive-ui'
+import { NDropdown, NPopover } from 'naive-ui'
 import TorIcon from '@/components/TorIcon.vue'
+import TorSheet from '@/components/ui/TorSheet.vue'
 import DashboardNewPopover from './DashboardNewPopover.vue'
+import { copyText } from '@/lib/clipboard'
+import { withFlags, flagValue } from '@/lib/chromeFlags'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -105,12 +108,6 @@ watch([activeId, compact, narrow], () => void nextTick(scrollActiveIntoView))
 
 // ── the compact More sheet (the shell's grammar, R2's BottomBar) ──────
 const sheetOpen = ref(false)
-const sheetBtn = ref<HTMLButtonElement | null>(null)
-
-/** the drawer law (§2.6): the opener gets focus back */
-function onSheetAfterLeave() {
-  sheetBtn.value?.focus()
-}
 
 function pickRefreshInSheet(value: string) {
   pickRefresh(value)
@@ -450,12 +447,11 @@ const menuOptions = computed<MenuOption[]>(() => {
 
 async function copyLink(r: Row) {
   const href = `${window.location.origin}${tabHref(r.id)}`
-  try {
-    await navigator.clipboard.writeText(href)
-    toast.success('Link copied')
-  } catch {
-    toast.error(`Copy the link from the address bar: ${href}`)
-  }
+  // S6b L3: the ONE clipboard (the layer-aware execCommand fallback
+  // covers insecure origins — the reason this used to hand-roll it)
+  const ok = await copyText(href)
+  if (ok) toast.success('Link copied')
+  else toast.error(`Copy the link from the address bar: ${href}`)
 }
 
 async function onMenuSelect(key: string) {
@@ -536,13 +532,19 @@ async function togglePin(r: Row) {
 const activeBoard = computed(() => boards.value.get(activeId.value) ?? null)
 const editIsCopy = computed(() => activeBoard.value?.scope === 'project' && !canMaintain.value)
 
-/** Open fullscreen (§5.1): the standalone board surface (?nav=0). For
- *  the ACTIVE board the current query (filters, focus) rides along; a
- *  context-menu row gets a clean slate (another board's filters must
- *  not leak into its fullscreen view). */
+/** Open fullscreen (§5.1 → S6b §7.6): the board's ZEN surface, written
+ *  as `?zen=1` through the flag builder (the one chrome-off spelling,
+ *  L20; the legacy `?nav=0` board links stay readable as aliases —
+ *  chromeOf folds them). For the ACTIVE board the current query
+ *  (filters, focus) rides along; a context-menu row gets a clean slate
+ *  (another board's filters must not leak into its fullscreen view). */
 function openFullscreen(id: string) {
   const keep = id === activeId.value ? route.query : {}
-  router.push({ name: 'board', params: { ...projectParams(props.project), dashboardId: id }, query: { ...keep, nav: '0' } })
+  router.push({
+    name: 'board',
+    params: { ...projectParams(props.project), dashboardId: id },
+    query: withFlags({ name: 'board', query: keep }, { zen: flagValue(true) }),
+  })
 }
 
 /** the ⟳ control's effective mode: the URL token wins, else the doc's
@@ -920,38 +922,16 @@ defineExpose({
     />
 
     <!-- COMPACT (R4): the toolbar's More, the SHELL'S grammar (R2's
-         BottomBar More — aria-expanded trigger + a bottom NDrawer, not
-         a desktop popover): the ⟳ cadence rows, Open fullscreen, and
+         BottomBar More — aria-expanded trigger + a bottom sheet, not a
+         desktop popover): the ⟳ cadence rows, Open fullscreen, and
          the D4 note ride the sheet on board routes; the boards browser
          (search + sections + New/Manage) rides it on every route. A
-         cadence pick or fullscreen closes it; Escape/Backdrop close it
-         (NDrawer defaults); focus returns to the trigger -->
-    <NDrawer
-      v-if="compact"
-      v-model:show="sheetOpen"
-      placement="bottom"
-      height="auto"
-      aria-label="More dashboard tools"
-      data-testid="dashboard-more-sheet"
-      @after-leave="onSheetAfterLeave"
-    >
+         cadence pick or fullscreen closes it; Esc/Back/backdrop close
+         it (S6b: TorSheet placement="bottom", the stack owns Esc and
+         the focus return) -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: route-bound rides the tag line (the sheet closes through the navigation/stack, never a URL key of its own) -->
+    <TorSheet v-if="compact" route-bound :open="sheetOpen" title="More" label="More dashboard tools" placement="bottom" view-state data-testid="dashboard-more-sheet" @close="sheetOpen = false">
       <div class="dsheet">
-        <div class="dsheet-head">
-          <span class="dsheet-title">More</span>
-          <button
-            class="dsheet-close"
-            type="button"
-            aria-label="Close more dashboard tools"
-            data-testid="dashboard-more-close"
-            @click="sheetOpen = false"
-          >
-            <TorIcon
-              name="x"
-              :size="14"
-            />
-          </button>
-        </div>
-
         <template v-if="viewing && activeBoard">
           <section
             class="dsheet-sec"
@@ -1081,7 +1061,7 @@ defineExpose({
           </footer>
         </div>
       </div>
-    </NDrawer>
+    </TorSheet>
   </div>
 </template>
 
@@ -1416,34 +1396,6 @@ a[role='tab'][aria-selected='true']::after {
   gap: var(--tor-space-2);
   padding: var(--tor-space-4) var(--tor-space-4) calc(var(--tor-space-4) + env(safe-area-inset-bottom));
 }
-.dsheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.dsheet-title {
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-.dsheet-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.dsheet-close:hover,
-.dsheet-close:focus-visible {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
 .dsheet-sec {
   display: flex;
   flex-direction: column;
@@ -1547,7 +1499,7 @@ a[role='tab'][aria-selected='true']::after {
   font-size: var(--tor-text-2xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
 }
 .more-list {
