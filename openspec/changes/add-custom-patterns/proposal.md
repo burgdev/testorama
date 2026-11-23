@@ -74,8 +74,9 @@ to its target. **Target state rules (fix 7):** an INACTIVE target is
 skipped (today's `activeDefectByIDTx` law, `matcher.go:347-353`); a
 target MERGED away re-points the custom to the survivor at merge time;
 a MUTED target still attaches (muting is per case). **Preview guard
-(fix 7):** `POST /defects/{id}/pattern/preview` runs mandatory on
-create and edit; a pattern matching >10% of the project's failures in
+(fix 7):** `POST /projects/{id}/custom-patterns/preview` runs mandatory
+on create and edit (the defect-scoped `/defects/{id}/pattern/preview`
+stays as a delegating alias); a pattern matching >10% of the project's failures in
 preview needs an explicit confirm. Replace mode = today's override
 semantics (the computed match suppressed); supplement = BOTH (the
 computed `match` claim stays on the computed defect, a `custom`-KIND
@@ -117,7 +118,15 @@ pattern hash, and an empty one can never enter the computed tier.
 
 `match_source` is NOT extended (the CHECK constraint `00002:154-155`
 stays; no SQLite table rebuild). A defect's ORIGIN is recorded on
-`custom_patterns` (the pattern row IS the provenance). Pattern-born
+`custom_patterns` (the pattern row IS the provenance). **The
+no-resurrection gate survives (r3 spot 1):** a defect targeted by an
+active replace-mode custom KEEPS `match_source='override'` (set on
+custom create, cleared when the last one clears; supplement targets
+stay `'computed'`) — the computed tier (`defects.go:420`), the
+message-only tier (`matcher.go:619` + the partial index) and the alias
+gate (`fingerprint_aliases.go:160,249`) all key on the value; the
+migration must NOT reset it or every migrated defect's abandoned shape
+matches again. Pattern-born
 defects get `match_source='computed'` (they carry a real fingerprint
 hash) with `message_key=''` (excluded from the message-only tier by
 its own WHERE clause — `00002:174-175`). **The override

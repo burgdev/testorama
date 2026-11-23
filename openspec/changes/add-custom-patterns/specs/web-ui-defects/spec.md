@@ -91,10 +91,15 @@ SHALL expose them plus the generated concrete regex pair (message regex; ordered
 trace regex) round-tripped from the stored lines: `<n>` numbers, `<uuid>`,
 `<ts>` epoch|ISO, `<hex>`, `<dur>` duration tokens each expand to a concrete
 value pattern matching raw failure text. Each defect SHALL carry a recorded
-`match_source` (`computed` | `override`; the CHECK constraint is unchanged); the
-custom-patterns migration SHALL reset migrated `override` rows to `computed`
-(their pattern lives on in `custom_patterns` — the pattern row is the
-provenance) and retire the `override_*` columns. The editable pattern surface
+`match_source` (`computed` | `override`; the CHECK constraint is unchanged).
+The migration SHALL NOT reset it: a defect that is the target of an active
+replace-mode custom keeps `match_source='override'` (it is set when such a
+custom is created and cleared when the last one is cleared; supplement-mode
+targets stay `'computed'`) — the computed tier, the message-only tier and the
+alias claim gate all key on this value, and resetting it would resurrect the
+old fingerprint the override meant to abandon (the no-resurrection rule).
+Their pattern lives on in `custom_patterns` — the pattern row is the
+provenance — and the `override_*` columns retire. The editable pattern surface
 SHALL be custom patterns (tier-0 routing rules, replace or supplement with a
 reference; standalone customs create their pattern-born defect in the same
 transaction — fp_type per the pattern's column, fingerprint = the normalized
@@ -104,8 +109,12 @@ rehashes the defect's fingerprint/signature in the same transaction). The
 per-defect endpoints (`PUT`/`DELETE /defects/{id}/pattern`) SHALL delegate to
 custom-pattern upserts and be deprecated in OpenAPI after the migration;
 project-level customs live at `/projects/{id}/custom-patterns` (CRUD, dedup 409
-on an identical active pattern, mandatory preview with the breadth confirm
-above 10% of the project's failures), and every authoring verb SHALL be audited.
+on an identical active pattern, mandatory preview —
+`POST /projects/{id}/custom-patterns/preview` (the defect-scoped
+`/defects/{id}/pattern/preview` stays as a delegating alias) — with the
+breadth confirm above 10% of the project's failures), and every authoring verb SHALL be audited.
+A broadening save resolves the open suggestions it covers (a bounded set, never
+a backfill) and does not touch attached results.
 
 #### Scenario: The popover explains the fingerprint
 - **WHEN** a defect created from a fingerprint suggestion is read
@@ -139,8 +148,8 @@ count; a pattern with zero matches shows the backfill call to action.
 
 #### Scenario: A pattern change moves an occurrence
 
-- **WHEN** an edited pattern now matches a failure that belonged to
-  another defect with lower rank
+- **WHEN** the optional backfill runs for an edited pattern that now
+  matches a failure that belonged to another defect with lower rank
 - **THEN** the occurrence moves to the edited defect, both sides'
   counters recompute, and the original first-match stamps are unchanged
 
@@ -173,3 +182,5 @@ recounts and auto-verify/reopen evidence count `match` links only. The
   primary to another defect
 - **THEN** the manual link survives the move and the occurrence recount stays
   keyed to the primary
+- A migrated override defect is NOT matched by its old fingerprint shape (the
+  `match_source='override'` gate survives the migration)
