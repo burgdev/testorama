@@ -18,7 +18,10 @@ route batches into one FINDINGS.md, and routed through the change
 pipeline. A standing suite SHALL pin the found invariants in TIERS
 (the unit specs in the lane gate within a +30s budget over today's
 gate; the e2e cells in the journey tier; the axe cells in the visual
-tier) and
+tier — the axe cells gate LIGHT-theme cells where their findings
+were measured, the dark pairs riding the key-pages scans and the
+unit contrast pins: one theme per audit cell keeps the visual tier's
+wall clock in budget) and
 SHALL be reviewed by the senior review model BEFORE its first run
 counts. The look-and-feel SHALL harmonize: duplicate styles and
 near-identical components merge through per-cluster fix changes
@@ -66,9 +69,22 @@ vocabulary) escalate to the owner.
 
 #### Scenario: The suite pins the invariant
 
-- **WHEN** a fixed class regresses (a dropdown under 90vw on mobile,
-  a dropped count at the compact rung)
+- **WHEN** a fixed class regresses (a panel WITHOUT a content-sized
+  grammar dropping under 90vw on mobile — S-C4's 38vw/84vw class; a
+  CONTENT-SIZED panel dropping under its floor or overflowing its
+  ceiling; a dropped count at the compact rung)
 - **THEN** the standing suite fails in the lane gate
+
+THE WIDTH-LAW RULING (the master, recorded at the opus fix round):
+the switcher's mobile menu is CONTENT-SIZED between a 240px floor
+and a 90vw ceiling — `min(90vw, max-content)` + `min-width: 240px`
+as landed. The two grammars AGREE, they do not collide: the "dropdown
+under 90vw is a regression" law (S-C4's 38vw/84vw panels) applies to
+panels WITHOUT a content-sized law; a content-sized panel's
+regression is dropping under its floor (pinned today, measured in the
+journey cell) or overflowing its ceiling (S-C1: the menuProps width
+key never renders — routed through the pipeline, pinned only when
+its fix change lands).
 
 #### Scenario: The suite is reviewed before it runs
 

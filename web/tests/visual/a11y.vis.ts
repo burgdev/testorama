@@ -19,12 +19,18 @@ import { BASE, ensureMobileBoard, frozenNow, prepareView } from './helpers'
 /** THE §8.1 RATCHET: pre-existing serious/critical findings in phase-E
  *  zone files, seeded per scan with the OWNING zone named — the gate
  *  fails on NEW findings AND on stale entries (the owning lane deletes
- *  its entry when it fixes the finding; S2 never edits out of zone). */
+ *  its entry when it fixes the finding; S2 never edits out of zone).
+ *  `match` (the opus fix round): 'exact-target' requires the axe
+ *  target string to EQUAL the selector — for entries whose selector
+ *  would otherwise swallow every node of that shape (the compare
+ *  shell's bare `input`: substring matching hides any input anywhere
+ *  in the scan scope); the default stays substring matching. */
 interface KnownA11y {
   id: string
   selector: string
   owner: string
   reason: string
+  match?: 'exact-target'
 }
 const A11Y_KNOWN: Record<string, KnownA11y[]> = JSON.parse(
   readFileSync(join(import.meta.dirname, '..', 'designLaw', 'a11y-known.json'), 'utf8'),
@@ -50,7 +56,11 @@ async function scan(page: Page, name: string): Promise<void> {
   const isKnown = (v: (typeof results.violations)[number], node: { target: unknown[] }): boolean => {
     for (const k of known) {
       const sel = k.selector
-      const nodeMatches = node.target.some((t) => JSON.stringify(t).includes(sel) || String(t).includes(sel))
+      const nodeMatches = node.target.some((t) =>
+        k.match === 'exact-target'
+          ? String(t) === sel
+          : JSON.stringify(t).includes(sel) || String(t).includes(sel),
+      )
       if (v.id === k.id && nodeMatches) {
         firedKnown.add(`${name}|${k.id}|${sel}`)
         return true
@@ -130,6 +140,56 @@ test.describe.serial('the a11y gate — zero serious/critical (§8.1)', () => {
     const board = await ensureMobileBoard()
     await prepareView(page, 'light', `/projects/mobile/dashboards/${board}`, 'board-filter-bar', now)
     await scan(page, 'key-board-light')
+  })
+
+  /** THE AUDIT CELLS (add-frontend-audit task 4 — the standing
+   *  suite's axe tier): the sweep's WORST contrast cells get standing
+   *  scans — the vendored viewer iframe's time label (report-compare),
+   *  the matrix durations (.pvt-c-dur), the settings link-type badges
+   *  (.badge). Their pre-existing findings ride the §8.1 known list
+   *  (owner: the audit's fix-change pipeline, never this lane); the
+   *  scans gate NEW serious findings on those surfaces.
+   *  LIGHT-ONLY by the budget ruling (stated in the change's spec):
+   *  the cells' findings were measured on the light theme; the dark
+   *  pairs ride the key-pages scans + the unit contrast pins — one
+   *  theme per audit cell keeps the visual tier's wall clock in
+   *  budget. */
+  test('the audit matrix cells (add-frontend-audit T4): the vendored viewer, the matrix durations, the settings badges', async ({ page }) => {
+    const now = await frozenNow()
+    const list = await fetch(`${BASE}/api/v1/projects/demo/testruns?limit=100&show=hidden`)
+    const body = (await list.json()) as { data?: { id: string; externalRef?: string }[] }
+    const run = body.data?.find((r) => r.externalRef === 'ci-nightly#1')
+    test.expect(run, 'ci-nightly#1 seeded').toBeTruthy()
+    // THE PARAMETERIZED RESULT, chosen DETERMINISTICALLY (the opus fix
+    // round — never results?limit=1 blind): journey-v3#1's seeded
+    // testcase `v3/detail-anatomy` is the ONLY parameterized result in
+    // the journey seed (browser/viewport params) and its doc carries a
+    // non-empty fullName — the wire the matrix rail needs (ci-nightly's
+    // results have fullName "" and render an EMPTY rail: the cell
+    // would scan nothing and its known entry would go stale)
+    const v3 = body.data!.find((r) => r.externalRef === 'journey-v3#1')
+    test.expect(v3, 'journey-v3#1 seeded (seed-journey.sh)').toBeTruthy()
+    const resList = await fetch(`${BASE}/api/v1/projects/demo/testruns/${v3!.id}/results?limit=100&fields=parameters`)
+    const resBody = (await resList.json()) as { data?: { id: string; name: string; parameters?: unknown[] }[] }
+    const result = resBody.data?.find((r) => r.name === 'v3/detail-anatomy' && (r.parameters?.length ?? 0) > 0)
+    test.expect(result, 'the seeded parameterized testcase (v3/detail-anatomy, by NAME — deterministic)').toBeTruthy()
+
+    // the vendored Allure viewer iframe (the global compare route; the
+    // iframe's own CSS-module classes are the finding's selectors)
+    await prepareView(page, 'light', `/testruns/${run!.id}/report/compare-awesome-testorama`, 'report-compare-view', now)
+    await scan(page, 'audit-report-compare-light')
+
+    // the parameter-variant matrix: the duration cells — PRESENT
+    // BEFORE scanning (the opus fix round): the cell must not depend
+    // on the seed's state; a rail that rendered zero rows would make
+    // the scan pass vacuously and the known entry go stale
+    await prepareView(page, 'light', `/spaces/general/projects/demo/compare/matrix?run=${v3!.id}&result=${result!.id}`, 'param-variant-table', now)
+    await test.expect(page.locator('.pvt-c-dur').first(), 'the matrix renders its duration cells (the cell scans a REAL table)').toBeVisible()
+    await scan(page, 'audit-compare-matrix-light')
+
+    // the settings link-types section: the count badges
+    await prepareView(page, 'light', '/settings?scope=global&section=links', 'link-types-editor', now)
+    await scan(page, 'audit-settings-links-light')
   })
 
   test('the known list only shrinks (every entry still fires)', () => {

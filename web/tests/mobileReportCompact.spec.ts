@@ -21,8 +21,10 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mount } from '@vue/test-utils'
+import { ref } from 'vue'
 import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
 import TorSheet from '@/components/ui/TorSheet.vue'
+import { useScrollFold } from '@/composables/useScrollFold'
 
 const read = (rel: string) => readFileSync(join(import.meta.dirname, '..', 'src', rel), 'utf8')
 const styleOf = (src: string) => src.slice(src.indexOf('<style'), src.lastIndexOf('</style>'))
@@ -42,6 +44,70 @@ const REGROW = read('components/defects/RegistryRow.vue')
 const CHROME = read('styles/detail-chrome.css').toString()
 const DETAIL = read('components/report/ComposedResultDetail.vue')
 const BOTTOMBAR = read('components/nav/BottomBar.vue')
+
+/** THE AUDIT PIN (add-frontend-audit task 4 — the standing suite's
+ *  unit tier): the fold composable's 32/8 hysteresis + range guard,
+ *  LANDED by fix-mobile-parity-2, pinned here BEHAVIORALLY — the
+ *  source-scan pins above prove the law's words; these drive a real
+ *  element through the scroll positions and prove the law's MOTION
+ *  (the sweep's fold cells regression-matter exactly this). */
+function foldSurface(clientHeight: number, scrollHeight: number) {
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  Object.defineProperty(el, 'clientHeight', { configurable: true, value: clientHeight })
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, value: scrollHeight })
+  const holder = ref<HTMLElement | null>(el)
+  const fold = useScrollFold(holder)
+  const drive = (scrollTop: number) => {
+    el.scrollTop = scrollTop
+    fold.onScroll()
+    return fold.folded.value
+  }
+  return { el, drive }
+}
+
+describe('useScrollFold — the 32/8 hysteresis and the range guard, driven (add-frontend-audit T4)', () => {
+  it('folds past 32, HOLDS through the dead band, unfolds only back under 8', () => {
+    // range 300 (600-300) far exceeds freesPx(96)+foldAt(32): foldable
+    const { el, drive } = foldSurface(300, 600)
+    expect(drive(20), 'below the fold line: not folded').toBe(false)
+    expect(drive(33), 'past 32: folded').toBe(true)
+    expect(drive(12), 'inside the 24px dead band: STAYS folded (no flip)').toBe(true)
+    expect(drive(9), 'just above the unfold line: stays folded').toBe(true)
+    expect(drive(8), 'the unfold line is strict (scrollTop > 8): at exactly 8 it unfolds').toBe(false)
+    expect(drive(7), 'back under 8: unfolds').toBe(false)
+    el.remove()
+  })
+
+  it('the RANGE GUARD: a scroll range the fold could exhaust never folds (the short-list law)', () => {
+    // range 100 ≤ 96+32 — folding would clamp scrollTop back under the
+    // fold line and flip-flop (the measured repro); a short list stays put
+    const { el, drive } = foldSurface(300, 400)
+    expect(drive(33), 'past the fold line but the range is too short: NOT folded').toBe(false)
+    expect(drive(99), 'even at the very bottom: not folded').toBe(false)
+    el.remove()
+  })
+
+  it('a list that SHRINKS under the guard while folded unfolds immediately (the filter repro)', () => {
+    // long list folds; the content then shrinks (a filter applied) so
+    // the range collapses under the threshold — the guard must unfold
+    // the head on the very next scroll event, not wait for the line
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    let sh = 600
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 })
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => sh })
+    const { folded, onScroll } = useScrollFold(ref(el))
+    el.scrollTop = 33
+    onScroll()
+    expect(folded.value).toBe(true)
+    sh = 400 // the filter halves the list: range 100 ≤ 128 now
+    el.scrollTop = Math.min(el.scrollTop, 100)
+    onScroll()
+    expect(folded.value, 'the guard un-folds a now-short surface').toBe(false)
+    el.remove()
+  })
+})
 
 describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
   const MAP: Record<string, string> = { total: 'T', passed: 'P', broken: 'B', failed: 'F', skipped: 'S' }

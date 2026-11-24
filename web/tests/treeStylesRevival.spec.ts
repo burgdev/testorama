@@ -147,3 +147,33 @@ describe('the revived features render (the consuming elements exist)', () => {
     w.unmount()
   })
 })
+
+/** THE AUDIT PIN (add-frontend-audit task 4 — the standing suite's
+ *  unit tier): the tree-shift TOKEN, LANDED by fix-mobile-parity-2
+ *  ("the tree's shift token moves home to tokens.css"): the reveal's
+ *  negative translate and its re-bind class live in tokens.css — the
+ *  token law (no --tor-* outside the token files) — and the tree row
+ *  CONSUMES the class instead of declaring its own shift. */
+const TOKENS = readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'tokens.css'), 'utf8')
+
+describe('the tree-shift token lives home (fix-mobile-parity-2, pinned by add-frontend-audit T4)', () => {
+  it('tokens.css declares --tor-shift-tree: -2px and the .tor-tree-reveal re-bind class', () => {
+    // the PARITY variant: the original keyframes dropped children in
+    // from ABOVE by 2px; tor-rise-in's default rises from below
+    expect(TOKENS).toMatch(/--tor-shift-tree:\s*-2px;/)
+    const block = TOKENS.match(/\.tor-tree-reveal\s*\{[^}]*\}/)
+    expect(block, 'the re-bind class is a tokens.css rule').not.toBeNull()
+    // the DEFINITION and the per-surface override both live HERE
+    expect(block![0]).toContain('--tor-shift: var(--tor-shift-tree);')
+    expect(block![0]).toContain('--tor-scale-pop: 0.98;')
+  })
+
+  it('the tree row CONSUMES the class and declares no --tor-* of its own (the token law)', () => {
+    // the children container rides the class; the row may READ
+    // --tor-tree-indent inside calc(), but a line-anchored CSS
+    // DECLARATION of any --tor-* is the token-law violation
+    expect(src).toContain('class="children tor-tree-reveal"')
+    const cssDeclarations = src.match(/^\s*--tor-[a-z-]+\s*:/gm)
+    expect(cssDeclarations, 'no --tor-* declaration may live in the component (reads via var() are fine)').toBeNull()
+  })
+})

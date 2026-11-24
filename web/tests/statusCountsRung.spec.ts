@@ -49,7 +49,7 @@ describe('the compact rung never drops a count (fix-mobile-parity-2)', () => {
     const el = w.element as HTMLElement
     stubLadderTo2(el)
     // a counts change re-keys the ladder — the climb reads the stubs
-    await w.setProps({ counts: hugeCounts() })
+    await w.setProps({ counts: hugeCounts() } as never) // the Partial<> cast: the analyzer's known gap (the caseCollab precedent)
     expect(el.dataset.rung, 'the ladder landed on rung 2').toBe('2')
 
     // every status pill carries BOTH figures: the full one (sr-only at
@@ -103,5 +103,68 @@ describe('the compact rung never drops a count (fix-mobile-parity-2)', () => {
     expect(hide, 'rung 2 sr-onlys the full figure (never display:none — it stays readable)').not.toBeNull()
     // and the non-2 rungs keep the alias hidden (the group side)
     expect(groupSrc).toMatch(/:not\(\[data-rung='2'\]\) :deep\(\.tsc-compact\)\s*\{\s*\n?\s*display:\s*none/)
+  })
+
+  // ── the audit additions (add-frontend-audit task 4 — the standing
+  // suite's unit tier): the NEVER-DROPS law beyond the original rung-2
+  // oracle — the count follows the data through re-keys, and the wrap
+  // rung keeps readable figures too (the sweep's matrix found the
+  // class at every rung; the law is rung-independent) ─────────────────
+  it('AUDIT T4: a counts change re-keys the ladder and the alias follows the NEW figure (never stale, never dropped)', async () => {
+    const w = mount(TorStatusCounts, { props: { counts: hugeCounts(), variant: 'chip', name: 'hide' } })
+    const el = w.element as HTMLElement
+    stubLadderTo2(el)
+    await w.setProps({ counts: hugeCounts() } as never) // the Partial<> cast: the analyzer's known gap (the caseCollab precedent)
+    expect(el.dataset.rung).toBe('2')
+    const failed = () => w.findAll('.pill').find((p) => p.classes().includes('failed'))!
+    expect(failed().find('.tsc-compact').text()).toBe('8')
+    // the data changes under the same rung: 8 → 12 failed
+    await w.setProps({ counts: { ...hugeCounts(), failed: 12, total: 10404 } } as never)
+    expect(el.dataset.rung, 'the ladder re-climbed on the re-key').toBe('2')
+    expect(failed().find('.tsc-full').text()).toBe('12')
+    expect(failed().find('.tsc-compact').text()).toBe('12')
+    // and a drop back under the 10k boundary the other way (total
+    // 1120 — NOTHING crosses 10k in this step): every alias is the
+    // full figure again; the figure still never drops
+    await w.setProps({ counts: { failed: 9, broken: 121, passed: 950, skipped: 40, unknown: 0, total: 1120, flaky: 0 } } as never)
+    expect(failed().find('.tsc-compact').text()).toBe('9')
+    w.unmount()
+  })
+
+  it('AUDIT T4: the WRAP rung (3) keeps every readable figure — no rung lands a pill without a number', async () => {
+    const w = mount(TorStatusCounts, { props: { counts: hugeCounts(), variant: 'chip', name: 'hide' } })
+    const el = w.element as HTMLElement
+    // rungs 0-2 all overflow; only 3 (wrap) fits — the ladder must land on 3
+    const widths: Record<number, number> = { 0: 500, 1: 500, 2: 500, 3: 300 }
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: 320 })
+    Object.defineProperty(el, 'scrollWidth', {
+      configurable: true,
+      get() {
+        return widths[+(el.dataset.rung ?? 0)] ?? 320
+      },
+    })
+    await w.setProps({ counts: hugeCounts() } as never) // the Partial<> cast: the analyzer's known gap (the caseCollab precedent)
+    expect(el.dataset.rung, 'the ladder landed on the wrap rung').toBe('3')
+    for (const pill of w.findAll('.pill')) {
+      expect(pill.find('.tsc-full').exists(), 'the full figure stays in the DOM (shown again past rung 2)').toBe(true)
+      expect(pill.find('.tsc-full').text()).not.toBe('')
+      expect(pill.find('.tsc-compact').exists(), 'the alias still rides every pill').toBe(true)
+    }
+    // THE CASCADE-SOURCE PIN (the opus fix round): jsdom never applies
+    // the scoped CSS, so "the full figure is SHOWN at rung 3" is
+    // proven against the SOURCE — the ONLY rule anywhere that hides
+    // .tsc-full is the rung-2 sr-only rule (never display:none, never
+    // any other rung): at rung 3 nothing can be hiding it
+    const fullRules = [...groupSrc.matchAll(/[^{}]*\.tsc-full[^{}]*\{[^}]*\}/g)].map((m) => m[0])
+    expect(fullRules.length, 'exactly ONE group rule touches the full figure').toBe(1)
+    expect(fullRules[0], 'that rule is the rung-2 sr-only clip').toMatch(/\[data-rung='2'\]/)
+    expect(fullRules[0], 'it sr-onlys (never display:none — the figure stays readable)').toMatch(/clip-path:/)
+    expect(fullRules[0]).not.toMatch(/display:\s*none/)
+    // the child side: NO style rule targets .tsc-full at all (only the
+    // group's :deep cascade may — scanning the style block, never the
+    // template, so the .tsc-compact display:none can't false-match)
+    const countStyles = countSrc.slice(countSrc.indexOf('<style'))
+    expect([...countStyles.matchAll(/[^{}]*\.tsc-full[^{}]*\{[^}]*\}/g)], 'the child component styles its full figure NOT AT ALL').toHaveLength(0)
+    w.unmount()
   })
 })

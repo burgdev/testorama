@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -96,6 +98,58 @@ async function mountApp() {
   await flushPromises()
   return w
 }
+
+/** THE AUDIT PIN (add-frontend-audit task 4 — the standing suite's
+ *  unit tier): the switcher's mobile menu law, LANDED by
+ *  fix-mobile-parity-2 (the owner's report 1: "Project dropdown on
+ *  mobile too small" — the menu copied the collapsed 73px trigger and
+ *  every name died at "de…"). THE MASTER'S SPEC RULING (the opus fix
+ *  round, recorded in the change's spec): the law is CONTENT-SIZED
+ *  between a 240px FLOOR and a 90vw CEILING (min(90vw, max-content)
+ *  + min-width 240 — as landed); the ceiling key never RENDERS (S-C1:
+ *  Naive's own style binding drops the menuProps width — a long-named
+ *  project measured 859px at 390), so this pin matches ONLY the class
+ *  + minWidth, NEVER the width key; the measured floor is pinned in
+ *  the journey tier (tests/journey/audit-cells.e2e.ts, a real
+ *  browser). */
+const APP_SRC = readFileSync(join(import.meta.dirname, '..', 'src', 'App.vue'), 'utf8')
+
+describe("the project switcher's menu width law (fix-mobile-parity-2, pinned by add-frontend-audit T4)", () => {
+  it('consistentMenuWidth is OFF and the menu is CONTENT-SIZED: the class + the 240px minWidth pin (the width key never renders — S-C1)', async () => {
+    const w = await mountApp()
+    const sel = w.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'project-switcher')
+    expect(sel, 'the crumb switcher renders').toBeTruthy()
+    // the mechanism: Naive defaults consistentMenuWidth=true, which
+    // COPIES the trigger's width — turning it off is what lets the
+    // menu size to content (the regression under test)
+    expect(sel!.props('consistentMenuWidth')).toBe(false)
+    // the pin: ONLY the class + the minWidth floor. The menuProps
+    // WIDTH key (min(90vw, max-content)) is the ceiling's mechanism
+    // but it never reaches the rendered panel — asserting it would
+    // pin a lie green (S-C1, routed through the pipeline)
+    const menuProps = sel!.props('menuProps') as { class?: unknown; style?: Record<string, unknown> }
+    expect(menuProps.class).toBe('tor-switcher-menu')
+    expect(menuProps.style?.minWidth).toBe('240px')
+    w.unmount()
+  })
+
+  it('the UNSCOPED menu CSS: 44px rows on options and group headers; .switcher-all stays styled (the M11 comment stays closed)', () => {
+    // the panel portals to body — the rules must live in App.vue's
+    // SECOND (unscoped) style block, never the scoped one
+    const unscoped = APP_SRC.slice(APP_SRC.lastIndexOf('<style>'))
+    expect(
+      unscoped,
+      'the 44px row floor rides the option AND the group-header selectors together',
+    ).toMatch(/\.tor-switcher-menu \.n-base-select-option,\s*\.tor-switcher-menu \.n-base-select-group-header\s*\{[^}]*min-height:\s*44px/s)
+    // the All-projects action is a menu ROW: a 44px touch target with
+    // the full-width flex shape (the unclosed M11 comment once
+    // swallowed exactly this block)
+    const all = unscoped.match(/\.switcher-all\s*\{[^}]*\}/)
+    expect(all, 'the .switcher-all block renders (no unclosed comment above it)').not.toBeNull()
+    expect(all![0]).toContain('min-height: 44px')
+    expect(all![0]).toContain('width: 100%')
+  })
+})
 
 describe('the board-route breadcrumb (UX batch 2–4)', () => {
   it('renders FOUR segments: Projects root / project NAME / Dashboards LINK / dashboard switcher', async () => {

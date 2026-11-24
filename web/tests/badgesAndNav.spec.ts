@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import PaneTabStrip from '../src/components/report/PaneTabStrip.vue'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -404,5 +407,73 @@ describe('badge chip placement', () => {
     expect(runs?.find('.nav-icon [data-testid="nav-badge-chip"]').exists()).toBe(false)
     expect(runs?.find('.nav-icon [data-testid="nav-badge-dot"]').exists()).toBe(false)
     w.unmount()
+  })
+})
+
+/** THE AUDIT PIN (add-frontend-audit task 4 — the standing suite's
+ *  unit tier): the run's Defects tab TWO-NUMBER BADGE, LANDED by
+ *  fix-mobile-parity-2 (the owner's report 3: "show both numbers
+ *  .. (similiar to navigation)"). The nav-badge grammar on a tab —
+ *  pinned on the strip directly (the presentational law) plus the
+ *  view's page.total feeds (the data law). */
+const REPORT_SRC = readFileSync(join(import.meta.dirname, '..', 'src', 'views', 'TestRunReportView.vue'), 'utf8')
+
+describe("the run's Defects tab two-number badge (fix-mobile-parity-2, pinned by add-frontend-audit T4)", () => {
+  it('lanes render TWO tone-coded stadiums with glyphs and FULL figures; the tab aria carries the sentence', () => {
+    const w = mount(PaneTabStrip, {
+      props: {
+        tabs: [
+          { key: 'overview', label: 'Overview' },
+          { key: 'defects', label: 'Defects', lanes: { defects: 2, suggestions: 345 } },
+        ],
+        modelValue: 'overview',
+        label: 'Report sections',
+        idPrefix: 'pane-tab',
+      },
+    })
+    const lanes = w.find('[data-testid="pane-tab-defects-lanes"]')
+    expect(lanes.exists(), 'the lanes cluster renders when either lane is present').toBe(true)
+    expect(lanes.attributes('aria-hidden')).toBe('true') // the tab's name carries the meaning
+    const chips = lanes.findAll('.rp-tab-lane')
+    expect(chips.length).toBe(2) // defects first, then suggestions
+    expect(chips[0].classes()).toContain('defects')
+    expect(chips[0].text()).toBe('2')
+    expect(chips[0].find('.rp-tab-lane-glyph').exists()).toBe(true)
+    expect(chips[1].classes()).toContain('suggestions')
+    // FULL figure — the rail's 99+ cap is a 56px-rail answer, NEVER
+    // this surface (the regression under test)
+    expect(chips[1].text()).toBe('345')
+    expect(chips[1].find('.rp-tab-lane-glyph').exists()).toBe(true)
+    // the grammar law: the TAB's accessible name joins both numbers
+    const tab = w.find('[data-testid="pane-tab-defects"]')
+    expect(tab.attributes('aria-label')).toBe('Defects: 2 defects, 345 suggestions')
+    w.unmount()
+  })
+
+  it('both lanes empty or absent: no lanes cluster; a plain count never grows one (the yield)', () => {
+    const w = mount(PaneTabStrip, {
+      props: {
+        tabs: [
+          { key: 'overview', label: 'Overview' },
+          { key: 'defects', label: 'Defects', lanes: { defects: 0, suggestions: 0 } },
+          { key: 'history', label: 'History', count: 7 },
+        ],
+        modelValue: 'overview',
+        label: 'Report sections',
+        idPrefix: 'pane-tab',
+      },
+    })
+    expect(w.find('[data-testid="pane-tab-defects-lanes"]').exists()).toBe(false)
+    expect(w.find('[data-testid="pane-tab-history-lanes"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the view feeds BOTH figures from the feeds\' page.total (never capped row lengths)', () => {
+    // the defects feed's total (TestRunReportView's defectsTotal)
+    expect(REPORT_SRC).toMatch(/defectsTotal\.value = res\.page\?\.total \?\? res\.data\.length/)
+    // the suggestions queue feed's total (runSuggestionsTotal)
+    expect(REPORT_SRC).toMatch(/runSuggestionsTotal\.value = env\.page\?\.total \?\? runSuggestions\.value\.length/)
+    // and the lanes prop is built from exactly those two refs
+    expect(REPORT_SRC).toMatch(/\{ defects: defectsTotal\.value, suggestions: runSuggestionsTotal\.value \}/)
   })
 })
