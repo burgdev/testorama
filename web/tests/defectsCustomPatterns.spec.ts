@@ -589,7 +589,9 @@ describe('ResultDefectLinks (the manual secondary verb)', () => {
   function mountLinks(
     links: { defectId: string; title: string; state: string; kind: string; createdAt: number }[],
     profile: Record<string, unknown> | null = { kind: 'anonymous' },
+    opts: { resultId?: string; runRef?: string } = {},
   ) {
+    const resultId = opts.resultId ?? 'res_01R'
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
@@ -611,7 +613,7 @@ describe('ResultDefectLinks (the manual secondary verb)', () => {
       return Promise.resolve({ data: {} })
     })
     const w = mount(ResultDefectLinks, {
-      props: { project: 'p1', resultId: 'res_01R' },
+      props: { project: 'p1', resultId, ...(opts.runRef ? { runRef: opts.runRef } : {}) },
       global: {
         plugins: [pinia],
         components: { RouterLink: { props: ['to'], template: '<a href="#"><slot /></a>' } },
@@ -746,5 +748,77 @@ describe('ResultDefectLinks (the manual secondary verb)', () => {
     const w = await mountLinks([])
     expect(w.find('[data-testid="result-defect-links-empty"]').text()).toContain('No defect routed to this failure yet')
     expect(w.find('[data-testid="result-defect-links-attach"]').exists()).toBe(true)
+  })
+
+  // ── the case scope (fix-caseview-verb): the latest-failure ruling ──
+
+  it('the case scope names the run in the header, and picking arms a run-naming confirm — nothing on the wire before its verb (the scope is never a guess)', async () => {
+    const w = await mountLinks([matchRow], { kind: 'anonymous' }, { runRef: 'nightly-2026-11-24' })
+    // the section's own header names the target run before any verb
+    const section = w.find('[data-testid="result-defect-links"]')
+    expect(section.text()).toContain('Latest failure in')
+    expect(section.text()).toContain('nightly-2026-11-24')
+    expect(section.attributes('aria-label')).toContain('nightly-2026-11-24')
+    await w.find('[data-testid="result-defect-links-attach"]').trigger('click')
+    await flushPromises()
+    const input = document.body.querySelector('[data-testid="result-defect-links-picker-input"]') as HTMLInputElement
+    input.value = 'flaky'
+    input.dispatchEvent(new Event('input'))
+    await new Promise((r) => setTimeout(r, 300)) // the picker's debounce
+    await flushPromises()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+    // the confirm is armed IN the picker, its copy NAMES THE RUN, and
+    // NOTHING hit the wire yet (the two-step law on the attach)
+    const strip = document.body.querySelector('[data-testid="result-defect-links-attach-confirm"]')
+    expect(strip).toBeTruthy()
+    expect(strip!.textContent).toContain('nightly-2026-11-24')
+    expect(strip!.textContent).toContain('latest failure')
+    expect(calls().some((c) => c.method === 'POST')).toBe(false)
+    // the strip's open moves focus onto its verb (the S8 law)
+    const verb = strip!.querySelector('[data-testid="result-defect-links-attach-confirm-verb"]') as HTMLElement
+    expect(document.activeElement).toBe(verb)
+    // the verb lands the manual link on THE RESULT the scope named
+    verb.click()
+    await flushPromises()
+    const post = calls().find((c) => c.method === 'POST')
+    expect(post).toBeTruthy()
+    expect(post!.path).toContain('/results/res_01R/defects')
+    expect(post!.body).toEqual({ defectId: 'dfc_01NEW0000000000000000000' })
+    expect(w.emitted('changed')).toBeTruthy()
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('the case scope confirm cancels back to the picker with focus on the combobox, still nothing on the wire', async () => {
+    const w = await mountLinks([matchRow], { kind: 'anonymous' }, { runRef: 'nightly-2026-11-24' })
+    await w.find('[data-testid="result-defect-links-attach"]').trigger('click')
+    await flushPromises()
+    const input = document.body.querySelector('[data-testid="result-defect-links-picker-input"]') as HTMLInputElement
+    input.value = 'flaky'
+    input.dispatchEvent(new Event('input'))
+    await new Promise((r) => setTimeout(r, 300))
+    await flushPromises()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+    const strip = document.body.querySelector('[data-testid="result-defect-links-attach-confirm"]') as HTMLElement
+    expect(strip).toBeTruthy()
+    ;(strip.querySelector('[data-strip-cancel]') as HTMLElement).click()
+    await flushPromises()
+    // back to the picker: the combobox returns (with focus), the strip is gone
+    expect(document.body.querySelector('[data-testid="result-defect-links-attach-confirm"]')).toBeNull()
+    const input2 = document.body.querySelector('[data-testid="result-defect-links-picker-input"]') as HTMLInputElement
+    expect(input2).toBeTruthy()
+    expect(document.activeElement).toBe(input2)
+    expect(calls().some((c) => c.method === 'POST')).toBe(false)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('the case scope empty state names the run too', async () => {
+    const w = await mountLinks([], { kind: 'anonymous' }, { runRef: 'nightly-2026-11-24' })
+    expect(w.find('[data-testid="result-defect-links-empty"]').text()).toContain('No defect routed to the latest failure in nightly-2026-11-24 yet')
+    w.unmount()
+    document.body.innerHTML = ''
   })
 })

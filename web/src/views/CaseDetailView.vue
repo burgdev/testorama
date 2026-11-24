@@ -35,6 +35,7 @@ import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
 import CaseDescriptionCard from '@/components/cases/CaseDescriptionCard.vue'
 import CaseLinksTab from '@/components/cases/CaseLinksTab.vue'
 import CaseRequirementsTab from '@/components/cases/CaseRequirementsTab.vue'
+import ResultDefectLinks from '@/components/defects/ResultDefectLinks.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -248,6 +249,25 @@ async function liftMute() {
 
 const strip = computed(() => runStripPoints(history.value))
 const hovered = ref<number | null>(null)
+
+// --- the defect-links scope (fix-caseview-verb, the owner's ruling) ----------
+
+/** THE LATEST-FAILURE RULING: the case-level attach targets the case's
+ *  newest failed/broken result — the result a triager is looking at
+ *  when they say "this is also DFC-X". The history feed is
+ *  created:desc, so the FIRST failing row IS it (a superseded retry
+ *  still counts: a flake's failure is the failure). A case with no
+ *  failing result has no target — the section stays absent rather
+ *  than guessing (e.g. attaching to a pass would be wrong). */
+const latestFailure = computed(
+  () => history.value.find((h) => h.status === 'failed' || h.status === 'broken') ?? null,
+)
+/** the scope's run name — the timeline's own vocabulary (externalRef,
+ *  else title, else the RUN- short id) */
+const latestFailureRun = computed(() => {
+  const h = latestFailure.value
+  return h ? h.testrun.externalRef || h.testrun.title || shortId('run', h.testrun.id) : ''
+})
 
 function runTitle(i: number): string {
   const p = strip.value[i]
@@ -611,6 +631,18 @@ async function onMembersChanged() {
           :case-id="caseId"
           :can-write="collabWrite"
           data-testid="case-description-card"
+        />
+
+        <!-- the defect-links section (fix-caseview-verb): the LATEST
+             FAILING result's links — the section names the run and the
+             attach confirm names it again, so the case-level scope is
+             never a guess; absent entirely when the case has no failure -->
+        <ResultDefectLinks
+          v-if="latestFailure"
+          :project="project"
+          :result-id="latestFailure.id"
+          :run-ref="latestFailureRun"
+          data-testid="case-defect-links"
         />
 
         <!-- the last-10 history strip (add-analytics-foundations §4):
