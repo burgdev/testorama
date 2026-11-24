@@ -92,12 +92,12 @@ export function hasRowDisclosure(r: RunsRowData): boolean {
 <script setup lang="ts">
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
-import { humanDuration } from '@/lib/format'
+import { humanDuration, runNameTail} from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
+
 import { shortId } from '@/lib/entityId'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import CompareButton from '@/components/report/compare/CompareButton.vue'
 
@@ -159,7 +159,7 @@ function matchTitle(state: RunsRowData['matchState']): string {
  *  the case's full name under By test run) */
 function rowLabel(r: RunsRowData): string {
   if (props.groupBy !== 'tests') return primaryLabel(r)
-  return `${shortRunId(r.testrunId)} ${runNameTail(r.runTitle) ?? r.runTitle ?? ''}`.trim()
+  return `${shortId('run', r.testrunId)} ${runNameTail(r.runTitle) ?? r.runTitle ?? ''}`.trim()
 }
 
 /** the status WORD (fix-ui-polish item 1): the icon is shape-coded, so
@@ -283,7 +283,7 @@ function statusWord(r: RunsRowData): string {
           <span
             class="r-runctx tor-mono"
             :title="row.testrunId"
-          >{{ shortRunId(row.testrunId) }}</span>
+          >{{ shortId('run', row.testrunId) }}</span>
           <span
             class="r-case"
             :title="row.runTitle"

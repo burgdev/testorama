@@ -17,7 +17,7 @@
  * weight it always was).
  */
 import { computed } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { DEFECT_STATE_GLYPH } from '@/lib/glyphs'
 import { pathFor, stateLabel } from '@/components/defects/workflow'
 

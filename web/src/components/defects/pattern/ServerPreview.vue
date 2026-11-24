@@ -7,7 +7,7 @@
  * also claim other defects' failures ("Merge?" is a real button: it
  * opens the merge picker on the same tab, it never merges alone).
  */
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 export interface PreviewBucket {
   count: number

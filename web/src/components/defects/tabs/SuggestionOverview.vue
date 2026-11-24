@@ -10,9 +10,10 @@ import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import { relTime, shortDate } from '@/lib/format'
-import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
+
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import type { SignatureSuggestion } from '@/components/defects/signature'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -66,7 +67,7 @@ const consequencePreview = computed(() => {
   const s = props.suggestion
   if (s.kind === 'verify') return 'Verifying records the human decision now instead of waiting for the green-run count.'
   if (isMerge.value)
-    return `Confirming attaches this failure to "${props.candidateTitle || shortDefectId(s.defectId)}" and links the case. The pattern does not change; the shape is claimed for the future (its next failures route to the same defect).`
+    return `Confirming attaches this failure to "${props.candidateTitle || shortId('defect', s.defectId)}" and links the case. The pattern does not change; the shape is claimed for the future (its next failures route to the same defect).`
   return `Confirming creates the known defect, links the case, attaches its ${s.occurrences} failure${s.occurrences === 1 ? '' : 's'} and policy-mutes it.`
 })
 
@@ -155,7 +156,7 @@ const quietLedger = computed(() => {
         split from <span
           class="tor-mono"
           :title="suggestion.splitFromDefect"
-        >{{ shortDefectId(suggestion.splitFromDefect) }}</span> · re-entered triage when its pattern narrowed
+        >{{ shortId('defect', suggestion.splitFromDefect) }}</span> · re-entered triage when its pattern narrowed
       </p>
       <p
         v-if="suggestion.absorbedInto"
@@ -165,7 +166,7 @@ const quietLedger = computed(() => {
         folded into <span
           class="tor-mono"
           :title="suggestion.absorbedInto"
-        >{{ shortSuggestionId(suggestion.absorbedInto) }}</span> under the current fingerprint formula
+        >{{ shortId('suggestion', suggestion.absorbedInto) }}</span> under the current fingerprint formula
       </p>
     </section>
 
@@ -184,7 +185,7 @@ const quietLedger = computed(() => {
           type="button"
           @click="emit('open-defect', suggestion.defectId!)"
         >
-          {{ candidateTitle || shortDefectId(suggestion.defectId) }}
+          {{ candidateTitle || shortId('defect', suggestion.defectId) }}
         </button>
         Same normalized message, different surviving trace: confirming
         merges (attach + case link), never rewriting its fingerprint.

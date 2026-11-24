@@ -18,7 +18,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import { runClientMerge } from '@/components/defects/workflow'
 import {

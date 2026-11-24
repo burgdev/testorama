@@ -8,10 +8,10 @@
 import { computed } from 'vue'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { shortCaseId } from '@/lib/caseIdentity'
-import { shortDefectId } from '@/lib/defectIdentity'
+
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import type { Mute } from '@/api/types'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   mute: Mute
@@ -73,7 +73,7 @@ const law = computed(() =>
           class="m-link tor-mono"
           :to="{ name: 'case-detail', params: { ...projectParams(mute.projectId), caseId: mute.caseId } }"
           :title="mute.caseId"
-        >{{ mute.caseName || shortCaseId(mute.caseId) }}</router-link>
+        >{{ mute.caseName || shortId('case', mute.caseId) }}</router-link>
         Its failures stay recorded; they stop failing verdicts.
       </p>
     </section>
@@ -93,7 +93,7 @@ const law = computed(() =>
           title="Open the driving defect"
           @click="emit('open-defect', mute.defectId!)"
         >
-          {{ driverTitle || shortDefectId(mute.defectId) }}
+          {{ driverTitle || shortId('defect', mute.defectId) }}
         </button>
       </p>
     </section>

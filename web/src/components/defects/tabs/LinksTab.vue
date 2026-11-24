@@ -22,11 +22,12 @@ import type { DefectLinkView, LinkTypeView } from '@/components/defects/links'
 import { groupLinks, linkLabel } from '@/components/defects/links'
 import { errorText } from '@/lib/errorText'
 import { relTime } from '@/lib/format'
-import { shortLinkId } from '@/lib/linkIdentity'
+
 import { useToastStore } from '@/stores/toast'
 import { NSelect } from 'naive-ui'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { safeHref } from '@/lib/safeUrl'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -362,7 +363,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
                 <template v-if="l.addedBy"> · {{ l.addedBy }}</template> · {{ relTime(l.addedAt) }} · <span
                   class="tor-mono"
                   :title="l.id"
-                >{{ shortLinkId(l.id) }}</span>
+                >{{ shortId('link', l.id) }}</span>
               </span>
             </span>
             <span class="lks-actions">

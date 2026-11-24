@@ -40,6 +40,7 @@ import IssueComposer from '@/components/defects/IssueComposer.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
 import DismissSuggestionAsk from '@/components/defects/DismissSuggestionAsk.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import ResultDefectLinks from '@/components/defects/ResultDefectLinks.vue'
 import { stateLabel } from '@/components/defects/workflow'
 import type { DraftPatternState, SignatureSuggestion } from '@/components/defects/signature'
 import { shortId } from '@/lib/entityId'
@@ -275,12 +276,35 @@ async function onDismissAskDone() {
     class="rdt"
     data-testid="result-defects-tab"
   >
+    <!-- ── THE RESULT'S OWN LINKS (openspec add-custom-patterns §7): the
+         match row as THE defect + the manual/custom evidence chips +
+         the attach-another-defect verb (the manual secondary, triage
+         role). Evidence, not occurrences: this list is the manual/
+         custom rows' one surface (review fix 12's read ruling) ── -->
+    <ResultDefectLinks
+      :project="project"
+      :result-id="result.id"
+      @changed="emit('defects-changed'); void load()"
+    />
+
+    <!-- U12 + round 3's P2: the two lists are named by scope AND reach —
+         this one is the TESTCASE's across EVERY run of the project (not
+         only this run), the links block above is this FAILURE's own -->
+    <h4
+      v-if="defects.length || suggestion || loading"
+      class="rdt-scope"
+      data-testid="result-defects-scope"
+    >
+      This testcase
+      <span class="rdt-scope-reach">· every run, not only this one</span>
+    </h4>
+
     <p
       v-if="loading && !defects.length && !suggestion"
       class="rdt-note"
       aria-busy="true"
     >
-      loading defects…
+      Loading defects…
     </p>
     <p
       v-else-if="error"
@@ -354,8 +378,18 @@ async function onDismissAskDone() {
             @click="toggleRow(d.id)"
           >
             <span class="rdt-line1">
-              <DefectStatusGlyph :status="d.state" />
-              <span class="rdt-id tor-mono">{{ shortId('defect', d.id) }}</span>
+              <DefectStatusGlyph
+                :status="d.state"
+                :show-label="false"
+              />
+              <!-- round 3's P1-10: the entity-id law — TorEntityId owns
+                   the id's rendering (never the old 9ch ellipsis span);
+                   inside a clickable row, action stays none -->
+              <TorEntityId
+                :id="d.id"
+                kind="defect"
+                class="rdt-idc"
+              />
               <span class="rdt-title">{{ d.title }}</span>
             </span>
             <span class="rdt-line2 tor-nums">
@@ -419,7 +453,10 @@ async function onDismissAskDone() {
             @click="toggleRow(suggestion.id)"
           >
             <span class="rdt-line1">
-              <DefectStatusGlyph status="queue" />
+              <DefectStatusGlyph
+                status="queue"
+                :show-label="false"
+              />
               <!-- the SUG- identity chip (the ULID law): the dismiss ask
                    names this id - it must exist on the surface it names.
                    TorEntityId (S6): inside a clickable row, action="none" -->
@@ -527,6 +564,19 @@ async function onDismissAskDone() {
 .rdt-dim {
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
+}
+/* U12: the scope heading — the same grammar as the links block's
+ * "This failure" head; the reach note names the cross-run universe */
+.rdt-scope {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.rdt-scope-reach {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--color-text-muted);
 }
 .rdt-note {
   margin: 0;
@@ -639,13 +689,6 @@ async function onDismissAskDone() {
 }
 .rdt-row:hover .rdt-fact,
 .rdt-row.sel .rdt-fact {
-  color: var(--color-text-secondary);
-}
-.rdt-id {
-  flex: none;
-  max-width: 9ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--color-text-secondary);
 }
 .rdt-title {

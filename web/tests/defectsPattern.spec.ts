@@ -17,12 +17,24 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
 import DefectsView from '@/views/DefectsView.vue'
+import { ApiError } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import type { Defect, Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 
 const apiMock = vi.fn()
-vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  ApiError: class extends Error {
+    readonly status: number
+    readonly code: string
+    constructor(status: number, code: string, message: string) {
+      super(message)
+      this.status = status
+      this.code = code
+    }
+  },
+}))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { project: 'p1' }, query: {} }),
   useRouter: () => ({ replace: vi.fn() }),
@@ -180,6 +192,59 @@ beforeEach(() => {
     if (path.endsWith('/pattern/preview') && method === 'POST') {
       return Promise.resolve({ data: { message: '', trace: '', ...previewAnswer } })
     }
+    // the customs world (add-custom-patterns): the tier-0 authoring
+    // surface the editor loads and saves through
+    if (path.endsWith('/custom-patterns') && method === 'GET') {
+      return Promise.resolve({
+        data: d1Overridden
+          ? [{
+              id: 'pat_1', projectId: 'p1', messageRe: 'x', traceRe: 'y', targetDefectId: 'd1',
+              targetTitle: 'login 500s', targetState: 'new', priority: 0, mode: 'replace',
+              autoMerge: true, standalone: false, matchCount: 0, createdBy: 'tester',
+              createdAt: now - 10_000, updatedAt: now - 10_000, active: true,
+            }]
+          : [],
+      })
+    }
+    if (path.endsWith('/custom-patterns/preview') && method === 'POST') {
+      // the breadth gate's answer (fix 7): narrow by default
+      return Promise.resolve({
+        data: {
+          messageRe: '', traceRe: '', total: 40, matched: 2, unowned: 2, owned: 0,
+          percent: 5, needsConfirm: false, sampleRids: [], historicalMatchCount: 0,
+        },
+      })
+    }
+    if (path.endsWith('/custom-patterns') && method === 'POST') {
+      d1Overridden = true
+      const body = (opts?.body ?? {}) as { messageRe?: string; traceRe?: string; priority?: number; mode?: string; autoMerge?: boolean }
+      return Promise.resolve({
+        data: {
+          id: 'pat_1', projectId: 'p1', messageRe: body.messageRe ?? '', traceRe: body.traceRe ?? '',
+          targetDefectId: 'd1', targetTitle: 'login 500s', targetState: 'new',
+          priority: body.priority ?? 0, mode: body.mode ?? 'replace', autoMerge: body.autoMerge ?? true,
+          standalone: false, matchCount: 0, createdBy: 'tester',
+          createdAt: now, updatedAt: now, active: true,
+        },
+      })
+    }
+    if (/\/custom-patterns\/pat_1$/.test(path) && method === 'PATCH') {
+      d1Overridden = true
+      const body = (opts?.body ?? {}) as { messageRe?: string; traceRe?: string; priority?: number; mode?: string; autoMerge?: boolean }
+      return Promise.resolve({
+        data: {
+          id: 'pat_1', projectId: 'p1', messageRe: body.messageRe ?? 'x', traceRe: body.traceRe ?? 'y',
+          targetDefectId: 'd1', targetTitle: 'login 500s', targetState: 'new',
+          priority: body.priority ?? 0, mode: body.mode ?? 'replace', autoMerge: body.autoMerge ?? true,
+          standalone: false, matchCount: 0, createdBy: 'tester',
+          createdAt: now - 10_000, updatedAt: now, active: true,
+        },
+      })
+    }
+    if (/\/custom-patterns\/pat_1$/.test(path) && method === 'DELETE') {
+      d1Overridden = false
+      return Promise.resolve(undefined)
+    }
     if (path.endsWith('/pattern') && method === 'PUT') {
       if (path.includes('/defects/d1/')) d1Overridden = true
       return Promise.resolve({ data: { defect: openDefects[0], detached: 1, absorbed: 0, attached: 0 } })
@@ -203,6 +268,9 @@ beforeEach(() => {
     if (path.endsWith('/pattern') && method === 'DELETE') {
       d1Overridden = false
       return Promise.resolve({ data: openDefects[0] })
+    }
+    if (/\/custom-patterns\/pat_1\/backfill$/.test(path)) {
+      return Promise.resolve({ data: { state: 'idle', total: 0, scanned: 0, attached: 0, customLinks: 0, startedAt: 0, finishedAt: 0 } })
     }
     if (path.endsWith('/transition') && method === 'POST') return Promise.resolve({ data: openDefects[0] })
     if (path.includes('/triage/queue/') && path.endsWith('/confirm') && method === 'POST') {
@@ -314,11 +382,11 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
     await flushPromises()
     await wrapper.find('[data-testid="detail-tab-signature"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('override')
+    expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('human pattern')
     // v2 section A carries the precedence law as the matching-on sentence
     const text = wrapper.find('[data-testid="signature-matching"]').text()
-    expect(text).toContain('Matches on a pattern override')
-    expect(text).toContain('Overrides match first; the computed fingerprint below is unclaimed')
+    expect(text).toContain('Matches on a human pattern')
+    expect(text).toContain('It matches before computed signatures; the signature it replaced stays free')
     wrapper.unmount()
   })
 })
@@ -350,10 +418,49 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
     expect((wrapper.find('[data-testid="pattern-trace-input"]').element as HTMLTextAreaElement).value).toBe(
       genA.trace,
     )
-    // the A9 scope note is permanently in sight under the editor
+    // the A9 scope note is permanently in sight under the editor (the
+    // customs world's no-backfill law; product words — round 3's P1-8
+    // retired the "computed" vocabulary)
     expect(wrapper.find('[data-testid="pattern-scope-note"]').text()).toBe(
-"Applies to new uploads, this defect\u2019s own occurrences, open Queue suggestions, and, through the re-triage pass a save triggers, the project\u2019s failures: matches attach, and occurrences this pattern now outranks move here (with audit).",
+      'A custom pattern with this defect as its reference: it matches before generated signatures and applies to new failures, this defect\u2019s own occurrences and the open Queue suggestions it covers. Saving changes no past failure elsewhere; the optional backfill re-checks them. Occurrences the pattern narrows away still split off on save.',
     )
+    // no row yet: no rule header, nothing named
+    expect(wrapper.find('[data-testid="pattern-rule-name"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('THE PREFILL RACE (round 3 P0): a custom row prefills THE ROW\'s pair — the editor names the rule — and a priority-only save PATCHes the row\'s pair, never the generated one', async () => {
+    // the row arrives AFTER the editor mounts (loadCustoms resolves
+    // post-setup): pre-fix the drafts kept the GENERATED pair beside
+    // the row's 2×2 and a priority-only save PUT the generated pair
+    // onto the row, silently replacing its regex
+    d1Overridden = true
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    // the drafts mirror the ROW's pair ('x'/'y'), not the generated one
+    expect((wrapper.find('[data-testid="pattern-msg-input"]').element as HTMLTextAreaElement).value).toBe('x')
+    expect((wrapper.find('[data-testid="pattern-trace-input"]').element as HTMLTextAreaElement).value).toBe('y')
+    // the editor NAMES the rule it edits
+    const name = wrapper.find('[data-testid="pattern-rule-name"]')
+    expect(name.exists()).toBe(true)
+    expect(name.text()).toContain('pat_1')
+    expect(name.attributes('title')).toBe('pat_1')
+    // changing ONLY the priority arms Save (dirty reads against the
+    // row — pre-fix this stayed against the generated pair)
+    await wrapper.find('[data-testid="custom-rule-priority"]').setValue('5')
+    await wrapper.find('[data-testid="pattern-save"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="pattern-save-confirm-ok"]').trigger('click')
+    await flushPromises()
+    // the PATCH body carries the ROW's pair — never the generated one
+    const patch = apiMock.mock.calls.find(
+      (c) => /\/custom-patterns\/pat_1$/.test(String(c[0])) && (c[1] as { method?: string }).method === 'PATCH',
+    )
+    expect(patch).toBeTruthy()
+    expect(patch![1]).toMatchObject({
+      method: 'PATCH',
+      body: { messageRe: 'x', traceRe: 'y', priority: 5, mode: 'replace', autoMerge: true },
+    })
     wrapper.unmount()
   })
 
@@ -410,17 +517,24 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
     expect(strip.text()).toContain('Narrow the pattern of "login 500s".')
     expect(strip.text()).toContain('goes back to the Queue as new suggestions.')
     expect(strip.text()).toContain('would also match 3 failures of the last 20 runs owned by 2 other defects.')
-    expect(strip.text()).toContain('the ones this pattern claims first move here (the audit records every move).')
-    expect(strip.text()).toContain('no resurrection')
+    expect(strip.text()).toContain('Saving changes none of them; the optional backfill moves the ones this pattern claims')
+    expect(strip.text()).toContain('the human pattern takes over')
     expect(strip.text()).not.toContain('browser cannot')
     expect(strip.find('[data-testid="pattern-save-confirm-ok"]').text()).toBe('Save and split')
 
     await wrapper.find('[data-testid="pattern-save-confirm-ok"]').trigger('click')
     await flushPromises()
-    const put = apiMock.mock.calls.find(
-      (c) => String(c[0]).endsWith('/defects/d1/pattern') && (c[1] as { method?: string }).method === 'PUT',
+    // the save lands on the tier-0 authoring surface (the deprecated
+    // per-defect PUT is retired from the UI): a create carries this
+    // defect as the reference + the 2×2 + priority
+    const post = apiMock.mock.calls.find(
+      (c) => String(c[0]).endsWith('/custom-patterns') && (c[1] as { method?: string } | undefined)?.method === 'POST',
     )
-    expect(put).toBeTruthy()
+    expect(post).toBeTruthy()
+    expect(post![1]).toMatchObject({
+      method: 'POST',
+      body: { messageRe: genA.message, traceRe: '(?i)at\\s+shoptests\\.checkout', targetDefectId: 'd1' },
+    })
     // the result strip shows in place (A9), not only a toast — with
     // the pre-save also-match count (those rows stay elsewhere)
     const saved = wrapper.find('[data-testid="pattern-saved-strip"]')
@@ -431,18 +545,63 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
     expect(toasts.some((t) => t.kind === 'success' && t.text.includes('went to the Queue'))).toBe(true)
 
     // the reload shows the overridden defect: clear round-trips DELETE
-    expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('override')
+    expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('human pattern')
     await wrapper.find('[data-testid="pattern-clear"]').trigger('click')
     expect(wrapper.find('[data-testid="pattern-clear-confirm"]').text()).toContain(
-      'computed fingerprint matching',
+      'Releases the 0 results this pattern routed; they return to normal matching.',
     )
+    expect(wrapper.find('[data-testid="pattern-clear-confirm"]').find('[data-testid="pattern-clear-confirm-ok"]').text()).toBe('Clear pattern')
     await wrapper.find('[data-testid="pattern-clear-confirm-ok"]').trigger('click')
     await flushPromises()
+    // the clear deletes the tier-0 row (the claim release)
     const del = apiMock.mock.calls.find(
-      (c) => String(c[0]).endsWith('/defects/d1/pattern') && (c[1] as { method?: string }).method === 'DELETE',
+      (c) => /\/custom-patterns\/pat_1$/.test(String(c[0])) && (c[1] as { method?: string }).method === 'DELETE',
     )
     expect(del).toBeTruthy()
-    expect(toasts.some((t) => t.kind === 'success' && t.text.includes('computed fingerprint matching is restored'))).toBe(true)
+    expect(toasts.some((t) => t.kind === 'success' && t.text.includes('the results it routed return to normal matching'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('the dedup 409 reads its own sentence, never the check-failure frame (U8)', async () => {
+    const wrapper = await mountDefects()
+    await openPatternTab(wrapper)
+    // a colliding active pair answers 409 on the save; the previews the
+    // save runs first keep their honest (narrow) answers
+    apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path.endsWith('/custom-patterns') && opts?.method === 'POST')
+        return Promise.reject(
+          new ApiError(409, 'conflict', 'an active custom pattern with this regex pair already exists (cpt_01TESTTESTTESTTESTOTH)'),
+        )
+      if (path.endsWith('/pattern/preview') && opts?.method === 'POST')
+        return Promise.resolve({
+          data: {
+            wouldDetach: { count: 0, sampleRids: [] },
+            wouldAbsorb: { count: 0, sampleRids: [] },
+            wouldAlsoMatch: { count: 0, sampleRids: [], defects: 0 },
+          },
+        })
+      if (path.endsWith('/custom-patterns/preview') && opts?.method === 'POST')
+        return Promise.resolve({
+          data: {
+            messageRe: '', traceRe: '', total: 40, matched: 2, unowned: 2, owned: 0,
+            percent: 5, needsConfirm: false, sampleRids: [], historicalMatchCount: 0,
+          },
+        })
+      return Promise.resolve({ data: {} })
+    })
+    await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)dup')
+    await wrapper.find('[data-testid="pattern-save"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="pattern-save-confirm-ok"]').trigger('click')
+    await flushPromises()
+    const err = wrapper.find('[data-testid="pattern-server-error"]')
+    expect(err.exists()).toBe(true)
+    expect(err.text()).toContain('An active pattern with this exact pair already exists')
+    // the display id, never the raw ULID, never the old frame
+    expect(err.text()).toContain('CPT-TESTOTH')
+    expect(err.text()).toContain('registry\u2019s Custom patterns section')
+    expect(err.text()).not.toContain('cpt_01TESTTESTTESTTESTOTH')
+    expect(err.text()).not.toContain('Server check failed')
     wrapper.unmount()
   })
 

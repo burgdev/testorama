@@ -30,10 +30,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorLoadMore from '@/components/ui/TorLoadMore.vue'
-import { relTime } from '@/lib/format'
-import { shortRunId, runNameTail } from '@/lib/runIdentity'
+import { relTime, runNameTail} from '@/lib/format'
+
 import type { CaseRunRow } from '@/api/types'
 import {
   bodyDiffSentence,
@@ -41,6 +41,7 @@ import {
   worstStatus,
   type ViewGroup,
 } from './caseRunsView'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   /** the FILTERED groups (chips + text already applied by the host) */
@@ -443,7 +444,7 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
           <span
             class="crg-runid tor-mono"
             :title="row.testrunId"
-          >{{ shortRunId(row.testrunId) }}</span>
+          >{{ shortId('run', row.testrunId) }}</span>
           <span
             v-if="tail(row)"
             class="crg-tail tor-nums"

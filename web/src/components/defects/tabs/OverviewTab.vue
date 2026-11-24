@@ -34,15 +34,15 @@ import type {
   Mute,
   ResultDetail,
 } from '@/api/types'
-import { absTime, relTime } from '@/lib/format'
+import { absTime, relTime, runNameTail} from '@/lib/format'
 import { reportRoutePath, resultReportPath } from '@/lib/reportUrls'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { shortId } from '@/lib/entityId'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
+
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import type { DefectLinkView, LinkTypeView } from '@/components/defects/links'
 import { linkLabel, openIssueCount } from '@/components/defects/links'
@@ -169,7 +169,7 @@ function endBits(row: EndRow | null) {
     row,
     caseLink: resultReportPath(props.project, row.testrunId, row.resultId, projectParams(props.project).spaceId),
     runLink: reportRoutePath(props.project, row.testrunId, projectParams(props.project).spaceId),
-    short: shortRunId(row.testrunId),
+    short: shortId('run', row.testrunId),
     tail: runNameTail(row.runTitle),
     when: relTime(row.createdAt),
     at: absTime(row.createdAt),
@@ -302,7 +302,7 @@ const stripHead = computed(() => {
 
 function tickTitle(t: DefectTimelineTick): string {
   const bits = [
-    `${shortRunId(t.testrunId)}${t.runTitle ? ` · ${t.runTitle}` : ''}`,
+    `${shortId('run', t.testrunId)}${t.runTitle ? ` · ${t.runTitle}` : ''}`,
     t.branch ? `branch ${t.branch}` : '',
     t.occurrences
       ? `${t.occurrences} with this defect${t.evidence ? ' · a case still passed' : ''}`

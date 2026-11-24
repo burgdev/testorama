@@ -73,6 +73,22 @@ export function canModerateCollab(profile: MeProfile | null, project: string): b
   return scopes.includes('project-settings:write') || scopes.includes('*') || scopes.includes('*:*')
 }
 
+/** the triage plane (add-custom-patterns §7, the customs verbs'
+ *  gate — mirrors the server's defects:write): can this reader
+ *  author/retire custom patterns and result-defect links? Admins and
+ *  the auth=none anonymous-admin inherit; a scoped principal needs
+ *  defects:write ON THIS PROJECT (or a wildcard). ONE home (the UX
+ *  re-review's P1-7: the registry section's verbs and the result
+ *  links' verbs gate through the SAME predicate, never a fork). */
+export function canTriageDefects(profile: MeProfile | null, project: string): boolean {
+  if (!profile) return false
+  if (profile.global_admin || profile.user?.is_admin) return true
+  if (profile.kind === 'admin' || profile.kind === 'anonymous') return true
+  const inProject = profile.projects?.find((p) => p.project === project)
+  const scopes = [...(inProject?.scopes ?? []), ...(profile.scopes ?? [])]
+  return scopes.includes('defects:write') || scopes.includes('*') || scopes.includes('*:*')
+}
+
 /** the user id behind the principal ('' for actor kinds without one —
  *  assign-me needs a real user row to reference) */
 export function myUserId(profile: MeProfile | null): string {

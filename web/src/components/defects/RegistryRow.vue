@@ -54,9 +54,9 @@ import {
   rowTitle,
   type UnifiedRow,
 } from '@/components/defects/registryRows'
-import { shortCaseId } from '@/lib/caseIdentity'
-import { shortDefectId, shortSuggestionId } from '@/lib/defectIdentity'
+
 import { shortDate } from '@/lib/format'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   row: UnifiedRow
@@ -145,11 +145,11 @@ const kindChip = computed(() => {
  *  form (only when a case NAME also rides line 2 — a nameless mute
  *  reads its badge as the title, never twice) */
 const idChip = computed(() => {
-  if (props.row.defect) return shortDefectId(props.row.defect.id)
+  if (props.row.defect) return shortId('defect', props.row.defect.id)
   // suggestions now mint sug_ ids (fix-suggestion-lifecycle S2): the
   // SUG- chip is their identity mark, the full id rides the title
-  if (props.row.suggestion) return shortSuggestionId(props.row.suggestion.id)
-  if (props.row.mute && props.row.mute.caseName) return shortCaseId(props.row.mute.caseId)
+  if (props.row.suggestion) return shortId('suggestion', props.row.suggestion.id)
+  if (props.row.mute && props.row.mute.caseName) return shortId('case', props.row.mute.caseId)
   return ''
 })
 

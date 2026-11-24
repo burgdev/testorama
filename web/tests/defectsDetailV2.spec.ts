@@ -567,7 +567,7 @@ describe('F4: the Signature tab (ask 3: readable, tagged, copyable)', () => {
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(tab.find('[data-testid="pattern-msg-input"]').exists()).toBe(false)
     // the byline states the source; the hint names the `e` key
-    expect(toggle.text()).toContain('computed (no override)')
+    expect(toggle.text()).toContain('computed signature')
     expect(toggle.text()).toContain('Edit pattern (e)')
     await toggle.trigger('click')
     await flushPromises()

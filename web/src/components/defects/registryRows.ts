@@ -49,8 +49,9 @@
 import type { Mute } from '@/api/types'
 import { CLOSED_DEFECT_STATES } from '@/components/defects/overview/defectOverview'
 import type { RegistrySortKey } from '@/composables/useDefectsRoute'
-import { shortCaseId } from '@/lib/caseIdentity'
+
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
+import { shortId } from '@/lib/entityId'
 
 /** the four filter chips; the run view's grammar (Total = the empty set) */
 export type RegistryChip = 'open' | 'closed' | 'queue' | 'dismissed' | 'muted'
@@ -362,7 +363,7 @@ export function suggestionTitle(s: {
   }
   const status = (s.sampleStatus ?? 'failed').toLowerCase()
   const label = `${status.charAt(0).toUpperCase()}${status.slice(1)} result with no message`
-  return head(s.sampleMessage) || head(s.sampleTrace) || (s.caseId ? `${label} · ${shortCaseId(s.caseId)}` : label)
+  return head(s.sampleMessage) || head(s.sampleTrace) || (s.caseId ? `${label} · ${shortId('case', s.caseId)}` : label)
 }
 
 /** the row's line-1 name (defect title / suggestion title / case
@@ -371,7 +372,7 @@ export function suggestionTitle(s: {
 export function rowTitle(row: UnifiedRow): string {
   if (row.kind === 'defect') return row.defect!.title
   if (row.kind === 'queue') return suggestionTitle(row.suggestion!)
-  return row.mute!.caseName || shortCaseId(row.mute!.caseId)
+  return row.mute!.caseName || shortId('case', row.mute!.caseId)
 }
 
 /** the status the glyph renders: the defect's state, or the row kind.

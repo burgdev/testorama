@@ -1,19 +1,34 @@
 <script setup lang="ts">
 /**
  * PatternEditor (openspec add-defect-view-refactoring, DESIGN-REDESIGN
- * A8/A9): the ALWAYS-ON pattern editor on the Pattern tab — there is no
- * hidden Edit step, the fields are the editor. Full-width mono fields
- * (RegexField: in-house syntax highlighting, bracket matching, RE2
- * wavy underlines) that grow to fit; a collapsible regex helper with
- * insert chips, escape and generalize-selection; the two preview
- * layers — a LIVE browser preview (debounced, client JS over the
- * defect's own occurrences) and the EXACT server check (POST
- * pattern/preview: wouldDetach / wouldAbsorb / wouldAlsoMatch); and a
- * save that runs the server check FIRST, states its consequences from
+ * A8/A9; add-custom-patterns: the customs evolution): the ALWAYS-ON
+ * pattern editor on the Pattern tab — there is no hidden Edit step, the
+ * fields are the editor. Full-width mono fields (RegexField: in-house
+ * syntax highlighting, bracket matching, RE2 wavy underlines) that grow
+ * to fit; a collapsible regex helper with insert chips, escape and
+ * generalize-selection; the preview layers — a LIVE browser preview
+ * (debounced, client JS over the defect's own occurrences), the EXACT
+ * server check (the narrowing buckets + the tier-0 breadth numbers),
+ * and a save that runs the checks FIRST, states its consequences from
  * the server's counts, then shows the result strip in place — the
  * strip is stamped for the exact draft it checked, and ANY edit after
  * it disarms the strip (the copy never describes a different draft).
  * The A9 scope note sits under the editor permanently.
+ *
+ * THE CUSTOMS WORLD (add-custom-patterns, the deprecated per-defect
+ * PUT/DELETE retired from the UI): the pair saves through the tier-0
+ * authoring surface (/projects/{id}/custom-patterns) with this defect
+ * as the reference — mode replace|supplement, the auto-merge toggle
+ * (the 2×2, CustomRuleControls), priority — and the MANDATORY breadth
+ * preview gates the save: a pair matching >10% of the project's
+ * failures needs the explicit confirm (the numbers ride the strip;
+ * a racing 409 re-asks). The no-backfill law is stated where the old
+ * re-run button sat: the optional backfill (start/status/cancel,
+ * below consumer priority) is the pattern's replay, offered on
+ * zero-match patterns. Several customs targeting one defect is the
+ * registry section's business: the per-defect editor refuses to
+ * guess which row "the" pattern is (the same 409 the delegated verb
+ * gives).
  *
  * DRAFT MODE (openspec add-confirm-with-pattern): mounted with `draft`
  * (a suggestion) instead of `defect`, the SAME editor runs with NO
@@ -37,9 +52,31 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import { shortId } from '@/lib/entityId'
-import StatusChip from '@/components/StatusChip.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorStatusChip from '@/components/ui/TorStatusChip.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import CustomRuleControls from '@/components/defects/CustomRuleControls.vue'
+import {
+  breadthNumbers,
+  createCustomPattern,
+  DEDUP_MESSAGE,
+  dedupExistingId,
+  deleteCustomPattern,
+  isBreadthRefusal,
+  isDedupRefusal,
+  listCustomPatterns,
+  patternBackfillStatus,
+  patternShortId,
+  previewCustomPattern,
+  releaseSentence,
+  startPatternBackfill,
+  updateCustomPattern,
+  cancelPatternBackfill,
+  type CustomPattern,
+  type CustomPatternMode,
+  type CustomPatternPreview,
+  type PatternBackfillStatus,
+} from '@/components/defects/customPatterns'
 import {
   compileClient,
   effectivePattern,
@@ -58,6 +95,7 @@ import ServerPreviewComp from './pattern/ServerPreview.vue'
 import type { ServerPreviewData } from './pattern/ServerPreview.vue'
 import { evaluatePreview, type PreviewRow } from './pattern/previewMatch'
 import { re2Why } from './pattern/regexTokens'
+import { announce } from '@/components/ui/layers'
 
 const props = withDefaults(
   defineProps<{
@@ -146,6 +184,9 @@ const saving = ref(false)
 const checking = ref(false)
 const serverPreview = ref<ServerPreviewData | null>(null)
 const serverError = ref<string | null>(null)
+/** the error's own frame: the dedup 409 reads as its own sentence
+ *  (U8), every other failure keeps the check-failure frame */
+const serverErrorIsDedup = ref(false)
 /** the saved strip's numbers: the PUT answer + the pre-save also-match.
  *  In-component state only: "survives reload" means it stays through
  *  the IN-COMPONENT refresh after emit('changed') — the updatedAt
@@ -155,83 +196,174 @@ const serverError = ref<string | null>(null)
  *  today), so the honest reading is exactly that in-place lifetime. */
 const savedResult = ref<{ detached: number; attached: number; absorbed: number; alsoMatch: number } | null>(null)
 
-// --- the re-triage progress surface (fix-defect-runs-parity, ask #3):
-//     the save kicks an async pass over the project's failures; the
-//     editor polls the defect detail's retriage field and states it
-//     here (done/total while running, the counts when finished), plus
-//     the manual re-run verb (the same save with the current pattern —
-//     the pass is idempotent through the wrote-gates) ------------------
-const retriage = ref<{
-  state: string
-  total: number
-  scanned: number
-  attached: number
-  moved: number
-} | null>(null)
-const rerunning = ref(false)
-let retriageTimer: ReturnType<typeof setTimeout> | null = null
+// --- the customs world (add-custom-patterns): the tier-0 row this
+//     editor saves through, its 2×2 drafts, the breadth gate, and the
+//     optional backfill (the re-run verb's replacement) -----------------
 
-function stopRetriagePoll() {
-  if (retriageTimer) {
-    clearTimeout(retriageTimer)
-    retriageTimer = null
+/** the single active custom targeting this defect (null = none yet:
+ * the save creates one with this defect as the reference) */
+const customRule = ref<CustomPattern | null>(null)
+/** how many customs target this defect — 2+ refuses to guess the row
+ * (the delegated verb's own law; the registry section owns the many) */
+const customsMany = ref(false)
+const customsLoading = ref(false)
+/** the 2×2 + priority drafts (reset from the row; defaults mirror the
+ * delegated world: replace + auto-merge on + priority 0) */
+const ruleMode = ref<CustomPatternMode>('replace')
+const ruleAutoMerge = ref(true)
+const rulePriority = ref(0)
+/** the breadth answer + the draft it describes (the save gate's law:
+ * the strip never describes a different draft) */
+const breadth = ref<CustomPatternPreview | null>(null)
+const breadthMsg = ref('')
+const breadthTrace = ref('')
+/** the breadth confirm's armed state (the 10% dialog, inline) */
+const breadthArmed = ref(false)
+/** the optional backfill job's live status + the start verb's state */
+const backfill = ref<PatternBackfillStatus | null>(null)
+const backfillStarting = ref(false)
+let backfillTimer: ReturnType<typeof setTimeout> | null = null
+
+function stopBackfillPoll() {
+  if (backfillTimer) {
+    clearTimeout(backfillTimer)
+    backfillTimer = null
   }
 }
 
-async function pollRetriage() {
-  if (isDraft.value) return // no defect exists yet: nothing to poll
-  stopRetriagePoll()
+/** the defect's tier-0 rows: exactly one = the editor's subject;
+ * none = the save creates; several = the registry's business */
+async function loadCustoms() {
+  if (isDraft.value || !props.defect) return
+  customsLoading.value = true
   try {
-    const res = await api<{ data: { retriage?: { state: string; total: number; scanned: number; attached: number; moved: number } } }>(
-      `/api/v1/projects/${props.project}/defects/${props.defect!.id}`,
+    const all = await listCustomPatterns(props.project)
+    const mine = all.filter(
+      (p) => p.targetDefectId === props.defect!.id && p.active,
     )
-    const st = res.data.retriage ?? null
-    retriage.value = st
-    if (st && st.state === 'running') {
-      retriageTimer = setTimeout(() => void pollRetriage(), 1000)
+    customsMany.value = mine.length > 1
+    const row = mine.length === 1 ? mine[0]! : null
+    if (row) {
+      const rowChanged = row.id !== customRule.value?.id
+      // THE PREFILL-RACE FIX (round 3's P0): reset() fills the drafts
+      // at setup, BEFORE this fetch resolves — capture what the drafts
+      // mirrored BEFORE the row lands, then let the row's pair take
+      // over. Only a draft still PRISTINE against the old basePair
+      // re-syncs: a human edit already in flight (the fetch raced the
+      // typing) keeps its text and reads dirty against the row — the
+      // pre-fix alternative let the GENERATED pair sit beside the
+      // row's 2×2, and a priority-only save PUT that generated pair
+      // onto the row, silently replacing its regex.
+      const prevPair = basePair.value
+      const pristine =
+        draftMsg.value === prevPair.message && draftTrace.value === prevPair.trace
+      customRule.value = row
+      // the drafts always mirror the row (an external edit re-syncs
+      // them; after our own save the values are already equal)
+      ruleMode.value = row.mode
+      ruleAutoMerge.value = row.autoMerge
+      rulePriority.value = row.priority
+      if (pristine && (draftMsg.value !== row.messageRe || draftTrace.value !== row.traceRe)) {
+        draftMsg.value = row.messageRe
+        draftTrace.value = row.traceRe
+      }
+      if (rowChanged) {
+        backfill.value = null
+        void pollBackfillOnce()
+      }
+    } else {
+      customRule.value = null
+      backfill.value = null
     }
   } catch {
-    /* the poll is decoration over the pass — a failed read just stops it */
-  }
-}
-
-/** the manual re-run: PUT the CURRENT pattern — the same verb as a
- *  save (idempotent for an unchanged pair) with the pass re-kicked */
-async function rerunRetriage() {
-  if (rerunning.value || isDraft.value) return
-  rerunning.value = true
-  try {
-    await api(`/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern`, {
-      method: 'PUT',
-      body: { message: current.value.message, trace: current.value.trace },
-    })
-    toastStore.success('Re-triage pass started over the project’s failures.')
-    emit('changed')
-    void pollRetriage()
-  } catch (err) {
-    toastStore.error(`Re-triage not started: ${(err as Error).message}`)
+    /* the customs read is context, not a gate: a failed fetch leaves
+     * the editor on its create path; the save's own answer corrects */
   } finally {
-    rerunning.value = false
+    customsLoading.value = false
   }
 }
 
-const retriageCopy = computed(() => {
-  const st = retriage.value
-  if (!st) return ''
-  if (st.state === 'running')
-    return `Re-triage: ${st.scanned}/${st.total} failure${st.total === 1 ? '' : 's'} re-checked…`
-  if (st.state === 'failed') return 'Re-triage pass failed. Run it again.'
-  if (st.state === 'done') {
-    const bits: string[] = []
-    if (st.attached) bits.push(`${st.attached} attached`)
-    if (st.moved) bits.push(`${st.moved} moved here from other defects`)
-    return bits.length
-      ? `Re-triage finished: ${bits.join(', ')} under the saved pattern.`
-      : 'Re-triage finished: the project’s failures already agree with the saved pattern.'
+/** U14: announce only the state CHANGES (start/finish/fail/cancel)
+ *  through the polite #tor-live region — the 1s poll ticks never
+ *  re-announce */
+function setBackfill(st: PatternBackfillStatus) {
+  const prev = backfill.value
+  backfill.value = st
+  const prevLive = prev?.state ?? 'idle'
+  if (prevLive === st.state) return
+  if (st.state === 'running' && prevLive === 'idle')
+    announce('Backfill started: re-checking past failures in the background.')
+  else if (st.state !== 'running' && prevLive === 'running') announce(backfillWords(st))
+}
+
+async function pollBackfillOnce() {
+  if (!customRule.value) return
+  try {
+    const st = await patternBackfillStatus(props.project, customRule.value.id)
+    setBackfill(st)
+    if (st.state === 'running') {
+      backfillTimer = setTimeout(() => void pollBackfillOnce(), 1000)
+    }
+  } catch {
+    /* the poll is decoration over the job — a failed read stops it */
   }
+}
+
+/** the backfill state's words (one vocabulary for the line and the
+ *  announcement; sentence case) */
+function backfillWords(st: PatternBackfillStatus): string {
+  if (st.state === 'running')
+    return `Backfill: ${st.scanned}/${st.total} failure${st.total === 1 ? '' : 's'} re-checked\u2026 ${st.attached} attached, ${st.customLinks} evidence link${st.customLinks === 1 ? '' : 's'}`
+  if (st.state === 'done')
+    return `Backfill finished: ${st.attached} attached, ${st.customLinks} evidence link${st.customLinks === 1 ? '' : 's'} written.`
+  if (st.state === 'failed') return `Backfill failed: ${st.error || 'the pass stopped'}.`
+  if (st.state === 'canceled') return 'Backfill canceled after the current chunk.'
   return ''
+}
+
+/** the backfill copy: the job's live state in words */
+const backfillCopy = computed(() => {
+  const st = backfill.value
+  if (!st || st.state === 'idle') return ''
+  return backfillWords(st)
 })
 
+/** THE ZERO-MATCH CTA (the owner's observability ask): a pattern with
+ * no written links offers the optional replay — and a canceled or
+ * failed run offers the RERUN again (U14: a partial run is
+ * rerunnable, resumable by design) */
+const backfillOffered = computed(() => {
+  if (!customRule.value || backfill.value?.state === 'running') return false
+  if (customRule.value.matchCount === 0) return true
+  return backfill.value?.state === 'canceled' || backfill.value?.state === 'failed'
+})
+
+async function runBackfill() {
+  if (!customRule.value || backfillStarting.value) return
+  backfillStarting.value = true
+  try {
+    const st = await startPatternBackfill(props.project, customRule.value.id)
+    setBackfill(st)
+    announce('Backfill started: re-checking past failures in the background.')
+    stopBackfillPoll()
+    if (st.state === 'running') backfillTimer = setTimeout(() => void pollBackfillOnce(), 1000)
+  } catch (err) {
+    toastStore.error(`Backfill not started: ${(err as Error).message}`)
+  } finally {
+    backfillStarting.value = false
+  }
+}
+
+async function cancelBackfill() {
+  if (!customRule.value) return
+  try {
+    setBackfill(await cancelPatternBackfill(props.project, customRule.value.id))
+    announce('Backfill canceled after the current chunk.')
+    stopBackfillPoll()
+  } catch (err) {
+    toastStore.error(`Backfill not canceled: ${(err as Error).message}`)
+  }
+}
 const rows = ref<OccurrenceRow[]>([])
 const rowsLoading = ref(false)
 const previewRows = ref<PreviewRow[]>([])
@@ -248,6 +380,14 @@ const selection = ref('')
 const selectionCtx = ref<{ before: string; after: string }>({ before: '', after: '' })
 
 const current = computed(() => (isDraft.value ? draftCurrent.value : effectivePattern(props.defect!)))
+/** the pair the drafts mirror: the tier-0 ROW's pair once a custom
+ *  targets this defect (the editor edits THAT rule), else the
+ *  generated/current pair (the create path's starting point) */
+const basePair = computed(() =>
+  isDraft.value || !customRule.value
+    ? current.value
+    : { message: customRule.value.messageRe, trace: customRule.value.traceRe },
+)
 const overridden = computed(() => !isDraft.value && props.defect!.matchSource === 'override')
 
 // --- draft mode (add-confirm-with-pattern): the subject is a SUGGESTION
@@ -274,11 +414,31 @@ const browserLimited = computed(() => msgInvalid.value || traceInvalid.value)
 const msgRe2 = computed(() => re2Why(draftMsg.value))
 const traceRe2 = computed(() => re2Why(draftTrace.value))
 const re2Blocked = computed(() => msgRe2.value !== null || traceRe2.value !== null)
+const ruleDirty = computed(() => {
+  const row = customRule.value
+  if (!row) return ruleMode.value !== 'replace' || !ruleAutoMerge.value || rulePriority.value !== 0
+  return (
+    ruleMode.value !== row.mode || ruleAutoMerge.value !== row.autoMerge || rulePriority.value !== row.priority
+  )
+})
 const dirty = computed(
-  () => draftMsg.value !== current.value.message || draftTrace.value !== current.value.trace,
+  () =>
+    // round 3's P0: the pair's dirty reads against the ROW the editor
+    // saves through (basePair), never the generated pair — a custom
+    // rule present means the editor edits THAT rule
+    draftMsg.value !== basePair.value.message ||
+    draftTrace.value !== basePair.value.trace ||
+    ruleDirty.value,
 )
 const canSave = computed(
-  () => !isDraft.value && dirty.value && !bothEmpty.value && !re2Blocked.value && !saving.value && !checking.value,
+  () =>
+    !isDraft.value &&
+    dirty.value &&
+    !bothEmpty.value &&
+    !re2Blocked.value &&
+    !saving.value &&
+    !checking.value &&
+    !customsMany.value,
 )
 
 /** the draft's live answer for the confirm site: what a confirm would
@@ -350,15 +510,27 @@ const consequence = computed(() => {
     )
   if (also.count > 0)
     bits.push(
-      `• would also match ${also.count} failure${also.count === 1 ? '' : 's'} of the last 20 runs owned by ${also.defects === 1 ? '1 other defect' : `${also.defects} other defects`}. Saving re-triages the project: the ones this pattern claims first move here (the audit records every move).`,
+      `• would also match ${also.count} failure${also.count === 1 ? '' : 's'} of the last 20 runs owned by ${also.defects === 1 ? '1 other defect' : `${also.defects} other defects`}. Saving changes none of them; the optional backfill moves the ones this pattern claims.`,
     )
-  if (!overridden.value) {
+  // the 2×2's words ride the confirm (CustomRuleControls states the
+  // live sentence beside the fields; here the SAVE's consequence)
+  if (ruleMode.value === 'supplement')
     bits.push(
-      'This defect stops fingerprint-matching: from now on the human pattern is authoritative and the abandoned fingerprint shape is unclaimed (no resurrection).',
+      ruleAutoMerge.value
+        ? 'New failures that match keep their own defect and also show this defect as evidence beside it.'
+        : 'New failures that match keep their own defect and open a suggestion on this defect for you to confirm.',
+    )
+  else if (!ruleAutoMerge.value)
+    bits.push(
+      'New failures that match open a suggestion on this defect for you to confirm; nothing attaches until you do.',
+    )
+  if (!overridden.value && ruleMode.value === 'replace') {
+    bits.push(
+      'This defect stops matching on its own signature: the human pattern takes over, and failures of the shape it used to match open fresh suggestions.',
     )
   }
   bits.push(
-    'Saving re-triages the project’s failures through the updated pattern: unattached matches attach, and occurrences it now outranks move here with audit.',
+    'Saving applies the pattern to new failures, this defect’s own occurrences and the suggestions it covers; no past failure elsewhere moves until the optional backfill runs.',
   )
   if ((props.defect?.occurrences ?? 0) > 5000)
     bits.push(
@@ -367,12 +539,29 @@ const consequence = computed(() => {
   return bits.join(' ')
 })
 
+/** U6: the breadth strip carries the FULL consequence — the riskiest
+ *  save gets the most explanation (the numbers, then the same
+ *  consequence the save strip states, then the confirm ask) */
+const breadthConsequence = computed(() => {
+  const bits: string[] = []
+  if (breadth.value) bits.push(breadthNumbers(breadth.value))
+  bits.push(consequence.value)
+  bits.push('This is above the 10% breadth line: confirm you want a pattern this wide, or narrow the regex.')
+  return bits.join(' ')
+})
+
+/** U7: the clear consequence — the review's words, the routed count
+ *  first (never "return to computed fingerprint matching") */
+const clearCopy = computed(() =>
+  releaseSentence(customRule.value?.matchCount ?? 0),
+)
+
 /** the verb: the stronger promise leads (detached rows named first) */
 const saveVerb = computed(() => {
   if (!serverPreview.value) return 'Save pattern'
   if (serverPreview.value.wouldDetach.count) return 'Save and split'
   if (serverPreview.value.wouldAbsorb.count) return 'Save and absorb'
-  return 'Save override'
+  return 'Save pattern'
 })
 
 /** the post-save strip: the server's own answer, in place (A9) */
@@ -394,13 +583,18 @@ function reset() {
     draftMsg.value = props.draft.draftPattern.message
     draftTrace.value = props.draft.draftPattern.trace
   } else {
-    draftMsg.value = current.value.message
-    draftTrace.value = current.value.trace
+    draftMsg.value = basePair.value.message
+    draftTrace.value = basePair.value.trace
   }
   saveArmed.value = false
   clearArmed.value = false
   serverPreview.value = null
   serverError.value = null
+  serverErrorIsDedup.value = false
+  breadth.value = null
+  breadthMsg.value = ''
+  breadthTrace.value = ''
+  breadthArmed.value = false
   savedDraftMsg.value = ''
   savedDraftTrace.value = ''
   draftSaved.value = false
@@ -465,17 +659,26 @@ draftSettled = true // the drafts are real: draft-change may emit
 onMounted(() => {
   void loadRows()
   schedulePreview()
+  void loadCustoms()
 })
 onBeforeUnmount(() => {
   if (debounceTimer) clearTimeout(debounceTimer)
-  stopRetriagePoll()
+  stopBackfillPoll()
 })
 
 watch(
   subjectId,
   () => {
+    // the customs row of the PREVIOUS subject must be gone before the
+    // reset prefill runs (round 3's P0): reset() reads basePair, which
+    // must already point at the NEW subject's generated pair
+    customRule.value = null
+    customsMany.value = false
+    backfill.value = null
+    stopBackfillPoll()
     reset()
     savedResult.value = null // a different subject: the last save's strip goes
+    void loadCustoms()
     void loadRows().then(schedulePreview)
   },
 )
@@ -489,12 +692,16 @@ watch(
   () => props.defect?.updatedAt,
   () => {
     if (isDraft.value || !props.defect) return
-    draftMsg.value = current.value.message
-    draftTrace.value = current.value.trace
+    draftMsg.value = basePair.value.message
+    draftTrace.value = basePair.value.trace
     saveArmed.value = false
     clearArmed.value = false
     serverPreview.value = null
     serverError.value = null
+  serverErrorIsDedup.value = false
+    breadth.value = null
+    breadthArmed.value = false
+    void loadCustoms()
     void loadRows().then(schedulePreview)
   },
 )
@@ -507,11 +714,12 @@ watch(
 )
 
 // the live layer re-evaluates on every draft change, debounced; a
-// draft that drifts from current retires the last save's result strip
+// draft that drifts from the saved pair retires the last save's
+// result strip (basePair — after a save it IS the saved row)
 watch([draftMsg, draftTrace, rows], () => {
   if (
     savedResult.value &&
-    (draftMsg.value !== current.value.message || draftTrace.value !== current.value.trace)
+    (draftMsg.value !== basePair.value.message || draftTrace.value !== basePair.value.trace)
   )
     savedResult.value = null
   schedulePreview()
@@ -522,7 +730,13 @@ watch([draftMsg, draftTrace, rows], () => {
 // otherwise PUT a draft the server never checked, under consequences
 // computed for a different one — review fix: the stale save gate)
 watch(previewStale, (stale) => {
-  if (stale && saveArmed.value) saveArmed.value = false
+  if (stale) {
+    // S6 (the code review): the breadth confirm disarms with the save
+    // confirm — the armed strip describes the CHECKED draft, and the
+    // stale hint + an armed strip never render as two strips at once
+    saveArmed.value = false
+    breadthArmed.value = false
+  }
 })
 
 /** a handed-over pre-merged pattern (the Broaden-pattern follow-up):
@@ -599,6 +813,7 @@ async function checkOnServer() {
   if (checking.value || bothEmpty.value || re2Blocked.value || isDraft.value) return
   checking.value = true
   serverError.value = null
+  serverErrorIsDedup.value = false
   // stamp the draft THIS request checks, captured BEFORE the request:
   // an edit landing while the check is in flight must leave the
   // answer stamped for the draft it was computed from — never claim
@@ -606,62 +821,130 @@ async function checkOnServer() {
   // check stamp)
   const checkedDraft = { message: draftMsg.value, trace: draftTrace.value }
   try {
-    const res = await api<{ data: ServerPreviewData }>(
-      `/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern/preview`,
-      { method: 'POST', body: { message: checkedDraft.message, trace: checkedDraft.trace } },
-    )
-    serverPreview.value = res.data
-    savedDraftMsg.value = checkedDraft.message
-    savedDraftTrace.value = checkedDraft.trace
-  } catch (err) {
-    serverPreview.value = null
-    serverError.value = (err as Error).message
+    // BOTH checks ride the gate: the narrowing buckets (the
+    // defect-scoped preview, the delegating alias) AND the tier-0
+    // breadth numbers (the mandatory authoring preview — a named row
+    // previews its edits, an unnamed pair validates and walks). They
+    // are INDEPENDENT: a breadth read that fails degrades (the save's
+    // own 409 re-asks with the numbers) and never takes the
+    // narrowing answer down with it.
+    const [narrowRes, breadthRes] = await Promise.allSettled([
+      api<{ data: ServerPreviewData }>(
+        `/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern/preview`,
+        { method: 'POST', body: { message: checkedDraft.message, trace: checkedDraft.trace } },
+      ),
+      previewCustomPattern(props.project, {
+        patternId: customRule.value?.id,
+        messageRe: checkedDraft.message,
+        traceRe: checkedDraft.trace,
+      }),
+    ])
+    if (narrowRes.status === 'fulfilled') {
+      serverPreview.value = narrowRes.value.data
+      savedDraftMsg.value = checkedDraft.message
+      savedDraftTrace.value = checkedDraft.trace
+    } else {
+      serverPreview.value = null
+      serverError.value = String(narrowRes.reason instanceof Error ? narrowRes.reason.message : narrowRes.reason)
+      serverErrorIsDedup.value = false
+    }
+    if (breadthRes.status === 'fulfilled') {
+      breadth.value = breadthRes.value
+      breadthMsg.value = checkedDraft.message
+      breadthTrace.value = checkedDraft.trace
+    } else {
+      breadth.value = null
+    }
+    if (narrowRes.status === 'rejected' && breadthRes.status === 'rejected') {
+      serverError.value = String(
+        breadthRes.reason instanceof Error ? breadthRes.reason.message : breadthRes.reason,
+      )
+      serverErrorIsDedup.value = false
+    }
   } finally {
     checking.value = false
   }
   return serverPreview.value
 }
 
-/** SAVE RUNS THE SERVER CHECK FIRST (A8 #4): the strip's copy is the
- *  server's count, never the browser's estimate — and it only arms
- *  for the draft that was just checked (an edit during the in-flight
- *  check leaves the answer stale; the strip stays away until the
- *  human re-runs the gate on the new draft) */
+/** SAVE RUNS THE SERVER CHECKS FIRST (A8 #4 + the breadth gate):
+ *  the strip's copy is the server's count, never the browser's
+ *  estimate — and it only arms for the draft that was just checked
+ *  (an edit during the in-flight check leaves the answer stale; the
+ *  strip stays away until the human re-runs the gate on the new
+ *  draft). A breadth answer above the 10% line arms the CONFIRM
+ *  dialog instead (the numbers ride the strip); the save re-sends
+ *  with confirmBreadth only after it. */
 async function onSaveClick() {
   if (!canSave.value) return
   const checked = await checkOnServer()
-  if (checked && !previewStale.value) saveArmed.value = true
+  if (!checked || previewStale.value) return
+  if (breadth.value?.needsConfirm) breadthArmed.value = true
+  else saveArmed.value = true
 }
 
-async function save() {
+async function save(confirmBreadth = false) {
   if (!canSave.value || previewStale.value) return
   saving.value = true
   try {
-    const res = await api<{ data: { detached: number; absorbed: number; attached: number; retriageStarted?: boolean } }>(
-      `/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern`,
-      { method: 'PUT', body: { message: draftMsg.value, trace: draftTrace.value } },
-    )
-    const { detached, absorbed, attached } = res.data
+    const input = {
+      messageRe: draftMsg.value,
+      traceRe: draftTrace.value,
+      mode: ruleMode.value,
+      autoMerge: ruleAutoMerge.value,
+      priority: rulePriority.value,
+      confirmBreadth,
+    }
+    const row = customRule.value
+      ? await updateCustomPattern(props.project, customRule.value.id, input)
+      : await createCustomPattern(props.project, {
+          ...input,
+          targetDefectId: props.defect!.id,
+        })
+    customRule.value = row
+    customsMany.value = false
+    // the narrowing consequence, from the CHECK's counts (the customs
+    // verbs answer the saved row, not the buckets — the check already
+    // stated exactly what the save applies)
+    const detached = serverPreview.value?.wouldDetach.count ?? 0
+    const absorbed = serverPreview.value?.wouldAbsorb.count ?? 0
+    const attached = serverPreview.value?.wouldAbsorb.count ?? 0
     savedResult.value = {
       detached,
       absorbed,
       attached,
       alsoMatch: serverPreview.value?.wouldAlsoMatch.count ?? 0,
     }
-    if (res.data.retriageStarted) void pollRetriage()
     // the §1.3 #13 after-copy: where the detached rows went + the jump
     if (detached)
       toastStore.success(`${detached} occurrence${detached === 1 ? '' : 's'} went to the Queue.`, {
         label: 'Review',
         run: () => emit('review-queue'),
       })
-    else if (attached)
-      toastStore.success(`${attached} failure${attached === 1 ? '' : 's'} attached from absorbed suggestions.`)
     else toastStore.success('Pattern saved: occurrences unchanged')
     serverPreview.value = null
+    breadth.value = null
+    breadthArmed.value = false
     emit('changed')
   } catch (err) {
-    toastStore.error(`Pattern not saved: ${(err as Error).message}`)
+    // the breadth race: failures landed between check and save — the
+    // guard re-arms with the fresh numbers (the confirm is re-asked,
+    // never bypassed)
+    if (isBreadthRefusal(err)) {
+      toastStore.error('The pattern grew broader since the check: confirm the breadth numbers to save.')
+      await checkOnServer()
+      if (breadth.value?.needsConfirm && !previewStale.value) breadthArmed.value = true
+    } else if (isDedupRefusal(err)) {
+      // U8: the product copy + the existing row's display id — never
+      // the raw cpt_ ULID, never a "server check failed" frame
+      const dup = dedupExistingId(err)
+      serverErrorIsDedup.value = !!dup
+      serverError.value = dup
+        ? `${DEDUP_MESSAGE} (${patternShortId(dup)}). Edit it in the registry’s Custom patterns section.`
+        : DEDUP_MESSAGE
+    } else {
+      toastStore.error(`Pattern not saved: ${(err as Error).message}`)
+    }
   } finally {
     saving.value = false
     saveArmed.value = false
@@ -669,16 +952,15 @@ async function save() {
 }
 
 async function clearOverride() {
-  if (isDraft.value) return // nothing is overridden: the defect does not exist yet
+  if (isDraft.value || !customRule.value) return // nothing to release
   saving.value = true
   try {
-    await api(`/api/v1/projects/${props.project}/defects/${props.defect!.id}/pattern`, {
-      method: 'DELETE',
-    })
-    toastStore.success('Override cleared: computed fingerprint matching is restored')
+    await deleteCustomPattern(props.project, customRule.value.id)
+    customRule.value = null
+    toastStore.success('Pattern cleared: the results it routed return to normal matching.')
     emit('changed')
   } catch (err) {
-    toastStore.error(`Override not cleared: ${(err as Error).message}`)
+    toastStore.error(`Pattern not cleared: ${(err as Error).message}`)
   } finally {
     saving.value = false
     clearArmed.value = false
@@ -691,12 +973,25 @@ async function clearOverride() {
     class="pated"
     data-testid="pattern-editor"
   >
+    <!-- round 3's P0: the editor NAMES the rule it edits — once the
+         tier-0 row lands, the header carries its display id (the full
+         id in the title); the fields below edit THAT rule's pair, not
+         the generated starting point -->
+    <p
+      v-if="!isDraft && customRule"
+      class="pat-rule"
+      data-testid="pattern-rule-name"
+      :title="customRule.id"
+    >
+      Editing custom pattern <span class="tor-nums">{{ patternShortId(customRule.id) }}</span> · reference: this defect
+      <span class="pat-rule-sub">edits below save onto this rule’s pair</span>
+    </p>
     <p
       v-if="!isDraft && !defect?.signature && !overridden"
       class="pat-hint"
     >
-      No stored signature on this defect: the pattern starts empty (an
-      override can be written from scratch).
+      No stored signature on this defect: the pattern starts empty (it
+      can be written from scratch).
     </p>
     <p
       v-else-if="isDraft && !draft?.signature"
@@ -736,7 +1031,7 @@ async function clearOverride() {
       v-if="bothEmpty"
       class="pat-err"
     >
-      An override needs at least one regex (message or trace).
+      A pattern needs at least one regex (message or trace).
     </p>
 
     <RegexHelper
@@ -748,6 +1043,32 @@ async function clearOverride() {
       @generalize-selection="onGeneralizeSelection"
     />
 
+    <!-- THE CUSTOMS RULE BLOCK (add-custom-patterns): the 2×2 +
+         priority for the tier-0 row this editor saves through, with
+         this defect as the locked reference — and, when several
+         customs target the defect, the honest refusal (the registry
+         section owns the many; guessing a row here would mirror the
+         delegated verb's 409) -->
+    <p
+      v-if="!isDraft && customsMany"
+      class="pat-err"
+      data-testid="pattern-customs-many"
+      role="alert"
+    >
+      Several custom patterns route to this defect: the per-defect editor
+      cannot guess which row “the” pattern is. Edit them in the registry’s
+      Custom patterns section.
+    </p>
+    <CustomRuleControls
+      v-else-if="!isDraft"
+      v-model:mode="ruleMode"
+      v-model:auto-merge="ruleAutoMerge"
+      v-model:priority="rulePriority"
+      :match-count="customRule?.matchCount ?? null"
+      :last-matched-at="customRule?.lastMatchedAt ?? null"
+      :disabled="saving || checking"
+    />
+
     <!-- A9: when patterns are evaluated, permanently in sight; in draft
          mode the same slot carries the draft's own law (what the confirm
          does with the edit) -->
@@ -757,14 +1078,15 @@ async function clearOverride() {
     >
       <template v-if="isDraft">
         Draft for the confirm: the edited pair rides the confirm request. The defect the
-        confirm creates is born with it as its pattern override, and its computed fingerprint
-        stays unclaimed. The preview below evaluates the draft against this suggestion’s sample.
+        confirm creates is born with this pattern, and the signature it would have
+        computed stays free. The preview below evaluates the draft against this suggestion’s sample.
       </template>
       <template v-else>
-        Applies to new uploads, this defect’s own occurrences, open Queue
-        suggestions, and, through the re-triage pass a save triggers, the
-        project’s failures: matches attach, and occurrences this pattern
-        now outranks move here (with audit).
+        A custom pattern with this defect as its reference: it matches before
+        generated signatures and applies to new failures, this defect’s own
+        occurrences and the open Queue suggestions it covers. Saving changes no
+        past failure elsewhere; the optional backfill re-checks them. Occurrences
+        the pattern narrows away still split off on save.
       </template>
     </p>
 
@@ -839,7 +1161,7 @@ async function clearOverride() {
                 <template v-else>{{ r.line || '(no message)' }}</template>
               </span>
             </div>
-            <StatusChip
+            <TorStatusChip
               :status="r.occ.status || 'unknown'"
               class="pat-status"
             />
@@ -892,7 +1214,12 @@ async function clearOverride() {
         data-testid="pattern-server-error"
         role="alert"
       >
-        Server check failed: {{ serverError }}
+        <template v-if="serverErrorIsDedup">
+          {{ serverError }}
+        </template>
+        <template v-else>
+          Server check failed: {{ serverError }}
+        </template>
       </p>
       <ServerPreviewComp
         v-if="serverPreview && !previewStale"
@@ -942,7 +1269,7 @@ async function clearOverride() {
         {{ draftSaving ? 'Saving…' : draftSaved ? 'Draft saved' : 'Save draft on row' }}
       </button>
       <button
-        v-if="overridden && !clearArmed"
+        v-if="customRule && !clearArmed"
         class="btn"
         type="button"
         :disabled="saving"
@@ -972,39 +1299,64 @@ async function clearOverride() {
       {{ savedCopy }}
     </p>
 
-    <!-- the re-triage progress surface (fix-defect-runs-parity): the
-         pass the save kicked, done/total while running, the counts when
-         finished; the manual re-run verb rides the same strip -->
+    <!-- the optional backfill surface (add-custom-patterns, §6): the
+         zero-match CTA (the owner's observability ask) + the job's
+         live progress + cancel — the retired re-run verb's
+         replacement, stated in the no-backfill law's own words -->
     <div
-      v-if="retriage && retriage.state !== 'idle'"
+      v-if="!isDraft && (backfillOffered || (backfill && backfill.state !== 'idle'))"
       class="pat-retriage"
-      data-testid="pattern-retriage"
+      data-testid="pattern-backfill"
       role="status"
     >
-      <template v-if="retriage.state === 'running'">
-        <span class="pat-reti-copy">{{ retriageCopy }}</span>
+      <template v-if="backfill && backfill.state === 'running'">
+        <span class="pat-reti-copy">{{ backfillCopy }}</span>
         <span
           class="pat-reti-bar"
           role="progressbar"
-          :aria-valuenow="retriage.scanned"
-          :aria-valuemax="Math.max(retriage.total, 1)"
-          aria-label="Re-triage progress"
+          :aria-valuenow="backfill.scanned"
+          :aria-valuemax="Math.max(backfill.total, 1)"
+          aria-label="Pattern backfill progress"
         ><span
           class="pat-reti-fill"
-          :style="{ transform: `scaleX(${Math.min(1, retriage.scanned / Math.max(retriage.total, 1))})` }"
+          :style="{ transform: `scaleX(${Math.min(1, backfill.scanned / Math.max(backfill.total, 1))})` }"
         /></span>
-      </template>
-      <template v-else>
-        <span class="pat-reti-copy">{{ retriageCopy }}</span>
         <button
           class="btn"
           type="button"
-          :disabled="rerunning"
-          data-testid="pattern-retriage-rerun"
-          title="Replay the project's failures through the saved pattern (idempotent): matches attach, moves carry audit"
-          @click="rerunRetriage"
+          :disabled="backfillStarting"
+          data-testid="pattern-backfill-cancel"
+          title="Stop the backfill after the current chunk (a re-run resumes for free)"
+          @click="cancelBackfill"
         >
-          {{ rerunning ? 'Starting…' : 'Re-run re-triage' }}
+          Cancel
+        </button>
+      </template>
+      <template v-else-if="backfill && backfill.state !== 'idle'">
+        <span class="pat-reti-copy">{{ backfillCopy }}</span>
+        <button
+          v-if="backfillOffered"
+          class="btn"
+          type="button"
+          :disabled="backfillStarting"
+          data-testid="pattern-backfill-rerun"
+          title="Replay the project's historical failures through this pattern (chunked, resumable, below consumer priority)"
+          @click="runBackfill"
+        >
+          {{ backfillStarting ? 'Starting…' : 'Run backfill' }}
+        </button>
+      </template>
+      <template v-else>
+        <span class="pat-reti-copy">No failure has routed through this pattern yet: it attaches only new failures.</span>
+        <button
+          class="btn"
+          type="button"
+          :disabled="backfillStarting"
+          data-testid="pattern-backfill-run"
+          title="Replay the project's historical failures through this pattern (chunked, resumable, below consumer priority)"
+          @click="runBackfill"
+        >
+          {{ backfillStarting ? 'Starting…' : 'Run backfill' }}
         </button>
       </template>
     </div>
@@ -1012,7 +1364,7 @@ async function clearOverride() {
     <!-- inline confirms (never a modal): the copy is the SERVER's count -->
     <ConsequenceStrip
       v-if="saveArmed"
-      label="Confirm the pattern override"
+      label="Confirm the pattern"
       testid="pattern-save-confirm"
       :copy="consequence"
       :verb="saveVerb"
@@ -1020,15 +1372,30 @@ async function clearOverride() {
       primary
       :busy="saving"
       :verb-disabled="!canSave || previewStale"
-      @confirm="save"
+      @confirm="save()"
       @cancel="saveArmed = false"
+    />
+    <!-- the breadth confirm (the 10% dialog, inline — the numbers ride
+         the strip; the save re-sends with confirmBreadth only after it) -->
+    <ConsequenceStrip
+      v-if="breadthArmed && breadth"
+      label="Confirm the pattern breadth"
+      testid="pattern-breadth-confirm"
+      :copy="breadthConsequence"
+      verb="Save the broad pattern"
+      verb-testid="pattern-breadth-confirm-ok"
+      primary
+      :busy="saving"
+      :verb-disabled="!canSave || previewStale"
+      @confirm="save(true)"
+      @cancel="breadthArmed = false"
     />
     <ConsequenceStrip
       v-if="clearArmed"
-      label="Confirm clearing the pattern override"
+      label="Confirm clearing the pattern"
       testid="pattern-clear-confirm"
-      :copy="`Return &quot;${defect?.title ?? 'this defect'}&quot; to computed fingerprint matching. Occurrences the override split off are not merged back; they stay in the Queue for a human.`"
-      verb="Clear override"
+      :copy="clearCopy"
+      verb="Clear pattern"
       verb-testid="pattern-clear-confirm-ok"
       :busy="saving"
       @confirm="clearOverride"
@@ -1042,6 +1409,19 @@ async function clearOverride() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.pat-rule {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+}
+.pat-rule .tor-nums {
+  color: var(--color-text-primary);
+}
+.pat-rule-sub {
+  margin-left: 6px;
+  color: var(--color-text-muted);
 }
 .pated-actions {
   display: flex;

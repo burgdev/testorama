@@ -26,9 +26,9 @@
 import { computed, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import type { DefectOccurrence, DefectTimelineTick } from '@/api/types'
-import { shortRunId } from '@/lib/runIdentity'
+
 import { useSpaceNav } from '@/lib/spaceNav'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import {
   applyDotPick,
   compareRuns,
@@ -39,6 +39,7 @@ import {
   vsCompareTarget,
   vsSides,
 } from '@/components/defects/compare/comparePicker'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -83,7 +84,7 @@ const currentRun = computed(() => runs.value.find((r) => r.testrunId === pick.va
 
 /** one run's option label: title (or short id) + the outcome tail */
 function runLabel(r: { testrunId: string; runTitle: string; occurrences: number; evidence: boolean }): string {
-  const title = r.runTitle || shortRunId(r.testrunId) || r.testrunId
+  const title = r.runTitle || shortId('run', r.testrunId) || r.testrunId
   return `${title} · ${runOutcomeSentence(r)}`
 }
 
@@ -119,7 +120,7 @@ const dots = computed(() =>
         // the tone so the dot is never color alone
         tone: outcome.kind === 'hit' ? 'failed' : outcome.kind === 'miss' ? 'passed' : 'nopass',
         hollow: outcome.kind === 'nopass',
-        label: `${r.runTitle || shortRunId(r.testrunId)}: ${runOutcomeSentence(r)}`,
+        label: `${r.runTitle || shortId('run', r.testrunId)}: ${runOutcomeSentence(r)}`,
         active: r.testrunId === pick.value?.currentId,
       }
     }),

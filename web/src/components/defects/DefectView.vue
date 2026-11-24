@@ -42,8 +42,7 @@ import { useLiveEntity } from '@/composables/useLiveEntity'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import { errorText, failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { shortCaseId } from '@/lib/caseIdentity'
-import { shortDefectId } from '@/lib/defectIdentity'
+
 import { shortId } from '@/lib/entityId'
 import { copyText } from '@/lib/clipboard'
 import { withFlags, flagValue } from '@/lib/chromeFlags'
@@ -55,9 +54,9 @@ import {
 } from '@/composables/useDeferredAction'
 import { migrateDetailTab } from '@/composables/useDefectsRoute'
 import { useScrollFades } from '@/composables/useScrollFades'
-import EmptyState from '@/components/EmptyState.vue'
-import ResourceState from '@/components/ResourceState.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorResourceState from '@/components/ui/TorResourceState.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import DefectHeader from '@/components/defects/DefectHeader.vue'
 import DefectComparePicker from '@/components/defects/compare/DefectComparePicker.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -185,7 +184,7 @@ const detail = ref<{
 } | null>(null)
 const detailLoading = ref(false)
 /** the detail's load error (fix-one-shell C2): the error OBJECT is
- * captured so the shared ResourceState derives its mode — a 404
+ * captured so the shared TorResourceState derives its mode — a 404
  * renders "Defect not found" + the way back (retrying a missing
  * defect is pointless), anything else keeps Retry. Still never the
  * "Nothing selected" empty state (ux-overhaul #6 — the outage used
@@ -796,7 +795,7 @@ const mergeStripLines = computed(() => {
   const s = props.suggestion
   if (!s) return []
   return [
-    `Attach this failure to "${candidateTitle.value || shortDefectId(s.defectId!)}" and link case ${shortCaseId(s.caseId || '')}.`,
+    `Attach this failure to "${candidateTitle.value || shortId('defect', s.defectId!)}" and link case ${shortId('case', s.caseId || '')}.`,
     "• The defect's pattern does not change: the next failure of this shape arrives as a suggestion again.",
     '• To make this permanent, broaden the pattern on the defect.',
   ]
@@ -966,7 +965,7 @@ function linkCase(caseId: string, name: string) {
 function unlinkCase(link: DefectLink) {
   const d = defect.value
   if (!d) return
-  const name = link.fullName || link.name || shortCaseId(link.caseId)
+  const name = link.fullName || link.name || shortId('case', link.caseId)
   const links = detail.value?.links ?? []
   const idx = links.findIndex((l) => l.caseId === link.caseId)
   if (idx < 0) return
@@ -1226,7 +1225,7 @@ function openStandalone() {
          Retry: retrying a missing defect is pointless), anything else
          keeps Retry. Never the "Nothing selected" empty state an
          outage used to disguise itself as -->
-    <ResourceState
+    <TorResourceState
       v-else-if="kind === 'defect' && detailError"
       class="dv-detail-error"
       kind="Defect"
@@ -1235,7 +1234,7 @@ function openStandalone() {
       :back-to="{ name: 'defects', params: projectParams(project) }"
       @retry="() => void loadDetail(defectId)"
     />
-    <EmptyState
+    <TorEmptyState
       v-else-if="kind === 'defect' && !detail"
       title="Nothing selected"
       hint="Pick a defect on the left for provenance, affected test runs and test cases."
@@ -1507,7 +1506,7 @@ function openStandalone() {
           v-if="muteOpen && detail?.defect"
           :project="project"
           :defect-title="detail.defect.title"
-          :cases="detail.links.map((l) => ({ caseId: l.caseId, fullName: l.fullName || l.name || shortCaseId(l.caseId) }))"
+          :cases="detail.links.map((l) => ({ caseId: l.caseId, fullName: l.fullName || l.name || shortId('case', l.caseId) }))"
           @done="muteOpen = false; void reloadDetail()"
           @close="muteOpen = false"
         />
@@ -1566,7 +1565,7 @@ function openStandalone() {
           v-if="qStrip === 'merge'"
           label="Confirm the merge into the candidate defect"
           testid="queue-merge-strip"
-          :verb="`Merge into &quot;${candidateTitle || shortDefectId(suggestion.defectId || '')}&quot;`"
+          :verb="`Merge into &quot;${candidateTitle || shortId('defect', suggestion.defectId || '')}&quot;`"
           verb-testid="queue-merge-strip-ok"
           primary
           :busy="acting === suggestion.id"
@@ -1733,7 +1732,7 @@ function openStandalone() {
               class="s-case-link tor-mono"
               :to="{ name: 'case-detail', params: { ...projectParams(project), caseId: suggestion.caseId } }"
               :title="suggestion.caseId"
-            >{{ shortCaseId(suggestion.caseId) }}</router-link>.
+            >{{ shortId('case', suggestion.caseId) }}</router-link>.
             Confirming links it to the defect.
           </p>
         </div>

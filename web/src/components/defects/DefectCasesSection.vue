@@ -12,9 +12,10 @@ import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { CaseItem, DefectLink, Mute } from '@/api/types'
 import { relTime } from '@/lib/format'
-import { shortCaseId } from '@/lib/caseIdentity'
+
 import { useSpaceNav } from '@/lib/spaceNav'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -142,7 +143,7 @@ function pick(c: CaseItem) {
           <span
             class="cid tor-mono"
             :title="l.caseId"
-          >{{ shortCaseId(l.caseId) }}</span>
+          >{{ shortId('case', l.caseId) }}</span>
           <span
             v-if="caseParts(l).leaf"
             class="dname-case"
@@ -228,8 +229,8 @@ function pick(c: CaseItem) {
             :data-testid="`link-case-${c.id}`"
             @click="pick(c)"
           >
-            <span class="dlink-name">{{ c.fullName || c.name || shortCaseId(c.id) }}</span>
-            <span class="dlink-id tor-mono">{{ shortCaseId(c.id) }}</span>
+            <span class="dlink-name">{{ c.fullName || c.name || shortId('case', c.id) }}</span>
+            <span class="dlink-id tor-mono">{{ shortId('case', c.id) }}</span>
             <span class="dlink-go">Link</span>
           </button>
         </li>

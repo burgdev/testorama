@@ -46,7 +46,7 @@ import { relTime } from '@/lib/format'
 import { shortId } from '@/lib/entityId'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorCopyButton from '@/components/ui/TorCopyButton.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
@@ -204,9 +204,11 @@ const ROOT_CAUSE_LAW =
 
 // --- 1. Matching on: one sentence + the source chip -----------------------------
 
-/** the source chip: computed / override (the precedence at a glance) */
+/** the source chip: human pattern / computed (the precedence at a
+ *  glance; the wire's 'override' value is the old model's word — the
+ *  reader sees what it means, never the migration's vocabulary) */
 const matchSource = computed(() =>
-  props.defect && props.defect.matchSource === 'override' ? 'override' : 'computed',
+  props.defect && props.defect.matchSource === 'override' ? 'human pattern' : 'computed',
 )
 
 const matchingSentence = computed(() => {
@@ -214,7 +216,7 @@ const matchingSentence = computed(() => {
   const frames = n ? `the top ${n} trace frame${n === 1 ? '' : 's'}` : 'no trace frames'
   const ov = props.defect?.patternOverride
   if (props.defect && props.defect.matchSource === 'override')
-    return `Matches on a pattern override${ov?.updatedBy ? ` by ${ov.updatedBy}` : ''}${ov?.updatedAt ? `, ${relTime(ov.updatedAt)}` : ''}. Overrides match first; the computed fingerprint below is unclaimed.`
+    return `Matches on a human pattern${ov?.updatedBy ? ` by ${ov.updatedBy}` : ''}${ov?.updatedAt ? `, ${relTime(ov.updatedAt)}` : ''}. It matches before computed signatures; the signature it replaced stays free.`
   const subject = props.defect ? 'defect' : 'suggestion'
   return `Status, the first message line and ${frames}. Anchor: top (the project default). Test case not included. Confirming this ${subject} keeps that claim.`
 })
@@ -412,8 +414,8 @@ watch(
 const patternByline = computed(() => {
   const ov = props.defect?.patternOverride
   if (props.defect?.matchSource === 'override' && ov)
-    return `override by ${ov.updatedBy || 'someone'}${ov.updatedAt ? `, ${relTime(ov.updatedAt)}` : ''}`
-  return 'computed (no override)'
+    return `pattern by ${ov.updatedBy || 'someone'}${ov.updatedAt ? `, ${relTime(ov.updatedAt)}` : ''}`
+  return 'computed signature'
 })
 
 // the auto-opens: `e`, a Broaden-pattern prefill, the merge picker
@@ -461,11 +463,11 @@ const splitPhrase = computed(
         Matching on
         <span
           class="src-chip"
-          :class="{ ovr: matchSource === 'override' }"
+          :class="{ ovr: matchSource === 'human pattern' }"
           data-testid="pattern-source-chip"
-          :title="matchSource === 'override'
-            ? 'Human pattern override: overrides match first, computed fingerprints after; the abandoned fingerprint is unclaimed'
-            : 'Computed fingerprint matching: message + trace normalized-identical'"
+          :title="matchSource === 'human pattern'
+            ? 'A human pattern routes failures here before computed signatures; the shape it replaced stays unclaimed'
+            : 'Computed signature matching: message + trace normalized-identical'"
         >{{ matchSource }}</span>
       </h3>
       <p class="sec-sentence">
@@ -923,7 +925,7 @@ const splitPhrase = computed(
           name="chevron-down"
           :size="12"
         /></span>
-        <span class="pat-title">Pattern override</span>
+        <span class="pat-title">Custom pattern</span>
         <span class="pat-byline">{{ patternByline }}</span>
         <span class="pat-hint">Edit pattern (e)</span>
       </button>

@@ -26,11 +26,12 @@
 import { ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
-import { relTime } from '@/lib/format'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
+import { relTime, runNameTail} from '@/lib/format'
+
 import { useSpaceNav } from '@/lib/spaceNav'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import { shortId } from '@/lib/entityId'
 
 /** one group's display shape (built by RunsSurface) */
 export interface RunsGroupData {
@@ -150,7 +151,7 @@ function groupTail(): string {
             params: { ...projectParams(project), testrunId: group.key },
           }"
           :title="`open test run ${group.key}`"
-        >{{ shortRunId(group.key) }}</router-link>
+        >{{ shortId('run', group.key) }}</router-link>
         <span
           class="r-title"
           :title="group.runTitle"

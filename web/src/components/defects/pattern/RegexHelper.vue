@@ -7,7 +7,7 @@
  * focused RegexField (insert chips need a field to act on).
  */
 import { computed, ref } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { generalizeLiteral, type GeneralizeContext } from './generalize'
 
 const props = withDefaults(

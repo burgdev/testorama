@@ -36,12 +36,18 @@ const props = withDefaults(
     cancelLabel?: string
     /** the filled teal treatment for the strip's primary verb */
     primary?: boolean
+    /** 'attention' (default): the amber diff body — consequence
+     *  before an act that moves or destroys something. 'plain': the
+     *  neutral confirm body — a save nothing is at risk in (round 3:
+     *  the amber tone only when something is at risk; every existing
+     *  caller keeps the default). */
+    tone?: 'attention' | 'plain'
     /** the action is in flight: both buttons disabled */
     busy?: boolean
     /** the verb cannot run yet (e.g. no target picked) */
     verbDisabled?: boolean
   }>(),
-  { cancelLabel: 'Cancel', testid: undefined, copy: undefined, verbTestid: undefined },
+  { cancelLabel: 'Cancel', testid: undefined, copy: undefined, verbTestid: undefined, tone: 'attention' },
 )
 
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
@@ -74,6 +80,7 @@ function onKeydown(e: KeyboardEvent) {
   <div
     ref="rootEl"
     class="cstrip"
+    :class="{ plain: tone === 'plain' }"
     role="group"
     :aria-label="label"
     :data-testid="testid"
@@ -131,6 +138,15 @@ function onKeydown(e: KeyboardEvent) {
   .cstrip {
     animation: none;
   }
+}
+/* the plain tone: the same frame grammar, neutral ink — a confirm
+ * that states a consequence without risk never cries amber */
+.cstrip.plain {
+  border-color: var(--color-border-default);
+  background: var(--color-bg-canvas);
+}
+.cstrip.plain .cstrip-copy {
+  color: var(--color-text-secondary);
 }
 .cstrip-copy {
   margin: 0;

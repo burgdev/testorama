@@ -32,7 +32,7 @@
  * shell owns data + actions.
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
@@ -46,6 +46,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { useFilterEditStore } from '@/stores/filterEdit'
 import RegistryRow from '@/components/defects/RegistryRow.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import CustomPatternsSection from '@/components/defects/CustomPatternsSection.vue'
 import MuteDefectCases, { type MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
 import {
   BULK_T2_THRESHOLD,
@@ -1394,6 +1395,16 @@ const showExplainer = computed(
       :class="{ 'lane-scrolled': laneScrolled }"
       @scroll.passive="onLaneScroll"
     >
+      <!-- the project-level customs list (openspec add-custom-patterns
+           §8: "the project-level list joins the defects registry lane"):
+           the patterns' own disclosure, INSIDE the scroller as the first
+           block of content (THE P0 PLACEMENT RULING, recorded in
+           CustomPatternsSection's header: a fixed strip beside the
+           toolbar clips taller bodies under the pane's overflow:hidden —
+           the editor's confirm strips were unreachable; here the whole
+           section scrolls with the rows) -->
+      <CustomPatternsSection :project="project" />
+
       <!-- THE NEW-ITEMS PILL (§8.5 row 2): sticky at the scroller's top —
            arrivals from a background refresh wait here until the user
            asks; never a row shifted under anyone -->

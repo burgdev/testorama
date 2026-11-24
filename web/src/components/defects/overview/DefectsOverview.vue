@@ -22,7 +22,7 @@
  * derivation lives in defectOverview.ts (jsdom-testable).
  */
 import { computed } from 'vue'
-import EmptyState from '@/components/EmptyState.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import DefectBars, { type BarPoint } from '@/components/defects/overview/DefectBars.vue'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import {
@@ -199,7 +199,7 @@ const virgin = computed(
       </span>
     </div>
 
-    <EmptyState
+    <TorEmptyState
       v-if="virgin"
       title="No defects yet"
       hint="Confirm a failure-signature suggestion and it becomes a defect here."

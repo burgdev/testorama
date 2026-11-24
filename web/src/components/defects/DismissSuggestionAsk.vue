@@ -21,9 +21,10 @@ import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import type { TriageSuggestion } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
-import { shortSuggestionId } from '@/lib/defectIdentity'
+
 import { shortDate } from '@/lib/format'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -45,7 +46,7 @@ const customDate = ref('')
 const note = ref('')
 const sending = ref(false)
 
-const shortId = computed(() => shortSuggestionId(props.suggestion.id))
+const shortSuggestion = computed(() => shortId('suggestion', props.suggestion.id))
 
 const untilMs = computed(() => {
   const DAY = 86_400_000
@@ -69,7 +70,7 @@ const isVerify = computed(() => props.suggestion.kind === 'verify')
  *  failure, and the way back (errors say what to do next; so do asks) */
 const consequence = computed(() => {
   if (isVerify.value) return 'Keep waiting for evidence. This row does not come back for the same fix.'
-  const first = props.suggestion.sampleMessage?.split('\n')[0] ?? shortId.value
+  const first = props.suggestion.sampleMessage?.split('\n')[0] ?? shortSuggestion.value
   const shape = first.length > 72 ? `${first.slice(0, 72)}…` : first
   if (mode.value === 'run') {
     return `Hides "${shape}" from this run's pending list only. The ${props.suggestion.occurrences} failure${props.suggestion.occurrences === 1 ? '' : 's'} stay unassigned; the next failing run surfaces the suggestion again.`
@@ -113,7 +114,7 @@ async function dismiss() {
             },
       },
     )
-    toast.info(mode.value === 'run' ? `Dismissed for this run (${shortId.value}).` : `Ignored in future (${shortId.value}).`, {
+    toast.info(mode.value === 'run' ? `Dismissed for this run (${shortSuggestion.value}).` : `Ignored in future (${shortSuggestion.value}).`, {
       label: 'Undo',
       run: async () => {
         try {
@@ -121,7 +122,7 @@ async function dismiss() {
             method: 'POST',
             body: {},
           })
-          toast.success(`Reopened (${shortId.value}).`)
+          toast.success(`Reopened (${shortSuggestion.value}).`)
           emit('done')
         } catch (err) {
           toast.error(`Undo failed: ${(err as Error).message}`)
@@ -139,7 +140,7 @@ async function dismiss() {
 
 <template>
   <ConsequenceStrip
-    :label="`Dismiss ${shortId}`"
+    :label="`Dismiss ${shortSuggestion}`"
     testid="dismiss-ask-strip"
     :verb="verb"
     verb-testid="dismiss-ask-confirm"

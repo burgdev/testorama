@@ -197,6 +197,24 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/runs/RunsRow.vue': [4, 8],
   'components/defects/runs/RunsGroupHeader.vue': [2, 3],
   'components/defects/tabs/SignatureTab.vue': [5, 7],
+  // add-custom-patterns (the customs world's two new files):
+  // CustomRuleControls — the 2×2 block (mode/auto merge/priority) —
+  // carries the match observability line at min (content: 'matched
+  // N times · last …'); the chips themselves ride the component
+  // grammar (sm/xs), never 2xs.
+  'components/defects/CustomRuleControls.vue': [0, 1],
+  // ResultDefectLinks — the result's defect-links list (§7): every
+  // verb (the attach trigger, detach × / Detach / Keep, the picker's
+  // Attach) rides the base .tor-btn ghost small family (the cp fix
+  // round's P2 — no local button chrome, min by the family's own
+  // sheet); the six min uses are the notes (loading / empty /
+  // no-match / display-form) and the when/linked/kind meta.
+  'components/defects/ResultDefectLinks.vue': [0, 6],
+  // CustomPatternsSection — the registry lane's customs list: the one
+  // aux 2xs is the standalone badge (a licensed auxiliary chip); the
+  // row verbs ride the base .tor-btn small family (min by its own
+  // sheet), and every note + the row facts ride the xs grammar.
+  'components/defects/CustomPatternsSection.vue': [1, 0],
 }
 
 describe('FX-4 floors and caps — the defect view type laws', () => {

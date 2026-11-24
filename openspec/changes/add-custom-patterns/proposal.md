@@ -351,3 +351,45 @@ its why:
   by regex re-match — two overlapping supplement customs on one
   target can lose rows to the other's clear (occurrence rows carry
   no pattern id).
+
+## The UX re-review round 3 (the customs UI's P0 + P1 fix lane)
+
+- **THE PREFILL LAW (the P0)**: the Signature-tab editor edits THE
+  RULE, not the generated pair. When the tier-0 row lands
+  (`loadCustoms` resolves after the setup prefill), a PRISTINE draft
+  pair re-syncs to the ROW's pair (an in-flight human edit keeps its
+  text and reads dirty against the row); `dirty` compares against the
+  row's pair (basePair), never the generated one — so a priority-only
+  save PATCHes the ROW's regex, never silently replacing it. The
+  editor NAMES the rule it edits (the CPT- display id, full id in the
+  title). Pinned by defectsPattern.spec.ts's prefill-race test.
+- **The display-form refusal stands as a ruling**: the attach picker
+  refuses the DFC-XXXXXXX short form with an honest "no lookup by it"
+  sentence. WHY not resolve: the entity-id law (DESIGN.md §3.1,
+  lib/entityId.ts) is "display only — there is no lookup by short id
+  (ids stay full server-side)", the defects filter registry has no id
+  field, and a client-side list scan is limit-bounded (unhonest on
+  big projects). Resolving it needs a deliberate server surface —
+  its own change, never a quiet UI hack. The full dfc_… form already
+  resolves through the defect endpoint.
+- **The amber tone only when something is at risk**: ConsequenceStrip
+  gains `tone="plain"` (neutral frame) for confirms that state a
+  consequence without risk (the ordinary Create/Save confirm); the
+  breadth confirm, the clear/delete strips and any save that moves
+  failures (detach/absorb > 0) keep the amber attention body.
+- **The result Defects tab's testcase section is labeled by reach**:
+  "This testcase · every run, not only this one" — the list spans the
+  case's whole project universe, not this run.
+- **The vocabulary is product words**: "generated signatures" /
+  "automatic matching", never "computed" (the byline, the empty
+  state, the Replace/Supplement explainers, the Signature explainer).
+- **The triage gate is ONE predicate**: `canTriageDefects`
+  (lib/collab.ts, defects:write with the admin inherits) gates the
+  registry section's verbs (Edit/Activate/Deactivate/Run backfill/
+  New) and the result links' attach/detach — the same mirror, never
+  a fork.
+- **The breadth copy's small-world floor is named in the product**:
+  when a percentage sits above the 10% line without the strong
+  confirm (fewer than 10 failures), the copy says so (the server's
+  minimum-sample rule), and the zero case gets its own sentence
+  ("No past failure looks like this yet…").

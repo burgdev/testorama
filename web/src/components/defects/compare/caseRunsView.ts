@@ -9,8 +9,10 @@
  * pane. No fetching, no routing, no DOM — trivially testable.
  */
 import type { CaseRunDelta, CaseRunGroup, CaseRunRow } from '@/api/types'
-import { runNameTail, shortRunId } from '@/lib/runIdentity'
+
 import type { TransitionClass } from '@/components/report/compare/comparePage'
+import { shortId } from '@/lib/entityId'
+import { runNameTail } from '@/lib/format'
 
 // --- the filter state + chip model (B1) -------------------------------------------
 
@@ -76,7 +78,7 @@ export function toggleChip(state: CaseRunFilterState, key: CaseRunChip['key']): 
 export function rowTextHits(row: CaseRunRow, q: string): boolean {
   const needle = q.trim().toLowerCase()
   if (!needle) return true
-  const short = shortRunId(row.testrunId).toLowerCase()
+  const short = shortId('run', row.testrunId).toLowerCase()
   const tail = (runNameTail(row.runTitle) ?? '').toLowerCase()
   return row.runTitle.toLowerCase().includes(needle) || short.includes(needle) || tail.includes(needle)
 }

@@ -17,7 +17,7 @@ import { api } from '@/api/client'
 import { copyText } from '@/lib/clipboard'
 import { announce } from '@/components/ui/layers'
 import TorDialog from '@/components/ui/TorDialog.vue'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{
   project: string

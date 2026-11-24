@@ -27,12 +27,10 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
-import { shortRunId } from '@/lib/runIdentity'
-import { shortCaseId } from '@/lib/caseIdentity'
-import { shortDefectId } from '@/lib/defectIdentity'
+
 import { useToastStore } from '@/stores/toast'
 import type { DefectTimelineTick, EffectiveResolution, Mute } from '@/api/types'
-import TorIcon from '@/components/TorIcon.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import DefectLifecycleTrack from '@/components/defects/DefectLifecycleTrack.vue'
@@ -51,6 +49,7 @@ import {
   type WireState,
 } from '@/components/defects/workflow'
 import { queueVerb, suggestionTitle } from '@/components/defects/registryRows'
+import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
   project: string
@@ -134,7 +133,7 @@ const title = computed(() => {
   if (props.kind === 'defect') return props.defect?.title ?? ''
   if (props.kind === 'suggestion')
     return props.suggestion ? suggestionTitle(props.suggestion) : ''
-  return props.mute?.caseName || shortCaseId(props.mute?.caseId)
+  return props.mute?.caseName || shortId('case', props.mute?.caseId)
 })
 
 const renamable = computed(() => props.kind === 'defect' && !!props.defect)
@@ -168,15 +167,15 @@ const nextStep = computed(() => {
     if (s.kind === 'verify')
       return 'Verify suggestion: the defect stayed fixed without enough green runs.'
     if (s.kind === 'fingerprint' && s.confidence === 'medium' && s.defectId)
-      return `Message match: may belong to "${props.candidateTitle || shortDefectId(s.defectId)}" (medium).`
+      return `Message match: may belong to "${props.candidateTitle || shortId('defect', s.defectId)}" (medium).`
     if (s.kind === 'scope' && s.defectId)
-      return `Scoped to defect ${shortDefectId(s.defectId)}: confirming links the case.`
+      return `Scoped to defect ${shortId('defect', s.defectId)}: confirming links the case.`
     return 'Fingerprint match: confirming creates a new defect.'
   }
   const m = props.mute
   if (props.kind === 'mute' && m) {
     if (m.defectId)
-      return `Lifts when "${props.driverTitle || shortDefectId(m.defectId)}" closes.`
+      return `Lifts when "${props.driverTitle || shortId('defect', m.defectId)}" closes.`
     return m.until ? `Manual mute, expires ${relTime(m.until)}.` : 'Manual mute. Demute is immediate.'
   }
   return ''
@@ -245,7 +244,7 @@ function dotKind(t: RichTick): 'hit' | 'miss' | 'nopass' {
 }
 
 function dotLabel(t: RichTick, kind: 'hit' | 'miss' | 'nopass'): string {
-  const run = t.runTitle || shortRunId(t.testrunId)
+  const run = t.runTitle || shortId('run', t.testrunId)
   const retries = t.retries ?? 0
   const retryTail = retries > 0 ? ` (${retries} retr${retries === 1 ? 'y' : 'ies'} in this run)` : ''
   const hitN = t.latestOccurrences ?? t.occurrences

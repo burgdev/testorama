@@ -229,6 +229,37 @@ beforeEach(() => {
           wouldAlsoMatch: { count: 0, sampleRids: [], defects: 0 },
         },
       })
+    // the customs world (add-custom-patterns): the tier-0 rows the
+    // editor loads and saves through
+    if (path.endsWith('/custom-patterns') && method === 'GET')
+      return Promise.resolve({ data: [] })
+    if (path.endsWith('/custom-patterns/preview') && method === 'POST')
+      return Promise.resolve({
+        data: {
+          messageRe: '', traceRe: '', total: 40, matched: 2, unowned: 2, owned: 0,
+          percent: 5, needsConfirm: false, sampleRids: [], historicalMatchCount: 0,
+        },
+      })
+    if (path.endsWith('/custom-patterns') && method === 'POST')
+      return Promise.resolve({
+        data: {
+          id: 'pat_1', projectId: 'p1', messageRe: '', traceRe: '', targetDefectId: 'd1',
+          priority: 0, mode: 'replace', autoMerge: true, standalone: false, matchCount: 0,
+          createdBy: 'tester', createdAt: now, updatedAt: now, active: true,
+        },
+      })
+    if (/\/custom-patterns\/pat_\w+$/.test(path) && method === 'PATCH')
+      return Promise.resolve({
+        data: {
+          id: 'pat_1', projectId: 'p1', messageRe: '', traceRe: '', targetDefectId: 'd1',
+          priority: 0, mode: 'replace', autoMerge: true, standalone: false, matchCount: 0,
+          createdBy: 'tester', createdAt: now, updatedAt: now, active: true,
+        },
+      })
+    if (/\/custom-patterns\/pat_\w+$/.test(path) && method === 'DELETE')
+      return Promise.resolve(undefined)
+    if (/\/custom-patterns\/pat_\w+\/backfill$/.test(path))
+      return Promise.resolve({ data: { state: 'idle', total: 0, scanned: 0, attached: 0, customLinks: 0, startedAt: 0, finishedAt: 0 } })
     if (/\/defects\/d\d+\/pattern$/.test(path) && method === 'PUT')
       return Promise.resolve({ data: { detached: 1, absorbed: 0, attached: 0 } })
     if (path.endsWith('/testcases') && method === 'GET') return Promise.resolve(env(casesPage))
