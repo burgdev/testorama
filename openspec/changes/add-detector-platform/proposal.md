@@ -73,10 +73,26 @@ gaps (the missing-facts sweep); row growth (the per-project active
 cap ~8); over-merge primaries (the strictness warning + the
 required preview); wazero throughput unknown (the spike gate).
 
-## THE OWNER'S TWO CALLS (BLOCKED until ruled)
+## THE OWNER'S CALLS — RULED (2026-11-24, "Speccm, review and apply js plugins")
 
-1. The DEFAULT for the triage.js_detectors kill switch (on/off).
-2. goja-with-watchdog accepted IF the wazero spike misses the floor.
+1. The kill-switch default: the owner asked for clarification; the
+   working default is OFF (orgs opt in per plane) pending their word
+   — a wrong shipped regex must never hurt every tenant at once.
+2. goja-with-watchdog: ACCEPTED as the fallback if the wazero spike
+   misses the perf floor ("Sounds good").
+3. The authorship tiers: "Yes org, or even spaces and project" —
+   JS detectors are authored down the FULL plane ladder (project >
+   space > org; the instance plane stays boot-time built-ins only).
+   The S2 policy planes carry the enablement; the authorship ACL
+   follows the same ladder (org owners/admins author org-tier;
+   project triage roles author project-tier).
+4. Assertion-strict: IN ("Yes") — the 4th fingerprint type lands
+   with this umbrella (opt-in via enabled[], per the default-active
+   ruling; the strictness = the assertion text joins the hash).
+
+THE OWNER'S DIRECTIVE (verbatim): "Speccm, review and apply js
+plugins .." — the JS script runtime (slice 5's centerpiece, the
+two-tier model) specs now, reviews (opus), then applies.
 
 ## THE TWO-TIER GENERALIZATION (the owner's follow-up, 2026-11-21:
 "Ours does not need to be the js ones, or should it? What is the
