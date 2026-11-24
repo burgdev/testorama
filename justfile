@@ -1349,6 +1349,39 @@ journey-clean: _journey-stop
     @rm -rf .journey
     @echo "journey: removed .journey/"
 
+### audit ### — the frontend audit sweep (openspec: add-frontend-audit)
+#
+# The full-matrix evidence sweep: every route × {390, 820, 1440} × both
+# themes × admin/non-admin × the OPEN state of every dropdown/
+# popover/menu/combobox/dialog/sheet trigger (the trigger inventory
+# built from source; the manifest FAILS on any uncaptured trigger) —
+# per-cell DOM measurements (min font, <44px interactive boxes at
+# coarse pointer, axe color-contrast both themes, scrollWidth, panel
+# width ÷ viewport) land in the run's manifest.json, the generated
+# FINDINGS.md skeleton starts the sonnet review loop. ON DEMAND,
+# NEVER A GATE (the spec's law): no lane gate, check or release flow
+# waits on it.
+#
+# Output: .review/screens/<run>/ (the evidence law, gitignored).
+# ~20-40 min full pass. Args pass through to scripts/screenshot-sweep.mjs:
+#   just audit-frontend                    # the full matrix
+#   just audit-frontend --quick            # light theme, 390+1440 (dev)
+#   just audit-frontend --plan             # inventory only, no browser
+#   just audit-frontend --filter testruns  # one route subtree
+#   just audit-frontend --run <id>         # resume/extend a run dir
+[group('audit')]
+audit-frontend *args: _demo-serve
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # the scale cells ride the examples-huge fixture — seed it when the
+    # project is absent on the demo server (the documented ~1GB upload,
+    # minutes on the first run, a no-op afterwards)
+    if ! curl -sf "{{ demo_base }}/api/v1/projects/examples-huge/testruns?limit=1" >/dev/null 2>&1; then
+        echo "audit: seeding the examples-huge scale fixture (the just examples huge flow)"
+        just _example-huge 4000
+    fi
+    node scripts/screenshot-sweep.mjs --base {{ demo_base }} {{ args }}
+
 # The visual regression suite (openspec add-design-system §8.4; the
 # skeleton lands in S1b): the six key views on the seeded journey
 # server, both themes, frozen clock (page.clock), volatile regions

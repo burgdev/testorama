@@ -1,324 +1,1432 @@
 /**
- * The fable deep-review evidence sweep (openspec
- * add-fable-deep-review, opus-refined plan): every route ×
- * light/dark × 1440x900/390x844 → .review/screens/ + manifest.json.
+ * THE FRONTEND AUDIT SWEEP (openspec add-frontend-audit, tasks 1-3)
  *
- * One capture serves all review blocks; re-runs overwrite the same
- * names so re-shows are comparable.
+ * The full-matrix evidence sweep: every route × {390, 820, 1440} ×
+ * {light, dark} × {admin, non-admin} × the OPEN state of every
+ * dropdown/popover/menu/combobox/dialog/sheet trigger — the manifest
+ * FAILING on any trigger the source scan finds that is neither
+ * captured nor listed skipped-with-reason.
  *
- * B1A-05 (fix-b1a-musts): the STATES round — the empty/error/not-found
- * captures fable's verdict gated HAPPY on (probe 1), eight states ×
- * both themes × both viewports, fresh page per state.
+ * Supersedes the fable Block-0/B1A evidence sweep (its pinned demo
+ * entity ids died with the .demo re-seed; this sweep resolves every
+ * entity from the live API at run start instead). ON DEMAND, never a
+ * gate: `just audit-frontend`.
  *
- * Block 0 round 2 (B0-09 / R7, the evidence-pack fixes):
- *   - settings/storage use the REAL routes (`/settings?project=` and
- *     `/storage` — routes.ts; the space-scoped guesses 404'd)
- *   - the report tab surfaces are captured by CLICKING the tab
- *     buttons after load (`?tab=` was never a report parameter — the
- *     tabs are view state; detail tabs live on the selected result,
- *     pane tabs on the left pane)
- *   - the missing surfaces: compare (entry + run pairing), case
- *     detail, defect detail, the dashboard board EDIT route
- *   - the open states: the filter picker overlay (filter-add on a
- *     filterable route) and the report's selection-open detail (the
- *     pre-R3 sheet analog). No nav drawer exists yet (R2 pending) —
- *     recorded as an explicit skipped entry in the manifest.
- *   - the scroll gate (B0 §2.6/§4): at 390 every swept route gets
- *     document.documentElement.scrollWidth measured and the
- *     pass/fail recorded in the manifest — DATA for the findings,
- *     never a sweep failure.
+ * ── RUN DIRECTORY LAYOUT (.review/screens/<run>/) ──────────────────
+ *   manifest.json      the full run record — schema below
+ *   inventory.json     the generated ROUTE + TRIGGER inventory (from source)
+ *   FINDINGS.md        the structured findings skeleton (generated from
+ *                      the manifest's measurement failures; the sonnet
+ *                      review loop edits/grows it — task 3 reads it)
+ *   base-<route>-<theme>-<w>.png          route cells (populated state)
+ *   styleguide-sg-<section>-<theme>-<w>.png  the styleguide section cells
+ *   open-<key>-<theme>-<w>.png            trigger-open cells
+ *   hover-<key>-<theme>-<w>.png           hover-preview cells (desktop
+ *                                         widths only — NEVER at 390:
+ *                                         hover is meaningless on touch)
  *
- * The seeded demo entities are pinned by id so re-runs capture the
- * SAME surfaces (comparability across review rounds). The flaky run
- * exists because the demo's seeded strike hit (DEMO_SEED=10: fail →
- * rerun pass → a true retry chain; the justfile's "+flaky=1 when the
- * seeded strike hits").
+ *   Filenames are FLAT: trigger keys sanitize '/'→'_' and '@'→'~'
+ *   (a key like TorSheet@views/styleguide/… once nested directories
+ *   the flat resume scan never saw — run start flattens any nested
+ *   PNG from earlier passes and states the real on-disk count).
+ *   state-<name>-<theme>-<w>.png          empty/error/not-found/loading
+ *                                         fixtures (route-intercept)
+ *   role-<route>-<role>-<theme>-<w>.png   admin/non-admin cells
+ *   scale-<route>-<theme>-<w>.png         the examples-huge scale cells
+ *   focus-<route>-<theme>-390.png         focus-visible at 390 (first Tab)
  *
- * Usage: node scripts/screenshot-sweep.mjs [base]
- *   base defaults to http://127.0.0.1:8670 (the demo).
- *   Run from web/ (the playwright import and the ../.review path).
+ * ── THE MANIFEST SCHEMA (manifest.json) ─────────────────────────────
+ *   {
+ *     run: { id, startedAt, finishedAt, base, gitHead, args },
+ *     matrix: { viewports, themes, roles, quick },
+ *     cells: [{
+ *       id, kind (base|styleguide|open|hover|state|role|scale|focus),
+ *       route, path, theme, viewport (w), role?,
+ *       clicks?, fixture?,                 // fixture: how the state was
+ *                                          // reached — 'route-intercept',
+ *                                          // 'role-intercept', 'seed'
+ *       file,                              // the screenshot (run-relative)
+ *       measurements: {
+ *         scrollWidth, viewportWidth, scrollGate (pass|fail),
+ *         minFontPx, minFontExample { text, selector },
+ *         smallInteractive [{ tag, testid?, w, h }],
+ *         pointer { coarse, hoverNone },  // the touch-emulation evidence
+ *                                          // (coarse true only at 390)
+ *         axeColorContrast { violations, nodes [{ target, html }] },
+ *         panelWidthRatio?,               // open/hover cells: the panel
+ *                                          // that APPEARED on the click
+ *                                          // (baseline-diffed) ÷ viewportW
+ *         panel?,                         // { w, h } of that panel
+ *         axeSkipped?                     // why axe did NOT run — a
+ *                                          // timeout/error is recorded,
+ *                                          // NEVER a false-clean result
+ *       },
+ *       triggersSeen [keys],               // runtime DOM triggers on cell
+ *       error?                             // capture failure (never silent)
+ *     }],
+ *     routes: {
+ *       inventory [{ record, path, view, cells [...] }],   // from source
+ *       skipped { record: reason },
+ *       check (pass|fail), failures []
+ *     },
+ *     triggers: {
+ *       inventory [{ key, component, file, line, testid?, hover?,
+ *                    routes [record] }],
+ *       captured { key: [cell ids] },
+ *       skipped  { key: reason },
+ *       runtimeOnly [{ cell, key }],       // DOM triggers the source scan
+ *                                          // did not predict (informational)
+ *       missing  { key: [records tried] }, // not found in any cell's DOM
+ *       check (pass|fail), failures []
+ *     }
+ *   }
+ *
+ * The check: the sweep exits NON-ZERO when (a) a source trigger is
+ * neither captured nor skipped-with-reason, (b) a route record in
+ * routes.ts is neither materialized nor skipped-with-reason, or (c) a
+ * cell errored. Measurements themselves never fail the run — they are
+ * DATA for the review loop (the fable scroll-gate law).
+ *
+ * ── THE SOURCE SCANS ────────────────────────────────────────────────
+ * Routes: web/src/router/routes.ts is parsed at run start (path → view
+ * component). Params are materialized against the LIVE demo entities.
+ * Trigger families: <TorPopover, <NSelect, <TorToolbarMore, <TorSheet,
+ * <TorDialog in every .vue file under web/src, keyed by data-testid
+ * (the trigger slot's button for TorPopover; the element attrs for
+ * NSelect; the `testid` prop for TorToolbarMore; the panel attrs for
+ * TorSheet and TorDialog), else a synthetic file:line key. Route
+ * attribution rides a regex import closure from each route's view
+ * file (+ App.vue for every non-bare route).
+ *
+ * Usage: node scripts/screenshot-sweep.mjs [--base URL] [--run ID]
+ *        [--quick] [--filter substr] [--phases base,open,...]
+ *        [--plan]  (print the inventory + matrix, no browser)
+ *        [--axe-timeout-ms N]  (dev: shrink the axe budget to prove
+ *                              the axeSkipped surfacing — never a gate)
+ * Playwright + axe resolve from web/node_modules; run from anywhere.
  */
 import { chromium } from '../web/node_modules/@playwright/test/index.mjs'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { join, dirname, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const base = process.argv[2] ?? 'http://127.0.0.1:8670'
-const outDir = join(process.cwd(), "..", ".review", "screens")
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = resolve(HERE, '..')
+const WEB = join(ROOT, 'web')
+const SRC = join(WEB, 'src')
+
+// ── CLI ─────────────────────────────────────────────────────────────
+const argv = process.argv.slice(2)
+const arg = (name, dflt) => {
+  const i = argv.indexOf(`--${name}`)
+  return i >= 0 ? argv[i + 1] : dflt
+}
+const flag = (name) => argv.includes(`--${name}`)
+const base = arg('base', 'http://127.0.0.1:8670')
+const quick = flag('quick') // dev: light theme, 390+1440, trimmed states
+const planOnly = flag('plan')
+const axeTimeoutMs = Number(arg('axe-timeout-ms', 20000)) // dev: prove the skip path
+const filter = arg('filter', '') // only routes whose name matches
+const phasesWanted = (arg('phases', '') || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean)
+const runId =
+  arg('run', '') ||
+  `audit-${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 13)}`
+const outDir = join(ROOT, '.review', 'screens', runId)
 mkdirSync(outDir, { recursive: true })
 
-// ── the pinned demo entities (stable across re-seeds of the tour) ──
-const DEMO = '/spaces/testing/projects/demo'
-const RUN = 'run_01M70YN72Q0T1RJ3DYVJ37NDA4' // the round-1 report run (comparable)
-const RUN_PREV = 'run_01M70YKRSF5FE619TN28E4XK87' // its predecessor — the compare base
-const RUN_FLAKY = 'run_01M7BC5EA5186YE4G85EGZR07G' // the seeded-strike run (retry chain)
-const RES_FXBOB = 'res_01M70YN98ACSCXP2QNXD3YY7KS' // failed matrix result (12-run history)
-const RES_FLAKY = 'res_01M7BC5JQWQZMHX9ZTXPWJGNAE' // the flaky pass (1 in-doc retry)
-const CASE_FXBOB = 'c10499baeed3df944335aae6e' // test_login_matrix[firefox-bob]
-const DEFECT = 'd7b63e79350b0bad3c920822d97fdda4' // the firefox x bob product defect
-const BOARD = 'dsh_24f2ce119207c5e2e619910e783f1681' // the "Trends" board
-const SPACE_ID = 'spc_01M75QMADNA1YBSNF79JGBZN7A' // the testing space (the space-id capture's id)
-// B1A-05: a REAL zero-result finished run (created once via the public
-// API: POST testruns + finish, no results) — the empty-report state
-// rides a real run so every feed answers its true shape (the tree root
-// 404s tree-node-not-found, the flat set is empty, counters are zero)
-const EMPTY_RUN = 'run_01M7F9QNX4EMRR6WQ2NA94E90P' // "Empty showcase run"
+/** filenames must be FLAT: trigger keys carry '/' and '@'
+ *  (TorSheet@views/styleguide/…) — sanitize both ('/'→'_' '@'→'~') */
+const safeStem = (s) => s.replace(/\//g, '_').replace(/@/g, '~')
 
-/** route → view; `clicks` are data-testids clicked (in order) after
- *  load — the tab/overlay surfaces are VIEW STATE, not URL params. */
-const ROUTES = [
-  { name: 'landing', path: '/' },
-  { name: 'space', path: '/spaces/testing' },
-  { name: 'dashboards', path: `${DEMO}/dashboards` },
-  { name: 'testruns', path: `${DEMO}/testruns` },
-  { name: 'testcases', path: `${DEMO}/testcases` },
-  { name: 'defects', path: `${DEMO}/defects` },
-  { name: 'milestones', path: `${DEMO}/milestones` },
-  // R7 fix: the REAL routes (routes.ts:364,367) — the space-scoped
-  // paths 404'd in round 1 (B0-09)
-  { name: 'storage', path: '/storage' },
-  { name: 'settings', path: '/settings?project=demo' },
-  { name: 'login', path: '/login' },
-  // the core journey: the demo report, its tabs
-  { name: 'report-summary', path: `${DEMO}/testruns/${RUN}/report` },
-  // fix-defect-tab-ux: the Defects tab's PICKER composition — the
-  // auto-picked defect (the feed's landing picks it), its tests
-  // listed LEFT under the picker, the overview riding right; then a
-  // test OPEN from the list (the detail right, the list never covered)
-  { name: 'report-defects', path: `${DEMO}/testruns/${RUN}/report`, clicks: ['pane-tab-defects'] },
-  {
-    name: 'report-defects-open', path: `${DEMO}/testruns/${RUN}/report`,
-    clicks: ['pane-tab-defects', `run-defect-test-${RES_FXBOB}`],
-  },
-  // R7 fix: tabs are CLICKED, not ?tab= (B0-09: round 1's ?tab=
-  // captures were pixel-identical to summary). The detail tabs mount
-  // on a selected result — the #<result-id> hash IS the selection
-  // (the report's URL law), the tab is then clicked for the capture.
-  { name: 'report-history', path: `${DEMO}/testruns/${RUN}/report/#${RES_FXBOB}`, clicks: ['detail-tab-history'] },
-  { name: 'report-retries', path: `${DEMO}/testruns/${RUN_FLAKY}/report/#${RES_FLAKY}`, clicks: ['detail-tab-retries'] },
-  // the selection-open report (the pre-R3 sheet analog: the detail
-  // pane filled, default summary tab)
-  { name: 'report-detail', path: `${DEMO}/testruns/${RUN}/report/#${RES_FXBOB}` },
-  // the big real-world report (the owner's avantgarde data)
-  { name: 'ag-report', path: `/spaces/testing/projects/avantgarde-system-integration-test/testruns/run_01M7ABZAFQTFV7WFJDEA044NFR/report` },
-  { name: 'ag-testruns', path: '/spaces/testing/projects/avantgarde-system-integration-test/testruns' },
-  // ── R7: the missing surfaces (B0-09: not captured in round 1) ──
-  // compare: the entry (the pick-a-pair front door) + the run-pairing
-  // board (base pinned so the diff is deterministic)
-  { name: 'compare-entry', path: `${DEMO}/compare` },
-  { name: 'compare', path: `${DEMO}/testruns/${RUN}/compare?base=${RUN_PREV}` },
-  // case detail: the firefox-bob case (12 runs, failures, a defect)
-  { name: 'case-detail', path: `${DEMO}/testcases/${CASE_FXBOB}` },
-  // defect detail: the same shell with the detail pane filled
-  { name: 'defect-detail', path: `${DEMO}/defects/${DEFECT}` },
-  // the dashboard builder (edit mode IS a route)
-  { name: 'board-edit', path: `${DEMO}/dashboards/${BOARD}/edit` },
-  // ── Block 1b (the secondary surfaces): the R7-analog gap list ──
-  // the space landing by its CANONICAL id form — the slug form
-  // (/spaces/testing) is already the `space` capture; B0-18 asks
-  // whether the two forms render the same members (they must: the
-  // server heals every project URL to the slug form on reload, so the
-  // slug IS the post-reload canonical the SPA must resolve)
-  { name: 'space-id', path: '/spaces/spc_01M75QMADNA1YBSNF79JGBZN7A' },
-  // the settings sections the digest grades: the admin plane's space
-  // management (the destructive-action surface) + the personal token
-  // surface (the API auth plane)
-  { name: 'settings-spaces', path: '/settings?scope=global&section=spaces' },
-  { name: 'settings-tokens', path: '/settings?section=tokens' },
-  // the dashboards manage list (the shell's manage child)
-  { name: 'dashboards-manage', path: `${DEMO}/dashboards/manage` },
-  // case metrics: the shareable deep link (?embed stays off — the
-  // full-chrome page is what a reviewer lands on)
-  { name: 'case-metrics', path: `${DEMO}/testcases/${CASE_FXBOB}/metrics` },
-  // the unified compare modes (fix-compare-unified M2–M4): history
-  // (the test's own attempts — RES_FXBOB has the 12-run chain),
-  // matrix (the parameter table of the same test), defect (the
-  // firefox×bob defect's occurrences)
-  { name: 'compare-history', path: `${DEMO}/compare/history?run=${RUN}&result=${RES_FXBOB}` },
-  { name: 'compare-matrix', path: `${DEMO}/compare/matrix?run=${RUN}&result=${RES_FXBOB}` },
-  { name: 'compare-defect', path: `${DEMO}/compare/defect?defect=${DEFECT}` },
-  // the single-widget embed surface (add-dashboard-refactoring §5.2:
-  // the same-origin iframe target, meta.bare — own viewport)
-  { name: 'board-widget', path: `${DEMO}/dashboards/${BOARD}/widgets/w1` },
-  // the open overlay: the filter picker (TorFilter's two-pane picker,
-  // B0-13's surface). Two CLICKS, in the real user's order: into the
-  // bar's input first (the editing state), then the `+` — a cold
-  // trusted click straight on the `+` mounts the picker for a frame
-  // and drops it (focus dance; verified by probe), while input-then-+
-  // keeps it open with the full field/saved list rendered
-  { name: 'filter-overlay', path: `${DEMO}/testruns`, clicks: ['filter-input', 'filter-add'] },
-  // ── fix-b1b-musts B1B-07: the settings space-scope empty states (the
-  //    reworded bodies + the new switch actions to the global plane) ──
-  { name: 'settings-space-general', path: `/settings?scope=space&space=${SPACE_ID}&section=general` },
-  { name: 'settings-space-requirements', path: `/settings?scope=space&space=${SPACE_ID}&section=requirements` },
+// the one-time hygiene flatten (the fix lane's finding 6): earlier
+// passes wrote nested open-* PNGs the FLAT resume scan never saw —
+// rename them to their sanitized flat names, prune the emptied dirs
+{
+  const pngs = []
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.name.endsWith('.png')) pngs.push(p)
+    }
+  }
+  try {
+    walk(outDir)
+  } catch {
+    /* fresh dir */
+  }
+  let flattened = 0
+  for (const abs of pngs) {
+    const rel = relative(outDir, abs).split('\\').join('/')
+    if (!rel.includes('/') && !rel.includes('@')) continue // already flat+clean
+    const target = join(outDir, safeStem(rel))
+    if (!existsSync(target)) {
+      renameSync(abs, target)
+      flattened++
+    }
+  }
+  if (flattened) {
+    const prune = (d) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        if (e.isDirectory()) prune(join(d, e.name))
+      }
+      if (d !== outDir) {
+        try {
+          rmdirSync(d) // fails on non-empty — deliberately safe
+        } catch {
+          /* still holds files */
+        }
+      }
+    }
+    prune(outDir)
+    console.log(`audit: hygiene — flattened ${flattened} nested PNG(s) to sanitized flat names`)
+  }
+}
+
+const gitHead = (() => {
+  try {
+    return readFileSync(join(ROOT, '.git', 'HEAD'), 'utf8').trim()
+  } catch {
+    return 'unknown'
+  }
+})()
+
+// ── the matrix constants (DESIGN.md's three bands) ─────────────────
+// 390 is a PHONE: touch:true drives hasTouch+isMobile on the browser
+// context, so @media (pointer: coarse) is TRUE there and the 44px
+// coarse-pointer measurement runs against the CSS a phone gets
+// (820/1440 stay fine-pointer — the fix lane's finding 1)
+const VIEWPORTS = quick
+  ? [
+      { w: 390, h: 844, tag: 'mobile', touch: true },
+      { w: 1440, h: 900, tag: 'desktop' },
+    ]
+  : [
+      { w: 390, h: 844, tag: 'mobile', touch: true },
+      { w: 820, h: 1180, tag: 'tablet' },
+      { w: 1440, h: 900, tag: 'desktop' },
+    ]
+const THEMES = quick ? ['light'] : ['light', 'dark']
+// hover NEVER on touch: hover cells only at the non-touch widths
+const HOVER_WIDTHS = [820, 1440]
+const SETTLE = quick ? 900 : 1500 // ms after load (charts + SSE settle)
+
+// ════════════════════════════════════════════════════════════════════
+// PART 1 — the source scans (routes + triggers)
+// ════════════════════════════════════════════════════════════════════
+
+function read(p) {
+  try {
+    return readFileSync(p, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+/** every .vue under web/src, as repo-relative posix paths */
+function vueFiles() {
+  const out = []
+  const walk = (d) => {
+    let ents
+    try {
+      ents = readdirSync(d)
+    } catch {
+      return
+    }
+    for (const e of ents) {
+      const p = join(d, e)
+      let st
+      try {
+        st = statSync(p)
+      } catch {
+        continue
+      }
+      if (st.isDirectory()) walk(p)
+      else if (p.endsWith('.vue')) out.push(relative(ROOT, p).split('\\').join('/'))
+    }
+  }
+  walk(SRC)
+  return out
+}
+import { readdirSync, statSync, renameSync, rmdirSync } from 'node:fs'
+
+/** strip line and block comments, string-aware (kept simple: this is
+ *  route DATA — no regex literals). Comment prose mentioning
+ *  name: redirect: path: keys must never reach the token walk: the
+ *  pre-guard walker read `resolve({name:'dashboards'})` inside the
+ *  dashboards-shell COMMENT and silently renamed project-home */
+function stripComments(s) {
+  let out = ''
+  let i = 0
+  let quote = null
+  while (i < s.length) {
+    const c = s[i]
+    const d = s[i + 1]
+    if (quote) {
+      out += c
+      if (c === '\\') {
+        out += d ?? ''
+        i += 2
+        continue
+      }
+      if (c === quote) quote = null
+      i++
+    } else if (c === '"' || c === "'" || c === '`') {
+      quote = c
+      out += c
+      i++
+    } else if (c === '/' && d === '/') {
+      while (i < s.length && s[i] !== '\n') i++
+    } else if (c === '/' && d === '*') {
+      i += 2
+      while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) i++
+      i += 2
+    } else {
+      out += c
+      i++
+    }
+  }
+  return out
+}
+
+/** routes.ts → [{ record, path, view }] (view = repo-relative or null
+ *  for redirect records). Sequential pairing: each component import
+ *  belongs to the nearest preceding path literal. Quote-style agnostic
+ *  (single/double/template), comments stripped first.
+ *
+ *  THE SANITY GUARD (the fix lane's finding 4): the nearest-path
+ *  pairing drops/misattributes silently when a path key drifts quote
+ *  style or a record loses its view — so (a) the parsed record count
+ *  must EQUAL the path-key count in the stripped source (any quote
+ *  style), and (b) every non-redirect record must have a view or
+ *  children. Both FAIL LOUDLY, never ship a shrunk matrix. */
+function scanRoutes() {
+  const src = stripComments(read(join(SRC, 'router', 'routes.ts')))
+  // walk tokens sequentially (records span lines; children nest):
+  // each component import pairs with the nearest preceding path literal
+  const records = []
+  const token =
+    /(path:\s*(?<pq>['"`])(?<path>[^'"`\n]*)\k<pq>)|(name:\s*(?<nq>['"`])(?<name>[^'"`\n]+)\k<nq>)|(?<redirect>redirect\s*:)|(import\(\s*(?<iq>['"`])(?<spec>[^'"`\n]+)\k<iq>\s*\))|(children:\s*\[)/g
+  let m = token.exec(src)
+  let cur = null
+  while (m) {
+    if (m.groups.path !== undefined) {
+      cur = { path: m.groups.path, name: '', view: null, redirect: false, hasChildren: false }
+      records.push(cur)
+    } else if (m.groups.name !== undefined && cur) {
+      cur.name = m.groups.name
+    } else if (m.groups.redirect !== undefined && cur) {
+      cur.redirect = true
+    } else if (m.groups.spec !== undefined && cur) {
+      // '@/views/X.vue' → web/src/views/X.vue
+      cur.view = m.groups.spec.replace(/^@\//, 'web/src/')
+    } else if (m.groups.children !== undefined && cur) {
+      cur.hasChildren = true
+    }
+    m = token.exec(src)
+  }
+  // GUARD (a): every path key became a record — count is exact
+  const rawPathKeys = (src.match(/(?<![\w$])path\s*:\s*['"`]/g) ?? []).length
+  if (records.length !== rawPathKeys) {
+    throw new Error(
+      `scanRoutes GUARD: ${rawPathKeys} path keys in routes.ts but ${records.length} records parsed — the token walk dropped or mispaired a record (quote-style drift? template path?); fix the walker, never ship a silently shrunk matrix`,
+    )
+  }
+  // GUARD (b): every non-redirect record resolves a view or has children
+  const bodiless = records.filter((r) => !r.redirect && !r.view && !r.hasChildren)
+  if (bodiless.length) {
+    throw new Error(
+      `scanRoutes GUARD: records without a view or children (their attribution would be silent garbage): ${bodiless.map((r) => `${r.name || '(unnamed)'} (${r.path})`).join(', ')}`,
+    )
+  }
+  // the unnamed dashboards SHELL parent gets a synthetic name so its
+  // closure (DashboardTabs etc.) attributes — the '' child materializes
+  // (it is a REAL record: the pre-guard `filter(r => r.path)` dropped it
+  // and the comment-polluted project-home compensated by accident)
+  for (const r of records) {
+    if (!r.name && r.view && /dashboards$/.test(r.path)) r.name = 'dashboards-shell'
+  }
+  return records
+}
+
+/** resolve an import spec against a from-file → repo-relative path */
+function resolveSpec(fromFile, spec) {
+  let abs
+  if (spec.startsWith('@/')) abs = join(WEB, 'src', spec.slice(2))
+  else if (spec.startsWith('./') || spec.startsWith('../'))
+    abs = resolve(dirname(join(ROOT, fromFile)), spec)
+  else return null
+  const tries = [
+    abs,
+    `${abs}.vue`,
+    `${abs}.ts`,
+    join(abs, 'index.ts'),
+  ]
+  for (const t of tries) {
+    const rel = relative(ROOT, t).split('\\').join('/')
+    if (existsSync(join(ROOT, rel))) return rel
+  }
+  return null
+}
+
+/** the regex import closure of a set of entry files (vue/ts, app code) */
+function importClosure(entries) {
+  const seen = new Set()
+  const queue = [...entries.filter(Boolean)]
+  while (queue.length) {
+    const f = queue.pop()
+    if (!f || seen.has(f)) continue
+    seen.add(f)
+    const src = read(join(ROOT, f))
+    if (!src) continue
+    const re = /(?:from\s+|import\()\s*['"]([^'"]+)['"]/g
+    let m = re.exec(src)
+    while (m) {
+      const r = resolveSpec(f, m[1])
+      if (r && (r.endsWith('.vue') || r.endsWith('.ts')) && r.startsWith('web/src/')) queue.push(r)
+      m = re.exec(src)
+    }
+  }
+  return seen
+}
+
+/** the trigger scan: the five families in a vue file's template.
+ *  Returns [{ component, line, testid?, hover? }] — keyed by
+ *  data-testid when present, else a synthetic key at call time. */
+function scanTriggersInFile(file) {
+  const src = read(join(ROOT, file))
+  const out = []
+  const lines = src.split('\n')
+  const push = (component, line, testid, hover) =>
+    out.push({ component, line, testid: testid || null, hover: !!hover })
+
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i]
+    // <NSelect ... data-testid="x" — attrs may span lines; scan to the
+    // tag's closing bracket (max 12 lines, naive but the codebase
+    // keeps attr values '>' free)
+    for (const comp of ['NSelect', 'TorSheet', 'TorDialog']) {
+      const open = `<${comp}`
+      const at = L.indexOf(open)
+      if (at === -1) continue
+      let testid = null
+      let attrSrc = ''
+      for (let j = i; j < Math.min(i + 12, lines.length); j++) {
+        attrSrc += `${lines[j]}\n`
+        if (/\/?>\s*$/.test(lines[j]) && j > i) break
+        if (j === i && L.slice(at).includes('>')) break
+      }
+      const tm = /(?<!:)data-testid="([^"]+)"/.exec(attrSrc)
+      if (tm) testid = tm[1]
+      push(comp, i + 1, testid, false)
+    }
+    // <TorPopover ... trigger="hover-click"?> — the testid rides the
+    // TRIGGER SLOT's button; scan forward to #trigger then take the
+    // first data-testid within the slot (~30 lines)
+    {
+      const at = L.indexOf('<TorPopover')
+      if (at !== -1) {
+        let hover = false
+        let slotSrc = ''
+        let inSlot = false
+        for (let j = i; j < Math.min(i + 60, lines.length); j++) {
+          const lj = lines[j]
+          if (/trigger="(hover-click|hover)"/.test(lj)) hover = true
+          if (!inSlot && /(#trigger|v-slot:trigger)/.test(lj)) inSlot = true
+          else if (inSlot) {
+            slotSrc += `${lj}\n`
+            if (/<\/template>/.test(lj)) break
+          }
+        }
+        const tm = /(?<!:)data-testid="([^"]+)"/.exec(slotSrc)
+        push('TorPopover', i + 1, tm ? tm[1] : null, hover)
+      }
+    }
+    // <TorToolbarMore ... testid="x" (a prop)
+    {
+      const at = L.indexOf('<TorToolbarMore')
+      if (at !== -1) {
+        let attrSrc = ''
+        for (let j = i; j < Math.min(i + 12, lines.length); j++) {
+          attrSrc += `${lines[j]}\n`
+          if (/>/.test(lines[j]) && j > i) break
+          if (j === i && L.slice(at).includes('>')) break
+        }
+        const tm = /(?<![:\w])testid="([^"]+)"/.exec(attrSrc)
+        push('TorToolbarMore', i + 1, tm ? tm[1] : null, false)
+      }
+    }
+  }
+  return out
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PART 2 — live entity resolution (the demo + examples-huge)
+// ════════════════════════════════════════════════════════════════════
+
+async function api(path) {
+  const res = await fetch(`${base}/api/v1${path}`)
+  if (!res.ok) throw new Error(`${path} → ${res.status}`)
+  return res.json()
+}
+
+async function resolveEntities() {
+  const ent = {}
+  const projectsRes = await api('/projects')
+  const projects = projectsRes.data ?? []
+  ent.project = projects.find((p) => p.id === 'demo')?.id ?? projects[0]?.id
+  if (!ent.project) throw new Error('no demo project on the server — run `just demo serve`')
+  ent.space = projects.find((p) => p.id === ent.project)?.spaceId || 'general'
+  const runsRes = await api(`/projects/${ent.project}/testruns?limit=100`)
+  const runs = runsRes.data ?? []
+  const finished = runs.filter((r) => r.counters?.total > 0)
+  ent.run = finished[0]?.id ?? runs[0]?.id
+  ent.runPrev =
+    finished.find((r) => r.id !== ent.run && (r.counters?.failed ?? 0) > 0)?.id ??
+    finished[1]?.id
+  ent.emptyRun = runs.find((r) => (r.counters?.total ?? 0) === 0 && r.lifecycle === 'finished')?.id ?? null
+  // a failed result + its case (the report selection + case detail)
+  try {
+    const resRes = await api(`/projects/${ent.project}/testruns/${ent.run}/results?limit=200`)
+    const res = resRes.data ?? []
+    const failed = res.find((r) => r.status === 'failed' || r.status === 'broken')
+    ent.result = failed?.id ?? res[0]?.id ?? null
+    ent.case = failed?.caseId ?? res[0]?.caseId ?? null
+  } catch {
+    ent.result = null
+    ent.case = null
+  }
+  try {
+    const casesRes = await api(`/projects/${ent.project}/testcases?limit=10`)
+    ent.case = casesRes.data?.[0]?.id ?? ent.case
+  } catch {
+    /* caseless demo — case cells skip */
+  }
+  try {
+    const defectsRes = await api(`/projects/${ent.project}/defects?limit=10`)
+    ent.defect = defectsRes.data?.[0]?.id ?? null
+  } catch {
+    ent.defect = null
+  }
+  try {
+    const boardsRes = await api(`/projects/${ent.project}/dashboards`)
+    const boards = boardsRes.data ?? []
+    const withWidgets = boards.find(
+      (b) => Array.isArray(b.doc?.widgets) && b.doc.widgets.length > 0,
+    )
+    ent.board = withWidgets?.id ?? boards[0]?.id ?? null
+    ent.widget = withWidgets?.doc?.widgets?.[0]?.id ?? null
+  } catch {
+    ent.board = ent.widget = null
+  }
+  // the examples-huge scale run
+  try {
+    const hugeRes = await api('/projects/examples-huge/testruns?limit=1')
+    ent.hugeRun = hugeRes.data?.[0]?.id ?? null
+    ent.hugeProject = 'examples-huge'
+  } catch {
+    ent.hugeRun = null
+  }
+  // an attachment hash for the bare-attachment route
+  ent.attachment = null
+  try {
+    const r = await fetch(`${base}/api/v1/projects/${ent.project}/testruns/${ent.run}/results/${ent.result}`)
+    if (r.ok) {
+      const body = await r.json()
+      const d = body.data
+      ent.attachment = d?.attachments?.[0]?.hash ?? d?.attachments?.[0]?.id ?? null
+    }
+  } catch {
+    /* the route skips honestly */
+  }
+  return ent
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PART 3 — the route matrix (materialization + explicit surfaces)
+// ════════════════════════════════════════════════════════════════════
+
+const SETTINGS_TOPICS = [
+  'general',
+  'defects',
+  'links',
+  'labels',
+  'filters',
+  'requirements',
+  'milestones',
+  'variables',
+  'spaces',
+  'virtual-projects',
+]
+const PREFS_SECTIONS = ['appearance', 'defaults', 'notifications', 'connection']
+const PREFS_ACCOUNT = ['profile', 'tokens', 'sessions'] // signed-in only
+const STYLEGUIDE_SECTIONS = [
+  'Motion', 'TorCollapsible', 'TorCopyButton', 'TorCounterBar', 'TorDialog',
+  'TorEmptyState', 'TorEntityId', 'TorEntityIdCard', 'TorErrorState',
+  'TorFullscreen', 'TorIcon', 'TorLiveDot', 'TorLoadMore', 'TorMetaLine',
+  'TorNewItemsPill', 'TorPopover', 'TorResourceState', 'TorSheet',
+  'TorSkeleton', 'TorSplitDivider', 'TorStatusChip', 'TorStatusCounts',
+  'TorStatusCount', 'TorStatusLabel', 'TorStatusLetter', 'TorToolbarMore',
+  'TorZenPill',
 ]
 
-const THEMES = ['light', 'dark']
-const VPS = [
-  { w: 1440, h: 900, tag: 'desktop' },
-  { w: 390, h: 844, tag: 'mobile' },
-]
+/** route records that need no cell of their own — WITH REASONS (the
+ *  honest ledger; the route check reads it) */
+const ROUTE_SKIPS = {
+  'dashboards-shell': "the unnamed dashboards SHELL parent record — its '' child record materializes the surface; the shell's own surfaces (DashboardTabs) attribute onto it",
+  'testrun-detail': 'a redirect record onto testrun-report — captured there (routes.ts retires the bare run URL)',
+  'report-legacy': 'a redirect record onto the space-scoped report — SPA boot redirect only',
+  'report-legacy-testorama': 'a redirect record onto the space-scoped report — same engine as report-legacy',
+  'defect-compare': 'a redirect record onto compare-mode (defect) — captured there',
+  'project-space-redirect': 'a resolver record: flat /projects/{p}/… → space-scoped — every project cell exercises it (goto follows the server 301; the SPA re-expands)',
+}
 
-// ── B1A-05: the empty/error/not-found STATE captures (fable probe 1:
-// "'never reads as empty' is exactly the kind of claim that needs a
-// picture"). Six ordered by the review (testruns empty, filtered-empty,
-// report 404, dead #res_ selection, defects outage, registry empty) +
-// the two the lane brief names separately (the empty report, the empty
-// dashboard). Fable's round-1 list is the oracle; the copy stands as
-// written (FABLE-DECIDED) — captures only, no copy changes.
-//
-// FIXTURE HONESTY: the states that the seeded demo cannot reach
-// without polluting shared evidence carry `fixture: 'route-intercept'`
-// — the sweep intercepts the named wire feeds and serves the documented
-// envelope shape (empty list, zero counters, HTTP 500); the captured
-// surface is the app's TRUE rendering for that wire shape. The
-// manifest records the method so a reviewer knows what is real and
-// what is a served shape. The 404 / dead-selection / filtered-empty
-// states ride REAL URLs against the live server (no interception).
+/** materialize a routes.ts record into capture paths. Returns
+ *  [{ name, path, clicks?, hash? }] */
+function materialize(rec, ent) {
+  const P = (p) => `/spaces/${ent.space}/projects/${ent.project}${p}`
+  const byName = {
+    styleguide: [{ name: 'styleguide', path: '/_styleguide' }],
+    landing: [{ name: 'landing', path: '/' }],
+    dashboard: [{ name: 'projects', path: '/projects' }],
+    space: [
+      { name: 'space', path: `/spaces/${ent.space}` },
+      { name: 'space-id-unknown', path: '/spaces/zz-no-such-space' },
+    ],
+    'project-home': [{ name: 'project-home', path: P('') }],
+    dashboards: [{ name: 'dashboards', path: P('/dashboards') }],
+    'dashboards-manage': [{ name: 'dashboards-manage', path: P('/dashboards/manage') }],
+    board: ent.board ? [{ name: 'board', path: P(`/dashboards/${ent.board}`) }] : [],
+    'board-edit': ent.board ? [{ name: 'board-edit', path: P(`/dashboards/${ent.board}/edit`) }] : [],
+    'board-widget': ent.board && ent.widget
+      ? [{ name: 'board-widget', path: P(`/dashboards/${ent.board}/widgets/${ent.widget}`) }]
+      : [],
+    cases: [{ name: 'cases', path: P('/testcases') }],
+    'case-detail': ent.case ? [{ name: 'case-detail', path: P(`/testcases/${ent.case}`) }] : [],
+    'case-metrics': ent.case ? [{ name: 'case-metrics', path: P(`/testcases/${ent.case}/metrics`) }] : [],
+    testruns: [{ name: 'testruns', path: P('/testruns') }],
+    milestones: [{ name: 'milestones', path: P('/milestones') }],
+    'testrun-report': [
+      { name: 'report', path: P(`/testruns/${ent.run}/report`) },
+      ...(ent.result
+        ? [{ name: 'report-detail', path: P(`/testruns/${ent.run}/report/#${ent.result}`) }]
+        : []),
+      ...(ent.emptyRun
+        ? [{ name: 'report-empty', path: P(`/testruns/${ent.emptyRun}/report`) }]
+        : []),
+      // the bare chrome-off report (?nav=0 — the derived bare surface)
+      { name: 'report-bare', path: P(`/testruns/${ent.run}/report?nav=0`) },
+    ],
+    'testrun-compare': ent.run && ent.runPrev
+      ? [{ name: 'compare', path: P(`/testruns/${ent.run}/compare?base=${ent.runPrev}`) }]
+      : [],
+    'report-external': ent.result
+      ? [{ name: 'report-external', path: P(`/testruns/${ent.run}/report/external/${ent.result}`) }]
+      : [],
+    'report-compare': [{ name: 'report-compare', path: `/testruns/${ent.run}/report/compare-awesome-testorama` }],
+    'compare-results': [{ name: 'compare-entry', path: P('/compare') }],
+    defects: [{ name: 'defects', path: P('/defects') }],
+    'defect-detail': ent.defect ? [{ name: 'defect-detail', path: P(`/defects/${ent.defect}`) }] : [],
+    settings: [
+      { name: 'settings-global-general', path: `/settings?scope=global&section=general` },
+      ...SETTINGS_TOPICS.map((t) => ({ name: `settings-global-${t}`, path: `/settings?scope=global&section=${t}` })),
+      { name: 'settings-space-general', path: `/settings?scope=space&space=${ent.space}&section=general` },
+      { name: 'settings-space-requirements', path: `/settings?scope=space&space=${ent.space}&section=requirements` },
+      { name: 'settings-project-general', path: `/settings?scope=project&project=${ent.project}&section=general` },
+    ],
+    preferences: [
+      { name: 'preferences', path: '/preferences' },
+      ...PREFS_SECTIONS.map((s) => ({ name: `preferences-${s}`, path: `/preferences/${s}` })),
+    ],
+    storage: [{ name: 'storage', path: '/storage' }],
+    login: [{ name: 'login', path: '/login' }],
+    'bare-attachment': ent.attachment
+      ? [{ name: 'bare-attachment', path: `/testruns/${ent.run}/attachments/${ent.attachment}` }]
+      : [],
+    'not-found': [{ name: 'not-found', path: '/zz-not-a-route' }],
+  }
+  // compare-mode: three cells (the mode changes the entity)
+  if (rec.name === 'compare-mode') {
+    return [
+      ent.result ? { name: 'compare-history', path: P(`/compare/history?run=${ent.run}&result=${ent.result}`) } : null,
+      ent.result ? { name: 'compare-matrix', path: P(`/compare/matrix?run=${ent.run}&result=${ent.result}`) } : null,
+      ent.defect ? { name: 'compare-defect', path: P(`/compare/defect?defect=${ent.defect}`) } : null,
+    ].filter(Boolean)
+  }
+  return byName[rec.name] ?? []
+}
+
+// the skips for entity-missing records (computed at runtime — the
+// check needs REASONS, never silent absences)
+function entitySkipReason(rec) {
+  const needs = {
+    board: 'no dashboard on the demo (GET /dashboards empty)',
+    'board-edit': 'no dashboard on the demo (GET /dashboards empty)',
+    'board-widget': 'no widget-bearing board on the demo',
+    'case-detail': 'no testcase on the demo',
+    'case-metrics': 'no testcase on the demo',
+    'testrun-compare': 'no comparable run pair on the demo',
+    'report-external': 'no result on the demo run',
+    'compare-mode': 'no result/defect on the demo for any compare mode',
+    'bare-attachment': 'no attachment found on the demo run (GET result detail)',
+  }
+  return needs[rec.name] ?? null
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PART 4 — the trigger inventory: scan + route attribution + skips
+// ════════════════════════════════════════════════════════════════════
+
+/** curated skips — every entry names WHY the demo cannot capture it.
+ *  Categories the brief names: toasts (captured as state cells where
+ *  reachable), tooltips (hover-only → captured at desktop widths,
+ *  never at 390), mobile nav + bottom bar (they ARE the 390 base
+ *  captures), empty/error/not-found/loading (state cells), scale
+ *  cells, long-text fixtures, focus-visible at 390. */
+const TRIGGER_SKIPS = {
+  // — hover-only surfaces with no click-pin key —
+  'NavInfoItem@nav/NavInfoItem.vue': 'tooltip: a hover-preview info affordance — hover cells cover the tooltip class at desktop widths; never at 390 (hover is meaningless on touch)',
+  'TorEntityId@ui/TorEntityId.vue': 'the entity-id hover preview: keyed per-instance by the host (no stable testid); the TorPopover section cell captures the engine open',
+  // — contexts the demo dataset cannot reach —
+  'MergeDefects@defects/MergeDefects.vue': 'requires two selected defects in the triage queue (bulk selection flow) — not reachable in a passive sweep; covered when the defects zone lane specs its journey',
+  'merge-target': 'requires two selected defects in the triage queue (bulk selection flow) — not reachable in a passive sweep; covered when the defects zone lane specs its journey',
+  'IssueComposer@defects/IssueComposer.vue': 'requires a configured external issue tracker (the composer opens from a defect with a tracker link) — the demo has no tracker integration',
+  'issue-composer': 'requires a configured external issue tracker (the composer opens from a defect with a tracker link) — the demo has no tracker integration',
+  'space-switcher': 'v-if spaceOptions.length > 1 (App.vue) — the demo carries ONE implicit space (general); the multi-space rendering rides the spaces journeys',
+  'space-switcher-mini': 'the rail-mini variant of the space switcher — same 2+ spaces gate as space-switcher',
+  'pref-start-project': 'renders only when the default start page IS a project (pref-start-page captured; the project picker mounts conditionally under it)',
+  'registry-group-by': "the lane's group-by DROPDOWN FALLBACK ('shown only when the rail cannot fit') measured ZERO-SIZE at every swept width — suspected dead surface, a FINDINGS candidate routed to the defects zone; captured when that lane makes it reachable",
+  'report-tags-btn': 'the tags menu is driven by the run\u2019s tagOptions — the demo run carries no tags (the popover opens empty-less); pending a tagged fixture',
+  'compare-base-run': 'the DefectComparePicker mounts with compare-able occurrences — the demo defect lacks the pairing context; rides the compare journeys',
+  'compare-current-run': 'the DefectComparePicker mounts with compare-able occurrences — the demo defect lacks the pairing context; rides the compare journeys',
+  'links-type-select': 'the Links tab type filter renders with link rows present — the demo defect carries none',
+  'ms-delete-ask': 'needs an existing milestone-source row (ms-delete-<id>) — the demo sources card starts empty; the ms-add chain covers the form',
+  'metric-picker': 'the metric panel\u2019s controls render with metric series present — the demo case carries no metric history (the panel shows its empty state); rides the metric-history journeys',
+  'metric-window': 'the metric panel\u2019s controls render with metric series present — see metric-picker',
+  'metric-groupby': 'the metric panel\u2019s controls render with metric series present — see metric-picker',
+  'metric-dims': 'the metric panel\u2019s controls render with metric series present — see metric-picker',
+  'quick-chips-more': 'the quick-favorite chips overflow menu renders when saved filters overflow the bar — the demo user carries none',
+  'milestone-merge-target': 'the merge picker mounts inside the milestone row\u2019s merge flow (a two-milestone selection) — not reachable in a passive sweep; the milestones journeys own it',
+  'bottombar-space-switcher': 'the bottom bar\u2019s space switcher — same 2+ spaces gate as space-switcher (the demo carries one implicit space)',
+  'sg-dialog-stack-pop': 'a popover nested INSIDE the styleguide stacking demo\u2019s first dialog — two levels deep; stack-1 capture shows the nesting engine',
+  'cmp-groupby': 'the compare-mode group-by select renders in the matrix grouping bar — conditional on the mode\u2019s grouping context; rides the compare journeys',
+  'pt-editor-type': 'the property-type editor opens from a registry row\u2019s edit button (pt-edit-*) — the demo\u2019s registry carries no rows; rides the settings journeys',
+  'result-defect-links-attach': 'renders ZERO-SIZE without existing defect links on the result (the demo result carries none — a hidden interactive element, a FINDINGS candidate); the attach flow rides the defects-links journeys',
+  'import-preview': 'the import preview rides a file-picker flow (choose export → preview) — not reachable in a passive sweep; the settings journeys own it',
+  'pat-reveal': 'the token reveal only appears inside a COMPLETED mint flow (pat-mint-dialog captured; the reveal is its second step)',
+  'sg-dialog-stack-2': 'the second level of the styleguide stacking demo — opens from inside stack-1 (nested layer demo); stack-1 capture shows the nesting engine',
+  'config-groupby': 'the widget config panel mounts only for a SELECTED widget in the builder (select → panel) — a canvas interaction the board-edit journeys own',
+  'config-source': 'the widget config panel mounts only for a SELECTED widget in the builder — see config-groupby',
+  'config-kpi': 'the widget config panel mounts only for a SELECTED widget in the builder — see config-groupby',
+  'config-xlabels': 'the widget config panel mounts only for a SELECTED widget in the builder — see config-groupby',
+  'config-runlabel': 'the widget config panel mounts only for a SELECTED widget in the builder — see config-groupby',
+  'config-legend': 'the widget config panel mounts only for a SELECTED widget in the builder — see config-groupby',
+}
+
+/** click chains that OPEN a keyed panel (the key is the PANEL's
+ *  testid — TorDialog/TorSheet panels — or a trigger needing a
+ *  warm-up chain); values are data-testid click chains or
+ *  { prefix } for the first [data-testid^=prefix] match */
+const OPEN_CLICKS = {
+  'filter-dialog': ['filter-expand'],
+  'filter-help': ['filter-help'], // NOTE: the opener button and the panel share the testid — keying debt, surfaced in FINDINGS
+  'project-create-dialog': ['project-new'],
+  'pat-mint-dialog': ['pat-mint-open'],
+  'ms-delete-ask': [{ prefix: 'ms-delete-' }],
+  'dashboard-more-sheet': ['dashboard-more-trigger'], // compact only — WIDTH_GATE
+  'bottombar-more-sheet': ['bottombar-more'], // 390 only — WIDTH_GATE
+  'hide-confirm-dialog': ['report-menu', 'menu-hide'],
+  'sg-dialog-form': ['sg-dialog-form-open'],
+  'sg-dialog-dirty': ['sg-dialog-dirty-open'],
+  'sg-dialog-stack-1': ['sg-dialog-stack-open'],
+  'sg-dialog-popover-open': ['sg-dialog-form-open', 'sg-dialog-popover-open'],
+  'sg-sheet-popover-open': ['sg-sheet-open', 'sg-sheet-popover-open'],
+  'TorSheet@views/styleguide/sections/TorSheet.vue:75': ['sg-sheet-open'],
+  'TorSheet@views/styleguide/sections/TorSheet.vue:121': ['sg-sheet-bottom-open'],
+  // nested: the panel mounts inside another panel that opens first
+  'new-dashboard-start': ['new-dashboard'],
+  'settings-time': ['builder-settings'],
+  'settings-refresh': ['builder-settings'],
+  'ms-kind': ['ms-add'],
+  'milestone-create-kind': ['milestone-create-toggle'],
+  'vp-form-space': ['vp-new'],
+  'vp-form-members': ['vp-new'],
+  'pt-editor-type': [{ prefix: 'pt-edit-' }],
+  'notif-event': ['notif-create-open'],
+  'notif-channel': ['notif-create-open'],
+}
+
+/** keyboard-invoked panels (the global key ladder, ui/keys.ts) */
+const OPEN_KEYS = {
+  'tor-help-dialog': '?',
+  'keyboard-help': '?',
+}
+
+/** triggers that only exist at compact widths (v-if compact) —
+ *  attempted nowhere else, never counted missing */
+const WIDTH_GATE = {
+  'dashboard-more-sheet': [390],
+  'bottombar-more-sheet': [390],
+  'bottombar-space-switcher': [390],
+}
+
+/** route/url-bound sheets with no testid: their OPEN state IS a base
+ *  cell's capture (evidence pointer, verifiable in the screenshot) */
+const CAPTURED_BY_URL = {
+  'TorSheet@views/TestRunReportView.vue:4592':
+    'route-bound detail sheet — the report-detail cells at 390 (the #<result> URL selection opens it; no testid on the panel — keying debt)',
+  'TorSheet@views/CasesView.vue:1519':
+    'route-bound detail sheet — the case-detail cells at 390 (the URL selection opens it; no testid on the panel — keying debt)',
+  'TorSheet@views/DefectsView.vue:1320':
+    'route-bound detail sheet — the defect-detail cells at 390 (the URL selection opens it; no testid on the panel — keying debt)',
+}
+
+/** does an inventory key (possibly a template literal) match a
+ *  runtime key? `runs-props-more-${group.key}` matches
+ *  runs-props-more-open etc. */
+function keyMatches(invKey, domKey) {
+  if (invKey === domKey) return true
+  const doll = invKey.indexOf('${')
+  if (doll > 0) return domKey.startsWith(invKey.slice(0, doll))
+  return false
+}
+
+function buildTriggerInventory(routeRecords) {
+  const files = vueFiles()
+  const byFile = new Map()
+  for (const f of files) {
+    const t = scanTriggersInFile(f)
+    if (t.length) byFile.set(f, t)
+  }
+  // route attribution: the import closure of each record's view
+  const closures = new Map() // file → Set<routeName>
+  const addTo = (file, route) => {
+    if (!closures.has(file)) closures.set(file, new Set())
+    closures.get(file).add(route)
+  }
+  const shellClosure = importClosure(['web/src/App.vue'])
+  for (const rec of routeRecords) {
+    if (!rec.view) continue
+    // the unnamed dashboards SHELL record materializes no cells of its
+    // own (its '' child does) — credit its closure to 'dashboards' so
+    // DashboardTabs' sheet gets attempted on the dashboards cells
+    const names = rec.name === 'dashboards-shell' ? [rec.name, 'dashboards'] : [rec.name]
+    for (const f of importClosure([rec.view])) {
+      for (const n of names) addTo(f, n)
+    }
+  }
+  // the styleguide loads its sections through import.meta.glob — the
+  // regex walk cannot see it; attribute the section files directly
+  for (const f of vueFiles()) {
+    if (f.includes('/styleguide/sections/')) addTo(f, 'styleguide')
+  }
+  const inventory = []
+  for (const [file, ts] of byFile) {
+    for (const t of ts) {
+      const key = t.testid
+        ? t.testid
+        : `${t.component}@${file.replace(/^web\/src\//, '')}:${t.line}`
+      let routes = [...(closures.get(file) ?? [])]
+      const inShell = shellClosure.has(file)
+      if (inShell) routes.push('__shell__')
+      if (routes.length === 0) {
+        // not reachable from any route record — e.g. mounted by
+        // journeys only. Attributed to nothing; the skip ledger must
+        // name it or the check fails.
+        routes = []
+      }
+      inventory.push({ key, component: t.component, file, line: t.line, testid: t.testid, hover: t.hover, routes })
+    }
+  }
+  return inventory
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PART 5 — the browser sweep
+// ════════════════════════════════════════════════════════════════════
+
+// panels measured for the width law. The MASK is deliberately
+// EXCLUDED (.n-modal-mask is full-viewport: including it made every
+// dialog's ratio a meaningless 1.0 — the fix lane's finding 5).
+// TorDialog's [data-tor-layer] wrapper is also full-viewport, but its
+// [role=dialog] child IS the box to measure (bar+body+foot: full-bleed
+// at 390 by the mobile law, card-sized centered at desktop) — the
+// wrapper sorts BEFORE it in DOM order, so last-visible picks the box.
+// Children are NOT matched: .n-modal > * would measure a fragment
+// (the 41px foot), not the dialog
+const PANEL_SEL =
+  '[data-tor-layer] > *, .v-binder-follower-container > *, .n-base-select-menu, [role="dialog"], [role="menu"], [role="listbox"]'
+// the anything-open check for closePanels — the mask INCLUDED (a mask
+// up means a modal is open and must close before the next cell)
+const OPEN_ANY_SEL = `${PANEL_SEL}, .n-modal-mask`
+// a panel's identity: tag + leading classes + geometry — identical
+// formula everywhere so the before/after baseline diff is honest
+const PANEL_SIG_EXPR =
+  "p.tagName.toLowerCase() + '|' + [...p.classList].slice(0, 4).join('.') + '|' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) + ',' + Math.round(r.height)"
+// the baseline: signatures of every VISIBLE panel before a click
+const PANEL_BASELINE_JS = `(() =>
+  [...document.querySelectorAll('${PANEL_SEL}')]
+    .filter((p) => {
+      const r = p.getBoundingClientRect()
+      return r.width > 10 && r.height > 10
+    })
+    .map((p) => {
+      const r = p.getBoundingClientRect()
+      return ${PANEL_SIG_EXPR}
+    })
+)()`
+
+const MEASURE_JS = `(() => {
+  const doc = document.documentElement
+  const out = { scrollWidth: doc.scrollWidth }
+  // smallest computed font over VISIBLE text
+  let minFont = null, minEx = null
+  const els = document.querySelectorAll('body *')
+  for (const el of els) {
+    if (el.children.length > 0) continue
+    const text = (el.textContent || '').trim()
+    if (!text) continue
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2) continue
+    const fs = parseFloat(cs.fontSize)
+    if (!Number.isNaN(fs) && (minFont === null || fs < minFont)) {
+      minFont = fs
+      minEx = { text: text.slice(0, 40), selector: el.tagName.toLowerCase() + (el.dataset?.testid ? '[' + el.dataset.testid + ']' : '') + '.' + (el.className && typeof el.className === 'string' ? el.className.split(' ')[0] : '') }
+    }
+  }
+  out.minFontPx = minFont
+  out.minFontExample = minEx
+  // interactive boxes (the 44px coarse-pointer floor matters at 390;
+  // recorded at every width, flagged per-width by FINDINGS)
+  const INT = 'button, a[href], input, select, textarea, summary, [role="combobox"], [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="option"]'
+  const small = []
+  for (const el of document.querySelectorAll(INT)) {
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) continue
+    if (r.width < 44 || r.height < 44) {
+      small.push({ tag: el.tagName.toLowerCase(), testid: el.dataset?.testid ?? null, w: Math.round(r.width), h: Math.round(r.height) })
+    }
+    if (small.length >= 80) break
+  }
+  out.smallInteractive = small
+  // open panels (the dropdown width ÷ viewport measurement). Every
+  // visible panel carries a signature so the open pass can tell the
+  // panel that APPEARED on a click from pre-existing ones
+  const panels = [...document.querySelectorAll('${PANEL_SEL}')]
+  const visible = panels.filter((p) => {
+    const r = p.getBoundingClientRect()
+    return r.width > 10 && r.height > 10
+  })
+  out.panels = visible.map((p) => {
+    const r = p.getBoundingClientRect()
+    return { sig: ${PANEL_SIG_EXPR}, w: Math.round(r.width), h: Math.round(r.height) }
+  })
+  if (visible.length) {
+    const r = visible[visible.length - 1].getBoundingClientRect()
+    out.panel = { w: Math.round(r.width), h: Math.round(r.height) }
+  }
+  // the pointer class — the touch-emulation evidence (coarse only at 390)
+  out.pointer = {
+    coarse: matchMedia('(pointer: coarse)').matches,
+    hoverNone: matchMedia('(hover: none)').matches,
+  }
+  // runtime trigger keys (validates the static inventory)
+  const seen = []
+  for (const el of document.querySelectorAll('[aria-haspopup], [role="combobox"], .n-base-selection')) {
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 2) continue
+    const k = el.dataset?.testid
+      ? el.dataset.testid
+      : el.getAttribute('aria-label')
+        ? 'aria:' + el.tagName.toLowerCase() + '[' + el.getAttribute('aria-label').slice(0, 30) + ']'
+        : 'aria:' + el.tagName.toLowerCase() + '@' + Math.round(r.top)
+    seen.push(k)
+  }
+  out.triggersSeen = seen
+  return out
+})()`
+
+async function runAxeContrast(page) {
+  try {
+    const r = await Promise.race([
+      page.evaluate(
+        `axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] } }).then(r => ({
+          violations: r.violations.map(v => ({
+            id: v.id, impact: v.impact, help: v.help,
+            nodes: (v.nodes || []).slice(0, 5).map(n => ({ target: n.target, html: (n.html || '').slice(0, 160) })),
+            count: (v.nodes || []).length,
+          })),
+        }))`,
+      ),
+      // a timeout is NEVER a clean result: the old resolve shape
+      // ({ violations: [] }) read as zero violations — the fix lane's
+      // finding 3. Record the skip; FINDINGS + the manifest surface it
+      new Promise((resolve) => setTimeout(() => resolve({ axeTimeout: true }), axeTimeoutMs)),
+    ])
+    if (r && r.axeTimeout) {
+      return { axeSkipped: `axe timed out after ${axeTimeoutMs}ms — contrast NOT verified (a timeout is not a clean result)` }
+    }
+    return r
+  } catch (err) {
+    return { axeSkipped: `axe errored: ${String(err).slice(0, 120)} — contrast NOT verified` }
+  }
+}
+
+async function settle(page, ms = SETTLE) {
+  await page.waitForTimeout(ms)
+}
+
+/** click a trigger by testid. JS clicks (el.click()) — the physical
+ *  pointer path races the layer engine's outside-close registration
+ *  on some surfaces (verified by probe: filter-expand opens reliably
+ *  via JS, never via the physical click); the e2e journeys own the
+ *  real pointer paths — the sweep captures OPEN STATES. */
+async function clickByTestid(page, sel, waitVisibleMs = 1500) {
+  const found = await page.locator(sel).count()
+  if (!found) return false
+  try {
+    await page.waitForSelector(`${sel}:not([disabled])`, { state: 'visible', timeout: waitVisibleMs })
+  } catch {
+    return false
+  }
+  await page.evaluate((s) => {
+    const el = document.querySelector(s)
+    if (el instanceof HTMLElement) el.click()
+  }, sel)
+  return true
+}
+
+async function clickTrigger(page, key, testid, component) {
+  // keyboard-invoked panels first (the global key ladder)
+  if (OPEN_KEYS[key]) {
+    try {
+      await page.keyboard.press(OPEN_KEYS[key])
+      await page.waitForTimeout(450)
+      return true
+    } catch {
+      return false
+    }
+  }
+  // NSelect: naive-ui hangs its open handler on the INNER selection
+  // element — a root-level click never reaches it (probe-verified)
+  if (component === 'NSelect' && testid && !OPEN_CLICKS[key]) {
+    const ok = await clickByTestid(page, `[data-testid="${testid}"] .n-base-selection`)
+    if (ok) {
+      await page.waitForTimeout(450)
+      return true
+    }
+    return false
+  }
+  // curated chains: panel keys whose OPENER differs, prefix clicks.
+  // For an NSelect key the chain opens the CONTAINING surface — the
+  // select's own menu still needs the inner-element click after it
+  const chain = OPEN_CLICKS[key] ?? null
+  if (chain) {
+    for (const step of chain) {
+      const sel = typeof step === 'string' ? `[data-testid="${step}"]` : `[data-testid^="${step.prefix}"]`
+      const ok = await clickByTestid(page, sel)
+      if (!ok) return false
+      await page.waitForTimeout(450)
+    }
+    if (component === 'NSelect' && testid) {
+      const ok = await clickByTestid(page, `[data-testid="${testid}"] .n-base-selection`)
+      if (!ok) return false
+      await page.waitForTimeout(450)
+    }
+    return true
+  }
+  if (testid) {
+    const ok = await clickByTestid(page, `[data-testid="${testid}"]`)
+    if (ok) {
+      await page.waitForTimeout(450)
+      return true
+    }
+  }
+  return false
+}
+
+async function closePanels(page) {
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(220)
+  const open = await page.evaluate(`document.querySelectorAll('${OPEN_ANY_SEL}').length`)
+  if (open > 0) {
+    await page.mouse.click(6, 6)
+    await page.waitForTimeout(220)
+  }
+}
+
+// the fixture states (empty/error/not-found/loading) — the fable
+// sweep's fixture-honesty law: intercept the named feeds, serve the
+// documented envelope; the manifest records the method
 const emptyEnvelope = { data: [], page: { limit: 50, offset: 0, total: 0 } }
-const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+const json = (status, body) => ({
+  status,
+  contentType: 'application/json',
+  body: JSON.stringify(body),
+})
 
-const STATES = [
-  // 1. fresh-project testruns empty: the list feed serves nothing
-  {
-    name: 'testruns-empty', state: 'empty', path: `${DEMO}/testruns`, fixture: 'route-intercept',
-    async setup(page) {
-      await page.route(/\/api\/v1\/projects\/demo\/testruns\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+const STATE_CELLS = (ent) => {
+  const P = (p) => `/spaces/${ent.space}/projects/${ent.project}${p}`
+  return [
+    {
+      name: 'testruns-empty', state: 'empty', path: P('/testruns'), fixture: 'route-intercept',
+      async setup(page) {
+        await page.route(/\/api\/v1\/projects\/[^/]+\/testruns\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+      },
     },
-  },
-  // 2. filtered-empty testruns: a REAL filter that matches nothing
-  {
-    name: 'testruns-filter-empty', state: 'empty',
-    path: `${DEMO}/testruns?filter=${encodeURIComponent("build_name=='zzznothing'")}`,
-  },
-  // 3. report ResourceState 404: a REAL unknown testrun id
-  { name: 'report-notfound', state: 'notfound', path: `${DEMO}/testruns/run_01M70YN7Z9NOTFND99REPORT/report` },
-  // 4. report-select-missing: a REAL dead #res_ deep link (B1A-02's
-  //    honest missing state — at 390 it rides the detail sheet)
-  {
-    name: 'report-select-missing', state: 'notfound',
-    path: `${DEMO}/testruns/${RUN}/report/#res_01M70YN98ACSCXP2QNXD3YY7KS0`,
-  },
-  // 5. the empty report: a REAL zero-result run (EMPTY_RUN above —
-  //    every feed answers its true shape, no interception)
-  { name: 'report-empty', state: 'empty', path: `${DEMO}/testruns/${EMPTY_RUN}/report` },
-  // 6. defects outage: one feed (the triage queue) answers 500 — the
-  //    load error must surface, never an empty registry
-  {
-    name: 'defects-outage', state: 'error', path: `${DEMO}/defects`, fixture: 'route-intercept',
-    async setup(page) {
-      await page.route(/\/api\/v1\/projects\/demo\/triage\/queue/, (r) =>
-        r.fulfill(json(500, { status: 500, error: 'internal', message: 'simulated outage (sweep fixture)' })))
+    {
+      name: 'cases-empty', state: 'empty', path: P('/testcases'), fixture: 'route-intercept',
+      async setup(page) {
+        await page.route(/\/api\/v1\/projects\/[^/]+\/testcases\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+      },
     },
-  },
-  // 7. registry empty: every registry feed serves nothing
-  {
-    name: 'registry-empty', state: 'empty', path: `${DEMO}/defects`, fixture: 'route-intercept',
-    async setup(page) {
-      await page.route(/\/api\/v1\/projects\/demo\/triage\/queue/, (r) => r.fulfill(json(200, emptyEnvelope)))
-      await page.route(/\/api\/v1\/projects\/demo\/defects\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
-      await page.route(/\/api\/v1\/projects\/demo\/mutes\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+    {
+      name: 'defects-outage', state: 'error', path: P('/defects'), fixture: 'route-intercept',
+      async setup(page) {
+        await page.route(/\/api\/v1\/projects\/[^/]+\/triage\/queue/, (r) =>
+          r.fulfill(json(500, { status: 500, error: 'internal', message: 'simulated outage (audit fixture)' })))
+      },
     },
-  },
-  // 8. the empty dashboard: no boards — the template-picker empty state
-  //    (fix-b1b-musts: the list GET carries no query string — the old
-  //    dashboards\? regex never matched, so the capture showed the
-  //    POPULATED manage list while the manifest claimed a fixture)
-  {
-    name: 'dashboard-empty', state: 'empty', path: `${DEMO}/dashboards`, fixture: 'route-intercept',
-    async setup(page) {
-      await page.route(/\/api\/v1\/projects\/demo\/dashboards(\?|$)/, (r) => r.fulfill(json(200, { data: [] })))
+    {
+      name: 'registry-empty', state: 'empty', path: P('/defects'), fixture: 'route-intercept',
+      async setup(page) {
+        await page.route(/\/api\/v1\/projects\/[^/]+\/triage\/queue/, (r) => r.fulfill(json(200, emptyEnvelope)))
+        await page.route(/\/api\/v1\/projects\/[^/]+\/defects\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+        await page.route(/\/api\/v1\/projects\/[^/]+\/mutes\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+      },
     },
-  },
-  // 9. B1b: case detail 404 — a REAL unknown case id (ResourceState
-  //    kind="Test case" + the Back link, fix-one-shell C2)
-  { name: 'case-notfound', state: 'notfound', path: `${DEMO}/testcases/c10499baeed3df944335aae6XX` },
-  // 10. B1b: board 404 — a REAL unknown dashboard id (the board view's
-  //     honest not-found state, DashboardBoardView's HOT BUG GUARD)
-  { name: 'board-notfound', state: 'notfound', path: `${DEMO}/dashboards/dsh_01M70YN7Z9NOTFND99BOARD` },
-  // ── Q6's five-state round (fix-b1b-musts, the judgment's empty/error
-  //    matrix): exactly the five states a REAL user lands on first,
-  //    judged capture-worthy; the noise states stay code-judged ──
-  // 11. cases fresh-empty: what a first-run team sees on a top-level tab
-  //     (the cases feed serves nothing)
-  {
-    name: 'cases-empty', state: 'empty', path: `${DEMO}/testcases`, fixture: 'route-intercept',
-    async setup(page) {
-      await page.route(/\/api\/v1\/projects\/demo\/testcases\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+    {
+      name: 'report-notfound', state: 'notfound', path: P('/testruns/run_01AUDIT00NOTFOUND00/report'),
     },
-  },
-  // 12. cases filter-empty: a REAL filter that matches nothing (the
-  //     honest filtered state, not a fixture)
-  {
-    name: 'cases-filter-empty', state: 'empty',
-    path: `${DEMO}/testcases?filter=${encodeURIComponent("name=='zzz-no-such-case'")}`,
-  },
-  // 13. storage 403: under real auth every non-admin tapping Storage in
-  //     the sidebar lands here (the admin-plane guidance state)
-  {
-    name: 'storage-forbidden', state: 'error', path: '/storage', fixture: 'route-intercept',
-    async setup(page) {
-      await page.route(/\/api\/v1\/admin\/usage/, (r) =>
-        r.fulfill(json(403, { status: 403, error: 'forbidden', message: 'admin plane only (sweep fixture)' })))
+    {
+      name: 'case-notfound', state: 'notfound', path: P('/testcases/c1049auditmissingxx'),
     },
-  },
-  // 14. compare cmp-selection-empty: the first thing a cold compare deep
-  //     link can show — a pairing with no pairs yet (the pane's teaching
-  //     hint, never a dead end)
-  {
-    name: 'compare-selection-empty', state: 'empty',
-    path: `${DEMO}/testruns/${RUN}/compare?base=${RUN_PREV}`, fixture: 'route-intercept',
-    async setup(page) {
-      await page.route(/\/api\/v1\/projects\/demo\/testruns\/[^/]+\/compare/, (r) =>
-        r.fulfill(json(200, {
-          data: [],
-          page: { limit: 200, total: 0 },
-          links: { next: '' },
-          delta: { newlyFailing: 0, fixed: 0, stillFailing: 0, contentChanged: 0, unchanged: 0, added: 0, removed: 0 },
-          base: { id: RUN_PREV, resolved: 'explicit' },
-          current: { id: RUN },
-        })))
+    { name: 'not-found-route', state: 'notfound', path: '/zz-not-a-route-audit' },
+    {
+      name: 'testruns-loading', state: 'loading', path: P('/testruns'), fixture: 'route-intercept',
+      async setup(page) {
+        await page.route(/\/api\/v1\/projects\/[^/]+\/testruns\?/, async (r) => {
+          await new Promise((res) => setTimeout(res, 8000))
+          await r.continue()
+        })
+      },
     },
-  },
-  // 15. the empty board teaching state: what a user sees after their
-  //     first "New dashboard" (one board, no widgets yet)
-  {
-    name: 'board-teaching-empty', state: 'empty', path: `${DEMO}/dashboards/dsh_01M70YN7Z9EMPTY99BOARDXX`,
-    fixture: 'route-intercept',
-    async setup(page) {
-      // the list GET carries no query string: match the bare path too
-      await page.route(/\/api\/v1\/projects\/demo\/dashboards(\?|$)/, (r) =>
-        r.fulfill(json(200, {
-          data: [{
-            id: 'dsh_01M70YN7Z9EMPTY99BOARDXX', projectId: 'demo', name: 'First board',
-            scope: 'project', position: 0, createdAt: 1, updatedAt: 1,
-            doc: { version: 2, name: 'First board', widgets: [] },
-          }],
-        })))
+    {
+      name: 'report-loading', state: 'loading', path: P(`/testruns/${ent.run}/report`), fixture: 'route-intercept',
+      async setup(page) {
+        await page.route(/\/api\/v1\/projects\/[^/]+\/testruns\/[^/]+\/(tree|results)/, async (r) => {
+          await new Promise((res) => setTimeout(res, 8000))
+          await r.continue()
+        })
+      },
     },
+    // the toast state: a copy action fires the toast stack (the app's
+    // own copy law — L3's one clipboard through TorCopyButton)
+    {
+      name: 'toast-copy', state: 'toast', path: ent.case ? P(`/testcases/${ent.case}`) : P('/testruns'), fixture: 'action',
+      async action(page) {
+        const sel = '[data-testid^="copy"], .tor-copy button'
+        try {
+          await page.waitForSelector(sel, { state: 'visible', timeout: 4000 })
+          await page.click(sel, { timeout: 2500 })
+          await page.waitForTimeout(500)
+          return true
+        } catch {
+          return false
+        }
+      },
+    },
+  ]
+}
+
+// the role cells: /api/v1/me intercepted to a plain user (non-admin)
+// + the admin plane answering 403 — the app's TRUE rendering for that
+// wire shape (fixture honesty; recorded as role-intercept)
+const NON_ADMIN_ME = {
+  data: {
+    id: 'usr_audit_probe', kind: 'user', name: 'Audit Probe (non-admin)',
+    user: { id: 'usr_audit_probe', login: 'audit-probe', name: 'Audit Probe', is_admin: false },
+    global_admin: false, scopes: ['projects:read', 'testruns:read', 'testruns:write', 'defects:read'],
   },
-  // 16. milestones with data rides the SEED (B1B-04: one open + one
-  //     released milestone, assigned from the existing runs) — the
-  //     populated `milestones` ROUTES capture above IS the evidence;
-  //     this entry just names the state in the manifest for the matrix
-  {
-    name: 'milestones-populated-state', state: 'populated', path: `${DEMO}/milestones`,
-    note: 'the seeded open+released pair (demo-seed.sh) — captured by the ROUTES pass; no fixture',
-    fixture: 'seed',
-  },
+}
+const ROLE_SURFACES = () => [
+  { name: 'storage', path: '/storage' },
+  { name: 'settings-global-general', path: '/settings?scope=global&section=general' },
+  { name: 'settings-global-spaces', path: '/settings?scope=global&section=spaces' },
+  { name: 'settings-global-virtual-projects', path: '/settings?scope=global&section=virtual-projects' },
 ]
+const ROLE_ACCOUNT_SURFACES = PREFS_ACCOUNT.map((s) => ({
+  name: `preferences-${s}`,
+  path: `/preferences/${s}`,
+}))
 
-const manifest = []
+async function applyRoleFixture(page, adminPlane403) {
+  await page.route(/\/api\/v1\/me\b/, (r) => r.fulfill(json(200, NON_ADMIN_ME)))
+  if (adminPlane403) {
+    await page.route(/\/api\/v1\/admin\//, (r) =>
+      r.fulfill(json(403, { status: 403, error: 'forbidden', message: 'admin plane only (audit role fixture)' })))
+  }
+}
+
+// ── the run ─────────────────────────────────────────────────────────
+
+const startedAt = new Date().toISOString()
+console.log(`audit: run ${runId} → ${relative(ROOT, outDir)} (base ${base})`)
+
+const routeRecords = scanRoutes()
+const ent = planOnly ? {} : await resolveEntities()
+
+// materialize + route check
+const cells = []
+const routesCheck = { inventory: [], skipped: { ...ROUTE_SKIPS }, failures: [], check: 'pass' }
+for (const rec of routeRecords) {
+  if (ROUTE_SKIPS[rec.name]) {
+    routesCheck.inventory.push({ record: rec.name, path: rec.path, view: rec.view, skipped: ROUTE_SKIPS[rec.name] })
+    continue
+  }
+  if (rec.name === 'compare-mode') {
+    const ms = materialize(rec, ent)
+    if (!ms.length) {
+      routesCheck.skipped[rec.name] = entitySkipReason(rec, ent) ?? 'no materializable cell'
+      routesCheck.inventory.push({ record: rec.name, path: rec.path, view: rec.view, skipped: routesCheck.skipped[rec.name] })
+      continue
+    }
+    for (const mcell of ms) {
+      cells.push({ kind: 'base', ...mcell, record: rec.name })
+      routesCheck.inventory.push({ record: rec.name, path: rec.path, view: rec.view, cell: mcell.name })
+    }
+    continue
+  }
+  const ms = materialize(rec, ent)
+  if (!ms.length) {
+    const reason = entitySkipReason(rec)
+    if (reason) {
+      routesCheck.skipped[rec.name] = reason
+      routesCheck.inventory.push({ record: rec.name, path: rec.path, view: rec.view, skipped: reason })
+    } else {
+      routesCheck.failures.push(`${rec.name} (${rec.path}) — no materializer (add one or a skip reason)`)
+    }
+    continue
+  }
+  for (const mcell of ms) {
+    cells.push({ kind: 'base', ...mcell, record: rec.name })
+    routesCheck.inventory.push({ record: rec.name, path: rec.path, view: rec.view, cell: mcell.name })
+  }
+}
+// the styleguide section cells (the hidden surface, ?s= per section)
+for (const s of STYLEGUIDE_SECTIONS) {
+  cells.push({ kind: 'styleguide', name: `sg-${s.toLowerCase()}`, path: `/_styleguide?s=${s}`, record: 'styleguide' })
+}
+// the signed-in (non-admin user) preferences account cells
+for (const s of ROLE_ACCOUNT_SURFACES) {
+  cells.push({ kind: 'role', role: 'user', ...s, record: 'preferences' })
+}
+
+const filteredCells = filter ? cells.filter((c) => c.name.includes(filter)) : cells
+
+console.log(`audit: ${routeRecords.length} route records → ${cells.length} base/styleguide/role cells (${filteredCells.length} after filter)`)
+
+// the trigger inventory
+const inventory = buildTriggerInventory(routeRecords, cells)
+writeFileSync(
+  join(outDir, 'inventory.json'),
+  JSON.stringify({ routes: routesCheck.inventory, triggers: inventory }, null, 2),
+)
+console.log(`audit: ${inventory.length} triggers in the source inventory`)
+
+if (planOnly) {
+  for (const t of inventory) {
+    console.log(`  ${t.component.padEnd(15)} ${t.key}  ← ${t.file.replace(/^web\/src\//, '')}:${t.line}${t.routes.length ? '' : '  [NO ROUTE]'}`)
+  }
+  process.exit(0)
+}
+
+// resume support: existing screenshots are skipped and their cells
+// re-used — a prior manifest.json in the run dir seeds this process's
+// cells + captured map, so a resume MERGES instead of overwriting
+const doneFiles = new Set(
+  readdirSync(outDir)
+    .filter((f) => f.endsWith('.png'))
+    .map((f) => f.replace(/\.png$/, '')),
+)
+const seededCells = new Map()
+
+const PHASES = ['base', 'styleguide', 'open', 'hover', 'state', 'role', 'scale', 'focus']
+const activePhases = phasesWanted.length ? phasesWanted : PHASES
+const wantPhase = (p) => activePhases.includes(p)
+
+const manifest = {
+  run: { id: runId, startedAt, base, gitHead, quick, args: argv.join(' ') },
+  matrix: { viewports: VIEWPORTS.map((v) => v.w), themes: THEMES, roles: ['admin', 'non-admin(user)'] },
+  cells: [],
+  routes: routesCheck,
+  triggers: null,
+}
+
+// per-trigger accounting
+const captured = {} // key → [cellIds]
+const missingOn = {} // key → [route names tried]
+const runtimeOnly = []
+try {
+  const prior = JSON.parse(readFileSync(join(outDir, 'manifest.json'), 'utf8'))
+  for (const c of prior.cells ?? []) if (c.id && !c.error) {
+    // sanitize ids/files from earlier passes (nested open-* PNGs) so
+    // seeding, resume and the reconciliation agree with disk
+    c.id = safeStem(c.id)
+    if (c.file) c.file = safeStem(c.file)
+    seededCells.set(c.id, c)
+  }
+  for (const [k, v] of Object.entries(prior.triggers?.captured ?? {})) captured[k] = v
+  if (seededCells.size) console.log(`audit: resume — ${seededCells.size} prior cells, ${doneFiles.size} PNGs kept`)
+} catch {
+  /* no prior manifest — fresh run */
+}
+const noteCapture = (key, cellId) => {
+  const list = captured[key] ?? []
+  list.push(cellId)
+  captured[key] = list
+}
+
+// axe source (injected per page, once) — pnpm nests the dep under
+// .pnpm; try the direct layout, the nested layout, then the store
+const axePath = [
+  join(WEB, 'node_modules', 'axe-core', 'axe.min.js'),
+  join(WEB, 'node_modules', '@axe-core', 'playwright', 'node_modules', 'axe-core', 'axe.min.js'),
+  ...readdirSync(join(WEB, 'node_modules', '.pnpm'))
+    .filter((d) => d.startsWith('axe-core@'))
+    .map((d) => join(WEB, 'node_modules', '.pnpm', d, 'node_modules', 'axe-core', 'axe.min.js')),
+].find((p) => existsSync(p))
+if (!axePath) console.log('audit: WARNING — axe-core not found under web/node_modules; contrast cells will record axeSkipped')
+
 const browser = await chromium.launch()
-for (const vp of VPS) {
-  for (const theme of THEMES) {
-    // one context PER THEME (the init script is per-context; closing
-    // inside the loop then re-using it was the crash)
-    const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h } })
-    // BOTH theme keys (the B1A-01 fix): the awesome viewer reads
-    // 'theme' (the parity-capture contract) but OUR SPA reads
-    // 'testorama.theme' (useTheme STORAGE) — setting only 'theme'
-    // meant every "dark" capture was actually light (the Block-1a
-    // verdict's first must)
+let n = 0
+const t0 = Date.now()
+
+/** one capture → returns the cell record (measurements included) */
+async function captureCell(page, cell, vp, theme, extra = {}) {
+  const file = safeStem(`${cell.kind}-${cell.name}-${theme}-${vp.w}`)
+  const seeded = seededCells.get(file)
+  if (seeded && doneFiles.has(file)) {
+    manifest.cells.push(seeded)
+    return seeded
+  }
+  const rec = {
+    id: file, kind: cell.kind, route: cell.name, record: cell.record ?? null,
+    path: cell.path, theme, viewport: vp.w, role: cell.role ?? 'admin',
+    clicks: cell.clicks ?? undefined, fixture: cell.fixture,
+    file: `${file}.png`,
+    measurements: {}, triggersSeen: [],
+  }
+  if (extra.role) rec.role = extra.role
+  try {
+    await page.goto(base + cell.path, { waitUntil: 'load', timeout: 30000 })
+    await settle(page)
+    for (const tid of cell.clicks ?? []) {
+      const sel = `[data-testid="${tid}"]`
+      await page.waitForSelector(`${sel}:not([disabled])`, { state: 'visible', timeout: 8000 })
+      await page.click(sel, { timeout: 4000 })
+      await page.waitForTimeout(600)
+    }
+    if (extra.beforeShot) await extra.beforeShot(page)
+    const m = await page.evaluate(MEASURE_JS)
+    rec.measurements = {
+      scrollWidth: m.scrollWidth,
+      viewportWidth: vp.w,
+      scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
+      minFontPx: m.minFontPx,
+      minFontExample: m.minFontExample,
+      smallInteractive: m.smallInteractive,
+      pointer: m.pointer,
+    }
+    if (m.panel) rec.measurements.panel = m.panel
+    if (m.triggersSeen) rec.triggersSeen = m.triggersSeen
+    for (const k of m.triggersSeen ?? []) {
+      if (k.startsWith('aria:')) runtimeOnlyPush(rec.id, k)
+    }
+    if (extra.wantAxe !== false) await applyAxe(rec, page)
+    await page.screenshot({ path: join(outDir, rec.file), fullPage: false })
+    n++
+    if (n % 25 === 0) {
+      writeManifest()
+      console.log(`audit: ${n} cells (${Math.round((Date.now() - t0) / 1000)}s) — checkpoint written`)
+    }
+  } catch (err) {
+    rec.error = String(err).slice(0, 200)
+    console.log(`audit: ${file} FAILED: ${rec.error}`)
+  }
+  manifest.cells.push(rec)
+  return rec
+}
+
+const runtimeOnlySet = new Set()
+async function runtimeOnlyPush(cellId, key) {
+  const id = `${cellId}|${key}`
+  if (runtimeOnlySet.has(id)) return
+  runtimeOnlySet.add(id)
+  runtimeOnly.push({ cell: cellId, key })
+}
+
+/** axe result → cell record: a timeout/error (or axe missing) is
+ *  RECORDED as axeSkipped — never a false-clean violations list */
+async function applyAxe(rec, page) {
+  if (!axePath) {
+    rec.measurements.axeSkipped = 'axe-core not found under web/node_modules — contrast NOT verified'
+    return
+  }
+  const axe = await runAxeContrast(page)
+  if (axe.axeSkipped) rec.measurements.axeSkipped = axe.axeSkipped
+  else rec.measurements.axeColorContrast = axe
+}
+
+function writeManifest() {
+  manifest.run.finishedAt = new Date().toISOString()
+  manifest.cellsWritten = manifest.cells.length
+  // the run summary: the REAL on-disk artifact count (recursive) and
+  // the axe-skip count — a skip is data, never a clean result
+  manifest.run.pngsOnDisk = countPngsOnDisk()
+  manifest.run.axeSkippedCount = manifest.cells.filter((c) => c.measurements?.axeSkipped).length
+  writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2))
+}
+
+/** the real PNG count — recursive, post-flatten */
+function countPngsOnDisk() {
+  let n = 0
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.name.endsWith('.png')) n++
+    }
+  }
+  try {
+    walk(outDir)
+  } catch {
+    /* dir not readable */
+  }
+  return n
+}
+
+// contexts per theme (the fable lesson: the init script is per-context)
+for (const theme of THEMES) {
+  for (const vp of VIEWPORTS) {
+    // THE TOUCH EMULATION (finding 1): 390 is a phone — hasTouch +
+    // isMobile make @media (pointer: coarse) TRUE, so the <44px
+    // coarse-pointer measurement runs against the CSS a phone gets;
+    // 820/1440 stay fine-pointer. MEASURE_JS records the pointer
+    // class per cell as the evidence
+    const ctx = await browser.newContext({
+      viewport: { width: vp.w, height: vp.h },
+      ...(vp.touch ? { hasTouch: true, isMobile: true } : {}),
+    })
     await ctx.addInitScript(
       (t) => {
         localStorage.setItem('theme', t)
@@ -327,72 +1435,617 @@ for (const vp of VPS) {
       theme,
     )
     const page = await ctx.newPage()
-    for (const r of ROUTES) {
-      const file = `${r.name}-populated-${theme}-${vp.tag}.png`
-      const entry = { route: r.name, path: r.path, state: 'populated', theme, viewport: vp.tag, file }
-      if (r.clicks) entry.clicks = r.clicks.slice()
-      try {
-        await page.goto(base + r.path, { waitUntil: 'load', timeout: 30000 })
-        await page.waitForTimeout(1800) // charts + SSE settle (load event; networkidle never fires with SSE)
-        for (const tid of r.clicks ?? []) {
-          const sel = `[data-testid="${tid}"]`
-          // wait for the control to be VISIBLE and enabled (a tab
-          // whose content is still fetching renders native-disabled)
-          await page.waitForSelector(`${sel}:not([disabled])`, { state: 'visible', timeout: 10000 })
-          await page.click(sel, { timeout: 5000 })
-          await page.waitForTimeout(700) // the tab panel / popover mounts
+    try {
+      await page.addInitScript({ path: axePath }) // axe available on every page
+    } catch {
+      /* axe optional — cells record axeSkipped */
+    }
+
+    // ── base + styleguide cells ──
+    for (const cell of filteredCells) {
+      if (cell.kind === 'base' && wantPhase('base')) {
+        await captureCell(page, cell, vp, theme)
+      } else if (cell.kind === 'styleguide' && wantPhase('styleguide')) {
+        await captureCell(page, cell, vp, theme)
+      }
+    }
+
+    // ── the open-state pass: every trigger attributed to this route ──
+    // (deduped per theme×viewport: one capture per trigger is the
+    // evidence; re-opening a shell trigger on every route cell only
+    // burns wall clock — the resume ledger already keys the PNG name)
+    if (wantPhase('open') || wantPhase('hover')) {
+      const openedThisPass = new Set()
+      // which triggers may appear on which cell-name (route
+      // attribution). Styleguide SECTION cells scope their attempts to
+      // the section's own file (?s=); the ROLE cells (the signed-in
+      // user fixture) carry the preferences-account triggers.
+      const cellRecords = filteredCells.filter((c) => c.kind === 'base' || c.kind === 'styleguide' || c.kind === 'role')
+      for (const cell of cellRecords) {
+        const recName = cell.record
+        let onRoute = inventory.filter(
+          (t) =>
+            !TRIGGER_SKIPS[t.key] &&
+            !CAPTURED_BY_URL[t.key] &&
+            (t.testid || OPEN_CLICKS[t.key] || OPEN_KEYS[t.key]) &&
+            (t.routes.includes(recName) || t.routes.includes('__shell__')),
+        )
+        if (cell.kind === 'styleguide') {
+          const sec = /\?s=([A-Za-z]+)/.exec(cell.path)?.[1]
+          onRoute = onRoute.filter((t) => !sec || t.file.includes(`/sections/${sec}.vue`))
         }
-        // the scroll gate (B0 §2.6: "Nothing requires pinch zoom") —
-        // measured at the captured state; recorded, never fatal
-        const sw = await page.evaluate(() => document.documentElement.scrollWidth)
-        entry.scrollWidth = sw
-        entry.scrollGate = sw <= vp.w ? 'pass' : 'fail'
-        await page.screenshot({ path: join(outDir, file), fullPage: false })
-        manifest.push(entry)
-        console.log(`sweep: ${file} (scrollWidth ${sw} ${entry.scrollGate})`)
-      } catch (err) {
-        entry.error = String(err).slice(0, 160)
-        manifest.push(entry)
-        console.log(`sweep: ${file} FAILED: ${entry.error}`)
+        if (!onRoute.length) continue
+        if (cell.kind === 'role') {
+          // the user fixture must be active for the account surfaces
+          await applyRoleFixture(page, !cell.path.startsWith('/preferences')).catch(() => {})
+        }
+        await page.goto(base + cell.path, { waitUntil: 'load', timeout: 30000 }).catch(() => {})
+        await settle(page)
+        for (const t of onRoute) {
+          const gate = WIDTH_GATE[t.key]
+          if (gate && !gate.includes(vp.w)) continue
+          const resumeId = safeStem(`open-${t.key}-${theme}-${vp.w}`)
+          if (doneFiles.has(resumeId)) {
+            noteCapture(t.key, `${resumeId} (resumed)`)
+            continue
+          }
+          if (openedThisPass.has(t.key)) continue // captured on an earlier cell this pass
+          // BASELINE (finding 5): the panels visible BEFORE the click —
+          // the measurement below takes the panel that APPEARED, so a
+          // pre-existing dialog or persistent overlay never counts as
+          // this trigger's panel
+          const baseline = new Set(await page.evaluate(PANEL_BASELINE_JS).catch(() => []))
+          const ok = await clickTrigger(page, t.key, t.testid, t.component)
+          if (!ok) {
+            const misses = missingOn[t.key] ?? []
+            misses.push(cell.name)
+            missingOn[t.key] = misses
+            continue
+          }
+          await page.waitForTimeout(450)
+          const m = await page.evaluate(MEASURE_JS)
+          const fresh = (m.panels ?? []).filter((p) => !baseline.has(p.sig))
+          const panel = fresh.length ? fresh[fresh.length - 1] : null
+          const panelOpen = Boolean(panel)
+          const file = safeStem(`open-${t.key}-${theme}-${vp.w}`)
+          const rec = {
+            id: file, kind: 'open', route: cell.name, record: recName, trigger: t.key,
+            component: t.component, path: cell.path, theme, viewport: vp.w,
+            file: `${file}.png`,
+            measurements: {
+              scrollWidth: m.scrollWidth, viewportWidth: vp.w,
+              scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
+              minFontPx: m.minFontPx, minFontExample: m.minFontExample,
+              smallInteractive: m.smallInteractive,
+              panelWidthRatio: panel ? Math.round((panel.w / vp.w) * 1000) / 1000 : null,
+              pointer: m.pointer,
+            },
+            triggersSeen: m.triggersSeen ?? [],
+          }
+          if (panel) rec.measurements.panel = { w: panel.w, h: panel.h }
+          await applyAxe(rec, page)
+          try {
+            await page.screenshot({ path: join(outDir, rec.file), fullPage: false })
+            manifest.cells.push(rec)
+            if (panelOpen || t.component === 'TorToolbarMore' || t.component === 'NSelect') {
+              noteCapture(t.key, file)
+              openedThisPass.add(t.key)
+            } else {
+              // clicked but no panel measured — ambiguous, count it
+              // captured only when aria says expanded
+              const expanded = await page
+                .evaluate(`!!document.querySelector('[data-testid="${t.testid}"][aria-expanded="true"]')`)
+                .catch(() => false)
+              if (expanded) {
+                noteCapture(t.key, file)
+                openedThisPass.add(t.key)
+              } else {
+                const misses = missingOn[t.key] ?? []
+                misses.push(`${cell.name} (clicked, no panel)`)
+                missingOn[t.key] = misses
+              }
+            }
+            n++
+          } catch (err) {
+            rec.error = String(err).slice(0, 200)
+            manifest.cells.push(rec)
+          }
+          await closePanels(page)
+        }
+        if (cell.kind === 'role') {
+          // the fixture must not leak into the next cell's feeds
+          await page.unroute(/\/api\/v1\/me\b/).catch(() => {})
+          await page.unroute(/\/api\/v1\/admin\//).catch(() => {})
+        }
+      }
+
+      // ── the hover pass (desktop widths only — NEVER at 390) ──
+      if (wantPhase('hover') && HOVER_WIDTHS.includes(vp.w)) {
+        const hovers = inventory.filter((t) => t.hover && t.testid && !TRIGGER_SKIPS[t.key])
+        for (const t of hovers) {
+          const file = safeStem(`hover-${t.key}-${theme}-${vp.w}`)
+          if (doneFiles.has(file)) {
+            noteCapture(t.key, `${file} (resumed)`)
+            continue
+          }
+          // find the route cell where this trigger lives
+          const host = filteredCells.find(
+            (c) => c.kind === 'base' && (t.routes.includes(c.record) || t.routes.includes('__shell__')),
+          )
+          if (!host) continue
+          await page.goto(base + host.path, { waitUntil: 'load', timeout: 30000 }).catch(() => {})
+          await settle(page)
+          const sel = `[data-testid="${t.testid}"]`
+          try {
+            await page.waitForSelector(sel, { state: 'visible', timeout: 1500 })
+            // baseline here too: the panel that APPEARED on the hover,
+            // never a pre-existing overlay
+            const baseline = new Set(await page.evaluate(PANEL_BASELINE_JS).catch(() => []))
+            await page.hover(sel, { timeout: 2000 })
+            await page.waitForTimeout(600) // the 300ms hover-in + paint
+            const m = await page.evaluate(MEASURE_JS)
+            const fresh = (m.panels ?? []).filter((p) => !baseline.has(p.sig))
+            const panel = fresh.length ? fresh[fresh.length - 1] : null
+            const rec = {
+              id: file, kind: 'hover', route: host.name, record: host.record, trigger: t.key,
+              path: host.path, theme, viewport: vp.w, file: `${file}.png`,
+              measurements: {
+                scrollWidth: m.scrollWidth, viewportWidth: vp.w,
+                scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
+                minFontPx: m.minFontPx, minFontExample: m.minFontExample,
+                smallInteractive: m.smallInteractive,
+                panelWidthRatio: panel ? Math.round((panel.w / vp.w) * 1000) / 1000 : null,
+                pointer: m.pointer,
+              },
+              triggersSeen: m.triggersSeen ?? [],
+            }
+            await page.screenshot({ path: join(outDir, rec.file), fullPage: false })
+            manifest.cells.push(rec)
+            if (panel) noteCapture(t.key, file)
+            n++
+          } catch {
+            const misses = missingOn[t.key] ?? []
+            misses.push(`${host.name} (hover: not visible)`)
+            missingOn[t.key] = misses
+          }
+        }
       }
     }
-    // ── B1A-05: the empty/error/not-found states (STATES above). A
-    // FRESH PAGE per state (the intercepts are per-page — a state's
-    // fixture must never bleed into the next route's feeds). ──
-    for (const s of STATES) {
-      const file = `${s.name}-${s.state}-${theme}-${vp.tag}.png`
-      const entry = { route: s.name, path: s.path, state: s.state, theme, viewport: vp.tag, file }
-      if (s.fixture) entry.fixture = s.fixture
-      const spage = await ctx.newPage()
-      try {
-        if (s.setup) await s.setup(spage)
-        await spage.goto(base + s.path, { waitUntil: 'load', timeout: 30000 })
-        await spage.waitForTimeout(1800)
-        const sw = await spage.evaluate(() => document.documentElement.scrollWidth)
-        entry.scrollWidth = sw
-        entry.scrollGate = sw <= vp.w ? 'pass' : 'fail'
-        await spage.screenshot({ path: join(outDir, file), fullPage: false })
-        manifest.push(entry)
-        console.log(`sweep: ${file} (scrollWidth ${sw} ${entry.scrollGate})`)
-      } catch (err) {
-        entry.error = String(err).slice(0, 160)
-        manifest.push(entry)
-        console.log(`sweep: ${file} FAILED: ${entry.error}`)
-      } finally {
-        await spage.close()
+
+    // ── the state cells (390 only — states are copy/layout surfaces;
+    //    both themes for the contrast pair) ──
+    if (wantPhase('state') && vp.w === 390) {
+      for (const s of STATE_CELLS(ent)) {
+        const file = safeStem(`state-${s.name}-${s.state}-${theme}-${vp.w}`)
+        if (doneFiles.has(file)) continue
+        const spage = await ctx.newPage()
+        try {
+          if (s.setup) await s.setup(spage)
+          await spage.goto(base + s.path, { waitUntil: 'load', timeout: 30000 })
+          if (s.state === 'loading') await spage.waitForTimeout(900)
+          else await settle(spage, 1100)
+          let actionNote = null
+          if (s.action) {
+            const ok = await s.action(spage)
+            actionNote = ok ? 'action fired' : 'action found no trigger'
+          }
+          const m = await spage.evaluate(MEASURE_JS)
+          const rec = {
+            id: file, kind: 'state', route: s.name, state: s.state, path: s.path,
+            theme, viewport: vp.w, fixture: s.fixture ?? 'real-url',
+            file: `${file}.png`,
+            measurements: {
+              scrollWidth: m.scrollWidth, viewportWidth: vp.w,
+              scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
+              minFontPx: m.minFontPx, minFontExample: m.minFontExample,
+              smallInteractive: m.smallInteractive,
+              pointer: m.pointer,
+            },
+            triggersSeen: m.triggersSeen ?? [],
+            actionNote,
+          }
+          if (s.state !== 'loading') await applyAxe(rec, spage)
+          await spage.screenshot({ path: join(outDir, rec.file), fullPage: false })
+          manifest.cells.push(rec)
+          if (actionNote === 'action found no trigger') {
+            routesCheck.skipped[`state:${s.name}`] = 'the toast action found no copy trigger on the fixture route (the toast state rides the sonnet review loop instead)'
+          }
+          n++
+        } catch (err) {
+          manifest.cells.push({ id: file, kind: 'state', route: s.name, theme, viewport: vp.w, file: `${file}.png`, error: String(err).slice(0, 200) })
+        } finally {
+          await spage.close()
+        }
       }
     }
+
+    // ── the role cells (admin vs non-admin) ──
+    if (wantPhase('role')) {
+      const surfaces = [...ROLE_SURFACES(), ...ROLE_ACCOUNT_SURFACES]
+      for (const s of surfaces) {
+        const file = safeStem(`role-${s.name}-nonadmin-${theme}-${vp.w}`)
+        if (doneFiles.has(file)) continue
+        const rpage = await ctx.newPage()
+        try {
+          await applyRoleFixture(rpage, !s.path.startsWith('/preferences'))
+          await rpage.goto(base + s.path, { waitUntil: 'load', timeout: 30000 })
+          await settle(rpage, 1200)
+          const m = await rpage.evaluate(MEASURE_JS)
+          const rec = {
+            id: file, kind: 'role', route: s.name, role: 'non-admin(user)', path: s.path,
+            theme, viewport: vp.w, fixture: 'role-intercept', file: `${file}.png`,
+            measurements: {
+              scrollWidth: m.scrollWidth, viewportWidth: vp.w,
+              scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
+              minFontPx: m.minFontPx, minFontExample: m.minFontExample,
+              smallInteractive: m.smallInteractive,
+              pointer: m.pointer,
+            },
+            triggersSeen: m.triggersSeen ?? [],
+          }
+          await applyAxe(rec, rpage)
+          await rpage.screenshot({ path: join(outDir, rec.file), fullPage: false })
+          manifest.cells.push(rec)
+          n++
+        } catch (err) {
+          manifest.cells.push({ id: file, kind: 'role', route: s.name, theme, viewport: vp.w, file: `${file}.png`, error: String(err).slice(0, 200) })
+        } finally {
+          await rpage.close()
+        }
+      }
+    }
+
+    // ── the scale cells (examples-huge, the named per-route scale) ──
+    if (wantPhase('scale') && ent.hugeRun) {
+      const HP = (p) => `/spaces/${ent.space}/projects/${ent.hugeProject}${p}`
+      const scaleCells = [
+        { name: 'testruns-huge', path: HP('/testruns') },
+        { name: 'report-huge', path: HP(`/testruns/${ent.hugeRun}/report`) },
+        { name: 'cases-huge', path: HP('/testcases') },
+        { name: 'defects-huge', path: HP('/defects') },
+      ]
+      for (const s of scaleCells) {
+        const file = safeStem(`scale-${s.name}-${theme}-${vp.w}`)
+        if (doneFiles.has(file)) continue
+        try {
+          await page.goto(base + s.path, { waitUntil: 'load', timeout: 45000 })
+          await settle(page, quick ? 1500 : 3500) // the 4000-result feeds
+          const m = await page.evaluate(MEASURE_JS)
+          const rec = {
+            id: file, kind: 'scale', route: s.name, path: s.path, theme, viewport: vp.w,
+            fixture: 'seed', file: `${file}.png`,
+            measurements: {
+              scrollWidth: m.scrollWidth, viewportWidth: vp.w,
+              scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
+              minFontPx: m.minFontPx, minFontExample: m.minFontExample,
+              smallInteractive: m.smallInteractive,
+              pointer: m.pointer,
+              axeSkipped: 'scale cell — the 4000-node tree makes axe minutes-slow; contrast rides the base cells',
+            },
+            triggersSeen: m.triggersSeen ?? [],
+          }
+          await page.screenshot({ path: join(outDir, rec.file), fullPage: false })
+          manifest.cells.push(rec)
+          n++
+        } catch (err) {
+          manifest.cells.push({ id: file, kind: 'scale', route: s.name, theme, viewport: vp.w, file: `${file}.png`, error: String(err).slice(0, 200) })
+        }
+      }
+    }
+
+    // ── the focus-visible cells (390 only; light + dark) ──
+    if (wantPhase('focus') && vp.w === 390) {
+      const focusRoutes = filteredCells.filter(
+        (c) => c.kind === 'base' && ['testruns', 'cases', 'defects', 'dashboards', 'report', 'settings-global-general', 'milestones', 'compare-entry', 'storage', 'login'].includes(c.name),
+      )
+      for (const cell of focusRoutes) {
+        const file = safeStem(`focus-${cell.name}-${theme}-${vp.w}`)
+        if (doneFiles.has(file)) continue
+        try {
+          await page.goto(base + cell.path, { waitUntil: 'load', timeout: 30000 })
+          await settle(page, 1200)
+          await page.keyboard.press('Tab') // the first focus ring
+          await page.waitForTimeout(300)
+          const m = await page.evaluate(MEASURE_JS)
+          const rec = {
+            id: file, kind: 'focus', route: cell.name, path: cell.path, theme, viewport: vp.w,
+            file: `${file}.png`,
+            measurements: {
+              scrollWidth: m.scrollWidth, viewportWidth: vp.w,
+              scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
+              minFontPx: m.minFontPx, minFontExample: m.minFontExample,
+              smallInteractive: m.smallInteractive,
+              pointer: m.pointer,
+            },
+            triggersSeen: m.triggersSeen ?? [],
+          }
+          await page.screenshot({ path: join(outDir, rec.file), fullPage: false })
+          manifest.cells.push(rec)
+          n++
+        } catch (err) {
+          manifest.cells.push({ id: file, kind: 'focus', route: cell.name, theme, viewport: vp.w, file: `${file}.png`, error: String(err).slice(0, 200) })
+        }
+      }
+    }
+
     await ctx.close()
   }
 }
 await browser.close()
-// the open states that do NOT exist yet — recorded so the evidence
-// gap stays explicit instead of silently absent (B0-09/R7 wording:
-// "the drawer open (if a drawer exists today)")
-manifest.push({
-  surface: 'nav-drawer',
-  status: 'skipped',
-  reason: 'no drawer exists today — the compact drawer nav is Block 0 R2 (B0-02); re-add the capture when R2 lands',
-})
-writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2))
-console.log(`sweep: ${manifest.filter((m) => m.file).length} captures → ${outDir}/manifest.json`)
+
+// the resume union: prior cells this process never re-visited (their
+// route\u2019s entity resolved differently — e.g. boards deleted from the
+// shared demo mid-run) stay in the merged manifest, never silently
+// dropped
+{
+  const have = new Set(manifest.cells.map((c) => c.id))
+  for (const c of seededCells.values()) {
+    if (!have.has(c.id)) manifest.cells.push(c)
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PART 6 — the checks + FINDINGS.md
+// ════════════════════════════════════════════════════════════════════
+
+// triggersSeen keys stay informational (a rendered trigger ≠ an open
+// panel — only the open pass's measured panels count as captures).
+// Template-literal keys reconcile by prefix at check time below.
+
+const triggerFailures = []
+const unkeyedDebt = []
+for (const t of inventory) {
+  if (TRIGGER_SKIPS[t.key]) continue
+  if (CAPTURED_BY_URL[t.key]) {
+    noteCapture(t.key, CAPTURED_BY_URL[t.key])
+    continue
+  }
+  const hit = Object.keys(captured).find((k) => keyMatches(t.key, k))
+  if (hit) continue
+  if (!t.testid && !OPEN_CLICKS[t.key] && !OPEN_KEYS[t.key]) {
+    // the unkeyed class: recorded as skip-with-reason AND surfaced as
+    // keying debt in FINDINGS (add a data-testid in a fix change)
+    unkeyedDebt.push(t)
+    continue
+  }
+  triggerFailures.push({
+    key: t.key, component: t.component, file: t.file, line: t.line,
+    routes: t.routes, missingOn: missingOn[t.key] ?? ['(no route cell attempted)'],
+  })
+}
+
+routesCheck.check = routesCheck.failures.length ? 'fail' : 'pass'
+
+const triggerCheck = {
+  inventoryCount: inventory.length,
+  capturedCount: Object.keys(captured).length,
+  skippedCount: Object.keys(TRIGGER_SKIPS).length + unkeyedDebt.length,
+  check: triggerFailures.length ? 'fail' : 'pass',
+  failures: triggerFailures,
+}
+manifest.triggers = {
+  inventory,
+  captured,
+  skipped: {
+    ...TRIGGER_SKIPS,
+    ...Object.fromEntries(
+      unkeyedDebt.map((t) => [
+        t.key,
+        'no data-testid on the trigger — not capturable by key (keying debt, surfaced in FINDINGS; key it in a fix change)',
+      ]),
+    ),
+  },
+  runtimeOnly,
+  missing: missingOn,
+  unkeyedDebt: unkeyedDebt.map((t) => ({ key: t.key, file: t.file, line: t.line })),
+  ...triggerCheck,
+}
+// ── the artifact reconciliation: every PNG in the run dir gets a
+// cell record — a resume across code iterations must never leave
+// orphaned evidence (records dropped by an older skip path are
+// rebuilt minimally from the filename; their measurements live in
+// the run that captured them, the screenshots are the evidence) ──
+{
+  const have = new Set(manifest.cells.map((c) => c.file))
+  for (const png of readdirSync(outDir)) {
+    if (!png.endsWith('.png') || have.has(png)) continue
+    const stem = png.replace(/\.png$/, '')
+    const m = /^(\w+)-(.+)-(light|dark)-(\d+)$/.exec(stem)
+    if (!m) continue
+    manifest.cells.push({
+      id: stem, kind: m[1], route: m[2], theme: m[3], viewport: Number(m[4]),
+      file: png, note: 'record rebuilt by the artifact reconciliation (captured by an earlier pass of this run)',
+    })
+  }
+}
+
+writeManifest()
+
+// ── FINDINGS.md — the structured skeleton (page, element, law,
+//    measurement, screenshot, file:line) ──
+const L = []
+L.push(`# FINDINGS — frontend audit run ${runId}`)
+L.push('')
+L.push(`Generated by the sweep (tasks 1-3 infrastructure) from the run's`)
+L.push(`measurements. The sonnet review loop (task 3) grows this file with`)
+L.push(`gestalt/parity findings against the screenshots; every entry keeps`)
+L.push(`the structured format: page, element, law id, measurement,`)
+L.push(`screenshot, file:line.`)
+L.push('')
+L.push(`- base: ${base}`)
+L.push(`- cells: ${manifest.cells.length} (${manifest.cells.filter((c) => c.error).length} errored)`)
+L.push(`- trigger check: ${triggerCheck.check} (${triggerFailures.length} unaccounted)`)
+L.push(`- route check: ${routesCheck.check} (${routesCheck.failures.length} unaccounted)`)
+L.push(`- pngs on disk: ${manifest.run.pngsOnDisk ?? countPngsOnDisk()} (recursive — the real artifact count; ${manifest.cells.length} cell records)`)
+L.push(`- axe: ${manifest.cells.filter((c) => c.measurements?.axeColorContrast?.violations?.length).length} cell(s) with contrast violations, ${manifest.cells.filter((c) => c.measurements?.axeSkipped).length} axe-skipped (contrast NOT verified — a skip is data, never a clean result)`)
+L.push(`- touch emulation: cells captured after the fix record measurements.pointer (coarse at 390, fine at 820/1440); resumed cells predate it`)
+L.push('')
+L.push('Law citations: every category cites its L1-L20 id(s) explicitly — the')
+L.push('canonical registry is web/tests/designLaw/laws.ts; `-adjacent` marks a')
+L.push('DESIGN.md prose rule cited together with its nearest law from the §4.3')
+L.push('table (openspec add-design-system). The generator self-checks every')
+L.push('cited id against the canonical list and fails the run on a drift.')
+L.push('')
+const section = (title) => {
+  L.push(`## ${title}`)
+  L.push('')
+}
+const fmtCell = (c) => `${c.route} (${c.theme}, ${c.viewport}px) — ${c.file}`
+
+// 1. the scroll gate (uniform-overflow rule)
+section('Overflow / horizontal scroll (the page never scrolls sideways)')
+let any = false
+for (const c of manifest.cells) {
+  if (c.measurements?.scrollGate === 'fail') {
+    any = true
+    L.push(`- **page**: ${fmtCell(c)}`)
+    L.push(`  - element: documentElement`)
+    L.push(`  - law: L11-adjacent + L8 (ids per web/tests/designLaw/laws.ts; the §4.3 table of openspec add-design-system — fixes switch only at 640/1023, never animate layout) · DESIGN.md §Typography&spacing — the shell is a grid of panes; nothing requires pinch zoom`)
+    L.push(`  - measurement: scrollWidth ${c.measurements.scrollWidth} > viewport ${c.measurements.viewportWidth}`)
+    L.push(`  - file: (runtime — attribute via the review loop)`)
+  }
+}
+if (!any) L.push('(none — every cell passed)')
+
+// 2. the type floor (12px content minimum)
+section('Type floor (12px content minimum — 11px licensed auxiliary only inside .tor-type-v1)')
+any = false
+for (const c of manifest.cells) {
+  const fs = c.measurements?.minFontPx
+  if (typeof fs === 'number' && fs < 11) {
+    any = true
+    L.push(`- **page**: ${fmtCell(c)}`)
+    L.push(`  - element: ${JSON.stringify(c.measurements.minFontExample)}`)
+    L.push(`  - law: L13 (the type ladder — id per web/tests/designLaw/laws.ts; the §4.3 table of openspec add-design-system) · DESIGN.md §Typography — the 12px content floor (--tor-text-min)`)
+    L.push(`  - measurement: min computed font-size ${fs}px`)
+  }
+}
+if (!any) L.push('(none below 11px — review the 11px hits for the auxiliary/content split)')
+
+// 3. small interactive boxes at 390 (the 44px coarse-pointer floor)
+section('Touch targets at 390 (44px coarse-pointer floor — DESIGN.md §4.2/§5.1)')
+any = false
+for (const c of manifest.cells) {
+  if (c.viewport !== 390) continue
+  const small = (c.measurements?.smallInteractive ?? []).filter((s) => s.w < 44 || s.h < 44)
+  if (small.length) {
+    any = true
+    L.push(`- **page**: ${fmtCell(c)} — ${small.length} interactive boxes under 44px`)
+    for (const s of small.slice(0, 8)) {
+      L.push(`  - element: ${s.tag}${s.testid ? ` [${s.testid}]` : ''} — ${s.w}×${s.h}px`)
+    }
+    if (small.length > 8) L.push(`  - … +${small.length - 8} more`)
+    L.push(`  - law: L14 + L8-adjacent (the §4.2 affordance-floor bundle — ids per web/tests/designLaw/laws.ts; the §4.3 table of openspec add-design-system) · DESIGN.md §4.2/§5.1 — the 44px coarse-pointer floor`)
+    L.push(`  - pointer: ${JSON.stringify(c.measurements.pointer ?? '(pre-fix cell — pointer not recorded)')}`)
+  }
+}
+if (!any) L.push('(none — every interactive box at 390 is ≥44px)')
+
+// 4. axe color-contrast (both themes)
+section('Color contrast (axe color-contrast, both themes)')
+any = false
+for (const c of manifest.cells) {
+  const v = c.measurements?.axeColorContrast?.violations
+  if (v && v.length) {
+    any = true
+    L.push(`- **page**: ${fmtCell(c)}`)
+    for (const viol of v) {
+      L.push(`  - element: ${viol.nodes?.[0]?.target?.join(' ') ?? '(see manifest)'} — ${viol.count} node(s)`)
+      L.push(`  - law: L7-adjacent (one tone map — id per web/tests/designLaw/laws.ts; the §4.3 table of openspec add-design-system) · WCAG AA via DESIGN.md §Palette & §Accessibility (axe ${viol.id}, ${viol.impact})`)
+      L.push(`  - measurement: ${viol.help}`)
+    }
+  }
+}
+// the axe skips (finding 3): a timeout/error/missing-axe cell is
+// NEVER a clean result — every one is listed with its reason
+const axeSkippedCells = manifest.cells.filter((c) => c.measurements?.axeSkipped)
+if (axeSkippedCells.length) {
+  L.push('')
+  L.push(`axe did NOT verify ${axeSkippedCells.length} cell(s) — surfaced, never silently clean:`)
+  for (const c of axeSkippedCells) {
+    L.push(`- **page**: ${fmtCell(c)}`)
+    L.push(`  - reason: ${c.measurements.axeSkipped}`)
+  }
+}
+if (!any && !axeSkippedCells.length) L.push('(none — zero axe color-contrast violations in either theme)')
+else if (!any) L.push('(zero violations on the cells axe DID verify — see the skip list above)')
+
+// 5. the dropdown panel width law (the 73px-dropdown class)
+section('Dropdown panel width (≥90vw on mobile — the measured class)')
+any = false
+for (const c of manifest.cells) {
+  const r = c.measurements?.panelWidthRatio
+  if (typeof r === 'number' && c.viewport === 390 && r < 0.9 && c.kind === 'open') {
+    any = true
+    L.push(`- **page**: ${fmtCell(c)} — trigger ${c.trigger}`)
+    L.push(`  - law: L16-adjacent (one modal/overlay engine — id per web/tests/designLaw/laws.ts; the §4.3 table of openspec add-design-system) · the mobile panel law (fix-mobile-parity: the panel spans ≥90vw at 390)`)
+    L.push(`  - measurement: panelWidthRatio ${r} (${Math.round(r * 100)}vw) — the panel that APPEARED on the click (mask excluded, baseline-diffed)`)
+  }
+}
+if (!any) L.push('(none below 90vw at 390 — review the open cells for near-misses)')
+
+// 6. the keying debt (unkeyed triggers — the audit's own finding class)
+section('Trigger keying debt (no data-testid — not capturable by key)')
+any = false
+for (const t of unkeyedDebt) {
+  any = true
+  L.push(`- **element**: ${t.component} — ${t.file.replace(/^web\/src\//, '')}:${t.line}`)
+  L.push('  - law: L9-adjacent (inventory completeness, the §4.3 pattern — id per web/tests/designLaw/laws.ts) · the audit\u2019s trigger-inventory contract (keyed by data-testid)')
+  L.push(`  - measurement: no data-testid in the source scan${t.routes.length ? ` (routes: ${t.routes.join(', ')})` : ''}`)
+}
+if (!any) L.push('(none — every trigger is keyed)')
+
+// 7. capture errors (never silent)
+section('Capture errors (the sweep itself)')
+any = false
+for (const c of manifest.cells) {
+  if (c.error) {
+    any = true
+    L.push(`- ${fmtCell(c)} — ${c.error}`)
+  }
+}
+if (!any) L.push('(none)')
+
+L.push('')
+L.push('## Review-loop notes (task 3 grows this)')
+L.push('')
+L.push('- toasts/tooltips/mobile-nav/bottom-bar/empty/error/not-found/loading: see the state/hover/base cells')
+L.push('- long-text fixtures: the styleguide sections + the huge dataset names')
+L.push('- every fix routes through the pipeline as its own change (never side-fixed)')
+L.push('')
+
+// ── the law-id self-check (finding 2): every Lnn cited in FINDINGS
+// must be a canonical id from web/tests/designLaw/laws.ts — a
+// typo'd or invented citation fails the run loudly ──
+const LAW_IDS = Array.from({ length: 20 }, (_, i) => `L${i + 1}`)
+for (const mm of L.join('\n').matchAll(/\bL(\d{1,2})\b/g)) {
+  if (!LAW_IDS.includes(`L${mm[1]}`)) {
+    throw new Error(
+      `FINDINGS cites non-canonical law id L${mm[1]} — fix the template (canonical registry: web/tests/designLaw/laws.ts)`,
+    )
+  }
+}
+
+writeFileSync(join(outDir, 'FINDINGS.md'), L.join('\n'))
+
+// the summary + exit
+const errored = manifest.cells.filter((c) => c.error).length
+const axeSkipTotal = manifest.cells.filter((c) => c.measurements?.axeSkipped).length
+console.log(`audit: ${manifest.cells.length} cells captured (${errored} errored) → ${relative(ROOT, outDir)}`)
+console.log(`audit: triggers ${triggerCheck.capturedCount}/${triggerCheck.inventoryCount} captured, ${triggerCheck.skippedCount} skipped-with-reason, ${triggerFailures.length} FAILING`)
+if (axeSkipTotal) console.log(`audit: axe skipped on ${axeSkipTotal} cell(s) — contrast NOT verified there (see FINDINGS) `)
+console.log(`audit: ${countPngsOnDisk()} PNGs on disk (recursive — the real artifact count)`)
+if (triggerFailures.length) {
+  console.log('audit: UNACCOUNTED TRIGGERS (add a capture or a skip-with-reason):')
+  for (const f of triggerFailures.slice(0, 40)) {
+    console.log(`  ${f.component} ${f.key} (${f.file.replace(/^web\/src\//, '')}:${f.line}) routes=[${f.routes.join(',')}] missing=${(f.missingOn ?? []).slice(0, 3).join('; ')}`)
+  }
+  if (triggerFailures.length > 40) console.log(`  … +${triggerFailures.length - 40} more`)
+}
+if (routesCheck.failures.length) {
+  console.log('audit: UNACCOUNTED ROUTES:')
+  for (const f of routesCheck.failures) console.log(`  ${f}`)
+}
+const fail = triggerFailures.length || routesCheck.failures.length || errored
+console.log(`audit: check ${fail ? 'FAIL' : 'PASS'} (${Math.round((Date.now() - t0) / 1000)}s)`)
+process.exit(fail ? 1 : 0)
