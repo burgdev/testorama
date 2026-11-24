@@ -132,3 +132,55 @@ func TestUIStorageDeepLink(t *testing.T) {
 		t.Errorf("GET /storage: status %d, shell=%v — the isShellPath allowlist must cover every client route", resp.StatusCode, strings.Contains(body, `id="app"`))
 	}
 }
+
+// TestUIShell404Page (fix-followup-misc task 1): the shell plane's
+// unknown-path 404 is an HTML page whose JSON payload rides a WRAPPING
+// pre. The raw-JSON body shipped no viewport meta, so phones laid it out
+// at the legacy 980px width and the single-line payload scrolled sideways
+// (the sweep's not-found-route cell: scrollWidth 980 at viewport 390).
+// Runs in BOTH modes — built and not-built render the same page.
+func TestUIShell404Page(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	resp, body := e.get(t, "/zz-not-a-route")
+	defer resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("unknown shell path: want 404, got %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("404 content-type %q, want text/html (the browser-facing plane)", ct)
+	}
+	// The sideways-scroll root cause, both halves: a viewport meta (a bare
+	// JSON body has none → the 980px legacy layout) and a wrapping pre.
+	if !strings.Contains(body, `name="viewport"`) {
+		t.Error("404 page lacks the viewport meta — phones fall back to the 980px legacy layout")
+	}
+	if !strings.Contains(body, "white-space:pre-wrap") || !strings.Contains(body, "overflow-wrap:anywhere") {
+		t.Error("404 payload pre does not wrap (need white-space:pre-wrap + overflow-wrap:anywhere)")
+	}
+	// The payload text survives for machine readers (the orgs-URL seam
+	// tests grep this body for "no such path").
+	if !strings.Contains(body, `"error":"not-found"`) || !strings.Contains(body, "no such path") {
+		t.Errorf("404 page lost the JSON payload text: %.200s", body)
+	}
+	// Header contract: the notice page's security story + writeJSON's
+	// error-freshness law.
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
+		t.Errorf("404 CSP %q — an HTML plane carries the shell's CSP story", csp)
+	}
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("404 lacks nosniff")
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("404 cache-control %q, want no-store (errors never carry freshness)", cc)
+	}
+	// The reflected path is escaped — the page echoes the request path.
+	xr, xbody := e.get(t, "/zz-%3Cscript%3Ealert(1)%3C%2Fscript%3E")
+	defer xr.Body.Close()
+	if xr.StatusCode != 404 || strings.Contains(xbody, "<script>") {
+		t.Errorf("reflected path not escaped: status %d, body %.200s", xr.StatusCode, xbody)
+	}
+	if !strings.Contains(xbody, "&lt;script&gt;") {
+		t.Error("404 page should carry the html-escaped request path")
+	}
+}

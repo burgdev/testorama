@@ -23,6 +23,8 @@
 package server
 
 import (
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"path"
@@ -76,10 +78,7 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 			s.serveUINotBuilt(w)
 			return
 		}
-		s.writeJSON(w, http.StatusNotFound, map[string]any{
-			"status": 404, "error": "not-found",
-			"message": "no such path; the web app lives at /, /projects/{project}/… and /settings",
-		})
+		s.serveUIShell404(w, r, "no such path; the web app lives at /, /projects/{project}/… and /settings")
 		return
 	}
 
@@ -104,10 +103,7 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 		s.serveUIIndex(w, r)
 		return
 	}
-	s.writeJSON(w, http.StatusNotFound, map[string]any{
-		"status": 404, "error": "not-found",
-		"message": "no such path; the web app lives at /, /login, /projects/{project}/… and /settings",
-	})
+	s.serveUIShell404(w, r, "no such path; the web app lives at /, /login, /projects/{project}/… and /settings")
 }
 
 // isShellPath reports whether the cleaned path is a client-router route
@@ -365,4 +361,72 @@ dashboard bundle was not built in.</p>
 	h.Set("Content-Security-Policy", uiBaseCSP)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(page))
+}
+
+// htmlTextEsc escapes the three characters that are structural in HTML
+// text nodes (<, >, &). Quotes stay literal — this is element text, not
+// an attribute — so the JSON payload keeps its quotes verbatim in the
+// page source (grep-able by the seam tests and by humans reading curl).
+var htmlTextEsc = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+// serveUIShell404 is the shell plane's browser-facing unknown-path 404
+// (fix-followup-misc task 1): an HTML page carrying the JSON payload,
+// never raw JSON. The why: a bare JSON body ships no viewport meta, so a
+// phone lays it out at the legacy 980px width and the single-line payload
+// scrolls sideways (the audit sweep's not-found-route cell measured
+// scrollWidth 980 at viewport 390). The page keeps the viewport meta and
+// rides the payload in a <pre> that wraps (white-space:pre-wrap +
+// overflow-wrap:anywhere) — machine readers keep the JSON text (the
+// orgs-URL seam tests grep for "no such path" in this body), humans keep
+// their scroll. Reserved planes (/api/, /files/, /testruns/) keep the
+// writeJSON 404: their callers are API clients, and dozens of tests
+// unmarshal those bodies. Header contract = the notice page's (an HTML
+// plane carries the CSP story) + writeJSON's error law (no-store).
+func (s *Server) serveUIShell404(w http.ResponseWriter, r *http.Request, message string) {
+	payload, err := json.Marshal(map[string]any{
+		"status": 404, "error": "not-found", "message": message,
+	})
+	if err != nil { // unreachable for this literal shape, but never guess
+		payload = []byte(`{"status":404,"error":"not-found"}`)
+	}
+	const page = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>404 — Testorama</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;padding:1rem;box-sizing:border-box;min-height:100vh;
+display:grid;place-items:center;
+font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
+background:#f3f6f9;color:#1f2933}
+@media (prefers-color-scheme:dark){body{background:#12181f;color:#d8dee6}}
+main{box-sizing:border-box;width:100%%;max-width:34rem;padding:1.5rem;
+border-radius:8px;background:#fff;border:1px solid #e3e8ef}
+@media (prefers-color-scheme:dark){main{background:#1a222b;border-color:#2a3542}}
+h1{font-size:18px;margin:0 0 .75rem}
+p{margin:.5rem 0;overflow-wrap:anywhere}
+code{background:rgba(127,127,127,.12);padding:.1rem .35rem;border-radius:4px;
+overflow-wrap:anywhere}
+pre{margin:.5rem 0 0;padding:.75rem;border-radius:6px;font:inherit;
+background:rgba(127,127,127,.12);white-space:pre-wrap;
+overflow-wrap:anywhere;word-break:break-word}
+</style></head>
+<body><main>
+<h1>404 — not found</h1>
+<p>No page lives at <code>%s</code> on this server.</p>
+<pre>%s</pre>
+</main></body></html>`
+	body := fmt.Sprintf(page, htmlTextEsc.Replace(r.URL.Path), htmlTextEsc.Replace(string(payload)))
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	// Error answers never carry freshness (writeJSON's law for status>=400,
+	// same ruling for the HTML plane) and every HTML response carries the
+	// shell's security-header story (the notice page's law). No scripts;
+	// the inline <style> rides style-src 'unsafe-inline' like the shell.
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	h.Set("Content-Security-Policy", uiBaseCSP)
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(body))
 }

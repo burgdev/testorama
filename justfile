@@ -469,6 +469,15 @@ lint:
     @mkdir -p "$TMPDIR"
     @command -v golangci-lint >/dev/null && golangci-lint run ./... || go vet ./...
 
+# The design-system zone map check (fix-followup-misc task 2; zones.md
+# rule 6 named the script): every git-tracked web/src file must sit in
+# a zone bucket of the archived add-design-system map — an unowned file
+# is an orphan ("no file silently ownerless") and fails the run with
+# the map's path. Args pass through (a custom map: just check-design-zones path/to/zones.md).
+[group('verify')]
+check-design-zones *args:
+    @bash scripts/check-design-zones.sh {{ args }}
+
 # Format every Go file we own (root module + future plugin/sdk modules)
 [group('verify')]
 fmt:
@@ -1381,6 +1390,26 @@ audit-frontend *args: _demo-serve
         just _example-huge 4000
     fi
     node scripts/screenshot-sweep.mjs --base {{ demo_base }} {{ args }}
+
+# The audit COMPOSITOR (openspec add-frontend-audit — the owner's
+# composite step for the sonnet review loop: "Run all screenshot by
+# sonnet. Maybe combine screenshots into one (e.g. light and dark)").
+# Composites an EXISTING sweep run into per-group review sheets —
+# light | dark as columns, the widths 390/820/1440 as rows, cells at
+# natural size, every cell labeled — via a file:// image grid re-shot
+# through Playwright (zero new deps; sharp is not in the tree). No
+# server needed. Output: .review/screens/composites-<run>/ with the
+# composites, composites-manifest.json (100% cell mapping or it
+# FAILS; skipped cells listed with reasons, never dropped silently)
+# and INDEX.md (the sonnet reviewers' entry point). ON DEMAND, NEVER
+# A GATE. Args pass through to scripts/screenshot-composite.mjs:
+#   just audit-composite                    # newest run on disk
+#   just audit-composite --run smoke-xxx    # a specific run
+#   just audit-composite --plan             # groups + coverage only
+#   just audit-composite --filter board     # one subtree
+[group('audit')]
+audit-composite *args:
+    node scripts/screenshot-composite.mjs {{ args }}
 
 # The visual regression suite (openspec add-design-system §8.4; the
 # skeleton lands in S1b): the six key views on the seeded journey
