@@ -400,6 +400,7 @@ web/src/lib/**
 !web/src/lib/settingsIndex.ts
 web/src/composables/useDeferredAction.ts
 web/src/composables/useScrollFades.ts
+web/src/composables/useScrollFold.ts   # landed unzoned by fix-mobile-parity-2 (22769b05); placed here by fix-followup-misc's check-design-zones orphan rule — the scroll-composable siblings' home
 web/src/composables/useStickyColumns.ts
 web/src/composables/useUserPref.ts
 web/src/styles/fonts.css
