@@ -429,10 +429,30 @@ function switchSpace(id: string | number | null) {
  *  turning the prop off also disables the menu's virtual scroll
  *  (Select gates it on the consistent width) — fine for a project
  *  list; row ellipsis + the ≥44px touch targets ride the UNSCOPED
- *  CSS beside .switcher-all. */
+ *  CSS beside .switcher-all.
+ *
+ *  S-C1's implementation fix (audit fix-audit-cluster-1, the
+ *  fix-candidates' named fix shape): the menuProps WIDTH key never
+ *  survives Naive's style binding (only the min-width half rendered
+ *  — the menu measured 859px on a 390 viewport, unclamped). The
+ *  width now rides the UNSCOPED .tor-switcher-menu rule below; the
+ *  style key stays ONLY as the min-width half it always rendered. */
 const switcherMenuProps = {
   class: 'tor-switcher-menu',
-  style: { width: 'min(90vw, max-content)', minWidth: '240px' },
+  style: { minWidth: '240px' },
+}
+
+/** THE DASHBOARD SWITCHER'S MENU WIDTH (audit S-C4,
+ *  fix-audit-cluster-1): same crumb family, same content-sized law
+ *  as the project switcher above — consistentMenuWidth defaults true
+ *  and copies the collapsed trigger's width (the 390 cells measured
+ *  38vw, every board name dying at "Re…"). The width rides an
+ *  UNSCOPED class rule, NOT the menuProps style key: the audit's
+ *  S-C1 finding proved Naive drops that key at render (only the
+ *  min-width half survives) — the class route is the one that
+ *  renders. */
+const dashboardMenuProps = {
+  class: 'tor-dswitch-menu',
 }
 
 function switchProject(id: string | null) {
@@ -1203,6 +1223,8 @@ async function onUserMenu(key: string | number) {
               class="crumb-project"
               aria-labelledby="dashboard-label"
               data-testid="dashboard-switcher"
+              :consistent-menu-width="false"
+              :menu-props="dashboardMenuProps"
               @update:value="switchBoard"
             />
           </template>
@@ -2104,7 +2126,28 @@ async function onUserMenu(key: string | number) {
  * consistent-menu-width=false + the menuProps width clamp
  * (min(90vw, max-content), floor 240px) the rows size to content and
  * cap at the screen; Naive's option content already ellipsizes — the
- * group headers and the 44px touch targets ride here. */
+ * group headers and the 44px touch targets ride here. S-C1's
+ * implementation fix (fix-audit-cluster-1): the menuProps WIDTH key
+ * never rendered — and a class `width: min(90vw, max-content)` loses
+ * to the menu's intrinsic sizing anyway (measured 859 on a 390
+ * viewport). The ceiling rides max-width — the one property that
+ * always clamps — with the 240px floor beside it. */
+.tor-switcher-menu {
+  min-width: 240px;
+  max-width: 90vw;
+}
+/* the mobile cap (the why, recorded in fix-audit-cluster-1's spec):
+ * vueuc's select follower takes no horizontal shift — Naive never
+ * passes it — so a 90vw menu anchored at the trail's second crumb
+ * (x≈70) overflows the right edge by ~31px with a pathological name
+ * (the audit probe's 60-char project). At the ≤640 tier the ceiling
+ * tightens to the anchor-safe 300px; long names ellipsize per the
+ * row law (Naive's option content already does). */
+@media (max-width: 640px) {
+  .tor-switcher-menu {
+    max-width: min(300px, calc(100vw - 90px));
+  }
+}
 .tor-switcher-menu .n-base-select-option,
 .tor-switcher-menu .n-base-select-group-header {
   min-height: 44px;
@@ -2115,6 +2158,19 @@ async function onUserMenu(key: string | number) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ── THE DASHBOARD SWITCHER MENU (audit S-C4, fix-audit-cluster-1) ──
+ * The same content-sized grammar as .tor-switcher-menu above (the
+ * 240px floor, the 90vw ceiling on max-width — a width property
+ * loses to the menu's intrinsic sizing); options share the family's
+ * 44px touch floor. UNSCOPED: the panel portals to body. */
+.tor-dswitch-menu {
+  min-width: 240px;
+  max-width: 90vw;
+}
+.tor-dswitch-menu .n-base-select-option {
+  min-height: 44px;
 }
 
 /* fix-mobile-report (the owner's ask 4: "maybe even remove top navbar

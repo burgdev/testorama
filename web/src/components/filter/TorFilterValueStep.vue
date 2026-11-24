@@ -119,6 +119,7 @@ function addFree() {
         :consistent-menu-width="false"
         style="width: 108px"
         aria-label="Filter conditions"
+        data-testid="filter-value-op"
         @update:value="(o: string) => emit('set-op', o as Op)"
       />
     </div>

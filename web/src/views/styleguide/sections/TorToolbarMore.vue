@@ -29,6 +29,7 @@ const items: TorToolbarMoreItem[] = [
       <div class="row">
         <TorToolbarMore
           label="Fixture toolbar, more actions"
+          testid="sg-tmore-trigger"
           :items="items"
         />
         <span class="sec-note">zen: {{ zen }}</span>

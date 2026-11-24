@@ -41,6 +41,7 @@ const nestedOpen = ref(false)
             v-bind="props"
             class="tor-btn ghost small"
             type="button"
+            data-testid="sg-pop-dialog-open"
           >
             Properties
           </button>
@@ -70,6 +71,7 @@ const nestedOpen = ref(false)
             v-bind="props"
             class="tor-btn ghost small"
             type="button"
+            data-testid="sg-pop-menu-open"
           >
             Actions
           </button>
@@ -101,6 +103,7 @@ const nestedOpen = ref(false)
             v-bind="props"
             type="button"
             class="card-trigger"
+            data-testid="sg-pop-card-open"
           >
             <TorEntityId
               :id="FIXTURE_IDS.defect"
@@ -124,6 +127,7 @@ const nestedOpen = ref(false)
                 v-bind="props"
                 class="tor-btn ghost small"
                 type="button"
+                data-testid="sg-pop-nested-open"
               >
                 More…
               </button>

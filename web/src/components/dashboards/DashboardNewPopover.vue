@@ -88,6 +88,7 @@ defineExpose({ open, create, newForm, canMaintain, show })
     trigger="click"
     placement="bottom-end"
     :show-arrow="false"
+    class="new-dash-pop"
   >
     <template #trigger>
       <button
@@ -124,6 +125,8 @@ defineExpose({ open, create, newForm, canMaintain, show })
         <NSelect
           v-model:value="newForm.start"
           :options="startOptions"
+          :consistent-menu-width="false"
+          :menu-props="{ class: 'tor-ndstart-menu' }"
           size="small"
           data-testid="new-dashboard-start"
         />
@@ -182,6 +185,33 @@ defineExpose({ open, create, newForm, canMaintain, show })
   gap: var(--tor-space-3);
   width: 300px;
   padding: var(--tor-space-3);
+}
+/* audit S-C4 (fix-audit-cluster-1): the mobile panel law — this FORM
+ * popover measured 84vw on a 390 viewport (300px content + Naive's
+ * 14px popover padding). At the ≤640 tier the panel spans 92vw
+ * (≥90vw, the audit's measured class); the desktop tier keeps the
+ * 300px density. The class rides the NPopover panel (it portals to
+ * body — UNSCOPED like the rest of this block); .new-pop follows the
+ * box minus the popover's own padding. */
+@media (max-width: 640px) {
+  .n-popover.new-dash-pop {
+    width: 92vw;
+    box-sizing: border-box;
+  }
+  .n-popover.new-dash-pop .new-pop {
+    width: auto;
+  }
+}
+/* the start-from select's menu (S-C4, same ruling): content-sized —
+ * the 240px floor + the 90vw ceiling on max-width (a width property
+ * loses to the menu's intrinsic sizing); a ≥90vw menu inside the
+ * 92vw form popover would clip. */
+.tor-ndstart-menu {
+  min-width: 240px;
+  max-width: 90vw;
+}
+.tor-ndstart-menu .n-base-select-option {
+  min-height: 44px;
 }
 .new-pop .new-h {
   margin: 0;

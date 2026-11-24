@@ -56,14 +56,6 @@
       "reason": "the dashboard tab list's ul children (DashboardTabs — S6b's zone)"
     }
   ],
-  "key-report-light": [
-    {
-      "id": "label-content-name-mismatch",
-      "selector": "#pane-tab-defects",
-      "owner": "add-frontend-audit fix-change (report tab aria)",
-      "reason": "the run's Defects tab two-number badge (fix-mobile-parity-2's landed grammar) shows both numbers while the aria-label reads only 'Defects: 2 suggestions' — the visible defects number is not in the accessible name (fires when the seed attaches defects AND suggestions; unmasked by the fresh-seed gate run) — routed through the pipeline (L7-adjacent, WCAG 2.5.3)"
-    }
-  ],
   "_reported-not-gated": [
     {
       "finding": "the runs table's live pill reads --tor-live-pulse green on the light canvas (~2:1) while a testrun is LIVE",

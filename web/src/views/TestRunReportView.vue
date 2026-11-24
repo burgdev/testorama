@@ -4974,6 +4974,10 @@ const durationText = computed(() => {
 }
 .rp-build {
   color: var(--color-link-text);
+  /* inline-block (audit S-C5, fix-audit-cluster-1): the floor sizes
+   * block boxes — a bare inline link in the meta line stays 17px; the
+   * nowrap mono chip makes the flow identical at fine pointers */
+  display: inline-block;
 }
 .rp-build:hover,
 .rp-build:focus-visible {

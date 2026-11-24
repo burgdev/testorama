@@ -155,6 +155,7 @@ async function save() {
               size="small"
               style="width: 220px"
               :aria-label="`Dim class ${i + 1}`"
+              :data-testid="`metric-dim-class-${i}`"
               @update:value="(v: string) => (r.class = v as 'identity' | 'breakdown')"
             />
           </td>

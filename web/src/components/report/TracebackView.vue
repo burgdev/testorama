@@ -416,6 +416,15 @@ defineExpose({ download, openFullscreen })
 .tbv-message-btn:hover {
   background: color-mix(in oklab, var(--color-bg-primary) 50%, transparent);
 }
+/* audit S-C2 (fix-audit-cluster-1): the highlighted message island is
+ * a FLEX ITEM of the toggle button — flex min-width:auto held it at
+ * the longest code line's width (the 390 cells measured scrollWidth
+ * 669), overflowing every overflow:visible ancestor. It shrinks to
+ * the button's width now; the pre's own overflow:auto (the hosts'
+ * slab rules) scrolls the code INSIDE it, per the per-pane law. */
+.tbv-message-btn :deep(.preact-island) {
+  min-width: 0;
+}
 .tbv-message-chev {
   flex: none;
   align-self: center;

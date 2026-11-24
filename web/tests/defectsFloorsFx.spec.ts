@@ -169,8 +169,10 @@ const LEDGER: Record<string, [number, number]> = {
   // NEVER-TOUCH file (FX-3 frame): carets aux + FX-3's own min badges;
   // the M6 .reg th exception rides the uppercase gate below.
   // fix-defect-list-ux ask 3: +2 min (the group-by rail's buttons +
-  // its label — controls are content)
-  'components/defects/RegistryLane.vue': [2, 4],
+  // its label — controls are content). fix-audit-cluster-1 S-C6: the
+  // never-visible group-by dropdown fallback died with its .rl-group-caret
+  // aux glyph — aux 2→1
+  'components/defects/RegistryLane.vue': [1, 4],
   // fix-defect-list-ux asks 1+2: +2 aux (.idc became the badge chip at
   // the licensed 2xs id step; the compact tier's .facts steps down),
   // +1 content (the facts line itself reads min)

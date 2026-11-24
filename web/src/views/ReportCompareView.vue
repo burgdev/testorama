@@ -640,6 +640,14 @@ const awesomeHref = computed(
   font-weight: 600;
   color: var(--color-text-primary);
   white-space: nowrap;
+  /* audit S-C2 (fix-audit-cluster-1): flex min-width:auto held the
+   * nowrap pair at full text width — the head measured 396 on a 390
+   * viewport (the theme toggle 6px past the edge, the document
+   * scrolling sideways). Both texts shrink now; each keeps its
+   * ellipsis. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cmp-note {
   font-size: var(--tor-text-xs);
@@ -647,6 +655,7 @@ const awesomeHref = computed(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 .cmp-spacer {
   flex: 1;

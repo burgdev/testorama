@@ -26,7 +26,7 @@ export interface PaneTabDef {
   torIcon?: string
   count?: number
   /** THE TWO-NUMBER BADGE (fix-mobile-parity-2, the owner's report
-   *  3: "show both numbers .. (similiar to navigation)"): the run's
+   *  3: "show both numbers .. (similar to navigation)"): the run's
    *  Defects tab carries defects AND suggestions side by side in the
    *  nav-badge grammar — two tone-coded stadiums with their lane
    *  glyphs, one figure each, from the feeds' page.total (never
@@ -57,20 +57,15 @@ function pick(key: string) {
   if (key !== props.modelValue) emit('update:modelValue', key)
 }
 
-/** the lane chips' glyphs (the nav grammar: the chips are
- *  aria-hidden, the TAB's accessible name carries the sentence) */
+/** the lane chips' glyphs (the nav grammar: the chips ARE part of
+ *  the tab's accessible name — WCAG 2.5.3's visible-text rule,
+ *  audit S-C8: an aria-label sentence can never contain the
+ *  unspaced visible concatenation "Defects2", so the label died and
+ *  the visible text names the tab; the numbers ride IN the name) */
 const LANE_GLYPH = {
   defects: DEFECT_STATE_GLYPH.known.icon,
   suggestions: DEFECT_STATE_GLYPH.queue.icon,
 } as const
-function laneAria(t: PaneTabDef): string {
-  const l = t.lanes!
-  const parts: string[] = []
-  if (l.defects > 0) parts.push(`${l.defects.toLocaleString()} defect${l.defects === 1 ? '' : 's'}`)
-  if (l.suggestions > 0)
-    parts.push(`${l.suggestions.toLocaleString()} suggestion${l.suggestions === 1 ? '' : 's'}`)
-  return `${t.label}: ${parts.join(', ')}`
-}
 
 /** WAI-ARIA tab keys: ←/→ roam, Home/End jump — selection follows
  *  focus (automatic activation); the focused tab regains focus */
@@ -117,7 +112,6 @@ function onKeydown(e: KeyboardEvent) {
       :aria-selected="t.key === modelValue"
       :tabindex="t.key === modelValue ? 0 : -1"
       :data-testid="`${idPrefix}-${t.key}`"
-      :aria-label="t.lanes ? laneAria(t) : undefined"
       @click="pick(t.key)"
     >
       <PreactIsland
@@ -139,12 +133,15 @@ function onKeydown(e: KeyboardEvent) {
            glyphs, FULL figures (the strip's own Counter law shows full
            counts — the rail's 99+ cap is a 56px-rail crowding answer,
            never this surface's), hidden when the lane is empty. The
-           chips are aria-hidden; the button's aria-label carries the
-           sentence (the nav link's law) -->
+           chips are PART of the accessible name (audit S-C8,
+           fix-audit-cluster-1: WCAG 2.5.3's visible-text rule — the
+           old aria-label sentence could never contain the unspaced
+           visible concatenation, so the label died and the visible
+           text names the tab; the numbers ride IN the name, the
+           glyphs' titles carry the words) -->
       <span
         v-if="t.lanes && (t.lanes.defects > 0 || t.lanes.suggestions > 0)"
         class="rp-tab-lanes"
-        aria-hidden="true"
         :data-testid="`${idPrefix}-${t.key}-lanes`"
       >
         <span
@@ -156,7 +153,7 @@ function onKeydown(e: KeyboardEvent) {
             class="rp-tab-lane-glyph"
             :name="LANE_GLYPH.defects"
             :size="12"
-          />{{ t.lanes.defects.toLocaleString() }}
+          />{{ t.lanes.defects.toLocaleString() }}<span class="rp-sr">{{ t.lanes.defects === 1 ? 'defect' : 'defects' }}</span>
         </span>
         <span
           v-if="t.lanes.suggestions > 0"
@@ -167,7 +164,7 @@ function onKeydown(e: KeyboardEvent) {
             class="rp-tab-lane-glyph"
             :name="LANE_GLYPH.suggestions"
             :size="12"
-          />{{ t.lanes.suggestions.toLocaleString() }}
+          />{{ t.lanes.suggestions.toLocaleString() }}<span class="rp-sr">open {{ t.lanes.suggestions === 1 ? 'suggestion' : 'suggestions' }}</span>
         </span>
       </span>
       <PreactIsland
@@ -180,6 +177,19 @@ function onKeydown(e: KeyboardEvent) {
 </template>
 
 <style scoped>
+/* the accessible name carries the words (the cluster review's
+ * blocking fix): sr-only spans inside each chip — the visible text
+ * stays the bare number, the name reads "2 defects 345 open
+ * suggestions", never the unspaced "2 345" */
+.rp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 /* the report's own tab strip family, moved VERBATIM (the report specs
  * pin these classes; the report view now renders THIS component) */
 .rp-pane-tabs {

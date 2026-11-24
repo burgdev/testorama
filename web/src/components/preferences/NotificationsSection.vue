@@ -251,6 +251,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
           :value="fDigest"
           :options="DIGESTS.map((d) => ({ label: d, value: d }))"
           size="small"
+          data-testid="notif-digest"
           @update:value="(v: string) => (fDigest = v as DigestMode)"
         />
       </label>

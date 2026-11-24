@@ -231,6 +231,7 @@ onBeforeUnmount(() => {
           :options="ROLE_OPTIONS"
           :disabled="busy"
           :aria-label="`role of ${m.displayName || m.userId}`"
+          data-testid="case-member-role"
           @update:value="(v: string) => putMember(m.userId, v as CaseMemberRole, `${m.displayName || m.userId} is now ${roleLabel(v)}`)"
         />
         <span

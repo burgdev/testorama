@@ -419,7 +419,7 @@ describe('badge chip placement', () => {
 const REPORT_SRC = readFileSync(join(import.meta.dirname, '..', 'src', 'views', 'TestRunReportView.vue'), 'utf8')
 
 describe("the run's Defects tab two-number badge (fix-mobile-parity-2, pinned by add-frontend-audit T4)", () => {
-  it('lanes render TWO tone-coded stadiums with glyphs and FULL figures; the tab aria carries the sentence', () => {
+  it('lanes render TWO tone-coded stadiums with glyphs and FULL figures; the visible text names the tab (WCAG 2.5.3)', () => {
     const w = mount(PaneTabStrip, {
       props: {
         tabs: [
@@ -433,20 +433,32 @@ describe("the run's Defects tab two-number badge (fix-mobile-parity-2, pinned by
     })
     const lanes = w.find('[data-testid="pane-tab-defects-lanes"]')
     expect(lanes.exists(), 'the lanes cluster renders when either lane is present').toBe(true)
-    expect(lanes.attributes('aria-hidden')).toBe('true') // the tab's name carries the meaning
+    // audit S-C8 (fix-audit-cluster-1): the chips are PART of the
+    // name — an aria-label sentence can never contain the unspaced
+    // visible concatenation, so the label died and the visible text
+    // names the tab (label-content-name-mismatch, axe-verified)
+    expect(lanes.attributes('aria-hidden')).toBeUndefined()
     const chips = lanes.findAll('.rp-tab-lane')
     expect(chips.length).toBe(2) // defects first, then suggestions
     expect(chips[0].classes()).toContain('defects')
-    expect(chips[0].text()).toBe('2')
+    expect(chips[0].text()).toContain('2')
+    expect(chips[0].text()).toContain('defects')
     expect(chips[0].find('.rp-tab-lane-glyph').exists()).toBe(true)
     expect(chips[1].classes()).toContain('suggestions')
     // FULL figure — the rail's 99+ cap is a 56px-rail answer, NEVER
     // this surface (the regression under test)
-    expect(chips[1].text()).toBe('345')
+    // the sr-only words ride the accessible name (the cluster review's fix):
+    // the visible number plus the meaning, never the bare unspaced pair
+    expect(chips[1].text()).toContain('345')
+    expect(chips[1].text()).toContain('open suggestions')
     expect(chips[1].find('.rp-tab-lane-glyph').exists()).toBe(true)
-    // the grammar law: the TAB's accessible name joins both numbers
+    // the grammar law (S-C8): NO aria-label — the tab's accessible
+    // name IS its visible content, both numbers riding in it
     const tab = w.find('[data-testid="pane-tab-defects"]')
-    expect(tab.attributes('aria-label')).toBe('Defects: 2 defects, 345 suggestions')
+    expect(tab.attributes('aria-label')).toBeUndefined()
+    expect(tab.text()).toContain('Defects')
+    expect(tab.text()).toContain('defects')
+    expect(tab.text()).toContain('open suggestions')
     w.unmount()
   })
 

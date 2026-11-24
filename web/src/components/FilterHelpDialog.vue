@@ -29,7 +29,7 @@ const ROWS: { op: string; what: string; example: string }[] = [
 
 <template>
   <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
-  <TorDialog transient :open="open" title="Filter syntax (RSQL)" :width="640" data-testid="filter-help" @update:open="(v: boolean) => !v && emit('update:open', false)">
+  <TorDialog transient :open="open" title="Filter syntax (RSQL)" :width="640" data-testid="filter-help-dialog" @update:open="(v: boolean) => !v && emit('update:open', false)">
     <div class="help-body">
       <p>
         Filters run over every testrun dimension: built-in fields plus the properties your uploads

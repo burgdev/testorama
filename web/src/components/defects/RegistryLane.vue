@@ -321,20 +321,8 @@ function loadGroupBy(): RegistryGroupBy {
 /** default FLAT with the chips (the advisor's Q3 ruling: Status is
  *  opt-in, never the resting posture) */
 const groupBy = ref<RegistryGroupBy>(loadGroupBy())
-const groupMenuOpen = ref(false)
-const groupItemEls = useTemplateRef<HTMLButtonElement[]>('groupItemEls')
-
-const groupLabel = computed(
-  () => GROUP_BY_OPTIONS.find((o) => o.value === groupBy.value)?.label ?? 'None',
-)
-
-const onGroupKey = popoverKey(() => groupItemEls.value ?? [])
-watch(groupMenuOpen, (on) => {
-  if (on) void nextTick(() => groupItemEls.value?.[0]?.focus())
-})
 
 function pickGroup(v: RegistryGroupBy) {
-  groupMenuOpen.value = false
   groupBy.value = v
   try {
     sessionStorage.setItem(GROUP_SESSION_KEY(props.project), v)
@@ -476,7 +464,6 @@ function overlayOpen(): boolean {
     sortMenuOpen.value ||
     moreMenuOpen.value ||
     catMenuOpen.value ||
-    groupMenuOpen.value ||
     !!stripTo.value ||
     !!queueBulkStrip.value ||
     !!queueMergeStrip.value ||
@@ -505,7 +492,6 @@ function escClose(): boolean {
     () => (sortMenuOpen.value ? ((sortMenuOpen.value = false), true) : false),
     () => (moreMenuOpen.value ? ((moreMenuOpen.value = false), true) : false),
     () => (catMenuOpen.value ? ((catMenuOpen.value = false), true) : false),
-    () => (groupMenuOpen.value ? ((groupMenuOpen.value = false), true) : false),
     () => (stripTo.value ? ((stripTo.value = ''), true) : false),
     () => (queueBulkStrip.value ? ((queueBulkStrip.value = ''), true) : false),
     () => (queueMergeStrip.value ? ((queueMergeStrip.value = ''), true) : false),
@@ -528,7 +514,6 @@ function escAvailable(): boolean {
     sortMenuOpen.value ||
     moreMenuOpen.value ||
     catMenuOpen.value ||
-    groupMenuOpen.value ||
     stripTo.value ||
     queueBulkStrip.value ||
     queueMergeStrip.value ||
@@ -1422,15 +1407,15 @@ const showExplainer = computed(
       />
       <!-- R7 + fix-defect-list-ux (the owner's ask 3: "The group by
            should be buttons if enough space"): the BUTTON RAIL is the
-           control when the lane has room (the report's tree-rail
-           pattern, ResultsTreeSidebar); the dropdown stays the
-           fallback for narrow lanes (a container query flips the
-           two — jsdom and no-CSS readers see both, one visible). The
+           control at every width (the report's tree-rail pattern,
+           ResultsTreeSidebar) — the old dropdown fallback for narrow
+           lanes measured ZERO-SIZE at every swept width and died with
+           the audit's first fix cluster (S-C6); a lane too narrow for
+           the row WRAPS the pills instead of swapping engines. The
            control stays in flat mode too — it IS the mode selector -->
       <div
         v-if="view === 'list' && rows.length"
         class="rl-groupwrap"
-        @keydown="onGroupKey"
       >
         <!-- the RAIL: one button per grouping, aria-pressed marks the
              active one (the tree rail's own grammar) -->
@@ -1457,54 +1442,6 @@ const showExplainer = computed(
           >
             {{ o.label }}
           </button>
-        </div>
-        <!-- the DROPDOWN fallback: the same picker as a menu, shown only
-             when the rail cannot fit -->
-        <div class="rl-group-menu">
-          <TorPopover
-            v-model:open="groupMenuOpen"
-            kind="menu"
-            label="Group the registry by"
-          >
-            <template #trigger="{ props: tp }">
-              <button
-                v-bind="tp"
-                type="button"
-                class="rl-group-btn"
-                data-testid="registry-group-by"
-              >
-                <span class="rl-group-label">Group by: {{ groupLabel }}</span>
-                <span
-                  class="rl-group-caret"
-                  :class="{ open: groupMenuOpen }"
-                  aria-hidden="true"
-                >▾</span>
-              </button>
-            </template>
-            <div
-              class="rl-pop-items"
-              @keydown="onGroupKey"
-            >
-              <button
-                v-for="o in GROUP_BY_OPTIONS"
-                :key="o.value"
-                ref="groupItemEls"
-                type="button"
-                class="rl-pop-item tor-ring-inset"
-                role="menuitemradio"
-                :aria-checked="groupBy === o.value"
-                :data-testid="`registry-group-${o.value}`"
-                @click="pickGroup(o.value)"
-              >
-                <span class="rl-pop-label">{{ o.label }}</span>
-                <span
-                  v-if="groupBy === o.value"
-                  class="rl-pop-check"
-                  aria-hidden="true"
-                >✓</span>
-              </button>
-            </div>
-          </TorPopover>
         </div>
       </div>
       <!-- quiet lane empty (ux-overhaul P2): NO second watermark —
@@ -1880,7 +1817,7 @@ const showExplainer = computed(
 }
 
 /* the quick row: THE FADE LAW (fix-report-overview, the owner:
- * "Defects has a transistion to transparent. Transisiton is only
+ * "Defects has a transition to transparent. Transition is only
  * needed when I can scroll it (only on mobile or with touch)") — on
  * a fine-pointer desktop the row WRAPS (every control reachable, no
  * hidden-scrollbar trap, no decorative transparency); the
@@ -2240,6 +2177,11 @@ const showExplainer = computed(
   flex: 1;
   min-width: 0;
   justify-content: flex-end;
+  /* the old dropdown fallback for lanes under 336px measured
+   * ZERO-SIZE at every swept width and died (audit S-C6,
+   * fix-audit-cluster-1): a lane too narrow for the pill row WRAPS
+   * instead of swapping engines */
+  flex-wrap: wrap;
 }
 .rl-rail-label {
   flex: none;
@@ -2278,64 +2220,6 @@ const showExplainer = computed(
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
   font-weight: 500;
-}
-/* the dropdown is the FALLBACK: hidden while the rail fits (base
- * display:none BEFORE the container flip below so the cascade lands
- * it; the inverse flip keeps exactly one control visible) */
-.rl-group-menu {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: none;
-}
-/* the space flip (the lane is the container, .lane's inline-size):
- * the RAIL shows with its label whenever it fits (the default
- * desktop lane is 340px, where a bare button row read as four
- * unlabeled pills — review fix round 2); under 336px the rail cedes
- * to the dropdown whole (label included, it fits in the menu's own
- * "Group by:" text) */
-@container (width < 336px) {
-  .rl-group-rail {
-    display: none;
-  }
-  .rl-group-menu {
-    display: flex;
-  }
-}
-.rl-group-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 30px;
-  padding: 2px 8px 2px 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-.rl-group-btn:hover {
-  background: var(--color-control-bg-hover);
-}
-.rl-group-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rl-group-caret {
-  flex: none;
-  font-size: var(--tor-text-2xs);
-  color: var(--color-text-muted);
-  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
-}
-.rl-group-caret.open {
-  transform: rotate(180deg);
 }
 /* the group header row (the TreeNodeRow branch anatomy: chevron,
  * label, count pill — 36px, no dividers) */
@@ -2586,12 +2470,6 @@ li.group[aria-expanded='true'] .chev {
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
   cursor: pointer;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rl-group-caret {
-    transition: none;
-  }
 }
 
 /* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):

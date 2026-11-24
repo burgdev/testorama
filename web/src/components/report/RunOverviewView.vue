@@ -574,6 +574,10 @@ const durationText = computed(() => {
   color: var(--color-link-text);
   text-decoration: none;
   white-space: nowrap;
+  /* inline-block: the coarse-pointer floor (audit S-C5) can size a
+   * block box, never a bare inline one — the chips are nowrap
+   * anyway, so the flow is identical at fine pointers */
+  display: inline-block;
 }
 .trend-runlinks a:hover {
   text-decoration: underline;

@@ -712,3 +712,48 @@ a:hover {
   font-size: var(--tor-text-sm);
   line-height: var(--tor-lh-body);
 }
+
+/* ── THE COARSE-POINTER FLOOR (DESIGN.md §4.2/§5.1, audit S-C5) ──────
+ *
+ * Under (pointer: coarse) every interactive target's OWN box reaches
+ * the 44px floor — the affordance bundle's mobile rung. Fine-pointer
+ * desktops never match the media, so their density is untouched (the
+ * audit's 390 cells run with hasTouch+isMobile: this is the CSS a
+ * phone gets). The sweep measures the element's own rect, so the
+ * ::before hit-box technique alone never reads clean — the floor is
+ * a real min-height/min-width here, with the per-mode exceptions the
+ * §4.2 ruling names:
+ *
+ * - Inline (flowing-text) links: min-height is a no-op on inline
+ *   boxes, so sentence links never move; the measured link families
+ *   (row ids, crumbs, tabs) are block/flex and grow to the floor.
+ * - Native checkboxes/radios: padding is ignored at appearance:auto,
+ *   so the control itself scales — a big, native, thumb-friendly
+ *   check on a phone; sites that pin a smaller explicit size keep
+ *   their pin (their zones own their coarse rule).
+ * - Naive's inner input elements (.n-input__input-el,
+ *   .n-base-selection-input) grow WITH their wrappers (.n-input,
+ *   .n-base-selection): the floor hits both, the trigger stays a
+ *   coherent box.
+ * - The :is() groups compute at their max argument's specificity —
+ *   above every single-class pin (the vendored web-components' size
+ *   classes pin min-height:24; the report/detail chrome pins 24-38;
+ *   TorFilter pins min-width:0 for chip ellipsis). At coarse pointer
+ *   the FLOOR is the law: any pin under 44 loses, any surface that
+ *   legitimately needs denser opts out with a higher-specificity
+ *   coarse rule of its own. */
+@media (pointer: coarse) {
+  :is(button, summary, select, textarea, a[href], input:not([type='checkbox']):not([type='radio']),
+      [role='button'], [role='tab'], [role='switch'], [role='checkbox'], [role='menuitem'],
+      [role='option'], [role='combobox']) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  :is(input[type='checkbox'], input[type='radio']) {
+    width: 44px;
+    height: 44px;
+  }
+  :is(.n-input, .n-base-selection) {
+    min-height: 44px;
+  }
+}

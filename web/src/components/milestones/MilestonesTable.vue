@@ -1002,6 +1002,10 @@ tr.busy {
 .runlink {
   color: var(--color-link-text);
   text-decoration: none;
+  /* inline-block: the coarse-pointer floor (audit S-C5) sizes block
+   * boxes; a bare inline link in the dense row cell stays 18px —
+   * the cell grows to the floor at touch, noop at fine pointers */
+  display: inline-block;
 }
 .runlink:hover {
   text-decoration: underline;

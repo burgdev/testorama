@@ -181,13 +181,15 @@ test("the switcher at 390: the menu is CONTENT-SIZED on its 240px floor with 44p
   // SCOPE NOTE (the audit's honesty rule — the suite pins only
   // LANDED fixes): the ceiling's menuProps WIDTH key
   // (min(90vw, max-content)) does not survive Naive's own style
-  // binding — only the min-width floor renders, so NO upper-bound
-  // assertion lives here (the demo DB's long-named project measures
-  // 859px at 390: the ceiling half is S-C1, routed through the
-  // pipeline in fix-candidates.md). The mobile-panel "under 90vw is
-  // a regression" law applies to panels WITHOUT a content-sized
-  // grammar (S-C4's 38vw/84vw panels) — the spec's scenario names
-  // both grammars so they agree.
+  // binding — that key is GONE (fix-audit-cluster-1 landed S-C1's
+  // fix shape: the class-route clamp). The ceiling now renders as
+  // .tor-switcher-menu's max-width — 90vw, tightening to the
+  // anchor-safe 300px at the ≤640 tier (vueuc's select follower
+  // takes no horizontal shift) — and the long-named audit probe
+  // project clamps instead of measuring 859px. The mobile-panel
+  // "under 90vw is a regression" law applies to panels WITHOUT a
+  // content-sized grammar (S-C4's 38vw/84vw panels) — the spec's
+  // scenario names both grammars so they agree.
   const trigger = page.getByTestId('project-switcher')
   const triggerWidth = (await trigger.boundingBox())!.width
   await trigger.click()
@@ -196,6 +198,10 @@ test("the switcher at 390: the menu is CONTENT-SIZED on its 240px floor with 44p
   const floorWidth = await settledWidth(page, menu)
   expect(floorWidth, `the 240px floor holds (got ${floorWidth}px)`).toBeGreaterThanOrEqual(240)
   expect(floorWidth, `never the trigger's width — the original 73px bug (trigger ${triggerWidth}px, menu ${floorWidth}px)`).toBeGreaterThan(triggerWidth + 40)
+  // THE CEILING (fix-audit-cluster-1, S-C1's fix shape): the
+  // pathological long name clamps to the mobile cap — never past
+  // the viewport, never the unclamped 859px
+  expect(floorWidth, `the mobile cap holds (got ${floorWidth}px)`).toBeLessThanOrEqual(300.5)
 
   // the 44px rows: the option AND the All-projects action
   const rowBox = await menu.locator('.n-base-select-option').first().boundingBox()
@@ -365,5 +371,100 @@ test('the dark-theme status pair: the capsule numeral clears 4.5:1 on its fill (
   })
   expect(totalRatio, `the Σ capsule's numeral clears 4.5:1 in dark (measured ${totalRatio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(4.5)
 
+  await context.close()
+})
+
+/** THE SWEEP'S OWN RESOLUTION (the failed result for the S-C2 cells):
+ *  the newest finished run's first failed/broken result — exactly
+ *  what the sweep materializes for the report-external cell (the
+ *  overflow class was measured on THIS result's traceback). */
+async function sweepFailedResult(page: Page): Promise<{ run: string; result: string }> {
+  const runs = (await (await page.request.get('/api/v1/projects/demo/testruns?limit=100')).json()) as {
+    data?: { id: string; counters?: { total?: number } }[]
+  }
+  const finished = runs.data?.find((r) => (r.counters?.total ?? 0) > 0)
+  expect(finished, 'a finished demo run').toBeTruthy()
+  const res = (await (await page.request.get(`/api/v1/projects/demo/testruns/${finished!.id}/results?limit=200`)).json()) as {
+    data?: { id: string; status: string }[]
+  }
+  const failed = res.data?.find((r) => r.status === 'failed' || r.status === 'broken') ?? res.data?.[0]
+  expect(failed, 'a failed result on the finished run').toBeTruthy()
+  return { run: finished!.id, result: failed!.id }
+}
+
+test('the overflow-uniformity cells at 390: report-external and report-compare never scroll sideways (S-C2)', async ({ browser }) => {
+  const { context, page, failures } = await auditContext(browser)
+  const { run, result } = await sweepFailedResult(page)
+
+  // BEFORE (smoke-9255f74c): report-external scrollWidth 669 > 390
+  // (the traceback island held at the longest code line), report-
+  // compare 396 (the head's nowrap texts could not shrink). AFTER:
+  // documentElement.scrollWidth == the viewport — measured, the
+  // sweep's own gate.
+  await page.goto(`/projects/demo/testruns/${run}/report/external/${result}`)
+  await page.waitForSelector('[data-testid="report-external"]')
+  await page.waitForTimeout(800)
+  let sw = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(sw, `report-external never scrolls sideways (scrollWidth ${sw} > 390)`).toBeLessThanOrEqual(390)
+
+  await page.goto(`/testruns/${run}/report/compare-awesome-testorama`)
+  await page.waitForTimeout(1500)
+  sw = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(sw, `report-compare never scrolls sideways (scrollWidth ${sw} > 390)`).toBeLessThanOrEqual(390)
+
+  expect(failures, 'overflow cells: zero failed fetches').toEqual([])
+  await context.close()
+})
+
+test('the new-dashboard popover at 390 spans >=90vw (S-C4, the >=90vw law for panels WITHOUT a content-sized grammar)', async ({ browser }) => {
+  const { context, page, failures } = await auditContext(browser)
+  await page.goto('/spaces/general/projects/demo/dashboards/manage')
+  await page.waitForSelector('[data-testid="new-dashboard"]')
+
+  // BEFORE: 0.841 (84vw — a 300px form in a 390 viewport). AFTER: the
+  // ≤640 tier spans 92vw. Measured against the POPOVER box (the
+  // follower content), the sweep's own panel-of-record.
+  await page.getByTestId('new-dashboard').click()
+  const panel = page.locator('.new-dash-pop')
+  await expect(panel).toBeVisible()
+  await page.waitForTimeout(400)
+  const box = await panel.boundingBox()
+  expect(box, 'the popover measures').toBeTruthy()
+  const ratio = box!.width / VW
+  expect(ratio, `the form popover spans >=90vw at 390 (got ${(ratio * 100).toFixed(1)}vw)`).toBeGreaterThanOrEqual(0.9)
+  await page.keyboard.press('Escape')
+
+  expect(failures, 'popover cell: zero failed fetches').toEqual([])
+  await context.close()
+})
+
+test('the coarse-pointer floor at 390: zero interactive boxes under 44px on the defects surface (S-C5)', async ({ browser }) => {
+  const { context, page, failures } = await auditContext(browser)
+  await page.goto('/projects/demo/defects')
+  await page.waitForSelector('[data-testid="defect-search-input"]')
+  await page.waitForTimeout(600)
+
+  // The sweep's own measurement, verbatim: the INT selector's visible
+  // boxes at 390 (coarse pointer) — every one >=44x44 on its OWN box
+  // (the ::before hit-box technique never reads clean here). BEFORE:
+  // 36+ boxes under 44 on this surface; AFTER: zero.
+  const small = await page.evaluate(() => {
+    const INT = 'button, a[href], input, select, textarea, summary, [role="combobox"], [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="option"]'
+    const out: string[] = []
+    for (const el of document.querySelectorAll(INT)) {
+      const cs = getComputedStyle(el)
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue
+      const r = el.getBoundingClientRect()
+      if (r.width < 1 || r.height < 1) continue
+      if (r.width < 44 || r.height < 44) {
+        const tid = (el as HTMLElement).dataset?.testid
+        out.push(`${el.tagName.toLowerCase()}${tid ? `[${tid}]` : ''} ${Math.round(r.width)}x${Math.round(r.height)}`)
+      }
+    }
+    return out
+  })
+  expect(small, `every interactive box is >=44px at coarse pointer (under-44: ${JSON.stringify(small.slice(0, 6))})`).toEqual([])
+
+  expect(failures, 'coarse-floor cell: zero failed fetches').toEqual([])
   await context.close()
 })

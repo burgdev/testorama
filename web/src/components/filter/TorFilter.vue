@@ -2323,6 +2323,7 @@ defineExpose({
         <span class="pop-label">Folder</span>
         <NSelect
           :value="saveFolder"
+          data-testid="filter-save-folder"
           :options="[
             { label: 'No folder', value: '' },
             ...filterGroups.map((g) => ({ label: g.name, value: g.name })),

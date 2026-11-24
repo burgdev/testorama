@@ -518,6 +518,10 @@ function revokeCopy(t: PatToken): string {
 }
 .mcp-hint a {
   color: var(--color-link-text);
+  /* inline-block (audit S-C5, fix-audit-cluster-1): the floor sizes
+   * block boxes — a bare inline link in the hint sentence stays 17px;
+   * the two-word label makes the flow identical at fine pointers */
+  display: inline-block;
 }
 .quiet :deep(svg) {
   flex: none;

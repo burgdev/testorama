@@ -846,6 +846,13 @@ export default { name: 'SettingsView' }
 .about dd {
   margin: 0;
 }
+/* the health endpoint link (audit S-C5): inline-block so the
+ * coarse-pointer floor sizes its box — a bare inline link in the dd
+ * stays 18px tall; the nowrap code span makes the flow identical at
+ * fine pointers */
+.about dd a {
+  display: inline-block;
+}
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 860px */
 @media (max-width: 1023px) {
   .layout {

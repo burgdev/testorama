@@ -196,6 +196,9 @@ td {
 .runlink {
   color: var(--color-link-text);
   text-decoration: none;
+  /* inline-block: the coarse-pointer floor (audit S-C5) sizes block
+   * boxes; a bare inline link in the lane row stays 18px */
+  display: inline-block;
 }
 .runlink:hover {
   text-decoration: underline;

@@ -403,10 +403,29 @@ function scanTriggersInFile(file) {
   const push = (component, line, testid, hover) =>
     out.push({ component, line, testid: testid || null, hover: !!hover })
 
+  /* a trigger's key: the literal attr (data-testid="x"), or a BOUND
+   * key whose value is itself static — a single-quoted expression
+   * literal (:data-testid="'x'") or a template literal carrying a
+   * static prefix (:data-testid="`x-${id}`" — keyMatches reconciles
+   * those against runtime keys). Bare identifiers
+   * (:data-testid="testid" — the shared components' prop
+   * pass-through) stay UNKEYED: their real key lives at the host and
+   * rides the host's own scan or a skip-with-reason (S-C6's ruling).
+   * fix-audit-cluster-1: the acceptance of bound keys replaced the
+   * debt false-positives (runs-props-more-*, label-value-*, … all
+   * carried runtime keys all along). */
+  const keyFromAttr = (s) => {
+    const lit = /(?<![:\w])data-testid="([^"]+)"/.exec(s)
+    if (lit) return lit[1]
+    const bound = /:data-testid="(?:'([^']+)'|`([^`]+)`)"/.exec(s)
+    if (bound) return bound[1] ?? bound[2] ?? null
+    return null
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const L = lines[i]
     // <NSelect ... data-testid="x" — attrs may span lines; scan to the
-    // tag's closing bracket (max 12 lines, naive but the codebase
+    // tag's closing bracket (max 24 lines, naive but the codebase
     // keeps attr values '>' free)
     for (const comp of ['NSelect', 'TorSheet', 'TorDialog']) {
       const open = `<${comp}`
@@ -414,13 +433,13 @@ function scanTriggersInFile(file) {
       if (at === -1) continue
       let testid = null
       let attrSrc = ''
-      for (let j = i; j < Math.min(i + 12, lines.length); j++) {
+      for (let j = i; j < Math.min(i + 24, lines.length); j++) {
         attrSrc += `${lines[j]}\n`
         if (/\/?>\s*$/.test(lines[j]) && j > i) break
         if (j === i && L.slice(at).includes('>')) break
       }
-      const tm = /(?<!:)data-testid="([^"]+)"/.exec(attrSrc)
-      if (tm) testid = tm[1]
+      const tm = keyFromAttr(attrSrc)
+      if (tm) testid = tm
       push(comp, i + 1, testid, false)
     }
     // <TorPopover ... trigger="hover-click"?> — the testid rides the
@@ -441,13 +460,15 @@ function scanTriggersInFile(file) {
             if (/<\/template>/.test(lj)) break
           }
         }
-        const tm = /(?<!:)data-testid="([^"]+)"/.exec(slotSrc)
-        push('TorPopover', i + 1, tm ? tm[1] : null, hover)
+        const tm = keyFromAttr(slotSrc)
+        push('TorPopover', i + 1, tm ?? null, hover)
       }
     }
-    // <TorToolbarMore ... testid="x" (a prop)
+    // <TorToolbarMore ... testid="x" (a prop). The (?!\w) guard
+    // (S-C6): `computed<TorToolbarMoreItem[]>` matched the bare
+    // prefix and filed TYPE ANNOTATIONS as unkeyed triggers
     {
-      const at = L.indexOf('<TorToolbarMore')
+      const at = L.search(/<TorToolbarMore(?!\w)/)
       if (at !== -1) {
         let attrSrc = ''
         for (let j = i; j < Math.min(i + 12, lines.length); j++) {
@@ -455,8 +476,8 @@ function scanTriggersInFile(file) {
           if (/>/.test(lines[j]) && j > i) break
           if (j === i && L.slice(at).includes('>')) break
         }
-        const tm = /(?<![:\w])testid="([^"]+)"/.exec(attrSrc)
-        push('TorToolbarMore', i + 1, tm ? tm[1] : null, false)
+        const tm = /(?<![:\w])(:?testid)="([^"]+)"/.exec(attrSrc)
+        push('TorToolbarMore', i + 1, tm ? tm[2] : null, false)
       }
     }
   }
@@ -689,7 +710,9 @@ function entitySkipReason(rec) {
 const TRIGGER_SKIPS = {
   // — hover-only surfaces with no click-pin key —
   'NavInfoItem@nav/NavInfoItem.vue': 'tooltip: a hover-preview info affordance — hover cells cover the tooltip class at desktop widths; never at 390 (hover is meaningless on touch)',
-  'TorEntityId@ui/TorEntityId.vue': 'the entity-id hover preview: keyed per-instance by the host (no stable testid); the TorPopover section cell captures the engine open',
+  'TorPopover@components/ui/TorEntityId.vue:227': 'the entity-id hover preview: keyed per-instance by the host (the runtime keys entity-id-*); the TorPopover section cell captures the engine open',
+  'TorPopover@components/filter/TorGroupByPicker.vue:293': "the picker's trigger is keyed by its testid prop at the host (defaults 'group-by'; tree/sidebar pass their own) — captured as the host keys (group-by, tree-group-by cells)",
+  'TorPopover@components/ui/TorToolbarMore.vue:53': "the more-menu popover's trigger IS the host's testid prop (cases-toolbar-more, testruns-toolbar-more, …) — captured at those keys; the internal site cannot carry a static one without shadowing the host's",
   // — contexts the demo dataset cannot reach —
   'MergeDefects@defects/MergeDefects.vue': 'requires two selected defects in the triage queue (bulk selection flow) — not reachable in a passive sweep; covered when the defects zone lane specs its journey',
   'merge-target': 'requires two selected defects in the triage queue (bulk selection flow) — not reachable in a passive sweep; covered when the defects zone lane specs its journey',
@@ -698,7 +721,6 @@ const TRIGGER_SKIPS = {
   'space-switcher': 'v-if spaceOptions.length > 1 (App.vue) — the demo carries ONE implicit space (general); the multi-space rendering rides the spaces journeys',
   'space-switcher-mini': 'the rail-mini variant of the space switcher — same 2+ spaces gate as space-switcher',
   'pref-start-project': 'renders only when the default start page IS a project (pref-start-page captured; the project picker mounts conditionally under it)',
-  'registry-group-by': "the lane's group-by DROPDOWN FALLBACK ('shown only when the rail cannot fit') measured ZERO-SIZE at every swept width — suspected dead surface, a FINDINGS candidate routed to the defects zone; captured when that lane makes it reachable",
   'report-tags-btn': 'the tags menu is driven by the run\u2019s tagOptions — the demo run carries no tags (the popover opens empty-less); pending a tagged fixture',
   'compare-base-run': 'the DefectComparePicker mounts with compare-able occurrences — the demo defect lacks the pairing context; rides the compare journeys',
   'compare-current-run': 'the DefectComparePicker mounts with compare-able occurrences — the demo defect lacks the pairing context; rides the compare journeys',
@@ -714,7 +736,6 @@ const TRIGGER_SKIPS = {
   'sg-dialog-stack-pop': 'a popover nested INSIDE the styleguide stacking demo\u2019s first dialog — two levels deep; stack-1 capture shows the nesting engine',
   'cmp-groupby': 'the compare-mode group-by select renders in the matrix grouping bar — conditional on the mode\u2019s grouping context; rides the compare journeys',
   'pt-editor-type': 'the property-type editor opens from a registry row\u2019s edit button (pt-edit-*) — the demo\u2019s registry carries no rows; rides the settings journeys',
-  'result-defect-links-attach': 'renders ZERO-SIZE without existing defect links on the result (the demo result carries none — a hidden interactive element, a FINDINGS candidate); the attach flow rides the defects-links journeys',
   'import-preview': 'the import preview rides a file-picker flow (choose export → preview) — not reachable in a passive sweep; the settings journeys own it',
   'pat-reveal': 'the token reveal only appears inside a COMPLETED mint flow (pat-mint-dialog captured; the reveal is its second step)',
   'sg-dialog-stack-2': 'the second level of the styleguide stacking demo — opens from inside stack-1 (nested layer demo); stack-1 capture shows the nesting engine',
@@ -732,7 +753,8 @@ const TRIGGER_SKIPS = {
  *  { prefix } for the first [data-testid^=prefix] match */
 const OPEN_CLICKS = {
   'filter-dialog': ['filter-expand'],
-  'filter-help': ['filter-help'], // NOTE: the opener button and the panel share the testid — keying debt, surfaced in FINDINGS
+  'filter-help-dialog': ['filter-help'], // S-C6: the PANEL is filter-help-dialog; the OPENER keeps filter-help (the collision died)
+  'result-defect-links-attach': ['detail-tab-defects', 'result-defect-links-attach'], // S-C6: the warm-up tab click makes the attach button render (it measured ZERO-SIZE inside the inactive pane — the old skip died; probe-verified chain)
   'project-create-dialog': ['project-new'],
   'pat-mint-dialog': ['pat-mint-open'],
   'ms-delete-ask': [{ prefix: 'ms-delete-' }],
@@ -865,7 +887,7 @@ const OPEN_ANY_SEL = `${PANEL_SEL}, .n-modal-mask`
 // a panel's identity: tag + leading classes + geometry — identical
 // formula everywhere so the before/after baseline diff is honest
 const PANEL_SIG_EXPR =
-  "p.tagName.toLowerCase() + '|' + [...p.classList].slice(0, 4).join('.') + '|' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) + ',' + Math.round(r.height)"
+  "p.tagName.toLowerCase() + '|' + [...p.classList].join('.') + '|' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) + ',' + Math.round(r.height)"
 // the baseline: signatures of every VISIBLE panel before a click
 const PANEL_BASELINE_JS = `(() =>
   [...document.querySelectorAll('${PANEL_SEL}')]
@@ -1518,6 +1540,7 @@ for (const theme of THEMES) {
               minFontPx: m.minFontPx, minFontExample: m.minFontExample,
               smallInteractive: m.smallInteractive,
               panelWidthRatio: panel ? Math.round((panel.w / vp.w) * 1000) / 1000 : null,
+              panelSig: panel ? panel.sig : null,
               pointer: m.pointer,
             },
             triggersSeen: m.triggersSeen ?? [],
@@ -1970,19 +1993,40 @@ if (axeSkippedCells.length) {
 if (!any && !axeSkippedCells.length) L.push('(none — zero axe color-contrast violations in either theme)')
 else if (!any) L.push('(zero violations on the cells axe DID verify — see the skip list above)')
 
-// 5. the dropdown panel width law (the 73px-dropdown class)
-section('Dropdown panel width (≥90vw on mobile — the measured class)')
+// 5. the dropdown panel width law — TWO grammars since S-C4's fix
+//    change (fix-audit-cluster-1): panels WITHOUT a content-sized law
+//    regress under 90vw at 390; a CONTENT-SIZED panel (the width-law
+//    ruling: min(90vw, max-content) + a floor) regresses by dropping
+//    under its floor or overflowing its ceiling instead — the marker
+//    class rides the panel's signature
+const CONTENT_SIZED_PANELS = [
+  { cls: 'tor-switcher-menu', floor: 240 },
+  { cls: 'tor-dswitch-menu', floor: 240 },
+  { cls: 'tor-ndstart-menu', floor: 240 },
+]
+section('Dropdown panel width (≥90vw on mobile — or the content-sized floor/ceiling)')
 any = false
 for (const c of manifest.cells) {
   const r = c.measurements?.panelWidthRatio
-  if (typeof r === 'number' && c.viewport === 390 && r < 0.9 && c.kind === 'open') {
+  if (typeof r !== 'number' || c.viewport !== 390 || c.kind !== 'open') continue
+  const sig = String(c.measurements?.panelSig ?? '')
+  const cs = CONTENT_SIZED_PANELS.find((m) => sig.includes(m.cls))
+  if (cs) {
+    const w = Math.round(r * c.measurements.viewportWidth)
+    if (w + 0.5 < cs.floor || r > 0.9 + 0.005) {
+      any = true
+      L.push(`- **page**: ${fmtCell(c)} — trigger ${c.trigger}`)
+      L.push(`  - law: L16-adjacent (one modal/overlay engine — id per web/tests/designLaw/laws.ts; the §4.3 table of openspec add-design-system) · the content-sized panel law (the audit's width-law ruling: min(90vw, max-content) + the ${cs.cls} ${cs.floor}px floor — the fix-candidates' S-C4 grammar)`)
+      L.push(`  - measurement: panelWidthRatio ${r} (${Math.round(r * 100)}vw, ${w}px) vs floor ${cs.floor}px / ceiling 90vw — the panel that APPEARED on the click (mask excluded, baseline-diffed)`)
+    }
+  } else if (r < 0.9) {
     any = true
     L.push(`- **page**: ${fmtCell(c)} — trigger ${c.trigger}`)
     L.push(`  - law: L16-adjacent (one modal/overlay engine — id per web/tests/designLaw/laws.ts; the §4.3 table of openspec add-design-system) · the mobile panel law (fix-mobile-parity: the panel spans ≥90vw at 390)`)
     L.push(`  - measurement: panelWidthRatio ${r} (${Math.round(r * 100)}vw) — the panel that APPEARED on the click (mask excluded, baseline-diffed)`)
   }
 }
-if (!any) L.push('(none below 90vw at 390 — review the open cells for near-misses)')
+if (!any) L.push('(none below the laws at 390 — review the open cells for near-misses)')
 
 // 6. the keying debt (unkeyed triggers — the audit's own finding class)
 section('Trigger keying debt (no data-testid — not capturable by key)')
