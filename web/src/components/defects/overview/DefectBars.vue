@@ -24,6 +24,11 @@ export type { BarPoint, PlotBar } from './defectBarsGeometry'
  * Focus lives on the bars, never on the svg (the fix-candidates
  * rule: never both).
  *
+ * E3 (fix-ux-escalations, the owner-greenlit roving tabindex): the
+ * interactive plot is ONE Tab stop — the report's own tree/tab-strip
+ * law (exactly one bar tabindex=0, the rest -1; ←/→ wrap, Home/End
+ * jump, Enter/Space open). The sparkline stays unfocusable.
+ *
  * THE VALUE-LABEL LAW (fix-mobile-defects-comments, the owner's
  * report: "the occurrences chart renders no axis/value labels" — a
  * touch finger has no hover, so the plot's numbers must be ON it):
@@ -116,7 +121,66 @@ function onBar(e: KeyboardEvent, i: number) {
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
     emit('pick', i)
+    return
   }
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  e.preventDefault()
+  const n = renderedCount.value
+  if (n <= 1) return
+  const next =
+    e.key === 'ArrowLeft'
+      ? (activeBar.value - 1 + n) % n
+      : e.key === 'ArrowRight'
+        ? (activeBar.value + 1) % n
+        : e.key === 'Home'
+          ? 0
+          : n - 1
+  if (next === activeBar.value) return
+  focusBar(next)
+}
+
+/** E3 (fix-ux-escalations, the owner-greenlit roving tabindex): the
+ *  interactive plot is ONE Tab stop — exactly one bar carries
+ *  tabindex=0, every other -1; ←/→ walk (wrapping, the pane tabs'
+ *  own law), Home/End jump, Enter/Space open (kept above). The report
+ *  tree rows and the pane tabs already follow this pattern (TreeNodeRow
+ *  rovingKey, PaneTabStrip) — the plot joins them; focus stays on the
+ *  BARS, never the svg (the fix-candidates rule: never both). A click
+ *  or arrow moves the roving tab stop with it, so Tab RETURNS to the
+ *  last bar the reader was on. The sparkline keeps no focus at all. */
+const activeBar = ref(0)
+
+/** the tab RANK of each point: rendered bars (v > 0) count 0..n-1 in
+ *  order; zero bars render nothing and take no rank (both geometry
+ *  paths render the same v > 0 set, so the rank is path-independent) */
+const tabRank = computed(() => {
+  let n = 0
+  return props.points.map((p) => (p.v > 0 ? n++ : -1))
+})
+/** how many bars are focusable (the last rank + 1; 0 when none) */
+const renderedCount = computed(() => {
+  const ranks = tabRank.value
+  return ranks.length ? ranks[ranks.length - 1]! + 1 : 0
+})
+// a data change can drop the roving target — clamp to the live set
+watch(renderedCount, (n) => {
+  if (activeBar.value > n - 1) activeBar.value = Math.max(0, n - 1)
+})
+
+function focusBar(rank: number) {
+  activeBar.value = rank
+  const rects = svgEl.value?.querySelectorAll('[data-testid="defect-bar"]')
+  // SVG elements take focus through the HTMLOrSVGElement mixin —
+  // the NodeList's Element type just cannot see it
+  if (rects && rank < rects.length) (rects[rank] as SVGElement).focus()
+}
+
+/** a click moves the roving stop with the activation (Tab returns to
+ *  the bar the reader used) */
+function onBarClick(i: number) {
+  const rank = tabRank.value[i] ?? -1
+  if (rank >= 0) activeBar.value = rank
+  emit('pick', i)
 }
 
 /** the rendered width: fixed px in the sparkline anatomy; the plot
@@ -169,11 +233,11 @@ const widthStyle = computed(() => {
         :width="b.w"
         :height="b.h"
         :class="{ link: interactive }"
-        :tabindex="interactive ? 0 : undefined"
+        :tabindex="interactive ? (tabRank[i] === activeBar ? 0 : -1) : undefined"
         :role="interactive ? 'link' : undefined"
         :aria-label="b.label"
         data-testid="defect-bar"
-        @click="interactive && emit('pick', i)"
+        @click="interactive && onBarClick(i)"
         @keydown="interactive && onBar($event, i)"
       >
         <title>{{ b.label }}</title>
@@ -205,11 +269,11 @@ const widthStyle = computed(() => {
         :width="b.w"
         :height="b.h"
         :class="{ link: interactive }"
-        :tabindex="interactive ? 0 : undefined"
+        :tabindex="interactive ? (tabRank[i] === activeBar ? 0 : -1) : undefined"
         :role="interactive ? 'link' : undefined"
         :aria-label="b.label"
         data-testid="defect-bar"
-        @click="interactive && emit('pick', i)"
+        @click="interactive && onBarClick(i)"
         @keydown="interactive && onBar($event, i)"
       >
         <title>{{ b.label }}</title>

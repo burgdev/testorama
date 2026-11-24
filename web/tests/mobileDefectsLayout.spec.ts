@@ -170,7 +170,6 @@ describe('the occurrences plot: value labels on the bars', () => {
     expect(bars.length).toBe(2)
     for (const b of bars) {
       expect(b.attributes('role')).toBe('link')
-      expect(b.attributes('tabindex')).toBe('0')
       expect(b.attributes('aria-label')).toBeTruthy()
     }
     // focus NEVER lives on the svg itself (the fix-candidates rule)
@@ -186,6 +185,54 @@ describe('the occurrences plot: value labels on the bars', () => {
     expect(spark.find('[tabindex="0"]').exists()).toBe(false)
     expect(spark.find('[role="link"]').exists()).toBe(false)
     spark.unmount()
+  })
+
+  // E3 (fix-ux-escalations, the owner-greenlit roving tabindex): the
+  // interactive plot is ONE Tab stop — the report's own roving law
+  // (TreeNodeRow / PaneTabStrip): exactly one bar tabindex=0, the rest
+  // -1; ←/→ wrap, Home/End jump, Enter opens; a click moves the stop.
+  it('E3: the plot is ONE Tab stop with roving arrows between the bars', async () => {
+    const w = mount(DefectBars, {
+      props: {
+        points: [
+          { v: 0, label: 'run 0: 0 occurrences' },
+          { v: 2, label: 'run A: 2 occurrences' },
+          { v: 0, label: 'run 1: 0 occurrences' },
+          { v: 5, label: 'run B: 5 occurrences' },
+        ],
+        aria: 'occurrences over runs',
+        interactive: true,
+      },
+      attachTo: document.body,
+    })
+    // zero bars render NOTHING (v-if) — the focusable set is the
+    // rendered bars only: ranks 0..1 over raw indices 1 and 3
+    const bars = () => w.findAll('[data-testid="defect-bar"]')
+    expect(bars().length).toBe(2)
+    const tabOf = (i: number) => bars()[i]!.attributes('tabindex')
+    expect(tabOf(0)).toBe('0') // rank 0 holds the ONE Tab stop
+    expect(tabOf(1)).toBe('-1') // every other bar is -1
+
+    // ←/→ walk the RENDERED set, wrapping (the pane tabs' own law)
+    await bars()[0]!.trigger('keydown', { key: 'ArrowRight' })
+    expect(tabOf(1)).toBe('0') // the stop roved to rank 1
+    expect(tabOf(0)).toBe('-1')
+    await bars()[1]!.trigger('keydown', { key: 'ArrowRight' })
+    expect(tabOf(0)).toBe('0') // wrapped back to rank 0
+    await bars()[0]!.trigger('keydown', { key: 'End' })
+    expect(tabOf(1)).toBe('0')
+    await bars()[1]!.trigger('keydown', { key: 'Home' })
+    expect(tabOf(0)).toBe('0')
+
+    // Enter opens the FOCUSED bar (raw index, the pick payload)
+    await bars()[0]!.trigger('keydown', { key: 'Enter' })
+    // a click moves the roving stop with the activation
+    await bars()[1]!.trigger('click')
+    expect(tabOf(1)).toBe('0')
+    await bars()[1]!.trigger('keydown', { key: ' ' })
+    const picks = w.emitted('pick')
+    expect(picks?.map((p) => p[0])).toEqual([1, 3, 3])
+    w.unmount()
   })
 })
 

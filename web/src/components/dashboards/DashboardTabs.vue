@@ -614,12 +614,20 @@ defineExpose({
          variant) + the ONE More trigger (the shell's grammar) — the
          34px underline strip and its right cluster never render at
          this tier (Edit included: D4, "Hidden" — the sheet carries
-         the honest note) -->
+         the honest note). E2 (fix-ux-escalations): ON A BOARD ROUTE
+         the chips yield too — the page's h1 names the board once and
+         the More trigger (its sheet carries every board, searchable)
+         IS the compact switcher, the overflow law's own limit: at
+         390 the measured strip fits ~1 chip and everything collapses
+         behind More. Other children (manage) keep their chips — no
+         h1 duplicates a board name there. -->
     <div
       v-if="compact"
       class="dchips-row"
+      :class="{ 'only-more': onBoard }"
     >
       <nav
+        v-if="!onBoard"
         ref="chipsEl"
         class="dchips"
         role="tablist"
@@ -1135,6 +1143,13 @@ defineExpose({
   min-width: 0;
   border-bottom: 1px solid var(--color-border-subtle);
   padding-bottom: var(--tor-space-2);
+}
+/* E2 (fix-ux-escalations): on a board route the chips yield to the
+ * h1 and the More trigger carries the row alone — it keeps the RIGHT
+ * edge it always had (the strip's overflow end), never jumps to the
+ * row's start */
+.dchips-row.only-more {
+  justify-content: flex-end;
 }
 /* the chips ARE the picker's narrow variant (TorFilterPicker's
  * tfp-navstrip/tfp-navchip grammar, fable-decided): a horizontally

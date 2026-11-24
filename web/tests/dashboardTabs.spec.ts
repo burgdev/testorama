@@ -488,3 +488,62 @@ describe('the right cluster: ⟳ refresh + ⛶ fullscreen (§5.1, slice D)', () 
     w.unmount()
   })
 })
+
+// ── E2 (fix-ux-escalations): the board name reads ONCE at compact ──────
+// On a board route at ≤640 the page's h1 is the "you are here" — the
+// chip strip yields its name-bearing row and the More trigger (its
+// sheet carries every board, searchable) IS the compact switcher: the
+// overflow law's own limit (at 390 the measured strip fits ~1 chip).
+// Other children (manage) keep their chips — no h1 duplicates a board
+// name there.
+
+describe('E2 (fix-ux-escalations): the chips yield to the h1 on board routes at compact', () => {
+  function stubCompact(on: boolean) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((q: string) => ({ matches: on ? q.includes('max-width: 640px)') : !q.includes('max-width: 640px)'), addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    )
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('compact + board route: no chip tablist, the More trigger stays as the switcher', async () => {
+    stubCompact(true)
+    routeState.name = 'board'
+    routeState.params = { project: 'demo', dashboardId: 'p1' }
+    const w = await mountTabs()
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(false)
+    expect(w.find('.dchips').exists()).toBe(false)
+    // the switcher role lives on: the More trigger with the TOTAL count
+    // (the file's fork-flow tests can bleed copies into a later mount's
+    // store — the E2 law is presence, never an exact census)
+    const more = w.find('[data-testid="dashboard-more-trigger"]')
+    expect(more.exists()).toBe(true)
+    expect(more.text()).toMatch(/\d/)
+    // the wide strip never rendered at this tier either
+    expect(w.find('.dtabs-list').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('compact + manage route: the chips STAY (no h1 duplicates a board there)', async () => {
+    stubCompact(true)
+    routeState.name = 'dashboards-manage'
+    const w = await mountTabs()
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
+    // at least the three seeded boards render as chips (the fork-flow
+    // tests can bleed copies in — presence is the law, not the census)
+    expect(w.findAll('[role="tab"]').length).toBeGreaterThanOrEqual(3)
+    w.unmount()
+  })
+
+  it('wide + board route: the chip strip is the compact tier\u2019s only — the underline strip renders', async () => {
+    stubCompact(false)
+    routeState.name = 'board'
+    routeState.params = { project: 'demo', dashboardId: 'p1' }
+    const w = await mountTabs()
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
+    expect(w.find('.dtabs-list').exists()).toBe(true)
+    w.unmount()
+  })
+})

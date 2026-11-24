@@ -17,14 +17,24 @@
  *          the fullscreen z fix
  *   ask 9  the defect view: the same treatment
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
 import TorSheet from '@/components/ui/TorSheet.vue'
 import { useScrollFold } from '@/composables/useScrollFold'
+
+// E1's behavioral tier: the sidebar fetches groupings/settings/tree
+// through BOTH api and swrApi — the mock needs buildUrl (reportCache
+// resolves its cache keys through it) or every tree load dies quietly
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  buildUrl: (p: string) => new URL(`http://test${p}`),
+}))
 
 const read = (rel: string) => readFileSync(join(import.meta.dirname, '..', 'src', rel), 'utf8')
 const styleOf = (src: string) => src.slice(src.indexOf('<style'), src.lastIndexOf('</style>'))
@@ -44,6 +54,7 @@ const REGROW = read('components/defects/RegistryRow.vue')
 const CHROME = read('styles/detail-chrome.css').toString()
 const DETAIL = read('components/report/ComposedResultDetail.vue')
 const BOTTOMBAR = read('components/nav/BottomBar.vue')
+const SIDEBAR = read('components/report/ResultsTreeSidebar.vue')
 
 /** THE AUDIT PIN (add-frontend-audit task 4 — the standing suite's
  *  unit tier): the fold composable's 32/8 hysteresis + range guard,
@@ -410,5 +421,151 @@ describe('ask 1: the detail sheet toggles the chrome class (live DOM)', () => {
     await w.setProps({ open: true } as never)
     w.unmount()
     expect(documentElement.classList.contains('tor-detail-open')).toBe(false)
+  })
+})
+
+// ── E1 (fix-ux-escalations): Group + Sort fold into the ⋯ menu at ≤640 ──
+// The designer's proposal, owner-greenlit: at compact the grouping row
+// and its sort twin fold out of the tree's head (the toolbar stopped
+// filling half a 390 screen before the tree); the ⋯ menu carries them
+// as named drills with their current values shown. Above 640 NOTHING
+// changes — the desktop toolbar keeps every row in place.
+
+describe('E1 (fix-ux-escalations): the grouping row folds out of the compact toolbar', () => {
+  it('the report asks the sidebar for the fold; the fold is prop+tier gated, never a blanket CSS death', () => {
+    // the prop rides the report's sidebar usage
+    expect(REPORT).toContain(':fold-head-compact="true"')
+    // the head folds ONLY behind the host's ask AND the tier — embeds
+    // (the compare view's sidebar) and featureless jsdom keep the head
+    expect(SIDEBAR).toContain('v-if="!hideGroupBy && !headFolded"')
+    expect(SIDEBAR).toContain('!!props.foldHeadCompact && compactTier.value')
+    // the flat list's sort row folds the SAME way — inside the tier's
+    // own media block (the 640 literal, viewport.ts's law), never a
+    // global rule
+    const media = REPORT.slice(REPORT.indexOf('@media (max-width: 640px)'))
+    expect(media).toContain('.rp-flat-head')
+    expect(media).toContain('display: none')
+    // the wide tier keeps every handle: the head-tools mount, the
+    // flat-head renders, the icon-only sort trigger lives in both
+    expect(REPORT).toContain('#head-tools')
+    expect(REPORT).toContain('class="rp-flat-head"')
+    expect(REPORT).toContain('class="rp-sortbtn rp-sortbtn-ico"')
+  })
+
+  it('the ⋯ menu carries Group and Sort as named drills with their current values (compact only)', () => {
+    expect(REPORT).toContain('data-testid="menu-group"')
+    expect(REPORT).toContain('data-testid="menu-sort"')
+    expect(REPORT).toContain('data-testid="menu-back"')
+    expect(REPORT).toContain('rp-menu-drill-val')
+    expect(REPORT).toContain('{{ menuGroupLabel }}')
+    expect(REPORT).toContain('{{ orderLabel }}')
+    // the drills render only inside the menu's compact branch
+    const menu = REPORT.slice(REPORT.indexOf('ref="menuEl"'))
+    expect(menu).toContain('v-if="compact"')
+    // a drill SWAPS the panel (the menu stays open), a pick closes it,
+    // and closing resets the page — the menu is a means, not a place
+    expect(REPORT).toContain("menuPage.value = 'root'")
+    // the sidebar stays the one owner of grouping state: the menu
+    // drives its exposed seam, never a lifted copy
+    expect(REPORT).toContain('treeRef.value?.pickGroup(v)')
+  })
+
+  it('BEHAVIORAL: the head folds at the tier when the host asks, stays wide without the ask', async () => {
+    // the tier truth is matchMedia (viewport.ts): stub the compact
+    // query ON before mount, OFF in the second mount — the same
+    // makeMql shape the compact suites use
+    const stubTier = (compact: boolean) => {
+      const mql = { matches: compact, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+      vi.stubGlobal('matchMedia', vi.fn((q: string) => ({
+        matches: q.includes('max-width: 640px)') ? compact : !compact,
+        addEventListener: mql.addEventListener,
+        removeEventListener: mql.removeEventListener,
+      })))
+    }
+    const ResultsTreeSidebar = (await import('@/components/report/ResultsTreeSidebar.vue')).default
+    // the tree answers: root '' → the group; the expanded group 'g' →
+    // a LEAF (a group feeding itself would recurse forever — the
+    // groupingSettings stubApi law)
+    const groupNode = { type: 'group' as const, key: 'g', name: 'Web', path: 'g', counters: { total: 1, passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0 }, expandable: true }
+    const leafNode = { type: 'result' as const, key: 'leaf', name: 'a test', path: 'g', counters: { total: 1, passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0 }, expandable: false, result: { id: 'leaf', caseId: 'c', stableKey: 'sk', status: 'passed', duration: 1, startMs: 1, stopMs: 2, retryOf: '', isLatest: true, flaky: false, flakyHint: false, seq: 1, createdAt: 1, name: 'a test' } }
+    apiMock.mockImplementation((url: string | URL, opts?: { params?: Record<string, string | number | undefined> }) => {
+      const u = String(url)
+      if (u.includes('/results/groupings')) return Promise.resolve({ data: [{ key: 'suite', label: 'Suites' }] })
+      if (u.includes('/report/settings')) return Promise.resolve({ data: {} })
+      if (u.includes('/me/prefs')) return Promise.resolve({ data: [] })
+      if (u.includes('/results/tree')) {
+        const node = String(opts?.params?.node ?? '')
+        return Promise.resolve({ data: { groupBy: 'suite', levels: ['suite'], node, nodeName: node, children: [node ? leafNode : groupNode], truncated: false, totalChildren: 1, results: 1 } })
+      }
+      return Promise.resolve({ data: {} })
+    })
+
+    setActivePinia(createPinia())
+    // settle the prefs plane (the sidebar's groupings fetch parks on
+    // prefs.whenSettled() while auth is 'loading' — anonymous is the
+    // honest jsdom posture, the dashboardTabs precedent)
+    ;(await import('@/stores/auth')).useAuthStore().$patch({ status: 'anonymous' })
+    stubTier(true)
+    let w = mount(ResultsTreeSidebar, { props: { project: 'demo', testrunId: 'r1', foldHeadCompact: true }, attachTo: document.body })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(w.find('.tree-head').exists()).toBe(false)
+    // the tree itself still renders below the fold (the head is the only thing that left)
+    expect(w.find('[data-testid="results-tree"]').exists()).toBe(true)
+    w.unmount()
+
+    // WITHOUT the ask the head stays at every tier (the embed law)
+    w = mount(ResultsTreeSidebar, { props: { project: 'demo', testrunId: 'r1', foldHeadCompact: false }, attachTo: document.body })
+    await flushPromises()
+    expect(w.find('.tree-head').exists()).toBe(true)
+    w.unmount()
+    vi.unstubAllGlobals()
+
+    // and at the wide tier the host's ask changes nothing
+    stubTier(false)
+    setActivePinia(createPinia())
+    w = mount(ResultsTreeSidebar, { props: { project: 'demo', testrunId: 'r1', foldHeadCompact: true }, attachTo: document.body })
+    await flushPromises()
+    expect(w.find('.tree-head').exists()).toBe(true)
+    expect(w.find('[data-testid="tree-group-by"]').exists()).toBe(true)
+    w.unmount()
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  it('BEHAVIORAL: the exposed grouping seam answers the menu (options, label, pick)', async () => {
+    const ResultsTreeSidebar = (await import('@/components/report/ResultsTreeSidebar.vue')).default
+    apiMock.mockImplementation((url: string | URL) => {
+      const u = String(url)
+      if (u.includes('/results/groupings')) return Promise.resolve({ data: [{ key: 'suite', label: 'Suites' }, { key: 'story', label: 'Stories' }] })
+      if (u.includes('/report/settings')) return Promise.resolve({ data: {} })
+      if (u.includes('/me/prefs')) return Promise.resolve({ data: [] })
+      if (u.includes('/results/tree'))
+        return Promise.resolve({ data: { groupBy: 'suite', levels: ['suite'], node: '', nodeName: '', children: [], truncated: false, totalChildren: 0, results: 0 } })
+      return Promise.resolve({ data: {} })
+    })
+    setActivePinia(createPinia())
+    ;(await import('@/stores/auth')).useAuthStore().$patch({ status: 'anonymous' })
+    const w = mount(ResultsTreeSidebar, { props: { project: 'demo', testrunId: 'r1', offerFlat: true }, attachTo: document.body })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    const seam = w.vm as unknown as {
+      groupingOptions: { value: string; label: string }[]
+      groupingLabel: string
+      groupingActive: string
+      pickGroup: (v: string) => void
+    }
+    // Flat is pinned first (offerFlat), then the fetched groupings
+    expect(seam.groupingOptions.map((g) => g.value)).toEqual(['flat', 'suite', 'story'])
+    expect(seam.groupingLabel).toBe('Suites')
+    expect(seam.groupingActive).toBe('suite')
+    seam.pickGroup('story')
+    await flushPromises()
+    expect((w.vm as unknown as { groupingActive: string }).groupingActive).toBe('story')
+    expect(w.emitted('group-by')?.at(-1)).toEqual(['story'])
+    w.unmount()
+    document.body.innerHTML = ''
   })
 })

@@ -600,12 +600,15 @@ function switchBoard(id: string | null) {
  *  (the report's run switcher, the compare run + Compare leaf, the
  *  board's dashboard select). On plain section routes the section
  *  leaf IS the last segment and stays. Every visible segment keeps
- *  its title; the ellipsis carries the folded labels as its title. */
+ *  its title; the ellipsis carries the folded labels as its title.
+ *  E2 (fix-ux-escalations): at compact the BOARD tail yields to the
+ *  page's h1 (the name reads once) — no tail, no ellipsis; the
+ *  section link is the trail's last segment instead. */
 const crumbHasTail = computed(
   () =>
     (!!project.value && onReport.value) ||
     (!!project.value && onCompare.value && !!reportRunId.value) ||
-    (onBoard.value && boardOptions.value.length > 0),
+    (!compact.value && onBoard.value && boardOptions.value.length > 0),
 )
 const crumbEllipsisTitle = computed(() => {
   const parts: string[] = []
@@ -1150,9 +1153,12 @@ async function onUserMenu(key: string | number) {
                needs NO project in scope (M10): Settings and Storage name
                themselves after the root. COMPACT (R2): the section folds
                behind the ellipsis when a tail follows — the page's h1 and
-               the active tab already carry it. -->
+               the active tab already carry it. E2 (fix-ux-escalations):
+               at compact on a board there is no tail anymore (the board
+               segment below yields to the h1), so the section LINK is
+               the trail's last segment at every tier. -->
           <router-link
-            v-if="sectionLabel && onBoard && !compact"
+            v-if="sectionLabel && onBoard"
             class="crumb-section link"
             :to="{ name: 'dashboards', params: projectParams(project) }"
           >
@@ -1212,7 +1218,10 @@ async function onUserMenu(key: string | number) {
               aria-current="page"
             >Compare</span>
           </template>
-          <template v-if="onBoard && boardOptions.length">
+          <!-- E2 (fix-ux-escalations): the board tail is the WIDE tier's —
+               at compact the page's h1 names the board once and the
+               trail ends at the Dashboards section link -->
+          <template v-if="!compact && onBoard && boardOptions.length">
             <span
               class="crumb-sep"
               aria-hidden="true"

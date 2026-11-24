@@ -73,6 +73,7 @@ import { orderLeavesByStart } from '@/lib/treeOrder'
 import { mergeLevel, treeRowKey } from '@/lib/treeMerge'
 import { treeScopeKey, useTreeStateStore } from '@/stores/treeState'
 import { usePrefsStore } from '@/stores/prefs'
+import { useViewport } from '@/lib/viewport'
 import TreeNodeRow from './TreeNodeRow.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
@@ -132,6 +133,14 @@ const props = defineProps<{
   /** plain-block mode: the sidebar renders in document flow (no own
    *  height, no inner scroll) — the report's left column scrolls. */
   flow?: boolean
+  /** E1 (fix-ux-escalations, the owner-greenlit fold): at the compact
+   *  tier (≤ 640) the grouping row — the group-by dropdown, the level
+   *  rail, the head-tools — folds OUT of the tree's head; the host's
+   *  ⋯ menu carries Group/Sort as named drills instead (the report
+   *  toolbar stopped filling half a 390 screen before the tree).
+   *  Above 640 nothing changes — the desktop toolbar is untouched.
+   *  Embeds (compare) keep their head at every tier (default false). */
+  foldHeadCompact?: boolean
   /** initial-expansion law (add-report-redesign task 4.1):
    *  'level-1' = every root group opens; 'first-failure' = level 1
    *  open + auto-opens down to the first failed/broken result. */
@@ -221,6 +230,13 @@ function validGroupBy(v: string | undefined): string {
 }
 const customLabel = ref('')
 const menuOpen = ref(false)
+
+/** E1 (fix-ux-escalations): the compact tier truth for the head fold —
+ *  the tier law's one source (viewport.ts), guarded so featureless
+ *  environments (jsdom, exotic embedders) keep the wide posture. */
+const { compact: compactTier } = useViewport()
+/** the head folds ONLY when the host asked AND the tier is compact */
+const headFolded = computed(() => !!props.foldHeadCompact && compactTier.value)
 const root = ref<TreeNode[]>([])
 const childrenOf = reactive(new Map<string, TreeNode[]>())
 /** child path → the group node whose level contains it (groups only —
@@ -1048,7 +1064,19 @@ async function refresh() {
   await load({ keepSelection: true })
 }
 
-defineExpose({ refresh })
+defineExpose({
+  refresh,
+  /** E1 (fix-ux-escalations): the compact ⋯ menu needs the grouping
+   *  state THIS sidebar owns (the option list, the current label, the
+   *  pick path with its session + durable memory) — the head's own
+   *  dropdown stays the wide-tier control, the menu is its compact
+   *  twin over the same seam. No state is lifted; the exposed refs
+   *  unwrap on the instance. */
+  groupingOptions: options,
+  groupingLabel: currentLabel,
+  groupingActive: effectiveGroupBy,
+  pickGroup: pickFixed,
+})
 
 /** custom-label TYPING: ~300ms trailing debounce — one fetch per pause,
  *  not per keystroke (review F7). A committed custom label is the last
@@ -1167,7 +1195,7 @@ function select(node: TreeNode) {
          parent renders its own grouping tabs (hideGroupBy: the detail
          view's tab bar is the control, the tree just follows) -->
     <div
-      v-if="!hideGroupBy"
+      v-if="!hideGroupBy && !headFolded"
       class="tree-head"
     >
       <div class="tree-menu">

@@ -2555,6 +2555,38 @@ const menuItems = computed<MenuItem[]>(() => [
 const menuOpen = ref(false)
 const menuEl = ref<HTMLElement | null>(null)
 
+// ── E1 (fix-ux-escalations, the owner-greenlit fold) ───────────────────
+// At compact the grouping row and its sort twin fold out of the tree's
+// head (fold-head-compact on the sidebar; the flat list's sort row
+// folds the same way) — the ⋯ menu carries them as NAMED drills
+// ("Group: Suites", "Sort: Run order") whose panel swap shows the
+// option list with a Back row. One roving handler covers every page
+// (it re-reads the live DOM); a pick closes the menu, a drill keeps it
+// open and lands focus on the new page's first row.
+type MenuPage = 'root' | 'group' | 'sort'
+const menuPage = ref<MenuPage>('root')
+watch(menuOpen, (o) => {
+  if (!o) menuPage.value = 'root'
+})
+function menuDrill(page: MenuPage) {
+  menuPage.value = page
+  void nextTick(() => {
+    menuEl.value?.querySelectorAll<HTMLButtonElement>('.rp-menu-item:not([disabled])')[0]?.focus()
+  })
+}
+/** the sidebar stays the one owner of grouping state — the menu reads
+ *  its exposed seam (mounted even while v-show-hidden in flat mode) */
+const menuGroupOptions = computed(() => treeRef.value?.groupingOptions ?? [])
+const menuGroupLabel = computed(() => treeRef.value?.groupingLabel ?? '')
+function menuPickGroup(v: string) {
+  treeRef.value?.pickGroup(v)
+  menuOpen.value = false
+}
+function menuPickSort(v: string) {
+  orderKey.value = v
+  menuOpen.value = false
+}
+
 /** WAI-ARIA: opening with ↓ lands on the first item, ↑ on the last */
 function openMenu(from: 'first' | 'last') {
   menuOpen.value = true
@@ -2632,7 +2664,16 @@ const externalHref = computed(() =>
 // Declared BEFORE the boot watcher: that watcher is immediate — it
 // subscribes during setup, so the state it touches must already exist.
 const live = useLiveStore()
-const treeRef = ref<{ refresh: () => Promise<void> } | null>(null)
+/** the sidebar's exposed seam: refresh + E1's grouping surface (the
+ *  compact ⋯ menu drives the same state the head's dropdown owns) */
+interface TreeSidebarSeam {
+  refresh: () => Promise<void>
+  groupingOptions: { value: string; label: string; icon?: string }[]
+  groupingLabel: string
+  groupingActive: string
+  pickGroup: (v: string) => void
+}
+const treeRef = ref<TreeSidebarSeam | null>(null)
 /** THE NEW-ITEMS LAW (§8.5 row 2) on the report's own list surface:
  *  arrivals from a background true-up land only at the top of a
  *  newest-first order with the pointer clear — anything else waits in
@@ -3270,6 +3311,111 @@ const durationText = computed(() => {
               class="rp-pop-in rp-menu"
               @keydown="onMenuKeydown"
             >
+              <!-- E1 (fix-ux-escalations): at compact the grouping row and
+                   its sort twin fold out of the tree's head — the menu
+                   carries them as named drills with their CURRENT value
+                   shown; a drill swaps the panel to the option list
+                   (Back returns). Above 640 none of this renders: the
+                   desktop toolbar is unchanged. -->
+              <template v-if="compact">
+                <template v-if="menuPage === 'root'">
+                  <button
+                    type="button"
+                    class="rp-menu-item rp-menu-drill tor-ring-inset"
+                    role="menuitem"
+                    data-testid="menu-group"
+                    @click="menuDrill('group')"
+                  >
+                    <span class="rp-menu-drill-name">Group</span>
+                    <span class="rp-menu-drill-val">{{ menuGroupLabel }}</span>
+                    <TorIcon
+                      class="rp-menu-drill-caret"
+                      name="chevron-right"
+                      :size="12"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    class="rp-menu-item rp-menu-drill tor-ring-inset"
+                    role="menuitem"
+                    data-testid="menu-sort"
+                    @click="menuDrill('sort')"
+                  >
+                    <span class="rp-menu-drill-name">Sort</span>
+                    <span class="rp-menu-drill-val">{{ orderLabel }}</span>
+                    <TorIcon
+                      class="rp-menu-drill-caret"
+                      name="chevron-right"
+                      :size="12"
+                    />
+                  </button>
+                </template>
+                <template v-else>
+                  <button
+                    type="button"
+                    class="rp-menu-item rp-menu-back tor-ring-inset"
+                    role="menuitem"
+                    data-testid="menu-back"
+                    @click="menuDrill('root')"
+                  >
+                    <TorIcon
+                      name="chevron-left"
+                      :size="13"
+                    />
+                    <span>Back</span>
+                  </button>
+                  <p class="rp-menu-cap">
+                    {{ menuPage === 'group' ? 'Group by' : 'Sort by' }}
+                  </p>
+                  <template v-if="menuPage === 'group'">
+                    <button
+                      v-for="g in menuGroupOptions"
+                      :key="g.value"
+                      type="button"
+                      class="rp-menu-item tor-ring-inset"
+                      role="menuitemradio"
+                      :aria-checked="treeRef?.groupingActive === g.value"
+                      :data-testid="`menu-group-${g.value}`"
+                      @click="menuPickGroup(g.value)"
+                    >
+                      <span class="rp-menu-opt">{{ g.label }}</span>
+                      <span
+                        v-if="treeRef?.groupingActive === g.value"
+                        class="rp-menu-check"
+                        aria-hidden="true"
+                      >✓</span>
+                    </button>
+                    <!-- the honest D4-style note: the ad-hoc Custom label
+                         editor is the wide tier's dropdown affordance -->
+                    <p class="rp-menu-note">
+                      Custom label needs a wider screen
+                    </p>
+                  </template>
+                  <template v-else-if="menuPage === 'sort'">
+                    <button
+                      v-for="o in ORDERS"
+                      :key="o.value"
+                      type="button"
+                      class="rp-menu-item tor-ring-inset"
+                      role="menuitemradio"
+                      :aria-checked="orderKey === o.value"
+                      :data-testid="`menu-sort-${o.value}`"
+                      @click="menuPickSort(o.value)"
+                    >
+                      <span class="rp-menu-opt">{{ o.label }}</span>
+                      <span
+                        v-if="orderKey === o.value"
+                        class="rp-menu-check"
+                        aria-hidden="true"
+                      >✓</span>
+                    </button>
+                  </template>
+                </template>
+                <div
+                  class="rp-menu-sep"
+                  aria-hidden="true"
+                />
+              </template>
               <button
                 v-for="item in menuItems"
                 :key="item.key"
@@ -3764,6 +3910,7 @@ const durationText = computed(() => {
               :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
               :offer-flat="true"
               :order="orderKey"
+              :fold-head-compact="true"
               flow
               @select="(node: TreeNode | null) => {
                 if (node?.type === 'result' && node.result) selectResult(node.result)
@@ -5925,6 +6072,55 @@ const durationText = computed(() => {
 .rp-menu {
   min-width: 180px;
 }
+/* E1 (fix-ux-escalations): the compact Group/Sort drills — a named
+ * control with its CURRENT value muted beside it and a chevron cue;
+ * the drill pages carry a caption, option rows with the check on the
+ * current pick, and the honest custom-label note */
+.rp-menu-drill-name,
+.rp-menu-back span {
+  color: var(--color-text-primary);
+}
+.rp-menu-drill-val {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+.rp-menu-drill-caret {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.rp-menu-back {
+  color: var(--color-text-secondary);
+}
+.rp-menu-cap {
+  margin: 2px 0;
+  padding: 0 10px;
+  font-size: var(--tor-text-min);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+.rp-menu-opt {
+  flex: 1;
+  min-width: 0;
+}
+.rp-menu-check {
+  color: var(--color-nav-item-text-active);
+}
+.rp-menu-note {
+  margin: 2px 0 4px;
+  padding: 0 10px;
+  font-size: var(--tor-text-min);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+.rp-menu-sep {
+  height: 1px;
+  margin: 4px -4px;
+  background: var(--color-border-default);
+}
 .rp-menu-item {
   display: flex;
   align-items: center;
@@ -6254,6 +6450,11 @@ const durationText = computed(() => {
   }
   /* the pane tabs' compact padding lives in the shared PaneTabStrip's
    * own ≤640 block now (the strip is its component) */
+  /* E1 (fix-ux-escalations): the flat list's sort row folds with the
+   * tree head — the ⋯ menu's Sort drill is the compact handle */
+  .rp-flat-head {
+    display: none;
+  }
 }
 </style>
 

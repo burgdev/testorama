@@ -226,3 +226,43 @@ describe('the board-route breadcrumb (UX batch 2–4)', () => {
     w.unmount()
   })
 })
+
+// ── E2 (fix-ux-escalations): the board name reads ONCE at compact ──────
+// The owner-greenlit dedup: at ≤640 the page's h1 is the "you are here"
+// — the crumb's board tail (the dashboard selector) yields, so the
+// trail ends at the Dashboards section link and no ellipsis folds.
+// Above 640 the four-segment trail is unchanged.
+
+describe('E2 (fix-ux-escalations): the board crumb tail yields to the h1 at compact', () => {
+  function stubCompact(on: boolean) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((q: string) => ({ matches: on ? q.includes('max-width: 640px)') : !q.includes('max-width: 640px)'), addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    )
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('at compact: no dashboard selector, no ellipsis — the section LINK is the trail\u2019s last segment', async () => {
+    stubCompact(true)
+    const w = await mountApp()
+    // the board tail (the fourth segment) is gone
+    expect(w.find('[data-testid="dashboard-switcher"]').exists()).toBe(false)
+    // no tail ⇒ no fold: the ellipsis is gone too
+    expect(w.find('.crumb-ellipsis').exists()).toBe(false)
+    // the section link carries the trail alone (the h1 names the board)
+    const dashLink = w.find('.crumb-section.link')
+    expect(dashLink.exists()).toBe(true)
+    expect(dashLink.text()).toContain('Dashboards')
+    w.unmount()
+  })
+
+  it('above 640 the FOUR segments stand (the desktop trail is unchanged)', async () => {
+    stubCompact(false)
+    const w = await mountApp()
+    expect(w.find('[data-testid="dashboard-switcher"]').exists()).toBe(true)
+    expect(w.find('.crumb-section.link').text()).toContain('Dashboards')
+    w.unmount()
+  })
+})

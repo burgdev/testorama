@@ -291,8 +291,12 @@ describe('DashboardRuntime — the tier owns the grid', () => {
       expect(st).not.toContain('grid-column')
       expect(st).not.toContain('grid-row')
     }
-    // heights: h×ROW_H + (h-1)×GAP — the honest footprint (B0-03)
-    expect(cs[0].attributes('style')).toContain(`height: ${stackHeight(4)}px`)
+    // heights: h×ROW_H + (h-1)×GAP — the honest footprint (B0-03);
+    // I2 (audit cluster 2): a KPI tile drops to its CONTENT at compact
+    // — no inline height at all (the 150px pairing floor rides the
+    // .cell.kpi flex basis), so "Pass rate 0.0%" never sits in an
+    // empty 190px card; the chart widgets keep their honest heights
+    expect(cs[0].attributes('style')).toBeUndefined()
     expect(cs[4].attributes('style')).toContain(`height: ${stackHeight(7)}px`)
     // the KPI pair flag drives the 2-up flex floor (CSS pin below)
     expect(cs[0].classes()).toContain('kpi')
@@ -363,17 +367,17 @@ describe('DashboardTabs — the strip per tier', () => {
     w.unmount()
   })
 
-  it('COMPACT: the 24px chip strip replaces the underline strip; ⟳/⛶/Edit never render (D4: "Hidden")', async () => {
+  it('COMPACT on a board route: the chips YIELD to the More switcher (E2: the name once); ⟳/⛶/Edit never render', async () => {
+    routeState.name = 'board'
     const w = await mountTabs({ c: makeMql(true), n: makeMql(false) }, { projectDefault: 'p1' })
     expect(w.find('.dtabs').exists()).toBe(false)
-    const chips = w.find('.dchips')
-    expect(chips.exists()).toBe(true)
-    expect(chips.attributes('role')).toBe('tablist')
-    expect(chips.attributes('data-scroll')).toBeDefined()
-    const tabs = w.findAll('[role="tab"]')
-    expect(tabs).toHaveLength(3)
-    expect(tabs[0].attributes('aria-selected')).toBe('true')
-    expect(tabs[1].attributes('href')).toContain('/demo/dashboards/p2') // real hrefs, middle-click law
+    // E2's contract on the board route at compact: the chips YIELD (the
+    // name renders once — the header's); the More trigger is the
+    // switcher (its sheet carries every board, searchable); the chips'
+    // home is the manage route (the tier-flip test covers them there)
+    expect(w.find('.dchips').exists()).toBe(false)
+    const more = w.find('[data-testid="dashboard-more-trigger"]')
+    expect(more.exists()).toBe(true) // the switcher trigger (the count badge on it)
     // the toolbar collapsed: no ⟳, no ⛶, no Edit — D4's "Hidden"
     expect(w.find('[data-testid="board-refresh"]').exists()).toBe(false)
     expect(w.find('[data-testid="board-fullscreen"]').exists()).toBe(false)
@@ -439,6 +443,7 @@ describe('DashboardTabs — the strip per tier', () => {
   })
 
   it('a live tier flip wide → compact swaps the strip in place (the chips answer the keyboard walk)', async () => {
+    routeState.name = 'dashboards-manage' // E2: the chips' home at compact (board routes take the More-switcher)
     const c = makeMql(false)
     const n = makeMql(false)
     const w = await mountTabs({ c, n }, { projectDefault: 'p1' })
