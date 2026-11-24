@@ -105,7 +105,7 @@ func (s *Service) SnapshotDefectIssue(ctx context.Context, project, defectID, ba
 	}
 	var minAt int64
 	err = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT COUNT(DISTINCT testrun_id), COALESCE(MIN(created_at), 0) FROM defect_occurrences WHERE defect_id = ?`),
+		`SELECT COUNT(DISTINCT testrun_id), COALESCE(MIN(created_at), 0) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'`),
 		defectID).Scan(&snap.RunCount, &minAt)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("defect issue run count: %w", err)
@@ -129,7 +129,7 @@ func (s *Service) issueRunEnv(ctx context.Context, defectID string) (*RunEnv, er
 		`SELECT o.testrun_id FROM defect_occurrences o
 		 LEFT JOIN test_results r ON r.id = o.result_id
 		 JOIN testruns l ON l.id = o.testrun_id
-		 WHERE o.defect_id = ? AND (r.id IS NULL OR r.hidden = 0) AND l.hidden = 0
+		 WHERE o.defect_id = ? AND o.link_kind = 'match' AND (r.id IS NULL OR r.hidden = 0) AND l.hidden = 0
 		 ORDER BY o.created_at DESC LIMIT 1`), defectID).Scan(&runID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil // no runs yet — the environment section renders empty

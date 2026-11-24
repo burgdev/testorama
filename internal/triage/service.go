@@ -75,9 +75,17 @@ type Service struct {
 	retriMu    sync.Mutex
 	retri      map[string]*reTriageRun
 	retriLanes map[string]*retriageLane
-	// overrideLoadCount counts overriddenDefectsTx loads (the per-batch
-	// cache's pinned contract: one per project per consumer batch, never
-	// one per failure; tests read it, nothing else).
+	// backfillMu + backfills hold the custom-pattern backfill jobs'
+	// live state (add-custom-patterns task 8): one in-memory run per
+	// pattern, cancelable, chunked. Lazy map (hand-built test services
+	// never start a job).
+	backfillMu sync.Mutex
+	backfills  map[string]*patternBackfillRun
+	// overrideLoadCount counts the tier-0 custom-pattern loads (the
+	// per-batch cache's pinned contract: one per project per consumer
+	// batch, never one per failure; tests read it, nothing else). The
+	// name predates the override tier's retirement — the counter now
+	// watches its successor, same law.
 	overrideLoadCount atomic.Int64
 	// The plugin fingerprint hook state (fingerprint_hook.go): the
 	// attached hook snapshot, per-hook health (flipped by the consumer's
@@ -214,17 +222,17 @@ type Defect struct {
 	LastOccurrenceAt *int64 `json:"lastOccurrenceAt,omitempty"`
 	// Signature transparency (add-triage-signature-ux): the stored
 	// normalized signature, its generated regex pair, and the editable
-	// override. MessageKey/Override*/Overridden* are storage fields
-	// (json:"-"); the API renders PatternOverride + MatchSource.
+	// pattern view. MessageKey is a storage field (json:"-"); the API
+	// renders PatternOverride + MatchSource. The pattern surface is
+	// custom_patterns now (add-custom-patterns): PatternOverride is the
+	// DEFECT-SCOPED projection of the top active replace custom
+	// targeting this defect (populated on the detail reads; the full
+	// list lives at /projects/{id}/custom-patterns).
 	Signature        *SignatureInfo    `json:"signature,omitempty"`
 	GeneratedPattern *SignaturePattern `json:"generatedPattern,omitempty"`
 	MatchSource      string            `json:"matchSource"` // computed | override
 	PatternOverride  *PatternOverride  `json:"patternOverride,omitempty"`
 	MessageKey       string            `json:"-"`
-	OverrideMessage  string            `json:"-"`
-	OverrideTrace    string            `json:"-"`
-	OverriddenBy     string            `json:"-"`
-	OverriddenAt     *int64            `json:"-"`
 	Tracker          string            `json:"-"` // projection fields (add-tracker-integrations)
 	CaseCount        int64             `json:"caseCount,omitempty"`
 	ScopeCount       int64             `json:"scopeCount,omitempty"`
@@ -773,7 +781,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		if d.State == StateInvalid {
 			return nil, conflict("defect %s is invalid - nothing can attach to a voided defect; re-open it first or dismiss this suggestion", d.ID)
 		}
-		if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
+		if _, _, err := s.attachMatchTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor, attachPlan{evidence: true}); err != nil {
 			return nil, err
 		}
 		if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {
@@ -853,7 +861,12 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 		if d.State == StateInvalid {
 			return nil, conflict("defect %s is invalid - the merge candidate is gone; dismiss this suggestion or re-open the defect", d.ID)
 		}
-		if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
+		// THE MATCH-LINK GATE (review fixes 1+3): a foreign holder keeps
+		// its primary — the human's word lands as a custom-kind evidence
+		// link when the suggestion was the custom's confirm gate
+		// (proposed_by 'custom'), never a match steal; unheld results take
+		// the ordinary match link.
+		if _, _, err := s.attachMatchTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor, attachPlan{evidence: sg.ProposedBy == "custom"}); err != nil {
 			return nil, err
 		}
 		if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {
@@ -925,7 +938,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			if effPattern != nil {
 				return nil, badReq("an active defect with this fingerprint appeared since the suggestion opened; confirm without the pattern (clear the draft if one is set), then edit that defect's signature")
 			}
-			if _, err := s.attachTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
+			if _, _, err := s.attachMatchTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID), resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor, attachPlan{}); err != nil {
 				return nil, err
 			}
 			if err := s.linkCaseTx(ctx, tx, seq, project, existing.ID, sg.CaseID, actor); err != nil {
@@ -958,19 +971,15 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			// never fails the confirm over the optional column.
 			runID := testRunOfResult(ctx, tx, s.db.Rebind, sg.ResultID)
 			introduced := nullableMilestone(s.milestoneOfRun(ctx, runID))
-			// The confirm-carried pattern (add-confirm-with-pattern): the
-			// defect is BORN match_source 'override' with the edited pair —
-			// one INSERT, one transaction, no window where the computed
-			// fingerprint claims. The abandoned fingerprint is unclaimed
-			// from the first moment (the ownership rule).
-			matchSource, overriddenBy := MatchComputed, ""
-			// the override columns are NOT NULL: the computed path writes
-			// the empty pair (their DEFAULT shape), never NULL
-			var overrideMsg, overrideTrace any = "", ""
-			var overriddenAt any
+			// The confirm-carried pattern (add-confirm-with-pattern,
+			// add-custom-patterns world): the defect is BORN
+			// match_source 'override' and its pattern lands as a TIER-0
+			// custom row in the same transaction — no window where the
+			// computed fingerprint claims. The abandoned fingerprint is
+			// unclaimed from the first moment (the ownership rule).
+			matchSource := MatchComputed
 			if effPattern != nil {
-				matchSource, overriddenBy = MatchOverride, actor
-				overrideMsg, overrideTrace, overriddenAt = effPattern.Message, effPattern.Trace, now
+				matchSource = MatchOverride
 			}
 			// ID grammar (the 4.2 finding class): defects.id is VARCHAR(30)
 			// and takes the dfc_-prefixed 26-char ULID body — ids.New()'s
@@ -980,17 +989,29 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0,
 				Signature: &sig, MatchSource: matchSource}
 			if effPattern != nil {
-				d.OverrideMessage, d.OverrideTrace, d.OverriddenBy = effPattern.Message, effPattern.Trace, actor
-				d.OverriddenAt = &now
 				d.PatternOverride = &PatternOverride{Message: effPattern.Message, Trace: effPattern.Trace,
 					UpdatedBy: actor, UpdatedAt: now}
 			}
-			if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, fp_type, message, signature, message_key, root_cause_key, match_source, override_message, override_trace, overridden_by, overridden_at, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`),
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, fp_type, message, signature, message_key, root_cause_key, match_source, introduced_milestone_id, created_by, created_at, updated_at, occurrences)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`),
 				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, d.FpType, boundText(d.Message, 2000),
-				sigJSON, mk, RootCauseKeyOf(sig), matchSource, overrideMsg, overrideTrace, overriddenBy, overriddenAt,
+				sigJSON, mk, RootCauseKeyOf(sig), matchSource,
 				introduced, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
 				return nil, fmt.Errorf("create defect: %w", err)
+			}
+			if effPattern != nil {
+				// The born pattern is a tier-0 custom (replace,
+				// auto_merge on, priority 0) — the migration's shape for
+				// every migrated override, the create path's shape for
+				// every new one.
+				if _, err := tx.ExecContext(ctx, s.db.Rebind(
+					`INSERT INTO custom_patterns (id, project_id, message_re, trace_re, target_defect_id,
+					     priority, mode, auto_merge, created_by, created_at, updated_at, active)
+					 VALUES (?, ?, ?, ?, ?, 0, 'replace', 1, ?, ?, ?, 1)`),
+					model.NewID(model.PrefixPattern), project, effPattern.Message, effPattern.Trace, d.ID,
+					actor, now, now); err != nil {
+					return nil, fmt.Errorf("create born custom pattern: %w", err)
+				}
 			}
 			if err := emit(tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
 				"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
@@ -1015,7 +1036,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 					}
 				}
 			}
-			if _, err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, runID, resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor); err != nil {
+			if _, _, err := s.attachMatchTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, runID, resultCreatedAtTx(ctx, tx, s.db.Rebind, sg.ResultID), false, actor, attachPlan{}); err != nil {
 				return nil, err
 			}
 			if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {

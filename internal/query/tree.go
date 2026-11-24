@@ -565,7 +565,7 @@ func (s *Service) defectLinksForRun(ctx context.Context, ids []string, testRun s
 		JOIN test_results r ON r.id = o.result_id
 		JOIN defects d ON d.id = o.defect_id
 		WHERE o.testrun_id = ? AND r.is_latest = 1 AND r.hidden = 0 AND d.project_id IN (`+inPh+`)
-		ORDER BY o.result_id, o.defect_id`), append([]any{testRun}, inArgs...)...)
+		ORDER BY o.result_id, CASE WHEN o.link_kind = 'match' THEN 0 ELSE 1 END, o.defect_id`), append([]any{testRun}, inArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +577,8 @@ func (s *Service) defectLinksForRun(ctx context.Context, ids []string, testRun s
 			return nil, err
 		}
 		if _, dup := links[rid]; dup {
-			continue // first (lowest) defect id wins — no double count
+			continue // the match row wins (ordered first); manual/custom
+			// evidence links never override the primary (fix 4)
 		}
 		links[rid] = defectLink{defectID: did, title: title, state: state}
 	}

@@ -48,7 +48,7 @@ var oldShape00055 = []string{
 	`CREATE TABLE orgs (id VARCHAR(30) PRIMARY KEY)`,
 	`CREATE TABLE projects (id TEXT PRIMARY KEY)`,
 	`CREATE TABLE test_cases (id TEXT PRIMARY KEY)`,
-	`CREATE TABLE test_results (id VARCHAR(30) PRIMARY KEY)`,
+	`CREATE TABLE test_results (id VARCHAR(30) PRIMARY KEY, defect_id VARCHAR(30) NOT NULL DEFAULT '')`,
 	`CREATE TABLE milestones (id VARCHAR(30) PRIMARY KEY)`,
 
 	// defects @ 00002 pre-typed + 00036's root_cause_key (applied long
@@ -131,6 +131,20 @@ var oldShape00055 = []string{
 		ON triage_suggestions(project_id, fingerprint)
 		WHERE kind = 'fingerprint' AND state IN ('open', 'dismissed')`,
 	`CREATE INDEX ix_suggestions_state ON triage_suggestions(project_id, state, kind)`,
+
+	// defect_occurrences @ 00006 (add-custom-patterns made 00056 touch
+	// it: the specimen must carry the pre-link_kind shape so the chain
+	// past 00055 — whose Up() now includes 00056/00057 — can run).
+	`CREATE TABLE defect_occurrences (
+		defect_id  VARCHAR(30) NOT NULL,
+		result_id  VARCHAR(30) NOT NULL,
+		org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001',
+		project_id TEXT NOT NULL,
+		case_id    TEXT NOT NULL,
+		testrun_id VARCHAR(30) NOT NULL,
+		created_at BIGINT NOT NULL,
+		PRIMARY KEY (defect_id, result_id)
+	)`,
 
 	// defect_fingerprint_aliases @ 00006 pre-typed: PK (project_id,
 	// fingerprint), no fp_type, source without the 'attach' tier.
@@ -579,9 +593,13 @@ func firstLine(s string) string {
 	return s
 }
 
-// stampAppliedVersionsExcept00055 marks every embedded migration except
-// 00055 as applied — the authentic upgraded-database state (goose's own
-// table shape, from goose's sqlite3 store dialect).
+// stampAppliedVersionsExcept00055 marks every embedded migration BELOW
+// 00055 as applied — the authentic pre-00055 database state (goose's
+// own table shape, from goose's sqlite3 store dialect). Versions ABOVE
+// 55 are NOT stamped: the specimen's old-shape tables predate them
+// too, and stamping them would make the pending 00055 an out-of-order
+// migration (goose refuses versions lower than the database's max —
+// add-custom-patterns added 00056/00057 above and surfaced this).
 func stampAppliedVersionsExcept00055(t *testing.T, d *db.DB) {
 	t.Helper()
 	ctx := context.Background()
@@ -602,8 +620,8 @@ func stampAppliedVersionsExcept00055(t *testing.T, d *db.DB) {
 		t.Fatalf("stamp version 0: %v", err)
 	}
 	for _, v := range embeddedVersions(t) {
-		if v == 55 || seen[v] {
-			continue
+		if v >= 55 || seen[v] {
+			continue // 00055 stays pending; later versions never ran on this vintage
 		}
 		seen[v] = true
 		if _, err := d.Write.ExecContext(ctx,

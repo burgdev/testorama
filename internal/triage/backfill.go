@@ -148,7 +148,19 @@ func (s *Service) BackfillOccurrences(ctx context.Context, project string, chunk
 			if d == nil {
 				continue
 			}
-			wrote, aerr := s.attachTx(ctx, tx, seq, d, sc.in.resultID, sc.in.caseID, sc.in.project, sc.in.testRunID, sc.in.resultCreatedAt, true, ActorSystem)
+			// THE MATCH-LINK GATE (review fixes 1-2): the generic backfill
+			// never MOVES a primary (a foreign match row is the over-split
+			// law's business — the custom backfill owns the reroute), but it
+			// must also never HARD-FAIL on one: attachMatchTx keeps the
+			// existing primary without tripping uq_occurrences_match
+			// mid-scan. NOTE (the re-review's spot 3, ruled): THIS path
+			// writes no custom-kind evidence and no match_count bump —
+			// plan carries no patternID because resolveAttachTx drops
+			// ro.attachPattern; the CUSTOM backfill (custom_backfill.go)
+			// owns the tier-0 evidence + bump. Recorded in the proposal's
+			// rulings.
+			plan := attachPlan{move: false}
+			wrote, _, aerr := s.attachMatchTx(ctx, tx, seq, d, sc.in.resultID, sc.in.caseID, sc.in.project, sc.in.testRunID, sc.in.resultCreatedAt, true, ActorSystem, plan)
 			if aerr != nil {
 				_ = tx.Rollback()
 				return nil, fmt.Errorf("backfill attach %s: %w", sc.in.resultID, aerr)

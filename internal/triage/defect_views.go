@@ -121,7 +121,7 @@ const occJoinSQL = `FROM defect_occurrences o
 	JOIN test_results r ON r.id = o.result_id
 	JOIN test_cases c ON c.id = o.case_id
 	JOIN testruns l ON l.id = o.testrun_id
-	WHERE o.defect_id = ? AND r.hidden = 0 AND l.hidden = 0`
+	WHERE o.defect_id = ? AND o.link_kind = 'match' AND r.hidden = 0 AND l.hidden = 0`
 
 const occSelectSQL = `SELECT o.result_id, o.case_id, COALESCE(c.full_name,''), o.testrun_id,
 	COALESCE(l.title,''), ` + branchPropSQL + `,
@@ -407,12 +407,16 @@ func decodeCursorRuns(after, fingerprint string) ([4]string, *ingest.APIError) {
 
 // occurrenceRIDs answers which of rids are visible occurrences of the
 // defect (the match map; hidden results never match — the seam keeps
-// its law on the runs scope too).
+// its law on the runs scope too). OCCURRENCES ARE MATCH LINKS ONLY
+// (review fix 12's ruling): manual and custom evidence rows surface
+// through the result's defect-links list, never the occurrence
+// surfaces — the counter, the evidence list and this map must all
+// count the same world.
 func (s *Service) occurrenceRIDs(ctx context.Context, defectID string, rids []any) (map[string]bool, error) {
 	out := make(map[string]bool, len(rids))
 	q := `SELECT o.result_id FROM defect_occurrences o
 		JOIN test_results r ON r.id = o.result_id
-		WHERE o.defect_id = ? AND r.hidden = 0
+		WHERE o.defect_id = ? AND o.link_kind = 'match' AND r.hidden = 0
 			AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
 			AND o.result_id IN (` + placeholders(len(rids)) + `)`
 	args := append([]any{defectID}, rids...)
@@ -494,24 +498,24 @@ func (s *Service) defectTimelineTxless(ctx context.Context, project, defectID st
 			ORDER BY p.source DESC LIMIT 1), ''),
 		(SELECT COUNT(*) FROM defect_occurrences o2
 			JOIN test_results r2 ON r2.id = o2.result_id
-			WHERE o2.defect_id = ? AND o2.testrun_id = l.id AND r2.hidden = 0),
+			WHERE o2.defect_id = ? AND o2.testrun_id = l.id AND o2.link_kind = 'match' AND r2.hidden = 0),
 		EXISTS (SELECT 1 FROM test_results r3
 			WHERE r3.testrun_id = l.id AND r3.is_latest = 1 AND r3.status = 'passed' AND r3.hidden = 0
 			  AND r3.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?)),
 		(SELECT COUNT(*) FROM defect_occurrences o5
 			JOIN test_results r5 ON r5.id = o5.result_id
-			WHERE o5.defect_id = ? AND o5.testrun_id = l.id AND r5.hidden = 0 AND r5.is_latest = 1),
+			WHERE o5.defect_id = ? AND o5.testrun_id = l.id AND o5.link_kind = 'match' AND r5.hidden = 0 AND r5.is_latest = 1),
 		(SELECT COUNT(*) FROM test_results r4
 			WHERE r4.testrun_id = l.id AND r4.is_latest = 1 AND r4.status IN ('failed','broken')
 			  AND r4.hidden = 0
 			  AND r4.case_id IN (` + runsCaseSetSQL + `)
-			  AND NOT EXISTS (SELECT 1 FROM defect_occurrences o4 WHERE o4.defect_id = ? AND o4.result_id = r4.id)),
+			  AND NOT EXISTS (SELECT 1 FROM defect_occurrences o4 WHERE o4.defect_id = ? AND o4.result_id = r4.id AND o4.link_kind = 'match')),
 		(SELECT COUNT(*) FROM test_results r6
 			WHERE r6.testrun_id = l.id AND r6.is_latest = 0 AND r6.hidden = 0
 			  AND r6.case_id IN (` + runsCaseSetSQL + `))
 		FROM testruns l
 		WHERE l.project_id = ? AND l.hidden = 0
-		  AND (l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE o.defect_id = ?)
+		  AND (l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE o.defect_id = ? AND o.link_kind = 'match')
 		   OR l.id IN (SELECT r.testrun_id FROM test_results r
 		               WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?)))
 		ORDER BY l.created_at DESC, l.id DESC LIMIT ?`

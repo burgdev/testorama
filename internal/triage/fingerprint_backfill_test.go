@@ -112,8 +112,8 @@ func runFingerprintBackfillGates(t *testing.T, d *db.DB) {
 	exec(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message,
 		  created_by, created_at, updated_at, occurrences) VALUES ('pgd1', 'pg1', 'legacy defect', 'known', 'product', ?, ?, 'seed', ?, ?, 1)`,
 		fp, msg, now, now)
-	exec(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
-		  VALUES ('pgd1', 'pgr1', 'pg1', 'pgc1', 'pgl1', ?)`, now)
+	exec(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at, link_kind)
+		  VALUES ('pgd1', 'pgr1', 'pg1', 'pgc1', 'pgl1', ?, 'match')`, now)
 
 	rep, err := svc.BackfillFingerprints(ctx, "pg1", 10)
 	if err != nil {
@@ -168,8 +168,8 @@ func runFingerprintBackfillGates(t *testing.T, d *db.DB) {
 	exec(`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message,
 		  created_by, created_at, updated_at, occurrences) VALUES ('pgd2', 'pg1', 'the other owner', 'known', 'product', ?, ?, 'seed', ?, ?, 0)`,
 		fp, msg, now+1, now+1)
-	exec(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
-		  VALUES ('pgd2', 'pgr2', 'pg1', 'pgc2', 'pgl1', ?)`, now)
+	exec(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at, link_kind)
+		  VALUES ('pgd2', 'pgr2', 'pg1', 'pgc2', 'pgl1', ?, 'match')`, now)
 	if _, err := svc.BackfillFingerprints(ctx, "pg1", 10); err != nil {
 		t.Fatal(err)
 	}

@@ -144,7 +144,10 @@ var rebindSweepPkgs = []rebindSweepPkg{
 // cannot be silently refactored away.
 var rebindSweepPins = map[string]map[string]bool{
 	"internal/triage": {
-		"overriddenDefectsTx":        true,
+		// add-custom-patterns retired overriddenDefectsTx (00057 turned
+		// every override defect into a tier-0 custom); the pin rides the
+		// successor loader — same law, same hot path.
+		"loadCustomCandidatesTx":     true,
 		"activeDefectByMessageKeyTx": true,
 	},
 	// add-audit-fixes-4 finding 11: the DeleteOrg census SQL is

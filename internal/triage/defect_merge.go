@@ -14,11 +14,13 @@ package triage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/links"
 )
 
@@ -35,12 +37,6 @@ func firstOccurrenceResultTx(ctx context.Context, tx *sql.Tx, rebind func(string
 	}
 	return rid
 }
-
-// neverMatch is the void pattern (an empty negated class): while a
-// defect carries it, nothing attaches to the defect and its computed
-// fingerprint stays unclaimed (the no-resurrection rule). The merge
-// voids the source with it.
-const neverMatch = `[^\s\S]`
 
 // UpdateDefect is the inline edit (PATCH): title and/or category. Both
 // optional; an absent field keeps its value. The write-plane visibility
@@ -146,18 +142,36 @@ func altSide(a, b string) string {
 	return "(?:" + a + "|" + b + ")"
 }
 
-// effectivePatternOf answers the defect's authoritative pattern pair:
-// the override when set (the human edit wins), else the stored
-// signature's generated pair; a signature-less defect answers the empty
-// pair (computed matching keys on the fingerprint, never a pattern).
-func effectivePatternOf(d *Defect) SignaturePattern {
-	if d.MatchSource == MatchOverride {
-		return SignaturePattern{Message: d.OverrideMessage, Trace: d.OverrideTrace}
+// effectivePatternTx answers the defect's authoritative pattern pair:
+// its top active custom's pair when one routes to it (the human edit
+// wins — the tier-0 world's override), else the stored signature's
+// generated pair; a signature-less, patternless defect answers the
+// empty pair (computed matching keys on the fingerprint, never a
+// pattern).
+func (s *Service) effectivePatternTx(ctx context.Context, tx *sql.Tx, d *Defect) SignaturePattern {
+	var msg, trace string
+	err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT message_re, trace_re FROM custom_patterns
+		 WHERE project_id = ? AND target_defect_id = ? AND active = 1
+		 ORDER BY CASE mode WHEN 'replace' THEN 0 ELSE 1 END, priority DESC, created_at, id
+		 LIMIT 1`), d.ProjectID, d.ID).Scan(&msg, &trace)
+	if err == nil && (msg != "" || trace != "") {
+		return SignaturePattern{Message: msg, Trace: trace}
 	}
 	if d.Signature != nil {
 		return GeneratePatterns(*d.Signature)
 	}
 	return SignaturePattern{}
+}
+
+// pinnedShape is one distinct shape among a merge's pinned
+// occurrences: its TYPED fingerprint plus the seed result the registry
+// claim re-derives it from (the void's capture, carried over from the
+// override world verbatim).
+type pinnedShape struct {
+	fingerprint string
+	fpType      string
+	seed        string
 }
 
 // mergePatternsFor computes the broadened pair for the target, or nil
@@ -188,6 +202,158 @@ func mergePatternsFor(target, source SignaturePattern, targetPatternless bool) (
 		return SignaturePattern{}, "already-covered"
 	}
 	return SignaturePattern{Message: message, Trace: trace}, ""
+}
+
+// mergeVoidApplied is the void step's outcome (the counts + the
+// pinned shapes the claims below ride).
+type mergeVoidApplied struct {
+	detached     int
+	pinnedShapes []pinnedShape
+}
+
+// voidDefectForMergeTx is the merge's void step (the old
+// applyOverrideTx's pin path, carried into the custom world): the
+// source's computed shape is abandoned (match_source 'override' — the
+// no-resurrection gate), its suggest-role claims release, and every
+// match-kind occurrence PINS to the survivor outright (the human said
+// "these are one defect"; re-entering matching would only give another
+// defect the chance to steal them). Manual/custom evidence links on
+// the source survive like every evidence link. Each DISTINCT pinned
+// shape is captured with its earliest occurrence as the claim seed.
+// No custom row is written for the source: never-match routing is
+// pointless when the gate already keeps the shape unclaimed.
+func (s *Service) voidDefectForMergeTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
+	src *Defect, pin *Defect, actor string) (mergeVoidApplied, error) {
+	out := mergeVoidApplied{}
+	now := nowMillis()
+	oldComputed := src.MatchSource != MatchOverride
+	// THE GATE: the source's fingerprint stays unclaimed forever after.
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE defects SET match_source = 'override', updated_at = ? WHERE id = ?`), now, src.ID); err != nil {
+		return out, fmt.Errorf("void source gate: %w", err)
+	}
+	src.MatchSource = MatchOverride
+	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, src.ProjectID, "", actor, map[string]any{
+		"defectId": src.ID, "change": "pattern-void", "matchSource": MatchOverride,
+	}); err != nil {
+		return out, err
+	}
+	if oldComputed {
+		if _, err := s.releaseSuggestClaimsTx(ctx, tx, src.ProjectID, src.ID); err != nil {
+			return out, err
+		}
+	}
+	cfg := s.fpCfgFor(ctx, tx, src.ProjectID)
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(`SELECT o.result_id, o.case_id, o.testrun_id, r.status, r.message, r.trace,
+		        COALESCE(r.stable_key,''), r.created_at
+		 FROM defect_occurrences o JOIN test_results r ON r.id = o.result_id
+		 WHERE o.defect_id = ? AND o.link_kind = 'match' AND r.hidden = 0
+		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
+		 ORDER BY o.created_at`), src.ID)
+	if err != nil {
+		return out, fmt.Errorf("load void occurrences: %w", err)
+	}
+	type pinned struct{ in matchInput }
+	var queue []pinned
+	pinnedSeen := map[string]string{}
+	pinnedTypes := map[string]string{}
+	for rows.Next() {
+		var in matchInput
+		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
+			&in.message, &in.trace, &in.stableKey, &in.resultCreatedAt); err != nil {
+			rows.Close()
+			return out, err
+		}
+		in.project = src.ProjectID
+		queue = append(queue, pinned{in: in})
+		fpType := s.matchTypeForInput(cfg, in)
+		fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
+		if fp != "" {
+			if _, ok := pinnedSeen[fp]; !ok {
+				pinnedSeen[fp] = in.resultID
+				pinnedTypes[fp] = fpType
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return out, err
+	}
+	rows.Close()
+	for fp, seed := range pinnedSeen {
+		out.pinnedShapes = append(out.pinnedShapes, pinnedShape{fingerprint: fp, fpType: pinnedTypes[fp], seed: seed})
+	}
+	for _, q := range queue {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ? AND link_kind = 'match'`), src.ID, q.in.resultID); err != nil {
+			return out, fmt.Errorf("void detach: %w", err)
+		}
+		out.detached++
+		if _, _, err := s.attachMatchTx(ctx, tx, seq, pin, q.in.resultID, q.in.caseID, q.in.project,
+			q.in.testRunID, q.in.resultCreatedAt, false, actor, attachPlan{}); err != nil {
+			return out, fmt.Errorf("pin voided occurrence to the merge survivor: %w", err)
+		}
+	}
+	if out.detached > 0 {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'),
+		   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'),
+		   updated_at = ? WHERE id = ?`), src.ID, src.ID, now, src.ID); err != nil {
+			return out, fmt.Errorf("recount voided source: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// repointCustomsTx is the merge's custom re-point (the target-state
+// rule, fix 7): every custom targeting the SOURCE re-points to the
+// survivor, and a standalone custom whose pattern-born defect IS the
+// source materializes the re-point (its target column fills). The
+// survivor's match_source NEVER flips (the r3 spot: the survivor's own
+// legitimate fingerprint stays live — this code never touches it).
+func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, src, survivor *Defect) error {
+	now := nowMillis()
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE custom_patterns SET target_defect_id = ?, updated_at = ? WHERE project_id = ? AND target_defect_id = ?`),
+		survivor.ID, now, src.ProjectID, src.ID); err != nil {
+		return fmt.Errorf("repoint custom patterns: %w", err)
+	}
+	// Standalone re-points: the pattern-born defect is found by the
+	// pattern hash (the matcher's own probe). Few customs per project;
+	// the merge is rare — the walk is cheap and total.
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(
+		`SELECT id, message_re, trace_re FROM custom_patterns WHERE project_id = ? AND active = 1 AND target_defect_id IS NULL`),
+		src.ProjectID)
+	if err != nil {
+		return fmt.Errorf("load standalone customs for re-point: %w", err)
+	}
+	type standalone struct {
+		id         string
+		msg, trace string
+	}
+	var cands []standalone
+	for rows.Next() {
+		var c standalone
+		if err := rows.Scan(&c.id, &c.msg, &c.trace); err != nil {
+			rows.Close()
+			return err
+		}
+		cands = append(cands, c)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, c := range cands {
+		if patternFingerprintOf(c.msg, c.trace) == src.Fingerprint && patternFPType(c.msg, c.trace) == fpTypeOrTop(src.FpType) {
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(
+				`UPDATE custom_patterns SET target_defect_id = ?, updated_at = ? WHERE id = ?`),
+				survivor.ID, now, c.id); err != nil {
+				return fmt.Errorf("repoint standalone custom: %w", err)
+			}
+		}
+	}
+	return nil
 }
 
 // MergeDefects is the ATOMIC merge (design §1.3 #16, finding 8): in ONE
@@ -237,10 +403,11 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 		return nil, conflict("merge target %s is invalid (voided): nothing can attach to it — re-open the target before merging", intoID)
 	}
 
-	// A signature-less computed target's empty pair is NO pattern (its
-	// empty pair matches on fingerprint only), not a wildcard override.
-	targetPatternless := tgt.MatchSource != MatchOverride && tgt.Signature == nil
-	merged, reason := mergePatternsFor(effectivePatternOf(tgt), effectivePatternOf(src), targetPatternless)
+	// A signature-less, patternless computed target's empty pair is NO
+	// pattern (its empty pair matches on fingerprint only), not a
+	// wildcard custom.
+	targetPatternless := tgt.Signature == nil
+	merged, reason := mergePatternsFor(s.effectivePatternTx(ctx, tx, tgt), s.effectivePatternTx(ctx, tx, src), targetPatternless)
 	if _, err := regexp.Compile(merged.Message); err != nil {
 		return nil, badReq("merged message regex does not compile: %v", err)
 	}
@@ -255,11 +422,21 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	// target — the merge the queue entry promised.
 	absorbed := 0
 	if reason == "" {
-		applied, err := s.applyOverrideTx(ctx, tx, seq, tgt, merged.Message, merged.Trace, actor, nil)
+		applied, err := s.upsertDefectCustomTx(ctx, tx, seq, actor, tgt, merged.Message, merged.Trace)
 		if err != nil {
-			return nil, err
+			var apiErr *ingest.APIError
+			if errors.As(err, &apiErr) && apiErr.Status == 409 {
+				// the merged pair collides with another defect's custom
+				// (or the target carries several): the broaden skips, the
+				// merge itself still holds (the pin + the claims carry
+				// the union's routing).
+				reason = "pattern-conflict"
+			} else {
+				return nil, err
+			}
+		} else {
+			absorbed = applied.absorbed
 		}
-		absorbed = applied.absorbed
 	}
 
 	// (2) Void the source: every occurrence detaches (the never-match
@@ -279,7 +456,7 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	// BEFORE the void deletes its occurrence rows (the alias recompute
 	// re-derives the shape from this result under the current formula).
 	mergeSeed := firstOccurrenceResultTx(ctx, tx, s.db.Rebind, src.ID)
-	applied, err := s.applyOverrideTx(ctx, tx, seq, src, neverMatch, "", actor, pin)
+	applied, err := s.voidDefectForMergeTx(ctx, tx, seq, src, pin, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -323,6 +500,14 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 				return nil, err
 			}
 		}
+	}
+
+	// (2b2) The customs RE-POINT (add-custom-patterns, the target-state
+	// rule): patterns targeting the source follow the survivor; a
+	// standalone custom whose pattern-born defect was the source
+	// materializes the re-point. The survivor's gate never flips.
+	if err := s.repointCustomsTx(ctx, tx, src, tgt); err != nil {
+		return nil, err
 	}
 
 	// (2c) The typed links MOVE (add-defect-typed-links task 5): every

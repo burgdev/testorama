@@ -348,7 +348,7 @@ func (s *Service) linkedGreenStreak(ctx context.Context, defectID string, fixedA
 		`SELECT r.testrun_id, r.case_id, r.status, r.flaky, r.flaky_hint, r.seq, t.created_at
 		 FROM test_results r JOIN testruns t ON t.id = r.testrun_id
 		 WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?
-		     UNION SELECT o.case_id FROM defect_occurrences o WHERE o.defect_id = ?)
+		     UNION SELECT o.case_id FROM defect_occurrences o WHERE o.defect_id = ? AND o.link_kind = 'match')
 		   AND r.created_at >= ? AND t.created_at >= ? AND r.hidden = 0 AND t.hidden = 0
 		 ORDER BY t.created_at, r.testrun_id, r.seq`),
 		defectID, defectID, fixedAt, fixedAt)
@@ -435,7 +435,7 @@ func (s *Service) linkedGreenStreak(ctx context.Context, defectID string, fixedA
 func (s *Service) linkedCaseSet(ctx context.Context, defectID string) (map[string]bool, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?
-		 UNION SELECT o.case_id FROM defect_occurrences o WHERE o.defect_id = ?`),
+		 UNION SELECT o.case_id FROM defect_occurrences o WHERE o.defect_id = ? AND o.link_kind = 'match'`),
 		defectID, defectID)
 	if err != nil {
 		return nil, err
@@ -498,7 +498,7 @@ func (s *Service) scopeCleanStreak(ctx context.Context, project, defectID string
 		}
 		var one int
 		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT 1 FROM defect_occurrences WHERE defect_id = ? AND testrun_id = ? LIMIT 1`),
+			`SELECT 1 FROM defect_occurrences WHERE defect_id = ? AND testrun_id = ? AND link_kind = 'match' LIMIT 1`),
 			defectID, runID).Scan(&one)
 		if err == nil {
 			break // the defect occurred in this run: the streak ends
@@ -558,7 +558,7 @@ func (s *Service) hasCaseEvidence(ctx context.Context, defectID string) (bool, e
 	var n int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT (SELECT COUNT(*) FROM defect_links WHERE defect_id = ?)
-			 + (SELECT COUNT(DISTINCT case_id) FROM defect_occurrences WHERE defect_id = ?)`),
+			 + (SELECT COUNT(DISTINCT case_id) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match')`),
 		defectID, defectID).Scan(&n); err != nil {
 		return false, err
 	}
@@ -572,7 +572,7 @@ func (s *Service) linkedCasesGreenHolds(ctx context.Context, defectID string, fi
 	q := `SELECT COUNT(*) FROM (
 		SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?
 		UNION
-		SELECT o.case_id FROM defect_occurrences o WHERE o.defect_id = ?) c
+		SELECT o.case_id FROM defect_occurrences o WHERE o.defect_id = ? AND o.link_kind = 'match') c
 		WHERE NOT EXISTS (SELECT 1 FROM test_results tr
 			WHERE tr.case_id = c.case_id AND tr.status = 'passed' AND tr.created_at >= ?)`
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), defectID, defectID, fixedAt).Scan(&notGreen); err != nil {

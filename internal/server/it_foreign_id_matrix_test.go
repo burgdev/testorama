@@ -42,6 +42,10 @@ type fmSeeds struct {
 	remoteImport, tusUpload      string
 	milestone                    string // a milestones-plane entity (add-analytics-foundations)
 	msource                      string // a project-plane milestone SOURCE (S4c — the /milestones/sources/{id} family)
+	pattern                      string // a tier-0 custom pattern (add-custom-patterns)
+	caseLink                     string // a case-owned external link (the typed extlinks routes)
+	groupingPreset               string // a grouping preset (00047; the grouping lane's routes)
+	fingerprint                  string // a fingerprint claim hash (the registry's remove verb)
 	markers                      []string
 }
 
@@ -147,6 +151,7 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 	byName := map[string]string{
 		"testRun": s.run, "result": s.result, "case": s.caseID, "user": s.user,
 		"kind": s.labelKind, "key": s.settingsKey, "hash": s.attHash, "sid": s.scopeID,
+		"fingerprint": s.fingerprint, "defect": s.defect,
 	}
 	// {id} and {name} are ambiguous across kinds — resolved by suffix.
 	idOwner := []struct{ prefix, val string }{
@@ -166,6 +171,8 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		{"/testruns/{testRun}/attachments/upload/{id}", s.tusUpload},
 		{"/testruns/{testRun}/artifacts/{id}", s.runArtifact},
 		{"/triage/queue/{id}", s.suggestion},
+		{"/custom-patterns/{id}", s.pattern},
+		{"/grouping-presets/{id}", s.groupingPreset},
 	}
 	nameOwner := map[string]string{
 		"/config/vars/{name}":   s.configVar,
@@ -174,30 +181,42 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		// the manual issue link id (add-defect-issues; same-suffix shape
 		// as the config vars/metrics names — keyed by full suffix)
 		"/defects/{id}/issues/{name}": s.issueLink,
+		// the typed extlinks (b6494da3's routes landed without matrix
+		// seeds — grown here, the shared-table law): {name} is the
+		// external_links id under the defect/case owner.
+		"/defects/{id}/extlinks/{name}":     s.issueLink,
+		"/testcases/{case}/extlinks/{name}": s.caseLink,
 	}
 	// Bodies the handler needs to get PAST validation and reach the
 	// ownership check (keyed method+" "+suffix).
 	bodies := map[string]string{
-		"POST /testruns/{testRun}/results":                `{"name":"fm-probe","status":"passed","start":1,"stop":2}`,
-		"POST /testruns/{testRun}/artifacts":              `{"kind":"error","message":"fm-probe"}`,
-		"POST /testruns/{testRun}/finish":                 `{"finish_reason":"explicit"}`,
-		"POST /testruns/{testRun}/uploads":                `{"name":"fm-probe","status":"passed","start":1,"stop":2}`,
-		"POST /defects/{id}/transition":                   `{"to":"known"}`,
-		"POST /defects/{id}/merge":                        `{"into":"fm-merge-target"}`,                  // S0 atomic merge
-		"PATCH /defects/{id}":                             `{"title":"fm-patch"}`,                        // S0 inline edit
-		"POST /defects/{id}/issues":                       `{"url":"https://github.com/fm/fm/issues/1"}`, // manual paste-a-URL (add-defect-issues)
-		"POST /defects/{id}/issues/create":                `{"tracker":"` + s.trackerName + `"}`,
-		"POST /defects/{id}/links":                        `{"caseIds":["` + s.caseID + `"]}`,
-		"DELETE /defects/{id}/links/{case}":               "",
-		"POST /defects/{id}/scopes":                       `{"type":"label","value":"fm=1"}`,
-		"PUT /defects/{id}/pattern":                       `{"message":"fm pattern"}`,
-		"PUT /filters/{id}":                               `{"name":"fm-put"}`,
-		"PUT /dashboards/{id}":                            `{"name":"fm-put","doc":{"version":1,"widgets":[]}}`,
-		"PUT /schedules/{id}":                             `{"name":"fm-put","action":{"type":"import","url":"http://example.com/x"}}`,
-		"PUT /metrics/{name}/chart":                       `{"query":{},"option":{}}`,
-		"PUT /settings/label-kinds/{kind}":                `{"displayName":"FM"}`,
-		"PATCH /settings/filter-groups/{id}":              `{"name":"fm-patch"}`,
-		"PATCH /requirements/{id}":                        `{"title":"fm-patch"}`,
+		"POST /testruns/{testRun}/results":   `{"name":"fm-probe","status":"passed","start":1,"stop":2}`,
+		"POST /testruns/{testRun}/artifacts": `{"kind":"error","message":"fm-probe"}`,
+		"POST /testruns/{testRun}/finish":    `{"finish_reason":"explicit"}`,
+		"POST /testruns/{testRun}/uploads":   `{"name":"fm-probe","status":"passed","start":1,"stop":2}`,
+		"POST /defects/{id}/transition":      `{"to":"known"}`,
+		"POST /defects/{id}/merge":           `{"into":"fm-merge-target"}`,                  // S0 atomic merge
+		"PATCH /defects/{id}":                `{"title":"fm-patch"}`,                        // S0 inline edit
+		"POST /defects/{id}/issues":          `{"url":"https://github.com/fm/fm/issues/1"}`, // manual paste-a-URL (add-defect-issues)
+		"POST /defects/{id}/issues/create":   `{"tracker":"` + s.trackerName + `"}`,
+		"POST /defects/{id}/links":           `{"caseIds":["` + s.caseID + `"]}`,
+		"DELETE /defects/{id}/links/{case}":  "",
+		"POST /defects/{id}/scopes":          `{"type":"label","value":"fm=1"}`,
+		"PUT /defects/{id}/pattern":          `{"message":"fm pattern"}`,
+		"PUT /filters/{id}":                  `{"name":"fm-put"}`,
+		"PUT /dashboards/{id}":               `{"name":"fm-put","doc":{"version":1,"widgets":[]}}`,
+		"PUT /schedules/{id}":                `{"name":"fm-put","action":{"type":"import","url":"http://example.com/x"}}`,
+		"PUT /metrics/{name}/chart":          `{"query":{},"option":{}}`,
+		"PUT /settings/label-kinds/{kind}":   `{"displayName":"FM"}`,
+		"PATCH /settings/filter-groups/{id}": `{"name":"fm-patch"}`,
+		"PATCH /requirements/{id}":           `{"title":"fm-patch"}`,
+		"PATCH /grouping-presets/{id}":       `{"name":"fm-patch"}`,
+		"PATCH /triage/queue/{id}":           `{"note":"fm"}`,
+		"PATCH /custom-patterns/{id}":        `{"priority":1}`,
+		"POST /results/{result}/defects":     `{"defectId":"dfc-fm-unknown"}`,
+		// inherited (the property lane's visibility upsert landed
+		// without a body probe): the PUT needs JSON to reach ownership.
+		"PUT /property-keys/{key}/visibility":             `{"hidden":true}`,
 		"PATCH /requirements/sources/{id}":                `{"name":"fm-patch"}`,
 		"PATCH /testcases/{case}/comments/{id}":           `{"body":"fm-patch"}`,
 		"PATCH /milestones/{id}":                          `{"name":"fm-patch"}`, // add-analytics-foundations
@@ -234,7 +253,11 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		// confirmed-never-reinferred tie: an operator may confirm a type
 		// before discovery) — a foreign key/kind materializes the CALLER
 		// project's OWN row, never B's data.
-		"PUT /property-keys/{key}/type":         {status: 200, why: "upsert: the type override confirms the CALLER project's own registry row (no B data)"},
+		"PUT /property-keys/{key}/type": {status: 200, why: "upsert: the type override confirms the CALLER project's own registry row (no B data)"},
+		// inherited (the property lane's visibility PUT landed without
+		// an acceptance): the same upsert law as the type twin — the
+		// caller project's OWN registry row materializes, never B's.
+		"PUT /property-keys/{key}/visibility":   {status: 200, why: "upsert: the visibility override confirms the CALLER project's own registry row (no B data)"},
 		"PUT /settings/label-kinds/{kind}/type": {status: 204, why: "upsert: the type override materializes the CALLER project's own label-kind row (no B data)"},
 		// The former KNOWN GAP (classification-before-ownership oracle)
 		// is CLOSED (add-review-hygiene task 10): the source-hide handler
@@ -518,6 +541,48 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 		VALUES (?, ?, ?, 'defect', ?, 'issue', 'https://github.com/fm/fm/issues/1', 'github', 'fm/fm#1', ?, 'fm', 1)`),
 		s.issueLink, model.DefaultOrgID, fmOwner, s.defect, mark("fm-issue-chip")); err != nil {
 		t.Fatalf("seed defect issue link: %v", err)
+	}
+
+	// A case-owned external link (the typed extlinks lane's {name}
+	// seed for the testcase variant).
+	s.caseLink = "lnk-fm-case-link-1"
+	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(`
+		INSERT INTO external_links (id, org_id, project_id, owner_kind, owner_id, type_key, url, tracker, ref, title, added_by, added_at)
+		VALUES (?, ?, ?, 'testcase', ?, 'issue', 'https://github.com/fm/fm/issues/2', 'github', 'fm/fm#2', ?, 'fm', 1)`),
+		s.caseLink, model.DefaultOrgID, fmOwner, s.caseID, mark("fm-case-link-chip")); err != nil {
+		t.Fatalf("seed case link: %v", err)
+	}
+
+	// A tier-0 custom pattern under fmOwner (add-custom-patterns): the
+	// {id} seed for the pattern routes.
+	s.pattern = "cpt-fm-pattern-1"
+	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(`
+		INSERT INTO custom_patterns (id, project_id, message_re, trace_re, target_defect_id,
+		     priority, mode, auto_merge, created_by, created_at, updated_at, active)
+		VALUES (?, ?, 'fm foreign pattern', '', ?, 0, 'replace', 1, 'fm', 1, 1, 1)`),
+		s.pattern, fmOwner, s.defect); err != nil {
+		t.Fatalf("seed custom pattern: %v", err)
+	}
+
+	// A grouping preset under fmOwner (the grouping lane's routes landed
+	// without a matrix seed — grown here so the shared table stays
+	// total).
+	s.groupingPreset = "gp-fm-preset-1"
+	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(`
+		INSERT INTO grouping_presets (id, project_id, name, context, group_by, scope, owner, favorite, created_at, updated_at)
+		VALUES (?, ?, 'fm preset', 'testruns', 'suite', 'project', '', 0, 1, 1)`),
+		s.groupingPreset, fmOwner); err != nil {
+		t.Fatalf("seed grouping preset: %v", err)
+	}
+
+	// A fingerprint claim on fmOwner's defect (the registry's remove
+	// verb routes {fingerprint}; the claim is the fmOwner-owned shape).
+	s.fingerprint = "fm-fp-" + strings.Repeat("a", 8)
+	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(`
+		INSERT INTO defect_fingerprint_aliases (project_id, fp_type, fingerprint, defect_id, source, created_by, created_at)
+		VALUES (?, 'top', ?, ?, 'confirm-into', 'fm', 1)`),
+		fmOwner, s.fingerprint, s.defect); err != nil {
+		t.Fatalf("seed fingerprint claim: %v", err)
 	}
 
 	// Remote-import job id + tus upload id: full protocol weight is

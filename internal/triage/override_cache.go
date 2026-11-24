@@ -24,32 +24,41 @@ import (
 // candidates for one consumer poll batch. The zero value is ready; a
 // nil *overrideBatchCache means "no cache, load fresh" at every call
 // site that has no batch scope.
+//
+// TIER-0 (add-custom-patterns): the same batch scope memoizes the
+// project's custom-pattern candidates — the customs pass runs before
+// the override tier on every failure, so it carries the identical
+// per-batch discipline (one load per project per batch; a pattern
+// change is visible from the next batch — the cache invalidation
+// hook the spec names is the batch boundary itself, the same one the
+// override tier rides).
 type overrideBatchCache struct {
-	mu     sync.Mutex
-	byProj map[string][]overrideCandidate
+	mu            sync.Mutex
+	customsByProj map[string][]customCandidate
 }
 
-// snapshot answers the project's cached candidates (ok=false: this
-// batch has not loaded them yet).
-func (c *overrideBatchCache) snapshot(project string) ([]overrideCandidate, bool) {
+// snapshotCustoms answers the project's cached tier-0 candidates
+// (ok=false: this batch has not loaded them yet).
+func (c *overrideBatchCache) snapshotCustoms(project string) ([]customCandidate, bool) {
 	if c == nil {
 		return nil, false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cands, ok := c.byProj[project]
+	cands, ok := c.customsByProj[project]
 	return cands, ok
 }
 
-// store memoizes the project's candidates for the rest of the batch.
-func (c *overrideBatchCache) store(project string, cands []overrideCandidate) {
+// storeCustoms memoizes the project's tier-0 candidates for the rest
+// of the batch.
+func (c *overrideBatchCache) storeCustoms(project string, cands []customCandidate) {
 	if c == nil {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.byProj == nil {
-		c.byProj = map[string][]overrideCandidate{}
+	if c.customsByProj == nil {
+		c.customsByProj = map[string][]customCandidate{}
 	}
-	c.byProj[project] = cands
+	c.customsByProj[project] = cands
 }

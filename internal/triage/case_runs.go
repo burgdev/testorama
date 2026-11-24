@@ -115,12 +115,14 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 	// The defect's occurrences with body digests: the match map (latest
 	// occurrence per case+run wins — a retried case can carry several)
 	// and the base's reference digests, from one hidden-seam-aware walk.
+	// OCCURRENCES ARE MATCH LINKS ONLY (review fix 12): evidence rows
+	// (manual/custom) are not occurrences on any surface.
 	orows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT o.result_id, o.testrun_id, o.case_id, o.created_at,
 		        r.message, r.trace, r.name, r.full_name, COALESCE(r.parameters_json,''), COALESCE(r.steps_json,'')
 		 FROM defect_occurrences o
 		 JOIN test_results r ON r.id = o.result_id
-		 WHERE o.defect_id = ? AND r.hidden = 0
+		 WHERE o.defect_id = ? AND o.link_kind = 'match' AND r.hidden = 0
 		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
 		 ORDER BY o.created_at, o.result_id`), defectID)
 	if err != nil {
@@ -187,7 +189,7 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		`SELECT c.id, COALESCE(c.full_name,'')
 		 FROM test_cases c
 		 WHERE c.id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?)
-		    OR c.id IN (SELECT oc.case_id FROM defect_occurrences oc WHERE oc.defect_id = ?)`), defectID, defectID)
+		    OR c.id IN (SELECT oc.case_id FROM defect_occurrences oc WHERE oc.defect_id = ? AND oc.link_kind = 'match')`), defectID, defectID)
 	if err != nil {
 		return nil, fmt.Errorf("case-runs cases: %w", err)
 	}
@@ -229,7 +231,7 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		   WHERE r.is_latest = 1 AND r.hidden = 0 AND l.hidden = 0 AND r.case_id IN (
 		     SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = ?
 		     UNION
-		     SELECT oc.case_id FROM defect_occurrences oc WHERE oc.defect_id = ?)
+		     SELECT oc.case_id FROM defect_occurrences oc WHERE oc.defect_id = ? AND oc.link_kind = 'match')
 		 ) WHERE rn <= ?
 		 ORDER BY case_id, run_at DESC, testrun_id DESC`), defectID, defectID, runs)
 	if err != nil {

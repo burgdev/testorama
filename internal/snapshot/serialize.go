@@ -219,8 +219,11 @@ func (s *Serializer) readDefects(ctx context.Context, project string, b *Boundar
 		// Mirror of the triage plane's defectTie: the boundary grammar is
 		// testRun RSQL and compiles inside the EXISTS where `l` is the
 		// testruns alias; the project binds ahead of the fragment's args.
+		// Occurrence ties count MATCH links only (review fix 12's ruling:
+		// evidence rows are not occurrences — the export must count the
+		// same world the UI's counters do).
 		defQ += " AND EXISTS (SELECT 1 FROM testruns l WHERE l.project_id = ? AND " + b.RunFrag +
-			" AND (l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE o.defect_id = defects.id)" +
+			" AND (l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE o.defect_id = defects.id AND o.link_kind = 'match')" +
 			" OR l.id IN (SELECT r.testrun_id FROM test_results r" +
 			" WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = defects.id))))"
 		defArgs = append(append(defArgs, project), b.Args...)

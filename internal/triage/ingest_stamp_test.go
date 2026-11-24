@@ -238,8 +238,11 @@ func TestStampPatternBroadenedMidStream(t *testing.T) {
 	e.poll(t)
 	d := e.confirmFirstSuggestion(t)
 
-	// Shape B before the broadening: message tier — no stamp, no attach.
+	// Shape B before the broadening: message tier — no stamp, no attach
+	// (the poll processes the event: the message-tier suggestion onto D
+	// mints; the no-backfill world claims it through the ABSORB below).
 	e.upload(t, "ci#2", "checkout pays", "failed", msg, traceB)
+	e.poll(t)
 	if got := e.count(t, `SELECT COUNT(*) FROM test_results WHERE defect_id <> ''`); got != 1 {
 		t.Fatalf("shape B must NOT stamp before broadening: %d stamped", got)
 	}
@@ -256,10 +259,13 @@ func TestStampPatternBroadenedMidStream(t *testing.T) {
 	if _, err := e.tri.SavePatternOverride(context.Background(), "human", "p1", d.ID, `boom payment gateway`, "", ""); err != nil {
 		t.Fatalf("broaden: %v", err)
 	}
-	st := e.awaitRetriage(t, d.ID)
-	if st.Attached != 1 || st.Moved != 0 {
-		t.Fatalf("the pass must claim exactly the Queue-only shape-B failure: %+v", st)
-	}
+	// THE NO-BACKFILL DEFAULT (add-custom-patterns): the save no longer
+	// kicks the project-wide pass. The shape-B failure the broadened
+	// pattern covers was sitting in the Queue as an OPEN SUGGESTION —
+	// the save's own bounded ABSORB claims it (resolve confirmed +
+	// attach), exactly the spec's "a broadening save resolves the open
+	// suggestions it covers (a bounded set, never a backfill)". No
+	// explicit pass needed here; the world converges synchronously.
 	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 2 {
 		t.Fatalf("post-broadening occurrences (with the pass) = %d, want 2 (seed + the claimed shape-B)", got)
 	}

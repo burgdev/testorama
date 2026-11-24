@@ -668,6 +668,7 @@ func (s *Server) routes() {
 	s.routesStorage(m) // add-storage-analytics-retention [FLAGGED shared-wiring mount: 1 line]
 	s.routesTemplates(m)
 	s.routesTriage(m)
+	s.routesCustom(m)
 	s.routesRequirements(m)   // add-requirements-traceability [FLAGGED shared-wiring mount: 1 line]
 	s.routesComments(m)       // add-case-collaboration [FLAGGED shared-wiring mount: 1 line]
 	s.routesCaseDesc(m)       // fix-case-description-routes [FLAGGED shared-wiring mount: 1 line]

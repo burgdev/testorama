@@ -40,6 +40,7 @@ type apiRoute struct {
 	Accepted   bool   // 202 async export job alternate
 	Attachment bool   // response streams one attachment blob (typed by the serving allowlist), not JSON
 	Example    string // request-body example (raw JSON, guides' endpoints first; "" = schema-derived placeholder in the docs generator)
+	Deprecated bool   // marks the operation deprecated in the OpenAPI artifact (removed the release after)
 }
 
 // apiRoutes is the route table — the single source the OpenAPI artifact is
@@ -455,19 +456,56 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/scopes/{sid}", Summary: "Remove a defect scope",
 			Desc: "Remove a scope", Tags: triage, NoBody: true, Status: 204},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/defects/{id}/pattern", Summary: "Save a pattern override",
-			Desc: "Save a pattern override (REPLACES the computed fingerprint; occurrences re-match — split = narrow, merge = broaden; the abandoned fingerprint stays unclaimed)",
-			Tags: triage, BodyRef: "PatternOverrideBody", RespRef: "PatternOverrideResult"},
+			Desc: "DEPRECATED (add-custom-patterns): delegates to a custom-pattern upsert with this defect as the reference (replace mode, auto-merge on) — the two stores are identical since the migration. Removed the release after; author patterns at /custom-patterns",
+			Tags: triage, BodyRef: "PatternOverrideBody", RespRef: "PatternOverrideResult", Deprecated: true},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/pattern/preview", Summary: "Preview a pattern override",
 			Desc: "Read-only pattern preview: compiles the candidate pair with the save's own engine and reports what a save would do — own occurrences that would detach, open suggestions the broadened pair would absorb, and failed/broken results of the last 20 runs owned by OTHER defects that would also match (with the distinct owning-defect count, the merge nudge) — without writing a row",
 			Tags: triage, BodyRef: "PatternPreviewBody", RespRef: "PatternPreview"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/pattern", Summary: "Clear the pattern override",
-			Desc: "Clear the pattern override (computed fingerprint matching restored; no silent re-merge)", Tags: triage, BodyRef: "PatternClear", RespRef: "DefectView"},
+			Desc: "DEPRECATED (add-custom-patterns): delegates to the custom-pattern clear (every active pattern targeting this defect releases — occurrences re-resolve, claims release, the no-resurrection gate clears). Removed the release after",
+			Tags: triage, BodyRef: "PatternClear", RespRef: "DefectView", Deprecated: true},
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/fingerprints", Summary: "List fingerprint claims",
 			Desc: "The Signature tab's shape surface (fix-suggestion-lifecycle S5): the defect's OWN stored fingerprint (tier 2's key, first) plus every registry claim (tier 1b) a confirm-into, a message-tier merge or a defect merge wrote: source, author, time and the seed result the recompute re-derives from. One owner per fingerprint by PK; the latest human assertion wins",
 			Tags: triage, RespRef: "FingerprintClaimList"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/fingerprints/{fingerprint}", Summary: "Remove a fingerprint claim",
 			Desc: "The SPLIT: the claim dies, the shape's occurrences on this defect re-enter triage (they attach elsewhere or re-mint the suggestion with split-from lineage), and a future failure of the shape re-mints the question. The defect's OWN stored fingerprint refuses 409 (edit the signature, not the registry); an override that still covers the shape keeps its occurrences (the ownership rule)",
 			Tags: triage, BodyRef: "PatternClear", RespRef: "FingerprintClaimRemoved"},
+		// custom patterns (add-custom-patterns): the tier-0 authoring surface
+		{Method: "GET", Path: "/api/v1/projects/{project}/custom-patterns", Summary: "List custom patterns",
+			Desc: "The project's tier-0 routing rules (newest first) with the target defect's title/state, the match_count/last_matched_at observability pair and the active flag",
+			Tags: triage, RespRef: "CustomPatternList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/custom-patterns", Summary: "Create a custom pattern",
+			Desc: "Author one tier-0 rule (the 2×2: ref + autoMerge on = attach directly; ref + off = suggestions on the target, the confirm gate; standalone = autoMerge is a 400 and matches attach to the pattern-born defect minted in the same transaction). Dedup: an identical active regex pair refuses 409 naming the existing pattern. The mandatory preview guard: a pattern matching >10% of the project's failures refuses 409 with the preview payload until confirmBreadth arrives",
+			Tags: triage, BodyRef: "CustomPatternInput", RespRef: "CustomPatternView", Status: 201},
+		{Method: "POST", Path: "/api/v1/projects/{project}/custom-patterns/preview", Summary: "Preview a pattern pair",
+			Desc: "The authoring surface's check-on-server (the defect-scoped /defects/{id}/pattern/preview stays as a delegating alias): walk the project's visible failures read-only — matched/unowned/owned counts, the 10% breadth line, sample rids; a named pattern also reports its stored historical match count",
+			Tags: triage, BodyRef: "CustomPatternPreviewBody", RespRef: "CustomPatternPreview"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/custom-patterns/{id}", Summary: "Get a custom pattern",
+			Desc: "One tier-0 rule with its target's title/state", Tags: triage, RespRef: "CustomPatternView"},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/custom-patterns/{id}", Summary: "Edit a custom pattern",
+			Desc: "Edit a rule: a regex change re-matches the pattern's OWN world synchronously (non-matching occurrences detach and re-resolve, covered suggestions absorb — never a project-wide scan, the no-backfill default); a standalone's regex edit rehashes its pattern-born defect in the same transaction; mode/target/autoMerge changes maintain the no-resurrection gate; active=false releases what the pattern routed. The dedup and the breadth guard run on the new shape",
+			Tags: triage, BodyRef: "CustomPatternInput", RespRef: "CustomPatternView"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/custom-patterns/{id}", Summary: "Delete a custom pattern",
+			Desc: "Remove the rule AND release what it routed: the target's routed occurrences detach and re-resolve through the ladder (computed first, then suggestions), their shape claims release, the gate clears when no other active replace custom targets the defect. A standalone's occurrences keep their links (the pattern-born defect lives on)",
+			Tags: triage, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/custom-patterns/{id}/backfill", Summary: "Start a pattern backfill",
+			Desc: "The OPTIONAL long-running job (no default backfill — a new pattern attaches only new incoming results): replays the project's historical failures through the updated matcher in keyset chunks (one transaction per chunk, resumable, below consumer priority, cancelable; misses mint nothing — live ingest owns the queue)",
+			Tags: triage, NoBody: true, RespRef: "PatternBackfillStatus", Status: 202},
+		{Method: "GET", Path: "/api/v1/projects/{project}/custom-patterns/{id}/backfill", Summary: "Pattern backfill status",
+			Desc: "The job's live progress (state/total/scanned/attached/customLinks)", Tags: triage, RespRef: "PatternBackfillStatus"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/custom-patterns/{id}/backfill/cancel", Summary: "Cancel a pattern backfill",
+			Desc: "Stop the job after the current chunk (re-runs resume for free)", Tags: triage, NoBody: true, RespRef: "PatternBackfillStatus"},
+		// the manual secondary defect links (add-custom-patterns §7)
+		{Method: "GET", Path: "/api/v1/projects/{project}/results/{result}/defects", Summary: "List a result's defect links",
+			Desc: "The result's defect links (the primary match row first, then the manual/custom evidence rows) — the result detail's defect section read",
+			Tags: triage, RespRef: "ResultDefectLinkList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/results/{result}/defects", Summary: "Attach a second defect by hand",
+			Desc: "The manual secondary: link a defect to a result by hand (kind 'manual', evidence — occurrence recounts and verify evidence count match rows only; the frozen first-match stamp never rewrites; the manual link survives re-triage). Idempotent on the pair; a pair already holding its match link is a no-op. Audited",
+			Tags: triage, BodyRef: "ResultDefectAttachBody", RespRef: "ResultDefectLink", Status: 201},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/results/{result}/defects/{defect}", Summary: "Detach a manual defect link",
+			Desc: "Remove the result's manual (or custom-evidence) link; the MATCH row is automation's and refuses 409 (move it with re-triage or the pattern clear). Audited",
+			Tags: triage, BodyRef: "PatternClear", NoBody: false, Status: 204},
+
 		{Method: "GET", Path: "/api/v1/projects/{project}/mutes", Summary: "List mutes",
 			Desc: "Mutes with reason/expiry (triage-owned view the UI joins case views on; paginated)",
 			Tags: triage, RespRef: "MuteList",
@@ -1297,6 +1335,9 @@ func buildPaths() map[string]any {
 		if rt.Desc != "" {
 			op["description"] = rt.Desc
 		}
+		if rt.Deprecated {
+			op["deprecated"] = true
+		}
 		var params []any
 		for _, m := range pathParamRe.FindAllStringSubmatch(rt.Path, -1) {
 			params = append(params, map[string]any{
@@ -1450,6 +1491,10 @@ func obj(desc string, props map[string]any, required ...string) map[string]any {
 }
 
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
+
+func boolean(desc string) map[string]any {
+	return map[string]any{"type": "boolean", "description": desc}
+}
 
 // mapof is the free-form map obj() cannot express: EVERY key holds the
 // same item schema (key → items), not a set of named properties. Passing
@@ -2584,6 +2629,77 @@ func buildSchemas() map[string]any {
 		}),
 		"ConfirmPattern": obj("The draft editor's edit riding a confirm (openspec add-confirm-with-pattern): the created defect is born with this pair as its pattern override — one transaction, so an invalid regex rejects 400 with NOTHING created. At least one side non-empty; rides only a confirm that creates a defect (a merge refuses it)", map[string]any{
 			"message": str("message regex (empty = wildcard side)"), "trace": str("trace regex (empty = wildcard side)"),
+		}),
+		"CustomPatternList": obj("Tier-0 custom patterns (newest first)", map[string]any{
+			"data": arr(obj("", map[string]any{
+				"id": str("cpt_ id (renders CPT-XXXXXXX)"), "messageRe": str("empty side = wildcard"), "traceRe": str(""),
+				"targetDefectId": str("the optional signature ref; '' = standalone (the pattern-born defect answers by its pattern-hash fingerprint)"),
+				"targetTitle":    str("the target's title"), "targetState": str("the target's state"),
+				"priority":      num("tier-0 order: higher first, then created_at"),
+				"mode":          str("replace | supplement (only meaningful with a ref)"),
+				"autoMerge":     boolean("on = attach directly; off = suggestions on the target (the confirm gate)"),
+				"standalone":    boolean("targetDefectId == ''"),
+				"matchCount":    num("results this pattern routed (a freshly written link counts once)"),
+				"lastMatchedAt": num("unix ms, nullable"),
+				"active":        boolean("inactive patterns never route"),
+				"createdBy":     str(""), "createdAt": num(""), "updatedAt": num(""),
+			})),
+		}),
+		"CustomPatternView": obj("One tier-0 rule", map[string]any{
+			"data": obj("", map[string]any{
+				"id": str(""), "messageRe": str(""), "traceRe": str(""), "targetDefectId": str(""),
+				"priority": num(""), "mode": str(""), "autoMerge": boolean(""), "standalone": boolean(""),
+				"matchCount": num(""), "lastMatchedAt": num("nullable"), "active": boolean(""),
+			}),
+		}),
+		"CustomPatternInput": obj("Create/edit body (an absent field keeps its value on edit)", map[string]any{
+			"messageRe": str("the message-side regex"), "traceRe": str("the trace-side regex"),
+			"targetDefectId": str("the optional signature ref ('' retargets to standalone on edit)"),
+			"priority":       num("tier-0 order"), "mode": str("replace | supplement"),
+			"autoMerge":      boolean("needs a ref — a standalone create with autoMerge=true refuses 400"),
+			"active":         boolean("false releases what the pattern routed"),
+			"confirmBreadth": boolean("answers the >10% preview guard affirmatively"),
+			"note":           str("the triage-log note"),
+		}),
+		"CustomPatternPreviewBody": obj("The authoring preview body", map[string]any{
+			"patternId": str("preview a stored pattern's pair (or its edits)"),
+			"messageRe": str("an explicit pair (create) or the edits (edit)"),
+			"traceRe":   str(""),
+		}),
+		"CustomPatternPreview": obj("The breadth answer (fix 7 + fix 11)", map[string]any{
+			"data": obj("", map[string]any{
+				"messageRe": str("echoed"), "traceRe": str("echoed"),
+				"total":   num("the project's visible failed/broken results (the 10% denominator)"),
+				"matched": num("how many the pair matches"),
+				"unowned": num("matched with no primary yet (what replace attaches going forward)"),
+				"owned":   num("matched whose primary is another defect (rerouted only by the optional backfill)"),
+				"percent": num("matched/total*100"), "needsConfirm": boolean("percent above the 10% line"),
+				"sampleRids":           arr(str("capped navigation samples")),
+				"historicalMatchCount": num("the stored row's counter (edit previews)"),
+				"lastMatchedAt":        num("nullable"),
+			}),
+		}),
+		"PatternBackfillStatus": obj("The optional job's live progress", map[string]any{
+			"data": obj("", map[string]any{
+				"state": str("idle | running | done | failed | canceled"),
+				"total": num("the project's failure results in scope"), "scanned": num(""),
+				"attached": num("match links written"), "customLinks": num("supplement evidence links written"),
+				"startedAt": num(""), "finishedAt": num("0 while running"), "error": str(""),
+			}),
+		}),
+		"ResultDefectLinkList": obj("A result's defect links (the primary first)", map[string]any{
+			"data": arr(obj("", map[string]any{
+				"defectId": str(""), "title": str(""), "state": str(""),
+				"kind": str("match | manual | custom"), "createdAt": num(""),
+			})),
+		}),
+		"ResultDefectLink": obj("One manual link write", map[string]any{
+			"data": obj("", map[string]any{
+				"defectId": str(""), "title": str(""), "state": str(""), "kind": str("manual"), "createdAt": num(""),
+			}),
+		}),
+		"ResultDefectAttachBody": obj("The manual secondary verb's body", map[string]any{
+			"defectId": str("the defect to attach by hand"), "note": str("the triage-log note"),
 		}),
 		"PatternOverrideResult": obj("Save-override result", map[string]any{
 			"data": obj("", map[string]any{

@@ -50,6 +50,10 @@ const (
 	// the LAST 7 ULID chars, the collision-safe entropy cut; defect and
 	// testcase owners share the one store).
 	PrefixLink = "lnk_"
+	// PrefixPattern (add-custom-patterns, the ULID display law): tier-0
+	// custom patterns mint cpt_ ids so the UI renders CPT-XXXXXXX the
+	// same law defects render DFC- and suggestions SUG-.
+	PrefixPattern = "cpt_"
 )
 
 // DefaultOrgID is the migration-seeded default organization. Slice 1

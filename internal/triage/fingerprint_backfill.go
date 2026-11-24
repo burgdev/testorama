@@ -311,7 +311,8 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 			 FROM defect_occurrences o
 			 JOIN defects d ON d.id = o.defect_id AND d.state IN `+activeDefectStates+`
 			 JOIN test_results r ON r.id = o.result_id
-			 WHERE EXISTS (SELECT 1 FROM result_fingerprints f WHERE f.result_id = o.result_id)
+			 WHERE o.link_kind = 'match'
+			   AND EXISTS (SELECT 1 FROM result_fingerprints f WHERE f.result_id = o.result_id)
 			   AND NOT EXISTS (SELECT 1 FROM defect_fingerprint_aliases a
 				WHERE a.seed_result_id = o.result_id AND a.defect_id = o.defect_id)
 			   AND (o.created_at > ? OR (o.created_at = ? AND o.result_id > ?))`+membWhere+`

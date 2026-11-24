@@ -250,8 +250,8 @@ func TestDefectCaseRuns(t *testing.T) {
 	// stamps: cr1 is the oldest → the default base).
 	occ := func(caseID, rid, runID string, at int64) {
 		if _, err := e.d.Write.ExecContext(ctx, e.d.Rebind(
-			`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
-			 VALUES (?, ?, 'p1', ?, ?, ?)`), d.ID, rid, caseID, runID, at); err != nil {
+			`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at, link_kind)
+			 VALUES (?, ?, 'p1', ?, ?, ?, 'match')`), d.ID, rid, caseID, runID, at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -624,8 +624,8 @@ func TestPatternPreviewRunsWindow(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := e.d.Write.ExecContext(ctx, e.d.Rebind(
-			`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
-			 VALUES (?, ?, 'p1', 'cw', ?, ?)`), f.ID, rid, runID, now+int64(1000+i)); err != nil {
+			`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at, link_kind)
+			 VALUES (?, ?, 'p1', 'cw', ?, ?, 'match')`), f.ID, rid, runID, now+int64(1000+i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -733,14 +733,17 @@ func TestPatternPreviewBulkMatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := tx.ExecContext(ctx, e.d.Rebind(
-		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
-		 SELECT ?, r.id, 'p1', 'cbulk', r.testrun_id, r.created_at
+		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at, link_kind)
+		 SELECT ?, r.id, 'p1', 'cbulk', r.testrun_id, r.created_at, 'match'
 		 FROM test_results r WHERE r.id LIKE 'bk-%'`), f.ID); err != nil {
 		t.Fatal(err)
 	}
+	// G CO-OWNS the first 40 as MANUAL evidence (one match per result —
+	// the partial unique's law; the preview's owning-defect count still
+	// sees the co-owner through any-kind links).
 	if _, err := tx.ExecContext(ctx, e.d.Rebind(
-		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
-		 SELECT ?, r.id, 'p1', 'cbulk', r.testrun_id, r.created_at
+		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at, link_kind)
+		 SELECT ?, r.id, 'p1', 'cbulk', r.testrun_id, r.created_at, 'manual'
 		 FROM test_results r WHERE r.id LIKE 'bk-%' AND CAST(substr(r.id, 4) AS INTEGER) <= 40`), g.ID); err != nil {
 		t.Fatal(err)
 	}

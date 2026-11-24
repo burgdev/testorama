@@ -536,6 +536,91 @@ func registerTriageTools(s *server.MCPServer, e *env) {
 		return result(data), nil
 	})
 
+	// list_custom_patterns
+	s.AddTool(mcp.NewTool("list_custom_patterns",
+		mcp.WithDescription("List the project's tier-0 custom patterns (routing rules evaluated before "+
+			"the fingerprint ladder): regex pair, optional target defect, mode (replace suppresses the "+
+			"computed match, supplement adds a custom-kind link beside it), autoMerge, priority and the "+
+			"matchCount/lastMatchedAt observability pair. A standalone pattern (no target) routes to its "+
+			"own pattern-born defect. Scope: read."),
+		mcp.WithString("project", withToolProjectDescription()),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		project, err := e.projectOf(req.GetString("project", ""))
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		data, err := e.get(ctx, e.pathOf(project, "/custom-patterns", nil))
+		if err != nil {
+			return apiErrResult("list_custom_patterns", err), nil
+		}
+		return result(data), nil
+	})
+
+	// create_custom_pattern
+	s.AddTool(mcp.NewTool("create_custom_pattern",
+		mcp.WithDescription("Author one tier-0 custom pattern (add-custom-patterns). The 2x2: "+
+			"target_defect + auto_merge=true attaches matches directly; target_defect + auto_merge=false "+
+			"lands them as suggestions on the target (the confirm gate); NO target creates a standalone "+
+			"pattern whose pattern-born defect is minted in the same transaction (auto_merge must be "+
+			"omitted/false there — the reference is required for auto-merge). Broad patterns (>10% of the "+
+			"project's failures in preview) need confirm_breadth=true. An identical active pair refuses "+
+			"409. Scope: defects:write (triager)."),
+		mcp.WithString("message_re", mcp.Description("message-side regex (either side, not both empty)")),
+		mcp.WithString("trace_re", mcp.Description("trace-side regex")),
+		mcp.WithString("target_defect", mcp.Description("optional defect id the matches route to (the signature ref)")),
+		mcp.WithString("mode", mcp.Enum("replace", "supplement"),
+			mcp.Description("replace (default) suppresses the computed match; supplement keeps both — needs a target")),
+		mcp.WithBoolean("auto_merge", mcp.DefaultBool(true),
+			mcp.Description("attach directly (true) or suggest on the target (false) — needs a target")),
+		mcp.WithNumber("priority", mcp.DefaultNumber(0), mcp.Description("tier-0 order: higher first, then created_at")),
+		mcp.WithBoolean("confirm_breadth", mcp.DefaultBool(false),
+			mcp.Description("confirm the >10% breadth guard")),
+		mcp.WithString("project", withToolProjectDescription()),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		project, err := e.projectOf(req.GetString("project", ""))
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		body := map[string]any{}
+		if v := req.GetString("message_re", ""); v != "" {
+			body["messageRe"] = v
+		}
+		if v := req.GetString("trace_re", ""); v != "" {
+			body["traceRe"] = v
+		}
+		if v := req.GetString("target_defect", ""); v != "" {
+			body["targetDefectId"] = v
+		}
+		if v := req.GetString("mode", ""); v != "" {
+			body["mode"] = v
+		}
+		if v, ok := req.GetArguments()["auto_merge"]; ok {
+			if b, ok2 := v.(bool); ok2 {
+				body["autoMerge"] = b
+			}
+		}
+		if v, ok := req.GetArguments()["priority"]; ok {
+			if f, ok2 := v.(float64); ok2 {
+				body["priority"] = int(f)
+			}
+		}
+		if v, ok := req.GetArguments()["confirm_breadth"]; ok {
+			if b, ok2 := v.(bool); ok2 && b {
+				body["confirmBreadth"] = true
+			}
+		}
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return mcp.NewToolResultErrorf("create_custom_pattern: encode body: %v", err), nil
+		}
+		data, err := e.client(ctx).CallRaw(ctx, "POST", e.pathOf(project, "/custom-patterns", nil),
+			"application/json", strings.NewReader(string(raw)), nil)
+		if err != nil {
+			return apiErrResult("create_custom_pattern", err), nil
+		}
+		return result(data), nil
+	})
+
 	// mute_case
 	s.AddTool(mcp.NewTool("mute_case",
 		mcp.WithDescription("Mute a test case (hides it from verdicts until expiry): the same action as "+

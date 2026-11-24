@@ -61,7 +61,7 @@ func (s *Store) LatestTestRun(ctx context.Context, defectID, baseURL string) (*T
 		`SELECT o.testrun_id FROM defect_occurrences o
 		 LEFT JOIN test_results r ON r.id = o.result_id
 		 JOIN testruns l ON l.id = o.testrun_id
-		 WHERE o.defect_id = ? AND (r.id IS NULL OR r.hidden = 0) AND l.hidden = 0
+		 WHERE o.defect_id = ? AND o.link_kind = 'match' AND (r.id IS NULL OR r.hidden = 0) AND l.hidden = 0
 		 ORDER BY o.created_at DESC LIMIT 1`), defectID).Scan(&runID)
 	if err != nil {
 		return nil, nil // no occurrence (or pruned) — renders with defaults

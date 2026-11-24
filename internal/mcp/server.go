@@ -107,6 +107,10 @@ var ToolInventory = []string{
 	"dismiss_suggestion",
 	"get_report_data",
 	"get_metric_series",
+	// add-custom-patterns task 10: the defect tools gain pattern
+	// list/create (the openspec/specs/mcp surface).
+	"list_custom_patterns",
+	"create_custom_pattern",
 }
 
 // PromptInventory is the prompt surface.

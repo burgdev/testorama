@@ -67,10 +67,15 @@ func TestConfirmWithPatternAppliesOnCreate(t *testing.T) {
 	if out.DefectID != d.ID {
 		t.Fatalf("confirm created %s, registry knows %s", out.DefectID, d.ID)
 	}
-	// born overridden: match_source + the recorded pair + the actor.
-	if got := e.count(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND match_source = 'override'
-		AND override_message = ? AND override_trace = '' AND overridden_by = 'human'`, d.ID, `(?i)boom\s+alpha`); got != 1 {
-		t.Fatalf("defect not born with the edited pattern (override rows: %d)", got)
+	// born overridden: match_source on the defect + the pair on its
+	// tier-0 custom row (the override columns retired with 00057).
+	if got := e.count(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND match_source = 'override'`, d.ID); got != 1 {
+		t.Fatalf("defect not born match_source override (rows: %d)", got)
+	}
+	if got := e.count(t, `SELECT COUNT(*) FROM custom_patterns
+		 WHERE target_defect_id = ? AND mode = 'replace' AND auto_merge = 1 AND active = 1
+		   AND message_re = ? AND trace_re = '' AND created_by = 'human'`, d.ID, `(?i)boom\s+alpha`); got != 1 {
+		t.Fatalf("defect not born with the edited pattern (custom rows: %d)", got)
 	}
 	// the in-memory answer carries the override view (the API answer
 	// must not wait for a reload)
@@ -156,7 +161,7 @@ func TestConfirmWithPatternBadRegexRejectsClean(t *testing.T) {
 	if _, err := e.svc.ConfirmSuggestionWithPattern(ctx, "human", "p1", sg.ID, "", "", "", `(?i)boom\s+alpha`, ""); err != nil {
 		t.Fatalf("confirm must succeed once the pattern compiles: %v", err)
 	}
-	if got := e.count(t, `SELECT COUNT(*) FROM defects WHERE match_source = 'override' AND override_message = ?`, `(?i)boom\s+alpha`); got != 1 {
+	if got := e.count(t, `SELECT COUNT(*) FROM custom_patterns WHERE active = 1 AND message_re = ?`, `(?i)boom\s+alpha`); got != 1 {
 		t.Fatalf("the retried confirm must create the overridden defect (rows: %d)", got)
 	}
 }

@@ -29,42 +29,30 @@ const defectsInactiveStates = "('" + StateInvalid + "')"
 const defectCols = `id, project_id, title, state, category, COALESCE(fingerprint,''), COALESCE(fp_type,'top'), COALESCE(message,''),
 	COALESCE(created_by,''), created_at, updated_at, fixed_at, verified_at, occurrences, last_occurrence_at,
 	COALESCE(signature,''), COALESCE(message_key,''), COALESCE(match_source,'computed'),
-	COALESCE(override_message,''), COALESCE(override_trace,''), COALESCE(overridden_by,''), overridden_at,
 	COALESCE(verify_override,''), verify_exempt`
 
 // applySignature decodes the stored signature column into the API view
-// fields: the transparent signature, its generated regex pair, and the
-// recorded pattern override when one exists (match_source override).
-func (d *Defect) applySignature(rawSignature string, overriddenAt sql.NullInt64) {
+// fields: the transparent signature and its generated regex pair. The
+// pattern view (PatternOverride) sources from custom_patterns now
+// (add-custom-patterns): the detail reads populate it via
+// patternOverrideOfTx — the defect-scoped projection of the top active
+// replace custom targeting the defect.
+func (d *Defect) applySignature(rawSignature string) {
 	d.Signature = signatureOf(rawSignature)
 	if d.Signature != nil {
 		p := GeneratePatterns(*d.Signature)
 		d.GeneratedPattern = &p
 	}
-	d.MatchSource = MatchComputed
-	if d.OverrideMessage != "" || d.OverrideTrace != "" || d.OverriddenBy != "" {
-		d.MatchSource = MatchOverride
-		d.PatternOverride = &PatternOverride{
-			Message: d.OverrideMessage, Trace: d.OverrideTrace,
-			UpdatedBy: d.OverriddenBy,
-		}
-		if overriddenAt.Valid {
-			v := overriddenAt.Int64
-			d.PatternOverride.UpdatedAt = v
-			d.OverriddenAt = &v
-		}
-	}
 }
 
 func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 	var d Defect
-	var fixedAt, verifiedAt, lastOcc, overriddenAt sql.NullInt64
+	var fixedAt, verifiedAt, lastOcc sql.NullInt64
 	var rawSignature, verifyOverride string
 	var verifyExempt int
 	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.FpType, &d.Message,
 		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
-		&rawSignature, &d.MessageKey, &d.MatchSource, &d.OverrideMessage, &d.OverrideTrace, &d.OverriddenBy,
-		&overriddenAt, &verifyOverride, &verifyExempt); err != nil {
+		&rawSignature, &d.MessageKey, &d.MatchSource, &verifyOverride, &verifyExempt); err != nil {
 		return nil, err
 	}
 	if fixedAt.Valid {
@@ -83,7 +71,7 @@ func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 	if p, set, err := defectResolutionOverride(verifyOverride); err == nil && set {
 		d.ResolutionOverride = &p
 	}
-	d.applySignature(rawSignature, overriddenAt)
+	d.applySignature(rawSignature)
 	return &d, nil
 }
 
@@ -91,13 +79,12 @@ func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 // counts of the list SELECT (Scan is once-per-row).
 func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 	var d Defect
-	var fixedAt, verifiedAt, lastOcc, overriddenAt sql.NullInt64
+	var fixedAt, verifiedAt, lastOcc sql.NullInt64
 	var rawSignature, verifyOverride string
 	var verifyExempt int
 	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.FpType, &d.Message,
 		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
-		&rawSignature, &d.MessageKey, &d.MatchSource, &d.OverrideMessage, &d.OverrideTrace, &d.OverriddenBy,
-		&overriddenAt, &verifyOverride, &verifyExempt,
+		&rawSignature, &d.MessageKey, &d.MatchSource, &verifyOverride, &verifyExempt,
 		&d.CaseCount, &d.ScopeCount); err != nil {
 		return nil, err
 	}
@@ -117,7 +104,7 @@ func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 	if p, set, err := defectResolutionOverride(verifyOverride); err == nil && set {
 		d.ResolutionOverride = &p
 	}
-	d.applySignature(rawSignature, overriddenAt)
+	d.applySignature(rawSignature)
 	return &d, nil
 }
 
@@ -268,7 +255,35 @@ func (s *Service) GetDefect(ctx context.Context, project, id string) (*Defect, [
 	}
 	d.CaseCount = int64(len(links))
 	d.ScopeCount = int64(len(scopes))
+	// The defect-scoped pattern view (the retired override columns'
+	// API shape): the top active replace custom targeting this defect.
+	if po, perr := s.patternOverrideOf(ctx, s.db.Read, project, d.ID); perr == nil {
+		d.PatternOverride = po
+	}
 	return d, links, scopes, occs, mutes, nil
+}
+
+// patternOverrideOf answers the defect's PATTERN OVERRIDE view — the
+// top-priority active replace custom targeting it (the deprecated
+// per-defect endpoints' projection; the full authoring surface is the
+// project-level /custom-patterns list). nil = no pattern routes here.
+func (s *Service) patternOverrideOf(ctx context.Context, q queryer, project, defectID string) (*PatternOverride, error) {
+	var po PatternOverride
+	var updated int64
+	err := q.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT message_re, trace_re, COALESCE(created_by,''), updated_at
+		 FROM custom_patterns
+		 WHERE project_id = ? AND target_defect_id = ? AND mode = 'replace' AND active = 1
+		 ORDER BY priority DESC, created_at, id
+		 LIMIT 1`), project, defectID).Scan(&po.Message, &po.Trace, &po.UpdatedBy, &updated)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load pattern override view: %w", err)
+	}
+	po.UpdatedAt = updated
+	return &po, nil
 }
 
 // DefectLinkView is one N:M case link with display fields.
@@ -447,7 +462,13 @@ func resultCreatedAtTx(ctx context.Context, tx *sql.Tx, rebind func(string) stri
 
 // attachTx records one result occurrence on a defect (idempotent by
 // (defect_id, result_id)) and reports whether it WROTE a row — the
-// absorb-attach path counts real additions, not attempts. The
+// absorb-attach path counts real additions, not attempts. The row's
+// link_kind is 'match' (automatic matching's ONE primary per result,
+// uq_occurrences_match): a pair that arrives as a custom/manual
+// evidence link FLIPS to match here (RowsAffected stays the wrote-
+// gate — the guarded DO UPDATE fires only on the flip, a replay of an
+// already-match row writes nothing); manual and custom links to OTHER
+// defects coexist untouched (add-custom-patterns fixes 3-4). The
 // occurrence carries the RESULT's created_at (occurredAt; 0 falls back
 // to now): first/last-seen and timelines must never bend to whenever a
 // replay happened to run — a backfilled row keeps its result's time.
@@ -471,9 +492,10 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 	if occurredAt <= 0 {
 		occurredAt = now
 	}
-	res, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)
-		 ON CONFLICT (defect_id, result_id) DO NOTHING`),
+	res, err := tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at, link_kind)
+		 VALUES (?, ?, ?, ?, ?, ?, 'match')
+		 ON CONFLICT (defect_id, result_id) DO UPDATE SET link_kind = 'match'
+		   WHERE defect_occurrences.link_kind <> 'match'`),
 		d.ID, resultID, projectID, caseID, testRunID, occurredAt)
 	if err != nil {
 		return false, fmt.Errorf("attach occurrence: %w", err)
@@ -547,13 +569,115 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 	// facts table).
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`UPDATE triage_suggestions SET state = 'confirmed', resolution = ?, defect_id = ?, resolved_at = ?, resolved_by = 'system', updated_at = ?
 		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
+		   AND (proposed_by <> 'custom' OR defect_id IS NULL OR defect_id = ?)
 		   AND (EXISTS (SELECT 1 FROM result_fingerprints f
 				WHERE f.result_id = ? AND f.fp_type = triage_suggestions.fp_type AND f.hash = triage_suggestions.fingerprint)
 			    OR (triage_suggestions.fingerprint = ? AND triage_suggestions.fp_type = ?))`),
-		ResRetriage, d.ID, now, now, projectID, resultID, d.Fingerprint, d.FpType); err != nil {
+		ResRetriage, d.ID, now, now, projectID, d.ID, resultID, d.Fingerprint, d.FpType); err != nil {
 		return false, fmt.Errorf("suppress open suggestions: %w", err)
 	}
 	return wrote, nil
+}
+
+// attachPlan is the match-link gate's policy (attachMatchTx).
+type attachPlan struct {
+	// move: the re-triage pass and the custom backfill own the PRIMARY —
+	// a foreign holder's row is deleted and the loser's counters
+	// recompute (the delete-then-attach move). Every live path keeps
+	// move=false: the existing primary STAYS (a first-match world is a
+	// human's merge question — over-split beats over-merge).
+	move bool
+	// patternID: the tier-0 custom whose routing produced this attach.
+	// Carries the observability (match_count bumps ONLY when this
+	// pattern's link actually lands — review fix 8: the bump used to
+	// precede the skip and counted results that never moved) and the
+	// lost-race evidence: a live attach that finds a foreign holder
+	// records a custom-KIND link so the routing stays visible.
+	patternID string
+	// evidence: write custom-kind evidence (never a match steal) when a
+	// foreign holder wins the live race — the human confirm of a
+	// custom-proposed suggestion (review fix 3: "confirming that
+	// suggestion writes a custom/manual link, never match"). No bump:
+	// the human is the actor, not the matcher.
+	evidence bool
+}
+
+// attachMatchTx is THE MATCH-LINK GATE (opus review fix 1 — the
+// consumer poison pill): the ONE place every 'match'-kind write
+// consults the result's CURRENT holder before the row lands. attachTx
+// alone inserts 'match' rows blind — under the partial unique
+// (uq_occurrences_match) a FOREIGN holder turns that into a constraint
+// error, and on the consumer's transient path that error is retried
+// forever: ALL triage stops. The policy (attachPlan):
+//
+//   - holder none / this defect: the ordinary attach (attachTx's
+//     upsert — the first row and the custom/manual→match flip both
+//     land, exactly as before);
+//   - foreign holder + move: the delete-then-attach move — the
+//     holder's row goes first, the loser's counter steps down, then
+//     the ordinary attach lands (the frozen first-match stamp never
+//     moves: attachTx's stamp guard is the snapshot law);
+//   - foreign holder, live path: the existing primary KEPT. A
+//     tier-0-routed attach (patternID) or an evidence-flavored confirm
+//     records a custom-KIND link instead (idempotent evidence, bump
+//     only when the pattern's own link lands); every other live path
+//     writes nothing.
+//
+// Returns (wrote, loser): wrote reports a freshly written match row
+// (attachTx's wrote-gate); loser names the defect a move took the
+// primary from ("" when no move) — the caller's recount set.
+func (s *Service) attachMatchTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
+	d *Defect, resultID, caseID, projectID, testRunID string, occurredAt int64, history bool, actor string, plan attachPlan) (bool, string, error) {
+	holder, err := s.matchOwnerTx(ctx, tx, resultID)
+	if err != nil {
+		return false, "", err
+	}
+	loser := "" // the defect a move took the primary from ("" = no move)
+	if holder != "" && holder != d.ID {
+		if !plan.move {
+			// Live path: KEEP the existing primary (fix 1). A tier-0
+			// routing keeps its visibility as a custom-kind link — the
+			// same evidence row a supplement custom writes — and a
+			// human confirm of a custom-proposed suggestion does the
+			// same without a bump. Everything else writes nothing.
+			if plan.patternID != "" || plan.evidence {
+				in := matchInput{project: projectID, testRunID: testRunID, resultID: resultID,
+					caseID: caseID, status: "failed"}
+				if _, werr := s.attachCustomLinkTx(ctx, tx, d, in, plan.patternID); werr != nil {
+					return false, "", werr
+				}
+			}
+			return false, "", nil
+		}
+		// MOVE: the holder's match row goes, the loser's counter steps
+		// down (the fast path — the caller's portable recount stays the
+		// one authority), then the ordinary attach lands below.
+		res, derr := tx.ExecContext(ctx, s.db.Rebind(
+			`DELETE FROM defect_occurrences WHERE result_id = ? AND defect_id = ? AND link_kind = 'match'`), resultID, holder)
+		if derr != nil {
+			return false, "", fmt.Errorf("move match off %s: %w", holder, derr)
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			if _, uerr := tx.ExecContext(ctx, s.db.Rebind(
+				`UPDATE defects SET occurrences = CASE WHEN occurrences > 0 THEN occurrences - 1 ELSE 0 END, updated_at = ? WHERE id = ?`),
+				nowMillis(), holder); uerr != nil {
+				return false, "", fmt.Errorf("step down moved-from defect: %w", uerr)
+			}
+			loser = holder
+		}
+		// (a zero-row delete means the row vanished between probe and
+		// delete: not a move, just the ordinary attach below)
+	}
+	wrote, aerr := s.attachTx(ctx, tx, seq, d, resultID, caseID, projectID, testRunID, occurredAt, history, actor)
+	if aerr != nil {
+		return false, "", aerr
+	}
+	if wrote && plan.patternID != "" {
+		if berr := s.bumpPatternMatchTx(ctx, tx, plan.patternID); berr != nil {
+			return false, "", berr
+		}
+	}
+	return wrote, loser, nil
 }
 
 // linkCaseTx adds one N:M case link (idempotent).
@@ -825,10 +949,12 @@ func (d *Defect) recurrenceAnchor() int64 {
 // lastOccurrenceRunTx answers the run of the defect's most recent
 // occurrence ("" when none) — the fixed-stamp context (read inside the
 // transition transaction; a read failure degrades to no stamp, never a
-// failed transition).
+// failed transition). MATCH rows only (the re-review's spot 2): a
+// custom/manual link's created_at is the WRITE time (a backfill on an
+// old result), never the occurrence's truth.
 func lastOccurrenceRunTx(ctx context.Context, tx *sql.Tx, rebind func(string) string, defectID string) string {
 	var runID string
-	err := tx.QueryRowContext(ctx, rebind(`SELECT testrun_id FROM defect_occurrences WHERE defect_id = ?
+	err := tx.QueryRowContext(ctx, rebind(`SELECT testrun_id FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'
 		 ORDER BY created_at DESC, result_id DESC LIMIT 1`), defectID).Scan(&runID)
 	if err != nil {
 		return ""

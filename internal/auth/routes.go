@@ -278,6 +278,24 @@ func buildSpecs() []routeSpec {
 		// defect plane (defects:write; triager role).
 		spSegs(http.MethodPut, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "pattern")),
 		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "pattern")),
+		// custom patterns (add-custom-patterns): the tier-0 authoring
+		// surface — triage role (defects:write; the triager authors
+		// routing rules). The preview is POST but write-free (the same
+		// "Check on server" shape the defect pattern preview carries).
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "preview")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "{id}")),
+		spSegs(http.MethodPatch, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}", "backfill")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "{id}", "backfill")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}", "backfill", "cancel")),
+		// the manual secondary defect links (add-custom-patterns §7):
+		// a second defect on a result by hand — triage role, audited.
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("results", "{id}", "defects")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("results", "{id}", "defects")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("results", "{id}", "defects", "{defect}")),
 		spSegs(http.MethodGet, Scope{"mutes", "read"}, KindProject, proj("mutes")),
 		spSegs(http.MethodPost, Scope{"mutes", "write"}, KindProject, proj("mutes")),
 		spSegs(http.MethodDelete, Scope{"mutes", "write"}, KindProject, proj("mutes", "{id}")),

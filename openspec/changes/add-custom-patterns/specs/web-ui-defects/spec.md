@@ -29,7 +29,10 @@ message-only tier (same normalized message lines, different surviving trace)
 which SHALL only produce a `confidence: "medium"` suggestion linked to the
 candidate defect — never an auto-attach. A custom pattern with a referenced
 target and `auto_merge` off SHALL likewise produce a suggestion on the target
-(the confirm gate); `auto_merge` on attaches directly. Failures with no
+(the confirm gate; for a SUPPLEMENT-mode custom the computed `match` link
+STILL lands on the computed defect — the suggestion is the target's, and
+confirming it writes the `custom`-kind link, never a match steal);
+`auto_merge` on attaches directly. Failures with no
 surviving trace frames SHALL participate via the message-only tier. An inactive
 custom target or defect SHALL be skipped; a target merged away SHALL re-point
 its custom to the survivor at merge time; a muted target still attaches. A
@@ -37,7 +40,12 @@ custom or override SHALL NOT be shadowed by the computed fingerprint it
 replaces: its abandoned shape is unclaimed and failures of it SHALL produce
 fresh suggestions (the no-resurrection rule). On overlap between a custom, an
 override, and a computed fingerprint, the custom SHALL win (priority), then the
-override, then the computed.
+override, then the computed. Every `match`-kind write SHALL consult the
+result's current holder: live paths (the ingest stamp, the consumer, the
+confirm verbs, the generic backfill) SHALL keep an existing foreign primary —
+a tier-0 routing records its visibility as a `custom`-kind evidence link
+instead — and ONLY the re-triage pass and the custom-pattern backfill SHALL
+move the primary (delete-then-attach, both sides recounted).
 
 #### Scenario: Recurring failure
 
@@ -80,8 +88,19 @@ override, then the computed.
 
 #### Scenario: A supplement-mode custom keeps both
 
-- **WHEN** a supplement-mode custom matches a result whose computed fingerprint names a DIFFERENT defect than the custom's target
+- **WHEN** a supplement-mode custom with `auto_merge` on matches a result whose computed fingerprint names a DIFFERENT defect than the custom's target
 - **THEN** the computed `match` link lands on the computed defect and a `custom`-kind link lands on the target; clearing the custom releases only the `custom` link
+
+#### Scenario: A supplement-mode custom with auto_merge off gates its target
+
+- **WHEN** a supplement-mode custom with `auto_merge` off matches a result whose computed fingerprint attaches to the computed defect
+- **THEN** the computed `match` link lands AND an open suggestion names the custom's target (proposed by the custom, medium confidence)
+- **AND** confirming that suggestion writes the target's `custom`-kind link — the computed defect keeps its `match` link (never a steal)
+
+#### Scenario: Live matching never steals a primary
+
+- **WHEN** a tier-0 custom routes a result another defect already holds the `match` link of (a replayed consumer event, the generic backfill)
+- **THEN** the existing primary stays and the routing lands as a `custom`-kind evidence link — never a constraint error, never a retry-forever poison pill
 
 ### Requirement: Signature transparency and editable patterns
 
@@ -181,8 +200,14 @@ partial unique index). Custom supplement links carry their own `custom` kind.
 Re-triage SHALL move only the `match` link; `manual` and `custom` links survive.
 The frozen first-match stamp (`test_results.defect_id`) is never rewritten; the
 primary is read from the link kind. Tree grouping picks the primary; occurrence
-recounts and auto-verify/reopen evidence count `match` links only. The
-`link_kind` migration SHALL name the row matching `test_results.defect_id` the
+recounts and auto-verify/reopen evidence count `match` links only — and the
+same ruling governs EVERY occurrence surface (deliberate, review fix 12): the
+defect's occurrence evidence list, the timeline's occurrence counts, the
+case-runs case set, the query grammar's `testcase`/`testrun` filters, the
+snapshot boundary tie and the fingerprint-claims seeding all count `match`
+links only, because manual/custom rows are evidence — their surface is the
+result's defect-links list (the primary first, then the evidence rows).
+The `link_kind` migration SHALL name the row matching `test_results.defect_id` the
 `match` (else the earliest `created_at`) and mark all other pre-existing rows
 `manual`.
 

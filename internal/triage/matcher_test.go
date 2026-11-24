@@ -304,6 +304,17 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// THE NO-BACKFILL DEFAULT (add-custom-patterns, the owner's ruling:
+	// "usually no backfill on pattern change"): the save no longer kicks
+	// the project-wide pass — r5 is the optional convergence's, started
+	// EXPLICITLY here (the verb the editor's "re-run re-triage" button
+	// still is; the r5 claim below is its work, not the save's).
+	if out.RetriageStarted {
+		t.Fatalf("the save must not kick the project-wide pass (the no-backfill law): %+v", out.RetriageStarted)
+	}
+	if _, err := e.svc.StartReTriage(ctx, "human", "p1", d.ID, "rerun"); err != nil {
+		t.Fatal(err)
+	}
 	st := e.awaitRetriage(t, d.ID)
 	// THE WORLD, NOT THE COUNTER (fix-suggestion-lifecycle regression
 	// round): which pass ATTACHES r5 is a fair race — the confirm's
@@ -353,7 +364,11 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 		t.Fatalf("no duplicate suggestion may open for an absorbed shape: %+v", sg)
 	}
 
-	// CLEAR: computed fingerprint claims again.
+	// CLEAR: computed fingerprint claims again — and (add-custom-patterns
+	// fix 6, the claim release on clear) the pattern's routed occurrences
+	// RELEASE and re-resolve through the ladder: the traceA shapes (the
+	// defect's own computed fingerprint) re-attach to it at tier 2, the
+	// traceB shapes re-enter the queue as message-tier suggestions.
 	if _, err := e.svc.ClearPatternOverride(ctx, "human", "p1", d.ID, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -364,10 +379,20 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	if dd.MatchSource != MatchComputed || dd.PatternOverride != nil {
 		t.Fatalf("cleared defect must be computed again: %+v", dd)
 	}
+	// the release kept the defect's OWN shapes (r1, r6 — its computed
+	// fingerprint re-claimed them during the re-resolve) and released
+	// the pattern-stolen ones (r3, r5, r7 — the traceB shapes, back to
+	// suggestions).
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 2 {
+		t.Fatalf("cleared defect must hold its own computed shapes (r1+r6): occurrences = %d, want 2", got)
+	}
+	if got := e.count(t, `SELECT COUNT(*) FROM triage_suggestions WHERE state = 'open'`); got != 1 {
+		t.Fatalf("the released traceB shapes must re-enter the queue as one aggregated suggestion: %d open", got)
+	}
 	e.seedResultFull(t, "r8", "c6", "failed", msg, traceA)
 	e.poll(t)
-	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 6 {
-		t.Fatalf("cleared defect must claim its fingerprint again: occurrences = %d, want 6", got)
+	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 3 {
+		t.Fatalf("cleared defect must claim its fingerprint again: occurrences = %d, want 3", got)
 	}
 	// Clearing is idempotent-rejecting: no override → conflict.
 	if _, err := e.svc.ClearPatternOverride(ctx, "human", "p1", d.ID, ""); err == nil {
@@ -496,6 +521,11 @@ func TestOverridePrecedenceOnOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", d2.ID, `boom\s+shared`, `own\.code\.first`, ""); err != nil {
+		t.Fatal(err)
+	}
+	// the no-backfill law: the SAVE does not kick the convergence pass —
+	// the editor's explicit re-run verb does (the machinery is unchanged).
+	if _, err := e.svc.StartReTriage(ctx, "human", "p1", d2.ID, "rerun"); err != nil {
 		t.Fatal(err)
 	}
 	st := e.awaitRetriage(t, d2.ID)

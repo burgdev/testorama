@@ -475,7 +475,7 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 				continue // a different shape's occurrence: not this claim's business
 			}
 			if _, xerr := dtx.ExecContext(ctx, s.db.Rebind(
-				`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ?`), d.ID, sr.in.resultID); xerr != nil {
+				`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ? AND link_kind = 'match'`), d.ID, sr.in.resultID); xerr != nil {
 				_ = dtx.Rollback()
 				return nil, fmt.Errorf("split detach: %w", xerr)
 			}
@@ -488,8 +488,8 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 		}
 		if touched {
 			if _, uerr := dtx.ExecContext(ctx, s.db.Rebind(
-				`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?),
-				   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ?),
+				`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'),
+				   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'),
 				   updated_at = ? WHERE id = ?`), d.ID, d.ID, nowMillis(), d.ID); uerr != nil {
 				_ = dtx.Rollback()
 				return nil, fmt.Errorf("split recount: %w", uerr)

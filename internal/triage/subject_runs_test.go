@@ -264,8 +264,14 @@ func TestRetriagePassConvergesAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !out.RetriageStarted {
-		t.Fatal("the save must report the re-triage pass it kicked")
+	// THE NO-BACKFILL DEFAULT (add-custom-patterns): the save kicks
+	// nothing — the convergence pass starts explicitly (the verb the
+	// editor's re-run button is).
+	if out.RetriageStarted {
+		t.Fatal("the save must NOT kick the project-wide pass (the no-backfill law)")
+	}
+	if _, err := e.svc.StartReTriage(ctx, "human", "p1", d2.ID, "rerun"); err != nil {
+		t.Fatal(err)
 	}
 	st := e.awaitRetriage(t, d2.ID)
 	// r1, r2, r3 MOVE (every occurrence the override claims first), r4
@@ -361,6 +367,9 @@ func TestRetriageKeepsFixedStatesFrozen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", dNew.ID, `old_shape`, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.StartReTriage(ctx, "human", "p1", dNew.ID, "rerun"); err != nil {
 		t.Fatal(err)
 	}
 	st := e.awaitRetriage(t, dNew.ID)

@@ -198,19 +198,60 @@ trace both match: the occurrence attaches automatically) and
 **message-only** (same message, different trace: a suggestion, one
 click to merge). Over-splitting beats over-merging, always.
 
-### Pattern overrides
+### Custom patterns (tier 0)
 
-The generated pattern is editable per defect (the Pattern tab; over
-HTTP `PUT …/defects/{id}/pattern`). An override **replaces** the
-computed fingerprint:
+The editable pattern surface is **custom patterns**: project-level
+routing rules (`/api/v1/projects/{id}/custom-patterns`) evaluated
+**before** the fingerprint ladder — a matching custom wins over any
+computed signature. One pattern is one regex pair (message, trace;
+either side may be empty = wildcard, never both), routed to a
+defect:
 
-- **Narrow to split**: occurrences the new pattern no longer matches
-  detach and re-enter triage as fresh suggestions.
-- **Broaden to merge**: a wider pattern absorbs would-be suggestions
-  without duplicates.
-- **No resurrection**: a narrowed defect never silently re-claims the
-  abandoned shape; future failures of it arrive as suggestions.
-- Every save is audited and lands in the triage log.
+- **With a reference + auto-merge on** — matches attach directly to
+  the target defect. The target's own computed shape is *abandoned*
+  while a replace-mode pattern routes it (no resurrection).
+- **With a reference + auto-merge off** — matches arrive as
+  **suggestions** on the target (the confirm gate): nothing attaches
+  until a human confirms.
+- **Standalone (no reference)** — the pattern creates its **own
+  defect** in the same transaction (a *pattern-born* defect whose
+  signature is the regex itself); matches attach to it directly.
+  Auto-merge needs a reference — a standalone create with it is a
+  400.
+
+Two modes apply **with a reference**: `replace` (the default — the
+computed match is suppressed, today's override semantics) and
+`supplement` (both: the computed match stays on the computed defect
+and a *custom-kind* link lands on the target — evidence, not an
+occurrence). When several patterns match one failure, the winner is
+`priority` (higher first), then `created_at` (earlier first).
+
+Saving is guarded: a **preview** (`POST …/custom-patterns/preview`)
+walks the project's failures read-only, and a pattern matching more
+than 10% of them asks for an explicit breadth confirm before it
+saves. An identical active pair refuses 409 (dedup). A **narrowing**
+edit still detaches the target's non-matching occurrences
+synchronously and re-resolves them through the ladder; a **clear**
+releases everything the pattern routed (occurrences and fingerprint
+claims find their natural home). Saves never rescan the project —
+**no backfill by default**; a pattern attaches only *new* incoming
+results. The optional job
+(`POST …/custom-patterns/{pid}/backfill`, with status and cancel)
+replays the history in chunks, resumable, below consumer priority.
+
+Each pattern carries `matchCount` / `lastMatchedAt` (the preview
+surfaces the historical count too). The old per-defect endpoints
+(`PUT`/`DELETE …/defects/{id}/pattern`) still work — they translate
+to a custom-pattern upsert with the defect as the reference — but
+are deprecated in favor of the project-level surface.
+
+The same model answers **multiple defects on one test**: `POST
+…/results/{id}/defects` attaches a **second defect by hand** (the
+triage role; audited). Automatic matching keeps choosing one
+*match* link per result (enforced by a partial unique index); manual
+links are evidence — they survive re-triage, never count as
+occurrences, and never rewrite the frozen first-match stamp. The
+result detail and the case view list them beside the primary.
 
 The signature card also shows the **root cause** (the raise chain the
 trace bottoms out on), lists other open defects sharing it, and

@@ -69,10 +69,10 @@ duplicate create returns 409 pointing at the existing pattern.
 ### 2. Tier-0 matching (the customs pass)
 
 The batch evaluates customs first: O(patterns) RE2, the per-batch
-cache pattern; the winning custom (priority, then created_at) routes
-to its target. **Target state rules (fix 7):** an INACTIVE target is
-skipped (today's `activeDefectByIDTx` law, `matcher.go:347-353`); a
-target MERGED away re-points the custom to the survivor at merge time;
+buffer cache pattern; the winning custom (priority, then created_at)
+routes to its target. **Target state rules (fix 7):** an INACTIVE
+target is skipped (today's `activeDefectByIDTx` law, `matcher.go:347-353`);
+a target MERGED away re-points the custom to the survivor at merge time;
 a MUTED target still attaches (muting is per case). **Preview guard
 (fix 7):** `POST /projects/{id}/custom-patterns/preview` runs mandatory
 on create and edit (the defect-scoped `/defects/{id}/pattern/preview`
@@ -80,18 +80,34 @@ stays as a delegating alias); a pattern matching >10% of the project's failures 
 preview needs an explicit confirm. Replace mode = today's override
 semantics (the computed match suppressed); supplement = BOTH (the
 computed `match` claim stays on the computed defect, a `custom`-KIND
-link lands on the custom's target — the partial unique index covers
-`match` rows only, so a `custom` link coexists; see §7). For a
-STANDALONE custom
+link lands on the custom's target when auto_merge is ON — the partial
+unique index covers `match` rows only, so a `custom` link coexists;
+see §7). **The 2×2's off column applies to BOTH modes (fix 3's
+ruling, review round 2): with auto_merge OFF a supplement sends the
+computed match AND a SUGGESTION on the target — no `custom` link
+until a human confirms, and the confirm writes that link (never a
+match steal). For a STANDALONE custom
 (no ref), mode is meaningless (there is no computed signature to
 replace) — replace|supplement only apply WITH a ref.
 
-### 3. The 2×2 (fix 8)
+**THE NO-STEAL LAW (the match-link gate, review fix 1):** every
+match-kind write consults the result's CURRENT holder — live paths
+(the ingest stamp, the consumer, the confirm verbs, the generic
+backfill) KEEP an existing foreign primary (the tier-0 routing lands
+as a `custom`-kind evidence link instead; everything else writes
+nothing), and ONLY the re-triage pass and the custom backfill move
+the primary (delete-then-attach, both sides recounted). A first-match
+world is a human's merge question — over-split beats over-merge —
+and the partial unique (`uq_occurrences_match`) must never become a
+retry-forever poison pill on the consumer's transient path.
+
+### 3. The 2×2 (fix 8, the off column applies to both modes — fix 3)
 
 | ref | auto_merge | behavior |
 |---|---|---|
 | yes | on | matches ATTACH directly to the target (the owner's auto-merge) |
-| yes | off | matches arrive as SUGGESTIONS on the target (the confirm gate) |
+| yes (replace) | off | NOTHING attaches (computed suppressed); matches arrive as SUGGESTIONS on the target (the confirm gate) |
+| yes (supplement) | off | the computed match lands on the computed defect AND a SUGGESTION opens on the target — no `custom` link until the confirm, and the confirm writes the `custom` link (never a match steal) |
 | no (standalone) | — | auto_merge=on is a 400 (the owner: the ref is needed); matches attach directly to the pattern-born defect (it IS the signature) |
 
 ### 4. Pattern-born defects (fix 9)
@@ -108,8 +124,12 @@ never equal a normalized message line, so the tier is excluded by
 construction). **Editing a standalone custom's regex rehashes the
 defect's fingerprint/signature in the same tx** (a registry rewrite;
 occurrences keep their links — they were routed by the pattern, and
-the pattern's identity is the row, not the hash). **The
-empty-fingerprint proof:** the computed tier requires a non-empty
+the pattern's identity is the row, not the hash). **Delete +
+re-create with the same regex REUSES the hash's defect (review fix
+7's ruling): the survivor stays (the standalone-clear ruling) or a
+voided one reactivates — never a second defect on the same registry
+key.**
+**The empty-fingerprint proof:** the computed tier requires a non-empty
 fingerprint (`fingerprint == ""` short-circuits —
 `fingerprint_aliases.go:96,351`); a pattern-born defect always has the
 pattern hash, and an empty one can never enter the computed tier.
@@ -143,16 +163,35 @@ in the SAME rebuild; the readers (`defects.go`, `service.go`,
 
 - **Narrowing** a custom (a stricter regex) still detaches its own
   non-matching occurrences SYNCHRONOUSLY (bounded — today's
-  `overrides.go:265-303` behavior, kept).
+  `overrides.go:265-303` behavior, kept) — and ONLY for replace
+  customs (review fix 5's ruling: a supplement never touches the
+  target's computed world; the computed match staying put IS the
+  supplement contract, so a narrowing would detach occurrences the
+  supplement never owned and reopen fixed defects). With auto_merge
+  off, the narrowing's absorb RETARGETS suggestions at most — the
+  covered open row's candidate becomes the target — never an attach
+  (the confirm gate).
 - **On clear:** the released occurrences re-resolve through the ladder
   (computed fingerprints first, then suggestions) — they detach from
   the cleared custom and find their natural home; both the occurrence
   links AND the fingerprint aliases release (fix 6's "which claims").
+  **Mode-aware (review fix 4):** a SUPPLEMENT clear deletes exactly the
+  `custom`-kind rows the pattern's regex routed (identified by the
+  regex — occurrence rows carry no pattern id) and never touches the
+  target's computed matches. **A standalone clear keeps its defect's
+  occurrences** (they are the pattern-born defect's own history, not
+  stolen claims; the defect lives on, closed to new matches).
 - **The optional job:** no default; `POST /projects/{id}/custom-
   patterns/{pid}/backfill` starts it (chunked, resumable, below
   consumer priority — the precedent is `internal/triage/backfill.go` /
   `runReTriage`, NOT S-N which is a design-system slice — fix 10), with
-  status/cancel endpoints.
+  status/cancel endpoints. **The job MOVES the results its own pattern
+  reroutes (review fix 8 — the spec's scenario): an owned match the
+  pattern claims is delete-then-attached to the target with both
+  sides recounted; ladder answers keep the no-steal posture.**
+  `match_count` bumps ONLY when a link is actually written — the
+  create never bumps, a skipped attach never counts, a replay never
+  double-counts.
 
 ### 7. The multi-defect write rule (fixes 3-4)
 
@@ -214,6 +253,62 @@ The fingerprint registry (one-fingerprint-one-defect); the detection
 policy ladder; categories (a defect field, not the tag system);
 labels.
 
+## The recorded rulings (folded from the code comments — review fix 15)
+
+The implementation carries rulings that lived only in code comments
+through the first review round; they are spec content now, each with
+its why:
+
+1. **The small-world floor** (custom_patterns.go): the breadth gate
+   arms only when the project carries at least 10 failures — below
+   that a percentage is noise (1-of-1 is 100% and every targeted
+   pattern would demand a confirm). The spec's letter is the 10%
+   line; the floor is its honest denominator.
+2. **The standalone clear keeps its defect's occurrences** — they are
+   the pattern-born defect's own history, not stolen claims; the
+   defect lives on, closed to new matches. Why: deleting them would
+   erase history a computed defect of the same shape could not
+   reconstruct, and the defect remains readable evidence.
+3. **Delete + re-create with the same regex reuses (or reactivates)
+   the pattern-born defect** — the hash already names one defect; a
+   second would break the registry's one-key-one-defect law and make
+   the matcher's probe nondeterministic.
+4. **A supplement's `custom` link is written inside the resolution,
+   idempotently** — the re-triage and backfill passes re-resolve
+   speculatively, and an idempotent evidence row is exactly what
+   convergence means for supplements (a replay writes nothing).
+5. **The duplicate-pair migration law** (00057): two override defects
+   carrying the identical regex pair keep the LOWEST defect id's
+   custom row; the loser keeps its `match_source='override'` gate (no
+   resurrection) but its regex no longer routes — honest for a
+   degenerate configuration two tier-0 rules could never express
+   (the unique index forbids it).
+6. **The migration sets priority from the OLD state order**
+   (known=3, new=2, fixed=1, verified=0; ties on created_at): the
+   retired override tier ranked candidates by state then age
+   (`overriddenDefectsTx`), and migrating every row at priority 0
+   would have silently re-ordered overlapping regexes by created_at
+   alone — a known defect's override could lose its tie to a newer
+   fixed one.
+7. **The no-steal law** (fix 1, §2 above): live paths keep an
+   existing foreign primary; only re-triage and the custom backfill
+   move it.
+8. **match_count counts written links only** (fix 8, §6 above).
+9. **The evidence-not-occurrence read ruling** (fix 12, §7 above):
+   every occurrence surface — the counter, the evidence list, the
+   timeline, the query filters, the snapshot tie, the claims seeding
+   — counts `match` links only; manual/custom links surface through
+   the result's defect-links list.
+10. **The delegated PUT forces replace mode** (fix 9): the per-defect
+    verb's contract is "the pair REPLACES the computed fingerprint";
+    a supplement-only custom managed through it flips to replace
+    rather than leaving the replace gate on a supplement-routed
+    defect. **Retargeting a ref'd custom to standalone is a 400**
+    (fix 10): no pattern-born defect exists for the hash on a
+    retarget — delete and re-create instead. **A dedup collision on
+    reactivation answers 409** (fix 11): the pair index's violation
+    is the honest conflict, never a raw 500.
+
 ## The oracle (fix 12)
 
 - A standalone custom + its pattern-born defect in ONE tx
@@ -228,3 +323,31 @@ labels.
 - The zero-behavior-change for non-custom flows: the generator corpus
   (`internal/triage/*_test.go`'s corpus suites) equivalence — byte-
   identical attachments with zero custom_patterns rows
+
+## The re-review's spot rulings (the fix round's tail)
+
+- **Suggestion suppress skips foreign custom proposals** (spot 1): the
+  suppress step never resolves a `proposed_by='custom'` suggestion
+  onto a DIFFERENT defect (the churn: B's confirm gate falsely
+  "confirmed" onto A by system) — `AND (proposed_by <> 'custom' OR
+  defect_id IS NULL OR defect_id = ?)`. And no suggestion mints when
+  the computed attach already landed on the target itself
+  (`ro.attach.ID == ro.suggest.ID` — a gate for a result already
+  matched is noise).
+- **The occurrence surfaces count match links only — ALL of them**
+  (spot 2): the issue's RunCount/FirstSeen, the issue env + the
+  tracker's latest run, and the transition run stamp join the
+  match-only ruling (a custom/manual link's created_at is the WRITE
+  time — a backfill on an old result — never the occurrence's
+  truth). INTENTIONAL all-kinds (ruled): the CI verdict paths
+  (ingest/verdict.go — any attached defect suppresses) and
+  db/analytics.go's "known" counts; the defects list filters.
+- **The generic backfill owns no tier-0 evidence** (spot 3):
+  resolveAttachTx drops ro.attachPattern, so the generic backfill and
+  re-triage write no custom-kind evidence and no match_count bump
+  where the live path does — the CUSTOM backfill owns both. Recorded
+  here rather than threading the pattern through the engine.
+- **Accepted limitation**: a supplement clear selects its custom rows
+  by regex re-match — two overlapping supplement customs on one
+  target can lose rows to the other's clear (occurrence rows carry
+  no pattern id).

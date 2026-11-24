@@ -535,12 +535,12 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 			if !mine {
 				continue
 			}
-			owners, qerr := s.occurrenceOwnersTx(ctx, tx, sc.in.resultID)
+			holder, qerr := s.matchOwnerTx(ctx, tx, sc.in.resultID)
 			if qerr != nil {
 				return 0, 0, qerr
 			}
-			if len(owners) > 0 {
-				continue // owned (by anyone): a human's merge question, never a steal
+			if holder != "" {
+				continue // owned (a primary exists): a human's merge question, never a steal
 			}
 			d, rerr := s.resolveAttachTx(ctx, tx, sc.in, cfg, nil)
 			if rerr != nil {
@@ -549,8 +549,8 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 			if d == nil || d.ID != defectID {
 				continue // the matcher no longer routes this shape to the target
 			}
-			wrote, aerr := s.attachTx(ctx, tx, seq, d, sc.in.resultID, sc.in.caseID, project,
-				sc.in.testRunID, sc.in.resultCreatedAt, true, actor)
+			wrote, _, aerr := s.attachMatchTx(ctx, tx, seq, d, sc.in.resultID, sc.in.caseID, project,
+				sc.in.testRunID, sc.in.resultCreatedAt, true, actor, attachPlan{})
 			if aerr != nil {
 				return 0, 0, fmt.Errorf("re-triage members attach %s: %w", sc.in.resultID, aerr)
 			}
@@ -575,69 +575,33 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 		if d == nil {
 			continue // the matcher has no full-confidence claim: not this pass's business
 		}
-		// The result's current occurrence owners (a result can hold
-		// legacy multi-owner rows; the move clears every foreign one).
-		owners, qerr := s.occurrenceOwnersTx(ctx, tx, sc.in.resultID)
-		if qerr != nil {
-			return 0, 0, qerr
-		}
-		holdsIt := false
-		for _, o := range owners {
-			if o == d.ID {
-				holdsIt = true
-			}
-		}
-		if holdsIt && len(owners) == 1 {
-			// already converged: the wrote-gate no-op (a stamp-only
-			// drift heals here — attachTx writes the missing row)
-			wrote, aerr := s.attachTx(ctx, tx, seq, d, sc.in.resultID, sc.in.caseID, project,
-				sc.in.testRunID, sc.in.resultCreatedAt, true, actor)
-			if aerr != nil {
-				return 0, 0, fmt.Errorf("re-triage attach %s: %w", sc.in.resultID, aerr)
-			}
-			if wrote {
-				attached++
-				touched[d.ID] = true
-			}
-			continue
-		}
-		// MOVE (or first attach): clear every foreign occurrence row,
-		// then attach to the resolver. The frozen-snapshot law keeps the
-		// first-match stamp on test_results; the occurrence LINK is the
-		// surface truth and it re-resolves.
-		didMove := false
-		for _, o := range owners {
-			if o == d.ID {
-				continue
-			}
-			res, derr := tx.ExecContext(ctx, s.db.Rebind(
-				`DELETE FROM defect_occurrences WHERE result_id = ? AND defect_id = ?`), sc.in.resultID, o)
-			if derr != nil {
-				return 0, 0, fmt.Errorf("re-triage move %s off %s: %w", sc.in.resultID, o, derr)
-			}
-			if n, _ := res.RowsAffected(); n > 0 {
-				didMove = true
-				touched[o] = true
-			}
-		}
-		wrote, aerr := s.attachTx(ctx, tx, seq, d, sc.in.resultID, sc.in.caseID, project,
-			sc.in.testRunID, sc.in.resultCreatedAt, true, actor)
+		// THE MATCH-LINK GATE, move flavor (review fix 1's ONE place):
+		// the re-triage pass OWNS the primary — a foreign MATCH row is
+		// deleted then the resolver's row lands (manual and custom links
+		// — a human's secondary evidence, a supplement custom's routing —
+		// SURVIVE the move: add-custom-patterns fix 4). The frozen-
+		// snapshot law keeps the first-match stamp on test_results; the
+		// occurrence LINK is the surface truth and it re-resolves.
+		wrote, loser, aerr := s.attachMatchTx(ctx, tx, seq, d, sc.in.resultID, sc.in.caseID, project,
+			sc.in.testRunID, sc.in.resultCreatedAt, true, actor, attachPlan{move: true})
 		if aerr != nil {
 			return 0, 0, fmt.Errorf("re-triage attach %s: %w", sc.in.resultID, aerr)
 		}
+		if loser != "" {
+			touched[loser] = true
+			moved++
+		}
 		if wrote {
 			touched[d.ID] = true
-		}
-		if didMove {
-			moved++
-		} else if wrote {
-			attached++
+			if loser == "" {
+				attached++
+			}
 		}
 		// The failure now has a defect: resolve any open suggestion
 		// carrying it (seed or latest member) — the queue entry's
 		// question is answered by the pattern. The resolution column
 		// names the how (fix-suggestion-lifecycle S2).
-		if didMove || wrote {
+		if loser != "" || wrote {
 			if _, uerr := tx.ExecContext(ctx, s.db.Rebind(
 				`UPDATE triage_suggestions SET state = 'confirmed', resolution = ?, defect_id = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
 				 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open'
@@ -653,8 +617,8 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 	now := nowMillis()
 	for id := range touched {
 		if _, uerr := tx.ExecContext(ctx, s.db.Rebind(
-			`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?),
-			   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ?),
+			`UPDATE defects SET occurrences = (SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'),
+			   last_occurrence_at = (SELECT MAX(created_at) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'),
 			   updated_at = ? WHERE id = ?`), id, id, now, id); uerr != nil {
 			return 0, 0, fmt.Errorf("re-triage recount %s: %w", id, uerr)
 		}
@@ -670,24 +634,22 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 	return attached, moved, nil
 }
 
-// occurrenceOwnersTx answers the defects currently holding an
-// occurrence row for one result (the move's "from" side).
-func (s *Service) occurrenceOwnersTx(ctx context.Context, tx *sql.Tx, resultID string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, s.db.Rebind(
-		`SELECT DISTINCT defect_id FROM defect_occurrences WHERE result_id = ?`), resultID)
+// matchOwnerTx answers the defect currently holding the result's
+// MATCH link ("" when none) — the move's "from" side. The partial
+// unique (uq_occurrences_match) keeps at most one; manual and custom
+// links are evidence rows this probe deliberately never sees
+// (add-custom-patterns fix 4: re-triage moves only the match link).
+func (s *Service) matchOwnerTx(ctx context.Context, tx *sql.Tx, resultID string) (string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT defect_id FROM defect_occurrences WHERE result_id = ? AND link_kind = 'match'`), resultID).Scan(&id)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
 	if err != nil {
-		return nil, fmt.Errorf("re-triage owners: %w", err)
+		return "", fmt.Errorf("re-triage match owner: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
+	return id, nil
 }
 
 // actorOrSystem keeps the log rows' actor honest (the pass may be

@@ -343,8 +343,12 @@ func TestCategoryConfirmCreatesDefectWithPattern(t *testing.T) {
 	if d.MatchSource != MatchOverride {
 		t.Fatalf("match_source = %s, want override (the draft becomes the born pattern)", d.MatchSource)
 	}
-	if d.OverrideMessage == "" || !strings.Contains(d.OverrideMessage, "http timeout") {
-		t.Fatalf("born override = %q, want the anchored category regex", d.OverrideMessage)
+	// the born pattern is a TIER-0 CUSTOM row now (add-custom-patterns:
+	// the override columns retired; the pattern row is the provenance)
+	if got := e.count(t, `SELECT COUNT(*) FROM custom_patterns
+		 WHERE target_defect_id = ? AND mode = 'replace' AND auto_merge = 1 AND active = 1
+		   AND message_re LIKE '%http timeout%'`, d.ID); got != 1 {
+		t.Fatalf("born custom pattern rows = %d, want 1 (the anchored category regex)", got)
 	}
 	// the row resolved terminal
 	items := e.categorySuggestions(t)

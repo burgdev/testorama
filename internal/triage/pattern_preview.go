@@ -85,11 +85,13 @@ func (s *Service) PatternPreview(ctx context.Context, project, defectID, message
 	matcher := compileOverridePair(messageRe, traceRe)
 
 	// (a) own occurrences the narrowed pair would detach (the re-match
-	// walk's non-matching set, newest first for the samples).
+	// walk's non-matching set, newest first for the samples). MATCH links
+	// only — the narrowing detaches primaries, never a human's evidence
+	// row (the fix-12 occurrence ruling).
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT o.result_id, r.message, r.trace
 		 FROM defect_occurrences o JOIN test_results r ON r.id = o.result_id
-		 WHERE o.defect_id = ? AND r.hidden = 0
+		 WHERE o.defect_id = ? AND o.link_kind = 'match' AND r.hidden = 0
 		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
 		 ORDER BY o.created_at DESC, o.result_id DESC`), defectID)
 	if err != nil {

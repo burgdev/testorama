@@ -309,20 +309,22 @@ var defectFields = map[string]fieldDef{
 	"category": {expr: "defects.category", kind: kVocab, vocab: defectCategoryVocab,
 		label: "product | test | env | known"},
 	// testcase: the defect's case universe — linked (defect_links) or
-	// occurring (defect_occurrences) — matched by case ID or STABLE KEY
-	// (the two spellings the case surfaces answer to). Four %s slots,
+	// occurring (defect_occurrences, MATCH links only — review fix 12:
+	// evidence rows are not occurrences) — matched by case ID or STABLE
+	// KEY (the two spellings the case surfaces answer to). Four %s slots,
 	// all take the same value predicate (compileSetCmp's multi-slot
 	// law: N placeholders per slot, N args per slot).
 	"testcase": {kind: kSet, label: "case (id or stable key) the defect is linked to or occurred in",
 		sub: `(EXISTS (SELECT 1 FROM defect_links dl JOIN test_cases tc ON tc.id = dl.case_id
 				WHERE dl.defect_id = defects.id AND (tc.id %s OR tc.stable_key %s))
 			OR EXISTS (SELECT 1 FROM defect_occurrences o JOIN test_cases tc2 ON tc2.id = o.case_id
-				WHERE o.defect_id = defects.id AND (tc2.id %s OR tc2.stable_key %s)))`},
+				WHERE o.defect_id = defects.id AND o.link_kind = 'match' AND (tc2.id %s OR tc2.stable_key %s)))`},
 	// testrun: the owner's shape — defects with occurrences in THIS run
-	// (the occurrences → testrun join). A run with no occurrences
-	// answers the honest empty list: a filter, never an oracle.
+	// (the occurrences → testrun join; match links only, the same
+	// occurrence ruling). A run with no occurrences answers the honest
+	// empty list: a filter, never an oracle.
 	"testrun": {kind: kSet, label: "run (id) the defect occurred in",
-		sub: `EXISTS (SELECT 1 FROM defect_occurrences o WHERE o.defect_id = defects.id AND o.testrun_id %s)`},
+		sub: `EXISTS (SELECT 1 FROM defect_occurrences o WHERE o.defect_id = defects.id AND o.link_kind = 'match' AND o.testrun_id %s)`},
 }
 
 // resolveDefect answers the defects list registry (closed — no
