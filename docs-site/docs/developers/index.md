@@ -1,13 +1,15 @@
 # Developers
 
-What you can build on Testorama. Everything below is a public,
-versioned surface; no internals, no linking against the server.
+What you can build on Testorama, plus the recipes for working on
+Testorama itself. The first three surfaces below are public and
+versioned; the audit recipe is for contributors to the web UI.
 
 | You want to | Use | Start |
 | --- | --- | --- |
 | Script, integrate, or build a client | the REST API (`/api/v1`), OpenAPI-spec'd, token auth | [Use the API](api.md) |
 | Teach Testorama a format, transform results, extend ingest | a plugin: any language, a process, stdio JSON-RPC | [Write a plugin](write-a-plugin.md) |
 | Give an LLM agent your test results | the MCP endpoint (hosted or stdio), 12 tools + a failure-analysis prompt | [Connect LLM agents](mcp.md) |
+| Hunt look-and-feel regressions across the whole UI matrix | the frontend audit sweep (on demand, never a gate) | [Run the frontend audit](frontend-audit.md) |
 
 ## The surfaces
 

@@ -69,7 +69,7 @@ const sidebars: SidebarsConfig = {
       label: 'Developers',
       link: { type: 'doc', id: 'developers/index' },
       collapsed: false,
-      items: ['developers/api', 'developers/write-a-plugin', 'developers/mcp'],
+      items: ['developers/api', 'developers/write-a-plugin', 'developers/mcp', 'developers/frontend-audit'],
     },
     {
       type: 'category',

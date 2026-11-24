@@ -10,13 +10,19 @@ code it governs; the token **values** are never retyped here — root
 fixtures (unlinked, noindex — owner call 11.2).
 
 Laws are enforced by the ratchet gate `web/tests/designSystemLaw.spec.ts`
-(L1–L20, §4.3): a file not on a known list fails, a listed file that no
+(L1–L23, §4.3): a file not on a known list fails, a listed file that no
 longer violates fails, and inline waivers
 (`design-law-ok L<n>: reason`) are counted exactly per owning slice in
 `web/tests/designLaw/known/<slice>.json`. Since S7 the migration is DONE:
 every known list is empty and pinned empty by the gate's closeout block —
 a new violation fails with no list to land on, and the one standing waiver
-is a recorded ruling (S6b's L4, the anchored overlay).
+is a recorded ruling (S6b's L4, the anchored overlay). The audit's second
+cluster (fix-audit-cluster-2) added L21–L23 (the muted-on-fill law, the
+text-opacity ban, the var() hex-fallback ban) — they landed with the
+out-of-zone audit debt LISTED on the owning slices' known files
+(shrink-only), so those zones' lanes burn it down; see the gate's
+closeout block for the exact scope and the [audit chapter](styleguide/audit.md)
+for the laws, the waiver licence and the standing suite's tiers.
 
 ## The tier model (one direction of dependency)
 
@@ -79,6 +85,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorToolbarMore.vue` | [TorToolbarMore](styleguide/TorToolbarMore.md) | the compact toolbar's ⋯ secondary actions (on TorPopover) |
 | `ui/TorSplitDivider.vue` | [TorSplitDivider](styleguide/TorSplitDivider.md) | the one split separator (keyboard-resizable panes) |
 | `ui/TorCollapsible.vue` | [TorCollapsible](styleguide/TorCollapsible.md) | the one fold (titled, count badge, inert when closed) |
+| `ui/TorInlineForm.vue` | [TorInlineForm](styleguide/TorInlineForm.md) | the one inline-form well (audit I3: the duplicated `.form/.f/.in/em` family, muted-on-fill and opacity-hint debt closed at the root) |
 
 The layer stack (`ui/layers.ts`) and the router binding
 (`composables/useLayerRouter.ts`) are documented in the
@@ -86,7 +93,8 @@ The layer stack (`ui/layers.ts`) and the router binding
 infrastructure, not composites. The key registry (`ui/keys.ts`) has
 its own [chapter](styleguide/keys.md); the URL/overlay composables
 (`useSelectionRoute`, `useOverlayRoute`, `useZen`) live in the
-navigation chapter with their laws. New primitives arrive with their
+navigation chapter with their laws. The frontend audit's standing
+suite has its own [audit chapter](styleguide/audit.md). New primitives arrive with their
 `/_styleguide` section file and their chapter (L9): a new primitive
 adds files and edits no shared one.
 

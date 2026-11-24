@@ -63,6 +63,10 @@ export interface ChartContext {
   scheme?: 'light' | 'dark'
   widthPx?: number
   display?: WidgetDisplay
+  /** I2 (audit cluster 2, the compact chart-axis law): the compact
+   *  viewport tier (≤ 640, lib/viewport's band) — category labels
+   *  never rotate there, whatever the display mode says */
+  compact?: boolean
 }
 
 /** THE MOTION BLOCK (§6.1, add-design-system S1b): first draw 600ms
@@ -152,12 +156,38 @@ function forcedRotation(mode: WidgetDisplay['xLabels']): AxisLabelRotation | und
 /** the category axisLabel block: truncated to 120px, overlap-hiding,
  *  never silently dropped in favor of rotation (the full label rides
  *  the axis tooltip). The display mode (§3.4) FORCES the rotation;
- *  absent/auto escalates 0/45/90 by measured width. */
+ *  absent/auto escalates 0/45/90 by measured width.
+ *
+ *  THE COMPACT CHART-AXIS LAW (I2, audit cluster 2): at ≤ 640 labels
+ *  NEVER rotate (not even a forced display mode — a phone's plot
+ *  spent ~70% of its height on 90° labels and left the data a 2px
+ *  sliver); they sample (interval auto) with width + truncate at the
+ *  widget's MEASURED slot, and when even one truncated label cannot
+ *  fit half a slot the axis keeps FIRST AND LAST ONLY — the tap
+ *  tooltip carries the rest (touch has no hover; the tooltip is the
+ *  established path). */
 export function categoryAxisLabel(
   labels: string[],
   widthPx: number | undefined,
   mode?: WidgetDisplay['xLabels'],
+  compact = false,
 ): Record<string, unknown> {
+  if (compact) {
+    const n = Math.max(labels.length, 1)
+    // the per-label slot at the measured width, clamped to the 120px
+    // desktop cap and a 16px floor (a readable 2-char truncation)
+    const slot = widthPx ? Math.max(16, Math.min(120, Math.floor(widthPx / n))) : 120
+    // even a truncated label needs ~half a slot of breathing room;
+    // below that, first + last only (interval n-1)
+    const interval = widthPx && widthPx / n < 32 ? Math.max(0, n - 1) : 'auto'
+    return {
+      rotate: 0,
+      width: slot,
+      overflow: 'truncate',
+      hideOverlap: true,
+      interval,
+    }
+  }
   const rotate = forcedRotation(mode) ?? axisLabelRotation(labels, widthPx)
   return {
     rotate,

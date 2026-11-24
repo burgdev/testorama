@@ -215,24 +215,94 @@ const corpus = loadCorpus()
 const known = loadKnown()
 const SEED = process.env.SEED_DESIGN_LAW === '1'
 
+/** THE AUDIT-CLUSTER-2 DEBT RECORD (fix-audit-cluster-2): the
+ *  L21/L22 scans (the muted-on-fill law, the text-opacity ban) run
+ *  CORPUS-WIDE — the law is the law — but the zones this change
+ *  did not own keep their pre-existing violations, LISTED on the
+ *  owning slices' known files (the ratchet's designed mechanism:
+ *  shrink-only, the owning zone's lane burns them down). This change
+ *  fixed every in-zone site (compare/, settings/, preferences/,
+ *  filter/TorGroupByPicker, CasesView, the report header's own
+ *  chips); the map below is the exact out-of-zone remainder. */
+const AUDIT_CLUSTER2_DEBT: Partial<Record<Slice, Partial<Record<'L21' | 'L22', string[]>>>> = {
+  S4: {
+    L21: [
+      'web/src/components/defects/CustomRuleControls.vue',
+      'web/src/components/defects/ResultDefectLinks.vue',
+      'web/src/components/defects/tabs/SignatureTab.vue',
+    ],
+  },
+  S5: {
+    L21: [
+      'web/src/components/cases/CaseDescriptionCard.vue',
+      'web/src/views/TestRunsView.vue',
+    ],
+    L22: [
+      'web/src/components/markdown/torMarkdown.css',
+    ],
+  },
+  S6: {
+    L21: [
+      'web/src/components/report/ComposedResultDetail.vue',
+      'web/src/components/report/RunSwitcher.vue',
+      'web/src/components/report/StepRows.vue',
+    ],
+  },
+  S6b: {
+    L21: [
+      'web/src/components/dashboards/BoardBareHeader.vue',
+      'web/src/components/dashboards/DashboardFilterBar.vue',
+      'web/src/components/dashboards/DashboardTabs.vue',
+      'web/src/components/filter/TorFilter.vue',
+      'web/src/components/filter/TorFilterLane.vue',
+      'web/src/components/filter/TorFilterPicker.vue',
+    ],
+    L22: [
+      'web/src/components/filter/TorFilter.vue',
+      'web/src/components/filter/TorFilterLane.vue',
+    ],
+  },
+}
+
 /** THE S7 CLOSEOUT (task 7.3): the migration is DONE — every known
- *  list is empty and stays empty. The ratchet above still runs (any
- *  new violator fails with no list to land on); this block pins the
- *  end state so a regression back into listing cannot slip through a
- *  quiet seed. WAIVERS are exempt: they are rulings (inline
+ *  list is empty and stays empty, EXCEPT the audit-cluster-2 debt
+ *  recorded above (L21/L22, shrink-only). The ratchet still runs
+ *  (any new violator fails with no list to land on); this block pins
+ *  the end state so a regression back into listing cannot slip
+ *  through a quiet seed. WAIVERS are exempt: they are rulings (inline
  *  `design-law-ok` markers), not migration debt — their exactness is
  *  asserted per-law above (the anchored-overlay ruling, DESIGN §8.9,
  *  is the one standing waiver: S6b's L4). */
 describe('the S7 closeout — the ratchets are empty and stay empty', () => {
   for (const slice of KNOWN_SLICES) {
-    it(`${slice}: every known list is empty (the migration is done)`, () => {
+    it(`${slice}: every known list is empty or the recorded audit-cluster-2 debt`, () => {
       const lists = known.get(slice) ?? {}
+      const allowed = AUDIT_CLUSTER2_DEBT[slice] ?? {}
       const nonEmpty = Object.entries(lists)
         .filter(([law, v]) => law !== 'waivers' && Array.isArray(v) && v.length > 0)
-        .map(([law, v]) => `${law}: ${(v as string[]).join(', ')}`)
-      expect(nonEmpty, `${slice} still lists design-system debt:\n${nonEmpty.join('\n')}`).toEqual([])
+        .map(([law, v]) => {
+          const allowedList = (allowed as Record<string, string[]>)[law]
+          if (allowedList && JSON.stringify([...(v as string[])].sort()) === JSON.stringify([...allowedList].sort())) return null
+          return `${law}: ${(v as string[]).join(', ')}`
+        })
+        .filter((x): x is string => x !== null)
+      expect(nonEmpty, `${slice} still lists design-system debt beyond the audit-cluster-2 record:\n${nonEmpty.join('\n')}`).toEqual([])
     })
   }
+
+  it('the audit-cluster-2 debt record matches the seeded lists exactly (no silent growth)', () => {
+    const slices = Object.keys(AUDIT_CLUSTER2_DEBT) as (keyof typeof AUDIT_CLUSTER2_DEBT & Slice)[]
+    for (const slice of slices) {
+      const laws = AUDIT_CLUSTER2_DEBT[slice]
+      if (!laws) continue
+      for (const law of ['L21', 'L22'] as const) {
+        const files = laws[law]
+        if (!files) continue
+        const listed = (known.get(slice)?.[law] as string[] | undefined) ?? []
+        expect([...listed].sort(), `${slice} ${law}`).toEqual([...files].sort())
+      }
+    }
+  })
 
   it('the standing waivers are exactly the recorded rulings (S6b L4: the anchored overlay)', () => {
     const allWaivers: string[] = []
@@ -245,7 +315,7 @@ describe('the S7 closeout — the ratchets are empty and stay empty', () => {
   })
 })
 
-describe('the design-system law ratchet (L1–L20, §4.3)', () => {
+describe('the design-system law ratchet (L1–L23, §4.3)', () => {
   for (const law of LAW_IDS) {
     it(`${law}: the known lists are exactly the violators (shrink-only)`, () => {
       const actual = violationsOf(law, corpus)

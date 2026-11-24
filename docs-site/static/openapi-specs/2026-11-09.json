@@ -394,6 +394,97 @@
         },
         "type": "object"
       },
+      "CaseCounters": {
+        "description": "True status totals for the whole case match set (openspec add-web-scale)",
+        "properties": {
+          "broken": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "passed": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unknown": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CaseDescription": {
+        "description": "The case's description block: markdown synced from the last result until manually edited (then pinned, resettable)",
+        "properties": {
+          "caseId": {
+            "description": "",
+            "type": "string"
+          },
+          "description": {
+            "description": "markdown",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "description": "",
+              "properties": {
+                "name": {
+                  "description": "kind",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "pinned": {
+            "description": "true = a manual edit owns the description; later results do not overwrite",
+            "type": "boolean"
+          },
+          "revisionCount": {
+            "description": "manual revisions (synced changes append none — ruling pending)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceAt": {
+            "description": "result time the synced value came from (0 = manual/never)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CaseDescriptionPut": {
+        "description": "Edit-description body (markdown, ≤ 64 KiB)",
+        "properties": {
+          "description": {
+            "description": "the new description markdown; empty is legal — the case carries none",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CaseList": {
         "description": "Paged cases or grouped rows",
         "properties": {
@@ -483,6 +574,57 @@
           "userId": {
             "description": "users table id",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CaseRevision": {
+        "description": "One manual revision of a case (description edit, label edit, pin reset)",
+        "properties": {
+          "author": {
+            "description": "",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "crev_-prefixed id (display: prefix + last 7)",
+            "type": "string"
+          },
+          "kind": {
+            "description": "description | labels | pin",
+            "type": "string"
+          },
+          "number": {
+            "description": "per-case increment, 1-based",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "description": "the version label's value at edit time (cases.version_label; '' = untagged)",
+            "type": "string"
+          },
+          "value": {
+            "description": "the new value (bounded)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CaseRevisionList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CaseRevision"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
           }
         },
         "type": "object"
@@ -1253,6 +1395,276 @@
             "description": "unknown results",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CustomPatternInput": {
+        "description": "Create/edit body (an absent field keeps its value on edit)",
+        "properties": {
+          "active": {
+            "description": "false releases what the pattern routed",
+            "type": "boolean"
+          },
+          "autoMerge": {
+            "description": "needs a ref — a standalone create with autoMerge=true refuses 400",
+            "type": "boolean"
+          },
+          "confirmBreadth": {
+            "description": "answers the \u003e10% preview guard affirmatively",
+            "type": "boolean"
+          },
+          "messageRe": {
+            "description": "the message-side regex",
+            "type": "string"
+          },
+          "mode": {
+            "description": "replace | supplement",
+            "type": "string"
+          },
+          "note": {
+            "description": "the triage-log note",
+            "type": "string"
+          },
+          "priority": {
+            "description": "tier-0 order",
+            "format": "int64",
+            "type": "integer"
+          },
+          "targetDefectId": {
+            "description": "the optional signature ref ('' retargets to standalone on edit)",
+            "type": "string"
+          },
+          "traceRe": {
+            "description": "the trace-side regex",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CustomPatternList": {
+        "description": "Tier-0 custom patterns (newest first)",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "active": {
+                  "description": "inactive patterns never route",
+                  "type": "boolean"
+                },
+                "autoMerge": {
+                  "description": "on = attach directly; off = suggestions on the target (the confirm gate)",
+                  "type": "boolean"
+                },
+                "createdAt": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "createdBy": {
+                  "description": "",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "cpt_ id (renders CPT-XXXXXXX)",
+                  "type": "string"
+                },
+                "lastMatchedAt": {
+                  "description": "unix ms, nullable",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "matchCount": {
+                  "description": "results this pattern routed (a freshly written link counts once)",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "messageRe": {
+                  "description": "empty side = wildcard",
+                  "type": "string"
+                },
+                "mode": {
+                  "description": "replace | supplement (only meaningful with a ref)",
+                  "type": "string"
+                },
+                "priority": {
+                  "description": "tier-0 order: higher first, then created_at",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "standalone": {
+                  "description": "targetDefectId == ''",
+                  "type": "boolean"
+                },
+                "targetDefectId": {
+                  "description": "the optional signature ref; '' = standalone (the pattern-born defect answers by its pattern-hash fingerprint)",
+                  "type": "string"
+                },
+                "targetState": {
+                  "description": "the target's state",
+                  "type": "string"
+                },
+                "targetTitle": {
+                  "description": "the target's title",
+                  "type": "string"
+                },
+                "traceRe": {
+                  "description": "",
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CustomPatternPreview": {
+        "description": "The breadth answer (fix 7 + fix 11)",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "historicalMatchCount": {
+                "description": "the stored row's counter (edit previews)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "lastMatchedAt": {
+                "description": "nullable",
+                "format": "int64",
+                "type": "integer"
+              },
+              "matched": {
+                "description": "how many the pair matches",
+                "format": "int64",
+                "type": "integer"
+              },
+              "messageRe": {
+                "description": "echoed",
+                "type": "string"
+              },
+              "needsConfirm": {
+                "description": "percent above the 10% line",
+                "type": "boolean"
+              },
+              "owned": {
+                "description": "matched whose primary is another defect (rerouted only by the optional backfill)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "percent": {
+                "description": "matched/total*100",
+                "format": "int64",
+                "type": "integer"
+              },
+              "sampleRids": {
+                "items": {
+                  "description": "capped navigation samples",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "total": {
+                "description": "the project's visible failed/broken results (the 10% denominator)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "traceRe": {
+                "description": "echoed",
+                "type": "string"
+              },
+              "unowned": {
+                "description": "matched with no primary yet (what replace attaches going forward)",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "CustomPatternPreviewBody": {
+        "description": "The authoring preview body",
+        "properties": {
+          "messageRe": {
+            "description": "an explicit pair (create) or the edits (edit)",
+            "type": "string"
+          },
+          "patternId": {
+            "description": "preview a stored pattern's pair (or its edits)",
+            "type": "string"
+          },
+          "traceRe": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CustomPatternView": {
+        "description": "One tier-0 rule",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "active": {
+                "description": "",
+                "type": "boolean"
+              },
+              "autoMerge": {
+                "description": "",
+                "type": "boolean"
+              },
+              "id": {
+                "description": "",
+                "type": "string"
+              },
+              "lastMatchedAt": {
+                "description": "nullable",
+                "format": "int64",
+                "type": "integer"
+              },
+              "matchCount": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "messageRe": {
+                "description": "",
+                "type": "string"
+              },
+              "mode": {
+                "description": "",
+                "type": "string"
+              },
+              "priority": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "standalone": {
+                "description": "",
+                "type": "boolean"
+              },
+              "targetDefectId": {
+                "description": "",
+                "type": "string"
+              },
+              "traceRe": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -3752,6 +4164,10 @@
             "description": "default | draft | confirmed",
             "type": "string"
           },
+          "useCase": {
+            "description": "promoted to case-level labels (the case view's label chips; severity/epic/feature/story/owner default on)",
+            "type": "boolean"
+          },
           "useFacet": {
             "description": "offered as a filter facet",
             "type": "boolean"
@@ -3786,6 +4202,10 @@
           "status": {
             "description": "draft | confirmed — confirm an ingest-discovered kind with confirmed",
             "type": "string"
+          },
+          "useCase": {
+            "description": "",
+            "type": "boolean"
           },
           "useFacet": {
             "description": "",
@@ -4957,12 +5377,18 @@
               }
             },
             "type": "object"
+          },
+          "suggested_defects": {
+            "description": "pending suggestions (state open), sticky",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "new_testruns",
           "new_testcases",
-          "open_defects"
+          "open_defects",
+          "suggested_defects"
         ],
         "type": "object"
       },
@@ -5367,6 +5793,56 @@
           "current_password",
           "new_password"
         ],
+        "type": "object"
+      },
+      "PatternBackfillStatus": {
+        "description": "The optional job's live progress",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "attached": {
+                "description": "match links written",
+                "format": "int64",
+                "type": "integer"
+              },
+              "customLinks": {
+                "description": "supplement evidence links written",
+                "format": "int64",
+                "type": "integer"
+              },
+              "error": {
+                "description": "",
+                "type": "string"
+              },
+              "finishedAt": {
+                "description": "0 while running",
+                "format": "int64",
+                "type": "integer"
+              },
+              "scanned": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "startedAt": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "state": {
+                "description": "idle | running | done | failed | canceled",
+                "type": "string"
+              },
+              "total": {
+                "description": "the project's failure results in scope",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "PatternClear": {
@@ -7196,6 +7672,89 @@
         },
         "type": "object"
       },
+      "ResultDefectAttachBody": {
+        "description": "The manual secondary verb's body",
+        "properties": {
+          "defectId": {
+            "description": "the defect to attach by hand",
+            "type": "string"
+          },
+          "note": {
+            "description": "the triage-log note",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResultDefectLink": {
+        "description": "One manual link write",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "createdAt": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "defectId": {
+                "description": "",
+                "type": "string"
+              },
+              "kind": {
+                "description": "manual",
+                "type": "string"
+              },
+              "state": {
+                "description": "",
+                "type": "string"
+              },
+              "title": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ResultDefectLinkList": {
+        "description": "A result's defect links (the primary first)",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "createdAt": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "defectId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "match | manual | custom",
+                  "type": "string"
+                },
+                "state": {
+                  "description": "",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ResultDocument": {
         "description": "The synthesized per-result document (byte-identical to the report mount's data/test-results/{rid}.json — the awesome contract; ids are Testorama row ids, opaque keys the client echoes into fetch paths)",
         "properties": {
@@ -8699,7 +9258,7 @@
         "description": "",
         "properties": {
           "values": {
-            "description": "keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated",
+            "description": "keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated, as are known domain keys (stale_after_days, resolution_policy, fingerprint_policy, cases.version_label)",
             "type": "object"
           }
         },
@@ -9413,7 +9972,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "fingerprint | scope | verify",
+            "description": "fingerprint | scope | verify | category (an imported Allure category: the name as title, the regexes as the draft pattern pair; confirm creates the defect with the pattern applied)",
             "type": "string"
           },
           "lastSeenAt": {
@@ -15720,6 +16279,28 @@
       }
     },
     "/api/v1/me/prefs": {
+      "delete": {
+        "description": "Reset EVERY own preference (add-settings-redesign: the total reset — keys unknown to this registry included). The shared anonymous principal (auth=none) is refused: prefs sync needs a signed-in user",
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Reset my preferences",
+        "tags": [
+          "settings"
+        ]
+      },
       "get": {
         "description": "Own preferences (settings:self — the principal is the resource)",
         "responses": {
@@ -16971,6 +17552,484 @@
         "summary": "Delete a project variable",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/custom-patterns": {
+      "get": {
+        "description": "The project's tier-0 routing rules (newest first) with the target defect's title/state, the match_count/last_matched_at observability pair and the active flag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomPatternList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List custom patterns",
+        "tags": [
+          "triage"
+        ]
+      },
+      "post": {
+        "description": "Author one tier-0 rule (the 2×2: ref + autoMerge on = attach directly; ref + off = suggestions on the target, the confirm gate; standalone = autoMerge is a 400 and matches attach to the pattern-born defect minted in the same transaction). Dedup: an identical active regex pair refuses 409 naming the existing pattern. The mandatory preview guard: a pattern matching \u003e10% of the project's failures refuses 409 with the preview payload until confirmBreadth arrives",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomPatternInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomPatternView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a custom pattern",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/custom-patterns/preview": {
+      "post": {
+        "description": "The authoring surface's check-on-server (the defect-scoped /defects/{id}/pattern/preview stays as a delegating alias): walk the project's visible failures read-only — matched/unowned/owned counts, the 10% breadth line, sample rids; a named pattern also reports its stored historical match count",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomPatternPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomPatternPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Preview a pattern pair",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/custom-patterns/{id}": {
+      "delete": {
+        "description": "Remove the rule AND release what it routed: the target's routed occurrences detach and re-resolve through the ladder (computed first, then suggestions), their shape claims release, the gate clears when no other active replace custom targets the defect. A standalone's occurrences keep their links (the pattern-born defect lives on)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a custom pattern",
+        "tags": [
+          "triage"
+        ]
+      },
+      "get": {
+        "description": "One tier-0 rule with its target's title/state",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomPatternView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Get a custom pattern",
+        "tags": [
+          "triage"
+        ]
+      },
+      "patch": {
+        "description": "Edit a rule: a regex change re-matches the pattern's OWN world synchronously (non-matching occurrences detach and re-resolve, covered suggestions absorb — never a project-wide scan, the no-backfill default); a standalone's regex edit rehashes its pattern-born defect in the same transaction; mode/target/autoMerge changes maintain the no-resurrection gate; active=false releases what the pattern routed. The dedup and the breadth guard run on the new shape",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomPatternInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomPatternView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Edit a custom pattern",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/custom-patterns/{id}/backfill": {
+      "get": {
+        "description": "The job's live progress (state/total/scanned/attached/customLinks)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternBackfillStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Pattern backfill status",
+        "tags": [
+          "triage"
+        ]
+      },
+      "post": {
+        "description": "The OPTIONAL long-running job (no default backfill — a new pattern attaches only new incoming results): replays the project's historical failures through the updated matcher in keyset chunks (one transaction per chunk, resumable, below consumer priority, cancelable; misses mint nothing — live ingest owns the queue)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Start a pattern backfill",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/custom-patterns/{id}/backfill/cancel": {
+      "post": {
+        "description": "Stop the job after the current chunk (re-runs resume for free)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Cancel a pattern backfill",
+        "tags": [
+          "triage"
         ]
       }
     },
@@ -19048,7 +20107,8 @@
     },
     "/api/v1/projects/{project}/defects/{id}/pattern": {
       "delete": {
-        "description": "Clear the pattern override (computed fingerprint matching restored; no silent re-merge)",
+        "deprecated": true,
+        "description": "DEPRECATED (add-custom-patterns): delegates to the custom-pattern clear (every active pattern targeting this defect releases — occurrences re-resolve, claims release, the no-resurrection gate clears). Removed the release after",
         "parameters": [
           {
             "in": "path",
@@ -19115,7 +20175,8 @@
         ]
       },
       "put": {
-        "description": "Save a pattern override (REPLACES the computed fingerprint; occurrences re-match — split = narrow, merge = broaden; the abandoned fingerprint stays unclaimed)",
+        "deprecated": true,
+        "description": "DEPRECATED (add-custom-patterns): delegates to a custom-pattern upsert with this defect as the reference (replace mode, auto-merge on) — the two stores are identical since the migration. Removed the release after; author patterns at /custom-patterns",
         "parameters": [
           {
             "in": "path",
@@ -23172,6 +24233,48 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/resolve": {
+      "get": {
+        "description": "Batch-resolve RUN|DFC|SUG|CASE short-id tokens (prefix + the id's last 7 chars) to full entity ids for the comment autolink chips: unique ids answer with count=1, shared suffixes with id='' and their count (ambiguous — the chip never links a guess); backed by the suffix-expression index",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "comma-separated tokens (max 50): RUN-XXXXXXX,DFC-XXXXXXX,SUG-XXXXXXX,CASE-XXXXXXX",
+            "in": "query",
+            "name": "refs",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Resolve short-id refs",
+        "tags": [
+          "query"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/results/group-by": {
       "get": {
         "description": "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)",
@@ -23251,6 +24354,172 @@
         "summary": "List report groupings",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/results/{result}/defects": {
+      "get": {
+        "description": "The result's defect links (the primary match row first, then the manual/custom evidence rows) — the result detail's defect section read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultDefectLinkList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List a result's defect links",
+        "tags": [
+          "triage"
+        ]
+      },
+      "post": {
+        "description": "The manual secondary: link a defect to a result by hand (kind 'manual', evidence — occurrence recounts and verify evidence count match rows only; the frozen first-match stamp never rewrites; the manual link survives re-triage). Idempotent on the pair; a pair already holding its match link is a no-op. Audited",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultDefectAttachBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultDefectLink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Attach a second defect by hand",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/results/{result}/defects/{defect}": {
+      "delete": {
+        "description": "Remove the result's manual (or custom-evidence) link; the MATCH row is automation's and refuses 409 (move it with re-triage or the pattern clear). Audited",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "defect",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternClear"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Detach a manual defect link",
+        "tags": [
+          "triage"
         ]
       }
     },
@@ -24506,6 +25775,63 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testcases/counters": {
+      "get": {
+        "description": "Per-current-status counts (failed/broken/passed/skipped/unknown + total) over the WHOLE match set — the same filter/visibility the case list walks, one GROUP BY. Pass the base+pills filter WITHOUT the status quick-pick so the counts stay meaningful while a status is selected",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter expression (the match set; omit the status term)",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "hidden — the maintainer view counts hidden cases too",
+            "in": "query",
+            "name": "show",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseCounters"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Get case status counters",
+        "tags": [
+          "query"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testcases/{case}": {
       "delete": {
         "description": "Delete a case = hide with purge intent (202; the row hard-deletes on the GC pass once its results died first)",
@@ -24988,6 +26314,184 @@
           }
         },
         "summary": "Stream a comment attachment",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testcases/{case}/description": {
+      "get": {
+        "description": "The case's description block: markdown synced from the newest result until a manual edit pins it, with the pin state, the promoted case-level labels and the manual-revision count",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDescription"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Get the case description",
+        "tags": [
+          "query"
+        ]
+      },
+      "put": {
+        "description": "Manual edit: writes the description, PINS the case (later results stop overwriting; reset re-syncs), appends one tagged revision and the changelog audit row — answers the appended revision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseDescriptionPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseRevision"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Edit the case description",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testcases/{case}/description/reset": {
+      "post": {
+        "description": "Un-pin and re-sync from the case's newest result (empty when that result carries none); appends the pin revision — answers the refreshed block",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Reset the description to the latest",
         "tags": [
           "query"
         ]
@@ -28935,7 +30439,7 @@
             }
           },
           {
-            "description": "fingerprint | scope",
+            "description": "fingerprint | scope | verify | category",
             "in": "query",
             "name": "kind",
             "schema": {

@@ -273,7 +273,7 @@ func apiRoutes() []apiRoute {
 			Tags: query, RespRef: "CaseCounters",
 			Query: []apiParam{{"filter", "RSQL filter expression (the match set; omit the status term)"}, {"show", "hidden — the maintainer view counts hidden cases too"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/resolve", Summary: "Resolve short-id refs",
-			Desc:  "Batch-resolve RUN|DFC|SUG|CASE short-id tokens (prefix + the id's last 7 chars) to full entity ids for the comment autolink chips: unique ids answer with count=1, shared suffixes with id=\"\" and their count (ambiguous — the chip never links a guess); backed by the suffix-expression index",
+			Desc:  "Batch-resolve RUN|DFC|SUG|CASE short-id tokens (prefix + the id's last 7 chars) to full entity ids for the comment autolink chips: unique ids answer with count=1, shared suffixes with id='' and their count (ambiguous — the chip never links a guess); backed by the suffix-expression index",
 			Tags:  query,
 			Query: []apiParam{{"refs", "comma-separated tokens (max 50): RUN-XXXXXXX,DFC-XXXXXXX,SUG-XXXXXXX,CASE-XXXXXXX"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/results", Summary: "Get a case's result history",

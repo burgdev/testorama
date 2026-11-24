@@ -30,7 +30,7 @@ model, which `ui/` primitive to reach for, one chapter per primitive, the
 patterns and the enforced laws (ids, popovers, copy, motion, breakpoints,
 focus, layers) — lives in **`web/STYLEGUIDE.md`** (normative, next to the
 code it governs) with the living `/_styleguide` route. The laws are gated by
-`web/tests/designSystemLaw.spec.ts` (L1–L20): the ratchet lists are EMPTY
+`web/tests/designSystemLaw.spec.ts` (L1–L23): the ratchet lists are EMPTY
 and stay empty (S7); a new violation fails with no list to land on.
 
 <!-- tokens -->
@@ -99,14 +99,15 @@ Same names as Allure's `semantic.scss`; v2 values (both themes bound in `brand.c
 | `--color-bg-primary` (panes, tables) | `#f6f8f8` | `#141b1b` |
 | `--color-bg-raised` (headers, lifted cards) | `#fcfdfd` | `#1b2424` |
 | `--color-bg-overlay` (menus, dialogs) | `#ffffff` | `#212c2c` |
-| `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#5f6b6a` | `#e8eeed` / `#b8c2c1` / `#94a09f` |
+| `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#596463` | `#e8eeed` / `#b8c2c1` / `#a2afae` |
 | `--color-border-subtle` / `-default` / `-strong` | `#e3e8e8` / `#cdd5d5` / `#aab5b5` | `#2b3a3a` / `#3a4c4c` / `#475858` |
 | `--color-link-text` (hover/active) | teal-600 (teal-700) | spring-500 (spring-400) |
 | `--color-focus-ring` | teal-600 | spring-500 |
 | `--color-intent-primary-bg` (hover/active) | teal-600 (darken steps) | spring-600 (darken) |
 | `--color-accent-bg-subtle` / `--color-accent-border` | teal 10% / 32% | spring 12% / 34% |
-| `--color-nav-item-bg-active` / `-text-active` | teal @16% / teal-700 | spring @14% / spring-500 |
-| `--color-control-*`, `--color-row-bg-*` | Allure values (composite over tinted bases) | same |
+| `--color-nav-item-bg-active` / `-text-active` | teal @16% / teal-700 | spring @14% / spring-400 |
+| `--color-control-*` | our neutral: text-primary @8.3%/12.1% (luminance-matched rebind, audit I1) | text-primary @14%/18.6% |
+| `--color-row-bg-*` | Allure values (composite over tinted bases) | same |
 | `--tor-shadow-sm` / `-md` / `-overlay` | tinted low-alpha | black high-alpha |
 
 **Intent set** (danger/success/warning/info) and **status set**
