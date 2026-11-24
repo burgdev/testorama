@@ -59,11 +59,16 @@ const LABELS: Record<TorStatusKey, string> = {
 }
 
 const label = computed(() => LABELS[props.status])
-/** the compact alias: only exists when it differs (5+ digits) */
-const compactLabel = computed(() => {
-  const c = compactCount(props.count)
-  return c === props.count.toLocaleString() ? '' : c
-})
+/** THE COMPACT ALIAS ALWAYS RENDERS (fix-mobile-parity-2, the owner's
+ *  report 2: "No statis number … only the Σ pill keeps its number"):
+ *  the rung-2 CSS hides .tsc-full, and the old render guard (only
+ *  when the alias differs, i.e. ≥10k) left every smaller count
+ *  ICON-ONLY — the count DROPPED. Now the alias rides every pill
+ *  (compactCount of a <10k figure IS the full figure) and the CSS
+ *  owns visibility: the component default hides it, the group's
+ *  rung-2 rule shows it — a standalone chip outside a group never
+ *  shows two figures. */
+const compactFigure = computed(() => compactCount(props.count))
 const title = computed(() =>
   `${props.count.toLocaleString()} ${props.status === 'total' ? 'total' : label.value.toLowerCase()}`,
 )
@@ -101,10 +106,9 @@ const title = computed(() =>
       :island-props="{ status }"
     /></span><span class="tsc-count">
       <span class="tsc-full">{{ count.toLocaleString() }}</span><span
-        v-if="compactLabel"
         class="tsc-compact"
         aria-hidden="true"
-      >{{ compactLabel }}</span>
+      >{{ compactFigure }}</span>
     </span></span>
   </span>
 
@@ -135,15 +139,21 @@ const title = computed(() =>
       :island-props="{ status }"
     /></span><span class="tsc-count tor-nums">
       <span class="tsc-full">{{ count.toLocaleString() }}</span><span
-        v-if="compactLabel"
         class="tsc-compact"
         aria-hidden="true"
-      >{{ compactLabel }}</span>
+      >{{ compactFigure }}</span>
     </span></span>
   </span>
 </template>
 
 <style scoped>
+/* the compact alias is HIDDEN BY DEFAULT (fix-mobile-parity-2):
+ * only the GROUP's rung-2 rule (TorStatusCounts' :deep, higher
+ * specificity) shows it — outside a group (the styleguide, a slotted
+ * host without a rung) the full figure stands alone, never doubled */
+.tsc-compact {
+  display: none;
+}
 /* ══ THE CHIP VARIANT ══════════════════════════════════════════════
  * the name: quiet text before the capsule; the rung CSS (group-side,
  * :deep) hides it into sr-only when the ladder steps down */

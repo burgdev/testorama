@@ -559,7 +559,12 @@ func drawFailureIdentity(rng *rand.Rand, suite string) (traceKind, string) {
 	v := rng.Float64()
 	switch {
 	case v < 0.55:
-		return traceAssertion, fmt.Sprintf(assertionMsgs[rng.IntN(len(assertionMsgs))], drawFill(rng)...)
+		// ONE draw pairs template and fill (fix-mobile-parity-2's rider:
+		// the index and the fill were drawn INDEPENDENTLY, so most pairs
+		// mismatched verbs and printed Go's %!d(string=PAID)-style errors
+		// instead of a plausible assertion message)
+		tmpl := rng.IntN(len(assertionMsgs))
+		return traceAssertion, fmt.Sprintf(assertionMsgs[tmpl], drawFill(rng, tmpl)...)
 	case v < 0.80:
 		return tracePanic, fillPanicMsg(rng)
 	default:
@@ -1318,8 +1323,18 @@ func firstNonEmptyStr(ss ...string) string {
 	return ""
 }
 
-func drawFill(rng *rand.Rand) []any {
-	switch rng.IntN(5) {
+// drawFill returns the fill for ONE assertion template — the draw that
+// picked the template index decides the fill, so the fill's verb shape
+// always matches the template's (see drawFailureIdentity's pairing note).
+// The template's semantics pick the fill family:
+//
+//	0 "expected receipt status %q, got %q"  → a status word pair
+//	1 "element %q not visible after %dms"   → a selector + milliseconds
+//	2 "expected %d rows, got %d"            → row counts
+//	3 "golden mismatch: %d pixels …"        → pixel counts
+//	4 "expected total %s, got %s"           → a money pair
+func drawFill(rng *rand.Rand, tmpl int) []any {
+	switch tmpl {
 	case 0:
 		return []any{"PAID", pickStatusWord(rng)}
 	case 1:

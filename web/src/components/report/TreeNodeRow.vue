@@ -374,7 +374,7 @@ function leafOrder(child: TreeNode): number | undefined {
   <!-- recursive children: the expanded subtree -->
   <div
     v-if="isBranch && isExpanded && children.length"
-    class="children"
+    class="children tor-tree-reveal"
     role="group"
   >
     <TreeNodeRow
@@ -578,7 +578,9 @@ function leafOrder(child: TreeNode): number | undefined {
      default --tor-shift (4px, from below) is twice as far the wrong
      way — the local shift restores the exact original motion on the
      shared preset (recorded, never silent drift) */
-  --tor-shift: -2px;
+  /* the shift re-bind rides the tokens.css class (the token law:
+   * no --tor-* declaration in components — the S7 round defined it
+   * here and token-lint went red unnoticed) */
   animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {

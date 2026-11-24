@@ -419,6 +419,22 @@ function switchSpace(id: string | number | null) {
   void router.push({ name: 'space', params: { spaceId: v } })
 }
 
+/** THE SWITCHER'S MENU WIDTH (fix-mobile-parity-2, the owner's
+ *  report 1: "Project dropdown on mobile too small"): Naive defaults
+ *  consistentMenuWidth=true, so the menu COPIES the trigger's width —
+ *  and the compact trail's .crumb-project collapses to ~73px (18% of
+ *  a 390 screen; every name died at "de…"). consistent=false drops
+ *  VFollower's width lock — the panel then sizes to its content,
+ *  clamped here to min(90vw, max-content) with a 240px floor. NOTE:
+ *  turning the prop off also disables the menu's virtual scroll
+ *  (Select gates it on the consistent width) — fine for a project
+ *  list; row ellipsis + the ≥44px touch targets ride the UNSCOPED
+ *  CSS beside .switcher-all. */
+const switcherMenuProps = {
+  class: 'tor-switcher-menu',
+  style: { width: 'min(90vw, max-content)', minWidth: '240px' },
+}
+
 function switchProject(id: string | null) {
   if (!id) return
   // blocker #4 (ux-overhaul): the landing must be a project-scoped
@@ -1060,6 +1076,8 @@ async function onUserMenu(key: string | number) {
               :placeholder="'Select project'"
               size="small"
               class="crumb-project"
+              :consistent-menu-width="false"
+              :menu-props="switcherMenuProps"
               aria-labelledby="project-label"
               data-testid="project-switcher"
               @update:value="switchProject"
@@ -2050,12 +2068,18 @@ async function onUserMenu(key: string | number) {
  * styled as a full-width menu row (Naive already pads the action slot) */
 
 /* M11 (fix-status-contrast, the UX audit's lane B): the breadcrumb
- * switchers (project / dashboard / scope — every n-select) get NO
- * visible focus from Naive; 
+ * switchers (project / dashboard / scope — every n-select) once got
+ * their focus rules HERE — the 2026-11-22 global focus-ring redesign
+ * (base.css's :focus-visible outline) retired the rules and left
+ * this comment UNCLOSED, so it swallowed the .switcher-all block
+ * below: "All projects" rendered as an unstyled wrapping button
+ * (fix-mobile-parity-2, the owner's report 1). Closed here — the
+ * switchers take the one global ring, and the row styles live. */
 .switcher-all {
   display: flex;
   align-items: center;
   width: 100%;
+  min-height: 44px; /* fix-mobile-parity-2: a menu row is a touch target */
   padding: 6px 8px;
   border: 0;
   border-radius: var(--tor-radius-control);
@@ -2064,10 +2088,33 @@ async function onUserMenu(key: string | number) {
   font: inherit;
   font-size: var(--tor-text-sm);
   cursor: pointer;
+  /* uniform row overflow: ellipsis everywhere, never the mixed wrap */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .switcher-all:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+
+/* ── THE SWITCHER MENU (fix-mobile-parity-2 report 1) ───────────────
+ * The panel portals to body (UNSCOPED like .switcher-all above). With
+ * consistent-menu-width=false + the menuProps width clamp
+ * (min(90vw, max-content), floor 240px) the rows size to content and
+ * cap at the screen; Naive's option content already ellipsizes — the
+ * group headers and the 44px touch targets ride here. */
+.tor-switcher-menu .n-base-select-option,
+.tor-switcher-menu .n-base-select-group-header {
+  min-height: 44px;
+}
+.tor-switcher-menu .n-base-select-group-header {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* fix-mobile-report (the owner's ask 4: "maybe even remove top navbar

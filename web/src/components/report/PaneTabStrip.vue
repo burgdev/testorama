@@ -13,6 +13,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon } from '@allurereport/web-components/core'
 import { useScrollFades } from '@/composables/useScrollFades'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import { DEFECT_STATE_GLYPH } from '@/lib/glyphs'
 
 /** one tab: the icon (an allureIcons id, or `torIcon` for a concept
  *  the allure set lacks — the house registry's Lucide fallback side,
@@ -24,6 +25,14 @@ export interface PaneTabDef {
   icon?: string
   torIcon?: string
   count?: number
+  /** THE TWO-NUMBER BADGE (fix-mobile-parity-2, the owner's report
+   *  3: "show both numbers .. (similiar to navigation)"): the run's
+   *  Defects tab carries defects AND suggestions side by side in the
+   *  nav-badge grammar — two tone-coded stadiums with their lane
+   *  glyphs, one figure each, from the feeds' page.total (never
+   *  capped row lengths). Present → the single Counter badge
+   *  yields. */
+  lanes?: { defects: number; suggestions: number }
 }
 
 const props = defineProps<{
@@ -46,6 +55,21 @@ const fade = useScrollFades(stripEl)
 
 function pick(key: string) {
   if (key !== props.modelValue) emit('update:modelValue', key)
+}
+
+/** the lane chips' glyphs (the nav grammar: the chips are
+ *  aria-hidden, the TAB's accessible name carries the sentence) */
+const LANE_GLYPH = {
+  defects: DEFECT_STATE_GLYPH.known.icon,
+  suggestions: DEFECT_STATE_GLYPH.queue.icon,
+} as const
+function laneAria(t: PaneTabDef): string {
+  const l = t.lanes!
+  const parts: string[] = []
+  if (l.defects > 0) parts.push(`${l.defects.toLocaleString()} defect${l.defects === 1 ? '' : 's'}`)
+  if (l.suggestions > 0)
+    parts.push(`${l.suggestions.toLocaleString()} suggestion${l.suggestions === 1 ? '' : 's'}`)
+  return `${t.label}: ${parts.join(', ')}`
 }
 
 /** WAI-ARIA tab keys: ←/→ roam, Home/End jump — selection follows
@@ -93,6 +117,7 @@ function onKeydown(e: KeyboardEvent) {
       :aria-selected="t.key === modelValue"
       :tabindex="t.key === modelValue ? 0 : -1"
       :data-testid="`${idPrefix}-${t.key}`"
+      :aria-label="t.lanes ? laneAria(t) : undefined"
       @click="pick(t.key)"
     >
       <PreactIsland
@@ -108,8 +133,45 @@ function onKeydown(e: KeyboardEvent) {
         :size="13"
       />
       <span class="rp-pane-tab-label">{{ t.label }}</span>
+      <!-- THE TWO-NUMBER BADGE (fix-mobile-parity-2): the nav-badge
+           grammar on a tab — two tone-coded stadiums (defects = the
+           failed pair, suggestions = the unknown pair) with their lane
+           glyphs, FULL figures (the strip's own Counter law shows full
+           counts — the rail's 99+ cap is a 56px-rail crowding answer,
+           never this surface's), hidden when the lane is empty. The
+           chips are aria-hidden; the button's aria-label carries the
+           sentence (the nav link's law) -->
+      <span
+        v-if="t.lanes && (t.lanes.defects > 0 || t.lanes.suggestions > 0)"
+        class="rp-tab-lanes"
+        aria-hidden="true"
+        :data-testid="`${idPrefix}-${t.key}-lanes`"
+      >
+        <span
+          v-if="t.lanes.defects > 0"
+          class="rp-tab-lane defects"
+          :title="`${t.lanes.defects.toLocaleString()} defect${t.lanes.defects === 1 ? '' : 's'} attached to this run`"
+        >
+          <TorIcon
+            class="rp-tab-lane-glyph"
+            :name="LANE_GLYPH.defects"
+            :size="12"
+          />{{ t.lanes.defects.toLocaleString() }}
+        </span>
+        <span
+          v-if="t.lanes.suggestions > 0"
+          class="rp-tab-lane suggestions"
+          :title="`${t.lanes.suggestions.toLocaleString()} open suggestion${t.lanes.suggestions === 1 ? '' : 's'} in this run's triage queue`"
+        >
+          <TorIcon
+            class="rp-tab-lane-glyph"
+            :name="LANE_GLYPH.suggestions"
+            :size="12"
+          />{{ t.lanes.suggestions.toLocaleString() }}
+        </span>
+      </span>
       <PreactIsland
-        v-if="(t.count ?? 0) > 0"
+        v-else-if="(t.count ?? 0) > 0"
         :comp="Counter"
         :island-props="{ count: t.count ?? 0, size: 's' }"
       />
@@ -192,6 +254,43 @@ function onKeydown(e: KeyboardEvent) {
 }
 .rp-pane-tab-label {
   min-width: 0;
+}
+/* ── THE TWO-NUMBER BADGE (fix-mobile-parity-2) ────────────────────
+ * NavBadge's defect-lane grammar on a pane tab: a stadium per lane
+ * (pill radius, the lane glyph at 12px + the count), the tinted
+ * status pairs NavBadge wears (defects = failed, suggestions =
+ * unknown — tone keeps the two figures apart and the glyphs differ
+ * too, never hue alone). The 4px gap mirrors the rail's two-stadium
+ * cluster. */
+.rp-tab-lanes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.rp-tab-lane {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: var(--tor-radius-pill);
+  font-size: var(--tor-text-2xs);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.rp-tab-lane.defects {
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+}
+.rp-tab-lane.suggestions {
+  background: var(--color-status-unknown-bg-subtle);
+  color: var(--color-status-unknown-text);
+}
+.rp-tab-lane-glyph {
+  flex: none;
 }
 /* the compact tier's tighter tap rhythm (the report's ≤640 block,
  * carried with the component so every surface gets it) */

@@ -132,6 +132,19 @@
   --tor-ease-move: cubic-bezier(0.16, 1, 0.3, 1);
   --tor-shift: 4px;
   --tor-shift-pane: 8px;
+  /* the tree-reveal PARITY variant (S7's review round): the original
+   * keyframes dropped children in from ABOVE by 2px; the reveal rides
+   * tor-rise-in, whose default shift rises from below — the tree's
+   * rows ask for the negative. Lives HERE (the token law: no --tor-*
+   * outside this file), consumed by the report tree's children. */
+  --tor-shift-tree: -2px;
+}
+/* the scoped re-bind (the token law's shape: the DEFINITION and the
+ * per-surface override both live here): the report tree's children
+ * reveal applies this class so tor-rise-in reads the tree's shift —
+ * no --tor-* declaration may appear in the component. */
+.tor-tree-reveal {
+  --tor-shift: var(--tor-shift-tree);
   --tor-scale-pop: 0.98;
 
   /* the EDIT GRID lattice (add-dashboard-refactoring §3.2): the snap

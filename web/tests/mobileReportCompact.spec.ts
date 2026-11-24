@@ -32,6 +32,7 @@ const STEPS = read('components/report/StepRows.vue')
 const TOKENS = read('styles/tokens.css')
 const ATT = read('components/report/AttachmentChip.vue')
 const REPORT = read('views/TestRunReportView.vue')
+const SCROLLFOLD = read('composables/useScrollFold.ts')
 // the unified status badge (fix-report-overview §2a): the chip
 // capsule's law lives here now
 const COUNT = read('components/ui/TorStatusCount.vue')
@@ -161,7 +162,10 @@ describe('ask 8: the screenshot fullscreen opens above the sheet (the z fix)', (
 
 describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
   it('the tests pane scroll drives the rp-scrolled fold (JS law)', () => {
-    expect(REPORT).toContain('const rpScrolled = ref(false)')
+    // fix-mobile-parity-2: the fold's JS law lives in ONE composable
+    // now (useScrollFold — extracted verbatim); the view adopts it and
+    // keeps the template bindings
+    expect(REPORT).toContain('useScrollFold(testsPaneEl)')
     expect(REPORT).toContain("@scroll.passive=\"onTestsPaneScroll\"")
     expect(REPORT).toContain("'rp-scrolled': rpScrolled")
     const css = styleOf(REPORT)
@@ -174,14 +178,21 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
   })
 
   it('FIX ROUND: the fold has a range guard + hysteresis (no short-list flip)', () => {
+    // the law moved to useScrollFold VERBATIM (fix-mobile-parity-2) —
+    // the composable is the one home; the defects lane wears it too
+    expect(SCROLLFOLD).toContain('foldAt = opts.foldAt ?? 32')
+    expect(SCROLLFOLD).toContain('unfoldAt = opts.unfoldAt ?? 8')
+    expect(SCROLLFOLD).toContain('freesPx = opts.freesPx ?? 96')
     // the range guard: a short/filtered list (range below what the
     // fold frees + margin) never folds — the flip loop died here
-    expect(REPORT).toContain('const RP_FOLD_AT = 32')
-    expect(REPORT).toContain('const RP_UNFOLD_AT = 8')
-    expect(REPORT).toContain('const RP_FOLD_FREES = 96')
-    expect(REPORT).toContain('el.scrollHeight - el.clientHeight <= RP_FOLD_FREES + RP_FOLD_AT')
+    expect(SCROLLFOLD).toContain('node.scrollHeight - node.clientHeight <= freesPx + foldAt')
     // hysteresis: the fold and unfold thresholds differ
-    expect(REPORT).toContain('el.scrollTop > (rpScrolled.value ? RP_UNFOLD_AT : RP_FOLD_AT)')
+    expect(SCROLLFOLD).toContain('node.scrollTop > (folded.value ? unfoldAt : foldAt)')
+    // the defects lane adopts the SAME composable (the owner's ask 4:
+    // "same as tests") — its whole head block folds
+    expect(LANE).toContain('useScrollFold(laneScrollEl)')
+    const laneCss = styleOf(LANE)
+    expect(laneCss).toContain('.lane-scrolled .rl-head')
   })
 
   it('THE FADE LAW: the strips scroll + fade ONLY under touch/coarse or the tier', () => {
@@ -300,7 +311,10 @@ describe('ask 9: the defect view gets the same treatment', () => {
     }
     expect(LANE).toContain(':data-scroll="rlQuickFade"')
     expect(LANE).toContain(':data-scroll="chipRowFade"')
-    expect(css).toContain('.lane-scrolled .rl-count')
+    // fix-mobile-parity-2: the WHOLE head block folds now (the owner's
+    // report 4: "same as tests") — the old count-only rule's selector
+    // never matched (the count lives outside the scroller)
+    expect(css).toContain('.lane-scrolled .rl-head')
   })
 
   it('the registry row diets and end-truncates at the tier', () => {

@@ -157,6 +157,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunContextStore } from '@/stores/runContext'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useScrollFold } from '@/composables/useScrollFold'
 import { useViewport } from '@/lib/viewport'
 
 const route = useRoute()
@@ -1559,9 +1560,20 @@ function pickPaneTab(key: PaneTab) {
 }
 
 /** the strip's TAB DEFS for the shared PaneTabStrip (counts ride the
- *  badges — hidden when 0, the report's own law) */
+ *  badges — hidden when 0, the report's own law). THE DEFECTS TAB
+ *  carries the TWO-NUMBER badge (fix-mobile-parity-2, the owner's
+ *  report 3): defects · suggestions from BOTH feeds' page.total —
+ *  never the capped row lengths (DEFECT_FETCH_CAP/
+ *  RUN_SUGGESTION_CAP undercounted a busy run to "2"). */
 const paneTabDefs = computed(() =>
-  PANE_TABS.map((t) => ({ ...t, count: paneTabCount(t.key) })),
+  PANE_TABS.map((t) => ({
+    ...t,
+    count: paneTabCount(t.key),
+    lanes:
+      t.key === 'defects'
+        ? { defects: defectsTotal.value, suggestions: runSuggestionsTotal.value }
+        : undefined,
+  })),
 )
 
 /* ── fix-mobile-report: the compact filter band's touch-scroll rows ──
@@ -1595,38 +1607,18 @@ const statusCounts = computed<Counts>(() => {
 /* ── fix-mobile-report ask 1: HEADER INFO COLLAPSES ON SCROLL ──
  * "Not many tests visible, when scrolling down remove header info
  * (2nd image)." The tests pane is the report's scroll surface; once
- * the reader scrolls it past 24px the run's title/status/meta block
+ * the reader scrolls it past 32px the run's title/status/meta block
  * folds away (max-height + opacity, never display — the sticky
  * cluster below keeps its geometry) and the tree wins the viewport.
- * Scrolling back to the top restores it. The OTHER panes (Meta /
- * Defects / Attachments) never fold: they scroll their own bodies
- * under the same header and their content is the info itself. */
+ * Scrolling back to the top (under 8px) restores it. The OTHER panes
+ * (Meta / Defects / Attachments) never fold: they scroll their own
+ * bodies under the same header and their content is the info itself.
+ * fix-mobile-parity-2: the fold now lives in ONE composable
+ * (useScrollFold — the guarded position fold: 32/8 hysteresis + the
+ * range guard against the short-list flip-flop, snap-not-animate);
+ * the defects lane (RegistryLane) wears the same law. */
 const testsPaneEl = ref<HTMLElement | null>(null)
-const rpScrolled = ref(false)
-/* FIX ROUND (the sonnet review): the fold once flipped three times
- * on SHORT lists — folding frees ~75px of scrollHeight, the scroll
- * range shrank under the fold threshold, scrollTop clamped back
- * below it, the block unfolded, the range returned (repro: a 73px
- * range at 390; scrollTop 40 then 50 jumped to 0). TWO guards kill
- * the loop:
- *   RANGE GUARD — fold only when the list's scroll range exceeds
- *   what the fold can free plus margin (a short/filtered list, e.g.
- *   the Failures quick filter, never folds; the header stays put);
- *   HYSTERESIS — fold past 32px, unfold only back under 8px, so the
- *   clamped scrollTop after a fold can never reach the unfold line. */
-const RP_FOLD_AT = 32
-const RP_UNFOLD_AT = 8
-const RP_FOLD_FREES = 96
-function onTestsPaneScroll() {
-  const el = testsPaneEl.value
-  if (!el) return
-  if (el.scrollHeight - el.clientHeight <= RP_FOLD_FREES + RP_FOLD_AT) {
-    if (rpScrolled.value) rpScrolled.value = false
-    return
-  }
-  const next = el.scrollTop > (rpScrolled.value ? RP_UNFOLD_AT : RP_FOLD_AT)
-  if (next !== rpScrolled.value) rpScrolled.value = next
-}
+const { folded: rpScrolled, onScroll: onTestsPaneScroll } = useScrollFold(testsPaneEl)
 
 function onPaneTabClick(key: PaneTab) {
   const from = paneTab.value
@@ -1658,7 +1650,9 @@ function paneTabCount(key: PaneTab): number {
     case 'meta':
       return propRows.value.env.length + propRows.value.executor.length + propRows.value.rest.length
     case 'defects':
-      return defectsRows.value.length + runSuggestions.value.length
+      // superseded by the two-number lanes badge (paneTabDefs above);
+      // the switch stays total for the strip's shared type
+      return 0
     case 'attachments':
       return globalAttachmentRows.value.length + globalCaptureRows.value.length + globalErrorRows.value.length
   }
@@ -1726,6 +1720,12 @@ const buildUrl = computed(() => {
 // live run losing its last failure must drop its stale defect rows
 // and the tab's count badge with them.
 const defectsRows = ref<Defect[]>([])
+/** THE DEFECTS FEED'S WHOLE-SET TOTAL (fix-mobile-parity-2, the
+ *  owner's report 3: "show both numbers .. (similiar to
+ *  navigation)"): the tab's defect number reads page.total — the
+ *  honest whole-set figure — never the loaded row length (the feed
+ *  caps at DEFECT_FETCH_CAP; a 2-vs-140 undercount was the report). */
+const defectsTotal = ref(0)
 const defectsLoading = ref(false)
 /** a filter-parse 400 (the server is the parser of record): shown
  *  INLINE in the tab's filter bar (the TorFilter error line, the
@@ -1763,6 +1763,7 @@ async function fetchDefects() {
   // catch)
   if (!hasFailures.value || resultsRun.value !== testrunId.value) {
     defectsRows.value = []
+    defectsTotal.value = 0
     defectsLoading.value = false
     if (selectedDefectId.value) selectedDefectId.value = ''
     return
@@ -1779,6 +1780,7 @@ async function fetchDefects() {
     })
     if (mySeq !== dseq) return // a newer call owns the rows
     defectsRows.value = [...res.data].sort((a, b) => b.updatedAt - a.updatedAt)
+    defectsTotal.value = res.page?.total ?? res.data.length
     // THE PICK HANDS ITSELF TO THE VISIBLE ROWS (the list's own law):
     // a picked row that left the unified list (filter, live settle)
     // hands the pick to the first remaining row, else clears
@@ -1800,6 +1802,7 @@ async function fetchDefects() {
       defectsFilterError.value = e?.message ?? 'invalid filter'
     } else {
       defectsRows.value = [] // the tab degrades to the honest empty state
+      defectsTotal.value = 0
     }
   } finally {
     if (mySeq === dseq) defectsLoading.value = false

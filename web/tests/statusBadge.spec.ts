@@ -54,7 +54,9 @@ describe('the chip anatomy (CounterBar\'s capsule, verbatim + the name)', () => 
     const pill = w.find('.pill')
     expect(pill.classes()).toContain('failed')
     expect(pill.find('.glyph.failed').exists()).toBe(true)
-    expect(pill.text()).toBe('4')
+    // fix-mobile-parity-2: the compact alias rides every pill (hidden
+    // outside rung 2), so the count figure is read off .tsc-full
+    expect(pill.find('.tsc-full').text()).toBe('4')
     w.unmount()
   })
   it('the count carries the title sentence; the icon box is the fixed square with the optical nudges', () => {
@@ -67,13 +69,19 @@ describe('the chip anatomy (CounterBar\'s capsule, verbatim + the name)', () => 
     expect(countSrc).toMatch(/\.glyph\.broken[^{]*\{[^}]*translateY\(0\.8px\)/)
     expect(countSrc).toMatch(/\.glyph\.unknown[^{]*\{[^}]*translateY\(0\.5px\)/)
   })
-  it('the compact alias exists only when it differs, and is aria-hidden', () => {
+  it('the compact alias always rides the count, aria-hidden (fix-mobile-parity-2: the count never drops)', () => {
     const w = mount(TorStatusCount, { props: { status: 'total', count: 12480, variant: 'chip', name: 'hide' } })
     expect(w.find('.tsc-compact').attributes('aria-hidden')).toBe('true')
     expect(w.find('.tsc-full').text()).toBe('12,480')
+    expect(w.find('.tsc-compact').text()).toBe('12.4k')
     w.unmount()
+    // a <10k count keeps its alias too — the OLD render guard (only
+    // when the alias differs) dropped the figure to an icon at rung 2;
+    // the alias now always exists (hidden by default, shown at rung 2
+    // by the group — statusCountsRung.spec.ts is the oracle)
     const small = mount(TorStatusCount, { props: { status: 'failed', count: 4, variant: 'chip', name: 'hide' } })
-    expect(small.find('.tsc-compact').exists()).toBe(false)
+    expect(small.find('.tsc-compact').exists()).toBe(true)
+    expect(small.find('.tsc-compact').text()).toBe('4')
     small.unmount()
   })
 })

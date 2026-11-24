@@ -39,6 +39,7 @@ import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useScrollFold } from '@/composables/useScrollFold'
 import { projectLabel } from '@/lib/nav'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -444,12 +445,17 @@ const rlQuickEl = ref<HTMLElement | null>(null)
 const rlQuickFade = useScrollFades(rlQuickEl)
 const chipRowEl = ref<HTMLElement | null>(null)
 const chipRowFade = useScrollFades(chipRowEl)
+/* THE HEAD FOLD (fix-mobile-parity-2, the owner's report 4: "Defect
+ * scroll down needs to hide header on mobile as well, same as
+ * tests"): ONE composable (useScrollFold — the tests list's own
+ * guarded position fold: fold past 32px, unfold under 8px, the
+ * range guard against the short-list flip-flop, snap-not-animate).
+ * The old local copy (24px, no hysteresis, no range guard) folded
+ * only the count line — through a selector that never matched (the
+ * count lives OUTSIDE the scroller); the WHOLE head block folds
+ * now, rows win the viewport. */
 const laneScrollEl = ref<HTMLElement | null>(null)
-const laneScrolled = ref(false)
-function onLaneScroll() {
-  const past = (laneScrollEl.value?.scrollTop ?? 0) > 24
-  if (past !== laneScrolled.value) laneScrolled.value = past
-}
+const { folded: laneScrolled, onScroll: onLaneScroll } = useScrollFold(laneScrollEl)
 
 /** THE structured filter beside the search (fix-defects-surfaces
  *  task 2): the server now exposes the defect fields — the same
@@ -737,6 +743,7 @@ const showExplainer = computed(
   <div
     ref="rootEl"
     class="lane"
+    :class="{ 'lane-scrolled': laneScrolled }"
   >
     <!-- R1: the PANE HEAD, the report's rp-head grammar — the canvas h1
          and its 3-line subtitle are gone (the left pane owns the
@@ -1392,7 +1399,6 @@ const showExplainer = computed(
     <div
       ref="laneScrollEl"
       class="lane-scroll"
-      :class="{ 'lane-scrolled': laneScrolled }"
       @scroll.passive="onLaneScroll"
     >
       <!-- the project-level customs list (openspec add-custom-patterns
@@ -1779,6 +1785,22 @@ const showExplainer = computed(
   flex: none;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
+  /* THE HEAD FOLD (fix-mobile-parity-2, the owner's report 4): the
+   * WHOLE head block (title row + count line; the bare mount's
+   * crumbbar with it) folds away once the rows scroll past 32px —
+   * rows win the viewport — and unfolds back under 8px, through
+   * useScrollFold's guarded position law (the tests list's own; the
+   * old 24px copy's selector never matched — see the composable's
+   * adoption note). §6.2's collapse law (L11): the height SNAPS,
+   * only the content fades — never an animated max-height */
+  overflow: hidden;
+  max-height: 240px;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+}
+.lane-scrolled .rl-head {
+  max-height: 0;
+  opacity: 0;
+  border-bottom-color: transparent;
 }
 .rl-crumbbar {
   min-height: 28px;
@@ -1812,22 +1834,10 @@ const showExplainer = computed(
   padding: 0 var(--tor-space-3) var(--tor-space-2);
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
-  /* fix-mobile-report (the report's rp-scrolled law, the owner's ask
-   * 9): the count line folds away once the rows scroll — rows win the
-   * viewport; back at the top it returns. §6.2's collapse law (L11):
-   * the height SNAPS, only the content fades — never an animated
-   * max-height */
   overflow: hidden;
-  max-height: 40px;
-  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
-}
-.lane-scrolled .rl-count {
-  max-height: 0;
-  padding-bottom: 0;
-  opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .rl-count {
+  .rl-head {
     transition: none;
   }
 }
@@ -1902,9 +1912,7 @@ const showExplainer = computed(
     scroll-snap-align: start;
   }
   .rl-quick[data-scroll='start'] {
-    /* the EDGE LAW (fix-mobile-defects-comments, the listsMobile §2.3
-     * gate): 'start' = scrolled to the start, so MORE sits to the
-     * RIGHT: fade the right edge */
+    /* the EDGE LAW (listsMobile §2.3): 'start' = more sits RIGHT */
     mask-image: linear-gradient(to left, transparent 0, #fff 24px);
   }
   .rl-quick[data-scroll='end'] {

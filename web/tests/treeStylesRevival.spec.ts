@@ -34,7 +34,10 @@ describe('the tree row styles stay inside the style block (the revival law)', ()
     for (const needle of [
       '.children {',
       'animation: tor-rise-in',
-      '--tor-shift: -2px',
+      // the shift re-bind moved to tokens.css (the token law): the
+      // tree's children consume the .tor-tree-reveal class — the
+      // reveal's negative shift is pinned in the tokens spec instead
+
       '.load-more-row {',
       '.load-more-btn {',
       '.leaf-marker {',
