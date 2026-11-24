@@ -89,15 +89,23 @@ describe('FilterHelpDialog — the TorDialog engine contract (S6b)', () => {
     expect(document.activeElement).toBe(trigger)
   })
 
-  it('the × closes the same way: focus returns to the trigger', async () => {
+  it('the mask tap and the × close the same way: focus returns to the trigger (the S6b fix)', async () => {
     await mountHelp()
     const trigger = await openHelp()
 
-    // MASK TAP: flagged, not asserted — TorDialog's onMaskClick guard
-    // (`layerOf(ev.target)` non-null ⇒ ignore) reads the mask as inside
-    // the dialog's OWN layer container, so a genuine mask tap is
-    // swallowed (an S-N ui/ finding, reported to the lane master; the
-    // Esc and × paths below are the working close contracts)
+    // the MASK TAP closes a closable dialog now (fix-tordialog-mask:
+    // the guard reads the target against the mask node, never layer
+    // membership). A genuine tap is the document's mousedown→mouseup
+    // PAIR on the mask — Naive wires `on-mask-click` through the
+    // clickoutside trap, so a bare `click()` never reaches it
+    const panel = document.querySelector<HTMLElement>('[role="dialog"]')!
+    const mask = panel.closest('.n-modal-container')!.querySelector<HTMLElement>('.n-modal-mask')!
+    mask.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    mask.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 180))
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
 
     // the × goes through the same close path
     await openHelp()
@@ -197,10 +205,19 @@ describe('MyTokens — the ConsequenceStrip cancel class (MUST 3) + the reveal (
     expect(reveal()).toBeTruthy()
     expect(ask()).toBeNull()
 
-    // the mask tap is a KNOWN BUG (the S6b review's finding, ledgered):
-    // onMaskClick's layerOf guard reads the mask as inside the dialog's
-    // own layer, so genuine mask taps never reach the ask — tested and
-    // documented there, not here (fixing it is the ui/ zone's own round)
+    // the mask tap interposes the SAME ask (the S6b fix — the guard
+    // tests the target against the mask node now): the reveal ASKS
+    // first, still open, and Keep editing declines
+    const maskEl = reveal()!.closest('.n-modal-container')!.querySelector<HTMLElement>('.n-modal-mask')!
+    maskEl.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    maskEl.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    await flushPromises()
+    expect(reveal()).toBeTruthy() // still open — the ask is showing
+    expect(ask()).toBeTruthy()
+    ;(ask()!.querySelector('[data-ask-keep]') as HTMLElement)?.click()
+    await flushPromises()
+    expect(reveal()).toBeTruthy()
+    expect(ask()).toBeNull()
 
     // Done closes CLEAN — TorDialog keeps the panel mounted through
     // its 120ms exit fade (focus return + container removal land

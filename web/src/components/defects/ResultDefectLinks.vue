@@ -727,9 +727,10 @@ async function detach(link: ResultDefectLink) {
   font: inherit;
   font-size: var(--tor-text-xs);
 }
-.rdl-search input:focus-visible {
-  outline: none; /* the one focus ring (base.css) */
-}
+/* L14: no local focus rule at all — base.css's :focus-visible ring
+ * owns the input's focus (the customs-UI landing left an outline:none
+ * here: a suppressed ring with no replacement, the exact hole L14
+ * bans; the mask-fix lane's gate caught it) */
 .rdl-sr {
   position: absolute;
   width: 1px;

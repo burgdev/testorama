@@ -38,7 +38,6 @@ import {
   popLayer,
   pushLayer,
   resolveDirtyAsk,
-  layerOf,
   type LayerHandle,
 } from '@/components/ui/layers'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -63,10 +62,14 @@ const props = withDefaults(
     /** declare unsaved input (§7.3's dirty guard): Esc/Back/push/
      *  backdrop on a dirty dialog shows the inline ask */
     dirty?: (() => boolean) | undefined
+    /** the mask tap closes (§7.3's backdrop tap — the default);
+     *  pass `false` and only the explicit paths (×, Esc, the
+     *  actions, the dirty ask) ever close the dialog */
+    maskClosable?: boolean
     /** the ask's wording (default "Discard changes?") */
     dirtyLabel?: string
   }>(),
-  { transient: true, width: 560, dirty: undefined, dirtyLabel: 'Discard changes?' },
+  { transient: true, width: 560, dirty: undefined, dirtyLabel: 'Discard changes?', maskClosable: true },
 )
 
 const emit = defineEmits<{
@@ -96,14 +99,21 @@ let exitTimer: ReturnType<typeof setTimeout> | undefined
 const dirtyNow = computed(() => props.dirty?.() ?? false)
 
 /** the mask tap — Naive emits `on-mask-click` through the
- *  clickoutside directive for ANY pointerdown outside this dialog's
- *  own wrapper, INCLUDING one inside a layer stacked above it (a
- *  nested dialog's body, a picker's panel): found live by the
+ *  clickoutside directive for ANY press outside this dialog's own
+ *  panel, INCLUDING one inside a surface stacked above it (a nested
+ *  dialog's body or mask, a picker's panel): found live by the
  *  ds-nav-back-race journey, where clicking inside dialog-2 closed
- *  dialog-1 underneath. A click that lands inside ANY registered
- *  layer is not a mask tap. */
+ *  dialog-1 underneath. The guard tests the event TARGET against
+ *  the MASK NODE itself, never layer membership (the S6b finding,
+ *  fix-tordialog-mask): this dialog's own mask is part of its
+ *  layer's chrome, so a layerOf check on the mask resolved to the
+ *  dialog's OWN layer and genuine mask taps never closed anything.
+ *  Only a target on this dialog's mask is a mask tap — every other
+ *  outside press (a stacked surface, the page behind) is inert. */
 function onMaskClick(ev: MouseEvent): void {
-  if (ev.target instanceof Element && layerOf(ev.target)) return
+  if (!props.maskClosable) return
+  const mask = panelEl.value?.closest('.n-modal-container')?.querySelector('.n-modal-mask')
+  if (!mask || !(ev.target instanceof Element) || !mask.contains(ev.target)) return
   requestClose()
 }
 
