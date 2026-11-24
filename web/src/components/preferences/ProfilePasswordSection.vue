@@ -195,15 +195,20 @@ h3 {
   padding: 0 var(--tor-space-3);
   font-size: var(--tor-text-sm);
 }
+/* S-C3 #7 THE HEX-FALLBACK BUG (audit cluster 2): the same unbound
+ * `--color-status-failed` token as ConnectionDataSection — the raw
+ * raw fallback hex rendered in both themes. The error reads the intent token
+ * (7.18 dark on the same fill), the ok line the passed -text role.
+ * Gated by L23. */
 .field-error {
   margin: 0;
   font-size: var(--tor-text-sm);
-  color: var(--color-status-failed, #c0392b);
+  color: var(--color-intent-danger-text);
 }
 .field-ok {
   margin: 0;
   font-size: var(--tor-text-sm);
-  color: var(--color-status-passed, #1e8e3e);
+  color: var(--color-status-passed-text);
 }
 .actions {
   display: flex;

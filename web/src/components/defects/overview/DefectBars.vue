@@ -18,6 +18,11 @@ export type { BarPoint, PlotBar } from './defectBarsGeometry'
  *
  * Interactive bars (the overview's per-run links) are focusable SVG
  * links: role=link + tabindex + Enter — click a bar, open that run.
+ * S-C7 (audit cluster 2): the interactive plot's svg carries
+ * role=group (the bars stay named links under it); the sparkline
+ * (interactive=false) keeps role=img — no focusable descendants.
+ * Focus lives on the bars, never on the svg (the fix-candidates
+ * rule: never both).
  *
  * THE VALUE-LABEL LAW (fix-mobile-defects-comments, the owner's
  * report: "the occurrences chart renders no axis/value labels" — a
@@ -129,7 +134,11 @@ const widthStyle = computed(() => {
 <template>
   <!-- the MEASURED plot (interactive + rendered): pixel space, the
        value labels riding a 14px band above the bars when slots fit
-       them — the geometry law lives in plotBars() -->
+       them — the geometry law lives in plotBars(). S-C7 (audit
+       cluster 2): the INTERACTIVE plot is a GROUP, never role=img —
+       presentational children would hide the focusable bar links
+       from assistive tech while they still take Tab stops. The
+       sparkline keeps role=img (no focusable children). -->
   <svg
     v-if="plot"
     ref="svgEl"
@@ -137,7 +146,7 @@ const widthStyle = computed(() => {
     :viewBox="`0 0 ${measuredW} ${height}`"
     :style="{ width: widthStyle, height: `${height}px` }"
     preserveAspectRatio="none"
-    role="img"
+    role="group"
     :aria-label="aria"
     :data-testid="interactive ? 'defect-bars-plot' : 'defect-bars'"
   >
@@ -172,7 +181,8 @@ const widthStyle = computed(() => {
     </g>
   </svg>
   <!-- the unit path (sparklines + the unmeasured first frame) —
-       byte-identical to the landed strip -->
+       byte-identical to the landed strip; S-C7: interactive ⇒ group,
+       decorative sparkline ⇒ img -->
   <svg
     v-else
     ref="svgEl"
@@ -180,7 +190,7 @@ const widthStyle = computed(() => {
     :viewBox="`0 0 ${width} ${height}`"
     :style="{ width: widthStyle, height: `${height}px` }"
     preserveAspectRatio="none"
-    role="img"
+    :role="interactive ? 'group' : 'img'"
     :aria-label="aria"
     :data-testid="interactive ? 'defect-bars-plot' : 'defect-bars'"
   >

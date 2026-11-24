@@ -431,6 +431,10 @@ const awesomeHref = computed(
             :island-props="{ id: allureIcons.lineHelpersPlayCircle, size: 's' }"
           />
           <span class="nav-runs-label">Run</span>
+          <!-- S-C3 #1 (audit cluster 2): the shell's run-picker INPUT is
+               named — Naive's wrapper aria-label never reaches the
+               internal filter input (axe's `label` rule), so the name
+               rides input-props onto the input itself -->
           <NSelect
             :value="testrunId"
             :options="runOptions"
@@ -438,6 +442,7 @@ const awesomeHref = computed(
             size="small"
             filterable
             aria-label="Testrun"
+            :input-props="{ 'aria-label': 'Testrun' }"
             data-testid="compare-run-select"
             @update:value="switchRun"
           />

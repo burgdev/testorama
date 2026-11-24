@@ -3166,7 +3166,7 @@ const durationText = computed(() => {
               name="chevron-left"
               :size="14"
             />
-            <span>back</span>
+            <span>Back</span>
           </button>
           <button
             type="button"
@@ -3346,14 +3346,17 @@ const durationText = computed(() => {
                (one separator law); the ref and the build LINK are their
                own elements beside it — rich items never fake a string
                fact -->
+          <!-- THE AUDIT RIDE-ALONG (fix-audit-cluster-2): the external
+               ref is the meta line's FIRST ITEM now — it gets the ` · `
+               separator grammar (it used to butt into the line with no
+               separator, rendering “err-lane#1started Nov 24…”); the
+               build LINK stays its own element (rich items never fake a
+               string fact) -->
           <p
             v-if="run"
             class="rp-meta"
           >
-            <span
-              v-if="run.externalRef && run.title && run.externalRef !== run.title"
-              class="tor-mono rp-ref"
-            >{{ run.externalRef }}</span><a
+            <a
               v-if="buildOrder && safeHref(buildUrl)"
               class="tor-mono rp-ref rp-build"
               :href="safeHref(buildUrl)"
@@ -3366,7 +3369,11 @@ const durationText = computed(() => {
               :title="`build.order ${buildOrder} (the CI run number, captured by testo watch)`"
             >build {{ buildOrder }}</span><TorMetaLine
               class="tor-nums"
-              :items="[`started ${absTime(run.startedAt || run.createdAt)} (${relTime(run.startedAt || run.createdAt)})`, durationText ? `ran ${durationText}` : '']"
+              :items="[
+                run.externalRef && run.title && run.externalRef !== run.title ? String(run.externalRef) : '',
+                `started ${absTime(run.startedAt || run.createdAt)} (${relTime(run.startedAt || run.createdAt)})`,
+                durationText ? `ran ${durationText}` : '',
+              ]"
             />
           </p>
         </div>
@@ -4657,8 +4664,8 @@ const durationText = computed(() => {
          — TorDialog (S6 §7.8: the consequence is global, the dialog
          rung is right; the engine is the primitive's) -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
-    <TorDialog transient v-model:open="hideConfirm" :title="run?.hidden ? 'Unhide this test run?' : 'Hide this test run?'"
-      data-testid="hide-confirm-dialog"
+    <TorDialog v-model:open="hideConfirm" transient :title="run?.hidden ? 'Unhide this test run?' : 'Hide this test run?'"
+               data-testid="hide-confirm-dialog"
     >
       <p class="rp-confirm-copy">
         {{
@@ -4694,9 +4701,9 @@ const durationText = computed(() => {
          and the panel grows from the opener's rect -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
     <TorFullscreen url-key="fs" :open="fullSize"
-      :title="selected?.name || selected?.stableKey || 'Test details'"
-      subtitle="Full-size test details"
-      @close="overlay.closeOverlay()"
+                   :title="selected?.name || selected?.stableKey || 'Test details'"
+                   subtitle="Full-size test details"
+                   @close="overlay.closeOverlay()"
     >
       <div class="rp-fullsize-body">
         <ComposedResultDetail
@@ -5159,7 +5166,9 @@ const durationText = computed(() => {
   text-transform: uppercase;
   letter-spacing: var(--tor-tracking-caps);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  /* audit cluster 2 (R0-a): the state chip paints the control fill —
+   * secondary is the fill tier (L21) */
+  color: var(--color-text-secondary);
 }
 .rp-defect-state.new,
 .rp-defect-state.known {
@@ -5401,7 +5410,9 @@ const durationText = computed(() => {
 }
 .rp-dchip b {
   font-weight: 500;
-  color: var(--color-text-muted);
+  /* audit cluster 2 (R0-a): the count reads on the chip's control
+   * fill — secondary is the fill tier (L21) */
+  color: var(--color-text-secondary);
 }
 .rp-dchip:hover:not(:disabled),
 .rp-dchip:focus-visible {

@@ -65,10 +65,10 @@ function fmt(v: unknown): string {
 <template>
   <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
   <TorDialog transient :open="show"
-    title="Import preview"
-    :width="680"
-    data-testid="import-preview"
-    @update:open="(v: boolean) => !v && emit('cancel')"
+             title="Import preview"
+             :width="680"
+             data-testid="import-preview"
+             @update:open="(v: boolean) => !v && emit('cancel')"
   >
     <div class="body">
       <p
@@ -217,7 +217,9 @@ function fmt(v: unknown): string {
   border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  /* audit cluster 2 (R0-a): a chip on a control fill — secondary is
+   * the fill tier (L21) */
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-2xs);
   line-height: 16px;
   text-transform: capitalize;

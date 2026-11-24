@@ -19,6 +19,7 @@ import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorInlineForm from '@/components/ui/TorInlineForm.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 
 const toast = useToastStore()
@@ -193,59 +194,60 @@ function removeCopy(s: ReqSourceRow): string {
       </button>
     </header>
 
-    <div
+    <!-- the create form (I3, audit cluster 2): the ONE inline-form
+         primitive owns the well, the labels and the field fills -->
+    <TorInlineForm
       v-if="showForm"
-      class="form"
       data-testid="greq-source-form"
     >
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Name <em>(required)</em></span>
         <input
           v-model="newName"
-          class="in"
+          class="tor-iff-in"
           type="text"
           maxlength="128"
           placeholder="Requirements, PRs, change requests…"
           data-testid="greq-source-name"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Label name</span>
         <input
           v-model="newLabel"
-          class="in tor-mono"
+          class="tor-iff-in tor-mono"
           type="text"
           placeholder="requirement"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Link type</span>
         <input
           v-model="newLink"
-          class="in tor-mono"
+          class="tor-iff-in tor-mono"
           type="text"
           placeholder="issue"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Key pattern <em>(regex)</em></span>
         <input
           v-model="newPattern"
-          class="in tor-mono"
+          class="tor-iff-in tor-mono"
           type="text"
           placeholder="REQ-\d+"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>URL template</span>
         <input
           v-model="newUrl"
-          class="in tor-mono"
+          class="tor-iff-in tor-mono"
           type="text"
           placeholder="https://tracker/req/{g0}"
         >
       </label>
-      <div class="form-actions">
+      <template #actions>
         <button
           class="primary"
           type="button"
@@ -255,8 +257,8 @@ function removeCopy(s: ReqSourceRow): string {
         >
           {{ creating ? 'Adding…' : 'Add source' }}
         </button>
-      </div>
-    </div>
+      </template>
+    </TorInlineForm>
 
     <p
       v-if="loading"
@@ -388,23 +390,8 @@ function removeCopy(s: ReqSourceRow): string {
 .state.bad { color: var(--color-intent-danger-text); }
 .meta { margin: 0; font-size: var(--tor-text-xs); color: var(--color-text-muted); }
 
-.form {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: var(--tor-space-3); padding: var(--tor-space-4);
-  border: 1px dashed var(--color-border-default); border-radius: var(--tor-radius-card);
-  background: var(--color-control-bg);
-}
-.f { display: flex; flex-direction: column; gap: 4px; }
-.f > span { font-size: var(--tor-text-xs); color: var(--color-text-muted); }
-.f em { font-style: normal; opacity: 0.7; }
-.in {
-  height: 28px; padding: 0 8px;
-  border: 1px solid var(--color-border-default); border-radius: var(--tor-radius-control);
-  background: var(--color-bg-primary); color: var(--color-text-primary);
-  font: inherit; font-size: var(--tor-text-xs);
-}
-.in:focus { border-color: var(--color-focus-ring); outline: none; }
-.form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+/* the form's well/labels/fills live on TorInlineForm (I3, audit
+ * cluster 2) — the duplicated .form/.f/.in family is gone */
 
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--tor-text-sm); }
 th {

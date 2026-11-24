@@ -281,8 +281,15 @@ button {
 button.neutral {
   border-color: var(--color-accent-border);
 }
+/* S-C3 #7 THE HEX-FALLBACK BUG (audit cluster 2): every
+ * `var(--color-status-*, #hex)` below referenced a token that NEVER
+ * EXISTED — the raw fallback hex rendered in both themes (2.37:1 on
+ * the dark reset row, the audit's worst pair). The real bindings:
+ * danger reads the intent token (6.42 light / 7.18 dark on the same
+ * fill), the status chips read their -text roles (the AA-tuned
+ * steps). Gated by L23 — a fallback hex hides an unbound token. */
 button.danger {
-  color: var(--color-status-failed, #c0392b);
+  color: var(--color-intent-danger-text);
 }
 button:disabled {
   opacity: 0.5;
@@ -305,22 +312,22 @@ button:disabled {
   white-space: nowrap;
 }
 .status-chip[data-state='synced'] {
-  color: var(--color-status-passed, #1e8e3e);
-  border-color: var(--color-status-passed, #1e8e3e);
+  color: var(--color-status-passed-text);
+  border-color: var(--color-status-passed-text);
 }
 .status-chip[data-state='offline'] {
-  color: var(--color-status-broken, #b26a00);
-  border-color: var(--color-status-broken, #b26a00);
+  color: var(--color-status-broken-text);
+  border-color: var(--color-status-broken-text);
 }
 .test-result {
   margin: 0;
   font-size: var(--tor-text-sm);
 }
 .test-result.ok {
-  color: var(--color-status-passed, #1e8e3e);
+  color: var(--color-status-passed-text);
 }
 .test-result.bad {
-  color: var(--color-status-failed, #c0392b);
+  color: var(--color-intent-danger-text);
 }
 .export-import {
   margin-top: var(--tor-space-5);

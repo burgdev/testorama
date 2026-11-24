@@ -1533,9 +1533,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
          are the layer stack's -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
     <TorFullscreen url-key="fs" :open="fullSize"
-      :title="fullSizeTitle"
-      subtitle="Full-size case details"
-      @close="overlay.closeOverlay()"
+                   :title="fullSizeTitle"
+                   subtitle="Full-size case details"
+                   @close="overlay.closeOverlay()"
     >
       <div class="case-fullsize-body">
         <CaseDetailView
@@ -1742,7 +1742,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  /* S-C3 #10 (audit cluster 2, R0-a): a filled control — secondary is
+   * the fill tier (L21); muted on a fill measured 3.95 dark */
+  color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-sm);
   cursor: pointer;
@@ -1999,7 +2001,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   padding: 0 7px;
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
-  color: var(--color-text-muted);
+  /* audit cluster 2 (R0-a): the badge chip paints the control-hover
+   * fill — secondary is the fill tier (L21) */
+  color: var(--color-text-secondary);
   background: var(--color-control-bg-hover);
   white-space: nowrap;
 }

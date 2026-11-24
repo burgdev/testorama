@@ -423,12 +423,14 @@ const showSelector = computed(() => props.scope !== 'global')
   max-width: 52ch;
   animation: tor-rise-in var(--tor-motion-base) var(--tor-ease-out);
 }
+/* audit cluster 2 (R0-a): the chain rows sit in the .inh-chain
+ * control-bg well — secondary is the fill tier (L21) */
 .chain-row {
   display: flex;
   align-items: baseline;
   gap: 8px;
   font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 .chain-row .win-ic {
   align-self: center;

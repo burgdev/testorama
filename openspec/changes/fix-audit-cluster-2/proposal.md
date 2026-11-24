@@ -25,7 +25,7 @@ need no owner escalation (E1-E3 wait on the owner's word).
   role=img; E3's tab-stop model stays escalated.
 - IMPROVEMENT 1: the control-fill hue rebinding (Allure's blue-grey
   on teal-grey panes → a brightness-matched neutral; Naive's theme
-  overrides included; NO contrast number moves).
+  overrides included; luminance held within 0.005 (no contrast tier moves)).
 - IMPROVEMENT 2: the compact chart axes — labels never rotate ≤640;
   the plot keeps ≥60% of the widget height.
 - IMPROVEMENT 3: the one inline-form component (the notification +

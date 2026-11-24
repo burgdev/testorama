@@ -26,6 +26,7 @@ import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
+import TorInlineForm from '@/components/ui/TorInlineForm.vue'
 import {
   AUTO_CREATE_DEFAULT,
   AUTO_CREATE_KEY,
@@ -341,59 +342,57 @@ const templateHint = computed(() => {
       </button>
     </header>
 
-    <!-- the rule form (create + inline edit, never a modal) -->
-    <div
+    <!-- the rule form (create + inline edit, never a modal; I3, audit
+         cluster 2: the ONE inline-form primitive owns the well) -->
+    <TorInlineForm
       v-if="showForm"
-      class="form"
+      :title="formTitle"
       data-testid="ms-form"
     >
-      <p class="form-title">
-        {{ formTitle }}
-      </p>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Name <em>(required)</em></span>
         <input
           v-model="f.name"
-          class="in tor-ring-inset"
+          class="tor-iff-in tor-ring-inset"
           type="text"
           maxlength="128"
           placeholder="Milestone, sprint, release train…"
           data-testid="ms-name"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Property key</span>
         <input
           v-model="f.propertyKey"
-          class="in tor-mono tor-ring-inset"
+          class="tor-iff-in tor-mono tor-ring-inset"
           type="text"
           placeholder="milestone"
           data-testid="ms-key"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Key pattern <em>(regex, empty = whole value)</em></span>
         <input
           v-model="f.keyPattern"
-          class="in tor-mono tor-ring-inset"
+          class="tor-iff-in tor-mono tor-ring-inset"
           type="text"
           placeholder="v(?P<ver>\d+\.\d+\.\d+)"
           spellcheck="false"
           data-testid="ms-pattern"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Name template</span>
         <input
           v-model="f.nameTemplate"
-          class="in tor-mono tor-ring-inset"
+          class="tor-iff-in tor-mono tor-ring-inset"
           type="text"
           placeholder="release-{g1}"
           spellcheck="false"
           data-testid="ms-template"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Kind</span>
         <NSelect
           v-model:value="f.kind"
@@ -402,7 +401,7 @@ const templateHint = computed(() => {
           data-testid="ms-kind"
         />
       </label>
-      <div class="form-actions">
+      <template #actions>
         <button
           class="primary"
           type="button"
@@ -420,7 +419,7 @@ const templateHint = computed(() => {
         >
           Cancel
         </button>
-      </div>
+      </template>
       <p
         v-if="patternGroups.length"
         class="fhint"
@@ -447,11 +446,11 @@ const templateHint = computed(() => {
         {{ formErrorLive }}
       </p>
       <!-- the live derivation preview: try a real property value -->
-      <label class="f try">
+      <label class="tor-iff-field try">
         <span>Try a value</span>
         <input
           v-model="sample"
-          class="in tor-mono tor-ring-inset"
+          class="tor-iff-in tor-mono tor-ring-inset"
           type="text"
           placeholder="v1.4.0-rc.2"
           data-testid="ms-sample"
@@ -490,7 +489,7 @@ const templateHint = computed(() => {
       >
         {{ formError }}
       </p>
-    </div>
+    </TorInlineForm>
 
     <p
       v-if="loading && !rows.length"
@@ -779,7 +778,8 @@ const templateHint = computed(() => {
 
     <!-- the delete ask (§7.8 rung 4): TorDialog — transient by type,
          consequence-first copy, Cancel keeps everything -->
-    <TorDialog transient
+    <TorDialog
+      transient
       :open="!!deleteAsk"
       :title="deleteAsk ? `Delete '${deleteAsk.name}'?` : ''"
       data-testid="ms-delete-ask"
@@ -856,59 +856,22 @@ export default { name: 'MilestoneSourcesCard' }
   color: var(--color-status-failed-text);
 }
 
-.form {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: var(--tor-space-3);
-  padding: var(--tor-space-4);
-  border: 1px dashed var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-control-bg);
-}
-.form-title {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 500;
-  color: var(--color-text-secondary);
-}
-.f {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.f > span {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-}
-.f em {
-  font-style: normal;
-  opacity: 0.7;
-}
-.in {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-primary);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-}
+/* the form's well/labels/fills live on TorInlineForm (I3, audit
+ * cluster 2) — the duplicated .form/.form-title/.f/.in blocks and
+ * the opacity hint are gone; the preview rows below are this card's
+ * own additions on the well */
 .kind-select {
   min-width: 120px;
 }
-.form-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: var(--tor-space-2);
-  justify-content: flex-end;
-}
+/* I3's hint grammar: secondary 400 on the well (R0-a + R0-b — muted
+ * was the old control-fill well's tier; the raised surface takes
+ * the secondary token step, never opacity) */
 .fhint {
   grid-column: 1 / -1;
   margin: 0;
   font-size: var(--tor-text-2xs);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
+  font-weight: 400;
 }
 .fhint .grp {
   padding: 0 6px;

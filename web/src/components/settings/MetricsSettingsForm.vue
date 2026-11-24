@@ -255,9 +255,12 @@ async function save() {
 .mode.on .mode-name {
   color: var(--color-intent-primary-text);
 }
+/* S-C3 #8 (audit cluster 2, R0-a): the hint sits INSIDE the mode card
+ * (a control fill) — secondary is the fill tier; quietness comes from
+ * size, never from muted on a fill */
 .mode-hint {
   font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 .tbl {
   width: 100%;

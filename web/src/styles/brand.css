@@ -98,8 +98,26 @@
   --color-text-primary: #15201f;
   --color-text-secondary: #46514f;
   /* muted over AA 4.5 on every surface it touches (web-brand review 4.5:
-   * #6b7675 measured 4.40 on primary / 3.97 on canvas); still teal-tinted */
-  --color-text-muted: #5f6b6a;
+   * #6b7675 measured 4.40 on primary / 3.97 on canvas); still teal-tinted.
+   * R0-c (audit cluster 2, the ruled nudge): #5f6b6a → #596463 — the
+   * same hue, one small step; clears the embedded viewer's tree-row
+   * pair to 4.88 (was 4.39) on primary+control, and every muted-on-
+   * surface pair gets stronger (canvas 4.68 → 5.19) with the hierarchy
+   * intact (muted/secondary stays 1.34). On FILLS muted was never
+   * licensed — L21 (the muted-on-fill law) owns that. */
+  --color-text-muted: #596463;
+
+  /* I1 (audit cluster 2): the CONTROL-FILL HUE REBINDING — Allure's
+   * control alphas were BLUE (day-150 #1a4c75 @10.2%, hue ~215) laid
+   * over our teal-tinted ramp (~195): every filled control read cold
+   * blue-grey against warm teal-grey panes. Rebound as a luminance-
+   * matched NEUTRAL alpha of our own text-primary (the same seam, the
+   * brand's neutral territory; status hues stay Allure-true):
+   * canvas composite #d3dde2 → #d6dcdd, relative luminance 0.708 →
+   * 0.708 — every contrast number in the audit's tables holds. The
+   * Naive hex feeds (App.vue's seemly seam) mirror these composites. */
+  --color-control-bg: color-mix(in oklab, var(--color-text-primary) 8.3%, transparent);
+  --color-control-bg-hover: color-mix(in oklab, var(--color-text-primary) 12.1%, transparent);
 
   /* teal accent roles */
   --color-intent-primary-bg: var(--tor-teal-600);
@@ -237,9 +255,21 @@
    * §6.1): secondary #aab4b3 → #b8c2c1 and muted #7c8887 → #94a09f — the
    * old muted measured 3.9:1 on overlay / 4.3:1 on raised (menus and
    * cards FAILED AA); new muted = 5.3 / 5.9, secondary = 7.9 / 8.7.
-   * Lightness-only, hue stays teal-tinted (~190°), step order kept. */
+   * Lightness-only, hue stays teal-tinted (~190°), step order kept.
+   * R0-c (audit cluster 2, the ruled nudge): #94a09f → #a2afae — the
+   * same hue RGB-scaled; clears the embedded viewer's tree-row pair
+   * to 5.23 (was 4.39) on primary+control, every dark muted-on-surface
+   * pair gets stronger (overlay 5.33 → 6.35), hierarchy intact
+   * (muted/secondary 1.24). */
   --color-text-secondary: #b8c2c1;
-  --color-text-muted: #94a09f;
+  --color-text-muted: #a2afae;
+
+  /* I1 (audit cluster 2): the control-fill rebind on dark — Allure's
+   * blue night alphas (#aecaf4 @16.9%) become the neutral text-primary
+   * mix; raised composite #344047 → #384040 (luminance 0.048 → 0.049,
+   * every measured pair holds within a hundredth). */
+  --color-control-bg: color-mix(in oklab, var(--color-text-primary) 14%, transparent);
+  --color-control-bg-hover: color-mix(in oklab, var(--color-text-primary) 18.6%, transparent);
 
   /* spring carries the interaction accent on dark */
   --color-intent-primary-bg: var(--tor-spring-600);
@@ -255,7 +285,15 @@
   --color-focus-ring: var(--tor-spring-500);
   --color-nav-item-bg-active: color-mix(in oklab, var(--tor-spring-500) 14%, transparent);
   --color-nav-item-bg-active-hover: color-mix(in oklab, var(--tor-spring-500) 20%, transparent);
-  --color-nav-item-text-active: var(--tor-spring-500);
+  /* R0-d (audit cluster 2, the ruled step): spring-500 → spring-400 —
+   * the active-segmented pair (control + nav-active composite) measured
+   * 4.35 dark, under AA; spring-400 gives 5.14 there and ≥ 6.12 on every
+   * nav-active composite (the sidebar's active item reads slightly
+   * brighter). LIGHT stays teal-700 (6.21, unchanged); link-text and
+   * focus-ring KEEP spring-500 (links/rings are not this token). The
+   * icon token stays spring-500: icons carry the 3:1 non-text law and
+   * the deeper spring keeps the active nav pair from going flat. */
+  --color-nav-item-text-active: var(--tor-spring-400);
   --color-nav-item-icon-active: var(--tor-spring-500);
 
   /* broken → lightness-lifted salmon, distinct from dark-theme failed.

@@ -34,6 +34,7 @@ import { useRouter } from 'vue-router'
 import { NDropdown } from 'naive-ui'
 import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
 import { useTheme } from '@/composables/useTheme'
+import { useViewport } from '@/lib/viewport'
 import {
   countsBarOption,
   groupedPieOption,
@@ -105,8 +106,11 @@ const option = computed<Record<string, unknown> | null>(() => {
   // recolor on a theme flip (reactive: resolved changes → new option);
   // the DISPLAY preferences (doc v2 §3.4) ride it too — xLabels /
   // runLabel / legend overrides reach the builders through ctx.display
-  // (U1: the pipe is complete, no display mode is silently dropped)
-  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value, display: props.widget.display }
+  // (U1: the pipe is complete, no display mode is silently dropped).
+  // I2 (audit cluster 2): the compact tier rides too — the category
+  // axis never rotates its labels there, whatever the display mode
+  const { compact } = useViewport()
+  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value, display: props.widget.display, compact: compact.value }
   switch (props.widget.type) {
     case 'verdict-trend':
       // fix-dashboards-grouping B1: a grouped answer (buckets) renders

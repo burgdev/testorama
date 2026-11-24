@@ -19,5 +19,13 @@
   "L17": [],
   "L18": [],
   "L19": [],
-  "L20": []
+  "L20": [],
+  "L21": [
+    "web/src/components/cases/CaseDescriptionCard.vue",
+    "web/src/views/TestRunsView.vue"
+  ],
+  "L22": [
+    "web/src/components/markdown/torMarkdown.css"
+  ],
+  "L23": []
 }

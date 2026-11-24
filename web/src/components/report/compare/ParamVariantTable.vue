@@ -443,16 +443,24 @@ function onRowClick(v: MatrixVariant, e: Event) {
   background: var(--tor-diff-bg-subtle);
   border-radius: var(--tor-radius-control);
 }
+/* S-C3 #2 (audit cluster 2, R0-a): the duration cells read on the
+ * hover/target row FILLS (row-bg-hover = the control family) —
+ * muted on a fill is banned (L21); secondary holds 5.48+ light and
+ * 5.07+ dark on every measured composite */
 .pvt-c-dur {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   text-align: right;
 }
 .pvt-c-lead {
   white-space: nowrap;
 }
 /* the base mark (fix-history-matrix rework): a filled chip — accent
- * border + subtle tint + the intent text, the WORD carrying the
- * meaning (never hue alone); the old gray dot read as nothing */
+ * border + subtle tint + the ACTIVE accent text (S-C3 #2's dark
+ * half, audit cluster 2 R0-d: the text token is nav-item-text-active
+ * — teal-700 light / spring-400 dark, 5.14+ on the tint composite;
+ * intent-primary-text keeps spring-500 on dark and measured 4.35),
+ * the WORD carrying the meaning (never hue alone); the old gray dot
+ * read as nothing */
 .pvt-base {
   display: inline-flex;
   align-items: center;
@@ -461,7 +469,7 @@ function onRowClick(v: MatrixVariant, e: Event) {
   border: 1px solid var(--color-accent-border);
   border-radius: var(--tor-radius-control);
   background: var(--color-accent-bg-subtle);
-  color: var(--color-intent-primary-text);
+  color: var(--color-nav-item-text-active);
   font-size: var(--tor-text-2xs);
   font-weight: 600;
   line-height: 16px;

@@ -628,11 +628,13 @@ export default { name: 'LinkTypesEditor' }
 .statetoggle input {
   accent-color: var(--color-intent-primary-bg);
 }
+/* S-C3 #3 (audit cluster 2, R0-a): the chip sits on the row's control
+ * fill — muted is surface-only (L21); secondary is the fill tier */
 .badge {
   padding: 1px 7px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-pill);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-2xs);
   white-space: nowrap;
 }

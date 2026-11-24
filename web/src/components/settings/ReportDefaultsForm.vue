@@ -749,9 +749,11 @@ async function saveTabs() {
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-sm);
 }
+/* audit cluster 2 (R0-a): the position numeral sits on the tab chip's
+ * accent fill — secondary is the fill tier (L21) */
 .tabpos {
   font-size: var(--tor-text-2xs);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 .tabname {
   font-weight: 500;

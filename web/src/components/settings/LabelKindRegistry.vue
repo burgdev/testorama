@@ -608,7 +608,9 @@ tr.dim .displayname {
   border-radius: var(--tor-radius-pill);
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  /* audit cluster 2 (R0-a): chips on control fills — secondary is the
+   * fill tier (L21) */
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-2xs);
   line-height: 16px;
   white-space: nowrap;
@@ -636,7 +638,9 @@ tr.dim .displayname {
   border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-default);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  /* audit cluster 2 (R0-a): a chip on a control fill — secondary is
+   * the fill tier (L21) */
+  color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-2xs);
   line-height: 18px;

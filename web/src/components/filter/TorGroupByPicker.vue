@@ -734,8 +734,11 @@ const note = computed(() => dimNote(props.modelValue))
   white-space: nowrap;
   font-size: var(--tor-text-xs);
 }
+/* S-C3 #5 (audit cluster 2, R0-a): the "nothing" value reads on the
+ * trigger's control fill — secondary is the fill tier (L21); "unset"
+ * still reads from the word + the mono face */
 .tgp-value.none {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-family: inherit;
 }
 .tgp-chev {

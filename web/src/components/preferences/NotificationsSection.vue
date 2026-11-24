@@ -13,6 +13,7 @@ import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import TorInlineForm from '@/components/ui/TorInlineForm.vue'
 import { NSelect } from 'naive-ui'
 import type { DigestMode, NotificationChannel, NotificationEventType, NotificationSubscription } from '@/api/types'
 
@@ -191,13 +192,14 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
       No channel plugins are running: a plugin with event capability must be enabled to route notifications.
     </p>
 
-    <!-- create form -->
-    <div
+    <!-- create form (I3, audit cluster 2): the ONE inline-form
+         primitive — the well, labels, hints and the field fills are
+         its contract (R0-a/R0-b at the root), never a local copy -->
+    <TorInlineForm
       v-if="showForm"
-      class="form"
       data-testid="notif-form"
     >
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Event type</span>
         <NSelect
           :value="fEvent"
@@ -207,7 +209,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
           @update:value="(v: string) => (fEvent = v as NotificationEventType)"
         />
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Channel</span>
         <NSelect
           :value="fChannel || null"
@@ -218,34 +220,34 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
           @update:value="(v: string) => (fChannel = v)"
         />
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Project scope <em>(empty = all)</em></span>
         <input
           v-model="fProject"
-          class="in tor-mono"
+          class="tor-iff-in tor-mono"
           type="text"
           placeholder="demo"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Recipient <em>(the channel interprets it)</em></span>
         <input
           v-model="fRecipient"
-          class="in tor-mono"
+          class="tor-iff-in tor-mono"
           type="text"
           placeholder="me@example.com"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Predicate <em>(field op value; empty = all)</em></span>
         <input
           v-model="fPredicate"
-          class="in tor-mono"
+          class="tor-iff-in tor-mono"
           type="text"
           placeholder="verdict != passed"
         >
       </label>
-      <label class="f">
+      <label class="tor-iff-field">
         <span>Digest</span>
         <NSelect
           :value="fDigest"
@@ -255,7 +257,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
           @update:value="(v: string) => (fDigest = v as DigestMode)"
         />
       </label>
-      <div class="form-actions">
+      <template #actions>
         <button
           class="primary"
           type="button"
@@ -265,8 +267,8 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
         >
           {{ creating ? 'Creating…' : 'Subscribe' }}
         </button>
-      </div>
-    </div>
+      </template>
+    </TorInlineForm>
 
     <p
       v-if="loading"
@@ -426,43 +428,8 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
   line-height: 18px;
   color: var(--color-text-secondary);
 }
-.form {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--tor-space-3);
-  padding: var(--tor-space-4);
-  border: 1px dashed var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-control-bg);
-}
-.f {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.f > span {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-}
-.f em {
-  font-style: normal;
-  opacity: 0.7;
-}
-.in {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-primary);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-}
-.form-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: flex-end;
-}
+/* the form's well/labels/fills live on TorInlineForm (I3, audit
+ * cluster 2) — the duplicated .form/.f/.in/em blocks are gone */
 .tbl {
   width: 100%;
   border-collapse: collapse;

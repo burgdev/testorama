@@ -108,8 +108,18 @@
   --color-border-strong: #aab5b5;
   --color-text-primary: #15201f;
   --color-text-secondary: #46514f;
-  /* muted over AA 4.5 on every surface it touches */
-  --color-text-muted: #5f6b6a;
+  /* muted over AA 4.5 on every surface it touches.
+   * R0-c (audit cluster 2, the ruled nudge): #5f6b6a → #596463 — this
+   * mirror IS the viewer's fix: the tree row's time label reads our
+   * --color-text-muted on the viewer's control fill and goes 4.39 →
+   * 4.88 (light) / 4.39 → 5.23 (dark), clearing AA in both themes. */
+  --color-text-muted: #596463;
+
+  /* I1 (audit cluster 2): the control-fill hue rebinding — Allure's
+   * blue day alphas become our neutral text-primary mix, luminance-
+   * matched (canvas composite #d3dde2 → #d6dcdd, 0.708 → 0.708). */
+  --color-control-bg: color-mix(in oklab, var(--color-text-primary) 8.3%, transparent);
+  --color-control-bg-hover: color-mix(in oklab, var(--color-text-primary) 12.1%, transparent);
 
   /* teal accent roles */
   --color-intent-primary-bg: var(--tor-teal-600);
@@ -175,9 +185,17 @@
   --color-border-strong: #475858;
   --color-text-primary: #e8eeed;
   /* dark text lifted over AA on every surface (add-dashboard-refactoring
-   * §6.1): old muted measured 3.9:1 on overlay / 4.3:1 on raised. */
+   * §6.1): old muted measured 3.9:1 on overlay / 4.3:1 on raised.
+   * R0-c (audit cluster 2): #94a09f → #a2afae — same hue RGB-scaled; the
+   * viewer's tree-row pair goes 4.39 → 5.23 on primary+control. */
   --color-text-secondary: #b8c2c1;
-  --color-text-muted: #94a09f;
+  --color-text-muted: #a2afae;
+
+  /* I1 (audit cluster 2): the control-fill rebinding on dark — the
+   * neutral text-primary mix, raised composite #344047 → #384040
+   * (luminance 0.048 → 0.049). */
+  --color-control-bg: color-mix(in oklab, var(--color-text-primary) 14%, transparent);
+  --color-control-bg-hover: color-mix(in oklab, var(--color-text-primary) 18.6%, transparent);
 
   /* spring carries the interaction accent on dark */
   --color-intent-primary-bg: var(--tor-spring-600);
@@ -193,7 +211,9 @@
   --color-focus-ring: var(--tor-spring-500);
   --color-nav-item-bg-active: color-mix(in oklab, var(--tor-spring-500) 14%, transparent);
   --color-nav-item-bg-active-hover: color-mix(in oklab, var(--tor-spring-500) 20%, transparent);
-  --color-nav-item-text-active: var(--tor-spring-500);
+  /* R0-d (audit cluster 2): spring-500 → spring-400 on dark (4.35 →
+   * 5.14 on the active composite); light stays teal-700 */
+  --color-nav-item-text-active: var(--tor-spring-400);
   --color-nav-item-icon-active: var(--tor-spring-500);
 
   /* broken → lightness-lifted salmon, distinct from dark-theme failed */

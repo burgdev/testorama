@@ -627,8 +627,14 @@ function dl(side: 'base' | 'current') {
 .pair-teaser-line.del .pair-teaser-text {
   color: var(--color-text-secondary);
 }
-.pair-teaser-line.ctx {
-  opacity: 0.75;
+/* R0-b (audit cluster 2): the diff CONTEXT line was quieter-by-opacity
+ * (0.75 on secondary text — a silently failing pair). Quieter text
+ * picks a lower TOKEN: the context lines read muted, never alpha. */
+.pair-teaser-line.ctx .pair-teaser-text {
+  color: var(--color-text-muted);
+}
+.pair-teaser-line.ctx .pair-teaser-glyph {
+  color: var(--color-text-muted);
 }
 .pair-openhint {
   align-self: flex-start;

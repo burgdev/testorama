@@ -647,10 +647,15 @@ function switchToRun(r: SwitchRun) {
  *  (they land verbatim in Naive's CSS), but the COLOR family goes through
  *  seemly's rgba parser, which cannot resolve var() — those get real hex
  *  per scheme from the same brand ramp (brand.css is the source).
- *  resolved drives the swap, so data-theme and Naive switch together. */
+ *  resolved drives the swap, so data-theme and Naive switch together.
+ *  R0-c (audit cluster 2): the muted hexes follow the brand.css nudge
+ *  (#5f6b6a → #596463 / #94a09f → #a2afae). I1 note: inputColor stays
+ *  the VAR — the probe proved the var chain paints the NSelect fill
+ *  (--n-color → --color-control-bg on .n-base-selection-label), so the
+ *  brand.css rebind reaches Naive's fills without a hex feed. */
 const BRAND: Record<'light' | 'dark', { primary: string; hover: string; active: string; muted: string }> = {
-  light: { primary: '#046c73', hover: '#035b62', active: '#03565c', muted: '#5f6b6a' }, // teal-600 ramp + text-muted
-  dark: { primary: '#1fa96c', hover: '#23b679', active: '#1a9665', muted: '#94a09f' }, // spring-600 ramp + text-muted
+  light: { primary: '#046c73', hover: '#035b62', active: '#03565c', muted: '#596463' }, // teal-600 ramp + text-muted
+  dark: { primary: '#1fa96c', hover: '#23b679', active: '#1a9665', muted: '#a2afae' }, // spring-600 ramp + text-muted
 }
 
 const overrides = computed<GlobalThemeOverrides>(() => {
@@ -2102,7 +2107,11 @@ async function onUserMenu(key: string | number) {
   align-items: center;
   width: 100%;
   min-height: 44px; /* fix-mobile-parity-2: a menu row is a touch target */
-  padding: 6px 8px;
+  /* the options' own x inset (the audit's S-C1 ride-along): Naive's
+   * action-slot wrapper already pads 8px <option-padding-left>, so the
+   * button's own horizontal padding is what made the row read 8px
+   * deeper than the options (x 28 vs 20 in the docked probe) */
+  padding: 6px 0;
   border: 0;
   border-radius: var(--tor-radius-control);
   background: none;

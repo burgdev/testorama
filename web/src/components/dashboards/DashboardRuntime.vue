@@ -195,7 +195,11 @@ const ordered = computed(() => (compact.value ? readingOrder(docV2.value.widgets
 
 /** one widget's placement for the active tier */
 function cellStyle(w: Widget): Record<string, string> {
-  if (compact.value) return { height: `${stackHeight(w.gridPos.h)}px` }
+  // I2 (audit cluster 2): at compact a KPI tile's height drops to its
+  // content — the 150px pairing floor (the .cell.kpi flex basis below)
+  // owns it, so "Pass rate 0.0%" never sits in a 190px empty card; the
+  // chart widgets keep their honest h×ROW_H stack heights
+  if (compact.value) return w.type === 'kpi' ? {} : { height: `${stackHeight(w.gridPos.h)}px` }
   const p = flow.value?.get(w.id) ?? w.gridPos
   return { gridColumn: `${p.x + 1} / span ${p.w}`, gridRow: `${p.y + 1} / span ${p.h}` }
 }

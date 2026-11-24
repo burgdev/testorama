@@ -151,6 +151,42 @@ describe('the occurrences plot: value labels on the bars', () => {
     const i = css.indexOf('.bval {')
     expect(css.slice(i, css.indexOf('}', i))).toContain('var(--tor-text-min)')
   })
+
+  // S-C7 (audit cluster 2, the ruling): the INTERACTIVE plot is a
+  // GROUP — role=img makes its children presentational under ARIA,
+  // hiding the focusable bar links from screen readers while they
+  // still take Tab stops (a real defect, not just an axe rule); the
+  // sparkline KEEPS role=img (no focusable children). Focus lives on
+  // the bars, never on the svg.
+  it('the plot role follows interactivity: group when interactive, img for the sparkline (S-C7)', () => {
+    const interactive = mount(DefectBars, {
+      props: { points: [{ v: 2, label: 'run A: 2 occurrences' }, { v: 5, label: 'run B: 5 occurrences' }], aria: 'occurrences over runs', interactive: true },
+    })
+    const iSvg = interactive.find('svg.bars')
+    expect(iSvg.attributes('role')).toBe('group')
+    expect(iSvg.attributes('aria-label')).toBe('occurrences over runs')
+    // the bars stay named links under the group
+    const bars = interactive.findAll('[data-testid="defect-bar"]')
+    expect(bars.length).toBe(2)
+    for (const b of bars) {
+      expect(b.attributes('role')).toBe('link')
+      expect(b.attributes('tabindex')).toBe('0')
+      expect(b.attributes('aria-label')).toBeTruthy()
+    }
+    // focus NEVER lives on the svg itself (the fix-candidates rule)
+    expect(iSvg.attributes('tabindex')).toBeUndefined()
+    interactive.unmount()
+
+    const spark = mount(DefectBars, {
+      props: { points: [{ v: 1 }, { v: 3 }], aria: 'spark', interactive: false },
+    })
+    const sSvg = spark.find('svg.bars')
+    expect(sSvg.attributes('role')).toBe('img')
+    // NO focusable descendant under role=img
+    expect(spark.find('[tabindex="0"]').exists()).toBe(false)
+    expect(spark.find('[role="link"]').exists()).toBe(false)
+    spark.unmount()
+  })
 })
 
 // ── the fade edge law (the touch-scroll affordance) ───────────────────

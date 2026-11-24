@@ -91,8 +91,13 @@ defineExpose({ close: () => (open.value = false) })
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
+/* S-C3 #4 (audit cluster 2, R0-a): the label sits ON the trigger's
+ * control fill — muted is licensed only on the surface ramp (L21);
+ * the label steps to secondary 500, the meta to secondary 400 (the
+ * weight carries the step); the caret is an ICON — the 3:1 non-text
+ * law, muted holds 3.99/4.80 on the fill */
 .bt-label {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-weight: 500;
   font-size: var(--tor-text-sm);
 }
@@ -103,7 +108,8 @@ defineExpose({ close: () => (open.value = false) })
   text-overflow: ellipsis;
 }
 .bt-meta {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
+  font-weight: 400;
 }
 .bt-caret {
   color: var(--color-text-muted);

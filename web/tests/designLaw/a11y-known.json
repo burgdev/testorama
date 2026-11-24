@@ -1,109 +1,43 @@
 {
-  "_comment": "The §8.1 a11y ratchet: PRE-EXISTING serious/critical axe findings in PHASE-E zone files (zones.md), seeded by S2 on the 2026-11-23 tree. The gate fails on NEW findings and on stale entries (shrink-only) — the owning zone lane deletes its entry when it fixes the finding. Never an out-of-zone edit from S2.",
-  "key-runs-light": [
-    {
-      "id": "color-contrast",
-      "selector": ".tgp-value",
-      "owner": "S6b",
-      "reason": "the group-by picker's unset value reads 4.0:1 on the token tint (components/filter/ — S6b's zone)"
-    }
-  ],
+  "_comment": "The \u00a78.1 a11y ratchet: PRE-EXISTING serious/critical axe findings in PHASE-E zone files (zones.md), seeded by S2 on the 2026-11-23 tree. The gate fails on NEW findings and on stale entries (shrink-only) \u2014 the owning zone lane deletes its entry when it fixes the finding. Never an out-of-zone edit from S2.",
+  "key-runs-light": [],
   "key-defects-dark": [
     {
       "id": "label-content-name-mismatch",
       "selector": "button[aria-label=\"Total (every row)\"]",
       "owner": "S4",
-      "reason": "the registry's total toggle: visible text not contained in the aria-label (components/defects/ — S4's zone)"
+      "reason": "the registry's total toggle: visible text not contained in the aria-label (components/defects/ \u2014 S4's zone)"
     },
     {
       "id": "label-content-name-mismatch",
       "selector": "li[data-row-id",
       "owner": "S4",
-      "reason": "the registry's suggestion rows: visible text not contained in the row's accessible name (components/defects/ — S4's zone)"
+      "reason": "the registry's suggestion rows: visible text not contained in the row's accessible name (components/defects/ \u2014 S4's zone)"
     }
   ],
-  "key-cases-dark": [
-    {
-      "id": "color-contrast",
-      "selector": ".quiet-toggle",
-      "owner": "S5",
-      "reason": "the cases header's show-hidden toggle reads 3.95:1 in dark (CasesView — S5's zone)"
-    }
-  ],
-  "key-board-light": [
-    {
-      "id": "aria-required-children",
-      "selector": ".dtabs",
-      "owner": "S6b",
-      "reason": "the dashboard tab strip's tablist/tab DOM nesting (DashboardTabs — S6b's zone)"
-    },
-    {
-      "id": "aria-required-parent",
-      "selector": ".tor-ring-inset",
-      "owner": "S6b",
-      "reason": "a dashboard tab link rendered outside its tablist's DOM (DashboardTabs — S6b's zone)"
-    },
-    {
-      "id": "color-contrast",
-      "selector": ".tgp-value",
-      "owner": "S6b",
-      "reason": "the group-by picker's unset value, 4.0:1 on the token tint (components/filter/ — S6b's zone)"
-    },
-    {
-      "id": "list",
-      "selector": ".dtabs-list",
-      "owner": "S6b",
-      "reason": "the dashboard tab list's ul children (DashboardTabs — S6b's zone)"
-    }
-  ],
+  "key-cases-dark": [],
+  "key-board-light": [],
   "_reported-not-gated": [
     {
       "finding": "the runs table's live pill reads --tor-live-pulse green on the light canvas (~2:1) while a testrun is LIVE",
       "owner": "S5",
-      "why-not-gated": "seed-state dependent — fires only while a seeded live run is actually running; S5 sweeps it with the live-dot migration (S-L's TorLiveDot + the zones' adoption)"
+      "why-not-gated": "seed-state dependent \u2014 fires only while a seeded live run is actually running; S5 sweeps it with the live-dot migration (S-L's TorLiveDot + the zones' adoption)"
     }
   ],
   "audit-report-compare-light": [
     {
-      "id": "color-contrast",
-      "selector": ".styles_item-info-time__fWpPK",
-      "owner": "add-frontend-audit fix-change (report-compare)",
-      "reason": "the vendored Allure viewer iframe's time label fails AA in both themes (the sweep measured it on report-compare, light+dark, all widths) — routed through the pipeline as its fix change (L7-adjacent); never a side-fix from the audit lane"
-    },
-    {
       "id": "button-name",
       "selector": "button[data-testid=\"toggle-layout-button\"]",
       "owner": "add-frontend-audit fix-change (report-compare)",
-      "reason": "the vendored viewer's layout-toggle button carries no accessible name (surfaced by the standing axe cell, pre-existing in the vendored bundle) — routed through the pipeline (L7/L12-adjacent)"
+      "reason": "the vendored viewer's layout-toggle button carries no accessible name (surfaced by the standing axe cell, pre-existing in the vendored bundle) \u2014 routed through the pipeline (L7/L12-adjacent)"
     },
     {
       "id": "button-name",
       "selector": "styles_buttonIcon__jkuyM",
       "owner": "add-frontend-audit fix-change (report-compare)",
-      "reason": "the vendored viewer's SECOND unnamed icon button (the styles_buttonIcon__ node next to the layout toggle — same vendored-bundle class family) — routed through the pipeline (L7/L12-adjacent)"
-    },
-    {
-      "id": "label",
-      "selector": "input",
-      "match": "exact-target",
-      "owner": "add-frontend-audit fix-change (report-compare)",
-      "reason": "the bare compare shell's run-picker input has no associated label (surfaced by the standing axe cell) — routed through the pipeline"
+      "reason": "the vendored viewer's SECOND unnamed icon button (the styles_buttonIcon__ node next to the layout toggle \u2014 same vendored-bundle class family) \u2014 routed through the pipeline (L7/L12-adjacent)"
     }
   ],
-  "audit-compare-matrix-light": [
-    {
-      "id": "color-contrast",
-      "selector": ".pvt-c-dur",
-      "owner": "add-frontend-audit fix-change (compare-matrix)",
-      "reason": "the parameter-variant matrix's duration cells fail AA in light (the sweep measured compare-matrix light, all widths) — routed through the pipeline (L7-adjacent)"
-    }
-  ],
-  "audit-settings-links-light": [
-    {
-      "id": "color-contrast",
-      "selector": ".badge",
-      "owner": "add-frontend-audit fix-change (settings links)",
-      "reason": "the link-type editor's count badge fails AA in both themes (the sweep measured settings-global-links light+dark, all widths) — routed through the pipeline (L7-adjacent)"
-    }
-  ]
+  "audit-compare-matrix-light": [],
+  "audit-settings-links-light": []
 }

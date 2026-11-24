@@ -486,9 +486,11 @@ tr.locked .name {
   border-radius: var(--tor-radius-card);
   background: var(--color-control-bg);
 }
+/* S-C3 #6 (audit cluster 2, R0-a): the label sits on the add-row's
+ * control fill — secondary is the fill tier (L21) */
 .addrow-lbl {
   font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   white-space: nowrap;
 }
 .name-in {

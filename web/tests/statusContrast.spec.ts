@@ -813,3 +813,119 @@ describe('the chart-status ruling (2026-11-22): chart marks are scheme-invariant
     ).toBe(true)
   })
 })
+
+// ── THE AUDIT CLUSTER-2 PINS (fix-audit-cluster-2: R0-c + I1) ──────────
+//
+// R0-c (the muted nudge): --color-text-muted moves one step (light
+// #5f6b6a → #596463, dark #94a09f → #a2afae) — the pin: muted clears
+// AA on ALL FOUR surfaces in both themes AND on the viewer's
+// primary+control composite (the audit's S-C3 #1, the vendored
+// viewer's tree-row pair), with the EXACT stepped hexes pinned so a
+// further nudge is a conscious change.
+//
+// I1 (the control-fill rebind): --color-control-bg/-hover become
+// color-mix(in oklab, text-primary N%, transparent) — parseCssColor
+// refuses color-mix (fail-closed), so the pin composites EXPLICITLY:
+// it parses the literal percentage, resolves text-primary, and
+// composites over the surface in sRGB (oklab≈sRGB for near-neutral
+// mixes, the documented tolerance). The ruled luminance match is
+// pinned at 0.708 light / 0.049 dark.
+describe('audit cluster-2 (R0-c): muted clears AA on every surface + the viewer composite', () => {
+  const SURFACES = ['--color-bg-canvas', '--color-bg-primary', '--color-bg-raised', '--color-bg-overlay'] as const
+
+  it('the muted hexes are the ruled steps (a further nudge is a conscious change)', () => {
+    expect(resolve('--color-text-muted', 'light')).toBe('#596463')
+    expect(resolve('--color-text-muted', 'dark')).toBe('#a2afae')
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    it(`${theme}: muted on all four surfaces >= 4.5:1`, () => {
+      const muted = parseCssColor(resolve('--color-text-muted', theme))!
+      for (const s of SURFACES) {
+        const surface = parseCssColor(resolve(s, theme))!
+        const ratio = contrast(muted, surface)
+        expect(ratio!, `${theme} muted on ${s}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+
+  it('the viewer tree-row pair (muted on primary+control) clears AA in BOTH themes — S-C3 #1', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const muted = parseCssColor(resolve('--color-text-muted', theme))!
+      const primary = parseCssColor(resolve('--color-bg-primary', theme))!
+      const control = compositeControl(theme, primary)!
+      const ratio = contrast(muted, control)
+      // measured: light 4.88, dark 5.23 (the audit's 4.40/4.41 before)
+      expect(ratio!, `${theme} muted on primary+control`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
+
+describe('audit cluster-2 (I1): the control-fill rebind is the ruled luminance match', () => {
+  it('control-bg/-hover read the ruled text-primary mixes (8.3/12.1 light, 14/18.6 dark)', () => {
+    const light = declarations(brandCss, /:root:not\(\[data-theme=['"]?dark['"]?\]\)/)
+    expect(light.get('--color-control-bg')).toBe('color-mix(in oklab, var(--color-text-primary) 8.3%, transparent)')
+    expect(light.get('--color-control-bg-hover')).toBe('color-mix(in oklab, var(--color-text-primary) 12.1%, transparent)')
+    const dark = declarations(brandCss, /:root\[data-theme=['"]?dark['"]?\]/)
+    expect(dark.get('--color-control-bg')).toBe('color-mix(in oklab, var(--color-text-primary) 14%, transparent)')
+    expect(dark.get('--color-control-bg-hover')).toBe('color-mix(in oklab, var(--color-text-primary) 18.6%, transparent)')
+  })
+
+  it('the composites hold the ruled luminance (light canvas 0.708, dark raised 0.049) — no contrast number moves', () => {
+    // light: the control composite over the canvas
+    const lightCanvas = parseCssColor(resolve('--color-bg-canvas', 'light'))!
+    const lightControl = compositeControl('light', lightCanvas)!
+    expect(toHex(lightControl)).toBe('#d6dcdd')
+    expect(luminance(lightControl)).toBeCloseTo(0.708, 2)
+    // dark: the control composite over raised
+    const darkRaised = parseCssColor(resolve('--color-bg-raised', 'dark'))!
+    const darkControl = compositeControl('dark', darkRaised)!
+    expect(toHex(darkControl)).toBe('#384040')
+    expect(luminance(darkControl)).toBeCloseTo(0.049, 2)
+  })
+
+  it('secondary text clears AA on every control composite, both themes, every surface (the R0-a step)', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const secondary = parseCssColor(resolve('--color-text-secondary', theme))!
+      for (const s of SURFACES_LOCAL) {
+        const surface = parseCssColor(resolve(s, theme))!
+        for (const fill of [compositeControl(theme, surface)!, compositeControlHover(theme, surface)!]) {
+          const ratio = contrast(secondary, fill)
+          expect(ratio!, `${theme} secondary on ${s} + control`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    }
+  })
+})
+
+// the I1 helpers: parse the color-mix literal, resolve text-primary,
+// composite over an opaque base in sRGB (fail-closed: a changed
+// percentage string fails the parse, never a NaN pass)
+const SURFACES_LOCAL = ['--color-bg-canvas', '--color-bg-primary', '--color-bg-raised', '--color-bg-overlay'] as const
+
+function controlMix(theme: Theme, slot: '--color-control-bg' | '--color-control-bg-hover'): { primary: Rgba; pct: number } | null {
+  const raw = resolve(slot, theme)
+  const m = /color-mix\(in oklab,\s*var\(--color-text-primary\)\s*([\d.]+)%,\s*transparent\)/.exec(raw)
+  if (!m) return null
+  const primary = parseCssColor(resolve('--color-text-primary', theme))
+  if (!primary) return null
+  return { primary, pct: parseFloat(m[1]!) / 100 }
+}
+
+function compositeControl(theme: Theme, base: Rgba): Rgba | null {
+  const mix = controlMix(theme, '--color-control-bg')
+  if (!mix || base[3] !== 1) return null
+  const blend = (p: number, b: number) => p * mix.pct + b * (1 - mix.pct)
+  return [blend(mix.primary[0], base[0]), blend(mix.primary[1], base[1]), blend(mix.primary[2], base[2]), 1]
+}
+
+function compositeControlHover(theme: Theme, base: Rgba): Rgba | null {
+  const mix = controlMix(theme, '--color-control-bg-hover')
+  if (!mix || base[3] !== 1) return null
+  const blend = (p: number, b: number) => p * mix.pct + b * (1 - mix.pct)
+  return [blend(mix.primary[0], base[0]), blend(mix.primary[1], base[1]), blend(mix.primary[2], base[2]), 1]
+}
+
+function toHex(c: Rgba): string {
+  return `#${[c[0], c[1], c[2]].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`
+}

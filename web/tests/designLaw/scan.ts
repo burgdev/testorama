@@ -1,4 +1,5 @@
 /**
+
  * THE design-system law scanner (add-design-system S2, DESIGN.md
  * §4.3): the shared scan engine behind `designSystemLaw.spec.ts` (the
  * ratchet over the real tree) and `designSystemLaw.fixtures.spec.ts`
@@ -30,6 +31,120 @@ export interface Violation {
 /** strip the waiver comment forms (// · /* · <!--) and test the
  *  `design-law-ok L<n>: reason(>=12 chars)` marker */
 const WAIVER_RE = /design-law-ok\s+L(\d+)\s*:\s*(.{12,})/
+
+/** ── the CSS block reader (L21/L22, audit cluster 2) ────────────────────
+ *  A minimal rule-block parser for `<style>` sections and css files:
+ *  strips /* * / comments, then walks balanced braces. It is NOT a css
+ *  engine — it sees top-level `selector { body }` pairs plus their
+ *  starting line; nested at-rules (media/supports) descend one level
+ *  and keep the FULL selector chain (the media wall rides along). */
+interface CssBlock {
+  selector: string
+  body: string
+  line: number
+}
+
+function cssBlocks(content: string): CssBlock[] {
+  const noComments = content.replace(/\/\*[\s\S]*?\*\//g, '')
+  const out: CssBlock[] = []
+  const stack: { selector: string; body: string; line: number }[] = []
+  let buf = ''
+  let bufLine = 1
+  let line = 1
+  for (let i = 0; i < noComments.length; i++) {
+    const ch = noComments[i]!
+    if (ch === '\n') line++
+    if (ch === '{') {
+      const selector = buf.trim()
+      stack.push({ selector, body: '', line: bufLine })
+      buf = ''
+      bufLine = line + 1
+      continue
+    }
+    if (ch === '}') {
+      const b = stack.pop()
+      if (!b) continue
+      if (stack.length === 0) out.push({ selector: b.selector, body: b.body, line: b.line })
+      else stack[stack.length - 1]!.body += `${b.selector}{${b.body}}`
+      buf = ''
+      bufLine = line + 1
+      continue
+    }
+    buf += ch
+    if (stack.length > 0) stack[stack.length - 1]!.body += ch
+  }
+  return out
+}
+
+/** a selector's compound classes (`.bt-trigger .bt-label:hover` →
+ *  ['.bt-trigger', '.bt-label']) — compound containment for L21's
+ *  descendant arm; ids/attrs/elements ride along inside their compound */
+function selectorCompounds(selector: string): string[] {
+  return selector
+    .split(',')
+    .flatMap((one) => one.split(/\s*[>+~]\s*|\s+/))
+    .map((c) => c.trim())
+    .filter((c) => c.length > 0 && !c.startsWith('@'))
+}
+
+/** L21's template arm: walk a .vue <template> with a tag stack and
+ *  collect every STATIC class that sits on a TEXT-BEARING element
+ *  matching a fill rule (its own class set contains one of the fill
+ *  token sets) or nested inside one — muted is a TEXT tier; icon-only
+ *  glyphs (an svg/TorIcon with no words) sit outside a text law. Text
+ *  is any non-tag, non-comment run of word characters inside the
+ *  element (mustaches `{{ … }}` interpolate words — they count).
+ *  Self-closing, void and comment tags handled; :class bindings are
+ *  invisible (documented limit — the static class is the mapping
+ *  key). */
+function templateClassesUnderFill(content: string, fillSets: string[][]): Set<string> {
+  const tpl = /<template[^>]*>([\s\S]*)<\/template>/.exec(content)?.[1]
+  const under = new Set<string>()
+  if (!tpl) return under
+  // the open-element stack as PARALLEL arrays (classes / paints-a-fill
+  // / bears-words): element state is read and written through indexes,
+  // never through object property access
+  const stClasses: string[][] = []
+  const stFill: boolean[] = []
+  const stWords: boolean[] = []
+  const tagRe = /<\/?([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g
+  let last = 0
+  for (const m of tpl.matchAll(tagRe)) {
+    // the words between the previous tag's close and this tag's open:
+    // TEXT content of the current innermost open element
+    const between = tpl.slice(last, m.index)
+    last = m.index! + m[0]!.length
+    if (/\w/.test(between) && stWords.length) stWords[stWords.length - 1] = true
+    const raw = m[0]!
+    if (raw.startsWith('</')) {
+      const classes = stClasses.pop()
+      const fill = stFill.pop() ?? false
+      const bearsWords = stWords.pop() ?? false
+      if (classes) {
+        // text bubbles to the parent (an ancestor of words is a
+        // words-bearer too)
+        if (bearsWords && stWords.length) stWords[stWords.length - 1] = true
+        if ((fill || stFill.some(Boolean)) && bearsWords) for (const c of classes) under.add(c)
+      }
+      continue
+    }
+    const attrs = m[2] ?? ''
+    const classes = [...attrs.matchAll(/(?:^|\s)(?:v-bind:)?class\s*=\s*"([^"]*)"/g)]
+      .flatMap((c) => c[1]!.split(/\s+/))
+      .filter((c) => c && !c.startsWith('{') && !c.includes('{{'))
+    const fill = fillSets.some((tokens) => tokens.every((t) => classes.includes(t)))
+    const selfClosing = (m[3] ?? '') === '/' || /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(m[1]!)
+    if (selfClosing) {
+      // <img>/<input> carry no element children — their alt/value words
+      // are exempt from the map (no muted text rule applies to them)
+      continue
+    }
+    stClasses.push(classes)
+    stFill.push(fill)
+    stWords.push(false)
+  }
+  return under
+}
 
 /** waiver-filter override: `runLaw(law, files, false)` counts EVERY
  *  match (the raw set); the difference against the filtered run is the
@@ -352,7 +467,12 @@ export const LAW_SCANS: Record<LawId, Law> = {
     scanRegex(files, 'L18', /window\.confirm|\balert\s*\(|\bprompt\s*\(/, (f) => src(f) && (isVue(f) || isTs(f))),
 
   /** L19 — open state declared (TorSheet/TorFullscreen bind the URL;
-   *  TorDialog is transient by type) */
+   *  TorDialog is transient by type). The attribute may sit on the
+   *  tag's own line OR anywhere in its multi-line attribute block —
+   *  eslint's first-attribute-linebreak legitimately splits long
+   *  tags, and the law's intent (the state is DECLARED on the tag)
+   *  never depended on the line layout (audit cluster 2's grammar
+   *  clarification; same law, same pin, wider reading). */
   L19: (files) => {
     const out: Violation[] = []
     for (const [file, content] of files) {
@@ -360,10 +480,19 @@ export const LAW_SCANS: Record<LawId, Law> = {
       const lines = content.split('\n')
       lines.forEach((text, i) => {
         const sheet = /^\s*<(TorSheet|TorFullscreen)\b/.exec(text)
-        if (sheet && !/url-key|route-bound/.test(text) && !lineIsWaived(lines, i, 'L19')) {
+        const dialog = /^\s*<TorDialog\b/.test(text)
+        if (!sheet && !dialog) return
+        // the attribute block: from the tag's line to the closing '>'
+        const block = [text]
+        for (let j = i + 1; j < lines.length && j <= i + 8; j++) {
+          block.push(lines[j]!)
+          if (lines[j]!.includes('>')) break
+        }
+        const attr = block.join('\n')
+        if (sheet && !/url-key|route-bound/.test(attr) && !lineIsWaived(lines, i, 'L19')) {
           out.push({ file, line: i + 1, text: text.trim() })
         }
-        if (/^\s*<TorDialog\b/.test(text) && !/transient/.test(text) && !lineIsWaived(lines, i, 'L19')) {
+        if (dialog && !/transient/.test(attr) && !lineIsWaived(lines, i, 'L19')) {
           out.push({ file, line: i + 1, text: text.trim() })
         }
       })
@@ -374,6 +503,144 @@ export const LAW_SCANS: Record<LawId, Law> = {
   /** L20 — one chrome-off spelling (the flag builder owns the writes) */
   L20: (files) =>
     scanRegex(files, 'L20', /(?:nav|full|zen)\s*:\s*['"](?:0|1)['"]/, (f) => src(f) && (isVue(f) || isTs(f)) && f !== 'web/src/lib/chromeFlags.ts'),
+
+  /** L21 — R0-a THE MUTED-ON-FILL LAW (audit cluster 2, the ruling):
+   *  `--color-text-muted` is licensed only on the four-step surface
+   *  ramp; a rule that paints a FILL (control-bg*, accent-bg-subtle,
+   *  nav-item-bg-active*, status -bg-subtle) and muted text — its own
+   *  color in the same block, or a child's color — is a violation. On
+   *  a fill, text steps to --color-text-secondary; quietness comes
+   *  from weight and size. Three arms, weakest to strongest:
+   *    1. same-block: the fill and the muted color in ONE rule;
+   *    2. compound-descendant: `.trigger .label` under a `.trigger`
+   *       fill rule (the fill selector's LAST compound is the element
+   *       that paints);
+   *    3. the TEMPLATE arm: a .vue template knows what nests inside
+   *       what — a muted rule whose primary class sits on an element
+   *       nested inside (or on) an element matching a fill rule (the
+   *       file's own rules + the three global sheets) is the ruling's
+   *       flat-child case (`.bt-label` under `.bt-trigger`). Static
+   *       class attributes only (:class bindings are dynamic — the
+   *       first class token of the muted selector's last compound is
+   *       the mapping key; documented limit). --color-row-bg-* is NOT
+   *       in the ruling's fill list and stays outside the grammar. */
+  L21: (files) => {
+    const FILL_BG = /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/
+    const MUTED_COLOR = /(?:^|[;{])\s*color\s*:\s*var\(--color-text-muted\)\s*;/
+    /** a fill is a fill AT REST: hover/focus/active-conditional fills
+     *  are transient states (outside the audit's measured class — a
+     *  quarter-second hover wash is a different question than text
+     *  LIVING on a fill; recorded as the grammar's line) */
+    const CONDITIONAL = /:(?:hover|focus|focus-within|active|visited)\b/    /** one fill rule selector-part → its last compound's class tokens
+     *  (`.tor-btn.ghost:hover` → ['tor-btn','ghost']) */
+    const fillTokenSets = (selector: string): string[][] =>
+      selector
+        .split(',')
+        .map((one) => {
+          const compounds = selectorCompounds(one)
+          const last = compounds[compounds.length - 1] ?? ''
+          return [...last.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
+        })
+        .filter((tokens) => tokens.length > 0)
+    const out: Violation[] = []
+    // the GLOBAL sheets' fill classes (base/tokens/detail-chrome)
+    const globalFillSets: string[][] = []
+      for (const g of ['web/src/styles/base.css', 'web/src/styles/tokens.css', 'web/src/styles/detail-chrome.css']) {
+      const content = files.get(g)
+      if (!content) continue
+      for (const b of cssBlocks(content)) if (FILL_BG.test(b.body) && !CONDITIONAL.test(b.selector)) globalFillSets.push(...fillTokenSets(b.selector))
+    }
+    for (const [file, content] of files) {
+      if (!src(file) || !(isVue(file) || isCss(file))) continue
+      const blocks = cssBlocks(content)
+      if (!blocks.length) continue
+      const lines = content.split('\n')
+      // arm 1: same-block
+      const ownFillSets: string[][] = []
+      for (const b of blocks) {
+        if (FILL_BG.test(b.body) && MUTED_COLOR.test(b.body) && !/:disabled|aria-disabled|\.disabled\b/.test(b.selector)) {
+          if (!lineIsWaived(lines, b.line, 'L21')) out.push({ file, line: b.line, text: b.selector.trim() })
+        }
+        if (FILL_BG.test(b.body) && !CONDITIONAL.test(b.selector)) ownFillSets.push(...fillTokenSets(b.selector))
+      }
+      // arm 2: compound-descendant
+      const fillCompounds = new Set<string>()
+      for (const b of blocks) {
+        if (!FILL_BG.test(b.body) || CONDITIONAL.test(b.selector)) continue
+        for (const sel of b.selector.split(',')) {
+          const compounds = selectorCompounds(sel)
+          const last = compounds[compounds.length - 1]
+          if (last) fillCompounds.add(last)
+        }
+      }
+      // arm 3: the template map (vue only) — classes that sit inside
+      // (or on) an element matching ANY fill rule
+      const classesUnderFill = isVue(file) ? templateClassesUnderFill(content, [...ownFillSets, ...globalFillSets]) : new Set<string>()
+      for (const b of blocks) {
+        if (!MUTED_COLOR.test(b.body)) continue
+        if (lineIsWaived(lines, b.line, 'L21')) continue
+        // WCAG-exempt: disabled controls (1.4.3's exception — the
+        // disabled grammar stays a zone's own choice)
+        if (/:disabled|aria-disabled|\.disabled\b/.test(b.selector)) continue
+        if (FILL_BG.test(b.body)) continue // arm 1 already flagged this block
+        // the muted block declares its OWN background — the element's
+        // fill comes from this block (none/transparent/surface: exempt;
+        // a fill: arm 1 already caught it), never from the ancestor's
+        if (/(?:^|[;{])\s*background(?:-color)?\s*:/.test(b.body)) continue
+        const under = selectorCompounds(b.selector)
+        if (under.length >= 2 && under.slice(0, -1).some((a) => fillCompounds.has(a))) {
+          out.push({ file, line: b.line, text: `${b.selector.trim()} (muted under a fill rule)` })
+          continue
+        }
+        const primary = under[under.length - 1]?.match(/\.([a-zA-Z0-9_-]+)/)?.[1]
+        if (primary && classesUnderFill.has(primary)) {
+          out.push({ file, line: b.line, text: `${b.selector.trim()} (muted inside a fill element)` })
+        }
+      }
+    }
+    return out
+  },
+
+  /** L22 — R0-b THE TEXT-OPACITY BAN (audit cluster 2, the ruling): no
+   *  `0 < opacity < 1` on text to make it quieter — quieter text picks
+   *  a lower TOKEN. The grammar is text-bearing blocks: the rule must
+   *  declare a font-ish property (the `.f em { font-style: normal;
+   *  opacity: 0.7 }` pattern class); fully-hidden `opacity: 0` is
+   *  presence toggling (motion/hover reveal), not quieter text, and
+   *  stays legal; disabled states are WCAG-exempt (selector-level).
+   *  Icons and decorative glyphs (no font property in the block) are
+   *  outside the text law. */
+  L22: (files) => {
+    const OPACITY = /(?:^|[;{])\s*opacity\s*:\s*0(?:\.\d+)?\s*;/
+    const FONTISH = /(?:^|[;{])\s*(?:font|font-family|font-size|font-weight|font-style|font-variant|line-height|letter-spacing|text-transform)\s*:/
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (!src(file) || !(isVue(file) || isCss(file))) continue
+      const lines = content.split('\n')
+      for (const b of cssBlocks(content)) {
+        if (!OPACITY.test(b.body)) continue
+        if (/opacity\s*:\s*0\s*;/.test(b.body)) continue // fully hidden: presence, not quietness
+        if (!FONTISH.test(b.body)) continue
+        if (/:disabled|aria-disabled|\.disabled/.test(b.selector)) continue
+        if (!lineIsWaived(lines, b.line, 'L22')) out.push({ file, line: b.line, text: b.selector.trim() })
+      }
+    }
+    return out
+  },
+
+  /** L23 — the var() hex-fallback ban (audit cluster 2, S-C3 #7): no
+   *  `var(--token, #hex)` outside `web/src/styles/` — a fallback hex
+   *  HIDES an unbound token (the three `var(--color-status-failed,
+   *  #c0392b)` sites rendered raw hex in both themes). styles/ is the
+   *  token-definition seam (its fallbacks are the deliberate
+   *  cascade-escape hatch, L7's unstable-text shape included). */
+  L23: (files) =>
+    scanRegex(
+      files,
+      'L23',
+      /var\(\s*--[a-zA-Z0-9-]+\s*,\s*#/,
+      (f) => src(f) && !f.startsWith('web/src/styles/') && (isVue(f) || isTs(f) || isCss(f)),
+    ),
 }
 
 /** every law id, in order */

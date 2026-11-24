@@ -21,5 +21,18 @@
   "L17": [],
   "L18": [],
   "L19": [],
-  "L20": []
+  "L20": [],
+  "L21": [
+    "web/src/components/dashboards/BoardBareHeader.vue",
+    "web/src/components/dashboards/DashboardFilterBar.vue",
+    "web/src/components/dashboards/DashboardTabs.vue",
+    "web/src/components/filter/TorFilter.vue",
+    "web/src/components/filter/TorFilterLane.vue",
+    "web/src/components/filter/TorFilterPicker.vue"
+  ],
+  "L22": [
+    "web/src/components/filter/TorFilter.vue",
+    "web/src/components/filter/TorFilterLane.vue"
+  ],
+  "L23": []
 }
