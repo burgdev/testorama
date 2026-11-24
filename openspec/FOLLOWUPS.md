@@ -17,3 +17,11 @@ lives in openspec/changes/ where the spec law demands:
   design
 
 New findings go into a change spec, never back into a ledger.
+
+## add-custom-patterns — the case-view second-defect verb (BLOCKED, the owner's wording: "the second-defect verb in result detail + case view")
+
+The verb is RESULT-scoped (`POST /results/{id}/defects`); the case
+view has no single result to attach against. Needs an owner ruling:
+which result(s) does a case-level attach target — the latest failure,
+or every failure? Never a silent guess. The result-detail half is
+landed (ResultDefectLinks).
