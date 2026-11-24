@@ -10,13 +10,15 @@ Merged from the named capability specs (the 2026-11 topic
 reorganization); requirement wording is unchanged.
 
 - `mcp-server` — 7 requirements — the MCP tool server, OIDC lanes, token validation
-
 ## Requirements
-
 ### Requirement: MCP tool server
 `testo mcp` SHALL expose the query, triage, and report-data surfaces as typed MCP tools
 over stdio, authenticated with the existing API key scope model, enabling LLM agents to
-investigate and act on test failures without parsing CLI text or raw HTTP.
+investigate and act on test failures without parsing CLI text or raw HTTP. The defect
+tools SHALL include custom-pattern list and create (the tier-0 authoring surface:
+`list_custom_patterns` reads a project's routing rules with their match counters;
+`create_custom_pattern` authors one under the same 2×2, dedup and breadth-confirm laws
+as the REST surface, defects:write).
 
 #### Scenario: Agent investigates a failure
 - **WHEN** an LLM agent calls the MCP tools to list failed test runs, get results with
@@ -27,6 +29,14 @@ investigate and act on test failures without parsing CLI text or raw HTTP.
 - **WHEN** an agent calls mute_case with a reason and duration
 - **THEN** the mute is created via the triage API (same path as the web UI) with an
   audit row attributing the action
+
+#### Scenario: Agent authors a routing rule
+- **WHEN** an agent calls create_custom_pattern with a regex pair and a target defect
+- **THEN** the tier-0 rule lands through the same audited path as the web editor
+  (preview guard included: a >10% breadth refusal names the numbers until the caller
+  confirms), and list_custom_patterns answers it back with mode, auto-merge and the
+  match counters
+
 ### Requirement: OIDC single sign-on on the login plane
 The server SHALL offer an opt-in OIDC single sign-on flow (authorization
 code + PKCE S256, public client — no client secret exists) on the login
@@ -92,6 +102,7 @@ disabled, or explicitly-unverified identities without an account oracle.
   did not opt in (oidc_allow_missing_email_verified, default false)
 - **THEN** the bootstrap mapping refuses (an explicit false refuses
   always, opt-in or not)
+
 ### Requirement: Session-cookie lane on the hosted MCP endpoint
 The hosted `/mcp` endpoint SHALL accept the OIDC session cookie
 (`tor_session`, httpOnly, SameSite=Lax) as a credential alongside
@@ -117,6 +128,7 @@ expiry, revocation and disabled accounts fail the next request.
 - **WHEN** the session carried by the cookie expires or is revoked
 - **THEN** the NEXT `/mcp` request fails with 401, exactly like the
   header lane
+
 ### Requirement: OIDC bearer tokens as credentials (resource-server lane)
 The server SHALL accept access tokens from an operator-configured OIDC
 issuer as Bearer credentials when, and only when, issuer AND audience are
@@ -150,6 +162,7 @@ re-validate through the same middleware with the caller's original Bearer.
   error envelope — never an HTML page; on /mcp this is the middleware's
   mirrored response, and protocol-level failures past the gate stay
   JSON-RPC errors
+
 ### Requirement: Token validation is local, asymmetric and rotation-aware
 JWT validation SHALL use the issuer's discovery document (fetched from
 the configured issuer, whose `issuer` claim MUST equal the configured
@@ -212,6 +225,7 @@ Testorama-shaped (`tor_`) tokens SHALL never be sent to the issuer.
 - **THEN** the stringified true verifies exactly like a boolean true,
   while the non-string email counts as absent — no shape the lane
   cannot understand ever bootstraps an account
+
 ### Requirement: Identity maps onto existing users — no new permission model
 A validated token SHALL map through the `(issuer, sub)` binding the SSO
 login flow maintains (first sight bootstraps through a verified email
@@ -251,6 +265,7 @@ effective on the next request.
   the admin/session/key lanes only; viewer links need a PAT, a session
   or the admin token. Secure by omission, recorded against D1's
   server-wide claim
+
 ### Requirement: The configuration fails loudly and only boots ready
 The mcp_oidc knobs SHALL validate at boot on the merged (file + env)
 view: issuer and audience both-or-neither; issuer an absolute https URL
@@ -263,3 +278,4 @@ restart applies.
 - **WHEN** only the issuer, or only the audience, is set — or the issuer
   is malformed, or auth mode is none
 - **THEN** boot fails naming the knob(s) — never a silently dead lane
+

@@ -1,10 +1,11 @@
-# ui-shell Specification (delta)
+# ui-shell Specification
 
-## ADDED Requirements
-
+## Purpose
+TBD - created by archiving change fix-mobile-parity-2. Update Purpose after archive.
+## Requirements
 ### Requirement: Mobile parity for the switcher, the status numbers, the defect counts, and the scroll hide
 
-On narrow viewports the project switcher panel (App.vue's NSelect)
+On narrow viewports the surfaces SHALL behave per their measured laws: the project switcher panel (App.vue's NSelect)
 SHALL size to `min(90vw, max-content)` (`consistent-menu-width`
 false) with uniform row overflow (ellipsis, never mixed wrapping —
 the "All projects" row styles restore with the closed comment) and
@@ -60,3 +61,4 @@ open queue).
 - **WHEN** the switcher renders on any viewport
 - **THEN** the "All projects" row carries its `.switcher-all` styles
   (the unclosed CSS comment closed) and ellipsizes like its siblings
+
