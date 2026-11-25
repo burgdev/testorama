@@ -28,7 +28,7 @@ fresh-context review, fix rounds — implementers never commit).
       nested module at internal/script/bench/); the vendored
       engine + the import-section parse test also landed (task 2
       prep): internal/script/engine/ + internal/script/imports*.go]
-- [ ] 2. THE VENDORED ENGINE + STUB-WASI (ZONE A:
+- [x] 2. THE VENDORED ENGINE + STUB-WASI (ZONE A:
       internal/script/{engine,wasi}.go + vendor/). The pinned
       QuickJS-ng .wasm (revision ≥2024 — the regex engine calls the
       interrupt check), the checksum + reproducible recipe (-z
@@ -45,7 +45,7 @@ fresh-context review, fix rounds — implementers never commit).
       list (infinite loop, deep recursion, repeat(1e9),
       catastrophic regex, oversized output, OOM-as-JS-exception)
       passes on the chosen engine.
-- [ ] 3. THE PURITY + INTERRUPT + POOL (ZONE A:
+- [x] 3. THE PURITY + INTERRUPT + POOL (ZONE A:
       internal/script/{purity,pool}.go). The JS-layer throws
       (Date/Math.random/performance/Intl/WeakRef/error-stacks), the
       host loops key(result) (the batch never shown), the
@@ -58,7 +58,7 @@ fresh-context review, fix rounds — implementers never commit).
       script rejected); the one-slow-result isolation (499 healthy
       results store facts while the spinner breaches once); the
       429 detector_preview_rate_limited + Retry-After shape.
-- [ ] 4. THE TABLE + MIGRATION (ZONE C: 00059 both dialects).
+- [x] 4. THE TABLE + MIGRATION (ZONE C: 00059 both dialects).
       js_detectors ((org_id, tier, owner_id, slug) partial-unique
       under soft delete; det_+ULID ids) + the immutable
       js_detector_generations (draft/active/retired, NO cascade
