@@ -51,3 +51,22 @@ The report at 390: every control one height-language; the first test
 row within ~40% of the viewport's top; the fold animates smoothly
 (recorded on video evidence); the steps carry the icon glyphs; the
 filter row reads as ONE clean input.
+
+## The harness round's APP FINDINGS (for this lane — recorded 2026-11-25)
+
+- **AF-1 THE 640px DIALOG CAP HIDES CONTENT**: `.tor-dlg { max-height:
+  min(640px, …) }` → body 593px; the filter-help dialog at 820/1440
+  has scrollHeight 691 — 98px below the fold (the Built-in fields
+  paragraph cut mid-line; the dates + Precedence paragraphs hidden).
+  RULING: read-only help dialogs get a taller cap (min(80dvh, 880px))
+  with the body scrolling and a visible affordance; forms keep 640.
+- **AF-2 THE PREFS BOOT FLIP-FLOP (a real-user bug)**: on first sign-in
+  `mirrorBucket(user:…)` empties the store while the store→mode→store
+  watcher pair is live → the pre-sign-in `local` theme pick is
+  overwritten by `system` AS A PENDING WRITE → rule 1 pushes `system`
+  and ignores server truth (a returning user's account `dark` loses).
+  FIX: `connect()` swaps the bucket BEFORE the watchers arm, or the
+  mirror empties suppress the pending write; a test: sign in with a
+  server `dark` → the theme is dark (never `system`), no PUT.
+- **AF-3**: the 820 role cells' rail shows wide highlight boxes without
+  labels (both themes) — the UI lane's glance.

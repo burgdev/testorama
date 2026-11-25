@@ -70,11 +70,27 @@
  *                                          // that APPEARED on the click
  *                                          // (baseline-diffed) ÷ viewportW
  *         panel?,                         // { w, h } of that panel
+ *         panelSettle?,                   // open cells: the OPEN-MOTION
+ *                                          // WAIT's proof — the fresh panel
+ *                                          // held its height frame over frame
+ *                                          // with no running animation on it
+ *                                          // or its mask:
+ *                                          // { stable, appeared, frames, ms,
+ *                                          //   h, w, op, anims, maskAnims,
+ *                                          //   body: { clientHeight,
+ *                                          //   scrollHeight } | null }
  *         axeSkipped?                     // why axe did NOT run — a
  *                                          // timeout/error is recorded,
  *                                          // NEVER a false-clean result
  *       },
  *       triggersSeen [keys],               // runtime DOM triggers on cell
+ *       fixtureDetail?,                   // role cells: every intercepted
+ *                                         // feed (identity, prefs GET = the
+ *                                         // pinned theme, prefs WRITES local)
+ *       themeProof?,                      // role cells: <html data-theme> +
+ *                                         // the store's owner/bucket theme —
+ *                                         // a dark cell that rendered light
+ *                                         // is visible in the record
  *       error?                             // capture failure (never silent)
  *     }],
  *     routes: {
@@ -1191,53 +1207,151 @@ async function clickByTestid(page, sel, waitVisibleMs = 1500) {
   return true
 }
 
-async function clickTrigger(page, key, testid, component) {
+// ── THE OPEN-MOTION-STABLE WAIT (the harness fix lane, fix 3) ───────
+// The open pass used a fixed waitForTimeout(450) after every trigger
+// click — a guess timed for the mask's ~280-300ms fade, paid twice on
+// a plain click (900ms) and once more per chain step. Now the panel
+// that APPEARED on the click must be SETTLED: a non-zero height that
+// holds frame over frame, with no open motion still running on it or
+// on its mask.
+//
+// NEVER transitionend: TorDialog's body has no transition of its own
+// (the panel pops through the tor-pop-in keyframe, the mask fades — a
+// body listener never fires, and every non-dialog panel would hang the
+// pass). Height alone is NOT the open-motion signal either — probed
+// live: the panel's rect is at its FULL height from the first sample
+// (the pop is opacity-only in effect), while the mask runs a CSS
+// `transition: opacity` 0→1 over ~300ms that starts ~30-60ms AFTER the
+// trigger. Two equal frames can therefore be read mid-fade (the first
+// run of this wait recorded a "stable" mask at opacity 0.50 and one at
+// 0). So the settled gate is three things at once, read per frame:
+//   1. the panel's height is non-zero and equal to the previous frame's
+//      (catches a panel still resizing — lazy content, a menu);
+//   2. NO running animation/transition on the panel itself
+//      (`getAnimations()`, own only — the tor-pop-in keyframe);
+//   3. NO running animation/transition on the top mask (its opacity
+//      transition). Own animations only, never the subtree: a pulsing
+//      live-dot inside a body must not hold the wait.
+// The mask's computed opacity and the animation counts ride the proof.
+//
+// The floor only spares a few empty polls before the panel is in the
+// DOM (a panel not yet there is "not settled", never a false stable).
+// The ceiling turns a never-settling panel (a resizing spinner, a panel
+// that never appears) into recorded data — `stable: false` in the cell —
+// instead of a hang. The proof rides every open cell
+// (measurements.panelSettle): frames watched, ms, the panel's box, the
+// animation counts, and for dialogs the BODY's clientHeight vs
+// scrollHeight — the max-height-cap question (is content hidden below
+// the fold?) is answered by the record, never by a pixel guess.
+const PANEL_SETTLE_FLOOR_MS = 50
+const PANEL_SETTLE_MAX_MS = 2000 // never-settling = data, not a hang
+
+/** one in-page wait: the FRESH panel (not in the pre-click baseline;
+ *  falling back to the last visible panel) settled across rAF frames */
+const PANEL_SETTLE_JS = (baseline) => `(() => new Promise((resolve) => {
+  const baseSet = new Set(${JSON.stringify([...baseline])})
+  const t0 = performance.now()
+  const sigOf = (p) => { const r = p.getBoundingClientRect(); return ${PANEL_SIG_EXPR} }
+  const read = () => {
+    const visible = [...document.querySelectorAll('${PANEL_SEL}')].filter((p) => {
+      const r = p.getBoundingClientRect()
+      return r.width > 10 && r.height > 10
+    })
+    const fresh = visible.filter((p) => !baseSet.has(sigOf(p)))
+    const target = fresh.length ? fresh[fresh.length - 1] : (visible.length ? visible[visible.length - 1] : null)
+    if (!target) return { appeared: false, box: null }
+    const r = target.getBoundingClientRect()
+    const masks = document.querySelectorAll('.n-modal-mask')
+    const mask = masks.length ? masks[masks.length - 1] : null
+    const body = target.querySelector('.tor-dlg-body, .tor-sheet-body')
+    return {
+      appeared: fresh.length > 0,
+      box: {
+        h: r.height, w: r.width,
+        op: mask ? Number(getComputedStyle(mask).opacity) : null,
+        // OWN animations/transitions only (no subtree)
+        anims: target.getAnimations().length,
+        maskAnims: mask ? mask.getAnimations().length : 0,
+        body: body ? { clientHeight: body.clientHeight, scrollHeight: body.scrollHeight } : null,
+      },
+    }
+  }
+  let prev = read()
+  let frames = 0
+  const tick = () => {
+    frames++
+    const cur = read()
+    const a = prev.box, b = cur.box
+    const settled = !!a && !!b && b.h > 0
+      && Math.abs(b.h - a.h) < 0.01 && Math.abs(b.w - a.w) < 0.01
+      && a.anims === 0 && b.anims === 0 && a.maskAnims === 0 && b.maskAnims === 0
+    const ms = Math.round(performance.now() - t0)
+    if (settled) return resolve({ stable: true, appeared: cur.appeared, frames, ms, ...b })
+    if (performance.now() - t0 > ${PANEL_SETTLE_MAX_MS}) return resolve({ stable: false, appeared: cur.appeared, frames, ms, ...(b ?? { h: null, w: null, op: null, anims: null, maskAnims: null, body: null }) })
+    prev = cur
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}))()`
+
+/** the floor, then the in-page rAF-rAF wait. Returns the proof object
+  *  (never throws — a page that died mid-wait records stable:false) */
+async function waitPanelSettled(page, baseline = []) {
+  await page.waitForTimeout(PANEL_SETTLE_FLOOR_MS)
+  try {
+    return await page.evaluate(PANEL_SETTLE_JS(baseline))
+  } catch (err) {
+    return { stable: false, appeared: false, error: String(err).slice(0, 120) }
+  }
+}
+
+/** Open a trigger and WAIT FOR ITS PANEL (never a timer): returns the
+ *  settle proof (truthy) once the panel that appeared holds its height
+ *  across rAF-rAF, or null when the trigger could not be clicked. The
+ *  pre-click baseline tells the wait which panel is FRESH; a chain
+ *  step re-baselines so the next step waits on ITS panel, not the
+ *  surface it opened. */
+async function clickTrigger(page, key, testid, component, baseline = []) {
   // keyboard-invoked panels first (the global key ladder)
   if (OPEN_KEYS[key]) {
     try {
       await page.keyboard.press(OPEN_KEYS[key])
-      await page.waitForTimeout(450)
-      return true
     } catch {
-      return false
+      return null
     }
+    return waitPanelSettled(page, baseline)
   }
   // NSelect: naive-ui hangs its open handler on the INNER selection
   // element — a root-level click never reaches it (probe-verified)
   if (component === 'NSelect' && testid && !OPEN_CLICKS[key]) {
     const ok = await clickByTestid(page, `[data-testid="${testid}"] .n-base-selection`)
-    if (ok) {
-      await page.waitForTimeout(450)
-      return true
-    }
-    return false
+    return ok ? waitPanelSettled(page, baseline) : null
   }
   // curated chains: panel keys whose OPENER differs, prefix clicks.
   // For an NSelect key the chain opens the CONTAINING surface — the
   // select's own menu still needs the inner-element click after it
   const chain = OPEN_CLICKS[key] ?? null
   if (chain) {
+    let proof = null
     for (const step of chain) {
       const sel = typeof step === 'string' ? `[data-testid="${step}"]` : `[data-testid^="${step.prefix}"]`
       const ok = await clickByTestid(page, sel)
-      if (!ok) return false
-      await page.waitForTimeout(450)
+      if (!ok) return null
+      proof = await waitPanelSettled(page, baseline)
+      baseline = await page.evaluate(PANEL_BASELINE_JS).catch(() => [])
     }
     if (component === 'NSelect' && testid) {
       const ok = await clickByTestid(page, `[data-testid="${testid}"] .n-base-selection`)
-      if (!ok) return false
-      await page.waitForTimeout(450)
+      if (!ok) return null
+      proof = await waitPanelSettled(page, baseline)
     }
-    return true
+    return proof
   }
   if (testid) {
     const ok = await clickByTestid(page, `[data-testid="${testid}"]`)
-    if (ok) {
-      await page.waitForTimeout(450)
-      return true
-    }
+    return ok ? waitPanelSettled(page, baseline) : null
   }
-  return false
+  return null
 }
 
 async function closePanels(page) {
@@ -1411,13 +1525,78 @@ const ROLE_ACCOUNT_SURFACES = PREFS_ACCOUNT.map((s) => ({
   path: `/preferences/${s}`,
 }))
 
-async function applyRoleFixture(page, adminPlane403) {
-  await page.route(/\/api\/v1\/me\b/, (r) => r.fulfill(json(200, NON_ADMIN_ME)))
+/** THE ROLE FIXTURE'S MATCHERS (the harness fix lane, fix 1 — the
+ *  wave-6 dark-role attribution). EXACT, because the old single
+ *  /\/api\/v1\/me\b/ was not: `\b` sits between `me` and `/`, so it
+ *  over-matched EVERY /me/* feed — /me/prefs answered with the PROFILE.
+ *  prefs.ts hydrate() then threw on the non-iterable body (`for…of
+ *  res.data`), the store sat offline, the probe's mirror stayed EMPTY
+ *  → theme=system → LIGHT in headless Chromium (the legacy localStorage
+ *  pins never reach a role page's theme: the app reads bootPrefValue
+ *  from the OWNER bucket, and this fixture flips the owner to
+ *  user:usr_audit_probe). Proof: every dark role PNG at 820/1440 was
+ *  byte-identical (md5) to its light twin — 14/14 in e3-defects-after.
+ *  unroute() compares a regexp's source+flags (Playwright 1.64), so
+ *  route and unroute share these constants.
+ *  - /me alone: identity. nav-badges, tokens, notifications keep their
+ *    REAL shapes (the demo principal's read-only feeds) instead of a
+ *    profile JSON pretending to be a list.
+ *  - /me/prefs (and /prefs/*): the probe's WHOLE prefs plane. */
+const ROLE_ME_URL = /\/api\/v1\/me(?:[?#]|$)/
+const ROLE_PREFS_URL = /\/api\/v1\/me\/prefs(?:[\/?#]|$)/
+const ROLE_ADMIN_URL = /\/api\/v1\/admin\//
+
+/** Apply the role fixture: identity + prefs + (optionally) the admin
+ *  403. `theme` is the context's pinned theme — the sweep's own law.
+ *
+ *  WHY THE PREFS INTERCEPT IS THE FIX (and neither of the two obvious
+ *  candidates is): the demo answers GET /api/v1/me/prefs with `[]`
+ *  (verified live). With a precise /me route alone, prefs.ts hydrate()
+ *  runs to completion for the probe owner and its FIRST-SYNC ADOPT
+ *  (rule 3: server-lacking + never synced → push) PUTs the seeded
+ *  theme under the REAL session — a mutation of the demo account.
+ *  Before this fix that was prevented only by the regex accident
+ *  above throwing before the push. Neither candidate closes it:
+ *  - a seeded probe bucket WITHOUT syncedAt IS the rule-3 push; WITH
+ *    syncedAt it is a rule-4 DELETION the moment the server lacks the
+ *    key (the pin evaporates on hydrate);
+ *  - page.emulateMedia({colorScheme}) only re-themes a `system` mode
+ *    (the store still says system) and leaves the push untouched.
+ *  So the fixture owns the plane outright:
+ *  - GET /me/prefs answers the pinned theme as the probe's ONE server
+ *    row → hydration rule 2 (server wins) lands the pin through the
+ *    app's own path. No emulateMedia (it only re-themes a `system`
+ *    mode and leaves the push untouched).
+ *  - every write (PUT, DELETE, import, export) is fulfilled LOCALLY →
+ *    the probe can never reach the demo's prefs, by construction.
+ *  PLUS the probe owner's bucket is SEEDED by the context's init script
+ *  (see addInitScript below): the intercept alone is not enough on the
+ *  FIRST role page per context — the empty-bucket boot flip-flop writes
+ *  `theme: system` back as a pending user pick, and rule 1 (pending
+ *  wins) makes it beat the fixture's dark row. Seed + intercept are a
+ *  pair: the seed alone is a rule-3 push to the REAL demo; the
+ *  intercept alone loses the first page to rule 1.
+ *  The `local → store` watcher in useTheme still re-sets the theme after
+ *  a real change — a PUT the fixture answers locally; expected. */
+async function applyRoleFixture(page, adminPlane403, theme) {
+  await page.route(ROLE_ME_URL, (r) => r.fulfill(json(200, NON_ADMIN_ME)))
+  await page.route(ROLE_PREFS_URL, (r) => {
+    const req = r.request()
+    const isPrefsRead = req.method() === 'GET' && /\/api\/v1\/me\/prefs(?:[?#]|$)/.test(req.url())
+    if (isPrefsRead) return r.fulfill(json(200, { data: [{ key: 'theme', value: theme }] }))
+    return r.fulfill(json(200, { data: { ok: true, fixture: 'role-intercept (answered locally — never the demo)' } }))
+  })
   if (adminPlane403) {
-    await page.route(/\/api\/v1\/admin\//, (r) =>
+    await page.route(ROLE_ADMIN_URL, (r) =>
       r.fulfill(json(403, { status: 403, error: 'forbidden', message: 'admin plane only (audit role fixture)' })))
   }
 }
+const ROLE_FIXTURE_DETAIL = (adminPlane403, theme) => [
+  'GET /api/v1/me → the non-admin user (exact matcher)',
+  `GET /api/v1/me/prefs → { theme: ${theme} } (the pin lands through hydration rule 2)`,
+  'PUT/DELETE /api/v1/me/prefs, /prefs/import, /prefs/export → fulfilled locally (the demo is never written)',
+  ...(adminPlane403 ? ['/api/v1/admin/* → 403'] : []),
+]
 
 // ── the run ─────────────────────────────────────────────────────────
 
@@ -1431,6 +1610,18 @@ const ent = planOnly ? {} : await resolveEntities()
 // --phases run that never touches the runs-scale cell seeded anyway
 // (the reviewer's own --help triggered it). Now only a run that will
 // actually shoot the scale cells pays the seeding cost.
+//
+// FIX 0 (the harness fix lane — a BLOCKING defect at HEAD): the gate
+// below is the first non---plan use of wantPhase, and the phase
+// constants lived 79 lines FURTHER DOWN (the resume block) — a `const`
+// in its temporal dead zone. Every real (non---plan) invocation of the
+// sweep threw `Cannot access 'wantPhase' before initialization` before
+// opening a browser, from cae586df (01:41) on. The constants only
+// depend on phasesWanted (CLI scope, top of file), so they move ABOVE
+// their first use.
+const PHASES = ['base', 'styleguide', 'open', 'hover', 'state', 'role', 'scale', 'focus']
+const activePhases = phasesWanted.length ? phasesWanted : PHASES
+const wantPhase = (p) => activePhases.includes(p)
 if (!planOnly && wantPhase('scale')) await ensureRunsScale(ent)
 
 // materialize + route check
@@ -1507,10 +1698,6 @@ const doneFiles = new Set(
     .map((f) => f.replace(/\.png$/, '')),
 )
 const seededCells = new Map()
-
-const PHASES = ['base', 'styleguide', 'open', 'hover', 'state', 'role', 'scale', 'focus']
-const activePhases = phasesWanted.length ? phasesWanted : PHASES
-const wantPhase = (p) => activePhases.includes(p)
 
 const manifest = {
   run: { id: runId, startedAt, base, gitHead, quick, args: argv.join(' ') },
@@ -1679,6 +1866,27 @@ for (const theme of THEMES) {
       (t) => {
         localStorage.setItem('theme', t)
         localStorage.setItem('testorama.theme', t)
+        // THE PROBE OWNER'S BUCKET (fix 1, part 2 — the seed): the role
+        // fixture flips the prefs owner to user:usr_audit_probe. Without
+        // a bucket for it, the FIRST role page per context boot-flips:
+        // useTheme.connect() reads the `local` bucket (dark), then
+        // resolveOwner mirrors the EMPTY probe bucket → the store→mode
+        // watcher flips dark→system → the mode→store watcher writes
+        // `theme: system` back AS A USER PICK, pending (hydration in
+        // flight) → hydrate's rule 1 (pending wins) pushes it and IGNORES
+        // the fixture's dark row. Measured live on /storage: data-theme
+        // =light, bucket {theme:"system", pending:{theme:true}}, two
+        // PUTs (only the write intercept kept them off the demo). A seeded
+        // bucket makes mirrorBucket yield the pin → no flip, no pending
+        // write, rule 2 lands it, firstSignIn is false (no seedFromLocal
+        // cross-talk). Re-run on every navigation: each page is a fresh
+        // probe. Harmless on non-role pages — only the role pages (and,
+        // via the owner pointer, the pages after them) ever read it, and
+        // it carries the context's own theme.
+        localStorage.setItem(
+          'testorama.prefs.v1:user:usr_audit_probe',
+          JSON.stringify({ v: 1, values: { theme: t }, pending: {} }),
+        )
       },
       theme,
     )
@@ -1725,7 +1933,7 @@ for (const theme of THEMES) {
         if (!onRoute.length) continue
         if (cell.kind === 'role') {
           // the user fixture must be active for the account surfaces
-          await applyRoleFixture(page, !cell.path.startsWith('/preferences')).catch(() => {})
+          await applyRoleFixture(page, !cell.path.startsWith('/preferences'), theme).catch(() => {})
         }
         await page.goto(base + cell.path, { waitUntil: 'load', timeout: 30000 }).catch(() => {})
         await settle(page)
@@ -1743,14 +1951,16 @@ for (const theme of THEMES) {
           // pre-existing dialog or persistent overlay never counts as
           // this trigger's panel
           const baseline = new Set(await page.evaluate(PANEL_BASELINE_JS).catch(() => []))
-          const ok = await clickTrigger(page, t.key, t.testid, t.component)
-          if (!ok) {
+          const settle = await clickTrigger(page, t.key, t.testid, t.component, baseline)
+          if (!settle) {
             const misses = missingOn[t.key] ?? []
             misses.push(cell.name)
             missingOn[t.key] = misses
             continue
           }
-          await page.waitForTimeout(450)
+          // no timer here any more (fix 3): clickTrigger returned once the
+          // fresh panel held its height with no open motion running on it
+          // or its mask — the proof is data
           const m = await page.evaluate(MEASURE_JS)
           const fresh = (m.panels ?? []).filter((p) => !baseline.has(p.sig))
           const panel = fresh.length ? fresh[fresh.length - 1] : null
@@ -1768,6 +1978,7 @@ for (const theme of THEMES) {
               panelWidthRatio: panel ? Math.round((panel.w / vp.w) * 1000) / 1000 : null,
               panelSig: panel ? panel.sig : null,
               pointer: m.pointer,
+              panelSettle: settle,
             },
             triggersSeen: m.triggersSeen ?? [],
           }
@@ -1802,9 +2013,13 @@ for (const theme of THEMES) {
           await closePanels(page)
         }
         if (cell.kind === 'role') {
-          // the fixture must not leak into the next cell's feeds
-          await page.unroute(/\/api\/v1\/me\b/).catch(() => {})
-          await page.unroute(/\/api\/v1\/admin\//).catch(() => {})
+          // the fixture must not leak into the next cell's feeds (the
+          // scale + focus phases reuse this page) — every matcher the
+          // fixture registered, by the SAME constants (unroute compares
+          // a regexp's source+flags)
+          await page.unroute(ROLE_ME_URL).catch(() => {})
+          await page.unroute(ROLE_PREFS_URL).catch(() => {})
+          await page.unroute(ROLE_ADMIN_URL).catch(() => {})
         }
       }
 
@@ -1935,14 +2150,30 @@ for (const theme of THEMES) {
         const file = safeStem(`role-${s.name}-nonadmin-${theme}-${vp.w}`)
         if (doneFiles.has(file)) continue
         const rpage = await ctx.newPage()
+        const adminPlane403 = !s.path.startsWith('/preferences')
         try {
-          await applyRoleFixture(rpage, !s.path.startsWith('/preferences'))
+          await applyRoleFixture(rpage, adminPlane403, theme)
           await rpage.goto(base + s.path, { waitUntil: 'load', timeout: 30000 })
           await settle(rpage, 1200)
           const m = await rpage.evaluate(MEASURE_JS)
+          // THE PIN'S PROOF rides the cell: the resolved scheme on <html>
+          // and the theme the store settled on — a dark role cell that
+          // rendered light is visible in the manifest, not only in a
+          // pixel diff (the wave-6 finding was 14 byte-identical PNGs)
+          const themeProof = await rpage
+            .evaluate(`({
+              dataTheme: document.documentElement.getAttribute('data-theme'),
+              storeOwner: localStorage.getItem('testorama.prefs.v1.owner'),
+              probeBucketTheme: (() => { try { return JSON.parse(localStorage.getItem('testorama.prefs.v1:user:usr_audit_probe') || '{}').values?.theme ?? null } catch { return 'corrupt' } })(),
+            })`)
+            // a failed proof is RECORDED, never swallowed as null (the
+            // first run of this lane logged 42 nulls and hid the cause)
+            .catch((e) => ({ error: String(e).slice(0, 160) }))
           const rec = {
             id: file, kind: 'role', route: s.name, role: 'non-admin(user)', path: s.path,
             theme, viewport: vp.w, fixture: 'role-intercept', file: `${file}.png`,
+            fixtureDetail: ROLE_FIXTURE_DETAIL(adminPlane403, theme),
+            themeProof,
             measurements: {
               scrollWidth: m.scrollWidth, viewportWidth: vp.w,
               scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
