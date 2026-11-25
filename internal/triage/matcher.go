@@ -45,10 +45,20 @@ import (
 //  4. Plain miss → open fingerprint suggestion (aggregated per
 //     fingerprint while open), then scope suggestions (link-only).
 
-// matchSource values (migration 00026).
+// matchSource values (migration 00026; 'fallback' rides 00058).
 const (
 	MatchComputed = "computed"
 	MatchOverride = "override"
+	// MatchFallback (add-async-detector-substrate): a defect MINTED by
+	// the declared-builtin-fallback tier — a deterministic cause's
+	// immediate resolution, or a park's expiry resolution under an
+	// availability cause — is BORN 'fallback'. Read-side: fallback-born
+	// defects are computed-shaped for every identity rule (the two
+	// identity predicates below match IN ('computed','fallback');
+	// composerPatterns' generated path; the suggest-role claims hold);
+	// only 'override' abandons the computed shape, and attaching to an
+	// existing defect never rewrites its match_source.
+	MatchFallback = "fallback"
 )
 
 // Confidence tier marker for message-only suggestions (the only tier
@@ -73,45 +83,51 @@ type matchInput struct {
 	// are consumer-only by law; an async-selected project stamps with
 	// the builtin rule at ingest and the consumer's typed pass heals).
 	asyncTypes bool
+	// forceFallback (add-async-detector-substrate): the sweep's expiry
+	// resolution drives the declared builtin fallback OUTRIGHT — the
+	// deterministic path's shape by construction (the park's budget/
+	// age answer under an availability cause). Never set on the live
+	// paths.
+	forceFallback bool
 }
 
 // matchTypeForInput resolves the CONCRETE fingerprint type one failure
 // matches under: the project's selector (fpolicy.go — match_type /
 // primary, or the legacy case_scoped/signature_anchor spelling), with
-// async selections gated on the producer's health AND the project's
-// enabled list (the active-set ruling: an async primary the policy
-// never gated on has no stored facts — matching under it would
-// silently over-split, so it reads as unavailable). THE PLACEMENT
-// ANSWER is the registry's (IsAsyncType — the vocabulary law; never a
-// prefix check): an async placement whose producer is unavailable (a
-// down or ingest-side hook, an unregistered js: name) falls back — to
-// the DECLARED builtin fallback when the policy names one
-// (add-detection-policy: cfg.Fallback — the park-rule counterpart),
-// else to the builtin rule (the legacy derivation), logged
-// rate-limited — builtin matching never breaks while an async
-// producer is unavailable.
-func (s *Service) matchTypeForInput(cfg FingerprintConfig, in matchInput) string {
+// async selections gated on the classifier (add-async-detector-
+// substrate: the ONE place that resolves an async selection answers
+// (cause, deterministic) — park.go's classification table) and, for a
+// transient cause, the GEN-AWARE STORED FACT: fact present ⇒ the async
+// type itself; fact absent ⇒ the DECLARED builtin fallback when the
+// policy names one (add-detection-policy: cfg.Fallback — the parked
+// result's queue row carries the fallback identity), else the builtin
+// rule (the legacy derivation), logged rate-limited — builtin matching
+// never breaks while an async producer is unavailable. A DETERMINISTIC
+// cause (breaker, unregistered, gated-off, kill-switch, unknown — the
+// enabled-list miss and the SPACE MOVE its canonical instance) resolves
+// the fallback IMMEDIATELY: a cause that cannot heal never earns a
+// park.
+func (s *Service) matchTypeForInput(ctx context.Context, tx *sql.Tx, cfg FingerprintConfig, in matchInput) string {
 	sel := cfg.MatchType
 	if s.detectors.AsyncSelection(sel) {
-		enabled := false
-		for _, t := range cfg.PluginTypes {
-			if t == sel {
-				enabled = true
-				break
-			}
+		scope, err := projectScopeTx(ctx, tx, s.db.Rebind, in.project)
+		if err != nil {
+			scope = projectScope{}
 		}
-		if !enabled || !in.asyncTypes || !s.asyncTypeAvailable(sel) {
-			why := "no async detector attached"
-			if !enabled {
-				why = "the type is not in the project's enabled list (no facts would exist)"
-			} else if in.asyncTypes {
-				why = "the async detector is down or timed out"
+		cl := s.classifyAsyncSelection(ctx, tx, scope.org, cfg, in, sel)
+		if cl.classified() {
+			if !cl.deterministic && s.asyncStoredFactTx(ctx, tx, in.project, in.resultID, sel) != "" {
+				return sel // the fact arrived: the async type's hash is the stored fact
 			}
-			s.hookFallbackWarn(sel, why)
-			if cfg.Fallback != "" {
-				return cfg.Fallback // the DECLARED fallback (a concrete builtin type)
+			if !cl.deterministic && s.cfg.AsyncParkMaxMs > 0 {
+				// still transient with the park window on: the ladder parked
+				// this result — the mint tier answers the fallback identity so
+				// the queue keeps showing the shape while parked
+				s.hookFallbackWarn(sel, "the async primary is transiently unavailable ("+parkCauseText(cl.cause)+"): the result parks (suggestions under the fallback identity)")
+			} else {
+				s.hookFallbackWarn(sel, "the async primary is unavailable ("+parkCauseText(cl.cause)+"): matching falls back to the builtin rule")
 			}
-			return ResolveMatchType(cfg, "", in.status, false)
+			return fallbackTypeFor(cfg, in.status)
 		}
 	}
 	return ResolveMatchType(cfg, sel, in.status, true)
@@ -173,7 +189,7 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 		return s.mintFingerprintSuggestionTx(ctx, tx, in, cfg, ro.suggest.ID, "custom", ConfidenceMedium)
 	}
 
-	fpType := s.matchTypeForInput(cfg, in)
+	fpType := s.matchTypeForInput(ctx, tx, cfg, in)
 	fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
 
 	// 3. The ordered suggest tier (add-detection-policy): on a primary
@@ -227,7 +243,7 @@ func (s *Service) matchResultTx(ctx context.Context, tx *sql.Tx, seq *ids.EventS
 // review fix 3 split it out so the supplement+off cell mints the
 // target's suggestion even when the computed attach lands).
 func (s *Service) mintFingerprintSuggestionTx(ctx context.Context, tx *sql.Tx, in matchInput, cfg FingerprintConfig, candidate, proposedBy, confidence string) error {
-	fpType := s.matchTypeForInput(cfg, in)
+	fpType := s.matchTypeForInput(ctx, tx, cfg, in)
 	fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
 	sig := SignatureParts(cfg, in.status, in.message, in.trace)
 	sigJSON, err := json.Marshal(sig)
@@ -305,7 +321,7 @@ func (s *Service) suggestCandidateTx(ctx context.Context, tx *sql.Tx, in matchIn
 		} else if s.detectors.IsSyncType(st) {
 			hash = FingerprintOfType(cfg, s.detectors, st, in.stableKey, in.status, in.message, in.trace)
 		} else {
-			hash = s.storedFactOfTx(ctx, tx, in.resultID, st)
+			hash = s.asyncStoredFactTx(ctx, tx, in.project, in.resultID, st)
 		}
 		if hash == "" {
 			continue // no fact under the type: nothing to propose
@@ -342,16 +358,34 @@ func (s *Service) suggestTypesFor(cfg FingerprintConfig) []string {
 	return []string{FPTypeMessage}
 }
 
-// storedFactOfTx answers the result's STORED fact hash under one type
-// ("" when none) — the async types' only hash source (a hook answered
-// it or nothing did; never recomputed from text).
-func (s *Service) storedFactOfTx(ctx context.Context, tx *sql.Tx, resultID, fpType string) string {
+// storedFactOfTx answers the result's STORED fact hash under one
+// type and FULL identity ("" when none) — the async types' only hash
+// source (a hook answered it or nothing did; never recomputed from
+// text). The identity columns (add-async-detector-substrate): builtin
+// probes pass the (”,”) constants — gen-0 — and an async type's
+// probe carries its producer id + current generation, so a slug
+// reuse or a generation bump never reads another identity's row.
+func (s *Service) storedFactOfTx(ctx context.Context, tx *sql.Tx, resultID, fpType, detectorID, fpGen string) string {
 	var hash string
 	if err := tx.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT hash FROM result_fingerprints WHERE result_id = ? AND fp_type = ?`), resultID, fpType).Scan(&hash); err != nil {
+		`SELECT hash FROM result_fingerprints WHERE result_id = ? AND fp_type = ? AND detector_id = ? AND fp_gen = ?`),
+		resultID, fpType, detectorID, fpGen).Scan(&hash); err != nil {
 		return ""
 	}
 	return hash
+}
+
+// asyncStoredFactTx is the gen-aware read for one async type: the
+// producer id resolves (registered detector or attached hook), the
+// generation reads its marker (” until a bump exists), and the row
+// answers under the FULL identity — "" when the type has no producer
+// or the fact is absent (the park branch's trigger).
+func (s *Service) asyncStoredFactTx(ctx context.Context, tx *sql.Tx, project, resultID, fpType string) string {
+	detID, ok := s.asyncProducerOf(fpType)
+	if !ok {
+		return ""
+	}
+	return s.storedFactOfTx(ctx, tx, resultID, fpType, detID, s.asyncFactGen(ctx, project, detID))
 }
 
 // resolveAttachTx answers the defect a failure stamps to, or nil when
@@ -557,13 +591,16 @@ func (s *Service) messageTierCandidateTx(ctx context.Context, tx *sql.Tx, projec
 // computed defect whose normalized message identity matches and whose
 // TYPED fingerprint differs ((fp_type, fingerprint) pair — an equal
 // pair was the full tier, handled before — and an overridden defect
-// never appears here: its abandoned shape must stay unclaimed).
-// Retires with the message_key column drop (the named later slice).
+// never appears here: its abandoned shape must stay unclaimed). A
+// FALLBACK-born defect participates (add-async-detector-substrate):
+// the identity predicate matches computed and fallback alike — only
+// 'override' abandons the computed shape. Retires with the
+// message_key column drop (the named later slice).
 func (s *Service) activeDefectByMessageKeyTx(ctx context.Context, tx *sql.Tx, project, messageKey, fp, fpType string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
 	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
-		 WHERE project_id = ? AND message_key = ? AND NOT (fingerprint = ? AND fp_type = ?) AND match_source = 'computed'
+		 WHERE project_id = ? AND message_key = ? AND NOT (fingerprint = ? AND fp_type = ?) AND match_source IN ('computed', 'fallback')
 		   AND message_key <> '' AND state IN `+activeDefectStates+`
 		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at
 		 LIMIT 1`), project, messageKey, fp, fpType)

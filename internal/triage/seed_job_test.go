@@ -161,8 +161,12 @@ func TestSeedJobTriggersOnEnableAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ans[0].Facts[0].Hash != stored {
-		t.Fatal("the seeded facts must be computed under the inline detector config")
+	// THE SEAM FLIP (add-async-detector-substrate): the producer's
+	// answer is a KEY — the salt still rides it (the config-carrying
+	// proof) — and the stored fact is the HOST hash under the
+	// producer-namespaced tag ("beta", gen "" — no bump in this test).
+	if want := HostHashKey("js:g.beta", "beta", "", ans[0].Facts[0].Hash); want != stored {
+		t.Fatal("the seeded facts must be computed under the inline detector config (the key salted, the host hash namespaced)")
 	}
 
 	// IDEMPOTENT: a re-discovery finds nothing pending (the marker

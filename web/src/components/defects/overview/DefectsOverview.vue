@@ -288,6 +288,8 @@ const virgin = computed(
                   </template>
                   · {{ lastSeen(d) }}<template v-if="d.matchSource === 'override'">
                     · <span class="ovr">pattern override</span>
+                  </template><template v-else-if="d.matchSource === 'fallback'">
+                    · <span class="ovr fb">fallback match</span>
                   </template>
                 </span>
                 <!-- m2 (the sweep): the sparkline sits IN the row's own
@@ -502,6 +504,10 @@ const virgin = computed(
 }
 .ovr {
   color: var(--color-intent-primary-text);
+}
+/* the fallback chip rides the override chip's placement laws, muted */
+.ovr.fb {
+  color: var(--color-text-secondary);
 }
 .ov-spark {
   flex: none;

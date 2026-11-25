@@ -70,27 +70,49 @@ const (
 // the shared word for the suggest role's declared confidence.
 const ConfidenceHigh = "high"
 
-// Strictness names the over-merge risk rank of a type's identity (the
-// policy UI's warning when a LOOSER type is selected as primary, and
-// the required preview's companion). Ordered loose → strict: message
-// (the message lines alone — many defects share one), window (status +
-// message + one trace window), case+window (the case stable key joins;
-// the historical v1). The assertion-strict detector (slice 3) will
-// register above window (literal-kept lines + the raw first frame).
+// Strictness names the over-merge risk rank of a type's identity — a
+// DISPLAY LABEL ONLY (add-assertion-strict's correction): the ordering
+// vocabulary (message, the message lines alone; window, status +
+// message + one trace window; case+window, the case stable key joins;
+// assertion, literal-kept lines + the raw first frame) is a RENDERING
+// HINT for surfaces, never correctness. CORRECTNESS IS THE EDGE SET:
+// DetectorType.Refines carries the refinement edges
+// (case_top→top, case_bottom→bottom, assertion_strict→top), and any
+// over-merge warning logic branches on those edges — assertion_strict
+// and case_top are INCOMPARABLE (neither's edge set reaches the other)
+// and neither is "stricter" than the other in any warning surface.
 const (
-	StrictnessMessage = "message"
-	StrictnessWindow  = "window"
-	StrictnessCase    = "case+window"
+	StrictnessMessage   = "message"
+	StrictnessWindow    = "window"
+	StrictnessCase      = "case+window"
+	StrictnessAssertion = "assertion"
 )
 
 // DetectorType is one named identity family a detector registers: the
 // stored/selected type name (the vocabulary law's spellings), its
-// role, its declared confidence, and its strictness rank.
+// role, its declared confidence, its strictness label, its refinement
+// edges, and its enable-time warning.
 type DetectorType struct {
 	Name       string       `json:"name"`
 	Role       DetectorRole `json:"role"`
 	Confidence string       `json:"confidence"`
 	Strictness string       `json:"strictness"`
+	// Refines (add-assertion-strict) carries the REFINEMENT EDGES: the
+	// stored builtin types whose groups this type's groups are subsets
+	// of by construction (case_top refines top; case_bottom refines
+	// bottom; assertion_strict refines top; top/bottom/message carry
+	// none). STRICTNESS IS A REFINEMENT RELATION, never a linear rank:
+	// over-merge warning logic branches on these edges, and
+	// assertion_strict and case_top are incomparable — neither's edge
+	// set reaches the other.
+	Refines []string `json:"refines,omitempty"`
+	// Warning (add-assertion-strict) carries the type's PINNED
+	// enable-time warning — every future surface (validation help, the
+	// policy picker, previews) renders these same words; empty = no
+	// warning. The first policy editor that renders Refines edges MUST
+	// render this string for the fifth type (the boundary recorded in
+	// the spec, not dropped).
+	Warning string `json:"warning,omitempty"`
 }
 
 // DetectorNeed names one raw text field a detector's formulas read
@@ -105,11 +127,22 @@ const (
 )
 
 // The builtin detector ids (the registry keys; the settings list and
-// the policy name detectors by these).
+// the policy name detectors by these). assertion-strict is the fifth
+// window's OWN detector (the kebab id — the detectorIDRe shape; NEVER
+// the underscore spelling: ids and type names are different
+// vocabularies).
 const (
-	DetectorIDFingerprint = "fingerprint"
-	DetectorIDMessage     = "message"
+	DetectorIDFingerprint     = "fingerprint"
+	DetectorIDMessage         = "message"
+	DetectorIDAssertionStrict = "assertion-strict"
 )
+
+// AssertionStrictWarning is the pinned enable-time warning for
+// assertion_strict — the words every surface reads once, from the
+// registry metadata (the 400/help texts, the OpenAPI description, and
+// the future policy picker's banner): line numbers and literal values
+// split groups.
+const AssertionStrictWarning = "Line numbers and literal values split groups: identical messages at different lines or with different values are different defects under assertion_strict."
 
 // FPTypeMessage is the message detector's single registered type: the
 // message-tier identity (status + the first M normalized message
@@ -177,8 +210,8 @@ func (d *FingerprintDetector) Types() []DetectorType {
 	return []DetectorType{
 		{Name: FPTypeTop, Role: RolePrimary, Confidence: ConfidenceHigh, Strictness: StrictnessWindow},
 		{Name: FPTypeBottom, Role: RolePrimary, Confidence: ConfidenceHigh, Strictness: StrictnessWindow},
-		{Name: FPTypeCaseTop, Role: RolePrimary, Confidence: ConfidenceHigh, Strictness: StrictnessCase},
-		{Name: FPTypeCaseBottom, Role: RolePrimary, Confidence: ConfidenceHigh, Strictness: StrictnessCase},
+		{Name: FPTypeCaseTop, Role: RolePrimary, Confidence: ConfidenceHigh, Strictness: StrictnessCase, Refines: []string{FPTypeTop}},
+		{Name: FPTypeCaseBottom, Role: RolePrimary, Confidence: ConfidenceHigh, Strictness: StrictnessCase, Refines: []string{FPTypeBottom}},
 	}
 }
 
@@ -227,6 +260,52 @@ func (d *MessageDetector) Detect(_ context.Context, batch []FingerprintRequest, 
 	for _, r := range batch {
 		out = append(out, ResultTypedFingerprints{ResultID: r.ResultID,
 			Facts: []TypedFingerprint{{Type: FPTypeMessage, Hash: MessageKey(d.cfg, r.Status, r.Message)}}})
+	}
+	return out, nil
+}
+
+// AssertionStrictDetector is the fifth window's OWN sync detector
+// (add-assertion-strict): AssertionStrictKey per result — top's full
+// input plus the extras, under the a1 tag. Registered third (after
+// fingerprint and message — the settings list order) but COMPUTED ONLY
+// WHERE ACTIVE: syncDetectorFacts skips a sync detector whose
+// registered types are all outside the caller's ActiveSync filter, so
+// stock projects (the default active set) never pay the fifth render.
+// A trace-less failure contributes NO row (the Detector contract: a
+// result with no fact under a type carries no row; an empty hash
+// never enters the registry).
+type AssertionStrictDetector struct {
+	cfg FingerprintConfig // the boot config (M/N/exclude are boot-global — facts freeze at first write)
+}
+
+// NewAssertionStrictDetector builds the assertion-strict detector over
+// the boot config.
+func NewAssertionStrictDetector(cfg FingerprintConfig) *AssertionStrictDetector {
+	return &AssertionStrictDetector{cfg: cfg}
+}
+
+func (d *AssertionStrictDetector) ID() string                   { return DetectorIDAssertionStrict }
+func (d *AssertionStrictDetector) Placement() DetectorPlacement { return PlacementSync }
+
+func (d *AssertionStrictDetector) Types() []DetectorType {
+	return []DetectorType{{Name: FPTypeAssertionStrict, Role: RolePrimary, Confidence: ConfidenceHigh,
+		Strictness: StrictnessAssertion, Refines: []string{FPTypeTop}, Warning: AssertionStrictWarning}}
+}
+
+func (d *AssertionStrictDetector) Needs() []DetectorNeed {
+	return []DetectorNeed{NeedStatus, NeedMessage, NeedTrace} // NO stable_key — the strict key is unscoped
+}
+
+func (d *AssertionStrictDetector) ConfigSchema() json.RawMessage { return nil }
+
+func (d *AssertionStrictDetector) Detect(_ context.Context, batch []FingerprintRequest, _ json.RawMessage) ([]ResultTypedFingerprints, error) {
+	out := make([]ResultTypedFingerprints, 0, len(batch))
+	for _, r := range batch {
+		facts := []TypedFingerprint{}
+		if k := AssertionStrictKey(d.cfg, r.Status, r.Message, r.Trace); k != "" {
+			facts = append(facts, TypedFingerprint{Type: FPTypeAssertionStrict, Hash: k})
+		}
+		out = append(out, ResultTypedFingerprints{ResultID: r.ResultID, Facts: facts})
 	}
 	return out, nil
 }
@@ -335,7 +414,7 @@ func (r *DetectorRegistry) DetectorOfType(fpType string) (Detector, bool) {
 // without an instance.
 var builtinSyncTypes = map[string]bool{
 	FPTypeTop: true, FPTypeBottom: true, FPTypeCaseTop: true, FPTypeCaseBottom: true,
-	FPTypeMessage: true,
+	FPTypeMessage: true, FPTypeAssertionStrict: true,
 }
 
 // IsSyncType answers whether fpType names a SYNC placement type (a

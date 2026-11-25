@@ -176,11 +176,29 @@ func TestHungPluginFallsBackToBuiltin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the confirm kicks a BACKGROUND re-triage members pass (the X7
+	// enrichment) that races the very next ingest if left running —
+	// wait it out before the park phase so the parked result's fate is
+	// the live matcher's alone.
+	for i := 0; i < 1000; i++ {
+		e.svc.retriMu.Lock()
+		lane := e.svc.retriLanes["p1"]
+		busy := lane != nil && lane.running
+		e.svc.retriMu.Unlock()
+		if !busy {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	// NOW select the hung plugin's type and ingest the same shape: the
 	// hook hangs; the batch completes within the budget (the timeout
-	// bounds it), nothing plugin-typed stores, and matching falls back
-	// to the builtin rule — the failure still attaches to the defect.
+	// bounds it), nothing plugin-typed stores, and — THE PARK LAW
+	// (add-async-detector-substrate): a TIMEOUT is TRANSIENT, so with
+	// the default park window the result PARKS (no attach; the queue's
+	// row stands under the fallback identity; the sweep re-drives the
+	// match when the cause clears or resolves the fallback at the
+	// bound).
 	e.setPolicy(t, "p1", `{"plugin_types":["plugin:hung-shape"],"match_type":"plugin:hung-shape"}`)
 	start := time.Now()
 	e.seedResultFull(t, "h2", "hc2", "failed", msg, trace)
@@ -188,8 +206,16 @@ func TestHungPluginFallsBackToBuiltin(t *testing.T) {
 	if d := time.Since(start); d > 30*time.Second {
 		t.Fatalf("a hung hook must bound one batch by its timeout, took %s", d)
 	}
-	if got := e.resultDefect(t, "h2"); got != out.DefectID {
-		t.Fatalf("builtin matching must hold while the plugin hangs: attached to %q, want %s", got, out.DefectID)
+	if got := e.resultDefect(t, "h2"); got != "" {
+		t.Fatalf("a transient timeout must park (suggestions only), attached to %q", got)
+	}
+	var cause string
+	if err := e.d.Read.QueryRowContext(ctx,
+		`SELECT cause FROM result_fp_parks WHERE result_id = 'h2' AND fp_type = 'plugin:hung-shape'`).Scan(&cause); err != nil || cause != ParkCauseTimeout {
+		t.Fatalf("the hung plugin's park: cause=%q err=%v, want %q", cause, err, ParkCauseTimeout)
+	}
+	if sg2 := e.openFingerprintSuggestion(t); sg2 == nil {
+		t.Fatal("the parked result's queue row must stand under the fallback identity")
 	}
 	var n int
 	if err := e.d.Read.QueryRowContext(ctx,
@@ -205,6 +231,18 @@ func TestHungPluginFallsBackToBuiltin(t *testing.T) {
 	// health is down: the availability read answers false
 	if e.svc.asyncTypeAvailable("plugin:hung-shape") {
 		t.Fatal("the hung hook's type must read unavailable")
+	}
+
+	// THE PARK OFF (triage.async_park_max_ms = 0): every transient
+	// unavailability resolves as the deterministic path does — the
+	// IMMEDIATE builtin fallback (the pre-park law, preserved under the
+	// knob): the next same-shape failure attaches to the defect while
+	// the plugin still hangs.
+	e.svc.cfg.AsyncParkMaxMs = 0
+	e.seedResultFull(t, "h3", "hc3", "failed", msg, trace)
+	e.poll(t)
+	if got := e.resultDefect(t, "h3"); got != out.DefectID {
+		t.Fatalf("builtin matching must hold while the plugin hangs (park off): attached to %q, want %s", got, out.DefectID)
 	}
 }
 

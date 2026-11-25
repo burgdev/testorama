@@ -490,9 +490,9 @@ func (s *Service) storeWindowFacts(ctx context.Context, project string, facts []
 				continue
 			}
 			res, err := tx.ExecContext(ctx, s.db.Rebind(
-				`INSERT INTO result_fingerprints (result_id, org_id, project_id, fp_type, hash, created_at)
-				 VALUES (?, (SELECT COALESCE(org_id,'org_00000000000000000000000001') FROM test_results WHERE id = ?), ?, ?, ?, ?)
-				 ON CONFLICT (result_id, fp_type) DO NOTHING`),
+				`INSERT INTO result_fingerprints (result_id, org_id, project_id, fp_type, detector_id, fp_gen, hash, created_at)
+				 VALUES (?, (SELECT COALESCE(org_id,'org_00000000000000000000000001') FROM test_results WHERE id = ?), ?, ?, '', '', ?, ?)
+				 ON CONFLICT (result_id, fp_type, detector_id, fp_gen) DO NOTHING`),
 				rf.ResultID, rf.ResultID, project, f.Type, f.Hash, now)
 			if err != nil {
 				return 0, fmt.Errorf("store window fingerprint %s [%s]: %w", rf.ResultID, f.Type, err)

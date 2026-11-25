@@ -266,7 +266,7 @@ func (s *Service) voidDefectForMergeTx(ctx context.Context, tx *sql.Tx, seq *ids
 		}
 		in.project = src.ProjectID
 		queue = append(queue, pinned{in: in})
-		fpType := s.matchTypeForInput(cfg, in)
+		fpType := s.matchTypeForInput(ctx, tx, cfg, in)
 		fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
 		if fp != "" {
 			if _, ok := pinnedSeen[fp]; !ok {

@@ -426,13 +426,16 @@ func (s *Service) defectTxVis(ctx context.Context, tx *sql.Tx, project, id strin
 // known defect keeps receiving while an older fixed one waits to verify).
 // Overridden defects are excluded: their computed fingerprint is
 // abandoned, not claimed - failures of that shape fall through to
-// suggestions (the no-resurrection rule).
+// suggestions (the no-resurrection rule). A FALLBACK-born defect
+// (add-async-detector-substrate) is a full candidate — the identity
+// predicate matches computed and fallback alike (only 'override'
+// abandons the computed shape).
 func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fpType, fingerprint string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
 	// nosemgrep: go-sql-string-concat
 	row := tx.QueryRowContext(ctx, s.db.Rebind(`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND fingerprint = ? AND fp_type = ? AND state IN `+activeDefectStates+`
-		   AND match_source = 'computed'
+		   AND match_source IN ('computed', 'fallback')
 		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at
 		 LIMIT 1`), project, fingerprint, fpType)
 	d, err := scanDefect(row)

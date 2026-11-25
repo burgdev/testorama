@@ -89,15 +89,33 @@ type Service struct {
 	overrideLoadCount atomic.Int64
 	// The plugin fingerprint hook state (fingerprint_hook.go): the
 	// attached hook snapshot, per-hook health (flipped by the consumer's
-	// batch calls) and the type->hook ownership map. Matching consults
-	// asyncTypeAvailable before an async-typed selector participates —
-	// a down hook degrades its types to the builtin rule, never to a
-	// silent over-split.
+	// batch calls, carrying the failure KIND since
+	// add-async-detector-substrate) and the type->hook ownership map.
+	// Matching consults asyncTypeAvailable before an async-typed
+	// selector participates — a down hook degrades its types to the
+	// builtin rule, never to a silent over-split.
 	fpHookMu     sync.RWMutex
 	fpHooks      []FingerprintHook
-	fpHookHealth map[string]bool
+	fpHookHealth map[string]fpOutcome
 	fpHookOwner  map[string]string
 	fpHookWarnAt map[string]int64
+	// breakerMu + breakers are the detector breaker's live state
+	// (breaker.go, add-async-detector-substrate): per (org, producer),
+	// the consumer's memory (the single async driver), under the hook
+	// mutex's sibling. Transitions write audit rows — the audit is the
+	// persistent record; the map is machinery state, not settings.
+	breakerMu sync.Mutex
+	breakers  map[breakKey]*breakerState
+	// parkState is the missing-facts sweep's lazy queue (park.go): the
+	// due chunk discovered per drain, one unit resolved per sweep tick.
+	parkState parkSweepState
+	// jsDetectorsOn answers whether the JS detector runtime is enabled
+	// (S5's triage.js_detectors boot key — NOT this slice's config
+	// surface). Nil reads false; until S5 wires the runtime no js:
+	// owner can register, so every js: name classifies unregistered
+	// (the canonical ruling: a switched-off runtime's entries resolve
+	// as unregistered).
+	jsDetectorsOn func() bool
 	// detectors is the Detector registry (add-detector-interface): the
 	// ONE placement authority (the vocabulary law — IsAsyncType), the
 	// sync fact seeding (every sync detector's Detect rides the ingest
@@ -108,21 +126,81 @@ type Service struct {
 }
 
 // NewService builds the service with the builtin detector registry
-// (the fingerprint and message reference implementations — the
-// detector platform's slice-1 migration; their formulas are the
-// historical functions, byte-identical, the equivalence oracle's
-// gate).
+// (the fingerprint, message and assertion-strict reference
+// implementations — the detector platform's slice-1 migration plus
+// the fifth window's own detector (add-assertion-strict, registered
+// third: registration order = the settings list order); their
+// formulas are the historical functions, byte-identical, the
+// equivalence oracle's gate).
 func NewService(d *db.DB, cfg Settings) *Service {
 	return &Service{
 		db: d, cfg: cfg, log: slog.Default(),
+		breakers: map[breakKey]*breakerState{},
 		detectors: NewDetectorRegistry(
 			NewFingerprintDetector(cfg.Fingerprint),
 			NewMessageDetector(cfg.Fingerprint),
+			NewAssertionStrictDetector(cfg.Fingerprint),
 		),
 	}
 }
 
+// jsRuntimeEnabled answers the JS runtime gate (nil = the runtime does
+// not exist — S5 wires triage.js_detectors).
+func (s *Service) jsRuntimeEnabled() bool {
+	return s.jsDetectorsOn != nil && s.jsDetectorsOn()
+}
+
+// asyncProducerOf answers the producer id owning one async type: a
+// registered async detector, else the attached hook ("", false when
+// no producer owns the name — the unregistered classification).
+func (s *Service) asyncProducerOf(fpType string) (string, bool) {
+	if d, ok := s.detectors.DetectorOfType(fpType); ok && d.Placement() == PlacementAsync {
+		return d.ID(), true
+	}
+	if id, ok := s.asyncHookOwner(fpType); ok && id != "" {
+		return id, true
+	}
+	return "", false
+}
+
+// asyncFactGen answers the generation an async type's facts speak
+// under its CURRENT producer: the per-(project, detector) generation
+// marker (detector_config.go) as a string — ” until a bump exists
+// (gen-0 / builtin), so async facts write (” until the marker
+// lands). The read is a best-effort point read (the settings row); a
+// read failure answers ” — the gen-0 posture, never a failed match.
+func (s *Service) asyncFactGen(ctx context.Context, project, detectorID string) string {
+	if detectorID == "" {
+		return ""
+	}
+	m := s.readGenMarker(ctx, project, detectorID)
+	if m.Generation <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d", m.Generation)
+}
+
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
+
+// confirmMintIsFallbackBorn answers whether a suggestion row's confirm
+// mints a fallback-born defect: the project's CURRENT primary is an
+// async selection and the row's stored type is a builtin window (or
+// the derived "" — the legacy shapes) — i.e. the row carries the
+// FALLBACK identity (the parked queue row, the deterministic
+// fallback's miss row). Only 'override' abandons the computed shape;
+// 'fallback' defects are computed-shaped for every identity rule.
+// LIMIT (the S4a review's minor): the birth is inferred from the
+// ROW'S OWN SHAPE — a suggestion minted under a SYNC primary before
+// the project switched to an async primary, confirmed after, reads
+// builtin-shaped and is born 'fallback'. That matches the row-shape
+// ruling (the row is what the confirm consumes); a history-true
+// birth would need the mint-time policy snapshotted per row.
+func (s *Service) confirmMintIsFallbackBorn(cfg FingerprintConfig, sgFpType string) bool {
+	if !s.detectors.AsyncSelection(cfg.MatchType) {
+		return false
+	}
+	return sgFpType == "" || isBuiltinWindow(fpTypeOrTop(sgFpType))
+}
 
 // milestoneOfRun resolves a run's milestone through the hook ("" — nil
 // hook, unknown run, or a read error — means no stamp). Best-effort by
@@ -977,9 +1055,21 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 			// custom row in the same transaction — no window where the
 			// computed fingerprint claims. The abandoned fingerprint is
 			// unclaimed from the first moment (the ownership rule).
+			//
+			// THE FALLBACK BIRTH (add-async-detector-substrate): a defect
+			// minted by the fallback tier — a suggestion row minted under
+			// the declared builtin fallback while the async primary was
+			// deterministically unavailable or parked — is BORN
+			// match_source 'fallback'. The signal is the row's own shape:
+			// under an async primary, every builtin-shaped suggestion row
+			// is a fallback-tier row (a fact-backed miss would carry the
+			// async type itself); the confirm re-resolves the CURRENT
+			// policy, so the birth follows the world the row lives in.
 			matchSource := MatchComputed
 			if effPattern != nil {
 				matchSource = MatchOverride
+			} else if s.confirmMintIsFallbackBorn(cfg, sg.FpType) {
+				matchSource = MatchFallback
 			}
 			// ID grammar (the 4.2 finding class): defects.id is VARCHAR(30)
 			// and takes the dfc_-prefixed 26-char ULID body — ids.New()'s

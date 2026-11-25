@@ -2087,7 +2087,7 @@ func buildSchemas() map[string]any {
 			}),
 		}, "new_testruns", "new_testcases", "open_defects", "suggested_defects"),
 		"SettingsSet": obj("", map[string]any{
-			"values": mapof("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated, as are known domain keys (stale_after_days, resolution_policy, fingerprint_policy, cases.version_label)", nil),
+			"values": mapof("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated, as are known domain keys (stale_after_days, resolution_policy, fingerprint_policy, cases.version_label); fingerprint_policy's window vocabulary: top | bottom | case_top | case_bottom | assertion_strict | plugin:<id> | js:<g|s|p>.<slug> (fallback: the four concrete windows only — assertion_strict has holes, trace-less failures mint no fact); assertion_strict warns: line numbers and literal values split groups — identical messages at different lines or with different values are different defects", nil),
 		}, "values"),
 		"LabelKind": obj("", map[string]any{
 			"kind": str("label kind (e.g. suite, epic, owner)"), "displayName": str("display name (empty = the kind)"),

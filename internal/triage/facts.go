@@ -57,10 +57,14 @@ func (s *Service) SeedResultFingerprintsTx(ctx context.Context, tx *sql.Tx, in F
 	facts := s.syncDetectorFacts(ctx, in)
 	now := nowMillis()
 	for _, f := range facts {
+		// THE IDENTITY STAMP (add-async-detector-substrate): the sync
+		// builtins write ('', '') — gen-0, the formula itself the
+		// producer — and the conflict target is the versioned four-column
+		// PK.
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
-			`INSERT INTO result_fingerprints (result_id, org_id, project_id, fp_type, hash, created_at)
-			 VALUES (?, (SELECT COALESCE(org_id,'org_00000000000000000000000001') FROM test_results WHERE id = ?), ?, ?, ?, ?)
-			 ON CONFLICT (result_id, fp_type) DO NOTHING`),
+			`INSERT INTO result_fingerprints (result_id, org_id, project_id, fp_type, detector_id, fp_gen, hash, created_at)
+			 VALUES (?, (SELECT COALESCE(org_id,'org_00000000000000000000000001') FROM test_results WHERE id = ?), ?, ?, '', '', ?, ?)
+			 ON CONFLICT (result_id, fp_type, detector_id, fp_gen) DO NOTHING`),
 			in.ResultID, in.ResultID, in.ProjectID, f.Type, f.Hash, now); err != nil {
 			return fmt.Errorf("seed result fingerprint %s [%s]: %w", in.ResultID, f.Type, err)
 		}
@@ -94,6 +98,16 @@ func (s *Service) syncDetectorFacts(ctx context.Context, in FactSeedInput) []Typ
 	for _, d := range s.detectors.Detectors() {
 		if d.Placement() != PlacementSync {
 			continue // the async placement: the consumer's batched pre-pass, never here
+		}
+		if active != nil && !detectorTypesActive(d, active) {
+			// the DETECTOR-granularity skip (add-assertion-strict): a sync
+			// detector whose registered types are ALL outside the caller's
+			// ActiveSync filter is not called at all — stock projects (the
+			// default active set) never pay the fifth render. The
+			// nil-ActiveSync callers (the legacy full set — the pre-facts
+			// branch of shapesOfResultTx) still get every detector, which is
+			// correct there: the full set is the full set.
+			continue
 		}
 		ans, err := d.Detect(ctx, []FingerprintRequest{req}, nil)
 		if err != nil {
@@ -159,6 +173,22 @@ func resultFactsIncompleteTx(ctx context.Context, q factsQuerier, rebind func(st
 	if len(syncTypes) == 0 {
 		return false, nil
 	}
+	// THE HOLE RULE (the S3 review's fix 1): a HOLE-ABLE type
+	// (assertion_strict) legitimately has NO row for a trace-less
+	// failure (its §6 no-fact) — counting it as expected would mark
+	// such results incomplete forever and churn write-tx re-renders
+	// whose inserts all no-op. The incompleteness bar is the
+	// ALWAYS-PRESENT sync types only; a strict row, when present,
+	// simply pads the count harmless above the bar.
+	expected := 0
+	for _, t := range syncTypes {
+		if t != FPTypeAssertionStrict {
+			expected++
+		}
+	}
+	if expected == 0 {
+		return false, nil
+	}
 	ph := make([]string, len(syncTypes))
 	args := make([]any, 0, len(syncTypes)+1)
 	args = append(args, resultID)
@@ -171,7 +201,7 @@ func resultFactsIncompleteTx(ctx context.Context, q factsQuerier, rebind func(st
 		`SELECT COUNT(*) FROM result_fingerprints WHERE result_id = ? AND fp_type IN (`+strings.Join(ph, ",")+`)`), args...).Scan(&n); err != nil {
 		return false, fmt.Errorf("probe result fingerprints %s: %w", resultID, err)
 	}
-	return n < len(syncTypes), nil
+	return n < expected, nil
 }
 
 // shapesOfResultTx answers one result's typed shape identities for
@@ -199,6 +229,19 @@ func (s *Service) shapesOfResultTx(ctx context.Context, q factsQuerier, rebind f
 		out = append(out, fpShape{fpType: f.Type, hash: f.Hash})
 	}
 	return out
+}
+
+// detectorTypesActive answers whether ANY of the detector's registered
+// types is inside the active set — the detector-granularity skip's
+// probe (add-assertion-strict): compute-when-active is honored at
+// DETECTOR granularity, so a whole-detector miss costs zero renders.
+func detectorTypesActive(d Detector, active map[string]bool) bool {
+	for _, t := range d.Types() {
+		if active[t.Name] {
+			return true
+		}
+	}
+	return false
 }
 
 // SeedFingerprintsIfMissing heals one result's ACTIVE facts when its
@@ -266,12 +309,23 @@ func (s *Service) confirmedShapes(ctx context.Context, project, resultID, fpType
 
 // StorePluginFacts writes ONE hook answer's async-typed facts (the
 // async consumer's post-hook step, its own transaction — never the
-// ingest tx). Only types the project's policy gated on are stored (the
+// ingest tx). THE SEAM FLIP (add-async-detector-substrate): the
+// answer field is READ AS A KEY (readable, ≤512B, valid UTF-8 — the
+// Key-cap law); the HOST computes the stored hash
+// (HostHashKey — hex(sha256(domainTag(type, detector_id, fp_gen) ||
+// key))), so no producer ever mints a stored hash. Every row stamps
+// its FULL identity: the PRODUCING hook's id (or the registered async
+// detector's) + its current generation marker (” until a bump
+// exists). Only types the project's policy gated on are stored (the
 // settings gate; sync-detector names and malformed type names from a
 // hook are ignored via the registry's placement answer — a plugin may
-// name shapes in the async family, never the builtin vocabulary), and
+// name shapes in the async family, never the builtin vocabulary),
 // existing rows are never rewritten (facts are frozen at first write;
-// a plugin version change re-keys through its own type name). Answers
+// a plugin version change re-keys through its own identity), and THE
+// CAP (triage.detector_max_types) truncates a result's async facts
+// beyond the cap with a rate-limited log (the truncate-with-log: a
+// producer registering more types than the cap never grows rows past
+// it — the per-failure stored count rides this store gate). Answers
 // how many rows landed (the report/log surface).
 func (s *Service) StorePluginFacts(ctx context.Context, project string, facts []ResultTypedFingerprints) (int, error) {
 	stored := 0
@@ -293,30 +347,82 @@ func (s *Service) StorePluginFacts(ctx context.Context, project string, facts []
 	if len(enabled) == 0 {
 		return 0, nil
 	}
+	// The generation markers resolve once per producer this call.
+	genOf := map[string]string{}
+	genFor := func(producer string) string {
+		if g, ok := genOf[producer]; ok {
+			return g
+		}
+		g := s.asyncFactGen(ctx, project, producer)
+		genOf[producer] = g
+		return g
+	}
+	// THE CAP's per-result counter: distinct async types already written
+	// for this result — the in-call set PLUS the rows earlier calls
+	// stored (one lazy indexed count per result per call, loaded when a
+	// NEW type first appears; rows from earlier calls ride the frozen-
+	// at-first-write law — a re-answer never duplicates).
+	typesOf := map[string]map[string]bool{}
+	asyncCount := map[string]int{}
 	for _, rf := range facts {
+		if typesOf[rf.ResultID] == nil {
+			typesOf[rf.ResultID] = map[string]bool{}
+		}
 		for _, f := range rf.Facts {
 			// THE REGISTRY GATE (the vocabulary law — placement answered by
 			// IsAsyncType, never the prefix): a hook's answer stores only
-			// under an async placement — a builtin/sync name (the four
-			// windows, the message identity) or an unknown spelling never
-			// lands through the async path, and the settings gate must have
+			// under an async placement — a builtin/sync name (the windows,
+			// the message identity) or an unknown spelling never lands
+			// through the async path, and the settings gate must have
 			// enabled the type besides.
 			if !s.detectors.IsAsyncType(f.Type) || !enabled[f.Type] {
 				continue
 			}
-			if f.Hash == "" {
+			// THE KEY-CAP LAW: the answer is a readable key — anything else
+			// (empty, oversize, invalid UTF-8) contributes nothing.
+			if !ValidProducerKey(f.Hash) {
+				s.capWarn(project, f.Type, "a producer answer failed the Key-cap law (non-empty, ≤512B, valid UTF-8) — its fact stores nothing")
 				continue
 			}
+			// THE PRODUCER: the type's owner resolves (registered async
+			// detector or attached hook); an unowned type never stores
+			// (the unregistered classification's store-side twin).
+			producer, owned := s.asyncProducerOf(f.Type)
+			if !owned {
+				continue
+			}
+			// THE CAP: stored async types per failure beyond the builtins ≤
+			// detector_max_types — the overflow drops with a rate-limited
+			// log (the millions bar's async ceiling, enforced where rows
+			// would appear; the count spans earlier calls too — the stored
+			// count never exceeds the cap).
+			if !typesOf[rf.ResultID][f.Type] {
+				if _, cached := asyncCount[rf.ResultID]; !cached {
+					var n2 int
+					if cerr := tx.QueryRowContext(ctx, s.db.Rebind(
+						`SELECT COUNT(DISTINCT fp_type) FROM result_fingerprints WHERE result_id = ? AND detector_id <> ''`),
+						rf.ResultID).Scan(&n2); cerr != nil {
+						return 0, fmt.Errorf("cap probe %s: %w", rf.ResultID, cerr)
+					}
+					asyncCount[rf.ResultID] = n2
+				}
+				if asyncCount[rf.ResultID]+len(typesOf[rf.ResultID]) >= s.cfg.DetectorMaxTypes {
+					s.capWarn(project, f.Type, fmt.Sprintf("the detector cap (triage.detector_max_types=%d) dropped this type's fact — the stored async types per failure stay beyond the builtins at most the cap", s.cfg.DetectorMaxTypes))
+					continue
+				}
+			}
+			gen := genFor(producer)
 			res, err := tx.ExecContext(ctx, s.db.Rebind(
-				`INSERT INTO result_fingerprints (result_id, org_id, project_id, fp_type, hash, created_at)
-				 VALUES (?, (SELECT COALESCE(org_id,'org_00000000000000000000000001') FROM test_results WHERE id = ?), ?, ?, ?, ?)
-				 ON CONFLICT (result_id, fp_type) DO NOTHING`),
-				rf.ResultID, rf.ResultID, project, f.Type, f.Hash, now)
+				`INSERT INTO result_fingerprints (result_id, org_id, project_id, fp_type, detector_id, fp_gen, hash, created_at)
+				 VALUES (?, (SELECT COALESCE(org_id,'org_00000000000000000000000001') FROM test_results WHERE id = ?), ?, ?, ?, ?, ?, ?)
+				 ON CONFLICT (result_id, fp_type, detector_id, fp_gen) DO NOTHING`),
+				rf.ResultID, rf.ResultID, project, f.Type, producer, gen, HostHashKey(f.Type, producer, gen, f.Hash), now)
 			if err != nil {
 				return 0, fmt.Errorf("store plugin fingerprint %s [%s]: %w", rf.ResultID, f.Type, err)
 			}
 			if n, _ := res.RowsAffected(); n > 0 {
 				stored++
+				typesOf[rf.ResultID][f.Type] = true
 			}
 		}
 	}
@@ -324,6 +430,13 @@ func (s *Service) StorePluginFacts(ctx context.Context, project string, facts []
 		return 0, nil
 	}
 	return stored, tx.Commit()
+}
+
+// capWarn logs a cap/Key-cap drop, rate-limited per (project, type) —
+// a producer that persistently overflows logs once per window, never
+// per result (the hookFallbackWarn discipline).
+func (s *Service) capWarn(project, fpType, why string) {
+	s.hookFallbackWarn(fpType+"@"+project, why)
 }
 
 // ResultTypedFingerprints is one hook answer: a result plus its

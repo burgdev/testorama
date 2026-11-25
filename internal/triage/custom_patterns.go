@@ -486,6 +486,13 @@ func firstPatternTitle(messageRe, traceRe string) string {
 func (s *Service) setOverrideGateTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, actor, project, defectID string, on bool, excludePatternID string) (int, error) {
 	released := 0
 	if on {
+		// THE OVERRIDE GATE'S WHERE stays '= computed' BY RULING
+		// (add-async-detector-substrate, the match_source read-side
+		// sweep): fallback-born defects NEVER take a pattern override —
+		// the override path requires a computed defect; a fallback birth
+		// is the engine's honest "I could not compute" — a human pattern
+		// on top would claim a precision the birth never had (supersede
+		// via a new computed defect or resolve manually).
 		res, err := tx.ExecContext(ctx, s.db.Rebind(
 			`UPDATE defects SET match_source = 'override', updated_at = ? WHERE id = ? AND match_source = 'computed'`),
 			nowMillis(), defectID)
@@ -517,6 +524,10 @@ func (s *Service) setOverrideGateTx(ctx context.Context, tx *sql.Tx, seq *ids.Ev
 		return released, nil // another replace custom still routes the target
 	}
 	res, err := tx.ExecContext(ctx, s.db.Rebind(
+		// the revert therefore always writes 'computed' BY THE SAME
+		// RULING: only computed defects ever held 'override' (the set
+		// path above refuses fallback-born rows), so the clear path's
+		// WHERE can never strand a fallback birth in 'override'.
 		`UPDATE defects SET match_source = 'computed', updated_at = ? WHERE id = ? AND match_source = 'override'`),
 		nowMillis(), defectID)
 	if err != nil {

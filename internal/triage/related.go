@@ -26,7 +26,9 @@ import (
 // scope: top <-> bottom, case_top <-> case_bottom. Auto and plugin
 // selectors answer the unscoped bottom family — the raise chain is the
 // story the auto rule already tells for broken failures and the one a
-// plugin formula never names.
+// plugin formula never names. assertion_strict reads as the TOP family
+// the same way (the default arm: it refines top — its alternate
+// identity is the raise chain, never another strict key).
 func alternateAnchorOf(fpType string) string {
 	switch fpType {
 	case FPTypeBottom:
@@ -90,7 +92,9 @@ func (s *Service) RelatedByAlternateAnchor(ctx context.Context, project, defectI
 		 FROM defect_occurrences o1
 		 JOIN test_results r1 ON r1.id = o1.result_id AND r1.hidden = 0
 		 JOIN result_fingerprints f1 ON f1.result_id = o1.result_id AND f1.fp_type = ?
+		      AND f1.detector_id = '' AND f1.fp_gen = ''
 		 JOIN result_fingerprints f2 ON f2.project_id = f1.project_id AND f2.fp_type = f1.fp_type
+		      AND f2.detector_id = '' AND f2.fp_gen = ''
 		      AND f2.hash = f1.hash AND f2.result_id <> f1.result_id
 		 JOIN test_results r2 ON r2.id = f2.result_id AND r2.hidden = 0
 		      AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = r2.testrun_id AND lh.hidden = 1)

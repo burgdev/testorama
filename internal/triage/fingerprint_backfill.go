@@ -223,7 +223,7 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 					CASE d.state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END AS rank,
 					d.created_at
 				 FROM defects d
-				 WHERE d.match_source = 'computed' AND d.state IN `+activeDefectStates+` AND d.message_key <> ''
+				 WHERE d.match_source IN ('computed', 'fallback') AND d.state IN `+activeDefectStates+` AND d.message_key <> ''
 				   AND (CASE d.state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END > ?
 				     OR (CASE d.state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END = ?
 				         AND (d.created_at > ? OR (d.created_at = ? AND d.id > ?))))`+msgWhere+`

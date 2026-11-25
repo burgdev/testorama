@@ -52,6 +52,28 @@ type Settings struct {
 	SweepInterval time.Duration
 	// SuggestionTraceBound caps the stored sample trace (queue payload size).
 	SuggestionTraceBound int
+	// AsyncParkMaxMs is the async park window (add-async-detector-
+	// substrate): how long a result whose async primary is transiently
+	// unavailable or fact-less may park (suggestions only, no attach)
+	// before the sweep resolves it. Default 3_600_000 (1h); 0 DISABLES
+	// the park (every transient unavailability resolves as the
+	// deterministic path does — immediate fallback); the bound ties to
+	// the 24h reap horizon (validation refuses beyond it).
+	AsyncParkMaxMs int64
+	// DetectorBreakerThreshold is the detector breaker's trip point: N
+	// CONSECUTIVE non-ok producer batches (error, timeout, or a CPU-pool
+	// budget breach) open the breaker (default 5, bounds 2…100 — a
+	// success resets the streak; the consecutiveness is the window).
+	DetectorBreakerThreshold int
+	// DetectorBreakerCooldownMs is the breaker's auto-reset cooldown
+	// (default 600_000 = 10min, bounds 60_000…86_400_000): after it
+	// elapses one probe batch re-enters; a failure re-trips at once.
+	DetectorBreakerCooldownMs int64
+	// DetectorMaxTypes caps the stored async types per failure beyond the
+	// builtins (default 8, bounds 1…16; the enabled-list's own 16-entry
+	// cap stays the outer bound): the policy-write 400, and the store's
+	// per-result truncate-with-log.
+	DetectorMaxTypes int
 }
 
 // triageYAML is the config-dir file (validated strictly — unknown keys are
@@ -69,6 +91,13 @@ type triageYAML struct {
 	AutoMute         *bool    `yaml:"auto_mute_known"`
 	PollMS           *int     `yaml:"poll_interval_ms"`
 	SweepMS          *int     `yaml:"sweep_interval_ms"`
+	// the async substrate's knobs (add-async-detector-substrate):
+	// pointers so an explicitly configured 0 (the park's off switch)
+	// survives the overlay.
+	AsyncParkMaxMS        *int `yaml:"async_park_max_ms"`
+	DetectorBreakerThresh *int `yaml:"detector_breaker_threshold"`
+	DetectorBreakerCoolMS *int `yaml:"detector_breaker_cooldown_ms"`
+	DetectorMaxTypes      *int `yaml:"detector_max_types"`
 }
 
 const (
@@ -76,17 +105,27 @@ const (
 	defaultPoll         = time.Second
 	defaultSweep        = 15 * time.Second
 	defaultTraceBound   = 8 << 10
+	// The async substrate's shipped defaults (add-async-detector-
+	// substrate): 1h park, 5-failure trip, 10min cooldown, 8 async types.
+	defaultAsyncParkMaxMs           int64 = 3_600_000
+	defaultDetectorBreakerThreshold       = 5
+	defaultDetectorBreakerCoolMs    int64 = 600_000
+	defaultDetectorMaxTypes               = 8
 )
 
 // DefaultSettings returns the shipped, conservative defaults.
 func DefaultSettings() Settings {
 	return Settings{
-		Fingerprint:          FingerprintConfig{TraceLines: defaultTraceLines, MessageLines: defaultMessageLines},
-		VerifyWindow:         defaultVerifyWindow,
-		AutoMuteKnown:        true,
-		PollInterval:         defaultPoll,
-		SweepInterval:        defaultSweep,
-		SuggestionTraceBound: defaultTraceBound,
+		Fingerprint:               FingerprintConfig{TraceLines: defaultTraceLines, MessageLines: defaultMessageLines},
+		VerifyWindow:              defaultVerifyWindow,
+		AutoMuteKnown:             true,
+		PollInterval:              defaultPoll,
+		SweepInterval:             defaultSweep,
+		SuggestionTraceBound:      defaultTraceBound,
+		AsyncParkMaxMs:            defaultAsyncParkMaxMs,
+		DetectorBreakerThreshold:  defaultDetectorBreakerThreshold,
+		DetectorBreakerCooldownMs: defaultDetectorBreakerCoolMs,
+		DetectorMaxTypes:          defaultDetectorMaxTypes,
 	}
 }
 
@@ -170,6 +209,18 @@ func (s *Settings) applyFile(f triageYAML) error {
 	if f.SweepMS != nil && *f.SweepMS > 0 {
 		s.SweepInterval = time.Duration(*f.SweepMS) * time.Millisecond
 	}
+	if f.AsyncParkMaxMS != nil {
+		s.AsyncParkMaxMs = int64(*f.AsyncParkMaxMS)
+	}
+	if f.DetectorBreakerThresh != nil {
+		s.DetectorBreakerThreshold = *f.DetectorBreakerThresh
+	}
+	if f.DetectorBreakerCoolMS != nil {
+		s.DetectorBreakerCooldownMs = int64(*f.DetectorBreakerCoolMS)
+	}
+	if f.DetectorMaxTypes != nil {
+		s.DetectorMaxTypes = *f.DetectorMaxTypes
+	}
 	return nil
 }
 
@@ -251,6 +302,38 @@ func (s *Settings) applyEnv() error {
 	if v > 0 {
 		s.SweepInterval = time.Duration(v) * time.Millisecond
 	}
+	// the async substrate's env knobs (add-async-detector-substrate).
+	// The park window accepts an explicit 0 (the off switch), so the
+	// raw value is checked for presence first — an unset var never
+	// reaches the int parse's 0.
+	if raw := strings.TrimSpace(os.Getenv("TESTORAMA_TRIAGE_ASYNC_PARK_MAX_MS")); raw != "" {
+		n, nerr := strconv.ParseInt(raw, 10, 64)
+		if nerr != nil {
+			return fmt.Errorf("triage: TESTORAMA_TRIAGE_ASYNC_PARK_MAX_MS must be an integer, got %q", raw)
+		}
+		s.AsyncParkMaxMs = n
+	}
+	v, err = envInt("TESTORAMA_TRIAGE_DETECTOR_BREAKER_THRESHOLD")
+	if err != nil {
+		return err
+	}
+	if v > 0 {
+		s.DetectorBreakerThreshold = v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TESTORAMA_TRIAGE_DETECTOR_BREAKER_COOLDOWN_MS")); raw != "" {
+		n, nerr := strconv.ParseInt(raw, 10, 64)
+		if nerr != nil {
+			return fmt.Errorf("triage: TESTORAMA_TRIAGE_DETECTOR_BREAKER_COOLDOWN_MS must be an integer, got %q", raw)
+		}
+		s.DetectorBreakerCooldownMs = n
+	}
+	v, err = envInt("TESTORAMA_TRIAGE_DETECTOR_MAX_TYPES")
+	if err != nil {
+		return err
+	}
+	if v > 0 {
+		s.DetectorMaxTypes = v
+	}
 	return nil
 }
 
@@ -268,7 +351,7 @@ func (s *Settings) applyActiveTypes(entries []string) error {
 			continue
 		}
 		if !isBuiltinWindow(t) && !IsAsyncTypeName(t) {
-			return fmt.Errorf("triage: fingerprint.active entry %q must be top | bottom | case_top | case_bottom | plugin:<id> | js:<g|s|p>.<slug>", t)
+			return fmt.Errorf("triage: fingerprint.active entry %q must be top | bottom | case_top | case_bottom | assertion_strict | plugin:<id> | js:<g|s|p>.<slug>", t)
 		}
 		if seen[t] {
 			return fmt.Errorf("triage: fingerprint.active lists %q twice", t)
@@ -305,6 +388,22 @@ func (s *Settings) validate() error {
 	}
 	if s.PollInterval <= 0 || s.SweepInterval <= 0 || s.VerifyWindow <= 0 {
 		return fmt.Errorf("triage: intervals and verify window must be positive")
+	}
+	// the async substrate's bounds (add-async-detector-substrate). The
+	// park window's upper bound ties to the sweep's 24h reap horizon
+	// (a window longer than the horizon would resolve expired before it
+	// ever resolved fallback); 0 is legal — the park's off switch.
+	if s.AsyncParkMaxMs < 0 || s.AsyncParkMaxMs > 86_400_000 {
+		return fmt.Errorf("triage: async_park_max_ms must be 0…86400000 (0 disables the park; the ceiling is the 24h reap horizon), got %d", s.AsyncParkMaxMs)
+	}
+	if s.DetectorBreakerThreshold < 2 || s.DetectorBreakerThreshold > 100 {
+		return fmt.Errorf("triage: detector_breaker_threshold must be 2…100, got %d", s.DetectorBreakerThreshold)
+	}
+	if s.DetectorBreakerCooldownMs < 60_000 || s.DetectorBreakerCooldownMs > 86_400_000 {
+		return fmt.Errorf("triage: detector_breaker_cooldown_ms must be 60000…86400000, got %d", s.DetectorBreakerCooldownMs)
+	}
+	if s.DetectorMaxTypes < 1 || s.DetectorMaxTypes > 16 {
+		return fmt.Errorf("triage: detector_max_types must be 1…16, got %d", s.DetectorMaxTypes)
 	}
 	return nil
 }

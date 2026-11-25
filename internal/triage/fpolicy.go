@@ -132,8 +132,9 @@ type FingerprintPolicy struct {
 	// Enabled is the detection dialect's ACTIVE SET — the field
 	// PluginTypes spells legacy-side, EXTENDED by the owner's
 	// active-set ruling: ONE list over the fingerprint windows (top |
-	// bottom | case_top | case_bottom — the default being [top,
-	// bottom]) and the async families (plugin: | js:) whose facts
+	// bottom | case_top | case_bottom | assertion_strict — the default
+	// being [top, bottom]; assertion_strict is opt-in, the fifth
+	// window) and the async families (plugin: | js:) whose facts
 	// store per failing result. nil/absent = inherit; an EMPTY list
 	// is the DEFAULT active set with no async types ("empty means the
 	// default, never all" — the opt-out of async only, list-replaces);
@@ -247,12 +248,12 @@ func ParseFingerprintPolicy(raw []byte) (FingerprintPolicy, bool, error) {
 //
 // THE ACTIVE-SET RULING (the owner, 2026-11-21): enabled[] carries the
 // ACTIVE SET — the fingerprint windows (top | bottom | case_top |
-// case_bottom, the default being [top, bottom]) and the async families
-// (plugin: | js:) in ONE list. A layer spelling BOTH primary and
-// enabled must keep them coherent (the primary's windows inside the
-// list — an incoherent layer is the honest 400; across layers the
-// resolver's coherence law extends storage instead, never a silent
-// over-split).
+// case_bottom | assertion_strict, the default being [top, bottom]) and
+// the async families (plugin: | js:) in ONE list. A layer spelling
+// BOTH primary and enabled must keep them coherent (the primary's
+// windows inside the list — an incoherent layer is the honest 400;
+// across layers the resolver's coherence law extends storage instead,
+// never a silent over-split).
 func validateDetectionFields(p FingerprintPolicy) error {
 	if p.Primary != "" && !ValidFingerprintType(p.Primary) {
 		return fmt.Errorf("primary %q must be %s (a suggest-only type can never be a primary)", p.Primary, ValidFingerprintTypes())
@@ -262,13 +263,13 @@ func validateDetectionFields(p FingerprintPolicy) error {
 	}
 	for _, st := range p.Suggest {
 		if st != FPTypeMessage && !IsAsyncTypeName(st) {
-			return fmt.Errorf("suggest entry %q must be a suggest-role type (message or an async plugin:/js: name; the builtin windows are primaries)", st)
+			return fmt.Errorf("suggest entry %q must be a suggest-role type (message or an async plugin:/js: name; the builtin windows — including assertion_strict — are primaries)", st)
 		}
 	}
 	seenEnabled := map[string]bool{}
 	for _, et := range p.Enabled {
 		if !isBuiltinWindow(et) && !IsAsyncTypeName(et) {
-			return fmt.Errorf("enabled entry %q must be an active type (top | bottom | case_top | case_bottom | plugin:<id> | js:<g|s|p>.<slug>; the default is [top, bottom] and message is always on)", et)
+			return fmt.Errorf("enabled entry %q must be an active type (top | bottom | case_top | case_bottom | assertion_strict | plugin:<id> | js:<g|s|p>.<slug>; the default is [top, bottom] and message is always on)", et)
 		}
 		if seenEnabled[et] {
 			return fmt.Errorf("enabled entry %q listed twice (the active set is a set)", et)
@@ -297,12 +298,13 @@ func validateDetectionFields(p FingerprintPolicy) error {
 	return nil
 }
 
-// isBuiltinWindow answers whether t is one of the four fingerprint
-// windows (the owner's "all 4" — the primary-role builtin family the
-// active-set ruling governs).
+// isBuiltinWindow answers whether t is one of the primary-role builtin
+// fingerprint windows (the owner's "all 4" — plus assertion_strict,
+// the fifth window, add-assertion-strict: the active-set ruling's
+// enabled[] family; its facts are opt-in, never default-computed).
 func isBuiltinWindow(t string) bool {
 	switch t {
-	case FPTypeTop, FPTypeBottom, FPTypeCaseTop, FPTypeCaseBottom:
+	case FPTypeTop, FPTypeBottom, FPTypeCaseTop, FPTypeCaseBottom, FPTypeAssertionStrict:
 		return true
 	}
 	return false
@@ -317,7 +319,7 @@ func selectorWindows(sel string) []string {
 	switch sel {
 	case FPTypeAuto:
 		return []string{FPTypeTop, FPTypeBottom}
-	case FPTypeTop, FPTypeBottom, FPTypeCaseTop, FPTypeCaseBottom:
+	case FPTypeTop, FPTypeBottom, FPTypeCaseTop, FPTypeCaseBottom, FPTypeAssertionStrict:
 		return []string{sel}
 	}
 	return nil
@@ -327,7 +329,9 @@ func selectorWindows(sel string) []string {
 // a stored fact family that always exists (the four windows). "auto"
 // is a rule over types, not a type; an async name would inherit the
 // primary's own availability problem; the message identity is
-// suggest-only by law.
+// suggest-only by law; and assertion_strict has HOLES (trace-less
+// failures mint no fact — add-assertion-strict §6), so a fallback
+// selection could strand exactly the failures that need it.
 func validBuiltinFallback(t string) bool {
 	switch t {
 	case FPTypeTop, FPTypeBottom, FPTypeCaseTop, FPTypeCaseBottom:
@@ -351,7 +355,7 @@ func validDetectorID(id string) bool { return detectorIDRe.MatchString(id) }
 // ValidFingerprintTypes renders the match_type vocabulary for error
 // messages (the honest 400 names it).
 func ValidFingerprintTypes() string {
-	return "auto | top | bottom | case_top | case_bottom | plugin:<id>"
+	return "auto | top | bottom | case_top | case_bottom | assertion_strict | plugin:<id>"
 }
 
 // ValidateFingerprintPolicy checks a policy write: PARTIAL policies are
@@ -368,7 +372,22 @@ func ValidateFingerprintPolicy(p FingerprintPolicy) error {
 			return fmt.Errorf("plugin_types entry %q must be a plugin: type (plugin:<id>)", pt)
 		}
 	}
-	return validateDetectionFields(p)
+	if err := validateDetectionFields(p); err != nil {
+		return err
+	}
+	return nil
+}
+
+// countAsyncEntries counts the async-family entries of one enabled
+// list (the cap's unit — the builtin windows never count).
+func countAsyncEntries(enabled []string) int {
+	n := 0
+	for _, et := range enabled {
+		if IsAsyncTypeName(et) {
+			n++
+		}
+	}
+	return n
 }
 
 // GlobalFingerprintPolicy reads the global plane's stored policy (raw;
@@ -401,6 +420,19 @@ func (s *Service) GlobalFingerprintPolicy(ctx context.Context) (FingerprintPolic
 func (s *Service) SetGlobalFingerprintPolicy(ctx context.Context, actor string, p FingerprintPolicy) (FingerprintPolicy, error) {
 	if err := ValidateFingerprintPolicy(p); err != nil {
 		return p, badReq("fingerprint policy: %v", err)
+	}
+	// THE DETECTOR CAP, surface (a) — the policy WRITE (add-async-
+	// detector-substrate): a layer whose enabled[] (or legacy
+	// plugin_types) lists more ASYNC-FAMILY entries than
+	// triage.detector_max_types is the honest 400, the message naming
+	// the cap — stored async types per failure beyond the builtins stay
+	// at most the cap (the enabled-list's own 16-entry bound stays the
+	// outer limit). WRITE-ONLY BY DESIGN: the read-side parses stay
+	// shape-only, so a stored row written under a higher knob never
+	// breaks resolution when the knob is lowered — the STORE
+	// (StorePluginFacts' truncate-with-log) enforces the actual bound.
+	if async := countAsyncEntries(p.Enabled) + len(p.PluginTypes); async > s.cfg.DetectorMaxTypes {
+		return p, badReq("fingerprint policy: the layer lists %d async-family entries, at most triage.detector_max_types=%d (the stored async types per failure beyond the builtins — raise the knob to go higher)", async, s.cfg.DetectorMaxTypes)
 	}
 	if err := s.ValidateDetectionPolicy(p); err != nil {
 		return p, badReq("fingerprint policy: %v", err)

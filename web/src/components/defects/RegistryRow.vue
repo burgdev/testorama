@@ -449,6 +449,11 @@ defineExpose({
           class="ovr"
           title="Human pattern override: overrides match first, computed fingerprints after"
         >override</span>
+        <span
+          v-else-if="row.defect?.matchSource === 'fallback'"
+          class="ovr fb"
+          title="Matched via the declared fallback while the primary was down"
+        >fallback</span>
       </span>
     </button>
     <span
@@ -776,6 +781,12 @@ defineExpose({
   flex: none;
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-2xs);
+}
+/* the fallback chip: the same placement laws the override chip
+   follows (beside it in reading order), the muted intent — it is a
+   provenance mark, not a state */
+.ovr.fb {
+  color: var(--color-text-secondary);
 }
 .spark {
   flex: none;

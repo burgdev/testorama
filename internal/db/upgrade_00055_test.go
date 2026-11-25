@@ -50,6 +50,21 @@ var oldShape00055 = []string{
 	`CREATE TABLE test_cases (id TEXT PRIMARY KEY)`,
 	`CREATE TABLE test_results (id VARCHAR(30) PRIMARY KEY, defect_id VARCHAR(30) NOT NULL DEFAULT '')`,
 	`CREATE TABLE milestones (id VARCHAR(30) PRIMARY KEY)`,
+	// result_fingerprints @ 00051 (stamped applied in this world — every
+	// pre-00055 database had it; the fixture lacked it and 00058's
+	// versioned re-key walks provider.Up through the whole pending chain,
+	// exposing the gap):
+	`CREATE TABLE result_fingerprints (
+    result_id  VARCHAR(30) NOT NULL REFERENCES test_results(id) ON DELETE CASCADE,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
+    project_id TEXT NOT NULL,
+    fp_type    TEXT NOT NULL,
+    hash       TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (result_id, fp_type)
+)`,
+	`CREATE INDEX ix_result_fp ON result_fingerprints(project_id, fp_type, hash)`,
 
 	// defects @ 00002 pre-typed + 00036's root_cause_key (applied long
 	// before the typed era): fingerprint without its type column.

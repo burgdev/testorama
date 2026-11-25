@@ -10,6 +10,7 @@ package query
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -865,6 +866,44 @@ func TestCustomGroupingIconShape(t *testing.T) {
 // (the owner's ruling: the windows ride enabled[], message is always
 // on), mixing the dialects in one layer is the honest 400, and the
 // same-layer coherence law refuses an incoherent primary.
+// TestFingerprintPolicyDetectorCapKV — the detector cap's query-plane
+// mirror (add-async-detector-substrate): enabled[]'s ASYNC-family
+// entries beyond triage.detector_max_types (the same env knob the
+// triage package reads — one process, one cap) are the honest 400
+// naming the cap; windows never count; a raised knob widens both.
+func TestFingerprintPolicyDetectorCapKV(t *testing.T) {
+	// NOT parallel: t.Setenv (the shared env knob the mirror reads)
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	set := func(v any) *ingest.APIError {
+		return s.SetProjectSettings(ctx, model.DefaultOrgID, "proj", "alice",
+			map[string]json.RawMessage{FingerprintPolicyKey: mustJSON(t, v)})
+	}
+
+	// at the DEFAULT cap (8): nine async entries refuse
+	t.Setenv("TESTORAMA_TRIAGE_DETECTOR_MAX_TYPES", "")
+	tooMany := []any{"top", "bottom"}
+	for i := range 9 {
+		tooMany = append(tooMany, fmt.Sprintf("plugin:p%d", i))
+	}
+	if aerr := set(map[string]any{"enabled": tooMany}); aerr == nil ||
+		!strings.Contains(aerr.Error(), "triage.detector_max_types") {
+		t.Fatalf("the over-cap layer is the honest 400 naming the cap, got %v", aerr)
+	}
+	// windows never count toward the cap (the four + message-always-on
+	// ride free; the enabled list's own 16 bound stays the outer limit)
+	if aerr := set(map[string]any{"enabled": []any{"top", "bottom", "case_top", "case_bottom"}}); aerr != nil {
+		t.Fatalf("a windows-only layer writes: %v", aerr)
+	}
+	// a RAISED knob widens the mirror with the triage store
+	t.Setenv("TESTORAMA_TRIAGE_DETECTOR_MAX_TYPES", "12")
+	if aerr := set(map[string]any{"enabled": tooMany}); aerr != nil {
+		t.Fatalf("a raised cap accepts the same layer: %v", aerr)
+	}
+}
+
 func TestFingerprintPolicyDialectsKV(t *testing.T) {
 	t.Parallel()
 	s := newSettingsTestService(t)
@@ -920,5 +959,64 @@ func TestFingerprintPolicyDialectsKV(t *testing.T) {
 	// "all", not an error) — the owner's "empty means the default"
 	if aerr := set(map[string]any{"enabled": []any{}}); aerr != nil {
 		t.Fatalf("the empty active set must write (it spells the default [top, bottom]): %v", aerr)
+	}
+}
+
+// TestFingerprintPolicyAssertionStrictKV — the fifth window in the KV
+// plane's vocabulary (add-assertion-strict, the mirrored-vocabulary
+// law): enabled[] carries it, primary and the legacy match_type spell
+// it, suggest and the fallback refuse it (the holes rule), and the
+// same-layer coherence 400 names it.
+func TestFingerprintPolicyAssertionStrictKV(t *testing.T) {
+	t.Parallel()
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	set := func(v any) *ingest.APIError {
+		return s.SetProjectSettings(ctx, model.DefaultOrgID, "proj", "alice",
+			map[string]json.RawMessage{FingerprintPolicyKey: mustJSON(t, v)})
+	}
+
+	// enabled[] carries the fifth window
+	if aerr := set(map[string]any{"enabled": []any{"top", "bottom", "assertion_strict"}}); aerr != nil {
+		t.Fatalf("enabled[] must carry assertion_strict: %v", aerr)
+	}
+	// primary spells it (alone — the coherence law needs nothing without
+	// a same-layer enabled list), and so does the legacy match_type
+	if aerr := set(map[string]any{"primary": "assertion_strict"}); aerr != nil {
+		t.Fatalf("primary must spell assertion_strict: %v", aerr)
+	}
+	if aerr := set(map[string]any{"match_type": "assertion_strict"}); aerr != nil {
+		t.Fatalf("the legacy match_type must spell assertion_strict: %v", aerr)
+	}
+
+	// the refusals: suggest (a primary, not a routing hint), the
+	// fallback (the holes rule — the 400 names the FOUR), the kebab
+	// spelling (a detector id, never a type name), and the same-layer
+	// coherence 400 naming the fifth word
+	for name, v := range map[string]any{
+		"suggest strict":    map[string]any{"suggest": []any{"assertion_strict"}},
+		"fallback strict":   map[string]any{"fallback": "assertion_strict"},
+		"kebab spelling":    map[string]any{"enabled": []any{"assertion-strict"}},
+		"coherence missing": map[string]any{"primary": "assertion_strict", "enabled": []any{"top", "bottom"}},
+	} {
+		aerr := set(v)
+		if aerr == nil || aerr.Status != 400 {
+			t.Fatalf("%s must refuse 400, got %v", name, aerr)
+		}
+	}
+	// the refusal texts name the fifth word / the four fallbacks
+	aerr := set(map[string]any{"enabled": []any{"nope"}})
+	if aerr == nil || !strings.Contains(aerr.Message, "assertion_strict") {
+		t.Fatalf("the enabled 400 must name the fifth word: %v", aerr)
+	}
+	aerr = set(map[string]any{"fallback": "assertion_strict"})
+	if aerr == nil || !strings.Contains(aerr.Message, "top | bottom | case_top | case_bottom") {
+		t.Fatalf("the fallback 400 must name the four concrete windows: %v", aerr)
+	}
+	aerr = set(map[string]any{"primary": "assertion_strict", "enabled": []any{"top", "bottom"}})
+	if aerr == nil || !strings.Contains(aerr.Message, "assertion_strict") {
+		t.Fatalf("the coherence 400 must name the fifth word: %v", aerr)
 	}
 }

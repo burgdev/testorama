@@ -1,0 +1,114 @@
+{
+  "comment": "Assertion-strict fixtures (add-assertion-strict): every group's inputs hash to the SAME assertion_strict key (the only variation is masked noise — later frames' line numbers and paths, vendor frames, retry suffixes beyond M, CRLF endings — never the first message line's literals, never the first surviving RAW frame); every strict_pair hashes EQUAL under top and DIFFERENT under assertion_strict (the strictness is exactly the extras: a literal value, a quote style, the failing line's number).",
+  "groups": [
+    {
+      "name": "js assertion, literal-stable first line, noisy later frames",
+      "lang": "js",
+      "stable_key": "tc-checkout-1",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'",
+          "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)\n    at runTest (runner.js:100)"
+        },
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'",
+          "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:7)\n    at runTest (runner.js:3)"
+        },
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'\nretry 3 of 5 after 1200ms",
+          "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)\n    at Object.run (/repo/node_modules/playwright/index.js:881)\n    at runTest (runner.js:100)"
+        }
+      ]
+    },
+    {
+      "name": "js assertion, vendor preamble before the first surviving frame",
+      "lang": "js",
+      "stable_key": "tc-checkout-1",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'",
+          "trace": "    at Object.run (/repo/node_modules/playwright/index.js:881)\nAssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
+        },
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'",
+          "trace": "    at async run (/other/project/node_modules/@playwright/test/lib/runTest.js:51234)\nAssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
+        }
+      ]
+    },
+    {
+      "name": "python connection error, stable message and window",
+      "lang": "python",
+      "stable_key": "hist-py-login",
+      "status": "broken",
+      "inputs": [
+        {
+          "message": "ConnectionError: HTTPConnectionPool(host='api.local', port=8080): Max retries exceeded",
+          "trace": "Traceback (most recent call last):\n  File \"/app/tests/test_login.py\", line 17, in test_login\n    resp = client.post('/login')\nrequests.exceptions.ConnectionError: Max retries exceeded with /tmp/xyz123456789012345 (run 1731987200)"
+        },
+        {
+          "message": "ConnectionError: HTTPConnectionPool(host='api.local', port=8080): Max retries exceeded",
+          "trace": "Traceback (most recent call last):\n  File \"/app/tests/test_login.py\", line 42, in test_login\n    resp = client.post('/login')\nrequests.exceptions.ConnectionError: Max retries exceeded with /tmp/abc987654321098765 (run 1732073600)"
+        }
+      ]
+    },
+    {
+      "name": "crlf trace, one trailing CR stripped from the raw frame",
+      "lang": "generic",
+      "stable_key": "tc-crlf-9",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "expected 'OK'",
+          "trace": "AssertionError: boom\r\n    at ShopTests.checkout (shop.spec.ts:42)\r\n    at runTest (runner.js:100)"
+        },
+        {
+          "message": "expected 'OK'",
+          "trace": "AssertionError: boom\n    at ShopTests.checkout (shop.spec.ts:42)\n    at runTest (runner.js:100)"
+        }
+      ]
+    }
+  ],
+  "strict_pairs": [
+    {
+      "comment": "assertion literal value",
+      "stable_key": "tc-literal-1",
+      "status": "failed",
+      "a": {
+        "message": "expected 5",
+        "trace": "AssertionError\n    at ShopTests.checkout (shop.spec.ts:42)\n    at runTest (runner.js:100)"
+      },
+      "b": {
+        "message": "expected 6",
+        "trace": "AssertionError\n    at ShopTests.checkout (shop.spec.ts:42)\n    at runTest (runner.js:100)"
+      }
+    },
+    {
+      "comment": "quote style in the message literal",
+      "stable_key": "tc-quote-1",
+      "status": "failed",
+      "a": {
+        "message": "expected 'OK'",
+        "trace": "AssertionError\n    at ShopTests.checkout (shop.spec.ts:42)"
+      },
+      "b": {
+        "message": "expected \"OK\"",
+        "trace": "AssertionError\n    at ShopTests.checkout (shop.spec.ts:42)"
+      }
+    },
+    {
+      "comment": "the failing frame's line number",
+      "stable_key": "tc-line-1",
+      "status": "failed",
+      "a": {
+        "message": "expected 'OK'",
+        "trace": "    at ShopTests.checkout (shop.spec.ts:42)\n    at runTest (runner.js:100)"
+      },
+      "b": {
+        "message": "expected 'OK'",
+        "trace": "    at ShopTests.checkout (shop.spec.ts:99)\n    at runTest (runner.js:100)"
+      }
+    }
+  ]
+}

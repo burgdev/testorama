@@ -19,8 +19,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -319,11 +321,35 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 	return nil
 }
 
+// detectorMaxTypesCapMirror mirrors internal/triage's
+// triage.detector_max_types knob (add-async-detector-substrate): the
+// same env var (TESTORAMA_TRIAGE_DETECTOR_MAX_TYPES), the same bounds
+// (1…16), the same default (8) — one process, one cap; the yaml
+// spelling resolves inside the triage package's loader and shares the
+// env overlay's value there.
+func detectorMaxTypesCapMirror() int {
+	n := 8
+	if raw := strings.TrimSpace(os.Getenv("TESTORAMA_TRIAGE_DETECTOR_MAX_TYPES")); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil {
+			n = v
+		}
+	}
+	if n < 1 {
+		n = 1
+	}
+	if n > 16 {
+		n = 16
+	}
+	return n
+}
+
 // isQueryBuiltinWindow mirrors internal/triage's window vocabulary
-// (the four fingerprint windows — the active-set ruling's "all 4").
+// (the fingerprint windows — the active-set ruling's "all 4" — plus
+// assertion_strict, the fifth window, add-assertion-strict: opt-in
+// via enabled[], never default-computed).
 func isQueryBuiltinWindow(t string) bool {
 	switch t {
-	case "top", "bottom", "case_top", "case_bottom":
+	case "top", "bottom", "case_top", "case_bottom", "assertion_strict":
 		return true
 	}
 	return false
@@ -336,7 +362,7 @@ func querySelectorWindows(sel string) []string {
 	switch sel {
 	case "auto":
 		return []string{"top", "bottom"}
-	case "top", "bottom", "case_top", "case_bottom":
+	case "top", "bottom", "case_top", "case_bottom", "assertion_strict":
 		return []string{sel}
 	}
 	return nil
@@ -359,13 +385,14 @@ func validateLegacyPolicyField(k string, fv any) *ingest.APIError {
 		}
 	case "match_type":
 		// the matching-type selector (the typed world): auto | a
-		// concrete builtin | an async family name. Shape only — the
-		// async family's liveness and the role law are the triage
-		// package's call.
+		// concrete builtin (the four windows + assertion_strict — the
+		// fifth window, add-assertion-strict) | an async family name.
+		// Shape only — the async family's liveness and the role law are
+		// the triage package's call.
 		m, _ := fv.(string)
-		if m != "auto" && m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" &&
+		if m != "auto" && m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" && m != "assertion_strict" &&
 			!strings.HasPrefix(m, "plugin:") && !strings.HasPrefix(m, "js:") {
-			return badReq("bad-settings-value", "%s.match_type must be auto | top | bottom | case_top | case_bottom | plugin:<id>, got %q", FingerprintPolicyKey, m)
+			return badReq("bad-settings-value", "%s.match_type must be auto | top | bottom | case_top | case_bottom | assertion_strict | plugin:<id>, got %q", FingerprintPolicyKey, m)
 		}
 	case "plugin_types":
 		// the plugin-type compute gate: an array of plugin:<id> type
@@ -393,19 +420,23 @@ func validateDetectionPolicyField(k string, fv any) *ingest.APIError {
 	switch k {
 	case "primary":
 		// the primary selector: auto (the rule over stored types) | a
-		// concrete builtin | an async family name. "message" is
-		// deliberately absent — a suggest-only type can never be a
-		// primary (the role law; the triage-side parse rejects it too).
+		// concrete builtin (the four windows + assertion_strict) | an
+		// async family name. "message" is deliberately absent — a
+		// suggest-only type can never be a primary (the role law; the
+		// triage-side parse rejects it too).
 		m, _ := fv.(string)
-		if m != "auto" && m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" &&
+		if m != "auto" && m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" && m != "assertion_strict" &&
 			!strings.HasPrefix(m, "plugin:") && !strings.HasPrefix(m, "js:") {
-			return badReq("bad-settings-value", "%s.primary must be auto | top | bottom | case_top | case_bottom | plugin:<id>, got %q (a suggest-only type can never be a primary)", FingerprintPolicyKey, m)
+			return badReq("bad-settings-value", "%s.primary must be auto | top | bottom | case_top | case_bottom | assertion_strict | plugin:<id>, got %q (a suggest-only type can never be a primary)", FingerprintPolicyKey, m)
 		}
 	case "fallback":
 		// the DECLARED builtin fallback: a concrete builtin type — a
 		// stored fact family that always exists. auto is a rule over
 		// types, not a type; async names inherit the primary's own
-		// availability problem; message is suggest-only by law.
+		// availability problem; message is suggest-only by law; and
+		// assertion_strict has HOLES (trace-less failures mint no fact
+		// — add-assertion-strict §6), so a fallback selection could
+		// strand exactly the failures that need it: NOT accepted here.
 		m, _ := fv.(string)
 		if m != "top" && m != "bottom" && m != "case_top" && m != "case_bottom" {
 			return badReq("bad-settings-value", "%s.fallback must be top | bottom | case_top | case_bottom, got %q", FingerprintPolicyKey, m)
@@ -421,31 +452,51 @@ func validateDetectionPolicyField(k string, fv any) *ingest.APIError {
 		for _, e := range list {
 			s, ok := e.(string)
 			if !ok || (s != "message" && !strings.HasPrefix(s, "plugin:") && !strings.HasPrefix(s, "js:")) {
-				return badReq("bad-settings-value", "%s.suggest entries must be suggest-role types (message | plugin:<id> | js:<g|s|p>.<slug>); the builtin windows are primaries", FingerprintPolicyKey)
+				return badReq("bad-settings-value", "%s.suggest entries must be suggest-role types (message | plugin:<id> | js:<g|s|p>.<slug>); the builtin windows — including assertion_strict — are primaries", FingerprintPolicyKey)
 			}
 		}
 	case "enabled":
 		// the ACTIVE SET (the owner's ruling, 2026-11-21: "All 4 should
 		// be available, but per default only top and bottom should be
 		// active..."): ONE list over the fingerprint windows (top |
-		// bottom | case_top | case_bottom — the default being [top,
-		// bottom], which an EMPTY list also spells) and the async
+		// bottom | case_top | case_bottom | assertion_strict — the
+		// fifth window, add-assertion-strict, opt-in; the default being
+		// [top, bottom], which an EMPTY list also spells) and the async
 		// families (plugin:/js: — the old plugin_types spelling's
-		// detection-side name). A spelled list REPLACES the outer plane's
-		// (never unions); message is refused (the suggest backbone is
-		// always on, not a list entry).
+		// detection-side name). A spelled list REPLACES the outer
+		// plane's (never unions); message is refused (the suggest
+		// backbone is always on, not a list entry). NOTE for surfaces
+		// rendering this vocabulary: assertion_strict splits on line
+		// numbers and literal values (identical messages at different
+		// lines or with different values are different defects).
 		list, ok := fv.([]any)
 		if !ok {
-			return badReq("bad-settings-value", "%s.enabled must be an array of active types (top | bottom | case_top | case_bottom | plugin:<id> | js:<g|s|p>.<slug>; the default is [top, bottom])", FingerprintPolicyKey)
+			return badReq("bad-settings-value", "%s.enabled must be an array of active types (top | bottom | case_top | case_bottom | assertion_strict | plugin:<id> | js:<g|s|p>.<slug>; the default is [top, bottom])", FingerprintPolicyKey)
 		}
 		if len(list) > 16 {
 			return badReq("bad-settings-value", "%s.enabled lists %d entries, at most 16 (the active set is small by design)", FingerprintPolicyKey, len(list))
+		}
+		// THE DETECTOR CAP's query-plane mirror (add-async-detector-
+		// substrate, surface a): the async-family entries of enabled[]
+		// stay at most triage.detector_max_types — the same knob
+		// internal/triage's SetGlobalFingerprintPolicy enforces (the
+		// packages cannot import each other, so the shape is stated
+		// twice, cross-referenced; the VALUE rides the same env var the
+		// triage knob reads, one process one cap).
+		asyncN := 0
+		for _, e := range list {
+			if s, ok := e.(string); ok && (strings.HasPrefix(s, "plugin:") || strings.HasPrefix(s, "js:")) {
+				asyncN++
+			}
+		}
+		if asyncN > detectorMaxTypesCapMirror() {
+			return badReq("bad-settings-value", "%s.enabled lists %d async-family entries, at most triage.detector_max_types=%d (the stored async types per failure beyond the builtins — raise the knob to go higher)", FingerprintPolicyKey, asyncN, detectorMaxTypesCapMirror())
 		}
 		seen := map[string]bool{}
 		for _, e := range list {
 			s, ok := e.(string)
 			if !ok || (!isQueryBuiltinWindow(s) && !strings.HasPrefix(s, "plugin:") && !strings.HasPrefix(s, "js:")) || len(s) > 78 {
-				return badReq("bad-settings-value", "%s.enabled entries must be active types (top | bottom | case_top | case_bottom | plugin:<id> | js:<g|s|p>.<slug>); the default is [top, bottom] and message is always on", FingerprintPolicyKey)
+				return badReq("bad-settings-value", "%s.enabled entries must be active types (top | bottom | case_top | case_bottom | assertion_strict | plugin:<id> | js:<g|s|p>.<slug>); the default is [top, bottom] and message is always on", FingerprintPolicyKey)
 			}
 			if seen[s] {
 				return badReq("bad-settings-value", "%s.enabled lists %q twice (the active set is a set)", FingerprintPolicyKey, s)

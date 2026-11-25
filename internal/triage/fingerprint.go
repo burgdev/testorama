@@ -379,6 +379,16 @@ func NormalizeLine(line string) string {
 	return s
 }
 
+// literalsKeptLine is the LITERALS-KEPT render (add-assertion-strict
+// §4): TrimSpace → ToLower → whitespace collapse — and NOTHING ELSE.
+// The five masking replacements of NormalizeLine (`reUUID`→`<uuid>`,
+// `reEpochMs`/`reISOStamp`→`<ts>`, `reHex0x`/`reHexRun`→`<hex>`,
+// `reDuration`→`<dur>`, `reNumber`→`<n>`) and the quote strip
+// (`reQuote`) DO NOT RUN: numbers, hex, uuids, durations, timestamps
+// and the three quote characters survive as printed. "Literals kept"
+// means exactly this: case- and whitespace-insensitive,
+// value- and quote-SENSITIVE — `expected 5` ≠ `expected 6`;
+// `'OK'` ≠ `"OK"` ≠ `OK`.
 // messageLinesOf returns the first M normalized message lines (M =
 // MessageLines; empty lines keep their place — the hash input of the
 // historical single-line signature is unchanged at M=1).
@@ -392,6 +402,14 @@ func messageLinesOf(cfg FingerprintConfig, message string) []string {
 		out = append(out, NormalizeLine(raw))
 	}
 	return out
+}
+
+func literalsKeptLine(line string) string {
+	s := strings.TrimSpace(strings.ToLower(line))
+	if s == "" {
+		return ""
+	}
+	return reSpaces.ReplaceAllString(s, " ")
 }
 
 // survivingFrames returns the ordered DISTINCT surviving normalized
@@ -412,6 +430,60 @@ func survivingFrames(cfg FingerprintConfig, trace string) []string {
 		}
 		seen[norm] = true
 		out = append(out, norm)
+	}
+	return out
+}
+
+// literalsKeptLinesOf returns the first M LITERALS-KEPT message lines
+// (add-assertion-strict §4): the SAME split and the SAME first-M walk
+// as messageLinesOf, empty lines keeping their place — only the render
+// differs (the masks and the quote strip never run).
+func literalsKeptLinesOf(cfg FingerprintConfig, message string) []string {
+	m := cfg.messageLines()
+	out := make([]string, 0, min(m, 8))
+	for i, raw := range strings.Split(message, "\n") {
+		if i >= m {
+			break
+		}
+		out = append(out, literalsKeptLine(raw))
+	}
+	return out
+}
+
+// framePair is one surviving frame with its RAW origin tracked beside
+// the normalization (assertion-strict's §3/§5 columns of ONE pass).
+type framePair struct {
+	norm string
+	raw  string
+}
+
+// survivingFramesWithRaw is the survivingFrames pass re-run tracking
+// the raw line beside the normalized one (add-assertion-strict §5):
+// the SAME skip rules — blank after normalize, duplicate normalized,
+// excluded raw — so pairs[0].raw is the exact bytes of the trace line
+// that produced survivingFrames[0]. RAW means: the exact bytes of
+// strings.Split(trace, "\n")[i] with ONE suffix "\r" stripped (CRLF
+// tolerance) and NOTHING else — no trim, no case fold, no quote
+// strip, no masking, no whitespace collapse; invalid UTF-8 preserved
+// as bytes. The frame's printed line number (`shop.spec.ts:42`'s
+// `:42`) is inside these bytes.
+func survivingFramesWithRaw(cfg FingerprintConfig, trace string) []framePair {
+	seen := map[string]bool{}
+	out := make([]framePair, 0, cfg.lines())
+	for _, raw := range strings.Split(trace, "\n") {
+		norm := NormalizeLine(raw)
+		if norm == "" || seen[norm] {
+			continue
+		}
+		if isExcluded(cfg, raw) {
+			continue
+		}
+		seen[norm] = true
+		r := raw
+		if strings.HasSuffix(r, "\r") {
+			r = r[:len(r)-1]
+		}
+		out = append(out, framePair{norm: norm, raw: r})
 	}
 	return out
 }

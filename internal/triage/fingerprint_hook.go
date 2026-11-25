@@ -23,8 +23,7 @@ package triage
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -53,6 +52,14 @@ type FingerprintRequest struct {
 // — the settings gate and the match_type selector reference these
 // names); Fingerprints computes facts for a batch. Implementations must
 // be safe for concurrent calls and must not touch the database.
+//
+// THE SEAM CONTRACT (add-async-detector-substrate, the flip): the
+// answer field is READ AS A KEY — a readable, capped (≤512B), valid
+// UTF-8 string; the HOST computes and stores every hash
+// (host_hash.go: hex(sha256(domainTag(type, detector_id, fp_gen) ||
+// key))). No hash input, domain tag, or stored identity crosses the
+// seam in either direction: requests carry raw text fields ONLY,
+// answers are Keys, and no read API or error hands hash inputs back.
 type FingerprintHook interface {
 	ID() string
 	Types() []string
@@ -67,10 +74,10 @@ func (s *Service) AttachFingerprintHooks(hooks []FingerprintHook) {
 	defer s.fpHookMu.Unlock()
 	s.fpHooks = hooks
 	// fresh attach: everything healthy until a call says otherwise
-	s.fpHookHealth = map[string]bool{}
+	s.fpHookHealth = map[string]fpOutcome{}
 	s.fpHookOwner = map[string]string{}
 	for _, h := range hooks {
-		s.fpHookHealth[h.ID()] = true
+		s.fpHookHealth[h.ID()] = fpOutcomeOK
 		for _, t := range h.Types() {
 			s.fpHookOwner[t] = h.ID()
 		}
@@ -89,20 +96,53 @@ func (s *Service) fingerprintHooks() []FingerprintHook {
 	return out
 }
 
+// fpOutcome is one producer batch's outcome — the failure KIND rides
+// the health record (add-async-detector-substrate): ok | error |
+// timeout | budget (the 250ms-from-the-CPU-pool-slot breach — S5's
+// pool wires the signal, the enum and the breaker's counting accept
+// it now, the stated boundary; a budget breach is a failure like any
+// other: no facts stored + the breaker counts).
+type fpOutcome uint8
+
+const (
+	fpOutcomeOK fpOutcome = iota
+	fpOutcomeError
+	fpOutcomeTimeout
+	fpOutcomeBudget
+)
+
 // setHookHealth records one hook's batch outcome and answers whether
 // the state TRANSITIONED (the caller logs transitions only — a hook
 // that stays down logs once, not per batch).
-func (s *Service) setHookHealth(id string, ok bool) bool {
+func (s *Service) setHookHealth(id string, o fpOutcome) bool {
 	s.fpHookMu.Lock()
 	defer s.fpHookMu.Unlock()
 	was, tracked := s.fpHookHealth[id]
-	s.fpHookHealth[id] = ok
-	return !tracked || was != ok
+	s.fpHookHealth[id] = o
+	return !tracked || was != o
+}
+
+// hookHealthOf answers one producer's last batch outcome (untracked
+// reads ok — an unknown producer was never called; the registry's
+// owner check governs unregistered names).
+func (s *Service) hookHealthOf(id string) fpOutcome {
+	s.fpHookMu.RLock()
+	defer s.fpHookMu.RUnlock()
+	return s.fpHookHealth[id]
+}
+
+// asyncHookOwner answers the hook id owning one async type ("", false
+// when no attached hook owns it).
+func (s *Service) asyncHookOwner(fpType string) (string, bool) {
+	s.fpHookMu.RLock()
+	defer s.fpHookMu.RUnlock()
+	id, ok := s.fpHookOwner[fpType]
+	return id, ok
 }
 
 // asyncTypeAvailable answers whether one async type may participate
-// in matching NOW: a hook owns the type, is attached, and its last
-// batch answered (async producers today are the plugin hooks — the
+// in matching NOW: a producer owns the type, is attached, and its last
+// batch answered ok (async producers today are the plugin hooks — the
 // protocol adapter and the script runtime register through the same
 // registry as they land). Unattached/down → false → the selector
 // falls back to the builtin rule (ResolveMatchType).
@@ -110,7 +150,7 @@ func (s *Service) asyncTypeAvailable(fpType string) bool {
 	s.fpHookMu.RLock()
 	defer s.fpHookMu.RUnlock()
 	id, owned := s.fpHookOwner[fpType]
-	return owned && s.fpHookHealth[id]
+	return owned && s.fpHookHealth[id] == fpOutcomeOK
 }
 
 // hookFallbackWarn logs a plugin-type fallback (rate-limited per type —
@@ -133,30 +173,58 @@ func (s *Service) hookFallbackWarn(fpType, why string) {
 }
 
 // runFingerprintHooks is the consumer's batch step: one bounded call
-// per hook, answers merged. A hook that errors or exceeds the timeout
-// contributes NOTHING for the batch (its facts are simply absent —
-// stored facts are frozen at first write, so a late answer never
-// rewrites) and its health flips down (the rate-limited transition
-// log). The ctx the consumer holds is NOT the call ctx: each call gets
-// a fresh timeout so one batch's budget bounds every hook.
+// per hook, answers merged. THE BREAKER (add-async-detector-
+// substrate): while a producer's circuit is open for every org the
+// batch serves it is NOT CALLED (its outcome records as a skip — the
+// classification answers breaker_disabled). A hook that errors,
+// times out, or breaches the CPU-pool budget contributes NOTHING for
+// the batch (its facts are simply absent — stored facts are frozen at
+// first write, so a late answer never rewrites); its health flips to
+// the failure KIND and the breaker counts (per (org, producer)). The
+// ctx the consumer holds is NOT the call ctx: each call gets a fresh
+// timeout so one batch's budget bounds every hook.
 func (s *Service) runFingerprintHooks(ctx context.Context, batch []FingerprintRequest) []ResultTypedFingerprints {
 	hooks := s.fingerprintHooks()
 	if len(hooks) == 0 || len(batch) == 0 {
 		return nil
 	}
+	orgs := s.batchOrgsOf(ctx, batch)
 	var out []ResultTypedFingerprints
 	for _, h := range hooks {
+		blocked := false
+		for _, org := range orgs {
+			if s.breakerBlocks(ctx, s.db.Read, org, h.ID()) {
+				blocked = true
+				break
+			}
+		}
+		if blocked {
+			// while open the producer is NOT CALLED — no outcome, no
+			// breaker counting (the circuit already spoke)
+			continue
+		}
 		callCtx, cancel := context.WithTimeout(ctx, FingerprintHookTimeout)
 		ans, err := h.Fingerprints(callCtx, batch)
 		cancel()
-		if err != nil {
-			if s.setHookHealth(h.ID(), false) {
-				s.log.Warn("fingerprint plugin hook failed: its types store nothing this batch and matching falls back until it answers",
-					"plugin", h.ID(), "err", err.Error())
-			}
+		o := fpOutcomeOK
+		switch {
+		case err == nil:
+			o = fpOutcomeOK
+		case errors.Is(err, context.DeadlineExceeded):
+			o = fpOutcomeTimeout // the FingerprintHookTimeout breach — distinct from an error answer
+		case errors.Is(err, ErrDetectorBudget):
+			o = fpOutcomeBudget // the CPU-pool slot signal (S5 wires the pool)
+		default:
+			o = fpOutcomeError
+		}
+		if s.setHookHealth(h.ID(), o) && o != fpOutcomeOK {
+			s.log.Warn("fingerprint plugin hook failed: its types store nothing this batch and matching falls back until it answers",
+				"plugin", h.ID(), "outcome", fpOutcomeName(o), "err", err.Error())
+		}
+		s.breakerRecord(ctx, orgs, h.ID(), o)
+		if o != fpOutcomeOK {
 			continue
 		}
-		s.setHookHealth(h.ID(), true)
 		out = append(out, ans...)
 	}
 	return out
@@ -187,40 +255,42 @@ func (ExampleFailingFileHook) Types() []string { return []string{ExampleFailingF
 
 // Fingerprints maps each request to its failing-file fact. Results with
 // no surviving frame (a trace-less failure) get NO fact: the formula
-// has no file to name, and an empty hash must never enter the
-// registry.
+// has no file to name, and an empty key must never enter the registry.
+// THE SEAM FLIP (add-async-detector-substrate): the answer field is a
+// KEY — this hook returns its raw file-identity key (status + the
+// file, readable) and the HOST hashes it under the producer-namespaced
+// tag (host_hash.go). The self-hashed "p\n" form is dead; pre-4a
+// example facts (”, ”) never match the new namespaced hashes — the
+// versioned PK absorbs the break (the demo-scale rows go inert, the
+// hourly reap collects them; stated in the migration notes, no
+// backfill owed).
 func (ExampleFailingFileHook) Fingerprints(_ context.Context, batch []FingerprintRequest) ([]ResultTypedFingerprints, error) {
 	out := make([]ResultTypedFingerprints, 0, len(batch))
 	for _, r := range batch {
-		fact, ok := failingFileFact(FingerprintConfig{}, r)
+		key, ok := failingFileKey(FingerprintConfig{}, r)
 		if !ok {
 			continue
 		}
-		out = append(out, ResultTypedFingerprints{ResultID: r.ResultID, Facts: []TypedFingerprint{fact}})
+		out = append(out, ResultTypedFingerprints{ResultID: r.ResultID, Facts: []TypedFingerprint{{Type: ExampleFailingFileType, Hash: key}}})
 	}
 	return out, nil
 }
 
-// failingFileFact renders the example fact for one request: the first
-// surviving trace line's FILE identity — the last path-ish segment of
-// the frame, line number stripped (failing-file, not failing-line),
-// normalized, hashed with the plugin domain tag ("p" — disjoint from
-// the builtin v1/v2 tags).
-func failingFileFact(cfg FingerprintConfig, r FingerprintRequest) (TypedFingerprint, bool) {
+// failingFileKey renders the example formula's raw KEY for one
+// request: the first surviving trace line's FILE identity — the last
+// path-ish segment of the frame, line number stripped (failing-file,
+// not failing-line), normalized — prefixed by the status line. A
+// readable key (≤512B, valid UTF-8 by construction); the host's
+// domain tag does all the hashing.
+func failingFileKey(cfg FingerprintConfig, r FingerprintRequest) (string, bool) {
 	for _, raw := range survivingFrames(cfg, r.Trace) {
 		file := failingFileOfFrame(raw)
 		if file == "" {
 			continue
 		}
-		h := sha256.New()
-		h.Write([]byte("p\n"))
-		h.Write([]byte(strings.ToLower(strings.TrimSpace(r.Status))))
-		h.Write([]byte("\n"))
-		h.Write([]byte(file))
-		h.Write([]byte("\n"))
-		return TypedFingerprint{Type: ExampleFailingFileType, Hash: hex.EncodeToString(h.Sum(nil))}, true
+		return strings.ToLower(strings.TrimSpace(r.Status)) + "\n" + file + "\n", true
 	}
-	return TypedFingerprint{}, false
+	return "", false
 }
 
 // fileFrameRe captures a frame's file identity: the filename-with-

@@ -121,8 +121,13 @@ func TestOrgCRUDLifecycle(t *testing.T) {
 	}
 	// the LAST-ORG guard: with the consumer rows gone, the default org is
 	// the only one left — untouchable even though it now owns nothing.
+	// (link_types joins the consumer class: the typed-links registry
+	// seeds 3 builtin rows into the default org at migration — 00035 —
+	// without this delete the census refuses with OrgNotEmpty and the
+	// guard never reaches ErrLastOrg; red since b6494da3, proven at HEAD.)
 	for _, q := range []string{
 		`DELETE FROM notify_consumer`, `DELETE FROM tracker_consumer`, `DELETE FROM triage_consumer`,
+		`DELETE FROM link_types`,
 	} {
 		if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(q)); err != nil {
 			t.Fatal(err)

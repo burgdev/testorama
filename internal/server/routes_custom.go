@@ -172,7 +172,7 @@ func (s *Server) handleCustomPatternBackfillCancel(w http.ResponseWriter, r *htt
 // --- the manual secondary verbs ----------------------------------------------
 
 func (s *Server) handleResultDefectsList(w http.ResponseWriter, r *http.Request) {
-	items, err := s.tri.ListResultDefects(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	items, err := s.tri.ListResultDefects(r.Context(), r.PathValue("project"), r.PathValue("result"))
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
@@ -195,7 +195,7 @@ func (s *Server) handleResultDefectAttach(w http.ResponseWriter, r *http.Request
 		return
 	}
 	out, err := s.tri.AttachResultDefect(r.Context(), actorOf(r), r.PathValue("project"),
-		r.PathValue("id"), body.DefectID, body.Note)
+		r.PathValue("result"), body.DefectID, body.Note)
 	if err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
@@ -214,7 +214,7 @@ func (s *Server) handleResultDefectDetach(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if err := s.tri.DetachResultDefect(r.Context(), actorOf(r), r.PathValue("project"),
-		r.PathValue("id"), r.PathValue("defect"), body.Note); err != nil {
+		r.PathValue("result"), r.PathValue("defect"), body.Note); err != nil {
 		s.writeErr(w, asAPIErr(err))
 		return
 	}

@@ -321,7 +321,9 @@ function tickTitle(t: DefectTimelineTick): string {
 const matchingOn = computed(() =>
   props.defect.matchSource === 'override'
     ? 'Matches on a pattern override.'
-    : 'Matches on its computed fingerprint.',
+    : props.defect.matchSource === 'fallback'
+      ? 'Matched via the declared fallback while the primary was down.'
+      : 'Matches on its computed fingerprint.',
 )
 
 const firstMessageLine = computed(() => props.defect.message?.split('\n')[0] ?? '')

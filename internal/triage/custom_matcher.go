@@ -385,8 +385,79 @@ func (s *Service) resolveMatchTx(ctx context.Context, tx *sql.Tx, in matchInput,
 // then the computed fingerprint) — the legacy per-defect override tier
 // RETIRED with the override columns (00057 turned every override
 // defect into a tier-0 custom): tier-0 IS the override tier now.
+//
+// THE ASYNC READ (add-async-detector-substrate — the substrate's core
+// fix): an async-placement type's hash comes from the GEN-AWARE STORED
+// FACT (asyncStoredFactTx), never FingerprintOfType's "" — an async
+// primary with a stored fact ATTACHES (the green path that never
+// existed; the alias/defect probes used to run with an empty hash and
+// miss). The classifier (matchTypeForInput's table) branches:
+//
+//   - TRANSIENT cause, fact present  ⇒ probe under (async type, stored
+//     hash) — attach as usual.
+//   - TRANSIENT cause, fact absent   ⇒ NO attach — the PARK row inserts
+//     in this same tx (parkResultTx, insert-only — first sighting) and
+//     the suggestion tiers mint under the DECLARED FALLBACK's identity
+//     ("the result parks (suggestions only)"). With the park window
+//     off (triage.async_park_max_ms = 0) the transient cause resolves
+//     as the deterministic path does — immediate fallback, no park.
+//   - DETERMINISTIC cause             ⇒ the declared builtin fallback
+//     resolves IMMEDIATELY (probe under the fallback's computed hash;
+//     the mint under it writes defects born match_source='fallback').
+//     NEVER an hour of park for a cause that cannot heal.
 func (s *Service) ladderResolveTx(ctx context.Context, tx *sql.Tx, in matchInput, cfg FingerprintConfig, ovc *overrideBatchCache) (*Defect, error) {
-	fpType := s.matchTypeForInput(cfg, in)
+	sel := cfg.MatchType
+	if s.detectors.AsyncSelection(sel) && in.asyncTypes {
+		scope, err := projectScopeTx(ctx, tx, s.db.Rebind, in.project)
+		if err != nil {
+			scope = projectScope{}
+		}
+		cl := s.classifyAsyncSelection(ctx, tx, scope.org, cfg, in, sel)
+		if cl.classified() {
+			if !cl.deterministic {
+				hash := s.asyncStoredFactTx(ctx, tx, in.project, in.resultID, sel)
+				if hash == "" {
+					if s.cfg.AsyncParkMaxMs > 0 {
+						// the park: same tx, insert-only, first sighting — the
+						// mint tiers run under the fallback identity
+						if perr := s.parkResultTx(ctx, tx, in, sel, cl.cause); perr != nil {
+							return nil, perr
+						}
+						return nil, nil // no attach while parked (suggestions only)
+					}
+					// 0 = park off: the transient cause resolves as the
+					// deterministic path does — immediate fallback (probe
+					// under the fallback's computed hash; attach allowed)
+					fpType := fallbackTypeFor(cfg, in.status)
+					fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
+					d, aerr := s.aliasDefectByFingerprintTx(ctx, tx, in.project, fpType, fp)
+					if aerr != nil {
+						return nil, aerr
+					}
+					if d != nil {
+						return d, nil
+					}
+					return s.activeDefectByFingerprintTx(ctx, tx, in.project, fpType, fp)
+				}
+				if d, aerr := s.aliasDefectByFingerprintTx(ctx, tx, in.project, sel, hash); aerr != nil {
+					return nil, aerr
+				} else if d != nil {
+					return d, nil
+				}
+				return s.activeDefectByFingerprintTx(ctx, tx, in.project, sel, hash)
+			}
+			// deterministic: the declared fallback resolves immediately
+			fpType := fallbackTypeFor(cfg, in.status)
+			fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
+			if d, aerr := s.aliasDefectByFingerprintTx(ctx, tx, in.project, fpType, fp); aerr != nil {
+				return nil, aerr
+			} else if d != nil {
+				return d, nil
+			}
+			return s.activeDefectByFingerprintTx(ctx, tx, in.project, fpType, fp)
+		}
+	}
+	fpType := s.matchTypeForInput(ctx, tx, cfg, in)
 	fp := FingerprintOfType(cfg, s.detectors, fpType, in.stableKey, in.status, in.message, in.trace)
 	if d, err := s.aliasDefectByFingerprintTx(ctx, tx, in.project, fpType, fp); err != nil {
 		return nil, err
