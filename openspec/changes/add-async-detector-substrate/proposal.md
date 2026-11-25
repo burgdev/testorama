@@ -436,3 +436,30 @@ re-key).
   S5's; the plugin wire — S4b's; 4a only builds the substrate they
   stand on (the detector_id values they will write are the stated
   boundary).
+
+## The re-approval's one spot (folded): the match_source read-side sweep COMPLETE
+
+- THE CITE FIXED: `activeDefectByFingerprintTx` lives at
+  defects.go:435 (the `'computed'` predicate's real home), not
+  matcher.go:430 (which is MatchFailureTx).
+- THE FOUR UNNAMED PREDICATE SITES, ruled:
+  - defects.go:435 — the real home; the identity predicate widens to
+    `IN ('computed','fallback')` per the fold.
+  - fingerprint_backfill.go:226 — the message-key backfill scan
+    widens the same way (a fallback-born defect participates).
+  - custom_patterns.go:490 — the override UPDATE's
+    `WHERE match_source='computed'`: **THE RULING — fallback-born
+    defects NEVER take a pattern override** (the override path
+    requires a computed defect; a fallback birth is the engine's
+    honest "I could not compute" — a human pattern on top would
+    claim a precision the birth never had; supersede via a new
+    computed defect or resolve manually).
+  - custom_patterns.go:520 — the revert therefore always writes
+    `'computed'` (only computed defects ever held `'override'`).
+- THE PARTIAL INDEX: `ix_defects_message_key`
+  (`WHERE message_key <> '' AND match_source = 'computed'`) cannot
+  serve the widened `IN` predicate — **00058 rebuilds it in both
+  dialects** with the widened predicate.
+- THE REBUILD BASE: the SQLite CHECK relaxation copies **00057's
+  shape** (the current defects table — 00055's is two migrations
+  stale); the Postgres constraint name pinned in 00058.
