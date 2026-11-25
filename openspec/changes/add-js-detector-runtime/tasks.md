@@ -59,8 +59,13 @@ fresh-context review, fix rounds — implementers never commit).
       id → new hashes — HostHashKey's tag embeds the row id); the
       generations' immutability (no UPDATE path exists).
 - [ ] 5. THE REGISTRY ADAPTER + RESOLVER + GENERATION TAG (ZONE B:
-      jsdetector.go NEW + service/park/matcher/facts/consumer/
-      seed_job/detector_config/breaker). The ONE js adapter owning
+      jsdetector.go NEW + detector.go (the prefix-owner slot: the four
+      readers fall through to the family adapter) + fpolicy.go +
+      service/park/matcher/facts/consumer/
+      seed_job/detector_config/breaker).
+      ORACLE adds: the four registry readers answer primary/high for a
+      `js:` name with NO exact owner, without a project in hand; switch
+      off + no live row → unregistered (distinct from kill_switch_off). The ONE js adapter owning
       the family; the project-aware resolver threaded through the
       classifier's ownership arm, the fact read, parkResultTx's
       detID, StorePluginFacts' producer, the breaker key — all the
