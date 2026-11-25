@@ -430,29 +430,3 @@ plus screenshot-verified evidence per the pipeline law.
   scoped like the API's), the 403 shapes surface as the design-law
   error states, and the visual verification evidence (screenshots
   against the tokens) accompanies the change
-
-## The re-check's three + two (folded at r2)
-
-- **THE FAMILY LOOKUP**: the registry's exact-name `owner[t.Name]`
-  map gains a PREFIX-OWNER slot — when no exact owner exists and the
-  name starts `js:`, the family adapter answers. Zone B gains
-  detector.go (the shared-file list with it).
-- **THE KILL-SWITCH ARM ASKS THE RESOLVER**: the arm checks a live
-  row (a table read — works with the switch off): live row →
-  kill_switch_off; NO row → falls through to unregistered. Scenario:
-  switch off + no live row → unregistered (distinct audit stories).
-- **JS ROLE/CONFIDENCE**: ruled — JS detectors are PRIMARY-role only
-  in this slice with a fixed declared confidence (high); suggest-role
-  is DEFERRED (its own spec when a need names itself). The four
-  readers (matcher.go:315, facts.go:300, fpolicy.go:618/625,
-  detector_config.go:57/63) get the fixed answers via the family
-  adapter's TypeRole/DeclaredConfidence — project-independent by
-  construction (the role is the family's, not the row's).
-- **FP_GEN'S LEGACY NAMESPACE**: existing non-JS facts carry the
-  plain integer marker; JS rows carry `c<codeGen>.e<engineVer>.g<marker>`
-  — distinguishable by the leading `c` + the dotted shape; the
-  resolver treats a legacy marker as gen 0 (recorded).
-- **THE BREAKER'S PRE-ACTIVATION KEY**: before the first activation
-  there is no row id — the breaker key falls back to
-  (org, `draft:<slug>`) for the preview path only (never the
-  consumer's; the consumer only sees activated rows).
