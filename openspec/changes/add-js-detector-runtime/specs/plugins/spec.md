@@ -15,6 +15,14 @@ gen-aware fact read, parkResultTx's detID, StorePluginFacts'
 producer column, and the breaker key (org, row id): one org's bad
 detector never trips another org's circuit.
 
+- **THE PREFIX-OWNER SLOT (the r2 fold)**: when no exact owner exists and the name starts `js:`, the family adapter answers — the four registry readers (TypeRole, DeclaredConfidence, IsSyncType, DetectorOfType) fall through to it.
+
+#### Scenario: The family adapter answers a name with no exact owner
+
+- **WHEN** the registry is asked for a `js:` name that no exact owner holds
+- **THEN** the family adapter answers (primary role, high confidence) without a project in hand
+
+
 #### Scenario: The row id is the identity everywhere
 
 - **WHEN** a js:p.foo fact stores, a result parks waiting on js:p.foo,
@@ -74,6 +82,9 @@ generation row (never from the draft); the seed marker SHALL be
 invalidated by ACTIVATION (not only the config-hash), and each seed
 chunk SHALL pin one generation for its whole run.
 
+- **THE LEGACY NAMESPACE (the r2 fold)**: existing non-JS facts carry the plain integer marker; JS rows carry the `c<codeGen>.e<engineVer>.g<marker>` shape — distinguishable by the leading `c` + the dotted shape; the resolver treats a legacy marker as gen 0.
+
+
 #### Scenario: Activation re-keys without a config change
 
 - **WHEN** a detector's new generation is activated with zero knob
@@ -98,6 +109,9 @@ mixes orgs; each group runs as its own sandbox batch under its own breaker scope
 so one org's failing detector counts against that (org, row id)
 circuit only, and a mid-batch activation never mixes generations in
 one VM batch; the plugin-hook path keeps its existing batch shape.
+
+- **THE DRAFT BREAKER KEY (the r2 fold)**: before the first activation there is no row id — the breaker key falls back to (org, `draft:<slug>`) for the preview path only (never the consumer's; the consumer only sees activated rows).
+
 
 #### Scenario: One org's breach does not park another org's results
 
@@ -186,6 +200,14 @@ so js:* entries with live rows classify kill_switch_off — the dead
 cause made assertable, distinct from unregistered (the audit story
 differs: an operator flipped a switch vs the slug never existed);
 the adapter registers no Detect path and touches no engine.
+
+- **THE ARM ASKS THE RESOLVER (the r2 fold)**: the kill-switch arm checks a live row (a table read — works with the switch off): live row → kill_switch_off; no row → falls through to unregistered.
+
+#### Scenario: Switch off with no live row
+
+- **WHEN** the runtime is off and the js: name has no live detectors row
+- **THEN** the classifier answers unregistered (not kill_switch_off) — distinct audit stories
+
 
 #### Scenario: Off is honest about the cause
 
