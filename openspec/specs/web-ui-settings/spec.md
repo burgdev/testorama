@@ -12,9 +12,7 @@ reorganization); requirement wording is unchanged.
 - `requirements-sources` — 7 requirements — traceability sources, named, multi-entry, two-plane
 - `settings-planes` — 6 requirements — the settings planes, label registry, template variables, export/import
 - `link-templates` — 2 requirements — the settings-backed link template engine — secondary: the scheme allowlist is a security law
-
 ## Requirements
-
 ### Requirement: Traceability sources are named, multi-entry, two-plane
 The single per-project extraction config row is REPLACED by a named sources list (`requirement_sources`): each source carries a name, `labelName`, `linkType` (independent toggles — empty disables that seam), `keyPattern`, `urlTemplate`, `enabled` and `position`. Source names SHALL be
 unique within their plane (global or project) and duplicated names SHALL be refused with
@@ -32,6 +30,7 @@ the current value).
 
 - **WHEN** two project sources both sit at position 7 (a drag-and-drop mid-flight)
 - **THEN** the list orders them by (position, name) — `alpha` before `beta` — never arbitrarily
+
 ### Requirement: The global plane is the base list projects inherit
 
 A global-plane source list SHALL exist (`/api/v1/config/requirements-sources`,
@@ -45,6 +44,7 @@ plane by (position, name) — the same order the extraction engine walks.
 
 - **WHEN** a project with one own source reads its sources list while two global sources exist
 - **THEN** the list carries three entries: the two globals first (origin `global`), then the project's own (origin `project`)
+
 ### Requirement: Projects hide or add — never modify a global
 
 A project SHALL add its own sources freely, and its ONLY power over a
@@ -65,6 +65,7 @@ project-plane source SHALL NOT create hide rows.
 
 - **WHEN** a hide is posted for an id that is no source at all, or for a project-plane source
 - **THEN** the nonexistent id answers 404 and the project-plane id answers 400; no hide row exists
+
 ### Requirement: Default-empty — extraction never runs silently
 
 A fresh installation SHALL seed no sources: a new project extracts
@@ -91,6 +92,7 @@ SHALL behave identically across the upgrade for every project.
 
 - **WHEN** a project had no config row on the legacy deployment
 - **THEN** after the upgrade its effective list is exactly the seeded global `requirement` source — the same single-source world as before
+
 ### Requirement: The engine walks the effective source list
 
 Requirement extraction at ingest SHALL read the project's EFFECTIVE
@@ -107,6 +109,7 @@ their existing semantics per source.
 
 - **WHEN** a global source extracted a claim and the project then hides it
 - **THEN** the next ingest touching that case deletes the source='code' link (the stub survives, enrichable) while manual/import links stay untouched
+
 ### Requirement: The single-config surface is a compat layer
 
 `GET/PUT /projects/{p}/requirements/config` SHALL stay mounted for the
@@ -121,6 +124,7 @@ named-sources surface supersedes it.
 
 - **WHEN** the seeded global `requirement` default is visible for a project and the compat PUT stores a custom config
 - **THEN** the project's effective extraction is exactly the PUT body — the global default is hidden in the same transaction
+
 ### Requirement: Settings export/import carries the sources world
 
 The project-plane settings export SHALL carry the project's own
@@ -142,6 +146,7 @@ sections SHALL warn that sources win.
 
 - **WHEN** a pre-sources export document (`requirements_config` only) imports
 - **THEN** the project's `requirement` source carries the legacy fields and the global default is hidden — the 00025 mapping, re-applied
+
 ### Requirement: Three settings planes with stated-source resolution
 The platform SHALL store settings on three planes — global (admin runtime
 settings + template vars), project (a per-project KV plus the surfaces the
@@ -158,6 +163,7 @@ value's source.
 #### Scenario: User prefs are self-service
 - **WHEN** any authenticated principal reads or writes /api/v1/me/prefs
 - **THEN** only its own row is reachable (no scope widens or narrows it) and unauthenticated calls refuse with 401
+
 ### Requirement: Label-kind registry with ingest discovery
 The platform SHALL keep a per-project label-kind registry — display name,
 order, and independent usage toggles (tree grouping / metadata / filter
@@ -173,6 +179,7 @@ them; discovery never rewrites existing rows.
 #### Scenario: Defaults never materialize
 - **WHEN** an upload carries standard kinds (suite, epic, package…)
 - **THEN** no registry rows are written — the code-level defaults answer until an operator edits one (the edited kind materializes as status `default`)
+
 ### Requirement: Grouped saved filters
 SavedFilter SHALL carry a group and an order within the group; filter
 groups SHALL be persisted and editable through the project settings
@@ -182,6 +189,7 @@ them), and saved-filter suggestions SHALL report the filter's group.
 #### Scenario: Rename follows
 - **WHEN** a group is renamed on the settings surface
 - **THEN** every saved filter carrying the old name moves with it
+
 ### Requirement: Project-scoped template variables
 Template variables SHALL resolve project > global at render time (the
 deployment-locked layer still wins over both); the global scope stays the
@@ -191,6 +199,7 @@ locked names.
 #### Scenario: Project override with global fallback
 - **WHEN** a project defines `gitlab_host` and the global scope also carries one
 - **THEN** that project's run links render the project value; other projects and a deleted project var fall back to the global value
+
 ### Requirement: Versioned per-plane export and import
 Each plane SHALL export as one schema-versioned JSON document; import
 SHALL validate the document strictly (unknown keys, wrong plane or
@@ -206,6 +215,7 @@ secret-shaped and deployment-locked names with warnings.
 #### Scenario: Preview never writes
 - **WHEN** an import runs with apply=false
 - **THEN** the response states every add/update and per-section keep counts, and nothing is written
+
 ### Requirement: Four settings planes with stated-source resolution
 The platform SHALL store settings on four planes — global (admin
 runtime settings + template vars), space (a per-space KV covering the
@@ -232,6 +242,7 @@ built-in. The space KV surface SHALL be admin-bundled (`spaces:read` /
 #### Scenario: User prefs are self-service
 - **WHEN** any authenticated principal reads or writes /api/v1/me/prefs
 - **THEN** only its own row is reachable (no scope widens or narrows it) and unauthenticated calls refuse with 401
+
 ### Requirement: Template engine with settings-backed variables
 The platform SHALL render `{ns.key}` templates over test run context with locked-vs-editable
 variable origins and an allowlisted env namespace, reporting unresolvable placeholders at
@@ -257,6 +268,7 @@ test runs and reports.
 #### Scenario: Issue templates share the engine
 - **WHEN** the tracker-integrations change ports prefill/issue templates onto the shared engine
 - **THEN** the engine is the single substitution surface (namespaces, filters, save-time validation); until then the triage prefill surface keeps its minimal substitution and is unaffected by run-link configuration
+
 ### Requirement: Link scheme allowlist
 When a link template is saved, the server SHALL accept it only if its
 literal prefix (before the first variable) is a URL with an `http`,
@@ -276,3 +288,45 @@ equivalent admin check) and rendered as text.
   `props.link = "javascript:alert(1)"`
 - **THEN** the rendered link is omitted, and the value is available
   only as text
+
+### Requirement: The fifth window in the policy vocabulary
+
+The fingerprint policy vocabulary SHALL accept `assertion_strict`
+as a primary-role builtin window on every validation surface — the
+enabled[] active set, the primary/match_type selectors, and the
+same-layer coherence law — identically on the triage parse and the
+settings KV write plane (the mirrored-vocabulary law: the two
+planes move in one change).
+
+#### Scenario: enabled[] carries the fifth window
+
+- **WHEN** a policy layer spells enabled: ["top", "bottom",
+  "assertion_strict"]
+- **THEN** the write validates (the accepted-list error text names
+  all five windows and the async families) and the resolver lands
+  the entry in the active windows, seeding its facts per the
+  active-set ruling
+
+#### Scenario: The coherence law covers it
+
+- **WHEN** a layer spells primary: "assertion_strict" beside an
+  enabled[] list that omits it
+- **THEN** the write is the honest 400 (the primary needs itself
+  active — the same-layer coherence law's mirror on both planes);
+  across layers the resolver extends storage so matching's needs
+  never fall out of the active set
+
+#### Scenario: suggest and fallback refuse it
+
+- **WHEN** a layer spells assertion_strict in suggest[] or as the
+  fallback
+- **THEN** the write is refused — suggest entries are routing hints
+  (message or async names only) and the fallback must be a
+  hole-free stored fact family (the four windows)
+
+#### Scenario: The legacy dialect spells it too
+
+- **WHEN** a layer spells match_type: "assertion_strict"
+- **THEN** it validates and parses into the detection structure's
+  primary 1:1 (the dialect law unchanged — one layer, one spelling)
+
