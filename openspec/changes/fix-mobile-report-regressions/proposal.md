@@ -1,0 +1,53 @@
+# The mobile report regressions (the owner's report, 2026-11-25, verbatim)
+
+"Currently it is worse than before, e.g. tests: What are this button
+two left of the 3 dots menu. Many buttons are now two high or worse
+icons not centered. E.g. status filter. The order and groupby menu
+should move down next to the filter. Filter input design is not good
+(2nd image). Why do many buttons have a bg (e.g. three dots menu).
+Also back and overview should be redesigned, smaller. Name where back
+goes. Animate the header 'collapse/hode' on scroll. Use icons for the
+statuses in the step, not letters. 3. There are graphic issues on
+scroll down, it jumps between this two states."
+
+## The findings (vision-confirmed on the owner's three screenshots)
+
+1. THE TWO MYSTERY BUTTONS: the flaky/broken filter toggles —
+   unlabeled icon-only squares; give them labels or tooltips (they
+   ride TorFilter).
+2. THE STATUS FILTER'S HEIGHT: the Σ chip renders ~1.8× its
+   siblings' height (the selected state's outline inflates the box);
+   every chip one height, the selection state reads by fill/border,
+   never by size.
+3. GROUP/SORT NEXT TO THE FILTER (the owner OVERRIDES E1's ⋯-fold):
+   the grouping and sort controls move DOWN next to the filter row as
+   compact labeled dropdowns — NOT inside the ⋯ menu (E1's design is
+   reverted; the toolbar height comes from the row budget instead).
+4. THE FILTER INPUT: the focus ring encloses the fused toolbar (the
+   input + the icon row read as one glowing blob); the + tile's
+   stepped edge; the icon row's arbitrary spacing. Redesign: the ring
+   scopes to the INPUT only; the icons right-align or fold into ⋯;
+   the + shares the field's edge.
+5. THE BUTTON BACKGROUNDS: the ⋯ menu, Back, Overview, Flaky,
+   Defect, Transition all render as filled charcoal slabs — the
+   chrome buttons go GHOST (transparent, the hover/active states
+   only), matching the compact language the chips already speak.
+6. BACK/OVERVIEW REDESIGNED: smaller; Back NAMES ITS DESTINATION
+   (the parent: the runs list or the overview); the header collapse
+   ANIMATES on scroll (the snap-only fold reads as a jump — the
+   owner's finding 3).
+7. THE STEPS' STATUSES AS ICONS: the F/P/B/S letters die — the
+   status glyph set (the chips' ×/!/✓/− shapes as proper icons, the
+   TorIcon registry) in the step rows and the tree rows.
+8. THE SCROLL JITTER: the fold jumps between two states (the
+   useScrollFold's snap + the range guard fighting the sticky
+   elements) — the ~350px dead zone in the owner's third screenshot
+   is the folded state's ghost. Root-cause the fold's transition:
+   the collapse animates (the 120ms token), the dead zone dies.
+
+## The oracle
+
+The report at 390: every control one height-language; the first test
+row within ~40% of the viewport's top; the fold animates smoothly
+(recorded on video evidence); the steps carry the icon glyphs; the
+filter row reads as ONE clean input.
