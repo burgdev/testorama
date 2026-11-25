@@ -30,10 +30,23 @@
  *   the flat resume scan never saw — run start flattens any nested
  *   PNG from earlier passes and states the real on-disk count).
  *   state-<name>-<theme>-<w>.png          empty/error/not-found/loading
- *                                         fixtures (route-intercept)
+ *                                         fixtures (route-intercept); the
+ *                                         toast cell is an ACTION fixture
+ *                                         (the defect T1 transition — the
+ *                                         Undo toast, shot DURING its
+ *                                         lifetime, its POST answered
+ *                                         locally so the demo never
+ *                                         mutates)
  *   role-<route>-<role>-<theme>-<w>.png   admin/non-admin cells
  *   scale-<route>-<theme>-<w>.png         the examples-huge scale cells
- *   focus-<route>-<theme>-390.png         focus-visible at 390 (first Tab)
+ *                                         (runs list: the sweep seeds a
+ *                                         30d nightly-series window
+ *                                         through the public upload API —
+ *                                         idempotent, missing refs only)
+ *   focus-<route>-<theme>-390.png         focus-visible at 390 (four real
+ *                                         Tab presses — skip link, then
+ *                                         INTO the surface; the chain of
+ *                                         actual targets rides the cell)
  *
  * ── THE MANIFEST SCHEMA (manifest.json) ─────────────────────────────
  *   {
@@ -545,8 +558,16 @@ async function resolveEntities() {
   }
   // the examples-huge scale run
   try {
-    const hugeRes = await api('/projects/examples-huge/testruns?limit=1')
-    ent.hugeRun = hugeRes.data?.[0]?.id ?? null
+    const hugeRes = await api('/projects/examples-huge/testruns?limit=100')
+    const runs = hugeRes.data ?? []
+    // the REPORT scale cell wants the 4000-result run — after the
+    // nightly-series seed (W2b-8) newer-but-smaller runs sort first,
+    // so resolve by result MASS, never recency
+    ent.hugeRun =
+      runs.reduce(
+        (best, r) => ((r.counters?.total ?? 0) > (best?.counters?.total ?? -1) ? r : best),
+        null,
+      )?.id ?? null
     ent.hugeProject = 'examples-huge'
   } catch {
     ent.hugeRun = null
@@ -564,6 +585,149 @@ async function resolveEntities() {
     /* the route skips honestly */
   }
   return ent
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PART 2.5 — the runs-scale seed (W2b-8)
+// ════════════════════════════════════════════════════════════════════
+// The scale cell for the RUNS list held ONE run: the examples-huge
+// fixture uploads a single 4000-result testrun, so the runs list's
+// virtualization never ran (cases/defects showed 4k rows; the runs
+// cell did not). This seeds the missing half through the PUBLIC
+// upload API (the same wire the CLI watcher uses — one JSON batch per
+// run, auto-resolved by ref, auto-finished): a 30-day window of
+// nightly-shaped runs over a stable ~160-test universe with a
+// recurring core failing set (the nightly regression shape — the same
+// defects every night, a few flaky, the rest green). IDEMPOTENT: only
+// refs missing from the project are seeded; existing rows are never
+// touched, so re-runs and resumed sweeps are no-ops.
+const NIGHTLY_RUNS = 30
+const NIGHTLY_TESTS = 160
+const nightlyRef = (k) => `scale-nightly#${k}`
+
+/** the stable nightly universe — deterministic per test index i,
+ *  NEVER per run k (a series: same tests recurring every night) */
+const N_VERBS = ['can pay for', 'can cancel', 'can retry', 'can export', 'can filter', 'can reassign', 'can archive', 'can merge']
+const N_NOUNS = ['an order', 'a subscription', 'the invoice', 'a refund', 'the shipment', 'a coupon', 'the receipt', 'a saved search']
+const N_ACTORS = ['as guest', 'as registered user', 'as admin', 'as support agent']
+const N_SUITES = ['Checkout', 'Authentication', 'Search', 'Payments', 'Profile', 'Inventory', 'Notifications', 'Billing', 'Shipping', 'Access control']
+const N_PARENTS = ['Commerce', 'Identity', 'Content', 'Platform', 'Growth', 'Foundations']
+const N_OWNERS = ['anna', 'bobrik', 'chen', 'dana']
+const N_HOSTS = ['ci-node-01', 'ci-node-02', 'ci-node-03', 'ci-node-04']
+// stable failure copy per core test — the same message every night is
+// what makes the server's defect clustering read "recurring"
+const N_FAIL_MSGS = [
+  'expected receipt status "paid", got "pending"',
+  'element "submit-button" not visible after 5000ms',
+  'expected 3 rows, got 2',
+  'golden mismatch: 144 pixels differ (threshold 12)',
+]
+
+function nightlyStatus(i, k) {
+  if (i % 13 === 0) return 'failed' // the recurring core (≈12 tests)
+  if (i % 53 === 0 && k % 2 === 0) return 'broken' // an infra-ish wobble
+  if (i % 37 === 0) return 'skipped' // a stable structural skip set
+  if (i % 29 === 0 && k % 3 === 1) return 'failed' // the flaky population
+  return 'passed'
+}
+
+function nightlyCase(i) {
+  const suiteIdx = i % N_SUITES.length
+  const verb = N_VERBS[i % N_VERBS.length]
+  const noun = N_NOUNS[(i >> 3) % N_NOUNS.length]
+  const actor = N_ACTORS[(i >> 6) % N_ACTORS.length]
+  const name = `${verb} ${noun} ${actor}`
+  return {
+    name,
+    fullName: `nightly.regression.${N_SUITES[suiteIdx].toLowerCase().replace(/[^a-z]+/g, '')}.${name.replace(/[^a-zA-Z0-9]+/g, '_')}`,
+    labels: [
+      { name: 'parentSuite', value: N_PARENTS[suiteIdx % N_PARENTS.length] },
+      { name: 'suite', value: N_SUITES[suiteIdx] },
+      { name: 'subSuite', value: 'nightly pack' },
+      { name: 'package', value: `com.demo.nightly.${N_SUITES[suiteIdx].toLowerCase().replace(/[^a-z]+/g, '')}` },
+      { name: 'story', value: name },
+      { name: 'severity', value: i % 13 === 0 ? 'critical' : 'normal' },
+      { name: 'owner', value: N_OWNERS[i % N_OWNERS.length] },
+      { name: 'host', value: N_HOSTS[i % N_HOSTS.length] },
+      { name: 'thread', value: `worker-${(i % 8) + 1}` },
+      { name: 'tag', value: 'nightly' },
+    ],
+  }
+}
+
+/** one nightly run's results — run k of 30, started ~03:00, k days back */
+function nightlyResults(k) {
+  const t0 = Date.now() - (NIGHTLY_RUNS - k + 1) * 86400_000 + 3 * 3600_000
+  const out = []
+  for (let i = 0; i < NIGHTLY_TESTS; i++) {
+    const status = nightlyStatus(i, k)
+    const c = nightlyCase(i)
+    const start = t0 + i * 977
+    const dur = 140 + ((i * 8677 + k * 131) % 36000)
+    out.push({
+      uuid: `sn${k}-${i}-${((i * 2654435761 + k * 40503) >>> 7).toString(16)}`,
+      historyId: `snh-${(i * 7919 + 17).toString(16)}`,
+      testCaseId: `snc-${(i * 104729 + 3).toString(16)}`,
+      name: c.name,
+      fullName: c.fullName,
+      status,
+      stage: 'finished',
+      statusDetails:
+        status === 'failed' || status === 'broken'
+          ? {
+              message: N_FAIL_MSGS[i % N_FAIL_MSGS.length],
+              trace: `org.junit.AssertionError: ${N_FAIL_MSGS[i % N_FAIL_MSGS.length]}\n\tat com.demo.nightly.${c.name.replace(/[^a-zA-Z0-9]+/g, '')}Test(NightlyRegression.java:${40 + i})`,
+            }
+          : {},
+      start,
+      stop: start + dur,
+      labels: c.labels,
+    })
+  }
+  return out
+}
+
+async function ensureRunsScale(ent) {
+  if (!ent.hugeProject) return // no scale project at all — the recipe seeds it
+  let existing = []
+  try {
+    // THE IDEMPOTENCE SET PAGES (the review's fix 2): a single 100-run
+    // window silently re-uploads nightly refs past the first page once
+    // the project grows — page until the refs are all seen or the list ends
+    existing = []
+    for (let cursor = ''; ; ) {
+      const pageData = (await api(`/projects/${ent.hugeProject}/testruns?limit=100${cursor}`)).data ?? []
+      existing.push(...pageData)
+      if (pageData.length < 100) break
+      cursor = `&after=${encodeURIComponent(pageData[pageData.length - 1].id)}`
+    }
+  } catch {
+    return // unreadable — the scale cells' own error path speaks below
+  }
+  const have = new Set(existing.map((r) => r.externalRef))
+  const missing = []
+  for (let k = 1; k <= NIGHTLY_RUNS; k++) if (!have.has(nightlyRef(k))) missing.push(k)
+  if (!missing.length) return
+  console.log(
+    `audit: seeding the runs-scale fixture — ${missing.length} nightly run(s) onto ${ent.hugeProject} (the ${NIGHTLY_RUNS}d window, ${NIGHTLY_TESTS} tests each)`,
+  )
+  for (const k of missing) {
+    const title = `Nightly regression ${k}/${NIGHTLY_RUNS}`
+    const res = await fetch(
+      `${base}/api/v1/projects/${ent.hugeProject}/uploads?title=${encodeURIComponent(title)}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-testrun-ref': nightlyRef(k) },
+        body: JSON.stringify(nightlyResults(k)),
+      },
+    )
+    if (!res.ok) {
+      // a silent seed failure is exactly the W2b-8 shape again — fail
+      // the run LOUDLY instead of shipping a one-run scale cell
+      throw new Error(`runs-scale seed: nightly #${k} → ${res.status} ${await res.text().catch(() => '')}`.slice(0, 200))
+    }
+  }
+  console.log(`audit: runs-scale fixture seeded (${NIGHTLY_RUNS} nightly refs now on ${ent.hugeProject})`)
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -1086,15 +1250,26 @@ async function closePanels(page) {
   }
 }
 
-// the fixture states (empty/error/not-found/loading) — the fable
+// the state cells (empty/error/not-found/loading) — the fable
 // sweep's fixture-honesty law: intercept the named feeds, serve the
-// documented envelope; the manifest records the method
+// documented envelope; the manifest records the method. A fixture
+// must intercept EVERY feed the surface reads for the pictured
+// state (W2b-4's lesson: the cases list was empty but the count
+// strip still read the real Σ 21 — the counters feed is a separate
+// request the old intercept never covered)
 const emptyEnvelope = { data: [], page: { limit: 50, offset: 0, total: 0 } }
 const json = (status, body) => ({
   status,
   contentType: 'application/json',
   body: JSON.stringify(body),
 })
+// W2b-12: a loading feed that answers after a fixed delay RACES the
+// capture (the light cell shot skeletons, the dark one the loaded
+// tree). The feed now NEVER answers — the handler's pending promise
+// dies with the page at cell end, and the pass below waits for the
+// skeleton's own visibility as the readiness signal. Both themes
+// then capture the same deterministic mid-load.
+const hangForever = () => new Promise(() => {})
 
 const STATE_CELLS = (ent) => {
   const P = (p) => `/spaces/${ent.space}/projects/${ent.project}${p}`
@@ -1109,6 +1284,13 @@ const STATE_CELLS = (ent) => {
       name: 'cases-empty', state: 'empty', path: P('/testcases'), fixture: 'route-intercept',
       async setup(page) {
         await page.route(/\/api\/v1\/projects\/[^/]+\/testcases\?/, (r) => r.fulfill(json(200, emptyEnvelope)))
+        // the count strip reads the SERVER-side histogram (add-web-scale:
+        // true totals, never the loaded window's sums) off its OWN feed —
+        // leaving it live kept "Σ 21" above "No cases yet" (W2b-4). The
+        // honest all-empty histogram: zeros, so the strip reads zeros or
+        // drops out entirely (its v-if is on the total)
+        await page.route(/\/api\/v1\/projects\/[^/]+\/testcases\/counters/, (r) =>
+          r.fulfill(json(200, { data: { failed: 0, broken: 0, passed: 0, skipped: 0, unknown: 0, total: 0 } })))
       },
     },
     {
@@ -1135,36 +1317,74 @@ const STATE_CELLS = (ent) => {
     { name: 'not-found-route', state: 'notfound', path: '/zz-not-a-route-audit' },
     {
       name: 'testruns-loading', state: 'loading', path: P('/testruns'), fixture: 'route-intercept',
+      ready: '.skel', // the list's own skeleton — nothing looser (a
+      // transient shell .skel elsewhere once satisfied a comma-OR and
+      // the dark report cell shot a DIFFERENT stage than light)
       async setup(page) {
-        await page.route(/\/api\/v1\/projects\/[^/]+\/testruns\?/, async (r) => {
-          await new Promise((res) => setTimeout(res, 8000))
-          await r.continue()
-        })
+        await page.route(/\/api\/v1\/projects\/[^/]+\/testruns\?/, hangForever)
       },
     },
     {
       name: 'report-loading', state: 'loading', path: P(`/testruns/${ent.run}/report`), fixture: 'route-intercept',
+      ready: '[data-testid="report-tree-loading"]', // the tree's OWN
+      // skeleton (tree-skel — probe-verified; .rp-skelrows belongs to
+      // other panes and never matched) — never the earlier 'Opening…'
+      // stage, never the loaded tree
       async setup(page) {
-        await page.route(/\/api\/v1\/projects\/[^/]+\/testruns\/[^/]+\/(tree|results)/, async (r) => {
-          await new Promise((res) => setTimeout(res, 8000))
-          await r.continue()
-        })
+        await page.route(/\/api\/v1\/projects\/[^/]+\/testruns\/[^/]+\/(tree|results)/, hangForever)
       },
     },
-    // the toast state: a copy action fires the toast stack (the app's
-    // own copy law — L3's one clipboard through TorCopyButton)
+    // the toast state: the defect action bar's T1 transition — the
+    // app's flagship toast (the deferred-commit + true-Undo contract,
+    // an actionable 8s TTL). The old fixture clicked a COPY button, but
+    // the copy law NEVER toasts (TorCopyButton §4.2: announce to the
+    // live region, swap its own label — no toast, ever), so the cell
+    // captured an empty stack (W2b-2). The transition POST is answered
+    // locally: the toast fires at defer time, before any request — and
+    // the shared demo's defect state never actually moves.
     {
-      name: 'toast-copy', state: 'toast', path: ent.case ? P(`/testcases/${ent.case}`) : P('/testruns'), fixture: 'action',
+      name: 'toast-undo', state: 'toast', path: ent.defect ? P(`/defects/${ent.defect}`) : P('/defects'), fixture: 'action+route-intercept',
+      async setup(page) {
+        await page.route(/\/api\/v1\/projects\/[^/]+\/defects\/[^/]+\/transition/, (r) =>
+          r.fulfill(json(200, { data: { state: 'known' } })))
+      },
       async action(page) {
-        const sel = '[data-testid^="copy"], .tor-copy button'
+        // the primary T1 intent per state: new→known, known→fixed,
+        // fixed→verified, invalid→new (verified→known is T2 — an armed
+        // strip, no toast; the demo queue seeds 'new' defects)
+        const sel = '[data-testid="action-known"], [data-testid="action-fixed"], [data-testid="action-verified"], [data-testid="action-new"]'
         try {
           await page.waitForSelector(sel, { state: 'visible', timeout: 4000 })
           await page.click(sel, { timeout: 2500 })
-          await page.waitForTimeout(500)
-          return true
-        } catch {
-          return false
+          // the physical click leaves the pointer OVER the button — its
+          // hover pre-hint popover then overprints the tabs for the
+          // whole capture; move away so the cell shows the surface, not
+          // the hover state
+          await page.mouse.move(4, 4)
+          // DURING the toast's lifetime, never after: the stack's own
+          // visibility is the readiness signal (the old capture ran
+          // measurements + axe first and shot the dismissal)
+          await page.waitForSelector('[data-testid="toast"]', { state: 'visible', timeout: 4000 })
+          await page.waitForTimeout(350) // the enter motion settles
+          return 'toast visible (T1 transition fired)'
+        } catch (e) {
+          return String(e).includes('toast') ? 'transition clicked but no toast appeared' : 'no T1 transition trigger on the fixture route'
         }
+      },
+      async cleanup(page) {
+        // cancel the deferred transition BEFORE the page closes: the
+        // engine FLUSHES pending actions on pagehide, and a closing
+        // page's route intercept can die before that flush lands (a
+        // probe run leaked a real new→known transition onto the demo
+        // exactly this way). Undo is the honest path — revert local
+        // state, send NOTHING
+        // THE CLEANUP WARNS (the review's fix 4): a swallowed failure with
+        // the toast still up risks the transition committing — log it loudly
+        // (axe can outlive the 8s TTL; the expired-toast case is benign)
+        await page.click('[data-testid="toast-action-undo"]', { timeout: 2000 }).catch(() => {
+          const still = page.locator('[data-testid="toast-action-undo"]')
+          void still.count().then((n) => { if (n > 0) console.warn(`audit: UNDO CLEANUP MISSED — the toast survived on ${page.url()} (check the demo defect's state)`) })
+        })
       },
     },
   ]
@@ -1206,6 +1426,12 @@ console.log(`audit: run ${runId} → ${relative(ROOT, outDir)} (base ${base})`)
 
 const routeRecords = scanRoutes()
 const ent = planOnly ? {} : await resolveEntities()
+// THE SEED GATES ON THE SCALE PHASE (the review's fix 1): any invocation
+// that isn't --plan used to mutate the demo — a typo'd flag or a scoped
+// --phases run that never touches the runs-scale cell seeded anyway
+// (the reviewer's own --help triggered it). Now only a run that will
+// actually shoot the scale cells pays the seeding cost.
+if (!planOnly && wantPhase('scale')) await ensureRunsScale(ent)
 
 // materialize + route check
 const cells = []
@@ -1645,12 +1871,26 @@ for (const theme of THEMES) {
         try {
           if (s.setup) await s.setup(spage)
           await spage.goto(base + s.path, { waitUntil: 'load', timeout: 30000 })
-          if (s.state === 'loading') await spage.waitForTimeout(900)
-          else await settle(spage, 1100)
+          if (s.state === 'loading') {
+            // W2b-12: deterministic mid-load — the cell's OWN skeleton
+            // is the readiness signal for BOTH themes (the feeds hang
+            // forever; the old fixed 900ms raced the load, and a loose
+            // comma-OR selector once let the dark cell shoot a whole
+            // different stage). A readiness that never appears is an
+            // ERROR cell — never a silently different state
+            const ready = s.ready ?? '.skel, .rp-skelrows'
+            try {
+              await spage.waitForSelector(ready, { state: 'visible', timeout: 12000 })
+            } catch {
+              throw new Error(`loading readiness (${ready}) never appeared — refusing to shoot an unverified state`)
+            }
+            await spage.waitForTimeout(400)
+          } else {
+            await settle(spage, 1100)
+          }
           let actionNote = null
           if (s.action) {
-            const ok = await s.action(spage)
-            actionNote = ok ? 'action fired' : 'action found no trigger'
+            actionNote = await s.action(spage)
           }
           const m = await spage.evaluate(MEASURE_JS)
           const rec = {
@@ -1667,11 +1907,17 @@ for (const theme of THEMES) {
             triggersSeen: m.triggersSeen ?? [],
             actionNote,
           }
+          // W2b-2: an ACTION cell shoots DURING its subject's lifetime —
+          // the screenshot lands between the measurement and axe (axe
+          // can outlive an 8s toast; the PNG is the evidence). Every
+          // other cell keeps the old order (axe, then shot)
+          if (actionNote) await spage.screenshot({ path: join(outDir, rec.file), fullPage: false })
           if (s.state !== 'loading') await applyAxe(rec, spage)
-          await spage.screenshot({ path: join(outDir, rec.file), fullPage: false })
+          if (!actionNote) await spage.screenshot({ path: join(outDir, rec.file), fullPage: false })
+          if (s.cleanup) await s.cleanup(spage).catch(() => {})
           manifest.cells.push(rec)
-          if (actionNote === 'action found no trigger') {
-            routesCheck.skipped[`state:${s.name}`] = 'the toast action found no copy trigger on the fixture route (the toast state rides the sonnet review loop instead)'
+          if (actionNote && !/toast visible/.test(actionNote)) {
+            routesCheck.skipped[`state:${s.name}`] = `the toast action did not produce a toast on the fixture route (${actionNote}) — the toast state rides the sonnet review loop instead`
           }
           n++
         } catch (err) {
@@ -1767,12 +2013,37 @@ for (const theme of THEMES) {
         try {
           await page.goto(base + cell.path, { waitUntil: 'load', timeout: 30000 })
           await settle(page, 1200)
-          await page.keyboard.press('Tab') // the first focus ring
-          await page.waitForTimeout(300)
+          // W2b-11: one Tab only ever reached the skip-to-content link —
+          // the rings were never exercised on the surfaces themselves.
+          // Tab THROUGH: the skip link stays ring #1 (real evidence of
+          // the escape hatch), then three more presses walk into the
+          // surface's own controls. The chain of actual focus targets is
+          // recorded in the manifest so the PNG is checkable without a
+          // pixel guess
+          const focusChain = []
+          for (let i = 0; i < 4; i++) {
+            await page.keyboard.press('Tab')
+            await page.waitForTimeout(140)
+            const el = await page.evaluate(`(() => {
+              const a = document.activeElement
+              if (!a || a === document.body || a === document.documentElement) return null
+              return {
+                tag: a.tagName.toLowerCase(),
+                testid: a.dataset?.testid ?? null,
+                text: (a.textContent || '').trim().slice(0, 24),
+              }
+            })()`)
+            focusChain.push(el)
+          }
           const m = await page.evaluate(MEASURE_JS)
           const rec = {
             id: file, kind: 'focus', route: cell.name, path: cell.path, theme, viewport: vp.w,
             file: `${file}.png`,
+            focusChain: focusChain.filter(Boolean),
+          // THE CHAIN ASSERTS (the review's fix 3): four dead tabs yield a
+          // short chain and no failure — a real chain has 4 entries and its
+          // last is NOT the skip link (the only element a single tab reach)
+          focusChainOk: focusChain.filter(Boolean).length === 4 && focusChain.filter(Boolean)[3] !== 'skip-to-content',
             measurements: {
               scrollWidth: m.scrollWidth, viewportWidth: vp.w,
               scrollGate: m.scrollWidth <= vp.w ? 'pass' : 'fail',
