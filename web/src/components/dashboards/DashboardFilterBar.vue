@@ -323,7 +323,7 @@ const timeSummary = computed(() => {
             v-for="opt in MILESTONE_TOKEN_OPTIONS"
             :key="opt.value"
           >
-            <label class="var-opt">
+            <label class="var-opt tor-hit">
               <input
                 type="checkbox"
                 :checked="(selection.vars[v.key] ?? []).includes(opt.value)"
@@ -373,7 +373,7 @@ const timeSummary = computed(() => {
             v-for="val in varValues[v.key] ?? []"
             :key="val.value"
           >
-            <label class="var-opt">
+            <label class="var-opt tor-hit">
               <input
                 type="checkbox"
                 :checked="(selection.vars[v.key] ?? []).includes(val.value)"

@@ -452,7 +452,7 @@ watch(
                     data-testid="pt-editor-type"
                   />
                 </label>
-                <label class="col check">
+                <label class="col check tor-hit">
                   <input
                     v-model="editRegexOn"
                     type="checkbox"

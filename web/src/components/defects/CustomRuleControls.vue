@@ -90,7 +90,7 @@ const modes: { key: CustomPatternMode; label: string; title: string }[] = [
         >{{ m.label }}</button>
       </span>
       <label
-        class="crc-am tor-nums"
+        class="crc-am tor-nums tor-hit"
         :class="{ off: standalone }"
         :title="standalone
           ? 'Auto merge needs a signature reference: a standalone pattern routes its matches straight to the defect it creates.'

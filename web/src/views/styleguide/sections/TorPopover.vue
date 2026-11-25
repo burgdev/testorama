@@ -153,7 +153,7 @@ const nestedOpen = ref(false)
         >
         card latency {{ fixtureCardCfg.latencyMs }}ms
       </label>
-      <label class="tgl">
+      <label class="tgl tor-hit">
         <input
           v-model="fixtureCardCfg.fail"
           type="checkbox"

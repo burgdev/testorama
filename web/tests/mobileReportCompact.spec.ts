@@ -112,8 +112,17 @@ describe('useScrollFold — the 32/8 hysteresis and the range guard, driven (add
     el.scrollTop = 33
     onScroll()
     expect(folded.value).toBe(true)
-    sh = 400 // the filter halves the list: range 100 ≤ 128 now
+    // the folded pane is already one head-height (96) taller: a live
+    // range of 100 is an UNFOLDED range of 196 — still foldable, and it
+    // must STAY folded (task 8: the old live-range guard un-folded it
+    // and the next scroll folded it again — the two-state jump)
+    sh = 400
     el.scrollTop = Math.min(el.scrollTop, 100)
+    onScroll()
+    expect(folded.value, 'a still-long list stays folded (no ghost un-fold)').toBe(true)
+    // the filter really shrinks the list: unfolded range 30 + 96 ≤ 128
+    sh = 330
+    el.scrollTop = Math.min(el.scrollTop, 30)
     onScroll()
     expect(folded.value, 'the guard un-folds a now-short surface').toBe(false)
     el.remove()
@@ -167,7 +176,8 @@ describe('ask 5: the status letters (T/P/B/F/S) are the compact glyph', () => {
 describe('ask 5: the tree rows densify and end-truncate at the tier', () => {
   it('ONE leading column: no reserved arrow spacer — the leaf icon sits at the arrow x', () => {
     expect(TREE).not.toContain('chev-spacer')
-    expect(TREE).toContain('TorStatusLetter :status')
+    // task 7: the status ICON is the glyph at every tier — no letter swap
+    expect(TREE).not.toContain('TorStatusLetter')
   })
 
   it('the indent ladder reads --tor-tree-indent (24 default, 14 at compact)', () => {
@@ -180,11 +190,11 @@ describe('ask 5: the tree rows densify and end-truncate at the tier', () => {
     expect(TOKENS).toContain('@media (max-width: 640px)')
   })
 
-  it('the compact block: 30px rows, the icon island hides, names clip the FRONT', () => {
+  it('the compact block: 30px rows, the icon island STAYS (no letters), names clip the FRONT', () => {
     const css = styleOf(TREE)
     const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
     expect(compact).toContain('min-height: 30px')
-    expect(compact).toContain('display: none; /* the letter is the glyph on this tier */')
+    expect(compact).not.toContain('the letter is the glyph on this tier')
     expect(compact).toContain('direction: rtl')
     expect(compact).toContain('unicode-bidi: plaintext')
   })
@@ -242,7 +252,7 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     // fix-mobile-parity-2: the fold's JS law lives in ONE composable
     // now (useScrollFold — extracted verbatim); the view adopts it and
     // keeps the template bindings
-    expect(REPORT).toContain('useScrollFold(testsPaneEl)')
+    expect(REPORT).toContain('useScrollFold(testsPaneEl, {')
     expect(REPORT).toContain("@scroll.passive=\"onTestsPaneScroll\"")
     expect(REPORT).toContain("'rp-scrolled': rpScrolled")
     const css = styleOf(REPORT)
@@ -262,7 +272,10 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     expect(SCROLLFOLD).toContain('freesPx = opts.freesPx ?? 96')
     // the range guard: a short/filtered list (range below what the
     // fold frees + margin) never folds — the flip loop died here
-    expect(SCROLLFOLD).toContain('node.scrollHeight - node.clientHeight <= freesPx + foldAt')
+    // judged on the UNFOLDED geometry (task 8: a folded pane is one
+    // head-height taller — the live range alone un-folded lists near the line)
+    expect(SCROLLFOLD).toContain('node.scrollHeight - node.clientHeight + (folded.value ? freed : 0)')
+    expect(SCROLLFOLD).toContain('range <= freed + foldAt')
     // hysteresis: the fold and unfold thresholds differ
     expect(SCROLLFOLD).toContain('node.scrollTop > (folded.value ? unfoldAt : foldAt)')
     // the defects lane adopts the SAME composable (the owner's ask 4:
@@ -286,7 +299,9 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     const strip = css.slice(css.indexOf(coarse))
     const quick = strip.slice(strip.indexOf('.rp-quick-scroll {'))
     expect(quick.slice(0, 700)).toContain('overflow-x: auto')
-    expect(quick.slice(0, 800)).toContain('scroll-snap-type: x proximity')
+    // NO scroll-snap (task 1): a snap container that flips to overflowing
+    // during load lands on the strip's END (the first chip cut off)
+    expect(quick.slice(0, 800)).not.toContain('scroll-snap-type')
     expect(quick.slice(0, 1000)).toContain('-webkit-overflow-scrolling: touch')
     // the wrapper stays overflow-free so the Transition menu escapes
     const wrap = css.slice(css.indexOf('.rp-quick {'), css.indexOf('.rp-quick-scroll {'))
@@ -335,11 +350,11 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     expect(REPORT).toContain('<TorPopover')
   })
 
-  it('icon-only collapse: Failures/Retry are the low chips (text goes first)', () => {
+  it('the chips KEEP their labels (task 1 — supersedes the icon-only collapse: a tooltip is no name on a touch screen)', () => {
     expect(REPORT).toContain('rp-qbtn rp-qbtn-low')
-    expect(REPORT).toContain('.rp-qbtn-low .rp-qbtn-text')
-    expect(REPORT).toContain('@container (width < 430px)')
-    expect(REPORT).toContain('@container (width < 340px)')
+    const css = styleOf(REPORT)
+    expect(css).not.toMatch(/\.rp-qbtn(\.rp-qbtn-low)? \.rp-qbtn-text\s*{\s*display:\s*none/)
+    expect(css).toContain('@container (width < 340px)')
   })
 })
 
@@ -452,20 +467,16 @@ describe('E1 (fix-ux-escalations): the grouping row folds out of the compact too
     expect(REPORT).toContain('class="rp-sortbtn rp-sortbtn-ico"')
   })
 
-  it('the ⋯ menu carries Group and Sort as named drills with their current values (compact only)', () => {
-    expect(REPORT).toContain('data-testid="menu-group"')
-    expect(REPORT).toContain('data-testid="menu-sort"')
-    expect(REPORT).toContain('data-testid="menu-back"')
-    expect(REPORT).toContain('rp-menu-drill-val')
-    expect(REPORT).toContain('{{ menuGroupLabel }}')
-    expect(REPORT).toContain('{{ orderLabel }}')
-    // the drills render only inside the menu's compact branch
-    const menu = REPORT.slice(REPORT.indexOf('ref="menuEl"'))
-    expect(menu).toContain('v-if="compact"')
-    // a drill SWAPS the panel (the menu stays open), a pick closes it,
-    // and closing resets the page — the menu is a means, not a place
-    expect(REPORT).toContain("menuPage.value = 'root'")
-    // the sidebar stays the one owner of grouping state: the menu
+  it('Group and Sort are labeled dropdowns next to the filter, never ⋯ drills (fix-mobile-report-regressions task 3)', () => {
+    expect(REPORT).toContain('data-testid="report-arrange"')
+    expect(REPORT).toContain('data-testid="report-group"')
+    expect(REPORT).toContain('data-testid="report-order-compact"')
+    expect(REPORT).toContain('rp-arrange-name')
+    expect(REPORT).toContain('rp-arrange-val')
+    // the retired E1 state machine stays dead
+    expect(REPORT).not.toContain('data-testid="menu-group"')
+    expect(REPORT).not.toContain('menuPage')
+    // the sidebar stays the one owner of grouping state: the dropdown
     // drives its exposed seam, never a lifted copy
     expect(REPORT).toContain('treeRef.value?.pickGroup(v)')
   })

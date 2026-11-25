@@ -210,7 +210,7 @@ async function merge() {
             </p>
           </template>
           <template #fields>
-            <label class="dmerge-retire">
+            <label class="dmerge-retire tor-hit">
               <input
                 v-model="retire"
                 type="checkbox"

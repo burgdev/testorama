@@ -100,14 +100,34 @@ function connect(): void {
   const live = prefs.read(PREF_REGISTRY.theme)
   if (live !== mode.value) mode.value = live
   // store → local (hydration, other tabs, reset)
+  //
+  // AF-2 (fix-mobile-report-regressions, the prefs boot flip-flop): a
+  // value ADOPTED from the store is not a user pick. The owner swap on
+  // sign-in empties the mirror (mirrorBucket(user:…)) → the store reads
+  // the registry default `system` → this watcher adopts it → the
+  // local→store watcher below used to WRITE it back as a pending pref,
+  // and hydration's rule 1 (pending wins) then pushed `system` over the
+  // account's server `dark`. The adoption now marks itself, and the
+  // echo it causes is swallowed exactly once.
+  let adopted: ThemeMode | null = null
   watch(
     () => prefs.get('theme'),
     (v) => {
-      if (typeof v === 'string' && THEME_MODES.includes(v as ThemeMode) && v !== mode.value) mode.value = v as ThemeMode
+      if (typeof v === 'string' && THEME_MODES.includes(v as ThemeMode) && v !== mode.value) {
+        adopted = v as ThemeMode
+        mode.value = v as ThemeMode
+      }
     },
   )
   // local → store (every pick: instant apply, coalesced sync)
-  watch(mode, (v) => prefs.set('theme', v))
+  watch(mode, (v) => {
+    if (adopted !== null) {
+      const echo = adopted === v
+      adopted = null
+      if (echo) return
+    }
+    prefs.set('theme', v)
+  })
 }
 
 export function useTheme() {

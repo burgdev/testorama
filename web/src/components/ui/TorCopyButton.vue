@@ -144,32 +144,39 @@ onBeforeUnmount(() => clearTimeout(revertTimer))
   width: 24px;
   justify-content: center;
 }
-/* the icon crossfade cell: both glyphs share the grid area */
+/* the icon crossfade cell: both glyphs share the grid area.
+ * W5-1 (fix-mobile-report-regressions): TorIcon's root is a
+ * `display: contents` PreactIsland wrapper — it has no box, so neither
+ * its opacity nor its grid placement ever applied, and the two SVGs
+ * (its real children) auto-placed into two rows: the check RESTED
+ * VISIBLE below the copy glyph. The rules bind to the rendered SVGs
+ * through the wrapper classes: one grid cell, the check's REST state is
+ * explicit (opacity 0), the swap is the crossfade. */
 .tor-copy-icons {
   position: relative;
   display: inline-grid;
   width: 12px;
   height: 12px;
 }
-.tor-copy-icons > :deep(*) {
+.tor-copy-icons :deep(svg) {
   grid-area: 1 / 1;
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
 }
-.tor-copy-i1 {
+.tor-copy-icons :deep(.tor-copy-i1 svg) {
   opacity: 1;
 }
-.tor-copy-i2 {
+.tor-copy-icons :deep(.tor-copy-i2 svg) {
   opacity: 0;
   color: var(--color-intent-success-text);
 }
-.tor-copy.is-done .tor-copy-i1,
-.tor-copy.is-fail .tor-copy-i1 {
+.tor-copy.is-done .tor-copy-icons :deep(.tor-copy-i1 svg),
+.tor-copy.is-fail .tor-copy-icons :deep(.tor-copy-i1 svg) {
   opacity: 0;
 }
-.tor-copy.is-done .tor-copy-i2 {
+.tor-copy.is-done .tor-copy-icons :deep(.tor-copy-i2 svg) {
   opacity: 1;
 }
-.tor-copy.is-fail .tor-copy-i2 {
+.tor-copy.is-fail .tor-copy-icons :deep(.tor-copy-i2 svg) {
   opacity: 1;
   color: var(--color-intent-danger-text);
 }

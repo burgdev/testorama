@@ -370,6 +370,17 @@ a:hover {
   color: var(--color-status-unknown-on-bg);
   background: var(--color-status-unknown-bg);
 }
+/* unstable (fix-mobile-report-regressions W5-8): the Testorama verdict had
+ * NO capsule rule — it rendered as bare bold text beside its filled
+ * siblings (three treatments in one row). The amber family has no solid
+ * -bg role (the flaky mark's grammar, TorCounterBar): the tinted capsule
+ * — subtle fill + the family's border + its text token — is the same
+ * shape the sibling flaky mark wears; the label stays the redundancy. */
+.tor-status-chip.unstable {
+  color: var(--tor-status-unstable-text);
+  background: var(--tor-status-unstable-bg-subtle);
+  border-color: var(--tor-status-unstable-border);
+}
 .tor-status-chip.no-results {
   color: var(--color-text-muted);
   background: none;
@@ -715,45 +726,100 @@ a:hover {
 
 /* ── THE COARSE-POINTER FLOOR (DESIGN.md §4.2/§5.1, audit S-C5) ──────
  *
- * Under (pointer: coarse) every interactive target's OWN box reaches
- * the 44px floor — the affordance bundle's mobile rung. Fine-pointer
- * desktops never match the media, so their density is untouched (the
- * audit's 390 cells run with hasTouch+isMobile: this is the CSS a
- * phone gets). The sweep measures the element's own rect, so the
- * ::before hit-box technique alone never reads clean — the floor is
- * a real min-height/min-width here, with the per-mode exceptions the
- * §4.2 ruling names:
+ * Under (pointer: coarse) every interactive target reaches the 44px
+ * floor — the affordance bundle's mobile rung. Fine-pointer desktops
+ * never match the media, so their density is untouched (the audit's
+ * 390 cells run with hasTouch+isMobile: this is the CSS a phone gets).
  *
- * - Inline (flowing-text) links: min-height is a no-op on inline
- *   boxes, so sentence links never move; the measured link families
- *   (row ids, crumbs, tabs) are block/flex and grow to the floor.
- * - Native checkboxes/radios: padding is ignored at appearance:auto,
- *   so the control itself scales — a big, native, thumb-friendly
- *   check on a phone; sites that pin a smaller explicit size keep
- *   their pin (their zones own their coarse rule).
- * - Naive's inner input elements (.n-input__input-el,
- *   .n-base-selection-input) grow WITH their wrappers (.n-input,
- *   .n-base-selection): the floor hits both, the trigger stays a
- *   coherent box.
- * - The :is() groups compute at their max argument's specificity —
- *   above every single-class pin (the vendored web-components' size
- *   classes pin min-height:24; the report/detail chrome pins 24-38;
- *   TorFilter pins min-width:0 for chip ellipsis). At coarse pointer
- *   the FLOOR is the law: any pin under 44 loses, any surface that
- *   legitimately needs denser opts out with a higher-specificity
- *   coarse rule of its own. */
+ * RE-SCOPED (fix-mobile-report-regressions task 0 — the owner's "worse
+ * than before", the wave's 44PX SLAB LEAK): the floor is a HIT-TARGET
+ * law, never a box law. It sizes the element's OWN box only where that
+ * box IS both the hit target and the visual at once:
+ *
+ * - FIELDS (text entry, select, textarea, Naive wrappers): a 44px field
+ *   is the platform's own mobile pattern; the input fills the field so
+ *   a tap anywhere in it focuses. (Naive's inner input elements grow
+ *   WITH their wrappers — the trigger stays one coherent box.)
+ * - LIST ROWS (menu items, options, tabs, summaries): a row IS the
+ *   target; 44px rows are the mobile menu rhythm.
+ * - Native checkboxes/radios: replaced elements take no pseudo-element,
+ *   so the control itself scales (a thumb-friendly native check).
+ *
+ * THE BUTTON FAMILY takes NO own-box floor (button, links, [role=button
+ * /switch/checkbox]): the blanket min-height/min-width DOUBLED every
+ * inline control at 390 — chips, icon buttons, row actions, the + inside
+ * the filter field — and the forced min-width replaced flex items'
+ * `min-width: auto`, so nowrap labels overflowed their shrunken boxes
+ * and overprinted their neighbours (the tab strips). A button keeps its
+ * compact visual (24–36px) and extends its HIT AREA instead:
+ *
+ * - the interactive-wrapper pattern: a transparent control box grows
+ *   around a smaller visual child (the status filter's .rp-sbtn around
+ *   its 20px capsule) — min-height on the WRAPPER, the visual untouched;
+ * - the ::before inset (TorEntityId's per-mode insets, the §4.2 ruling):
+ *   the shared opt-in .tor-hit below draws a transparent 44px-tall
+ *   pseudo-box over a compact button. It needs no room: the inset
+ *   reaches into the row's own gaps and clamps at a clipping ancestor
+ *   (overflow: hidden) or a later sibling (DOM order wins the overlap).
+ *
+ * A surface with roomy standalone buttons opts into min-height: 44px
+ * under its OWN coarse rule (never from here). Sweeps that measure
+ * "small interactive" boxes must read the HIT area (the wrapper or the
+ * .tor-hit inset), not the visual rect — measuring rects is what grew
+ * the slabs in the first place.
+ *
+ * Inline (flowing-text) links: min-height is a no-op on inline boxes; the
+ * measured link families stay inline-block (harmless without the floor).
+ * The :is() group computes at its max argument's specificity — above
+ * every single-class pin; at coarse pointer the FLOOR is the law for the
+ * families it names. */
 @media (pointer: coarse) {
-  :is(button, summary, select, textarea, a[href], input:not([type='checkbox']):not([type='radio']),
-      [role='button'], [role='tab'], [role='switch'], [role='checkbox'], [role='menuitem'],
-      [role='option'], [role='combobox']) {
+  :is(input:not([type='checkbox']):not([type='radio']), select, textarea, [role='combobox'],
+      summary, [role='tab'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'],
+      [role='option']) {
     min-height: 44px;
-    min-width: 44px;
   }
-  :is(input[type='checkbox'], input[type='radio']) {
-    width: 44px;
-    height: 44px;
-  }
-  :is(.n-input, .n-base-selection) {
+  /* checkboxes/radios and the Naive SELECT keep their COMPACT visual box
+   * (fix-mobile-report-regressions fix round, P1-1): the 44px floor is
+   * the HIT area, never the painted box — a bare checkbox sits in a
+   * .tor-hit label, the select wears the ::before extension below.
+   * Real text inputs stay 44px. */
+  .n-input {
     min-height: 44px;
+  }
+  .n-base-selection {
+    position: relative;
+  }
+  .n-base-selection::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
+}
+
+/* THE BUTTON FAMILY'S HALF OF THE FLOOR — the hit-area extension a
+ * compact button wears at coarse pointer (fix-mobile-report-regressions
+ * task 0; TorEntityId's ::before technique, shared). Opt-in by class:
+ * the control must be free to become position: relative and must not
+ * paint its own ::before (a component rule that does wins the cascade
+ * and simply opts the control out). The pseudo is transparent, exactly
+ * 44px tall, centred on the control, and as wide as the control — it
+ * reaches into the row's gaps above and below, never sideways into a
+ * neighbour. Fine pointers get nothing (the 24px fine-pointer floor is
+ * the primitives' own ::before law). */
+/* the bare-control wrapper: a label around a lone checkbox/radio
+ * (the box stays compact; the label owns the 44px coarse hit) */
+.tor-hit-box {
+  display: inline-flex;
+  align-items: center;
+}
+@media (pointer: coarse) {
+  .tor-hit {
+    position: relative;
+  }
+  .tor-hit::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
   }
 }

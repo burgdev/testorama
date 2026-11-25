@@ -144,19 +144,19 @@ async function mute() {
         aria-label="Mute expiry"
       >
         <span>Expiry</span>
-        <label><input
+        <label class="tor-hit"><input
           v-model="expiry"
           type="radio"
           value="7d"
           name="mute-expiry"
         > 7 days</label>
-        <label><input
+        <label class="tor-hit"><input
           v-model="expiry"
           type="radio"
           value="30d"
           name="mute-expiry"
         > 30 days</label>
-        <label><input
+        <label class="tor-hit"><input
           v-model="expiry"
           type="radio"
           value="custom"
@@ -178,7 +178,7 @@ async function mute() {
         data-testid="mute-case-list"
       >
         <legend>Cases</legend>
-        <label
+        <label class="tor-hit"
           v-for="c in cases"
           :key="c.caseId"
         >

@@ -11,7 +11,7 @@
  * though nothing "new" was added. Each pin cites its finding id.
  */
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const src = (p: string) => readFileSync(join(import.meta.dirname, '..', p), 'utf8')
@@ -59,14 +59,40 @@ describe('S-C4 — the panel width laws (the two grammars of the width-law rulin
 })
 
 describe('S-C5 — the coarse-pointer floor (44px on the element\'s own box)', () => {
-  it('base.css carries the floor: the :is() groups at the 44px min-height/min-width under (pointer: coarse)', () => {
+  it('base.css carries the floor: FIELDS and LIST ROWS at 44px min-height under (pointer: coarse) — the button family takes the .tor-hit inset instead', () => {
+    // fix-mobile-report-regressions task 0: the blanket own-box floor
+    // doubled every inline control at 390 (the 44px slab leak); the
+    // button family extends its HIT area, never its box
     const css = src('src/styles/base.css')
     const block = css.slice(css.indexOf('@media (pointer: coarse)'))
     expect(block).toContain("input:not([type='checkbox']):not([type='radio'])")
-    expect(block).toMatch(/:is\(button, summary, select, textarea, a\[href\]/)
-    expect(block).toMatch(/\[role='option'\],\s*\[role='combobox'\]\)\s*{\s*min-height:\s*44px;\s*min-width:\s*44px;/s)
-    // the native checks scale (padding is ignored at appearance:auto)
-    expect(block).toMatch(/:is\(input\[type='checkbox'\], input\[type='radio'\]\)\s*{\s*width:\s*44px;\s*height:\s*44px;/s)
+    expect(block).toMatch(/:is\(input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\), select, textarea, \[role='combobox'\]/)
+    expect(block).toMatch(/\[role='option'\]\)\s*{\s*min-height:\s*44px;\s*}/s)
+    expect(block).not.toMatch(/:is\(button, /)
+    expect(css).toMatch(/\.tor-hit::before\s*{[^}]*inset:\s*calc\(50% - 22px\) 0/s)
+    // fix round (P1-1): checkboxes/radios and the Naive select keep a
+    // COMPACT painted box — the 44px floor is the HIT area (.tor-hit
+    // label / the select's ::before), never the box
+    expect(block).not.toMatch(/input\[type='checkbox'\][^{]*{[^}]*width:\s*44px/s)
+    expect(block).not.toMatch(/\.n-base-selection\s*{[^}]*min-height:\s*44px/s)
+    expect(block).toMatch(/\.n-base-selection::before\s*{[^}]*inset:\s*calc\(50% - 22px\) 0/s)
+  })
+
+  it('THE HIT GUARANTEE: every checkbox/radio input sits inside a label that wears tor-hit (the 44px hit rides the label)', () => {
+    const files = readdirSync(join(import.meta.dirname, '..', 'src'), { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.vue'))
+    const strays: string[] = []
+    for (const f of files) {
+      const text = readFileSync(join(import.meta.dirname, '..', 'src', f), 'utf8')
+      for (const m of text.matchAll(/<input\b(?:(?!>)[\s\S])*?type="(?:checkbox|radio)"/g)) {
+        const at = m.index ?? 0
+        const open = text.lastIndexOf('<label', at)
+        const close = text.lastIndexOf('</label>', at)
+        const tag = open === -1 || close > open ? '' : text.slice(open, text.indexOf('>', open) + 1)
+        if (!/\btor-hit\b/.test(tag)) strays.push(`${f}:${text.slice(0, at).split('\n').length}`)
+      }
+    }
+    expect(strays).toEqual([])
   })
 
   it('the inline-link lifts: the measured inline families became inline-block (the floor can size block boxes)', () => {

@@ -74,7 +74,7 @@ watch(open, (on) => {
         <label
           v-for="v in values"
           :key="v.value"
-          class="fm-opt"
+          class="fm-opt tor-hit"
           :data-testid="`cmp-facet-${label}-${v.value}`"
         >
           <input

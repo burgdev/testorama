@@ -66,16 +66,15 @@ import { absTime, humanDuration, relTime, stripAnsi, allureDuration } from '@/li
 
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
-import { copyText } from '@/lib/clipboard'
 import { parseFs } from '@/composables/useOverlayRoute'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
-import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorCopyButton from '@/components/ui/TorCopyButton.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { fetchResultDoc } from './resultDoc'
@@ -427,13 +426,6 @@ const heading = computed(() => doc.value?.name || props.result.name || props.res
  *  …") is retired: the owner's screenshot showed module context where
  *  Allure shows the copyable full id. */
 const fullName = computed(() => doc.value?.fullName || '')
-async function copyFullName() {
-  try {
-    if (fullName.value) await copyText(fullName.value)
-  } catch {
-    /* clipboard unavailable — silent */
-  }
-}
 
 const emit = defineEmits<{
   navigate: [resultId: string]
@@ -1383,19 +1375,15 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             class="info-fullname"
             data-testid="fullname-row"
           >
-            <button
-              type="button"
-              class="info-copy tor-ring-inset"
-              title="Copy to clipboard"
-              aria-label="Copy full name to clipboard"
+            <TorCopyButton
+              class="info-copy"
               data-testid="fullname-copy"
-              @click="copyFullName"
-            >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineGeneralCopy3, size: 'xs' }"
-              />
-            </button>
+              :text="fullName"
+              icon-only
+              label="Copy full name"
+              aria-label="Copy full name to clipboard"
+              title="Copy to clipboard"
+            />
             <span
               class="info-fullname-text"
               :title="fullName"
@@ -2271,7 +2259,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :comp="TreeItemIcon"
                   :island-props="{ status: run.latest.status }"
                 />
-                <TorStatusLetter :status="run.latest.status" />
               </span>
               <span class="row-main">
                 <router-link
@@ -2396,7 +2383,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :comp="TreeItemIcon"
                   :island-props="{ status: h.status }"
                 />
-                <TorStatusLetter :status="h.status" />
               </span>
               <span class="row-main">
                 <router-link
@@ -2783,25 +2769,25 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
 }
+/* the TorCopyButton primitive: revealed on hover/focus for a pointer
+ * that can hover; a touch screen has no hover, so at (hover: none) it
+ * RESTS visible (fix round P1-3 — the invisible 16px gap) */
 .info-copy {
   flex: none;
-  display: inline-flex;
-  border: 0;
-  background: none;
-  padding: 2px;
-  border-radius: var(--tor-radius-control);
-  color: var(--color-text-muted);
-  cursor: pointer;
   opacity: 0;
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
 }
 .info-fullname:hover .info-copy,
-.info-copy:focus-visible {
+.info-copy:focus-visible,
+.info-copy:focus-within,
+.info-copy[data-state='done'],
+.info-copy[data-state='fail'] {
   opacity: 1;
 }
-.info-copy :deep(.preact-island),
-.info-copy :deep(svg) {
-  display: inline-flex;
+@media (hover: none) {
+  .info-copy {
+    opacity: 1;
+  }
 }
 .info-pager {
   display: inline-flex;
@@ -3731,8 +3717,8 @@ button.dimchip.quick.active {
  *   line 3  the label/property chips (when the run carries them)
  * The title clips at the END (ellipsis); the per-character wrap dies
  * (overflow-wrap: anywhere is the desktop nicety that collapsed
- * here). The status letter swaps in inside .row-icon (TorStatusLetter's
- * own tier rule). */
+ * here). The status ICON stays the glyph here (task 7: the letter swap
+ * is retired). */
 @media (max-width: 640px) {
   .rows .row {
     flex-wrap: wrap;
@@ -3741,9 +3727,6 @@ button.dimchip.quick.active {
   }
   .row-icon {
     width: 18px;
-  }
-  .row-icon :deep(.preact-island) {
-    display: none; /* the letter is the glyph on this tier */
   }
   .row-main {
     flex: 1 1 50%;

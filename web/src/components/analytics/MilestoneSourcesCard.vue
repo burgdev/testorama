@@ -754,7 +754,7 @@ const templateHint = computed(() => {
         <label
           v-for="o in AUTO_CREATE_OPTIONS"
           :key="o.value"
-          class="auto-row"
+          class="auto-row tor-hit"
           :class="{ on: autoValue === o.value }"
         >
           <input

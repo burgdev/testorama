@@ -371,17 +371,19 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
         :tabindex="focusKey === vg.group.caseId ? 0 : -1"
         @click="vg.rows.length > 0 && toggleExpand(vg.group.caseId)"
       >
-        <input
-          class="crg-check"
-          type="checkbox"
-          :data-testid="`crg-check-${vg.group.caseId}`"
-          :checked="checkState(vg) === 'all'"
-          :indeterminate="checkState(vg) === 'some'"
-          :aria-label="`Select every run of ${vg.group.caseName}`"
-          :disabled="vg.rows.length === 0"
-          tabindex="-1"
-          @click.stop="toggleGroupCheck(vg)"
-        >
+        <label class="tor-hit tor-hit-box" @click.stop>
+          <input
+            class="crg-check"
+            type="checkbox"
+            :data-testid="`crg-check-${vg.group.caseId}`"
+            :checked="checkState(vg) === 'all'"
+            :indeterminate="checkState(vg) === 'some'"
+            :aria-label="`Select every run of ${vg.group.caseName}`"
+            :disabled="vg.rows.length === 0"
+            tabindex="-1"
+            @click.stop="toggleGroupCheck(vg)"
+          >
+        </label>
         <span
           class="crg-chev"
           :class="{ open: isOpen(vg.group.caseId) && !closing.has(vg.group.caseId) }"

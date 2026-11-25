@@ -304,7 +304,7 @@ function toggleIgnore(layer: IgnoreLayer) {
       <div class="f runlabel-date">
         <span>Label composition</span>
         <label
-          class="ignore-row"
+          class="ignore-row tor-hit"
           :class="{ muted: runLabelView === null || runLabelView === 'date' }"
         >
           <input
@@ -339,7 +339,7 @@ function toggleIgnore(layer: IgnoreLayer) {
         <label
           v-for="l in IGNORE_LAYERS"
           :key="l.value"
-          class="ignore-row"
+          class="ignore-row tor-hit"
         >
           <input
             type="checkbox"

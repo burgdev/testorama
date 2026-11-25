@@ -1691,6 +1691,15 @@ defineExpose({
     @focusout="onRootFocusout"
     @pointerdown.capture="onRootPointerdown"
   >
+    <!-- THE FIELD + ITS ACTIONS (fix-mobile-report-regressions task 4 — the
+         owner's 2nd image, the fused toolbar): the ring belongs to the
+         INPUT. .torf-linerow is the one row: .torf-field (position:
+         relative — the editing overlay anchors to IT, never to the whole
+         toolbar) wraps the bar, and the action icons stand OUTSIDE it,
+         right-aligned: focusing the input can no longer light the icon
+         row up as one glowing blob. -->
+    <div class="torf-linerow">
+      <div class="torf-field">
     <!-- the host slot keeps 32px while the editing bar overlays (§2.2);
          AT REST the bar itself is the in-flow 32px row — the slot exists
          only while editing (fix 1: a permanent slot doubled the root to
@@ -2119,9 +2128,12 @@ defineExpose({
         </button>
       </div>
 
-      <!-- + opens the two-pane picker -->
+      <!-- + opens the two-pane picker: a LEADING ADORNMENT of the field,
+           not a tile in it (task 4 — "the + shares the field's edge"): no
+           border, no fill, so the field's own edge is the + 's edge (the
+           old boxed tile read as a step inside the input) -->
       <button
-        class="tok add"
+        class="tok add tor-hit"
         type="button"
         :aria-expanded="popKind === 'picker'"
         aria-haspopup="dialog"
@@ -2149,11 +2161,16 @@ defineExpose({
           @keydown="onInputKeydown"
         >
       </div>
+    </div>
+    </div><!-- /.torf-field -->
 
-      <!-- actions: Save, Expand, Help (§1.2) -->
+      <!-- actions: Save, Expand, Help (§1.2) — OUTSIDE the field (task 4:
+           the ring scopes to the input; the icons right-align beside it).
+           Quiet ghost icons at rest (the hover tint only); .tor-hit gives
+           each the coarse-pointer floor without visual height -->
       <span class="torf-actions">
         <button
-          class="torf-action"
+          class="torf-action tor-hit"
           type="button"
           :disabled="!filter.trim()"
           :title="filter.trim() ? 'Save this query as a named filter' : 'Build a query first to save it'"
@@ -2168,7 +2185,7 @@ defineExpose({
         </button>
         <button
           v-if="!embedded"
-          class="torf-action"
+          class="torf-action tor-hit"
           type="button"
           title="Expand: edit the full query in a dialog"
           aria-label="Expand the filter"
@@ -2182,7 +2199,7 @@ defineExpose({
         </button>
         <button
           v-if="!embedded"
-          class="torf-action"
+          class="torf-action tor-hit"
           type="button"
           title="Filter syntax help"
           aria-label="Filter syntax help"
@@ -2335,7 +2352,7 @@ defineExpose({
           @update:value="(v: string) => (saveFolder = v)"
         />
       </div>
-      <label class="pop-check">
+      <label class="pop-check tor-hit">
         <input
           v-model="saveQuick"
           type="checkbox"
@@ -2420,7 +2437,7 @@ defineExpose({
             >{{ opt.value }}</button>
           </span>
         </div>
-        <label class="pop-check">
+        <label class="pop-check tor-hit">
           <input
             type="checkbox"
             class="checkbox"
@@ -2500,7 +2517,7 @@ defineExpose({
              (the old power-mode law); on = syntax-highlighted,
              two-way synced with the tokens above -->
         <div class="torf-expert">
-          <label class="torf-expert-toggle">
+          <label class="torf-expert-toggle tor-hit">
             <input
               type="checkbox"
               class="switch"
@@ -2598,6 +2615,20 @@ defineExpose({
 }
 .torf.block {
   max-width: none;
+}
+/* THE ONE ROW (fix-mobile-report-regressions task 4): the field and its
+ * action icons. The field is the RING OWNER — the editing overlay
+ * (.torf-bar.editing, absolute) anchors to it, so a focused input lights
+ * up the field alone; the actions stand beside it, outside any ring. */
+.torf-linerow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-filter-gap);
+}
+.torf-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
 .torf-slot {
   height: var(--tor-control-h);
@@ -2841,14 +2872,18 @@ defineExpose({
   padding: 0 8px;
   cursor: pointer;
 }
-/* the + add button */
+/* the + add button: a borderless LEADING ADORNMENT of the field (task 4,
+ * "the + shares the field's edge") — the old bordered control-bg tile
+ * read as a box inside the input with a stepped edge; the field's own
+ * edge is the + 's edge now. Hover is the control tint, the global ring
+ * is the keyboard indicator. */
 .tok.add {
   width: var(--tor-filter-token-h);
   justify-content: center;
-  border: 1px solid var(--color-border-default);
+  border: 0;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  background: none;
+  color: var(--color-text-secondary);
   cursor: pointer;
 }
 .tok.add:hover {
@@ -2927,13 +2962,19 @@ defineExpose({
 }
 .torf-actions {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
+  flex: none;
 }
+/* the one-height law reaches the actions OUTSIDE the bar (they left the
+ * `.torf-bar > *` rule with the restructure): declared here */
 .torf-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: var(--tor-filter-token-h);
+  height: var(--tor-filter-token-h);
+  box-sizing: border-box;
   border: 0;
   border-radius: var(--tor-radius-control);
   background: none;

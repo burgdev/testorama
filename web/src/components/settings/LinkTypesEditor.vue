@@ -361,7 +361,7 @@ async function save() {
           :data-testid="`link-type-label-${row.key}`"
           @input="setLabel(row, ($event.target as HTMLInputElement).value)"
         >
-        <label class="statetoggle">
+        <label class="statetoggle tor-hit">
           <input
             type="checkbox"
             :checked="row.hasState"

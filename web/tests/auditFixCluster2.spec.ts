@@ -228,8 +228,10 @@ describe('the ride-alongs — the meta separator + the sentence-case Back', () =
     expect(vue).toMatch(/run\.externalRef !== run\.title \? String\(run\.externalRef\) : ''/)
   })
 
-  it('"back" is "Back" (the sentence-case copy law; the neighbour reads "Overview")', () => {
-    expect(src('src/views/TestRunReportView.vue')).toContain('<span>Back</span>')
-    expect(src('src/views/TestRunReportView.vue')).not.toContain('<span>back</span>')
+  it('back NAMES ITS DESTINATION in sentence case (fix-mobile-report-regressions task 6; never lowercase "back")', () => {
+    const vue = src('src/views/TestRunReportView.vue')
+    expect(vue).toContain('<span>{{ backLabel }}</span>')
+    expect(vue).toContain("'Test runs'")
+    expect(vue).not.toContain('<span>back</span>')
   })
 })

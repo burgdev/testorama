@@ -107,7 +107,7 @@ async function save() {
       <label
         v-for="m in MODES"
         :key="m.value"
-        class="mode"
+        class="mode tor-hit"
         :class="{ on: mode === m.value }"
       >
         <input

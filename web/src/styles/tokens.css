@@ -146,6 +146,20 @@
 .tor-tree-reveal {
   --tor-shift: var(--tor-shift-tree);
   --tor-scale-pop: 0.98;
+}
+/* THE ROOT TOKENS CONTINUE (fix-mobile-report-regressions — the
+ * unclosed-block repair): 22769b05 opened .tor-tree-reveal in place of
+ * this block's closing brace, and every token below — the edit-grid
+ * lattice, the dashboard scale, the chip aliases, the WHOLE filter
+ * geometry, the live dot's pulse, the chart segments, the selection
+ * band, the nav rail's slot geometry — stayed inside the class: unset
+ * on <html>, defined only under the report tree's reveal nodes.
+ * Measured live: the live dot painted transparent in light (dark
+ * re-binds --tor-live-pulse in brand.css — the wave's W7-1), TorFilter's
+ * one-height law collapsed its + and action buttons to content height,
+ * .tok.raw lost its chip colors. The class keeps exactly its two
+ * overrides; the rest is :root again, as before that landing. */
+:root {
 
   /* the EDIT GRID lattice (add-dashboard-refactoring §3.2): the snap
    * lanes the builder paints behind widgets in edit mode. Neutral or

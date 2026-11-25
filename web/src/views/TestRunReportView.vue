@@ -797,6 +797,28 @@ function onBackButton() {
   })
 }
 
+/* BACK NAMES ITS DESTINATION (fix-mobile-report-regressions task 6, the
+ * owner: "Name where back goes"): the button reads like every mobile
+ * shell's back affordance — the chevron plus the PLACE one level up, per
+ * the honest-back ladder above (a test selection, a tab-local selection,
+ * the runs list). The accessible name keeps the sentence ("Back to test
+ * runs") and contains the visible words (WCAG 2.5.3, label in name). */
+const backLabel = computed(() => {
+  if (selected.value || selectLoading.value || selectMissing.value) return wide.value ? 'Overview' : 'Tests'
+  if (selectedDefectId.value) return 'Defects'
+  if (selectedAttachmentId.value) return 'Attachments'
+  return 'Test runs'
+})
+const backTitle = computed(() => {
+  switch (backLabel.value) {
+    case 'Overview': return 'Back to the run overview'
+    case 'Tests': return 'Back to the test list'
+    case 'Defects': return 'Back to the defects list'
+    case 'Attachments': return 'Back to the attachments list'
+    default: return 'Back to test runs'
+  }
+})
+
 // --- filters ---------------------------------------------------------------------
 
 /** MULTI-STATUS FILTER (add-report-refinements item 10): the status
@@ -1616,9 +1638,65 @@ const statusCounts = computed<Counts>(() => {
  * fix-mobile-parity-2: the fold now lives in ONE composable
  * (useScrollFold — the guarded position fold: 32/8 hysteresis + the
  * range guard against the short-list flip-flop, snap-not-animate);
- * the defects lane (RegistryLane) wears the same law. */
+ * the defects lane (RegistryLane) wears the same law.
+ * fix-mobile-report-regressions task 8 (the owner: "Animate the header
+ * 'collapse/hide' on scroll" + "it jumps between this two states"):
+ * the guard reads the MEASURED head height (the 96px guess was 7px
+ * short at 390 — the band between them flipped on every scroll event),
+ * and the height's snap is dressed as motion below (foldSlide). */
 const testsPaneEl = ref<HTMLElement | null>(null)
-const { folded: rpScrolled, onScroll: onTestsPaneScroll } = useScrollFold(testsPaneEl)
+const titleBlockEl = ref<HTMLElement | null>(null)
+const { folded: rpScrolled, onScroll: onTestsPaneScroll } = useScrollFold(testsPaneEl, {
+  // the title block's own box is what the fold returns to the pane (it
+  // is showing whenever this is read — the composable measures pre-fold)
+  frees: () => titleBlockEl.value?.getBoundingClientRect().height ?? 0,
+})
+
+/* THE FOLD'S SLIDE (task 8): layout never animates (L11) — the head's
+ * height snaps, and the tab strip + the panes below it (everything the
+ * snap moved) START where they were and transform to where they now
+ * lay out: the FLIP law, transform only, the fast tier's duration off
+ * the motion tokens. Measured in the watcher's pre-flush (the DOM still
+ * shows the previous state, transform included — a fold reversed
+ * mid-slide starts from where the reader last saw it). Reduced motion
+ * gets the bare snap: the tokens re-step the fade, the slide is skipped
+ * (§6.3). */
+const prefersReducedMotion = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+let foldSlideTimer: ReturnType<typeof setTimeout> | undefined
+function foldSlideDone() {
+  clearTimeout(foldSlideTimer)
+  foldSlideTimer = undefined
+  const root = rpEl.value
+  if (!root) return
+  root.classList.remove('rp-fold-from', 'rp-fold-to')
+  root.style.removeProperty('--rp-fold-dy')
+}
+watch(rpScrolled, async () => {
+  const root = rpEl.value
+  const paneHead = root?.querySelector<HTMLElement>('.rp-pane-head')
+  const panes = root?.querySelector<HTMLElement>('.rp-tabpanes')
+  if (!root || !paneHead || !panes || prefersReducedMotion()) return
+  // FIRST: the panes' on-screen top before the class lands (a fold
+  // reversed mid-slide therefore starts from where the reader last saw
+  // the panes — the transform is part of the rect)
+  const first = panes.getBoundingClientRect().top
+  await nextTick()
+  // a newer slide may own the classes by now: resetting here is what
+  // keeps ONE slide alive (the runs resume in trigger order)
+  foldSlideDone()
+  // LAST: after the snap, transform cleared — this is pure layout
+  const last = panes.getBoundingClientRect().top
+  const dy = first - last
+  if (Math.abs(dy) < 1) return
+  root.style.setProperty('--rp-fold-dy', `${dy}px`)
+  root.classList.add('rp-fold-from')
+  void paneHead.offsetWidth // commit the start position before it moves
+  root.classList.remove('rp-fold-from')
+  root.classList.add('rp-fold-to')
+  // the fast tier is 120ms; the margin covers a throttled frame
+  foldSlideTimer = setTimeout(foldSlideDone, 220)
+})
 
 function onPaneTabClick(key: PaneTab) {
   const from = paneTab.value
@@ -2555,36 +2633,23 @@ const menuItems = computed<MenuItem[]>(() => [
 const menuOpen = ref(false)
 const menuEl = ref<HTMLElement | null>(null)
 
-// ── E1 (fix-ux-escalations, the owner-greenlit fold) ───────────────────
-// At compact the grouping row and its sort twin fold out of the tree's
-// head (fold-head-compact on the sidebar; the flat list's sort row
-// folds the same way) — the ⋯ menu carries them as NAMED drills
-// ("Group: Suites", "Sort: Run order") whose panel swap shows the
-// option list with a Back row. One roving handler covers every page
-// (it re-reads the live DOM); a pick closes the menu, a drill keeps it
-// open and lands focus on the new page's first row.
-type MenuPage = 'root' | 'group' | 'sort'
-const menuPage = ref<MenuPage>('root')
-watch(menuOpen, (o) => {
-  if (!o) menuPage.value = 'root'
-})
-function menuDrill(page: MenuPage) {
-  menuPage.value = page
-  void nextTick(() => {
-    menuEl.value?.querySelectorAll<HTMLButtonElement>('.rp-menu-item:not([disabled])')[0]?.focus()
-  })
-}
-/** the sidebar stays the one owner of grouping state — the menu reads
- *  its exposed seam (mounted even while v-show-hidden in flat mode) */
-const menuGroupOptions = computed(() => treeRef.value?.groupingOptions ?? [])
-const menuGroupLabel = computed(() => treeRef.value?.groupingLabel ?? '')
-function menuPickGroup(v: string) {
+// ── GROUP + SORT NEXT TO THE FILTER (fix-mobile-report-regressions task
+// 3 — E1's ⋯-drill fold REVERTED per the owner: "The order and groupby
+// menu should move down next to the filter") ─────────────────────────
+// At compact the tree's head (the group-by dropdown, the level rail, the
+// sort trigger) leaves the sidebar on its own tier law, and the filter
+// cluster carries Group and Sort as two compact labeled dropdowns. The
+// sidebar stays the one owner of the grouping state: the triggers read
+// its exposed seam (mounted even while v-show-hidden in flat mode) and
+// drive pickGroup — the same path the wide tier's dropdown takes, with
+// its session + durable memory. No menu pages, no lifted copy.
+const compactGroupOpen = ref(false)
+const compactSortOpen = ref(false)
+const compactGroupOptions = computed(() => treeRef.value?.groupingOptions ?? [])
+const compactGroupLabel = computed(() => treeRef.value?.groupingLabel ?? '')
+function pickCompactGroup(v: string) {
   treeRef.value?.pickGroup(v)
-  menuOpen.value = false
-}
-function menuPickSort(v: string) {
-  orderKey.value = v
-  menuOpen.value = false
+  compactGroupOpen.value = false
 }
 
 /** WAI-ARIA: opening with ↓ lands on the first item, ↑ on the last */
@@ -3027,6 +3092,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   document.documentElement.classList.remove('tor-split-dragging')
+  // the fold's slide dies with the view (its classes live on .rp, its
+  // timer would otherwise fire into a detached root)
+  clearTimeout(foldSlideTimer)
   // ITEM 3: the finished-run cadence timer dies with the view
   if (finishedTimer) {
     clearInterval(finishedTimer)
@@ -3198,20 +3266,21 @@ const durationText = computed(() => {
                the project's runs list (the ui-shell back law). -->
           <button
             type="button"
-            class="rp-back"
+            class="rp-back tor-hit"
             data-testid="report-back-btn"
-            :title="selected ? 'Back to the run overview' : 'Back to test runs'"
+            :title="backTitle"
+            :aria-label="backTitle"
             @click="onBackButton()"
           >
             <TorIcon
               name="chevron-left"
               :size="14"
             />
-            <span>Back</span>
+            <span>{{ backLabel }}</span>
           </button>
           <button
             type="button"
-            class="rp-back"
+            class="rp-back tor-hit"
             data-testid="report-overview-btn"
             title="Show the run overview"
             @click="onOverviewButton()"
@@ -3275,8 +3344,12 @@ const durationText = computed(() => {
             :aria-pressed="zenOn"
             @click="zen.toggle()"
           >
+            <!-- the registry's concept for the glyph is `fullscreen`
+                 (Allure's lineLayoutsMaximize2): `maximize` was never a
+                 registry name and rendered the missing-glyph sentinel —
+                 the "button two left of the 3 dots menu" (task 9) -->
             <TorIcon
-              name="maximize"
+              name="fullscreen"
               :size="14"
             />
           </button>
@@ -3311,111 +3384,10 @@ const durationText = computed(() => {
               class="rp-pop-in rp-menu"
               @keydown="onMenuKeydown"
             >
-              <!-- E1 (fix-ux-escalations): at compact the grouping row and
-                   its sort twin fold out of the tree's head — the menu
-                   carries them as named drills with their CURRENT value
-                   shown; a drill swaps the panel to the option list
-                   (Back returns). Above 640 none of this renders: the
-                   desktop toolbar is unchanged. -->
-              <template v-if="compact">
-                <template v-if="menuPage === 'root'">
-                  <button
-                    type="button"
-                    class="rp-menu-item rp-menu-drill tor-ring-inset"
-                    role="menuitem"
-                    data-testid="menu-group"
-                    @click="menuDrill('group')"
-                  >
-                    <span class="rp-menu-drill-name">Group</span>
-                    <span class="rp-menu-drill-val">{{ menuGroupLabel }}</span>
-                    <TorIcon
-                      class="rp-menu-drill-caret"
-                      name="chevron-right"
-                      :size="12"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    class="rp-menu-item rp-menu-drill tor-ring-inset"
-                    role="menuitem"
-                    data-testid="menu-sort"
-                    @click="menuDrill('sort')"
-                  >
-                    <span class="rp-menu-drill-name">Sort</span>
-                    <span class="rp-menu-drill-val">{{ orderLabel }}</span>
-                    <TorIcon
-                      class="rp-menu-drill-caret"
-                      name="chevron-right"
-                      :size="12"
-                    />
-                  </button>
-                </template>
-                <template v-else>
-                  <button
-                    type="button"
-                    class="rp-menu-item rp-menu-back tor-ring-inset"
-                    role="menuitem"
-                    data-testid="menu-back"
-                    @click="menuDrill('root')"
-                  >
-                    <TorIcon
-                      name="chevron-left"
-                      :size="13"
-                    />
-                    <span>Back</span>
-                  </button>
-                  <p class="rp-menu-cap">
-                    {{ menuPage === 'group' ? 'Group by' : 'Sort by' }}
-                  </p>
-                  <template v-if="menuPage === 'group'">
-                    <button
-                      v-for="g in menuGroupOptions"
-                      :key="g.value"
-                      type="button"
-                      class="rp-menu-item tor-ring-inset"
-                      role="menuitemradio"
-                      :aria-checked="treeRef?.groupingActive === g.value"
-                      :data-testid="`menu-group-${g.value}`"
-                      @click="menuPickGroup(g.value)"
-                    >
-                      <span class="rp-menu-opt">{{ g.label }}</span>
-                      <span
-                        v-if="treeRef?.groupingActive === g.value"
-                        class="rp-menu-check"
-                        aria-hidden="true"
-                      >✓</span>
-                    </button>
-                    <!-- the honest D4-style note: the ad-hoc Custom label
-                         editor is the wide tier's dropdown affordance -->
-                    <p class="rp-menu-note">
-                      Custom label needs a wider screen
-                    </p>
-                  </template>
-                  <template v-else-if="menuPage === 'sort'">
-                    <button
-                      v-for="o in ORDERS"
-                      :key="o.value"
-                      type="button"
-                      class="rp-menu-item tor-ring-inset"
-                      role="menuitemradio"
-                      :aria-checked="orderKey === o.value"
-                      :data-testid="`menu-sort-${o.value}`"
-                      @click="menuPickSort(o.value)"
-                    >
-                      <span class="rp-menu-opt">{{ o.label }}</span>
-                      <span
-                        v-if="orderKey === o.value"
-                        class="rp-menu-check"
-                        aria-hidden="true"
-                      >✓</span>
-                    </button>
-                  </template>
-                </template>
-                <div
-                  class="rp-menu-sep"
-                  aria-hidden="true"
-                />
-              </template>
+              <!-- E1's compact Group/Sort drills are RETIRED
+                   (fix-mobile-report-regressions task 3, the owner's
+                   override): the two controls ride the filter cluster as
+                   compact labeled dropdowns at compact -->
               <button
                 v-for="item in menuItems"
                 :key="item.key"
@@ -3433,7 +3405,10 @@ const durationText = computed(() => {
           </TorPopover>
         </div>
 
-        <div class="rp-titleblock">
+        <div
+          ref="titleBlockEl"
+          class="rp-titleblock"
+        >
           <!-- the id fallback is shortId (S6, §3.7.3: name fallbacks
                become name || shortId) — a raw 26-char ULID is never the
                resting label -->
@@ -3614,7 +3589,7 @@ const durationText = computed(() => {
                   <button
                     v-bind="tp"
                     type="button"
-                    class="rp-search-tags"
+                    class="rp-search-tags tor-hit"
                     title="Filter by tag"
                     data-testid="report-tags-btn"
                     @click="toggleTagMenu"
@@ -3701,7 +3676,7 @@ const durationText = computed(() => {
                 <button
                   v-if="hasFailures"
                   type="button"
-                  class="rp-qbtn rp-qbtn-low"
+                  class="rp-qbtn rp-qbtn-low tor-hit"
                   :class="{ on: failuresQuick }"
                   :aria-pressed="failuresQuick"
                   title="Show this run’s failures: failed + broken, flat per-case view"
@@ -3716,7 +3691,7 @@ const durationText = computed(() => {
                 </button>
                 <button
                   type="button"
-                  class="rp-qbtn rp-qbtn-low"
+                  class="rp-qbtn rp-qbtn-low tor-hit"
                   :class="{ on: retryOnly }"
                   :aria-pressed="retryOnly"
                   title="Show results that were rerun"
@@ -3731,7 +3706,7 @@ const durationText = computed(() => {
                 </button>
                 <button
                   type="button"
-                  class="rp-qbtn"
+                  class="rp-qbtn tor-hit"
                   :class="{ on: flakyOnly }"
                   :aria-pressed="flakyOnly"
                   title="Show unstable tests"
@@ -3750,7 +3725,7 @@ const durationText = computed(() => {
                      or pending suggestion — in the flat per-case view -->
                 <button
                   type="button"
-                  class="rp-qbtn"
+                  class="rp-qbtn tor-hit"
                   :class="{ on: defectOnly }"
                   :aria-pressed="defectOnly"
                   title="Show tests with a defect mark in this run (confirmed defect or pending suggestion)"
@@ -3763,56 +3738,56 @@ const durationText = computed(() => {
                   />
                   <span class="rp-qbtn-text">Defect</span>
                 </button>
-              </div>
-              <div class="rp-trans">
-                <TorPopover
-                  v-model:open="transitionMenuOpen"
-                  kind="menu"
-                  label="Transition"
-                  placement="bottom-end"
-                >
-                  <template #trigger="{ props: tp }">
-                    <button
-                      v-bind="tp"
-                      type="button"
-                      class="rp-qbtn"
-                      :class="{ on: transition !== '' }"
-                      title="Filter by status transition (vs the previous run)"
-                      data-testid="quick-transition"
-                    >
-                      <PreactIsland
-                        :comp="SvgIcon"
-                        :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
-                      />
-                      <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
-                      <span class="rp-caret">▾</span>
-                    </button>
-                  </template>
-                  <div class="rp-pop-in">
-                    <button
-                      v-for="t in TRANSITIONS"
-                      :key="t.value"
-                      type="button"
-                      class="rp-pop-item tor-ring-inset"
-                      role="menuitem"
-                      :class="{ active: transition === t.value }"
-                      :title="t.hint"
-                      :data-testid="`transition-${t.value}`"
-                      @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
-                    >
-                      <PreactIsland
-                        :comp="SvgIcon"
-                        :island-props="{ id: t.icon, size: 'xs' }"
-                      />
-                      <span class="rp-pop-label">{{ t.label }}</span>
-                      <span
-                        v-if="transition === t.value"
-                        class="rp-pop-check"
-                        aria-hidden="true"
-                      >✓</span>
-                    </button>
-                  </div>
-                </TorPopover>
+                <div class="rp-trans">
+                  <TorPopover
+                    v-model:open="transitionMenuOpen"
+                    kind="menu"
+                    label="Transition"
+                    placement="bottom-end"
+                  >
+                    <template #trigger="{ props: tp }">
+                      <button
+                        v-bind="tp"
+                        type="button"
+                        class="rp-qbtn tor-hit"
+                        :class="{ on: transition !== '' }"
+                        title="Filter by status transition (vs the previous run)"
+                        data-testid="quick-transition"
+                      >
+                        <PreactIsland
+                          :comp="SvgIcon"
+                          :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
+                        />
+                        <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
+                        <span class="rp-caret">▾</span>
+                      </button>
+                    </template>
+                    <div class="rp-pop-in">
+                      <button
+                        v-for="t in TRANSITIONS"
+                        :key="t.value"
+                        type="button"
+                        class="rp-pop-item tor-ring-inset"
+                        role="menuitem"
+                        :class="{ active: transition === t.value }"
+                        :title="t.hint"
+                        :data-testid="`transition-${t.value}`"
+                        @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
+                      >
+                        <PreactIsland
+                          :comp="SvgIcon"
+                          :island-props="{ id: t.icon, size: 'xs' }"
+                        />
+                        <span class="rp-pop-label">{{ t.label }}</span>
+                        <span
+                          v-if="transition === t.value"
+                          class="rp-pop-check"
+                          aria-hidden="true"
+                        >✓</span>
+                      </button>
+                    </div>
+                  </TorPopover>
+                </div>
               </div>
               <button
                 v-if="anyFilter"
@@ -3855,7 +3830,7 @@ const durationText = computed(() => {
             >
               <button
                 type="button"
-                class="rp-sbtn rp-sbtn-total"
+                class="rp-sbtn rp-sbtn-total tor-hit"
                 :class="{ on: !statusActive }"
                 :aria-pressed="!statusActive"
                 :data-testid="'status-total'"
@@ -3864,6 +3839,7 @@ const durationText = computed(() => {
                 <TorStatusCount
                   status="total"
                   :count="counters?.total ?? resultsTotal"
+                  :selected="!statusActive"
                 />
               </button>
               <button
@@ -3875,7 +3851,7 @@ const durationText = computed(() => {
                 ]"
                 :key="s.key"
                 type="button"
-                class="rp-sbtn"
+                class="rp-sbtn tor-hit"
                 :class="[s.key, { on: statusSet.has(s.key) }]"
                 :aria-pressed="statusSet.has(s.key)"
                 :disabled="!s.n"
@@ -3885,9 +3861,124 @@ const durationText = computed(() => {
                 <TorStatusCount
                   :status="s.key"
                   :count="s.n"
+                  :selected="statusSet.has(s.key)"
                 />
               </button>
             </TorStatusCounts>
+
+            <!-- GROUP + SORT NEXT TO THE FILTER (fix-mobile-report-regressions
+                 task 3 — the owner's override of E1: "The order and groupby
+                 menu should move down next to the filter"). Compact only:
+                 two compact labeled dropdowns (the control's name, its
+                 CURRENT value, a caret) over the sidebar's exposed seam —
+                 the sidebar stays the one owner of the grouping state -->
+            <div
+              v-if="compact"
+              class="rp-arrange"
+              role="group"
+              aria-label="Arrange the results"
+              data-testid="report-arrange"
+            >
+              <TorPopover
+                v-model:open="compactGroupOpen"
+                kind="menu"
+                label="Group results by"
+                placement="bottom-start"
+              >
+                <template #trigger="{ props: tp }">
+                  <button
+                    v-bind="tp"
+                    type="button"
+                    class="rp-qbtn rp-arrange-btn tor-hit"
+                    :title="`Group by: ${compactGroupLabel || 'loading…'}`"
+                    data-testid="report-group"
+                  >
+                    <TorIcon
+                      name="sitemap"
+                      :size="13"
+                    />
+                    <span class="rp-arrange-name">Group</span>
+                    <span class="rp-arrange-val">{{ compactGroupLabel || '…' }}</span>
+                    <span
+                      class="rp-caret"
+                      aria-hidden="true"
+                    >▾</span>
+                  </button>
+                </template>
+                <div class="rp-pop-in rp-sort-pop">
+                  <button
+                    v-for="g in compactGroupOptions"
+                    :key="g.value"
+                    type="button"
+                    class="rp-pop-item tor-ring-inset"
+                    role="menuitemradio"
+                    :class="{ active: treeRef?.groupingActive === g.value }"
+                    :aria-checked="treeRef?.groupingActive === g.value"
+                    :data-testid="`group-${g.value}`"
+                    @click="pickCompactGroup(g.value)"
+                  >
+                    <TorIcon
+                      v-if="g.icon"
+                      :name="g.icon"
+                      :size="13"
+                    />
+                    <span class="rp-pop-label">{{ g.label }}</span>
+                    <span
+                      v-if="treeRef?.groupingActive === g.value"
+                      class="rp-pop-check"
+                      aria-hidden="true"
+                    >✓</span>
+                  </button>
+                </div>
+              </TorPopover>
+              <TorPopover
+                v-model:open="compactSortOpen"
+                kind="menu"
+                label="Sort results"
+                placement="bottom-start"
+              >
+                <template #trigger="{ props: tp }">
+                  <button
+                    v-bind="tp"
+                    type="button"
+                    class="rp-qbtn rp-arrange-btn tor-hit"
+                    :title="`Sort by: ${orderLabel}`"
+                    data-testid="report-order-compact"
+                  >
+                    <TorIcon
+                      name="sort"
+                      :size="13"
+                    />
+                    <span class="rp-arrange-name">Sort</span>
+                    <span class="rp-arrange-val">{{ orderLabel }}</span>
+                    <span
+                      class="rp-caret"
+                      aria-hidden="true"
+                    >▾</span>
+                  </button>
+                </template>
+                <div class="rp-pop-in rp-sort-pop">
+                  <button
+                    v-for="o in ORDERS"
+                    :key="o.value"
+                    type="button"
+                    class="rp-pop-item tor-ring-inset"
+                    role="menuitemradio"
+                    :class="{ active: orderKey === o.value }"
+                    :aria-checked="orderKey === o.value"
+                    :data-testid="`order-compact-${o.value}`"
+                    @click="orderKey = o.value; compactSortOpen = false"
+                  >
+                    <span class="rp-pop-label">{{ o.label }}</span>
+                    <span
+                      v-if="orderKey === o.value"
+                      class="rp-pop-check"
+                      aria-hidden="true"
+                    >✓</span>
+                  </button>
+                </div>
+              </TorPopover>
+            </div>
           </div>
 
           <!-- the browser: the grouped tree (hierarchy dropdown rides the
@@ -3909,8 +4000,8 @@ const durationText = computed(() => {
               :defect-states="caseDefectMap"
               :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
               :offer-flat="true"
-              :order="orderKey"
               :fold-head-compact="true"
+              :order="orderKey"
               flow
               @select="(node: TreeNode | null) => {
                 if (node?.type === 'result' && node.result) selectResult(node.result)
@@ -4743,7 +4834,7 @@ const durationText = computed(() => {
          flag. The header is the rightbar's law: Back · title · the
          pager/prev/next/external cluster. -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: route-bound rides the tag line (the sheet's open state rides the URL/navigation, never a URL key of its own) -->
-    <TorSheet v-else route-bound :open="sheetOpen" :title="sheetTitle" :label="selected || selectLoading || selectMissing ? 'Test details' : 'Run overview'" @close="onSheetClose" @pane-keydown="onPanelKeydown">
+    <TorSheet v-else route-bound :open="sheetOpen" :title="sheetTitle" back-name="Tests" :label="selected || selectLoading || selectMissing ? 'Test details' : 'Run overview'" @close="onSheetClose" @pane-keydown="onPanelKeydown">
       <template #actions>
         <template v-if="selected">
           <span
@@ -5013,19 +5104,30 @@ const durationText = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 30px;
-  padding: 2px 12px 2px 8px;
-  border: 1px solid var(--color-border-default);
+  min-height: 28px;
+  padding: 2px 10px 2px 6px;
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
+  background: transparent;
+  color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-sm);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
-.rp-back:hover {
+/* THE GHOST LANGUAGE (fix-mobile-report-regressions tasks 5 + 6, the
+ * owner: "Why do many buttons have a bg" / "back and overview should be
+ * redesigned, smaller"): the head's chrome buttons paint NOTHING at rest
+ * — transparent, no border — and speak only in their states: hover takes
+ * the control-hover tint (the .rp-iconbtn grammar), the global focus
+ * ring is the keyboard indicator. The bordered control-bg pill they
+ * wore read as a slab once the coarse-pointer floor doubled it. The
+ * transparent 1px border keeps the box identical when a state paints. */
+.rp-back:hover:not(:disabled),
+.rp-back:active:not(:disabled) {
   background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
 }
 /* fix-link-mode-default: the executor's self-hosted report chip —
    same control language as rp-back; a quiet secondary action */
@@ -5033,19 +5135,20 @@ const durationText = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 30px;
-  padding: 2px 12px 2px 8px;
-  border: 1px solid var(--color-border-default);
+  min-height: 28px;
+  padding: 2px 10px 2px 6px;
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
+  background: transparent;
+  color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-sm);
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
 }
-.rp-extchip:hover {
+.rp-extchip:hover,
+.rp-extchip:active {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
@@ -5077,11 +5180,59 @@ const durationText = computed(() => {
    * tor-rise preset on the block's children, tokens re-step it) */
   transition: opacity var(--tor-motion-base) var(--tor-ease-out);
 }
+/* THE ANIMATED FOLD (fix-mobile-report-regressions tasks 6 + 8, the
+ * owner: "Animate the header 'collapse/hide' on scroll"). The height
+ * still snaps (L11) — what the reader SEES moves: the content below
+ * the head slides up over the freed room through a transform (the FLIP
+ * law: measure before, snap, start from the old position, transform to
+ * zero — the motion system's spatial-continuity row, transform only).
+ * The script (foldSlide) sets --rp-fold-dy on .rp and toggles the two
+ * classes for the fast tier's duration; reduced motion skips the slide
+ * (the tokens already collapse the fade). While the slide runs the
+ * title block stays PAINTABLE (overflow visible, fading out under the
+ * rising sheet) instead of vanishing in one frame — the sheet is a
+ * stacking context under its transform, so it covers the title text as
+ * it rises; it carries the pane surface so nothing shows through. */
+.rp-fold-from .rp-pane-head,
+.rp-fold-from .rp-tabpanes {
+  transition: none;
+  transform: translateY(var(--rp-fold-dy, 0px));
+}
+.rp-fold-to .rp-pane-head,
+.rp-fold-to .rp-tabpanes {
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.rp-fold-from .rp-pane-head,
+.rp-fold-from .rp-tabpanes,
+.rp-fold-to .rp-pane-head,
+.rp-fold-to .rp-tabpanes {
+  background: var(--color-bg-raised);
+}
+.rp-fold-from .rp-titleblock,
+.rp-fold-to .rp-titleblock {
+  overflow: visible;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-fold-from .rp-pane-head,
+  .rp-fold-from .rp-tabpanes,
+  .rp-fold-to .rp-pane-head,
+  .rp-fold-to .rp-tabpanes {
+    transition: none;
+    transform: none;
+  }
+}
 .rp-scrolled .rp-titleblock {
   max-height: 0;
   padding-top: 0;
   padding-bottom: 0;
   opacity: 0;
+  /* the exit: the next-faster tier, ease-in (§6.2); visibility flips
+   * at the END of the fade (step-end) so the block leaves the tab order
+   * and the hit test only once it is gone — and returns AT ONCE on the
+   * unfold (the base rule above carries no visibility transition) */
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in),
+    visibility var(--tor-motion-fast) step-end;
+  visibility: hidden;
 }
 .rp-title {
   margin: 0 0 4px;
@@ -5893,9 +6044,6 @@ const durationText = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.rp-search-tags {
-  color: var(--color-intent-primary-text);
-}
 
 /* the inline popover (tags menu, transition menu) */
 /* the menu CONTENT (S6): TorPopover owns the panel surface, the
@@ -5991,7 +6139,13 @@ const durationText = computed(() => {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    scroll-snap-type: x proximity;
+    /* NO SNAP (fix-mobile-report-regressions task 1): a snap container
+     * that flips from fitting to overflowing during load (the chip
+     * icons mount ~300ms in and the strip starts to scroll) gets
+     * Chromium's INITIAL snap — measured live, it lands on the END of
+     * the strip: the first chip loaded cut off ("ailures"). With snap
+     * off the strip rests at 0 and the edge fades below carry the
+     * "more this way" cue; the scroll-padding stays for focus scrolls */
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     scroll-padding-left: 4px;
@@ -5999,9 +6153,6 @@ const durationText = computed(() => {
   }
   .rp-quick-scroll::-webkit-scrollbar {
     display: none;
-  }
-  .rp-quick-scroll > * {
-    scroll-snap-align: start;
   }
   .rp-quick-scroll[data-scroll='start'] {
     mask-image: linear-gradient(to left, transparent 0, #fff 24px);
@@ -6017,15 +6168,24 @@ const durationText = computed(() => {
     -webkit-mask-composite: source-in;
   }
 }
+/* THE QUICK CHIPS (Failures / Retry / Flaky / Defect / Transition) speak
+ * the head's ghost language (fix-mobile-report-regressions task 5, the
+ * owner: "Why do many buttons have a bg"): nothing painted at rest, the
+ * control-hover tint on hover, and the SELECTED pair (accent tint +
+ * accent border + the primary ink — the app's one "this filter is on"
+ * grammar, .rp-iconbtn.on's) when the toggle is pressed. The 1px
+ * transparent border keeps the box identical in every state, and
+ * .tor-hit gives the finger the 44px coarse-pointer floor without a
+ * pixel of visual height (base.css). */
 .rp-qbtn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 26px;
   padding: 1px 10px;
-  border: 1px solid var(--color-border-default);
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
+  background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-xs);
@@ -6034,7 +6194,8 @@ const durationText = computed(() => {
   flex: none;
   cursor: pointer;
 }
-.rp-qbtn:hover:not(:disabled) {
+.rp-qbtn:hover:not(:disabled),
+.rp-qbtn:active:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
@@ -6072,55 +6233,9 @@ const durationText = computed(() => {
 .rp-menu {
   min-width: 180px;
 }
-/* E1 (fix-ux-escalations): the compact Group/Sort drills — a named
- * control with its CURRENT value muted beside it and a chevron cue;
- * the drill pages carry a caption, option rows with the check on the
- * current pick, and the honest custom-label note */
-.rp-menu-drill-name,
-.rp-menu-back span {
-  color: var(--color-text-primary);
-}
-.rp-menu-drill-val {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text-muted);
-}
-.rp-menu-drill-caret {
-  flex: none;
-  color: var(--color-text-muted);
-}
-.rp-menu-back {
-  color: var(--color-text-secondary);
-}
-.rp-menu-cap {
-  margin: 2px 0;
-  padding: 0 10px;
-  font-size: var(--tor-text-min);
-  line-height: 1.4;
-  color: var(--color-text-muted);
-}
-.rp-menu-opt {
-  flex: 1;
-  min-width: 0;
-}
-.rp-menu-check {
-  color: var(--color-nav-item-text-active);
-}
-.rp-menu-note {
-  margin: 2px 0 4px;
-  padding: 0 10px;
-  font-size: var(--tor-text-min);
-  line-height: 1.4;
-  color: var(--color-text-muted);
-}
-.rp-menu-sep {
-  height: 1px;
-  margin: 4px -4px;
-  background: var(--color-border-default);
-}
+/* (E1's compact Group/Sort drill styles are retired with the drills —
+ * fix-mobile-report-regressions task 3: the two controls ride the filter
+ * cluster as .rp-arrange dropdowns at compact) */
 .rp-menu-item {
   display: flex;
   align-items: center;
@@ -6189,11 +6304,10 @@ const durationText = computed(() => {
  * of" report). */
 @media (pointer: coarse), (max-width: 640px) {
   .rp-statusrow {
-    scroll-snap-type: x proximity;
+    /* no snap — the same initial-snap-at-the-end quirk as the quick
+     * strip above would push the Σ chip off-screen the moment the row
+     * overflows (a wider name rung, a longer count) */
     scroll-padding-right: 24px;
-  }
-  .rp-statusrow > * {
-    scroll-snap-align: start;
   }
   .rp-statusrow[data-scroll='start'] {
     mask-image: linear-gradient(to left, transparent 0, #fff 20px);
@@ -6273,13 +6387,13 @@ const durationText = computed(() => {
   .rp-sortbtn .rp-sort-ico {
     display: inline-flex;
   }
-  /* fix-mobile-report (the owner's ask 3): "Some can hide when too
-   * small, like Failures and retry, or remove text when too small
-   * (only icon)" — the LOW chips lose their text FIRST (icon +
-   * tooltip keep the meaning); the rest hold until 340px below */
-  .rp-qbtn.rp-qbtn-low .rp-qbtn-text {
-    display: none;
-  }
+  /* THE LABELS STAY (fix-mobile-report-regressions task 1 — the owner's
+   * "What are this button..."; it supersedes the 2026-11-20 licence to
+   * "remove text when too small"): the icon-only collapse turned
+   * Failures and Retry into two unlabeled squares. A squeezed row
+   * SCROLLS (the compact strip, below) or WRAPS (fine pointers) — it
+   * never trades a chip's name for room. A tooltip is no name on a
+   * touch screen. */
 }
 @container (width < 340px) {
   .rp-quick {
@@ -6290,9 +6404,6 @@ const durationText = computed(() => {
   }
   .rp-qbtn {
     padding-inline: 6px;
-  }
-  .rp-qbtn .rp-qbtn-text {
-    display: none;
   }
 }
 .rp-sortbtn:hover {
@@ -6402,8 +6513,8 @@ const durationText = computed(() => {
  * The space laws: the tree indents tighter (14px/level), the head's
  * rows diet, and the sticky filter cluster keeps its touch rows
  * (the quick/status strips above carry their own scroll + fades;
- * TorStatusLetter swaps the glyphs; TreeNodeRow owns the 30px rows and
- * the end-truncated names). */
+ * the status icon stays the glyph — the letter swap is retired;
+ * TreeNodeRow owns the 30px rows and the end-truncated names). */
 @media (max-width: 640px) {
   /* the compact indent comes from the registry ladder (tokens.css) */
   /* the status row IS the TorStatusCounts group now (its ov-scroll
@@ -6414,13 +6525,15 @@ const durationText = computed(() => {
     scroll-padding-right: 24px;
   }
   .rp-headrow {
-    min-height: 40px;
-    padding: 2px var(--tor-space-1);
+    /* 44: the row IS the ghost buttons' hit room at the touch tier (the
+     * .tor-hit inset fills it; the buttons themselves stay 32px) */
+    min-height: 44px;
+    padding: 0 var(--tor-space-1);
     gap: var(--tor-space-1);
   }
   .rp-back,
   .rp-extchip {
-    min-height: 36px;
+    min-height: 32px;
     padding: 2px 8px;
   }
   .rp-title {
@@ -6439,22 +6552,52 @@ const durationText = computed(() => {
   }
   .rp-qbtn,
   .rp-qclear {
-    min-height: 36px;
+    /* 32px visual at the touch tier (the .tor-hit inset reaches 44) */
+    min-height: 32px;
   }
   .rp-search {
     min-height: 40px;
   }
-  .rp-search-tags {
-    width: 36px;
-    height: 36px;
-  }
   /* the pane tabs' compact padding lives in the shared PaneTabStrip's
    * own ≤640 block now (the strip is its component) */
-  /* E1 (fix-ux-escalations): the flat list's sort row folds with the
-   * tree head — the ⋯ menu's Sort drill is the compact handle */
+  /* the flat list's wide-tier sort row folds at compact: the arrange
+   * row's Sort dropdown (below) is the handle on this tier */
   .rp-flat-head {
     display: none;
   }
+}
+
+/* ── GROUP + SORT NEXT TO THE FILTER (fix-mobile-report-regressions task
+ * 3, the owner: "The order and groupby menu should move down next to the
+ * filter" — E1's ⋯ drills reverted): compact only (the row is v-if'd on
+ * the tier). Two compact labeled dropdowns in the quick chips' ghost
+ * language — the control's name, its CURRENT value in the primary ink,
+ * the caret — over the sidebar's exposed seam. The value truncates
+ * with an ellipsis on a 320px screen; the two buttons share the row's
+ * slack equally (flex-shrink) so neither pushes the other out. */
+.rp-arrange {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rp-arrange-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.rp-arrange-name,
+.rp-arrange-val {
+  min-width: 0;
+  white-space: nowrap;
+}
+.rp-arrange-val {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+.rp-arrange-btn:hover:not(:disabled) .rp-arrange-val {
+  color: var(--color-intent-primary-text);
 }
 </style>
 

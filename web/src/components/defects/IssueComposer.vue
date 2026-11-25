@@ -156,7 +156,7 @@ watch(
         <label
           v-for="k in available"
           :key="k"
-          class="c-check"
+          class="c-check tor-hit"
         >
           <input
             type="checkbox"

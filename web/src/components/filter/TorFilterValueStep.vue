@@ -159,7 +159,7 @@ function addFree() {
         v-for="v in extras"
         :key="`extra:${v.value}`"
       >
-        <label class="vstep-check">
+        <label class="vstep-check tor-hit">
           <input
             type="checkbox"
             class="checkbox"
@@ -174,7 +174,7 @@ function addFree() {
         v-for="v in shown"
         :key="v.value"
       >
-        <label class="vstep-check">
+        <label class="vstep-check tor-hit">
           <input
             type="checkbox"
             class="checkbox"
@@ -194,7 +194,7 @@ function addFree() {
         </p>
       </li>
     </ul>
-    <label class="vstep-novalue">
+    <label class="vstep-novalue tor-hit">
       <span class="nv-glyph tor-mono">{ }</span>
       <span>No value</span>
       <input

@@ -133,13 +133,18 @@ const props = defineProps<{
   /** plain-block mode: the sidebar renders in document flow (no own
    *  height, no inner scroll) — the report's left column scrolls. */
   flow?: boolean
-  /** E1 (fix-ux-escalations, the owner-greenlit fold): at the compact
-   *  tier (≤ 640) the grouping row — the group-by dropdown, the level
-   *  rail, the head-tools — folds OUT of the tree's head; the host's
-   *  ⋯ menu carries Group/Sort as named drills instead (the report
-   *  toolbar stopped filling half a 390 screen before the tree).
-   *  Above 640 nothing changes — the desktop toolbar is untouched.
-   *  Embeds (compare) keep their head at every tier (default false). */
+  /* THE COMPACT HEAD FOLD (fix-mobile-report-regressions task 3 — E1's
+   * ⋯-drill fold REVERTED per the owner: "The order and groupby menu
+   * should move down next to the filter"): at the compact tier (≤640) the
+   * grouping row — the group-by dropdown, the level rail, the head-tools
+   * — leaves the tree's head, and the report host renders Group and Sort
+   * as compact labeled dropdowns next to its filter, driving this
+   * sidebar's exposed seam (groupingOptions / groupingLabel /
+   * groupingActive / pickGroup — the sidebar stays the one owner of the
+   * grouping state). PROP-GATED: only a host that renders those
+   * dropdowns asks for the fold; embeds (compare) keep their head at
+   * every tier. Above 640 nothing changes — the desktop toolbar is
+   * untouched. */
   foldHeadCompact?: boolean
   /** initial-expansion law (add-report-redesign task 4.1):
    *  'level-1' = every root group opens; 'first-failure' = level 1
@@ -231,11 +236,12 @@ function validGroupBy(v: string | undefined): string {
 const customLabel = ref('')
 const menuOpen = ref(false)
 
-/** E1 (fix-ux-escalations): the compact tier truth for the head fold —
- *  the tier law's one source (viewport.ts), guarded so featureless
- *  environments (jsdom, exotic embedders) keep the wide posture. */
+/** the compact tier's truth for the head fold — the tier law's one
+ *  source (viewport.ts), guarded so featureless environments (jsdom,
+ *  exotic embedders) keep the wide posture */
 const { compact: compactTier } = useViewport()
-/** the head folds ONLY when the host asked AND the tier is compact */
+/** the head folds ONLY when the host asked (it renders Group/Sort next to
+ *  its filter) AND the tier is compact */
 const headFolded = computed(() => !!props.foldHeadCompact && compactTier.value)
 const root = ref<TreeNode[]>([])
 const childrenOf = reactive(new Map<string, TreeNode[]>())

@@ -775,7 +775,7 @@ const showExplainer = computed(
           @click="emit('toggle-zen')"
         >
           <TorIcon
-            name="maximize-2"
+            name="fullscreen"
             :size="14"
           />
         </button>
@@ -897,15 +897,19 @@ const showExplainer = computed(
         class="rl-quick"
         :data-scroll="rlQuickFade"
       >
-        <input
+        <label
           v-if="view === 'list' && rows.length"
-          type="checkbox"
-          class="checkbox"
-          :checked="allShownSelected"
-          aria-label="Select all shown rows"
-          data-testid="bulk-all"
-          @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
+          class="rl-bulk tor-hit"
         >
+          <input
+            type="checkbox"
+            class="checkbox"
+            :checked="allShownSelected"
+            aria-label="Select all shown rows"
+            data-testid="bulk-all"
+            @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
+          >
+        </label>
         <!-- S4: the menus ride TorPopover (the ONE popover engine):
              the trigger slot carries the aria pair, the panel is the
              engine's own (teleported, viewport-clamped, outside-close,
@@ -919,7 +923,7 @@ const showExplainer = computed(
             <button
               v-bind="tp"
               type="button"
-              class="rl-qbtn"
+              class="rl-qbtn tor-hit"
               :class="{ on: !!cat }"
               :title="cat ? `Category: ${cat}` : 'Filter by category'"
               data-testid="registry-category"
@@ -954,7 +958,7 @@ const showExplainer = computed(
         </TorPopover>
         <button
           type="button"
-          class="rl-qbtn"
+          class="rl-qbtn tor-hit"
           :class="{ on: override }"
           :aria-pressed="override"
           title="Only defects matching through a human pattern override"
@@ -1035,7 +1039,7 @@ const showExplainer = computed(
       >
         <button
           type="button"
-          class="chipbtn"
+          class="chipbtn tor-hit"
           :class="{ on: !chips.size }"
           :aria-pressed="!chips.size"
           aria-label="Total (every row)"
@@ -1053,7 +1057,7 @@ const showExplainer = computed(
           v-for="c in REGISTRY_CHIPS"
           :key="c"
           type="button"
-          class="chipbtn"
+          class="chipbtn tor-hit"
           :class="[c, { on: chips.has(c) }]"
           :aria-pressed="chips.has(c)"
           :disabled="!chipCounts[c] && !chips.has(c)"
@@ -1271,26 +1275,26 @@ const showExplainer = computed(
           aria-label="Resurface"
         >
           <span>Resurface</span>
-          <label><input
+          <label class="tor-hit"><input
             v-model="queueBulkExpiry"
             type="radio"
             value="never"
             name="queue-bulk-expiry"
             data-testid="queue-bulk-until-never"
           > Never (until reopened)</label>
-          <label><input
+          <label class="tor-hit"><input
             v-model="queueBulkExpiry"
             type="radio"
             value="7d"
             name="queue-bulk-expiry"
           > After 7 days</label>
-          <label><input
+          <label class="tor-hit"><input
             v-model="queueBulkExpiry"
             type="radio"
             value="30d"
             name="queue-bulk-expiry"
           > After 30 days</label>
-          <label><input
+          <label class="tor-hit"><input
             v-model="queueBulkExpiry"
             type="radio"
             value="custom"
@@ -1331,7 +1335,7 @@ const showExplainer = computed(
           pattern covers both shapes honestly).
         </p>
         <div class="mstrip-pick">
-          <label
+          <label class="tor-hit"
             v-for="d in mergePair"
             :key="d.id"
           >
@@ -1548,14 +1552,16 @@ const showExplainer = computed(
         <thead>
           <tr>
             <th scope="col">
-              <input
-                type="checkbox"
-                class="checkbox"
-                :checked="allShownSelected"
-                aria-label="Select all shown rows"
-                data-testid="bulk-all"
-                @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
-              >
+              <label class="tor-hit tor-hit-box">
+                <input
+                  type="checkbox"
+                  class="checkbox"
+                  :checked="allShownSelected"
+                  aria-label="Select all shown rows"
+                  data-testid="bulk-all"
+                  @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
+                >
+              </label>
             </th>
             <th
               scope="col"
@@ -1841,6 +1847,11 @@ const showExplainer = computed(
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     scroll-padding-right: 24px;
+    /* the 44px hit pseudo of a .tor-hit child reaches 9px past a 26px
+     * chip; an overflow scroller clips it, so the strip owns that
+     * reach as padding (cancelled by the negative margin: no layout) */
+    padding-block: 9px;
+    margin-block: -9px;
   }
   .rl-quick::-webkit-scrollbar {
     display: none;
@@ -1863,8 +1874,14 @@ const showExplainer = computed(
     -webkit-mask-composite: source-in;
   }
 }
+.rl-bulk {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
 .rl-quick .checkbox {
   flex: none;
+  margin: 0;
   accent-color: var(--color-intent-primary-bg);
 }
 .rl-qbtn {
@@ -1873,9 +1890,9 @@ const showExplainer = computed(
   gap: 6px;
   min-height: 26px;
   padding: 1px 10px;
-  border: 1px solid var(--color-border-default);
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
+  background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-xs);
@@ -2480,15 +2497,9 @@ li.group[aria-expanded='true'] .chev {
     min-height: 40px;
     padding: 2px var(--tor-space-1) 2px var(--tor-space-2);
   }
-  .rl-qbtn {
-    min-height: 36px;
-  }
   .rl-controls {
     padding: var(--tor-space-1) var(--tor-space-2);
     gap: var(--tor-space-1);
-  }
-  .chipbtn {
-    min-height: 36px;
   }
   .lane-scroll {
     padding: var(--tor-space-1) 2px var(--tor-space-3);

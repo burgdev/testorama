@@ -68,8 +68,14 @@ const props = withDefaults(
     maskClosable?: boolean
     /** the ask's wording (default "Discard changes?") */
     dirtyLabel?: string
+    /** READ-ONLY reference content (the help dialogs; AF-1, fix-mobile-
+     *  report-regressions): the panel cap rises from 640 to
+     *  min(80dvh, 880px) so the sheet reads in one piece, and the body
+     *  wears the scroll-shadow affordance (a soft edge where more content
+     *  hides). FORMS keep the 640 cap — a form that tall is a layout bug. */
+    reading?: boolean
   }>(),
-  { transient: true, width: 560, dirty: undefined, dirtyLabel: 'Discard changes?', maskClosable: true },
+  { transient: true, width: 560, dirty: undefined, dirtyLabel: 'Discard changes?', maskClosable: true, reading: false },
 )
 
 const emit = defineEmits<{
@@ -237,7 +243,7 @@ const panelTestid = computed(() => String(useAttrs()['data-testid'] ?? 'tor-dial
       :id="panelId"
       ref="panelEl"
       class="tor-dlg"
-      :class="{ 'tor-dlg-closing': closing }"
+      :class="{ 'tor-dlg-closing': closing, 'tor-dlg-reading': reading }"
       role="dialog"
       aria-modal="true"
       :aria-labelledby="titleId"
@@ -385,6 +391,23 @@ const panelTestid = computed(() => String(useAttrs()['data-testid'] ?? 'tor-dial
   gap: var(--tor-space-2);
   padding: var(--tor-space-2) var(--tor-space-3);
   border-top: 1px solid var(--color-border-subtle);
+}
+/* READING dialogs (AF-1): the 640 cap hid 98px of the filter-help sheet
+ * (the Built-in fields paragraph cut mid-line, the dates + Precedence
+ * paragraphs below the fold with nothing saying so). The cap rises and
+ * the body shows its scrollability: the classic scroll-shadow pair —
+ * `local` layers (cover the shadows at the content's own ends) over
+ * `scroll` layers (fixed to the viewport edge) — a soft edge appears
+ * ONLY on the side that still holds content. Pure CSS, no JS state. */
+.tor-dlg-reading {
+  max-height: min(80dvh, 880px);
+}
+.tor-dlg-reading .tor-dlg-body {
+  background:
+    linear-gradient(var(--color-bg-overlay) 30%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--color-bg-overlay) 70%) bottom / 100% 24px no-repeat local,
+    linear-gradient(to bottom, color-mix(in oklab, var(--color-text-primary) 14%, transparent), transparent) top / 100% 8px no-repeat scroll,
+    linear-gradient(to top, color-mix(in oklab, var(--color-text-primary) 14%, transparent), transparent) bottom / 100% 8px no-repeat scroll;
 }
 /* the inline ask: pinned over the footer, alert semantics, the
  * same surface one step raised */

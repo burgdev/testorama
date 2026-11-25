@@ -43,6 +43,8 @@ const props = withDefaults(
     label?: string
     /** the Back affordance's accessible label */
     backLabel?: string
+    /** names where Back goes ("Tests" → `‹ Tests`); absent = plain Back */
+    backName?: string
     /** right (the master-detail posture) or bottom (the menu sheet) */
     placement?: 'right' | 'bottom'
     /** the query key this sheet's selection lives in (the §7.4 URL
@@ -60,6 +62,7 @@ const props = withDefaults(
   {
     label: 'Details',
     backLabel: 'Back',
+    backName: undefined,
     placement: 'right',
     urlKey: undefined,
     viewState: false,
@@ -178,15 +181,15 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
           type="button"
           class="tor-sheet-back"
           data-testid="detail-sheet-back"
-          :aria-label="backLabel"
-          :title="backLabel"
+          :aria-label="backName ? `Back to ${backName}` : backLabel"
+          :title="backName ? `Back to ${backName}` : backLabel"
           @click="emit('close')"
         >
           <TorIcon
             name="chevron-left"
             :size="14"
           />
-          <span>Back</span>
+          <span>{{ backName ?? 'Back' }}</span>
         </button>
         <span
           class="tor-sheet-title"
@@ -257,18 +260,25 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
   gap: 3px;
   min-height: 32px;
   padding: 0 var(--tor-space-2) 0 6px;
-  border: 1px solid var(--color-border-default);
+  /* GHOST (fix-mobile-report-regressions task 5, the owner: "Why do many
+   * buttons have a bg"): nothing painted at rest — the 1px transparent
+   * border keeps the box identical in every state; hover/active carry
+   * the control tint */
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
+  background: transparent;
+  color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-sm);
   font-weight: 500;
   cursor: pointer;
 }
 .tor-sheet-back:hover,
-.tor-sheet-x:hover {
+.tor-sheet-back:active,
+.tor-sheet-x:hover,
+.tor-sheet-x:active {
   background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
 }
 .tor-sheet-x {
   width: 32px;

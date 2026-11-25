@@ -211,7 +211,7 @@ function doDelete() {
           :data-testid="`settings-var-default-${i}`"
           @change="varChanged"
         >
-        <label class="multi">
+        <label class="multi tor-hit">
           <input
             v-model="v.multi"
             type="checkbox"

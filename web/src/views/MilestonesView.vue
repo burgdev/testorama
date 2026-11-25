@@ -300,7 +300,7 @@ async function commitCreate() {
             {{ milestones.length }} milestone{{ milestones.length === 1 ? '' : 's' }} ·
             verdicts recompute as runs finish, freeze at release
           </p>
-          <label class="archived-toggle">
+          <label class="archived-toggle tor-hit">
             <input
               v-model="showArchived"
               type="checkbox"

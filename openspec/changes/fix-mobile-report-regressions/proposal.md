@@ -70,3 +70,30 @@ filter row reads as ONE clean input.
   server `dark` → the theme is dark (never `system`), no PUT.
 - **AF-3**: the 820 role cells' rail shows wide highlight boxes without
   labels (both themes) — the UI lane's glance.
+
+## The opus rulings at the round-2 approval (2026-11-25; APPROVED live)
+
+- **W7-5 broken's color: THE SALMON STAYS.** Broken and failed are
+  clearly distinct by glyph (! vs ×) and hue in both themes; amber is
+  a palette change with its own contrast gates — its own change if
+  the owner still wants it.
+- **P2-1 the Group control differs by width — ALLOWED here, a
+  FOLLOW-UP recorded (BLOCKED, not dropped):** at 1440 the report
+  pane (~358px, NARROWER than the phone) still shows the full-width
+  Suites select + the Parent/Suite/Sub-suite segmented row while 390
+  has the compact Group/Sort pair. The per-tier argument is weak;
+  bring the 1440 pane onto the compact pair in a follow-up.
+- **P2-3 the first row at 47% of the viewport (target ~40%) —
+  ACCEPTED for now;** the reclaim needs a header restructure (merge
+  the status counts with the Group/Sort row) — a follow-up, never on
+  this change.
+- **The hit guarantee's known gap:** Naive's `<NRadioButton>` in
+  DashboardNewPopover.vue:141 sits outside the source scan — a P2 note.
+- **Remaining P2s (non-blocking):** the report's Back/Overview/quick
+  pills at 32px vs the cases' 26px (ghost — only spacing shows); the
+  cases toolbar's "Flat ▾" (30px) beside "show hidden" (32px) at 1440.
+- **NOT this round: the donuts draw a quarter arc at 1440** (Case
+  health / Run totals; still broken after 8s; the pre-fix build shows
+  it too — possibly headless-only). Its own investigation.
+- **TorStatusLetter**: now hostless; kept pending the owner's
+  deletion approval (a primitive removal needs sign-off).

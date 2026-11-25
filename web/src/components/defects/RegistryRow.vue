@@ -272,15 +272,19 @@ defineExpose({
     :data-mute="row.mute ? row.id : undefined"
   >
     <td>
-      <input
+      <label
         v-if="selectable"
-        type="checkbox"
-        class="checkbox"
-        :checked="selected"
-        :aria-label="`Select ${title}`"
-        aria-keyshortcuts="x Shift+X"
-        @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
+        class="tor-hit tor-hit-box"
       >
+        <input
+          type="checkbox"
+          class="checkbox"
+          :checked="selected"
+          :aria-label="`Select ${title}`"
+          aria-keyshortcuts="x Shift+X"
+          @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
+        >
+      </label>
     </td>
     <td class="dtitle">
       <button
@@ -378,16 +382,20 @@ defineExpose({
          under a GROUP (titles align under the group heads); with no
          grouping it is an OVERLAY on the icon slot, reserving nothing -->
     <span class="mark">
-      <input
+      <label
         v-if="selectable"
-        type="checkbox"
-        class="checkbox"
-        :class="{ revealed: anySelected }"
-        :checked="selected"
-        :aria-label="`Select ${title}`"
-        aria-keyshortcuts="x Shift+X"
-        @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
+        class="tor-hit tor-hit-box"
       >
+        <input
+          type="checkbox"
+          class="checkbox"
+          :class="{ revealed: anySelected }"
+          :checked="selected"
+          :aria-label="`Select ${title}`"
+          aria-keyshortcuts="x Shift+X"
+          @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
+        >
+      </label>
     </span>
     <!-- the state icon: 20px slot (TreeItemIcon-sized), the glyph's own
          icon; the word rides line 2 and the accessible name; DROPS
@@ -686,6 +694,15 @@ defineExpose({
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+}
+.mark .tor-hit-box {
+  pointer-events: none;
+}
+.row:hover .mark .tor-hit-box,
+.row:focus-within .mark .tor-hit-box,
+.mark .tor-hit-box:has(.checkbox.revealed),
+.mark .tor-hit-box:has(.checkbox:focus-visible) {
+  pointer-events: auto;
 }
 .row:hover .mark .checkbox,
 .row:focus-within .mark .checkbox,

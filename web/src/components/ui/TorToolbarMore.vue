@@ -59,7 +59,7 @@ function fire(it: TorToolbarMoreItem) {
     <template #trigger="{ props: tp }">
       <button
         v-bind="tp"
-        class="tmore-btn"
+        class="tmore-btn tor-hit"
         type="button"
         :aria-label="label"
         :data-testid="testid"
@@ -119,11 +119,11 @@ function fire(it: TorToolbarMoreItem) {
   align-items: center;
   justify-content: center;
   position: relative;
-  width: var(--tor-control-h);
-  height: var(--tor-control-h);
-  border: 1px solid var(--color-border-default);
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
+  background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
 }

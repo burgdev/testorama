@@ -20,7 +20,6 @@ import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, TreeStatusBar, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import TorIcon from '@/components/ui/TorIcon.vue'
-import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import { treeRowKey } from '@/lib/treeMerge'
 import type { TreeNode } from '@/api/types'
@@ -257,8 +256,9 @@ function leafOrder(child: TreeNode): number | undefined {
 
     <!-- status icon + markers: LEAVES only (Allure's exact anatomy);
          the ORDER NUMBER follows the icon (awesome's tree-leaf-order:
-         muted, centered, min 16px: ux-overhaul P1-9). The LETTER is the
-         compact tier's glyph (TorStatusLetter carries its own tier swap) -->
+         muted, centered, min 16px: ux-overhaul P1-9). The status ICON is the
+         glyph at EVERY tier (fix-mobile-report-regressions task 7: the
+         compact letter swap is retired — x / ! / check / minus, not F/B/P/S) -->
     <span
       v-if="isLeaf"
       class="sicon"
@@ -268,7 +268,6 @@ function leafOrder(child: TreeNode): number | undefined {
         :comp="TreeItemIcon"
         :island-props="{ status: node.result?.status || 'unknown' }"
       />
-      <TorStatusLetter :status="node.result?.status || 'unknown'" />
     </span>
     <span
       v-if="isLeaf && order !== undefined"
@@ -635,8 +634,7 @@ function leafOrder(child: TreeNode): number | undefined {
  * The owner's density + letter + end-truncation laws:
  *  - rows go 36 → 30px, tighter right padding, the duration column
  *    narrows (ms/s read at 12px);
- *  - the icon island hides (TorStatusLetter's own tier rule shows the
- *    letter in the same 20px slot — one leading column);
+ *  - the status ICON stays the glyph (task 7: no letter swap);
  *  - long names clip the FRONT: direction rtl + a plaintext child
  *    puts the ellipsis LEFT and the tail (...long_name) visible —
  *    verified in-browser; the full name stays in the title.
@@ -649,9 +647,6 @@ function leafOrder(child: TreeNode): number | undefined {
   }
   .trow .sicon {
     width: 16px;
-  }
-  .trow .sicon :deep(.preact-island) {
-    display: none; /* the letter is the glyph on this tier */
   }
   .trow .ord {
     min-width: 14px;

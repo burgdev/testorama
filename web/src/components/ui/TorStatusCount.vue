@@ -45,8 +45,16 @@ const props = withDefaults(
     /** the name ladder; inside a group the GROUP decides (the prop is
      *  read by TorStatusCounts, not by this component's CSS) */
     name?: 'show' | 'auto' | 'hide'
+    /** THE SELECTION STATE (fix-mobile-report-regressions task 2 — the
+     *  owner: "every chip one height, the selection state reads by
+     *  fill/border, never by size"): a filter host passes true while
+     *  this status is picked. The ring is PAINT (a box-shadow halo on the
+     *  capsule), so the chip's box is identical in every state — the
+     *  report's Σ chip used to grow ~1.8× when it was the picked one.
+     *  Non-interactive displays never pass it (the ring means "picked"). */
+    selected?: boolean
   }>(),
-  { variant: 'chip', name: 'auto' },
+  { variant: 'chip', name: 'auto', selected: false },
 )
 
 const LABELS: Record<TorStatusKey, string> = {
@@ -85,7 +93,7 @@ const title = computed(() =>
       class="tsc-name"
     >{{ label }}</span><span
       class="pill"
-      :class="status"
+      :class="[status, { selected: props.selected }]"
     ><!-- the capsule (TorCounterBar's .pill law, verbatim): filled
          status fill + the per-status ON-BG ink (the ink law, gated by
          statusContrast.spec.ts); Total = the neutral capsule (total
@@ -242,6 +250,18 @@ const title = computed(() =>
 }
 .glyph.unknown :deep(svg) {
   transform: translateY(0.5px);
+}
+/* THE SELECTION RING (fix-mobile-report-regressions task 2): the picked
+ * status's capsule wears a 2px accent halo — the app's selected-chip
+ * pair (accent-border over accent-bg-subtle, the .rp-qbtn.on tokens)
+ * drawn as PAINT around the capsule. Deliberately NOT an outline: the
+ * 1px-at-2px-offset outline is the ONE focus indicator (§5.1.7) — a
+ * selected chip must never look focused. The box never changes: 20px
+ * picked or not. */
+.pill.selected {
+  box-shadow:
+    0 0 0 2px var(--color-accent-bg-subtle),
+    0 0 0 3px var(--color-accent-border);
 }
 /* Σ in the capsule: same 14px box as the status glyphs (one optical
  * baseline), text-primary — the capsule's own ink */

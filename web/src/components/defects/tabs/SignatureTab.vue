@@ -772,12 +772,14 @@ const splitPhrase = computed(
             :data-testid="`root-cause-row-${m.id}`"
           >
             <span class="tcheck">
-              <input
-                type="checkbox"
-                :checked="selectedSiblings.has(m.id)"
-                :aria-label="`Select ${m.title} for merge`"
-                @change="toggleSibling(m.id)"
-              >
+              <label class="tor-hit tor-hit-box">
+                <input
+                  type="checkbox"
+                  :checked="selectedSiblings.has(m.id)"
+                  :aria-label="`Select ${m.title} for merge`"
+                  @change="toggleSibling(m.id)"
+                >
+              </label>
             </span>
             <DefectStatusGlyph
               :status="m.state"

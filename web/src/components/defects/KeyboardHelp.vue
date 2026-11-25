@@ -62,7 +62,7 @@ watch(
 
 <template>
   <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
-  <TorDialog transient :open="open" title="Keyboard" :width="480" data-testid="keyboard-help" @update:open="(v: boolean) => !v && emit('close')">
+  <TorDialog transient reading :open="open" title="Keyboard" :width="480" data-testid="keyboard-help" @update:open="(v: boolean) => !v && emit('close')">
     <!-- X11 (DESIGN-DETAIL-V3 §7): the cheat sheet is the new home of
          the explainer the canvas subtitle used to carry (R1 removed it
          from the page): one quiet intro, same copy, no em dash -->

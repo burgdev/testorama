@@ -246,7 +246,7 @@ function removeCopy(s: GlobalSettingEntry): string {
         aria-label="New setting value"
         @keydown.enter.prevent="upsert"
       >
-      <label class="secret-toggle">
+      <label class="secret-toggle tor-hit">
         <input
           v-model="newSecret"
           type="checkbox"

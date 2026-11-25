@@ -17,7 +17,7 @@
  *    Overview button (the report's headrow verb) clears the
  *    selection at wide, opens the overview sheet below wide.
  *  - TESTS ON THE LEFT: the case rows wear the report tree's leaf
- *    anatomy (TreeItemIcon + TorStatusLetter, the two-line name/mono
+ *    anatomy (TreeItemIcon, the two-line name/mono
  *    subtitle, .tor-row-on selection with the status accent, markers
  *    for flaky/muted/stale — never color alone).
  *  - FILTERS: the report's cluster patterns — TorFilter (the same
@@ -43,7 +43,6 @@ import { useScrollFades } from '@/composables/useScrollFades'
 import { useSplitWidth } from '@/composables/useSplitWidth'
 import { PreactIsland } from '@/lib/preactIsland'
 import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
-import TorStatusLetter from '@/components/ui/TorStatusLetter.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -887,7 +886,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         <div class="headrow">
           <button
             type="button"
-            class="ovbtn"
+            class="ovbtn tor-hit"
             data-testid="cases-overview-btn"
             title="Show the cases overview"
             @click="onOverviewButton"
@@ -1051,14 +1050,10 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
               @update:filter="(v) => onQuickPatch({ filter: v })"
               @update:saved="(v) => onQuickPatch({ saved: v })"
             />
-            <span
-              class="quick-sep"
-              aria-hidden="true"
-            />
             <button
               v-for="f in QUICK_FILTERS"
               :key="f.key"
-              class="rp-qbtn"
+              class="rp-qbtn tor-hit"
               type="button"
               :class="{ on: pillOn(f.key) }"
               :aria-pressed="pillOn(f.key)"
@@ -1199,7 +1194,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
              the rows inside the viewport (+ overscan) — two spacer divs
              stand in for the loaded-but-unmounted rows so 10,000 rows
              browse at O(viewport) DOM cost. Row anatomy unchanged (the
-             run view's leaf: status icon + letter, two-line name/mono
+             run view's leaf: status icon, two-line name/mono
              identity, markers, numbers). The spacers sit OUTSIDE the
              <ul> (its children are li's only). -->
         <template v-if="!tree">
@@ -1229,7 +1224,6 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                     :comp="TreeItemIcon"
                     :island-props="{ status: c.currentStatus || 'unknown' }"
                   />
-                  <TorStatusLetter :status="c.currentStatus || 'unknown'" />
                 </span>
                 <span
                   class="ord tor-nums"
@@ -1335,7 +1329,6 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                     :comp="TreeItemIcon"
                     :island-props="{ status: r.leaf!.currentStatus || 'unknown' }"
                   />
-                  <TorStatusLetter :status="r.leaf!.currentStatus || 'unknown'" />
                 </span>
                 <span class="crow-main">
                   <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
@@ -1602,11 +1595,11 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 30px;
-  padding: 2px 12px;
-  border: 1px solid var(--color-border-default);
+  min-height: 26px;
+  padding: 1px 10px;
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
+  background: transparent;
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
@@ -1816,6 +1809,11 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
     overscroll-behavior-x: contain;
     scroll-padding-left: 4px;
     scroll-padding-right: 24px;
+    /* the 44px hit pseudo of a .tor-hit child reaches 9px past a 26px
+     * chip; an overflow scroller clips it, so the strip owns that
+     * reach as padding (cancelled by the negative margin: no layout) */
+    padding-block: 9px;
+    margin-block: -9px;
   }
   .quick-scroll::-webkit-scrollbar {
     display: none;
@@ -1849,9 +1847,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   gap: 6px;
   min-height: 26px;
   padding: 1px 10px;
-  border: 1px solid var(--color-border-default);
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
+  background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-xs);
@@ -1912,11 +1910,11 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 }
 
 /* THE CASE ROW = the report tree's leaf anatomy (TreeNodeRow's law):
- * status icon + letter at the arrow's x, markers, the two-line
+ * status icon at the arrow's x, markers, the two-line
  * main (name + mono identity), spacer, the numbers cluster; flat,
  * ~36px, no dividers; selection = the shared .tor-row-on band +
  * the status accent via --tor-row-accent (never color alone: the
- * icon shape and the letter both carry the status) */
+ * icon shape and the status name both carry the status) */
 .crow {
   display: flex;
   align-items: center;
@@ -2129,10 +2127,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 
 /* ══ THE COMPACT TIER (≤640 — the report's phone laws) ═══════════════ */
 @media (max-width: 640px) {
-  /* the owner's density + letter + end-truncation laws (the report
-   * tree's compact block, the same three trades): rows 36 → 30px, the
-   * icon island hides (TorStatusLetter's letter is the glyph), long
-   * names clip the FRONT (direction rtl + a plaintext child keeps
+  /* the owner's density + end-truncation laws (the report tree's
+   * compact block; the letter swap is retired — the status icon stays
+   * the glyph): rows 36 → 30px, long names clip the FRONT (direction rtl + a plaintext child keeps
    * the tail visible — the full name stays in the title) */
   .crow {
     min-height: 30px;
@@ -2140,9 +2137,6 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   }
   .crow .sicon {
     width: 16px;
-  }
-  .crow .sicon :deep(.preact-island) {
-    display: none; /* the letter is the glyph on this tier */
   }
   .crow .ord {
     min-width: 14px;
@@ -2165,8 +2159,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
     gap: var(--tor-space-1);
   }
   .ovbtn {
-    min-height: 36px;
-    padding: 2px 8px;
+    padding: 1px 8px;
   }
   .title {
     font-size: var(--tor-text-sm);

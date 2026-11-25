@@ -167,7 +167,7 @@ async function dismiss() {
         aria-label="Dismiss scope"
       >
         <span>Scope</span>
-        <label
+        <label class="tor-hit"
           v-if="runId"
         ><input
           v-model="mode"
@@ -176,7 +176,7 @@ async function dismiss() {
           name="dismiss-scope"
           data-testid="dismiss-ask-mode-run"
         > For this run</label>
-        <label><input
+        <label class="tor-hit"><input
           v-model="mode"
           type="radio"
           value="future"
@@ -191,26 +191,26 @@ async function dismiss() {
         aria-label="Resurface"
       >
         <span>Resurface</span>
-        <label><input
+        <label class="tor-hit"><input
           v-model="expiry"
           type="radio"
           value="indefinite"
           name="dismiss-expiry"
           data-testid="dismiss-ask-until-reopened"
         > Never (until reopened)</label>
-        <label><input
+        <label class="tor-hit"><input
           v-model="expiry"
           type="radio"
           value="7d"
           name="dismiss-expiry"
         > After 7 days</label>
-        <label><input
+        <label class="tor-hit"><input
           v-model="expiry"
           type="radio"
           value="30d"
           name="dismiss-expiry"
         > After 30 days</label>
-        <label><input
+        <label class="tor-hit"><input
           v-model="expiry"
           type="radio"
           value="custom"

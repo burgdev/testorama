@@ -141,6 +141,12 @@ const text = computed(() => {
   flex: none;
   user-select: none;
 }
+/* W5-2/W7-2 (fix-mobile-report-regressions): the mono mark is a BLACK svg
+ * at 8% — on the dark surface that is black on near-black, the glyph
+ * vanished. Dark inverts it to the light ink (same 8% quiet). */
+:root[data-theme='dark'] .watermark {
+  filter: invert(1);
+}
 .rstate-body {
   display: flex;
   flex-direction: column;

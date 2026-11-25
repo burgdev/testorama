@@ -1596,13 +1596,14 @@ describe('the report search case law (fix-filter-round-2 review MUST)', () => {
   })
 })
 
-// ── E1 (fix-ux-escalations): Group + Sort fold into the ⋯ menu at ≤640 ──
-// The owner-greenlit fold: at the compact tier the grouping row and its
-// sort twin leave the toolbar (the tree starts after the status counts)
-// and the report's ⋯ menu carries them as NAMED drills with their
-// current values shown. Above 640 nothing changes.
+// ── fix-mobile-report-regressions task 3: Group + Sort ride the filter ──
+// The owner's override of E1 ("The order and groupby menu should move
+// down next to the filter"): at the compact tier the grouping row and its
+// sort twin leave the tree head and the toolbar and come back as two
+// compact LABELED dropdowns beside the filter (name + current value +
+// caret); the ⋯ menu carries NO drills. Above 640 nothing changes.
 
-describe('E1 (fix-ux-escalations): the compact ⋯ menu carries Group and Sort', () => {
+describe('fix-mobile-report-regressions: compact Group and Sort dropdowns next to the filter', () => {
   /** the compact tier rides the tier law's own source: matchMedia says
    *  ≤640 BEFORE the mount (useViewport reads it on mount) */
   function stubCompact(on: boolean) {
@@ -1620,78 +1621,61 @@ describe('E1 (fix-ux-escalations): the compact ⋯ menu carries Group and Sort',
     vi.unstubAllGlobals()
   })
 
-  it('at compact the drills ride the menu with their CURRENT values; a drill swaps the panel, a pick lands and closes', async () => {
+  it('at compact Group and Sort are labeled dropdowns beside the filter with their CURRENT values; a pick lands and closes', async () => {
     stubCompact(true)
     const { w } = await mountReport()
-    // the toolbar rows themselves folded: no grouping dropdown, no sort
-    // trigger (the tree starts after the counts)
+    // the old rows folded: no tree-head grouping dropdown, no wide sort trigger
     expect(w.find('[data-testid="tree-group-by"]').exists()).toBe(false)
     expect(w.find('[data-testid="report-order"]').exists()).toBe(false)
-    // the tree itself still renders
     expect(w.find('[data-testid="results-tree-sidebar"]').exists()).toBe(true)
 
-    await w.find('[data-testid="report-menu"]').trigger('click')
-    await flushPromises()
-    const group = body('[data-testid="menu-group"]')
-    expect(group, 'the Group drill renders in the menu panel').not.toBeNull()
-    expect(group!.textContent).toContain('Group')
-    expect(group!.textContent).toContain('Suites') // the current value shown
-    const sort = body('[data-testid="menu-sort"]')
-    expect(sort!.textContent).toContain('Sort')
-    expect(sort!.textContent).toContain('Run order')
+    const group = w.find('[data-testid="report-group"]')
+    expect(group.exists(), 'the Group dropdown rides the filter cluster').toBe(true)
+    expect(group.text()).toContain('Group')
+    expect(group.text()).toContain('Suites') // the current value shown
+    const sort = w.find('[data-testid="report-order-compact"]')
+    expect(sort.text()).toContain('Sort')
+    expect(sort.text()).toContain('Run order')
 
-    // drill into Group: the option list with the current pick checkable
-    group!.click()
+    await group.trigger('click')
     await flushPromises()
-    expect(body('[data-testid="menu-back"]')).not.toBeNull()
-    expect(body('[data-testid="menu-group-suite"]')).not.toBeNull()
-    expect(body('[data-testid="menu-group-flat"]')).not.toBeNull()
+    expect(body('[data-testid="group-suite"]')).not.toBeNull()
+    expect(body('[data-testid="group-flat"]')).not.toBeNull()
     // the SEAM pick (not a lifted copy) — flat is the sidebar's own mode
-    body('[data-testid="menu-group-flat"]')!.click()
+    body('[data-testid="group-flat"]')!.click()
     await flushPromises()
-    // the menu closed (a pick is a verb, not a place)
-    expect(body('[data-testid="menu-back"]')).toBeNull()
-
-    // reopen: the drill's value followed the pick (the 120ms exit fade
-    // settles first — the cancel-exit path keeps the v-model closed)
-    await new Promise((r) => setTimeout(r, 160))
+    expect(w.find('[data-testid="report-group"]').attributes('aria-expanded')).toBe('false') // a pick closes
+    expect(w.find('[data-testid="report-group"]').text()).toContain('Flat')
+    // and the ⋯ menu carries no drills (E1 is reverted)
     await w.find('[data-testid="report-menu"]').trigger('click')
     await flushPromises()
-    await new Promise((r) => setTimeout(r, 0))
-    expect(body('[data-testid="menu-group"]')!.textContent).toContain('Flat')
+    expect(body('[data-testid="menu-group"]')).toBeNull()
+    expect(body('[data-testid="menu-sort"]')).toBeNull()
     w.unmount()
   })
 
-  it('the sort drill picks the order and the tree refetches under the new key', async () => {
+  it('the Sort dropdown picks the order and the list refetches under the new key', async () => {
     stubCompact(true)
     const { w } = await mountReport()
-    await w.find('[data-testid="report-menu"]').trigger('click')
+    await w.find('[data-testid="report-order-compact"]').trigger('click')
     await flushPromises()
-    body('[data-testid="menu-sort"]')!.click()
+    expect(body('[data-testid="order-compact-name:asc"]')).not.toBeNull()
+    body('[data-testid="order-compact-name:asc"]')!.click()
     await flushPromises()
-    expect(body('[data-testid="menu-sort-name:asc"]')).not.toBeNull()
-    body('[data-testid="menu-sort-name:asc"]')!.click()
-    await flushPromises()
-    // the LIST refetches under the new key (the tree re-sorts loaded
-    // levels client-side — ITEM 7 — so the wire order rides the list)
     const listCalls = apiMock.mock.calls.filter(([u]) =>
       String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments'))
     const params = (listCalls.at(-1)![1] as { params?: { order?: string[] } })?.params
     expect(params?.order).toContain('name:asc')
-    // reopen: the drill says the new order (the fade settles first)
-    await new Promise((r) => setTimeout(r, 160))
-    await w.find('[data-testid="report-menu"]').trigger('click')
-    await flushPromises()
-    await new Promise((r) => setTimeout(r, 0))
-    expect(body('[data-testid="menu-sort"]')!.textContent).toContain('Name')
+    expect(w.find('[data-testid="report-order-compact"]').text()).toContain('Name')
     w.unmount()
   })
 
-  it('above 640 the menu carries NO drills and the toolbar rows stay in place (the desktop is unchanged)', async () => {
+  it('above 640 there are NO compact dropdowns and the toolbar rows stay in place (the desktop is unchanged)', async () => {
     stubCompact(false)
     const { w } = await mountReport()
     expect(w.find('[data-testid="tree-group-by"]').exists()).toBe(true)
     expect(w.find('[data-testid="report-order"]').exists()).toBe(true)
+    expect(w.find('[data-testid="report-group"]').exists()).toBe(false)
     await w.find('[data-testid="report-menu"]').trigger('click')
     await flushPromises()
     expect(body('[data-testid="menu-group"]')).toBeNull()
