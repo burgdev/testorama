@@ -28,7 +28,10 @@ package main
 // never trips in the bench — its cost is measured, not its kill.
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/binary"
 	"flag"
 	"fmt"
 	"os"
@@ -69,6 +72,14 @@ func main() {
 	armFilter := flag.String("arm", "", "run only arms whose name contains this substring")
 	slowN := flag.Int("slowN", 1000, "corpus slice for the slow comparison arms (A/E re-parse, interpreter)")
 	slowWarmup := flag.Int("slowWarmup", 100, "warmup for the slow comparison arms")
+	// -record writes the cross-engine GOLDEN for the production runtime's
+	// oracle (add-js-detector-runtime task 2/3): the first N corpus results
+	// and the goja fresh-runtime arm's keys over them, byte-for-byte as the
+	// spike's in-process engine computed them (no purity layer, no step
+	// instrumentation). The runtime's test replays the same inputs and
+	// asserts the same keys — the pipeline must not perturb an answer.
+	record := flag.String("record", "", "write the goja golden (first N corpus results + keys) to this file and exit")
+	recordN := flag.Int("recordN", 1000, "results to record")
 	flag.Parse()
 
 	ctx := context.Background()
@@ -153,6 +164,14 @@ func main() {
 			detAll[g.name] = keys
 			all = append(all, r)
 			printArms([]ArmResult{r}, nil)
+		}
+		// The golden export (the production runtime's cross-engine
+		// oracle reads it back: same inputs, same keys).
+		if *record != "" {
+			if err := writeGojaGolden(*record, corpus, detAll["G goja-fresh-ref"], *recordN); err != nil {
+				fatal(err)
+			}
+			fmt.Printf("recorded goja golden: %d results -> %s\n", *recordN, *record)
 		}
 		// Cross-ENGINE determinism: goja's keys must equal quickjs's
 		// on the first 1000 (same script, same corpus).
@@ -554,6 +573,43 @@ func printFloor(all []ArmResult) {
 		}
 		fmt.Printf("  %-28s p99 %7.1fms  %8.0f results/s/core  → %s\n", r.Name, r.P99BatchMs, r.ResultsPerSec, verdict)
 	}
+}
+
+// gojaGoldenMagic prefixes the recorded golden ("Testorama JS Golden").
+const gojaGoldenMagic = "TJSG0001"
+
+// writeGojaGolden gzips a file holding the first n corpus results and
+// the goja fresh-runtime arm's keys: magic, u32 count, then per record
+// u32 len + input bytes, u32 len + key bytes (big-endian). The
+// production runtime's oracle (internal/script/golden_test.go) reads
+// it back: regenerate with
+//
+//	just bench-js -n 1000 -warmup 0 -arm goja -skip-parallel \
+//	  -record ../testdata/goja_golden.bin.gz
+func writeGojaGolden(path string, corpus, keys []string, n int) error {
+	n = min(n, min(len(corpus), len(keys)))
+	var b bytes.Buffer
+	b.WriteString(gojaGoldenMagic)
+	_ = binary.Write(&b, binary.BigEndian, uint32(n))
+	for i := 0; i < n; i++ {
+		for _, s := range []string{corpus[i], keys[i]} {
+			_ = binary.Write(&b, binary.BigEndian, uint32(len(s)))
+			b.WriteString(s)
+		}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("write golden %s: %w", path, err)
+	}
+	defer f.Close()
+	zw, _ := gzip.NewWriterLevel(f, gzip.BestCompression)
+	if _, err := zw.Write(b.Bytes()); err != nil {
+		return fmt.Errorf("write golden %s: %w", path, err)
+	}
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("write golden %s: %w", path, err)
+	}
+	return nil
 }
 
 func fatal(err error) {

@@ -20,8 +20,10 @@
 //     error, and the modernc driver is not linked at all.
 //   - the TUI and the ENTIRE client command surface (run, watch, upload,
 //     login, the query families, admin, config init/set): exactly TWO
-//     modes exist — serve (the no-arg default: the container
-//     ENTRYPOINT) and jobs (the one-shot maintenance pass).
+//     operator modes exist — serve (the no-arg default: the container
+//     ENTRYPOINT) and jobs (the one-shot maintenance pass). The only
+//     other subcommand is INTERNAL: sandbox-worker, the JS detector
+//     runtime's re-exec'd child (sandbox_worker.go), never run by hand.
 //
 // Everything server-side STAYS: the API, report synthesis + data routes,
 // SSE (with the LISTEN/NOTIFY outbox bridge), tus, MCP, notifications.
@@ -45,6 +47,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/burgdev/testorama/internal/commands"
+	"github.com/burgdev/testorama/internal/script"
 	"github.com/burgdev/testorama/internal/version"
 )
 
@@ -80,12 +83,15 @@ func main() {
 		err = serve(args[1:])
 	case "jobs":
 		err = runJobs(args[1:])
+	case script.WorkerSubcommand:
+		// internal: the detector pool's child (sandbox_worker.go)
+		err = runSandboxWorker(args[1:])
 	case "version", "--version":
 		fmt.Println(version.String())
 	case "help", "-h", "--help":
 		usage()
 	default:
-		fmt.Fprintf(os.Stderr, "testo-server: unknown subcommand %q (this flavor ships serve and jobs only — the run/watch/upload CI family, the query surfaces, the TUI and admin live in the full testorama binary)\n\n", args[0])
+		fmt.Fprintf(os.Stderr, "testo-server: unknown subcommand %q (this flavor ships serve and jobs for operators — the run/watch/upload CI family, the query surfaces, the TUI and admin live in the full testorama binary)\n\n", args[0])
 		usage()
 		os.Exit(2)
 	}
@@ -154,6 +160,9 @@ section ops
 section misc
   version                            print version
   help                               this overview
+  sandbox-worker                     INTERNAL — the JS detector runtime's
+                                     re-exec'd child (a stdin/stdout
+                                     protocol); never run by hand
 
 configuration: ENV ONLY — TESTORAMA_DB (postgres:// DSN; sqlite is
   refused in this flavor), TESTORAMA_STORAGE (s3:// or fs://),
