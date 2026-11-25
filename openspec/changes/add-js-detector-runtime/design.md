@@ -61,6 +61,128 @@ decision is recorded here with the why.
    survives a result), and the chosen one is recorded with its
    numbers in the spike's decision note.
 
+## THE SPIKE RECORD (task 1 — the numbers, the decision; 2026-11-25)
+
+**Provenance (the floor's number source).** 12th Gen Intel Core
+i7-1280P (20 cores, laptop-class sustained clocks), linux/amd64,
+go1.27.4; wazero v1.12.0 (compiler AND interpreter modes measured);
+goja v0.0.0-20261124180248-00ef7861e082; the vendored quickjs-ng
+v0.18.0 @ d7215b0a (`quickjs-ng.wasm` 1,041,813 B, sha256
+b1e3c3b961082f0f56ecbfd0b2ea67f84d2b43799fc3ffe092440fe1f2e41db3).
+The corpus: the generator corpus derived from the frozen normalizer
+fixtures' shapes (internal/triage/testdata/fingerprints.json), 50,000
+failures, seed 20261125, avg 687 B/result, ~1% heavy tail toward the
+16 KB input cap. The reference detector script (parse, normalize,
+group-shape keying — the purity API's realistic middle, 4,326 B) plus
+its deterministic 65,430 B padded variant (the code cap). Harness:
+`just bench-js` (internal/script/bench/ — the spike's ISOLATED nested
+module: wazero + goja live there; the main go.mod untouched). One
+worker lane = one core's lane; the slow arms (64 KB re-parse)
+measured on a 1,000-result corpus prefix — their per-result costs are
+stable — and marked N=1k.
+
+**The numbers.**
+
+| arm | N | results/s/core | µs/res | p99 per 500-batch |
+| --- | --- | --- | --- | --- |
+| A wazero fresh-ctx, re-parse 64 KB | 1k | 4 | 264,643 | 132,266 ms |
+| B wazero fresh-ctx, cached bytecode | 50k | 134 | 7,436 | 4,623 ms |
+| C wazero frozen globalThis | 50k | 394 | 2,539 | 1,497 ms |
+| D wazero fresh-instance, bytecode | 50k | 117 | 8,582 | 5,988 ms |
+| E wazero fresh-instance, re-parse | 1k | 4 | 250,753 | 122,644 ms |
+| R wazero fresh-ctx, bytecode, realistic 4.3 KB script | 50k | 252 | 3,961 | 2,470 ms |
+| wazero interpreter (B/C/D, 1k prefix) | 1k | 39–11 | 25,329–91,290 | 12.7–46.0 s |
+| **G goja fresh-runtime per result** | 50k | **5,813** | **172** | **98.6 ms** |
+| **H goja one-runtime (frozen shape)** | 50k | **8,000** | **125** | **71.3 ms** |
+
+Determinism: source == bytecode == frozen-globalThis on the first
+1,000 results (the wazero arms) — PASS; goja == quickjs on the first
+1,000 (the cross-engine check, same script, same corpus) — PASS.
+
+**The floor (item 4: p99 ≤ 250 ms/500-batch AND ≥ 200 results/s/core).**
+
+- wazero: **MISS on every arm.** The best lawful arm (C, frozen
+globalThis — the weakest purity shape) misses the firm p99 budget
+6.0x (1,497 ms); the honest purity shapes (B/R/D) miss 9.9–24x; the
+64 KB re-parse arms are catastrophic (~132 s/batch: parse alone
+~265 ms/result — bytecode caching would be mandatory for any wasm
+engine). The provisional 200 results/s/core holds only on C (394/s)
+— but the budget law is firm, and C is the shape the purity law
+permits only as the weaker alternative. The interpreter (the
+non-compiler-arch story) is 11–36x off; wazero's compiler is 10x its
+interpreter here yet still 12–20x slower than in-process goja on
+this workload class (branchy string/regex over ~700 B inputs).
+- goja (in-process — the fallback's engine): **HOLD on both.**
+Fresh-runtime-per-result (the STRICTEST purity law) at 5,813
+results/s/core, p99 98.6 ms — 29x the throughput floor, 2.5x inside
+the budget.
+
+**THE DECISION (item 4's gate): wazero MISSED the floor — the
+goja-child fallback is ARMED; the goja child's numbers and the
+binary-size deltas go to the OWNER.** wazero never entered go.mod
+(the spike's nested module carried it; the fold is moot on a miss).
+The fallback's shape per the canonical: goja in the RE-EXEC'D CHILD
+of the same binary (the sandbox-worker slot, main.go:79–85, stays
+RESERVED — never wired in the spike) under rlimits + parent SIGKILL;
+regexp2's MatchTimeout joins with goja+regexp2 in go.mod only at the
+master's landing IF the owner confirms the fallback. The child's
+per-batch process cost (a long-lived worker child, ~ms amortized
+over 500 results ≈ µs/result) does not threaten the 29x headroom.
+Binary-size deltas (the honest linked-engine measurement — the
+engine exercised at init so dead-code elimination cannot prune it;
+dev = `go build`, release = `-trimpath -ldflags="-s -w"` on
+cmd/testorama): wazero **+3.75 MB dev / +2.52 MB release**; goja
+**+8.43 MB dev / +6.55 MB release** (goja's tree pulls go-sourcemap,
+goccy/go-yaml, pprof, x/text — ~2.6x wazero's footprint). The
+owner's trade: ~5 MB more binary for 12–20x the throughput inside
+the budget law.
+
+**The purity-settling comparison (item 7 — settled by measurement).**
+Parse-vs-bytecode-vs-frozen: re-parsing the 64 KB cap per result
+costs ~265 ms/result — bytecode caching is mandatory for any wasm
+engine; the fresh-context machinery itself costs B−C ≈ 4.9 ms at the
+cap (~1.4 ms at the realistic 4.3 KB size); the frozen-globalThis
+escape saves ~2.5 ms but weakens the law (closure state survives a
+call — only the shuffled preview would catch it). **On the armed
+goja fallback the choice collapses: fresh-runtime-per-result costs
+47 µs over the frozen shape (172 vs 125 µs) while holding the floor
+29x over — the STRICTEST purity law (one fresh context per
+key(result)) ships with the fallback at negligible cost. The
+frozen-globalThis escape stays lawful but unnecessary.**
+
+**The import-section verdict (the parse-test contract, run EARLY).**
+The vendored module's exact import section:
+env.should_interrupt + wasi_snapshot_preview1.{clock_time_get,
+fd_close, fd_fdstat_get, fd_seek, fd_write, proc_exit} — a SUBSET of
+the stub set, ZERO path_*/sock_*/poll_oneoff. The parse test
+(internal/script/imports_test.go) pins the checksum AND the
+allowlist on every `just check` run. The stub-WASI ruling is
+validated before the engine work — and survives the miss: the
+vendored artifact, recipe and parse test stay pinned for the day the
+wasm engine question reopens (an engine bump is a deliberate
+regrouping either way).
+
+**The spike's technical findings (for task 2, whichever engine ships).**
+
+- quickjs's parser contract: input[input_len] must be NUL — the
+  host's (ptr,len) protocol carries len+1 bytes with the sentinel at
+  [len] (quickjs.c:38213; without it the parser reads one byte past
+  the buffer and fails layout-dependently — found the hard way).
+- The interrupt import's always-on cost is negligible: quickjs-ng
+  polls env.should_interrupt every 10,000 interpreter/regex ops.
+  The regex engine's poll (libregexp.c's interrupt counter) is
+  confirmed present in v0.18.0 — the revision pin's rationale
+  verified in source, not just in the release notes.
+- The stub-WASI import set is the allowlist's minimal core: no
+  args_*/environ_*/random_get (gc-sections dropped the unreferenced
+  crt paths); proc_exit is reachable only from crt's exit(0) after
+  the empty _start — the task-2 stub turns it into the design's
+  trap, with _start's benign exit treated specially.
+- wazero's per-op wasm dispatch is the throughput killer on
+  branchy interpreter code; goja's in-process interpreter does not
+  pay it. The 10x compiler/interpreter gap confirms the compiler
+  WAS engaging — the miss is the engine class, not a config error.
+
 ## The zone map (one owner per file; the master lands by pathspec)
 
 ### Zone A — the engine (NEW package `internal/script/`)

@@ -5,7 +5,7 @@ check that proves it). The spike (task 1) gates every engine task
 after it; the pipeline law applies per task (spec reviewed, work,
 fresh-context review, fix rounds — implementers never commit).
 
-- [ ] 1. THE SPIKE (ZONE H: internal/script/bench/ + justfile;
+- [x] 1. THE SPIKE (ZONE H: internal/script/bench/ + justfile;
       go.mod UNTOUCHED until the decision). The reference detector
       script (parse, normalize, group-shape keying — the purity
       API's realistic middle) over the named corpus (the generator
@@ -20,6 +20,14 @@ fresh-context review, fix rounds — implementers never commit).
       goja+regexp2 on the fallback) enter go.mod only here; `just
       bench` runs the harness forever after; the sandbox-worker
       slot (main.go:79-85) reserved for the fallback only.
+      [2026-11-25: DONE — the numbers, the verdict and the armed
+      fallback live in design.md's THE SPIKE RECORD; the floor
+      MISSED on wazero (best arm p99 1497ms), goja HOLDS both
+      (5813/s, p99 98.6ms) — the go.mod fold rides the owner's
+      call; the recipe landed as `just bench-js` (the spike's
+      nested module at internal/script/bench/); the vendored
+      engine + the import-section parse test also landed (task 2
+      prep): internal/script/engine/ + internal/script/imports*.go]
 - [ ] 2. THE VENDORED ENGINE + STUB-WASI (ZONE A:
       internal/script/{engine,wasi}.go + vendor/). The pinned
       QuickJS-ng .wasm (revision ≥2024 — the regex engine calls the

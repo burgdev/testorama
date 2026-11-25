@@ -2176,6 +2176,24 @@ _example-huge results="4000" *flags: _demo-serve
     HID=$(grep -o '"testrunId":"[^"]*"' .demo/huge-upload.jsonl | head -1 | cut -d'"' -f4)
     echo "examples: report viewer → {{ demo_base }}/testruns/$HID/report/"
 
+### bench ### — the JS detector engine measurements (openspec:
+# add-js-detector-runtime, task 1 — the spike's afterlife; the
+# owner's numbers on demand).
+#
+# `just bench-js` runs the measurement harness in the spike's
+# ISOLATED nested module: internal/script/bench/ carries its own
+# go.mod (wazero + goja live THERE — the main go.mod stays clean
+# until the master's landing folds the chosen engine per the
+# spike's decision). The numbers: results/s/core, p99 per
+# 500-result batch, the fresh-context-per-call cost, the
+# parse-vs-bytecode-vs-frozen-globalThis comparison, and the goja
+# fallback arms. Flags pass through: `just bench-js -n 5000`,
+# `just bench-js -arm goja`, `just bench-js -probe 20`.
+[group('bench')]
+bench-js *args:
+    @mkdir -p "$TMPDIR"
+    @cd internal/script/bench && go run . {{ args }}
+
 ### devtool ### — the one dev entry (openspec: add-devtool)
 #
 # `just dev <anything>` / `just devtool <anything>` run the Go devtool
