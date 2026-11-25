@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1. THE MIGRATION (00058, both dialects, never editing 00051):
+- [x] 1. THE MIGRATION (00058, both dialects, never editing 00051):
       result_fingerprints gains detector_id + fp_gen (TEXT NOT
       NULL DEFAULT '' — the legacy backfill IS the default), the
       PK rebuilds to (result_id, fp_type, detector_id, fp_gen)
@@ -13,7 +13,7 @@
       00055 rebuild recipe; PG: the constraint swap); the DOWN
       path (versioned rows deleted, old PK/index restored) tested
       on both dialects.
-- [ ] 2. THE CLASSIFIER + THE LADDER'S ASYNC READ:
+- [x] 2. THE CLASSIFIER + THE LADDER'S ASYNC READ:
       matchTypeForInput answers (type, cause, deterministic) with
       the eight-arm table (kill_switch_off/breaker_disabled/
       unregistered/gated_off deterministic; producer_down/timeout/
@@ -23,7 +23,7 @@
       FingerprintOfType's ""); the deterministic path resolves the
       declared fallback immediately and the mint writes
       match_source='fallback'.
-- [ ] 3. THE PARK + THE RACE: matchResultTx's transient-no-fact
+- [x] 3. THE PARK + THE RACE: matchResultTx's transient-no-fact
       branch inserts the park row (insert-only conflict, parked_at
       = first sighting) and mints the suggestion tiers under the
       fallback's identity; the match_source read-side rules (the
@@ -31,7 +31,7 @@
       composerPatterns' generated path; the override rule
       untouched — fallback defects DO hold suggest claims); the
       RegistryRow/Overview fallback chip.
-- [ ] 4. THE SWEEP: parkSweepTick in sweepOnce (one unit per
+- [x] 4. THE SWEEP: parkSweepTick in sweepOnce (one unit per
       tick, the lazy queue under mutex, the resolved_at CAS as the
       cross-process belt); Δ = max(async_park_max/4, 5min), ≤3
       attempts, age ≥ async_park_max ⇒ the fallback resolution,
@@ -40,13 +40,13 @@
       expired); the chunked discovery (resolved_at IS NULL AND
       next_attempt_at <= now, LIMIT 500) + restart resume; the
       causes-cleared re-classification probes.
-- [ ] 5. THE CONFIG SURFACE: triage.yaml + env — async_park_max_ms
+- [x] 5. THE CONFIG SURFACE: triage.yaml + env — async_park_max_ms
       (default 3_600_000, bounds 0…86_400_000, 0 = park off),
       detector_breaker_threshold (5, 2…100),
       detector_breaker_cooldown_ms (600_000, 60_000…86_400_000),
       detector_max_types (8, 1…16) — the settings.go house
       pattern (strict yaml, env overlay, validate()).
-- [ ] 6. THE BREAKER: the (org, producer) state in the consumer,
+- [x] 6. THE BREAKER: the (org, producer) state in the consumer,
       the outcome enum (ok/error/timeout/budget — the 250ms
       CPU-pool signal accepted now, wired by S5), N-consecutive
       trip (a success resets), open ⇒ not called +
@@ -54,11 +54,11 @@
       manual reset via the audited settings row
       triage.detector.breaker:<org>:<producer>, the audit rows on
       every transition.
-- [ ] 7. THE CAP: the policy-write 400 (enabled[]'s async entries
+- [x] 7. THE CAP: the policy-write 400 (enabled[]'s async entries
       beyond detector_max_types — fpolicy + the query mirror),
       StorePluginFacts' per-result truncate-with-log, the stored
       count riding the store gate.
-- [ ] 8. THE HOST-SIDE HASHING: the seam contract flips (the
+- [x] 8. THE HOST-SIDE HASHING: the seam contract flips (the
       answer field is a Key — ≤512B, valid UTF-8); hostHash =
       hex(sha256(domainTag(type, detector_id, fp_gen) || key)),
       gen-0 builtins byte-identical (the legacy tags);
@@ -69,7 +69,7 @@
       marker); every identity read passes it (storedFactOfTx,
       resultFactsTx's callers, the completeness probe's active
       count).
-- [ ] 9. GATES (the oracles): the park semantics (transient
+- [x] 9. GATES (the oracles): the park semantics (transient
       recovers; each deterministic cause instant; no-fact ⇒
       negative, never a fallback attach; expiry mint writes
       'fallback' and never rewrites; the race loses the CAS);
