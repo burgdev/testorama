@@ -94,7 +94,8 @@ decision is recorded here with the why.
 
 ### Zone B — the triage integration (`internal/triage/`)
 
-- `internal/triage/jsdetector.go` (NEW) — the ONE registry adapter +
+- - `internal/triage/detector.go` (the prefix-owner slot: DetectorOfType/IsSyncType/TypeRole/DeclaredConfidence fall through to the `js:` family adapter when no exact owner holds the name)
+`internal/triage/jsdetector.go` (NEW) — the ONE registry adapter +
   the project-aware resolver ((project → org, space, project) via
   projectScopeTx, name → detectors row, the active generation) + the
   composite fp_gen renderer.
