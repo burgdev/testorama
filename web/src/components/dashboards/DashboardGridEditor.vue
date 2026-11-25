@@ -350,6 +350,24 @@ onBeforeUnmount(() => ro?.disconnect())
 /** one column's width at the measured container width (glp's own math) */
 const colW = computed(() => (wrapWidth.value > 0 ? (wrapWidth.value - (GRID_COLS - 1) * GAP) / GRID_COLS : 0))
 
+/** fix-audit-cluster-3, finding 10 (the "P." title): the edit bar's
+ *  fixed chrome (padding + grip + gap + the three 24px action
+ *  buttons ≈ 122px) outruns a narrow tile — the saved kpi spans 4
+ *  grid columns ≈ 108px at 820 / 129px at 1440, so flex squeezed the
+ *  title to a 13px "P." while the icons rode full-size (the mixed
+ *  overflow). Below EDIT_BAR_MIN there is no honest title left: the
+ *  bar drops the title AND the grip (drag starts from the whole
+ *  bar — drag-allow-from=".edit-bar" — so nothing is lost) and
+ *  centers the actions; the gridcell's aria-label keeps the
+ *  identity for assistive tech. */
+const EDIT_BAR_MIN = 180
+function itemPixelWidth(item: { w: number }): number {
+  return item.w * colW.value + (item.w - 1) * GAP
+}
+function isNarrowItem(item: { w: number }): boolean {
+  return colW.value > 0 && itemPixelWidth(item) < EDIT_BAR_MIN
+}
+
 const latticeStyle = computed(() => {
   const maxRow = Math.max(0, ...draft.value.widgets.map((w) => w.gridPos.y + w.gridPos.h))
   return {
@@ -473,7 +491,10 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
             :ref="(el) => setItemEl(item.i, el)"
             class="item-inner"
           >
-            <div class="edit-bar">
+            <div
+              class="edit-bar"
+              :class="{ narrow: isNarrowItem(item) }"
+            >
               <span
                 class="grip"
                 aria-hidden="true"
@@ -675,6 +696,15 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
 }
 :deep(.vgl-item--dragging .edit-bar) {
   cursor: grabbing;
+}
+/* the narrow-tile edit bar (finding 10): no honest title fits —
+ * actions centered, identity rides the gridcell's aria-label */
+:deep(.vgl-item .edit-bar.narrow) {
+  justify-content: center;
+}
+:deep(.vgl-item .edit-bar.narrow) .grip,
+:deep(.vgl-item .edit-bar.narrow) .edit-title {
+  display: none;
 }
 .grip {
   display: inline-flex;

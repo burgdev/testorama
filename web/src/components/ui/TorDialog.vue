@@ -364,7 +364,15 @@ const panelTestid = computed(() => String(useAttrs()['data-testid'] ?? 'tor-dial
   color: var(--color-text-primary);
 }
 .tor-dlg-body {
-  flex: 1 1 0;
+  /* flex-basis AUTO (fix-audit-cluster-3, the P0 collapse): the
+   * desktop panel is content-sized (only max-height caps it — no
+   * definite height), so a `1 1 0` body had NO free space to grow
+   * into and collapsed to its 24px padding (the 640×71 sliver at
+   * 820/1440; ≤640 was fine only because compact sets a definite
+   * 100dvh). Basis auto sizes the body to its content, shrink +
+   * overflow-y keep the 640 cap scrolling, grow still fills the
+   * compact full-screen posture. */
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   padding: var(--tor-space-3);

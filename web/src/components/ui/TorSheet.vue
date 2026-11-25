@@ -163,6 +163,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
   >
     <div
       class="tor-sheet-frame"
+      :class="placement === 'bottom' ? 'tor-sheet-menu' : 'tor-sheet-side'"
       @keydown="emit('pane-keydown', $event)"
     >
       <!-- the drag handle row: the bottom menu sheet's grabber -->
@@ -291,7 +292,14 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
   gap: 4px;
 }
 .tor-sheet-body {
-  flex: 1 1 0;
+  /* flex-basis AUTO (fix-audit-cluster-3, the P0 empty sheets): the
+   * bottom placement's drawer height is `auto`, so the frame's
+   * height:100% resolves against an indefinite parent and a `1 1 0`
+   * body had no free space — the body collapsed to a literal 0px
+   * with all 52 menu items mounted but invisible. Basis auto sizes
+   * the body to its content; the side placement (definite height)
+   * still fills and its payload still owns the scroll. */
+  flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -299,9 +307,24 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
    * off the content's last row (§2.6) */
   padding-bottom: env(safe-area-inset-bottom);
 }
-.tor-sheet-body > :deep(*) {
+.tor-sheet-side .tor-sheet-body > :deep(*) {
   flex: 1 1 0;
   min-height: 0;
+}
+/* THE BOTTOM MENU SHEET (fix-audit-cluster-3): the frame caps at the
+ * viewport (a 52-item menu must not overflow off-screen) and the
+ * BODY owns the scroll — payloads ride flex-none at their natural
+ * height, so short menus size to content and long ones scroll inside
+ * the capped sheet. */
+.tor-sheet-menu {
+  max-height: min(85dvh, calc(100dvh - var(--tor-space-4)));
+}
+.tor-sheet-menu .tor-sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tor-sheet-menu .tor-sheet-body > :deep(*) {
+  flex: none;
 }
 </style>
 
@@ -310,9 +333,23 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
  * panel outside scoped reach. The reveal preset (base.css) carries
  * the panel: the slide is Naive's own and it is OFF above; the frame
  * fades+rises through the token preset instead, reduced-motion
- * included (§6.2: spatial tier, 320ms; §6.4: the 80ms fade). */
+ * included (§6.2: spatial tier, 320ms; §6.4: the 80ms fade).
+ *
+ * THE SCRIM (fix-audit-cluster-3, finding 4): Naive paints the same
+ * 30%-black mask in both schemes — a measured ~31% relative dim in
+ * each, but over the near-black dark canvas (#0e1414) that is a
+ * 17/255 absolute change the eye (and the audit's vision pass) reads
+ * as fully transparent, while light's 71/255 reads as the intended
+ * light dim. The dark mask steps to 55% black so the sheet reads as
+ * a LAYER over dimmed content in both themes. */
 .n-drawer-container .tor-sheet-frame {
   animation: tor-rise-in var(--tor-motion-slow) var(--tor-ease-move);
+}
+.n-drawer-container .n-drawer-mask {
+  background: rgba(0, 0, 0, 0.3);
+}
+:root[data-theme='dark'] .n-drawer-container .n-drawer-mask {
+  background: rgba(0, 0, 0, 0.55);
 }
 @media (prefers-reduced-motion: reduce) {
   .n-drawer-container .tor-sheet-frame {

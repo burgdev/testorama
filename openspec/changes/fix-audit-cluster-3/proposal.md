@@ -49,3 +49,14 @@ dropdown-meta axe violations (wave 2's findings merge here first).
 Every finding's cell re-measured clean at both themes × the widths;
 the standing suite pins the dialog-body and sheet-body floors; the
 before/after composites.
+
+## The review's ruling (folded at landing)
+
+- **The dark scrim's scope**: the .55 step applies to EVERY TorSheet
+  (the side detail sheets too), not only the bottom placements —
+  consistent with the modality grammar (all sheets mount masked);
+  recorded as the deliberate scope, superseding the spec's
+  bottom-only wording.
+- The reportV3List failures: the pre-existing mock class (12/13 fail
+  at clean HEAD from the missing buildUrl mock; the lane's fix
+  clears one) — ledgered, not this cluster's.

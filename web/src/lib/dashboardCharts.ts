@@ -56,17 +56,39 @@ const theme = (): 'light' | 'dark' =>
 
 /** the context every builder accepts: the resolved scheme (reactive
  *  recolor on theme flips — §6.2), the measured body width (rotation
- *  escalation — §6.4), and the widget's DISPLAY preferences (doc v2,
+ *  escalation — §6.4), the measured body HEIGHT (the tile budget,
+ *  fix-audit-cluster-3), and the widget's DISPLAY preferences (doc v2,
  *  §3.4: xLabels/runLabel/legend overrides — the renderer passes
  *  widget.display through; absent = Auto everywhere). */
 export interface ChartContext {
   scheme?: 'light' | 'dark'
   widthPx?: number
+  heightPx?: number
   display?: WidgetDisplay
   /** I2 (audit cluster 2, the compact chart-axis law): the compact
    *  viewport tier (≤ 640, lib/viewport's band) — category labels
    *  never rotate there, whatever the display mode says */
   compact?: boolean
+}
+
+/** THE TILE BUDGET (fix-audit-cluster-3, finding 9): rotation spends
+ *  HEIGHT — a 90° label stack ~110px tall against a board tile's
+ *  ~162px body left the plot a ~6px strip (with the legend colliding
+ *  into what was left). The compact law already guards the ≤640
+ *  viewport tier; a tile-sized chart on ANY viewport has the same
+ *  disease, and the honest signal is the measured body height:
+ *  below TILE_MAX_H the axis takes the compact budget (flat,
+ *  sampled, truncated at the measured slot) and the legend's natural
+ *  block is dropped (the axis tooltip already lists every series
+ *  with its color — the legend's whole information; a forced
+ *  display.legend='show' still wins — the user asked). Full-height
+ *  surfaces (the widget route, tall custom tiles) keep the 0/45/90
+ *  escalation + the legend. */
+export const TILE_MAX_H = 260
+
+/** does this chart render inside the tile/compact budget? */
+export function tileBudget(ctx: ChartContext): boolean {
+  return !!ctx.compact || (ctx.heightPx !== undefined && ctx.heightPx < TILE_MAX_H)
 }
 
 /** THE MOTION BLOCK (§6.1, add-design-system S1b): first draw 600ms
@@ -165,7 +187,12 @@ function forcedRotation(mode: WidgetDisplay['xLabels']): AxisLabelRotation | und
  *  widget's MEASURED slot, and when even one truncated label cannot
  *  fit half a slot the axis keeps FIRST AND LAST ONLY — the tap
  *  tooltip carries the rest (touch has no hover; the tooltip is the
- *  established path). */
+ *  established path).
+ *
+ *  THE TILE BUDGET (fix-audit-cluster-3, finding 9): the SAME budget
+ *  applies to a small chart BODY on any viewport (the builder passes
+ *  compact || tileBudget — the law above, verbatim, for board tiles
+ *  at 820/1440 whose ~162px bodies the 90° stack collapsed). */
 export function categoryAxisLabel(
   labels: string[],
   widthPx: number | undefined,
@@ -348,22 +375,32 @@ export function runLabels(
   return { data: points.map((p, i) => `${identity(p, i)} · ${comboDates[i]}`) }
 }
 
-/** the category axis block shared by the run-over-run builders */
-function runAxis(labels: RunLabelRender, widthPx: number | undefined, mode?: WidgetDisplay['xLabels']): Record<string, unknown> {
-  const axisLabel: Record<string, unknown> = categoryAxisLabel(labels.data, widthPx, mode)
+/** the category axis block shared by the run-over-run builders
+ *  (fix-audit-cluster-3: the tile/compact budget rides in — the
+ *  compact law's flat/sampled labels apply to small BODIES on any
+ *  viewport, not only the ≤640 tier) */
+function runAxis(labels: RunLabelRender, widthPx: number | undefined, mode: WidgetDisplay['xLabels'] | undefined, budget: boolean): Record<string, unknown> {
+  const axisLabel: Record<string, unknown> = categoryAxisLabel(labels.data, widthPx, mode, budget)
   if (labels.rich) axisLabel.rich = labels.rich
   if (labels.formatter) axisLabel.formatter = labels.formatter
   return { type: 'category' as const, data: labels.data, axisLabel }
 }
 
 /** the legend block per the display mode (§3.4): hide drops it, show
- *  forces it, auto keeps the builder's natural choice. */
+ *  forces it, auto keeps the builder's natural choice — EXCEPT under
+ *  the tile budget (fix-audit-cluster-3, finding 9): a ~200px tile
+ *  cannot hold a five-status legend row (it wrapped into the plot —
+ *  the measured collision), and the axis tooltip already lists every
+ *  series with its color; auto drops the natural block there. A
+ *  forced 'show' still wins — the user asked for it. */
 function legendBlock(
   natural: Record<string, unknown> | undefined,
   mode: WidgetDisplay['legend'],
+  budget = false,
 ): Record<string, unknown> | undefined {
   if (mode === 'hide') return undefined
   if (mode === 'show') return natural ?? { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }
+  if (budget) return undefined
   return natural
 }
 
@@ -382,8 +419,8 @@ export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {})
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
-    xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels),
+    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend, tileBudget(ctx)),
+    xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
     yAxis: { type: 'value' as const },
     series: STACK_STATUSES.map((s, i) => ({
       name: s,
@@ -412,8 +449,8 @@ export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
-    xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels),
+    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend, tileBudget(ctx)),
+    xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
     yAxis: { type: 'value' as const },
     series: fields.map((f, i) => ({
       name: f.name,
@@ -450,11 +487,11 @@ export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) 
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
+    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend, tileBudget(ctx)),
     xAxis: {
       type: 'category' as const,
       data: keys,
-      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels),
+      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
     },
     yAxis: { type: 'value' as const },
     series: STACK_STATUSES.map((s, i) => ({
@@ -485,11 +522,11 @@ export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend),
+    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend, tileBudget(ctx)),
     xAxis: {
       type: 'category' as const,
       data: keys,
-      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels),
+      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
     },
     yAxis: { type: 'value' as const },
     series: fields.map((f, i) => ({
@@ -583,7 +620,7 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
     xAxis: {
       type: 'category' as const,
       data: keys,
-      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels),
+      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
     },
     yAxis: { type: 'value' as const },
     series: [
@@ -622,6 +659,7 @@ export function metricLineOption(
     legend: legendBlock(
       series.length > 1 ? { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 } : undefined,
       ctx.display?.legend,
+      tileBudget(ctx),
     ),
     xAxis: { type: 'time' as const, axisLabel: { hideOverlap: true } },
     yAxis: { type: 'value' as const },

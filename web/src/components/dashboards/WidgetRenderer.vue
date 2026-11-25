@@ -73,14 +73,21 @@ const { chartTheme } = useChartTheme()
 const loading = computed(() => !props.result)
 const error = computed(() => props.result?.error)
 
-/** the chart body's measured width — feeds the 0/45/90 label rotation */
+/** the chart body's measured width + height — the width feeds the
+ * 0/45/90 label rotation, the height the tile budget
+ * (fix-audit-cluster-3: a ~162px tile body takes the compact
+ * axis law's flat/sampled labels on ANY viewport) */
 const bodyEl = ref<HTMLElement | null>(null)
 const bodyWidth = ref<number | undefined>(undefined)
+const bodyHeight = ref<number | undefined>(undefined)
 let ro: ResizeObserver | null = null
 onMounted(() => {
   if (typeof ResizeObserver === 'undefined' || !bodyEl.value) return
   ro = new ResizeObserver((entries) => {
-    for (const e of entries) bodyWidth.value = e.contentRect.width
+    for (const e of entries) {
+      bodyWidth.value = e.contentRect.width
+      bodyHeight.value = e.contentRect.height
+    }
   })
   ro.observe(bodyEl.value)
 })
@@ -110,7 +117,7 @@ const option = computed<Record<string, unknown> | null>(() => {
   // I2 (audit cluster 2): the compact tier rides too — the category
   // axis never rotates its labels there, whatever the display mode
   const { compact } = useViewport()
-  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value, display: props.widget.display, compact: compact.value }
+  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value, heightPx: bodyHeight.value, display: props.widget.display, compact: compact.value }
   switch (props.widget.type) {
     case 'verdict-trend':
       // fix-dashboards-grouping B1: a grouped answer (buckets) renders

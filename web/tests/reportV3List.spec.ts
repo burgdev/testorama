@@ -25,6 +25,11 @@ vi.mock('@/composables/useTheme', async () => {
 
 vi.mock('@/api/client', async () => ({
   api: vi.fn(),
+  // reportCache (swrApi) imports buildUrl — without this export the
+  // module mock throws at import time and every mount lands in the
+  // "Test run did not load" error state (the same pre-existing debt
+  // testRunReport.spec carried; restored by fix-ux-escalations)
+  buildUrl: (p: string) => new URL(`http://test${p}`),
   apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
   storedKey: () => '',
   storeKey: () => {},

@@ -42,6 +42,17 @@ const filterEl = ref<HTMLInputElement | null>(null)
  *  focus return; the hand-rolled placement + the document click
  *  listener + the resize observer are retired with it (L4/L15). The
  *  search input takes focus on open (the combobox law).
+ *
+ * PLACEMENT bottom-START (fix-audit-cluster-3, finding 7): every
+ * mount of this picker sits at the LEFT edge of its chip/facet bar,
+ * deep in the content area. vueuc's align-flip demotes bottom-end
+ * whenever the 340px panel cannot end-align (target.right +
+ * target.w < panel.w): it served bottom-start at 820 (dx=0,
+ * accidentally fine) and bottom-CENTER at 1440 (dx=-128, the panel
+ * hanging over the expanded rail). bottom-start lands the panel's
+ * left edge on the trigger's left edge at EVERY width — under its
+ * own trigger, right of the rail, inside its own pane — and vueuc
+ * never flips it (a content pane always has room to the right).
  */
 /** the UNION across runs: label kinds from the attempts' labels,
  *  property keys from the owning runs' properties — each with its
@@ -138,7 +149,7 @@ watch(open, (on) => {
       v-model:open="open"
       kind="dialog"
       label="Choose history columns"
-      placement="bottom-end"
+      placement="bottom-start"
       :width="340"
     >
       <template #trigger="{ props: tp }">

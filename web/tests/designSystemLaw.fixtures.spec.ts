@@ -222,6 +222,114 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     expectClean('L20', files)
   })
 
+  it('L21: the muted-on-fill law (same-block, compound-descendant, template child)', () => {
+    const violating = [
+      // arm 1 — same-block: the fill and the muted color in ONE rule
+      `.chip {\n  background: var(--color-control-bg);\n  color: var(--color-text-muted);\n}`,
+      // arm 2 — compound descendant: `.trigger .label` under a `.trigger` fill
+      `.trigger {\n  background: var(--color-control-bg);\n}\n.trigger .label {\n  color: var(--color-text-muted);\n}`,
+      // status -bg-subtle fills count too
+      `.tint {\n  background: var(--color-status-failed-bg-subtle);\n  color: var(--color-text-muted);\n}`,
+    ].join('\n')
+    const clean = [
+      // muted on a SURFACE stays licensed
+      `.note {\n  color: var(--color-text-muted);\n}`,
+      // the fill grammar with secondary text — the law's prescribed step
+      `.chip {\n  background: var(--color-control-bg);\n  color: var(--color-text-secondary);\n}`,
+      // hover-conditional fills are outside the grammar (transient states)
+      `.row:hover {\n  background: var(--color-control-bg-hover);\n}\n.row .cell {\n  color: var(--color-text-muted);\n}`,
+      // disabled controls are WCAG-exempt
+      `.btn:disabled {\n  background: var(--color-control-bg);\n  color: var(--color-text-muted);\n}`,
+    ].join('\n')
+    const files = pair(violating, clean)
+    const hits = runLaw('L21', files)
+    expect(hits.length).toBe(3) // every arm, counted
+    expectClean('L21', files)
+  })
+
+  it('L21: the template arm — a flat child class under a fill element', () => {
+    const violating = [
+      '<template>',
+      '  <div class="well">',
+      '    <label class="fld"><span>Hint words</span></label>',
+      '  </div>',
+      '</template>',
+      '<style>',
+      '.well { background: var(--color-control-bg); }',
+      '.fld { color: var(--color-text-muted); }',
+      '</style>',
+    ].join('\n')
+    const clean = [
+      '<template>',
+      '  <div class="well">',
+      '    <label class="fld"><span>Hint words</span></label>',
+      '  </div>',
+      '</template>',
+      '<style>',
+      '.well { background: var(--color-control-bg); }',
+      '.fld { color: var(--color-text-secondary); }',
+      '</style>',
+    ].join('\n')
+    const files = pair(violating, clean)
+    expectFlags('L21', files)
+    expectClean('L21', files)
+  })
+
+  it('L21: the template arm — icon-only glyphs sit outside the TEXT law', () => {
+    const files = new Map<string, string>([
+      [V, [
+        '<template>',
+        '  <div class="well">',
+        '    <span class="glyph"><svg /></span>',
+        '  </div>',
+        '</template>',
+        '<style>',
+        '.well { background: var(--color-control-bg); }',
+        '.glyph { color: var(--color-text-muted); }',
+        '</style>',
+      ].join('\n')],
+      [C, ''],
+    ])
+    expectClean('L21', files)
+  })
+
+  it('L22: the text-opacity ban (quieter text picks a token)', () => {
+    const violating = [
+      // the pattern class the audit found: an em hint at 0.7
+      `.f em {\n  font-style: normal;\n  opacity: 0.7;\n}`,
+      // a sized, opacified line — same family
+      `.teaser {\n  font-size: var(--tor-text-xs);\n  opacity: 0.75;\n}`,
+    ].join('\n')
+    const clean = [
+      // disabled states are WCAG-exempt
+      `.btn:disabled {\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
+      // fully-hidden is presence toggling (hover reveal), not quietness
+      `.reveal {\n  font-size: var(--tor-text-xs);\n  opacity: 0;\n}`,
+      // icons carry no font property: outside a TEXT law
+      `.icn {\n  opacity: 0.7;\n}`,
+      // motion through tokens is the L10 lane, never opacity-on-text
+      `.fade {\n  font-size: var(--tor-text-xs);\n  transition: opacity var(--tor-motion-fast);\n}`,
+    ].join('\n')
+    const files = pair(violating, clean)
+    const hits = runLaw('L22', files)
+    expect(hits.length).toBe(2)
+    expectClean('L22', files)
+  })
+
+  it('L23: the var() hex-fallback ban outside styles/', () => {
+    const files = new Map<string, string>([
+      [V, `color: var(--color-status-failed, #c0392b);`],
+      [C, `color: var(--color-intent-danger-text);`],
+      ['web/src/styles/brand.css', `--x: var(--tor-status-unstable-text, #b45309);`],
+    ])
+    expectFlags('L23', files)
+    expectClean('L23', files)
+    // the styles/ seam is the token-definition escape hatch (L7's own
+    // shape stays inside it)
+    const stylesHits = runLaw('L23', files).filter((h) => h.file.endsWith('brand.css'))
+    expect(stylesHits).toHaveLength(0)
+  })
+
   it('THE WAIVER: a reasoned inline marker counts, never lists; a short reason does not count', () => {
     const files = new Map<string, string>([
       // same-line waiver with a real reason (>=12 chars after the colon)

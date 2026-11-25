@@ -1676,26 +1676,27 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 }
 .groupsel-caret {
   flex: none;
-  font-size: var(--tor-text-2xs);
+  /* fix-audit-cluster-3, finding 11: a TEXT glyph, not an icon —
+   * reads the 12px content floor (the sweep's minFont 11 '▾') */
+  font-size: var(--tor-text-min);
   color: var(--color-text-muted);
   transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }
 .groupsel-caret.open {
   transform: rotate(180deg);
 }
+/* fix-audit-cluster-3, finding 6 (the ghost anchor): this block was
+ * the pre-TorPopover hand-rolled placement (position:absolute;
+ * top:calc(100%+4px); right:0) — inside the teleported .tor-pop panel
+ * it ripped itself out of the popover's box, leaving a 26×26
+ * padding-only ghost aligned to the trigger while the menu landed
+ * ~140px left / ~38px low against the teleport ancestor. TorPopover
+ * owns surface + anchor now: this is plain content (the .tor-pop
+ * panel paints bg/border/radius/shadow and pads it). */
 .groupsel-pop {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 20;
   display: flex;
   flex-direction: column;
-  padding: 4px;
   min-width: 160px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
 }
 .groupsel-item {
   display: flex;
@@ -1988,7 +1989,11 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 }
 .crow-sub {
   color: var(--color-text-muted);
-  font-size: var(--tor-text-2xs);
+  /* fix-audit-cluster-3, finding 11 (the 12px floor, L13): the row's
+   * full-identity subtitle is READING text (the case's fn:/id line —
+   * the two-line law's second line), not auxiliary metadata — it
+   * reads --tor-text-min, which stays 12px inside .tor-type-v1 too */
+  font-size: var(--tor-text-min);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
