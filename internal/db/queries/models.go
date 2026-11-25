@@ -296,6 +296,37 @@ type Job struct {
 	LastDurationMs int64
 }
 
+type JsDetector struct {
+	ID           string
+	OrgID        string
+	Tier         string
+	OwnerID      string
+	Slug         string
+	Name         string
+	Description  string
+	ConfigSchema string
+	CreatedBy    string
+	CreatedAt    int64
+	UpdatedAt    int64
+	DeletedAt    *int64
+}
+
+type JsDetectorGeneration struct {
+	ID             string
+	OrgID          string
+	DetectorID     string
+	Code           string
+	CodeHash       string
+	State          string
+	CreatedBy      string
+	CreatedAt      int64
+	ActivatedAt    *int64
+	ActivatedBy    string
+	RetiredAt      *int64
+	RetiredBy      string
+	AclRecheckJson string
+}
+
 type LabelKind struct {
 	ProjectID   string
 	OrgID       string
