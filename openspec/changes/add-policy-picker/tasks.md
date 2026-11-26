@@ -1,8 +1,225 @@
 # Tasks
 
-- [ ] 1. The policy editor component (the checklist, the chain selects, the live sentence, the per-type order)
-- [ ] 2. The plane grammar in the UI (the disabled-with-reason rows; the cross-org 400 inline)
-- [ ] 3. The inherited-state read model (the effective values + the "inherits" sentence; the override/clear)
-- [ ] 4. The activation handoff (the result's link into the editor, row-focused)
-- [ ] 5. The mount in the settings shell (the project plane first; space/org where the planes allow) + the zones.md entry + the styleguide section
-- [ ] 6. Gates: the end-to-end IT on the real sandbox + the component suites + vue-tsc (BOTH projects — `pnpm run build` is the release truth) + the law gate + the opus UX review live
+Ordered: the reads first (the web depends on them), then the web, then
+the zones and the docs, then the gates. Every task names its ZONE (the
+files it may touch — `design.md` §8) and its ORACLE (the command and
+what must be true). Commands go through `just` only. Nobody commits.
+
+## S — the two server reads (design.md §3, §8 Zone S)
+
+- [ ] 1. The candidates port: add the `PolicyCandidate` wire shape
+  (metadata only: id, displayId, type, slug, name, description, tier,
+  ownerId, activeGenerationId, draftGenerationId, nameable, reason) and
+  the `Service.Candidates(ctx, v, plane)` method to the jsdetector
+  port; the unwired fallback answers 503.
+  - ZONE: `internal/jsdetector/port.go`; the fallback in
+    `internal/server/routes_detectors.go`.
+  - ORACLE: `just testf 'TestGrammar|TestDisplayIDLaw|TestTypeNameAndTier' ./internal/jsdetector`
+    stays green, and the compile-time assertion
+    `var _ jsdetector.Service = (*Service)(nil)`
+    (`internal/triage/jsdetector_service.go:129`) fails to build until
+    task 2 lands.
+- [ ] 2. The candidates read in the triage service: every live row in
+  the PLANE's vantage (the `List` query, ordering and batched
+  generation handles), WITHOUT the authorship filter; `nameable` and
+  `reason` per the plane grammar; `plane=project` served, any other
+  plane the `InvalidError`.
+  - ZONE: `internal/triage/jsdetector_service.go`;
+    `internal/triage/jsdetector_service_test.go`.
+  - ORACLE: `just testf 'TestJSDetectorPolicyCandidates|TestJSDetectorServiceListing' ./internal/triage` —
+    a caller holding the project tier alone receives the org row and
+    the space row; another org's row and another project's `js:p` row
+    are absent; a row with no active generation carries an empty
+    handle; `plane=space` is refused; the existing listing test is
+    unchanged (GET /detectors still filters by authorship).
+- [ ] 3. The effective walk: `EffectiveFingerprintPolicy(ctx, project)`
+  answering the contract of design.md §3.1 (`stored` with dialect,
+  `fields` with effective/source/inherited/inheritedSource and the
+  `enabled` halves, `layers` outermost-first, `ignored`, `vocabulary`,
+  `limits`). `fpCfgFor` is not edited.
+  - ZONE: `internal/triage/fpolicy_read.go` (NEW);
+    `internal/triage/fpolicy_read_test.go` (NEW).
+  - ORACLE: `just testf 'TestEffectiveFingerprintPolicy' ./internal/triage` —
+    (a) EQUIVALENCE: over the plane matrix of `dpolicy_test.go` (every
+    plane set, legacy and detection spellings, an empty `enabled`, a
+    corrupt org row) each `fields.*.effective` equals `fpCfgFor`'s cfg
+    field for field; (b) PROVENANCE: every `source` is the innermost
+    plane that spelled the field, and `inherited` equals the walk with
+    the project layer removed; (c) HONESTY: the corrupt plane is in
+    `ignored` with the parse error and the answer is complete; (d) the
+    vocabulary carries `triage.AssertionStrictWarning` verbatim and the
+    js family's declared role and confidence; (e) `limits` is
+    `{16, DetectorMaxTypes, 4096}`.
+- [ ] 4. The rewrite recipe: for a legacy project layer with a
+  mappable field, the detection-dialect layer that preserves today's
+  behavior, offered only when it passes the project plane's whole save
+  path (`ValidateFingerprintPolicy`, `CheckJSPolicy` with the project
+  vantage, the detector cap), plus the `drops` list.
+  - ZONE: `internal/triage/fpolicy_read.go`;
+    `internal/triage/fpolicy_read_test.go`.
+  - ORACLE: `just testf 'TestLegacyRewriteRecipe' ./internal/triage` —
+    for every legacy fixture: the recipe passes both validators;
+    applied as the project layer it resolves to the same matching type
+    and the same async names as before, and its active sync types are
+    a superset of today's; a layer with only formula knobs offers no
+    recipe; a recipe the save path refuses is `blocked` with the
+    server's reason.
+- [ ] 5. The routes, the scopes, the OpenAPI:
+  `GET /api/v1/projects/{project}/detection-policy` and
+  `GET …/detection-policy/candidates` behind
+  `project-settings:read`; unknown project 404 `project-not-found`;
+  `plane` other than `project` 400 `bad-plane`; the mount line; the
+  table entries and component schemas; the golden regenerated.
+  - ZONE: `internal/server/routes_detection_policy.go` (NEW);
+    `internal/server/server.go` (ONE line in `routes()`);
+    `internal/auth/routes.go` (two rows); `internal/server/openapi.go`;
+    `api/openapi-v1.json` (generated).
+  - ORACLE: `just openapi` then `just testf 'TestAuthSpecsMatchMountedMux|TestOpenAPITableMatchesMountedRoutes|TestOpenAPIGolden' ./internal/server`
+    green, and a second `just openapi` leaves `api/openapi-v1.json`
+    byte-identical.
+- [ ] 6. The server IT over the two-org `jsHookWorld`.
+  - ZONE: `internal/server/it_detection_policy_reads_test.go` (NEW).
+  - ORACLE: `just testf 'TestDetectionPolicyReadsIT' ./internal/server` —
+    (a) the candidates of the ungrouped `p_hook` are `js:g.shared` and
+    `js:p.pone`, never `js:p.pzone` nor org B's `js:g.foreign`; after
+    moving `p_hook` into `spc_hook` the read also answers
+    `js:s.sone`; (b) a read-scoped token reads 200 on both routes, a
+    token without `project-settings:read` is refused, an unknown
+    project answers 404 on both, `?plane=space` answers 400
+    `bad-plane`; (c) after `PUT /settings` with the form's body
+    (primary and enabled naming `js:p.pone`) the effective read reports
+    `source: project` for both fields and `inherited` equals the
+    pre-save effective; (d) a hand-corrupted org row lands in
+    `ignored` and the answer is still 200; (e) a legacy project layer
+    reads `dialect: legacy`, and its `rewrite.layer` PUTs with 200.
+
+## W — the web (design.md §4–§7, §8 Zone W)
+
+- [ ] 7. The typed client and the wire types: the two reads, the
+  `plane` parameter, the wire interfaces.
+  - ZONE: `web/src/api/detectionPolicy.ts` (NEW);
+    `web/src/api/types.ts`.
+  - ORACLE: `just dev web vitest` with the NEW
+    `web/tests/detectionPolicyApi.spec.ts` pinning the exact paths
+    (`/api/v1/projects/<id>/detection-policy` and `…/candidates` with
+    `plane=project`) and the error normalization.
+- [ ] 8. The pure model: parsing a stored layer of either dialect into
+  the draft; composing the PUT body (unset fields omitted, no
+  null-valued key, the `detectors` value carried unchanged); the
+  guard of design.md §4.4; the sentence of §4.3; every UI string in
+  one module.
+  - ZONE: `web/src/components/settings/detectionPolicy.ts` (NEW).
+  - ORACLE: `just dev web vitest` with the NEW
+    `web/tests/detectionPolicyModel.spec.ts` — the body for a draft
+    with one field set has exactly that key; a stored `detectors` map
+    is deep-equal after an unrelated edit; no composed body contains a
+    null-valued key; each guard violation names its entry; the
+    sentences for `top`, `auto`, an async primary with and without a
+    fallback, and both suggest clauses are pinned; every string passes
+    the product-words law (no em dash, no "generation", no tier
+    jargon).
+- [ ] 9. The primitive's org plane: `InheritLayer['plane']` gains
+  `'org'`, `PLANE_WORD` gains the word, and the Inherit title's `via`
+  clause enumerates the layers present.
+  - ZONE: `web/src/components/settings/inheritable.ts`;
+    `web/src/components/settings/InheritableSetting.vue`;
+    `web/tests/inheritableSetting.spec.ts`.
+  - ORACLE: `just dev web vitest` — the new case (a chain with an org
+    layer names "the org" and the title reads "the space, then the
+    org, then global, then") passes and every existing case is
+    unchanged; `just web` (vue-tsc) green.
+- [ ] 10. The Active types row: the windows, the candidates, the typed
+  plugin entries, the stored-but-forbidden rows; the states S1–S3, F1,
+  E1, E2, N1, K1 of design.md §5; the `assertion_strict` warning.
+  - ZONE: `web/src/components/settings/DetectionPolicyActiveTypes.vue`
+    (NEW).
+  - ORACLE: `just dev web vitest` with the NEW
+    `web/tests/detectionPolicyActiveTypes.spec.ts` — each state
+    renders its note; a disabled row cannot be ticked and emits
+    nothing; `message` and custom patterns never render; the plugin
+    field refuses a malformed and a duplicate id; the warning shows
+    only while `assertion_strict` is ticked.
+- [ ] 11. The chain: the Matching type select, the Fallback select, the
+  ordered Suggestions list, the sentence.
+  - ZONE: `web/src/components/settings/DetectionPolicyChain.vue` (NEW).
+  - ORACLE: `just dev web vitest` with the NEW
+    `web/tests/detectionPolicyChain.spec.ts` — the exact option sets
+    per role (D3); Move up / Move down reorder and are keyboard
+    reachable; each suggest row shows its confidence; the sentence
+    changes with the draft, not with the stored layer.
+- [ ] 12. The form: the load of both reads, the four
+  `InheritableSetting` rows (`pinnable` never passed, `can-edit` by
+  `canMaintainProject`), Manual seeding from the effective value, the
+  carried line, the read-only facts, Save / Stop overriding / Discard,
+  the inline refusal, the legacy panel and the rewrite confirmation,
+  the invalid-row state.
+  - ZONE: `web/src/components/settings/DetectionPolicyForm.vue` (NEW).
+  - ORACLE: `just dev web vitest` with the NEW
+    `web/tests/detectionPolicyForm.spec.ts` — the PUT body of the
+    loop scenario; the DELETE when the draft sets nothing; the hook's
+    400 rendered as the alert with focus moved; a legacy layer is
+    read-only until the dialog's confirm PUTs the server's recipe; a
+    viewer gets disabled selectors and no actions.
+- [ ] 13. The shell: the `TOPICS` entry after `detectors`, the mount at
+  the project scope, the two `ScopeEmptyState`s (design.md §7), the
+  `focus` passthrough and the malformed-`focus` cleanup.
+  - ZONE: `web/src/views/SettingsView.vue`.
+  - ORACLE: `just dev web vitest` with the NEW
+    `web/tests/settingsDetectionPolicyMount.spec.ts` — the nav entry
+    `settings-nav-detection-policy` exists; project scope mounts the
+    form; global and space render the empty state with the exact
+    titles and the "Open a project" action; a malformed `focus` is
+    removed by a replace, a well-formed one reaches the form.
+- [ ] 14. The handoff: the activation result's in-app link (new tab,
+  `withFlags` + `router.resolve`, `focus` = the activated row's type),
+  the reworded lead-ins, the link texts.
+  - ZONE: `web/src/components/detectors/DetectorActivateDialog.vue`;
+    `web/src/components/detectors/detectorCopy.ts`;
+    `web/tests/jsDetectorsCopy.spec.ts`;
+    `web/tests/jsDetectorsEditor.spec.ts` (the dialog's link case).
+  - ORACLE: `just dev web vitest` — the result's href resolves to the
+    Detection policy topic of the same project with
+    `focus=js:p.checkout-shapes` and carries `target="_blank"`; the
+    two link texts by `reseedProjects`; the guide-anchor test still
+    passes (the anchor survives).
+
+## Z — the zones and the docs (design.md §8 Zones G, D9)
+
+- [ ] 15. The orphan-rule fix: a `DETECTORS` bucket in the archived
+  design-system zone map placing `web/src/components/detectors/**`.
+  - ZONE: `openspec/changes/archive/2026-11-24-add-design-system/zones.md`.
+  - ORACLE: `just check-design-zones` exits 0 (at HEAD 72bcbaeb it
+    exits 1 with the 7 detector files as orphans); no new orphan from
+    this change's files.
+- [ ] 16. The docs: the guide's "Add the detector to a policy" section
+  leads with the editor (Settings → Project → Detection policy) and
+  keeps the API example; the heading is byte-unchanged; the settings
+  guide gains the topic bullet.
+  - ZONE: `docs-site/docs/guides/js-detectors.md`;
+    `docs-site/docs/guides/projects-settings.md`.
+  - ORACLE: `just docs build` green; `rg -n '^## Add the detector to a policy' docs-site/docs/guides/js-detectors.md`
+    answers exactly one line whose text is byte-identical to HEAD
+    72bcbaeb's (the section moves no heading and keeps its anchor);
+    `just dev web vitest` keeps `web/tests/docsLinks.spec.ts` and the
+    anchor test green.
+
+## G — the gates
+
+- [ ] 17. The journey: on the real scratch server, the builtin loop —
+  the deep link with `focus=case_top` focuses the window's row, the
+  tick and a matching type save, a reload shows the project as the
+  source, Stop overriding returns every row to Inherit. The JS-row
+  states stay in the component specs and the server ITs (the journey
+  server runs with the runtime off, so no detector can be created
+  there).
+  - ZONE: `web/tests/journey/settings-detection-policy.e2e.ts` (NEW).
+  - ORACLE: `just journey` green with the new journey.
+- [ ] 18. The lane gates and the reviews: `just check`; `just web`
+  (vue-tsc on BOTH projects — the release truth); the law suite
+  (`web/tests/designSystemLaw.spec.ts`, the ratchet lists stay
+  empty); the vocabulary gate; screenshot evidence at 390 and 1440 in
+  both themes for the states of design.md §5 and the empty states of
+  §7; the opus UI review live.
+  - ZONE: none beyond the above (evidence goes in the report).
+  - ORACLE: `just check` and `just web` exit 0; the screenshot set
+    named in the handoff report; the UI review's verdict recorded.
