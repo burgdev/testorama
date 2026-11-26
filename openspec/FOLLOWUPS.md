@@ -90,6 +90,13 @@ detector was refused as a regex timeout. Both are production questions
 for the owner: a CPU-time or job-count retire policy, and a regex budget
 that does not count the host's own stalls. The owner's call.
 
+## The e2e binary's temp dir leaks when its own build fails
+
+`cmd/testorama/e2e_test.go:50`: if the `go build` inside the test fails,
+the `testorama-e2e-bin-*` dir it created is never removed (`e2eBuild.bin`
+stays empty, so the new `TestMain` skips it). Rare. Outside
+`fix-sandbox-soak-pins` (that change's re-review, nit 2).
+
 ## Five web-spec tests fail at HEAD (not this session's changes)
 
 Found by the master's A/B on 2026-11-26, failing identically on

@@ -224,16 +224,27 @@ func workerFootprintNow(bin string) (workerFootprint, int, bool) {
 
 // THE WARM SOAK on the real binary: the headroom oracle (internal/script's
 // limits.go carries the measurement this pins). The reference detector
-// over 40 alternating 500-result golden batches on ONE slot — the child
-// is replaced only by its CPU retirement (~150ms of CPU a job, the line
-// at 1s: every sixth job), so the soak crosses several cold starts of
-// THIS binary too. Not one worker may be lost and every key must be
-// golden; and after every job /proc must show a warm worker that keeps
-// the GC's soft heap line of its address-space bound FREE, grows by
-// less than one heap arena within a life, and runs a fixed set of
-// threads. (Before the fix, under the 1GiB bound, `just build`'s
-// cgo-linked server binary lost 26 workers in 40 jobs to `runtime/cgo:
-// pthread_create failed`, and greeted with 3MiB to spare.)
+// over 40 alternating 100-result golden batches on ONE slot — the child
+// is replaced only by its CPU retirement (the line at 1s), so the soak
+// crosses several cold starts of THIS binary too. Not one worker may be
+// lost and every key must be golden; and after every job /proc must show
+// a warm worker that keeps the GC's soft heap line of its address-space
+// bound FREE, grows by less than one heap arena within a life, and runs
+// a fixed set of threads. (Before the fix, under the 1GiB bound, `just
+// build`'s cgo-linked server binary lost 26 workers in 40 jobs to
+// `runtime/cgo: pthread_create failed`, and greeted with 3MiB to spare.)
+//
+// THE JOB SIZE (fix-sandbox-soak-pins, ruling 4): a job's quiet-host CPU
+// times sixteen must stay under half the retire line — the child enters
+// a job under the 1s line, and 1s + the job must stay under the 2s hard
+// CPU limit, so that no job a gate can see is killed by RLIMIT_CPU
+// mid-job. The quiet-host figure is the recorded one (internal/script's
+// soakLimits: ~0.3ms a key): a 100-result job ~30ms → ×16 = ~480ms <
+// 500ms. (Measured on this host today, which had no quiet window:
+// 0.7–0.9ms a key at a load of 17–19, 3.9–4.2 at 42–45 — up to
+// fourteen times quiet.) The 500-result job it replaces cost ~150ms →
+// 2.4s at sixteen: under fourteen burners (a host load of 20) job 2
+// died to cpu_limit before it could retire.
 func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 	inputs, keys := golden(t, 1000)
 	src, err := os.ReadFile(filepath.Join("..", "..", "internal", "script", "bench", "reference.js"))
@@ -243,8 +254,12 @@ func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 	bin := sandboxBinary(t)
 	// the clock WIDE open (internal/script's soakLimits has the why): this
 	// soak asks about the CEILING, not the slot — at the defaults it read a
-	// clock failure under host load as a ceiling one, a flake in the gate
-	p := srvPool(t, script.Limits{JobBudget: 30 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second})
+	// clock failure under host load as a ceiling one, a flake in the gate.
+	// The regex match timeout too (2s): it is a WALL clock, and at a host
+	// load of 50+ a lawful pattern in reference.js was refused mid-match
+	// (fix-sandbox-soak-pins); this soak proves no regex oracle — the
+	// adversarial list pins it at its default.
+	p := srvPool(t, script.Limits{JobBudget: 30 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second, MatchTimeout: 2 * time.Second})
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	type life struct {
@@ -256,7 +271,7 @@ func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 	const jobs = 40
 	for i := 0; i < jobs; i++ {
 		part := (i % 2) * 500
-		b, err := p.Run(ctx, script.Job{Code: string(src), Inputs: inputs[part : part+500], Class: script.ClassConsumer})
+		b, err := p.Run(ctx, script.Job{Code: string(src), Inputs: inputs[part : part+100], Class: script.ClassConsumer})
 		if err != nil {
 			t.Fatalf("job %d: %v", i, err)
 		}
@@ -279,16 +294,36 @@ func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 		l.maxThreads = max(l.maxThreads, s.Threads)
 	}
 	st := p.Stats()
-	if st.Deaths != 0 || st.Kills != 0 {
-		t.Fatalf("the warm pool lost workers on the real binary: %+v", st)
+	slots := uint64(p.Workers()) //nolint:gosec // G115: a pool's worker count is positive — NewPool floors a non-positive one at DefaultWorkers (pool.go)
+	// THE ACCOUNTING INVARIANT (fix-sandbox-soak-pins, ruling 1 — the
+	// reuse count it replaces was a quiet host's; the headroom law
+	// below is untouched, that is the headroom fix's pin): every job ran
+	// on a warm child or on a fresh one (Reused + Spawns == Jobs —
+	// pool.go acquire, the only two ways into a slot); every fresh one is
+	// a slot's one cold start or the replacement for a child the CPU
+	// tally lawfully retired (Retired ≤ Spawns ≤ Retired + slots: a child
+	// leaves the warm set only by that retirement, pool.go runJob, or by
+	// a death — which the next acquire tallies, pool.go tallyDeath — so
+	// a spawn nothing explains is a child that left untallied); nobody
+	// died, nobody was killed. The warm path that ends a child after one
+	// job cannot hide: the parent finds it dead while idle (acquire →
+	// deadWhileIdle → tallyDeath → Deaths) and its replacement is a
+	// spawn no retirement explains. Every key golden, above. Under load
+	// every child may lawfully retire after its job (Spawns == Retired,
+	// Reused 0) and the soak still holds.
+	if st.Deaths != 0 || st.Kills != 0 ||
+		st.Reused+st.Spawns != st.Jobs ||
+		st.Retired > st.Spawns || st.Spawns > st.Retired+slots {
+		t.Fatalf("the warm pool on the real binary: %+v, %d slots (every spawn explained by a lawful retirement; none lost)", st, slots)
 	}
-	// the soak ran on WARM children: every job reused one or spawned
-	// one, and all but the spawns reused — a broken warm path would show
-	// a reuse count near zero (the pool's counters are uint64; no
-	// conversion needed)
-	if st.Reused+st.Spawns != st.Jobs || st.Reused < st.Jobs/2 {
-		t.Fatalf("the soak must run on WARM children: %+v", st)
+	// the host's load average beside the counts (the retirements scale
+	// with it): /proc's, "?" where there is no /proc. Audited — a
+	// kernel pseudo-file; no test input reaches the path.
+	load := "?"
+	if b, err := os.ReadFile("/proc/loadavg"); err == nil && len(strings.Fields(string(b))) > 0 {
+		load = strings.Fields(string(b))[0]
 	}
+	t.Logf("the soak on the real binary: %d jobs, %d spawns, %d reused, %d retired (CPU), deaths %d, kills %d; load %s", st.Jobs, st.Spawns, st.Reused, st.Retired, st.Deaths, st.Kills, load)
 	if len(lives) == 0 {
 		t.Log("no /proc on this host: the headroom assertions did not run")
 		return

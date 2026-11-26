@@ -6,11 +6,11 @@
 - [x] 4. Rulings 1 and 2 in the sibling. ZONE: `cmd/testorama-srv/sandbox_worker_test.go`. Its free-headroom assertion untouched. ORACLE: the same staged break goes red; a run under load goes green with the headroom assertion still asserted.
 - [x] 5. The e2e binary's own temp dir, removed at exit (a pre-existing leak, from the new `TestMain`; `e2e_test.go` itself not edited). ORACLE: the count of `testorama-e2e-bin-*` dirs is unchanged across a run.
 - [x] 6. The gates: gofmt; `go vet ./cmd/...`; in an isolated copy, the e2e soak three times and once under load, the sibling once, the adversarial list once; the durations reported.
-- [ ] 7. Round 2: the jobs sized for inflation (ruling 4). The sibling's
+- [x] 7. Round 2: the jobs sized for inflation (ruling 4). The sibling's
   jobs shrink (forty jobs and the headroom assertion stay); the e2e
   soak takes a rotating slice of the golden keys per job, every key
   still covered. ORACLE: the measured quiet CPU per job times sixteen;
   green under fourteen burners.
-- [ ] 8. The re-review (sonnet) after round 2.
+- [x] 8. The re-review (sonnet) after round 2: APPROVED. Four nits: three comment lines were corrected at landing (the per-job figures now match the record; "a coin flip" became "near the limit"); the fourth, a rare leak in `e2e_test.go` when its build fails, is ledgered (outside this change).
 - [ ] 9. Land by pathspec, then the dated correction note in the archived change (`oracle-sweep.md` §3 said "codegen ×1", now ×3; the two files; the cause).
 - [ ] 10. Archive.
