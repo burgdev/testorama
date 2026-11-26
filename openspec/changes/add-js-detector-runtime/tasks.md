@@ -126,7 +126,7 @@ fresh-context review, fix rounds — implementers never commit).
       golden tests green; the preview contract test (counts,
       samples, mismatch verdict, the rate-limit shape); the
       activation's audit row + the admins' notification both land.
-- [ ] 10. THE AUTHORING GUI (ZONE F: web/). The tier-scoped list,
+- [x] 10. THE AUTHORING GUI (ZONE F: web/). The tier-scoped list,
        the meta form, the CodeMirror 6 editor (stored code as
        UNTRUSTED TEXT — never evaluated in the browser, CSP
        unchanged), the preview diff view, the activate flow with
@@ -136,7 +136,7 @@ fresh-context review, fix rounds — implementers never commit).
        visual verification (screenshots against the tokens, the
        opus UI review per the pipeline law); the editor's save
        path round-trips the stored bytes.
-- [ ] 11. THE DOCS (ZONE G). docs-site/docs/guides/js-detectors.md
+- [x] 11. THE DOCS (ZONE G). docs-site/docs/guides/js-detectors.md
        (the scripting how-to + the security model: authorship,
        purity, the sandbox, the kill switch) +
        self-hosting/configuration.md + docs/_docs-cli/config.md
