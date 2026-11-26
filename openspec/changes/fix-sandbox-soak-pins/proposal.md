@@ -56,4 +56,5 @@ questions: the retire policy and the regex budget.
 
 ## Scope
 
-Tests only, in two packages: no requirement changes, so no spec delta.
+Tests only, in two packages. The delta records the guarantee the
+soaks now pin, under the `plugins` capability the runtime lives in.
