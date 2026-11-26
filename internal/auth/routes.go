@@ -405,6 +405,15 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("settings", "export")),
 		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("settings", "import")),
 
+		// The detection policy's two reads (openspec add-policy-picker
+		// D5/D6): the effective policy with per-field provenance, and the
+		// candidates a plane may name (the one detector read OUTSIDE the
+		// authorship filter — what the PLANE may name, metadata only).
+		// Settings reads: project-settings:read (viewer-reachable via
+		// read:*), the scope GET /settings rides.
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("detection-policy")),
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("detection-policy", "candidates")),
+
 		// gate policy (openspec add-quality-gates): a project setting —
 		// reads ride project-settings:read (read:* for viewers), writes
 		// the explicit project-settings:write class (maintainer bundle).

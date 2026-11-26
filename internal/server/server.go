@@ -731,6 +731,7 @@ func (s *Server) routes() {
 	s.routesMilestones(m)      // add-analytics-foundations §1/§4 API [FLAGGED shared-wiring mount: 1 line — milestones/property-keys routes; auth table + openapi entries in the same change]
 	s.routesGroupingPresets(m) // fix-dashboards-grouping [FLAGGED shared-wiring mount: 1 line — grouping-presets CRUD; auth table + openapi entries in the same change]
 	s.routesDetectors(m)       // add-js-detector-runtime task 9 [FLAGGED shared-wiring mount: 1 line — the authoring surface; auth table + openapi entries in the same change]
+	s.routesDetectionPolicy(m) // add-policy-picker task 5 [FLAGGED shared-wiring mount: 1 line — the two reads; auth table + openapi entries in the same change]
 }
 
 // storageScheme extracts the backend name for metric labels

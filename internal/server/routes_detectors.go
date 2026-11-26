@@ -132,6 +132,14 @@ func (unwiredDetectorService) List(context.Context, jsdetector.Vantage, string) 
 	return nil, jsdetector.ErrUnavailable
 }
 
+// Candidates is the unwired fallback's shape for the detection policy's
+// candidates read (add-policy-picker D5): no registry is wired, so the
+// read answers the same 503 as the in-vantage reads — never an empty
+// list in place of a refusal.
+func (unwiredDetectorService) Candidates(context.Context, jsdetector.Vantage, string) ([]jsdetector.PolicyCandidate, error) {
+	return nil, jsdetector.ErrUnavailable
+}
+
 func (unwiredDetectorService) Get(context.Context, jsdetector.Vantage, string) (*jsdetector.Detector, error) {
 	return nil, jsdetector.ErrUnavailable
 }

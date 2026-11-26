@@ -2638,6 +2638,516 @@
         },
         "type": "object"
       },
+      "DetectionPolicy": {
+        "description": "The project's effective detection policy with per-field provenance — every value is the matching resolver's own answer",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "fields": {
+                "description": "The seven stored knobs' provenance. primary is ONE knob for both spellings (primary and the legacy match_type), enabled for enabled and the legacy plugin_types; primary's and fallback's effective value is \"\" when the derivation answers (the legacy rule); suggest is [message] and detectors {} when no plane spells them",
+                "properties": {
+                  "case_scoped": {
+                    "description": "One knob's provenance: the effective value and the innermost plane that answered it; the value and the plane that would answer with the project's own layer REMOVED (inherited — the resolver's own walk). Every field carries inheritedSource, attributed over the inherited run by the same law as source (design §10 item 7)",
+                    "properties": {
+                      "effective": {
+                        "description": "case-keyed hashing on",
+                        "type": "boolean"
+                      },
+                      "inherited": {
+                        "description": "case-keyed hashing on",
+                        "type": "boolean"
+                      },
+                      "inheritedSource": {
+                        "description": "the plane that would answer with this project's layer removed — the same attribution law over the inherited run: project never appears; boot only when the deployment's config spells the knob",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "the innermost plane that answered: project | space | org | instance | boot | default",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "detectors": {
+                    "description": "One knob's provenance: the effective value and the innermost plane that answered it; the value and the plane that would answer with the project's own layer REMOVED (inherited — the resolver's own walk). Every field carries inheritedSource, attributed over the inherited run by the same law as source (design §10 item 7)",
+                    "properties": {
+                      "effective": {
+                        "additionalProperties": {
+                          "description": "raw config JSON"
+                        },
+                        "description": "detector id -\u003e raw config JSON",
+                        "type": "object"
+                      },
+                      "inherited": {
+                        "additionalProperties": {
+                          "description": "raw config JSON"
+                        },
+                        "description": "detector id -\u003e raw config JSON",
+                        "type": "object"
+                      },
+                      "inheritedSource": {
+                        "description": "the plane that would answer with this project's layer removed — the same attribution law over the inherited run: project never appears; boot only when the deployment's config spells the knob",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "the innermost plane that answered: project | space | org | instance | boot | default",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "enabled": {
+                    "description": "The active set — ONE list the resolver splits in two; each half states its own source (enabled.source names the innermost plane that answered either half; read windows/async when they differ). inheritedSource follows the same law over the inherited run: the innermost plane that would answer either half with this project's layer removed",
+                    "properties": {
+                      "async": {
+                        "description": "the async names half (cfg.PluginTypes — plugin: and js: types whose facts store)",
+                        "properties": {
+                          "effective": {
+                            "items": {
+                              "description": "",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "inherited": {
+                            "items": {
+                              "description": "",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "inheritedSource": {
+                            "description": "the plane that would answer the async half with the project's layer removed",
+                            "type": "string"
+                          },
+                          "source": {
+                            "description": "the innermost plane that answered the async half",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "effective": {
+                        "items": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "inherited": {
+                        "items": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "inheritedSource": {
+                        "description": "the innermost plane that would answer either half with the project's layer removed",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "the innermost plane that answered either half",
+                        "type": "string"
+                      },
+                      "windows": {
+                        "description": "the builtin windows half (cfg.ActiveTypes; the default [top, bottom])",
+                        "properties": {
+                          "effective": {
+                            "items": {
+                              "description": "",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "inherited": {
+                            "items": {
+                              "description": "",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "inheritedSource": {
+                            "description": "the plane that would answer the windows half with the project's layer removed",
+                            "type": "string"
+                          },
+                          "source": {
+                            "description": "the innermost plane that answered the windows half",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "fallback": {
+                    "description": "One knob's provenance: the effective value and the innermost plane that answered it; the value and the plane that would answer with the project's own layer REMOVED (inherited — the resolver's own walk). Every field carries inheritedSource, attributed over the inherited run by the same law as source (design §10 item 7)",
+                    "properties": {
+                      "effective": {
+                        "description": "top | bottom | case_top | case_bottom | \"\" (the derivation)",
+                        "type": "string"
+                      },
+                      "inherited": {
+                        "description": "top | bottom | case_top | case_bottom | \"\" (the derivation)",
+                        "type": "string"
+                      },
+                      "inheritedSource": {
+                        "description": "the plane that would answer with this project's layer removed — the same attribution law over the inherited run: project never appears; boot only when the deployment's config spells the knob",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "the innermost plane that answered: project | space | org | instance | boot | default",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "primary": {
+                    "description": "One knob's provenance: the effective value and the innermost plane that answered it; the value and the plane that would answer with the project's own layer REMOVED (inherited — the resolver's own walk). Every field carries inheritedSource, attributed over the inherited run by the same law as source (design §10 item 7)",
+                    "properties": {
+                      "effective": {
+                        "description": "auto | a type name | \"\" (the derivation)",
+                        "type": "string"
+                      },
+                      "inherited": {
+                        "description": "auto | a type name | \"\" (the derivation)",
+                        "type": "string"
+                      },
+                      "inheritedSource": {
+                        "description": "the plane that would answer with this project's layer removed — the same attribution law over the inherited run: project never appears; boot only when the deployment's config spells the knob",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "the innermost plane that answered: project | space | org | instance | boot | default",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "signature_anchor": {
+                    "description": "One knob's provenance: the effective value and the innermost plane that answered it; the value and the plane that would answer with the project's own layer REMOVED (inherited — the resolver's own walk). Every field carries inheritedSource, attributed over the inherited run by the same law as source (design §10 item 7)",
+                    "properties": {
+                      "effective": {
+                        "description": "top | bottom | auto (\"\" reads as top)",
+                        "type": "string"
+                      },
+                      "inherited": {
+                        "description": "top | bottom | auto (\"\" reads as top)",
+                        "type": "string"
+                      },
+                      "inheritedSource": {
+                        "description": "the plane that would answer with this project's layer removed — the same attribution law over the inherited run: project never appears; boot only when the deployment's config spells the knob",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "the innermost plane that answered: project | space | org | instance | boot | default",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "suggest": {
+                    "description": "One knob's provenance: the effective value and the innermost plane that answered it; the value and the plane that would answer with the project's own layer REMOVED (inherited — the resolver's own walk). Every field carries inheritedSource, attributed over the inherited run by the same law as source (design §10 item 7)",
+                    "properties": {
+                      "effective": {
+                        "description": "the ordered suggest list ([] = the opt-out)",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "inherited": {
+                        "description": "the ordered suggest list ([] = the opt-out)",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "inheritedSource": {
+                        "description": "the plane that would answer with this project's layer removed — the same attribution law over the inherited run: project never appears; boot only when the deployment's config spells the knob",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "the innermost plane that answered: project | space | org | instance | boot | default",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "ignored": {
+                "items": {
+                  "description": "One plane the resolver ignored — a whole corrupt row, or one corrupt field the role law skipped (field set) — with the reason; a bad row never reads as not set",
+                  "properties": {
+                    "field": {
+                      "description": "primary | match_type (a corrupt field; absent for a whole corrupt row)",
+                      "type": "string"
+                    },
+                    "plane": {
+                      "description": "",
+                      "type": "string"
+                    },
+                    "reason": {
+                      "description": "the parse's own text / the resolver's reason",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "layers": {
+                "items": {
+                  "description": "One applied plane's raw contribution, outermost first — only the planes the resolver applied (design §10 item 8 widens §3.1: a boot entry may lead the chain)",
+                  "properties": {
+                    "dialect": {
+                      "description": "detection | legacy",
+                      "type": "string"
+                    },
+                    "layer": {
+                      "description": "a stored plane: the raw stored JSON, verbatim. The boot entry (present if and only if the deployment's own config — triage.yaml / env — spells a policy knob; the client renders it as the base layer 'Deployment defaults (triage.yaml)', and without it the base reads 'the built-in default') spells exactly what the config spells: the explicit formula knobs case_scoped / signature_anchor (the legacy spelling the boot mapping writes), the active set as ONE enabled list when the config spells windows (its async names ride the list, the config's own order), or plugin_types when the config spells async names only (the spelling that moves the async half alone — an enabled list would claim the windows too). Its dialect follows the stored layers' classifier: legacy when a formula knob or plugin_types is spelled, else detection; a deployment spelling formula knobs AND a window list reads legacy — read each key by its name, never the dialect",
+                      "type": "object"
+                    },
+                    "plane": {
+                      "description": "boot | instance | org | space | project",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "limits": {
+                "description": "The bounds the form mirrors before the save",
+                "properties": {
+                  "asyncMax": {
+                    "description": "triage.detector_max_types — the async entries stored per failure beyond the builtins",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "enabledMax": {
+                    "description": "16 — the active set's entry bound",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "valueBytesMax": {
+                    "description": "4096 — the settings value's byte cap",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "plane": {
+                "description": "project — the plane the editor edits",
+                "type": "string"
+              },
+              "rewrite": {
+                "description": "null unless the stored layer is legacy with a mappable field (a match_type or a non-empty plugin_types); then a recipe the project plane's save path accepts — THE MINIMAL REWRITE: layer is the detection layer that PUTs as-is through PUT /settings and preserves today's behavior and the project's inheritance (primary is the legacy match_type; enabled is omitted unless it must be spelled — a non-empty legacy plugin_types, or a dropped case_scoped that changes which windows store facts today — and then it is ONE list replacing both halves: the resolved windows plus the async names); drops names each formula knob the legacy layer spelled (its value today, the value and plane answering after); pins names each pin a spelled list forces (the dialog says: this project stops inheriting its active types). drops and pins are always arrays. Or blocked with the save path's reason when it would not save — never offered as a layer",
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "description": "",
+                    "properties": {
+                      "drops": {
+                        "items": {
+                          "description": "",
+                          "properties": {
+                            "after": {
+                              "description": "the value after the rewrite (bool or string)"
+                            },
+                            "afterSource": {
+                              "description": "",
+                              "type": "string"
+                            },
+                            "before": {
+                              "description": "the value today (bool or string)"
+                            },
+                            "field": {
+                              "description": "case_scoped | signature_anchor",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "layer": {
+                        "description": "the detection-dialect layer (primary and/or enabled; no null-valued key)",
+                        "type": "object"
+                      },
+                      "pins": {
+                        "items": {
+                          "description": "One pin the rewrite forces — exactly one entry when enabled is spelled, none when it is omitted",
+                          "properties": {
+                            "after": {
+                              "items": {
+                                "description": "the list the layer writes — the same list as layer.enabled, the canonical order the validator accepts",
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "before": {
+                              "items": {
+                                "description": "the list the project inherits today — the inherited windows in the canonical order, then the inherited async names",
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "beforeSource": {
+                              "description": "the plane that answers the inherited list: space | org | instance | boot | default",
+                              "type": "string"
+                            },
+                            "field": {
+                              "description": "enabled",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "description": "",
+                    "properties": {
+                      "blocked": {
+                        "description": "the save path's own reason",
+                        "type": "string"
+                      },
+                      "drops": {
+                        "items": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "pins": {
+                        "items": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  }
+                ]
+              },
+              "stored": {
+                "description": "The project's own stored layer (absent when the project stores no row)",
+                "properties": {
+                  "dialect": {
+                    "description": "detection | legacy | invalid (an empty layer reads as detection — the spelling an edit continues in)",
+                    "type": "string"
+                  },
+                  "error": {
+                    "description": "for an invalid row: the parse's own text",
+                    "type": "string"
+                  },
+                  "layer": {
+                    "description": "the raw stored JSON, verbatim",
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "vocabulary": {
+                "description": "The registry's own metadata",
+                "properties": {
+                  "fallbacks": {
+                    "items": {
+                      "description": "top | bottom | case_top | case_bottom — the concrete windows a fallback may name",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "jsFamily": {
+                    "description": "the js family's declared role and confidence (its adapter's answer — a script detector is an attach tier)",
+                    "properties": {
+                      "confidence": {
+                        "description": "high",
+                        "type": "string"
+                      },
+                      "role": {
+                        "description": "primary",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "types": {
+                    "items": {
+                      "description": "One registered type",
+                      "properties": {
+                        "confidence": {
+                          "description": "high | medium",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "refines": {
+                          "items": {
+                            "description": "the builtin types whose groups this type's groups are subsets of",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "role": {
+                          "description": "primary | suggest",
+                          "type": "string"
+                        },
+                        "strictness": {
+                          "description": "message | window | case+window | assertion (a display label only — correctness is the refinement edges)",
+                          "type": "string"
+                        },
+                        "warning": {
+                          "description": "the type's pinned enable-time warning (assertion_strict carries one, verbatim)",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DetectionPolicyCandidates": {
+        "description": "The live detector rows a plane may name, the kill switch, the served plane",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyCandidate"
+            },
+            "type": "array"
+          },
+          "plane": {
+            "description": "project — the plane served (the only one this change answers)",
+            "type": "string"
+          },
+          "runtime": {
+            "description": "the kill switch as this read saw it (triage.js_detectors): false = JS detectors are off on this server; ticked types still save, nothing runs until an operator turns them on",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "EffectiveResolution": {
         "description": "The resolved policy with provenance",
         "properties": {
@@ -6796,6 +7306,74 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "PolicyCandidate": {
+        "description": "One live JS detector row the plane may name — METADATA ONLY (never the code or the config schema text); the List wire shape minus configSchema and generations",
+        "properties": {
+          "activeGenerationId": {
+            "description": "the ACTIVE generation's dgn_ id (\"\" when none — a draft-only row keys nothing until a version is activated)",
+            "type": "string"
+          },
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "displayId": {
+            "description": "DET-\u003clast7\u003e — the ULID display law's reader form",
+            "type": "string"
+          },
+          "draftGenerationId": {
+            "description": "the pending DRAFT's dgn_ id (\"\" when none)",
+            "type": "string"
+          },
+          "id": {
+            "description": "det_ + ULID (the full id — the title's)",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "nameable": {
+            "description": "the plane grammar's answer AND vantage membership — at the project plane every listed row is nameable (the flag is the generic row law for the planes that follow)",
+            "type": "boolean"
+          },
+          "ownerId": {
+            "description": "the org itself | a space id | a project id",
+            "type": "string"
+          },
+          "reason": {
+            "description": "the grammar's sentence when nameable is false (\"\" otherwise)",
+            "type": "string"
+          },
+          "slug": {
+            "description": "",
+            "type": "string"
+          },
+          "tier": {
+            "description": "org | space | project",
+            "type": "string"
+          },
+          "type": {
+            "description": "js:\u003cg|s|p\u003e.\u003cslug\u003e — the type the policy names",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "displayId",
+          "type",
+          "slug",
+          "name",
+          "description",
+          "tier",
+          "ownerId",
+          "activeGenerationId",
+          "draftGenerationId",
+          "nameable",
+          "reason"
+        ],
         "type": "object"
       },
       "Prefill": {
@@ -21158,6 +21736,96 @@
         "summary": "Transition a defect",
         "tags": [
           "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/detection-policy": {
+      "get": {
+        "description": "The project's effective detection policy (fingerprint_policy) with per-field provenance: for each of the seven knobs (case_scoped, signature_anchor, primary, fallback, suggest, enabled, detectors) the effective value and the innermost plane that answered it (project | space | org | instance | boot | default), and the value and plane that would answer with the project's own layer REMOVED (inherited — the Inherit preview; the resolver's own walk, never a client's: the role-law skips, the detectors sanitize and the boot mapping included). enabled carries its two halves apart (windows, async) — the legacy plugin_types spelling moves the async half alone, so one blended source would lie; enabled.source names the innermost plane that answered either half. Also: the stored project layer with its dialect (detection | legacy | invalid + the parse's error), the planes the resolver applied (outermost first, raw), every corrupt plane it ignored with the reason (never rendered as not set), the registry's type vocabulary (the assertion_strict warning verbatim; the js family's declared role and confidence), the bounds the form mirrors (16 entries, the detector cap, the 4096-byte value cap) and — for a legacy layer with a mappable field — a rewrite recipe — the MINIMAL rewrite (design §3.3 item 1): a detection layer that PUTs as-is and preserves today's behavior AND the project's inheritance (enabled omitted unless it must be spelled — a non-empty legacy plugin_types, or a dropped case_scoped that changes which windows store facts; each spelled list named in pins), with the formula knobs it drops; or blocked with the save path's reason. Values are the matching resolver's own answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Get the effective detection policy",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/detection-policy/candidates": {
+      "get": {
+        "description": "The live JS detector rows the PLANE may name from this project's vantage — the org tier (js:g.), the project's CURRENT space tier (js:s.) and the project's own tier (js:p.), in the listing's order — REGARDLESS of the caller's authorship (the one detector read outside the authorship filter: a project maintainer who is not a space admin sees the space's and the org's detector names, because the project plane may name them). Metadata only: id, displayId, type, slug, name, description, tier, ownerId, the active and draft generation handles, nameable + the grammar's reason — never the code or the config schema text. A draft-only row carries an empty activeGenerationId (it passes the save-time hook but keys nothing until activated). runtime is the kill switch as this read saw it (triage.js_detectors). plane accepts project only (an absent plane reads as project); any other plane is the honest 400 bad-plane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the plane whose candidates to read: project (the only plane served — the space and org planes get their editors in a later change); absent = project",
+            "in": "query",
+            "name": "plane",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionPolicyCandidates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Get detection policy candidates",
+        "tags": [
+          "settings"
         ]
       }
     },

@@ -418,29 +418,18 @@ func jsGenerationOf(g dbqueries.JsDetectorGeneration) jsdetector.Generation {
 
 // --- List / Get ----------------------------------------------------------------------
 
-// List answers the detectors the caller could author from the vantage:
-// the org tier (js:g.), the vantage project's current space tier (js:s.)
-// and the vantage project's own tier (js:p.) — one tier when tier is
-// non-empty. Rows carry their active and draft generation handles.
-func (s *Service) List(ctx context.Context, v jsdetector.Vantage, tier string) ([]jsdetector.Detector, error) {
-	if tier != "" && !jsdetector.ValidTier(tier) {
-		return nil, &jsdetector.InvalidError{Field: "tier", Message: "tier must be one of org, space, project"}
-	}
-	caps, err := s.Authorship(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+// jsListRows is the listing pipeline List and Candidates share: the org's
+// live rows (one query), the caller's keep filter, THE PLANE ORDER and
+// the batched generation handles — one read per page, never a detail
+// read per row.
+func (s *Service) jsListRows(ctx context.Context, v jsdetector.Vantage, keep func(dbqueries.JsDetector) bool) ([]jsdetector.Detector, error) {
 	rows, err := s.jsQueries().ListJSDetectors(ctx, v.OrgID)
 	if err != nil {
 		return nil, fmt.Errorf("JS detector list: %w", err)
 	}
-	space := ""
-	if caps.Space {
-		space = s.spaceOfProject(ctx, v.OrgID, v.ProjectID)
-	}
 	out := []jsdetector.Detector{}
 	for _, r := range rows {
-		if (tier == "" || r.Tier == tier) && caps.Has(r.Tier) && jsRowInVantage(r, v, space) {
+		if keep(r) {
 			out = append(out, jsDetectorOf(r, "", ""))
 		}
 	}
@@ -464,6 +453,84 @@ func (s *Service) List(ctx context.Context, v jsdetector.Vantage, tier string) (
 	}
 	for i := range out {
 		jsStampHandles(&out[i], handles[out[i].ID])
+	}
+	return out, nil
+}
+
+// List answers the detectors the caller could author from the vantage:
+// the org tier (js:g.), the vantage project's current space tier (js:s.)
+// and the vantage project's own tier (js:p.) — one tier when tier is
+// non-empty. Rows carry their active and draft generation handles.
+func (s *Service) List(ctx context.Context, v jsdetector.Vantage, tier string) ([]jsdetector.Detector, error) {
+	if tier != "" && !jsdetector.ValidTier(tier) {
+		return nil, &jsdetector.InvalidError{Field: "tier", Message: "tier must be one of org, space, project"}
+	}
+	caps, err := s.Authorship(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	// the space resolves only when the caller holds the space tier —
+	// once per listing, never per row
+	space := ""
+	if caps.Space {
+		space = s.spaceOfProject(ctx, v.OrgID, v.ProjectID)
+	}
+	return s.jsListRows(ctx, v, func(r dbqueries.JsDetector) bool {
+		return (tier == "" || r.Tier == tier) && caps.Has(r.Tier) && jsRowInVantage(r, v, space)
+	})
+}
+
+// Candidates answers every LIVE detectors row the PLANE may name from
+// the vantage — the detection policy editor's candidates read (openspec
+// add-policy-picker, design D5): THE ONE DETECTOR READ OUTSIDE THE
+// AUTHORSHIP FILTER. List answers the tiers the CALLER may author; this
+// answers the tiers the PLANE may name — a project maintainer who holds
+// neither the space nor the org tier receives the org's js:g.*, the
+// vantage project's CURRENT space js:s.* and the project's own js:p.*,
+// because the project plane's grammar names all three. METADATA ONLY
+// (the PolicyCandidate shape: no code, no config schema text, no
+// generations trail) — the save-time hook stays the existence oracle for
+// every writer (CheckJSPolicy → jsLiveRow). The rows ride the List
+// query, the List order and the same batched generation handles; the
+// space is the vantage project's CURRENT space whatever the caller may
+// author. nameable is the plane grammar's answer AND vantage membership
+// (at the project plane every listed row is nameable — the flag is the
+// generic row law for the planes that follow). This change serves the
+// project plane only (the owner's loop: "add it to THIS project"): an
+// absent plane reads as project, any other plane is the InvalidError on
+// "plane" — the honest 400, never an empty list in place of a refusal.
+func (s *Service) Candidates(ctx context.Context, v jsdetector.Vantage, plane string) ([]jsdetector.PolicyCandidate, error) {
+	if plane == "" {
+		plane = string(PolicyPlaneProject) // the only served plane
+	}
+	if PolicyPlane(plane) != PolicyPlaneProject {
+		return nil, &jsdetector.InvalidError{Field: "plane", Message: fmt.Sprintf(
+			"plane=%s is not served here: this read answers the project plane only (%s); the space and org planes get their editors in a later change",
+			plane, jsPlaneVocabulary(PolicyPlaneProject))}
+	}
+	allowed := jsPlaneTiers(PolicyPlaneProject)
+	space := s.spaceOfProject(ctx, v.OrgID, v.ProjectID)
+	rows, err := s.jsListRows(ctx, v, func(r dbqueries.JsDetector) bool {
+		return jsRowInVantage(r, v, space) // vantage membership — never the authorship
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]jsdetector.PolicyCandidate, 0, len(rows))
+	for _, d := range rows {
+		c := jsdetector.PolicyCandidate{
+			ID: d.ID, Type: d.Type, Slug: d.Slug, Name: d.Name, Description: d.Description,
+			Tier: d.Tier, OwnerID: d.OwnerID,
+			ActiveGenerationID: d.ActiveGenerationID, DraftGenerationID: d.DraftGenerationID,
+		}
+		// vantage membership is the listing's own filter above (a row outside
+		// the vantage is ABSENT, never an unnameable row): what remains of
+		// "grammar AND membership" is the grammar.
+		c.Nameable = jsTierAllowed(allowed, d.Tier)
+		if !c.Nameable {
+			c.Reason = jsPlaneVocabulary(PolicyPlaneProject)
+		}
+		out = append(out, c)
 	}
 	return out, nil
 }

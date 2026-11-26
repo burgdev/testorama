@@ -1293,3 +1293,175 @@ func TestJSDetectorServiceLifecycleMovesUpdatedAt(t *testing.T) {
 		t.Errorf("the list row's updatedAt: %v (want %d — the listing's last update)", rows, at)
 	}
 }
+
+// TestJSDetectorPolicyCandidates — THE DETECTION POLICY'S CANDIDATES READ
+// (openspec add-policy-picker, design D5): the ONE detector read outside
+// the authorship filter. The candidates are what the PLANE may name,
+// never what the CALLER may author — a maintainer holding the project
+// tier alone receives the org's js:g.*, the vantage project's CURRENT
+// space js:s.* and the project's own js:p.* in the listing's order,
+// while List for the same caller still lists the project tier alone;
+// nothing outside the vantage is listed (another org's row of the same
+// slug, another project's js:p, a soft-deleted row); the rows are
+// METADATA (never the code or the config schema text); a draft-only row
+// carries an empty active handle; plane=space is the honest refusal,
+// an absent plane reads as project; the read stays answerable with the
+// kill switch off.
+func TestJSDetectorPolicyCandidates(t *testing.T) {
+	e := newJSSvcEnv(t)
+	e.runner(t, keyOfMessage)
+	ctx := context.Background()
+	owner := e.vantageOn(e.owner, "pa")
+	mk := func(tier, slug, ownerID string) *jsdetector.Detector {
+		t.Helper()
+		d, err := e.svc.Create(ctx, owner, jsdetector.CreateInput{Tier: tier, Slug: slug, OwnerID: ownerID, Code: jsSvcCode})
+		if err != nil {
+			t.Fatalf("create %s/%s: %v", tier, slug, err)
+		}
+		return d
+	}
+	g := mk(jsdetector.TierOrg, "shared", "")
+	s := mk(jsdetector.TierSpace, "team", "")
+	pa := mk(jsdetector.TierProject, "alpha", "")
+	mk(jsdetector.TierProject, "beta", "pm") // another project of the same org
+	// another org's row with the SAME slug, and a soft-deleted row of pa
+	e.addOrg(t, "org_00000000000000000000000099")
+	foreign := e.addJSDetector(t, "org_00000000000000000000000099", jsdetector.TierOrg, "org_00000000000000000000000099", "shared")
+	deleted := e.addJSDetector(t, e.org, jsdetector.TierProject, "pa", "gone")
+	if _, err := e.d.Write.ExecContext(ctx, `UPDATE js_detectors SET deleted_at = 1 WHERE id = ?`, deleted); err != nil {
+		t.Fatal(err)
+	}
+	_ = foreign
+
+	types := func(v jsdetector.Vantage, plane string) []string {
+		t.Helper()
+		rows, err := e.svc.Candidates(ctx, v, plane)
+		if err != nil {
+			t.Fatalf("candidates: %v", err)
+		}
+		out := make([]string, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, r.Type)
+			if !r.Nameable || r.Reason != "" {
+				t.Errorf("at the project plane every listed row is nameable with no reason: %+v", r)
+			}
+		}
+		return out
+	}
+	join := func(ss []string) string { return strings.Join(ss, ",") }
+
+	// THE ORACLE: the maintainer of pa — the project tier ALONE — names all three planes
+	maint := e.vantageOn(e.raised, "pa")
+	if got := types(maint, "project"); join(got) != "js:g.shared,js:s.team,js:p.alpha" {
+		t.Errorf("the maintainer's candidates = %v, want the org, the space and pa's rows (the plane may name them)", got)
+	}
+	// ... while the authoring listing for the SAME caller still filters by authorship
+	if list, err := e.svc.List(ctx, maint, ""); err != nil {
+		t.Fatal(err)
+	} else {
+		got := make([]string, 0, len(list))
+		for _, r := range list {
+			got = append(got, r.Type)
+		}
+		if join(got) != "js:p.alpha" {
+			t.Errorf("the maintainer's List = %v, want pa's row only (authorship still filters GET /detectors)", got)
+		}
+	}
+	// a DEVELOPER (no authorship at all) still reads the plane's candidates
+	if got := types(e.vantageOn(e.dev, "pa"), "project"); join(got) != "js:g.shared,js:s.team,js:p.alpha" {
+		t.Errorf("the developer's candidates = %v, want the same three rows (the read is outside the authorship filter)", got)
+	}
+	// the owner sees the same rows (the filter never widened or narrowed the vantage)
+	if got := types(owner, "project"); join(got) != "js:g.shared,js:s.team,js:p.alpha" {
+		t.Errorf("the owner's candidates = %v, want the same three rows", got)
+	}
+	// out of the vantage: an ungrouped project has no space tier and no project row of its own
+	if got := types(e.vantageOn(e.owner, "pb"), "project"); join(got) != "js:g.shared" {
+		t.Errorf("an ungrouped project's candidates = %v, want the org row alone", got)
+	}
+	// another org's vantage lists nothing of THIS org: the same slug resolves
+	// to ITS org's row alone (the four-part key — never a global namespace)
+	otherOrg := "org_00000000000000000000000099"
+	if rows, err := e.svc.Candidates(ctx, jsdetector.Vantage{OrgID: otherOrg, ProjectID: "px"}, "project"); err != nil || len(rows) != 1 || rows[0].ID != foreign || rows[0].ID == g.ID {
+		t.Errorf("another org's vantage = %+v (%v), want exactly its own same-slug row %s — never this org's %s", rows, err, foreign, g.ID)
+	}
+	// ... and from THIS org's vantage the foreign same-slug row is absent (the
+	// row listed as js:g.shared here is THIS org's)
+	if rows, err := e.svc.Candidates(ctx, maint, "project"); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, r := range rows {
+			if r.ID == foreign || r.ID == deleted {
+				t.Errorf("this org's vantage lists %s (%s) — another org's row / a soft-deleted row must be absent", r.ID, r.Type)
+			}
+			if r.Type == "js:g.shared" && r.ID != g.ID {
+				t.Errorf("js:g.shared resolves to %s, want this org's row %s", r.ID, g.ID)
+			}
+		}
+	}
+
+	// METADATA ONLY: the wire shape carries no code, no generations trail, no
+	// config schema text, no code hash (the compile-time shape — pinned as JSON)
+	rows, err := e.svc.Candidates(ctx, maint, "project")
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("candidates: %v %d", err, len(rows))
+	}
+	raw, _ := json.Marshal(rows[0])
+	for _, forbidden := range []string{"configSchema", "generations", "code", "activeCodeHash", "engineVersion", "createdBy"} {
+		if strings.Contains(string(raw), `"`+forbidden+`"`) {
+			t.Errorf("a candidate row carries %q — metadata only: %s", forbidden, raw)
+		}
+	}
+	var shape map[string]any
+	if err := json.Unmarshal(raw, &shape); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"id", "displayId", "type", "slug", "name", "description", "tier", "ownerId", "activeGenerationId", "draftGenerationId", "nameable", "reason"} {
+		if _, ok := shape[key]; !ok {
+			t.Errorf("a candidate row misses %q: %s", key, raw)
+		}
+	}
+	// the handles: a draft-only row (Create mints the first draft) carries its
+	// draft and NO active handle; an activated row carries both
+	byType := map[string]jsdetector.PolicyCandidate{}
+	for _, r := range rows {
+		byType[r.Type] = r
+	}
+	if c := byType["js:p.alpha"]; c.ID != pa.ID || c.DraftGenerationID == "" || c.ActiveGenerationID != "" ||
+		c.Tier != jsdetector.TierProject || c.OwnerID != "pa" || c.Slug != "alpha" || c.Name != "alpha" {
+		t.Errorf("the draft-only project row = %+v, want pa's id, its draft handle and an empty active handle", c)
+	}
+	e.activateJS(t, e.org, g.ID, jsSvcCode, "h-shared")
+	if rows, err = e.svc.Candidates(ctx, maint, "project"); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Type == "js:g.shared" && (r.ID != g.ID || r.ActiveGenerationID == "" || r.DraftGenerationID == "") {
+			t.Errorf("the activated org row = %+v, want both handles", r)
+		}
+	}
+	// the display id is NOT the domain's call (the handler stamps it)
+	if rows[0].DisplayID != "" {
+		t.Errorf("the domain must leave displayId to the handler, got %q", rows[0].DisplayID)
+	}
+	_ = s
+
+	// the plane parameter is honest: an absent plane reads as project, any
+	// other plane is the InvalidError — never an empty list in place of a refusal
+	if got := types(maint, ""); join(got) != "js:g.shared,js:s.team,js:p.alpha" {
+		t.Errorf("an absent plane = %v, want the project plane's rows", got)
+	}
+	for _, plane := range []string{"space", "org", "instance", "global", "Space"} {
+		_, err := e.svc.Candidates(ctx, maint, plane)
+		wantInvalid(t, err, "plane")
+		if !strings.Contains(err.Error(), "project plane only") {
+			t.Errorf("plane=%s refusal = %v, want it to name the served plane", plane, err)
+		}
+	}
+
+	// reads stay answerable with the kill switch off
+	e.svc.jsDetectorsOn = func() bool { return false }
+	if got := types(maint, "project"); join(got) != "js:g.shared,js:s.team,js:p.alpha" {
+		t.Errorf("candidates while the runtime is off = %v, want the three rows", got)
+	}
+}

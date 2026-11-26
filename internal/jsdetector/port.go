@@ -477,6 +477,38 @@ type EventPayload struct {
 	Message        string `json:"message"`
 }
 
+// PolicyCandidate is one live detectors row as the detection policy's
+// CANDIDATES read lists it (openspec add-policy-picker, design D5): the
+// List wire shape MINUS configSchema and generations — METADATA ONLY.
+// This is the one detector read OUTSIDE the authorship filter: a project
+// maintainer who is not a space admin sees the names of the space's and
+// the org's detectors, because the project plane may NAME them (the
+// candidates are what the PLANE may name, never what the CALLER may
+// author); nothing here is the code or the config schema text. The two
+// generation handles ride UNCONDITIONALLY (no omitempty): an empty
+// activeGenerationId is the draft-only state the editor renders (the row
+// passes the save-time hook — jsLiveRow checks deleted_at alone — but a
+// draft-only row keys nothing until a version is activated).
+type PolicyCandidate struct {
+	ID                 string `json:"id"`        // det_ + ULID (the full id — the title's)
+	DisplayID          string `json:"displayId"` // DET-<last7> — stamped by the handler (the display law)
+	Type               string `json:"type"`      // js:<g|s|p>.<slug>
+	Slug               string `json:"slug"`
+	Name               string `json:"name"`
+	Description        string `json:"description"`
+	Tier               string `json:"tier"`    // org | space | project
+	OwnerID            string `json:"ownerId"` // the org itself | a space id | a project id
+	ActiveGenerationID string `json:"activeGenerationId"`
+	DraftGenerationID  string `json:"draftGenerationId"`
+	// Nameable is the plane grammar's answer AND vantage membership
+	// (jsPlaneTiers + jsRowInVantage, the domain's two laws); Reason
+	// carries the grammar's sentence when false ("" otherwise). At the
+	// project plane every listed row is nameable — the flag is the
+	// generic row law for the planes that follow.
+	Nameable bool   `json:"nameable"`
+	Reason   string `json:"reason"`
+}
+
 // Activation is the activate verb's domain answer beyond the row.
 type Activation struct {
 	Detector *Detector
@@ -554,6 +586,16 @@ type Service interface {
 	// List answers the detectors the caller could author from the
 	// vantage (every tier, or one when tier is non-empty).
 	List(ctx context.Context, v Vantage, tier string) ([]Detector, error)
+	// Candidates answers every LIVE row the PLANE may name from the
+	// vantage — the detection policy's candidates read (openspec
+	// add-policy-picker D5): the List query, its order and its batched
+	// generation handles, WITHOUT the authorship filter (the vantage's
+	// space is the vantage project's CURRENT space whatever the caller
+	// may author). plane is a triage.PolicyPlane spelled as the wire
+	// spells it; this change serves "project" only — any other plane is
+	// the InvalidError on "plane" (never an empty list in place of a
+	// refusal). Metadata only: no code, no schema text.
+	Candidates(ctx context.Context, v Vantage, plane string) ([]PolicyCandidate, error)
 	// Get answers one detector by id with its generations (the trail,
 	// oldest first; Code on each generation — the editor's read). A row
 	// outside the caller's authorship answers ErrNotFound (no oracle).

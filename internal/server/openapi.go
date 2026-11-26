@@ -699,6 +699,18 @@ func apiRoutes() []apiRoute {
 			Desc: "Delete a group (its filters keep existing, ungrouped)", Tags: settags, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/settings/effective", Summary: "Get effective settings",
 			Desc: "Effective settings for the caller: user > project > global > built-in, every value stating its source", Tags: settags, RespRef: "EffectiveSettings"},
+		// The detection policy's two reads (openspec add-policy-picker, design
+		// §3): the policy merges FIELD BY FIELD with lists REPLACING over five
+		// planes, so the whole-value effective-settings read above does not
+		// carry it (fingerprint_policy is not an overlapping key) — this is
+		// the read the policy editor renders from.
+		{Method: "GET", Path: "/api/v1/projects/{project}/detection-policy", Summary: "Get the effective detection policy",
+			Desc: "The project's effective detection policy (fingerprint_policy) with per-field provenance: for each of the seven knobs (case_scoped, signature_anchor, primary, fallback, suggest, enabled, detectors) the effective value and the innermost plane that answered it (project | space | org | instance | boot | default), and the value and plane that would answer with the project's own layer REMOVED (inherited — the Inherit preview; the resolver's own walk, never a client's: the role-law skips, the detectors sanitize and the boot mapping included). enabled carries its two halves apart (windows, async) — the legacy plugin_types spelling moves the async half alone, so one blended source would lie; enabled.source names the innermost plane that answered either half. Also: the stored project layer with its dialect (detection | legacy | invalid + the parse's error), the planes the resolver applied (outermost first, raw), every corrupt plane it ignored with the reason (never rendered as not set), the registry's type vocabulary (the assertion_strict warning verbatim; the js family's declared role and confidence), the bounds the form mirrors (16 entries, the detector cap, the 4096-byte value cap) and — for a legacy layer with a mappable field — a rewrite recipe — the MINIMAL rewrite (design §3.3 item 1): a detection layer that PUTs as-is and preserves today's behavior AND the project's inheritance (enabled omitted unless it must be spelled — a non-empty legacy plugin_types, or a dropped case_scoped that changes which windows store facts; each spelled list named in pins), with the formula knobs it drops; or blocked with the save path's reason. Values are the matching resolver's own answer",
+			Tags: settags, RespRef: "DetectionPolicy"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/detection-policy/candidates", Summary: "Get detection policy candidates",
+			Desc: "The live JS detector rows the PLANE may name from this project's vantage — the org tier (js:g.), the project's CURRENT space tier (js:s.) and the project's own tier (js:p.), in the listing's order — REGARDLESS of the caller's authorship (the one detector read outside the authorship filter: a project maintainer who is not a space admin sees the space's and the org's detector names, because the project plane may name them). Metadata only: id, displayId, type, slug, name, description, tier, ownerId, the active and draft generation handles, nameable + the grammar's reason — never the code or the config schema text. A draft-only row carries an empty activeGenerationId (it passes the save-time hook but keys nothing until activated). runtime is the kill switch as this read saw it (triage.js_detectors). plane accepts project only (an absent plane reads as project); any other plane is the honest 400 bad-plane",
+			Tags: settags, RespRef: "DetectionPolicyCandidates",
+			Query: []apiParam{{"plane", "the plane whose candidates to read: project (the only plane served — the space and org planes get their editors in a later change); absent = project"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/settings/export", Summary: "Export project settings",
 			Desc: "Project-plane export: one schema-versioned JSON document (settings, label kinds, filter groups, vars, requirements + metrics config, gate policy)", Tags: settags, RespRef: "SettingsDoc"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/settings/import", Summary: "Import project settings",
@@ -1549,6 +1561,31 @@ func mapof(desc string, items map[string]any) map[string]any {
 	}
 	return m
 }
+
+// detectionPolicyField types one policy knob's provenance with its value
+// kind — the wire's effective/inherited are bool, string, a string list
+// or the detectors map per knob (a typed property, never a polymorphic
+// one: the docs plugin renders every property by its type).
+func detectionPolicyField(kind, desc string) map[string]any {
+	v := map[string]any{"description": desc}
+	switch kind {
+	case "bool":
+		v["type"] = "boolean"
+	case "string":
+		v["type"] = "string"
+	case "[]string":
+		v["type"] = "array"
+		v["items"] = map[string]any{"type": "string"}
+	case "object":
+		v["type"] = "object"
+		v["additionalProperties"] = map[string]any{"description": "raw config JSON"}
+	}
+	return obj("One knob's provenance: the effective value and the innermost plane that answered it; the value and the plane that would answer with the project's own layer REMOVED (inherited — the resolver's own walk). Every field carries inheritedSource, attributed over the inherited run by the same law as source (design §10 item 7)", map[string]any{
+		"effective": v, "source": str("the innermost plane that answered: project | space | org | instance | boot | default"),
+		"inherited": v, "inheritedSource": str("the plane that would answer with this project's layer removed — the same attribution law over the inherited run: project never appears; boot only when the deployment's config spells the knob"),
+	})
+}
+
 func num(desc string) map[string]any {
 	return map[string]any{"type": "integer", "format": "int64", "description": desc}
 }
@@ -2345,6 +2382,99 @@ func buildSchemas() map[string]any {
 			"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value (null when unset)"},
 			"source": str("user | project | global | default"),
 		}))}),
+		// The detection policy's two reads (openspec add-policy-picker, design
+		// §3 — Zone S): the wire shapes mirror internal/triage's
+		// EffectiveFingerprintPolicy and internal/jsdetector's PolicyCandidate.
+		// Each knob's provenance is typed with its own value schema; source and
+		// inheritedSource name the innermost plane that answered.
+		"DetectionPolicy": obj("The project's effective detection policy with per-field provenance — every value is the matching resolver's own answer", map[string]any{
+			"data": obj("", map[string]any{
+				"plane": str("project — the plane the editor edits"),
+				"stored": obj("The project's own stored layer (absent when the project stores no row)", map[string]any{
+					"dialect": str("detection | legacy | invalid (an empty layer reads as detection — the spelling an edit continues in)"),
+					"layer":   map[string]any{"type": "object", "description": "the raw stored JSON, verbatim"},
+					"error":   str("for an invalid row: the parse's own text"),
+				}),
+				"fields": obj("The seven stored knobs' provenance. primary is ONE knob for both spellings (primary and the legacy match_type), enabled for enabled and the legacy plugin_types; primary's and fallback's effective value is \"\" when the derivation answers (the legacy rule); suggest is [message] and detectors {} when no plane spells them", map[string]any{
+					"case_scoped":      detectionPolicyField("bool", "case-keyed hashing on"),
+					"signature_anchor": detectionPolicyField("string", "top | bottom | auto (\"\" reads as top)"),
+					"primary":          detectionPolicyField("string", "auto | a type name | \"\" (the derivation)"),
+					"fallback":         detectionPolicyField("string", "top | bottom | case_top | case_bottom | \"\" (the derivation)"),
+					"suggest":          detectionPolicyField("[]string", "the ordered suggest list ([] = the opt-out)"),
+					"enabled": obj("The active set — ONE list the resolver splits in two; each half states its own source (enabled.source names the innermost plane that answered either half; read windows/async when they differ). inheritedSource follows the same law over the inherited run: the innermost plane that would answer either half with this project's layer removed", map[string]any{
+						"effective": arr(str("")), "source": str("the innermost plane that answered either half"), "inherited": arr(str("")),
+						"inheritedSource": str("the innermost plane that would answer either half with the project's layer removed"),
+						"windows": obj("the builtin windows half (cfg.ActiveTypes; the default [top, bottom])", map[string]any{
+							"effective": arr(str("")), "source": str("the innermost plane that answered the windows half"), "inherited": arr(str("")),
+							"inheritedSource": str("the plane that would answer the windows half with the project's layer removed")}),
+						"async": obj("the async names half (cfg.PluginTypes — plugin: and js: types whose facts store)", map[string]any{
+							"effective": arr(str("")), "source": str("the innermost plane that answered the async half"), "inherited": arr(str("")),
+							"inheritedSource": str("the plane that would answer the async half with the project's layer removed")}),
+					}),
+					"detectors": detectionPolicyField("object", "detector id -> raw config JSON"),
+				}),
+				"layers": arr(obj("One applied plane's raw contribution, outermost first — only the planes the resolver applied (design §10 item 8 widens §3.1: a boot entry may lead the chain)", map[string]any{
+					"plane":   str("boot | instance | org | space | project"),
+					"dialect": str("detection | legacy"),
+					"layer":   map[string]any{"type": "object", "description": "a stored plane: the raw stored JSON, verbatim. The boot entry (present if and only if the deployment's own config — triage.yaml / env — spells a policy knob; the client renders it as the base layer 'Deployment defaults (triage.yaml)', and without it the base reads 'the built-in default') spells exactly what the config spells: the explicit formula knobs case_scoped / signature_anchor (the legacy spelling the boot mapping writes), the active set as ONE enabled list when the config spells windows (its async names ride the list, the config's own order), or plugin_types when the config spells async names only (the spelling that moves the async half alone — an enabled list would claim the windows too). Its dialect follows the stored layers' classifier: legacy when a formula knob or plugin_types is spelled, else detection; a deployment spelling formula knobs AND a window list reads legacy — read each key by its name, never the dialect"},
+				})),
+				"ignored": arr(obj("One plane the resolver ignored — a whole corrupt row, or one corrupt field the role law skipped (field set) — with the reason; a bad row never reads as not set", map[string]any{
+					"plane": str(""), "field": str("primary | match_type (a corrupt field; absent for a whole corrupt row)"), "reason": str("the parse's own text / the resolver's reason"),
+				})),
+				"vocabulary": obj("The registry's own metadata", map[string]any{
+					"types": arr(obj("One registered type", map[string]any{
+						"name": str(""), "role": str("primary | suggest"), "confidence": str("high | medium"),
+						"strictness": str("message | window | case+window | assertion (a display label only — correctness is the refinement edges)"),
+						"refines":    arr(str("the builtin types whose groups this type's groups are subsets of")),
+						"warning":    str("the type's pinned enable-time warning (assertion_strict carries one, verbatim)"),
+					})),
+					"fallbacks": arr(str("top | bottom | case_top | case_bottom — the concrete windows a fallback may name")),
+					"jsFamily": obj("the js family's declared role and confidence (its adapter's answer — a script detector is an attach tier)", map[string]any{
+						"role": str("primary"), "confidence": str("high"),
+					}),
+				}),
+				"limits": obj("The bounds the form mirrors before the save", map[string]any{
+					"enabledMax":    num("16 — the active set's entry bound"),
+					"asyncMax":      num("triage.detector_max_types — the async entries stored per failure beyond the builtins"),
+					"valueBytesMax": num("4096 — the settings value's byte cap"),
+				}),
+				"rewrite": map[string]any{"description": "null unless the stored layer is legacy with a mappable field (a match_type or a non-empty plugin_types); then a recipe the project plane's save path accepts — THE MINIMAL REWRITE: layer is the detection layer that PUTs as-is through PUT /settings and preserves today's behavior and the project's inheritance (primary is the legacy match_type; enabled is omitted unless it must be spelled — a non-empty legacy plugin_types, or a dropped case_scoped that changes which windows store facts today — and then it is ONE list replacing both halves: the resolved windows plus the async names); drops names each formula knob the legacy layer spelled (its value today, the value and plane answering after); pins names each pin a spelled list forces (the dialog says: this project stops inheriting its active types). drops and pins are always arrays. Or blocked with the save path's reason when it would not save — never offered as a layer",
+					"oneOf": []any{
+						map[string]any{"type": "null"},
+						obj("", map[string]any{
+							"layer": map[string]any{"type": "object", "description": "the detection-dialect layer (primary and/or enabled; no null-valued key)"},
+							"drops": arr(obj("", map[string]any{
+								"field": str("case_scoped | signature_anchor"), "before": map[string]any{"description": "the value today (bool or string)"},
+								"after": map[string]any{"description": "the value after the rewrite (bool or string)"}, "afterSource": str(""),
+							})),
+							"pins": arr(obj("One pin the rewrite forces — exactly one entry when enabled is spelled, none when it is omitted", map[string]any{
+								"field":        str("enabled"),
+								"before":       arr(str("the list the project inherits today — the inherited windows in the canonical order, then the inherited async names")),
+								"after":        arr(str("the list the layer writes — the same list as layer.enabled, the canonical order the validator accepts")),
+								"beforeSource": str("the plane that answers the inherited list: space | org | instance | boot | default"),
+							})),
+						}),
+						obj("", map[string]any{"blocked": str("the save path's own reason"), "drops": arr(str("")), "pins": arr(str(""))}),
+					}},
+			}),
+		}),
+		"DetectionPolicyCandidates": obj("The live detector rows a plane may name, the kill switch, the served plane", map[string]any{
+			"data":    arr(ref("PolicyCandidate")),
+			"plane":   str("project — the plane served (the only one this change answers)"),
+			"runtime": boo("the kill switch as this read saw it (triage.js_detectors): false = JS detectors are off on this server; ticked types still save, nothing runs until an operator turns them on"),
+		}),
+		"PolicyCandidate": obj("One live JS detector row the plane may name — METADATA ONLY (never the code or the config schema text); the List wire shape minus configSchema and generations", map[string]any{
+			"id":        str("det_ + ULID (the full id — the title's)"),
+			"displayId": str("DET-<last7> — the ULID display law's reader form"),
+			"type":      str("js:<g|s|p>.<slug> — the type the policy names"),
+			"slug":      str(""), "name": str(""), "description": str(""),
+			"tier":               str("org | space | project"),
+			"ownerId":            str("the org itself | a space id | a project id"),
+			"activeGenerationId": str("the ACTIVE generation's dgn_ id (\"\" when none — a draft-only row keys nothing until a version is activated)"),
+			"draftGenerationId":  str("the pending DRAFT's dgn_ id (\"\" when none)"),
+			"nameable":           boo("the plane grammar's answer AND vantage membership — at the project plane every listed row is nameable (the flag is the generic row law for the planes that follow)"),
+			"reason":             str("the grammar's sentence when nameable is false (\"\" otherwise)"),
+		}, "id", "displayId", "type", "slug", "name", "description", "tier", "ownerId", "activeGenerationId", "draftGenerationId", "nameable", "reason"),
 		"GroupByOptions": obj("", map[string]any{"data": arr(obj("", map[string]any{
 			"key": str("group_by value"), "label": str("display label"), "source": str("builtin | label-kind"),
 		}))}),
