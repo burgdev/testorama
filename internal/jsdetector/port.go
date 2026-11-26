@@ -38,6 +38,22 @@
 //     of the vantage project the author can read.
 //   - THE 422: a preview whose two passes disagree answers
 //     422 detector_preview_nondeterministic carrying the report.
+//   - THE LISTING'S SWITCH: capabilities.runtime is the kill switch as
+//     the listing saw it (the handler stamps it from the service's own
+//     read) — a verb that is off names its reason before the first
+//     write's 409 reveals it.
+//   - THE ROW'S ACTIVE IDENTITY: activeCodeHash + engineVersion ride the
+//     list rows and the detail alike (one batched read per page — never
+//     a detail read per row).
+//   - THE PREVIEW'S TALLY: every window result is keyed, declined or
+//     errored — n = keyed + errorCount + declinedCount — and a draft
+//     that does not compile says so, and where (compileError): never a
+//     bare 200 with zero counts.
+//   - THE LINK IDS: a sample member and the mismatch carry resultId +
+//     testrunId + caseId (a result id alone is only citable; every
+//     result route hangs off its testrun).
+//   - THE ROW'S LAST UPDATE: updatedAt moves on every lifecycle write
+//     of the row (meta, draft, activation, delete).
 package jsdetector
 
 import (
@@ -205,6 +221,15 @@ type Capabilities struct {
 	Org     bool `json:"org"`
 	Space   bool `json:"space"`
 	Project bool `json:"project"`
+	// Runtime is the kill switch AS THE LISTING SAW IT (triage.
+	// js_detectors; the handler stamps it from Service.RuntimeEnabled).
+	// false = the runtime is OFF: create, draft, preview and activate
+	// answer 409 js_detectors_off until an operator flips the switch. On
+	// the listing it turns a verb that is disabled for no visible reason
+	// into one disabled for a reason the reader can see — before the
+	// first write's 409 reveals it. Authorship is never touched by the
+	// switch: the three tiers above stay the law's answer either way.
+	Runtime bool `json:"runtime"`
 }
 
 // Has reports whether the caller may author the tier.
@@ -243,12 +268,27 @@ type Detector struct {
 	// ("" when none) — the editor's and the activate flow's handles.
 	ActiveGenerationID string `json:"activeGenerationId,omitempty"`
 	DraftGenerationID  string `json:"draftGenerationId,omitempty"`
+	// ActiveCodeHash / EngineVersion name the ACTIVE generation's
+	// identity — what production keys under right now: codeGen (the
+	// sha256 hex of the active code — the composite fp_gen's c<codeGen>
+	// segment) and the engine that computes it (its e<engineVer>
+	// segment). Both ride the LIST rows and the detail alike (one batched
+	// read for the page — the listing never needs a detail read per row
+	// to show them); both are absent when no generation is active (a
+	// draft-only row keys nothing).
+	ActiveCodeHash string `json:"activeCodeHash,omitempty"`
+	EngineVersion  string `json:"engineVersion,omitempty"`
 	// Generations is the trail, oldest first (the detail read fills it).
 	Generations []Generation `json:"generations,omitempty"`
 	CreatedBy   string       `json:"createdBy"`
 	CreatedAt   int64        `json:"createdAt"`
-	UpdatedBy   string       `json:"updatedBy,omitempty"`
-	UpdatedAt   int64        `json:"updatedAt"`
+	// UpdatedBy is RESERVED: the registry row stores no updated_by
+	// column (00059) — the domain leaves it empty until a migration
+	// adds one. UpdatedAt moves on EVERY lifecycle write of the row (the
+	// meta form, a draft, an activation, the delete), so a listing's
+	// "last update" never lags what the row shows.
+	UpdatedBy string `json:"updatedBy,omitempty"`
+	UpdatedAt int64  `json:"updatedAt"`
 }
 
 // Generation is one immutable code generation row of the trail.
@@ -340,22 +380,76 @@ type Preview struct {
 	// Mismatched is the verdict (true → the handler answers 422 with
 	// the report).
 	Mismatched bool `json:"mismatched"`
+	// THE THREE ZERO CAUSES READ APART. Every one of the n window results
+	// ends exactly one of three ways in the ordered pass: it answers a
+	// key, it is lawfully declined (key() returned nothing), or it
+	// errors (the script threw, or breached its budget). A preview whose
+	// merge/split counts are all 0 is therefore one of three different
+	// drafts — one that does not COMPILE, one that THROWS on the results,
+	// one that DECLINES everything — and the counts name which:
+	//
+	//	n = keyed + errorCount + declinedCount
+	//
+	// CompileError is set when the draft does not compile. Nothing ran
+	// (the verdict is the code's, never a result's): every result of the
+	// window errored, ErrorCount = n, the counts are 0 and the author's
+	// pointer is the position. NEVER a bare 200 with zero counts — the
+	// answer that made a broken draft read as a silent one.
+	CompileError *CompileError `json:"compileError,omitempty"`
+	// ErrorCount: the window results whose ordered-pass answer was an
+	// error (the script threw, or breached its budget). The shuffled
+	// pass is the determinism check, never the tally: a breach that
+	// lands on a different result there (the chunk boundaries moved) is
+	// the breaker's, not this count's.
+	ErrorCount int `json:"errorCount"`
+	// DeclinedCount: the window results key() lawfully declined.
+	DeclinedCount int `json:"declinedCount"`
+	// FirstError is the ordered pass's first error text — the throwing
+	// script's exception, a breach's reason ("" when none errored): the
+	// author's pointer when ErrorCount > 0. The same text the domain's
+	// detector.preview.errors audit row records.
+	FirstError string `json:"firstError,omitempty"`
+}
+
+// CompileError is a draft that does not compile: the parser's (or the
+// AST pass's) message and WHERE, 1-based. Line and Column are never 0
+// on the wire — an engine that reports no position defaults to the
+// first character (1:1), so the editor's marker always lands somewhere
+// real.
+type CompileError struct {
+	Message string `json:"message"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
 }
 
 // SampleGroup is one preview group: the host key (readable), its size
-// and a few member result ids.
+// and a few member results — each with the ids a reader links on.
 type SampleGroup struct {
-	Key   string   `json:"key"`
-	Count int      `json:"count"`
-	Pass  string   `json:"pass"` // ordered | shuffled
-	Merge bool     `json:"merge,omitempty"`
-	Split bool     `json:"split,omitempty"`
-	Items []string `json:"items"`
+	Key   string       `json:"key"`
+	Count int          `json:"count"`
+	Pass  string       `json:"pass"` // ordered | shuffled
+	Merge bool         `json:"merge,omitempty"`
+	Split bool         `json:"split,omitempty"`
+	Items []SampleItem `json:"items"`
 }
 
-// Mismatch is the shuffled second pass's differing pair.
+// SampleItem is one member of a sample group. A result id alone is only
+// CITABLE (copyable): every result route hangs off its testrun, so a
+// chip that links needs the testrun too (and the case, to focus it in
+// the tree). All three ride the window row — the same ids the author
+// can already read.
+type SampleItem struct {
+	ResultID  string `json:"resultId"`  // the window result's id
+	TestrunID string `json:"testrunId"` // its testrun (the result routes' parent)
+	CaseID    string `json:"caseId"`    // its testcase
+}
+
+// Mismatch is the shuffled second pass's differing pair — the result
+// named by the same three ids a sample item carries (the chip links).
 type Mismatch struct {
 	ResultID    string `json:"resultId"`
+	TestrunID   string `json:"testrunId,omitempty"`
+	CaseID      string `json:"caseId,omitempty"`
 	OrderedKey  string `json:"orderedKey"`
 	ShuffledKey string `json:"shuffledKey"`
 	Detail      string `json:"detail,omitempty"`
