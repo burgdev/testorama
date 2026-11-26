@@ -143,7 +143,7 @@ fresh-context review, fix rounds — implementers never commit).
        (the knobs' env spellings). ORACLE: the named files exist
        and render; the vocabulary gate stays green (the L-word:
        zero).
-- [ ] 12. THE ORACLE SWEEP (all zones). The per-engine adversarial
+- [x] 12. THE ORACLE SWEEP (all zones). The per-engine adversarial
        list end-to-end on the integrated tree; the substrate
        regression (park causes, breaker→fallback, the cap, the
        host-hash boundary — the sandbox never sees a hash input);
