@@ -305,6 +305,19 @@ web/src/components/status/**
 web/tests/designLaw/known/REPORT-OVERVIEW.json
 ```
 
+```zone JS-DETECTORS
+web/src/components/detectors/**
+```
+
+`JS-DETECTORS` is the JS detector authoring GUI's bucket
+(`add-js-detector-runtime`, Zone F: the eight files landed COMMITTED
+while no bucket named them, and `just check-design-zones` answered 7
+orphans). It is placed here by `add-policy-picker` (design.md D9) under
+the orphan rule, with the name the design-law test's `bucketOf` already
+assigns these files (`web/tests/designSystemLaw.spec.ts`,
+`known/JS-DETECTORS.json`): one zone, one name, never a second name for
+one zone.
+
 `REPORT-OVERVIEW` is `fix-report-overview`'s bucket, added by the S2
 lane (2026-11-23) under the orphan rule: its `components/status/**`
 files were COMMITTED (f9738d79) while phase B was open, after the

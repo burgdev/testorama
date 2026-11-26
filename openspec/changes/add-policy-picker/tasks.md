@@ -185,7 +185,7 @@ what must be true). Commands go through `just` only. Nobody commits.
 
 ## Z — the zones and the docs (design.md §8 Zones G, D9)
 
-- [ ] 15. The orphan-rule fix: the `JS-DETECTORS` bucket (the design-law test's existing name) in the archived
+- [x] 15. The orphan-rule fix: the `JS-DETECTORS` bucket (the design-law test's existing name) in the archived
   design-system zone map placing `web/src/components/detectors/**`.
   - ZONE: `openspec/changes/archive/2026-11-24-add-design-system/zones.md`.
   - ORACLE: `just check-design-zones` exits 0 (at HEAD 72bcbaeb it
