@@ -215,13 +215,21 @@ func TestSrvClosureGuard(t *testing.T) {
 // the closure guard). The proposal's original ≤20MB arithmetic predates
 // the keep-list (the s3 client alone is ~16MB); the guard's job is the
 // closure, not the absolute grams.
+//
+// 50 MB (the owner's ruling, 2026-11-26): the JS detector runtime
+// (add-js-detector-runtime) adds goja + regexp2 + goja's go-sourcemap
+// and pprof baggage — ~8 MB, measured 49.65 MB stripped. A feature's
+// honest cost, priced in; the guard still catches the accidental
+// relinks above. The shrinkable piece is go-sourcemap (goja pulls it,
+// Testorama never reads source maps): a goja replace directive would
+// reclaim ~2-4 MB — recorded as optional, not required.
 func TestSrvSizeBudget(t *testing.T) {
 	bin := buildSrv(t)
 	st, err := os.Stat(bin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const budget = 47 << 20
+	const budget = 50 << 20
 	if st.Size() >= budget {
 		t.Errorf("srv binary is %.2f MB (budget %d MB) — inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?",
 			float64(st.Size())/(1<<20), budget>>20)
