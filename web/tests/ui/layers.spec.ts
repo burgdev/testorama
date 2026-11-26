@@ -3,8 +3,16 @@
  * every contract §7.3 states, pinned):
  *  - Esc closes the TOP layer only, capture phase, preventDefault when
  *    consumed (the board's exitBare race, round-4 review);
- *  - the filter-law exception: a text entry WITH a value eats the
- *    first Esc; an empty one does not;
+ *  - the filter-law exception, NARROWED to the opt-in (the ds
+ *    follow-up of 2026-11-26): only a text entry wearing
+ *    `data-tor-esc-self` keeps its first Esc while it has a value; a
+ *    RAW filled input, and any contenteditable without the opt-in,
+ *    pass it to the stack (the old blanket exception never made a
+ *    field clear, so a filled field's Esc did nothing at all);
+ *  - the dirty ask remembers whether a traversal is OWED
+ *    (`dirtyAskReplayOwed`): a Back over a URL-backed layer and a
+ *    blocked Forward owe the replay; Esc, a blocked push and a Back
+ *    over a non-URL layer owe nothing;
  *  - per-layer body containers with data-tor-layer/data-tor-modal;
  *  - the inert set: every body child except the top modal container,
  *    non-modal containers above it, #tor-toasts and #tor-live —
@@ -25,13 +33,18 @@ import {
   closeSiblings,
   closeTopForTraversal,
   closeTransient,
+  dirtyAskReplayOwed,
   ensureShellOutlets,
+  escHeldByEntry,
+  ESC_SELF_ATTR,
   isSettling,
   layerOf,
   onLayersChange,
   openLayers,
   popLayer,
   pushLayer,
+  resolveDirtyAsk,
+  setDirtyDiscardHook,
   setSettling,
   topDirtyLayer,
 } from '@/components/ui/layers'
@@ -48,11 +61,23 @@ function dispatchEsc(target?: EventTarget | null): KeyboardEvent {
   return e
 }
 
-function pushInput(value: string): HTMLInputElement {
+function pushInput(value: string, opts: { optIn?: boolean } = {}): HTMLInputElement {
   const input = document.createElement('input')
   input.value = value
+  if (opts.optIn) input.setAttribute(ESC_SELF_ATTR, '')
   document.body.appendChild(input)
   return input
+}
+
+/** a rich-text entry (CodeMirror's content is one): the opt-in is the
+ *  ONLY thing the stack reads — jsdom has no isContentEditable at all */
+function pushEditable(text: string, opts: { optIn?: boolean } = {}): HTMLDivElement {
+  const div = document.createElement('div')
+  div.setAttribute('contenteditable', 'true')
+  div.textContent = text
+  if (opts.optIn) div.setAttribute(ESC_SELF_ATTR, '')
+  document.body.appendChild(div)
+  return div
 }
 
 beforeEach(() => {
@@ -98,18 +123,61 @@ describe('layers — the stack, containers, Esc', () => {
     expect(e.defaultPrevented).toBe(false)
   })
 
-  it('the filter law: a text input WITH a value eats the first Esc; an empty one passes it to the stack', () => {
+  it('THE NARROWED FILTER LAW: a RAW filled input no longer holds the first Esc — it never cleared itself, so the key is the stack\'s', () => {
     const closed: string[] = []
     const l = pushLayer({ id: 'f', close: () => { closed.push('f'); popLayer(l) } })
-    const withValue = pushInput('abc')
-    const e1 = dispatchEsc(withValue)
-    expect(e1.defaultPrevented).toBe(false)
+    // the measured bug (the GUI\'s UX re-check): twice from a filled name
+    // field — nothing. The blanket exception assumed the field clears.
+    const raw = pushInput('a name')
+    const e = dispatchEsc(raw)
+    expect(closed).toEqual(['f']) // the Esc closed the layer: never "nothing"
+    expect(e.defaultPrevented).toBe(true) // consumed by the stack, marked
+    raw.remove()
+  })
+
+  it('an OPTED-IN entry WITH a value keeps its first Esc (not consumed, never prevented); empty, it passes the key to the stack', () => {
+    const closed: string[] = []
+    const l = pushLayer({ id: 'f2', close: () => { closed.push('f2'); popLayer(l) } })
+    const field = pushInput('abc', { optIn: true })
+    const e1 = dispatchEsc(field)
+    expect(e1.defaultPrevented).toBe(false) // the entry\'s own Esc: the stack leaves it alone
     expect(closed).toEqual([])
-    withValue.value = ''
-    const e2 = dispatchEsc(withValue)
+    expect(escHeldByEntry(field)).toBe(true)
+    field.value = ''
+    expect(escHeldByEntry(field)).toBe(false)
+    const e2 = dispatchEsc(field)
     expect(e2.defaultPrevented).toBe(true)
-    expect(closed).toEqual(['f'])
-    withValue.remove()
+    expect(closed).toEqual(['f2'])
+    field.remove()
+  })
+
+  it('NEVER any contenteditable by itself: a rich-text entry holds Esc only through the opt-in (the TorCodeEditor contract)', () => {
+    const closed: string[] = []
+    const l = pushLayer({ id: 'f3', close: () => { closed.push('f3'); popLayer(l) } })
+    const plain = pushEditable('some rich text')
+    expect(escHeldByEntry(plain)).toBe(false)
+    dispatchEsc(plain)
+    expect(closed).toEqual(['f3']) // no opt-in: the stack\'s, like a raw field\'s
+    const opted = pushEditable('function key(r) {\n  return r\n}', { optIn: true })
+    expect(escHeldByEntry(opted)).toBe(true)
+    const e = dispatchEsc(opted)
+    expect(e.defaultPrevented).toBe(false) // left to the editor\'s own Esc step
+    expect(closed).toEqual(['f3'])
+    opted.textContent = ''
+    expect(escHeldByEntry(opted)).toBe(false) // empty: the stack\'s from the first press
+    plain.remove()
+    opted.remove()
+  })
+
+  it('the opt-in off, a non-element target and a disabled field all pass (the predicate is total)', () => {
+    expect(escHeldByEntry(null)).toBe(false)
+    expect(escHeldByEntry(window)).toBe(false)
+    expect(escHeldByEntry(document.body)).toBe(false)
+    const ta = document.createElement('textarea')
+    ta.value = 'text'
+    expect(escHeldByEntry(ta)).toBe(false)
+    ta.setAttribute(ESC_SELF_ATTR, '')
+    expect(escHeldByEntry(ta)).toBe(true)
   })
 
   it('focus moves into a modal layer on open and returns to the opener on close', () => {
@@ -361,6 +429,63 @@ describe('layers — the review fix-round contracts (never silently discarded)',
     expect(openLayers().map((l) => l.id)).toEqual(['dq', 'pq']) // neither closed
     popLayer(pop)
     popLayer(dlg)
+  })
+})
+
+describe('layers — the ask remembers what OWES the close (dirtyAskReplayOwed, the TorSheet contract)', () => {
+  it('a Back over a dirty URL-backed layer owes the replay; over a non-URL layer nothing is owed', () => {
+    const url = pushLayer({ id: 'owed-url', urlBacked: true, dirty: () => true, onDirtyAsk: () => {}, close: () => popLayer(url) })
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: true })
+    expect(dirtyAskReplayOwed(url)).toBe(true)
+    resolveDirtyAsk(url, 'keep')
+    expect(dirtyAskReplayOwed(url)).toBe(false) // declined: nothing is owed any more
+    popLayer(url)
+    const view = pushLayer({ id: 'owed-view', urlBacked: false, dirty: () => true, onDirtyAsk: () => {}, close: () => popLayer(view) })
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: false })
+    expect(dirtyAskReplayOwed(view)).toBe(false) // asked, but the Discard IS the close
+    popLayer(view)
+  })
+
+  it('Esc, the owner\'s own ask and a blocked PUSH owe nothing; a blocked FORWARD (askTopDirtyLayer(true)) does', () => {
+    const l = pushLayer({ id: 'owed-esc', dirty: () => true, onDirtyAsk: () => {}, close: () => popLayer(l) })
+    dispatchEsc()
+    expect(dirtyAskReplayOwed(l)).toBe(false) // Esc never blocked a traversal
+    resolveDirtyAsk(l, 'keep')
+    expect(askTopDirtyLayer()).toBe(true) // the binding\'s push branch: default, nothing owed
+    expect(dirtyAskReplayOwed(l)).toBe(false)
+    resolveDirtyAsk(l, 'keep')
+    expect(askTopDirtyLayer(true)).toBe(true) // the binding\'s Forward branch
+    expect(dirtyAskReplayOwed(l)).toBe(true)
+    popLayer(l)
+    expect(dirtyAskReplayOwed(l)).toBe(false) // a closed layer owes nothing
+  })
+
+  it('the discard hook fires for every ask still showing at pop — owed or not; only the OWED one has a traversal to replay (the binding\'s side)', () => {
+    // WHAT THE OWNER MUST NOT GUESS: "armed" (an ask is showing) is not
+    // "owed". Both asks below fire the hook on pop; the binding\'s replay
+    // is a no-op unless it recorded a blocked delta. That is exactly why
+    // a URL-backed owner reads `dirtyAskReplayOwed` and not the bare ask.
+    const hook = vi.fn()
+    setDirtyDiscardHook(hook)
+    try {
+      const esc = pushLayer({ id: 'hook-esc', dirty: () => true, onDirtyAsk: () => {}, close: () => popLayer(esc) })
+      dispatchEsc()
+      expect(dirtyAskReplayOwed(esc)).toBe(false)
+      popLayer(esc)
+      expect(hook).toHaveBeenCalledTimes(1) // fires; the binding replays nothing (no blocked delta)
+      const url = pushLayer({ id: 'hook-url', urlBacked: true, dirty: () => true, onDirtyAsk: () => {}, close: () => popLayer(url) })
+      closeTopForTraversal()
+      expect(dirtyAskReplayOwed(url)).toBe(true)
+      popLayer(url)
+      expect(hook).toHaveBeenCalledTimes(2)
+      const declined = pushLayer({ id: 'hook-keep', urlBacked: true, dirty: () => true, onDirtyAsk: () => {}, close: () => popLayer(declined) })
+      closeTopForTraversal()
+      resolveDirtyAsk(declined, 'keep')
+      popLayer(declined)
+      expect(hook).toHaveBeenCalledTimes(2) // Keep declined: nothing fires
+    } finally {
+      setDirtyDiscardHook(null)
+    }
   })
 })
 

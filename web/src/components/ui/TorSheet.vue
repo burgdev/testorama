@@ -27,11 +27,34 @@
  * `← Back · title · actions` row; the payload owns its scroll
  * (native-scrollbar, unpadded); the body pads the home-indicator
  * band; reduced motion drops the slide for opacity.
+ *
+ * THE DIRTY GUARD (§7.3 — ported from TorDialog, the design-system
+ * follow-up of 2026-11-26: the authoring GUI chose the dialog for
+ * exactly this): a host declares `dirty()` and EVERY close path — Esc,
+ * the mask tap, the `← Back` row, the bottom sheet's ×, hardware Back
+ * and Forward — shows the INLINE "Discard changes?" ask inside the
+ * sheet (never a native confirm) instead of closing. Keep editing
+ * declines and puts focus back where the user was; Discard closes and
+ * emits `discard`.
+ *
+ * HOW DISCARD CLOSES depends on what OWES the close (the stack's
+ * `dirtyAskReplayOwed`, the precise form of the probe the board draft
+ * reads):
+ *  - a Back over a dirty URL-backed sheet, or a blocked Forward, is
+ *    closed BY THE REPLAYED TRAVERSAL (§7.3: "the traversal itself is
+ *    what closes it"): the sheet pops its layer, popLayer fires the
+ *    stack's discard hook (the binding's settle-then-go(delta)), and
+ *    this sheet emits NO close — a host URL write here would race the
+ *    replay and mint or replace a history entry (the never-a-push law);
+ *  - everything else owes nothing — Esc, the mask, the Back row, a
+ *    blocked page push, a Back over a view-state sheet — and the
+ *    Discard IS the close: the sheet emits `close` and the host writes
+ *    the URL as it does for every other close path.
  */
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { NDrawer } from 'naive-ui'
 import TorIcon from '@/components/ui/TorIcon.vue'
-import { popLayer, pushLayer, layerOf, type LayerHandle } from '@/components/ui/layers'
+import { dirtyAskReplayOwed, popLayer, pushLayer, layerOf, resolveDirtyAsk, type LayerHandle } from '@/components/ui/layers'
 
 const props = withDefaults(
   defineProps<{
@@ -58,6 +81,11 @@ const props = withDefaults(
     width?: string
     /** the bottom placement's height */
     height?: string
+    /** declare unsaved input (§7.3's dirty guard — the TorDialog
+     *  contract): every close path shows the inline ask instead */
+    dirty?: (() => boolean) | undefined
+    /** the ask's wording */
+    dirtyLabel?: string
   }>(),
   {
     label: 'Details',
@@ -68,11 +96,14 @@ const props = withDefaults(
     viewState: false,
     width: '100%',
     height: 'auto',
+    dirty: undefined,
+    dirtyLabel: 'Discard changes?',
   },
 )
 
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'discard'): void
   (e: 'pane-keydown', ev: KeyboardEvent): void
 }>()
 
@@ -81,6 +112,66 @@ const emit = defineEmits<{
  *  by default: Back closes it through the navigation itself. */
 let layer: LayerHandle | null = null
 const teleportTarget = ref<HTMLElement | null>(null)
+const frameEl = ref<HTMLElement | null>(null)
+const askVisible = ref(false)
+/** where the user was when the ask appeared: Keep editing puts focus
+ *  back there (the field they were in), else on the frame */
+let askReturnFocus: HTMLElement | null = null
+
+/** THE INLINE ASK (§7.3): shown, focus lands on the SAFE action */
+function showAsk(): void {
+  if (!askVisible.value) {
+    askReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    askVisible.value = true
+  }
+  void nextTick(() => {
+    const keep = frameEl.value?.querySelector<HTMLButtonElement>('[data-ask-keep]')
+    keep?.focus()
+  })
+}
+
+/** every USER close path funnels here: a dirty sheet asks instead
+ *  (§7.3); otherwise the host closes through `close` */
+function requestClose(): void {
+  if (props.dirty?.()) {
+    showAsk()
+    return
+  }
+  emit('close')
+}
+
+function onKeep(): void {
+  const entry = layer
+  askVisible.value = false
+  if (entry) resolveDirtyAsk(entry, 'keep')
+  void nextTick(() => {
+    const back = askReturnFocus
+    askReturnFocus = null
+    if (back && back.isConnected && frameEl.value?.contains(back)) back.focus()
+    else frameEl.value?.focus()
+  })
+}
+
+/** Discard: a REPLAY-OWED ask (a Back over this URL-backed sheet, a
+ *  blocked Forward) is closed by the replay — pop the layer so
+ *  popLayer fires the stack's discard hook, and emit no close (the
+ *  header). Anything else owes nothing: this Discard IS the close. */
+function onDiscard(): void {
+  const entry = layer
+  askVisible.value = false
+  askReturnFocus = null
+  if (entry && dirtyAskReplayOwed(entry)) {
+    layer = null
+    // the teleport target STAYS on the popped root (see the close branch:
+    // nulling it parked Naive's container on <body> and made the next
+    // open inert); the sheet leaves the screen with the Discard, and the
+    // replayed traversal is what tells the host
+    popLayer(entry)
+  } else {
+    emit('close')
+  }
+  emit('discard')
+}
 
 watch(
   () => props.open,
@@ -92,14 +183,25 @@ watch(
         urlBacked: !props.viewState,
         focusOnOpen: true,
         container: 'viewport',
-        close: () => emit('close'),
+        dirty: props.dirty,
+        onDirtyAsk: () => showAsk(),
+        close: () => requestClose(),
       })
       layer = entry
       teleportTarget.value = entry.root
     } else if (!open && layer) {
       const entry = layer
       layer = null
-      teleportTarget.value = null
+      // THE TELEPORT TARGET STAYS on the closed layer's root (the
+      // TorDialog precedent; a pre-existing defect, found by the
+      // ds-followups evidence run and A/B'd at HEAD): nulling it made
+      // NDrawer fall back to `body` and keep its container mounted there
+      // between opens — a plain body child that the NEXT open's
+      // `recomputeInert()` (inside pushLayer, before the new target is
+      // set) marked inert; the container then moved into the new layer
+      // root carrying the attribute, and the SECOND open of any sheet
+      // was unclickable. The popped root is a fine parking place.
+      askVisible.value = false
       popLayer(entry)
     }
   },
@@ -110,7 +212,6 @@ onBeforeUnmount(() => {
   if (layer) {
     const entry = layer
     layer = null
-    teleportTarget.value = null
     popLayer(entry)
   }
 })
@@ -120,7 +221,7 @@ onBeforeUnmount(() => {
  *  tap (the clickoutside directive fires for it; the TorDialog twin) */
 function onMaskClick(ev: MouseEvent): void {
   if (ev.target instanceof Element && layerOf(ev.target)) return
-  emit('close')
+  requestClose()
 }
 
 /* fix-mobile-report heritage: while a full-screen detail sheet is
@@ -165,8 +266,13 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
     @mask-click="onMaskClick"
   >
     <div
+      ref="frameEl"
       class="tor-sheet-frame"
-      :class="placement === 'bottom' ? 'tor-sheet-menu' : 'tor-sheet-side'"
+      :class="[
+        placement === 'bottom' ? 'tor-sheet-menu' : 'tor-sheet-side',
+        { 'tor-sheet-asking': askVisible },
+      ]"
+      tabindex="-1"
       @keydown="emit('pane-keydown', $event)"
     >
       <!-- the drag handle row: the bottom menu sheet's grabber -->
@@ -183,7 +289,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
           data-testid="detail-sheet-back"
           :aria-label="backName ? `Back to ${backName}` : backLabel"
           :title="backName ? `Back to ${backName}` : backLabel"
-          @click="emit('close')"
+          @click="requestClose()"
         >
           <TorIcon
             name="chevron-left"
@@ -206,7 +312,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
           type="button"
           class="tor-sheet-x"
           :aria-label="backLabel"
-          @click="emit('close')"
+          @click="requestClose()"
         >
           <TorIcon
             name="x"
@@ -218,6 +324,35 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
            full-height and pads the home-indicator band -->
       <div class="tor-sheet-body">
         <slot />
+      </div>
+      <!-- THE INLINE DIRTY ASK (§7.3, the TorDialog contract): never a
+           native confirm; the safe action takes the focus -->
+      <div
+        v-if="askVisible"
+        class="tor-sheet-ask"
+        data-testid="tor-sheet-ask"
+        role="alertdialog"
+        :aria-label="dirtyLabel"
+      >
+        <span class="tor-sheet-ask-text">{{ dirtyLabel }}</span>
+        <span class="tor-sheet-ask-actions">
+          <button
+            type="button"
+            class="tor-btn ghost small"
+            data-ask-keep
+            @click="onKeep()"
+          >
+            Keep editing
+          </button>
+          <button
+            type="button"
+            class="tor-btn danger small"
+            data-ask-discard
+            @click="onDiscard()"
+          >
+            Discard
+          </button>
+        </span>
       </div>
     </div>
   </NDrawer>
@@ -320,6 +455,32 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
 .tor-sheet-side .tor-sheet-body > :deep(*) {
   flex: 1 1 0;
   min-height: 0;
+}
+/* THE INLINE ASK (the TorDialog contract): the bar closes the frame,
+ * on the raised surface over the default border — and it owns the
+ * safe-area band while it shows (the body's own band would otherwise
+ * open a gap above it) */
+.tor-sheet-asking .tor-sheet-body {
+  padding-bottom: 0;
+}
+.tor-sheet-ask {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  padding: var(--tor-space-2) var(--tor-space-3)
+    calc(var(--tor-space-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border-default);
+  background: var(--color-bg-raised);
+}
+.tor-sheet-ask-text {
+  flex: 1 1 auto;
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+}
+.tor-sheet-ask-actions {
+  display: flex;
+  gap: var(--tor-space-2);
 }
 /* THE BOTTOM MENU SHEET (fix-audit-cluster-3): the frame caps at the
  * viewport (a 52-item menu must not overflow off-screen) and the

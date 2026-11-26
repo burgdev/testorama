@@ -3,7 +3,9 @@
  * The TorSheet section: the compact master-detail rung — URL-bound
  * through useSelectionRoute (push on open, replace on step, Back
  * closes), plus the bottom placement (the compact menu sheet) as a
- * view-state sheet (Back closes it through the layer stack).
+ * view-state sheet (Back closes it through the layer stack), plus the
+ * DIRTY GUARD (the ds follow-up of 2026-11-26: the TorDialog contract
+ * ported — every close path asks before it discards unsaved input).
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -30,6 +32,27 @@ function closeBottom(): void {
   const q = { ...route.query }
   delete q['sg-bottom']
   void router.replace({ query: q })
+}
+
+/** the dirty-guard demo: a URL-bound sheet whose note is unsaved input.
+ *  Hardware Back over it is the interesting path — its Discard is
+ *  closed BY THE REPLAYED TRAVERSAL (the URL drops ?sg-dirty=), never
+ *  by the host's own close. */
+const SEED = 'the saved note'
+const dirtyOpen = computed(() => route.query['sg-dirty'] === '1')
+const note = ref(SEED)
+const discards = ref(0)
+function openDirty(): void {
+  note.value = SEED
+  void router.replace({ query: { ...route.query, 'sg-dirty': '1' } })
+}
+function closeDirty(): void {
+  const q = { ...route.query }
+  delete q['sg-dirty']
+  void router.replace({ query: q })
+}
+function noteDirty(): boolean {
+  return dirtyOpen.value && note.value !== SEED
 }
 </script>
 
@@ -68,6 +91,25 @@ function closeBottom(): void {
         Open the bottom sheet
       </button>
       <span class="hint">the BottomBar "more" pattern — a view-state layer, Esc closes</span>
+    </div>
+
+    <h3>The dirty guard</h3>
+    <div class="pane">
+      <button
+        type="button"
+        class="tor-btn ghost small"
+        data-testid="sg-sheet-dirty-open"
+        @click="openDirty()"
+      >
+        Open the dirty sheet
+      </button>
+      <span class="hint">
+        edit the note, then Esc / the mask / ← Back / hardware Back — the inline ask; Keep editing returns to the
+        field. Discards: <strong
+          class="tor-nums"
+          data-testid="sg-sheet-dirty-discards"
+        >{{ discards }}</strong>
+      </span>
     </div>
 
     <!-- L19: the url-key marker rides the tag line -->
@@ -123,6 +165,26 @@ function closeBottom(): void {
         <p>The compact menu sheet: content-sized (height auto), the grabber row, × in the header.</p>
       </div>
     </TorSheet>
+
+    <!-- the dirty-guard demo (the TorDialog contract): `dirty` guards
+         EVERY close path; the ask renders inside the sheet -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line -->
+    <TorSheet url-key="sg-dirty" :open="dirtyOpen" title="Edit the note" label="Edit the sheet note" back-name="Overview" :dirty="noteDirty" data-testid="sg-sheet-dirty" @close="closeDirty()" @discard="discards += 1">
+      <div class="sheet-demo">
+        <label class="sheet-field">
+          <span>Note (edit me, then press Esc)</span>
+          <textarea
+            v-model="note"
+            rows="4"
+            data-testid="sg-sheet-dirty-note"
+          />
+        </label>
+        <p class="hint">
+          Esc, the mask, ← Back and hardware Back all ask before this sheet closes with an unsaved note. Hardware
+          Back's Discard is closed by the replayed traversal itself.
+        </p>
+      </div>
+    </TorSheet>
   </section>
 </template>
 
@@ -176,5 +238,24 @@ function closeBottom(): void {
 }
 .sheet-demo.bottom {
   padding-bottom: calc(var(--tor-space-3) + env(safe-area-inset-bottom));
+}
+.sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-1);
+  font-size: var(--tor-text-sm);
+}
+.sheet-field > span {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
+}
+.sheet-field textarea {
+  padding: var(--tor-space-1) var(--tor-space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  resize: vertical;
 }
 </style>

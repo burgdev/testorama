@@ -46,7 +46,17 @@ scrolling body), `footer` (the action row).
   ("Discard changes? · Keep editing · Discard"), never a native
   confirm. Keep editing declines; Discard closes and — when the block
   owed one — replays the blocked traversal through the binding's rule
-  (settle, then `router.go(delta)`).
+  (settle, then `router.go(delta)`). `TorSheet` carries the same
+  contract (the [TorSheet](TorSheet.md) chapter); its URL-backed
+  Discard closes through the replayed traversal when a traversal owed
+  it, the one place the two differ.
+- **Esc in a text field**: a dialog's text fields are `TorInput` — a
+  filled field clears on the first Esc and the dialog STAYS; the next
+  Esc closes it (or asks, when dirty). An empty field's Esc closes on
+  the first press. A raw `<input>` never held that first Esc: before
+  2026-11-26 the stack granted it to every filled entry and nothing
+  cleared, so Esc in a filled field did nothing at all (the
+  [TorInput](TorInput.md) chapter).
 - Compact (≤640): full screen — header (title · ×), scrolling body,
   sticky action footer above the safe area.
 - A `TorPopover` inside the dialog stays reachable (its own container

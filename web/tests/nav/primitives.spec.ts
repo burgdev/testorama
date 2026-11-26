@@ -7,7 +7,7 @@
  * hook.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, nextTick } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 import { routes } from '@/router/routes'
@@ -26,6 +26,7 @@ import {
   setDirtyDiscardHook,
   setDirtyKeepHook,
   closeTopForTraversal,
+  askTopDirtyLayer,
 } from '@/components/ui/layers'
 
 beforeEach(() => {
@@ -227,6 +228,41 @@ describe('TorSheet — the URL-backed layer', () => {
     host.unmount()
   })
 
+  it('THE SECOND-OPEN DEFECT (pre-existing, fixed 2026-11-26): a closed sheet never parks Naive\'s container on <body>, so the next open\'s inert recompute cannot mark it', async () => {
+    // FOUND by the ds-followups evidence run and A/B'd at HEAD (the clean
+    // selection sheet reproduces it there): closing nulled the teleport
+    // target, NDrawer fell back to `body` and kept its container mounted
+    // there; the NEXT open's `recomputeInert()` (inside pushLayer, before
+    // the new target is set) marked that plain body child inert, and the
+    // container then moved into the new layer root carrying the attribute
+    // — the second open of ANY sheet was unclickable in a real browser.
+    // jsdom has no inert EFFECT, so the ATTRIBUTE is the observable here,
+    // and it is the whole mechanism.
+    const parked = (): Element | null => document.body.querySelector(':scope > .n-drawer-container')
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 30))
+
+    // 1. the plain close (Esc → the host writes the URL)
+    const clean = mountSheet()
+    const openClean = async () => {
+      await clean.find('[data-testid="open-btn"]').trigger('click')
+      await flushPromises()
+    }
+    await openClean()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    await settle()
+    expect(parked(), 'no drawer container parked on <body> between opens').toBeNull()
+    await openClean()
+    const container = document.querySelector('[data-tor-layer] .n-drawer-container')
+    expect(container, 'the drawer teleported into its layer container').toBeTruthy()
+    expect(container!.hasAttribute('inert'), 'the second open must not be inert').toBe(false)
+    expect(document.querySelector('#app')!.hasAttribute('inert')).toBe(true) // the page behind still is
+    clean.unmount()
+    await settle()
+    // (the REPLAY-OWED Discard path is pinned in the dirty-guard block below:
+    // it parks nothing on <body> either)
+  })
+
   it('a VIEW-STATE sheet is transient (Back closes it through the stack)', async () => {
     const host = mountSheet('view-state')
     await host.find('[data-testid="open-btn"]').trigger('click')
@@ -262,6 +298,230 @@ describe('TorSheet — the URL-backed layer', () => {
     await flushPromises()
     expect((host.vm as unknown as { open: boolean }).open).toBe(false)
     host.unmount()
+  })
+})
+
+/** the dirty sheet's host — exactly how a real caller drives TorSheet:
+ *  `close` is the host's URL write (counted), `dirty` is the guard, the
+ *  payload holds the field the user was editing (options-API state so
+ *  the test can flip it through setData) */
+function mountDirtySheet(extra = '') {
+  const onClose = vi.fn()
+  const onDiscard = vi.fn()
+  const host = mount(
+    defineComponent({
+      components: { TorSheet },
+      data: () => ({ open: false, isDirty: false }),
+      methods: {
+        dirty(): boolean {
+          return this.isDirty
+        },
+        closed(): void {
+          onClose()
+          this.open = false
+        },
+        discarded(): void {
+          onDiscard()
+        },
+      },
+      template: `
+        <div>
+          <button type="button" data-testid="open-btn" @click="open = true">open</button>
+          <TorSheet url-key="sel" :open="open" title="Detail" :dirty="dirty" ${extra} @close="closed" @discard="discarded">
+            <input data-testid="sheet-field">
+          </TorSheet>
+        </div>`,
+    }),
+    { attachTo: document.getElementById('app')! },
+  )
+  return { host, onClose, onDiscard }
+}
+
+describe('TorSheet — the dirty guard (the TorDialog contract ported, the ds follow-up)', () => {
+  const escNow = (): KeyboardEvent => {
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    window.dispatchEvent(e)
+    return e
+  }
+  const settle = (ms = 30): Promise<void> => new Promise((r) => setTimeout(r, ms))
+  const ask = (): Element | null => document.querySelector('[data-testid="tor-sheet-ask"]')
+  const isOpen = (host: ReturnType<typeof mountDirtySheet>['host']): boolean =>
+    (host.vm as unknown as { open: boolean }).open
+  async function openSheet(host: ReturnType<typeof mountDirtySheet>['host']): Promise<void> {
+    await host.find('[data-testid="open-btn"]').trigger('click')
+    await flushPromises()
+  }
+  async function goDirty(host: ReturnType<typeof mountDirtySheet>['host']): Promise<void> {
+    host.setData({ isDirty: true })
+    await flushPromises()
+  }
+
+  it('THE PIN: a real TorSheet with dirty content — Esc ASKS, never closes; Keep editing keeps it and gives focus back to the field; Discard closes through the host', async () => {
+    const { host, onClose, onDiscard } = mountDirtySheet()
+    await openSheet(host)
+    const field = document.querySelector<HTMLInputElement>('[data-testid="sheet-field"]')!
+    field.focus()
+    await goDirty(host)
+
+    const e = escNow()
+    await flushPromises()
+    expect(e.defaultPrevented).toBe(true) // the ask IS the consumption of that Esc (L15)
+    expect(ask()).toBeTruthy()
+    expect(isOpen(host)).toBe(true) // never silently closed
+    expect(onClose).not.toHaveBeenCalled()
+    // focus lands on the SAFE action
+    expect(document.activeElement).toBe(ask()!.querySelector('[data-ask-keep]'))
+
+    // KEEP EDITING: the ask declines, the sheet stays, the user is back in their field
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-keep]')!).click()
+    await flushPromises()
+    await nextTick()
+    expect(ask()).toBeNull()
+    expect(isOpen(host)).toBe(true)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(field)
+
+    // ESC again re-shows the ask; DISCARD closes through the host (nothing
+    // is owed: an Esc never blocked a traversal) and emits discard
+    escNow()
+    await flushPromises()
+    expect(ask()).toBeTruthy()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    await settle()
+    expect(onDiscard).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(isOpen(host)).toBe(false)
+    expect(openLayers()).toHaveLength(0) // the host's close popped the layer
+    host.unmount()
+  })
+
+  it('a CLEAN sheet closes on the first Esc: no ask, the host\'s close at once', async () => {
+    const { host, onClose, onDiscard } = mountDirtySheet()
+    await openSheet(host)
+    escNow()
+    await flushPromises()
+    expect(ask()).toBeNull()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onDiscard).not.toHaveBeenCalled()
+    await settle()
+    expect(openLayers()).toHaveLength(0)
+    host.unmount()
+  })
+
+  it('the mask tap, the ← Back row and the bottom sheet\'s × all interpose the ask on a dirty sheet', async () => {
+    // the ← Back row (the right placement)
+    const side = mountDirtySheet()
+    await openSheet(side.host)
+    await goDirty(side.host)
+    ;(document.querySelector<HTMLElement>('[data-testid="detail-sheet-back"]')!).click()
+    await flushPromises()
+    expect(ask()).toBeTruthy()
+    expect(side.onClose).not.toHaveBeenCalled()
+    // the MASK: a genuine tap is the mousedown→mouseup pair on the mask node
+    const mask = document.querySelector<HTMLElement>('.n-drawer-container .n-drawer-mask')!
+    expect(mask).toBeTruthy()
+    mask.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    mask.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    await flushPromises()
+    expect(side.onClose).not.toHaveBeenCalled() // asked, not closed
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-keep]')!).click()
+    await flushPromises()
+    side.host.unmount()
+    await settle()
+
+    // the bottom menu sheet's ×
+    const bottom = mountDirtySheet('view-state placement="bottom"')
+    await openSheet(bottom.host)
+    await goDirty(bottom.host)
+    ;(document.querySelector<HTMLElement>('.tor-sheet-x')!).click()
+    await flushPromises()
+    expect(ask()).toBeTruthy()
+    expect(bottom.onClose).not.toHaveBeenCalled()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-keep]')!).click()
+    await flushPromises()
+    bottom.host.unmount()
+    await settle()
+  })
+
+  it('hardware BACK over a dirty URL-backed sheet: the Discard is closed BY THE REPLAY — no close emitted, the layer pops and the stack\'s discard hook fires', async () => {
+    const hook = vi.fn()
+    setDirtyDiscardHook(hook)
+    const { host, onClose, onDiscard } = mountDirtySheet()
+    await openSheet(host)
+    await goDirty(host)
+    // what the router binding does on Back: ask first, cancel the traversal
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: true })
+    await flushPromises() // the ask renders on the next tick
+    expect(ask()).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    expect(onDiscard).toHaveBeenCalledOnce()
+    // §7.3: the traversal itself is what closes it — a host URL write here
+    // would race the replay (never a push)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(openLayers()).toHaveLength(0) // popped: popLayer fired...
+    expect(hook).toHaveBeenCalledOnce() // ...the replay hook (settle, then go(delta))
+    host.unmount()
+    await settle()
+  })
+
+  it('hardware BACK over a dirty VIEW-STATE sheet owes nothing: the Discard IS the close — the host is told', async () => {
+    const { host, onClose, onDiscard } = mountDirtySheet('view-state')
+    await openSheet(host)
+    await goDirty(host)
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: false })
+    await flushPromises()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    await settle()
+    expect(onDiscard).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce() // the non-URL Discard is the close
+    expect(openLayers()).toHaveLength(0)
+    host.unmount()
+  })
+
+  it('a blocked FORWARD (the binding\'s askTopDirtyLayer(true)) is replay-owed exactly like a Back over the URL-backed sheet', async () => {
+    const { host, onClose, onDiscard } = mountDirtySheet()
+    await openSheet(host)
+    await goDirty(host)
+    expect(askTopDirtyLayer(true)).toBe(true)
+    await flushPromises()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    expect(onDiscard).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(openLayers()).toHaveLength(0)
+    host.unmount()
+    await settle()
+  })
+
+  it('the replay-owed Discard parks nothing on <body>: the NEXT open is not inert (the second-open defect, part 2)', async () => {
+    // the owed Discard pops the layer itself; the teleport target must
+    // STILL stay on the popped root, or Naive's container parks on <body>
+    // and the next open's recomputeInert() marks it (see the URL-backed
+    // block's pin for the mechanism)
+    const parked = (): Element | null => document.body.querySelector(':scope > .n-drawer-container')
+    const { host } = mountDirtySheet()
+    await openSheet(host)
+    await goDirty(host)
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: true })
+    await flushPromises()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    expect(openLayers()).toHaveLength(0)
+    expect(parked()).toBeNull()
+    // the replayed traversal lands: the URL drops the key, the host closes
+    host.setData({ open: false, isDirty: false })
+    await flushPromises()
+    await settle()
+    await openSheet(host) // the next open
+    const container = document.querySelector('[data-tor-layer] .n-drawer-container')
+    expect(container, 'the drawer teleported into its new layer container').toBeTruthy()
+    expect(container!.hasAttribute('inert'), 'the next open must not be inert').toBe(false)
+    host.unmount()
+    await settle()
   })
 })
 

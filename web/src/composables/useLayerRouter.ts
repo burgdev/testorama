@@ -161,7 +161,11 @@ export function installLayers(router: Router): void {
       // afterEach); a dirty layer blocks it like a push — no
       // traversal silently discards input
       if (topDirtyLayer()) {
-        askTopDirtyLayer()
+        // a Forward's Discard REPLAYS the traversal (the blocked delta
+        // below is what closes the layer) — the ask must say so, or a
+        // URL-backed owner would close through its host and race the
+        // replay with a second navigation (layers' dirtyAskReplayOwed)
+        askTopDirtyLayer(true)
         blockedDelta = delta
         markSettling()
         return false

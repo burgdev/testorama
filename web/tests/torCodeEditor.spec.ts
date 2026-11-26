@@ -20,16 +20,19 @@
  * did nothing however many times it was pressed, and the dialog around
  * the editor would not close). The layer stack (`ui/layers.ts`) keeps a
  * filter-law exception for a text entry WITH a value: it leaves that
- * entry's first Esc alone so the entry can clear itself. A code document
- * is such an entry but never clears itself. The primitive's ONE Esc
+ * entry's first Esc alone so the entry can handle it. Since the ds
+ * follow-up of 2026-11-26 the exception is an OPT-IN (`data-tor-esc-self`)
+ * and the primitive sets it on CodeMirror's text; a raw field or a bare
+ * contenteditable holds nothing. A code document never clears itself.
+ * The primitive's ONE Esc
  * binding steps focus out of the text onto its wrapper, so the stack's
  * next Esc closes the layer. PINNED HERE against the REAL CodeMirror and
  * the REAL layer stack: Esc twice from the code closes the layer.
  *
- * jsdom has no `isContentEditable` (nor `contentEditable`), and the stack
- * reads that property off the event's target; without it every Esc reads
- * as "not a text entry" and the bug cannot reproduce. The tests stand the
- * browser's answer in from the attribute for their duration.
+ * jsdom has no `isContentEditable` (nor `contentEditable`). The stack no
+ * longer reads that property (it reads the opt-in attribute), but these
+ * tests still assert the browser's editable state themselves, so they
+ * stand the browser's answer in from the attribute for their duration.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -39,7 +42,7 @@ import { defineComponent, ref } from 'vue'
 import { EditorView, keymap } from '@codemirror/view'
 import { insertNewlineAndIndent } from '@codemirror/commands'
 import type { Diagnostic } from '@codemirror/lint'
-import { openLayers, popLayer, pushLayer } from '@/components/ui/layers'
+import { ESC_SELF_ATTR, openLayers, popLayer, pushLayer } from '@/components/ui/layers'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import TorCodeEditor from '@/components/ui/TorCodeEditor.vue'
 
@@ -357,9 +360,12 @@ describe('TorCodeEditor: the Esc step (Esc twice from the code closes the dialog
       expect(active()).toBe(content)
       expect(content.getAttribute('contenteditable')).toBe('true')
       expect(content.isContentEditable).toBe(true)
+      // THE OPT-IN (the ds follow-up): the text wears the stack's one
+      // exception — without it the stack would close the dialog on this Esc
+      expect(content.hasAttribute(ESC_SELF_ATTR)).toBe(true)
 
-      // ESC #1: the stack's filter law leaves the text entry's Esc alone;
-      // the editor's own step takes it and moves focus to the wrapper
+      // ESC #1: the stack's filter law leaves the OPTED-IN text entry's Esc
+      // alone; the editor's own step takes it and moves focus to the wrapper
       const e1 = escOn(content)
       expect(dialogOpen(), 'one Esc never closes').toBe(true)
       expect(active()).toBe(wrapper)

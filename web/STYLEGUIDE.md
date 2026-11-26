@@ -66,7 +66,8 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorMetaLine.vue` | [TorMetaLine](styleguide/TorMetaLine.md) | the "·" fact lines |
 | `.tor-empty-note` (T1, `base.css`) | [TorMetaLine's empty-note section](styleguide/TorMetaLine.md) | the ~68 inline empties |
 | `ui/TorDialog.vue` | [TorDialog](styleguide/TorDialog.md) | the act rung — the NModal dialogs (the zones migrate, §7.8) |
-| `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | the drawer rung — right (master-detail) + bottom (menu) placements on the layer stack; the `DetailSheet` shim is gone (S7) |
+| `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | the drawer rung — right (master-detail) + bottom (menu) placements on the layer stack, with the dirty guard; the `DetailSheet` shim is gone (S7) |
+| `ui/TorInput.vue` | [TorInput](styleguide/TorInput.md) | the one text field — the field the layer stack's Esc exception holds for (a filled field clears on the first Esc; the layer stays) |
 | `ui/TorFullscreen.vue` | [TorFullscreen](styleguide/TorFullscreen.md) | the four view-flag fullscreens (S6 migrates them onto `?fs=`) |
 | `ui/TorZenPill.vue` | [TorZenPill](styleguide/TorZenPill.md) | zen's one explicit exit (with `useZen`) |
 | `ui/TorNewItemsPill.vue` | [TorNewItemsPill](styleguide/TorNewItemsPill.md) | §8.5's new-items law (with `useLiveList` — arrivals never shift rows) |
@@ -198,3 +199,25 @@ layer container (M3a amended) — a popover nested in a dialog is the
 dialog's child, but its panel never teleports into the dialog's
 container; a dirty layer survives `closeTransient()` (never silently
 discarded), and Back asks a dirty layer first, exactly like Forward.
+
+**Esc in a text field (the filter law, narrowed 2026-11-26).** The
+stack's ONE exception holds only for a text entry that opted in with
+`data-tor-esc-self` AND holds a value: `TorInput` clears itself,
+`TorCodeEditor`'s text steps focus out — the stack leaves that first
+Esc alone and the next one closes the layer. Every other target (a raw
+`<input>`, a contenteditable without the opt-in, a button) passes Esc
+to the stack at once: the old blanket exception assumed every filled
+field clears itself, and none did, so Esc in any filled field of any
+dialog did nothing. A raw filled field's Esc therefore closes the
+layer (or asks a dirty one) — never put the attribute on an entry
+that does not handle Esc. (The key registry's own hold for a filled
+field — `ui/keys.ts` — is a different question, whether a mode EXIT
+may fire from inside a field, and is unchanged.)
+
+**The dirty guard is every layer's.** `TorDialog` and `TorSheet`
+carry the same contract: `dirty()` makes Esc, the backdrop, the
+sheet's `← Back` / ×, Back and Forward show the inline "Discard
+changes?" ask. What a Discard does depends on what owes the close
+(`dirtyAskReplayOwed`): a Back over a dirty URL-backed sheet or a
+blocked Forward closes it through the replayed traversal (the owner
+emits no close of its own); everything else closes through the owner.

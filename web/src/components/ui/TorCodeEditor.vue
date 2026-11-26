@@ -47,16 +47,18 @@
  *
  * THE ESC STEP (the opus UX re-check's P1; L15 holds: the layer stack in
  * ui/layers.ts stays the ONE owner of Esc, and this primitive closes
- * nothing). The stack keeps the filter law's exception: a text entry
- * WITH a value keeps the first Esc to clear itself, and the stack leaves
- * that Esc alone. A code document IS such an entry (a non-empty
- * contenteditable) but never clears itself, and CodeMirror binds nothing
- * to Esc: with the caret in the code, Esc did nothing however many times
- * it was pressed, and the dialog around the editor would not close.
- * So the primitive binds Esc ONCE, FIRST in its key map, to step focus
- * OUT of the text onto its own wrapper (a non-text element,
- * tabindex="-1"): the stack's next Esc closes the layer, or asks a dirty
- * one. First, because CodeMirror's own default key map binds Escape too
+ * nothing). The stack keeps the filter law's exception — NARROWED to
+ * an opt-in (the ds follow-up of 2026-11-26): a text entry that wears
+ * `data-tor-esc-self` keeps its first Esc while it holds a value, and
+ * the stack leaves that Esc alone. A code document IS such an entry
+ * but never clears itself, and CodeMirror binds nothing to Esc: with
+ * the caret in the code, Esc did nothing however many times it was
+ * pressed, and the dialog around the editor would not close. So the
+ * primitive OPTS ITS TEXT IN (the attribute rides CodeMirror's content
+ * entry) and binds Esc ONCE, FIRST in its key map, to step focus OUT of
+ * the text onto its own wrapper (a non-text element, tabindex="-1"): the
+ * stack's next Esc closes the layer, or asks a dirty one. First,
+ * because CodeMirror's own default key map binds Escape too
  * (`simplifySelection`: it collapses a selection and CONSUMES the key):
  * behind it, an author with text selected would need three presses.
  * ESC_STEP closes nothing and swallows nothing: an EMPTY document is not
@@ -78,6 +80,7 @@ import { HighlightStyle, syntaxHighlighting, type LanguageSupport } from '@codem
 import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint'
 import { tags } from '@lezer/highlight'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ESC_SELF_ATTR } from '@/components/ui/layers'
 
 const props = withDefaults(
   defineProps<{
@@ -309,7 +312,12 @@ function editExtension(): Extension {
 }
 
 function ariaExtension(): Extension {
-  const attrs: Record<string, string> = {}
+  const attrs: Record<string, string> = {
+    // THE OPT-IN (the header's Esc step): this text handles its own
+    // first Esc — the stack's filter law holds for it while it has a
+    // value, and for no contenteditable that lacks the attribute
+    [ESC_SELF_ATTR]: '',
+  }
   if (props.ariaLabel) attrs['aria-label'] = props.ariaLabel
   if (props.ariaLabelledby) attrs['aria-labelledby'] = props.ariaLabelledby
   if (props.ariaDescribedby) attrs['aria-describedby'] = props.ariaDescribedby

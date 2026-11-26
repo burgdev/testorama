@@ -17,8 +17,14 @@
  *    checks `e.defaultPrevented`, and without the mark one Esc both
  *    exits the layer and fires the board's `exitBare()` — two racing
  *    `router.replace`s, the second dropping `nav` and `tv`.
- *    Exception (the filter law): a text entry WITH a value consumes
- *    the first Esc to clear itself; the stack leaves that Esc alone.
+ *    Exception (the filter law, NARROWED to the opt-in — the ds
+ *    follow-up of 2026-11-26): a text entry WITH a value that wears
+ *    `data-tor-esc-self` handles its own first Esc (TorInput clears
+ *    itself; TorCodeEditor steps focus out) and the stack leaves that
+ *    Esc alone. Every other target — a raw input, any contenteditable
+ *    without the opt-in, a button — passes the Esc to the stack: the
+ *    old blanket exception assumed the field clears itself, and in
+ *    every filled raw field of every dialog Esc did nothing at all.
  *  - Containers: every layer gets its own `<div data-tor-layer="<id>"
  *    data-tor-modal="0|1">` appended to `body`. Wrappers pass it to
  *    Naive as `:to`; `lib/clipboard.ts` finds it for the fallback
@@ -36,7 +42,12 @@
  *    returns to the opener if it is still in the DOM.
  *  - Dirty: a layer may declare `dirty()`. Esc/Back/Forward on a dirty
  *    layer asks (the layer's own inline "Discard changes?" UI via
- *    `onDirtyAsk`) and never closes silently. While a dirty-capable
+ *    `onDirtyAsk`) and never closes silently. The ask remembers whether
+ *    a traversal is OWED (`dirtyAskReplayOwed`): a Back over a dirty
+ *    URL-backed layer or a blocked Forward closes THROUGH the replay,
+ *    so the owner's Discard must not navigate on its own; an Esc, a
+ *    backdrop tap, a blocked push or a Back over a non-URL layer owes
+ *    nothing, and the owner closes the layer itself. While a dirty-capable
  *    layer is open on the tab's FIRST entry
  *    (`history.state.back == null` — the §7.3 first-entry limit), a
  *    `beforeunload` handler is armed: Back would leave the page and no
@@ -391,6 +402,15 @@ export function topDirtyLayer(): LayerHandle | null {
  *  stays cancelled — and the keep hook (the fix round) clears the
  *  binding's outstanding blocked delta, so nothing replays it later). */
 let askedEntry: LayerEntry | null = null
+/** does the showing ask OWE a traversal replay? Set where the stack
+ *  learns it: a Back over a dirty URL-BACKED layer (§7.3: "the
+ *  traversal itself is what closes it") and a blocked Forward owe one;
+ *  Esc, the owner's own backdrop/✕ ask, a blocked push and a Back over
+ *  a non-URL layer owe nothing (the Discard IS the close). The owner's
+ *  Discard reads it through `dirtyAskReplayOwed` BEFORE it acts: owed
+ *  means popLayer fires the replay and the owner must not navigate;
+ *  not owed means the owner closes the layer through its own host. */
+let askedReplayOwed = false
 let dirtyDiscardHook: (() => void) | null = null
 let dirtyKeepHook: (() => void) | null = null
 
@@ -420,6 +440,7 @@ export function resolveDirtyAsk(layer: LayerHandle, answer: 'keep' | 'discard'):
   if (askedEntry !== (layer as LayerEntry)) return
   if (answer === 'keep') {
     askedEntry = null
+    askedReplayOwed = false
     dirtyKeepHook?.()
   }
 }
@@ -435,24 +456,41 @@ export function dirtyAskArmed(layer: LayerHandle): boolean {
   return askedEntry === (layer as LayerEntry)
 }
 
-function markAsked(entry: LayerEntry): void {
+/** does THIS layer's showing ask owe the traversal replay? (The
+ *  precise probe the URL-backed owners read on Discard — TorSheet.
+ *  `dirtyAskArmed` only says an ask is showing for the layer: Esc and
+ *  the traversal both mark it, but only the traversal's mark carries
+ *  a replay. A URL-backed owner that closed through the replay on a
+ *  bare "armed" would wait for a go(delta) that never comes, and one
+ *  that emitted its own close on an owed ask would race the replay
+ *  with a second navigation.) */
+export function dirtyAskReplayOwed(layer: LayerHandle): boolean {
+  return askedEntry === (layer as LayerEntry) && askedReplayOwed
+}
+
+function markAsked(entry: LayerEntry, replayOwed = false): void {
   askedEntry = entry
+  askedReplayOwed = replayOwed
 }
 
 function fireDiscardIfAsked(entry: LayerEntry): void {
   if (askedEntry !== entry) return
   askedEntry = null
+  askedReplayOwed = false
   dirtyDiscardHook?.()
 }
 
 /** Ask the topmost dirty layer (its inline "Discard changes?" UI via
  *  `onDirtyAsk` — never a native confirm). True when a layer was asked;
  *  the router binding cancels the traversal either way so the ask can
- *  be answered before anything moves. */
-export function askTopDirtyLayer(): boolean {
+ *  be answered before anything moves. `replayOwed` is the Forward
+ *  branch's declaration (the binding sets its blocked delta for it):
+ *  a blocked PUSH passes nothing — its Discard closes through the
+ *  owner and re-issues no navigation. */
+export function askTopDirtyLayer(replayOwed = false): boolean {
   const top = topDirtyEntry()
   if (!top) return false
-  markAsked(top)
+  markAsked(top, replayOwed)
   top.onDirtyAsk?.()
   return true
 }
@@ -491,7 +529,10 @@ const TRAVERSAL_PASSED: TraversalClose = { handled: false, replay: false }
 export function closeTopForTraversal(): TraversalClose {
   const dirty = topDirtyEntry()
   if (dirty) {
-    markAsked(dirty)
+    // owed only when the traversal itself is what closes the layer
+    // (§7.3's replay rule: a URL-backed layer; a non-URL layer's
+    // Discard is the close, and replaying after it would close another)
+    markAsked(dirty, dirty.urlBacked)
     dirty.onDirtyAsk?.()
     return { handled: true, replay: dirty.urlBacked } // the ask consumes the traversal either way
   }
@@ -591,24 +632,39 @@ export function setSettling(v: boolean): void {
 
 // ── Esc ───────────────────────────────────────────────────────────────
 
-/** the filter-law exception: a text entry WITH a value consumes the
- *  first Esc to clear itself (§7.3). Empty entries and non-text
- *  targets pass the Esc to the stack. */
-function escConsumedByTextInput(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return target.textContent !== ''
-  if (target instanceof HTMLInputElement) {
-    const textish = !['checkbox', 'radio', 'button', 'submit', 'file', 'range', 'color', 'image'].includes(target.type)
-    return textish && target.value !== ''
-  }
-  if (target instanceof HTMLTextAreaElement) return target.value !== ''
-  return false
+/** THE OPT-IN the filter law keys on (a DOM convention, not an import —
+ *  like `data-tor-layer`): the text entry that handles its own first
+ *  Esc while it holds a value wears `data-tor-esc-self`. TorInput
+ *  clears itself; TorCodeEditor's text steps focus out. */
+export const ESC_SELF_ATTR = 'data-tor-esc-self'
+
+/** the filter law's exception, NARROWED to the opt-in (§7.3; the ds
+ *  follow-up of 2026-11-26): ONLY a text entry that wears
+ *  `data-tor-esc-self` keeps its first Esc while it holds a value —
+ *  the stack leaves that Esc alone because the entry handles it.
+ *  Every other target passes the Esc to the stack: a raw input (the
+ *  old blanket exception assumed it clears itself, and it never did —
+ *  in every filled field of every dialog Esc did nothing at all), any
+ *  contenteditable without the opt-in, a button, the panel.
+ *
+ *  NOT the key registry's twin (ui/keys.ts `escHeldByTextValue`, left
+ *  on purpose): that one answers a different question — may a MODE
+ *  EXIT (zen, the board's focus mode) fire from inside a filled field?
+ *  — and §8.8's ruling is never (a raw Naive popover's builder input
+ *  sits on no layer, so the stack never sees its Esc; the registry's
+ *  hold is what keeps one Esc from stealing the mode). Here the
+ *  question is whose Esc it is, and only an entry that handles it may
+ *  keep it. */
+export function escHeldByEntry(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement) || !target.hasAttribute(ESC_SELF_ATTR)) return false
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return target.value !== ''
+  return (target.textContent ?? '') !== ''
 }
 
 function onEsc(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || event.defaultPrevented) return
   if (stack.length === 0) return
-  if (escConsumedByTextInput(event.target)) return
+  if (escHeldByEntry(event.target)) return // the entry's own Esc: not consumed, never prevented
   const top = stack.at(-1)
   if (!top) return
   // CONSUMED: preventDefault is the contract between the stack and
@@ -617,6 +673,7 @@ function onEsc(event: KeyboardEvent): void {
   // consumption of that Esc.
   event.preventDefault()
   if (top.dirty && top.dirty()) {
+    // Esc owes no replay: the owner's Discard closes through its host
     markAsked(top)
     top.onDirtyAsk?.()
     return

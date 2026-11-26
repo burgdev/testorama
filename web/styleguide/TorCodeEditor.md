@@ -86,14 +86,17 @@ by the same `ariaLabel` / `ariaLabelledby` as the textbox, and
   bound everywhere). **Tab is not bound**: it leaves the editor, so a
   keyboard author is never trapped.
 - **The Esc step.** Esc belongs to the layer stack (L15): the editor
-  closes nothing. The stack keeps one exception (the filter law): a
-  text entry WITH a value keeps its first Esc to clear itself. A code
-  document is such an entry and never clears itself, so with the caret
-  in the code Esc did nothing, however many times it was pressed (the
-  opus UX re-check's P1). The primitive therefore binds Esc **once,
-  first in its key map**, to step focus OUT of the text onto its own
-  wrapper (a non-text element): the stack's next Esc closes the layer,
-  or asks a dirty one. **Esc twice from the code closes the dialog.**
+  closes nothing. The stack keeps one exception (the filter law), and
+  since 2026-11-26 it holds ONLY for a text entry that opted in with
+  `data-tor-esc-self`: such an entry keeps its first Esc while it has
+  a value. A code document is such an entry (the primitive sets the
+  attribute on CodeMirror's text) and never clears itself, so with
+  the caret in the code Esc did nothing, however many times it was
+  pressed (the opus UX re-check's P1). The primitive therefore binds
+  Esc **once, first in its key map**, to step focus OUT of the text
+  onto its own wrapper (a non-text element): the stack's next Esc
+  closes the layer, or asks a dirty one. **Esc twice from the code
+  closes the dialog.**
   First in the map, because CodeMirror's default key map binds Escape
   too (`simplifySelection`: it collapses a selection and consumes the
   key), so text being selected never costs a press. An empty document

@@ -4,9 +4,14 @@
  * dirty guard's inline ask, and a TorPopover INSIDE the dialog (the
  * containment proof: a picker over a modal layer stays reachable —
  * the S2 bare-layer test repeated through the real wrapper).
+ *
+ * The form's Name field is a TorInput (the ds follow-up of
+ * 2026-11-26): a filled field clears on the first Esc and the dialog
+ * stays; the next Esc closes it.
  */
 import { ref } from 'vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
+import TorInput from '@/components/ui/TorInput.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
 const formOpen = ref(false)
@@ -54,7 +59,7 @@ function saveForm(): void {
       >
         Open the form dialog
       </button>
-      <span class="hint">Esc · Back · the × close; focus returns to this button</span>
+      <span class="hint">Esc · Back · the × close; focus returns to this button. A filled Name clears on the first Esc (the dialog stays)</span>
     </div>
 
     <h3>The dirty guard</h3>
@@ -77,19 +82,19 @@ function saveForm(): void {
       <div class="fields">
         <label class="field">
           <span>Name</span>
-          <input
+          <TorInput
             v-model="name"
             autofocus
-            data-testid="sg-dialog-form-name"
             placeholder="nightly flaky set"
-          >
+            data-testid="sg-dialog-form-name"
+          />
         </label>
         <label class="field">
           <span>Shares</span>
-          <input
-            value="project"
+          <TorInput
+            model-value="project"
             disabled
-          >
+          />
         </label>
         <!-- THE CONTAINMENT PROOF (task N.1): a TorPopover inside a real
              dialog — the picker lives in its OWN layer container above
@@ -297,7 +302,6 @@ function saveForm(): void {
   gap: var(--tor-space-1);
   font-size: var(--tor-text-sm);
 }
-.field input,
 .field textarea {
   padding: var(--tor-space-1) var(--tor-space-2);
   border: 1px solid var(--color-border-default);

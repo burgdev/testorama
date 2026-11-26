@@ -12,7 +12,10 @@ gone — S7 relocated every host onto the primitive directly).
 Master-detail on the compact tiers, and bottom menus (the BottomBar
 "more" pattern, menus with more than 6 items on ≤640). Not for acting
 (that's `TorDialog`) and not for one artifact in the whole viewport
-(that's `TorFullscreen`).
+(that's `TorFullscreen`). A sheet that holds a FORM declares `dirty`:
+the guard below is every layer's (the authoring GUI once chose the
+dialog for exactly this contract — the sheet carries it too, since
+2026-11-26).
 
 ## The API
 
@@ -27,10 +30,13 @@ Master-detail on the compact tiers, and bottom menus (the BottomBar
 | `viewState` | `boolean` | `false` | a view-state sheet: Back closes it through the LAYER STACK, not the URL |
 | `width` | `string` | `'100%'` | the right placement's width |
 | `height` | `string` | `'auto'` | the bottom placement's height |
+| `dirty` | `() => boolean` | — | declare unsaved input — the §7.3 guard (the `TorDialog` contract) |
+| `dirtyLabel` | `string` | `'Discard changes?'` | the ask's wording |
 
 Emits `close` (every close path — Back, Esc, the backdrop, the
-`← Back` button) and `pane-keydown` (the payload's keydown, the
-report's tree-j walk). Slots: `default` (the payload — it owns its
+`← Back` button; a dirty sheet asks first instead), `discard` (the
+ask's Discard was answered) and `pane-keydown` (the payload's keydown,
+the report's tree-j walk). Slots: `default` (the payload — it owns its
 scroll), `actions` (the header's right cluster).
 
 ## The contract
@@ -45,6 +51,25 @@ scroll), `actions` (the header's right cluster).
   through the navigation itself (the URL param leaves — the stack
   never intercepts it). A `viewState` sheet is transient instead:
   Back is intercepted and closes the layer.
+- **The dirty guard (§7.3 — `TorDialog`'s contract, ported
+  2026-11-26).** With `dirty`, EVERY close path — Esc, the mask tap,
+  the `← Back` row, the bottom sheet's ×, hardware Back and Forward
+  — shows the INLINE ask inside the sheet ("Discard changes? · Keep
+  editing · Discard", `role="alertdialog"`, focus on the SAFE action),
+  never a native confirm and never a silent close. **Keep editing**
+  declines and puts focus back where the user was (the field they
+  were in); **Discard** closes and emits `discard`. A clean sheet
+  closes on the first Esc.
+- **What a Discard closes through depends on what OWES the close.** A
+  Back over a dirty URL-backed sheet, or a blocked Forward, is closed
+  BY THE REPLAYED TRAVERSAL (§7.3: "the traversal itself is what
+  closes it"): the sheet pops its own layer, the stack fires the
+  discard hook (the binding's settle-then-`go(delta)`), and the sheet
+  emits NO `close` — a host URL write there would race the replay
+  (the never-a-push law). Everything else owes nothing — Esc, the
+  mask, the `← Back` row, a blocked page push, a Back over a
+  view-state sheet — and the Discard IS the close: the sheet emits
+  `close` and the host writes the URL as for any other close path.
 - NDrawer carries `:trap-focus="false"` `:auto-focus="false"`
   `:animated="false"` `:close-on-esc="false"`; the panel teleports
   into the sheet's own layer container.

@@ -60,8 +60,12 @@ chrome-flag table (`chromeOf`, `CHROME_FLAGS`, `withFlags`,
 ## Esc and Back
 
 - **Esc** closes the top layer only (one capture-phase owner,
-  `ui/layers.ts`); a text entry with a value consumes the first Esc
-  to clear itself. Zen exits on Esc when no layer is above it.
+  `ui/layers.ts`). One exception, and it is an opt-in: a text entry
+  wearing `data-tor-esc-self` keeps its first Esc while it holds a
+  value (`TorInput` clears itself; `TorCodeEditor` steps focus out),
+  then the next Esc reaches the stack. A raw `<input>` holds nothing
+  — its Esc closes the layer, or asks a dirty one. Zen exits on Esc
+  when no layer is above it.
 - **Back** closes one layer per press (the stack intercepts the
   traversal, cancels the URL, and the revert lands); URL-backed
   layers close through the navigation itself. The double-Back race:
@@ -74,7 +78,10 @@ chrome-flag table (`chromeOf`, `CHROME_FLAGS`, `withFlags`,
   Back lands on the overview state, a second Back leaves.
 - **The dirty guard**: Esc/Back/Forward/push/backdrop on a layer with
   unsaved input asks inline ("Discard changes?"), never a native
-  confirm; the input is never silently discarded.
+  confirm; the input is never silently discarded. `TorDialog` and
+  `TorSheet` both carry it. A Discard closes through the replayed
+  traversal when a Back over a URL-backed layer or a blocked Forward
+  owed it (`dirtyAskReplayOwed`), and through the owner otherwise.
 
 ## Zen
 
