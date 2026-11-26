@@ -96,14 +96,14 @@ function fire(it: TorToolbarMoreItem) {
           v-if="it.icon"
           class="mi-icon"
           :name="it.icon"
-          :size="13"
+          :size="14"
         />
         <span class="mi-label">{{ it.label }}</span>
         <TorIcon
           v-if="it.on"
           class="mi-check"
           name="check"
-          :size="13"
+          :size="14"
         />
       </button>
     </div>

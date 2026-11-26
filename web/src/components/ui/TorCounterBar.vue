@@ -21,10 +21,10 @@
  * tabular figures; zero counters render no chip.
  */
 import { computed, ref } from 'vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+
 import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
 import type { StatusCounts } from '@/components/ui/statusCounts'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{ counts: StatusCounts; flash?: number }>(),
@@ -98,9 +98,9 @@ const summary = computed(() => {
            as a capsule that lost its fill --><span
           class="fglyph"
           aria-hidden="true"
-        ><PreactIsland
-          :comp="SvgIcon"
-          :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+        ><TorIcon
+          name="flaky"
+          :size="12"
         /></span><span class="sr-only">flaky </span>{{ counts.flaky }}</span>
     </span>
   </div>

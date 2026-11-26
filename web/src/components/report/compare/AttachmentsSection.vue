@@ -19,8 +19,7 @@
 import { computed, ref, useId } from 'vue'
 import type { AttachmentPair } from './attachmentPairing'
 import AttachmentCompare from './AttachmentCompare.vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{
   pairs: AttachmentPair[]
@@ -67,9 +66,9 @@ const attFoldProps = computed(() => ({
         <span
           class="attsec-chev"
           aria-hidden="true"
-        ><PreactIsland
-          :comp="SvgIcon"
-          :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+        ><TorIcon
+          name="chevron-down"
+          :size="12"
         /></span>
         <span class="attsec-title">Attachments</span>
         <span

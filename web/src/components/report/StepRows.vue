@@ -35,12 +35,12 @@ import type { ViewerStep } from '@/api/types'
 import { computed } from 'vue'
 import { allureDuration } from '@/lib/format'
 import { PreactIsland } from '@/lib/preactIsland'
-import { ArrowButton, TreeItemIcon, allureIcons, SvgIcon } from '@allurereport/web-components/core'
+import { ArrowButton, TreeItemIcon } from '@allurereport/web-components/core'
 import AttachmentChip from './AttachmentChip.vue'
 import TracebackView from './TracebackView.vue'
 import { expansionOf } from './stepExpansion'
 import { subtreeWindow } from './stageTiming'
-
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -108,7 +108,6 @@ function stepDuration(step: ViewerStep, open: boolean): string {
 function isSharedStage(step: ViewerStep): boolean {
   return step.shared === true
 }
-
 
 /** per-result expansion (stepExpansion.ts): the awesome policy
  * (expand_failed_only — the full path to a failed step starts open) with
@@ -198,10 +197,10 @@ function toggleStep(step: ViewerStep, index: number) {
               v-if="countDescendantSteps(row.step)"
               class="step-info-item"
             >
-              <PreactIsland
+              <TorIcon
                 class="step-info-icon"
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsCornerDownRight, size: 'xs' }"
+                name="corner-down-right"
+                :size="12"
               />
               <span class="step-info-num">{{ countDescendantSteps(row.step) }}</span>
             </span>
@@ -209,10 +208,10 @@ function toggleStep(step: ViewerStep, index: number) {
               v-if="countDescendantAttachments(row.step)"
               class="step-info-item"
             >
-              <PreactIsland
+              <TorIcon
                 class="step-info-icon"
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineFilesFileAttachment2, size: 'xs' }"
+                name="attachment"
+                :size="12"
               />
               <span class="step-info-num">{{ countDescendantAttachments(row.step) }}</span>
             </span>

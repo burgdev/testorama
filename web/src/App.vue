@@ -50,10 +50,13 @@ import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 
 /** ONE GLYPH GRID (fix-nav-selectors): every rail glyph renders at this
- * px size in BOTH states — the JS twin of --tor-nav-glyph (18). The
+ * px size in BOTH states — the JS twin of --tor-nav-glyph. The
  * toggle between expanded and mini must change neither a glyph's size
- * nor its position: the icons never “grow” into the wider rail. */
-const NAV_GLYPH = 18
+ * nor its position: the icons never “grow” into the wider rail. The
+ * size is the icon ladder's `l` rung (20 — fix-icon-consistency 2.6:
+ * the rail's 18 was off-ladder; TorIcon's `size` is typed to the
+ * ladder, so this constant must name a rung). */
+const NAV_GLYPH = 20
 
 const { resolved } = useTheme()
 const route = useRoute()
@@ -1164,7 +1167,7 @@ async function onUserMenu(key: string | number) {
           >
             <TorIcon
               :name="ENTITY_GLYPH.dashboards"
-              :size="13"
+              :size="14"
             />
             <span>{{ sectionLabel }}</span>
           </router-link>

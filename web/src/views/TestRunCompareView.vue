@@ -41,9 +41,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, ResultDetail, ResultItem, TestRunDetail } from '@/api/types'
 import { fetchResultDoc } from '@/components/report/resultDoc'
-import { PreactIsland } from '@/lib/preactIsland'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
+
 import RunSwitcher, { type BaseHint, type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import ChangeList from '@/components/report/compare/ChangeList.vue'
@@ -856,8 +855,8 @@ const pageTitle = 'Compare'
           @click="zen.toggle()"
         >
           <TorIcon
-            name="maximize"
-            :size="13"
+            name="fullscreen"
+            :size="14"
           />
         </button>
         <span class="cv-side">
@@ -884,10 +883,10 @@ const pageTitle = 'Compare'
           data-testid="compare-swap"
           @click="swapSides"
         >
-          <PreactIsland
+          <TorIcon
             class="cv-swap-icon"
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineArrowsSwitchVertical1, size: 's' }"
+            name="sort"
+            :size="16"
           />
         </button>
 
@@ -1206,8 +1205,9 @@ const pageTitle = 'Compare'
   cursor: default;
 }
 /* the only icon Allure ships for swap is vertical: orient it, the
- * glyph is decorative (aria-hidden inside the island) */
-.cv-swap-icon {
+ * glyph is decorative (aria-hidden inside the island). The island is
+ * display: contents (TorIcon), so the orientation applies to the glyph */
+.cv-swap-icon :deep(svg) {
   transform: rotate(90deg);
   display: inline-flex;
 }

@@ -143,7 +143,7 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
       <TorIcon
         v-if="c.pinned"
         name="lock"
-        :size="11"
+        :size="12"
       />
       <span class="tor-mono">{{ c.text }}</span>
     </span>

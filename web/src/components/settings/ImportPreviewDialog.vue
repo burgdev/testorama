@@ -175,7 +175,7 @@ function fmt(v: unknown): string {
         >
           <TorIcon
             name="alert"
-            :size="13"
+            :size="14"
           />
           {{ w }}
         </li>

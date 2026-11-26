@@ -26,10 +26,7 @@
  * the reviewer's D7/S5).
  */
 import { computed, onMounted, ref, useId, watch } from 'vue'
-import {
-  allureIcons,
-  SvgIcon,
-} from '@allurereport/web-components/core'
+
 import type { AttachmentPair } from './attachmentPairing'
 import { attachmentChipKind } from './attachmentPairing'
 import { loadImageMode, saveImageMode, type ImageCompareMode } from './compareModePrefs'
@@ -37,11 +34,11 @@ import { useSideObjectUrl, useSideText } from './attachmentLoaders'
 import { attachmentUrl } from '../resultDoc'
 import { downloadUrl } from '@/api/client'
 import { humanBytes } from '@/lib/format'
-import { PreactIsland } from '@/lib/preactIsland'
 import { diffTeaser } from './textTeaser'
 import ImageCompare from './ImageCompare.vue'
 import OnionSkin from './OnionSkin.vue'
 import TextCompare from './TextCompare.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{ pair: AttachmentPair }>()
 
@@ -62,22 +59,25 @@ const foldProps = computed(() => ({
 
 // --- header ----------------------------------------------------------------
 
+/** the pair's leading glyph: the attachment KIND as a TorIcon registry
+ *  name (the chip's own vocabulary — one path, fix-icon-consistency
+ *  2.5; these were raw icon ids on a SvgIcon island, three of them
+ *  drawing cut off) */
 const KIND_ICON: Record<string, string> = {
-  image: allureIcons.lineImagesImage,
-  video: allureIcons.lineHelpersPlayCircle,
-  csv: allureIcons.lineFilesFile2,
-  html: allureIcons.lineFilesFile2,
-  markdown: allureIcons.lineFilesFile2,
-  echarts: allureIcons.lineFilesFile2,
-  text: allureIcons.lineFilesFile2,
-  download: allureIcons.lineGeneralDownloadCloud,
-  missed: allureIcons.lineGeneralXCircle,
+  image: 'image',
+  video: 'play-circle',
+  csv: 'file',
+  html: 'file',
+  markdown: 'file',
+  echarts: 'file',
+  text: 'file',
+  download: 'download',
+  missed: 'x-circle',
 }
 
-const iconIslandProps = computed(() => ({
-  id: KIND_ICON[attachmentChipKind((props.pair.base ?? props.pair.current)!.link)] ?? allureIcons.lineGeneralDownloadCloud,
-  size: 'xs',
-}))
+const iconName = computed(
+  () => KIND_ICON[attachmentChipKind((props.pair.base ?? props.pair.current)!.link)] ?? 'download',
+)
 
 /** the row flag: a difference carries the hue; sameness is the muted
  *  "= identical" mark (never green — green reads as a passed status) */
@@ -230,14 +230,14 @@ function dl(side: 'base' | 'current') {
         <span
           class="pair-chev"
           aria-hidden="true"
-        ><PreactIsland
-          :comp="SvgIcon"
-          :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+        ><TorIcon
+          name="chevron-down"
+          :size="12"
         /></span>
-        <PreactIsland
+        <TorIcon
           class="pair-icon"
-          :comp="SvgIcon"
-          :island-props="iconIslandProps"
+          :name="iconName"
+          :size="12"
         />
         <span class="pair-name tor-mono">{{ pair.name }}</span>
         <span

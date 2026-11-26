@@ -68,7 +68,7 @@ const open = ref(false)
       <span class="nav-info-slot">
         <TorIcon
           name="info"
-          :size="18"
+          :size="20"
         />
       </span>
       <span class="nav-info-stamp">{{ short }}</span>
@@ -97,7 +97,7 @@ const open = ref(false)
                32px hit target -->
           <TorIcon
             name="info"
-            :size="18"
+            :size="20"
           />
         </button>
       </template>

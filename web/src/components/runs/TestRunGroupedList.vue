@@ -26,8 +26,7 @@
  */
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
 
@@ -111,9 +110,9 @@ function duration(l: TestRunItem): string {
 }
 
 const TAG_ICON: Record<StabilityTag['kind'], string> = {
-  'new-fails': allureIcons.lineAlertsNew,
-  flaky: allureIcons.lineIconBomb2,
-  slow: allureIcons.lineTimeClockStopwatch,
+  'new-fails': 'status-new',
+  flaky: 'flaky',
+  slow: 'clock',
 }
 function tagsOf(l: TestRunItem): StabilityTag[] {
   return stabilityTags(l, props.medianWindow)
@@ -192,7 +191,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
             >
               <TorIcon
                 :name="expanded.has(groupKey(g)) ? 'chevron-down' : 'chevron-right'"
-                :size="13"
+                :size="12"
               />
               <span class="tor-sr">{{ expanded.has(groupKey(g)) ? 'Collapse' : 'Expand' }} {{ groupValue(g) || 'no value' }}</span>
             </button>
@@ -302,9 +301,9 @@ const showTopNote = computed(() => props.groups.length < props.total)
                   :class="t.kind"
                   :title="t.title"
                   :data-testid="`gstag-${t.kind}-${l.id}`"
-                ><PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: TAG_ICON[t.kind], size: 'xs' }"
+                ><TorIcon
+                  :name="TAG_ICON[t.kind]"
+                  :size="12"
                 /><span class="stag-label tor-nums">{{ t.label }}</span></span>
               </td>
               <td class="muted tor-nums">

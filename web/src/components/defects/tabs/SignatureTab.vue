@@ -521,7 +521,7 @@ const splitPhrase = computed(
                 title="What the fingerprint hashes: the top-anchored trace window"
               ><TorIcon
                 name="key"
-                :size="11"
+                :size="12"
               /> matching key</span>
             </dt>
             <dd class="kmono">
@@ -555,7 +555,7 @@ const splitPhrase = computed(
                 :title="ROOT_CAUSE_LAW"
               ><TorIcon
                 name="info"
-                :size="11"
+                :size="12"
               /> info only</span>
             </dt>
             <dd class="kmono">

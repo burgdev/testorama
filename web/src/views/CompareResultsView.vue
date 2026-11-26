@@ -33,11 +33,12 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { reapplyTheme } from '@/composables/useTheme'
 import { PreactIsland } from '@/lib/preactIsland'
-import { StatusLabel, SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { StatusLabel } from '@allurereport/web-components/core'
 import CompareSection from '@/components/report/CompareSection.vue'
 import AttachmentsSection from '@/components/report/compare/AttachmentsSection.vue'
 import { pairAttachments, type AttachmentSide } from '@/components/report/compare/attachmentPairing'
 import { shortId } from '@/lib/entityId'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 reapplyTheme()
 
@@ -331,9 +332,9 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
         :to="backTarget"
         :title="backTitle"
       >
-        <PreactIsland
-          :comp="SvgIcon"
-          :island-props="{ id: allureIcons.lineArrowsArrowLeft, size: 'xs' }"
+        <TorIcon
+          name="back"
+          :size="12"
         />
         Back
       </router-link>
@@ -391,9 +392,9 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
                 class="cmp-marker flaky"
                 title="Flaky: retries disagreed"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                <TorIcon
+                  name="flaky"
+                  :size="12"
                 />
               </span>
               <span
@@ -401,9 +402,9 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
                 class="cmp-marker"
                 title="Retry of an earlier result"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                <TorIcon
+                  name="refresh"
+                  :size="12"
                 />
               </span>
               <span
@@ -455,9 +456,9 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
                 class="cmp-marker flaky"
                 title="Flaky: retries disagreed"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                <TorIcon
+                  name="flaky"
+                  :size="12"
                 />
               </span>
               <span
@@ -465,9 +466,9 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
                 class="cmp-marker"
                 title="Retry of an earlier result"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                <TorIcon
+                  name="refresh"
+                  :size="12"
                 />
               </span>
               <span

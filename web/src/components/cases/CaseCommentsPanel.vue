@@ -389,7 +389,7 @@ onBeforeUnmount(() => {
           >
             <TorIcon
               name="chevron-down"
-              :size="13"
+              :size="14"
               :class="{ folded: collapsed.has(t.root.id) }"
             />
           </button>

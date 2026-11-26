@@ -159,7 +159,7 @@ function cancel() {
         >
           <TorIcon
             name="download"
-            :size="13"
+            :size="14"
           />
           {{ exporting ? 'Exporting…' : 'Export' }}
         </button>
@@ -171,7 +171,7 @@ function cancel() {
         >
           <TorIcon
             name="save"
-            :size="13"
+            :size="14"
           />
           Import…
         </button>

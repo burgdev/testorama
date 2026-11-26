@@ -196,7 +196,7 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
               <span class="bar-icon">
                 <TorIcon
                   :name="t.icon"
-                  :size="18"
+                  :size="20"
                 />
               </span>
               <span class="more-label">{{ t.label }}</span>

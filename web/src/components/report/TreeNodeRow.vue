@@ -18,7 +18,7 @@
  */
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { TreeItemIcon, TreeStatusBar, SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { TreeItemIcon, TreeStatusBar } from '@allurereport/web-components/core'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import { treeRowKey } from '@/lib/treeMerge'
@@ -298,9 +298,9 @@ function leafOrder(child: TreeNode): number | undefined {
       class="leaf-marker flaky"
       title="Flaky (retries disagreed)"
     >
-      <PreactIsland
-        :comp="SvgIcon"
-        :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+      <TorIcon
+        name="flaky"
+        :size="12"
       />
     </span>
     <span
@@ -308,9 +308,9 @@ function leafOrder(child: TreeNode): number | undefined {
       class="leaf-marker retry"
       title="Retry of an earlier result"
     >
-      <PreactIsland
-        :comp="SvgIcon"
-        :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+      <TorIcon
+        name="refresh"
+        :size="12"
       />
     </span>
 
@@ -344,9 +344,9 @@ function leafOrder(child: TreeNode): number | undefined {
       :title="`${retries} retries`"
       data-testid="tree-leaf-retries"
     >
-      <PreactIsland
-        :comp="SvgIcon"
-        :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+      <TorIcon
+        name="refresh"
+        :size="12"
       />
       <span class="tor-nums">{{ retries }}</span>
     </span>

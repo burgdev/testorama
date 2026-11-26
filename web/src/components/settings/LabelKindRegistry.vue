@@ -247,7 +247,7 @@ async function onDrop(i: number) {
       >
         <TorIcon
           name="refresh"
-          :size="13"
+          :size="14"
         />
       </button>
     </header>
@@ -305,7 +305,7 @@ async function onDrop(i: number) {
               <TorIcon
                 class="grip"
                 name="grip"
-                :size="13"
+                :size="14"
               />
               <button
                 class="iconbtn"
@@ -316,7 +316,7 @@ async function onDrop(i: number) {
               >
                 <TorIcon
                   name="sort-up"
-                  :size="13"
+                  :size="14"
                 />
               </button>
               <button
@@ -328,7 +328,7 @@ async function onDrop(i: number) {
               >
                 <TorIcon
                   name="sort-down"
-                  :size="13"
+                  :size="14"
                 />
               </button>
             </td>

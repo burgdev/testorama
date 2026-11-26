@@ -9,8 +9,9 @@
  *      path survives. The owner's "the Project Icon does not look
  *      good" was the folder rendering CLIPPED; the repair (island
  *      viewBox override) is the redesign.
- *   2. ONE glyph size: every rail TorIcon renders 18px in BOTH states
- *      (the template carries no state-conditional size).
+ *   2. ONE glyph size: every rail TorIcon renders 20px in BOTH states
+ *      (the template carries no state-conditional size; 20 is the icon
+ *      ladder's `l` rung — fix-icon-consistency 2.6).
  *   3. THE wordmark: left-aligned expanded (the 2026-11-16 ruling),
  *      the mark centered mini.
  *   4. THE tail anchored: margin-top auto pins the tail at the rail's
@@ -66,16 +67,18 @@ describe('the viewBox repair (the clipped-icon defect)', () => {
 describe('one glyph size — no state-conditional icon sizes in the rail', () => {
   it('the template carries no railMini glyph ternary (the resize defect)', () => {
     expect(AppSource).not.toContain('railMini ? 16 : 18')
-    // every rail glyph binds the ONE constant
+    // every rail glyph binds the ONE constant — the icon ladder's `l`
+    // rung (20; fix-icon-consistency 2.6 moved the rail's 18 onto the
+    // ladder — TorIcon's `size` is typed to it)
     expect(AppSource).toContain(':size="NAV_GLYPH"')
-    expect(AppSource).toContain('const NAV_GLYPH = 18')
+    expect(AppSource).toContain('const NAV_GLYPH = 20')
   })
 
   it('the token block declares the grid (slot 24, inset 16, rail 56, gap 4)', async () => {
     const tokens = readFileSync('src/styles/tokens.css', 'utf-8')
     const block = cssBlock(tokens, ':root {')
     expect(block).toContain('--tor-nav-rail-w: 56px')
-    expect(block).toContain('--tor-nav-glyph: 18px')
+    expect(block).toContain('--tor-nav-glyph: 20px')
     expect(block).toContain('--tor-nav-slot: 24px')
     expect(block).toContain('--tor-nav-slot-inset: 16px')
     expect(block).toContain('--tor-nav-gap: 4px')

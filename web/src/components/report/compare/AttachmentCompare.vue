@@ -18,8 +18,7 @@
 import { computed, ref, useId } from 'vue'
 import type { AttachmentPair } from './attachmentPairing'
 import AttachmentPairView from './AttachmentPairView.vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -83,9 +82,9 @@ const sameFoldProps = computed(() => ({
         <span
           class="att-cmp-same-chev"
           aria-hidden="true"
-        ><PreactIsland
-          :comp="SvgIcon"
-          :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+        ><TorIcon
+          name="chevron-down"
+          :size="12"
         /></span>
         <span class="att-cmp-same-label tor-nums">{{ identical.length }} identical {{ identical.length === 1 ? 'attachment' : 'attachments' }}</span>
         <span

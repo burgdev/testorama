@@ -42,7 +42,7 @@ import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useSplitWidth } from '@/composables/useSplitWidth'
 import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import { TreeItemIcon } from '@allurereport/web-components/core'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -439,12 +439,11 @@ watch(selectedCase, (id) => {
 interface QuickFilter {
   key: string
   label: string
-  /** TorIcon concept name (the house registry) when the icon lives
-   *  there; else `iconId` carries an allureIcons id rendered through
-   *  the package's own SvgIcon (P1-4: the run's toolbar vocabulary —
-   *  flaky is the bomb glyph, failing the alert — never a close ×) */
+  /** TorIcon registry name (P1-4: the run's toolbar vocabulary —
+   *  flaky is Allure's bomb mark, failing the alert ring — never a
+   *  close ×; fix-icon-consistency 2.5: one path, the pill's icon is
+   *  always a registry name, never a raw icon id) */
   icon?: string
-  iconId?: string
   pred: string
   title: string
 }
@@ -453,11 +452,11 @@ const QUICK_FILTERS: QuickFilter[] = [
   {
     key: 'failing',
     label: 'failing',
-    iconId: allureIcons.lineAlertsAlertCircle,
+    icon: 'alert',
     pred: 'current_status=in=(failed,broken)',
     title: 'cases whose latest run failed or broke (the last-fails ask)',
   },
-  { key: 'flaky', label: 'flaky', iconId: allureIcons.lineIconBomb2, pred: 'flaky==true', title: 'cases that ever disagreed in the trailing window' },
+  { key: 'flaky', label: 'flaky', icon: 'flaky', pred: 'flaky==true', title: 'cases that ever disagreed in the trailing window' },
   { key: 'muted', label: 'muted', icon: 'bell-off', pred: 'muted==true', title: 'cases with an active mute' },
 ]
 
@@ -947,7 +946,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                 >
                   <TorIcon
                     name="rows"
-                    :size="13"
+                    :size="14"
                     class="groupsel-item-icon"
                   />
                   <span class="groupsel-item-label">Flat</span>
@@ -967,7 +966,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                 >
                   <TorIcon
                     name="sitemap"
-                    :size="13"
+                    :size="14"
                     class="groupsel-item-icon"
                   />
                   <span class="groupsel-item-label">By package</span>
@@ -991,7 +990,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             >
               <TorIcon
                 name="eye"
-                :size="13"
+                :size="14"
               />
               {{ showHidden ? 'showing hidden' : 'show hidden' }}
             </button>
@@ -1063,13 +1062,8 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             >
               <!-- P1-4: the run's toolbar icon vocabulary — the status
                    glyph (alert/bomb), never a close × on a toggle -->
-              <PreactIsland
-                v-if="f.iconId"
-                :comp="SvgIcon"
-                :island-props="{ id: f.iconId, size: 'xs' }"
-              />
               <TorIcon
-                v-else-if="f.icon"
+                v-if="f.icon"
                 :name="f.icon"
                 :size="12"
               />
@@ -1234,9 +1228,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                   class="leaf-marker flaky"
                   :title="`Flaky (retries disagreed in the trailing window: ${Math.round(share(c) * 100)}%)`"
                 >
-                  <PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                  <TorIcon
+                    name="flaky"
+                    :size="12"
                   />
                 </span>
                 <span class="crow-main">
@@ -1252,7 +1246,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                   title="An active mute suppresses this case's failures"
                 ><TorIcon
                   name="bell-off"
-                  :size="11"
+                  :size="12"
                 /> muted</span>
                 <span
                   v-if="c.stale"
@@ -1305,7 +1299,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
               >
                 <TorIcon
                   name="chevron-down"
-                  :size="13"
+                  :size="12"
                   :class="{ folded: foldedGroups.has(r.path) }"
                 />
                 <span class="row-name">{{ r.name }}</span>
@@ -1342,9 +1336,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                   class="leaf-marker flaky"
                   title="Flaky (retries disagreed in the trailing window)"
                 >
-                  <PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                  <TorIcon
+                    name="flaky"
+                    :size="12"
                   />
                 </span>
                 <span class="crow-meta tor-nums">{{ r.leaf!.runs }} run{{ r.leaf!.runs === 1 ? '' : 's' }}<template v-if="r.leaf!.lastSeen"> · {{ relTime(r.leaf!.lastSeen) }}</template></span>
@@ -1418,7 +1412,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
           >
             <TorIcon
               name="chevron-up"
-              :size="15"
+              :size="16"
             />
           </button>
           <button
@@ -1432,7 +1426,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
           >
             <TorIcon
               name="chevron-down"
-              :size="15"
+              :size="16"
             />
           </button>
           <span class="rightbar-sep" />

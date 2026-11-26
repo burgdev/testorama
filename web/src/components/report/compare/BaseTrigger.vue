@@ -52,7 +52,7 @@ defineExpose({ close: () => (open.value = false) })
           >{{ meta }}</span>
           <span class="bt-caret"><TorIcon
             name="chevron-down"
-            :size="11"
+            :size="12"
           /></span>
         </button>
       </template>

@@ -72,7 +72,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorZenPill.vue` | [TorZenPill](styleguide/TorZenPill.md) | zen's one explicit exit (with `useZen`) |
 | `ui/TorNewItemsPill.vue` | [TorNewItemsPill](styleguide/TorNewItemsPill.md) | §8.5's new-items law (with `useLiveList` — arrivals never shift rows) |
 | `ui/TorLiveDot.vue` | [TorLiveDot](styleguide/TorLiveDot.md) | the ONE live connection dot (states of `stores/live.ts`'s `conn`) |
-| `ui/TorIcon.vue` | [TorIcon](styleguide/TorIcon.md) | the one glyph source (every icon in the app) |
+| `ui/TorIcon.vue` | [TorIcon](styleguide/TorIcon.md) | the one icon path (every glyph in the app: two sources behind one registry, one stroke, the 12/14/16/20/24 ladder — the ~140 direct `allureIcons.*` bypasses and the nine hand-picked sizes) |
 | `ui/TorEmptyState.vue` | [TorEmptyState](styleguide/TorEmptyState.md) | the page state ladder's EMPTY rung |
 | `ui/TorErrorState.vue` | [TorErrorState](styleguide/TorErrorState.md) | the page state ladder's ERROR rung |
 | `ui/TorResourceState.vue` | [TorResourceState](styleguide/TorResourceState.md) | the page state ladder's TOP rung — absent/errored resource pages |

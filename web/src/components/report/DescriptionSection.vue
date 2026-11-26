@@ -76,7 +76,7 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
       >
         <TorIcon
           name="fullscreen"
-          :size="13"
+          :size="14"
         />
         Fullscreen
       </button>

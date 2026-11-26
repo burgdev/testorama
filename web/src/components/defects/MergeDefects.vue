@@ -148,7 +148,7 @@ async function merge() {
       >
         <TorIcon
           name="link"
-          :size="11"
+          :size="12"
         />
         Merge into another defect…
       </button>

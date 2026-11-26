@@ -102,7 +102,7 @@ function rids(r: string[]): string {
       >
         <TorIcon
           name="link"
-          :size="11"
+          :size="12"
         />
         Merge
       </button>

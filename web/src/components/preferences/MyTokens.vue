@@ -179,7 +179,7 @@ function revokeCopy(t: PatToken): string {
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         Mint token
       </button>
@@ -316,7 +316,7 @@ function revokeCopy(t: PatToken): string {
               >
                 <TorIcon
                   name="trash"
-                  :size="13"
+                  :size="14"
                 />
               </button>
             </td>

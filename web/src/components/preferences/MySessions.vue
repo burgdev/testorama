@@ -183,7 +183,7 @@ async function revoke(s: SessionInfo) {
               >
                 <TorIcon
                   name="trash"
-                  :size="13"
+                  :size="14"
                 />
               </button>
             </td>

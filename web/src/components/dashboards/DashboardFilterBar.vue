@@ -278,7 +278,7 @@ const timeSummary = computed(() => {
     >
       <TorIcon
         name="lock"
-        :size="11"
+        :size="12"
       />
       <span class="tor-mono">{{ c.raw || `${c.key} ${c.values}` }}</span>
     </span>
@@ -303,7 +303,7 @@ const timeSummary = computed(() => {
           <span class="qval">{{ varSummary(v) }}</span>
           <TorIcon
             name="chevron-down"
-            :size="11"
+            :size="12"
           />
         </button>
       </template>
@@ -420,7 +420,7 @@ const timeSummary = computed(() => {
         >
           <TorIcon
             name="filter"
-            :size="11"
+            :size="12"
           />
           Filter
         </button>

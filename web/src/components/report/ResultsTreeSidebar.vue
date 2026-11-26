@@ -1243,7 +1243,7 @@ function select(node: TreeNode) {
               <TorIcon
                 v-if="g.icon"
                 :name="g.icon"
-                :size="13"
+                :size="14"
                 class="tree-menu-item-icon"
               />
               <span class="tree-menu-item-label">{{ g.label }}</span>

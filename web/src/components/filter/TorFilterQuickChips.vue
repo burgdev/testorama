@@ -334,7 +334,7 @@ function onKeydown(e: KeyboardEvent) {
             >
               <TorIcon
                 :name="f.favorite ? 'pin' : 'pin-off'"
-                :size="11"
+                :size="12"
               />
             </button>
           </div>

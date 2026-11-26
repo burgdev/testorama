@@ -33,12 +33,13 @@ import type { RunArtifactView, RunGlobalsSection, ViewerAttachmentLink } from '@
 import { stripAnsi } from '@/lib/format'
 import { copyText } from '@/lib/clipboard'
 import { PreactIsland } from '@/lib/preactIsland'
-import { IconButton, SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import { IconButton, TreeItemIcon } from '@allurereport/web-components/core'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 import { announce } from '@/components/ui/layers'
 import AttachmentChip from './AttachmentChip.vue'
 import TorCollapsible from '@/components/ui/TorCollapsible.vue'
+import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{
   project: string
@@ -208,9 +209,9 @@ function downloadFull() {
             :title="`Open the full body of ${e.name}`"
             @click="openFull(e, $event.currentTarget as Element | null)"
           >
-            <PreactIsland
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineLayoutsMaximize2, size: 's' }"
+            <TorIcon
+              name="fullscreen"
+              :size="16"
             />
             <span>Open full</span>
           </button>
@@ -255,10 +256,10 @@ function downloadFull() {
           data-testid="global-attachment-pending"
           :title="`${a.name}: the source file named by the results batch never arrived`"
         >
-          <PreactIsland
+          <TorIcon
             class="rgf-err-ico"
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineFilesFileAttachment2, size: 's' }"
+            name="attachment"
+            :size="16"
           />
           <span class="rgf-pending-name">{{ a.name }}</span>
           <span class="rgf-pending-flag">pending</span>
@@ -302,14 +303,14 @@ function downloadFull() {
           title="Copy the full body"
         ><PreactIsland
           :comp="IconButton"
-          :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', title: 'Copy the full body', onClick: copyFull }"
+          :island-props="{ icon: torAllureId('copy'), style: 'ghost', size: 's', iconSize: 's', title: 'Copy the full body', onClick: copyFull }"
         /></span>
         <span
           v-if="openErr"
           title="Download the full body"
         ><PreactIsland
           :comp="IconButton"
-          :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download the full body', onClick: downloadFull }"
+          :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: 'Download the full body', onClick: downloadFull }"
         /></span>
       </template>
       <div class="rgf-full-body">
@@ -354,18 +355,16 @@ function downloadFull() {
   gap: 6px;
   min-width: 0;
 }
+/* the 18px icon slot: the class rides TorIcon's island (display:
+ * contents — no box of its own), so the slot's geometry lives on the
+ * glyph — 16px + 1px of air each side; the tone is inherited */
 .rgf-err-ico {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  width: 18px;
-  height: 18px;
   color: var(--color-intent-danger-text);
-  overflow: visible;
 }
-.rgf-err-ico :deep(.preact-island),
 .rgf-err-ico :deep(svg) {
   display: inline-flex;
+  padding: 1px;
+  box-sizing: content-box;
 }
 .rgf-err-name {
   flex: 1;

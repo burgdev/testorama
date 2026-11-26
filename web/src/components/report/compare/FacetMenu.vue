@@ -61,7 +61,7 @@ watch(open, (on) => {
           >{{ chosenCount }}</span>
           <span class="fm-caret"><TorIcon
             name="chevron-down"
-            :size="10"
+            :size="12"
           /></span>
         </button>
       </template>

@@ -105,7 +105,7 @@ function addFree() {
       >
         <TorIcon
           name="back"
-          :size="13"
+          :size="14"
         />
         <span class="tor-mono vstep-key">{{ fieldKey }}</span>
       </button>

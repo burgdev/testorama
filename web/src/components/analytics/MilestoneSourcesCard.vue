@@ -336,7 +336,7 @@ const templateHint = computed(() => {
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         {{ showForm && !editingId ? 'Close' : 'Add rule' }}
       </button>

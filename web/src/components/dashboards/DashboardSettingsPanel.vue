@@ -133,7 +133,7 @@ function doDelete() {
       <p class="scope-line">
         <TorIcon
           :name="scope === 'project' ? 'users' : 'user'"
-          :size="13"
+          :size="12"
         />
         {{ scope === 'project' ? 'Shared with the project' : 'Only you' }}
       </p>
@@ -242,7 +242,7 @@ function doDelete() {
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         Add quick filter
       </button>
@@ -299,7 +299,7 @@ function doDelete() {
         >
           <TorIcon
             name="trash"
-            :size="13"
+            :size="14"
           />
           Delete
         </button>

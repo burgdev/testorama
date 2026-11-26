@@ -62,7 +62,7 @@ const actionLabel = computed(() => props.retryLabel ?? (isReconnecting.value ? '
     <TorIcon
       class="stale-note-icon"
       :name="isConflict ? 'alert' : isReconnecting ? 'refresh' : 'alert'"
-      :size="13"
+      :size="14"
     />
     <span class="stale-note-text">
       <template v-if="isConflict">

@@ -41,14 +41,16 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
 /** one glyph per kind (the entity map of lib/glyphs.ts is NAV-shaped;
- *  ids need their own kind-keyed map — TorIcon names, never SVGs) */
+ *  ids need their own kind-keyed map — TorIcon names, never SVGs).
+ *  A case REVISION is not a retry: `history` (fix-icon-consistency
+ *  2.4) — `refresh` stays the reload action and Allure's retry marker. */
 const KIND_GLYPH: Record<EntityKind, string> = {
   run: 'play',
   result: 'file',
   defect: 'bug',
   suggestion: 'suggestion',
   case: 'layers',
-  caseRevision: 'refresh',
+  caseRevision: 'history',
   link: 'link',
   detector: 'terminal',
 }
@@ -293,7 +295,7 @@ async function doCopy(): Promise<void> {
     <TorIcon
       class="tor-eid-mark"
       :name="copied === 'done' ? 'check' : 'copy'"
-      :size="11"
+      :size="12"
       aria-hidden="true"
     />
   </button>

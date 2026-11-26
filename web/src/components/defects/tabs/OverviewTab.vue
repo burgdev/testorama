@@ -705,7 +705,7 @@ const mutesSummary = computed(() => {
             v-if="chipTracker(l)"
             class="ov-chip-tracker"
             :name="chipTracker(l)"
-            :size="10"
+            :size="12"
           /> {{ linkLabel(l) }}</a>
           <span
             v-else
@@ -718,7 +718,7 @@ const mutesSummary = computed(() => {
             v-if="chipTracker(l)"
             class="ov-chip-tracker"
             :name="chipTracker(l)"
-            :size="10"
+            :size="12"
           /> {{ linkLabel(l) }}</span>
         </li>
       </ul>

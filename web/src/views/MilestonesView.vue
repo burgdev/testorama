@@ -169,7 +169,7 @@ async function commitCreate() {
         >
           <TorIcon
             name="plus"
-            :size="13"
+            :size="14"
           />
           {{ creating ? 'Close' : 'New milestone' }}
         </button>

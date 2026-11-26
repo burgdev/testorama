@@ -65,7 +65,7 @@ const generalization = computed(() => generalizeLiteral(props.selection, props.c
     >
       <TorIcon
         name="chevron-right"
-        :size="11"
+        :size="12"
         :class="{ 'rxh-chev': true, open }"
       />
       Regex helper

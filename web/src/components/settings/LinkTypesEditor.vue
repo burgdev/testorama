@@ -207,7 +207,7 @@ async function save() {
         >
           <TorIcon
             name="plus"
-            :size="13"
+            :size="14"
           /> Add type
         </button>
         <button
@@ -318,7 +318,7 @@ async function save() {
         >
           <TorIcon
             :name="iconOf(row)"
-            :size="15"
+            :size="16"
           />
         </button>
         <div

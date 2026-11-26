@@ -97,8 +97,7 @@ import { parseReportHash, selectionReportHash, summaryReportHash, tabReportHash 
 import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
@@ -154,6 +153,7 @@ import TorSheet from '@/components/ui/TorSheet.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
 import { projectLabel } from '@/lib/nav'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunContextStore } from '@/stores/runContext'
 import { useScrollFades } from '@/composables/useScrollFades'
@@ -547,23 +547,23 @@ async function fetchSearchIndex() {
 // always-on tree was the divergence). The RESULT section stays DROPPED
 // (the header carries verdict + lifecycle + finish reason; its run
 // links live on the Meta tab now). Anatomy = the L1 detail-tab
-// vocabulary: allureIcons on every tab, Counter islands (TrTabs
-// parity).
+// vocabulary: a TorIcon registry name on every tab (Allure's glyphs —
+// TrTabs parity), Counter islands.
 type PaneTab = 'tests' | 'meta' | 'defects' | 'attachments'
 const PANE_TABS: { key: PaneTab; label: string; icon: string }[] = [
-  { key: 'tests', label: 'Tests', icon: allureIcons.lineGeneralChecklist3 },
+  { key: 'tests', label: 'Tests', icon: 'list' },
   // META (fix-meta-tab, the owner's word): the run's properties —
   // Allure's own name for the surface is "Metadata" (the awesome i18n
   // key ui.metadata); the tab reads Meta per the owner's ruling.
-  { key: 'meta', label: 'Meta', icon: allureIcons.lineGeneralInfoCircle },
+  { key: 'meta', label: 'Meta', icon: 'info' },
   // DEFECTS: the run-scoped triage master-detail (this change) — the
   // run's defects + the merge-candidate suggestions, the tests of the
   // selected defect in the right plane
-  { key: 'defects', label: 'Defects', icon: allureIcons.lineDevBug2 },
+  { key: 'defects', label: 'Defects', icon: ENTITY_GLYPH.defects },
   // ATTACHMENTS: ONLY the run's globals (the owner: "Attachments
   // should only show Global Attachments") — attachments + captures
   // left, the clicked one previewing right; global errors fold below
-  { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
+  { key: 'attachments', label: 'Attachments', icon: 'attachment' },
 ]
 const PANE_TAB_KEYS: readonly string[] = PANE_TABS.map((t) => t.key)
 
@@ -988,11 +988,15 @@ function toggleFailuresQuick() {
   flatChoice.value = 'flat' // the per-case view: the census grouped by case
 }
 
+/** the status-TRANSITION quick filter's glyphs: Allure's own status-change
+ *  marks under their REPORT-EXCEPTION names (the registry's `status-*`
+ *  aliases — fix-icon-consistency F3; `regressed` is the DEFECT
+ *  header's own regression marker, a different surface) */
 const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: string; hint: string }[] = [
-  { value: 'new', label: 'New', icon: allureIcons.lineAlertsNew, hint: 'First appearance of this case' },
-  { value: 'fixed', label: 'Fixed', icon: allureIcons.lineAlertsFixed, hint: 'Passes now, failed or broken before' },
-  { value: 'regressed', label: 'Regressed', icon: allureIcons.lineAlertsRegressed, hint: 'Failed now, passed or broken before' },
-  { value: 'malfunctioned', label: 'Malfunctioned', icon: allureIcons.lineAlertsMalfunctioned, hint: 'Broken now, passed or failed before' },
+  { value: 'new', label: 'New', icon: 'status-new', hint: 'First appearance of this case' },
+  { value: 'fixed', label: 'Fixed', icon: 'status-fixed', hint: 'Passes now, failed or broken before' },
+  { value: 'regressed', label: 'Regressed', icon: 'status-regressed', hint: 'Failed now, passed or broken before' },
+  { value: 'malfunctioned', label: 'Malfunctioned', icon: 'status-malfunctioned', hint: 'Broken now, passed or failed before' },
 ]
 
 /** THE WIRE HALF, CHAIN-AWARE (task 6, the OR bug): each OR-chain
@@ -3192,7 +3196,7 @@ const durationText = computed(() => {
   >
     <TorIcon
       name="external"
-      :size="18"
+      :size="20"
     />
     <div class="rp-linkcard-body">
       <p class="rp-linkcard-title">
@@ -3596,7 +3600,7 @@ const durationText = computed(() => {
                   >
                     <TorIcon
                       name="tag"
-                      :size="13"
+                      :size="12"
                     />
                   </button>
                 </template>
@@ -3683,9 +3687,9 @@ const durationText = computed(() => {
                   data-testid="quick-failures"
                   @click="toggleFailuresQuick"
                 >
-                  <PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineAlertsAlertCircle, size: 'xs' }"
+                  <TorIcon
+                    name="alert"
+                    :size="12"
                   />
                   <span class="rp-qbtn-text">Failures</span>
                 </button>
@@ -3698,9 +3702,9 @@ const durationText = computed(() => {
                   data-testid="quick-retry"
                   @click="toggleRetry"
                 >
-                  <PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                  <TorIcon
+                    name="refresh"
+                    :size="12"
                   />
                   <span class="rp-qbtn-text">Retry</span>
                 </button>
@@ -3713,9 +3717,9 @@ const durationText = computed(() => {
                   data-testid="quick-flaky"
                   @click="toggleFlaky"
                 >
-                  <PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+                  <TorIcon
+                    name="flaky"
+                    :size="12"
                   />
                   <span class="rp-qbtn-text">Flaky</span>
                 </button>
@@ -3732,9 +3736,9 @@ const durationText = computed(() => {
                   data-testid="quick-defect"
                   @click="toggleDefectOnly"
                 >
-                  <PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
+                  <TorIcon
+                    :name="ENTITY_GLYPH.defects"
+                    :size="12"
                   />
                   <span class="rp-qbtn-text">Defect</span>
                 </button>
@@ -3754,9 +3758,9 @@ const durationText = computed(() => {
                         title="Filter by status transition (vs the previous run)"
                         data-testid="quick-transition"
                       >
-                        <PreactIsland
-                          :comp="SvgIcon"
-                          :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
+                        <TorIcon
+                          :name="(TRANSITIONS.find((t) => t.value === transition)?.icon ?? 'timeline')"
+                          :size="12"
                         />
                         <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
                         <span class="rp-caret">▾</span>
@@ -3774,9 +3778,9 @@ const durationText = computed(() => {
                         :data-testid="`transition-${t.value}`"
                         @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
                       >
-                        <PreactIsland
-                          :comp="SvgIcon"
-                          :island-props="{ id: t.icon, size: 'xs' }"
+                        <TorIcon
+                          :name="t.icon"
+                          :size="12"
                         />
                         <span class="rp-pop-label">{{ t.label }}</span>
                         <span
@@ -3895,7 +3899,7 @@ const durationText = computed(() => {
                   >
                     <TorIcon
                       name="sitemap"
-                      :size="13"
+                      :size="14"
                     />
                     <span class="rp-arrange-name">Group</span>
                     <span class="rp-arrange-val">{{ compactGroupLabel || '…' }}</span>
@@ -3920,7 +3924,7 @@ const durationText = computed(() => {
                     <TorIcon
                       v-if="g.icon"
                       :name="g.icon"
-                      :size="13"
+                      :size="14"
                     />
                     <span class="rp-pop-label">{{ g.label }}</span>
                     <span
@@ -3947,7 +3951,7 @@ const durationText = computed(() => {
                   >
                     <TorIcon
                       name="sort"
-                      :size="13"
+                      :size="14"
                     />
                     <span class="rp-arrange-name">Sort</span>
                     <span class="rp-arrange-val">{{ orderLabel }}</span>
@@ -4029,10 +4033,10 @@ const durationText = computed(() => {
                       :title="`Sort by: ${orderLabel}`"
                       data-testid="report-order"
                     >
-                      <PreactIsland
+                      <TorIcon
                         class="rp-sort-ico"
-                        :comp="SvgIcon"
-                        :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
+                        :name="orderKey.endsWith(':desc') ? 'sort-down' : 'sort-up'"
+                        :size="12"
                       />
                       <span
                         class="rp-caret"
@@ -4090,10 +4094,10 @@ const durationText = computed(() => {
                       :title="`Sort by: ${orderLabel}`"
                       data-testid="report-order"
                     >
-                      <PreactIsland
+                      <TorIcon
                         class="rp-sort-ico"
-                        :comp="SvgIcon"
-                        :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
+                        :name="orderKey.endsWith(':desc') ? 'sort-down' : 'sort-up'"
+                        :size="12"
                       />
                       <span
                         class="rp-caret"
@@ -4488,10 +4492,10 @@ const durationText = computed(() => {
                     :title="`${a.name} (${a.mime || 'unknown type'}, ${humanBytes(a.size)}); click to preview`"
                     @click="selectAttachment(a.id)"
                   >
-                    <PreactIsland
+                    <TorIcon
                       class="rp-global-ico"
-                      :comp="SvgIcon"
-                      :island-props="{ id: allureIcons.lineFilesFileAttachment2, size: 's' }"
+                      name="attachment"
+                      :size="16"
                     />
                     <span class="rp-global-name">{{ a.name }}</span>
                     <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
@@ -4518,10 +4522,10 @@ const durationText = computed(() => {
                     :title="`${a.name} (${a.mime || 'text'}); click to preview`"
                     @click="selectAttachment(a.id)"
                   >
-                    <PreactIsland
+                    <TorIcon
                       class="rp-global-ico"
-                      :comp="SvgIcon"
-                      :island-props="{ id: allureIcons.lineFilesFile2, size: 's' }"
+                      name="file"
+                      :size="16"
                     />
                     <span class="rp-global-name">{{ a.name }}</span>
                     <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
@@ -4613,7 +4617,7 @@ const durationText = computed(() => {
           >
             <TorIcon
               name="chevron-up"
-              :size="15"
+              :size="16"
             />
           </button>
           <button
@@ -4627,7 +4631,7 @@ const durationText = computed(() => {
           >
             <TorIcon
               name="chevron-down"
-              :size="15"
+              :size="16"
             />
           </button>
         </template>
@@ -4853,7 +4857,7 @@ const durationText = computed(() => {
           >
             <TorIcon
               name="chevron-up"
-              :size="15"
+              :size="16"
             />
           </button>
           <button
@@ -4867,7 +4871,7 @@ const durationText = computed(() => {
           >
             <TorIcon
               name="chevron-down"
-              :size="15"
+              :size="16"
             />
           </button>
           <span class="rp-right-sep" />
@@ -5650,17 +5654,16 @@ const durationText = computed(() => {
 .rp-global-row.sel {
   background: var(--color-accent-bg-subtle);
 }
+/* the 18px icon slot: the class rides TorIcon's island (display:
+ * contents — no box of its own), so the slot's geometry lives on the
+ * glyph — 16px + 1px of air each side; the tone is inherited */
 .rp-global-ico {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  width: 18px;
-  height: 18px;
   color: var(--color-text-muted);
 }
-.rp-global-ico :deep(.preact-island),
 .rp-global-ico :deep(svg) {
   display: inline-flex;
+  padding: 1px;
+  box-sizing: content-box;
 }
 .rp-global-name {
   flex: 1;

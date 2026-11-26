@@ -32,7 +32,7 @@ import type { ResultDetail, ViewerStep } from '@/api/types'
 import { PreactIsland } from '@/lib/preactIsland'
 import { EMPTY_VALUE } from '@/lib/format'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
-import { StatusLabel, SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import { StatusLabel, TreeItemIcon } from '@allurereport/web-components/core'
 import {
   nameDiffSegments,
   paramDiffRows,
@@ -40,6 +40,7 @@ import {
   volatileNameMatch,
 } from './compare/comparePage'
 import TracebackView from './TracebackView.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -561,9 +562,9 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
         @click="openState = !openState"
       >
         <span class="sec-chev">
-          <PreactIsland
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+          <TorIcon
+            name="chevron-down"
+            :size="12"
           />
         </span>
         <span class="sec-title">{{ title }}</span>
@@ -670,9 +671,9 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
               <span
                 class="stage-chev"
                 aria-hidden="true"
-              ><PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+              ><TorIcon
+                name="chevron-down"
+                :size="12"
               /></span>
               <span class="stage-label">{{ group.stage === 'setup' ? 'Set up' : group.stage === 'teardown' ? 'Tear down' : 'Test body' }}</span>
               <span
@@ -722,9 +723,9 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
                     <span
                       class="step-caret-chev"
                       aria-hidden="true"
-                    ><PreactIsland
-                      :comp="SvgIcon"
-                      :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+                    ><TorIcon
+                      name="chevron-down"
+                      :size="12"
                     /></span>
                     <span
                       v-if="collapsedSteps.has(step.key) && step.changedInside > 0"

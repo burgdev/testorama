@@ -235,7 +235,7 @@ async function remove(l: DefectLinkView) {
           <h4 class="lt-group-head">
             <TorIcon
               :name="g.type.icon"
-              :size="13"
+              :size="14"
             />
             <span>{{ g.type.label }}</span>
             <span class="lt-group-count tor-nums">{{ g.links.length }}</span>
@@ -292,7 +292,7 @@ async function remove(l: DefectLinkView) {
                   @click="flipState(l, 'closed')"
                 ><TorIcon
                   name="check"
-                  :size="13"
+                  :size="14"
                 /></button>
                 <button
                   v-if="(typeOf(l)?.hasState ?? false) && !l.readOnly && l.state === 'closed'"
@@ -304,7 +304,7 @@ async function remove(l: DefectLinkView) {
                   @click="flipState(l, 'open')"
                 ><TorIcon
                   name="refresh"
-                  :size="13"
+                  :size="14"
                 /></button>
                 <a
                   v-if="safeHref(l.url)"
@@ -316,7 +316,7 @@ async function remove(l: DefectLinkView) {
                   aria-label="Open the link in a new tab"
                 ><TorIcon
                   name="external"
-                  :size="13"
+                  :size="14"
                 /></a>
                 <button
                   class="lt-iconbtn"
@@ -328,7 +328,7 @@ async function remove(l: DefectLinkView) {
                   @click="remove(l)"
                 ><TorIcon
                   name="x"
-                  :size="13"
+                  :size="14"
                 /></button>
               </span>
             </li>

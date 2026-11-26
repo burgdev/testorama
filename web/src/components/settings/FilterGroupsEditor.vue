@@ -273,7 +273,7 @@ async function commitRename(g: FilterGroup) {
         <TorIcon
           class="grip"
           name="grip"
-          :size="13"
+          :size="14"
         />
         <template v-if="editingId === g.id">
           <input
@@ -325,7 +325,7 @@ async function commitRename(g: FilterGroup) {
         >
           <TorIcon
             name="sort-up"
-            :size="13"
+            :size="14"
           />
         </button>
         <button
@@ -337,7 +337,7 @@ async function commitRename(g: FilterGroup) {
         >
           <TorIcon
             name="sort-down"
-            :size="13"
+            :size="14"
           />
         </button>
         <button
@@ -352,7 +352,7 @@ async function commitRename(g: FilterGroup) {
         >
           <TorIcon
             name="trash"
-            :size="13"
+            :size="14"
           />
         </button>
         <ConsequenceStrip
@@ -415,7 +415,7 @@ async function commitRename(g: FilterGroup) {
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         Add
       </button>

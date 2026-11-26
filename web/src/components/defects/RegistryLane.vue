@@ -988,7 +988,7 @@ const showExplainer = computed(
               <TorIcon
                 class="sort-ico"
                 :name="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
-                :size="11"
+                :size="12"
               />
               <span class="sort-text"><span class="sort-dim">Sort:</span> {{ SORT_LABELS[sortKey] }}</span>
               <span class="rl-caret">▾</span>
@@ -1574,7 +1574,7 @@ const showExplainer = computed(
               >
                 Title <TorIcon
                   :name="sortKey === 'title' ? (sortDir === 'asc' ? 'sort-up' : 'sort-down') : 'sort'"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -1589,7 +1589,7 @@ const showExplainer = computed(
               >
                 Category <TorIcon
                   :name="sortKey === 'category' ? (sortDir === 'asc' ? 'sort-up' : 'sort-down') : 'sort'"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -1604,7 +1604,7 @@ const showExplainer = computed(
               >
                 Age <TorIcon
                   :name="sortKey === 'age' ? (sortDir === 'asc' ? 'sort-up' : 'sort-down') : 'sort'"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -1619,7 +1619,7 @@ const showExplainer = computed(
               >
                 Count <TorIcon
                   :name="sortKey === 'occurrences' ? (sortDir === 'asc' ? 'sort-up' : 'sort-down') : 'sort'"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -1634,7 +1634,7 @@ const showExplainer = computed(
               >
                 Cases <TorIcon
                   :name="sortKey === 'cases' ? (sortDir === 'asc' ? 'sort-up' : 'sort-down') : 'sort'"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -1649,7 +1649,7 @@ const showExplainer = computed(
               >
                 Last found <TorIcon
                   :name="sortKey === 'lastFound' ? (sortDir === 'asc' ? 'sort-up' : 'sort-down') : 'sort'"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -1664,7 +1664,7 @@ const showExplainer = computed(
               >
                 Updated <TorIcon
                   :name="sortKey === 'updated' ? (sortDir === 'asc' ? 'sort-up' : 'sort-down') : 'sort'"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>

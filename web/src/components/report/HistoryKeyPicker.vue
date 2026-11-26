@@ -16,11 +16,11 @@
  * shape is visible before committing.
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
-import { PreactIsland } from '@/lib/preactIsland'
+
 import TorPopover from '@/components/ui/TorPopover.vue'
 import type { HistoryItem } from '@/api/types'
 import { historyColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 /** the narrow read surface this picker consumes: per-row labels + the
  *  owning run's id/properties. HistoryItem satisfies it structurally
@@ -160,9 +160,9 @@ watch(open, (on) => {
           :title="`Choose which labels and properties each attempt shows (a personal preference, remembered per project)${chosenCount ? ` — ${chosenCount} chosen` : ''}`"
           data-testid="history-key-picker-toggle"
         >
-          <PreactIsland
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineLayoutsColumns2, size: 'xs' }"
+          <TorIcon
+            name="columns"
+            :size="12"
             class="hkp-ic"
           />
           <span>columns</span>

@@ -290,7 +290,7 @@ watch(
         >
           <TorIcon
             name="refresh"
-            :size="13"
+            :size="14"
           />
           {{ scanning ? 'Scanning…' : 'Rescan values' }}
         </button>

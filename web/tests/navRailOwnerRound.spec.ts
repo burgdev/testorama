@@ -11,7 +11,9 @@
  *
  * What this spec pins:
  *   1. the rail's expanded rows read [label][chip][icon] with the icon
- *      at 18px and the label at --tor-text-md (the size bump, normal
+ *      at the icon ladder's `l` rung — 20px, --tor-icon-l (fix-icon-
+ *      consistency 2.6 moved the rail's 18 onto the ladder) — and the
+ *      label at --tor-text-md (the size bump, normal
  *      mode only — mini keeps the ratified 16px)
  *   2. the (i) info concept on the build stamp (never the question mark)
  *   3. the popover's WIDTH LAW (the vertical-text bug: `left` beyond the
@@ -151,16 +153,17 @@ describe('owner round (a): rows read from the LEFT; the rail holds ONE glyph gri
     expect(cssBlock(AppSource, '.sidenav.mini .collapse-toggle')).toContain('left: calc(100% - 8px)')
   })
 
-  it('ONE glyph grid: icons render at 18px in BOTH states (fix-nav-selectors — the owner 2026-11-16: "the icons are not the same size")', async () => {
+  it('ONE glyph grid: icons render at the ladder’s `l` rung in BOTH states (fix-nav-selectors — the owner 2026-11-16: "the icons are not the same size"; 20px — fix-icon-consistency 2.6)', async () => {
     const w = await mountApp()
     const first = w.findAll('ul li .nav-item .nav-icon svg')[0]
-    expect(first?.attributes('style')).toContain('width: 18px')
-    // collapse to mini: the SAME 18px grid — a state toggle must never
+    // sized THROUGH the ladder token (TorIcon): one rung, 20px
+    expect(first?.attributes('style')).toContain('width: var(--tor-icon-l)')
+    // collapse to mini: the SAME rung — a state toggle must never
     // resize (or move) a glyph; the slot geometry pins the position
     await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
     await flushPromises()
     const miniIcon = w.findAll('ul li .nav-item .nav-icon svg')[0]
-    expect(miniIcon?.attributes('style')).toContain('width: 18px')
+    expect(miniIcon?.attributes('style')).toContain('width: var(--tor-icon-l)')
     w.unmount()
   })
 

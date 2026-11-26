@@ -34,14 +34,14 @@ import type { ListEnvelope, ResultItem, TestRunItem, TreeLevelCap, TreeNode, Tre
 import { humanDuration } from '@/lib/format'
 
 import { awesomeStyleUrl } from '@/lib/reportStyles'
-import { PreactIsland } from '@/lib/preactIsland'
-import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
+
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ReportViewer from '@/components/report/ReportViewer.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
 import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { shortId } from '@/lib/entityId'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -396,9 +396,9 @@ const awesomeHref = computed(
         data-testid="compare-nav-toggle"
         @click="toggleNav"
       >
-        <PreactIsland
-          :comp="SvgIcon"
-          :island-props="{ id: navVisible ? allureIcons.lineLayoutsLayoutTop : allureIcons.lineLayoutsColumns2, size: 's' }"
+        <TorIcon
+          :name="navVisible ? 'layout-top' : 'columns'"
+          :size="16"
         />
       </button>
       <ThemeToggle />
@@ -425,10 +425,10 @@ const awesomeHref = computed(
         data-testid="compare-nav"
       >
         <div class="nav-runs">
-          <PreactIsland
+          <TorIcon
             class="nav-runs-icon"
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineHelpersPlayCircle, size: 's' }"
+            name="play-circle"
+            :size="16"
           />
           <span class="nav-runs-label">Run</span>
           <!-- S-C3 #1 (audit cluster 2): the shell's run-picker INPUT is

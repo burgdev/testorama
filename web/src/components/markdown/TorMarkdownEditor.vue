@@ -386,7 +386,7 @@ function onKeydown(e: KeyboardEvent) {
         >
           <TorIcon
             :name="t.icon"
-            :size="13"
+            :size="14"
           />
         </button>
       </div>
@@ -448,7 +448,7 @@ function onKeydown(e: KeyboardEvent) {
         >
           <TorIcon
             name="x"
-            :size="11"
+            :size="12"
           />
         </button>
       </span>

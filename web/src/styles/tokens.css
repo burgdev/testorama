@@ -107,6 +107,20 @@
   --tor-control-pad-x: 12px;
   --tor-control-gap: 8px;
 
+  /* THE ICON LADDER (fix-icon-consistency F4): the five rungs every
+   * TorIcon may draw at — xs 12 (inline beside 12px text, chips,
+   * tab strips, tree markers), s 14 (table rows, sort headers,
+   * toolbar buttons), m 16 (controls, section headers — the default),
+   * l 20 (the rail, prominent actions), xl 24 (empty states only).
+   * TorIcon's `size` prop is this union, typed — a 13 or an 18 does not
+   * compile — and it sizes the glyph THROUGH these tokens, so one rung
+   * moves every glyph on it. Nine sizes were in use before (10–20). */
+  --tor-icon-xs: 12px;
+  --tor-icon-s: 14px;
+  --tor-icon-m: 16px;
+  --tor-icon-l: 20px;
+  --tor-icon-xl: 24px;
+
   /* density: 14px cells need the air — 32 → 34 (§6.3); controls stay 32 */
   --tor-row-height: 34px;
 
@@ -236,9 +250,11 @@
    * glyph's size (one --tor-nav-glyph) nor its position (the 56px
    * mini rail's true center IS the expanded rail's icon column).
    * The gap token is the rail's ONLY vertical rhythm: rows inside a
-   * group, groups, and the tail's separator margins all read it. */
+   * group, groups, and the tail's separator margins all read it. The
+   * glyph size is the icon ladder's `l` rung (20px — the JS twin is
+   * App.vue's NAV_GLYPH; fix-icon-consistency 2.6 moved 18 → 20). */
   --tor-nav-rail-w: 56px;
-  --tor-nav-glyph: 18px;
+  --tor-nav-glyph: 20px;
   --tor-nav-slot: 24px;
   --tor-nav-slot-inset: 16px;
   --tor-nav-gap: 4px;

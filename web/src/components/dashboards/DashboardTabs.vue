@@ -880,7 +880,7 @@ defineExpose({
                   >
                     <TorIcon
                       :name="r.pinned ? 'pin' : 'pin-off'"
-                      :size="13"
+                      :size="14"
                     />
                   </button>
                 </li>
@@ -991,7 +991,7 @@ defineExpose({
           >
             <TorIcon
               name="pencil"
-              :size="13"
+              :size="12"
             />
             Edit needs a wider screen
           </p>
@@ -1047,7 +1047,7 @@ defineExpose({
                 >
                   <TorIcon
                     :name="r.pinned ? 'pin' : 'pin-off'"
-                    :size="13"
+                    :size="14"
                   />
                 </button>
               </li>

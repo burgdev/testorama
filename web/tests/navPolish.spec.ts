@@ -45,8 +45,12 @@ beforeEach(() => {
   setActivePinia(createPinia())
 })
 
-/** the island props TorIcon forwards to the vendored SvgIcon */
-function islandPropsOf(name: string, size = 18): Record<string, unknown> {
+/** the island props TorIcon forwards to the vendored SvgIcon (the rail's
+ *  rung: 20 — the icon ladder's `l`, fix-icon-consistency 2.6; `size` is
+ *  typed to the ladder, so an 18 no longer compiles — the parameter
+ *  spells the union here rather than importing it: a .ts file reads a
+ *  .vue module through the generic *.vue shim) */
+function islandPropsOf(name: string, size: 12 | 14 | 16 | 20 | 24 = 20): Record<string, unknown> {
   const w = mount(TorIcon, { props: { name, size } })
   const island = w.findComponent(PreactIsland)
   expect(island.exists()).toBe(true)

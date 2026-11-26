@@ -26,8 +26,10 @@
  *
  * Plus the raw-Allure RATCHET (§2d.3): the count of files referencing
  * raw `allureIcons.*` outside TorIcon.vue must never RISE above the
- * baseline this change leaves (the full migration is the S3 item in
- * add-design-system; this change only lowers it).
+ * baseline this change leaves. fix-icon-consistency CLOSED it: every
+ * bypass migrated through the registry, the baseline is 0 — and the
+ * design-system law L24 (tests/designSystemLaw.spec.ts) now fails the
+ * gate on the first new reference with the site named.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -288,21 +290,21 @@ describe('glyphLaw 5 — DEFECT_STATE_GLYPH completeness (the §2a table)', () =
 })
 
 describe('glyphLaw 6 — the raw-Allure ratchet (§2d.3)', () => {
-  it('files referencing raw allureIcons.* outside TorIcon.vue never rise above the baseline', () => {
-    // BASELINE (this change's commit): the count this change leaves
-    // (the audit counted 29; DefectTooltip's raw import left the file
-    // entirely). The full migration to TorIcon is add-design-system's
-    // S3 item — this change only lowers the number.
-    const BASELINE = 28
-    let files = 0
+  it('no file references raw allureIcons.* outside TorIcon.vue (the ratchet is closed at 0)', () => {
+    // BASELINE: 0 since fix-icon-consistency (it was 28 when the
+    // fix-defect-icon-system round left it — the audit then counted 128
+    // references in 28 files, all migrated through the registry). The
+    // gate can never rise again: the registry is the only importer.
+    const BASELINE = 0
+    const files: string[] = []
     for (const f of walkSrc()) {
       if (rel(f) === 'src/components/ui/TorIcon.vue') continue
-      if (read(f).includes('allureIcons.')) files++
+      if (read(f).includes('allureIcons.')) files.push(rel(f))
     }
     expect(
       files,
-      `${files} files import raw allureIcons.* (baseline ${BASELINE}) — migrate through TorIcon or raise the baseline consciously in this spec`,
-    ).toBeLessThanOrEqual(BASELINE)
+      `${files.length} files import raw allureIcons.* (baseline ${BASELINE}): ${files.join(', ')} — migrate through TorIcon or torAllureId`,
+    ).toEqual([])
   })
 })
 
@@ -339,40 +341,69 @@ describe('glyphLaw 7 — the lifecycle sources exist in the pinned package', () 
  *  the defect-OPEN glyph while every reserved name stayed clean. The
  *  pin is therefore by SOURCE, not name: each of the five lifecycle
  *  SVG sources may be mapped by its ONE lifecycle name and nothing
- *  else in the registry. (Allure's own status-change marks on REPORT
- *  surfaces — the transitions quick-filters, the new-fails/untriaged
- *  chips — reference the raw ids outside the registry and are report
- *  parity by the written ruling, DESIGN §2a; this pin governs the
- *  registry's name→source table only.) */
+ *  else in the registry.
+ *
+ *  THE REPORT-EXCEPTION ALLOWLIST (fix-icon-consistency 3.3): Allure's
+ *  own status-change marks on REPORT surfaces — the run report's
+ *  transition quick filter — are report parity by the written ruling
+ *  (DESIGN.md §2a). They used to escape this pin by referencing the RAW
+ *  ids outside the registry; now they are NAMED registry aliases and
+ *  the exception is this explicit, tested list: `status-new` shares
+ *  lineAlertsNew with `defect-new`, `status-fixed` shares
+ *  lineAlertsFixed with `defect-fixed`. Nothing else may alias a
+ *  lifecycle source. */
 describe('glyphLaw 8 — the lifecycle sources are exclusive (pin by source)', () => {
-  it('each of the five lifecycle SVG sources maps from exactly its lifecycle name', () => {
-    const EXCLUSIVE: Record<string, string> = {
-      // allure source id → the one registry name allowed to map it
-      lineAlertsNew: 'defect-new',
-      lineShapesDotCircle: 'defect-open',
-      lineAlertsFixed: 'defect-fixed',
-      solidCheckCircle: 'defect-closed',
-      solidMinusCircle: 'defect-invalid',
+  it('each of the five lifecycle SVG sources maps from its lifecycle name and only the listed report aliases', () => {
+    // allure source id → EVERY registry name allowed to map it: the
+    // lifecycle name first, then the report-exception aliases
+    const EXCLUSIVE: Record<string, string[]> = {
+      lineAlertsNew: ['defect-new', 'status-new'],
+      lineShapesDotCircle: ['defect-open'],
+      lineAlertsFixed: ['defect-fixed', 'status-fixed'],
+      solidCheckCircle: ['defect-closed'],
+      solidMinusCircle: ['defect-invalid'],
+    }
+    // the report aliases, by name → the status-family source they wear
+    const REPORT_ALIASES: Record<string, string> = {
+      'status-new': 'lineAlertsNew',
+      'status-fixed': 'lineAlertsFixed',
+      // these two sources are no lifecycle glyph's — a second name on
+      // them breaks nothing; listed so the family is whole and tested
+      'status-regressed': 'lineAlertsRegressed',
+      'status-malfunctioned': 'lineAlertsMalfunctioned',
     }
     // every name→source pair on the registry's allure side
     const bySource = new Map<string, string[]>()
-    for (const m of torSource.matchAll(/'?([\w-]+)'?:\s*allureIcons\.(\w+)/g)) {
+    for (const m of torSource.matchAll(/'?(\w[\w-]*)'?:\s*allureIcons\.(\w+)/g)) {
       const names = bySource.get(m[2]) ?? []
       names.push(m[1])
       bySource.set(m[2], names)
     }
+    for (const [alias, source] of Object.entries(REPORT_ALIASES)) {
+      // the alias EXISTS in the registry under its own name …
+      expect(bySource.get(source), `the report alias '${alias}' maps allureIcons.${source}`).toContain(alias)
+      // … and where its source is a lifecycle glyph's, it is on the allowlist
+      const allowed = EXCLUSIVE[source]
+      if (allowed) expect(allowed, `'${alias}' shares a lifecycle source — it must be listed`).toContain(alias)
+    }
+    // no stale allowlist entry: every listed name is the lifecycle name
+    // itself or a real report alias
+    for (const allowed of Object.values(EXCLUSIVE))
+      for (const name of allowed)
+        expect(name.startsWith('defect-') || name in REPORT_ALIASES, `'${name}' is listed but is no report alias`).toBe(true)
+
     for (const [source, allowed] of Object.entries(EXCLUSIVE)) {
       // the guard against vacuous passes: the lifecycle name itself
       // must be FOUND mapping its source (a broken regex must fail,
       // not silently pass)
       expect(
         bySource.get(source),
-        `allureIcons.${source} must be mapped by '${allowed}' — the walk found nothing; the TorIcon registry table changed shape`,
-      ).toContain(allowed)
-      const names = (bySource.get(source) ?? []).filter((n) => n !== allowed)
+        `allureIcons.${source} must be mapped by '${allowed[0]}' — the walk found nothing; the TorIcon registry table changed shape`,
+      ).toContain(allowed[0])
+      const names = (bySource.get(source) ?? []).filter((n) => !allowed.includes(n))
       expect(
         names,
-        `allureIcons.${source} is the ${allowed} source alone — these names alias it too: ${names.join(', ')}. ` +
+        `allureIcons.${source} is mapped only by ${allowed.join(' / ')} — these names alias it too: ${names.join(', ')}. ` +
           'The circle family is the defect lifecycle\'s alone (DESIGN §2a/§2e): pick a non-lifecycle glyph.',
       ).toEqual([])
     }

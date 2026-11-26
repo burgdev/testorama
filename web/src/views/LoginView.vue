@@ -266,7 +266,7 @@ async function submit() {
         >
           <TorIcon
             name="alert"
-            :size="13"
+            :size="14"
           />
           {{ error }}
         </p>
@@ -327,7 +327,7 @@ async function submit() {
         >
           <TorIcon
             name="alert"
-            :size="13"
+            :size="14"
           />
           {{ ssoError }}
         </p>

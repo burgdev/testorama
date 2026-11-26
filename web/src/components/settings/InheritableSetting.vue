@@ -244,7 +244,7 @@ const showSelector = computed(() => props.scope !== 'global')
     >
       <TorIcon
         name="link"
-        :size="11"
+        :size="12"
         class="eff-ic"
       />
       <span class="eff-val tor-mono">{{ effText }}</span>
@@ -275,7 +275,7 @@ const showSelector = computed(() => props.scope !== 'global')
         <TorIcon
           v-if="row.wins"
           name="check"
-          :size="11"
+          :size="12"
           class="win-ic"
         />
         <span class="chain-name">{{ row.name }}</span>

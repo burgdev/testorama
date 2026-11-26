@@ -70,7 +70,7 @@ import { parseFs } from '@/composables/useOverlayRoute'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Button, Counter, Heading, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
+import { Button, Counter, Heading, StatusLabel, Tag, TreeItemIcon, ArrowButton } from '@allurereport/web-components/core'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -96,6 +96,7 @@ import { historyFilterHints, matchesHistory } from '@/lib/historyFilter'
 import { expansionOf, sharedFixturesHidden } from './stepExpansion'
 import { stageHasFailure, stageSpanMs } from './stageTiming'
 import { shortId } from '@/lib/entityId'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
 
 // The /core import above evaluates the design system's theme module,
 // which writes data-theme on <html> at import time (its own storage key,
@@ -210,30 +211,30 @@ onBeforeUnmount(() => {
  // ride the countable tabs
 
 /** TAB ICONS (item 14): awesome's own tabs carry none — icons are the
- *  user's explicit order, so they come from allureIcons first (the icon
- *  law: one visual language with the embedded reports); Lucide (TorIcon)
- *  is the documented fallback where allureIcons lacks the concept.
- *  fix-compare-unified M5: Matrix gets its OWN glyph (grid-3x3 via
- *  TorIcon) — switch-vertical stays the SORT concept it already serves
- *  (one icon per concept; the collision was the review's finding). */
-type TabDef = { key: Tab; label: string; icon?: string; torIcon?: string }
+ *  user's explicit order, so they wear the TorIcon registry: Allure's
+ *  glyphs first (the icon law: one visual language with the embedded
+ *  reports); the Lucide side where the allure set lacks the concept.
+ *  fix-compare-unified M5: Matrix gets its OWN glyph (grid-3x3) —
+ *  switch-vertical stays the SORT concept it already serves (one icon
+ *  per concept; the collision was the review's finding). */
+type TabDef = { key: Tab; label: string; icon?: string }
 type Tab = 'summary' | 'defects' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
 const TABS: TabDef[] = [
-  { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
+  { key: 'summary', label: 'Summary', icon: 'list' },
   // THE TEST'S DEFECT TAB (fix-report-defects-ux task 3, the owner:
   // "I also want to see a defect tab when I open a test, I would
   // most time expect a defect for each test"): the per-test defect
   // surface sits SECOND — the owner expects a defect on most failing
   // tests, so the tab is always reachable, one click from the open
-  { key: 'defects', label: 'Defects', icon: allureIcons.lineDevBug2 },
-  { key: 'history', label: 'History', icon: allureIcons.lineTimeClockStopwatch },
-  { key: 'matrix', label: 'Matrix', torIcon: 'matrix-grid' },
-  { key: 'retries', label: 'Retries', icon: allureIcons.lineArrowsRefreshCcw1 },
+  { key: 'defects', label: 'Defects', icon: ENTITY_GLYPH.defects },
+  { key: 'history', label: 'History', icon: 'clock' },
+  { key: 'matrix', label: 'Matrix', icon: 'matrix-grid' },
+  { key: 'retries', label: 'Retries', icon: 'refresh' },
   // FIX-ROUND RULING (opus review P1-2, DESIGN §2e): Metrics wears the
   // GAUGE, never the bar-chart square (the Dashboards entity source
   // — metrics ≠ dashboards); same ruling as CaseDetailView's tab
-  { key: 'metrics', label: 'Metrics', torIcon: 'gauge' },
-  { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
+  { key: 'metrics', label: 'Metrics', icon: 'gauge' },
+  { key: 'attachments', label: 'Attachments', icon: 'attachment' },
 ]
 
 /** M7 (?tab= in the URL): the active tab rides route.query.tab — read
@@ -466,16 +467,19 @@ onMounted(async () => {
 })
 
 /** TrSeverity parity: glyph + bold capitalized text — no box (the old
- * neutral-light Tag read as a debug marker; sonnet+opus critiques) */
+ * neutral-light Tag read as a debug marker; sonnet+opus critiques).
+ * TorIcon registry names: the double chevrons bracket the singles —
+ * one family, one source (fix-icon-consistency 2.5: these were raw
+ * Allure icon-id strings fed to a SvgIcon island). */
 const SEVERITY_ICONS: Record<string, string> = {
-  blocker: 'line-arrows-chevron-up-double',
-  critical: 'line-arrows-chevron-up',
-  normal: 'line-general-equal',
-  minor: 'line-arrows-chevron-down',
-  trivial: 'line-arrows-chevron-down-double',
+  blocker: 'chevron-up-double',
+  critical: 'chevron-up',
+  normal: 'equal',
+  minor: 'chevron-down',
+  trivial: 'chevron-down-double',
 }
 const severityIcon = computed(
-  () => SEVERITY_ICONS[severity.value.toLowerCase()] ?? 'line-general-x-close',
+  () => SEVERITY_ICONS[severity.value.toLowerCase()] ?? 'x',
 )
 const severityLabel = computed(() => severity.value.charAt(0).toUpperCase() + severity.value.slice(1))
 
@@ -1333,7 +1337,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
     >
       <TorIcon
         name="alert"
-        :size="15"
+        :size="16"
       />
       <span>Detail failed to load: {{ error }}</span>
       <button
@@ -1401,9 +1405,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               aria-label="Previous test"
               @click="neighbors.prev && emit('navigate', neighbors.prev.id)"
             >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronUp, size: 'xs' }"
+              <TorIcon
+                name="chevron-up"
+                :size="12"
               />
             </button>
             <span class="info-pager-pos">{{ neighbors.index }} / {{ neighbors.total }}</span>
@@ -1415,9 +1419,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               aria-label="Next test"
               @click="neighbors.next && emit('navigate', neighbors.next.id)"
             >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+              <TorIcon
+                name="chevron-down"
+                :size="12"
               />
             </button>
           </span>
@@ -1478,10 +1482,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :title="`Severity: ${severity}`"
             data-testid="result-severity-chip"
           >
-            <PreactIsland
+            <TorIcon
               class="severity-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: severityIcon, size: 's' }"
+              :name="severityIcon"
+              :size="16"
             />
             <span class="severity-name">{{ severityLabel }}</span>
           </span>
@@ -1504,10 +1508,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :title="fullDate"
             data-testid="info-duration-row"
           >
-            <PreactIsland
+            <TorIcon
               class="info-dur-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineTimeClockStopwatch, size: 's' }"
+              name="clock"
+              :size="16"
             />
             <span
               v-if="setupDuration"
@@ -1574,17 +1578,11 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :data-testid="`detail-tab-${t.key}`"
             @click="activeTab = t.key"
           >
-            <PreactIsland
+            <TorIcon
               v-if="t.icon"
               class="tab-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: t.icon, size: 'xs' }"
-            />
-            <TorIcon
-              v-else-if="t.torIcon"
-              class="tab-icon"
-              :name="t.torIcon"
-              :size="13"
+              :name="t.icon"
+              :size="12"
             />
             <span class="tab-label">{{ t.label }}</span>
             <PreactIsland
@@ -1765,24 +1763,24 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 aria-hidden="true"
                 :class="{ closed: !setupOpen }"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                <TorIcon
+                  name="chevron-down"
+                  :size="16"
                 />
               </span>
-              <PreactIsland
+              <TorIcon
                 class="steps-head-icon"
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineTimeClockStopwatch, size: 's' }"
+                name="clock"
+                :size="16"
               />
               <span class="steps-title">Set up</span>
               <span
                 class="steps-head-arrow"
                 aria-hidden="true"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                <TorIcon
+                  name="chevron-down"
+                  :size="16"
                 />
               </span>
               <PreactIsland
@@ -1812,9 +1810,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               data-testid="shared-fixture-toggle"
               @click="sharedFixturesHidden = !sharedFixturesHidden"
             >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineGeneralEye, size: 's' }"
+              <TorIcon
+                name="report-eye"
+                :size="16"
               />
             </button>
           </div>
@@ -1869,24 +1867,24 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               aria-hidden="true"
               :class="{ closed: !testOpen }"
             >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+              <TorIcon
+                name="chevron-down"
+                :size="16"
               />
             </span>
-            <PreactIsland
+            <TorIcon
               class="steps-head-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineHelpersPlayCircle, size: 's' }"
+              name="play-circle"
+              :size="16"
             />
             <span class="steps-title">Test body</span>
             <span
               class="steps-head-arrow"
               aria-hidden="true"
             >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+              <TorIcon
+                name="chevron-down"
+                :size="16"
               />
             </span>
             <PreactIsland
@@ -1988,10 +1986,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           data-testid="composed-steps-empty"
         >
           <div class="steps-empty-wrapper">
-            <PreactIsland
+            <TorIcon
               class="steps-empty-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineDevCodeSquare, size: 'xl' }"
+              name="code-square"
+              :size="24"
             />
             <span class="steps-empty-text">No test steps to display</span>
           </div>
@@ -2015,24 +2013,24 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 aria-hidden="true"
                 :class="{ closed: !teardownOpen }"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                <TorIcon
+                  name="chevron-down"
+                  :size="16"
                 />
               </span>
-              <PreactIsland
+              <TorIcon
                 class="steps-head-icon"
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineHelpersFlag, size: 's' }"
+                name="flag"
+                :size="16"
               />
               <span class="steps-title">Tear down</span>
               <span
                 class="steps-head-arrow"
                 aria-hidden="true"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+                <TorIcon
+                  name="chevron-down"
+                  :size="16"
                 />
               </span>
               <PreactIsland
@@ -2060,9 +2058,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               data-testid="shared-fixture-toggle-teardown"
               @click="sharedFixturesHidden = !sharedFixturesHidden"
             >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineGeneralEye, size: 's' }"
+              <TorIcon
+                name="report-eye"
+                :size="16"
               />
             </button>
           </div>
@@ -2323,9 +2321,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :class="{ open: runExpanded(run) }"
                   aria-hidden="true"
                 >
-                  <PreactIsland
-                    :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+                  <TorIcon
+                    name="chevron-down"
+                    :size="12"
                   />
                 </span>
                 <span class="tor-nums">×{{ run.attempts.length }}</span>
@@ -2935,13 +2933,12 @@ button.tag-chip:hover {
  * BOLD body ("20ms · 12s · 2ms"). The plain bold total stays for docs
  * without any stage timing. */
 .info-dur-icon {
-  display: inline-flex;
   color: var(--color-text-secondary);
-  margin-right: 2px;
 }
-.info-dur-icon :deep(.preact-island),
+/* the island is display: contents (TorIcon): the glyph carries the gap */
 .info-dur-icon :deep(svg) {
   display: inline-flex;
+  margin-right: 2px;
 }
 .dur-body {
   color: var(--color-text-primary);

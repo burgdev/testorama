@@ -12,8 +12,18 @@
  *      search/kebab/external/retry/download) resolve to exactly one
  *      icon each, from the allure set where it exists
  *   4. TorIcon renders an <svg> for both paths (allure + Lucide)
+ *   5. (fix-icon-consistency) the reassignments: download is Allure's
+ *      cloud, the eye PAIR is Lucide (report-eye keeps Allure's eye for
+ *      report surfaces), the new names exist, torAllureId answers only
+ *      for the Allure side, and `size` is typed to the ladder (an
+ *      off-ladder size is a compile error — the prop type pinned at
+ *      the source, the rungs pinned on the rendered svg)
+ *   6. THE STROKE LAW, RENDERED: every Allure line glyph computes
+ *      vector-effect: non-scaling-stroke, stroke-width: 1.5 and
+ *      stroke-opacity: 1 through the component's own rule; the fill
+ *      exempts never match it
  */
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,6 +47,14 @@ function walkSrc(dir: string = SRC): string[] {
 // contract — but the SOURCE is the law, so the spec reads it to keep
 // the split honest (a name moving sides without a comment update
 // should fail here, not in a review)
+/** TorIcon.vue's NAMED export. An SFC's `<script>` export is invisible
+ *  to the generic `*.vue` shim a .ts file reads .vue modules through
+ *  (only vue-tsc sees it), so the function comes off a loosely typed
+ *  dynamic import — the assertions below are its contract. */
+const { torAllureId } = (await import('@/components/ui/TorIcon.vue')) as unknown as {
+  torAllureId: (name: string) => string
+}
+
 const source = await import('node:fs').then((fs) =>
   fs.readFileSync('src/components/ui/TorIcon.vue', 'utf8'),
 )
@@ -110,8 +128,12 @@ describe('TorIcon registry — allureIcons first, Lucide fallback', () => {
     expectAllure('search', 'lineGeneralSearchMd')
     expectAllure('external', 'lineGeneralLinkExternal')
     expectAllure('refresh', 'lineArrowsRefreshCcw1')
+    // DOWNLOAD IS THE CLOUD (fix-icon-consistency 1.3): one concept, one
+    // glyph — the report's attachment surfaces wore Allure's download
+    // cloud; the chrome's Lucide tray arrow was the double
+    expectAllure('download', 'lineGeneralDownloadCloud')
     // the documented Lucide fallbacks (verified absent from 3.22.1)
-    for (const fallback of ['download', 'more', 'chevron-left']) {
+    for (const fallback of ['more', 'chevron-left']) {
       expect(lucideNames, `concept ${fallback} should be a Lucide fallback`).toContain(fallback)
       expect(
         allureEntries.find(([k]) => k === fallback),
@@ -151,8 +173,8 @@ describe('TorIcon registry — allureIcons first, Lucide fallback', () => {
     // SvgIcon's components default width/height to 1em and expect CSS
     // (their size-* classes) to size them; TorIcon pins the pixel size
     // via inline style, which beats any class in every real browser
-    expect(svg!.style.width).toBe('14px')
-    expect(svg!.style.height).toBe('14px')
+    expect(svg!.style.width).toBe('var(--tor-icon-s)')
+    expect(svg!.style.height).toBe('var(--tor-icon-s)')
     // stroke color follows the surrounding text, like the Lucide path
     expect(svg!.innerHTML).toContain('currentColor')
   })
@@ -173,7 +195,7 @@ describe('TorIcon registry — allureIcons first, Lucide fallback', () => {
   })
 
   it('renders an svg for a documented Lucide fallback', () => {
-    const wrapper = mount(TorIcon, { props: { name: 'download', size: 16 } })
+    const wrapper = mount(TorIcon, { props: { name: 'more', size: 16 } })
     expect(wrapper.element.tagName).toBe('svg')
     expect(wrapper.element.querySelector('svg') ?? wrapper.element).toBeTruthy()
   })
@@ -246,5 +268,159 @@ describe('every icon reference in src/ resolves in the registry', () => {
 
   it("every icon: '…' literal resolves (ECharts legend shapes exempt)", () => {
     expect(bad(iconLiterals), bad(iconLiterals).join('\n')).toEqual([])
+  })
+})
+
+/** fix-icon-consistency — the registry's new contract, pinned where it
+ *  lives: the reassignments, the named bypasses, the ladder, the export,
+ *  and THE STROKE LAW rendered. */
+describe('fix-icon-consistency — one path, one stroke, one ladder', () => {
+  const sourceNow = readFileSync(join(SRC, 'components', 'ui', 'TorIcon.vue'), 'utf8')
+  /** the fill exempts, read from the source (`ALLURE_FILL = new Set([…])`) */
+  const FILL = new Set(
+    [...(/const ALLURE_FILL = new Set\(\[([\s\S]*?)\]\)/.exec(sourceNow)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map(
+      (m) => m[1]!,
+    ),
+  )
+
+  it('the eye PAIR is one source: Lucide eye beside its own eye-off; report-eye keeps Allure’s eye', () => {
+    expect(lucideNames).toContain('eye')
+    expect(lucideNames).toContain('eye-off')
+    expect(allureEntries.find(([k]) => k === 'eye')).toBeUndefined()
+    expect(allureEntries.find(([k]) => k === 'report-eye')?.[1]).toBe('lineGeneralEye')
+  })
+
+  it('the named bypasses are registry names now (each was a raw allureIcons id on an island)', () => {
+    const want: Record<string, string> = {
+      flaky: 'lineIconBomb2',
+      attachment: 'lineFilesFileAttachment2',
+      'code-square': 'lineDevCodeSquare',
+      'play-circle': 'lineHelpersPlayCircle',
+      'x-circle': 'lineGeneralXCircle',
+      equal: 'lineGeneralEqual',
+      timeline: 'lineChartsTimeline',
+      flag: 'lineHelpersFlag',
+      'corner-down-right': 'lineArrowsCornerDownRight',
+      columns: 'lineLayoutsColumns2',
+      'layout-top': 'lineLayoutsLayoutTop',
+      'chevron-up-double': 'lineArrowsChevronUpDouble',
+      'chevron-down-double': 'lineArrowsChevronDownDouble',
+      'status-new': 'lineAlertsNew',
+      'status-fixed': 'lineAlertsFixed',
+      'status-regressed': 'lineAlertsRegressed',
+      'status-malfunctioned': 'lineAlertsMalfunctioned',
+    }
+    for (const [name, key] of Object.entries(want))
+      expect(allureEntries.find(([k]) => k === name)?.[1], `${name} → allureIcons.${key}`).toBe(key)
+    // the two Lucide adds: a revision is not a retry; a bare skipped mark
+    expect(lucideNames).toContain('history')
+    expect(lucideNames).toContain('minus-bare')
+    // no `maximize` alias: its two call sites were reassigned to `fullscreen`
+    expect(registryNames.has('maximize')).toBe(false)
+    // the fill exempts are the ruled five, and they are Allure-side names
+    expect([...FILL].sort()).toEqual(['defect-closed', 'defect-invalid', 'github', 'gitlab', 'grip'])
+    for (const f of FILL) expect(allureEntries.some(([k]) => k === f), `${f} is an Allure-side name`).toBe(true)
+  })
+
+  it('torAllureId answers only for the Allure side (an Allure component takes the registry’s id)', () => {
+    expect(torAllureId('fullscreen')).toBe(allureIcons.lineLayoutsMaximize2)
+    expect(torAllureId('report-eye')).toBe(allureIcons.lineGeneralEye)
+    expect(torAllureId('more')).toBe('') // Lucide-side: no Allure id exists
+    expect(torAllureId('no-such-concept')).toBe('')
+  })
+
+  it('the size prop is typed to the ladder — an off-ladder size does not compile', async () => {
+    // THE TYPE, pinned at the source (the component is the contract, the
+    // source is the law): the prop is the ladder union, so vue-tsc rejects
+    // `:size="13"` at EVERY call site — the ~470 TorIcon tags in src/ are
+    // compile-checked, and designSystemLaw L25 names the site at the gate
+    const ladder = /export type TorIconSize = ([\w |]+)\n/.exec(sourceNow)?.[1]
+    expect(ladder?.replace(/\s+/g, ''), 'the ladder type is the five rungs').toBe('12|14|16|20|24')
+    expect(sourceNow).toContain('defineProps<{ name: string; size?: TorIconSize }>()')
+    const rung = { 12: 'xs', 14: 's', 16: 'm', 20: 'l', 24: 'xl' } as const
+    for (const size of [12, 14, 16, 20, 24] as const) {
+      const w = mount(TorIcon, { props: { name: 'x', size } })
+      await new Promise((r) => setTimeout(r, 0))
+      const svg = w.element.querySelector('svg') as SVGElement
+      // sized THROUGH the ladder token — one rung moves every glyph on it
+      expect(svg.style.width, `size ${size}`).toBe(`var(--tor-icon-${rung[size]})`)
+      expect(svg.style.height, `size ${size}`).toBe(`var(--tor-icon-${rung[size]})`)
+      w.unmount()
+    }
+  })
+
+  describe('the stroke law, rendered (F1): every Allure line glyph computes the house stroke', () => {
+    const SHAPE = 'path, circle, ellipse, line, rect, polyline, polygon'
+    /** the component's own rule, un-scoped: `.x :deep(inner) { body }` →
+     *  `.x inner { body }` — the SAME selector text and declarations the
+     *  browser receives (Vue scopes the rule with an attribute; the
+     *  attribute is the only thing removed here) */
+    function unscopedRule(head: string): { selector: string; body: string } {
+      const at = sourceNow.indexOf(head)
+      const open = sourceNow.indexOf(':deep(', at) + ':deep('.length
+      let depth = 1
+      let i = open
+      for (; depth > 0 && i < sourceNow.length; i++) {
+        if (sourceNow[i] === '(') depth++
+        else if (sourceNow[i] === ')') depth--
+      }
+      const inner = sourceNow.slice(open, i - 1)
+      const bodyStart = sourceNow.indexOf('{', i) + 1
+      return { selector: `${head} ${inner}`, body: sourceNow.slice(bodyStart, sourceNow.indexOf('}', bodyStart)) }
+    }
+    let style: HTMLStyleElement
+    let rule: { selector: string; body: string }
+
+    beforeAll(() => {
+      rule = unscopedRule('.tor-icon-allure-line')
+      style = document.createElement('style')
+      style.textContent = `${rule.selector} {${rule.body}}`
+      document.head.appendChild(style)
+    })
+    afterAll(() => style.remove())
+
+    it('the rule is the ruled one: non-scaling, 1.5px, full opacity — on the drawn shapes only', () => {
+      expect(rule.selector).toBe(
+        '.tor-icon-allure-line :is(svg, g) > :is(path, circle, ellipse, line, rect, polyline, polygon)',
+      )
+      expect(rule.body.replace(/\s+/g, ' ').trim()).toBe(
+        'vector-effect: non-scaling-stroke; stroke-width: 1.5; stroke-opacity: 1;',
+      )
+    })
+
+    for (const [name] of allureEntries) {
+      const exempt = FILL.has(name)
+      it(`allure glyph '${name}'${exempt ? ' — fill exempt: outside the rule' : ' — computes the house stroke'}`, async () => {
+        for (const size of [12, 24] as const) {
+          const w = mount(TorIcon, { props: { name, size } })
+          await new Promise((r) => setTimeout(r, 0))
+          const island = w.find('.tor-icon-allure')
+          expect(island.exists(), 'the Allure path').toBe(true)
+          const shapes = [...w.element.querySelectorAll(SHAPE)] as SVGElement[]
+          // the DRAWN shapes: direct children of the svg or of its <g>
+          // wrapper — never the shape inside <clipPath>
+          const drawn = shapes.filter((s) => /^(svg|g)$/.test(s.parentElement?.tagName ?? ''))
+          const clip = shapes.filter((s) => s.parentElement?.tagName === 'clipPath')
+          if (exempt) {
+            expect(island.classes()).toContain('tor-icon-allure-fill')
+            expect(island.classes()).not.toContain('tor-icon-allure-line')
+            for (const s of drawn)
+              expect(s.matches(rule.selector), 'a fill exempt never matches the stroke rule').toBe(false)
+          } else {
+            expect(island.classes()).toContain('tor-icon-allure-line')
+            expect(drawn.length, 'a line glyph draws at least one shape').toBeGreaterThan(0)
+            for (const s of drawn) {
+              const cs = getComputedStyle(s)
+              expect(cs.vectorEffect, `'${name}' @${size}: vector-effect`).toBe('non-scaling-stroke')
+              expect(cs.strokeWidth, `'${name}' @${size}: stroke-width`).toBe('1.5')
+              expect(cs.strokeOpacity, `'${name}' @${size}: stroke-opacity`).toBe('1')
+            }
+          }
+          for (const c of clip)
+            expect(c.matches(rule.selector), 'the clip geometry is not a stroke target').toBe(false)
+          w.unmount()
+        }
+      })
+    }
   })
 })

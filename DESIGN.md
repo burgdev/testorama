@@ -396,10 +396,222 @@ reports — notably the triage-state glyphs (`line-alerts-regressed / -fixed /
 marks (github, gitlab, bitbucket, jenkins, circleci, azure, drone, playwright) serve the
 tracker-adapter UI directly.
 
-Rules: one icon per concept (allureIcons wins when it exists there); never two different
+Rules: one icon per concept (Allure wins when it exists there); never two different
 icons for the same concept within a surface; docs site keeps Zensical's theme icons
-(theme surface). Vue consumption: import the raw SVGs from the package into a `TorIcon`
-wrapper component (tree-shakeable, no Preact runtime needed) — decided in `add-ui-shell`.
+(theme surface). Vue consumption: every glyph renders through the `TorIcon` component —
+the registry that maps a concept name to one of the two sources; `ui/TorIcon.vue` is the
+only importer of either package. The icon laws and the per-concept source table follow.
+
+### The icon laws (fix-icon-consistency, normative)
+
+> One path (TorIcon), one stroke (1.5px non-scaling, full opacity; muted is a color
+> token), one ladder (12/14/16/20/24), one glyph per concept; Allure wins where it has
+> the concept and the surface is report-shaped or the concept is Allure's; Lucide
+> carries the rest; a pair is one source unless measured equal (chevron-left, recorded).
+
+The owner's question that produced them (2026-11-26, verbatim): "How do the icon
+work? I think style is not always consistent? Do u have custom icons?" The opus icon
+audit's answer (`openspec/changes/fix-icon-consistency/AUDIT.md`): there are no
+custom-drawn icons — every glyph is Allure's or Lucide's (the five raw `<svg>` sites
+are charts or language marks). The inconsistency was real, and its cause was not the
+two-source seam: twelve Allure glyphs ignored the stroke rule (six of them
+part-transparent) and read greyed-out beside their neighbours; about 128 direct
+`allureIcons.*` references bypassed the registry (three surfaces drew cut off); one
+concept wore two glyphs in six places; nine sizes had no scale.
+
+* **One path.** Every glyph renders through `TorIcon`. The icon packages are imported
+  in `ui/TorIcon.vue` alone — no `allureIcons.*`, no `lucide-vue-next`, no raw icon
+  id, no `SvgIcon` anywhere else. Allure's own *components* that take an icon id
+  (`IconButton`, `ArrowButton`) stay where they are (allure-parity rule 2) and receive
+  the registry's export `torAllureId(name)`. Law **L24**.
+* **One stroke.** Every line glyph draws a 1.5px non-scaling stroke at full opacity.
+  The Lucide branch passes `absolute-stroke-width`; the Allure branch carries one
+  scoped rule (`.tor-icon-allure-line`) forcing `vector-effect: non-scaling-stroke;
+  stroke-width: 1.5; stroke-opacity: 1` on the drawn shapes — the vendored set is not
+  uniform (the file, the folder, the bar-chart square and maximize/minimize ship no
+  non-scaling stroke; four bake `.7` opacity and the alert ring `.56`; help, info,
+  minus and x-circle ship no stroke-width at all). Five FILLED marks are exempt by
+  name (`ALLURE_FILL`: `grip`, `defect-closed`, `defect-invalid`, `github`, `gitlab`).
+  A muted look is a color decision (`--color-icon-muted`), never an SVG property.
+  Rendered pin: every Allure glyph, `torIconRegistry.spec.ts`.
+* **One ladder.** The `size` prop is typed to the union 12 | 14 | 16 | 20 | 24 — an
+  off-ladder size is a compile error at the call site; the glyph is sized THROUGH the
+  token, so one rung moves every glyph on it. Law **L25** names the site at the gate
+  as well.
+
+  | Rung | Token | Size | For |
+  |---|---|---|---|
+  | xs | `--tor-icon-xs` | 12px | inline beside 12px text · chips · tab strips · tree markers · expand carets |
+  | s | `--tor-icon-s` | 14px | table rows · sort headers · toolbar buttons · menu items |
+  | m | `--tor-icon-m` | 16px | controls · section headers — the default |
+  | l | `--tor-icon-l` | 20px | the rail · prominent actions |
+  | xl | `--tor-icon-xl` | 24px | empty states only |
+
+* **One glyph per concept.** The audit's rulings: `download` is Allure's cloud (the
+  chrome's Lucide tray arrow was the double); the eye pair `eye` / `eye-off` is Lucide
+  as a unit, with `report-eye` keeping Allure's eye on report surfaces; `maximize` →
+  `fullscreen` (it had no registry entry and drew the missing-glyph dot in two
+  compare headers); an info toast wears `info`, never `help`; the skipped match state
+  wears `minus-bare` (the circled minus is the lifecycle's circle family); a case
+  revision wears `history` (`refresh` stays the reload action and the retry marker);
+  the run report's transition filter wears Allure's status-change marks under the
+  named `status-*` aliases — the explicit exception in glyphLaw 8's allowlist. The one
+  cross-source family is the chevrons: Allure ships no left chevron, and
+  `chevron-left` measures equal to its right/down/up (1.5px, round caps) — recorded,
+  not drift.
+* **Pinned by** `web/tests/designSystemLaw.spec.ts` (L24 one icon path, L25 names
+  resolve and sizes sit on the ladder — both empty from day one),
+  `web/tests/torIconRegistry.spec.ts` (the registry's two sides, the ladder type, the
+  stroke law rendered for every glyph), `web/tests/glyphLaw.spec.ts` (the
+  raw-`allureIcons.*` ratchet closed at 0; the lifecycle-source allowlist).
+
+### The icon source table
+
+Concept → registry name → source (**A** Allure's set · **L** Lucide · **A · fill** a
+filled mark, outside the stroke rule) → why. Four reasons: **parity** — Allure has the
+concept, or the surface is report-shaped (the parity oracle); **absent** — no Allure
+glyph (verified against the pinned 3.22.1 set); **pair** — a pair that flips on click
+is one source; **measured** — the one cross-source family, measured equal. The
+always-current, rendered sheet is `/_styleguide` → TorIcon (it reads the registry
+itself); a name added to `TorIcon.vue` joins this table in the same change.
+
+| Concept | Name | Source | Why |
+|---|---|---|---|
+| list | `list` | A | parity — list-shaped tabs and sections (Tests, Summary, Activity) |
+| check | `check` | A | parity — the concept is Allure’s |
+| minus | `minus` | A | parity — the concept is Allure’s |
+| file | `file` | A | parity — the result entity, the text attachment kind, the run-globals file rows |
+| settings | `settings` | A | parity — the concept is Allure’s |
+| sun | `sun` | A | parity — the concept is Allure’s |
+| moon | `moon` | A | parity — the concept is Allure’s |
+| monitor | `monitor` | A | parity — the concept is Allure’s |
+| search | `search` | A | parity — the concept is Allure’s |
+| x | `x` | A | parity — the concept is Allure’s |
+| chevron down | `chevron-down` | A | parity — folds, pagers, the severity "minor" mark |
+| chevron right | `chevron-right` | A | parity — the concept is Allure’s |
+| chevron up | `chevron-up` | A | parity — pagers, folds, the severity "critical" mark |
+| external | `external` | A | parity — the concept is Allure’s |
+| back | `back` | A | parity — the concept is Allure’s |
+| refresh | `refresh` | A | parity — the reload action; the retry marker |
+| alert | `alert` | A | parity — toasts, the Failures quick filter, error notes |
+| regressed | `regressed` | A | parity — the DEFECT header's own regression marker (a triangle: an alarm, not a state) |
+| help | `help` | A | parity — the help affordance (never an info toast: that is `info`) |
+| report eye | `report-eye` | A | parity — Allure's eye on REPORT surfaces (the settings toggle wears Lucide's pair) |
+| image | `image` | A | parity — the concept is Allure’s |
+| projects | `projects` | A | parity — the Projects entity (the folder) |
+| charts | `charts` | A | parity — the Dashboards entity (the bar-chart square) |
+| sort | `sort` | A | parity — the sort affordance; the compare swap (rotated) |
+| sort up | `sort-up` | A | parity — the ascending sort caret |
+| sort down | `sort-down` | A | parity — the descending sort caret |
+| fullscreen | `fullscreen` | A | parity — the concept is Allure’s |
+| exit fullscreen | `exit-fullscreen` | A | parity — the concept is Allure’s |
+| grip | `grip` | A · fill | parity — drag handles (a filled mark: outside the stroke rule) |
+| copy | `copy` | A | parity — the concept is Allure’s |
+| home | `home` | A | parity — the concept is Allure’s |
+| clock | `clock` | A | parity — TIME only (history, set-up, duration, slow) — never an entity, never a state |
+| key | `key` | A | parity — the concept is Allure’s |
+| info | `info` | A | parity — info toasts, the Meta tab |
+| link | `link` | A | parity — the concept is Allure’s |
+| download | `download` | A | parity — Allure's download cloud is the report's (the Lucide tray arrow was the double) |
+| github | `github` | A · fill | parity — the tracker brand mark (a filled mark: outside the stroke rule) |
+| gitlab | `gitlab` | A · fill | parity — the tracker brand mark (a filled mark: outside the stroke rule) |
+| defect new | `defect-new` | A | parity — the lifecycle circle grammar is Allure’s own triage set |
+| defect open | `defect-open` | A | parity — the lifecycle circle grammar is Allure’s own triage set |
+| defect fixed | `defect-fixed` | A | parity — the lifecycle circle grammar is Allure’s own triage set |
+| defect closed | `defect-closed` | A · fill | parity — the lifecycle circle grammar is Allure’s own triage set (a filled disc) |
+| defect invalid | `defect-invalid` | A · fill | parity — the lifecycle circle grammar is Allure’s own triage set (a filled disc) |
+| bug | `bug` | A | parity — the owner's 2026-11-22 ruling: the Defects entity is Allure's own bug |
+| flaky | `flaky` | A | parity — Allure's flaky mark (the tree marker, the runs list, the counters) |
+| attachment | `attachment` | A | parity — the report’s attachment surfaces |
+| code square | `code-square` | A | parity — the source/rendered toggle on attachment chips; the no-steps empty state |
+| play circle | `play-circle` | A | parity — the Test body stage mark; the video attachment kind |
+| x circle | `x-circle` | A | parity — the missed/pruned attachment kind |
+| equal | `equal` | A | parity — the severity "normal" mark (TrSeverity) |
+| timeline | `timeline` | A | parity — the Activity tab (the case, the defect) |
+| flag | `flag` | A | parity — the Tear down stage mark |
+| corner down right | `corner-down-right` | A | parity — the nested-steps count on a step row |
+| columns | `columns` | A | parity — the history columns picker; the parity view’s column toggle |
+| layout top | `layout-top` | A | parity — the parity view’s navigation-on layout |
+| chevron up double | `chevron-up-double` | A | parity — the severity "blocker" mark (the double brackets the single) |
+| chevron down double | `chevron-down-double` | A | parity — the severity "trivial" mark (the double brackets the single) |
+| status new | `status-new` | A | parity — the run report’s transition filter; shares lineAlertsNew with `defect-new` (glyphLaw 8 allowlist) |
+| status fixed | `status-fixed` | A | parity — the run report’s transition filter; shares lineAlertsFixed with `defect-fixed` (glyphLaw 8 allowlist) |
+| status regressed | `status-regressed` | A | parity — the run report’s transition filter (Allure’s status-change mark) |
+| status malfunctioned | `status-malfunctioned` | A | parity — the run report’s transition filter (Allure’s status-change mark) |
+| radio | `radio` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| shield | `shield` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| save | `save` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| star | `star` | L | pair — a pair that flips on click is one source |
+| star off | `star-off` | L | pair — a pair that flips on click is one source |
+| trash | `trash` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| pencil | `pencil` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| pause | `pause` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| play | `play` | L | absent — the Test runs entity |
+| layers | `layers` | L | absent — the Test cases entity |
+| plus | `plus` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| more | `more` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| chevron left | `chevron-left` | L | measured — Allure ships no left chevron; one family with the Allure right/down/up |
+| tag | `tag` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| plug | `plug` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| grid | `grid` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| rows | `rows` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| ungroup | `ungroup` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| database | `database` | L | absent — the Storage entity |
+| users | `users` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| user | `user` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| pin | `pin` | L | pair — a pair that flips on click is one source |
+| pin off | `pin-off` | L | pair — a pair that flips on click is one source |
+| lock | `lock` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| bookmark | `bookmark` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| filter | `filter` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| pie | `pie` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| activity | `activity` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| chevrons left | `chevrons-left` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| chevrons right | `chevrons-right` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| bell off | `bell-off` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| eye | `eye` | L | pair — Lucide's eye beside its own `eye-off`; the settings toggle flips on click |
+| eye off | `eye-off` | L | pair — a pair that flips on click is one source |
+| gauge | `gauge` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| terminal | `terminal` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| text wrap | `text-wrap` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| milestone | `milestone` | L | absent — no milestone/signpost concept (only the flag, which is the marker) |
+| compare | `compare` | L | absent — no compare concept (switch-vertical is the SORT concept) |
+| matrix grid | `matrix-grid` | L | absent — the Matrix tab needs its own glyph (switch-vertical is the SORT concept) |
+| boxes | `boxes` | L | absent — the Spaces entity (the folder is the PROJECTS concept) |
+| clipboard check | `clipboard-check` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| git branch | `git-branch` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| git pr | `git-pr` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| file text | `file-text` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| code | `code` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| message square | `message-square` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| package | `package` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| rocket | `rocket` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| book open | `book-open` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| list checks | `list-checks` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| flask | `flask` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| compass | `compass` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| hash | `hash` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| paperclip | `paperclip` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| wrench | `wrench` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| zap | `zap` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| sitemap | `sitemap` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| target | `target` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| circle dot | `circle-dot` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| video | `video` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| camera | `camera` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| ruler | `ruler` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| beaker | `beaker` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| bold | `bold` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| italic | `italic` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| strikethrough | `strikethrough` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| quote | `quote` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| reply | `reply` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| split | `split` | L | absent — no Allure glyph (checked against the 3.22.1 set) |
+| suggestion | `suggestion` | L | absent — no dashed ring in the Allure set (the candidate ring) |
+| suggestion dismissed | `suggestion-dismissed` | L | absent — no broken ring in the Allure set (the dismissed candidate) |
+| total | `total` | L | absent — no sum glyph; deliberately not a circle (the circle family is for states) |
+| history | `history` | L | absent — a case REVISION is not a retry (`refresh` is the reload action and the retry marker) |
+| minus bare | `minus-bare` | L | absent — the bare "skipped" match-state mark; the circled minus is the lifecycle circle family |
 
 ### The defect lifecycle grammar (fix-defect-icon-system §2a, normative)
 
@@ -439,9 +651,10 @@ SVG sources are EXCLUSIVE to their lifecycle names — pinned by source,
 not name (a stray registry alias may not borrow the Open glyph).
 Pinned by
 `web/tests/glyphLaw.spec.ts` (menu canonicity, entity-drift walk,
-reserved names, the lifecycle-source pin, the stopwatch law,
-state-table completeness, and the raw-`allureIcons.*` file-count
-ratchet).
+reserved names, the lifecycle-source pin with its explicit report-alias
+allowlist, the stopwatch law, state-table completeness, and the
+raw-`allureIcons.*` ratchet — closed at 0 since fix-icon-consistency:
+design-system law L24 fails the first new reference with the site named).
 
 ## Split separator (one treatment, every resizable split)
 

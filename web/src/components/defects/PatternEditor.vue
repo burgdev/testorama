@@ -1151,7 +1151,7 @@ async function clearOverride() {
               <TorIcon
                 v-if="r.loaded"
                 :name="r.match ? 'check' : 'x'"
-                :size="11"
+                :size="12"
               />
               <template v-else>·</template>
             </span>

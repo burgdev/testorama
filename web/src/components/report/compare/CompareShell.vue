@@ -24,8 +24,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+
 import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import { registerKey } from '@/components/ui/keys'
 import { useZen } from '@/composables/useZen'
@@ -193,10 +192,10 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
           :title="backLabel"
           data-testid="cmp-back"
         >
-          <PreactIsland
+          <TorIcon
             class="csh-back-icon"
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineArrowsArrowLeft, size: 'xs' }"
+            name="back"
+            :size="12"
           />
           <span>{{ backLabel }}</span>
         </router-link>
@@ -224,8 +223,8 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
           @click="zen.toggle()"
         >
           <TorIcon
-            name="maximize"
-            :size="13"
+            name="fullscreen"
+            :size="14"
           />
         </button>
         <slot name="base" />
@@ -238,10 +237,10 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
           data-testid="cmp-swap"
           @click="emit('swap')"
         >
-          <PreactIsland
+          <TorIcon
             class="csh-swap-icon"
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineArrowsSwitchVertical1, size: 's' }"
+            name="sort"
+            :size="16"
           />
         </button>
         <div
@@ -406,7 +405,9 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
   opacity: 0.4;
   cursor: default;
 }
-.csh-swap-icon {
+/* the island is display: contents (TorIcon): the orientation applies
+ * to the glyph itself */
+.csh-swap-icon :deep(svg) {
   transform: rotate(90deg);
   display: inline-flex;
 }

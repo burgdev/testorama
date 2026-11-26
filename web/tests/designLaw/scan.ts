@@ -21,6 +21,14 @@ import type { LawId } from './laws'
 
 export type Files = Map<string, string>
 
+/** optional context a law may need from its runner. The icon laws read
+ *  the pinned package's REAL icon ids — the set of raw ids L24 bans
+ *  outside TorIcon.vue — and scan.ts stays a pure module: the runner
+ *  imports `allureIcons` from the package and hands the ids in. */
+export interface LawContext {
+  allureIconIds?: readonly string[]
+}
+
 /** a violation entry: file (repo-relative, web/-prefixed) + line */
 export interface Violation {
   file: string
@@ -208,9 +216,170 @@ export const L2_PAREN = new RegExp(
   String.raw`\(\s*(?:\w+\??\.)*${ID_LIKE}${VALUE}\s*(?:\|\||\?\?)\s*['"]{2}\s*\)\s*${CUT}`,
 )
 
+// ── the icon laws' readers (L24 / L25) ────────────────────────────────
+
+/** the one file allowed to import the icon packages */
+const TOR_ICON_PATH = 'web/src/components/ui/TorIcon.vue'
+
+/** the icon ladder (DESIGN.md §Iconography, the --tor-icon-* tokens) */
+const ICON_LADDER = new Set([12, 14, 16, 20, 24])
+
+/** A comment-insensitive view of a source file for the icon laws: the
+ *  SAME length as the input (every index and line survives), with the
+ *  comments replaced by spaces. `//` and `/* *\/` in script, style and
+ *  TypeScript — string- and template-literal-aware, so a URL or an
+ *  apostrophe inside a literal never opens a comment — and `<!-- -->`
+ *  in a .vue template, where quotes are NOT tracked (an apostrophe in
+ *  prose is not a string delimiter). */
+export function blankComments(file: string, content: string): string {
+  if (!/\.(vue|ts|css)$/.test(file)) return content
+  const out = content.split('')
+  const blank = (from: number, to: number): void => {
+    for (let k = from; k < to && k < out.length; k++) if (out[k] !== '\n') out[k] = ' '
+  }
+  // a .vue's template block (the first line-start <template> to the last
+  // </template>) is HTML; everything else — a .ts / .css file wholly —
+  // is script
+  let htmlFrom = -1
+  let htmlTo = -1
+  if (isVue(file)) {
+    const m = /(^|\n)<template\b/.exec(content)
+    if (m) {
+      htmlFrom = m.index + m[0].length - m[1]!.length
+      htmlTo = content.lastIndexOf('</template>')
+    }
+  }
+  const scanHtml = (from: number, to: number): void => {
+    let i = from
+    while (i < to) {
+      if (content.startsWith('<!--', i)) {
+        const e = content.indexOf('-->', i + 4)
+        const end = e === -1 ? to : Math.min(e + 3, to)
+        blank(i, end)
+        i = end
+        continue
+      }
+      i++
+    }
+  }
+  const scanScript = (from: number, to: number): void => {
+    // template literals nest: one brace counter per open literal; the
+    // counter at 0 means "inside the literal's text", above 0 "inside
+    // one of its ${ } expressions" (where strings and literals nest again)
+    const braces: number[] = []
+    let i = from
+    while (i < to) {
+      const c = content[i]
+      const d = content[i + 1]
+      if (braces.length > 0 && braces[braces.length - 1] === 0) {
+        if (c === '\\') i += 2
+        else if (c === '`') {
+          braces.pop()
+          i++
+        } else if (c === '$' && d === '{') {
+          braces[braces.length - 1] = 1
+          i += 2
+        } else i++
+        continue
+      }
+      if (c === '/' && d === '/') {
+        let e = content.indexOf('\n', i)
+        if (e === -1 || e >= to) e = to
+        blank(i, e)
+        i = e
+        continue
+      }
+      if (c === '/' && d === '*') {
+        const e = content.indexOf('*/', i + 2)
+        const end = e === -1 ? to : Math.min(e + 2, to)
+        blank(i, end)
+        i = end
+        continue
+      }
+      if (c === "'" || c === '"') {
+        i++
+        while (i < to && content[i] !== c && content[i] !== '\n') {
+          if (content[i] === '\\') i++
+          i++
+        }
+        i++
+        continue
+      }
+      if (c === '`') {
+        braces.push(0)
+        i++
+        continue
+      }
+      if (braces.length > 0 && c === '{') {
+        braces[braces.length - 1] = braces[braces.length - 1]! + 1
+        i++
+        continue
+      }
+      if (braces.length > 0 && c === '}') {
+        if (braces[braces.length - 1]! > 0) braces[braces.length - 1] = braces[braces.length - 1]! - 1
+        i++
+        continue
+      }
+      i++
+    }
+  }
+  if (htmlFrom >= 0 && htmlTo > htmlFrom) {
+    scanScript(0, htmlFrom)
+    scanHtml(htmlFrom, htmlTo)
+    scanScript(htmlTo, content.length)
+  } else {
+    scanScript(0, content.length)
+  }
+  return out.join('')
+}
+
+/** the registry's names, read from TorIcon's SOURCE — the component is
+ *  the contract, the source is the law; the same two entry regexes
+ *  torIconRegistry.spec and glyphLaw.spec pin (the Allure block runs
+ *  from `const ALLURE` to `const LUCIDE`, the Lucide block from there
+ *  to `const REGISTRY`) */
+export function torIconRegistry(files: Files): { names: Set<string>; allure: Set<string> } {
+  const source = files.get(TOR_ICON_PATH) ?? ''
+  const a = source.indexOf('const ALLURE: Record')
+  const l = source.indexOf('const LUCIDE')
+  const r = source.indexOf('const REGISTRY')
+  const names = new Set<string>()
+  const allure = new Set<string>()
+  if (a >= 0 && l > a) {
+    for (const m of source.slice(a, l).matchAll(/'?(\w[\w-]*)'?:\s*allureIcons\.\w+/g)) {
+      names.add(m[1]!)
+      allure.add(m[1]!)
+    }
+  }
+  if (l >= 0 && r > l) {
+    for (const m of source.slice(l, r).matchAll(/^\s+'?(\w[\w-]*)'?:\s*[A-Z]\w*,?\s*$/gm)) names.add(m[1]!)
+  }
+  return { names, allure }
+}
+
+/** every <TorIcon …> start tag in a comment-free view: the tag's text
+ *  and its start index (attribute offsets are relative to it) */
+function torIconTags(view: string): { tag: string; at: number }[] {
+  const out: { tag: string; at: number }[] = []
+  for (const m of view.matchAll(/<TorIcon\b/g)) {
+    let i = m.index + m[0].length
+    let q: string | null = null
+    while (i < view.length) {
+      const c = view[i]
+      if (q) {
+        if (c === q) q = null
+      } else if (c === '"' || c === "'") q = c
+      else if (c === '>') break
+      i++
+    }
+    out.push({ tag: view.slice(m.index, i + 1), at: m.index })
+  }
+  return out
+}
+
 // ── the laws ─────────────────────────────────────────────────────────
 
-type Law = (files: Files) => Violation[]
+type Law = (files: Files, ctx?: LawContext) => Violation[]
 
 export const LAW_SCANS: Record<LawId, Law> = {
   /** L1 — the id format lives in one file (the citable display prefixes,
@@ -642,15 +811,126 @@ export const LAW_SCANS: Record<LawId, Law> = {
       /var\(\s*--[a-zA-Z0-9-]+\s*,\s*#/,
       (f) => src(f) && !f.startsWith('web/src/styles/') && (isVue(f) || isTs(f) || isCss(f)),
     ),
+
+  /** L24 — ONE ICON PATH (fix-icon-consistency 3.1; the audit's F2:
+   *  ~128 `allureIcons.*` references in 28 files rendered through a raw
+   *  SvgIcon island and never touched the registry — they skipped the
+   *  viewBox repair (three surfaces drew cut off), the pixel sizing and
+   *  the stroke rule). The icon packages are imported in
+   *  ui/TorIcon.vue ALONE: no `allureIcons.` member, no
+   *  `lucide-vue-next` import, and — the same bypass by other spellings,
+   *  both found in the wild — no raw Allure icon-id string literal (the
+   *  severity table fed `'line-arrows-chevron-up-double'` straight to an
+   *  island) and no `SvgIcon` import or island outside the registry.
+   *  Allure's COMPONENTS that take an icon id (IconButton, ArrowButton)
+   *  stay where they are (allure-parity rule 2) and receive
+   *  `torAllureId(name)` from the registry export. The scan runs over a
+   *  comment-insensitive view (blankComments): prose may mention any of
+   *  these freely, a commented-out bypass is not a bypass. The raw-id
+   *  arm reads the `line-*` / `solid-*` ids from the context (the brand
+   *  ids — `github`, `draggable` — are plain words and stay outside the
+   *  grammar). */
+  L24: (files, ctx) => {
+    const ids = (ctx?.allureIconIds ?? []).filter((id) => /^(?:line|solid)-/.test(id))
+    const RAW_ID = ids.length
+      ? new RegExp(`['"\`](?:${ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})['"\`]`)
+      : null
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (!src(file) || !(isVue(file) || isTs(file)) || file === TOR_ICON_PATH) continue
+      const raw = content.split('\n')
+      blankComments(file, content)
+        .split('\n')
+        .forEach((text, i) => {
+          if (lineIsWaived(raw, i, 'L24')) return
+          const m =
+            /\ballureIcons\s*\./.exec(text) ??
+            /lucide-vue-next/.exec(text) ??
+            /\bSvgIcon\b/.exec(text) ??
+            (RAW_ID ? RAW_ID.exec(text) : null)
+          if (m) {
+            out.push({
+              file,
+              line: i + 1,
+              text: `${m[0]} — the icon packages are imported in ui/TorIcon.vue alone (render through TorIcon, or torAllureId for an Allure component)`,
+            })
+          }
+        })
+    }
+    return out
+  },
+
+  /** L25 — NAMES RESOLVE, SIZES SIT ON THE LADDER (fix-icon-
+   *  consistency 3.2): every literal TorIcon name resolves in the
+   *  registry — a static `name="…"`, a string literal in a `:name`
+   *  expression (ternary results; comparison operands compare, they do
+   *  not render), an `icon:` / `torIcon:` config literal, and every
+   *  `torAllureId(…)` literal (which must sit on the ALLURE side — a
+   *  Lucide name has no Allure id and would render an empty button).
+   *  An unresolved name ships the silent missing-glyph sentinel: that is
+   *  exactly how `maximize` drew a dot in two compare headers while
+   *  every other gate was green. And every static `:size` is one of the
+   *  ladder rungs 12 / 14 / 16 / 20 / 24 (the prop is typed to the
+   *  union; the scan names the SITE at the gate). The registry is read
+   *  from TorIcon's source — the component is the contract, the source
+   *  is the law. lib/dashboardCharts.ts is exempt from the `icon:` arm:
+   *  its `icon: 'circle'` is an ECharts legend marker shape. */
+  L25: (files) => {
+    const { names, allure } = torIconRegistry(files)
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (!src(file) || !(isVue(file) || isTs(file)) || file === TOR_ICON_PATH) continue
+      const raw = content.split('\n')
+      const view = blankComments(file, content)
+      const lineOf = (idx: number): number => view.slice(0, idx).split('\n').length - 1
+      const push = (idx: number, text: string): void => {
+        const i = lineOf(idx)
+        if (!lineIsWaived(raw, i, 'L25')) out.push({ file, line: i + 1, text })
+      }
+      const missing = (name: string): boolean => !names.has(name)
+      if (isVue(file)) {
+        for (const { tag, at } of torIconTags(view)) {
+          for (const m of tag.matchAll(/(?<![:\w])name="([^"]*)"/g)) {
+            if (missing(m[1]!)) push(at + m.index!, `name="${m[1]}" — not a registry name`)
+          }
+          const expr = /:name="([^"]*)"/.exec(tag)
+          if (expr) {
+            // comparison operands are stripped first: `=== 'error'` compares
+            const results = expr[1]!.replace(/[=!]==\s*'[^']*'/g, '')
+            for (const m of results.matchAll(/'([a-z0-9-]+)'/g)) {
+              if (missing(m[1]!)) push(at + expr.index!, `:name="…${m[1]}…" — not a registry name`)
+            }
+          }
+          const size = /:?size="\s*(\d+)\s*"/.exec(tag)
+          if (size && !ICON_LADDER.has(Number(size[1]))) {
+            push(at + size.index!, `:size="${size[1]}" — off the icon ladder (12 / 14 / 16 / 20 / 24)`)
+          }
+        }
+      }
+      for (const m of view.matchAll(/\btorAllureId\(([^()]*)\)/g)) {
+        for (const l of m[1]!.matchAll(/'([a-z0-9-]+)'/g)) {
+          if (missing(l[1]!)) push(m.index! + l.index!, `torAllureId(…'${l[1]}'…) — not a registry name`)
+          else if (!allure.has(l[1]!))
+            push(m.index! + l.index!, `torAllureId(…'${l[1]}'…) — a Lucide-side name has no Allure id`)
+        }
+      }
+      if (file !== 'web/src/lib/dashboardCharts.ts') {
+        for (const m of view.matchAll(/\b(?:icon|torIcon):\s*["']([a-z0-9-]+)["']/g)) {
+          if (missing(m[1]!)) push(m.index!, `${m[0]} — not a registry name`)
+        }
+      }
+    }
+    return out
+  },
 }
 
 /** every law id, in order */
 export { LAW_IDS } from './laws'
 
 /** run one law; group violations per file */
-export function violationsOf(law: LawId, files: Files): Map<string, Violation[]> {
+export function violationsOf(law: LawId, files: Files, ctx?: LawContext): Map<string, Violation[]> {
   const map = new Map<string, Violation[]>()
-  for (const v of LAW_SCANS[law]!(files)) {
+  for (const v of LAW_SCANS[law]!(files, ctx)) {
     const list = map.get(v.file) ?? []
     list.push(v)
     map.set(v.file, list)
@@ -660,11 +940,11 @@ export function violationsOf(law: LawId, files: Files): Map<string, Violation[]>
 
 /** run a law with the waiver filter on (violations) or off (every
  *  raw match) — the exactness mechanism behind the counts */
-export function runLaw(law: LawId, files: Files, waiveFilter = true): Violation[] {
+export function runLaw(law: LawId, files: Files, waiveFilter = true, ctx?: LawContext): Violation[] {
   const prev = ignoreWaivers
   ignoreWaivers = !waiveFilter
   try {
-    return LAW_SCANS[law]!(files)
+    return LAW_SCANS[law]!(files, ctx)
   } finally {
     ignoreWaivers = prev
   }
@@ -672,6 +952,6 @@ export function runLaw(law: LawId, files: Files, waiveFilter = true): Violation[
 
 /** THE exact waived count: every raw match minus the surviving
  *  violations (the same matchers, the same lines — no second grammar) */
-export function waivedCountOf(law: LawId, files: Files): number {
-  return runLaw(law, files, false).length - runLaw(law, files, true).length
+export function waivedCountOf(law: LawId, files: Files, ctx?: LawContext): number {
+  return runLaw(law, files, false, ctx).length - runLaw(law, files, true, ctx).length
 }

@@ -378,7 +378,7 @@ function retry() {
           >
             <TorIcon
               name="grid"
-              :size="15"
+              :size="16"
             />
             <span class="tor-sr">Card view</span>
           </button>
@@ -393,7 +393,7 @@ function retry() {
           >
             <TorIcon
               name="rows"
-              :size="15"
+              :size="16"
             />
             <span class="tor-sr">List view</span>
           </button>
@@ -710,7 +710,7 @@ function retry() {
         >
           <TorIcon
             name="alert"
-            :size="13"
+            :size="14"
           />
           {{ createError }}
         </p>

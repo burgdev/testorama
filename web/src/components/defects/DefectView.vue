@@ -24,7 +24,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { Counter } from '@allurereport/web-components/core'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
 import { api } from '@/api/client'
 import DismissSuggestionAsk from '@/components/defects/DismissSuggestionAsk.vue'
@@ -542,13 +542,13 @@ type Tab = 'overview' | 'testruns' | 'testcases' | 'links' | 'signature' | 'acti
  *  runs and Test cases wear the SAME glyphs the main menu and every
  *  other surface draw — the stopwatch is a TIME concept (History, Set
  *  up, duration, slow), never an entity. */
-const TABS: readonly { key: Tab; label: string; icon?: string; torIcon?: string }[] = [
-  { key: 'overview', label: 'Overview', icon: allureIcons.lineGeneralHomeLine },
-  { key: 'testruns', label: 'Test runs', torIcon: ENTITY_GLYPH.testruns },
-  { key: 'testcases', label: 'Test cases', torIcon: ENTITY_GLYPH.testcases },
-  { key: 'links', label: 'Links', icon: allureIcons.lineGeneralLink1 },
-  { key: 'signature', label: 'Signature', icon: allureIcons.lineSecurityKey },
-  { key: 'activity', label: 'Activity', icon: allureIcons.lineGeneralChecklist3 },
+const TABS: readonly { key: Tab; label: string; icon?: string }[] = [
+  { key: 'overview', label: 'Overview', icon: 'home' },
+  { key: 'testruns', label: 'Test runs', icon: ENTITY_GLYPH.testruns },
+  { key: 'testcases', label: 'Test cases', icon: ENTITY_GLYPH.testcases },
+  { key: 'links', label: 'Links', icon: 'link' },
+  { key: 'signature', label: 'Signature', icon: 'key' },
+  { key: 'activity', label: 'Activity', icon: 'list' },
 ]
 
 /** the PREFERENCE outlives kinds (the v2 law): the subject that lacks
@@ -1277,7 +1277,7 @@ function openStandalone() {
           >
             <TorIcon
               name="chevron-up"
-              :size="15"
+              :size="16"
             />
           </button>
           <button
@@ -1291,7 +1291,7 @@ function openStandalone() {
           >
             <TorIcon
               name="chevron-down"
-              :size="15"
+              :size="16"
             />
           </button>
           <span class="rp-right-sep" />
@@ -1497,7 +1497,7 @@ function openStandalone() {
           >
             <TorIcon
               name="x"
-              :size="13"
+              :size="14"
             />
           </button>
         </p>
@@ -1620,18 +1620,13 @@ function openStandalone() {
           @click="setTab(t.key)"
         >
           <!-- R11: the icon + label + Counter grammar, byte for byte the
-               report's tab (the shared chrome carries the CSS) -->
+               report's tab (the shared chrome carries the CSS) — one
+               path: every tab icon is a TorIcon registry name -->
           <TorIcon
-            v-if="t.torIcon"
+            v-if="t.icon"
             class="tab-icon"
-            :name="t.torIcon"
-            :size="14"
-          />
-          <PreactIsland
-            v-else
-            class="tab-icon"
-            :comp="SvgIcon"
-            :island-props="{ id: t.icon!, size: 'xs' }"
+            :name="t.icon"
+            :size="12"
           />
           <span class="tab-label">{{ t.label }}</span>
           <!-- X6: the disabled reason is EXPOSED (aria-describedby), not

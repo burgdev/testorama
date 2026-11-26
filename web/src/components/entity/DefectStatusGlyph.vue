@@ -98,7 +98,7 @@ const label = computed(() => stateLabel(props.status))
       aria-hidden="true"
     ><TorIcon
       :name="spec.icon"
-      :size="11"
+      :size="12"
     /></span>
     <span
       v-if="showLabel"

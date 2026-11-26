@@ -199,7 +199,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
         >
           <TorIcon
             name="plus"
-            :size="13"
+            :size="14"
           />
           Add source
         </button>
@@ -363,7 +363,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
                 >
                   <TorIcon
                     name="trash"
-                    :size="13"
+                    :size="14"
                   />
                 </button>
               </td>

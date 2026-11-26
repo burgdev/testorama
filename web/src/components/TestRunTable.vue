@@ -13,8 +13,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
 
@@ -167,9 +166,9 @@ function flashOf(id: string): number {
 const median = computed(() => windowMedianMs(props.items))
 
 const TAG_ICON: Record<StabilityTag['kind'], string> = {
-  'new-fails': allureIcons.lineAlertsNew,
-  flaky: allureIcons.lineIconBomb2,
-  slow: allureIcons.lineTimeClockStopwatch,
+  'new-fails': 'status-new',
+  flaky: 'flaky',
+  slow: 'clock',
 }
 
 function tagsOf(l: TestRunItem): StabilityTag[] {
@@ -285,7 +284,7 @@ defineExpose({ scrollEl })
               >
                 Verdict <TorIcon
                   name="chevron-down"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -301,7 +300,7 @@ defineExpose({ scrollEl })
               >
                 TestRun <TorIcon
                   name="chevron-down"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -325,7 +324,7 @@ defineExpose({ scrollEl })
               >
                 Started <TorIcon
                   name="chevron-down"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -347,7 +346,7 @@ defineExpose({ scrollEl })
               >
                 Run totals <TorIcon
                   name="chevron-down"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -363,7 +362,7 @@ defineExpose({ scrollEl })
               >
                 Pass <TorIcon
                   name="chevron-down"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </th>
@@ -507,9 +506,9 @@ defineExpose({ scrollEl })
                 :class="t.kind"
                 :title="t.title"
                 :data-testid="`stag-${t.kind}-${l.id}`"
-              ><PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: TAG_ICON[t.kind], size: 'xs' }"
+              ><TorIcon
+                :name="TAG_ICON[t.kind]"
+                :size="12"
               /><span class="stag-label tor-nums">{{ t.label }}</span></span>
             </td>
             <td class="muted tor-nums">

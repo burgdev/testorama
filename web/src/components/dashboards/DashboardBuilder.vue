@@ -251,7 +251,7 @@ defineExpose({ dirty, save, normalized, selectWidgetFromError })
       >
         <TorIcon
           name="settings"
-          :size="13"
+          :size="14"
         />
         Dashboard settings
       </button>

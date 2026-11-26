@@ -330,6 +330,108 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     expect(stylesHits).toHaveLength(0)
   })
 
+  it('L24: one icon path — the packages, the raw icon ids and SvgIcon live in ui/TorIcon.vue alone', () => {
+    const registry = 'web/src/components/ui/TorIcon.vue'
+    const files = new Map<string, string>([
+      [V, [
+        '<script setup lang="ts">',
+        "import { SvgIcon, allureIcons } from '@allurereport/web-components/core'",
+        "import { Star } from 'lucide-vue-next'",
+        "const sev = { blocker: 'line-arrows-chevron-up-double' }", // the bypass the audit's grep missed
+        '</script>',
+        '<template>',
+        '  <div>',
+        '    <PreactIsland :comp="SvgIcon" :island-props="{ id: allureIcons.lineGeneralEye, size: \'s\' }" />',
+        '  </div>',
+        '</template>',
+      ].join('\n')],
+      [C, [
+        '<script setup lang="ts">',
+        "// prose may name them: allureIcons.*, lucide-vue-next and SvgIcon are the registry's business",
+        "/* import { SvgIcon } from '@allurereport/web-components/core' — commented out, not a bypass */",
+        "import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'",
+        "const icon = torAllureId('fullscreen')", // an Allure component takes the registry's id
+        "const kind = 'github'", // a brand id is a plain word — outside the raw-id grammar
+        '</script>',
+        '<template>',
+        '  <!-- SvgIcon inside an HTML comment is prose too -->',
+        '  <TorIcon name="x" :size="12" />',
+        '</template>',
+      ].join('\n')],
+      // the registry itself is the one allowed home
+      [registry, "import { SvgIcon, allureIcons } from '@allurereport/web-components/core'\nconst A = { x: allureIcons.lineGeneralXClose }"],
+    ])
+    const ctx = { allureIconIds: ['line-arrows-chevron-up-double', 'line-general-x-close', 'github'] }
+    const hits = runLaw('L24', files, true, ctx)
+    // every arm, counted, the SITE named: the SvgIcon import, the Lucide
+    // import, the raw id, the island
+    expect(hits.map((h) => h.line)).toEqual([2, 3, 4, 8])
+    expect(hits.every((h) => h.file === V)).toBe(true)
+    expectClean('L24', files, C)
+    expect(runLaw('L24', files, true, ctx).filter((h) => h.file === registry)).toHaveLength(0)
+    // without the context the raw-id arm sleeps; the other arms still run
+    expect(runLaw('L24', files).map((h) => h.line)).toEqual([2, 3, 8])
+  })
+
+  it('L25: every literal TorIcon name resolves and every size sits on the ladder', () => {
+    // a miniature registry in the real file's shape (the two entry
+    // regexes read the Allure block, then the Lucide block)
+    const registry = [
+      "import { allureIcons } from '@allurereport/web-components/core'",
+      'const ALLURE: Record<string, string> = {',
+      '  x: allureIcons.lineGeneralXClose,',
+      '  fullscreen: allureIcons.lineLayoutsMaximize2,',
+      '}',
+      'const LUCIDE: Record<string, Component> = {',
+      '  star: Star,',
+      "  'star-off': StarOff,",
+      '}',
+      'const REGISTRY = { ...ALLURE, ...LUCIDE }',
+    ].join('\n')
+    const files = new Map<string, string>([
+      [V, [
+        '<template>',
+        '  <TorIcon name="maximize" />', // the dot that shipped twice
+        "  <TorIcon :name=\"on ? 'star' : 'nope'\" :size=\"13\" />",
+        "  <TorIcon :name=\"kind === 'error' ? 'star' : 'fullscreen'\" :size=\"12\" />",
+        '</template>',
+        '<script setup lang="ts">',
+        "import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'",
+        "const icon = torAllureId('star')", // Lucide-side: no Allure id exists
+        "const tabs = [{ icon: 'flaky' }]", // not in THIS registry
+        '</script>',
+      ].join('\n')],
+      [C, [
+        '<template>',
+        '  <TorIcon name="fullscreen" :size="14" />',
+        "  <TorIcon :name=\"on ? 'star-off' : 'x'\" />",
+        "  <TorIcon :name=\"kind === 'bogus' ? 'star' : 'fullscreen'\" :size=\"16\" />",
+        '  <!-- <TorIcon name="maximize" :size="13" /> — a commented-out example renders nothing -->',
+        '</template>',
+        '<script setup lang="ts">',
+        "import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'",
+        "const icon = torAllureId(on ? 'fullscreen' : 'x')",
+        "const tabs = [{ icon: 'x' }]",
+        '</script>',
+      ].join('\n')],
+      ['web/src/components/ui/TorIcon.vue', registry],
+    ])
+    const hits = runLaw('L25', files)
+    // the unresolved static name; the unresolved ternary result AND the
+    // off-ladder size on the next tag; the Lucide-side torAllureId; the
+    // unresolved config literal (the comparison operand never counts)
+    expect(hits.map((h) => h.line)).toEqual([2, 3, 3, 8, 9])
+    expect(hits.every((h) => h.file === V)).toBe(true)
+    expect(hits.map((h) => h.text)).toEqual([
+      `name="maximize" — not a registry name`,
+      `:name="…nope…" — not a registry name`,
+      `:size="13" — off the icon ladder (12 / 14 / 16 / 20 / 24)`,
+      `torAllureId(…'star'…) — a Lucide-side name has no Allure id`,
+      `icon: 'flaky' — not a registry name`,
+    ])
+    expectClean('L25', files)
+  })
+
   it('THE WAIVER: a reasoned inline marker counts, never lists; a short reason does not count', () => {
     const files = new Map<string, string>([
       // same-line waiver with a real reason (>=12 chars after the colon)

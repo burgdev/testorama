@@ -22,8 +22,9 @@ import { ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { copyText } from '@/lib/clipboard'
 import { announce } from '@/components/ui/layers'
-import { IconButton, allureIcons } from '@allurereport/web-components/core'
+import { IconButton } from '@allurereport/web-components/core'
 import TracebackView from './TracebackView.vue'
+import { torAllureId } from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{
   /** the RESULT status driving the tint (failed/broken have tints; the
@@ -67,7 +68,7 @@ async function copyError() {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', title: 'Copy error', 'aria-label': 'Copy error message and trace', onClick: copyError }"
+            :island-props="{ icon: torAllureId('copy'), style: 'ghost', size: 's', iconSize: 's', title: 'Copy error', 'aria-label': 'Copy error message and trace', onClick: copyError }"
           />
         </span>
         <span
@@ -77,7 +78,7 @@ async function copyError() {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: () => errTraceRef?.download() }"
+            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: () => errTraceRef?.download() }"
           />
         </span>
         <span
@@ -87,7 +88,7 @@ async function copyError() {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => errTraceRef?.openFullscreen() }"
+            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => errTraceRef?.openFullscreen() }"
           />
         </span>
       </span>

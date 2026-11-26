@@ -36,7 +36,7 @@ const emit = defineEmits<{ retry: [] }>()
     >
       <TorIcon
         name="refresh"
-        :size="13"
+        :size="14"
       /> Retry
     </button>
   </div>

@@ -163,7 +163,7 @@ function removeCopy(v: TemplateVar): string {
     >
       <TorIcon
         name="alert"
-        :size="13"
+        :size="14"
       />
       vars file: {{ fileError }}
     </p>
@@ -270,7 +270,7 @@ function removeCopy(v: TemplateVar): string {
               >
                 <TorIcon
                   name="trash"
-                  :size="13"
+                  :size="14"
                 />
               </button>
             </td>
@@ -336,7 +336,7 @@ function removeCopy(v: TemplateVar): string {
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         Add
       </button>

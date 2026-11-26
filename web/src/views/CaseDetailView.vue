@@ -20,7 +20,7 @@ import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
 import { runStripPoints } from '@/lib/caseHealth'
-import { allureIcons } from '@allurereport/web-components/core'
+
 import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
@@ -306,8 +306,8 @@ const tab = computed<CaseTab>(() => {
 /** THE TAB DEFS (P1-6, the opus UX review): the run's strip vocabulary
  *  — icon + sentence-case label + Counter badge (hidden when 0), the
  *  shared PaneTabStrip carries the anatomy + WAI-ARIA pattern once.
- *  Icons: allureIcons where the set has the concept (Test runs rides
- *  the defect view's own stopwatch, Links its link); the message
+ *  Icons are TorIcon registry names — Allure's where the set has the
+ *  concept (Activity its timeline, Links its link); the message
  *  concept exists ONLY on the Lucide fallback side (the registry's
  *  audit: the ~55-icon allure set has no message glyph) — the house
  *  TorIcon registry is the one vocabulary for it. */
@@ -315,18 +315,18 @@ const CASE_TABS = computed(() => [
   // ENTITY GLYPH (fix-defect-icon-system §2b.2): Test runs wears the
   // menu's own play glyph — the stopwatch is a TIME concept, never an
   // entity (the report's History and Set up keep it, this tab does not)
-  { key: 'runs', label: 'Test runs', torIcon: ENTITY_GLYPH.testruns, count: history.value.length },
+  { key: 'runs', label: 'Test runs', icon: ENTITY_GLYPH.testruns, count: history.value.length },
   // FIX-ROUND RULING (opus review P1-2, DESIGN §2e): Metrics wears the
   // GAUGE — a measurement concept. The bar-chart square is the
   // Dashboards ENTITY source (ENTITY_GLYPH.dashboards) and may not
   // double as a tab glyph: metrics ≠ dashboards. No gauge id exists in
   // the pinned allure set (checked: only BarChartSquare + Timeline), so
   // the concept rides the Lucide side of the registry
-  { key: 'metrics', label: 'Metrics', torIcon: 'gauge' },
-  { key: 'comments', label: 'Comments', torIcon: 'message-square', count: commentsTotal.value },
-  { key: 'activity', label: 'Activity', icon: allureIcons.lineChartsTimeline },
-  { key: 'links', label: 'Links', icon: allureIcons.lineGeneralLink1 },
-  { key: 'requirements', label: 'Requirements', torIcon: 'clipboard-check' },
+  { key: 'metrics', label: 'Metrics', icon: 'gauge' },
+  { key: 'comments', label: 'Comments', icon: 'message-square', count: commentsTotal.value },
+  { key: 'activity', label: 'Activity', icon: 'timeline' },
+  { key: 'links', label: 'Links', icon: 'link' },
+  { key: 'requirements', label: 'Requirements', icon: 'clipboard-check' },
 ])
 
 // P0-4 (the opus UX review): the header's case ACTIONS live behind the

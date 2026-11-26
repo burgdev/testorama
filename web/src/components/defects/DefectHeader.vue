@@ -512,7 +512,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
         >
           <TorIcon
             name="pencil"
-            :size="13"
+            :size="14"
           />
         </button>
       </template>
@@ -688,7 +688,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
               aria-hidden="true"
             ><TorIcon
               name="chevron-down"
-              :size="11"
+              :size="12"
             /></span>
           </summary>
           <div
@@ -757,7 +757,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
               aria-hidden="true"
             ><TorIcon
               name="chevron-down"
-              :size="11"
+              :size="12"
             /></span>
           </button>
         </span>
@@ -802,7 +802,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
                 aria-hidden="true"
               ><TorIcon
                 name="chevron-right"
-                :size="11"
+                :size="12"
               /></span>
             </button>
             <template v-if="issueSub">

@@ -313,7 +313,7 @@ const note = computed(() => dimNote(props.modelValue))
              collide (one icon per concept) -->
         <TorIcon
           name="rows"
-          :size="13"
+          :size="14"
         />
         <span class="tgp-word">Group by</span>
         <span
@@ -323,7 +323,7 @@ const note = computed(() => dimNote(props.modelValue))
         >{{ modelValue ? label : 'nothing' }}</span>
         <TorIcon
           name="chevron-down"
-          :size="11"
+          :size="12"
           class="tgp-chev"
         />
       </button>
@@ -361,7 +361,7 @@ const note = computed(() => dimNote(props.modelValue))
           <p class="tgp-ghead">
             <TorIcon
               name="star"
-              :size="11"
+              :size="12"
             />Favorites
           </p>
           <button
@@ -425,7 +425,7 @@ const note = computed(() => dimNote(props.modelValue))
             >
               <TorIcon
                 name="star"
-                :size="11"
+                :size="12"
               />Save this grouping as a favorite
             </button>
           </template>

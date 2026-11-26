@@ -10,20 +10,19 @@
  */
 import { nextTick, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Counter, SvgIcon } from '@allurereport/web-components/core'
+import { Counter } from '@allurereport/web-components/core'
 import { useScrollFades } from '@/composables/useScrollFades'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import { DEFECT_STATE_GLYPH } from '@/lib/glyphs'
 
-/** one tab: the icon (an allureIcons id, or `torIcon` for a concept
- *  the allure set lacks — the house registry's Lucide fallback side,
- *  e.g. the message glyph), the sentence-case label, the optional
- *  count (0/undefined → no badge) */
+/** one tab: the icon — a TorIcon REGISTRY NAME (Allure's glyph or the
+ *  registry's Lucide fallback, e.g. the message glyph: one path, every
+ *  tab icon renders through TorIcon — fix-icon-consistency 2.5), the
+ *  sentence-case label, the optional count (0/undefined → no badge) */
 export interface PaneTabDef {
   key: string
   label: string
   icon?: string
-  torIcon?: string
   count?: number
   /** THE TWO-NUMBER BADGE (fix-mobile-parity-2, the owner's report
    *  3: "show both numbers .. (similar to navigation)"): the run's
@@ -114,17 +113,11 @@ function onKeydown(e: KeyboardEvent) {
       :data-testid="`${idPrefix}-${t.key}`"
       @click="pick(t.key)"
     >
-      <PreactIsland
+      <TorIcon
         v-if="t.icon"
         class="rp-pane-tab-icon"
-        :comp="SvgIcon"
-        :island-props="{ id: t.icon, size: 'xs' }"
-      />
-      <TorIcon
-        v-else-if="t.torIcon"
-        class="rp-pane-tab-icon"
-        :name="t.torIcon"
-        :size="13"
+        :name="t.icon"
+        :size="12"
       />
       <span class="rp-pane-tab-label">{{ t.label }}</span>
       <!-- THE TWO-NUMBER BADGE (fix-mobile-parity-2): the nav-badge

@@ -29,9 +29,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { h as ph } from 'preact'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
-import { IconButton, allureIcons } from '@allurereport/web-components/core'
+import { IconButton } from '@allurereport/web-components/core'
 import LangIcon from './LangIcon.vue'
-import TorIcon from '@/components/ui/TorIcon.vue'
+import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 
@@ -290,7 +290,7 @@ defineExpose({ download, openFullscreen })
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: highlight ? 'Syntax highlight on: click for plain text' : 'Plain text: click for syntax highlight', 'aria-label': highlight ? 'Toggle syntax highlighting, currently on' : 'Toggle syntax highlighting, currently off', onClick: () => (highlight = !highlight) }"
+            :island-props="{ icon: torAllureId('code-square'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: highlight ? 'Syntax highlight on: click for plain text' : 'Plain text: click for syntax highlight', 'aria-label': highlight ? 'Toggle syntax highlighting, currently on' : 'Toggle syntax highlighting, currently off', onClick: () => (highlight = !highlight) }"
           />
         </span>
         <span
@@ -299,7 +299,7 @@ defineExpose({ download, openFullscreen })
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
+            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
           />
         </span>
         <span
@@ -308,7 +308,7 @@ defineExpose({ download, openFullscreen })
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => openFullscreen() }"
+            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => openFullscreen() }"
           />
         </span>
       </span>
@@ -358,7 +358,7 @@ defineExpose({ download, openFullscreen })
       <template #actions>
         <PreactIsland
           :comp="IconButton"
-          :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
+          :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
         />
       </template>
       <div

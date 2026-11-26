@@ -111,7 +111,7 @@ const text = computed(() => {
         >
           <TorIcon
             name="refresh"
-            :size="13"
+            :size="14"
           /> Retry
         </button>
       </div>

@@ -14,9 +14,10 @@
  */
 import { computed, ref, useSlots } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { allureIcons, Button, Counter, SvgIcon } from '@allurereport/web-components/core'
+import { Button, Counter } from '@allurereport/web-components/core'
 import TagLabelPopup from './TagLabelPopup.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -97,9 +98,9 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
         class="meta-chevron"
         aria-hidden="true"
       >
-        <PreactIsland
-          :comp="SvgIcon"
-          :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+        <TorIcon
+          name="chevron-down"
+          :size="16"
         />
       </span>
     </button>

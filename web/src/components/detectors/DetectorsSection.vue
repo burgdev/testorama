@@ -288,7 +288,7 @@ function onActivated(): void {
       >
         <TorIcon
           name="refresh"
-          :size="13"
+          :size="14"
         />
       </button>
     </header>

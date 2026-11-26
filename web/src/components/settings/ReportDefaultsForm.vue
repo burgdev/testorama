@@ -584,7 +584,7 @@ async function saveTabs() {
             >
               <TorIcon
                 name="x"
-                :size="13"
+                :size="14"
               />
             </button>
           </div>

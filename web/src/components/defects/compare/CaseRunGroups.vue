@@ -29,7 +29,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import { TreeItemIcon } from '@allurereport/web-components/core'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorLoadMore from '@/components/ui/TorLoadMore.vue'
 import { relTime, runNameTail} from '@/lib/format'
@@ -42,6 +42,7 @@ import {
   type ViewGroup,
 } from './caseRunsView'
 import { shortId } from '@/lib/entityId'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
 
 const props = defineProps<{
   /** the FILTERED groups (chips + text already applied by the host) */
@@ -461,10 +462,10 @@ function ariaCheck(vg: ViewGroup): 'true' | 'mixed' | 'false' {
             title="This failure is an occurrence of the defect"
             data-testid="crg-match-tag"
           >
-            <PreactIsland
+            <TorIcon
               class="crg-match-icon"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
+              :name="ENTITY_GLYPH.defects"
+              :size="12"
             />
             match
           </span>

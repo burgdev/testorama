@@ -282,7 +282,7 @@ onBeforeUnmount(() => {
         >
           <TorIcon
             name="pencil"
-            :size="13"
+            :size="14"
           />
           Edit
         </button>
@@ -297,7 +297,7 @@ onBeforeUnmount(() => {
         >
           <TorIcon
             name="refresh"
-            :size="13"
+            :size="14"
           />
           Reset to latest
         </button>

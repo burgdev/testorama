@@ -189,7 +189,7 @@ onBeforeUnmount(() => {
       >
         <TorIcon
           name="user"
-          :size="13"
+          :size="14"
         />
         assign me
       </button>

@@ -28,12 +28,13 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { useTheme } from '@/composables/useTheme'
 import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
 import { VChart, useChartTheme } from '@/lib/echartsCore'
-import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/core'
+import { IconButton } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { MarkdownPreview } from '@allurereport/web-components'
 import { humanBytes } from '@/lib/format'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
+import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'
 const props = withDefaults(
   defineProps<{
     testrunId: string
@@ -486,11 +487,11 @@ watch(href, () => {
 
 const icon = computed(() => {
   switch (kind.value) {
-    case 'image': return allureIcons.lineImagesImage
-    case 'video': return allureIcons.lineHelpersPlayCircle
-    case 'text': return allureIcons.lineFilesFile2
-    case 'missed': return allureIcons.lineGeneralXCircle
-    default: return allureIcons.lineGeneralDownloadCloud
+    case 'image': return 'image'
+    case 'video': return 'play-circle'
+    case 'text': return 'file'
+    case 'missed': return 'x-circle'
+    default: return 'download'
   }
 })
 
@@ -697,10 +698,10 @@ function prettyHtml(src: string): string {
           v-if="index"
           class="att-index tor-nums"
         >{{ index }}</span>
-        <PreactIsland
+        <TorIcon
           class="att-icon"
-          :comp="SvgIcon"
-          :island-props="{ id: icon, size: 's' }"
+          :name="icon"
+          :size="16"
         />
         <span class="att-name">{{ name }}</span>
       </button>
@@ -710,10 +711,10 @@ function prettyHtml(src: string): string {
         class="att-main missed tor-ring-inset"
         :title="`Attachment pruned from storage (${name})`"
       >
-        <PreactIsland
+        <TorIcon
           class="att-icon"
-          :comp="SvgIcon"
-          :island-props="{ id: icon, size: 's' }"
+          :name="icon"
+          :size="16"
         />
         <span class="att-name">{{ name }}</span>
         <span class="att-flag">pruned</span>
@@ -738,15 +739,15 @@ function prettyHtml(src: string): string {
           aria-hidden="true"
           :class="{ open }"
         >
-          <PreactIsland
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+          <TorIcon
+            name="chevron-down"
+            :size="16"
           />
         </span>
-        <PreactIsland
+        <TorIcon
           class="att-icon"
-          :comp="SvgIcon"
-          :island-props="{ id: icon, size: 's' }"
+          :name="icon"
+          :size="16"
         />
         <span class="att-name">{{ name }}</span>
       </button>
@@ -778,7 +779,7 @@ function prettyHtml(src: string): string {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: sourceMode ? allureIcons.lineGeneralEye : allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
+            :island-props="{ icon: torAllureId(sourceMode ? 'report-eye' : 'code-square'), style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
           />
         </span>
         <!-- syntax on/off (user round 18): ONLY when a language was
@@ -790,7 +791,7 @@ function prettyHtml(src: string): string {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: highlight ? allureIcons.lineDevCodeSquare : allureIcons.lineGeneralEqual, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
+            :island-props="{ icon: torAllureId(highlight ? 'code-square' : 'equal'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
           />
         </span>
         <span
@@ -801,7 +802,7 @@ function prettyHtml(src: string): string {
         >
           <TorIcon
             :name="scriptsAllowed ? 'terminal' : 'shield'"
-            :size="11"
+            :size="12"
           />
         </span>
         <span
@@ -811,7 +812,7 @@ function prettyHtml(src: string): string {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', onClick: openFullscreen }"
+            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', onClick: openFullscreen }"
           />
         </span>
         <span
@@ -820,7 +821,7 @@ function prettyHtml(src: string): string {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', onClick: download }"
           />
         </span>
       </span>
@@ -1068,7 +1069,7 @@ function prettyHtml(src: string): string {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: sourceMode ? allureIcons.lineGeneralEye : allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
+            :island-props="{ icon: torAllureId(sourceMode ? 'report-eye' : 'code-square'), style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
           />
         </span>
         <span
@@ -1077,13 +1078,13 @@ function prettyHtml(src: string): string {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: highlight ? allureIcons.lineDevCodeSquare : allureIcons.lineGeneralEqual, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
+            :island-props="{ icon: torAllureId(highlight ? 'code-square' : 'equal'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
           />
         </span>
         <span :title="`Download ${name}`">
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', onClick: download }"
           />
         </span>
       </template>
@@ -1246,18 +1247,17 @@ function prettyHtml(src: string): string {
 .att-actions :deep(.preact-island) {
   display: inline-flex;
 }
+/* the 18px icon slot: the class rides TorIcon's island (display:
+ * contents — no box of its own, fix-icon-consistency 2.5), so the
+ * slot's geometry lives on the glyph — 16px + 1px of air each side;
+ * the tone is inherited */
 .att-icon {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  width: 18px;
-  height: 18px;
   color: var(--color-text-muted);
-  overflow: visible;
 }
-.att-icon :deep(.preact-island),
 .att-icon :deep(svg) {
   display: inline-flex;
+  padding: 1px;
+  box-sizing: content-box;
 }
 .att-name {
   flex: 1;

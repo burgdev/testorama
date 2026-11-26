@@ -336,7 +336,7 @@ function statusWord(r: RunsRowData): string {
           title="This failure is muted: recorded, but it does not fail the verdict"
         ><TorIcon
           name="bell-off"
-          :size="11"
+          :size="12"
         />muted</span>
         <!-- FIX-ROUND RULING (opus review P1-1, DESIGN §2e): the match
              mark is a TARGET (the failure hit the signature); `dot` was
@@ -349,8 +349,8 @@ function statusWord(r: RunsRowData): string {
           :title="matchTitle(row.matchState)"
         ><TorIcon
           v-if="row.matchState !== 'ran'"
-          :name="row.matchState === 'matched' ? 'target' : row.matchState === 'skipped' ? 'minus' : 'check'"
-          :size="11"
+          :name="row.matchState === 'matched' ? 'target' : row.matchState === 'skipped' ? 'minus-bare' : 'check'"
+          :size="12"
         />{{ row.matchState === 'matched' ? 'match' : row.matchState === 'ran' ? 'no match' : row.matchState === 'skipped' ? 'skipped' : 'passed' }}</span>
       </router-link>
       <!-- opus 2.1, the cluster's interactive tail: SIBLINGS of the row
@@ -369,7 +369,7 @@ function statusWord(r: RunsRowData): string {
       >
         <TorIcon
           name="refresh"
-          :size="11"
+          :size="12"
         />{{ row.retries }}
       </button>
       <span class="r-dur tor-nums">{{ humanDuration(row.durationMs) }}</span>

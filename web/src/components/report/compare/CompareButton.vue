@@ -66,7 +66,7 @@ withDefaults(
          the defect-open SOURCE (glyphLaw 8 pins by source) -->
     <TorIcon
       name="pin"
-      :size="10"
+      :size="12"
     />
   </span>
   <span

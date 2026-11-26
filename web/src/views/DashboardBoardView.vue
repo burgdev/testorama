@@ -522,7 +522,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
         >
           <TorIcon
             :name="dashboard.scope === 'project' ? 'users' : 'user'"
-            :size="13"
+            :size="12"
           />
           {{ dashboard.scope === 'project' ? 'Shared with project' : 'Only you' }}
         </span>

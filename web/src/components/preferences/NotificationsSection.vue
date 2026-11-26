@@ -166,7 +166,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         Subscribe
       </button>
@@ -348,7 +348,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
               >
                 <TorIcon
                   name="trash"
-                  :size="13"
+                  :size="14"
                 />
               </button>
             </td>

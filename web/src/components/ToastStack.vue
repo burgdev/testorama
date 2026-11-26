@@ -78,7 +78,7 @@ watch(
         data-testid="toast"
       >
         <TorIcon
-          :name="t.kind === 'error' ? 'alert' : t.kind === 'success' ? 'check' : 'help'"
+          :name="t.kind === 'error' ? 'alert' : t.kind === 'success' ? 'check' : 'info'"
           :size="14"
         />
         <span class="toast-text">{{ t.text }}</span>

@@ -19,7 +19,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { TreeItemIcon, SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { TreeItemIcon } from '@allurereport/web-components/core'
 import {
   TRANSITIONS,
   TRANSITION_ORDER,
@@ -33,6 +33,7 @@ import {
   type TransitionClass,
 } from './comparePage'
 import type { ResultItem } from '@/api/types'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{
   pairs: ComparePairW[]
@@ -197,9 +198,9 @@ function select(p: ComparePairW) {
           :data-testid="`cmp-group-${g.key}`"
           @click="toggleGroup(g.key)"
         >
-          <span class="clist-gchev"><PreactIsland
-            :comp="SvgIcon"
-            :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+          <span class="clist-gchev"><TorIcon
+            name="chevron-down"
+            :size="12"
           /></span>
           <span class="clist-glabel">{{ g.label }}</span>
           <span class="clist-gcount tor-nums">{{ g.pairs.length }}</span>
@@ -232,11 +233,11 @@ function select(p: ComparePairW) {
                   :comp="TreeItemIcon"
                   :island-props="{ status: p.base.status }"
                 />
-                <PreactIsland
+                <TorIcon
                   v-else
                   class="clist-snone"
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineGeneralMinusCircle, size: 'xs' }"
+                  name="minus"
+                  :size="12"
                 />
                 <PreactIsland
                   v-if="p.current"
@@ -244,11 +245,11 @@ function select(p: ComparePairW) {
                   :comp="TreeItemIcon"
                   :island-props="{ status: p.current.status }"
                 />
-                <PreactIsland
+                <TorIcon
                   v-else
                   class="clist-snone"
-                  :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineGeneralMinusCircle, size: 'xs' }"
+                  name="minus"
+                  :size="12"
                 />
               </span>
               <span class="clist-main">

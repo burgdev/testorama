@@ -406,7 +406,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                 >
                   <TorIcon
                     :name="expandedId === m.id ? 'chevron-down' : 'chevron-right'"
-                    :size="13"
+                    :size="14"
                   />
                 </button>
               </td>
@@ -477,7 +477,7 @@ const expandedRow = computed(() => props.milestones.find((m) => m.id === expande
                     v-if="verdictFrozen(m) && !verdictBadge(m.verdict).empty"
                     class="frozen"
                     name="lock"
-                    :size="11"
+                    :size="12"
                   />
                 </span>
               </td>

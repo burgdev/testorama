@@ -245,7 +245,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
             aria-hidden="true"
           ><TorIcon
             name="chevron-down"
-            :size="11"
+            :size="12"
           /></span>
         </summary>
         <div class="lks-menu-list">
@@ -305,7 +305,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
         <h4 class="lks-group-head">
           <TorIcon
             :name="g.type.icon"
-            :size="13"
+            :size="14"
           />
           <span class="lks-group-label">{{ g.type.label }}</span>
           <span class="lks-group-count">{{ g.links.length }}</span>
@@ -329,7 +329,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
                 v-if="trackerGlyph(l)"
                 class="lks-trackerglyph"
                 :name="trackerGlyph(l)"
-                :size="11"
+                :size="12"
                 :title="l.tracker"
               />
             </span>
@@ -378,7 +378,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
                 @click="flipState(l, 'closed')"
               ><TorIcon
                 name="check"
-                :size="13"
+                :size="14"
               /></button>
               <button
                 v-if="(typeOf(l)?.hasState ?? false) && !l.readOnly && l.state === 'closed'"
@@ -391,7 +391,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
                 @click="flipState(l, 'open')"
               ><TorIcon
                 name="refresh"
-                :size="13"
+                :size="14"
               /></button>
               <a
                 v-if="safeHref(l.url)"
@@ -403,7 +403,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
                 aria-label="Open the link in a new tab"
               ><TorIcon
                 name="external"
-                :size="13"
+                :size="14"
               /></a>
               <button
                 class="lks-iconbtn"
@@ -415,7 +415,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
                 @click="emit('remove', l)"
               ><TorIcon
                 name="x"
-                :size="13"
+                :size="14"
               /></button>
             </span>
           </li>

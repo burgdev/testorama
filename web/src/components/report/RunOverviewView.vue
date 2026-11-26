@@ -22,8 +22,7 @@ import { ENTITY_GLYPH } from '@/lib/glyphs'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
 import StatusDonut from '@/components/report/StatusDonut.vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+
 import { VChart, CHART_TEXT_STYLE, chartAnim, useChartTheme } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
@@ -267,17 +266,17 @@ const durationText = computed(() => {
               v-if="counters.flaky"
               class="ov-chip flaky"
               title="Cases whose retries disagreed within this testrun"
-            ><PreactIsland
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
+            ><TorIcon
+              name="flaky"
+              :size="12"
             /> flaky <b class="tor-nums">{{ counters.flaky }}</b></span>
             <span
               v-if="counters.newFails"
               class="ov-chip"
               title="Failures with no open-defect link at finish"
-            ><PreactIsland
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineAlertsNew, size: 'xs' }"
+            ><TorIcon
+              name="status-new"
+              :size="12"
             /> untriaged <b class="tor-nums">{{ counters.newFails }}</b></span>
             <span
               v-if="counters.knownFails"

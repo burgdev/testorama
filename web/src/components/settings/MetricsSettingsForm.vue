@@ -168,7 +168,7 @@ async function save() {
             >
               <TorIcon
                 name="trash"
-                :size="13"
+                :size="14"
               />
             </button>
           </td>
@@ -185,7 +185,7 @@ async function save() {
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         Add dim
       </button>

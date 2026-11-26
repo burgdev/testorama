@@ -133,7 +133,7 @@ const sourceLabel = computed(() => (s: string) =>
           aria-label="Open the requirement's external page"
         ><TorIcon
           name="external"
-          :size="13"
+          :size="14"
         /></a>
       </li>
     </ul>

@@ -1335,7 +1335,7 @@ watch(project, (p, old) => {
           >
             <TorIcon
               name="chevron-up"
-              :size="15"
+              :size="16"
             />
           </button>
           <button
@@ -1349,7 +1349,7 @@ watch(project, (p, old) => {
           >
             <TorIcon
               name="chevron-down"
-              :size="15"
+              :size="16"
             />
           </button>
           <span class="rp-right-sep" />

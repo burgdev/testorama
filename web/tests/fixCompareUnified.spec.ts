@@ -217,8 +217,12 @@ describe('the Matrix tab surface (M5)', () => {
 
   it('the Matrix tab carries its OWN glyph (grid-3x3 via TorIcon — switch-vertical stays the sort concept)', () => {
     const src = readFileSync(join(process.cwd(), 'src/components/report/ComposedResultDetail.vue'), 'utf8')
-    expect(src).toContain("torIcon: 'matrix-grid'")
-    expect(src).not.toContain("key: 'matrix', label: 'Matrix', icon:")
+    // fix-icon-consistency 2.5: the tab table carries TorIcon registry
+    // NAMES on one path (`icon:` — the old `torIcon:` spelling and the raw
+    // allureIcons id are gone); Matrix wears `matrix-grid`, never the
+    // switch-vertical that is the SORT concept
+    expect(src).toContain("{ key: 'matrix', label: 'Matrix', icon: 'matrix-grid' }")
+    expect(src).not.toMatch(/label: 'Matrix', icon: '(sort|lineArrowsSwitchVertical1)'/)
   })
 })
 

@@ -17,9 +17,9 @@
  * in without touching the hosts.
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+
 import { copyText } from '@/lib/clipboard'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const props = defineProps<{
   /** the chip's own text — the Copy payload */
@@ -44,13 +44,13 @@ interface Action {
 
 const actions = computed<Action[]>(() => {
   const list: Action[] = [
-    { key: 'copy', label: 'Copy', icon: allureIcons.lineGeneralCopy3, hint: `Copy ${props.text}` },
+    { key: 'copy', label: 'Copy', icon: 'copy', hint: `Copy ${props.text}` },
   ]
   if (props.token) {
     list.push({
       key: 'filter',
       label: 'Filter',
-      icon: allureIcons.lineGeneralSearchMd,
+      icon: 'search',
       hint: `Filter the report by ${props.token}`,
     })
   }
@@ -126,9 +126,9 @@ onBeforeUnmount(() => {
       :data-testid="`tlp-${a.key}`"
       @click="run(a)"
     >
-      <PreactIsland
-        :comp="SvgIcon"
-        :island-props="{ id: a.key === 'copy' && copied ? allureIcons.lineGeneralCheck : a.icon, size: 'xs' }"
+      <TorIcon
+        :name="a.key === 'copy' && copied ? 'check' : a.icon"
+        :size="12"
       />
       <span class="tlp-label">{{ a.label }}</span>
       <span

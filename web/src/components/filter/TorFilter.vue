@@ -1648,7 +1648,7 @@ defineExpose({
   >
     <TorIcon
       name="search"
-      :size="13"
+      :size="14"
       class="torf-searchicon"
     />
     <input
@@ -1783,7 +1783,7 @@ defineExpose({
             >
               <TorIcon
                 name="x"
-                :size="11"
+                :size="12"
               />
             </span>
           </button>
@@ -1821,7 +1821,7 @@ defineExpose({
               >
                 <TorIcon
                   name="grip"
-                  :size="11"
+                  :size="12"
                 />
               </button>
               <button
@@ -1834,7 +1834,7 @@ defineExpose({
               >
                 <TorIcon
                   name="ungroup"
-                  :size="11"
+                  :size="12"
                 />
               </button>
               <button
@@ -1845,7 +1845,7 @@ defineExpose({
               >
                 <TorIcon
                   name="x"
-                  :size="11"
+                  :size="12"
                 />
               </button>
               <span
@@ -1897,7 +1897,7 @@ defineExpose({
               >
                 <TorIcon
                   name="grip"
-                  :size="11"
+                  :size="12"
                 />
               </button>
               <span class="tok-text tor-mono">{{ term.t.raw }}</span>
@@ -1909,7 +1909,7 @@ defineExpose({
               >
                 <TorIcon
                   name="x"
-                  :size="11"
+                  :size="12"
                 />
               </button>
             </span>
@@ -1928,7 +1928,7 @@ defineExpose({
               >
                 <TorIcon
                   name="grip"
-                  :size="11"
+                  :size="12"
                 />
               </button>
               <button
@@ -1964,7 +1964,7 @@ defineExpose({
                   @click.stop="removeValue([{ ci: term.ci, ti: term.ti }], '')"
                 ><TorIcon
                   name="x"
-                  :size="11"
+                  :size="12"
                 /></button>
               </span>
               <span
@@ -2008,7 +2008,7 @@ defineExpose({
                 >
                   <TorIcon
                     name="x"
-                    :size="11"
+                    :size="12"
                   />
                 </button>
               </span>
@@ -2023,7 +2023,7 @@ defineExpose({
                   @click.stop="removeCoords([term])"
                 ><TorIcon
                   name="x"
-                  :size="11"
+                  :size="12"
                 /></button>
               </span>
             </template>
@@ -2143,7 +2143,7 @@ defineExpose({
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         <span class="tor-sr">Add filter condition</span>
       </button>

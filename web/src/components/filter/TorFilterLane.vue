@@ -145,7 +145,7 @@ import { computed } from 'vue'
         >
           <TorIcon
             name="grip"
-            :size="11"
+            :size="12"
           />
         </button>
         <span class="tok-text tor-mono">{{ it.t.raw }}</span>
@@ -157,7 +157,7 @@ import { computed } from 'vue'
         >
           <TorIcon
             name="x"
-            :size="11"
+            :size="12"
           />
         </button>
       </span>
@@ -184,7 +184,7 @@ import { computed } from 'vue'
         >
           <TorIcon
             name="grip"
-            :size="11"
+            :size="12"
           />
         </button>
         <button
@@ -197,7 +197,7 @@ import { computed } from 'vue'
         >
           <TorIcon
             name="ungroup"
-            :size="11"
+            :size="12"
           />
         </button>
         <button
@@ -208,7 +208,7 @@ import { computed } from 'vue'
         >
           <TorIcon
             name="x"
-            :size="11"
+            :size="12"
           />
         </button>
         <span
@@ -245,7 +245,7 @@ import { computed } from 'vue'
         >
           <TorIcon
             name="grip"
-            :size="11"
+            :size="12"
           />
         </button>
         <button
@@ -275,7 +275,7 @@ import { computed } from 'vue'
             @click.stop="ops.removeValue(addrOf(it.ci, it.ti), '')"
           ><TorIcon
             name="x"
-            :size="11"
+            :size="12"
           /></button>
         </span>
         <span
@@ -317,7 +317,7 @@ import { computed } from 'vue'
           >
             <TorIcon
               name="x"
-              :size="11"
+              :size="12"
             />
           </button>
         </span>
@@ -332,7 +332,7 @@ import { computed } from 'vue'
             @click.stop="ops.removeTerms([addrOf(it.ci, it.ti)])"
           ><TorIcon
             name="x"
-            :size="11"
+            :size="12"
           /></button>
         </span>
       </template>

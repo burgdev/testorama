@@ -29,10 +29,16 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, relative } from 'node:path'
+import { allureIcons } from '@allurereport/web-components/core'
 import { LAW_IDS } from './designLaw/laws'
-import { runLaw, violationsOf, waivedCountOf, type Files, type Violation } from './designLaw/scan'
+import { runLaw, violationsOf, waivedCountOf, type Files, type LawContext, type Violation } from './designLaw/scan'
 
 const webRoot = join(import.meta.dirname, '..')
+
+/** the icon laws' context: the pinned package's REAL icon ids — L24's
+ *  raw-id arm bans every `line-*` / `solid-*` literal outside the
+ *  registry (scan.ts stays a pure module; the package is imported here) */
+const LAW_CTX: LawContext = { allureIconIds: Object.values(allureIcons) as readonly string[] }
 
 /** the SHARED-TREE rule: other lanes' UNTRACKED WIP files are invisible
  *  to the committed tree this gate ultimately guards (the master lands
@@ -328,10 +334,10 @@ describe('the S7 closeout — the ratchets are empty and stay empty', () => {
   })
 })
 
-describe('the design-system law ratchet (L1–L23, §4.3)', () => {
+describe('the design-system law ratchet (L1–L25, §4.3)', () => {
   for (const law of LAW_IDS) {
     it(`${law}: the known lists are exactly the violators (shrink-only)`, () => {
-      const actual = violationsOf(law, corpus)
+      const actual = violationsOf(law, corpus, LAW_CTX)
       const expected = new Map<string, number>()
       for (const slice of KNOWN_SLICES) {
         const list = known.get(slice)?.[law]
@@ -357,7 +363,7 @@ describe('the design-system law ratchet (L1–L23, §4.3)', () => {
     })
 
     it(`${law}: the waiver counts are exact (summed per slice, both directions)`, () => {
-      const real = waivedCountOf(law, corpus)
+      const real = waivedCountOf(law, corpus, LAW_CTX)
       let summed = 0
       for (const slice of KNOWN_SLICES) {
         const w = known.get(slice)?.waivers?.[law]
@@ -369,7 +375,7 @@ describe('the design-system law ratchet (L1–L23, §4.3)', () => {
 
   it('the corpus is non-empty and the laws all ran', () => {
     expect(corpus.size).toBeGreaterThan(300)
-    for (const law of LAW_IDS) expect(() => runLaw(law, corpus)).not.toThrow()
+    for (const law of LAW_IDS) expect(() => runLaw(law, corpus, true, LAW_CTX)).not.toThrow()
   })
 })
 
@@ -377,7 +383,7 @@ describe('SEED MODE — rewrite the known lists from the actual scan', () => {
   it.skipIf(!SEED)('seeds known/*.json; a violator with no bucket fails the seed', () => {
     const next = new Map<Slice, KnownFile>(KNOWN_SLICES.map((s) => [s, { waivers: {} }]))
     for (const law of LAW_IDS) {
-      const actual = violationsOf(law, corpus)
+      const actual = violationsOf(law, corpus, LAW_CTX)
       for (const slice of KNOWN_SLICES) (next.get(slice)! as Record<string, string[]>)[law] = []
       for (const [file, list] of actual) {
         const bucket = bucketOf(file)
@@ -391,15 +397,15 @@ describe('SEED MODE — rewrite the known lists from the actual scan', () => {
         }
         ;(next.get(bucket)! as Record<string, string[]>)[law]!.push(file)
       }
-      const waived = waivedCountOf(law, corpus)
+      const waived = waivedCountOf(law, corpus, LAW_CTX)
       if (waived > 0) {
         // waivers belong to the slice of the file carrying them (all
         // current waivers live in phase-E files; a foundation waiver
         // re-homes when it appears)
         const perSlice = new Map<Slice, number>()
         for (const slice of KNOWN_SLICES) perSlice.set(slice, 0)
-        for (const v of runLaw(law, corpus, false)) {
-          if (!runLaw(law, corpus).some((x: Violation) => x.file === v.file && x.line === v.line)) {
+        for (const v of runLaw(law, corpus, false, LAW_CTX)) {
+          if (!runLaw(law, corpus, true, LAW_CTX).some((x: Violation) => x.file === v.file && x.line === v.line)) {
             const bucket = bucketOf(v.file)
             if (bucket !== null && bucket !== 'S2' && bucket !== 'SCALE' && bucket !== 'SETTINGS') {
               perSlice.set(bucket, (perSlice.get(bucket) ?? 0) + 1)

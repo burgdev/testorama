@@ -188,7 +188,7 @@ const vsDisabledReason = computed(() => {
       >
         <TorIcon
           name="x"
-          :size="13"
+          :size="14"
         />
       </button>
     </div>
@@ -227,7 +227,7 @@ const vsDisabledReason = computed(() => {
           aria-hidden="true"
         ><TorIcon
           name="chevron-right"
-          :size="13"
+          :size="14"
         /></span>
         <label class="cpick-field">
           <span>Current</span>

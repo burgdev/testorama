@@ -73,7 +73,7 @@ const title = computed(() => result.value?.name || result.value?.fullName || res
         title="Open the full two-panel report with this test selected"
       ><TorIcon
         name="external"
-        :size="13"
+        :size="14"
       /> full report</a>
     </header>
     <p

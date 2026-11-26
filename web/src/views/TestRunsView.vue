@@ -1004,7 +1004,7 @@ onBeforeUnmount(() => loadSeq++)
           >
             <TorIcon
               name="refresh"
-              :size="13"
+              :size="14"
             />
             <span class="tor-sr">Refresh testruns</span>
           </button>
@@ -1107,7 +1107,7 @@ onBeforeUnmount(() => loadSeq++)
             >
               <TorIcon
                 name="rows"
-                :size="15"
+                :size="16"
               />
               <span class="tor-sr">Table view</span>
             </button>
@@ -1122,7 +1122,7 @@ onBeforeUnmount(() => loadSeq++)
             >
               <TorIcon
                 name="grid"
-                :size="15"
+                :size="16"
               />
               <span class="tor-sr">Card view</span>
             </button>
@@ -1136,7 +1136,7 @@ onBeforeUnmount(() => loadSeq++)
           >
             <TorIcon
               name="download"
-              :size="13"
+              :size="14"
             />
             <span>CSV</span>
           </button>

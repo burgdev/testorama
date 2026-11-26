@@ -188,7 +188,7 @@ function removeCopy(s: ReqSourceRow): string {
       >
         <TorIcon
           name="plus"
-          :size="13"
+          :size="14"
         />
         Add source
       </button>
@@ -342,7 +342,7 @@ function removeCopy(s: ReqSourceRow): string {
               >
                 <TorIcon
                   name="trash"
-                  :size="13"
+                  :size="14"
                 />
               </button>
             </td>

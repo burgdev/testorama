@@ -95,7 +95,7 @@ async function runApply() {
     >
       <TorIcon
         name="refresh"
-        :size="13"
+        :size="14"
       />
       Re-derive
     </button>
@@ -120,7 +120,7 @@ async function runApply() {
       >
         <TorIcon
           name="play"
-          :size="13"
+          :size="14"
         />
         {{ phase === 'previewing' ? 'Walking…' : 'Run dry-run preview' }}
       </button>
@@ -160,7 +160,7 @@ async function runApply() {
         >
           <TorIcon
             name="check"
-            :size="13"
+            :size="14"
           />
           Apply (bounded, audited)
         </button>
