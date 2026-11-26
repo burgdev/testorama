@@ -5,12 +5,9 @@ package script
 // must fail when its ruling is violated.
 
 import (
-	"compress/gzip"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"math/rand/v2"
 	"os"
 	"runtime/debug"
@@ -25,51 +22,9 @@ const okInput = `{"status":"failed","message":"expected 4 to be 5","trace":"Erro
 
 // --- the golden: the spike's goja keys over the first 1000 corpus results ---
 
-const goldenMagic = "TJSG0001"
-
-func loadGolden() (inputs, keys []string, err error) {
-	f, err := os.Open("testdata/goja_golden.bin.gz")
-	if err != nil {
-		return nil, nil, err
-	}
-	defer func() { _ = f.Close() }()
-	zr, err := gzip.NewReader(f)
-	if err != nil {
-		return nil, nil, err
-	}
-	b, err := io.ReadAll(zr)
-	if err != nil {
-		return nil, nil, err
-	}
-	if string(b[:len(goldenMagic)]) != goldenMagic {
-		return nil, nil, errors.New("golden: bad magic")
-	}
-	b = b[len(goldenMagic):]
-	n := int(binary.BigEndian.Uint32(b))
-	b = b[4:]
-	for i := 0; i < n; i++ {
-		var rec [2]string
-		for j := 0; j < 2; j++ {
-			l := int(binary.BigEndian.Uint32(b))
-			b = b[4:]
-			if len(b) < l {
-				return nil, nil, errors.New("golden: truncated record")
-			}
-			rec[j] = string(b[:l])
-			b = b[l:]
-		}
-		inputs = append(inputs, rec[0])
-		keys = append(keys, rec[1])
-	}
-	if len(b) != 0 {
-		return nil, nil, fmt.Errorf("golden: %d trailing bytes", len(b))
-	}
-	return inputs, keys, nil
-}
-
 func readGolden(t testing.TB) (inputs, keys []string) {
 	t.Helper()
-	inputs, keys, err := loadGolden()
+	inputs, keys, err := LoadGolden()
 	if err != nil {
 		t.Fatal(err)
 	}

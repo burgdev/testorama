@@ -23,6 +23,7 @@ import (
 	"github.com/burgdev/testorama/internal/commands/full"
 	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"github.com/burgdev/testorama/internal/obs"
+	"github.com/burgdev/testorama/internal/script"
 	"github.com/burgdev/testorama/internal/version"
 )
 
@@ -103,6 +104,16 @@ func main() {
 		err = full.Whoami(args[1:])
 	case "serve":
 		err = full.Serve(args[1:])
+	// sandbox-worker is INTERNAL (add-js-detector-runtime): the JS
+	// detector runtime re-execs THIS binary (os.Executable()) with this
+	// subcommand as its sandboxed child (internal/script/child.go
+	// DefaultWorkerCommand). Every binary that serves detectors must own
+	// the arm, or every preview is a 503 "unknown subcommand" — the S5
+	// GUI lane found `bin/testorama serve` without it (only
+	// cmd/testorama-srv had it, and that one refuses SQLite). Hidden
+	// from usage; takes no arguments.
+	case script.WorkerSubcommand:
+		err = runSandboxWorker(args[1:])
 	case "report":
 		err = full.Report(args[1:])
 	case "mcp":
@@ -325,4 +336,15 @@ configuration: --config FILE picks testorama.toml (or .testorama.toml); TESTORAM
 exit codes: 0 success · 1 runtime failure · 2 usage error; ` + "`testo run`" + ` instead
   exits with the wrapped command's exit code (128+signal when killed).
 `
+}
+
+// runSandboxWorker is the JS detector runtime's internal child entry —
+// the identical arm cmd/testorama-srv carries (sandbox_worker.go): the
+// parent re-execs this binary with the subcommand and speaks the
+// length-prefixed protocol over stdio.
+func runSandboxWorker(args []string) error {
+	if len(args) > 0 {
+		return commands.UsageError{Err: fmt.Errorf("sandbox-worker takes no arguments (it is the detector runtime's internal child; got %q)", args)}
+	}
+	return script.WorkerMain(os.Stdin, os.Stdout, os.Stderr)
 }
