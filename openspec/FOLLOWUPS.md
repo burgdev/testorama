@@ -97,6 +97,14 @@ the `testorama-e2e-bin-*` dir it created is never removed (`e2eBuild.bin`
 stays empty, so the new `TestMain` skips it). Rare. Outside
 `fix-sandbox-soak-pins` (that change's re-review, nit 2).
 
+## The selected menu row's tick is a typed character
+
+Named by the icon UI spot-check (2026-11-26): the tick on a selected menu
+row is still a typed check mark rather than the registry's check icon.
+The same class as the typed dropdown arrows that `fix-icon-consistency`
+replaced. The owner's call whether glyphLaw 9 (no typed arrow) widens to
+every typed glyph standing for an icon.
+
 ## Five web-spec tests fail at HEAD (not this session's changes)
 
 Found by the master's A/B on 2026-11-26, failing identically on
