@@ -752,3 +752,64 @@ tests, and the read is proven equal to it (task 3's oracle).
 - **`triage.detector_max_types` in the self-hosting guide.** The editor
   states the cap from `limits.asyncMax`; the guide entry is a docs
   follow-up outside this zone.
+
+## 10. Rulings recorded after the web code review (round 1, 2026-11-26)
+
+The web half's fresh-context review traced the save path and found it
+sound: exactly the set keys, `[]` kept and `undefined` omitted, never a
+null, `detectors` deep-copied, the bounds naming their entry, a 400
+answered by the alert, the focus and the marked row. Its findings and
+the master's rulings are the contract:
+
+1. **A focused type arrives on Inherit honestly.** The Active types
+   row is on Inherit by default, so a handoff's `focus` must not depend
+   on the checklist being mounted. With a well-formed `focus` and the
+   row on Inherit, the form shows a line: "<type> is not ticked. This
+   project inherits its active types. Set this row to tick it." and
+   moves focus to the row's control. The link never flips the row to
+   Manual (R6: the user ticks and saves).
+2. **A JS entry is never called deleted while the candidates are
+   unknown.** Until the candidates read is `ready`, a stored `js:*`
+   entry renders as "checking" (pending) or "could not be checked"
+   (failed), with no Remove action. While any JS entry is unresolved,
+   Save is blocked by one guard issue ("JS detectors could not be
+   loaded" on failure, with Retry). The same holds for a stored JS
+   matching type (item 6).
+3. **The carried `detectors` map is never dropped by a field edit.**
+   When the draft sets nothing but the stored layer carries a
+   `detectors` map, Save PUTs `{ "detectors": <carried> }`. "Stop
+   overriding" is a separate action that DELETEs the whole key, behind
+   a confirmation that names what it drops: this project's
+   per-detector settings.
+4. **A viewer and the legacy panel.** With a recipe and no edit right,
+   the panel says "A maintainer can rewrite this." It never says that
+   nothing maps.
+5. **The rewrite dialog names the pin fully**: what is inherited today
+   and from where (`before`, `beforeSource`), and what will be set
+   here (`after`).
+6. **A stored JS matching type that is not a candidate is a guard
+   issue**, named, once the candidates are ready. The select never
+   shows a raw value.
+7. **The chain's winner is the server's.** Every field of the
+   effective read carries `inheritedSource`: the plane that would
+   answer with this project's layer removed, attributed over the
+   `inherited` run by the same law as `source` (for `enabled`, the
+   innermost plane that answered either half; the halves carry their
+   own). `fieldLayers` picks the winner by it. The client resolves
+   nothing.
+8. **`layers[]` may carry a `boot` entry** when the deployment's own
+   mapping (triage.yaml) contributed. The client renders it as the
+   base layer, "Deployment defaults (triage.yaml)". With no such entry
+   the base layer reads "the built-in default". This widens §3.1's
+   "only the planes whose stored layer was applied".
+9. **`InheritableSetting`'s via clause enumerates the planes actually
+   present** in the chain, for every settings row that uses it. The
+   old text named "the space, then global" only when a space layer
+   existed. The new text is true for every chain: D7's edit, ruled
+   here as a deliberate improvement.
+10. **The typed plugin entry is on the Suggestions list too** (§4.3):
+    a `plugin:<id>` can be added to Suggestions directly, shaped by the
+    plugin type grammar. Existence is the save-time hook's belt.
+11. **Reconciled, nothing to change.** `ignored[].reason` is used and
+    `.field` may be named by the client. The rewrite shape is
+    `{ layer | blocked, drops, pins }`.

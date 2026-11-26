@@ -243,3 +243,26 @@ what must be true). Commands go through `just` only. Nobody commits.
   - P2: the seam matches the key argument, not a substring.
   - Not blocking: the oracle's cost (§3.3 item 12).
 - [ ] 20. The re-review of the server half after fix round 1.
+- [ ] 21. WEB HALF, FIX ROUND 1. The fresh-context code review returned
+  FIX-FIRST: two P1, five P2. ZONE: the web half's pathspec (tasks 7
+  to 15); the two files shared with the icon lane by minimal in-place
+  edits only. ORACLE: each fix pinned red, then green.
+  - P1: the handoff lands on nothing while Active types is on Inherit
+    (design §10 item 1).
+  - P1: a stored JS entry is called deleted while the candidates are
+    pending or failed; Save is blocked meanwhile (item 2).
+  - P2: "Stop overriding" silently drops the carried detectors map
+    (item 3).
+  - P2: a viewer with a legacy recipe is told that nothing maps
+    (item 4).
+  - P2: the rewrite dialog does not name the pin's before and source,
+    and the "on on" copy; the pin at `detectionPolicyForm.spec.ts:354`
+    asserts the wrong copy (item 5).
+  - P2: a stored JS matching type that is not a candidate is not
+    guarded (item 6).
+  - P2: the chain's winner is picked by a client walk (item 7; needs
+    `inheritedSource` from the server half).
+  - Also: the typed plugin entry on Suggestions (item 10); the
+    `POLICY_GUIDE_ANCHOR` literal (a nit).
+- [ ] 22. The web re-review after fix round 1, then the opus UI review
+  on a real server, then the journey (task 17).

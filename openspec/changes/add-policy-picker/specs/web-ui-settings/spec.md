@@ -240,3 +240,44 @@ SHALL be added.
 - **WHEN** any detection policy row renders at the project scope
 - **THEN** its selector has exactly Inherit and Manual, and a chain
   that includes an org layer names it "the org"
+
+### Requirement: The editor is honest before it is complete
+
+The detection policy editor SHALL act on a well-formed focus while the
+Active types row is on Inherit without changing the row. It SHALL NOT
+call a stored JS entry deleted while the candidates are unknown, and
+SHALL block the save meanwhile. It SHALL keep a carried detectors map
+when no field is set. It SHALL attribute every shown value to the plane
+the server names.
+
+#### Scenario: The handoff arrives on Inherit
+
+- **WHEN** the editor is opened with a well-formed focus on a type and
+  Active types is on Inherit
+- **THEN** the editor says the type is not ticked because this project
+  inherits its active types, moves focus to the row's control, and
+  leaves the row on Inherit
+
+#### Scenario: The candidates are not known yet
+
+- **WHEN** a stored JS entry exists and the candidates read is pending
+  or has failed
+- **THEN** the entry reads "checking" or "could not be checked" with no
+  Remove action, and Save is blocked by one guard issue naming the
+  cause, with Retry on failure
+
+#### Scenario: Only the carried map remains
+
+- **WHEN** every field is set to Inherit and the stored layer carries a
+  detectors map
+- **THEN** Save sends the map alone, and "Stop overriding" is a
+  separate action whose confirmation names the per-detector settings it
+  drops
+
+#### Scenario: The chain names the server's plane
+
+- **WHEN** a plane sets a value the resolver skips
+- **THEN** the chain and the Inherit preview attribute the shown value
+  to the plane the server names in `inheritedSource`, not to the plane
+  that spelled the skipped value
+
