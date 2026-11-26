@@ -50,6 +50,7 @@ const KIND_GLYPH: Record<EntityKind, string> = {
   case: 'layers',
   caseRevision: 'refresh',
   link: 'link',
+  detector: 'terminal',
 }
 
 const props = withDefaults(

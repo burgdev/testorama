@@ -38,7 +38,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 const data = computed(() => FIXTURE_CARDS[props.kind])
 const spec = computed(() => ENTITY[props.kind])
 const glyph = computed(
-  (): string => ({ run: 'play', result: 'file', defect: 'bug', suggestion: 'suggestion', case: 'layers', caseRevision: 'refresh', link: 'link' })[props.kind],
+  (): string => ({ run: 'play', result: 'file', defect: 'bug', suggestion: 'suggestion', case: 'layers', caseRevision: 'refresh', link: 'link', detector: 'terminal' })[props.kind],
 )
 </script>
 

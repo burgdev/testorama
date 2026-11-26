@@ -34,6 +34,7 @@ export const FIXTURE_IDS: Record<EntityKind, string> = {
   case: '9f2c8e31a77b0d54c4b1d2c3',
   caseRevision: 'crev_01M6VZA2NM02VB4BP69CR3V1N',
   link: 'lnk_01M6VZA2NM02VB4BP69LNK83D',
+  detector: 'det_01M6VZA2NM02VB4BP69JS7K3Y2',
 }
 
 /** passthrough shapes (§3.3): foreign prefixes, short bodies,
@@ -102,6 +103,12 @@ export const FIXTURE_CARDS: Record<EntityKind, FixtureCardData> = {
     title: 'issues.example.com',
     facts: ['open', 'ada'],
     openIn: 'Defects',
+  },
+  detector: {
+    kind: 'detector',
+    title: 'js:p.flaky-login: timeouts on the login page group together',
+    facts: ['active', 'js:p.flaky-login', 'draft pending'],
+    openIn: 'Settings',
   },
 }
 

@@ -34,11 +34,17 @@
 //     slug) answers CREATE only, where it precedes the key lookup.
 //     Reads never 403 here: an unauthorable row is simply not found (404).
 //   - THE KILL SWITCH: the four writes answer 409 carrying the switch's
-//     name and the off state; reads and listings stay answerable.
+//     name and the off state; reads and listings stay answerable — and
+//     the LISTING CARRIES THE SWITCH (capabilities.runtime, stamped here
+//     from the service's own read): a verb that is disabled names its
+//     reason before the first write's 409 reveals it.
 //   - THE PREVIEW: 200 with the counts/samples/verdict; a mismatching
 //     second pass answers 422 detector_preview_nondeterministic with
 //     the two differing keys; the overflow answers 429
-//     detector_preview_rate_limited + Retry-After.
+//     detector_preview_rate_limited + Retry-After. The 200's counters
+//     tell a draft that does not COMPILE (compileError: where) from one
+//     that THROWS (errorCount, firstError) from one that lawfully
+//     DECLINES everything (declinedCount) — never a silent zero.
 //   - THE DISPLAY LAW: every response's detector carries displayId =
 //     DET-<last7> (the handler stamps it — never the domain's call).
 //   - THE AUDIT: every authoring action leaves an audit row; the
@@ -493,6 +499,11 @@ func (s *Server) handleDetectorList(w http.ResponseWriter, r *http.Request) {
 		s.writeDetectorErr(w, err)
 		return
 	}
+	// THE SWITCH ON THE LISTING: the service knows it (RuntimeEnabled —
+	// the very read the writes' 409 gate on, so the two can never
+	// disagree); the handler stamps it. Authorship is untouched by the
+	// switch: the tier booleans above stay the law's answer either way.
+	caps.Runtime = svc.RuntimeEnabled()
 	rows, err := svc.List(r.Context(), v, tier)
 	if err != nil {
 		s.writeDetectorErr(w, err)
@@ -664,10 +675,18 @@ func (s *Server) handleDetectorPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pv.DisplayID = jsdetector.DisplayID(row.ID)
+	// THE AUDIT ROW carries the three zero causes apart too: which draft
+	// previewed is as much a compile verdict (and where) as a tally.
+	previewAudit := map[string]any{"displayId": pv.DisplayID, "generationId": pv.GenerationID, "n": pv.N,
+		"mergeCount": pv.MergeCount, "splitCount": pv.SplitCount, "mismatched": pv.Mismatched,
+		"errorCount": pv.ErrorCount, "declinedCount": pv.DeclinedCount}
+	if pv.CompileError != nil {
+		previewAudit["compileError"] = pv.CompileError.Message
+		previewAudit["compileLine"], previewAudit["compileColumn"] = pv.CompileError.Line, pv.CompileError.Column
+	}
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: v.Actor, Action: "detector.preview", Target: "detector:" + row.ID,
-		After: map[string]any{"displayId": pv.DisplayID, "generationId": pv.GenerationID, "n": pv.N,
-			"mergeCount": pv.MergeCount, "splitCount": pv.SplitCount, "mismatched": pv.Mismatched},
+		After:    previewAudit,
 		SourceIP: s.clientIP(r),
 	})
 	if pv.Mismatched || pv.Mismatch != nil {

@@ -63,6 +63,16 @@ const S2_ZONE = (webPath: string): boolean => {
   )
 }
 
+/** the JS detector slice's own zone (openspec add-js-detector-runtime, Zone
+ *  F: the authoring GUI): its NEW files are untracked until the master
+ *  lands them by pathspec. The same shared-tree rule as S2's — this
+ *  slice's own files stay IN the corpus, or the gate would never check
+ *  them before the committed-tree run. */
+const JS_DETECTOR_ZONE = (webPath: string): boolean => {
+  const p = webPath.replace(/^web\//, '')
+  return p.startsWith('src/components/detectors/') || p.startsWith('src/api/detectors.ts')
+}
+
 /** the corpus: everything under web/src (vue/ts/css) + the styleguide
  *  docs (L9's inventory checks their existence) */
 function loadCorpus(): Files {
@@ -96,7 +106,7 @@ function loadCorpus(): Files {
   const { tracked, failed } = trackedPlusS2Untracked()
   if (!failed) {
     for (const path of [...files.keys()]) {
-      if (!tracked.has(path) && !S2_ZONE(path)) {
+      if (!tracked.has(path) && !S2_ZONE(path) && !JS_DETECTOR_ZONE(path)) {
         if (process.env.DEBUG_DESIGN_LAW) console.warn(`[design-law] skipping foreign untracked WIP: ${path}`)
         files.delete(path)
       }
@@ -117,7 +127,7 @@ function loadCorpus(): Files {
 // shelf: useFocusTrap deleted, the generics relocated), SCALE
 // (add-web-scale, landed), REPORT-OVERVIEW (fix-report-overview's
 // status/**, promoted into ui/ by the relocation ruling)
-const KNOWN_SLICES = ['S3', 'S-N', 'S-L', 'S4', 'S5', 'S6', 'S6b', 'SCALE', 'FROZEN', 'REPORT-OVERVIEW', 'SETTINGS'] as const
+const KNOWN_SLICES = ['S3', 'S-N', 'S-L', 'S4', 'S5', 'S6', 'S6b', 'SCALE', 'FROZEN', 'REPORT-OVERVIEW', 'SETTINGS', 'JS-DETECTORS'] as const
 type Slice = (typeof KNOWN_SLICES)[number]
 
 interface KnownFile {
@@ -208,6 +218,9 @@ function bucketOf(file: string): Slice | 'S2' | null {
     p.startsWith('src/views/NotFoundView.vue') || p.startsWith('src/views/ProjectHomeRedirect.vue') ||
     p.startsWith('src/views/ProjectSpaceRedirect.vue') || p.startsWith('src/composables/useDashboardDraft.ts')
   ) return 'S6b'
+  // the JS detector authoring GUI (add-js-detector-runtime, Zone F): born
+  // clean — its known file holds empty lists and the closeout pins them
+  if (has('src/components/detectors/') || p.startsWith('src/api/detectors.ts')) return 'JS-DETECTORS'
   return null
 }
 

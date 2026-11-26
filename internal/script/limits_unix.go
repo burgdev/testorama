@@ -121,13 +121,22 @@ func cStrings(ss []string) ([]*byte, error) {
 // address-space ceiling is lowered and the image is replaced at once,
 // with NO allocation between the two.
 //
-// The order is the point. A Go runtime started unlimited has already
-// reserved more address space (~1.2GB) than the ceiling allows, and
-// under an exceeded ceiling one more mapping is a fatal out-of-memory:
-// a stage that lowered its ceiling and THEN allocated (the greeting
-// path's os.Executable and exec) died at startup by heap luck. The new
-// image starts UNDER the ceiling and reserves what a runtime under it
-// reserves (~700MB at 1GiB).
+// The order is kept from the 1GiB era and costs nothing: everything the
+// handoff needs is prepared FIRST — the executable's path, argv, the
+// environment, the other limits — then the address-space ceiling is
+// lowered and the image is replaced at once, with NO allocation
+// between the two.
+//
+// At 1GiB the order was load-bearing. A Go runtime started unlimited
+// has already reserved more address space (~1.2GiB: the page summaries,
+// the scavenge index, the arenas ahead — limits.go) than a TIGHT
+// ceiling allows, and under an exceeded ceiling one more mapping is a
+// fatal out-of-memory: a stage that lowered its ceiling and THEN
+// allocated (the greeting path's os.Executable and exec) died at
+// startup by heap luck. At 1920MiB the first image's reservation is two
+// thirds of the ceiling, so the window is wide; what the order still
+// buys is the property itself — the new image starts UNDER the ceiling
+// and lays its reservation out under it.
 //
 // The audit question for any exec — can untrusted data reach the
 // command? — answers itself: argv[0] is os.Executable() (the kernel's

@@ -213,9 +213,10 @@ export const L2_PAREN = new RegExp(
 type Law = (files: Files) => Violation[]
 
 export const LAW_SCANS: Record<LawId, Law> = {
-  /** L1 — the id format lives in one file */
+  /** L1 — the id format lives in one file (the citable display prefixes,
+   *  the eighth kind DET included: add-js-detector-runtime) */
   L1: (files) =>
-    scanRegex(files, 'L1', /\((?:RUN|DFC|CASE|SUG|LNK|CREV|RES)-\$\{/, (f) => src(f) && (isVue(f) || isTs(f)) && f !== 'web/src/lib/entityId.ts'),
+    scanRegex(files, 'L1', /\((?:RUN|DFC|CASE|SUG|LNK|CREV|RES|DET)-\$\{/, (f) => src(f) && (isVue(f) || isTs(f)) && f !== 'web/src/lib/entityId.ts'),
 
   /** L2 — no front cuts (the widened receiver grammar) */
   L2: (files) => {

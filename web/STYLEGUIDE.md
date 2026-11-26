@@ -86,6 +86,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorSplitDivider.vue` | [TorSplitDivider](styleguide/TorSplitDivider.md) | the one split separator (keyboard-resizable panes) |
 | `ui/TorCollapsible.vue` | [TorCollapsible](styleguide/TorCollapsible.md) | the one fold (titled, count badge, inert when closed) |
 | `ui/TorInlineForm.vue` | [TorInlineForm](styleguide/TorInlineForm.md) | the one inline-form well (audit I3: the duplicated `.form/.f/.in/em` family, muted-on-fill and opacity-hint debt closed at the root) |
+| `ui/TorCodeEditor.vue` | [TorCodeEditor](styleguide/TorCodeEditor.md) | the one code editor (CodeMirror 6 over untrusted text: parsed and linted, never evaluated in the browser; the JS detector authoring GUI's field) |
 
 The layer stack (`ui/layers.ts`) and the router binding
 (`composables/useLayerRouter.ts`) are documented in the

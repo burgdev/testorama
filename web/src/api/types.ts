@@ -1509,3 +1509,192 @@ export interface TestRunMilestone {
   name: string
   source: MilestoneAssignmentSource
 }
+
+// ── JS detectors (openspec add-js-detector-runtime, Zone F: the authoring
+//    GUI). The shapes mirror internal/jsdetector's port types EXACTLY — the
+//    handlers render them under {data} (routes_detectors.go). ────────────
+
+/** the lookup plane of js:<g|s|p>.<slug> */
+export type DetectorTier = 'org' | 'space' | 'project'
+/** a code generation's lifecycle (immutable rows: draft → active → retired) */
+export type DetectorGenerationState = 'draft' | 'active' | 'retired'
+
+/** which tiers the caller may author from the vantage project — the
+ *  listing's `capabilities` (the New button's and the tier picker's gate) */
+export interface DetectorCapabilities {
+  org: boolean
+  space: boolean
+  project: boolean
+  /** the kill switch AS THE LISTING SAW IT (triage.js_detectors). false =
+   *  the runtime is OFF: create, draft, preview and activate answer 409
+   *  js_detectors_off until an operator flips the switch, so the section
+   *  shows its off note from the start and waits with the reason. A listing
+   *  that carries no `runtime` at all (an older server) reads as unknown:
+   *  the first write's 409 is still the fallback. */
+  runtime?: boolean
+}
+
+/** one registry row (the list item AND the detail envelope; the detail
+ *  adds `generations`) */
+export interface Detector {
+  /** det_ + ULID (the full id; DET-<last7> is `displayId`) */
+  id: string
+  displayId: string
+  tier: DetectorTier
+  /** the org itself | a space id | a project id */
+  ownerId: string
+  /** js:<g|s|p>.<slug> */
+  type: string
+  slug: string
+  name: string
+  description: string
+  /** stored text (the config JSON Schema, authored as text; never parsed here) */
+  configSchema: string
+  activeGenerationId?: string
+  draftGenerationId?: string
+  /** the ACTIVE version's identity, what production keys under right now:
+   *  the sha256 hex of the active code (the composite fingerprint's code
+   *  segment) and the engine that computes it. Both ride the LIST rows and
+   *  the detail alike (one batched read per page: the listing never needs a
+   *  detail read per row to show them); both are absent when no version is
+   *  active (a draft-only row keys nothing). */
+  activeCodeHash?: string
+  engineVersion?: string
+  /** the trail, oldest first (the detail read fills it) */
+  generations?: DetectorGeneration[]
+  createdBy: string
+  createdAt: number
+  updatedBy?: string
+  updatedAt: number
+}
+
+/** one immutable code generation of the trail */
+export interface DetectorGeneration {
+  /** dgn_ + ULID (internal: DET- names detectors only) */
+  id: string
+  codeHash: string
+  /** the codeGen's short form */
+  codeHashPrefix: string
+  state: DetectorGenerationState
+  createdBy: string
+  createdAt: number
+  activatedAt?: number
+  activatedBy?: string
+  retiredAt?: number
+  retiredBy?: string
+  /** the activation's authorship re-check record (raw JSON) */
+  aclRecheck?: unknown
+  /** the stored bytes as UNTRUSTED TEXT ("" on list rows; the detail fills it) */
+  code?: string
+  codeBytes: number
+}
+
+/** POST /detectors: the meta + the first draft's code */
+export interface DetectorCreateInput {
+  tier: DetectorTier
+  slug: string
+  name: string
+  description: string
+  configSchema: string
+  code: string
+}
+
+/** PATCH /detectors/{id} (absent fields keep the stored value) */
+export interface DetectorMetaInput {
+  name?: string
+  description?: string
+  configSchema?: string
+}
+
+/** one preview group: the host key (readable), its size, a few member results */
+export interface DetectorSampleGroup {
+  key: string
+  count: number
+  pass: 'ordered' | 'shuffled'
+  merge?: boolean
+  split?: boolean
+  items: DetectorSampleItem[]
+}
+
+/** one member of a sample group. A result id alone is only citable; every
+ *  result route hangs off its testrun, so the chip that LINKS needs all
+ *  three (the same ids the author can already read). */
+export interface DetectorSampleItem {
+  /** the window result's id (res_…) */
+  resultId: string
+  /** its testrun (the result routes' parent) */
+  testrunId: string
+  /** its testcase */
+  caseId: string
+}
+
+/** the shuffled second pass's differing pair — the result named by the
+ *  same three ids a sample item carries (the chip links) */
+export interface DetectorMismatch extends DetectorSampleItem {
+  orderedKey: string
+  shuffledKey: string
+  detail?: string
+}
+
+/** a draft that does not compile: the engine's message and WHERE,
+ *  1-based (never 0 on the wire: an engine that reports no position
+ *  defaults to the first character, so the editor's marker always lands
+ *  somewhere real) */
+export interface DetectorCompileError {
+  message: string
+  line: number
+  column: number
+}
+
+/** the preview's answer: the window it ran over, the merge/split counts
+ *  against the baseline, sample groups of both passes and the verdict */
+export interface DetectorPreview {
+  detectorId: string
+  displayId: string
+  generationId: string
+  /** the window's project (the vantage) */
+  projectId: string
+  /** the count it ran over (≤ 200) */
+  n: number
+  window: string
+  /** "active" (the detector's active generation) or "none" (each result its own group) */
+  baseline: 'active' | 'none'
+  mergeCount: number
+  splitCount: number
+  samples: DetectorSampleGroup[]
+  mismatch?: DetectorMismatch
+  mismatched: boolean
+  /** THE THREE ZERO CAUSES READ APART. Every one of the `n` window results
+   *  ends exactly one of three ways in the ordered pass: it answers a key,
+   *  it is lawfully declined (key() returned nothing), or it errors (the
+   *  script threw, or breached its budget). A preview whose merge/split
+   *  counts are all 0 is therefore one of three different drafts, and the
+   *  counters name which:
+   *
+   *      keyed = n - errorCount - declinedCount
+   *
+   *  `compileError` is set when the draft does not compile: nothing ran
+   *  (errorCount = n, the counts 0) and the author's pointer is the
+   *  position. Never a bare 200 with zero counts. */
+  compileError?: DetectorCompileError
+  /** the window results whose ordered-pass answer was an error */
+  errorCount: number
+  /** the window results key() lawfully declined */
+  declinedCount: number
+  /** the ordered pass's first error text (the throwing script's
+   *  exception, a breach's reason; absent when none errored) */
+  firstError?: string
+}
+
+/** GET /detectors: the tier-scoped list + what the caller may author */
+export interface DetectorListResponse {
+  data: Detector[]
+  capabilities: DetectorCapabilities
+}
+
+/** POST /detectors/{id}/activate: the row + the seed obligation */
+export interface DetectorActivationResponse {
+  data: Detector
+  reseedProjects: number
+  message: string
+}

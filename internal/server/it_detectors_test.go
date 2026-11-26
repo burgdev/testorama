@@ -47,7 +47,15 @@ package server_test
 //     activate → THE KEYS STORED under (row id, c<codeHash>.e<engineVer>.
 //     g<marker>) by the seed job
 //   - the preview: 200 (counts, samples, verdict) | 422 (the two keys)
-//     | 429 (Retry-After, detector_preview_rate_limited)
+//     | 429 (Retry-After, detector_preview_rate_limited); the three zero
+//     causes read apart on the real sandbox (a draft that does not
+//     compile, one that throws, one that declines); the samples and the
+//     mismatch LINK (resultId + testrunId + caseId)
+//   - the listing carries the switch (capabilities.runtime — true here,
+//     false in TestJSDetectorKillSwitch) and each row's active identity
+//     (the active code hash + the engine version — never a detail read
+//     per row); the activation moves the row's updated_at (the listing's
+//     "last update")
 //   - the activation: the audit row + the org-admin notification land
 //     (the owner's subscription routes; a content role's is skipped); a
 //     drifted author's activation is refused and the draft stays
@@ -379,6 +387,42 @@ func jsActivationEvents(t *testing.T, e *jsEnv, detectorID string) []jsOutboxEve
 	return out
 }
 
+// jsLinkOf answers the testrun and the case a seeded window result
+// belongs to — jsSeedWindow's naming: jsr_<group><n> runs in jsr-<group>
+// as case jsc_<group><n>. A sample member's link ids.
+func jsLinkOf(resultID string) (run, testCase string) {
+	group := strings.TrimPrefix(resultID, "jsr_")
+	for len(group) > 0 && group[len(group)-1] >= '0' && group[len(group)-1] <= '9' {
+		group = group[:len(group)-1]
+	}
+	return "jsr-" + group, "jsc_" + strings.TrimPrefix(resultID, "jsr_")
+}
+
+// jsNum reads one JSON number off a decoded body (absent = 0).
+func jsNum(m map[string]any, key string) float64 {
+	v, _ := m[key].(float64)
+	return v
+}
+
+// jsListRow answers the listing's row of one detector as the given
+// caller sees it (the owner's vantage list carries every authorable
+// tier; the row is found by id).
+func jsListRow(t *testing.T, e *jsEnv, token, base, id string) map[string]any {
+	t.Helper()
+	status, _, body := e.call("GET", base, token, nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("list = %d %v", status, body)
+	}
+	data, _ := body["data"].([]any)
+	for _, raw := range data {
+		if d, _ := raw.(map[string]any); d != nil && d["id"] == id {
+			return d
+		}
+	}
+	t.Fatalf("the listing carries no row %s: %v", id, body["data"])
+	return nil
+}
+
 func TestJSDetectorContractIT(t *testing.T) {
 	t.Parallel()
 	e := newJSDetectorEnv(t, true)
@@ -471,8 +515,10 @@ func TestJSDetectorContractIT(t *testing.T) {
 		if data, _ := body["data"].([]any); len(data) != 0 {
 			t.Errorf("developer list carries %d rows, want 0 (no authorship)", len(data))
 		}
-		if caps, _ := body["capabilities"].(map[string]any); caps["org"] != false || caps["project"] != false || caps["space"] != false {
-			t.Errorf("developer capabilities = %v, want all false", body["capabilities"])
+		// THE SWITCH RIDES THE LISTING, independent of authorship: true while
+		// the runtime is on — a verb that is disabled names its reason
+		if caps, _ := body["capabilities"].(map[string]any); caps["org"] != false || caps["project"] != false || caps["space"] != false || caps["runtime"] != true {
+			t.Errorf("developer capabilities = %v, want all three tiers false and runtime true", body["capabilities"])
 		}
 		if status, _ := e.rawCall(t, "GET", base+"/"+detA, dev, ""); status != http.StatusNotFound {
 			t.Errorf("developer GET = %d, want the scoped 404 (reads never 403 at the handler)", status)
@@ -564,8 +610,8 @@ func TestJSDetectorContractIT(t *testing.T) {
 		if d1, _ := data[1].(map[string]any); d1["id"] != detA || d1["type"] != "js:p.det-a" {
 			t.Errorf("the listing's second row = %v, want det-a", data[1])
 		}
-		if caps, _ := body["capabilities"].(map[string]any); caps["org"] != true || caps["project"] != true {
-			t.Errorf("owner capabilities = %v, want org+project true", body["capabilities"])
+		if caps, _ := body["capabilities"].(map[string]any); caps["org"] != true || caps["project"] != true || caps["runtime"] != true {
+			t.Errorf("owner capabilities = %v, want org+project true and runtime true (the switch on in this env)", body["capabilities"])
 		}
 		for _, raw := range data {
 			d, _ := raw.(map[string]any)
@@ -746,6 +792,20 @@ func TestJSDetectorContractIT(t *testing.T) {
 		var ordered, shuffled int
 		for _, raw := range samples {
 			sg, _ := raw.(map[string]any)
+			// each member LINKS: its result, its testrun and its case (a bare
+			// result id is only citable — every result route hangs off its run)
+			items, _ := sg["items"].([]any)
+			for _, item := range items {
+				it, _ := item.(map[string]any)
+				if it == nil {
+					t.Errorf("sample member %v is not an object (resultId / testrunId / caseId)", item)
+					continue
+				}
+				rid, _ := it["resultId"].(string)
+				if run, testCase := jsLinkOf(rid); rid == "" || it["testrunId"] != run || it["caseId"] != testCase {
+					t.Errorf("sample member %v, want resultId %s with testrunId %s and caseId %s", it, rid, run, testCase)
+				}
+			}
 			switch sg["pass"] {
 			case "ordered":
 				ordered++
@@ -759,7 +819,20 @@ func TestJSDetectorContractIT(t *testing.T) {
 		if ordered != 2 || shuffled != 2 {
 			t.Errorf("samples: %d ordered, %d shuffled groups, want 2 and 2 (the real engine keyed a:4 and b:3)", ordered, shuffled)
 		}
+		// THE THREE ZERO CAUSES READ APART: a clean preview carries no compile
+		// verdict and tallies no error and no decline (all 20 answered a key)
+		if _, has := pv["compileError"]; has || jsNum(pv, "errorCount") != 0 || jsNum(pv, "declinedCount") != 0 {
+			t.Errorf("a clean preview's tally: errorCount %v declinedCount %v compileError %v, want 0 / 0 / none", pv["errorCount"], pv["declinedCount"], pv["compileError"])
+		}
 		_ = hdr
+
+		// THE LIST ROW BEFORE THE ACTIVATION claims no active identity (a
+		// draft-only row keys nothing), and its last update is pinned STALE
+		// so the activation's own stamp shows.
+		if listed := jsListRow(t, e, owner, base, id); listed["activeCodeHash"] != nil || listed["engineVersion"] != nil || listed["activeGenerationId"] != nil {
+			t.Errorf("a draft-only list row claims an active identity: %v", listed)
+		}
+		must(`UPDATE js_detectors SET updated_at = 1 WHERE id = ?`, id)
 
 		// --- THE ACTIVATION: re-check, CAS, the audit row, the event -------
 		// the project's policy names the type BEFORE the activation, so the
@@ -778,6 +851,19 @@ func TestJSDetectorContractIT(t *testing.T) {
 		if body["reseedProjects"].(float64) != 1 || body["message"] != "JS detector "+display+" activated — 1 projects under this org re-seed" ||
 			body["data"].(map[string]any)["activeGenerationId"] != gid || body["data"].(map[string]any)["draftGenerationId"] != nil {
 			t.Errorf("activate shape: %v", body)
+		}
+		// THE ROW'S LAST UPDATE MOVED with the activation (pinned stale above):
+		// the activation's answer, the row and the list row agree — and the
+		// LIST ROW carries the active identity (never a detail read per row)
+		var updatedAt int64
+		if err := e.dbh.Read.QueryRow(`SELECT updated_at FROM js_detectors WHERE id = ?`, id).Scan(&updatedAt); err != nil || updatedAt <= 1 {
+			t.Errorf("the activation did not move the row's updated_at: %d (%v)", updatedAt, err)
+		}
+		listed := jsListRow(t, e, owner, base, id)
+		if codeHash := hex.EncodeToString(sum[:]); listed["activeCodeHash"] != codeHash || listed["engineVersion"] != script.EngineVersion || listed["activeGenerationId"] != gid ||
+			body["data"].(map[string]any)["updatedAt"] != float64(updatedAt) || listed["updatedAt"] != float64(updatedAt) {
+			t.Errorf("after the activation: list row %v, want code hash %s under engine %s and updatedAt %d (the answer's %v)",
+				listed, codeHash, script.EngineVersion, updatedAt, body["data"].(map[string]any)["updatedAt"])
 		}
 		var acl string
 		if err := e.dbh.Read.QueryRow(`SELECT acl_recheck_json FROM js_detector_generations WHERE id = ?`, gid).Scan(&acl); err != nil || !strings.Contains(acl, `"granted":true`) || !strings.Contains(acl, `"actor":"user:`+ownerID+`"`) {
@@ -887,6 +973,11 @@ func TestJSDetectorContractIT(t *testing.T) {
 		if err := e.dbh.Read.QueryRow(`SELECT retired_by, activated_at FROM js_detector_generations WHERE id = ?`, gid).Scan(&retiredBy, new(sql.NullInt64)); err != nil || retiredBy != "user:"+ownerID {
 			t.Errorf("the previous active did not retire by the actor: %q (%v)", retiredBy, err)
 		}
+		// the list row's active identity followed the NEW active generation
+		if listed := jsListRow(t, e, owner, base, id); listed["activeCodeHash"] != hex.EncodeToString(toSHA256(jsKeyScript+"\n// v2")) ||
+			listed["engineVersion"] != script.EngineVersion || listed["draftGenerationId"] != nil || listed["activeGenerationId"] != v2 {
+			t.Errorf("after the second activation the list row = %v, want the v2 code hash as the active identity", listed)
+		}
 		// the second generation's keys land under ITS codeGen — the two
 		// generations' facts coexist as distinct identities on a result
 		wantGen2 := "c" + hex.EncodeToString(toSHA256(jsKeyScript+"\n// v2")) + ".e" + script.EngineVersion + ".g0"
@@ -962,6 +1053,10 @@ func TestJSDetectorContractIT(t *testing.T) {
 		okKey, shKey := mm["orderedKey"].(string), mm["shuffledKey"].(string)
 		if okKey == "" || shKey == "" || okKey == shKey || mm["resultId"] == "" {
 			t.Errorf("the differing pair must carry two different keys and the result: %v", mm)
+		}
+		// the mismatched result LINKS like a sample member
+		if run, testCase := jsLinkOf(mm["resultId"].(string)); mm["testrunId"] != run || mm["caseId"] != testCase {
+			t.Errorf("the mismatched result must link: %v (want testrunId %s, caseId %s)", mm, run, testCase)
 		}
 		if !strings.Contains(body["message"].(string), mm["resultId"].(string)) {
 			t.Errorf("the 422 message names the result: %q", body["message"])
@@ -1052,6 +1147,67 @@ func TestJSDetectorContractIT(t *testing.T) {
 		}
 	})
 
+	// --- the three zero causes on the REAL sandbox: a draft that does not
+	// compile (the verdict and where), one that throws, one that declines —
+	// three previews whose counts are all 0 that a reader could not tell apart
+	t.Run("preview zero causes", func(t *testing.T) {
+		preview := func(slug, code string) map[string]any {
+			t.Helper()
+			status, _, body := e.call("POST", base, owner, jsonBody(t, map[string]any{"tier": "project", "slug": slug, "code": code}), nil)
+			if status != http.StatusCreated {
+				t.Fatalf("create %s = %d %v", slug, status, body)
+			}
+			id := body["data"].(map[string]any)["id"].(string)
+			status, _, body = e.call("POST", base+"/"+id+"/preview", owner, strings.NewReader("{}"), nil)
+			if status != http.StatusOK {
+				t.Fatalf("preview %s = %d %v", slug, status, body)
+			}
+			pv := body["data"].(map[string]any)
+			if jsNum(pv, "n") != 20 || pv["mismatched"] != false {
+				t.Fatalf("preview %s: n %v mismatched %v, want the whole window agreeing", slug, pv["n"], pv["mismatched"])
+			}
+			return pv
+		}
+
+		// THE DRAFT DOES NOT COMPILE: the parser's verdict on LINE 3, every
+		// result errored, nothing counted, nothing sampled — never a silent zero
+		pv := preview("broken-draft", "function key(r) {\n  return 'k:' + JSON.parse(r).message;\n  var ;\n}\n")
+		ce, _ := pv["compileError"].(map[string]any)
+		if ce == nil || jsNum(ce, "line") != 3 || jsNum(ce, "column") != 7 || !strings.Contains(ce["message"].(string), "Unexpected token ;") {
+			t.Errorf("compileError = %v, want the parser's verdict on line 3, column 7 (a syntax error on line 3)", pv["compileError"])
+		}
+		if jsNum(pv, "errorCount") != 20 || jsNum(pv, "declinedCount") != 0 || jsNum(pv, "mergeCount") != 0 || jsNum(pv, "splitCount") != 0 || len(pv["samples"].([]any)) != 0 {
+			t.Errorf("a non-compiling draft's tally: errorCount %v declinedCount %v mergeCount %v, want 20 / 0 / 0", pv["errorCount"], pv["declinedCount"], pv["mergeCount"])
+		}
+		// the handler's audit row names the verdict and where
+		var newValue string
+		if err := e.dbh.Read.QueryRow(`SELECT new_value FROM audit_log WHERE action = 'detector.preview' AND target = ? ORDER BY created_at DESC LIMIT 1`, "detector:"+pv["detectorId"].(string)).Scan(&newValue); err != nil {
+			t.Fatalf("the preview's audit row: %v", err)
+		}
+		if !strings.Contains(newValue, `"compileLine":3`) || !strings.Contains(newValue, `"errorCount":20`) {
+			t.Errorf("the audit row of a non-compiling draft must carry the position and the tally: %s", truncateFor(newValue, 240))
+		}
+
+		// THROWS ON TWO (boom c, boom d0), DECLINES THREE (boom d1-d3), KEYS
+		// FIFTEEN: 15 + 2 + 3 = 20. Only the keyed group: a 4 + b 3 merge.
+		pv = preview("throwing", "function key(r) {\n  var x = JSON.parse(r);\n  if (x.message === 'boom c' || x.message === 'boom d0') { throw new Error('refused: ' + x.message); }\n  if (x.message === 'boom d1' || x.message === 'boom d2' || x.message === 'boom d3') { return ''; }\n  return 'k:' + x.message;\n}\n")
+		if _, has := pv["compileError"]; has || jsNum(pv, "errorCount") != 2 || jsNum(pv, "declinedCount") != 3 {
+			t.Errorf("a draft that throws on 2 and declines 3 of 20: errorCount %v declinedCount %v compileError %v, want 2 / 3 / none", pv["errorCount"], pv["declinedCount"], pv["compileError"])
+		}
+		if fe, _ := pv["firstError"].(string); !strings.Contains(fe, "refused: boom ") {
+			t.Errorf("firstError = %q, want the throwing script's own exception", fe)
+		}
+		if jsNum(pv, "mergeCount") != 7 || jsNum(pv, "splitCount") != 0 {
+			t.Errorf("mergeCount %v splitCount %v, want 7 / 0 (a:4 + b:3 against the no-baseline; the errored and the declined store no fact)", pv["mergeCount"], pv["splitCount"])
+		}
+
+		// DECLINES EVERYTHING: the lawful silence
+		pv = preview("silent", "function key(r) { return ''; }\n")
+		if _, has := pv["compileError"]; has || jsNum(pv, "errorCount") != 0 || jsNum(pv, "declinedCount") != 20 || pv["firstError"] != nil || jsNum(pv, "mergeCount") != 0 {
+			t.Errorf("a draft that declines everything: errorCount %v declinedCount %v firstError %v, want 0 / 20 / none", pv["errorCount"], pv["declinedCount"], pv["firstError"])
+		}
+	})
+
 	// --- the drifted author: the activation is refused, the draft stays ----
 	t.Run("stale authorship at activation", func(t *testing.T) {
 		// the maintainer of det-proj drafts on their project…
@@ -1136,8 +1292,8 @@ func TestJSDetectorKillSwitch(t *testing.T) {
 	if data, _ := body["data"].([]any); len(data) != 1 || data[0].(map[string]any)["id"] != own {
 		t.Errorf("list while off = %v, want the one live row", body["data"])
 	}
-	if caps, _ := body["capabilities"].(map[string]any); caps["project"] != true {
-		t.Errorf("capabilities while off = %v (the switch never touches authorship)", body["capabilities"])
+	if caps, _ := body["capabilities"].(map[string]any); caps["project"] != true || caps["runtime"] != false {
+		t.Errorf("capabilities while off = %v (the switch never touches authorship — and rides the listing as false)", body["capabilities"])
 	}
 	if status, _, body := e.call("GET", base+"/"+own, owner, nil, nil); status != http.StatusOK || body["data"].(map[string]any)["id"] != own {
 		t.Errorf("get while off = %d %v, want 200", status, body)

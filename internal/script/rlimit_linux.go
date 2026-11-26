@@ -5,11 +5,12 @@ package script
 // rlimit_linux.go — the child's kernel limits.
 //
 // The limits themselves and the handoff into them are limits_unix.go;
-// this file is the process attributes.
-//
-// THE ADDRESSED-SPACE CORRECTION (the numbers are in limits.go): 1GiB
-// is the tightest RLIMIT_AS a Go runtime starts under; the heap
-// ceiling it yields is UNDER the design's 512MB.
+// this file is the process attributes. THE MEMORY CEILING is the
+// address-space bound, and its value is a measurement — limits.go
+// (WorkerAddressSpace): a Go runtime's reservation (~1.3GiB with the
+// binary) and a cgo-linked build's thread stacks (8MB each) live under
+// it beside the heap; a data limit was measured and does not bound a
+// Go heap.
 
 import (
 	"fmt"

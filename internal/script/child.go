@@ -35,13 +35,24 @@ func DefaultWorkerCommand() ([]string, error) {
 
 // WorkerEnv answers the child's environment: a minimal, deterministic
 // one — two procs (the script and the GC), a soft heap line under the
-// address-space ceiling, and nothing of the parent's configuration.
+// address-space ceiling, at most two of glibc's malloc arenas, and
+// nothing of the parent's configuration.
+//
+// MALLOC_ARENA_MAX matters only to a cgo-linked binary (the static
+// recipe links no glibc malloc), and there it is the difference
+// between a lottery and a floor: glibc hands every thread that calls
+// malloc its own 64MB RESERVED arena, up to 8 per core, and the runtime's
+// cgo thread start is call enough — the worker greeted between 1668 and
+// 1732MiB start by start with the default (limits.go). Two arenas
+// measure 1412-1476MiB over 12 starts. The worker's own C allocations
+// are a handful of bytes at thread start; two arenas are plenty.
 func WorkerEnv() []string {
 	return []string{
 		"PATH=" + os.Getenv("PATH"),
 		"GOMAXPROCS=2",
 		fmt.Sprintf("GOMEMLIMIT=%d", WorkerHeapSoft),
 		"GOGC=100",
+		"MALLOC_ARENA_MAX=2",
 	}
 }
 
@@ -178,13 +189,34 @@ func startChild(ctx context.Context, spec workerSpec) (*child, error) {
 	}
 }
 
-// startHint names the one way a worker fails to start under its
-// ceiling that an operator can act on: a cgo-linked build (glibc's
-// thread stacks and the loader's mappings beside the runtime's
-// reservation) cannot; the shipped recipe is static.
+// memoryRefused reports a worker whose own runtime could not get memory
+// from the kernel — the death the address-space ceiling (or an
+// operator's stricter rlimit) causes. The runtime spells it several
+// ways: the common `out of memory` (a block or arena it could not
+// reserve) and `cannot allocate memory` when the refusal lands on a
+// METADATA arena — the sweeper's mark bits, persistent metadata, a
+// profile bucket. Every spelling means the kernel said no. (Measured
+// while the bound was being sized: a giant allocation met the refusal
+// in the sweeper about one run in six, and was reported as a worker
+// crash.)
+func memoryRefused(stderr string) bool {
+	return strings.Contains(stderr, "out of memory") || strings.Contains(stderr, "cannot allocate memory")
+}
+
+// startHint names the ways a worker fails to start under its ceiling
+// that an operator can act on. The bound (limits.go) hosts a Go
+// runtime's reservation and a cgo-linked build's thread stacks with
+// room to spare in either link mode, so a start that runs out is
+// inheriting a ceiling stricter than the sandbox's own, or sharing an
+// exhausted account: a pre-set RLIMIT_AS (`ulimit -v`, systemd's
+// LimitAS=, a container's --ulimit as=…), or the user's process count
+// (RLIMIT_NPROC — deliberately not set, limits_unix.go — is per real
+// user across the whole machine, and glibc reports a refused
+// pthread_create as EAGAIN too).
 func startHint(x exitInfo) string {
-	if strings.Contains(x.stderr, "out of memory") || strings.Contains(x.stderr, "pthread_create") {
-		return " — it could not start under its address-space ceiling: the worker needs the static (CGO_ENABLED=0) build of this binary, the shipped recipe"
+	if memoryRefused(x.stderr) || strings.Contains(x.stderr, "pthread_create") || strings.Contains(x.stderr, "failed to reserve page summary memory") {
+		return " — it ran out of room at start: this process inherits a limit stricter than the sandbox's own (a pre-set address-space rlimit: `ulimit -v`, LimitAS=, a container's --ulimit as=…), or the account has reached its process limit (`ulimit -u`). The worker needs " +
+			fmt.Sprintf("%dMB of address space", WorkerAddressSpace>>20)
 	}
 	return ""
 }
@@ -347,7 +379,7 @@ func (x exitInfo) breach() (Kind, string) {
 	switch {
 	case x.code == workerExitCPU:
 		return KindCPU, "RLIMIT_CPU: the worker spent its CPU time"
-	case strings.Contains(x.stderr, "out of memory"):
+	case memoryRefused(x.stderr):
 		return KindMemory, "RLIMIT_AS: an allocation was refused and the worker died"
 	case x.killed:
 		return KindKilled, "SIGKILL: the worker missed its slot deadline and grace (a native call the interrupt cannot reach)"

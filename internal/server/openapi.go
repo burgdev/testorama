@@ -324,7 +324,7 @@ func apiRoutes() []apiRoute {
 		// id or the DET- badge. Writes answer 409 js_detectors_off while the
 		// kill switch (triage.js_detectors) is off; reads stay answerable.
 		{Method: "GET", Path: "/api/v1/projects/{project}/detectors", Summary: "List JS detectors",
-			Desc: "The JS detectors the caller could author from this project's vantage — the org tier (js:g.), the project's current space tier (js:s.) and the project tier (js:p.) — scoped by the caller's authorship per tier; capabilities names which tiers the caller may author here (the GUI's tier picker). An unauthorable tier simply lists nothing",
+			Desc: "The JS detectors the caller could author from this project's vantage — the org tier (js:g.), the project's current space tier (js:s.) and the project tier (js:p.) — scoped by the caller's authorship per tier; capabilities names which tiers the caller may author here (the GUI's tier picker) and carries the kill switch as the listing saw it (capabilities.runtime: false = create, draft, preview and activate answer 409 js_detectors_off until an operator flips triage.js_detectors — authorship itself is never touched by the switch). Each row carries the ACTIVE generation's identity — activeCodeHash and engineVersion — off one batched read (absent when none is active). An unauthorable tier simply lists nothing",
 			Tags: []string{"detectors"}, RespRef: "JSDetectorList",
 			Query: []apiParam{{"tier", "org | space | project — narrow to one tier"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/detectors", Summary: "Create a JS detector",
@@ -346,11 +346,11 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"detectors"}, BodyRef: "JSDetectorDraft", RespRef: "JSDetectorGeneration", Status: 201,
 			Example: `{"code": "function key(result) { return result.status + '|' + result.name; }"}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/detectors/{id}/preview", Summary: "Preview a JS detector draft",
-			Desc: "Run the draft (generationId, or the current draft) over the last 200 failing results of this project the author can read: the ordered pass, then the SHUFFLED second pass. 200 carries n, the merge/split counts against the current active generation (baseline: active | none), sample groups of both passes and the verdict; a disagreeing second pass answers 422 detector_preview_nondeterministic with the report (the two differing keys) — the script never activates; one preview per org runs at a time — the overflow answers 429 detector_preview_rate_limited + Retry-After. The preview executes in the sandbox and is audited",
+			Desc: "Run the draft (generationId, or the current draft) over the last 200 failing results of this project the author can read: the ordered pass, then the SHUFFLED second pass. 200 carries n, the merge/split counts against the current active generation (baseline: active | none), sample groups of both passes and the verdict; a disagreeing second pass answers 422 detector_preview_nondeterministic with the report (the two differing keys) — the script never activates; one preview per org runs at a time — the overflow answers 429 detector_preview_rate_limited + Retry-After. The 200's tally tells the three ZERO causes apart: compileError (message + line/column: the draft does not compile — nothing ran, errorCount = n; never a bare 200 with zero counts), errorCount (results whose script threw or breached its budget), declinedCount (results key() lawfully declined; n = keyed + errorCount + declinedCount) and firstError (the first error's text). Sample items and the mismatch carry resultId + testrunId + caseId, so a chip links to the result. The preview executes in the sandbox and is audited",
 			Tags: []string{"detectors"}, BodyRef: "JSDetectorPreviewBody", RespRef: "JSDetectorPreview",
 			Example: `{"generationId": "dgn_01JDGZ3KQ7W8X9Y0ABCDEFGHJK"}`},
 		{Method: "POST", Path: "/api/v1/projects/{project}/detectors/{id}/activate", Summary: "Activate a JS detector draft",
-			Desc: "Activate a draft generation (generationId, or the current draft): the authorship ACL is RE-CHECKED and recorded (memberships may have drifted since the draft — a stale author answers the same 403 and the draft stays a draft), the previous active retires, the audit row lands and the org's admins are notified (detector.generation.activated carries the detector, tier, generation and the re-seed obligation — N projects under this org re-seed)",
+			Desc: "Activate a draft generation (generationId, or the current draft): the authorship ACL is RE-CHECKED and recorded (memberships may have drifted since the draft — a stale author answers the same 403 and the draft stays a draft), the previous active retires, the audit row lands and the org's admins are notified (detector.generation.activated carries the detector, tier, generation and the re-seed obligation — N projects under this org re-seed). The row's updatedAt moves with the activation (the listing's last update)",
 			Tags: []string{"detectors"}, BodyRef: "JSDetectorPreviewBody", RespRef: "JSDetectorActivated",
 			Example: `{"generationId": "dgn_01JDGZ3KQ7W8X9Y0ABCDEFGHJK"}`},
 
@@ -2049,8 +2049,10 @@ func buildSchemas() map[string]any {
 			"slug":      str(""), "name": str(""), "description": str(""), "configSchema": str("the config JSON Schema as stored text"),
 			"activeGenerationId": str("the ACTIVE generation's dgn_ id (absent when none — codeGen comes from it)"),
 			"draftGenerationId":  str("the pending DRAFT's dgn_ id (absent when none)"),
-			"createdBy":          str("audit actor"), "updatedBy": str("audit actor"),
-			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"),
+			"activeCodeHash":     str("the ACTIVE generation's sha256 code hash — codeGen, the composite fp_gen's c<codeGen> segment (absent when none is active); on list rows and the detail alike"),
+			"engineVersion":      str("the engine the active generation keys under — the composite fp_gen's e<engineVer> segment (absent when none is active)"),
+			"createdBy":          str("audit actor"), "updatedBy": str("reserved: the registry row stores no updated_by column — absent until a migration adds it"),
+			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms (moves on every lifecycle write of the row: meta, draft, activation, delete)"),
 		}),
 		"JSDetectorGeneration": obj("One immutable code generation of the trail", map[string]any{
 			"id":             str("dgn_ + ULID (internal; DET- names detectors only)"),
@@ -2070,6 +2072,7 @@ func buildSchemas() map[string]any {
 				"org":     boo("the org tier (js:g.) — the org owner"),
 				"space":   boo("the project's current space tier (js:s.) — an unfiltered space admin"),
 				"project": boo("the project tier (js:p.) — a maintainer/admin"),
+				"runtime": boo("the kill switch as the listing saw it (triage.js_detectors): false = create, draft, preview and activate answer 409 js_detectors_off until an operator flips the switch — the tiers above are never touched by it"),
 			}),
 		}),
 		"JSDetectorDetail": obj("One detector with its generations trail", map[string]any{"data": ref("JSDetector")}),
@@ -2078,7 +2081,10 @@ func buildSchemas() map[string]any {
 			"count": num("group size in the window"), "pass": str("ordered | shuffled — the pass the sample shows"),
 			"merge": boo("the group JOINED groups the baseline kept apart"),
 			"split": boo("the group PARTED from one the baseline kept together"),
-			"items": arr(str("member result ids (a few)")),
+			"items": arr(ref("JSDetectorSampleItem")),
+		}),
+		"JSDetectorSampleItem": obj("One member of a sample group — the result and the ids a reader links on (every result route hangs off its testrun; a result id alone is only citable)", map[string]any{
+			"resultId": str("the window result's id"), "testrunId": str("its testrun — the result routes' parent"), "caseId": str("its testcase (focuses it in the tree)"),
 		}),
 		"JSDetectorPreview": obj("The two-pass preview's answer (200 when the passes agree; the 422 carries the same object under preview)", map[string]any{
 			"data": obj("the report", map[string]any{
@@ -2088,9 +2094,16 @@ func buildSchemas() map[string]any {
 				"baseline":   str("active | none — what the counts compare against"),
 				"mergeCount": num("results whose key joined a group the baseline kept apart"),
 				"splitCount": num("results whose key parted from a group the baseline kept together"),
-				"samples":    arr(ref("JSDetectorSampleGroup")),
+				"compileError": obj("the draft does not compile (absent when it does): nothing ran and every result errored (errorCount = n) — never a bare 200 with zero counts", map[string]any{
+					"message": str("the engine's own verdict text"), "line": num("1-based line (never 0)"), "column": num("1-based column (never 0)"),
+				}),
+				"errorCount":    num("window results whose ordered-pass answer was an error: the script threw, or breached its budget"),
+				"declinedCount": num("window results key() lawfully declined (no key, no error) — n = keyed + errorCount + declinedCount"),
+				"firstError":    str("the ordered pass's first error text (absent when none errored) — the author's pointer"),
+				"samples":       arr(ref("JSDetectorSampleGroup")),
 				"mismatch": obj("the shuffled second pass's differing pair (absent when the passes agree)", map[string]any{
-					"resultId": str(""), "orderedKey": str("the first pass's key"), "shuffledKey": str("the second pass's key"), "detail": str(""),
+					"resultId": str(""), "testrunId": str("the result's testrun — the chip links"), "caseId": str("the result's testcase"),
+					"orderedKey": str("the first pass's key"), "shuffledKey": str("the second pass's key"), "detail": str(""),
 				}),
 				"mismatched": boo("the verdict — true answers 422"),
 			}),

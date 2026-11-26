@@ -36,6 +36,9 @@ export const DOCS_LINKS = {
   issueTrackers: '/guides/issue-trackers/',
   notifications: '/guides/notifications/',
   projectsSettings: '/guides/projects-settings/',
+  // the JS detector authoring guide (Settings > Detectors: the activation
+  // result links to its "Add the detector to a policy" section)
+  jsDetectors: '/guides/js-detectors/',
   tui: '/guides/tui/',
   // Send results
   sendResults: '/send-results/',

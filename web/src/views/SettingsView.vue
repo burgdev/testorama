@@ -34,6 +34,7 @@ import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
 import MetricsSettingsForm from '@/components/settings/MetricsSettingsForm.vue'
 import ResolutionPolicyForm from '@/components/settings/ResolutionPolicyForm.vue'
 import LabelKindRegistry from '@/components/settings/LabelKindRegistry.vue'
+import DetectorsSection from '@/components/detectors/DetectorsSection.vue'
 import CaseVersionLabelForm from '@/components/settings/CaseVersionLabelForm.vue'
 import PropertyTypeRegistry from '@/components/settings/PropertyTypeRegistry.vue'
 import FilterGroupsEditor from '@/components/settings/FilterGroupsEditor.vue'
@@ -74,6 +75,7 @@ interface SectionDef {
 const TOPICS: SectionDef[] = [
   { key: 'general', label: 'General' },
   { key: 'defects', label: 'Defects' },
+  { key: 'detectors', label: 'Detectors' },
   { key: 'links', label: 'Links' },
   { key: 'labels', label: 'Labels and properties' },
   { key: 'filters', label: 'Filters' },
@@ -481,6 +483,32 @@ function onEmptyNavigate(query: Record<string, string>) {
             title="No space-level defect policies yet"
             body="Defect verification resolves global to project to the defect itself; spaces have no policies of their own yet."
             :action="{ label: 'Open a project', query: { scope: 'project', section: 'defects' } }"
+            @navigate="onEmptyNavigate"
+          />
+        </template>
+
+        <!-- ── Detectors (add-js-detector-runtime): the JS detector authoring
+             surface. Every route hangs off a project (the vantage): org and
+             space detectors are reached through any project they apply to,
+             so the topic is live at the project scope only ──────── -->
+        <template v-else-if="section === 'detectors'">
+          <DetectorsSection
+            v-if="scopeKind === 'project' && projectId"
+            :key="`det-${projectId}`"
+            :project="projectId"
+          />
+          <ScopeEmptyState
+            v-else-if="scopeKind === 'project'"
+            title="No projects yet"
+            body="Detectors are written from a project: ingest a first testrun to create one, or work at the global scope meanwhile."
+            :action="{ label: 'Open global settings', query: { scope: 'global' } }"
+            @navigate="onEmptyNavigate"
+          />
+          <ScopeEmptyState
+            v-else
+            title="Detectors are written from a project"
+            body="Org and space detectors have no page of their own: they are listed and edited through any project they apply to."
+            :action="{ label: 'Open a project', query: { scope: 'project', section: 'detectors' } }"
             @navigate="onEmptyNavigate"
           />
         </template>

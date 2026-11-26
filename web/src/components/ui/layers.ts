@@ -307,6 +307,14 @@ export function popLayer(handle: LayerHandle): void {
     entry.closed = true
     stack.splice(stack.indexOf(entry), 1)
     entry.root.remove()
+    refreshBeforeunload()
+    // INERT LIFTS BEFORE FOCUS RETURNS (the S5 GUI's final UX check,
+    // 2026-11-26): `opener.focus()` ran while #app was still inert, so
+    // the browser refused it and focus fell to <body> — after EVERY
+    // modal close, for every layer whose opener lives in #app. jsdom
+    // has no inert, which is why the pins never saw it. Lift inert
+    // first, then return focus; the openers are in #app by construction.
+    recomputeInert()
     if (hadFocus || document.activeElement === document.body) {
       const opener = entry.opener
       if (opener && opener.isConnected) opener.focus()
@@ -317,8 +325,6 @@ export function popLayer(handle: LayerHandle): void {
   } else {
     entry.closed = true
   }
-  refreshBeforeunload()
-  recomputeInert()
   if (stack.length === 0) uninstallEscListener()
   fireChange()
 }

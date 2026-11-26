@@ -14,7 +14,7 @@
  * or a NON-ASCII body returns the input unchanged — never a fake
  * badge. Sessions and tokens are NOT entity kinds (owner ruling,
  * DESIGN.md §3.1): they are credentials, not things readers cite; the
- * registry stays the seven citable kinds.
+ * registry stays the citable kinds only.
  *
  * THE ASCII CONTRACT (fix round): wire ids are ASCII by law — ULID
  * bodies are Crockford base32, case bodies are hex — so a body with
@@ -23,6 +23,11 @@
  * UTF-16 code units (it can split a surrogate pair in half) and
  * `toUpperCase` can change length (ß → SS), so shortening a non-ASCII
  * body risks a mangled badge — passthrough is the safe answer.
+ *
+ * THE EIGHTH KIND (openspec add-js-detector-runtime, Zone F): the JS
+ * detector — wire `det_` + ULID, display `DET-<last7>` (the server's
+ * jsdetector.DisplayID renders the same tail on its DET- badges). Code
+ * generations (`dgn_`) are internal rows, never a citable kind.
  */
 
 export type EntityKind =
@@ -33,20 +38,22 @@ export type EntityKind =
   | 'case'
   | 'caseRevision'
   | 'link'
+  | 'detector'
 
 export interface EntitySpec {
   /** wire prefix ('run_'…); null for case — c-hash24 ids carry none */
   readonly wire: string | null
-  /** display prefix: RUN, RES, DFC, SUG, CASE, CREV, LNK */
+  /** display prefix: RUN, RES, DFC, SUG, CASE, CREV, LNK, DET */
   readonly display: string
   /** the noun a title/aria reads: "Test run 01M6…" (rule 9's full id) */
   readonly noun: string
 }
 
-/** the registry: exactly the seven citable kinds (§3.1). `case` ids are
+/** the registry: exactly the citable kinds (§3.1). `case` ids are
  *  c-hash24 (a deterministic sha, no `case_` prefix — caseIdentity);
  *  `result` ids are `res_` + ULID and read `RES-` (owner call 11.1 —
- *  today they are front-cut or raw, never lawfully shortened). */
+ *  today they are front-cut or raw, never lawfully shortened);
+ *  `detector` is the JS detector (add-js-detector-runtime). */
 export const ENTITY: Record<EntityKind, EntitySpec> = {
   run: { wire: 'run_', display: 'RUN', noun: 'Test run' },
   result: { wire: 'res_', display: 'RES', noun: 'Test result' },
@@ -55,6 +62,7 @@ export const ENTITY: Record<EntityKind, EntitySpec> = {
   case: { wire: null, display: 'CASE', noun: 'Test case' },
   caseRevision: { wire: 'crev_', display: 'CREV', noun: 'Revision' },
   link: { wire: 'lnk_', display: 'LNK', noun: 'Link' },
+  detector: { wire: 'det_', display: 'DET', noun: 'JS detector' },
 }
 
 /** the wire grammar is printable ASCII (Crockford base32 / hex) —

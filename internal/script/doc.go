@@ -62,9 +62,11 @@
 //     instruction. A native call that never returns is blind to it.
 //   - THE HARD LIMITS (worker.go, limits_*.go, rlimit_*.go): RLIMIT_AS,
 //     RLIMIT_CPU, RLIMIT_NOFILE, RLIMIT_FSIZE and RLIMIT_CORE — all five
-//     applied unconditionally; the address-space ceiling, the CPU limit
-//     and the two file limits are reported in the greeting and checked
-//     by the parent (CORE is applied, not reported) — and the parent's
+//     applied unconditionally; the address-space ceiling (THE memory
+//     limit: a Go heap honours it because the runtime reserves before
+//     it commits — limits.go), the CPU limit and the two file limits
+//     are reported in the greeting and checked by the parent (CORE is
+//     applied, not reported) — and the parent's
 //     SIGKILL end what the interrupt cannot: a single native call
 //     allocating or spinning (the measured case:
 //     [].reduce.call({length: 1e9}, fn) runs 78s of native code without

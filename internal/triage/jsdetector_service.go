@@ -107,8 +107,10 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -198,6 +200,24 @@ func jsIsUniqueViolation(err error) bool {
 	}
 	msg := err.Error()
 	return strings.Contains(msg, "UNIQUE constraint") || strings.Contains(msg, "duplicate key value")
+}
+
+// jsTouchRow moves a registry row's updated_at inside the caller's
+// transaction. The lifecycle writes that name only GENERATION rows — a
+// draft, an activation — still change what the ROW shows (its draft
+// handle; the generation production keys under): without the touch the
+// listing's "last update" stayed at the create time through every
+// activation. The meta form and the delete stamp theirs in their own
+// statements (the sqlc surface); this is the same stamp for the two
+// transactions that hold no row write of their own. ONLY updated_at
+// moves: the table stores no updated_by column (00059) — who acted is
+// on the generation rows (created_by, activated_by).
+func (s *Service) jsTouchRow(ctx context.Context, tx *sql.Tx, org, id string, now int64) error {
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE js_detectors SET updated_at = ? WHERE org_id = ? AND id = ? AND deleted_at IS NULL`), now, org, id); err != nil {
+		return fmt.Errorf("JS detector touch %s: %w", id, err)
+	}
+	return nil
 }
 
 // --- the shared prelude: the row, the vantage, the tier ----------------------------
@@ -303,30 +323,63 @@ func (s *Service) jsWriteGate(ctx context.Context, v jsdetector.Vantage, id stri
 	return row, nil
 }
 
-// jsGenerationHandles answers the org's live handles: the active and the
-// (newest) draft generation id per detector row.
-func (s *Service) jsGenerationHandles(ctx context.Context, org string) (active, draft map[string]string, err error) {
+// jsHandles is one registry row's live generation handles — the listing's
+// SECOND BATCHED READ (one query for the whole page; never a detail read
+// per row). activeHash is the active generation's code hash (codeGen),
+// "" when none is active.
+type jsHandles struct {
+	active, activeHash, draft string
+}
+
+// jsGenerationHandles answers the org's live handles: the active and
+// the (newest) draft generation id per detector row, with the active
+// generation's code hash — the row's ActiveCodeHash, what production
+// keys under right now. Only lifecycle columns and the hash cross this
+// read, never the code: the stored bytes are the detail's (the
+// editor's read).
+func (s *Service) jsGenerationHandles(ctx context.Context, org string) (map[string]jsHandles, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT detector_id, id, state FROM js_detector_generations
+		`SELECT detector_id, id, state, code_hash FROM js_detector_generations
 		 WHERE org_id = ? AND state IN ('active', 'draft')
 		 ORDER BY created_at, id`), org)
 	if err != nil {
-		return nil, nil, fmt.Errorf("JS detector generation handles: %w", err)
+		return nil, fmt.Errorf("JS detector generation handles: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	active, draft = map[string]string{}, map[string]string{}
+	out := map[string]jsHandles{}
 	for rows.Next() {
-		var det, id, state string
-		if err := rows.Scan(&det, &id, &state); err != nil {
-			return nil, nil, err
+		var det, id, state, hash string
+		if err := rows.Scan(&det, &id, &state, &hash); err != nil {
+			return nil, err
 		}
+		h := out[det]
 		if state == jsdetector.StateActive {
-			active[det] = id
+			h.active, h.activeHash = id, hash
 		} else {
-			draft[det] = id // the trail is oldest first: the last draft is the newest
+			h.draft = id // the trail is oldest first: the last draft is the newest
 		}
+		out[det] = h
 	}
-	return active, draft, rows.Err()
+	return out, rows.Err()
+}
+
+// jsStampActive names the ACTIVE generation on a row's wire shape: its
+// code hash and the engine that keys under it — the composite fp_gen's
+// two first segments (c<codeGen>.e<engineVer>). Both stay absent when
+// nothing is active: a draft-only row keys nothing, so it claims no
+// identity.
+func jsStampActive(d *jsdetector.Detector, active, codeHash string) {
+	if active == "" {
+		return
+	}
+	d.ActiveCodeHash = codeHash
+	d.EngineVersion = JSEngineVersion
+}
+
+// jsStampHandles pins a row's live handles and its active identity.
+func jsStampHandles(d *jsdetector.Detector, h jsHandles) {
+	d.ActiveGenerationID, d.DraftGenerationID = h.active, h.draft
+	jsStampActive(d, h.active, h.activeHash)
 }
 
 // --- the wire shapes ----------------------------------------------------------------
@@ -405,13 +458,12 @@ func (s *Service) List(ctx context.Context, v jsdetector.Vantage, tier string) (
 		}
 		return out[a].Slug < out[b].Slug
 	})
-	active, draft, err := s.jsGenerationHandles(ctx, v.OrgID)
+	handles, err := s.jsGenerationHandles(ctx, v.OrgID)
 	if err != nil {
 		return nil, err
 	}
 	for i := range out {
-		out[i].ActiveGenerationID = active[out[i].ID]
-		out[i].DraftGenerationID = draft[out[i].ID]
+		jsStampHandles(&out[i], handles[out[i].ID])
 	}
 	return out, nil
 }
@@ -449,6 +501,7 @@ func (s *Service) jsDetail(row dbqueries.JsDetector, gens []dbqueries.JsDetector
 		switch g.State {
 		case jsdetector.StateActive:
 			out.ActiveGenerationID = g.ID
+			jsStampActive(&out, g.ID, g.CodeHash)
 		case jsdetector.StateDraft:
 			out.DraftGenerationID = g.ID // the trail is oldest first: the last draft is the newest
 		}
@@ -769,6 +822,10 @@ func (s *Service) Draft(ctx context.Context, v jsdetector.Vantage, id string, in
 		ID: genID, OrgID: v.OrgID, DetectorID: id, Code: in.Code, CodeHash: g.CodeHash, CreatedBy: v.Actor, CreatedAt: now}); err != nil {
 		return nil, fmt.Errorf("JS detector draft %s: %w", id, err)
 	}
+	// the row's last update moves with its new draft (jsTouchRow)
+	if err := s.jsTouchRow(ctx, tx, v.OrgID, id, now); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -806,11 +863,22 @@ func jsPreviewRetryAfter() time.Duration {
 	return script.Limits{}.WithDefaults().JobBudget
 }
 
+// jsPreviewResult is one row of the preview's window: EXACTLY the fields
+// the consumer hands a detector (FingerprintRequest — so the preview
+// predicts production) beside the ids a reader links on. A result id
+// alone is only citable; every result route hangs off its testrun.
+type jsPreviewResult struct {
+	FingerprintRequest
+	TestrunID string
+	CaseID    string
+}
+
 // jsPreviewWindow reads the vantage project's newest failing results —
-// exactly the text fields the consumer hands a detector.
-func (s *Service) jsPreviewWindow(ctx context.Context, project string, limit int) ([]FingerprintRequest, error) {
+// exactly the text fields the consumer hands a detector, plus each
+// one's testrun and case (the sample items' link ids).
+func (s *Service) jsPreviewWindow(ctx context.Context, project string, limit int) ([]jsPreviewResult, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT r.id, r.status, r.message, r.trace, COALESCE(r.stable_key,'')
+		`SELECT r.id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.testrun_id, r.case_id
 		 FROM test_results r
 		 JOIN testruns l ON l.id = r.testrun_id
 		 WHERE r.project_id = ? AND r.status IN ('failed','broken') AND r.hidden = 0 AND l.hidden = 0
@@ -820,13 +888,14 @@ func (s *Service) jsPreviewWindow(ctx context.Context, project string, limit int
 		return nil, fmt.Errorf("JS detector preview window %s: %w", project, err)
 	}
 	defer func() { _ = rows.Close() }()
-	var out []FingerprintRequest
+	var out []jsPreviewResult
 	for rows.Next() {
-		var r FingerprintRequest
-		if err := rows.Scan(&r.ResultID, &r.Status, &r.Message, &r.Trace, &r.StableKey); err != nil {
+		var r jsPreviewResult
+		var run, testCase sql.NullString // NOT NULL by schema; a NULL still must not fail an author's preview
+		if err := rows.Scan(&r.ResultID, &r.Status, &r.Message, &r.Trace, &r.StableKey, &run, &testCase); err != nil {
 			return nil, err
 		}
-		r.ProjectID = project
+		r.ProjectID, r.TestrunID, r.CaseID = project, run.String, testCase.String
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -834,12 +903,18 @@ func (s *Service) jsPreviewWindow(ctx context.Context, project string, limit int
 
 // jsPreviewPass is one pass's answers over the window: per window index
 // the lawful answer (a key, "" = the lawful decline; absent = the
-// result errored) and the pass's error tally.
+// result errored), the pass's tallies and its first error's text.
 type jsPreviewPass struct {
 	keys       map[int]string
+	declined   int
 	scriptErrs int
 	breaches   int
 	firstErr   string
+	// compile is the DRAFT's verdict when it does not compile — set by
+	// the first result that carries it, after which the pass stops: the
+	// verdict is the code's, never a result's, so every result of every
+	// chunk (and of every pass) answers the same.
+	compile *jsdetector.CompileError
 }
 
 // jsRunPreviewPass runs one pass: the inputs in the given ORDER through
@@ -881,18 +956,102 @@ func (s *Service) jsRunPreviewPass(ctx context.Context, org, code string, inputs
 			r := batch.Results[k]
 			switch {
 			case r.Err == nil:
-				p.keys[i] = r.Key
+				p.keys[i] = r.Key // "" = the lawful decline
+				if r.Key == "" {
+					p.declined++
+				}
 			case script.IsBreach(r.Err):
 				p.breaches++
 			default:
 				p.scriptErrs++
+				if p.compile == nil {
+					p.compile = jsCompileFailure(r.Err)
+				}
 			}
 			if r.Err != nil && p.firstErr == "" {
 				p.firstErr = r.Err.Error()
 			}
 		}
+		if p.compile != nil {
+			// THE COMPILE VERDICT ends the preview's work: the draft never
+			// ran, so no later chunk, no second pass and no baseline can
+			// answer anything this one did not.
+			return p, nil
+		}
 	}
 	return p, nil
+}
+
+// jsCompilePrefix opens the engine's own compile verdict text
+// ((*script.CompileError).Error()).
+const jsCompilePrefix = "detector does not compile: "
+
+// jsGojaPosition is goja's own position inside an exception text:
+// " at <file>:<line>:<col>".
+var jsGojaPosition = regexp.MustCompile(` at \S+:(\d+):(\d+)`)
+
+// jsLineColSuffix is the parser's position as the engine's text ENDS
+// with it — anchored to the whole tail, because a message may quote a
+// position of its own ahead of the real one (a token that IS a
+// parenthesis): only the last one, whole, counts.
+var jsLineColSuffix = regexp.MustCompile(`^ \(line (\d+), column (\d+)\)$`)
+
+// jsCompileFailure reads the compile verdict off a result's error, or
+// answers nil for any other error.
+//
+// THE WIRE'S ONE FLATTENING. The sandbox reports a draft that does not
+// compile as a compile_error whose TEXT is the engine's own
+// (*script.CompileError).Error() — "detector does not compile: <message>
+// (line L, column C)": the position rides the text, never a field
+// (internal/script/protocol.go's result frame carries Kind and Msg
+// alone). This is the one reader that unpacks it, and
+// TestJSDetectorServiceCompileVerdictReadsTheEngineSpelling pins it to
+// the engine's own spelling — a drift on either side fails there, never
+// silently inside an author's preview.
+//
+// THE POSITION'S THREE SOURCES, in order:
+//   - the parser's: the " (line L, column C)" suffix (always the last
+//     one — a message may quote source);
+//   - the compile step's own: goja's CompileAST rejections (a duplicate
+//     strict parameter, a bad directive) come back UNPOSITIONED (0:0 —
+//     the engine sets no Line/Col on that path) but END their message
+//     with goja's " at detector:1:17" — read second;
+//   - the first character (1:1): the editor's marker always lands
+//     somewhere real, never at 0:0.
+func jsCompileFailure(err error) *jsdetector.CompileError {
+	var se *script.ScriptError
+	if !errors.As(err, &se) || se.Kind != script.KindCompile {
+		return nil
+	}
+	msg := strings.TrimSpace(se.Msg)
+	if rest, ok := strings.CutPrefix(msg, jsCompilePrefix); ok {
+		msg = strings.TrimSpace(rest)
+	}
+	line, col := 0, 0
+	if i := strings.LastIndex(msg, " (line "); i > 0 {
+		if m := jsLineColSuffix.FindStringSubmatch(msg[i:]); m != nil {
+			line, col, msg = atoiOr0(m[1]), atoiOr0(m[2]), strings.TrimSpace(msg[:i])
+		}
+	}
+	if line <= 0 || col <= 0 {
+		if at := jsGojaPosition.FindAllStringSubmatch(msg, -1); len(at) > 0 {
+			line, col = atoiOr0(at[len(at)-1][1]), atoiOr0(at[len(at)-1][2])
+		}
+	}
+	if line <= 0 || col <= 0 {
+		line, col = 1, 1
+	}
+	return &jsdetector.CompileError{Message: msg, Line: line, Column: col}
+}
+
+// atoiOr0 parses a decimal position the regexp already digit-checked
+// (an overflow answers 0 — the caller's fallback applies).
+func atoiOr0(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // jsShuffledOrder answers 0..n-1 shuffled under a fixed seed.
@@ -997,19 +1156,20 @@ func jsFlagGroups(keys, base map[int]string) ([]jsPreviewGroup, int, int) {
 	return out, mergeCount, splitCount
 }
 
-// jsSamples renders a pass's flagged groups as the wire's sample groups.
-func jsSamples(groups []jsPreviewGroup, pass string, win []FingerprintRequest) []jsdetector.SampleGroup {
+// jsSamples renders a pass's flagged groups as the wire's sample groups:
+// each member with the ids a reader links on.
+func jsSamples(groups []jsPreviewGroup, pass string, win []jsPreviewResult) []jsdetector.SampleGroup {
 	out := make([]jsdetector.SampleGroup, 0, min(len(groups), jsPreviewSampleCap))
 	for _, g := range groups {
 		if len(out) == jsPreviewSampleCap {
 			break
 		}
-		items := make([]string, 0, min(len(g.items), jsPreviewItemCap))
+		items := make([]jsdetector.SampleItem, 0, min(len(g.items), jsPreviewItemCap))
 		for _, i := range g.items {
 			if len(items) == jsPreviewItemCap {
 				break
 			}
-			items = append(items, win[i].ResultID)
+			items = append(items, jsdetector.SampleItem{ResultID: win[i].ResultID, TestrunID: win[i].TestrunID, CaseID: win[i].CaseID})
 		}
 		out = append(out, jsdetector.SampleGroup{Key: g.key, Count: len(g.items), Pass: pass, Merge: g.merge, Split: g.split, Items: items})
 	}
@@ -1101,13 +1261,32 @@ func (s *Service) Preview(ctx context.Context, v jsdetector.Vantage, id string, 
 	}
 	inputs := make([]string, len(win))
 	for i := range win {
-		inputs[i] = JSResultInput(win[i])
+		inputs[i] = JSResultInput(win[i].FingerprintRequest)
 	}
 	sum := sha256.Sum256([]byte(gen.ID))
 	seed := binary.BigEndian.Uint64(sum[:8])
 	ordered, err := s.jsRunPreviewPass(ctx, v.OrgID, gen.Code, inputs, jsOrderedOrder(len(inputs)))
 	if err != nil {
 		return nil, s.jsPreviewFailure(ctx, v.OrgID, producer, err)
+	}
+	// THE TALLY IS THE ORDERED PASS'S (the pass the counts and the
+	// samples read): every window result ended one of three ways — a
+	// key, a lawful decline, an error — and the two the wire names are
+	// what make a silent preview readable (n = keyed + ErrorCount +
+	// DeclinedCount). The shuffled pass is the determinism check only.
+	pv.ErrorCount, pv.DeclinedCount, pv.FirstError = ordered.scriptErrs+ordered.breaches, ordered.declined, ordered.firstErr
+	if ce := ordered.compile; ce != nil {
+		// THE DRAFT DOES NOT COMPILE. Nothing ran: the verdict is the code's,
+		// never a result's, so every result of the window errored and no
+		// second pass, baseline or count can say more — the answer says so
+		// instead of a bare 200 with zero counts. A compile error is a
+		// SCRIPT error, never the breaker's (the header's ruling: the
+		// author's iteration loop); the author's pointer is still audited.
+		pv.CompileError, pv.ErrorCount = ce, len(win)
+		s.breakerRecord(ctx, []string{v.OrgID}, producer, fpOutcomeOK)
+		s.auditf(ctx, v.Actor, "detector.preview.errors", "detector:"+id, nil, map[string]any{
+			"generationId": gen.ID, "scriptErrors": len(win), "budgetBreaches": 0, "firstError": ordered.firstErr})
+		return pv, nil
 	}
 	shuffled, err := s.jsRunPreviewPass(ctx, v.OrgID, gen.Code, inputs, jsShuffledOrder(len(inputs), seed))
 	if err != nil {
@@ -1132,7 +1311,8 @@ func (s *Service) Preview(ctx context.Context, v jsdetector.Vantage, id string, 
 			continue // errored in a pass: not comparable, never a mismatch
 		}
 		if ko != ks {
-			pv.Mismatch = &jsdetector.Mismatch{ResultID: win[i].ResultID, OrderedKey: ko, ShuffledKey: ks,
+			pv.Mismatch = &jsdetector.Mismatch{ResultID: win[i].ResultID, TestrunID: win[i].TestrunID, CaseID: win[i].CaseID,
+				OrderedKey: ko, ShuffledKey: ks,
 				Detail: "the script's answer depends on the batch — key(result) must be a pure function of the result (no batch position, no accumulated state, no clock or randomness)"}
 			pv.Mismatched = true
 			break
@@ -1299,6 +1479,12 @@ func (s *Service) Activate(ctx context.Context, v jsdetector.Vantage, id string,
 	}
 	if n == 0 { // the state moved on between the read and the CAS
 		return nil, &jsdetector.ConflictError{Code: "generation-not-draft", Message: "the generation is not a draft"}
+	}
+	// THE ROW'S LAST UPDATE moves with the activation — in the SAME
+	// transaction, so a listing never shows a pre-activation "last
+	// update" beside a post-activation active handle (or the reverse).
+	if err := s.jsTouchRow(ctx, tx, v.OrgID, id, now); err != nil {
+		return nil, err
 	}
 	// THE EVENT: org-scoped (project "" — the re-seed spans every project
 	// the tier reaches), the tenant stamp explicit (the notify tail reads

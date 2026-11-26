@@ -129,12 +129,18 @@ describe('kindOf: wire-prefix inference, never case', () => {
   })
 })
 
-describe('the registry: exactly the seven citable kinds', () => {
-  it('sessions and tokens are NOT entity kinds (credentials, not citable)', () => {
+describe('the registry: exactly the eight citable kinds', () => {
+  it('sessions and tokens are NOT entity kinds (credentials, not citable); the JS detector is the eighth (add-js-detector-runtime)', () => {
     const kinds = Object.keys(ENTITY).sort()
     expect(kinds).toEqual(
-      ['case', 'caseRevision', 'defect', 'link', 'result', 'run', 'suggestion'].sort(),
+      ['case', 'caseRevision', 'defect', 'detector', 'link', 'result', 'run', 'suggestion'].sort(),
     )
+    expect(ENTITY.detector).toMatchObject({ wire: 'det_', display: 'DET', noun: 'JS detector' })
+    // the ULID display law on the eighth kind: the LAST 7, never a front cut
+    expect(shortId('detector', 'det_01M6VZA2NM02VB4BP69JS7K3Y2')).toBe('DET-JS7K3Y2')
+    expect(isEntityId('detector', 'det_01M6VZA2NM02VB4BP69JS7K3Y2')).toBe(true)
+    expect(shortId('detector', 'dgn_01M6VZA2NM02VB4BP69JS7K3Y2')).toBe('dgn_01M6VZA2NM02VB4BP69JS7K3Y2')
+    expect(kindOf('det_01M6VZA2NM02VB4BP69JS7K3Y2')).toBe('detector')
   })
 
   it('every kind carries display prefix + noun; only case has no wire prefix', () => {

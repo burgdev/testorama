@@ -74,8 +74,8 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(groups).toEqual(['Project · demo'])
     const topicLabels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(topicLabels).toEqual([
-      'General', 'Defects', 'Links', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
-      'Virtual projects',
+      'General', 'Defects', 'Detectors', 'Links', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables',
+      'Spaces', 'Virtual projects',
     ])
     // placeholders are GONE (P5): no soon chips, no dead sections
     expect(w.findAll('.nav-soon').length).toBe(0)
@@ -94,8 +94,8 @@ describe('SettingsView — the scope + topic IA', () => {
     const w = await mountView()
     const labels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
     expect(labels).toEqual([
-      'General', 'Defects', 'Links', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables', 'Spaces',
-      'Virtual projects',
+      'General', 'Defects', 'Detectors', 'Links', 'Labels and properties', 'Filters', 'Requirements', 'Milestones', 'Variables',
+      'Spaces', 'Virtual projects',
     ])
     // General at global scope is the runtime settings surface
     expect(w.text()).toContain('Runtime settings')

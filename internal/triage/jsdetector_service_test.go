@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/auth"
@@ -523,11 +524,15 @@ func TestJSDetectorServicePreviewTwoPasses(t *testing.T) {
 			t.Errorf("the input is not the consumer's shape: %s", j.Inputs[0])
 		}
 	}
-	// the reseed-window ids are the window's (not the passed, not the hidden)
+	// the sample members are the window's (not the passed, not the hidden) —
+	// and each carries the ids a reader links on: its run and its case
 	seen := map[string]bool{}
 	for _, g := range pv.Samples {
-		for _, id := range g.Items {
-			seen[id] = true
+		for _, item := range g.Items {
+			seen[item.ResultID] = true
+			if run, testCase := jsSvcLinkOf(item.ResultID); item.TestrunID != run || item.CaseID != testCase {
+				t.Errorf("sample member %s carries run %q case %q, want %q / %q (a result id alone is only citable)", item.ResultID, item.TestrunID, item.CaseID, run, testCase)
+			}
 		}
 	}
 	if seen["jsr_p"] || seen["jsr_h"] || !seen["jsr_c"] == false && len(seen) != 7 {
@@ -630,6 +635,10 @@ func TestJSDetectorServicePreviewVerdict(t *testing.T) {
 	if pv.Mismatch.OrderedKey == pv.Mismatch.ShuffledKey || !strings.HasPrefix(pv.Mismatch.OrderedKey, "0/8:") && false {
 		t.Errorf("the mismatch must carry the two keys: %+v", pv.Mismatch)
 	}
+	// the mismatched result is LINKABLE too: the same three ids a sample member carries
+	if run, testCase := jsSvcLinkOf(pv.Mismatch.ResultID); pv.Mismatch.TestrunID != run || pv.Mismatch.CaseID != testCase {
+		t.Errorf("the mismatch carries run %q case %q for %s, want %q / %q", pv.Mismatch.TestrunID, pv.Mismatch.CaseID, pv.Mismatch.ResultID, run, testCase)
+	}
 	if len(r.jobs) != 2 { // the verdict is reached after the two passes; no baseline ran
 		t.Errorf("jobs = %d, want 2", len(r.jobs))
 	}
@@ -647,6 +656,10 @@ func TestJSDetectorServicePreviewVerdict(t *testing.T) {
 	pv, err = e.svc.Preview(ctx, v, det.ID, jsdetector.PreviewInput{})
 	if err != nil || pv.Mismatched || pv.Mismatch != nil || pv.N != 8 {
 		t.Fatalf("an errored result must not mismatch: %v %+v", err, pv)
+	}
+	// the errored result is COUNTED, never lost: 7 keyed + 1 error + 0 declined = 8
+	if pv.CompileError != nil || pv.ErrorCount != 1 || pv.DeclinedCount != 0 || !strings.Contains(pv.FirstError, "c is not a function") {
+		t.Errorf("the tally of a draft that throws on one result: errorCount %d declinedCount %d firstError %q compileError %+v", pv.ErrorCount, pv.DeclinedCount, pv.FirstError, pv.CompileError)
 	}
 	if a := e.audit.of("detector.preview.errors"); len(a) != 1 || a[0].after.(map[string]any)["scriptErrors"] != 1 {
 		t.Errorf("the author's pointer: %+v", a)
@@ -680,6 +693,11 @@ func TestJSDetectorServicePreviewVerdict(t *testing.T) {
 		pv, err = e.svc.Preview(ctx, v, det.ID, jsdetector.PreviewInput{})
 		if err != nil || pv.Mismatched || len(pv.Samples) != 0 {
 			t.Fatalf("breaching preview %d: %v %+v", i, err, pv)
+		}
+		// a breach is an error too (the result answered no key and did not
+		// lawfully decline): the partition holds — 0 keyed + 8 errors + 0 declined
+		if pv.ErrorCount != 8 || pv.DeclinedCount != 0 || !strings.Contains(pv.FirstError, "budget breach") {
+			t.Errorf("an all-breaching preview: errorCount %d declinedCount %d firstError %q, want 8 / 0 / a breach", pv.ErrorCount, pv.DeclinedCount, pv.FirstError)
 		}
 	}
 	if consecutive, open, _ := e.breakerStateOf(e.org, jsDraftBreakerKey(det.ID)); !open || consecutive != 2 {
@@ -957,5 +975,321 @@ func TestJSDetectorServiceReseedCountIsTheRowsReach(t *testing.T) {
 	}
 	if mine == nil || mine.ReseedProjects != 1 || mine.Message != "JS detector "+jsdetector.DisplayID(pa.ID)+" activated — 1 projects under this org re-seed" {
 		t.Errorf("the event's re-seed obligation: %+v", mine)
+	}
+}
+
+// --- the wire gaps the GUI author hit (the fix lane's C1-C5) ----------------------
+
+// jsSvcLinkOf answers the testrun and the case a seeded window result
+// belongs to — seedPreviewWindow's naming: jsr_<group><n> runs in
+// jsrun_<group> as case jsc_<group><n>. A sample member's link ids.
+func jsSvcLinkOf(resultID string) (run, testCase string) {
+	group := strings.TrimPrefix(resultID, "jsr_")
+	for len(group) > 0 && group[len(group)-1] >= '0' && group[len(group)-1] <= '9' {
+		group = group[:len(group)-1]
+	}
+	return "jsrun_" + group, "jsc_" + strings.TrimPrefix(resultID, "jsr_")
+}
+
+// jsWireRunner answers every result through one function, shaped EXACTLY
+// as the pool answers it (Key / Err): the fake for the outcome the keyed
+// fake cannot place — a compile verdict in the wire's own spelling.
+type jsWireRunner struct {
+	answer func(job script.Job, i int, input string) script.Result
+	jobs   atomic.Int32
+}
+
+func (f *jsWireRunner) Run(_ context.Context, job script.Job) (*script.Batch, error) {
+	f.jobs.Add(1)
+	batch := &script.Batch{Results: make([]script.Result, len(job.Inputs))}
+	for i := range job.Inputs {
+		batch.Results[i] = f.answer(job, i, job.Inputs[i])
+	}
+	return batch, nil
+}
+
+// jsWireCompile is a compile verdict AS THE WIRE CARRIES IT: the worker
+// reports a draft that does not compile as one compile_error frame per
+// result whose text is the engine's own CompileError spelling, repeated
+// past the first; the parent shapes it a ScriptError.
+func jsWireCompile(ce *script.CompileError, i int) script.Result {
+	return script.Result{Err: &script.ScriptError{Kind: script.KindCompile, Msg: ce.Error(), Repeat: i > 0}}
+}
+
+// TestJSDetectorServiceCompileVerdictReadsTheEngineSpelling — THE WIRE'S
+// ONE FLATTENING, pinned. The sandbox carries a compile verdict as TEXT
+// in the engine's own spelling ((*script.CompileError).Error() —
+// "detector does not compile: <message> (line L, column C)"); no field
+// of the result frame holds the position. jsCompileFailure is its one
+// reader, exercised here through the engine's REAL Error() — never a
+// hand-typed format — so a drift on either side fails in THIS test, not
+// silently inside an author's preview. The messages are the real
+// engine's own answers: the parser's position; the compile step's
+// UNPOSITIONED verdict (0:0) with goja's position in its text; nowhere
+// positioned; a message that quotes a position ahead of the real one.
+func TestJSDetectorServiceCompileVerdictReadsTheEngineSpelling(t *testing.T) {
+	wire := func(ce *script.CompileError) error {
+		return &script.ScriptError{Kind: script.KindCompile, Msg: ce.Error()}
+	}
+	want := func(label string, err error, w jsdetector.CompileError) {
+		t.Helper()
+		got := jsCompileFailure(err)
+		if got == nil || *got != w {
+			t.Errorf("%s: got %+v, want %+v", label, got, w)
+		}
+	}
+	// the parser names it — a syntax error on line 3
+	want("the parser's position", wire(&script.CompileError{Msg: "Unexpected token ; (and 1 more errors)", Line: 3, Col: 7}),
+		jsdetector.CompileError{Message: "Unexpected token ; (and 1 more errors)", Line: 3, Column: 7})
+	// the AST pass's refusal is positioned the same way
+	want("the AST pass's position", wire(&script.CompileError{Msg: "the with statement is refused: it can shadow the step oracle (a detector is a pure function of its source)", Line: 2, Col: 3}),
+		jsdetector.CompileError{Message: "the with statement is refused: it can shadow the step oracle (a detector is a pure function of its source)", Line: 2, Column: 3})
+	// the compile step's: 0:0 — goja's own position in the text is read second
+	want("the compile step's 0:0, goja's position in the text", wire(&script.CompileError{Msg: "SyntaxError: Duplicate parameter name not allowed in this context at detector:1:17"}),
+		jsdetector.CompileError{Message: "SyntaxError: Duplicate parameter name not allowed in this context at detector:1:17", Line: 1, Column: 17})
+	// positioned nowhere: the first character — never 0:0
+	want("unpositioned", wire(&script.CompileError{Msg: "a verdict that names no position"}),
+		jsdetector.CompileError{Message: "a verdict that names no position", Line: 1, Column: 1})
+	// a message that QUOTES a position ahead of the real one (a token that
+	// is a parenthesis): only the last one, whole, counts
+	want("a quoted position", wire(&script.CompileError{Msg: `Unexpected token " (line 9, column 9)"`, Line: 3, Col: 7}),
+		jsdetector.CompileError{Message: `Unexpected token " (line 9, column 9)"`, Line: 3, Column: 7})
+	// not a compile verdict: nothing (a thrown script, a breach, any other error)
+	for _, err := range []error{
+		&script.ScriptError{Kind: script.KindScript, Msg: "TypeError: x is not a function at key (detector:12:7)"},
+		&script.Breach{Kind: script.KindStep, Msg: "spun"},
+		errors.New("detector does not compile: not even a script error"),
+		nil,
+	} {
+		if got := jsCompileFailure(err); got != nil {
+			t.Errorf("%v is no compile verdict, got %+v", err, got)
+		}
+	}
+}
+
+// TestJSDetectorServicePreviewZeroCauses — the three zero causes read
+// apart on the preview (every window result is keyed, declined or
+// errored: n = keyed + errorCount + declinedCount):
+//
+//   - THE DRAFT DOES NOT COMPILE: compileError carries the engine's
+//     message and WHERE, errorCount = n, the counts stay 0, nothing else
+//     runs (ONE job — the verdict is the code's: no second pass, no
+//     baseline), the breaker never counts it (a script error: the
+//     author's iteration loop) and the author's pointer is still audited;
+//   - a draft that THROWS on two results and lawfully declines one:
+//     errorCount 2, declinedCount 1, firstError the exception, and the
+//     two passes still run;
+//   - a draft that declines everything: declinedCount n, errorCount 0,
+//     no firstError;
+//   - a budget breach is an error too — the partition always holds.
+func TestJSDetectorServicePreviewZeroCauses(t *testing.T) {
+	e := newJSSvcEnv(t)
+	e.runner(t, keyOfMessage) // the runtime on, before the create
+	ctx := context.Background()
+	v := e.vantageOn(e.owner, "pa")
+	e.seedPreviewWindow(t) // eight failing results of pa
+	det, err := e.svc.Create(ctx, v, jsdetector.CreateInput{Tier: jsdetector.TierProject, Slug: "silent", Code: jsSvcCode})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// --- THE DRAFT DOES NOT COMPILE (a syntax error on line 3) ----------
+	verdict := &script.CompileError{Msg: "Unexpected token ; (and 1 more errors)", Line: 3, Col: 7}
+	wire := &jsWireRunner{answer: func(_ script.Job, i int, _ string) script.Result { return jsWireCompile(verdict, i) }}
+	e.jsVantageOn(wire)
+	pv, err := e.svc.Preview(ctx, v, det.ID, jsdetector.PreviewInput{})
+	if err != nil {
+		t.Fatalf("a non-compiling draft: %v", err)
+	}
+	wantCE := jsdetector.CompileError{Message: "Unexpected token ; (and 1 more errors)", Line: 3, Column: 7}
+	if pv.CompileError == nil || *pv.CompileError != wantCE {
+		t.Errorf("compileError = %+v, want %+v (the engine's message and where — never a bare 200 with zero counts)", pv.CompileError, wantCE)
+	}
+	if pv.N != 8 || pv.ErrorCount != 8 || pv.DeclinedCount != 0 || pv.MergeCount != 0 || pv.SplitCount != 0 || pv.Baseline != "none" ||
+		pv.Samples == nil || len(pv.Samples) != 0 || pv.Mismatched || pv.Mismatch != nil || pv.GenerationID != det.DraftGenerationID {
+		t.Errorf("a non-compiling draft's report: %+v", pv)
+	}
+	if n := wire.jobs.Load(); n != 1 {
+		t.Errorf("a non-compiling draft ran %d jobs, want 1 — the verdict ends the preview's work (no second pass, no baseline)", n)
+	}
+	// the author's pointer is audited (every result: the verdict is the code's), and the breaker never counted it
+	a := e.audit.of("detector.preview.errors")
+	if len(a) != 1 || a[0].after.(map[string]any)["scriptErrors"] != 8 ||
+		!strings.Contains(a[0].after.(map[string]any)["firstError"].(string), "(line 3, column 7)") {
+		t.Errorf("the compile verdict's audit row: %+v", a)
+	}
+	if c, open, _ := e.breakerStateOf(e.org, jsDraftBreakerKey(det.ID)); open || c != 0 {
+		t.Errorf("a compile error is a script error, never the breaker's: consecutive %d open %v", c, open)
+	}
+
+	// --- THROWS ON TWO, DECLINES ONE, KEYS FIVE ("" declines, an error throws) ---
+	r := e.runner(t, func(_ script.Job, _ int, input string) (string, error) {
+		var in jsResultInput
+		_ = json.Unmarshal([]byte(input), &in)
+		switch in.StableKey {
+		case "sk-jsc_c", "sk-jsc_b0":
+			return "", errors.New("Error: refused: " + in.Message)
+		case "sk-jsc_b1":
+			return "", nil // the lawful decline
+		}
+		return "key:" + in.Message, nil
+	})
+	pv, err = e.svc.Preview(ctx, v, det.ID, jsdetector.PreviewInput{})
+	if err != nil || pv.CompileError != nil || pv.ErrorCount != 2 || pv.DeclinedCount != 1 || !strings.Contains(pv.FirstError, "refused: boom") {
+		t.Errorf("a draft that throws on 2 and declines 1 of 8: %v %+v", err, pv)
+	}
+	if len(r.jobs) != 2 {
+		t.Errorf("jobs = %d, want 2 (a throwing draft still runs its two passes)", len(r.jobs))
+	}
+
+	// --- DECLINES EVERYTHING ---------------------------------------------
+	e.runner(t, func(script.Job, int, string) (string, error) { return "", nil })
+	pv, err = e.svc.Preview(ctx, v, det.ID, jsdetector.PreviewInput{})
+	if err != nil || pv.CompileError != nil || pv.ErrorCount != 0 || pv.DeclinedCount != 8 || pv.FirstError != "" || len(pv.Samples) != 0 {
+		t.Errorf("a draft that declines everything: %v %+v", err, pv)
+	}
+
+	// --- A BREACH IS AN ERROR TOO (the result answered no key and did not lawfully decline) ---
+	e.jsVantageOn(&fakeJSRunner{key: keyOfMessage, breach: func(_ script.Job, i int) bool { return i == 2 }})
+	pv, err = e.svc.Preview(ctx, v, det.ID, jsdetector.PreviewInput{})
+	if err != nil || pv.CompileError != nil || pv.ErrorCount != 1 || pv.DeclinedCount != 0 || !strings.Contains(pv.FirstError, "budget breach") {
+		t.Errorf("a draft that breaches on one result of the ordered pass: %v %+v", err, pv)
+	}
+}
+
+// TestJSDetectorServiceListingCarriesActiveIdentity — the list rows carry
+// the ACTIVE generation's identity — its code hash and the engine that
+// keys under it — off the listing's ONE batched read, exactly as the
+// detail reads it off its trail: absent before the first activation, the
+// active generation's after it, the new one after a second activation (a
+// new draft alone moves nothing). The GUI reads them off the list, never
+// a detail read per row. And the switch the handler stamps on the
+// listing's capabilities is the service's own read (RuntimeEnabled).
+func TestJSDetectorServiceListingCarriesActiveIdentity(t *testing.T) {
+	e := newJSSvcEnv(t)
+	e.runner(t, keyOfMessage)
+	ctx := context.Background()
+	v := e.vantageOn(e.owner, "pa")
+	det, err := e.svc.Create(ctx, v, jsdetector.CreateInput{Tier: jsdetector.TierProject, Slug: "identity", Code: jsSvcCode})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := func() jsdetector.Detector {
+		t.Helper()
+		rows, err := e.svc.List(ctx, v, "")
+		if err != nil || len(rows) != 1 || rows[0].ID != det.ID {
+			t.Fatalf("list: %v %+v", err, rows)
+		}
+		return rows[0]
+	}
+	first := jsCodeHash(jsSvcCode)
+	// the wire's engineVersion IS the generation tag's engineVer (one constant, two names)
+	if JSEngineVersion != script.EngineVersion {
+		t.Fatalf("JSEngineVersion %q != script.EngineVersion %q", JSEngineVersion, script.EngineVersion)
+	}
+	if r := row(); r.ActiveGenerationID != "" || r.ActiveCodeHash != "" || r.EngineVersion != "" {
+		t.Errorf("a draft-only row claims an active identity: %+v", r)
+	}
+	if !e.svc.RuntimeEnabled() {
+		t.Error("RuntimeEnabled = false with the runtime on")
+	}
+	if _, err := e.svc.Activate(ctx, v, det.ID, jsdetector.ActivateInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if r := row(); r.ActiveGenerationID != det.DraftGenerationID || r.ActiveCodeHash != first || r.EngineVersion != JSEngineVersion {
+		t.Errorf("after the activation the list row = %+v, want the active generation's hash %s under engine %s", r, first, script.EngineVersion)
+	}
+	// the detail answers the SAME identity off its trail (one wire shape)
+	d, err := e.svc.Get(ctx, v, det.ID)
+	if err != nil || d.ActiveCodeHash != first || d.EngineVersion != script.EngineVersion {
+		t.Fatalf("the detail after the activation: %v %+v", err, d)
+	}
+	// a second generation: a new draft alone moves nothing; the activation moves the identity
+	v2 := jsSvcCode + "\n// v2"
+	if _, err := e.svc.Draft(ctx, v, det.ID, jsdetector.DraftInput{Code: v2}); err != nil {
+		t.Fatal(err)
+	}
+	if r := row(); r.ActiveCodeHash != first || r.DraftGenerationID == "" {
+		t.Errorf("a new draft moved the active identity: %+v", r)
+	}
+	if _, err := e.svc.Activate(ctx, v, det.ID, jsdetector.ActivateInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if r := row(); r.ActiveCodeHash != jsCodeHash(v2) || r.EngineVersion != script.EngineVersion || r.DraftGenerationID != "" {
+		t.Errorf("after the second activation the list row = %+v, want hash %s and no draft", r, jsCodeHash(v2))
+	}
+	// reads stay answerable with the switch off: the identity is the row's, the switch is not
+	e.svc.jsDetectorsOn = func() bool { return false }
+	if e.svc.RuntimeEnabled() {
+		t.Error("RuntimeEnabled = true with the runtime off")
+	}
+	if r := row(); r.ActiveCodeHash != jsCodeHash(v2) || r.EngineVersion != script.EngineVersion {
+		t.Errorf("the list row while the switch is off = %+v, want the active identity intact", r)
+	}
+}
+
+// TestJSDetectorServiceLifecycleMovesUpdatedAt — the row's last update
+// moves with the lifecycle writes that name only GENERATION rows: a
+// draft and an activation both stamp js_detectors.updated_at inside
+// their own transaction, so the listing's "last update" never lags what
+// the row shows. A REFUSED activation moves nothing.
+func TestJSDetectorServiceLifecycleMovesUpdatedAt(t *testing.T) {
+	e := newJSSvcEnv(t)
+	e.runner(t, keyOfMessage)
+	ctx := context.Background()
+	v := e.vantageOn(e.owner, "pa")
+	det, err := e.svc.Create(ctx, v, jsdetector.CreateInput{Tier: jsdetector.TierProject, Slug: "clock", Code: jsSvcCode})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := func() { // an unmistakably stale stamp
+		t.Helper()
+		if _, err := e.d.Write.ExecContext(ctx, e.d.Rebind(`UPDATE js_detectors SET updated_at = 1 WHERE id = ?`), det.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stamp := func() int64 {
+		t.Helper()
+		var at int64
+		if err := e.d.Read.QueryRow(`SELECT updated_at FROM js_detectors WHERE id = ?`, det.ID).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	// A DRAFT moves it
+	pin()
+	if _, err := e.svc.Draft(ctx, v, det.ID, jsdetector.DraftInput{Code: jsSvcCode + "\n// v2"}); err != nil {
+		t.Fatal(err)
+	}
+	if at := stamp(); at <= 1 {
+		t.Errorf("after a draft updated_at = %d, want it moved off the stale stamp", at)
+	}
+	// A REFUSED activation moves nothing (the handle is nobody's)
+	pin()
+	if _, err := e.svc.Activate(ctx, v, det.ID, jsdetector.ActivateInput{GenerationID: "dgn_0000000000000000000000000Z"}); err == nil {
+		t.Fatal("an unknown handle activated")
+	} else {
+		wantConflict(t, err, "generation-not-found")
+	}
+	if at := stamp(); at != 1 {
+		t.Errorf("a refused activation moved updated_at to %d, want the stale stamp kept", at)
+	}
+	// AN ACTIVATION moves it — and the wire shape carries it (the detail
+	// the activation answers, and the list row)
+	pin()
+	res, err := e.svc.Activate(ctx, v, det.ID, jsdetector.ActivateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := stamp()
+	if at <= 1 || at > nowMillis() {
+		t.Errorf("after the activation updated_at = %d, want it moved to now (%d)", at, nowMillis())
+	}
+	if res.Detector.UpdatedAt != at {
+		t.Errorf("the activation's answer carries updatedAt %d, want the row's %d", res.Detector.UpdatedAt, at)
+	}
+	rows, err := e.svc.List(ctx, v, "")
+	if err != nil || len(rows) != 1 || rows[0].UpdatedAt != at {
+		t.Errorf("the list row's updatedAt: %v (want %d — the listing's last update)", rows, at)
 	}
 }

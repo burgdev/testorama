@@ -175,6 +175,30 @@ describe('layers — the inert set (§7.3 M3b)', () => {
     expect(app.hasAttribute('inert')).toBe(false)
   })
 
+  // THE INERT-BEFORE-FOCUS LAW (the S5 GUI's final UX check, 2026-11-26):
+  // popLayer used to call opener.focus() while #app was still inert, so
+  // a real browser refused it and focus fell to <body> after EVERY modal
+  // close. jsdom has no inert, so the existing 'returns to the opener'
+  // pin passed regardless. This pin watches the ORDER: inert must be
+  // lifted BEFORE the opener is focused — asserted through a spy on the
+  // opener's focus event checking #app's inert attribute at that moment.
+  it('the inert lifts BEFORE focus returns to the opener (the real-browser law)', () => {
+    ensureShellOutlets()
+    const app = document.getElementById('app')!
+    const opener = document.createElement('button')
+    opener.textContent = 'open'
+    app.appendChild(opener)
+    opener.focus()
+    const l = pushLayer({ id: 'inert-order', modal: true, close: () => popLayer(l) })
+    expect(app.hasAttribute('inert')).toBe(true)
+    let inertAtFocus: boolean | null = null
+    opener.addEventListener('focus', () => { inertAtFocus = app.hasAttribute('inert') })
+    l.close()
+    expect(inertAtFocus).toBe(false) // #app was NOT inert when the opener took focus
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
   it('nested modals: the lower modal goes inert; closing the top gives it back', () => {
     const a = pushLayer({ id: 'a', modal: true, close: () => popLayer(a) })
     const b = pushLayer({ id: 'b', modal: true, close: () => popLayer(b) })

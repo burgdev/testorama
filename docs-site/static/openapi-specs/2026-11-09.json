@@ -3990,6 +3990,10 @@
       "JSDetector": {
         "description": "A JS detector registry row",
         "properties": {
+          "activeCodeHash": {
+            "description": "the ACTIVE generation's sha256 code hash — codeGen, the composite fp_gen's c\u003ccodeGen\u003e segment (absent when none is active); on list rows and the detail alike",
+            "type": "string"
+          },
           "activeGenerationId": {
             "description": "the ACTIVE generation's dgn_ id (absent when none — codeGen comes from it)",
             "type": "string"
@@ -4019,6 +4023,10 @@
             "description": "the pending DRAFT's dgn_ id (absent when none)",
             "type": "string"
           },
+          "engineVersion": {
+            "description": "the engine the active generation keys under — the composite fp_gen's e\u003cengineVer\u003e segment (absent when none is active)",
+            "type": "string"
+          },
           "id": {
             "description": "det_ + ULID (the full id — the title's)",
             "type": "string"
@@ -4044,12 +4052,12 @@
             "type": "string"
           },
           "updatedAt": {
-            "description": "epoch ms",
+            "description": "epoch ms (moves on every lifecycle write of the row: meta, draft, activation, delete)",
             "format": "int64",
             "type": "integer"
           },
           "updatedBy": {
-            "description": "audit actor",
+            "description": "reserved: the registry row stores no updated_by column — absent until a migration adds it",
             "type": "string"
           }
         },
@@ -4210,6 +4218,10 @@
                 "description": "the project tier (js:p.) — a maintainer/admin",
                 "type": "boolean"
               },
+              "runtime": {
+                "description": "the kill switch as the listing saw it (triage.js_detectors): false = create, draft, preview and activate answer 409 js_detectors_off until an operator flips the switch — the tiers above are never touched by it",
+                "type": "boolean"
+              },
               "space": {
                 "description": "the project's current space tier (js:s.) — an unfiltered space admin",
                 "type": "boolean"
@@ -4254,12 +4266,46 @@
                 "description": "active | none — what the counts compare against",
                 "type": "string"
               },
+              "compileError": {
+                "description": "the draft does not compile (absent when it does): nothing ran and every result errored (errorCount = n) — never a bare 200 with zero counts",
+                "properties": {
+                  "column": {
+                    "description": "1-based column (never 0)",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "line": {
+                    "description": "1-based line (never 0)",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "message": {
+                    "description": "the engine's own verdict text",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "declinedCount": {
+                "description": "window results key() lawfully declined (no key, no error) — n = keyed + errorCount + declinedCount",
+                "format": "int64",
+                "type": "integer"
+              },
               "detectorId": {
                 "description": "det_ id",
                 "type": "string"
               },
               "displayId": {
                 "description": "DET-\u003clast7\u003e",
+                "type": "string"
+              },
+              "errorCount": {
+                "description": "window results whose ordered-pass answer was an error: the script threw, or breached its budget",
+                "format": "int64",
+                "type": "integer"
+              },
+              "firstError": {
+                "description": "the ordered pass's first error text (absent when none errored) — the author's pointer",
                 "type": "string"
               },
               "generationId": {
@@ -4274,6 +4320,10 @@
               "mismatch": {
                 "description": "the shuffled second pass's differing pair (absent when the passes agree)",
                 "properties": {
+                  "caseId": {
+                    "description": "the result's testcase",
+                    "type": "string"
+                  },
                   "detail": {
                     "description": "",
                     "type": "string"
@@ -4288,6 +4338,10 @@
                   },
                   "shuffledKey": {
                     "description": "the second pass's key",
+                    "type": "string"
+                  },
+                  "testrunId": {
+                    "description": "the result's testrun — the chip links",
                     "type": "string"
                   }
                 },
@@ -4347,8 +4401,7 @@
           },
           "items": {
             "items": {
-              "description": "member result ids (a few)",
-              "type": "string"
+              "$ref": "#/components/schemas/JSDetectorSampleItem"
             },
             "type": "array"
           },
@@ -4367,6 +4420,24 @@
           "split": {
             "description": "the group PARTED from one the baseline kept together",
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "JSDetectorSampleItem": {
+        "description": "One member of a sample group — the result and the ids a reader links on (every result route hangs off its testrun; a result id alone is only citable)",
+        "properties": {
+          "caseId": {
+            "description": "its testcase (focuses it in the tree)",
+            "type": "string"
+          },
+          "resultId": {
+            "description": "the window result's id",
+            "type": "string"
+          },
+          "testrunId": {
+            "description": "its testrun — the result routes' parent",
+            "type": "string"
           }
         },
         "type": "object"
@@ -21092,7 +21163,7 @@
     },
     "/api/v1/projects/{project}/detectors": {
       "get": {
-        "description": "The JS detectors the caller could author from this project's vantage — the org tier (js:g.), the project's current space tier (js:s.) and the project tier (js:p.) — scoped by the caller's authorship per tier; capabilities names which tiers the caller may author here (the GUI's tier picker). An unauthorable tier simply lists nothing",
+        "description": "The JS detectors the caller could author from this project's vantage — the org tier (js:g.), the project's current space tier (js:s.) and the project tier (js:p.) — scoped by the caller's authorship per tier; capabilities names which tiers the caller may author here (the GUI's tier picker) and carries the kill switch as the listing saw it (capabilities.runtime: false = create, draft, preview and activate answer 409 js_detectors_off until an operator flips triage.js_detectors — authorship itself is never touched by the switch). Each row carries the ACTIVE generation's identity — activeCodeHash and engineVersion — off one batched read (absent when none is active). An unauthorable tier simply lists nothing",
         "parameters": [
           {
             "in": "path",
@@ -21377,7 +21448,7 @@
     },
     "/api/v1/projects/{project}/detectors/{id}/activate": {
       "post": {
-        "description": "Activate a draft generation (generationId, or the current draft): the authorship ACL is RE-CHECKED and recorded (memberships may have drifted since the draft — a stale author answers the same 403 and the draft stays a draft), the previous active retires, the audit row lands and the org's admins are notified (detector.generation.activated carries the detector, tier, generation and the re-seed obligation — N projects under this org re-seed)",
+        "description": "Activate a draft generation (generationId, or the current draft): the authorship ACL is RE-CHECKED and recorded (memberships may have drifted since the draft — a stale author answers the same 403 and the draft stays a draft), the previous active retires, the audit row lands and the org's admins are notified (detector.generation.activated carries the detector, tier, generation and the re-seed obligation — N projects under this org re-seed). The row's updatedAt moves with the activation (the listing's last update)",
         "parameters": [
           {
             "in": "path",
@@ -21521,7 +21592,7 @@
     },
     "/api/v1/projects/{project}/detectors/{id}/preview": {
       "post": {
-        "description": "Run the draft (generationId, or the current draft) over the last 200 failing results of this project the author can read: the ordered pass, then the SHUFFLED second pass. 200 carries n, the merge/split counts against the current active generation (baseline: active | none), sample groups of both passes and the verdict; a disagreeing second pass answers 422 detector_preview_nondeterministic with the report (the two differing keys) — the script never activates; one preview per org runs at a time — the overflow answers 429 detector_preview_rate_limited + Retry-After. The preview executes in the sandbox and is audited",
+        "description": "Run the draft (generationId, or the current draft) over the last 200 failing results of this project the author can read: the ordered pass, then the SHUFFLED second pass. 200 carries n, the merge/split counts against the current active generation (baseline: active | none), sample groups of both passes and the verdict; a disagreeing second pass answers 422 detector_preview_nondeterministic with the report (the two differing keys) — the script never activates; one preview per org runs at a time — the overflow answers 429 detector_preview_rate_limited + Retry-After. The 200's tally tells the three ZERO causes apart: compileError (message + line/column: the draft does not compile — nothing ran, errorCount = n; never a bare 200 with zero counts), errorCount (results whose script threw or breached its budget), declinedCount (results key() lawfully declined; n = keyed + errorCount + declinedCount) and firstError (the first error's text). Sample items and the mismatch carry resultId + testrunId + caseId, so a chip links to the result. The preview executes in the sandbox and is audited",
         "parameters": [
           {
             "in": "path",
