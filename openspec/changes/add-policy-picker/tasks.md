@@ -223,3 +223,23 @@ what must be true). Commands go through `just` only. Nobody commits.
   - ZONE: none beyond the above (evidence goes in the report).
   - ORACLE: `just check` and `just web` exit 0; the screenshot set
     named in the handoff report; the UI review's verdict recorded.
+- [ ] 19. SERVER HALF, FIX ROUND 1. The fresh-context code review returned
+  FIX-FIRST: two P1 and five P2. ZONE: Zone S (the thirteen files of the
+  server half's pathspec). ORACLE: each strengthened pin red against the
+  break it guards, then green.
+  - P1: the rewrite recipe is the minimal rewrite (design §3.1, §3.3
+    item 1): `enabled` omitted unless it must be spelled; `pins` named.
+  - P1: the equivalence oracle cannot catch a dropped attribution. Add
+    the converse (the innermost applied layer that spells the knob is
+    the source) and assert every seeded `ignored` entry appears and no
+    unseeded one does.
+  - P2: "REPEATABLE READ, read-only" holds only on Postgres. The comment
+    says what SQLite gives; a test mutates the row between the runs.
+  - P2: the existence probe binds `org_id`; org A on org B's project is
+    the unknown-project 404, on both routes.
+  - P2: the 4096 cap is pinned behaviourally through `PUT /settings`.
+  - P2 (ruled: intended): the raw per-plane layers are the policy key's
+    own rows; a pin asserts no other key is read.
+  - P2: the seam matches the key argument, not a substring.
+  - Not blocking: the oracle's cost (§3.3 item 12).
+- [ ] 20. The re-review of the server half after fix round 1.

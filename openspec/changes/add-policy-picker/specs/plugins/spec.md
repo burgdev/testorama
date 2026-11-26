@@ -122,6 +122,35 @@ whole-value effective-settings read.
   no recipe is offered, and a recipe the save path would refuse is
   answered as `blocked` with the server's reason, never offered
 
+#### Scenario: The rewrite is the minimal rewrite
+
+- **WHEN** the legacy layer spells only a matching type (and formula
+  knobs that do not change which windows store facts today)
+- **THEN** the recipe's layer carries `primary` and omits `enabled`, so
+  the project keeps inheriting its active types
+- **AND WHEN** the legacy layer spells a non-empty `plugin_types`, or a
+  dropped formula knob would change the stored windows
+- **THEN** the recipe spells one `enabled` list and the response names
+  the pin (`pins`) with the inherited list before, the pinned list after
+  and the plane that answered before
+
+#### Scenario: The layers are the policy key's own rows, and only those
+
+- **WHEN** a holder of `project-settings:read` calls the effective read
+- **THEN** `layers` carries what each plane set for `fingerprint_policy`
+  and the read touches no other settings key
+
+#### Scenario: A project in another org is not found
+
+- **WHEN** org A's token asks for either read on a project of org B
+- **THEN** the answer is the same 404 as for an unknown project
+
+#### Scenario: The two answers agree when the row changes between the runs
+
+- **WHEN** the project's policy row is changed between the resolver's
+  two runs inside the read
+- **THEN** `effective` and `inherited` still answer from one snapshot
+
 #### Scenario: The whole-value effective read is left alone
 
 - **WHEN** `GET /settings/effective` answers for the project

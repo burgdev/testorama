@@ -62,8 +62,8 @@ NOT accept a "preserved legacy sub-object" beside detection fields.
 RULE: a legacy project layer renders as a read-only "Older spelling"
 panel (each legacy field in product words) with ONE explicit action,
 "Rewrite to the current spelling", behind a `TorDialog` confirmation.
-The rewrite maps `match_type → primary` and `plugin_types → enabled`
-(the whole active set), and DROPS `case_scoped` / `signature_anchor`
+The rewrite maps `match_type → primary`; it spells `enabled` only when
+the minimal rewrite must (§3.1, §3.3 item 1), and DROPS `case_scoped` / `signature_anchor`
 from this project; the confirmation states, per dropped knob, what this
 project sets today and what answers after (value + plane), and says new
 results may match under a different type. The recipe is SERVER-computed
@@ -391,15 +391,30 @@ detector reads).
   (`triage.detector_max_types`), the KV value cap.
 - `rewrite`: `null` unless `stored.dialect` is `legacy` with at least
   one mappable field. Then either
-  `{ "layer": {…}, "drops": [ { "field": "case_scoped", "before": true, "after": false, "afterSource": "boot" } ] }`
-  — the layer PUTs as-is through `PUT /settings` — or
-  `{ "blocked": "<the server's reason>" }` when the recipe would not
-  save. The recipe preserves today's behavior: `primary` is the legacy
-  `match_type` when present; `enabled` is every type whose keys are
-  stored for this project today (the resolver's active sync types,
-  minus `message`) plus the primary's own windows, in the canonical
-  order; fallback, suggest and detectors stay unset (they inherit as
-  they did).
+  `{ "layer": {…}, "drops": [ … ], "pins": [ … ] }` — the layer PUTs
+  as-is through `PUT /settings`; `drops` and `pins` are always arrays,
+  empty when nothing applies — or
+  `{ "blocked": "<the server's reason>", "drops": [], "pins": [] }`
+  when the recipe would not save.
+  - THE RECIPE IS THE MINIMAL REWRITE (ruled at the server code review,
+    round 1; §3.3 item 1): it preserves today's behaviour AND the
+    inheritance structure. `primary` is the legacy `match_type`.
+    `enabled` is OMITTED unless the legacy layer spells a non-empty
+    `plugin_types`, or a dropped `case_scoped` would change which
+    windows store facts today. When it must be spelled it is ONE list
+    that replaces both halves, so the resolved windows and the async
+    names are pinned onto the project. A legacy
+    `{ "match_type": "case_top" }` becomes `{ "primary": "case_top" }`
+    and the project keeps inheriting its active types.
+  - `drops` names each dropped formula knob:
+    `{ "field": "case_scoped", "before": true, "after": false, "afterSource": "boot" }`.
+  - `pins` names each pin the rewrite forces. One entry, because one
+    list replaces both halves:
+    `{ "field": "enabled", "before": [ …the inherited list… ], "after": [ …the list the layer writes… ], "beforeSource": "instance" }`.
+    When it is present the confirmation says: "This project stops
+    inheriting its active types."
+  - Both lists are in the canonical order the save path's validator
+    accepts.
 
 ### 3.2 `GET /api/v1/projects/{project}/detection-policy/candidates?plane=project`
 
@@ -429,6 +444,63 @@ follow. `displayId` is `DET-` + the last 7 (the display law, stamped by
 the handler like every detector route). `runtime` is the kill switch as
 this read saw it (`RuntimeEnabled()`, the listing's own
 `capabilities.runtime`, `routes_detectors.go:506`).
+
+### 3.3 Rulings recorded after the server code review (round 1, 2026-11-26)
+
+The server half's fresh-context review confirmed tenancy, the `List`
+refactor (behaviour-preserving: the same filter expression, `spaceOfProject`
+still once, the sort and the handle stamping moved verbatim) and the
+equivalence read (every value `fpCfgFor`'s own; all its reads go through
+the passed querier; no escape to the pool). Its rulings are the contract:
+
+1. **The rewrite is the minimal rewrite** (§3.1). It preserves today's
+   behaviour AND the inheritance structure. `primary` is the legacy
+   `match_type`. `enabled` is OMITTED unless the legacy layer spells a
+   non-empty `plugin_types`, or a dropped `case_scoped` would change
+   which windows store facts today. When `enabled` must be spelled it is
+   ONE list that replaces both halves, so the resolved windows and async
+   names are pinned onto the project. The response names each pin
+   (`pins[]`) and the dialog says "This project stops inheriting its
+   active types."
+2. **`enabled.source`** is the innermost plane that answered either half;
+   the halves state their own, and the form reads them when they differ.
+3. **A role-law skip** is listed under `ignored` with `field` `primary`
+   or `match_type`; the plane stays applied for its other fields.
+4. **A valid layer that sets nothing** reads `dialect: detection`, is
+   absent from `layers`, and `stored` is present. An invalid project row
+   appears in `stored` (with `error`) and under `ignored`.
+5. **The `plane` parameter**: an absent `plane` defaults to `project`;
+   any other value is 400 `bad-plane`. The response always echoes
+   `plane: project`.
+6. **The unwired guard** (`tri == nil`, 503) stays as defence in depth;
+   it is unreachable through the constructors.
+7. **The transaction**: on Postgres the read runs in one REPEATABLE READ
+   read-only transaction. On SQLite the driver issues a plain `begin` and
+   ignores the isolation, so the two runs' consistency rests on a WAL
+   read snapshot opened at the first read. The code says so, and a test
+   mutates the project row between the two runs and asserts `effective`
+   and `inherited` still agree.
+8. **The existence probe** binds `org_id` (defence in depth behind the
+   middleware's gate). Org A's token on org B's project path gets the
+   same 404 bytes as an unknown project, on both routes.
+9. **The seam** `fpProjectLayerRemoved` matches the key argument
+   (`ProjectFingerprintKey`), never a substring.
+10. **The raw per-plane layers are the policy key's own rows, and only
+    those** (the master's ruling on the review's question). A
+    `project-settings:read` holder sees what each plane set for
+    `fingerprint_policy`, because that provenance is the feature (§4.2:
+    the chain rows keep each plane's raw contribution). The read never
+    touches another settings key, and the `detectors` map inside the
+    policy is parameters only (no shipped detector declares any; code is
+    never in a policy). A pin asserts that no other key is read.
+11. **The value-size cap** (4096 bytes) is pinned behaviourally: a
+    4096-byte `fingerprint_policy` saves through `PUT /settings`; 4097
+    bytes is refused.
+12. **Cost, not blocking**: the equivalence oracle may build one migrated
+    database template per test binary and copy it per world, and may run
+    its worlds in parallel, provided each world keeps its own
+    environment. Worlds are never merged into one environment: the
+    instance row is global.
 
 ## 4. The form
 
