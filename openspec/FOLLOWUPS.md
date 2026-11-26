@@ -68,3 +68,16 @@ activate result links to the guide's "Add the detector to a policy".
 TorSheet lacks the dirty-guard TorDialog carries; the authoring GUI
 chose the dialog for that reason. The guard belongs in the sheet as a
 design-system change every form inherits (the opus UX review's ruling).
+
+## The Esc-in-a-filled-text-field law (design-system, §7.3 — routed from the GUI's UX re-check)
+
+`layers.ts`'s `escConsumedByTextInput` exception lets a text field WITH a
+value keep the first Esc "so it can clear itself" — but `TorInput` never
+clears on Esc, so in EVERY filled text field of ANY dialog, Esc does
+nothing (twice from a filled name field: nothing, the name not cleared).
+The exception's premise (the field handles Esc) is false for the house
+input. The fix belongs to the owner of `layers.ts` / §7.3: either TorInput
+gains the clear-on-Esc the exception assumes, or the exception narrows to
+fields that actually consume Esc. The authoring GUI worked around it for
+its own CodeMirror (the editor's Escape entry moves focus so the second
+Esc closes the dialog). Evidence: /tmp/uxr2/ "X group 1440-light".
