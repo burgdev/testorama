@@ -264,5 +264,5 @@ what must be true). Commands go through `just` only. Nobody commits.
     `inheritedSource` from the server half).
   - Also: the typed plugin entry on Suggestions (item 10); the
     `POLICY_GUIDE_ANCHOR` literal (a nit).
-- [ ] 22. The web re-review after fix round 1 (APPROVED with three P3 nits, kept for the polish round: `planeWord(undefined)` reads as the built-in default for an older server; one Retry, not two, in the failed-candidates state; the two specs' load flakiness, most likely real timers beside `flushPromises`). The editor landed at `af48d8a8` (22 files). Then the opus UI review
+- [ ] 22. The web re-review after fix round 1 (APPROVED with three P3 nits, kept for the polish round: `planeWord(undefined)` reads as the built-in default for an older server; one Retry, not two, in the failed-candidates state; the two specs' load flakiness, most likely real timers beside `flushPromises`; one site is confirmed: `detectionPolicyForm.spec.ts:662` asserts right after `await setProfile(VIEWER)` without awaiting the render, and failed once under load on the committed tree while passing three times alone). The editor landed at `af48d8a8` (22 files). Then the opus UI review
   on a real server, then the journey (task 17).
