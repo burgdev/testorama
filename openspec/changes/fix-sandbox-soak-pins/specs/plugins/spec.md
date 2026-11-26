@@ -17,6 +17,12 @@ adversarial list pins at its default.
 - **THEN** children are retired at the CPU bound, every spawn is
   accounted for by a retirement, and the soak passes
 
+#### Scenario: The workload is sized for a busy host
+
+- **WHEN** a soak's job costs up to sixteen times its quiet-host CPU
+- **THEN** it still ends below the retire line, so no job is killed by
+  the hard CPU limit
+
 #### Scenario: The warm path breaks
 
 - **WHEN** the shipped binary's arm ends its child after one job

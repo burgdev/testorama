@@ -46,6 +46,15 @@ the rulings below are implemented.
    default in the adversarial list.
 3. **The sibling gets rulings 1 and 2.** Its free-headroom assertion is
    not touched: that is the headroom fix's pin.
+4. **The soaks' jobs are sized for inflation** (round 2). A job's
+   quiet-host CPU times sixteen must stay below half the retire line,
+   so that no job a gate can see is killed by the hard CPU limit
+   mid-job. The job counts and the headroom assertion stay, and every
+   golden key is still covered. A host that inflates a job past the
+   hard CPU limit is outside what a soak can pin: that is the sandbox's
+   own limit, ledgered for the owner. (The finding: under fourteen
+   burners the sibling lost job 2 to `RLIMIT_CPU` before it could
+   retire.)
 
 ## For the owner (ledgered in `FOLLOWUPS.md`, not this change)
 
