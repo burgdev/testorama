@@ -75,3 +75,6 @@ web/tests/.parity/
 
 # S4 lane journey scratch (mirrors .journey/ — justfile-owned state)
 .journey-s4/
+
+# review-probe servers write their pid at the worktree root
+/serve.pid
