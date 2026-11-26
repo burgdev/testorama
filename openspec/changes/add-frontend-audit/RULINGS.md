@@ -346,7 +346,7 @@ fix-case-view-parity P2 and R2-P2 (ticked).
 | **fix-audit-control-hue** (new) | I1 | brand.css, statusPalette.ts / the Naive theme overrides, DESIGN.md |
 | **fix-audit-compact-charts** (new) | I2 | the dashboard widget chart options + KPI widget |
 | **fix-audit-inline-form** (new) | I3 (+ S-C3 #11) | ui/ (new primitive, L21 record), NotificationsSection, MilestoneSourcesCard |
-| fix-audit-cluster-1 (exists) | S-C2, S-C4 (with the card-grammar tag), S-C5, S-C6, S-C8 (with the constraint above) | as specced |
+| fix-audit-cluster-1 (archived 2026-11-26) | S-C2, S-C4 (with the card-grammar tag), S-C5, S-C6, S-C8 (with the constraint above) | as specced |
 
 Ordering: **contrast first.** I1 and I3 change fills, so they rebase on
 R0's law. I1's luminance matching keeps R0's numbers valid whichever
