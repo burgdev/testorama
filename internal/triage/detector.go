@@ -178,6 +178,26 @@ type Detector interface {
 	Detect(ctx context.Context, batch []FingerprintRequest, config json.RawMessage) ([]ResultTypedFingerprints, error)
 }
 
+// FamilyDetector is a detector that owns an OPEN-ENDED family of type
+// names (add-js-detector-runtime, THE PREFIX-OWNER SLOT): no fixed
+// Types() can enumerate js:<g|s|p>.<slug>, so the adapter declares a
+// prefix instead. When NO exact owner holds a name under that prefix,
+// the registry's four readers (DetectorOfType, IsSyncType, TypeRole,
+// DeclaredConfidence) fall through to the family's answers — the
+// placement authority stays the registry, never a prefix check in the
+// engine: the family is the one that names its prefix, and it answers
+// only for names its FamilyType accepts (a malformed name has no owner).
+// An exact owner always wins (one owner per identity family).
+type FamilyDetector interface {
+	Detector
+	// FamilyPrefix is the type-name prefix this adapter answers for
+	// when no exact owner holds the name ("js:" for the script family).
+	FamilyPrefix() string
+	// FamilyType answers the declared type metadata for ONE well-formed
+	// family name (ok=false for a name the family does not recognise).
+	FamilyType(name string) (DetectorType, bool)
+}
+
 // --- the two builtin reference implementations ------------------------------
 //
 // Both are PlacementSync (Go, in-process: the ingest transaction seeds
@@ -317,11 +337,21 @@ func (d *AssertionStrictDetector) Detect(_ context.Context, batch []FingerprintR
 // owns it; everything else — plugin: and js: names (host-forced
 // async, registered or not) and unknown spellings (never trusted) —
 // is async and never computes on the sync paths.
+//
+// THE PREFIX-OWNER SLOT (add-js-detector-runtime): a FamilyDetector
+// registers no exact type names; it owns a PREFIX. The readers below
+// resolve a name through ownerOf — the exact owner first, then the
+// family whose prefix the name carries (and whose FamilyType accepts
+// it) — so every js: name reads async / primary / high with no exact
+// owner and no project in hand.
 type DetectorRegistry struct {
 	mu    sync.RWMutex
 	order []Detector
 	byID  map[string]Detector
 	owner map[string]Detector
+	// family maps each registered family's prefix to its adapter (one
+	// family per prefix — Register refuses a second).
+	family map[string]FamilyDetector
 }
 
 // NewDetectorRegistry builds the registry over the detectors, in
@@ -331,7 +361,7 @@ type DetectorRegistry struct {
 // producers (the plugin protocol, scripts) register through Register
 // and get the honest error.
 func NewDetectorRegistry(detectors ...Detector) *DetectorRegistry {
-	r := &DetectorRegistry{byID: map[string]Detector{}, owner: map[string]Detector{}}
+	r := &DetectorRegistry{byID: map[string]Detector{}, owner: map[string]Detector{}, family: map[string]FamilyDetector{}}
 	for _, d := range detectors {
 		if err := r.Register(d); err != nil {
 			// pi-lens-ignore: go-no-panic-in-lib
@@ -358,10 +388,21 @@ func (r *DetectorRegistry) Register(d Detector) error {
 			return errString("type " + t.Name + " already registered (detector " + d.ID() + ")")
 		}
 	}
+	// the prefix-owner slot: a family claims its prefix exactly once
+	var fam FamilyDetector
+	if f, ok := d.(FamilyDetector); ok {
+		if prev, dup := r.family[f.FamilyPrefix()]; dup {
+			return errString("type prefix " + f.FamilyPrefix() + "* already owned (detector " + prev.ID() + ")")
+		}
+		fam = f
+	}
 	r.order = append(r.order, d)
 	r.byID[d.ID()] = d
 	for _, t := range d.Types() {
 		r.owner[t.Name] = d
+	}
+	if fam != nil {
+		r.family[fam.FamilyPrefix()] = fam
 	}
 	return nil
 }
@@ -396,8 +437,9 @@ func (r *DetectorRegistry) Detector(id string) (Detector, bool) {
 	return d, ok
 }
 
-// DetectorOfType answers the detector owning one type name.
-func (r *DetectorRegistry) DetectorOfType(fpType string) (Detector, bool) {
+// exactOwner answers the detector whose Types() names fpType exactly
+// ("", false when none — the family adapters never land here).
+func (r *DetectorRegistry) exactOwner(fpType string) (Detector, bool) {
 	if r == nil {
 		return nil, false
 	}
@@ -405,6 +447,64 @@ func (r *DetectorRegistry) DetectorOfType(fpType string) (Detector, bool) {
 	defer r.mu.RUnlock()
 	d, ok := r.owner[fpType]
 	return d, ok
+}
+
+// ownerOf answers the detector owning one type name: its EXACT owner
+// when one exists, else the family adapter whose prefix the name
+// carries and whose FamilyType accepts it (THE PREFIX-OWNER SLOT —
+// a malformed family name has no owner and stays untrusted).
+func (r *DetectorRegistry) ownerOf(fpType string) (Detector, bool) {
+	if r == nil {
+		return nil, false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if d, ok := r.owner[fpType]; ok {
+		return d, true
+	}
+	for prefix, fam := range r.family {
+		if strings.HasPrefix(fpType, prefix) {
+			if _, ok := fam.FamilyType(fpType); ok {
+				return fam, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// declaredType answers one type's declared metadata: the exact
+// owner's Types() entry, else the owning family's FamilyType answer.
+func (r *DetectorRegistry) declaredType(fpType string) (DetectorType, bool) {
+	d, ok := r.ownerOf(fpType)
+	if !ok {
+		return DetectorType{}, false
+	}
+	for _, t := range d.Types() {
+		if t.Name == fpType {
+			return t, true
+		}
+	}
+	if fam, isFamily := d.(FamilyDetector); isFamily {
+		return fam.FamilyType(fpType)
+	}
+	return DetectorType{}, false
+}
+
+// Family answers the family adapter owning one type-name prefix
+// (nil when no family registered it).
+func (r *DetectorRegistry) Family(prefix string) FamilyDetector {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.family[prefix]
+}
+
+// DetectorOfType answers the detector owning one type name — the
+// exact owner, else the family adapter (the prefix-owner slot).
+func (r *DetectorRegistry) DetectorOfType(fpType string) (Detector, bool) {
+	return r.ownerOf(fpType)
 }
 
 // builtinSyncTypes is the compiled-in sync placement table: the
@@ -427,9 +527,7 @@ func (r *DetectorRegistry) IsSyncType(fpType string) bool {
 		fpType = FPTypeTop
 	}
 	if r != nil {
-		r.mu.RLock()
-		d, ok := r.owner[fpType]
-		r.mu.RUnlock()
+		d, ok := r.ownerOf(fpType)
 		return ok && d.Placement() == PlacementSync
 	}
 	return builtinSyncTypes[fpType]
@@ -471,18 +569,11 @@ func (r *DetectorRegistry) TypeRole(fpType string) DetectorRole {
 	if r == nil {
 		return ""
 	}
-	r.mu.RLock()
-	d, ok := r.owner[fpType]
-	r.mu.RUnlock()
+	t, ok := r.declaredType(fpType)
 	if !ok {
 		return ""
 	}
-	for _, t := range d.Types() {
-		if t.Name == fpType {
-			return t.Role
-		}
-	}
-	return ""
+	return t.Role
 }
 
 // DeclaredConfidence answers one type's declared confidence ("" when
@@ -494,18 +585,11 @@ func (r *DetectorRegistry) DeclaredConfidence(fpType string) string {
 	if r == nil {
 		return ""
 	}
-	r.mu.RLock()
-	d, ok := r.owner[fpType]
-	r.mu.RUnlock()
+	t, ok := r.declaredType(fpType)
 	if !ok {
 		return ""
 	}
-	for _, t := range d.Types() {
-		if t.Name == fpType {
-			return t.Confidence
-		}
-	}
-	return ""
+	return t.Confidence
 }
 
 // SyncFactTypes lists the sync detectors' type names in registration

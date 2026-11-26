@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
@@ -58,6 +59,11 @@ type Service struct {
 	// the query plane uses; nil = no boundary (hand-built tests). Reads
 	// fail closed when resolution errors.
 	Standing func(ctx context.Context, project string) (*query.Visibility, error)
+	// JSAuthorAccess resolves a prospective JS detector author's EFFECTIVE
+	// ACCESS fresh from the store (add-js-detector-runtime, the authorship
+	// ACL — jsacl.go): the server wires auth.UserStore.EffectiveAccess;
+	// nil = not wired (the ACL answers loudly, never a silent refusal).
+	JSAuthorAccess func(ctx context.Context, userID string) (*auth.EffectiveAccess, error)
 	// MilestoneOfRun resolves a run's assigned milestone id ("" = none)
 	// for the defect milestone stamps (introduced at the first-occurrence
 	// create, fixed at the fixed transition — add-analytics-foundations).
@@ -109,13 +115,31 @@ type Service struct {
 	// parkState is the missing-facts sweep's lazy queue (park.go): the
 	// due chunk discovered per drain, one unit resolved per sweep tick.
 	parkState parkSweepState
-	// jsDetectorsOn answers whether the JS detector runtime is enabled
-	// (S5's triage.js_detectors boot key — NOT this slice's config
-	// surface). Nil reads false; until S5 wires the runtime no js:
-	// owner can register, so every js: name classifies unregistered
-	// (the canonical ruling: a switched-off runtime's entries resolve
-	// as unregistered).
+	// jsDetectorsOn answers whether the JS detector runtime is enabled —
+	// THE KILL SWITCH (add-js-detector-runtime: triage.js_detectors, the
+	// boot key), wired at construction from Settings.JSDetectors (the
+	// three-state pointer read; nil = the shipped default OFF). Tests may
+	// override the func. OFF means the engine NEVER instantiates: the
+	// metadata-only family adapter owns js: in the registry, a js: entry
+	// with a LIVE row classifies kill_switch_off (an operator flipped a
+	// switch), one with NO row falls through to unregistered (the slug
+	// never existed) — two audit stories, kept apart.
 	jsDetectorsOn func() bool
+	// jsMu + jsPool + jsPoolErr hold the JS runtime's CPU pool (the
+	// sandbox children that run detector code), built lazily behind the
+	// switch on first use (jsdetector.go) and never while it is off. A
+	// test may inject an in-process jsRunner directly.
+	jsMu      sync.Mutex
+	jsPool    jsRunner
+	jsPoolErr error
+	// jsPreviewMu + jsPreviewSlots are the authoring preview's per-org
+	// concurrency cap (jsdetector_service.go): ONE preview per org runs at
+	// a time — the whole two-pass preview holds its org's slot, so a
+	// second request answers the 429 before anything executes (the pool's
+	// own per-job reservation is the belt underneath).
+	jsPreviewMu    sync.Mutex
+	jsPreviewSlots map[string]bool
+
 	// detectors is the Detector registry (add-detector-interface): the
 	// ONE placement authority (the vocabulary law — IsAsyncType), the
 	// sync fact seeding (every sync detector's Detect rides the ingest
@@ -133,52 +157,51 @@ type Service struct {
 // formulas are the historical functions, byte-identical, the
 // equivalence oracle's gate).
 func NewService(d *db.DB, cfg Settings) *Service {
-	return &Service{
+	s := &Service{
 		db: d, cfg: cfg, log: slog.Default(),
 		breakers: map[breakKey]*breakerState{},
 		detectors: NewDetectorRegistry(
 			NewFingerprintDetector(cfg.Fingerprint),
 			NewMessageDetector(cfg.Fingerprint),
 			NewAssertionStrictDetector(cfg.Fingerprint),
+			// THE JS FAMILY (add-js-detector-runtime): the ONE metadata-only
+			// adapter owns every js:<g|s|p>.<slug> through the prefix-owner
+			// slot — registered whether the kill switch is on or off (the
+			// switch decides whether the CPU pool is ever built, never what the
+			// registry answers).
+			jsRuntimeAdapter{},
 		),
 	}
+	// THE KILL SWITCH, wired at construction: triage.js_detectors (nil /
+	// false = OFF). Read only through jsRuntimeEnabled.
+	s.jsDetectorsOn = func() bool { return cfg.JSDetectorsEnabled() }
+	// THE RUNNER SEAM (jsdetector_service.go): an embedding application's
+	// own runner (Settings.JSRunner) stands in for the lazily built pool.
+	s.jsPreviewSlots = map[string]bool{}
+	if cfg.JSRunner != nil {
+		s.jsPool = cfg.JSRunner
+	}
+	return s
 }
 
-// jsRuntimeEnabled answers the JS runtime gate (nil = the runtime does
-// not exist — S5 wires triage.js_detectors).
+// jsRuntimeEnabled answers the JS runtime gate (the kill switch,
+// triage.js_detectors): false = the runtime does not exist — no pool is
+// built, no child is spawned, js: entries with live rows classify
+// kill_switch_off.
 func (s *Service) jsRuntimeEnabled() bool {
 	return s.jsDetectorsOn != nil && s.jsDetectorsOn()
 }
 
-// asyncProducerOf answers the producer id owning one async type: a
-// registered async detector, else the attached hook ("", false when
-// no producer owns the name — the unregistered classification).
-func (s *Service) asyncProducerOf(fpType string) (string, bool) {
-	if d, ok := s.detectors.DetectorOfType(fpType); ok && d.Placement() == PlacementAsync {
-		return d.ID(), true
-	}
-	if id, ok := s.asyncHookOwner(fpType); ok && id != "" {
-		return id, true
-	}
-	return "", false
-}
+// RuntimeEnabled is the exported read of the JS detector runtime's kill
+// switch (triage.js_detectors) — the seam the authoring routes gate on:
+// create/draft/preview/activate answer 409 while it is false, reads and
+// listings stay 200.
+func (s *Service) RuntimeEnabled() bool { return s.jsRuntimeEnabled() }
 
-// asyncFactGen answers the generation an async type's facts speak
-// under its CURRENT producer: the per-(project, detector) generation
-// marker (detector_config.go) as a string — ” until a bump exists
-// (gen-0 / builtin), so async facts write (” until the marker
-// lands). The read is a best-effort point read (the settings row); a
-// read failure answers ” — the gen-0 posture, never a failed match.
-func (s *Service) asyncFactGen(ctx context.Context, project, detectorID string) string {
-	if detectorID == "" {
-		return ""
-	}
-	m := s.readGenMarker(ctx, project, detectorID)
-	if m.Generation <= 0 {
-		return ""
-	}
-	return fmt.Sprintf("%d", m.Generation)
-}
+// Close ends the service's runtime resources: the JS detector runtime's
+// CPU pool, if the switch ever built one (refuses new jobs, ends the
+// running ones, lets every warm child exit). Safe to call more than once.
+func (s *Service) Close() { s.closeJS() }
 
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
 

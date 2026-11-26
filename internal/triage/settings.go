@@ -74,6 +74,39 @@ type Settings struct {
 	// cap stays the outer bound): the policy-write 400, and the store's
 	// per-result truncate-with-log.
 	DetectorMaxTypes int
+	// JSDetectors is the JS detector runtime's KILL SWITCH (openspec
+	// add-js-detector-runtime): ONE operator boot key, triage.yaml
+	// js_detectors / TESTORAMA_TRIAGE_JS_DETECTORS. The POINTER pattern —
+	// nil = unset = the shipped default OFF; an explicit false survives
+	// the overlay exactly like an explicit true (the three-state read).
+	// OFF means the engine NEVER instantiates (no CPU pool is built, no
+	// child is spawned): a metadata-only adapter owns the js: family in
+	// the registry, js:* entries with live rows classify kill_switch_off,
+	// and authoring answers 409. Read through JSDetectorsEnabled.
+	JSDetectors *bool
+	// DetectorCPUSlots bounds the JS runtime's CPU pool (the sandbox
+	// children that run detector code at once; the queue orders consumer
+	// batches above the seed job above previews). 0 = unset = the
+	// default min(4, GOMAXPROCS); bounds 1…64. Inert while the switch
+	// is off — the pool is only ever built behind it.
+	DetectorCPUSlots int
+	// JSRunner is the seam detector jobs run through — in production the
+	// CPU pool, built lazily behind the kill switch over this process's
+	// own sandbox worker (the ONLY shipped shape: nil here). A GO-ONLY
+	// seam with NO yaml or env spelling: it exists for the embedding
+	// application's integration suites, which cannot run the shipped pool
+	// as is — a `go test` binary is race-instrumented and cgo-linked and
+	// cannot start under the worker's address-space ceiling — so a suite
+	// hands the service a real pool pointed at a statically built binary,
+	// or a double (jsdetector_service.go consumes it through jsRunnerGet).
+	JSRunner JSRunner
+}
+
+// JSDetectorsEnabled answers the JS runtime kill switch's three-state
+// read: nil (unset) and an explicit false both read OFF; only an
+// explicit true opens the runtime.
+func (s Settings) JSDetectorsEnabled() bool {
+	return s.JSDetectors != nil && *s.JSDetectors
 }
 
 // triageYAML is the config-dir file (validated strictly — unknown keys are
@@ -98,6 +131,11 @@ type triageYAML struct {
 	DetectorBreakerThresh *int `yaml:"detector_breaker_threshold"`
 	DetectorBreakerCoolMS *int `yaml:"detector_breaker_cooldown_ms"`
 	DetectorMaxTypes      *int `yaml:"detector_max_types"`
+	// the JS runtime's knobs (add-js-detector-runtime): the kill switch
+	// is a POINTER so an explicitly configured false (the shipped
+	// default, spelled) survives the overlay as its own state.
+	JSDetectors      *bool `yaml:"js_detectors"`
+	DetectorCPUSlots *int  `yaml:"detector_cpu_slots"`
 }
 
 const (
@@ -221,6 +259,15 @@ func (s *Settings) applyFile(f triageYAML) error {
 	if f.DetectorMaxTypes != nil {
 		s.DetectorMaxTypes = *f.DetectorMaxTypes
 	}
+	// THE KILL SWITCH (add-js-detector-runtime): triage.yaml js_detectors.
+	// The pointer is carried as its own three-state value — an explicit
+	// `js_detectors: false` is a configured OFF, never an unset one.
+	if f.JSDetectors != nil {
+		s.JSDetectors = f.JSDetectors
+	}
+	if f.DetectorCPUSlots != nil {
+		s.DetectorCPUSlots = *f.DetectorCPUSlots
+	}
 	return nil
 }
 
@@ -334,6 +381,25 @@ func (s *Settings) applyEnv() error {
 	if v > 0 {
 		s.DetectorMaxTypes = v
 	}
+	// THE KILL SWITCH (add-js-detector-runtime): TESTORAMA_TRIAGE_JS_DETECTORS.
+	// PRESENCE-then-parse (the park window's discipline): only a set
+	// variable reaches the bool parse, so an unset env never reads as a
+	// configured false — and `=false` / `=0` / `=off` are a configured
+	// OFF, distinct from unset.
+	if raw := strings.TrimSpace(os.Getenv("TESTORAMA_TRIAGE_JS_DETECTORS")); raw != "" {
+		on, berr := envBool("TESTORAMA_TRIAGE_JS_DETECTORS")
+		if berr != nil {
+			return berr
+		}
+		s.JSDetectors = &on
+	}
+	v, err = envInt("TESTORAMA_TRIAGE_DETECTOR_CPU_SLOTS")
+	if err != nil {
+		return err
+	}
+	if v > 0 {
+		s.DetectorCPUSlots = v
+	}
 	return nil
 }
 
@@ -351,7 +417,15 @@ func (s *Settings) applyActiveTypes(entries []string) error {
 			continue
 		}
 		if !isBuiltinWindow(t) && !IsAsyncTypeName(t) {
-			return fmt.Errorf("triage: fingerprint.active entry %q must be top | bottom | case_top | case_bottom | assertion_strict | plugin:<id> | js:<g|s|p>.<slug>", t)
+			return fmt.Errorf("triage: fingerprint.active entry %q must be top | bottom | case_top | case_bottom | assertion_strict | plugin:<id>", t)
+		}
+		// THE PLANE GRAMMAR, boot half (add-js-detector-runtime): the
+		// boot plane is an OPERATOR plane — it never names tenant-authored
+		// executable content. A js: entry is refused outright (the same
+		// law the instance plane's write carries in fpolicy.go); js
+		// detectors are enabled on the org, space and project planes.
+		if isJSTypeName(t) {
+			return fmt.Errorf("triage: fingerprint.active entry %q names a JS detector — the boot and instance planes are operator planes and never name tenant-authored executable content; enable js detectors on the org, space and project planes", t)
 		}
 		if seen[t] {
 			return fmt.Errorf("triage: fingerprint.active lists %q twice", t)
@@ -404,6 +478,11 @@ func (s *Settings) validate() error {
 	}
 	if s.DetectorMaxTypes < 1 || s.DetectorMaxTypes > 16 {
 		return fmt.Errorf("triage: detector_max_types must be 1…16, got %d", s.DetectorMaxTypes)
+	}
+	// the JS runtime's pool bound (0 = unset = the min(4, GOMAXPROCS)
+	// default the pool itself answers)
+	if s.DetectorCPUSlots < 0 || s.DetectorCPUSlots > 64 {
+		return fmt.Errorf("triage: detector_cpu_slots must be 1…64 (or unset for the default), got %d", s.DetectorCPUSlots)
 	}
 	return nil
 }

@@ -456,6 +456,15 @@ func (s *Server) handleMyNotificationsCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	body.Audience = strPtr(notifyUserAudience(auth.PrincipalFromContext(r.Context())))
+	// ORG-SCOPED events (add-js-detector-runtime task 9, Zone E): an org's
+	// governance event is not one project's — the subscription carries no
+	// projectId and the visibility gate's governance branch owns delivery
+	// (the org's admins), so the project authorization below is moot.
+	if notify.OrgScopedEvent(deref(body.EventType)) {
+		body.ProjectID = strPtr("")
+		s.createSub(w, r, body, settingsActor(r))
+		return
+	}
 	// Project authorization (run-4 HIGH fix): a self-service subscription
 	// may only reach projects the caller can read.
 	if !s.authorizeSelfSubProject(w, r, deref(body.ProjectID)) {
@@ -482,6 +491,14 @@ func (s *Server) handleMyNotificationUpdate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	body.Audience = strPtr(sub.Audience) // own rows stay own: no audience moves
+	// An org-scoped event type (the update may switch to one) carries no
+	// project — the same carve-out as create: the project clears and the
+	// project authorization is moot.
+	if notify.OrgScopedEvent(deref(body.EventType)) {
+		body.ProjectID = strPtr("")
+		s.updateSub(w, r, r.PathValue("id"), body, settingsActor(r))
+		return
+	}
 	// The project scope is re-authorized on update (the same create-time
 	// law - an omitted projectId keeps the stored one, which also pulls
 	// any pre-fix row back inside the boundary on its first touch).

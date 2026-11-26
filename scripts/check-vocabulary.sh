@@ -44,6 +44,7 @@ ALLOW=(
   'evidence/sweep/audit.mjs|chromium.launch|Playwright API call — the ux-architecture-audit sweep harness (evidence scripts, not product copy)'
   'evidence/sweep/sweep.mjs|chromium.launch|Playwright API call — the fix-one-shell sweep harness (audit.mjs pointed at the scratch server, same class)'
   'scripts/screenshot-sweep.mjs|chromium.launch|Playwright API call — the fable Block 0 evidence sweep (same class as the audit/fix-one-shell harnesses: browser automation, not product copy)'
+  'scripts/screenshot-composite.mjs|chromium.launch|Playwright API call — the audit compositor (add-frontend-audit composite step; the sweep class: browser automation, not product copy)'
   'scripts/docs-screenshots.mjs|chromium.launch|Playwright API call — the docs screenshots generator (the same Playwright class as the sweep)'
   'web/tests/journey/nav-geometry-capture.mjs|chromium.launch|Playwright API call — the nav evidence capture (the parity-capture class)'
   'web/tests/journey/meta-tab-capture.mjs|chromium.launch|Playwright API call — the meta-tab evidence capture (the parity-capture class)'

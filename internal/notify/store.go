@@ -8,6 +8,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // Store is the notify persistence layer: subscription CRUD, the tail
@@ -176,7 +177,7 @@ func (s *Store) Tail(ctx context.Context, after string, limit int) ([]Event, err
 		args = append(args, t)
 	}
 	args = append(args, limit)
-	q := `SELECT id, event_type, project_id, testrun_id, actor, payload, created_at
+	q := `SELECT id, event_type, org_id, project_id, testrun_id, actor, payload, created_at
 	      FROM event_outbox WHERE id > ? AND event_type IN (` + joinComma(ph) + `)
 	      ORDER BY id LIMIT ?`
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
@@ -188,7 +189,7 @@ func (s *Store) Tail(ctx context.Context, after string, limit int) ([]Event, err
 	for rows.Next() {
 		var e Event
 		var payload string
-		if err := rows.Scan(&e.ID, &e.Type, &e.ProjectID, &e.TestRunID, &e.Actor, &payload, &e.OccurredAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.Type, &e.OrgID, &e.ProjectID, &e.TestRunID, &e.Actor, &payload, &e.OccurredAt); err != nil {
 			return nil, err
 		}
 		if payload != "" {
@@ -206,14 +207,23 @@ func (s *Store) Tail(ctx context.Context, after string, limit int) ([]Event, err
 // digest) is unique and a conflicting insert no-ops — a held-cursor
 // replay re-buffers nothing (the tail is at-least-once, the buffer is
 // exactly-once; inflated batch counts and duplicated content would
-// otherwise be the replay's output).
+// otherwise be the replay's output). The event's org stamp rides the row
+// so an ORG-SCOPED event (project "") stays answerable to the
+// visibility gate at flush time. An UNSTAMPED event (org "") lands
+// under the default org — the column's own DEFAULT semantics, spelled
+// out because the placeholder path inserts the value explicitly (a bare
+// NULL would trip NOT NULL, never reach the default).
 func (s *Store) BufferDigest(ctx context.Context, subID, bucket string, e Event) error {
 	payload, _ := json.Marshal(e.Payload)
+	org := e.OrgID
+	if org == "" {
+		org = model.DefaultOrgID
+	}
 	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO notify_digest (id, subscription_id, digest, event_id, event_type, project_id, testrun_id, payload, created_at)
-		 VALUES (?,?,?,?,?,?,?,?,?)
+		`INSERT INTO notify_digest (id, org_id, subscription_id, digest, event_id, event_type, project_id, testrun_id, payload, created_at)
+		 VALUES (?,?,?,?,?,?,?,?,?,?)
 		 ON CONFLICT (subscription_id, event_id, digest) DO NOTHING`),
-		ids.New(), subID, bucket, e.ID, e.Type, e.ProjectID, e.TestRunID, string(payload), s.nowMillis())
+		ids.New(), org, subID, bucket, e.ID, e.Type, e.ProjectID, e.TestRunID, string(payload), s.nowMillis())
 	return err
 }
 
@@ -242,7 +252,7 @@ type DigestBatch struct {
 // retries on later passes.
 func (s *Store) PerRunDueBatches(ctx context.Context) ([]DigestBatch, error) {
 	return s.batches(ctx, DigestPerRun, groupByRun, s.db.Rebind(
-		`SELECT d.id, d.subscription_id, d.testrun_id, d.event_id, d.event_type, d.project_id, d.payload
+		`SELECT d.id, d.subscription_id, d.testrun_id, d.event_id, d.event_type, d.org_id, d.project_id, d.payload
 		 FROM notify_digest d
 		 LEFT JOIN testruns t ON t.id = d.testrun_id
 		 WHERE d.digest=? AND (t.lifecycle='finished' OR t.id IS NULL)
@@ -253,7 +263,7 @@ func (s *Store) PerRunDueBatches(ctx context.Context) ([]DigestBatch, error) {
 // grouped by subscription (flushed when the window ends).
 func (s *Store) HeldBatches(ctx context.Context) ([]DigestBatch, error) {
 	return s.batches(ctx, bucketHeld, groupByRun, s.db.Rebind(
-		`SELECT id, subscription_id, testrun_id, event_id, event_type, project_id, payload
+		`SELECT id, subscription_id, testrun_id, event_id, event_type, org_id, project_id, payload
 		 FROM notify_digest WHERE digest=? ORDER BY subscription_id, event_id`))
 }
 
@@ -263,7 +273,7 @@ func (s *Store) HeldBatches(ctx context.Context) ([]DigestBatch, error) {
 // DailyDueBatches).
 func (s *Store) DailyBatches(ctx context.Context) ([]DigestBatch, error) {
 	return s.batches(ctx, DigestDaily, groupBySubscription, s.db.Rebind(
-		`SELECT id, subscription_id, testrun_id, event_id, event_type, project_id, payload
+		`SELECT id, subscription_id, testrun_id, event_id, event_type, org_id, project_id, payload
 		 FROM notify_digest WHERE digest=? ORDER BY subscription_id, event_id`))
 }
 
@@ -276,7 +286,7 @@ func (s *Store) DailyBatches(ctx context.Context) ([]DigestBatch, error) {
 // (a downtime catch-up is one mail, not one per missed day).
 func (s *Store) DailyDueBatches(ctx context.Context, dayStart int64) ([]DigestBatch, error) {
 	return s.batches(ctx, DigestDaily, groupBySubscription, s.db.Rebind(
-		`SELECT id, subscription_id, testrun_id, event_id, event_type, project_id, payload
+		`SELECT id, subscription_id, testrun_id, event_id, event_type, org_id, project_id, payload
 		 FROM notify_digest WHERE digest=? AND created_at < ?
 		 ORDER BY subscription_id, event_id`), dayStart)
 }
@@ -303,7 +313,7 @@ func (s *Store) batches(ctx context.Context, bucket string, group groupPolicy, q
 	for rows.Next() {
 		var rowID, subID, payload string
 		var e Event
-		if err := rows.Scan(&rowID, &subID, &e.TestRunID, &e.ID, &e.Type, &e.ProjectID, &payload); err != nil {
+		if err := rows.Scan(&rowID, &subID, &e.TestRunID, &e.ID, &e.Type, &e.OrgID, &e.ProjectID, &payload); err != nil {
 			return nil, err
 		}
 		if payload != "" {

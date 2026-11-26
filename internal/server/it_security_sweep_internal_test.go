@@ -43,6 +43,8 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/jsdetector"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -215,6 +217,7 @@ type sweepSeeds struct {
 	exportJob                  string // a REAL async export under sweepB
 	uploadBatch                string // a REAL upload batch under sweepB
 	milestone                  string // a milestone entity (add-analytics-foundations)
+	detector                   string // a project-tier JS detector (add-js-detector-runtime task 9; the /detectors/{id} family)
 	markers                    []string
 }
 
@@ -359,6 +362,24 @@ func (e *sweepEnv) seedForeignBundle(t *testing.T, project, marker, idp string) 
 		VALUES (?, ?, 'fingerprint', ?, ?, ?, 'product', 'open', 1, 1, 1, 1)`,
 		s.suggestion, project, idp+"fp", s.caseID, s.result)
 
+	// A project-tier JS detector under the project (openspec add-js-
+	// detector-runtime task 9): the {id} seed for the /detectors/{id}
+	// family, surgical SQL like the suggestion above (the authoring API
+	// is gated by the runtime switch — OFF in these envs). Its active
+	// generation rides the trail so a wired registry's read finds a real
+	// shape; the marker is the slug/name a leak would surface.
+	detname := e.mark(s, marker+"-detector")
+	s.detector = model.NewID(jsdetector.IDPrefix)
+	var detOrg string
+	if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(`SELECT org_id FROM projects WHERE id = ?`), project).Scan(&detOrg); err != nil {
+		t.Fatalf("seed js detector org: %v", err)
+	}
+	must(`INSERT INTO js_detectors (id, org_id, tier, owner_id, slug, name, description, config_schema, created_by, created_at, updated_at)
+		VALUES (?, ?, 'project', ?, ?, ?, '', '{}', 'seed', ?, ?)`, s.detector, detOrg, project, "sw-detector", detname, seedNow, seedNow)
+	must(`INSERT INTO js_detector_generations (id, org_id, detector_id, code, code_hash, state, created_by, created_at, activated_at, activated_by, acl_recheck_json)
+		VALUES (?, ?, ?, 'function key(r) { return r.name; }', ?, 'active', 'seed', ?, ?, 'seed', '{}')`,
+		model.NewID(jsdetector.GenerationPrefix), detOrg, s.detector, strings.Repeat("a", 64), seedNow, seedNow)
+
 	// A global tracker the project routes reference by name.
 	if status, body := e.admin("PUT", "/api/v1/config/trackers", map[string]any{"trackers": []any{
 		map[string]any{"name": idp + "tracker", "type": "github", "base_url": "http://127.0.0.1:1", "repo": "sw/sw"},
@@ -501,6 +522,12 @@ func sweepIDOwnerTable(s *sweepSeeds) map[string]string {
 		"/testruns/{testRun}/attachments/upload/{id}": s.tusUpload,
 		"/testruns/{testRun}/artifacts/{id}":          s.runArtifact,
 		"/triage/queue/{id}":                          s.suggestion,
+		// the JS detector family (openspec add-js-detector-runtime task 9):
+		// exact suffix keys (the sweep resolves per suffix, not by prefix)
+		"/detectors/{id}":          s.detector,
+		"/detectors/{id}/drafts":   s.detector,
+		"/detectors/{id}/preview":  s.detector,
+		"/detectors/{id}/activate": s.detector,
 	}
 }
 
@@ -782,7 +809,7 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 	allIds := []string{s.run, s.result, s.caseID, s.filter, s.dash, s.defect,
 		s.mute, s.schedule, s.req, s.source, s.filterGroup, s.comment, s.scopeID,
 		s.user, s.attHash, s.trackerName, s.labelKind, s.settingsKey, s.configVar,
-		s.remoteImport, s.tusUpload, s.uploadBatch, s.exportJob, s.milestone, "run-sw-miss",
+		s.remoteImport, s.tusUpload, s.uploadBatch, s.exportJob, s.milestone, s.detector, "run-sw-miss",
 		"res-sw-miss", "case-sw-miss", "usr-sw-miss", "sw-miss-kind", "sw-miss-key",
 		"id-sw-miss", "name-sw-miss", "sc-sw-miss"}
 

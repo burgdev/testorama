@@ -77,9 +77,12 @@ type Router struct {
 // comment.*, schedule.failed): the check is then the audience's PROJECT
 // access - no event class skips the boundary (run-4 fix; the old
 // run-less bypass let a foreign project's defect stream reach any
-// subscriber). Errors fail closed: the delivery skips rather than
-// sending unfiltered.
-type VisibilityFunc func(ctx context.Context, audience, project, testRun string) (bool, error)
+// subscriber). org is the event's TENANT stamp: for the ORG-SCOPED
+// events (project "" too - detector.generation.activated) the check is
+// the org-governance question (the audience is an owner/admin member of
+// that org, or the instance plane) - the event's default audience.
+// Errors fail closed: the delivery skips rather than sending unfiltered.
+type VisibilityFunc func(ctx context.Context, audience, project, testRun, org string) (bool, error)
 
 // RouterOptions tunes the router; zero fields take defaults.
 type RouterOptions struct {
@@ -238,7 +241,7 @@ func (r *Router) allow(ctx context.Context, sub Subscription, e Event) bool {
 	if r.Visible == nil {
 		return true
 	}
-	ok, verr := r.Visible(ctx, sub.Audience, e.ProjectID, e.TestRunID)
+	ok, verr := r.Visible(ctx, sub.Audience, e.ProjectID, e.TestRunID, e.OrgID)
 	if verr != nil {
 		r.audit(ctx, "system", AuditSkipped, subTarget(sub.ID), nil, map[string]any{
 			"audience": sub.Audience, "eventId": e.ID, "eventType": e.Type,

@@ -37,6 +37,18 @@ package triage
 // attached answers nothing; the pass completes empty and re-triggers
 // on the next policy/config change (the systematic gap-filler is the
 // missing-facts sweep, a named later slice).
+//
+// DID NOT RUN (add-js-detector-runtime, the opus review's MEDIUM): a
+// table-owned js: chunk whose job ran NOTHING — its circuit open, the
+// CPU pool down, the job failing whole or answering nothing lawfully —
+// answers errJSDidNotRun (jsrun.go) and the pass STOPS there without a
+// marker: the registered-detector path's Detect error never writes one
+// either, and a marker under the current tag would make the next
+// discovery skip the unit for good (the 30-day window never backfilled
+// until another activation). The failing unit is RE-QUEUED at the
+// sweep's tail (seedSweepTick) so the next tick retries it; the
+// breaker's cooldown bounds the retry — while open the chunk refuses
+// BEFORE its scan, and once the circuit closes the next pass stores.
 
 import (
 	"context"
@@ -75,6 +87,14 @@ type seedMarker struct {
 	// generation bump's old-value evidence; bounded by the policy
 	// row's 4096-byte law).
 	Config string `json:"config,omitempty"`
+	// FPGen is the generation tag the pass COMPLETED UNDER (add-js-
+	// detector-runtime): a JS detectors row's composite
+	// c<codeGen>.e<engineVer>.g<marker>. ACTIVATION invalidates the
+	// marker here — a new active generation changes codeGen with zero
+	// knob changes, so the recorded tag no longer equals the current one
+	// and the window re-derives under the new tag. "" for every other
+	// type (the legacy namespace: the config hash alone governs).
+	FPGen string `json:"fpGen,omitempty"`
 }
 
 // seedUnit is one pending (project, async type) seeding pass.
@@ -104,9 +124,12 @@ type seedJob struct {
 
 // seedSweepTick is the sweep loop's seeding step: discovery when the
 // planes moved (or once at boot), then ONE pending unit drained per
-// tick — below the consumer's poll cadence by construction. Errors
-// are the caller's to log (a failing unit stays pending; the next
-// sweep retries it).
+// tick — below the consumer's poll cadence by construction. A failing
+// unit is RE-QUEUED at the tail (no head-of-line block: the other
+// discovered units keep their turn) and the error is the caller's to
+// log; the next sweep retries it. The marker is the unit's own record
+// of completion, so a re-queued unit is never double-counted by a fresh
+// discovery — the markers answer.
 func (s *Service) seedSweepTick(ctx context.Context) error {
 	s.detectionMarkerGC(ctx) // housekeeping: cadence-gated, errors only warn
 	if err := s.seedDiscover(ctx); err != nil {
@@ -116,7 +139,22 @@ func (s *Service) seedSweepTick(ctx context.Context) error {
 	if !ok {
 		return nil
 	}
-	return s.seedUnit(ctx, unit.project, unit.fpType)
+	if err := s.seedUnit(ctx, unit.project, unit.fpType); err != nil {
+		s.seedRequeue(unit)
+		return err
+	}
+	return nil
+}
+
+// seedRequeue puts a failed unit back at the queue's tail: the pass did
+// not complete (no marker landed), so the unit stays pending and the
+// next sweep retries it. A ctx cancellation (a shutdown mid-pass) needs
+// no retry here — the boot discovery re-scans — but the requeue is
+// harmless then and keeps the law one sentence long.
+func (s *Service) seedRequeue(unit seedUnit) {
+	s.seedState.mu.Lock()
+	defer s.seedState.mu.Unlock()
+	s.seedState.pending = append(s.seedState.pending, unit)
 }
 
 // seedDiscover re-scans the project list when the four planes' raw
@@ -157,8 +195,9 @@ func (s *Service) seedDiscover(ctx context.Context) error {
 // seedPlanesHash answers a stable fingerprint of every stored policy
 // row that can gate async types (the four planes; project_settings,
 // space_settings, org_settings carry the fingerprint_policy key, the
-// settings table the instance row). Idle deployments: four indexed
-// probes.
+// settings table the instance row) — plus the JS detectors' ACTIVE
+// generations (add-js-detector-runtime: an activation is a trigger of
+// its own). Idle deployments: five indexed probes.
 func (s *Service) seedPlanesHash(ctx context.Context) (string, error) {
 	var b strings.Builder
 	probe := func(q string, args ...any) error {
@@ -193,6 +232,16 @@ func (s *Service) seedPlanesHash(ctx context.Context) (string, error) {
 	}
 	if err := probe(`SELECT name, value FROM settings WHERE name = ? ORDER BY name`,
 		GlobalFingerprintSetting); err != nil {
+		return "", err
+	}
+	// THE ACTIVATION LEG (add-js-detector-runtime): an activation moves a
+	// detector's codeGen with ZERO knob changes — no policy plane moves, so
+	// the discovery would never re-scan and the activation-staled seed
+	// marker would wait for an unrelated policy write. The active
+	// generations' (detector, code hash) pairs ride the hash: every
+	// activation and every retirement moves it (one probe over the partial
+	// active index — the set is small by construction).
+	if err := probe(`SELECT detector_id, code_hash FROM js_detector_generations WHERE state = 'active' ORDER BY detector_id`); err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256([]byte(b.String()))
@@ -243,6 +292,25 @@ func (s *Service) seedScanProjects(ctx context.Context) ([]seedUnit, error) {
 		for _, fpType := range append(append([]string{}, windows...), cfg.PluginTypes...) {
 			want, wantRaw := s.seedWantedConfig(ctx, project, fpType, cfg)
 			marker := s.readSeedMarker(ctx, project, fpType)
+			if s.jsTableOwned(fpType) {
+				// THE JS FAMILY (add-js-detector-runtime): the table owns the
+				// type. Nothing seeds while the kill switch is off (no engine
+				// exists to run; the marker is left alone — a switched-on boot
+				// discovers the unit afresh). The staleness is TWO-LEGDED: the
+				// config hash AND the generation tag the pass completed under —
+				// ACTIVATION moves codeGen with zero knob changes and must
+				// re-derive the window. No config bump applies (the x-identity
+				// markers key the row's own tag; there is no detectors{}
+				// config for a script detector in this slice).
+				if !s.jsRuntimeEnabled() {
+					continue
+				}
+				if marker.CompletedAt > 0 && marker.ConfigHash == want && marker.FPGen == s.seedJSWantGen(ctx, project, fpType) {
+					continue // seeded under the current config AND generation
+				}
+				pending = append(pending, seedUnit{project: project, fpType: fpType})
+				continue
+			}
 			if marker.CompletedAt > 0 && marker.ConfigHash == want {
 				continue // seeded under the current config
 			}
@@ -276,9 +344,12 @@ func stringSliceEq(a, b []string) bool {
 // seedWantedConfig answers the seed config hash + raw bytes for one
 // type: its OWNING detector's effective config (absent = ""). Types
 // without a registered owner (a plugin hook's types) carry no config.
+// A js: name owned by the FAMILY adapter carries none either (the
+// detectors{} map cannot key a script detector — its generation moves
+// through ACTIVATION, which the marker's fpGen leg carries).
 func (s *Service) seedWantedConfig(_ context.Context, _ string, fpType string, cfg FingerprintConfig) (hash string, raw json.RawMessage) {
 	d, ok := s.detectors.DetectorOfType(fpType)
-	if !ok {
+	if !ok || isFamilyAdapter(d) {
 		return "", nil
 	}
 	if cfg.Detectors == nil {
@@ -290,10 +361,40 @@ func (s *Service) seedWantedConfig(_ context.Context, _ string, fpType string, c
 	return "", nil
 }
 
+// jsTableOwned answers whether a js: type name is owned by the DETECTORS
+// TABLE — no exact registry owner exists, or only the family adapter does:
+// the resolver is its authority (an exact registered owner, a test fake,
+// keeps the registered-detector seed path byte-identical).
+func (s *Service) jsTableOwned(fpType string) bool {
+	if _, ok := parseJSType(fpType); !ok {
+		return false
+	}
+	d, ok := s.detectors.exactOwner(fpType)
+	return !ok || isFamilyAdapter(d)
+}
+
+// seedJSWantGen answers the CURRENT composite generation tag of one
+// table-owned js: type for one project ("" when it resolves to no active
+// generation) — the marker's fpGen leg is compared against it.
+func (s *Service) seedJSWantGen(ctx context.Context, project, fpType string) string {
+	name, _ := parseJSType(fpType)
+	scope := scopeOf(ctx, s.db.Read, s.db.Rebind, project)
+	pin, st, err := s.resolveJSTx(ctx, s.db.Read, s.db.Rebind, scope, project, name)
+	if err != nil || st != jsStatusResolved {
+		return ""
+	}
+	return pin.identity(s, ctx, s.db.Read, s.db.Rebind, project).gen
+}
+
 // bumpGenerationFromMarker records the identity-knob generation bump
 // when the recorded config and the effective one differ ON AN
 // ANNOTATED KNOB (non-identity config drift re-seeds but never bumps).
+// A table-owned js: name has no detectors{} config to bump (its
+// generation moves through activation — the marker's fpGen leg).
 func (s *Service) bumpGenerationFromMarker(ctx context.Context, project, fpType string, marker seedMarker, newRaw json.RawMessage) {
+	if s.jsTableOwned(fpType) {
+		return
+	}
 	d, ok := s.detectors.DetectorOfType(fpType)
 	if !ok {
 		return
@@ -325,6 +426,23 @@ func (s *Service) seedNextUnit() (seedUnit, bool) {
 // 500-row chunks, at most SeedMaxResults rows; then the completion
 // marker under the CURRENT effective config (a mid-flight policy flip
 // completes under what is effective now — the next change re-triggers).
+//
+// THE JS FAMILY (add-js-detector-runtime): a table-owned js: type pins
+// ONE generation per chunk — resolved at the chunk's START, and that
+// chunk scans, runs and stores under that one tag (the missing-fact
+// filter is the full identity: type, row id, generation). A CHUNK NEVER
+// MIXES GENERATIONS: when a chunk's pin differs from the pass's, an
+// activation landed mid-pass and the pass STOPS there; the marker
+// records the pass's own tag, which is no longer current — stale by
+// construction — and the next discovery re-derives the whole window
+// under the new generation (facts before and after the activation
+// coexist as distinct identities on the same result).
+//
+// DID NOT RUN (the file header): a chunk whose circuit is open refuses
+// BEFORE its scan (jsSeedReady), a chunk whose job ran nothing answers
+// errJSDidNotRun from seedJSChunk — and the pass returns the error
+// WITHOUT the marker, whatever earlier chunks stored (their facts are
+// frozen; the retry's missing-fact filter walks past them).
 func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 	windowStart := nowMillis() - int64(SeedWindowDays)*24*time.Hour.Milliseconds()
 	var lastAt int64 = (1 << 62)
@@ -332,6 +450,18 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 	seeded := int64(0)
 	scanned := int64(0)
 	chunk := SeedChunk
+	tableJS := s.jsTableOwned(fpType)
+	if tableJS && !s.jsRuntimeEnabled() {
+		return nil // nothing seeds while the kill switch is off (discovery skips the unit too)
+	}
+	var name jsTypeName
+	scope := projectScope{}
+	if tableJS {
+		name, _ = parseJSType(fpType)
+		scope = scopeOf(ctx, s.db.Read, s.db.Rebind, project)
+	}
+	// passGen is the generation the PASS ran under — the marker's fpGen leg
+	passGen := ""
 	// THE BOUND counts SCANNED rows, never stored ones (fix round
 	// MUST-FIX 2): a producer that answers nothing (an absent hook, a
 	// registered detector that errors or gates off) must not walk the
@@ -343,16 +473,47 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-			`SELECT r.id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
+		scan := `SELECT r.id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
+		 FROM test_results r
+		 WHERE r.project_id = ? AND r.status IN ('failed','broken') AND r.hidden = 0
+		   AND r.created_at > ?
+		   AND NOT EXISTS (SELECT 1 FROM result_fingerprints f WHERE f.result_id = r.id AND f.fp_type = ?)
+		   AND (r.created_at < ? OR (r.created_at = ? AND r.id < ?))
+		 ORDER BY r.created_at DESC, r.id DESC
+		 LIMIT ?`
+		args := []any{project, windowStart, fpType, lastAt, lastAt, lastRid, chunk}
+		var pin *jsResolved
+		if tableJS {
+			// THE PIN: this chunk's generation, resolved before its scan
+			p, st, err := s.resolveJSTx(ctx, s.db.Read, s.db.Rebind, scope, project, name)
+			if err != nil {
+				return fmt.Errorf("seed resolve %s/%s: %w", project, fpType, err)
+			}
+			if st != jsStatusResolved {
+				break // nothing runnable now (draft-only or retired): an activation moves the tag and re-triggers
+			}
+			id := p.identity(s, ctx, s.db.Read, s.db.Rebind, project)
+			if passGen != "" && id.gen != passGen {
+				break // an activation landed mid-pass: the marker goes stale, the next pass runs whole under the new tag
+			}
+			// the circuit gates the SCAN too: an open breaker refuses the chunk
+			// before the 500-row read (the retry costs a point read)
+			if err := s.jsSeedReady(ctx, project, p); err != nil {
+				return err // did not run: no marker (the unit is re-queued)
+			}
+			passGen = id.gen
+			pin = &p
+			scan = `SELECT r.id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
 			 FROM test_results r
 			 WHERE r.project_id = ? AND r.status IN ('failed','broken') AND r.hidden = 0
 			   AND r.created_at > ?
-			   AND NOT EXISTS (SELECT 1 FROM result_fingerprints f WHERE f.result_id = r.id AND f.fp_type = ?)
+			   AND NOT EXISTS (SELECT 1 FROM result_fingerprints f WHERE f.result_id = r.id AND f.fp_type = ? AND f.detector_id = ? AND f.fp_gen = ?)
 			   AND (r.created_at < ? OR (r.created_at = ? AND r.id < ?))
 			 ORDER BY r.created_at DESC, r.id DESC
-			 LIMIT ?`),
-			project, windowStart, fpType, lastAt, lastAt, lastRid, chunk)
+			 LIMIT ?`
+			args = []any{project, windowStart, fpType, id.producer, id.gen, lastAt, lastAt, lastRid, chunk}
+		}
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(scan), args...)
 		if err != nil {
 			return fmt.Errorf("seed scan %s/%s: %w", project, fpType, err)
 		}
@@ -374,9 +535,9 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 		if len(batch) == 0 {
 			break
 		}
-		n, err := s.seedChunk(ctx, project, fpType, batch)
+		n, err := s.seedChunkPinned(ctx, project, fpType, pin, batch)
 		if err != nil {
-			return err
+			return err // did not run / did not store: the marker stays stale, the unit is re-queued
 		}
 		seeded += n
 		scanned += int64(len(batch))
@@ -393,7 +554,7 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 	if raw != nil {
 		cfgStr = string(raw)
 	}
-	marker := seedMarker{ConfigHash: hash, CompletedAt: nowMillis(), Seeded: seeded, Scanned: scanned, Config: cfgStr}
+	marker := seedMarker{ConfigHash: hash, CompletedAt: nowMillis(), Seeded: seeded, Scanned: scanned, Config: cfgStr, FPGen: passGen}
 	mj, err := json.Marshal(marker)
 	if err != nil {
 		return err
@@ -412,7 +573,7 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 	return nil
 }
 
-// seedChunk computes and stores one chunk's facts. The producer is
+// seedChunkPinned computes and stores one chunk's facts. The producer is
 // the type's owner: an ACTIVE WINDOW computes from text (the
 // fingerprint detector's formula — the sync placement, stored
 // directly: StorePluginFacts gates on the async family); a REGISTERED
@@ -420,8 +581,10 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 // policy's per-detector settings); an unregistered plugin type
 // answers through the hook (the consumer's batched pre-pass
 // machinery, StorePluginFacts re-gating on the project's effective
-// enabled list).
-func (s *Service) seedChunk(ctx context.Context, project, fpType string, batch []seedFactRow) (int64, error) {
+// enabled list). A table-owned js: name runs through the CPU pool
+// under its pinned identity (seedJSChunk, jsrun.go).
+// seedChunkPinned is seedChunk with the JS family's chunk pin handed in
+func (s *Service) seedChunkPinned(ctx context.Context, project, fpType string, pin *jsResolved, batch []seedFactRow) (int64, error) {
 	reqs := make([]FingerprintRequest, 0, len(batch))
 	for _, fr := range batch {
 		reqs = append(reqs, FingerprintRequest{
@@ -446,7 +609,10 @@ func (s *Service) seedChunk(ctx context.Context, project, fpType string, batch [
 		}
 		return s.storeWindowFacts(ctx, project, facts)
 	}
-	if d, ok := s.detectors.DetectorOfType(fpType); ok && d.Placement() == PlacementAsync {
+	if s.jsTableOwned(fpType) {
+		return s.seedJSChunk(ctx, project, fpType, pin, reqs)
+	}
+	if d, ok := s.detectors.exactOwner(fpType); ok && d.Placement() == PlacementAsync && !isFamilyAdapter(d) {
 		var config json.RawMessage
 		if cfg.Detectors != nil {
 			config = cfg.Detectors[d.ID()]

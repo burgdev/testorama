@@ -57,18 +57,37 @@ func TestParkClassifierDeterministicCauses(t *testing.T) {
 	e := newParkEnv(t)
 	ctx := context.Background()
 
-	// (1) KILL_SWITCH_OFF: a REGISTERED js: runtime owner with the gate
-	// off (S5 wires the real gate; the arm is reachable through a
-	// registered fake + the nil gate — today every UNREGISTERED js:
-	// name falls to unregistered below, the canonical ruling).
-	registerFakes(e.svc, &fakeAsyncDetector{id: "jsrt", typeName: "js:g.alpha"})
+	// (1) KILL_SWITCH_OFF — THE ARM ASKS THE RESOLVER (add-js-detector-
+	// runtime): the metadata-only adapter owns the js: family, and a js:
+	// name with a LIVE detectors row on the result's chain classifies
+	// kill_switch_off while the gate is off (an operator flipped a switch).
+	// A name with NO live row falls THROUGH to the arms below — an enabled
+	// name then reads unregistered (the slug never existed). Two audit
+	// stories, kept apart.
 	e.ensureProject(t)
 	e.setPolicy(t, "p1", `{"enabled":["js:g.alpha","top","bottom"],"primary":"js:g.alpha"}`)
-	if cl := e.classify(t, inAsync("r0"), "js:g.alpha"); cl.cause != ParkCauseKillSwitch || !cl.deterministic {
-		t.Fatalf("kill switch: got %+v, want kill_switch_off/deterministic", cl)
+	if cl := e.classify(t, inAsync("r0"), "js:g.alpha"); cl.cause != ParkCauseUnregistered || !cl.deterministic {
+		t.Fatalf("switch off, no live row: got %+v, want unregistered/deterministic", cl)
 	}
-	// the gate ON flips the same name to the healthy arm (no_fact_yet)
+	// another org's same-slug row is not on p1's chain — still unregistered
+	orgB := "org_00000000000000000000000002"
+	e.addOrg(t, orgB)
+	e.addJSDetector(t, orgB, JSTierOrg, orgB, "alpha")
+	if cl := e.classify(t, inAsync("r0"), "js:g.alpha"); cl.cause != ParkCauseUnregistered {
+		t.Fatalf("switch off, only a foreign org's row: got %+v, want unregistered", cl)
+	}
+	row := e.addJSDetector(t, jsOrgDefault, JSTierOrg, jsOrgDefault, "alpha")
+	if cl := e.classify(t, inAsync("r0"), "js:g.alpha"); cl.cause != ParkCauseKillSwitch || !cl.deterministic {
+		t.Fatalf("switch off, live row: got %+v, want kill_switch_off/deterministic", cl)
+	}
+	// the gate ON: the table is the authority — a live row with NO active
+	// generation has no runnable producer (unregistered)...
 	e.svc.jsDetectorsOn = func() bool { return true }
+	if cl := e.classify(t, inAsync("r0"), "js:g.alpha"); cl.cause != ParkCauseUnregistered || !cl.deterministic {
+		t.Fatalf("gate on, no active generation: got %+v, want unregistered/deterministic", cl)
+	}
+	// ...and with an ACTIVE generation the ROW is the producer: the healthy arm
+	e.activateJS(t, jsOrgDefault, row, jsCode, "hashAlpha")
 	if cl := e.classify(t, inAsync("r0"), "js:g.alpha"); cl.cause != ParkCauseNoFactYet || cl.deterministic {
 		t.Fatalf("gate on: got %+v, want no_fact_yet/transient", cl)
 	}
@@ -85,8 +104,9 @@ func TestParkClassifierDeterministicCauses(t *testing.T) {
 	if cl := e.classify(t, inAsync("r0"), "plugin:ghost"); cl.cause != ParkCauseUnregistered || !cl.deterministic {
 		t.Fatalf("unregistered: got %+v, want unregistered/deterministic", cl)
 	}
-	// every js: name reads unregistered until S5 wires the runtime —
-	// the name must be ENABLED to reach the registry probe
+	// every js: name with NO live detectors row reads unregistered, whether
+	// the runtime is on or off — the name must be ENABLED to reach the
+	// registry probe
 	e.setPolicy(t, "p1", `{"enabled":["js:g.nowhere","top","bottom"]}`)
 	if cl := e.classify(t, inAsync("r0"), "js:g.nowhere"); cl.cause != ParkCauseUnregistered || !cl.deterministic {
 		t.Fatalf("js name: got %+v, want unregistered/deterministic", cl)

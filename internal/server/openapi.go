@@ -314,6 +314,46 @@ func apiRoutes() []apiRoute {
 			Tags: query, BodyRef: "GroupingPresetPatch", RespRef: "GroupingPreset"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/grouping-presets/{id}", Summary: "Delete a grouping preset", Tags: query, NoBody: true, Status: 204},
 
+		// JS detector authoring (openspec add-js-detector-runtime task 9,
+		// Zone D): the authoring lifecycle over the vantage project — the
+		// tier-scoped listing, create (meta + first draft), the generations
+		// trail, meta update, soft delete, a new draft, the two-pass
+		// preview (200 | 422 nondeterministic | 429 rate-limited) and the
+		// activation (authorship re-check, audit, the org-admin event).
+		// Every row carries displayId DET-<last7>; {id} takes the full det_
+		// id or the DET- badge. Writes answer 409 js_detectors_off while the
+		// kill switch (triage.js_detectors) is off; reads stay answerable.
+		{Method: "GET", Path: "/api/v1/projects/{project}/detectors", Summary: "List JS detectors",
+			Desc: "The JS detectors the caller could author from this project's vantage — the org tier (js:g.), the project's current space tier (js:s.) and the project tier (js:p.) — scoped by the caller's authorship per tier; capabilities names which tiers the caller may author here (the GUI's tier picker). An unauthorable tier simply lists nothing",
+			Tags: []string{"detectors"}, RespRef: "JSDetectorList",
+			Query: []apiParam{{"tier", "org | space | project — narrow to one tier"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/detectors", Summary: "Create a JS detector",
+			Desc: "Create a detector (meta) with its first DRAFT generation: the tier picks the plane and the owner (org tier → this project's org; space tier → the project's current space; project tier → the project — ownerId overrides inside the org); slug is the type name's last segment (js:<g|s|p>.<slug>, one kebab segment, no dots). Authorship per tier: org = the org owner only; space = an unfiltered space admin; project = a maintainer/admin — the 403 names who and the tier's requirement, never the slug. 409 detector-taken on a duplicate key; 409 js_detectors_off while the runtime is off",
+			Tags: []string{"detectors"}, BodyRef: "JSDetectorCreate", RespRef: "JSDetectorDetail", Status: 201,
+			Example: `{"tier": "project", "slug": "flaky-retry", "name": "Flaky retry", "description": "keys retry storms by message shape", "configSchema": "{}", "code": "function key(result) { return result.status + '|' + result.name; }"}`},
+		{Method: "GET", Path: "/api/v1/projects/{project}/detectors/{id}", Summary: "Get a JS detector",
+			Desc: "One detector with its immutable generations trail (draft → active → retired, oldest first; the stored code rides each generation as UNTRUSTED TEXT — never evaluated outside the sandbox). An id outside the caller's authorship answers the same 404 as an unknown one",
+			Tags: []string{"detectors"}, RespRef: "JSDetectorDetail"},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/detectors/{id}", Summary: "Update JS detector meta",
+			Desc: "Partial meta update (name, description, configSchema — stored text); the slug and the tier/owner are the identity and never edit",
+			Tags: []string{"detectors"}, BodyRef: "JSDetectorMeta", RespRef: "JSDetectorDetail",
+			Example: `{"description": "keys retry storms by message shape"}`},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/detectors/{id}", Summary: "Delete a JS detector",
+			Desc: "Soft delete: the four-part key frees at once (a same-slug re-create mints a NEW row id) and the generations survive whole as the audit trail; the active generation retires with it",
+			Tags: []string{"detectors"}, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/detectors/{id}/drafts", Summary: "Create a JS detector draft",
+			Desc: "Mint a new DRAFT generation (code ≤ 64 KiB, immutable — a changed script is a NEW generation row, never an edit); the previous draft abandons (retired-from-draft)",
+			Tags: []string{"detectors"}, BodyRef: "JSDetectorDraft", RespRef: "JSDetectorGeneration", Status: 201,
+			Example: `{"code": "function key(result) { return result.status + '|' + result.name; }"}`},
+		{Method: "POST", Path: "/api/v1/projects/{project}/detectors/{id}/preview", Summary: "Preview a JS detector draft",
+			Desc: "Run the draft (generationId, or the current draft) over the last 200 failing results of this project the author can read: the ordered pass, then the SHUFFLED second pass. 200 carries n, the merge/split counts against the current active generation (baseline: active | none), sample groups of both passes and the verdict; a disagreeing second pass answers 422 detector_preview_nondeterministic with the report (the two differing keys) — the script never activates; one preview per org runs at a time — the overflow answers 429 detector_preview_rate_limited + Retry-After. The preview executes in the sandbox and is audited",
+			Tags: []string{"detectors"}, BodyRef: "JSDetectorPreviewBody", RespRef: "JSDetectorPreview",
+			Example: `{"generationId": "dgn_01JDGZ3KQ7W8X9Y0ABCDEFGHJK"}`},
+		{Method: "POST", Path: "/api/v1/projects/{project}/detectors/{id}/activate", Summary: "Activate a JS detector draft",
+			Desc: "Activate a draft generation (generationId, or the current draft): the authorship ACL is RE-CHECKED and recorded (memberships may have drifted since the draft — a stale author answers the same 403 and the draft stays a draft), the previous active retires, the audit row lands and the org's admins are notified (detector.generation.activated carries the detector, tier, generation and the re-seed obligation — N projects under this org re-seed)",
+			Tags: []string{"detectors"}, BodyRef: "JSDetectorPreviewBody", RespRef: "JSDetectorActivated",
+			Example: `{"generationId": "dgn_01JDGZ3KQ7W8X9Y0ABCDEFGHJK"}`},
+
 		// custom dashboards (openspec add-dashboards, slice 1): scoped
 		// JSON-doc CRUD (project = maintainer-curated, personal = owner),
 		// read-only default templates, and the ONE batched widget-data
@@ -1309,6 +1349,7 @@ func OpenAPIv1() ([]byte, error) {
 			map[string]any{"name": "metrics", "description": "Metric history: registry, series, chart preferences (add-metric-history)"},
 			map[string]any{"name": "uploads", "description": "Resumable large-artifact uploads (tus 1.0.0 protocol mount, add-tus-uploads)"},
 			map[string]any{"name": "imports", "description": "Remote imports: server-side URL pull + report snapshots (add-remote-import)"},
+			map[string]any{"name": "detectors", "description": "JS detector authoring (add-js-detector-runtime): the tier-scoped registry, immutable drafts, the two-pass preview and the activation — js:<g|s|p>.<slug> types"},
 		},
 		"paths": buildPaths(),
 		"components": map[string]any{
@@ -1978,6 +2019,87 @@ func buildSchemas() map[string]any {
 			"favorite": boo(""), "position": num(""), "createdAt": num(""), "updatedAt": num(""),
 		}),
 		"GroupingPresetList": obj("", map[string]any{"data": arr(ref("GroupingPreset"))}),
+		// JS detector authoring (openspec add-js-detector-runtime task 9, Zone
+		// D): the wire shapes mirror internal/jsdetector's port types — the
+		// contract package; these entries are its OpenAPI face.
+		"JSDetectorCreate": obj("Create a JS detector (meta + the first draft generation)", map[string]any{
+			"tier":         str("org | space | project — the lookup plane (js:g. | js:s. | js:p.); the owner derives from the vantage project unless ownerId names one"),
+			"ownerId":      str("optional owner inside the org: the org id (org tier), a space id (space tier), a project id (project tier)"),
+			"slug":         str("the type name's last segment: lowercase kebab, alphanumeric head, no dots, ≤64 chars"),
+			"name":         str("display name (defaults to the slug; ≤200 bytes)"),
+			"description":  str("free text"),
+			"configSchema": str("the config JSON Schema as STORED TEXT (empty or valid JSON)"),
+			"code":         str("the script (the first generation's code; non-empty, ≤64 KiB, UTF-8) — key(result) per result, pure: no clock, randomness or batch state"),
+		}, "tier", "slug", "code"),
+		"JSDetectorMeta": obj("Partial meta update (present fields replace; the slug and tier never edit)", map[string]any{
+			"name": str(""), "description": str(""), "configSchema": str("the config JSON Schema as stored text"),
+		}),
+		"JSDetectorDraft": obj("A new draft generation", map[string]any{
+			"code": str("the script (non-empty, ≤64 KiB, UTF-8) — a changed script is a NEW generation row"),
+		}, "code"),
+		"JSDetectorPreviewBody": obj("A generation handle (empty = the current draft)", map[string]any{
+			"generationId": str("dgn_ id of the DRAFT generation to preview or activate (omit = the current draft)"),
+		}),
+		"JSDetector": obj("A JS detector registry row", map[string]any{
+			"id":        str("det_ + ULID (the full id — the title's)"),
+			"displayId": str("DET-<last7> — the ULID display law's reader form (never a front cut)"),
+			"tier":      str("org | space | project"),
+			"ownerId":   str("the org itself | a space id | a project id"),
+			"type":      str("js:<g|s|p>.<slug> — the type one detector declares (exactly one)"),
+			"slug":      str(""), "name": str(""), "description": str(""), "configSchema": str("the config JSON Schema as stored text"),
+			"activeGenerationId": str("the ACTIVE generation's dgn_ id (absent when none — codeGen comes from it)"),
+			"draftGenerationId":  str("the pending DRAFT's dgn_ id (absent when none)"),
+			"createdBy":          str("audit actor"), "updatedBy": str("audit actor"),
+			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"),
+		}),
+		"JSDetectorGeneration": obj("One immutable code generation of the trail", map[string]any{
+			"id":             str("dgn_ + ULID (internal; DET- names detectors only)"),
+			"codeHash":       str("sha256 hex of the code — codeGen, the composite fp_gen's first segment when active"),
+			"codeHashPrefix": str("the codeGen's short form (c<prefix>)"),
+			"state":          str("draft | active | retired"),
+			"code":           str("the stored script as UNTRUSTED TEXT (the editor's read; render, never evaluate)"),
+			"codeBytes":      num("the code's byte length"),
+			"createdBy":      str("audit actor"), "createdAt": num("epoch ms"),
+			"activatedAt": num("epoch ms (active/retired-from-active rows)"), "activatedBy": str("audit actor"),
+			"retiredAt": num("epoch ms (retired rows)"), "retiredBy": str("audit actor"),
+			"aclRecheck": mapof("the activation's authorship re-check record (raw JSON)", nil),
+		}),
+		"JSDetectorList": obj("The caller's authorable detectors from this project's vantage", map[string]any{
+			"data": arr(ref("JSDetector")),
+			"capabilities": obj("which tiers the caller may author here (the GUI's tier picker)", map[string]any{
+				"org":     boo("the org tier (js:g.) — the org owner"),
+				"space":   boo("the project's current space tier (js:s.) — an unfiltered space admin"),
+				"project": boo("the project tier (js:p.) — a maintainer/admin"),
+			}),
+		}),
+		"JSDetectorDetail": obj("One detector with its generations trail", map[string]any{"data": ref("JSDetector")}),
+		"JSDetectorSampleGroup": obj("One preview sample group", map[string]any{
+			"key":   str("the host key (readable Keys in; hashes never leave the host)"),
+			"count": num("group size in the window"), "pass": str("ordered | shuffled — the pass the sample shows"),
+			"merge": boo("the group JOINED groups the baseline kept apart"),
+			"split": boo("the group PARTED from one the baseline kept together"),
+			"items": arr(str("member result ids (a few)")),
+		}),
+		"JSDetectorPreview": obj("The two-pass preview's answer (200 when the passes agree; the 422 carries the same object under preview)", map[string]any{
+			"data": obj("the report", map[string]any{
+				"detectorId": str("det_ id"), "displayId": str("DET-<last7>"), "generationId": str("the previewed dgn_ id"),
+				"projectId": str("the window's project (the vantage)"),
+				"n":         num("the results it ran over (≤200)"), "window": str("the window it sampled (last-200-failing)"),
+				"baseline":   str("active | none — what the counts compare against"),
+				"mergeCount": num("results whose key joined a group the baseline kept apart"),
+				"splitCount": num("results whose key parted from a group the baseline kept together"),
+				"samples":    arr(ref("JSDetectorSampleGroup")),
+				"mismatch": obj("the shuffled second pass's differing pair (absent when the passes agree)", map[string]any{
+					"resultId": str(""), "orderedKey": str("the first pass's key"), "shuffledKey": str("the second pass's key"), "detail": str(""),
+				}),
+				"mismatched": boo("the verdict — true answers 422"),
+			}),
+		}),
+		"JSDetectorActivated": obj("The activation's answer", map[string]any{
+			"data":           ref("JSDetector"),
+			"reseedProjects": num("the seed obligation: N projects under this org re-seed under the new generation"),
+			"message":        str("the audit row's text: JS detector DET-<last7> activated — N projects under this org re-seed"),
+		}),
 		"PropertyKeyVisibilityBody": obj("", map[string]any{
 			"hidden": boo("true = leave the pickers and the suggest feed; the data stays"),
 		}, "hidden"),

@@ -596,7 +596,7 @@ func TestRouterVisibilityGate(t *testing.T) {
 	insertRun(t, f.db, "p1", "r-inv", "finished")
 	insertEvent(t, f.db, "e-vis", "testrun.finished", "p1", "r-vis", `{"verdict":"failed"}`)
 	insertEvent(t, f.db, "e-inv", "testrun.finished", "p1", "r-inv", `{"verdict":"failed"}`)
-	f.router.Visible = func(_ context.Context, _, _, testRun string) (bool, error) {
+	f.router.Visible = func(_ context.Context, _, _, testRun, _ string) (bool, error) {
 		return testRun != "r-inv", nil
 	}
 	if err := f.pass(); err != nil {
@@ -623,7 +623,7 @@ func TestRouterVisibilityGate(t *testing.T) {
 	}
 	// Cursor advanced: a second pass with the gate opened delivers
 	// nothing new (the invisible event was terminally skipped).
-	f.router.Visible = func(context.Context, string, string, string) (bool, error) { return true, nil }
+	f.router.Visible = func(context.Context, string, string, string, string) (bool, error) { return true, nil }
 	if err := f.pass(); err != nil {
 		t.Fatalf("second pass: %v", err)
 	}
@@ -640,7 +640,7 @@ func TestRouterVisibilityFailClosed(t *testing.T) {
 	f.sub("user:dev1", "testrun.finished", "chan.ok", DigestImmediate, "")
 	insertRun(t, f.db, "p1", "r1", "finished")
 	insertEvent(t, f.db, "e1", "testrun.finished", "p1", "r1", `{"verdict":"failed"}`)
-	f.router.Visible = func(context.Context, string, string, string) (bool, error) {
+	f.router.Visible = func(context.Context, string, string, string, string) (bool, error) {
 		return false, errors.New("auth store down")
 	}
 	if err := f.pass(); err != nil {
@@ -673,7 +673,7 @@ func TestRouterCaseCommentEvents(t *testing.T) {
 	insertEvent(t, f.db, "e3", "case.comment.deleted", "p1", "",
 		`{"caseId":"case-99","commentId":"c-9"}`)
 	gateHit := false
-	f.router.Visible = func(_ context.Context, _, _, testRun string) (bool, error) {
+	f.router.Visible = func(_ context.Context, _, _, testRun, _ string) (bool, error) {
 		gateHit = true
 		if testRun != "" {
 			return false, errors.New("unexpected run-scoped gate call")
@@ -720,7 +720,7 @@ func TestRouterVisibilityRunlessGated(t *testing.T) {
 	f.sub("user:dev1", "defect.created", "chan.digest", DigestPerRun, "")
 	insertEvent(t, f.db, "e1", "defect.created", "p1", "", `{"title":"x"}`)
 	var seen string
-	f.router.Visible = func(_ context.Context, _, project, testRun string) (bool, error) {
+	f.router.Visible = func(_ context.Context, _, project, testRun, _ string) (bool, error) {
 		seen = project + "/" + testRun
 		return false, nil
 	}
@@ -747,7 +747,7 @@ func TestRouterVisibilityRunlessGated(t *testing.T) {
 	}
 	// Visible run-less event (the gate opens): delivered.
 	insertEvent(t, f.db, "e2", "defect.created", "p1", "", `{"title":"y"}`)
-	f.router.Visible = func(context.Context, string, string, string) (bool, error) { return true, nil }
+	f.router.Visible = func(context.Context, string, string, string, string) (bool, error) { return true, nil }
 	if err := f.pass(); err != nil {
 		t.Fatalf("second pass: %v", err)
 	}

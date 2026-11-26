@@ -15,6 +15,7 @@ import (
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/orgs"
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 func (s *Server) routesSpaces(m *http.ServeMux) {
@@ -270,6 +271,13 @@ func (s *Server) handleSpaceSettingsSet(w http.ResponseWriter, r *http.Request) 
 	}
 	spaceID := r.PathValue("id")
 	if !s.spaceOrgGate(w, r, spaceID) {
+		return
+	}
+	// THE SAVE-TIME HOOK (add-js-detector-runtime task 7 — routes_settings.go's
+	// jsPolicyHook): the space plane's fingerprint_policy resolves its js:g.*
+	// and js:s.* against the detectors table in the org before the write.
+	if !s.jsPolicyHook(w, r, triage.PolicyVantage{Plane: triage.PolicyPlaneSpace, Org: s.org(r), Space: spaceID},
+		body.Values[triage.ProjectFingerprintKey]) {
 		return
 	}
 	if aerr := s.q.SetSpaceSettings(r.Context(), s.org(r), spaceID, settingsActor(r), body.Values); aerr != nil {

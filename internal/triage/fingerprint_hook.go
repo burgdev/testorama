@@ -117,6 +117,12 @@ const (
 func (s *Service) setHookHealth(id string, o fpOutcome) bool {
 	s.fpHookMu.Lock()
 	defer s.fpHookMu.Unlock()
+	if s.fpHookHealth == nil {
+		// LAZY (add-js-detector-runtime): the map was born with the plugin
+		// hooks' attach — a producer that is not a hook (a JS detectors
+		// row, jsrun.go) records its outcome with nothing attached.
+		s.fpHookHealth = map[string]fpOutcome{}
+	}
 	was, tracked := s.fpHookHealth[id]
 	s.fpHookHealth[id] = o
 	return !tracked || was != o

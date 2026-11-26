@@ -37,10 +37,39 @@ var SubscribableEvents = []string{
 	"case.comment.created",
 	"case.comment.edited",
 	"case.comment.deleted",
+	// detector.generation.activated joins with add-js-detector-runtime
+	// (task 9, Zone E): a JS detector's draft generation activated after
+	// the authorship re-check. The FIRST ORG-SCOPED event of the set
+	// (project "" — the re-seed obligation spans every project the tier
+	// reaches); its DEFAULT AUDIENCE is the org's admins — the visibility
+	// gate's governance branch (server/visibility.go) admits owner/admin
+	// members of the event's org and the instance plane. Payload carries
+	// orgId, detectorId, displayId, type, tier, slug, name, generationId,
+	// codeHashPrefix, activatedBy, reseedProjects, message — flat fields
+	// so predicates can filter (tier == "project", reseedProjects > 0).
+	"detector.generation.activated",
 }
 
 // WildcardEvent in a subscription's EventType matches every subscribable type.
 const WildcardEvent = "*"
+
+// orgScopedEvents are the ORG-scoped subscribable events (project "" on
+// the outbox row — the event belongs to the org, not to one project).
+// Their subscriptions carry no projectId: the me-plane (routes_notify.go)
+// lets an org member subscribe to their org's governance events without
+// naming a project, and the visibility gate's governance branch decides
+// delivery (the org's owner/admin members + the instance plane).
+var orgScopedEvents = map[string]bool{
+	EventGenerationActivated: true,
+}
+
+// EventGenerationActivated is the JS detector activation event (openspec
+// add-js-detector-runtime task 9, Zone E).
+const EventGenerationActivated = "detector.generation.activated"
+
+// OrgScopedEvent reports whether an event type belongs to the org rather
+// than to a project (its outbox row carries project "").
+func OrgScopedEvent(eventType string) bool { return orgScopedEvents[eventType] }
 
 // Subscription is one routing rule: WHO (Audience) wants WHICH events,
 // to WHICH channel plugin, filtered by Predicate, batched per Digest,
@@ -63,10 +92,14 @@ type Subscription struct {
 }
 
 // Event is one outbox row the router routes (mirrors events.Event /
-// plugin.EventMessage).
+// plugin.EventMessage). OrgID is the row's TENANT stamp (event_outbox.
+// org_id): the org-scoped events (project "" — detector.generation.
+// activated) resolve their audience against it, and it rides the digest
+// rows so a buffered org event stays answerable at flush.
 type Event struct {
 	ID         string
 	Type       string
+	OrgID      string
 	ProjectID  string
 	TestRunID  string
 	Actor      string

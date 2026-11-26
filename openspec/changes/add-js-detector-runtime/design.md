@@ -51,9 +51,11 @@ decision is recorded here with the why.
 6. **The MCP surface (item 14): ruled OUT for this slice.** Authoring
    executable content stays on the human-in-the-loop GUI/HTTP lanes;
    the MCP lane is agent-credential-shaped (PAT ceilings), and the
-   authorship ACL's whole point is a deliberate human author. Read-only
-   listing may join with the plugin protocol's MCP exposure (S4b);
-   the reason is recorded, not silent drift.
+   authorship ACL's whole point is a deliberate human author. The
+   preview needs the GUI's shuffled second pass — a human reading the
+   diff — not a tool verb. Read-only listing may join with the plugin
+   protocol's MCP exposure (S4b); the reason is recorded, not silent
+   drift.
 7. **The purity choice (item 12 / the spike's comparison): settled by
    measurement, not preference.** The spike's parse-vs-bytecode-vs-
    frozen comparison decides fresh-context-per-result vs a frozen
@@ -366,3 +368,146 @@ testrun/testcase everywhere; the detector vocabulary adds det_
 (row ids), DET- (display), js:g.|js:s.|js:p. (type names), draft/
 preview/activate (the lifecycle verbs). The L-word does not appear;
 the gate (scripts/check-vocabulary.sh) stays green.
+
+## Zone D + E — the HTTP contract record (task 9, the contracts lane)
+
+THE SURFACE (every route hangs off the VANTAGE project — the project
+resolves the org through the middleware's stamp and is the authorship
+FLOOR, project-settings:read|write on KindProject; the tier narrows
+inside the domain through the port's Authorship):
+
+    GET    /api/v1/projects/{project}/detectors                 list (+ capabilities)
+    POST   /api/v1/projects/{project}/detectors                 create: meta + first draft (201)
+    GET    /api/v1/projects/{project}/detectors/{id}            the row + the trail
+    PATCH  /api/v1/projects/{project}/detectors/{id}            meta update
+    DELETE /api/v1/projects/{project}/detectors/{id}            soft delete (204)
+    POST   /api/v1/projects/{project}/detectors/{id}/drafts     a new generation (201)
+    POST   /api/v1/projects/{project}/detectors/{id}/preview    200 | 422 | 429
+    POST   /api/v1/projects/{project}/detectors/{id}/activate   200 (re-check, audit, notify)
+
+THE PORT: `internal/jsdetector` (NEW) is the contract — the wire
+shapes (they ARE the response bodies), the error classes (each maps
+to one status) and the `Service` interface. The HTTP layer owns the
+routes, the shapes, the error → status mapping, the DET- display law
+(`displayId` = DET- + the LAST 7 chars, stamped by the handler), the
+OpenAPI entries, the audit rows and the TENANCY boundary (the vantage
+probe: an id outside the project's tiers answers the one 404). Zone B
+implements `Service` on *triage.Service (or an adapter) and
+serve.go wires it with `Server.SetJSDetectorService` — THE HANDOFF'S
+ONE LINE (not yet written: the lane's zone). Until then the unwired
+fallback keeps the shape: the probe's 404 everywhere else, the
+switched-off 409 on in-vantage writes, 503 on in-vantage reads.
+
+THE RULINGS THE SPEC WAS SILENT ON (recorded for review):
+
+- **The vantage project.** The org and space tiers have no URL of
+  their own here: one surface lists every tier the caller may author
+  from a project (org + the project's current space + the project),
+  `?tier=` narrows, create's `tier` picks the owner from the project's
+  chain (`ownerId` overrides inside the org), and a project-tier row is
+  addressed through its OWN project's URL. The preview's window is the
+  vantage project's last 200 failing results the author can read.
+- **The scope floor.** Writes ride project-settings:write (the
+  maintainer+ bundle; the content-blind org admin is refused at the
+  middleware); reads ride project-settings:read (viewer-reachable) and
+  the handler scopes them to what the caller could author — a read
+  never 403s at the handler, an unauthorable row is simply not found.
+- **The 403 ordering (CORRECTED — the opus review's fix lane, item
+  2).** The authorship FLOOR (no tier authorable) answers before the
+  probe, so a write against a nonexistent id and against a live row
+  reads the same. ON THE {id} ROUTES THE TIER'S LACK IS THE ONE 404 —
+  not the tier's 403: an actor holding SOME tiers (a space admin
+  filtered on one member project who still holds the project tier
+  elsewhere) writing a live row of a tier they lack must read the same
+  bytes as the same call on a nonexistent id and as the reads of that
+  row. The first cut's tier 403 FOLLOWED the probe — and so revealed
+  that the row existed while its reads answered 404, against the spec's
+  "nothing may reveal whether the slug or row exists". The tier's 403
+  (WHO + the tier's requirement, never the slug) survives on CREATE
+  alone, where the tier check runs BEFORE the key lookup and leaks
+  nothing. The domain's belt (jsWriteGate) keeps its tier 403 for a
+  hand-built caller — unreachable on the wire, and it audits the
+  refusal. ORACLE: it_detectors_test.go's blind-403 battery — all six
+  {id} verbs, the org row by a project-tier author against a
+  nonexistent id, byte-identical.
+- **The {id} grammar.** The full det_ id or the DET- badge (the
+  suffix probe; an ambiguous badge answers the 404 — the chip never
+  guesses). A malformed id answers the same 404 (the no-oracle law;
+  the sweeps' miss legs depend on it).
+- **The 422.** A preview whose shuffled pass disagrees answers 422
+  `detector_preview_nondeterministic` carrying the report (counts,
+  samples, the two differing keys). The rate limit answers 429
+  `detector_preview_rate_limited` + Retry-After. Only previews that
+  RAN are audited (the refused one executed nothing).
+- **The kill-switch order.** ACL, then the probe, then the switch: a
+  non-author learns nothing from an OFF deployment; an author's write
+  on a nonexistent id answers 404, on a live row 409.
+- **The org-admin notification.** `detector.generation.activated` is
+  the FIRST ORG-SCOPED event of the subscribable set (project "" — the
+  re-seed spans every project the tier reaches). Both closed sets carry
+  it (notify/model.go + plugin/manifest.go). `notify.Event` gains the
+  org stamp (tailed, and carried through the digest rows so a buffered
+  org event stays answerable at flush). The visibility gate's new
+  GOVERNANCE branch answers the default audience: an active owner/admin
+  member of the event's org and the instance plane see it; a content
+  role (maintainer/developer/viewer) and every other org's member do
+  not — the content-blind ruling inverted for governance. The me-plane
+  lets an org member subscribe to an org-scoped event without naming a
+  project (the project authorization is moot for it). The outbox row
+  itself is Zone B's emission (the activation's transaction); the
+  handler's audit row carries the re-seed obligation ("JS detector
+  DET-… activated — N projects under this org re-seed").
+- **The audit actions.** detector.create | update | delete | draft |
+  preview | activate — the handler's rows (the authoring actions);
+  the domain may add its own with a different action name.
+- **The draft breaker key is the ROW's — (org, `draft:<row id>`),
+  AGAINST the spec's `draft:<slug>` (the fix lane, item 3).** The
+  spec's premise ("before the first activation there is no row id")
+  does not hold: Create mints the row AND its first draft in one
+  transaction, so every preview has a row id. Keyed by the slug,
+  js:p.flaky in two projects and js:s.flaky beside them shared ONE
+  (org, draft:flaky) circuit — one author's breaching previews opened
+  another project's. The `draft:` prefix keeps the preview's circuit
+  apart from the consumer's (org, row id) circuit of the same row (a
+  breaching preview never opens the activated row's). ORACLE:
+  TestJSDetectorServicePreviewBreakerKeyIsTheRow.
+- **A seed pass that ran nothing writes NO marker (the fix lane, item 1
+  — the review's MEDIUM).** The marker records the tag the pass
+  completed under, and discovery skips a marker whose tag is current —
+  so a pass whose chunk ran NOTHING must never reach it. The first
+  cut's jsRunPinned never errored: the circuit open, the CPU pool down
+  or the job failing whole all answered 0 facts, the cursor moved on,
+  and the marker landed under the current tag — the 30-day window was
+  never backfilled until another activation. THE RULING: a table-owned
+  js: chunk reports DID NOT RUN (errJSDidNotRun) when its circuit is
+  open, the pool is down, the job failed whole, or it answered NOTHING
+  lawfully (every result a script error or a budget breach — the
+  generalization of jsBatchOutcome's producer-failure rule); the pass
+  returns the error WITHOUT the marker, as the registered-detector
+  path's Detect error always did. A per-result breach or script error in
+  an otherwise healthy chunk still completes the pass, and an
+  all-decline script completes with zero facts. THE RETRY: the failing
+  unit is RE-QUEUED at the sweep's tail (the documented "a failing
+  unit stays pending" — the first cut popped it and went idle until
+  the planes moved); the breaker's cooldown bounds the retry and the
+  circuit gates the chunk's SCAN too (a refused chunk costs a point
+  read). ORACLE: TestJSSeedPassThatRanNothingLeavesNoMarker (the
+  circuit open → no marker, no run, the unit pending; it closes → the
+  next pass stores; the pool down → the same) and
+  TestJSSeedChunkDidNotRunBoundary (the table).
+- **The re-seed count is the ROW's reach (the fix lane, item 4).** The
+  org tier: every project of the org whose effective list names the
+  type. The space tier: the owner space's MEMBERS alone. The project
+  tier: the owner project ALONE — the first cut counted every project
+  spelling the name, including siblings resolving it to their OWN
+  different row (and ungrouped projects resolving it to none), none of
+  which the seed job re-derives under the activated row. The owner
+  narrows the candidates in the same read; the planes resolve per
+  candidate as the seed job will. ORACLE:
+  TestJSDetectorServiceReseedCountIsTheRowsReach.
+
+THE ORACLES (it_detectors_test.go — the contract against a port
+double; it_detectors_notify_internal_test.go — the governance rule;
+notify/detector_event_test.go — the routing; the seeds of the
+foreign-id matrix and the isolation sweeps — the probe's 404 on the
+real batteries).

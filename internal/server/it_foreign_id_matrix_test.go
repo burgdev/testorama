@@ -21,7 +21,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/burgdev/testorama/internal/jsdetector"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/server"
 )
@@ -46,6 +48,7 @@ type fmSeeds struct {
 	caseLink                     string // a case-owned external link (the typed extlinks routes)
 	groupingPreset               string // a grouping preset (00047; the grouping lane's routes)
 	fingerprint                  string // a fingerprint claim hash (the registry's remove verb)
+	detector                     string // a project-tier JS detector (add-js-detector-runtime task 9; the /detectors/{id} family)
 	markers                      []string
 }
 
@@ -173,6 +176,9 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		{"/triage/queue/{id}", s.suggestion},
 		{"/custom-patterns/{id}", s.pattern},
 		{"/grouping-presets/{id}", s.groupingPreset},
+		// the JS detector family (add-js-detector-runtime task 9): the
+		// prefix match covers {id}/drafts, {id}/preview and {id}/activate.
+		{"/detectors/{id}", s.detector},
 	}
 	nameOwner := map[string]string{
 		"/config/vars/{name}":   s.configVar,
@@ -263,6 +269,20 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		// is CLOSED (add-review-hygiene task 10): the source-hide handler
 		// now checks ownership first — a foreign project source hide is
 		// the same 404 as a nonexistent id, no acceptance needed.
+
+		// The JS detector authoring WRITES (add-js-detector-runtime, the
+		// seam): the authorship FLOOR precedes the tenancy probe by design,
+		// so a non-author gets the same blind 403 for a foreign row, a live
+		// row and a nonexistent id — the operator token is not a member
+		// (authorship is a membership act). The body names WHO and the law,
+		// never the row: the leak loop below still pins that. The READ
+		// (GET /detectors/{id}) stays the one 404 — reads are scoped out,
+		// never refused. The blind law itself: it_detectors_test.go.
+		"PATCH /detectors/{id}":         {status: 403, wantBody: "may not author JS detectors here", why: "the authorship floor precedes the probe: the blind 403 (the operator token authors nothing)"},
+		"DELETE /detectors/{id}":        {status: 403, wantBody: "may not author JS detectors here", why: "the authorship floor precedes the probe: the blind 403 (the operator token authors nothing)"},
+		"POST /detectors/{id}/drafts":   {status: 403, wantBody: "may not author JS detectors here", why: "the authorship floor precedes the probe: the blind 403 (the operator token authors nothing)"},
+		"POST /detectors/{id}/preview":  {status: 403, wantBody: "may not author JS detectors here", why: "the authorship floor precedes the probe: the blind 403 (the operator token authors nothing)"},
+		"POST /detectors/{id}/activate": {status: 403, wantBody: "may not author JS detectors here", why: "the authorship floor precedes the probe: the blind 403 (the operator token authors nothing)"},
 	}
 
 	var rows []fmRow
@@ -573,6 +593,33 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 		VALUES (?, ?, 'fm preset', 'testruns', 'suite', 'project', '', 0, 1, 1)`),
 		s.groupingPreset, fmOwner); err != nil {
 		t.Fatalf("seed grouping preset: %v", err)
+	}
+
+	// A project-tier JS detector under fmOwner (openspec add-js-
+	// detector-runtime task 9): the {id} seed for the /detectors/{id}
+	// family. Seeded by SQL like the pattern and preset above — the
+	// authoring API is gated by the runtime switch (OFF in these envs);
+	// the trail carries an active generation so a wired registry's read
+	// finds a real shape. The foreign probe (fm-alpha's URL) must answer
+	// the one 404: the row's owner is fmOwner, not the vantage.
+	detname := mark("fm-detector-x7")
+	s.detector = model.NewID(jsdetector.IDPrefix)
+	detOrg, ok, err := e.dbh.ProjectOrg(t.Context(), fmOwner)
+	if err != nil || !ok {
+		t.Fatalf("seed js detector: resolve %s org: ok=%v err=%v", fmOwner, ok, err)
+	}
+	detNow := time.Now().UnixMilli()
+	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(`
+		INSERT INTO js_detectors (id, org_id, tier, owner_id, slug, name, description, config_schema, created_by, created_at, updated_at)
+		VALUES (?, ?, 'project', ?, ?, ?, '', '{}', 'fm', ?, ?)`),
+		s.detector, detOrg, fmOwner, detname, detname, detNow, detNow); err != nil {
+		t.Fatalf("seed js detector: %v", err)
+	}
+	if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(`
+		INSERT INTO js_detector_generations (id, org_id, detector_id, code, code_hash, state, created_by, created_at, activated_at, activated_by, acl_recheck_json)
+		VALUES (?, ?, ?, 'function key(r) { return r.name; }', ?, 'active', 'fm', ?, ?, 'fm', '{}')`),
+		model.NewID(jsdetector.GenerationPrefix), detOrg, s.detector, strings.Repeat("a", 64), detNow, detNow); err != nil {
+		t.Fatalf("seed js detector generation: %v", err)
 	}
 
 	// A fingerprint claim on fmOwner's defect (the registry's remove

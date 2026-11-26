@@ -20,6 +20,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 func (s *Server) routesSettings(m *http.ServeMux) {
@@ -81,6 +82,35 @@ func settingsActor(r *http.Request) string {
 	return "anonymous"
 }
 
+// --- the JS family's policy-save hook (add-js-detector-runtime task 7) --------
+
+// jsPolicyHook is THE SAVE-TIME HOOK: the fingerprint_policy value of a
+// settings write resolves its js:* entries against the DETECTORS TABLE
+// in the SAVING plane's org before anything lands. The KV planes validate
+// SHAPE only (internal/query cannot see the table); the hook lives here,
+// where the middleware's org stamp and the triage service are both
+// visible. It is TABLE-BASED, never runtime-based: a switched-off
+// runtime's saved policy still validates and still 400s identically.
+// Every set handler of the four planes mounts it (the project and space
+// planes, the org plane, the instance plane's triage.fingerprint row) and
+// so do the two imports. Answers false after writing the honest 400.
+func (s *Server) jsPolicyHook(w http.ResponseWriter, r *http.Request, v triage.PolicyVantage, raw json.RawMessage) bool {
+	if s.tri == nil || len(raw) == 0 || string(raw) == "null" {
+		return true
+	}
+	p, set, err := triage.ParseFingerprintPolicy(raw)
+	if err != nil || !set {
+		// a malformed or empty layer is the shape validation's business
+		// (the query plane's own 400) — never this hook's
+		return true
+	}
+	if err := s.tri.CheckJSPolicy(r.Context(), v, p); err != nil {
+		s.writeErr(w, err)
+		return false
+	}
+	return true
+}
+
 // --- project plane: KV properties ------------------------------------------------
 
 func (s *Server) handleProjectSettingsGet(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +136,15 @@ func (s *Server) handleProjectSettingsSet(w http.ResponseWriter, r *http.Request
 		return
 	}
 	project := r.PathValue("project")
+	// THE SAVE-TIME HOOK (add-js-detector-runtime task 7): the project
+	// plane's fingerprint_policy resolves its js:* entries against the
+	// detectors table in the project's org — the org plane's js:g.*, the
+	// project's CURRENT space's js:s.*, the project's OWN js:p.* — before
+	// the write lands (table-based: it runs with the kill switch off too).
+	if !s.jsPolicyHook(w, r, triage.PolicyVantage{Plane: triage.PolicyPlaneProject, Org: s.org(r), Project: project},
+		body.Values[triage.ProjectFingerprintKey]) {
+		return
+	}
 	if aerr := s.q.SetProjectSettings(r.Context(), s.org(r), project, settingsActor(r), body.Values); aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -383,6 +422,13 @@ func (s *Server) handleProjectSettingsImport(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	project := r.PathValue("project")
+	// THE SAVE-TIME HOOK on the import lane: an applied document's
+	// fingerprint_policy resolves like a set would (a preview is a diff —
+	// it never writes, so it never refuses).
+	if apply && !s.jsPolicyHook(w, r, triage.PolicyVantage{Plane: triage.PolicyPlaneProject, Org: s.org(r), Project: project},
+		doc.Settings[triage.ProjectFingerprintKey]) {
+		return
+	}
 	diff, aerr := s.q.ImportProject(r.Context(), s.org(r), project, settingsActor(r), doc, apply)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -484,6 +530,15 @@ func (s *Server) handleGlobalSettingsImport(w http.ResponseWriter, r *http.Reque
 		if secretishSetting(name) {
 			diff.Warnings = append(diff.Warnings, "settings: "+name+" is secret-shaped; imports never write secrets (skipped)")
 			continue
+		}
+		// THE SAVE-TIME HOOK (add-js-detector-runtime task 7) on the
+		// instance plane's policy row: the instance plane never names a
+		// js:* entry (the operator planes' grammar). An APPLIED document
+		// resolves; a preview is a diff — it never writes, so it never refuses.
+		if apply && name == triage.GlobalFingerprintSetting {
+			if !s.jsPolicyHook(w, r, triage.PolicyVantage{Plane: triage.PolicyPlaneInstance}, json.RawMessage(val)) {
+				return
+			}
 		}
 		op := "add"
 		if cur, ok := current[name]; ok {

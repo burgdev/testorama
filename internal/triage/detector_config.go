@@ -420,8 +420,17 @@ func normalizeJSON(raw json.RawMessage) []byte {
 // readGenMarker loads the project+detector generation marker (zero
 // marker when absent).
 func (s *Service) readGenMarker(ctx context.Context, project, detectorID string) detectionGenMarker {
+	return s.readGenMarkerTx(ctx, s.db.Read, s.db.Rebind, project, detectorID)
+}
+
+// readGenMarkerTx is the marker read through the CALLER's querier — the
+// match paths resolve inside their own transaction, so the identity a
+// fact is read, parked or stored under shares that snapshot (a JS row's
+// composite tag carries this marker beside the active generation's code
+// hash; both must come from one read view).
+func (s *Service) readGenMarkerTx(ctx context.Context, q fpQuerier, rebind func(string) string, project, detectorID string) detectionGenMarker {
 	var raw string
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+	err := q.QueryRowContext(ctx, rebind(
 		`SELECT value FROM settings WHERE name = ?`),
 		detectionGenPrefix+project+":"+detectorID).Scan(&raw)
 	if err != nil {

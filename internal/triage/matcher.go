@@ -376,16 +376,18 @@ func (s *Service) storedFactOfTx(ctx context.Context, tx *sql.Tx, resultID, fpTy
 }
 
 // asyncStoredFactTx is the gen-aware read for one async type: the
-// producer id resolves (registered detector or attached hook), the
-// generation reads its marker (” until a bump exists), and the row
-// answers under the FULL identity — "" when the type has no producer
-// or the fact is absent (the park branch's trigger).
+// type's FULL identity resolves for the result's chain (a registered
+// detector's or an attached hook's marker generation, or a JS detectors
+// ROW's id with its composite tag — jsdetector.go), and the row answers
+// under that identity — "" when the type has no producer or the fact is
+// absent (the park branch's trigger). The read runs through the caller's
+// transaction, the same snapshot the park row and the store share.
 func (s *Service) asyncStoredFactTx(ctx context.Context, tx *sql.Tx, project, resultID, fpType string) string {
-	detID, ok := s.asyncProducerOf(fpType)
+	id, ok := s.asyncIdentityFor(ctx, tx, s.db.Rebind, project, fpType)
 	if !ok {
 		return ""
 	}
-	return s.storedFactOfTx(ctx, tx, resultID, fpType, detID, s.asyncFactGen(ctx, project, detID))
+	return s.storedFactOfTx(ctx, tx, resultID, fpType, id.producer, id.gen)
 }
 
 // resolveAttachTx answers the defect a failure stamps to, or nil when

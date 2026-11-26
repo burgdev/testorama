@@ -55,6 +55,11 @@ var SubscribableEvents = map[string]bool{
 	"case.comment.created": true,
 	"case.comment.edited":  true,
 	"case.comment.deleted": true,
+	// add-js-detector-runtime task 9 (Zone E): a JS detector generation
+	// activated after the authorship re-check — the first ORG-scoped event
+	// (project ""), default audience the org's admins. Mirrors
+	// notify.SubscribableEvents by the wire-contract law.
+	"detector.generation.activated": true,
 }
 
 // FailPolicy mirrors ingest.Policy (spec 02/07): what a transform failure

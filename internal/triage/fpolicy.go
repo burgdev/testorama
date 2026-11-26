@@ -421,6 +421,12 @@ func (s *Service) SetGlobalFingerprintPolicy(ctx context.Context, actor string, 
 	if err := ValidateFingerprintPolicy(p); err != nil {
 		return p, badReq("fingerprint policy: %v", err)
 	}
+	// THE PLANE GRAMMAR, instance half (add-js-detector-runtime): the
+	// instance plane is an OPERATOR plane — it never names tenant-authored
+	// executable content. Refused before anything else is consulted.
+	if err := s.CheckJSPolicy(ctx, PolicyVantage{Plane: PolicyPlaneInstance}, p); err != nil {
+		return p, err
+	}
 	// THE DETECTOR CAP, surface (a) — the policy WRITE (add-async-
 	// detector-substrate): a layer whose enabled[] (or legacy
 	// plugin_types) lists more ASYNC-FAMILY entries than
@@ -771,6 +777,223 @@ func (s *Service) fpPlaneWarn(key, msg string, attrs ...any) {
 	}
 	s.fpWarnAt[key] = now
 	s.log.Warn(msg, attrs...)
+}
+
+// --- the JS family's policy-save hook + plane grammar -------------------------
+//
+// (openspec add-js-detector-runtime, task 7) The fingerprint-policy save
+// path resolves every js:* entry of primary/match_type, suggest and
+// enabled/plugin_types against the DETECTORS TABLE in the SAVING plane's
+// org before the write lands. The KV planes validate SHAPE only — the
+// packages cannot see the registry or the table — so this hook is
+// mounted at the SERVER's settings handlers (routes_settings.go), where
+// the org is stamped and the table is reachable. The resolution is
+// TABLE-BASED, never runtime-based: a switched-off runtime's saved
+// policy still validates (the kill switch is never consulted here).
+//
+// THE TIER GRAMMAR: a tier's names are listable only at-or-inside the
+// tier's owner plane. The instance and boot planes (the OPERATOR planes)
+// reject js:* outright — tenant-authored executable content is never
+// nameable there; the org plane lists js:g.* ONLY (a project-tier row is
+// one project's — enabling it org-wide would silently no-op elsewhere or
+// force cross-project execution nobody authored); the space plane js:g.*
+// and js:s.*; the project plane js:g.*, js:s.* and its OWN js:p.*.
+
+// PolicyPlane names the plane a fingerprint policy is saved on.
+type PolicyPlane string
+
+// The planes (the boot plane is not a saved plane — its grammar lives in
+// settings.go's applyActiveTypes).
+const (
+	PolicyPlaneInstance PolicyPlane = "instance" // the triage.fingerprint settings row
+	PolicyPlaneOrg      PolicyPlane = "org"      // org_settings
+	PolicyPlaneSpace    PolicyPlane = "space"    // space_settings
+	PolicyPlaneProject  PolicyPlane = "project"  // project_settings
+)
+
+// PolicyVantage is what the save-time hook knows about the SAVING plane:
+// its org, and the entity the plane names (the space; the project and
+// its CURRENT space).
+type PolicyVantage struct {
+	Plane   PolicyPlane
+	Org     string // the saving plane's org (every tenant plane)
+	Space   string // the space plane's space
+	Project string // the project plane's project
+}
+
+// jsPlaneTiers lists the js tiers a plane may name (the grammar).
+func jsPlaneTiers(plane PolicyPlane) []string {
+	switch plane {
+	case PolicyPlaneOrg:
+		return []string{JSTierOrg}
+	case PolicyPlaneSpace:
+		return []string{JSTierOrg, JSTierSpace}
+	case PolicyPlaneProject:
+		return []string{JSTierOrg, JSTierSpace, JSTierProject}
+	}
+	return nil // the instance plane: no js tier at all
+}
+
+// jsTierAllowed answers whether tier is in the plane's grammar.
+func jsTierAllowed(allowed []string, tier string) bool {
+	for _, t := range allowed {
+		if t == tier {
+			return true
+		}
+	}
+	return false
+}
+
+// jsPlaneVocabulary renders a plane's allowed js tiers for the honest
+// 400 (the instance plane names its law instead).
+func jsPlaneVocabulary(plane PolicyPlane) string {
+	switch plane {
+	case PolicyPlaneOrg:
+		return "the org plane may name js:g.* only"
+	case PolicyPlaneSpace:
+		return "the space plane may name js:g.* and js:s.*"
+	case PolicyPlaneProject:
+		return "the project plane may name js:g.*, js:s.* and its own js:p.*"
+	}
+	return "the instance and boot planes are operator planes and never name tenant-authored executable content (no js:* entry); enable js detectors on the org, space and project planes"
+}
+
+// JSPolicyEntry is one js:* entry of a saved policy: the field it rode
+// and the type name.
+type JSPolicyEntry struct {
+	Field string // primary | match_type | suggest | enabled | plugin_types
+	Name  string
+}
+
+// JSPolicyEntries lists every js:* entry of one policy — the selectors
+// (primary, and match_type — the legacy spelling of the same field), the
+// suggest list and the active set (enabled, and plugin_types — its legacy
+// spelling). Order is stable: selectors, suggest, enabled.
+func JSPolicyEntries(p FingerprintPolicy) []JSPolicyEntry {
+	var out []JSPolicyEntry
+	for _, sel := range []struct{ field, val string }{
+		{"primary", p.Primary}, {"match_type", p.MatchType},
+	} {
+		if isJSTypeName(sel.val) {
+			out = append(out, JSPolicyEntry{Field: sel.field, Name: sel.val})
+		}
+	}
+	for _, st := range p.Suggest {
+		if isJSTypeName(st) {
+			out = append(out, JSPolicyEntry{Field: "suggest", Name: st})
+		}
+	}
+	for _, et := range p.Enabled {
+		if isJSTypeName(et) {
+			out = append(out, JSPolicyEntry{Field: "enabled", Name: et})
+		}
+	}
+	for _, pt := range p.PluginTypes {
+		if isJSTypeName(pt) {
+			out = append(out, JSPolicyEntry{Field: "plugin_types", Name: pt})
+		}
+	}
+	return out
+}
+
+// CheckJSPolicy is THE SAVE-TIME HOOK's core: every js:* entry of the
+// policy must (1) sit inside the saving plane's tier grammar, (2) in a
+// suggest list never be a primary-role type (the role law — every js
+// detector is primary; the suggest role is deferred), and (3) resolve to
+// a LIVE detectors row the saving plane's org owns at that tier — the
+// org itself for js:g.*, the plane's space for js:s.* (the project's
+// CURRENT space on the project plane), the plane's project for js:p.*.
+// The first failing entry names the honest 400. A nil service (a
+// hand-built server) and an empty vantage org answer nothing — the shape
+// validation downstream still runs.
+func (s *Service) CheckJSPolicy(ctx context.Context, v PolicyVantage, p FingerprintPolicy) error {
+	entries := JSPolicyEntries(p)
+	if s == nil || len(entries) == 0 {
+		return nil
+	}
+	allowed := jsPlaneTiers(v.Plane)
+	// THE SAVING PLANE'S ORG is a property of the plane's ENTITY: an
+	// instance-scoped principal (an operator) carries no org stamp on the
+	// space plane, and the project chain stamps project routes — either
+	// way the org that owns the save is the space's / the project's.
+	if v.Org == "" {
+		switch v.Plane {
+		case PolicyPlaneSpace:
+			v.Org = s.orgOfTable(ctx, "spaces", v.Space)
+		case PolicyPlaneProject:
+			v.Org = s.orgOfTable(ctx, "projects", v.Project)
+		}
+	}
+	for _, e := range entries {
+		name, _ := parseJSType(e.Name)
+		// (1) THE GRAMMAR
+		if !jsTierAllowed(allowed, name.tier) {
+			return badReq("fingerprint policy: %s entry %q is not nameable here — %s", e.Field, e.Name, jsPlaneVocabulary(v.Plane))
+		}
+		// (2) THE ROLE LAW (the registry answers: a js detector is primary)
+		if e.Field == "suggest" && s.detectors.TypeRole(e.Name) == RolePrimary {
+			return badReq("fingerprint policy: suggest entry %q names a primary-role (attach-eligible) type — the suggest list is routing hints only", e.Name)
+		}
+	}
+	if v.Org == "" {
+		return nil // no saving org stamped: the shape validation is the plane's own
+	}
+	// (3) THE RESOLUTION — the saving plane's chain, never the actor's org
+	// and never a global namespace. On the project plane js:s.* resolves
+	// against the project's CURRENT space (the chain's own read).
+	if v.Plane == PolicyPlaneProject && v.Project != "" {
+		if scope := scopeOf(ctx, s.db.Read, s.db.Rebind, v.Project); scope.org == v.Org {
+			v.Space = scope.space
+		}
+	}
+	owner := func(tier string) string {
+		switch tier {
+		case JSTierOrg:
+			return v.Org
+		case JSTierSpace:
+			return v.Space
+		case JSTierProject:
+			return v.Project
+		}
+		return ""
+	}
+	for _, e := range entries {
+		name, _ := parseJSType(e.Name)
+		if !s.jsLiveRow(ctx, v.Org, name.tier, owner(name.tier), name.slug) {
+			return badReq("fingerprint policy: %s entry %q resolves to no live JS detector this plane's organization owns at that tier — %s", e.Field, e.Name, jsPlaneVocabulary(v.Plane))
+		}
+	}
+	return nil
+}
+
+// orgOfTable answers the org_id of one row ("" when it does not exist).
+func (s *Service) orgOfTable(ctx context.Context, table, id string) string {
+	if id == "" {
+		return ""
+	}
+	var org string
+	// table is one of two compile-time constants of this file (no input
+	// reaches it); the id stays parameterized.
+	// nosemgrep: go-sql-string-concat
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT org_id FROM `+table+` WHERE id = ?`), id).Scan(&org); err != nil {
+		return ""
+	}
+	return org
+}
+
+// jsLiveRow answers whether (org, tier, owner, slug) names a LIVE
+// detectors row — the four-part key under soft delete. One indexed point
+// read; a read failure answers false (fail closed at save time).
+func (s *Service) jsLiveRow(ctx context.Context, org, tier, owner, slug string) bool {
+	if org == "" || owner == "" {
+		return false
+	}
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM js_detectors WHERE org_id = ? AND tier = ? AND owner_id = ? AND slug = ? AND deleted_at IS NULL`),
+		org, tier, owner, slug).Scan(&one)
+	return err == nil
 }
 
 // SeedGlobalFingerprintFromConfig applies the boot mapping: a

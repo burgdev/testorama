@@ -390,9 +390,14 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 		rows.Close()
 	}
 	// (1) builtin heal + (2) the hook requests: only projects with a
-	// gated plugin type pay the hook call.
+	// gated plugin type pay the hook call. (3) THE JS FAMILY (add-js-
+	// detector-runtime): projects gating a js: type collect their
+	// results for the (project, detector row, generation) split below —
+	// each group its own sandbox job under its own breaker scope.
 	var hookBatch []FingerprintRequest
 	gated := map[string]bool{}
+	jsNames := map[string][]string{}
+	var jsProjects []string
 	for _, w := range want {
 		r, ok := texts[w.resultID]
 		if !ok {
@@ -405,31 +410,64 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 			c.log.Warn("triage: typed facts heal failed for one result", "result", r.ResultID, "err", err.Error())
 		}
 		if _, seen := gated[r.ProjectID]; !seen {
-			gated[r.ProjectID] = len(c.svc.fpCfgFor(ctx, c.db.Read, r.ProjectID).PluginTypes) > 0
+			cfg := c.svc.fpCfgFor(ctx, c.db.Read, r.ProjectID)
+			gated[r.ProjectID] = len(cfg.PluginTypes) > 0
+			if names := jsEnabledTypes(cfg.PluginTypes); len(names) > 0 {
+				jsNames[r.ProjectID] = names
+				jsProjects = append(jsProjects, r.ProjectID) // first-seen order
+			}
 		}
 		if gated[r.ProjectID] {
 			hookBatch = append(hookBatch, r)
 		}
 	}
-	if len(hookBatch) == 0 {
-		return
-	}
-	answers := c.svc.runFingerprintHooks(ctx, hookBatch)
-	// store per project (the gate resolves per project inside)
-	byProject := map[string][]ResultTypedFingerprints{}
-	for _, a := range answers {
-		if r, ok := texts[a.ResultID]; ok {
-			byProject[r.ProjectID] = append(byProject[r.ProjectID], a)
+	if len(hookBatch) > 0 {
+		answers := c.svc.runFingerprintHooks(ctx, hookBatch)
+		// store per project (the gate resolves per project inside)
+		byProject := map[string][]ResultTypedFingerprints{}
+		for _, a := range answers {
+			if r, ok := texts[a.ResultID]; ok {
+				byProject[r.ProjectID] = append(byProject[r.ProjectID], a)
+			}
+		}
+		for project, facts := range byProject {
+			if n, err := c.svc.StorePluginFacts(ctx, project, facts); err != nil {
+				c.log.Warn("triage: plugin fingerprint facts store failed (plugin types absent this batch)",
+					"project", project, "err", err.Error())
+			} else if n > 0 {
+				c.log.Info("triage: plugin fingerprint facts stored", "project", project, "rows", n)
+			}
 		}
 	}
-	for project, facts := range byProject {
-		if n, err := c.svc.StorePluginFacts(ctx, project, facts); err != nil {
-			c.log.Warn("triage: plugin fingerprint facts store failed (plugin types absent this batch)",
-				"project", project, "err", err.Error())
-		} else if n > 0 {
-			c.log.Info("triage: plugin fingerprint facts stored", "project", project, "rows", n)
+	// (3) THE JS FAMILY'S BATCH SPLIT: per project, then per DETECTORS
+	// ROW AND GENERATION (runJSForProject) — each group its own sandbox
+	// batch under its own (org, row id) breaker scope, so one org's
+	// failing detector never trips another org's circuit and a mid-batch
+	// activation never mixes generations in one VM batch. The plugin-hook
+	// batch above keeps its shape.
+	if len(jsProjects) > 0 && c.svc.jsRuntimeEnabled() {
+		byProject := map[string][]FingerprintRequest{}
+		for _, w := range want {
+			if r, ok := texts[w.resultID]; ok {
+				byProject[r.ProjectID] = append(byProject[r.ProjectID], r)
+			}
+		}
+		for _, project := range jsProjects {
+			c.svc.runJSForProject(ctx, project, FingerprintConfig{PluginTypes: jsNames[project]}, byProject[project])
 		}
 	}
+}
+
+// jsEnabledTypes filters an enabled list down to its WELL-FORMED js: type
+// names, in order (the consumer's JS split walks exactly these).
+func jsEnabledTypes(enabled []string) []string {
+	var out []string
+	for _, t := range enabled {
+		if _, ok := parseJSType(t); ok {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // expandPlaceholders renders a (?,...,?) list of n marks (the IN-list

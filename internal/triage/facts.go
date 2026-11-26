@@ -327,7 +327,18 @@ func (s *Service) confirmedShapes(ctx context.Context, project, resultID, fpType
 // producer registering more types than the cap never grows rows past
 // it — the per-failure stored count rides this store gate). Answers
 // how many rows landed (the report/log surface).
+//
+// JS ROWS (add-js-detector-runtime) store through the same gate under
+// (row id, composite tag) — the resolver's identity, resolved per type
+// here or handed in PINNED by the CPU-pool run (jsrun.go: the tag the
+// job ran under, whatever an activation did meanwhile).
 func (s *Service) StorePluginFacts(ctx context.Context, project string, facts []ResultTypedFingerprints) (int, error) {
+	return s.storeAsyncFacts(ctx, project, facts, nil)
+}
+
+// storeAsyncFacts is StorePluginFacts' engine: pinned names carry the
+// identity the caller fixed (nil = resolve each type's own).
+func (s *Service) storeAsyncFacts(ctx context.Context, project string, facts []ResultTypedFingerprints, pinned map[string]asyncIdentity) (int, error) {
 	stored := 0
 	if len(facts) == 0 {
 		return 0, nil
@@ -347,15 +358,22 @@ func (s *Service) StorePluginFacts(ctx context.Context, project string, facts []
 	if len(enabled) == 0 {
 		return 0, nil
 	}
-	// The generation markers resolve once per producer this call.
-	genOf := map[string]string{}
-	genFor := func(producer string) string {
-		if g, ok := genOf[producer]; ok {
-			return g
+	// The identities resolve once per producer this call — through the
+	// transaction, so the gen a row stamps shares the store's snapshot. A
+	// PINNED name keeps the identity its run fixed.
+	idOf := map[string]asyncIdentity{}
+	identityFor := func(fpType string) (asyncIdentity, bool) {
+		if id, ok := pinned[fpType]; ok {
+			return id, true
 		}
-		g := s.asyncFactGen(ctx, project, producer)
-		genOf[producer] = g
-		return g
+		if id, ok := idOf[fpType]; ok {
+			return id, true
+		}
+		id, owned := s.asyncIdentityFor(ctx, tx, s.db.Rebind, project, fpType)
+		if owned {
+			idOf[fpType] = id
+		}
+		return id, owned
 	}
 	// THE CAP's per-result counter: distinct async types already written
 	// for this result — the in-call set PLUS the rows earlier calls
@@ -384,10 +402,11 @@ func (s *Service) StorePluginFacts(ctx context.Context, project string, facts []
 				s.capWarn(project, f.Type, "a producer answer failed the Key-cap law (non-empty, ≤512B, valid UTF-8) — its fact stores nothing")
 				continue
 			}
-			// THE PRODUCER: the type's owner resolves (registered async
-			// detector or attached hook); an unowned type never stores
-			// (the unregistered classification's store-side twin).
-			producer, owned := s.asyncProducerOf(f.Type)
+			// THE PRODUCER: the type's FULL identity resolves (registered async
+			// detector, attached hook, or a JS detectors row — the pinned one
+			// when the caller fixed it); an unowned type never stores (the
+			// unregistered classification's store-side twin).
+			id, owned := identityFor(f.Type)
 			if !owned {
 				continue
 			}
@@ -411,12 +430,11 @@ func (s *Service) StorePluginFacts(ctx context.Context, project string, facts []
 					continue
 				}
 			}
-			gen := genFor(producer)
 			res, err := tx.ExecContext(ctx, s.db.Rebind(
 				`INSERT INTO result_fingerprints (result_id, org_id, project_id, fp_type, detector_id, fp_gen, hash, created_at)
 				 VALUES (?, (SELECT COALESCE(org_id,'org_00000000000000000000000001') FROM test_results WHERE id = ?), ?, ?, ?, ?, ?, ?)
 				 ON CONFLICT (result_id, fp_type, detector_id, fp_gen) DO NOTHING`),
-				rf.ResultID, rf.ResultID, project, f.Type, producer, gen, HostHashKey(f.Type, producer, gen, f.Hash), now)
+				rf.ResultID, rf.ResultID, project, f.Type, id.producer, id.gen, HostHashKey(f.Type, id.producer, id.gen, f.Hash), now)
 			if err != nil {
 				return 0, fmt.Errorf("store plugin fingerprint %s [%s]: %w", rf.ResultID, f.Type, err)
 			}

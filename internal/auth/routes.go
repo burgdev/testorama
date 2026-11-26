@@ -465,6 +465,26 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPatch, Scope{"filters", "write"}, KindProject, proj("grouping-presets", pID)),
 		spSegs(http.MethodDelete, Scope{"filters", "write"}, KindProject, proj("grouping-presets", pID)),
 
+		// JS detector authoring (openspec add-js-detector-runtime task 9,
+		// Zone D): the authoring lifecycle hangs off the VANTAGE project.
+		// Writes ride project-settings:write — the maintainer+ FLOOR (the
+		// org admin is content-blind there, never developer/triage); the
+		// tier narrows inside the handler through the domain's authorship
+		// check (org tier: the owner only; space tier: an unfiltered space
+		// admin). Reads ride project-settings:read (viewer-reachable via
+		// read:*); the handler scopes listings to what the caller could
+		// author. The preview and activate verbs are POSTs under the same
+		// write scope (the preview executes author code in the sandbox and
+		// is rate-limited; activation re-checks authorship and notifies).
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("detectors")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("detectors")),
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("detectors", pID)),
+		spSegs(http.MethodPatch, Scope{"project-settings", "write"}, KindProject, proj("detectors", pID)),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("detectors", pID)),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("detectors", pID, "drafts")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("detectors", pID, "preview")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("detectors", pID, "activate")),
+
 		// results-tree group_by options (registry-backed; the query plane's
 		// helper for the tree tabs — viewer-readable like the tree itself).
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, proj("results", "group-by")),

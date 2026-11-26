@@ -18,6 +18,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 func (s *Server) routesAdmin(m *http.ServeMux) {
@@ -271,6 +272,14 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 			s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "storage-move-refused",
 				Message:  fmt.Sprintf("cannot change the storage backend while %d blob(s) exist", blobs),
 				Guidance: "mid-life storage moves are not supported in v1 (copy-then-cutover is a non-goal): drain storage via retention/GC first, or keep the current backend"})
+			return
+		}
+	}
+	// THE SAVE-TIME HOOK (add-js-detector-runtime task 7 — routes_settings.go's
+	// jsPolicyHook): the instance plane's fingerprint policy row never names a
+	// js:* entry (the operator planes' grammar) — refused before the write.
+	if body.Name == triage.GlobalFingerprintSetting {
+		if !s.jsPolicyHook(w, r, triage.PolicyVantage{Plane: triage.PolicyPlaneInstance}, json.RawMessage(body.Value)) {
 			return
 		}
 	}

@@ -324,10 +324,35 @@ func (s *Server) notifyVisibility() notify.VisibilityFunc {
 		entries map[string]notifyVisEntry
 	}{entries: map[string]notifyVisEntry{}}
 	standing := &standingCache{entries: map[string]*standingEntry{}}
-	return func(ctx context.Context, audience, project, testRun string) (bool, error) {
+	return func(ctx context.Context, audience, project, testRun, org string) (bool, error) {
 		kind, rest, _ := strings.Cut(audience, ":")
 		if kind != "user" && kind != "group" {
 			return true, nil // project broadcasts (and anything else the admin typed)
+		}
+		// ORG-SCOPED events (openspec add-js-detector-runtime task 9, Zone E):
+		// a project-less, run-less event (detector.generation.activated)
+		// is the org's GOVERNANCE business — its default audience is the
+		// org's admins. The question is membership, not content reach; the
+		// resolution memoizes per (audience, org) like every other leg.
+		if project == "" && testRun == "" {
+			key := audience + "\x00org\x00" + org
+			c.mu.Lock()
+			if e, ok := c.entries[key]; ok && time.Since(e.at) < standingTTL {
+				c.mu.Unlock()
+				return e.ok, nil
+			}
+			c.mu.Unlock()
+			ok, err := s.orgGovernanceVisible(ctx, standing, kind, rest, org)
+			if err != nil {
+				return false, err
+			}
+			c.mu.Lock()
+			if len(c.entries) >= notifyVisCacheCap {
+				c.entries = map[string]notifyVisEntry{}
+			}
+			c.entries[key] = notifyVisEntry{ok: ok, at: time.Now()}
+			c.mu.Unlock()
+			return ok, nil
 		}
 		key := audience + "\x00" + project + "\x00" + testRun
 		c.mu.Lock()
@@ -348,6 +373,74 @@ func (s *Server) notifyVisibility() notify.VisibilityFunc {
 		c.mu.Unlock()
 		return ok, nil
 	}
+}
+
+// orgGovernanceVisible resolves one audience's view of one ORG-SCOPED
+// event (project "", run "" — detector.generation.activated): the
+// event's default audience is the org's admins, so an active owner/admin
+// member of the event's org sees it, the instance plane sees it, and a
+// content role (maintainer/developer/viewer) or another org's member
+// does not — the content-blind ruling inverted for governance: content
+// reach never unlocks the org's governance events, governance does. A
+// group sees it when ANY member does. The operator principals' own
+// display keys (user:admin, user:anonymous) see it; an API key's display
+// key never does (a key is a content credential, not a governance
+// audience). An unstamped event (org "") has no audience — fail closed.
+func (s *Server) orgGovernanceVisible(ctx context.Context, standing *standingCache, kind, rest, org string) (bool, error) {
+	if org == "" {
+		return false, nil
+	}
+	member := func(userID string) (bool, error) {
+		e, err := standing.get(ctx, s.users, userID)
+		if errors.Is(err, auth.ErrNotFound) {
+			// A machine principal's display key: only the operator shapes.
+			return userID == "admin" || userID == "anonymous", nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if e.ea == nil || e.ea.InstanceAdmin {
+			return true, nil
+		}
+		if e.ea.User == nil || e.ea.User.OrgID != org {
+			return false, nil
+		}
+		return e.ea.OrgRole == auth.OrgOwner || e.ea.OrgRole == auth.OrgAdmin, nil
+	}
+	if kind == "user" {
+		return member(rest)
+	}
+	groups, err := s.users.ListGroups(ctx, org)
+	if err != nil {
+		return false, err
+	}
+	gid := ""
+	for _, g := range groups {
+		if g.Name == rest || g.ID == rest {
+			gid = g.ID
+			break
+		}
+	}
+	if gid == "" {
+		return false, nil // an unknown group has no member to admit (unlike project broadcasts, governance never free-texts)
+	}
+	members, err := s.users.ListMembers(ctx, gid)
+	if err != nil {
+		if errors.Is(err, auth.ErrNotFound) {
+			return false, nil // the group vanished between list and members
+		}
+		return false, err
+	}
+	for _, m := range members {
+		ok, err := member(m.ID)
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // audienceVisible resolves one audience's view of one event (uncached).

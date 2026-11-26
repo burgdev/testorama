@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -37,16 +38,39 @@ const srvTags = "srv nostyle"
 // embed bridge (web/distembed_gen.go) with an empty package: the srv
 // flavor must not embed the web UI even on machines that ran
 // `just web-build` (the proposal's "no dist embed (nil distFS)").
+// moduleRoot is the repo root from this test file's own path: go
+// test runs test binaries (and their exec.Command children) with the
+// CWD set to the PACKAGE dir, so every cross-package path below must
+// be anchored here, never relative.
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller: no file info")
+	}
+	return filepath.Dir(filepath.Dir(filepath.Dir(thisFile))) // srv_test.go -> testorama-srv -> cmd -> root
+}
+
 func overlayJSON(t *testing.T) string {
 	t.Helper()
 	stub := filepath.Join(t.TempDir(), "dist_none.go")
 	if err := os.WriteFile(stub, []byte("package web\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The Replace key must be ABSOLUTE. `go test` runs this test (and
+	// buildSrv's `go build .`) from the PACKAGE dir, where a relative
+	// "web/distembed_gen.go" resolves to a nonexistent path: the overlay
+	// then ADDS a stub package at cmd/testorama-srv/web instead of
+	// replacing the real generated bridge — a machine that ran
+	// `just web build` (web/dist + the generated file present) leaks the
+	// SPA into the no-dist-embed flavor (47.52MB against the
+	// overlay-honest 42.77MB), and the EmbedFiles guard below lists the
+	// fake stub package instead of the real web (a tautological 0 —
+	// proven by the Nov-24 gate flake's HEAD-archive A/B).
 	// The overlay file must not look like a buildable Go file to `go
 	// build ./...` elsewhere; it is referenced ONLY through this overlay.
 	ov := filepath.Join(t.TempDir(), "srv_overlay.json")
-	body := fmt.Sprintf(`{"Replace":{"web/distembed_gen.go":%q}}`, stub)
+	body := fmt.Sprintf(`{"Replace":{"%s":%q}}`, filepath.Join(moduleRoot(t), "web", "distembed_gen.go"), stub)
 	if err := os.WriteFile(ov, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -135,11 +159,14 @@ func TestSrvClosureGuard(t *testing.T) {
 		}
 	}
 	// The SPA-embed law, MECHANICALLY (review round): under the flavor's
-	// build overlay, package web embeds ZERO files. The size gate alone
+	// build overlay, package web embeds ZERO files — the REAL web
+	// package, referenced root-relative (go test's CWD is the package
+	// dir; a "./web" pattern there lists the overlay-created stub
+	// package instead, a tautological 0). The size gate alone
 	// cannot catch a UI-embed regression — the dist adds only ~4MB against
 	// the gate's headroom — this assertion does, exactly.
 	out, err = exec.Command("go", "list", "-overlay", overlayJSON(t),
-		"-tags", srvTags, "-f", `{{len .EmbedFiles}}`, "./web").CombinedOutput()
+		"-tags", srvTags, "-f", `{{len .EmbedFiles}}`, filepath.Join(moduleRoot(t), "web")).CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list EmbedFiles: %v: %s", err, out)
 	}

@@ -35,6 +35,7 @@ import (
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/jsdetector"
 	"github.com/burgdev/testorama/internal/links"
 	"github.com/burgdev/testorama/internal/live"
 	"github.com/burgdev/testorama/internal/obs"
@@ -202,6 +203,13 @@ type Server struct {
 
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
+
+	// jsDet is the JS detector authoring port (openspec add-js-detector-
+	// runtime task 9, Zone D — routes_detectors.go): the domain's
+	// implementation of jsdetector.Service, wired by serve.go through
+	// SetJSDetectorService; nil = the unwired fallback (the switched-off
+	// shape). [FLAGGED shared-wiring mount: 1 field — the contracts lane]
+	jsDet jsdetector.Service
 
 	// Lifecycle (add-review-hygiene task 1): baseCtx is the parent of
 	// every default-context background plane (live tailer, triage
@@ -446,6 +454,18 @@ func (s *Server) initTriage(opts Options) {
 		settings = &st
 	}
 	s.tri = triage.NewService(s.db, *settings)
+	// add-js-detector-runtime task 6 [FLAGGED shared-wiring: 1 hook — the
+	// authorship ACL reads the actor's effective access FRESH from the store
+	// (jsacl.go): the same resolver the visibility plane uses, uncached —
+	// the activation re-check depends on it.
+	s.tri.JSAuthorAccess = s.users.EffectiveAccess
+	// add-js-detector-runtime [FLAGGED shared-wiring: 1 call — THE SEAM. The
+	// triage service implements the authoring port (jsdetector_service.go:
+	// the eight verbs beside jsacl.go's Authorship and the switch); this is
+	// the one line that makes the routes consume the REAL domain instead of
+	// the unwired fallback (routes_detectors.go). Nil restores the fallback —
+	// the pre-wiring guard's shape (TestJSDetectorUnwiredFallback).
+	s.SetJSDetectorService(s.tri)
 	s.extLinks = links.NewService(s.db)
 	// DATA BUG B1 (add-defect-view-refactoring): wire the triage
 	// matcher onto the ingest result-insert path — a failure matching an
@@ -630,6 +650,13 @@ func (s *Server) Close() {
 		if s.stop != nil {
 			s.stop()
 		}
+		// add-js-detector-runtime task 8 [FLAGGED shared-wiring: 1 call —
+		// the JS detector runtime's CPU pool, if the kill switch ever built
+		// one, ends with the server (refuses jobs, ends the running ones,
+		// lets every warm sandbox child exit).
+		if s.tri != nil {
+			s.tri.Close()
+		}
 		// fix-tus-pool-race (review MUST 2) [FLAGGED shared-wiring: surgical
 		// Close wait — the only server.go line of the change]: cancelling
 		// baseCtx narrows the tus-pool teardown race but does not close it —
@@ -703,6 +730,7 @@ func (s *Server) routes() {
 	s.routesArtifacts(m)       // add-run-artifacts [FLAGGED shared-wiring mount: 1 line — POST/GET run-artifacts routes; auth table + openapi entries follow the same change]
 	s.routesMilestones(m)      // add-analytics-foundations §1/§4 API [FLAGGED shared-wiring mount: 1 line — milestones/property-keys routes; auth table + openapi entries in the same change]
 	s.routesGroupingPresets(m) // fix-dashboards-grouping [FLAGGED shared-wiring mount: 1 line — grouping-presets CRUD; auth table + openapi entries in the same change]
+	s.routesDetectors(m)       // add-js-detector-runtime task 9 [FLAGGED shared-wiring mount: 1 line — the authoring surface; auth table + openapi entries in the same change]
 }
 
 // storageScheme extracts the backend name for metric labels

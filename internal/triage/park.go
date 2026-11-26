@@ -36,7 +36,10 @@ import (
 // causes resolve the declared fallback IMMEDIATELY; the three
 // transient causes park; "" is the unknown arm's marker.
 const (
-	ParkCauseKillSwitch   = "kill_switch_off"  // S5's JS runtime gate; until S5 wires it, js: names read unregistered
+	// ParkCauseKillSwitch: triage.js_detectors is off and the js: name
+	// has a LIVE detectors row on the result's chain (add-js-detector-
+	// runtime; a name with no row reads unregistered instead).
+	ParkCauseKillSwitch   = "kill_switch_off"
 	ParkCauseBreaker      = "breaker_disabled" // the producer's breaker is open (breaker.go)
 	ParkCauseUnregistered = "unregistered"     // the registry: no producer owns the name
 	ParkCauseGatedOff     = "gated_off"        // the enabled-list miss (the space move's canonical instance)
@@ -103,13 +106,27 @@ func (s *Service) classifyAsyncSelection(ctx context.Context, q fpQuerier, org s
 		// shape by construction.
 		return asyncClass{deterministic: true}
 	}
-	// (1) THE KILL SWITCH (S5's triage.js_detectors boot key): a js:
-	// name a REGISTERED runtime owns, with the gate off. Until S5 wires
-	// the runtime no js: owner can exist, so every js: name falls to
-	// unregistered below — the canonical ruling: a switched-off
-	// runtime's entries resolve as unregistered.
-	if _, ok := s.detectors.DetectorOfType(sel); ok && isJSTypeName(sel) && !s.jsRuntimeEnabled() {
-		return asyncClass{cause: ParkCauseKillSwitch, deterministic: true}
+	// THE RESULT'S CHAIN (add-js-detector-runtime): the js family resolves
+	// per project — js:g. the org, js:s. the project's CURRENT space,
+	// js:p. the project itself. The caller's org stands in for the scope
+	// unless the name is a js: one (the point read is paid only then).
+	rebind := s.db.Rebind
+	scope := projectScope{org: org}
+	if name, isJS := parseJSType(sel); isJS {
+		if sc, err := projectScopeTx(ctx, q, rebind, in.project); err == nil {
+			scope = sc
+		}
+		// (1) THE KILL SWITCH (triage.js_detectors) — THE ARM ASKS THE
+		// RESOLVER: a LIVE detectors row on the result's chain with the gate
+		// off is kill_switch_off (an operator flipped a switch); NO live
+		// row falls through to the arms below — an enabled name then reads
+		// unregistered (the slug never existed). Two audit stories, kept
+		// apart. The probe is a table read, so it works with the switch off.
+		if !s.jsRuntimeEnabled() {
+			if _, st, err := s.resolveJSTx(ctx, q, rebind, scope, in.project, name); err == nil && st != jsStatusUnregistered {
+				return asyncClass{cause: ParkCauseKillSwitch, deterministic: true}
+			}
+		}
 	}
 	// (2) THE ENABLED-LIST MISS (gated_off): the project's current
 	// effective policy does not gate the type on — the SPACE MOVE is
@@ -128,8 +145,10 @@ func (s *Service) classifyAsyncSelection(ctx context.Context, q fpQuerier, org s
 		return asyncClass{cause: ParkCauseGatedOff, deterministic: true}
 	}
 	// (3) THE REGISTRY: no producer owns the name (malformed names never
-	// reach here — they never validate as selections).
-	detID, owned := s.asyncProducerOf(sel)
+	// reach here — they never validate as selections). A js: name is
+	// owned by its detectors ROW or by nothing: the row id is the
+	// producer every later arm keys on.
+	detID, owned := s.asyncProducerFor(ctx, q, rebind, scope, in.project, sel)
 	if !owned {
 		return asyncClass{cause: ParkCauseUnregistered, deterministic: true}
 	}
@@ -184,17 +203,18 @@ func (s *Service) parkRetryDeltaMs() int64 {
 // (result_id, fp_type) PK — a re-polled event while still parked writes
 // nothing, parked_at measures the window from FIRST sighting. The
 // suggestion tiers mint under the fallback identity in the same tx
-// (the ladder returned no attach).
+// (the ladder returned no attach). The row stamps the type's FULL
+// identity — the PRODUCER's id and generation: a plugin hook's, or a JS
+// detectors ROW's id with its composite tag (never the adapter's).
 func (s *Service) parkResultTx(ctx context.Context, tx *sql.Tx, in matchInput, sel, cause string) error {
-	detID, _ := s.asyncProducerOf(sel)
-	gen := s.asyncFactGen(ctx, in.project, detID)
+	id, _ := s.asyncIdentityFor(ctx, tx, s.db.Rebind, in.project, sel)
 	now := nowMillis()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO result_fp_parks (result_id, org_id, project_id, fp_type, detector_id, fp_gen,
-			 cause, attempts, parked_at, next_attempt_at, outcome)
+		 cause, attempts, parked_at, next_attempt_at, outcome)
 		 VALUES (?, (SELECT COALESCE(org_id,'org_00000000000000000000000001') FROM test_results WHERE id = ?), ?, ?, ?, ?, ?, 0, ?, ?, '')
 		 ON CONFLICT (result_id, fp_type) DO NOTHING`),
-		in.resultID, in.resultID, in.project, sel, detID, gen, cause, now, now+s.parkRetryDeltaMs()); err != nil {
+		in.resultID, in.resultID, in.project, sel, id.producer, id.gen, cause, now, now+s.parkRetryDeltaMs()); err != nil {
 		return fmt.Errorf("park result %s [%s]: %w", in.resultID, sel, err)
 	}
 	return nil

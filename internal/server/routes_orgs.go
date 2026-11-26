@@ -27,6 +27,7 @@ import (
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/orgs"
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 func (s *Server) routesOrgs(m *http.ServeMux) {
@@ -307,6 +308,13 @@ func (s *Server) handleOrgSettingsSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := auth.PrincipalFromContext(r.Context())
+	// THE SAVE-TIME HOOK (add-js-detector-runtime task 7 — routes_settings.go's
+	// jsPolicyHook): the org plane's fingerprint_policy resolves its js:g.*
+	// against the detectors table in THIS org before the atomic batch lands.
+	if !s.jsPolicyHook(w, r, triage.PolicyVantage{Plane: triage.PolicyPlaneOrg, Org: id},
+		json.RawMessage(body.Values[triage.ProjectFingerprintKey])) {
+		return
+	}
 	// ATOMIC batch: every key validates before any write, all rows land
 	// in one transaction — a refused key persists NOTHING and the audit
 	// row below exists only for a fully-committed batch.
