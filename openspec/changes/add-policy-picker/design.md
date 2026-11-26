@@ -264,7 +264,10 @@ HEAD exits 1 with 7 orphans, the whole `web/src/components/detectors/`
 directory (the js-detector-runtime GUI was never placed in a bucket).
 RULE: the editor's files live under `web/src/components/settings/`
 (already zoned — no new orphan, no second bucket), and this change
-places `web/src/components/detectors/**` in a `DETECTORS` bucket of the
+places `web/src/components/detectors/**` in the `JS-DETECTORS` bucket (the
+name the design-law test's `bucketOf` already assigns it —
+`web/tests/designSystemLaw.spec.ts:223`, `known/JS-DETECTORS.json`;
+never a second name for one zone) of the
 archived map — the orphan rule's own prescribed fix ("a spec update to
 the map"; precedent: `fix-followup-misc`'s placement of
 `useScrollFold.ts`, zones.md:403). No styleguide L9 entry: no `ui/`
@@ -473,6 +476,22 @@ of `layers` that spells the field (either spelling), over a base
 source is `boot`, else "the built-in default"; `display` is the value
 in product words.
 
+THE INHERIT PREVIEW IS THE SERVER'S WALK, NOT THE CLIENT'S (the r2
+review's finding): `InheritableSetting` shows the nearest set layer
+above the project from that layer's raw value — it never sees
+`fields.<f>.inherited`. A client walk would misread the inherited
+answer: the delta's own provenance scenario (the org's legacy
+`plugin_types: ["plugin:x"]` is the nearest layer for Active types)
+would preview `plugin:x` while the real inherited answer is
+`top, bottom, case_top, plugin:x` (the windows from instance, the
+async half from org); the same for a primary the role law skips. SO:
+the layer that wins under Inherit takes its `display` from
+`fields.<f>.inherited`, rendered in product words — for `enabled`,
+naming both halves' sources when they differ ("Windows from the
+deployment defaults · detectors from the org"); the per-plane chain
+rows keep each plane's raw contribution (the provenance stays
+honest per layer). D6 holds: the client never resolves.
+
 Two things are stated, not edited. The carried `detectors` map is one
 read-only line, "Per-detector settings: N entries, carried unchanged",
 when the stored layer has one (D2). The two formula knobs are one
@@ -630,7 +649,7 @@ tests, and the read is proven equal to it (task 3's oracle).
   `settingsDetectionPolicyMount.spec.ts`, and the journey
   `web/tests/journey/settings-detection-policy.e2e.ts`.
 
-### Zone D — the handoff (the DETECTORS files; one owner while in flight)
+### Zone D — the handoff (the JS-DETECTORS files; one owner while in flight)
 
 - `web/src/components/detectors/DetectorActivateDialog.vue` and
   `detectorCopy.ts`; `web/tests/jsDetectorsCopy.spec.ts` and
@@ -642,7 +661,7 @@ tests, and the read is proven equal to it (task 3's oracle).
   heading byte-unchanged) and
   `docs-site/docs/guides/projects-settings.md` (the topic bullet).
 - `openspec/changes/archive/2026-11-24-add-design-system/zones.md` —
-  the `DETECTORS` bucket (D9).
+  the `JS-DETECTORS` bucket (D9).
 
 ## 9. Deferred, with the reason (BLOCKED until its own change)
 
