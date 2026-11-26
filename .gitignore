@@ -78,3 +78,8 @@ web/tests/.parity/
 
 # review-probe servers write their pid at the worktree root
 /serve.pid
+
+# the CLI writes its login config and env file into the working directory
+# (a lane running `testorama` from the checkout root leaves a token here)
+/testorama.toml
+/.testo-e2e.env
