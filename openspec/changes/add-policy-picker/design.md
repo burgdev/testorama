@@ -405,7 +405,8 @@ detector reads).
     that replaces both halves, so the resolved windows and the async
     names are pinned onto the project. A legacy
     `{ "match_type": "case_top" }` becomes `{ "primary": "case_top" }`
-    and the project keeps inheriting its active types.
+    and the project keeps inheriting its active types. `fallback`,
+    `suggest` and `detectors` stay unset (they inherit as they did).
   - `drops` names each dropped formula knob:
     `{ "field": "case_scoped", "before": true, "after": false, "afterSource": "boot" }`.
   - `pins` names each pin the rewrite forces. One entry, because one
