@@ -77,6 +77,19 @@ answers one. Pre-existing for every such route; the two detection-policy
 reads follow the same shape. The fix belongs in the emitter, in its own
 change.
 
+## The sandbox on a busy host: a child retired after every job, and a lawful regex can be refused
+
+Measured by the sandbox soak fix round (2026-11-26), under host
+oversubscription with GOMAXPROCS=2 already set: a 200-result job costs
+about 60 ms of CPU on a quiet host, 180 to 260 ms at load 20, 390 to
+976 ms at load 24 to 27, and a second or more at load 49 to 64. The pool
+retires a child at 1 s of CPU, so on a busy host every job spawns a cold
+child and nothing is reused. Separately, regexp2's MatchTimeout (20 ms)
+is wall-clock: at load 50 and above a lawful pattern in the reference
+detector was refused as a regex timeout. Both are production questions
+for the owner: a CPU-time or job-count retire policy, and a regex budget
+that does not count the host's own stalls. The owner's call.
+
 ## The sheet's unsaved-changes guard (design-system follow-up)
 
 TorSheet lacks the dirty-guard TorDialog carries; the authoring GUI
