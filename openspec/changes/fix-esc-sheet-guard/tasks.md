@@ -8,6 +8,15 @@
 - [x] 6. The second-open inert defect (pre-existing): fixed, pinned in `tests/nav/primitives.spec.ts`.
 - [x] 7. The docs: `STYLEGUIDE.md`, the `TorInput` chapter + section + index row, the `TorDialog` / `TorSheet` / `TorCodeEditor` chapters.
 - [x] 8. Landed: `e9188f38`, 18 files by pathspec from the isolated tree.
-- [ ] 10. The fresh-context code review of `e9188f38` (owed — the landing ran ahead of it).
-- [ ] 11. The opus UI review live at 1440 and 390, both themes (owed), from a pristine `git archive` build — which is also the pristine-HEAD verification.
-- [ ] 12. Archive.
+- [x] 9. The fresh-context code review of `e9188f38`: FIX-FIRST — one P1, five P2.
+- [ ] 10. The opus UI review live at 1440 and 390, both themes, from a pristine `git archive` build (also the pristine-HEAD verification).
+- [ ] 11. Fix round 1 (zone: `ui/layers.ts`, `ui/TorSheet.vue`, `useLayerRouter.ts`, `tests/ui/**`, `tests/nav/primitives.spec.ts`, `styleguide/TorSheet.md`). ORACLE: each pin red on HEAD's code, then green.
+  - P1: Esc over an already-owed traversal ask resets the replay flag, so Discard closes twice (Back and Forward branches). Re-asking is idempotent.
+  - P2: `onEsc` has no `isComposing` guard.
+  - P2: the sheet's exit animation is probably lost with the popped root. Ruling: a regression of this change is restored; a pre-existing gap is recorded with frames.
+  - P2: a stale `askedEntry` survives a parent's pop. The flags reset when a descendant is spliced out.
+  - P2: `dirty` is captured once at push. It is read live.
+  - P2: an owed Discard with no discard hook leaves a layerless sheet on screen. Ruling: Discard falls back to `close`.
+  - The reviewer could not verify: no inert leaks after the second open; the original pins' red-then-green; the docs in full.
+- [ ] 12. The re-review after fix round 1, plus any items the UI review adds.
+- [ ] 13. Archive.
