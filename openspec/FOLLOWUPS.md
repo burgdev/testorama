@@ -105,6 +105,29 @@ The same class as the typed dropdown arrows that `fix-icon-consistency`
 replaced. The owner's call whether glyphLaw 9 (no typed arrow) widens to
 every typed glyph standing for an icon.
 
+## A date bomb in `internal/ops`: TestUsageHistoryAll fails since 2026-11-24
+
+Found by the tier-1 gate on a pristine copy of `34ba46fc` (2026-11-26
+23:13), and reproduced on the earlier HEAD: `usage_rollup_test.go` seeds
+usage snapshots on two FIXED days (2026-11-09 and 2026-11-10) and then
+asks `UsageHistoryAll(ctx, d, 14)` for the trailing fourteen days from
+now. From 2026-11-24 on, the seeded days fall outside the window:
+"pa series = [], want 2 points in the window". Fix: seed the fixtures
+relative to the clock (now minus two days, minus one day, minus thirty
+days) or freeze time in the test.
+
+## The sandbox pool tests fail under `just test`'s full parallel run
+
+Also from that tier-1 run: six tests in `internal/script`
+(`TestStackOracle`, the pool's golden, memory-limit, warm-child and two
+warm-soak tests) failed while all fifty packages ran in parallel, and
+the whole package passes alone in 21 seconds. The package is
+byte-identical to the earlier HEAD. This is the load sensitivity the
+sandbox soaks documented on 2026-11-26: a job's CPU inflates many times
+under an oversubscribed host and a budget ends it. The in-process pool
+tests have no widened clocks. Not a code regression; the gate's
+parallelism and the tests' budgets disagree.
+
 ## Three classification-ledger laws red since the icon follow-ups
 
 Found by the full-suite battery on `34ba46fc` (2026-11-26), not by the
