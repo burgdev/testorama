@@ -36,7 +36,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
-import { EditorView, keymap, type KeyBinding } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
 import { insertNewlineAndIndent } from '@codemirror/commands'
 import type { Diagnostic } from '@codemirror/lint'
 import { openLayers, popLayer, pushLayer } from '@/components/ui/layers'
@@ -185,7 +185,7 @@ describe('TorCodeEditor: the keys', () => {
   const boundKeys = (view: EditorView): string[] =>
     view.state
       .facet(keymap)
-      .flat<KeyBinding>()
+      .flat()
       .flatMap((k) => (k.key === undefined ? [] : Array.isArray(k.key) ? k.key : [k.key]))
 
   it('Tab is not bound: it leaves the editor (a keyboard author is never trapped)', () => {
@@ -201,7 +201,7 @@ describe('TorCodeEditor: the keys', () => {
   it('Ctrl+] indents and Ctrl+[ outdents (the detector editor\'s contract line names the pair)', () => {
     const w = mount(TorCodeEditor, { props: { modelValue: 'function key(r) {\nreturn r\n}\n' }, attachTo: document.body })
     const view = viewOf(w)
-    const bindings = view.state.facet(keymap).flat<KeyBinding>()
+    const bindings = view.state.facet(keymap).flat()
     const keys = bindings.flatMap((k) => (k.key === undefined ? [] : Array.isArray(k.key) ? k.key : [k.key]))
     // both spellings: Mod (Cmd on macOS, Ctrl elsewhere) and plain Ctrl
     for (const k of ['Mod-]', 'Ctrl-]', 'Mod-[', 'Ctrl-[']) expect(keys).toContain(k)
