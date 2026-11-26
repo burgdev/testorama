@@ -50,3 +50,21 @@ view has no single result to attach against. Needs an owner ruling:
 which result(s) does a case-level attach target — the latest failure,
 or every failure? Never a silent guess. The result-detail half is
 landed (ResultDefectLinks).
+
+## add-js-detector-runtime — the policy picker (BLOCKED, needs the owner)
+
+The authoring loop cannot be finished in the GUI: "A detector does
+nothing until a policy names its type", and `fingerprint_policy` has no
+GUI. A user can author and activate a detector in the browser and then
+needs the API to make it do anything. Outside this spec's scope (the
+opus UX review's ruling, 2026-11-26) — a follow-up change: the policy
+picker (the project/space/org settings' fingerprint_policy editor with
+the js:* entries resolved against the detectors table, the cross-org
+400 surfaced, the kill-switch-off state honored). Until it lands, the
+activate result links to the guide's "Add the detector to a policy".
+
+## The sheet's unsaved-changes guard (design-system follow-up)
+
+TorSheet lacks the dirty-guard TorDialog carries; the authoring GUI
+chose the dialog for that reason. The guard belongs in the sheet as a
+design-system change every form inherits (the opus UX review's ruling).
