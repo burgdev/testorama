@@ -602,7 +602,8 @@ a:hover {
  * and FOCUS-VISIBLE ring in both themes (the ring var flips with
  * [data-theme]). */
 .tor-btn.primary,
-.tor-btn.ghost {
+.tor-btn.ghost,
+.tor-btn.danger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -645,6 +646,37 @@ a:hover {
   opacity: 0.45;
   cursor: default;
 }
+/* the DESTRUCTIVE verb (the opus UI review of 2026-11-26, P1-1): the
+ * one action on a surface that cannot be taken back. Both asks ("Discard"
+ * — TorDialog's and TorSheet's) carried `tor-btn danger` with NO
+ * definition anywhere global: `.danger` lived only in a few scoped
+ * sheets, so the verb rendered as a browser-default button — Arial on
+ * UA grey, black ink, no danger intent — and the dialog had always
+ * carried it. The ghost anatomy in the danger ink: a danger border, the
+ * danger text token, and the subtle danger tint on hover/active. A
+ * scoped sheet that paints the same ink keeps working (same value). */
+.tor-btn.danger {
+  border: 1px solid var(--color-intent-danger-border);
+  background: transparent;
+  color: var(--color-intent-danger-text);
+  font-weight: 500;
+}
+.tor-btn.danger:hover:not(:disabled) {
+  background: var(--color-intent-danger-bg-subtle-hover);
+  border-color: var(--color-intent-danger-text);
+}
+.tor-btn.danger:active:not(:disabled) {
+  background: var(--color-intent-danger-bg-subtle-active);
+}
+/* dark: Allure's hover and active tints are the same value — a press
+ * must still step (the token is defined in the dark scope only) */
+:root[data-theme='dark'] .tor-btn.danger:active:not(:disabled) {
+  background: var(--tor-danger-pressed);
+}
+.tor-btn.danger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 /* the button family's focus contract (§5.1.7): the ONE indicator is
  * the global :focus-visible outline above. A HIGHER-specificity
  * `outline: none` here would also beat the forced-colors fallback
@@ -658,6 +690,64 @@ a:hover {
   height: 24px;
   padding: 0 10px;
   font-size: var(--tor-text-xs);
+}
+
+/* ── THE INLINE ASK — ONE look for TorDialog and TorSheet (§7.3's dirty
+ * guard; the opus UI review of 2026-11-26, P1-2 and P1-3) ──────────────
+ * The ask interrupts a close, so it must be noticed where the eye is.
+ * At the landing it read as a status footer: a 41px strip of secondary
+ * ink on a surface one step off the sheet, at the bottom edge, with no
+ * entrance — which invited a second Esc. So the DANGER family owns the
+ * strip (a tinted surface over the danger border: something is about to
+ * be lost), the label is primary ink at 600, and it rises in on the fast
+ * token — the Reveal tier's exit duration, and the owner's cap for a
+ * stop the user never waits on (at most 130ms; --tor-motion-fast is
+ * 120ms). Reduced motion is the fade alone (§6.4: the tokens re-step the
+ * duration and drop the shift; the keyframe is swapped too so the law
+ * reads here, not only in a token table). Both actions wear the house hit
+ * extension (.tor-hit — the 44px coarse-pointer floor), and a coarse
+ * pointer hosts that floor inside the bar and parts the two verbs by a
+ * wider gap: the safe one must not sit a thumb's width from the
+ * destructive one (measured at 390: 95×24 and 68×24, 8px apart). */
+.tor-ask {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border-top: 1px solid var(--color-intent-danger-border);
+  background: var(--color-intent-danger-bg-subtle);
+  color: var(--color-text-primary);
+  animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
+}
+.tor-ask-text {
+  flex: 1 1 auto;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+}
+.tor-ask-actions {
+  display: flex;
+  flex: none; /* the verbs keep their width; the LABEL wraps, never "Discar/d" */
+  gap: var(--tor-space-2);
+}
+.tor-ask-actions .tor-btn {
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  /* the bar grows to host .tor-hit's 44px inset (24px button + 12px
+   * padding either side + the border) */
+  .tor-ask {
+    padding-top: var(--tor-space-3);
+    padding-bottom: var(--tor-space-3);
+  }
+  .tor-ask-actions {
+    gap: var(--tor-space-3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tor-ask {
+    animation: tor-fade-in var(--tor-motion-fast) var(--tor-ease-out);
+  }
 }
 /* the styled check (the RegistryRow house grammar): a native checkbox
  * reading the intent accent — never the UA grey, with the ring on

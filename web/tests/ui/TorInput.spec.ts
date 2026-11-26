@@ -1,3 +1,4 @@
+/* eslint-disable vue/one-component-per-file -- inline one-off test hosts: each case mounts its own tiny host component, a helper file per host would only hide the case from its assertions */
 /**
  * TorInput (the design-system follow-up of 2026-11-26 — the
  * Esc-in-a-filled-text-field law, DESIGN.md §7.3's filter law made
@@ -267,5 +268,91 @@ describe('TorInput — THE LAW (§7.3, the filter law made true)', () => {
     expect(openLayers()).toHaveLength(0)
     expect(document.activeElement, 'focus returned to the opener').toBe(opener)
     w.unmount()
+  })
+})
+
+describe('TorInput — the UI review of e9188f38 (fix round 1)', () => {
+  /** the P0's own repro: a v-model host whose field cannot be edited */
+  function mountGuarded(opts: { readonly?: boolean; disabled?: boolean }) {
+    const onUpdate = vi.fn()
+    const onClear = vi.fn()
+    const w = mount(
+      defineComponent({
+        components: { TorInput },
+        setup: () => ({ name: ref('RUN-2S4RW67'), guarded: opts, onUpdate, onClear }),
+        template: `
+        <TorInput
+          v-model="name"
+          v-bind="guarded"
+          data-testid="field"
+          aria-label="Run"
+          @update:model-value="onUpdate"
+          @clear="onClear"
+        />
+        <span data-testid="mirror">{{ name }}</span>`,
+      }),
+      { attachTo: document.body },
+    )
+    return { w, onUpdate, onClear, input: () => document.querySelector<HTMLInputElement>('[data-testid="field"]')! }
+  }
+
+  it.each([
+    ['READ-ONLY', { readonly: true }],
+    ['DISABLED', { disabled: true }],
+  ])('THE P0: a %s field is never wiped by Esc — the value and the model stand, nothing is cleared, nothing announced; the key is the layer stack\'s', async (_name, guarded) => {
+    // the review's measurement: `sg-input-readonly` (v-model, readonly)
+    // went from "RUN-2S4RW67" to "" on Esc. onKeydown never checked
+    // `readonly`, and the field still wore data-tor-esc-self — so the
+    // stack yielded the key and the field "cleared" a model it may not
+    // edit (read-only means "selectable, not editable": the props table)
+    const { w, onUpdate, onClear, input } = mountGuarded(guarded)
+    const closed: string[] = []
+    const l = pushLayer({ id: 'readonly-layer', close: () => { closed.push('x'); popLayer(l) } })
+    input().focus()
+    const e = escOn(input())
+    await flushPromises()
+    expect(input().value).toBe('RUN-2S4RW67') // RED at e9188f38: "" — Esc wiped a field that cannot be edited
+    expect(document.querySelector('[data-testid="mirror"]')!.textContent).toBe('RUN-2S4RW67') // the model, too
+    expect(onUpdate).not.toHaveBeenCalled()
+    expect(onClear).not.toHaveBeenCalled()
+    expect(document.getElementById('tor-live')?.textContent ?? '').not.toBe('Cleared')
+    expect(input().hasAttribute(ESC_SELF_ATTR), 'a field that cannot clear itself never claims the first Esc').toBe(false)
+    expect(e.defaultPrevented).toBe(true) // the STACK consumed it...
+    expect(closed).toEqual(['x']) // ...and closed the layer: a read-only field's Esc is the stack's
+    w.unmount()
+  })
+
+  it('a field that BECOMES read-only drops the opt-in with the prop (and picks it back up)', async () => {
+    const w = mount(
+      defineComponent({
+        components: { TorInput },
+        setup: () => ({ name: ref('a token'), locked: ref(false) }),
+        template: '<TorInput v-model="name" :readonly="locked" data-testid="field" />',
+      }),
+      { attachTo: document.body },
+    )
+    const input = document.querySelector<HTMLInputElement>('[data-testid="field"]')!
+    expect(input.hasAttribute(ESC_SELF_ATTR)).toBe(true)
+    const vm = w.vm as unknown as { locked: boolean }
+    vm.locked = true
+    await nextTick()
+    expect(input.hasAttribute(ESC_SELF_ATTR)).toBe(false)
+    expect(input.readOnly).toBe(true)
+    vm.locked = false
+    await nextTick()
+    expect(input.hasAttribute(ESC_SELF_ATTR)).toBe(true)
+    w.unmount()
+  })
+
+  it('THE P2-1: a host\'s class reaches the font — the UA font reset sits at ZERO specificity, so the global .tor-mono applies', () => {
+    // the review measured the "Monospace (a host class)" field in IBM
+    // Plex Sans: the scoped `.tor-input { font: inherit }` (0,2,0) outranked
+    // the global `.tor-mono` (0,1,0). jsdom computes no styles, so the
+    // cascade is read from the source; the browser evidence measures it
+    const source = readFileSync(join(import.meta.dirname, '..', '..', 'src', 'components', 'ui', 'TorInput.vue'), 'utf8')
+    const css = source.slice(source.indexOf('<style scoped>')).replace(/\/\*[^]*?\*\//g, '')
+    expect(css).toMatch(/:where\(\.tor-input\)\s*\{[^}]*\bfont:\s*inherit/) // RED at e9188f38: no zero-specificity reset
+    const own = css.match(/\n\.tor-input\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(own, 'the field\'s own block names sizes, never the family (a host class owns that)').not.toMatch(/\bfont(-family)?\s*:/)
   })
 })

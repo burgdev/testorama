@@ -123,15 +123,32 @@ function onMaskClick(ev: MouseEvent): void {
   requestClose()
 }
 
+/** THE INLINE ASK (§7.3), shown from ANY path — the owner's × and mask
+ *  through requestClose, the stack's Esc / Back / Forward through the
+ *  layer's onDirtyAsk: the SAFE action takes the focus, and Keep editing
+ *  puts it back where the user was (the TorSheet contract; the fix
+ *  round's evidence run found the stack's path showing the bar and
+ *  leaving focus in the field) */
+let askReturnFocus: HTMLElement | null = null
+function showAsk(): void {
+  if (!askVisible.value) {
+    askReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    askVisible.value = true
+  }
+  void nextTick(() => {
+    panelEl.value?.querySelector<HTMLButtonElement>('[data-ask-keep]')?.focus()
+  })
+}
+
 /** every USER close path funnels here: a dirty dialog shows the inline
  *  ask instead (§7.3); otherwise the host closes through v-model */
 function requestClose(): void {
+  // THE EXIT RACE (fix round 3): during the 120ms leave the layer is
+  // gone but the mask / × are still on screen — no second ask, no
+  // second close
+  if (!layer) return
   if (dirtyNow.value) {
-    askVisible.value = true
-    void nextTick(() => {
-      const keep = panelEl.value?.querySelector<HTMLButtonElement>('[data-ask-keep]')
-      keep?.focus()
-    })
+    showAsk()
     return
   }
   beginClose()
@@ -162,12 +179,19 @@ function onKeep(): void {
   const entry = layer
   askVisible.value = false
   if (entry) resolveDirtyAsk(entry, 'keep')
-  void nextTick(() => panelEl.value?.focus())
+  void nextTick(() => {
+    // back where the user was (the field they were in), else the panel
+    const back = askReturnFocus
+    askReturnFocus = null
+    if (back && back.isConnected && panelEl.value?.contains(back)) back.focus()
+    else panelEl.value?.focus()
+  })
 }
 
 function onDiscard(): void {
   const entry = layer
   askVisible.value = false
+  askReturnFocus = null
   if (entry) resolveDirtyAsk(entry, 'discard')
   emit('discard')
   beginClose()
@@ -184,13 +208,13 @@ function openNow(): void {
     focusOnOpen: true,
     container: 'viewport',
     dirty: props.dirty,
-    onDirtyAsk: () => {
-      askVisible.value = true
-    },
+    onDirtyAsk: () => showAsk(),
     close: () => requestClose(),
   })
   layer = entry
   teleportTarget.value = entry.root
+  askVisible.value = false // a fresh open never inherits an earlier ask
+  askReturnFocus = null
   void nextTick(() => {
     const first = panelEl.value?.querySelector<HTMLElement>('[autofocus]')
     ;(first ?? panelEl.value)?.focus()
@@ -281,19 +305,21 @@ const panelTestid = computed(() => String(useAttrs()['data-testid'] ?? 'tor-dial
       >
         <slot name="footer" />
       </footer>
-      <!-- THE INLINE DIRTY ASK (§7.3): never a native confirm -->
+      <!-- THE INLINE DIRTY ASK (§7.3): never a native confirm. ONE look
+           with TorSheet — the shared .tor-ask rules in base.css (the
+           danger strip, the rise-in, the hit targets) -->
       <div
         v-if="askVisible"
-        class="tor-dlg-ask"
+        class="tor-ask tor-dlg-ask"
         data-testid="tor-dialog-ask"
         role="alertdialog"
         :aria-label="dirtyLabel"
       >
-        <span class="tor-dlg-ask-text">{{ dirtyLabel }}</span>
-        <span class="tor-dlg-ask-actions">
+        <span class="tor-ask-text">{{ dirtyLabel }}</span>
+        <span class="tor-ask-actions">
           <button
             type="button"
-            class="tor-btn ghost small"
+            class="tor-btn ghost small tor-hit"
             data-ask-keep
             @click="onKeep()"
           >
@@ -301,7 +327,7 @@ const panelTestid = computed(() => String(useAttrs()['data-testid'] ?? 'tor-dial
           </button>
           <button
             type="button"
-            class="tor-btn danger small"
+            class="tor-btn danger small tor-hit"
             data-ask-discard
             @click="onDiscard()"
           >
@@ -409,25 +435,12 @@ const panelTestid = computed(() => String(useAttrs()['data-testid'] ?? 'tor-dial
     linear-gradient(to bottom, color-mix(in oklab, var(--color-text-primary) 14%, transparent), transparent) top / 100% 8px no-repeat scroll,
     linear-gradient(to top, color-mix(in oklab, var(--color-text-primary) 14%, transparent), transparent) bottom / 100% 8px no-repeat scroll;
 }
-/* the inline ask: pinned over the footer, alert semantics, the
- * same surface one step raised */
-.tor-dlg-ask {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  padding: var(--tor-space-2) var(--tor-space-3);
-  border-top: 1px solid var(--color-border-default);
-  background: var(--color-bg-raised);
-}
-.tor-dlg-ask-text {
-  flex: 1 1 auto;
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-}
-.tor-dlg-ask-actions {
-  display: flex;
-  gap: var(--tor-space-2);
-}
+/* the inline ask: alert semantics, and ONE look with TorSheet — the
+ * SHARED .tor-ask rules in base.css (the danger surface and border, the
+ * 600 label, the rise-in, the 44px coarse-pointer hit targets). This
+ * panel declares nothing of its own for it (the old scoped trio was
+ * the sheet's copy-paste origin: bg-raised, the default border, and a
+ * Discard in browser chrome) */
 /* COMPACT (§7.7 ≤640): full screen — the header scrolls OFF, the
  * action footer stays sticky above the safe area */
 @media (max-width: 640px) {

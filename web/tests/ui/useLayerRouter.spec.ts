@@ -352,3 +352,138 @@ describe('installLayers — the position-delta guard', () => {
     layers.popLayer(dlg)
   })
 })
+
+describe('installLayers — fix round 1 (the e9188f38 code review: the P1 through the real binding)', () => {
+  /** exactly what App.vue wires: the stack's hooks → the binding's rule */
+  function wireHooks(): void {
+    layers.setDirtyDiscardHook(() => {
+      void binding.replayBlockedTraversal()
+    })
+    layers.setDirtyKeepHook(() => binding.clearBlockedTraversal())
+  }
+  const escNow = (): void => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  }
+  /** the hook's replay is async (settle, then go): let it run */
+  const flushReplay = (): Promise<void> => new Promise((r) => setTimeout(r, 40))
+  /** the review's scenario, driven by the owner's own rule (TorSheet's
+   *  onDiscard): an ask that OWES the replay pops the layer and tells the
+   *  host nothing; an ask that owes nothing is the host's close */
+  function discard(sheet: LayersMod.LayerHandle, hostCloses: { n: number }): void {
+    if (!layers.dirtyAskReplayOwed(sheet)) hostCloses.n++ // the host's URL write
+    layers.popLayer(sheet) // popLayer fires the discard hook → the replay
+  }
+
+  it('THE P1, the BACK branch: Back blocked → Esc over the ask → Discard is ONE navigation (the replay) — never a host close AND a replay', async () => {
+    const r = fakeRouter()
+    binding.installLayers(r as unknown as Router)
+    wireHooks()
+    const hostCloses = { n: 0 }
+    const sheet = layers.pushLayer({
+      id: 'p1-back',
+      urlBacked: true,
+      dirty: () => true,
+      onDirtyAsk: () => {},
+      close: () => {
+        hostCloses.n++
+        layers.popLayer(sheet)
+      },
+    })
+    await goBack() // hardware Back: /c → /b
+    expect(r.runBefore({ path: '/b' }, { path: '/c' })).toEqual([false]) // the ask; the traversal cancelled
+    expect(binding.lastBlockedDelta()).toBe(-1)
+    r.runAfter({ path: '/b' }, { path: '/c' }, {})
+    const revert = popOnce()
+    window.history.go(1)
+    await revert
+    expect(window.location.pathname).toBe('/c') // reverted: still on the sheet's entry
+    expect(layers.isSettling()).toBe(false)
+    escNow() // the natural way to answer an ask
+    // the listener FIRST: the replay's go lands as a task while the flush waits
+    const landed = popOnce()
+    discard(sheet, hostCloses)
+    await flushReplay()
+    // RED at e9188f38: the Esc had reset the ask to "owes nothing", so the
+    // Discard was the host's close (1) AND the replay (1): two navigations
+    expect({ hostCloses: hostCloses.n, goArgs: r.go.mock.calls.map((c) => c[0]) }).toEqual({ hostCloses: 0, goArgs: [-1] })
+    await landed // the replay's go lands; consume its popstate
+    expect(window.location.pathname).toBe('/b') // the destination, reached ONCE
+  })
+
+  it('THE P1, the FORWARD branch: Forward blocked → Esc over the ask → Discard replays go(+1) ONCE', async () => {
+    const r = fakeRouter()
+    binding.installLayers(r as unknown as Router)
+    wireHooks()
+    const hostCloses = { n: 0 }
+    // a Forward needs a forward entry: step back to /b FIRST (a clean
+    // stack — the sheet is not open yet), confirmed → stable now 1
+    await goBack() // /c → /b
+    expect(r.runBefore({ path: '/b' }, { path: '/c' })).toEqual([true])
+    r.runAfter({ path: '/b' }, { path: '/c' })
+    const sheet = layers.pushLayer({
+      id: 'p1-fwd',
+      urlBacked: true,
+      dirty: () => true,
+      onDirtyAsk: () => {},
+      close: () => {
+        hostCloses.n++
+        layers.popLayer(sheet)
+      },
+    })
+    const fwd = popOnce()
+    window.history.forward() // /b → /c — position 2, stable 1 → delta +1
+    await fwd
+    expect(r.runBefore({ path: '/c' }, { path: '/b' })).toEqual([false]) // blocked with the ask
+    expect(binding.lastBlockedDelta()).toBe(1)
+    r.runAfter({ path: '/c' }, { path: '/b' }, {})
+    const revert = popOnce()
+    window.history.go(-1)
+    await revert
+    expect(window.location.pathname).toBe('/b')
+    expect(layers.isSettling()).toBe(false)
+    escNow()
+    const landed = popOnce() // armed before the Discard (the go lands during the flush)
+    discard(sheet, hostCloses)
+    await flushReplay()
+    expect({ hostCloses: hostCloses.n, goArgs: r.go.mock.calls.map((c) => c[0]) }).toEqual({ hostCloses: 0, goArgs: [1] }) // RED at e9188f38: hostCloses 1
+    await landed
+    expect(window.location.pathname).toBe('/c')
+  })
+
+  it('THE P1, the PUSH branch: Back blocked, then a push blocked — the binding drops its delta, the ask owes NOTHING, the Discard is the host\'s close and nothing replays', async () => {
+    // Why the push branch takes no "idempotent" guard: the binding writes
+    // `blockedDelta = null` there (a push re-issues no navigation). An ask
+    // that still claimed "owed" would make a URL-backed owner pop its
+    // layer and emit no close — for a replay that never comes.
+    const r = fakeRouter()
+    binding.installLayers(r as unknown as Router)
+    wireHooks()
+    const hostCloses = { n: 0 }
+    const sheet = layers.pushLayer({
+      id: 'p1-push',
+      urlBacked: true,
+      dirty: () => true,
+      onDirtyAsk: () => {},
+      close: () => {
+        hostCloses.n++
+        layers.popLayer(sheet)
+      },
+    })
+    await goBack() // hardware Back: blocked
+    expect(r.runBefore({ path: '/b' }, { path: '/c' })).toEqual([false])
+    expect(binding.lastBlockedDelta()).toBe(-1)
+    r.runAfter({ path: '/b' }, { path: '/c' }, {})
+    const revert = popOnce()
+    window.history.go(1)
+    await revert
+    // a page-changing push is then attempted over the same sheet (delta 0)
+    expect(r.runBefore({ path: '/d' }, { path: '/c' })).toEqual([false]) // blocked with the ask
+    expect(binding.lastBlockedDelta()).toBeNull() // the binding re-issues nothing for a push
+    r.runAfter({ path: '/d' }, { path: '/c' }, {})
+    escNow()
+    discard(sheet, hostCloses)
+    await flushReplay()
+    expect({ hostCloses: hostCloses.n, goCalls: r.go.mock.calls.length }).toEqual({ hostCloses: 1, goCalls: 0 })
+    expect(window.location.pathname).toBe('/c') // nothing moved
+  })
+})

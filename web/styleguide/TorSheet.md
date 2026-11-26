@@ -30,8 +30,8 @@ dialog for exactly this contract — the sheet carries it too, since
 | `viewState` | `boolean` | `false` | a view-state sheet: Back closes it through the LAYER STACK, not the URL |
 | `width` | `string` | `'100%'` | the right placement's width |
 | `height` | `string` | `'auto'` | the bottom placement's height |
-| `dirty` | `() => boolean` | — | declare unsaved input — the §7.3 guard (the `TorDialog` contract) |
-| `dirtyLabel` | `string` | `'Discard changes?'` | the ask's wording |
+| `dirty` | `() => boolean` | — | declare unsaved input — the §7.3 guard (the `TorDialog` contract); read LIVE (the host may swap or drop it while the sheet is open) |
+| `dirtyLabel` | `string` | `'Discard changes?'` | the ask's wording — NAME what is lost (`'Discard the unsaved note?'`); the default is the fallback |
 
 Emits `close` (every close path — Back, Esc, the backdrop, the
 `← Back` button; a dirty sheet asks first instead), `discard` (the
@@ -54,12 +54,21 @@ scroll), `actions` (the header's right cluster).
 - **The dirty guard (§7.3 — `TorDialog`'s contract, ported
   2026-11-26).** With `dirty`, EVERY close path — Esc, the mask tap,
   the `← Back` row, the bottom sheet's ×, hardware Back and Forward
-  — shows the INLINE ask inside the sheet ("Discard changes? · Keep
-  editing · Discard", `role="alertdialog"`, focus on the SAFE action),
-  never a native confirm and never a silent close. **Keep editing**
-  declines and puts focus back where the user was (the field they
-  were in); **Discard** closes and emits `discard`. A clean sheet
-  closes on the first Esc.
+  — shows the INLINE ask inside the sheet, never a native confirm and
+  never a silent close. **Keep editing** declines and puts focus back
+  where the user was (the field they were in); **Discard** closes and
+  emits `discard`. A clean sheet closes on the first Esc; Esc over a
+  showing ask re-shows it and never changes what it owes (only a
+  traversal's block sets that), and an IME's Esc ends the composition
+  — never an ask.
+- **The ask is ONE look, shared with `TorDialog`** (base.css
+  `.tor-ask`): the danger family owns the strip — the danger surface
+  over the danger border — the label in primary ink at 600, and a
+  rise-in on the fast token (120ms; the 80ms fade alone under reduced
+  motion). Keep editing is a `ghost`, Discard a `tor-btn danger` (a
+  global rule since the fix round — it used to render as a
+  browser-default button); both wear `tor-hit`, the 44px coarse-pointer
+  floor, and a coarse pointer parts them by a wider gap.
 - **What a Discard closes through depends on what OWES the close.** A
   Back over a dirty URL-backed sheet, or a blocked Forward, is closed
   BY THE REPLAYED TRAVERSAL (§7.3: "the traversal itself is what
@@ -70,19 +79,42 @@ scroll), `actions` (the header's right cluster).
   mask, the `← Back` row, a blocked page push, a Back over a
   view-state sheet — and the Discard IS the close: the sheet emits
   `close` and the host writes the URL as for any other close path.
+  **The fallback wins**: the replay reaches the host only through
+  that hook, so with NO discard hook wired (a standalone host, a
+  harness that never ran `App.vue`'s wiring) or no layer left, an
+  owed Discard emits `close` too — a host is never left with an
+  on-screen sheet that has no layer (no Esc, no inert).
+  **Known, bounded**: on the replay-owed path the host's `open` only
+  turns false when the replayed traversal lands, so the sheet plays no
+  exit there — it sits layerless (no Esc, no inert) until the replay
+  lands or the 400ms cap releases its root.
+- **The exit race is closed**: once a close has begun (the layer is
+  gone while Naive's slide-out still shows the mask, the Back row and
+  the ×), mask, × and Back-row taps are ignored — no second `close`,
+  no ask that would greet the next open; every open starts with the ask
+  reset. TorDialog's shorter 120ms leave is guarded the same way.
 - NDrawer carries `:trap-focus="false"` `:auto-focus="false"`
   `:animated="false"` `:close-on-esc="false"`; the panel teleports
-  into the sheet's own layer container.
+  into the sheet's own layer container. (`animated` is inert: NDrawer
+  has no such prop in Naive 2.45 — Naive's own slide is on.)
 - The header is the law's `← Back · title · actions` row; the payload
   rides native scroll, unpadded; the body pads the home-indicator
   band; a right full-width sheet toggles `html.tor-detail-open` (the
   compact chrome steps aside).
-- Motion: the spatial tier — the frame fades and rises through the
-  token preset (320ms move curve); reduced motion drops to the 80ms
-  opacity fade.
+- Motion, as measured. **Enter**: Naive's own 300ms slide-in (from
+  the right; the bottom placement from below) beside the frame's
+  token preset (`tor-rise-in`, 320ms — the spatial tier; the 80ms fade
+  under reduced motion). **Exit** (restored in the fix round): Naive's
+  200ms slide-out and the mask's fade, played in the popped root — the
+  LAYER leaves at once (inert lifts, focus returns, Esc is free), the
+  root outlives the drawer's leave and is released when it reports.
+  Nothing plays under reduced motion: the root goes with the pop.
 
-## Migrations (§7.8)
+## Hosts (§7.8)
 
-The report/defects/cases detail sheets ride the shim today (S6/S4
-adopt the primitive directly); the compact report's run-summary sheet
-becomes `#summary` (S6); the BottomBar drawers (S6b).
+Every host is on the primitive directly (the `DetailSheet` shim is
+ gone): the report's testcase and run-overview sheet, the compact
+defect sheet, the case overview, and the two view-state menu sheets
+(the BottomBar's and the dashboard tabs' "more"). None declares
+`dirty` yet — a sheet that holds a form does (see *When to use
+it*).

@@ -36,12 +36,19 @@
  * coarse pointer base.css's field floor grows the box to 44px on its
  * own (the element IS a native input).
  *
+ * THE LAW IS FOR FIELDS THAT CAN BE EDITED (the UI review's P0): the
+ * clear is a WRITE to the model, and a read-only or disabled field may
+ * not write — so it never wears the opt-in and its Esc is the layer
+ * stack's from the first press, like an empty field's. (At the landing
+ * Esc emptied a read-only v-model field — "RUN-2S4RW67" → "" — and a
+ * read-only field without two-way binding still announced "Cleared".)
+ *
  * ATTRS FALL THROUGH to the input (single root): `data-testid`,
  * `aria-*`, `name`, `autocomplete`, `autofocus`, `maxlength`,
  * `inputmode`, a host's `class` (`tor-mono`). A host's own `@keydown`
  * / `@focus` listeners merge with ours.
  */
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { announce, ESC_SELF_ATTR } from '@/components/ui/layers'
 
 /** the native types this field renders: text-like only. A checkbox, a
@@ -74,16 +81,25 @@ const emit = defineEmits<{
 
 const el = ref<HTMLInputElement | null>(null)
 
+/** the field handles its own first Esc ONLY while it can be edited:
+ *  `escClear` on, not read-only, not disabled. Everything else — the
+ *  opt-out, a read-only token reveal, a disabled field — is the
+ *  stack's from the first press, like any raw field (the UI review's
+ *  P0: read-only means "selectable, not editable", and a key that
+ *  rewrites the model breaks that promise) */
+const escSelf = computed(() => props.escClear && !props.readonly && !props.disabled)
+
 function onInput(ev: Event): void {
   emit('update:modelValue', (ev.target as HTMLInputElement).value)
   emit('input', ev)
 }
 
-/** THE CLEAR: the first Esc on a filled field. Empty fields return the
- *  key untouched (the stack's close); an already-consumed key is never
- *  re-handled; an IME's Esc belongs to the IME. */
+/** THE CLEAR: the first Esc on a filled, EDITABLE field. Empty fields
+ *  return the key untouched (the stack's close); an already-consumed key
+ *  is never re-handled; an IME's Esc belongs to the IME; a field that
+ *  cannot be edited never clears. */
 function onKeydown(ev: KeyboardEvent): void {
-  if (ev.key !== 'Escape' || ev.defaultPrevented || ev.isComposing || !props.escClear) return
+  if (ev.key !== 'Escape' || ev.defaultPrevented || ev.isComposing || !escSelf.value) return
   const input = ev.target as HTMLInputElement
   if (input.value === '') return
   // CONSUMED: the clear is this Esc's whole effect (the L15 contract)
@@ -119,13 +135,23 @@ defineExpose({
     :disabled="disabled"
     :readonly="readonly"
     :aria-disabled="disabled ? 'true' : undefined"
-    v-bind="{ [ESC_SELF_ATTR]: escClear ? '' : undefined }"
+    v-bind="{ [ESC_SELF_ATTR]: escSelf ? '' : undefined }"
     @input="onInput"
     @keydown="onKeydown"
   >
 </template>
 
 <style scoped>
+/* the UA input font reset at ZERO specificity (the UI review's P2-1): as
+   a plain scoped rule — `.tor-input[data-v-…]`, (0,2,0) — `font: inherit`
+   outranked every host class, and the global `.tor-mono` (0,1,0) never
+   applied: the "Monospace (a host class)" field rendered in the body
+   font. `:where()` keeps the reset (author rules beat the UA sheet at any
+   specificity) while any single-class host rule wins the family; the
+   size is the field's own, set in its block below */
+:where(.tor-input) {
+  font: inherit;
+}
 .tor-input {
   width: 100%;
   min-width: 0;
@@ -135,7 +161,6 @@ defineExpose({
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-primary);
-  font: inherit;
   font-size: var(--tor-text-sm);
 }
 /* the composite field's focused border (the filter bar's pattern);

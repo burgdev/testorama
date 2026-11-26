@@ -33,6 +33,7 @@ import {
   closeSiblings,
   closeTopForTraversal,
   closeTransient,
+  dirtyAskArmed,
   dirtyAskReplayOwed,
   ensureShellOutlets,
   escHeldByEntry,
@@ -42,9 +43,11 @@ import {
   onLayersChange,
   openLayers,
   popLayer,
+  popLayerKeepingRoot,
   pushLayer,
   resolveDirtyAsk,
   setDirtyDiscardHook,
+  setDirtyKeepHook,
   setSettling,
   topDirtyLayer,
 } from '@/components/ui/layers'
@@ -485,6 +488,149 @@ describe('layers — the ask remembers what OWES the close (dirtyAskReplayOwed, 
       expect(hook).toHaveBeenCalledTimes(2) // Keep declined: nothing fires
     } finally {
       setDirtyDiscardHook(null)
+    }
+  })
+})
+
+describe('layers — fix round 1 (the e9188f38 code review: the P1 re-ask, the IME\'s Esc, the dead ask)', () => {
+  it('THE P1: re-asking is IDEMPOTENT — Esc over an ask a BACK armed keeps what it owes (one Discard, one navigation)', () => {
+    const ask = vi.fn()
+    const sheet = pushLayer({ id: 'p1-back', urlBacked: true, dirty: () => true, onDirtyAsk: ask, close: () => popLayer(sheet) })
+    // hardware Back: the traversal arms the ask and the binding records delta −1
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: true })
+    expect(dirtyAskReplayOwed(sheet)).toBe(true)
+    // the user dismisses the ask the natural way — Esc. Esc blocked no
+    // traversal: it may re-show the ask, never change what the ask OWES
+    const e = dispatchEsc()
+    expect(e.defaultPrevented).toBe(true) // consumed: the ask IS the consumption
+    expect(ask).toHaveBeenCalledTimes(2) // re-shown for the same layer
+    expect(dirtyAskArmed(sheet)).toBe(true)
+    expect(dirtyAskReplayOwed(sheet)).toBe(true) // RED at e9188f38: the re-ask reset it to "owes nothing"
+    popLayer(sheet)
+    expect(dirtyAskReplayOwed(sheet)).toBe(false) // closed: nothing owed any more
+  })
+
+  it('THE P1, the FORWARD branch: askTopDirtyLayer(true), then Esc, still owes', () => {
+    const ask = vi.fn()
+    const sheet = pushLayer({ id: 'p1-fwd', urlBacked: true, dirty: () => true, onDirtyAsk: ask, close: () => popLayer(sheet) })
+    expect(askTopDirtyLayer(true)).toBe(true) // the binding\'s Forward branch
+    expect(dirtyAskReplayOwed(sheet)).toBe(true)
+    dispatchEsc()
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(dirtyAskReplayOwed(sheet)).toBe(true) // RED at e9188f38
+    popLayer(sheet)
+  })
+
+  it('THE P1, the PUSH branch is the one branch where the ask MUST reset: the binding records no delta for a push', () => {
+    // Back blocked (the ask owes go(−1)) → a page-changing push is then
+    // blocked over the same sheet. The binding\'s push branch writes
+    // `blockedDelta = null` (a push re-issues no navigation), so the ask
+    // has to say "owes nothing" again or the two records disagree: the
+    // stack would claim a replay the binding never runs, and a
+    // URL-backed owner that trusted it would pop its layer, emit no
+    // close, and leave its host believing the sheet is open. The guard
+    // that is right for Esc is wrong here — this pin is why.
+    const sheet = pushLayer({ id: 'p1-push', urlBacked: true, dirty: () => true, onDirtyAsk: () => {}, close: () => popLayer(sheet) })
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: true })
+    expect(dirtyAskReplayOwed(sheet)).toBe(true)
+    expect(askTopDirtyLayer()).toBe(true) // the binding\'s push branch (default: nothing owed)
+    expect(dirtyAskArmed(sheet)).toBe(true) // still asked...
+    expect(dirtyAskReplayOwed(sheet)).toBe(false) // ...owing nothing
+    popLayer(sheet)
+  })
+
+  it('THE EXIT PRIMITIVE (the fix round\'s P2-3): popLayerKeepingRoot empties the stack AT ONCE — inert lifted, focus back, hooks fired — and keeps the container mounted until release', () => {
+    ensureShellOutlets()
+    const app = document.getElementById('app')!
+    const hook = vi.fn()
+    setDirtyDiscardHook(hook)
+    try {
+      const opener = document.createElement('button')
+      app.appendChild(opener)
+      opener.focus()
+      let dirty = true
+      const l = pushLayer({
+        id: 'exit',
+        modal: true,
+        urlBacked: true,
+        dirty: () => dirty,
+        onDirtyAsk: () => {},
+        close: () => popLayer(l),
+        opener,
+      })
+      const root = l.root
+      expect(app.hasAttribute('inert')).toBe(true)
+      expect(closeTopForTraversal()).toEqual({ handled: true, replay: true }) // asked (an owed one)
+      dirty = false
+      const release = popLayerKeepingRoot(l)
+      if (!release) throw new Error('popLayerKeepingRoot returned null for an open layer')
+      expect(openLayers()).toHaveLength(0) // the LAYER is gone: Esc is free
+      expect(l.closed).toBe(true)
+      expect(hook).toHaveBeenCalledOnce() // the discard hook fired with the pop, not with the release
+      expect(app.hasAttribute('inert')).toBe(false) // inert lifted at once: the page is interactive
+      expect(document.activeElement).toBe(opener) // focus returned at once
+      expect(root.isConnected).toBe(true) // …while the ROOT still outlives: the exit has somewhere to play
+      release()
+      expect(root.isConnected).toBe(false)
+      release() // idempotent
+      expect(root.isConnected).toBe(false)
+      expect(popLayerKeepingRoot(l)).toBeNull() // a closed handle defers nothing
+      opener.remove()
+    } finally {
+      setDirtyDiscardHook(null)
+    }
+  })
+
+  it('AN IME\'s ESC IS THE IME\'S: key "Escape" with isComposing neither closes nor asks, and is never consumed', () => {
+    const closed: string[] = []
+    const ask = vi.fn()
+    let dirty = false
+    const l = pushLayer({
+      id: 'ime',
+      dirty: () => dirty,
+      onDirtyAsk: ask,
+      close: () => {
+        closed.push('ime')
+        popLayer(l)
+      },
+    })
+    const composing = (): KeyboardEvent => {
+      // Firefox reports the composition-cancel key as key "Escape" with
+      // isComposing (Chrome too, keyCode 229): it ends the composition
+      const e = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
+      window.dispatchEvent(e)
+      return e
+    }
+    const clean = composing()
+    expect(clean.isComposing).toBe(true) // the probe itself is honest (jsdom honours the init)
+    expect(clean.defaultPrevented).toBe(false) // not consumed
+    expect(closed).toEqual([]) // RED at e9188f38: the clean layer closed on the IME\'s Esc
+    dirty = true
+    composing()
+    expect(ask).not.toHaveBeenCalled() // never an ask on a composition\'s Esc either
+    // the same key outside a composition is the stack\'s, as ever
+    dirty = false
+    expect(dispatchEsc().defaultPrevented).toBe(true)
+    expect(closed).toEqual(['ime'])
+  })
+
+  it('THE DEAD ASK: a force-closed descendant\'s ask dies with it — the stale askedEntry answers for no dead layer', () => {
+    const keep = vi.fn()
+    setDirtyKeepHook(keep)
+    try {
+      const parent = pushLayer({ id: 'ask-parent', close: () => popLayer(parent) })
+      const child = pushLayer({ id: 'ask-child', dirty: () => true, onDirtyAsk: () => {}, close: () => popLayer(child), parent })
+      dispatchEsc() // the child is asked
+      expect(dirtyAskArmed(child)).toBe(true)
+      popLayer(parent) // the parent\'s pop force-closes the child (no callbacks — §3.4)
+      expect(openLayers()).toHaveLength(0)
+      expect(dirtyAskArmed(child)).toBe(false) // RED at e9188f38: the dead child was still "the asked one"
+      // a late answer for the dead layer reaches no hook: a stale Keep must
+      // never clear a blocked traversal that belongs to somebody else
+      resolveDirtyAsk(child, 'keep')
+      expect(keep).not.toHaveBeenCalled()
+    } finally {
+      setDirtyKeepHook(null)
     }
   })
 })

@@ -54,8 +54,14 @@ and `@focus` listeners merge with the field's.
   open**. The **next** Esc is the stack's: it closes the layer, or
   asks a dirty one. An **empty** field's Esc is the stack's from the
   first press. Esc twice from a filled field closes its dialog.
+- **The law is for fields that can be EDITED.** A **read-only or
+  disabled** field never clears — the clear is a write to the model,
+  and such a field may not write: it drops the opt-in, so its Esc is
+  the stack's from the first press, like an empty field's. (The UI
+  review of the landing found Esc emptying a read-only v-model field.)
 - **The opt-in is the field's own.** The input wears
-  `data-tor-esc-self`; that attribute is the whole of the stack's
+  `data-tor-esc-self` while `escClear` is on and the field is neither
+  read-only nor disabled; that attribute is the whole of the stack's
   exception (`ui/layers.ts` reads it, nothing else). A raw `<input>`
   has no such hold: its Esc is the stack's whether filled or empty.
 - **One key, two owners, no double-fire (L15).** The stack's listener
@@ -80,7 +86,11 @@ and `@focus` listeners merge with the field's.
   the composite field's pattern. The RING is base.css's global
   `:focus-visible` rule (L14: this file declares no ring). On a
   coarse pointer base.css's field floor grows the box to 44px on its
-  own (the element IS a native input).
+  own (the element IS a native input). **A host's class owns the font
+  family**: the UA font reset sits at zero specificity
+  (`:where(.tor-input)`), so `tor-mono` — or any single-class rule a
+  host binds — applies (a scoped `font: inherit` used to outrank it
+  and the monospace demo rendered in the body font).
 - **Tokens only.** No raw values; quiet text on the fill is secondary,
   never muted (L21); no opacity (L22); no motion (a field does not
   animate).
@@ -89,6 +99,10 @@ and `@focus` listeners merge with the field's.
 
 - **Do**: bind it with `v-model`; keep your `data-testid` and
   `aria-label` on it (they land on the input).
+- **Do**: write the placeholder as a HINT (`e.g. nightly flaky set`),
+  never the words a likely value would use — the field emptying to
+  its placeholder is the visible cue of a clear, and a still image
+  must be able to tell cleared from filled.
 - **Do**: reach for `:esc-clear="false"` when the value must survive
   Esc (a one-time token reveal) — the field then drops the opt-in and
   its filled Esc is the stack's, like any raw field's.

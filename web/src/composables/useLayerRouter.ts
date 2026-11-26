@@ -180,6 +180,11 @@ export function installLayers(router: Router): void {
     // settle window here: a cancelled push has no revert to wait for
     // (the opus-review minor — the 500ms window was dead time).
     if (topDirtyLayer() && pageLeaves(to, from)) {
+      // nothing owed, ON PURPOSE (the fix round's P1): this branch writes
+      // `blockedDelta = null` below, and the stack's `dirtyAskReplayOwed`
+      // is the same fact seen by the owner — the two are written
+      // together. Even when the ask re-shows one a Back armed, its
+      // Discard is the host's close: there is no traversal to replay
       askTopDirtyLayer()
       blockedDelta = null // a push has no traversal to replay
       return false

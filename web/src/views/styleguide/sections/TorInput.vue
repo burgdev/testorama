@@ -51,7 +51,7 @@ function save(): void {
         <span>Empty (placeholder)</span>
         <TorInput
           v-model="empty"
-          placeholder="nightly flaky set"
+          placeholder="e.g. nightly flaky set"
           data-testid="sg-input-empty"
         />
       </label>
@@ -135,7 +135,7 @@ function save(): void {
         <TorInput
           v-model="demo"
           autofocus
-          placeholder="nightly flaky set"
+          placeholder="e.g. nightly flaky set"
           data-testid="sg-input-demo"
           @clear="onClear"
         />

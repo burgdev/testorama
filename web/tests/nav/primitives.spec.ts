@@ -1,3 +1,4 @@
+/* eslint-disable vue/one-component-per-file -- inline one-off test hosts: each case mounts its own tiny host component, a helper file per host would only hide the case from its assertions */
 /**
  * The S-N primitives' law tests (add-design-system S-N, DESIGN.md
  * §7.3–§7.5): TorDialog's layer registration + dirty ask + focus
@@ -410,21 +411,27 @@ describe('TorSheet — the dirty guard (the TorDialog contract ported, the ds fo
   })
 
   it('the mask tap, the ← Back row and the bottom sheet\'s × all interpose the ask on a dirty sheet', async () => {
-    // the ← Back row (the right placement)
     const side = mountDirtySheet()
     await openSheet(side.host)
     await goDirty(side.host)
+    // the MASK, first and ALONE (the fix round: the old order asked from the
+    // Back row first, so a swallowed mask tap passed unnoticed): a genuine
+    // tap is a click on the mask node — NDrawer's `mask-click` is the mask's
+    // own click handler
+    const mask = document.querySelector<HTMLElement>('.n-drawer-container .n-drawer-mask')!
+    expect(mask).toBeTruthy()
+    mask.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(ask()).toBeTruthy() // RED before the fix round: the tap was swallowed — a sheet's mask tap did nothing at all
+    expect(side.onClose).not.toHaveBeenCalled()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-keep]')!).click()
+    await flushPromises()
+    expect(ask()).toBeNull()
+    // the ← Back row (the right placement)
     ;(document.querySelector<HTMLElement>('[data-testid="detail-sheet-back"]')!).click()
     await flushPromises()
     expect(ask()).toBeTruthy()
     expect(side.onClose).not.toHaveBeenCalled()
-    // the MASK: a genuine tap is the mousedown→mouseup pair on the mask node
-    const mask = document.querySelector<HTMLElement>('.n-drawer-container .n-drawer-mask')!
-    expect(mask).toBeTruthy()
-    mask.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-    mask.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await flushPromises()
-    expect(side.onClose).not.toHaveBeenCalled() // asked, not closed
     ;(ask()!.querySelector<HTMLElement>('[data-ask-keep]')!).click()
     await flushPromises()
     side.host.unmount()
@@ -483,6 +490,11 @@ describe('TorSheet — the dirty guard (the TorDialog contract ported, the ds fo
   })
 
   it('a blocked FORWARD (the binding\'s askTopDirtyLayer(true)) is replay-owed exactly like a Back over the URL-backed sheet', async () => {
+    // the hook is WIRED here: the owed pop path needs it (the fix round\'s
+    // fallback turns an owed Discard with no hook into the host\'s close —
+    // pinned in the fix-round block below)
+    const hook = vi.fn()
+    setDirtyDiscardHook(hook)
     const { host, onClose, onDiscard } = mountDirtySheet()
     await openSheet(host)
     await goDirty(host)
@@ -493,6 +505,7 @@ describe('TorSheet — the dirty guard (the TorDialog contract ported, the ds fo
     expect(onDiscard).toHaveBeenCalledOnce()
     expect(onClose).not.toHaveBeenCalled()
     expect(openLayers()).toHaveLength(0)
+    expect(hook).toHaveBeenCalledOnce() // the replay is what closes it
     host.unmount()
     await settle()
   })
@@ -503,6 +516,7 @@ describe('TorSheet — the dirty guard (the TorDialog contract ported, the ds fo
     // and the next open's recomputeInert() marks it (see the URL-backed
     // block's pin for the mechanism)
     const parked = (): Element | null => document.body.querySelector(':scope > .n-drawer-container')
+    setDirtyDiscardHook(vi.fn()) // wired: the owed Discard pops the layer itself
     const { host } = mountDirtySheet()
     await openSheet(host)
     await goDirty(host)
@@ -510,7 +524,7 @@ describe('TorSheet — the dirty guard (the TorDialog contract ported, the ds fo
     await flushPromises()
     ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
     await flushPromises()
-    expect(openLayers()).toHaveLength(0)
+    expect(openLayers()).toHaveLength(0) // popped by the Discard (the hook fired) — not by a host close
     expect(parked()).toBeNull()
     // the replayed traversal lands: the URL drops the key, the host closes
     host.setData({ open: false, isDirty: false })
@@ -520,6 +534,303 @@ describe('TorSheet — the dirty guard (the TorDialog contract ported, the ds fo
     const container = document.querySelector('[data-tor-layer] .n-drawer-container')
     expect(container, 'the drawer teleported into its new layer container').toBeTruthy()
     expect(container!.hasAttribute('inert'), 'the next open must not be inert').toBe(false)
+    host.unmount()
+    await settle()
+  })
+})
+
+describe('TorSheet — fix round 1 (the e9188f38 code review)', () => {
+  const escNow = (): KeyboardEvent => {
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    window.dispatchEvent(e)
+    return e
+  }
+  const settle = (ms = 30): Promise<void> => new Promise((r) => setTimeout(r, ms))
+  const ask = (): Element | null => document.querySelector('[data-testid="tor-sheet-ask"]')
+  const isOpen = (host: ReturnType<typeof mountDirtySheet>['host']): boolean =>
+    (host.vm as unknown as { open: boolean }).open
+  async function openSheet(host: ReturnType<typeof mountDirtySheet>['host']): Promise<void> {
+    await host.find('[data-testid="open-btn"]').trigger('click')
+    await flushPromises()
+  }
+  async function goDirty(host: ReturnType<typeof mountDirtySheet>['host']): Promise<void> {
+    host.setData({ isDirty: true })
+    await flushPromises()
+  }
+
+  it('THE P1 (the review\'s scenario, through the real TorSheet): hardware Back asks, ESC over the ask keeps the replay owed, Discard closes ONCE — by the replay, never a host close beside it', async () => {
+    const hook = vi.fn()
+    setDirtyDiscardHook(hook)
+    const { host, onClose, onDiscard } = mountDirtySheet()
+    await openSheet(host)
+    await goDirty(host)
+    // hardware Back: the stack asks and cancels the traversal (the binding records −1)
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: true })
+    await flushPromises()
+    expect(ask()).toBeTruthy()
+    expect(document.activeElement).toBe(ask()!.querySelector('[data-ask-keep]'))
+    // the natural way to dismiss an ask: Esc
+    const e = escNow()
+    await flushPromises()
+    expect(e.defaultPrevented).toBe(true)
+    expect(ask()).toBeTruthy() // still the same ask...
+    expect(document.activeElement).toBe(ask()!.querySelector('[data-ask-keep]')) // ...still holding the focus contract
+    expect(onClose).not.toHaveBeenCalled()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    await settle()
+    expect(onDiscard).toHaveBeenCalledOnce()
+    // RED at e9188f38: the Esc had un-owed the ask, so the Discard emitted
+    // `close` — the host\'s URL write — AND popLayer fired the replay hook:
+    // two navigations for one Discard
+    expect(onClose).not.toHaveBeenCalled()
+    expect(hook).toHaveBeenCalledOnce() // exactly one replay
+    expect(openLayers()).toHaveLength(0)
+    host.unmount()
+    await settle()
+  })
+
+  it('THE P1, the FORWARD branch, through the real TorSheet: askTopDirtyLayer(true), Esc, Discard — no host close, one replay', async () => {
+    const hook = vi.fn()
+    setDirtyDiscardHook(hook)
+    const { host, onClose, onDiscard } = mountDirtySheet()
+    await openSheet(host)
+    await goDirty(host)
+    expect(askTopDirtyLayer(true)).toBe(true) // the binding\'s Forward branch
+    await flushPromises()
+    escNow()
+    await flushPromises()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    await settle()
+    expect(onDiscard).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled() // RED at e9188f38: emitted once
+    expect(hook).toHaveBeenCalledOnce()
+    expect(openLayers()).toHaveLength(0)
+    host.unmount()
+    await settle()
+  })
+
+  it('THE P2: `dirty` is read LIVE — a host that swaps its dirty function while the sheet is open is obeyed, by the ask and by the Back guard alike', async () => {
+    // at e9188f38 the layer captured `props.dirty` ONCE at push: the host\'s
+    // later function was ignored by the stack (the ask kept showing for a
+    // sheet the host no longer called dirty; Back was still blocked)
+    /** a host whose `dirty` is a swappable data property (`dirtyFn`) */
+    const mountLive = (told: () => void) => {
+      const live = mount(
+        defineComponent({
+          components: { TorSheet },
+          data: () => ({ open: false, dirtyFn: null as (() => boolean) | null }),
+          methods: {
+            closed(): void {
+              told()
+              this.open = false
+            },
+          },
+          template: `
+        <div>
+          <button type="button" data-testid="open-btn" @click="open = true">open</button>
+          <TorSheet url-key="sel" :open="open" title="Detail" :dirty="dirtyFn" @close="closed">
+            <input data-testid="sheet-field">
+          </TorSheet>
+        </div>`,
+        }),
+        { attachTo: document.getElementById('app')! },
+      )
+      return {
+        host: live,
+        vm: live.vm as unknown as { dirtyFn: (() => boolean) | null },
+        openIt: async (): Promise<void> => {
+          await live.find('[data-testid="open-btn"]').trigger('click')
+          await flushPromises()
+        },
+      }
+    }
+
+    // dirty-capable at push, the host then stops calling it dirty
+    const onClose = vi.fn()
+    const a = mountLive(() => onClose())
+    a.vm.dirtyFn = () => true
+    await a.openIt()
+    escNow()
+    await flushPromises()
+    expect(ask()).toBeTruthy() // the ask, as ever
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-keep]')!).click()
+    await flushPromises()
+    // the host swaps the function: the sheet is no longer dirty by its word
+    a.vm.dirtyFn = () => false
+    await flushPromises()
+    escNow()
+    await flushPromises()
+    expect(ask()).toBeNull()
+    expect(onClose).toHaveBeenCalledOnce() // RED at e9188f38: the stale function still asked
+    await settle()
+    expect(openLayers()).toHaveLength(0)
+
+    // the other direction, and the binding\'s Back guard: opened with NO
+    // dirty declaration, the host then names one — Back must be blocked
+    const b = mountLive(() => {})
+    await b.openIt()
+    b.vm.dirtyFn = () => true
+    await flushPromises()
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: true }) // RED at e9188f38: { handled: false } — the snapshot said "not dirty-capable"
+    await flushPromises()
+    expect(ask()).toBeTruthy()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-keep]')!).click()
+    await flushPromises()
+    b.vm.dirtyFn = null
+    b.host.unmount()
+    await settle()
+  })
+
+  it('THE P2-3 RESTORE (normal motion): a closed sheet\'s popped root OUTLIVES the drawer\'s leave — the exit is on screen again, the LAYER gone at once', async () => {
+    // Measured before the landing (d2ca8b2a): a closed sheet slid out
+    // over ~200ms. At e9188f38 the root went with the pop (the second-open
+    // fix parks the container on the popped root) and the sheet vanished
+    // 22ms after the click: the exit played in a detached tree.
+    const { host, onClose } = mountDirtySheet()
+    await openSheet(host)
+    const root = document.querySelector<HTMLElement>('[data-tor-layer="tor-sheet-right"]')!
+    expect(root).toBeTruthy()
+    const container = root.querySelector('.n-drawer-container')
+    expect(container).toBeTruthy()
+    escNow()
+    await flushPromises()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(openLayers()).toHaveLength(0) // the LAYER is gone at once: Esc is free
+    expect(root.isConnected).toBe(true) // RED at e9188f38: removed with the pop
+    expect(root.querySelector('.n-drawer-container')).toBe(container) // the exit has somewhere to play
+    expect(document.querySelector('#app')!.hasAttribute('inert')).toBe(false) // the page behind is interactive at once
+    // the leave reports (jsdom at once; the cap is the backstop) → the root goes
+    await vi.waitFor(() => expect(root.isConnected).toBe(false), { timeout: 900, interval: 20 })
+    expect(document.querySelector('[data-tor-layer]')).toBeNull() // nothing lingers
+    host.unmount()
+    await settle()
+  })
+
+  it('THE P2-3 RESTORE (reduced motion): nothing plays — the root goes WITH the pop', async () => {
+    // Not red at e9188f38 by construction (it never deferred); red without
+    // the reduced-motion gate in closeLayer
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: /reduce/.test(query), media: query, onchange: null })) as unknown as typeof window.matchMedia
+    try {
+      const { host, onClose } = mountDirtySheet()
+      await openSheet(host)
+      const root = document.querySelector<HTMLElement>('[data-tor-layer="tor-sheet-right"]')!
+      escNow()
+      await flushPromises()
+      expect(onClose).toHaveBeenCalledOnce()
+      expect(openLayers()).toHaveLength(0)
+      expect(root.isConnected).toBe(false) // at once: no exit under reduced motion
+      host.unmount()
+      await settle()
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
+  it('THE PATHS THE UI REVIEW COULD NOT DRIVE, through the ask: a mask tap and the bottom sheet\'s × each interpose the ask, and the Discard then closes through the host', async () => {
+    // (the demo sheet is full-width, so no mask area; the bottom demo
+    // has no guard) — both funnel through requestClose(), pinned here to
+    // the end: the ask, then the Discard, then the host\'s close, once
+    const side = mountDirtySheet()
+    await openSheet(side.host)
+    await goDirty(side.host)
+    const mask = document.querySelector<HTMLElement>('.n-drawer-container .n-drawer-mask')!
+    expect(mask).toBeTruthy()
+    mask.dispatchEvent(new MouseEvent('click', { bubbles: true })) // the mask's own click handler is NDrawer's `mask-click`
+    await flushPromises()
+    expect(ask()).toBeTruthy() // the mask tap asked
+    expect(side.onClose).not.toHaveBeenCalled()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    await settle()
+    expect(side.onDiscard).toHaveBeenCalledOnce()
+    expect(side.onClose).toHaveBeenCalledOnce() // nothing owed: the Discard IS the close
+    expect(openLayers()).toHaveLength(0)
+    side.host.unmount()
+    await settle()
+
+    const bottom = mountDirtySheet('view-state placement="bottom"')
+    await openSheet(bottom.host)
+    await goDirty(bottom.host)
+    ;(document.querySelector<HTMLElement>('.tor-sheet-x')!).click()
+    await flushPromises()
+    expect(ask()).toBeTruthy() // the × asked
+    expect(bottom.onClose).not.toHaveBeenCalled()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    await settle()
+    expect(bottom.onDiscard).toHaveBeenCalledOnce()
+    expect(bottom.onClose).toHaveBeenCalledOnce() // a view-state sheet owes nothing: the Discard IS the close
+    expect(openLayers()).toHaveLength(0)
+    bottom.host.unmount()
+    await settle()
+  })
+
+  it('ONE FOCUS CONTRACT for both asks (found by the fix round\'s evidence run): a dialog the STACK asks — Esc — lands focus on Keep editing, and Keep editing returns it to the field', async () => {
+    // measured live: the sheet moves focus to the safe action on every
+    // path; the dialog did so only for its own × and mask (requestClose)
+    // — the stack's onDirtyAsk showed the bar and left focus in the
+    // field, and Keep editing then dropped focus to the panel
+    const host = mount(
+      defineComponent({
+        components: { TorDialog },
+        data: () => ({ open: false, isDirty: true }),
+        methods: {
+          dirty(): boolean {
+            return this.isDirty
+          },
+        },
+        template: `
+        <div>
+          <button type="button" data-testid="opener" @click="open = true">open</button>
+          <TorDialog v-model:open="open" title="Edit" transient :dirty="dirty" data-testid="dlg">
+            <input data-testid="dlg-field">
+          </TorDialog>
+        </div>`,
+      }),
+      { attachTo: document.getElementById('app')! },
+    )
+    await host.find('[data-testid="opener"]').trigger('click')
+    await flushPromises()
+    const field = document.querySelector<HTMLInputElement>('[data-testid="dlg-field"]')!
+    field.focus()
+    escNow() // the STACK asks (Esc), not the owner's ×
+    await flushPromises()
+    await nextTick()
+    const dlgAsk = document.querySelector<HTMLElement>('[data-testid="tor-dialog-ask"]')
+    expect(dlgAsk).toBeTruthy()
+    expect(document.activeElement).toBe(dlgAsk!.querySelector('[data-ask-keep]')) // RED at e9188f38: focus stayed in the field
+    ;(dlgAsk!.querySelector<HTMLElement>('[data-ask-keep]')!).click()
+    await flushPromises()
+    await nextTick()
+    expect(document.activeElement).toBe(field) // RED at e9188f38: focus fell to the panel, not back to the field
+    host.unmount()
+    await settle()
+  })
+
+  it('THE P2 — the fallback wins (the master\'s ruling): an owed Discard with NO discard hook wired tells the host through `close` — never an on-screen sheet without a layer', async () => {
+    // no setDirtyDiscardHook here: a standalone host. At e9188f38 the owed
+    // Discard popped the layer and emitted nothing: nothing would ever
+    // replay (no hook), so the host kept `open` true over a sheet that had
+    // no layer — no Esc, no inert
+    const { host, onClose, onDiscard } = mountDirtySheet()
+    await openSheet(host)
+    await goDirty(host)
+    expect(closeTopForTraversal()).toEqual({ handled: true, replay: true })
+    await flushPromises()
+    ;(ask()!.querySelector<HTMLElement>('[data-ask-discard]')!).click()
+    await flushPromises()
+    await settle()
+    expect(onDiscard).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce() // RED at e9188f38: the host was never told
+    expect(isOpen(host)).toBe(false)
+    expect(openLayers()).toHaveLength(0)
+    // nothing on screen once the exit reported (the restored leave may
+    // still be finishing in the lingering root — see the P2-3 pin)
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="detail-sheet"]')).toBeNull(), { timeout: 900, interval: 20 })
+    expect(document.querySelector('[data-tor-layer]')).toBeNull()
     host.unmount()
     await settle()
   })

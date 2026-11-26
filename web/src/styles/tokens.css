@@ -309,6 +309,11 @@
 :root[data-theme='dark'] {
   /* the edit-grid lane reads one step stronger on the darker canvas */
   --tor-grid-lane: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+  /* the destructive button's PRESSED tint (fix-esc-sheet-guard round 3):
+   * Allure's dark -subtle-hover and -subtle-active resolve to the same
+   * value, so a press showed no step. One stronger mix of the danger ink,
+   * theme-scoped — light keeps the Allure pair, which already steps. */
+  --tor-danger-pressed: color-mix(in oklab, var(--color-intent-danger-text) 28%, transparent);
 }
 
 /* THE TREE INDENT LADDER (fix-case-view-parity, hoisted here per the

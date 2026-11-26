@@ -47,10 +47,15 @@
  *    URL-backed layer or a blocked Forward closes THROUGH the replay,
  *    so the owner's Discard must not navigate on its own; an Esc, a
  *    backdrop tap, a blocked push or a Back over a non-URL layer owes
- *    nothing, and the owner closes the layer itself. While a dirty-capable
- *    layer is open on the tab's FIRST entry
- *    (`history.state.back == null` — the §7.3 first-entry limit), a
- *    `beforeunload` handler is armed: Back would leave the page and no
+ *    nothing, and the owner closes the layer itself. ONLY a traversal's
+ *    block sets that flag: Esc re-shows an ask and never changes what it
+ *    owes (the fix round's P1 — an Esc over a Back's ask used to un-owe
+ *    it, and the Discard then closed twice: the host's close AND the
+ *    replay). An IME's Esc (key "Escape", `isComposing`) is the IME's:
+ *    it ends a composition and is never consumed, never a close, never
+ *    an ask. While a dirty-capable layer is open on the tab's FIRST
+ *    entry (`history.state.back == null` — the §7.3 first-entry limit),
+ *    a `beforeunload` handler is armed: Back would leave the page and no
  *    guard can intercept that (the browser's own prompt is allowed).
  *
  * SIBLINGS REPLACE, CHILDREN NEST (§3.4): every layer records its
@@ -284,13 +289,41 @@ export function pushLayer(opts: LayerOptions): LayerHandle {
 }
 
 /** Remove a layer (idempotent). Descendants are force-closed first —
- *  synchronously, without their close callbacks: their DOM dies with
- *  the parent's container (children-nest, §3.4). The owner calls this
- *  at the end of its leave transition; focus returns to the opener if
- *  the layer held it. */
+ *  synchronously, without their close callbacks; their containers go
+ *  at once (children-nest, §3.4). The owner calls this at the end of
+ *  its leave transition; focus returns to the opener if the layer held
+ *  it. */
 export function popLayer(handle: LayerHandle): void {
+  popInternal(handle as LayerEntry, true)
+}
+
+/** Pop a layer whose surface still has an EXIT to play (the fix round's
+ *  P2-3, the TorSheet exit): the entry leaves the stack AT ONCE — inert
+ *  lifts, focus returns, Esc is free, the discard hook fires, exactly as
+ *  `popLayer` — but the layer's body container STAYS mounted until the
+ *  owner calls the returned `release()`. An exit that runs inside a
+ *  detached container is an exit nobody sees (the landing's second-open
+ *  fix parked the sheet's container on the popped root, and the sheet's
+ *  slide-out vanished with it). Descendants still go at once. Returns
+ *  null when the handle was already closed; `release` is idempotent,
+ *  and the owner MUST call it (after its transition, or a cap timer). */
+export function popLayerKeepingRoot(handle: LayerHandle): (() => void) | null {
   const entry = handle as LayerEntry
-  if (entry.closed) return
+  if (entry.closed) return null
+  const inStack = popInternal(entry, false)
+  let pending = inStack
+  if (!inStack) entry.root.remove()
+  return () => {
+    if (!pending) return
+    pending = false
+    entry.root.remove()
+  }
+}
+
+/** the pop itself; `removeRoot` false leaves the popped entry's own
+ *  container mounted (popLayerKeepingRoot) */
+function popInternal(entry: LayerEntry, removeRoot: boolean): boolean {
+  if (entry.closed) return false
   const idx = stack.indexOf(entry)
   if (idx !== -1) {
     // descendants first, bottom-up order irrelevant (their containers
@@ -312,12 +345,18 @@ export function popLayer(handle: LayerHandle): void {
         e.closed = true
         stack.splice(i, 1)
         e.root.remove()
+        // a force-closed descendant's ask dies with it (the fix round's
+        // P2-4): the entry is gone, so it may no longer be "the asked
+        // one" — a stale askedEntry answered for a dead layer (a late
+        // Keep on it reached the keep hook, which clears whatever
+        // traversal is blocked RIGHT NOW)
+        if (askedEntry === e) resetAsked()
       }
     }
     const hadFocus = entry.root.contains(document.activeElement)
     entry.closed = true
     stack.splice(stack.indexOf(entry), 1)
-    entry.root.remove()
+    if (removeRoot) entry.root.remove()
     refreshBeforeunload()
     // INERT LIFTS BEFORE FOCUS RETURNS (the S5 GUI's final UX check,
     // 2026-11-26): `opener.focus()` ran while #app was still inert, so
@@ -338,6 +377,7 @@ export function popLayer(handle: LayerHandle): void {
   }
   if (stack.length === 0) uninstallEscListener()
   fireChange()
+  return idx !== -1
 }
 
 /** the open stack, top last (a read-only view for tests/devtools) */
@@ -421,6 +461,18 @@ export function setDirtyDiscardHook(fn: (() => void) | null): void {
   dirtyDiscardHook = fn
 }
 
+/** is a discard hook wired? (The fix round's P2-6 ruling — the fallback
+ *  wins.) An owed Discard pops the layer and lets `popLayer` fire the
+ *  hook, which replays the traversal and — through the route — tells the
+ *  host to close. With NO hook (a standalone host, a harness that never
+ *  ran App.vue's wiring) nothing would ever tell it: the sheet would be
+ *  out of the stack and still `open`, with no layer — no Esc, no inert.
+ *  Such a host must be told through its own close instead, like any
+ *  un-owed Discard; an owner reads this before it trusts the replay. */
+export function dirtyDiscardHookInstalled(): boolean {
+  return dirtyDiscardHook !== null
+}
+
 /** install the keep hook (App.vue wires it to the binding's
  *  clearBlockedTraversal: "Keep editing" declines the ask, and the
  *  blocked traversal it answered is no longer owed) */
@@ -473,20 +525,31 @@ function markAsked(entry: LayerEntry, replayOwed = false): void {
   askedReplayOwed = replayOwed
 }
 
-function fireDiscardIfAsked(entry: LayerEntry): void {
-  if (askedEntry !== entry) return
+function resetAsked(): void {
   askedEntry = null
   askedReplayOwed = false
+}
+
+function fireDiscardIfAsked(entry: LayerEntry): void {
+  if (askedEntry !== entry) return
+  resetAsked()
   dirtyDiscardHook?.()
 }
 
 /** Ask the topmost dirty layer (its inline "Discard changes?" UI via
  *  `onDirtyAsk` — never a native confirm). True when a layer was asked;
  *  the router binding cancels the traversal either way so the ask can
- *  be answered before anything moves. `replayOwed` is the Forward
- *  branch's declaration (the binding sets its blocked delta for it):
- *  a blocked PUSH passes nothing — its Discard closes through the
- *  owner and re-issues no navigation. */
+ *  be answered before anything moves. `replayOwed` is the caller's own
+ *  declaration and is taken LITERALLY, ask or re-ask: the Forward branch
+ *  passes true (its Discard replays, the blocked delta is what closes
+ *  the layer), the push branch passes nothing — and the binding records
+ *  no delta for a push, so an ask it re-shows must say "owes nothing"
+ *  again. (No idempotency guard here, on purpose: the two records — this
+ *  flag and the binding's blocked delta — are written together, and a
+ *  preserved "owed" over a dropped delta is a URL-backed owner popping
+ *  its layer for a replay that never comes. Esc is the one re-ask that
+ *  owes the guard, in `onEsc`: it blocks no traversal, so it changes
+ *  nothing.) */
 export function askTopDirtyLayer(replayOwed = false): boolean {
   const top = topDirtyEntry()
   if (!top) return false
@@ -662,7 +725,12 @@ export function escHeldByEntry(target: EventTarget | null): boolean {
 }
 
 function onEsc(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || event.defaultPrevented) return
+  // AN IME's ESC IS THE IME's (the fix round's P2-2; TorInput's own
+  // guard, at the stack too): the key that ends a composition reports
+  // as key "Escape" with isComposing (Firefox always; Chrome's keyCode
+  // 229). It cancels the composition — never the layer, never an ask —
+  // and is left unconsumed for the input.
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
   if (stack.length === 0) return
   if (escHeldByEntry(event.target)) return // the entry's own Esc: not consumed, never prevented
   const top = stack.at(-1)
@@ -673,8 +741,16 @@ function onEsc(event: KeyboardEvent): void {
   // consumption of that Esc.
   event.preventDefault()
   if (top.dirty && top.dirty()) {
-    // Esc owes no replay: the owner's Discard closes through its host
-    markAsked(top)
+    // RE-ASKING IS IDEMPOTENT (the fix round's P1): Esc blocks no
+    // traversal, so it has no say in what the ask OWES. Only a
+    // traversal's block sets that (closeTopForTraversal, the binding's
+    // askTopDirtyLayer branches) — when the showing ask is already this
+    // layer's, its flag stands; otherwise this Esc's ask owes nothing
+    // and the owner's Discard closes through its host. (The old bare
+    // mark un-owed a Back's ask: the Discard then emitted `close`, the
+    // host wrote the URL, and popLayer's hook replayed the still-blocked
+    // traversal — two navigations for one Discard.)
+    markAsked(top, askedEntry === top && askedReplayOwed)
     top.onDirtyAsk?.()
     return
   }

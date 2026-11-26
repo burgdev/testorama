@@ -50,11 +50,27 @@
  *    blocked page push, a Back over a view-state sheet — and the
  *    Discard IS the close: the sheet emits `close` and the host writes
  *    the URL as it does for every other close path.
+ *  THE FALLBACK WINS (the fix round's P2-6, the master's ruling): the
+ *  replay path needs BOTH the layer and a wired discard hook — popLayer
+ *  is what fires the hook. Without either (a standalone host, a harness
+ *  that never ran App.vue's wiring; a layer already gone) nothing would
+ *  ever tell the host, and it would be left with an on-screen sheet
+ *  that has no layer — no Esc, no inert. Then the owed Discard is the
+ *  close like any un-owed one: a host is never abandoned.
  */
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { NDrawer } from 'naive-ui'
 import TorIcon from '@/components/ui/TorIcon.vue'
-import { dirtyAskReplayOwed, popLayer, pushLayer, layerOf, resolveDirtyAsk, type LayerHandle } from '@/components/ui/layers'
+import {
+  dirtyAskReplayOwed,
+  dirtyDiscardHookInstalled,
+  popLayer,
+  popLayerKeepingRoot,
+  pushLayer,
+  layerOf,
+  resolveDirtyAsk,
+  type LayerHandle,
+} from '@/components/ui/layers'
 
 const props = withDefaults(
   defineProps<{
@@ -133,6 +149,11 @@ function showAsk(): void {
 /** every USER close path funnels here: a dirty sheet asks instead
  *  (§7.3); otherwise the host closes through `close` */
 function requestClose(): void {
+  // THE EXIT RACE (fix round 3, P1): during the leave the layer is gone
+  // and the mask / back row / × are still on screen — a tap then must
+  // neither re-show the ask (it would greet the NEXT open) nor emit a
+  // second close
+  if (!props.open || !layer) return
   if (props.dirty?.()) {
     showAsk()
     return
@@ -160,17 +181,69 @@ function onDiscard(): void {
   const entry = layer
   askVisible.value = false
   askReturnFocus = null
-  if (entry && dirtyAskReplayOwed(entry)) {
+  // THE FALLBACK WINS (the header): the replay reaches the host ONLY
+  // through popLayer's hook — no layer or no hook, and the host would
+  // keep `open` true over a sheet that is out of the stack
+  if (entry && dirtyAskReplayOwed(entry) && dirtyDiscardHookInstalled()) {
     layer = null
     // the teleport target STAYS on the popped root (see the close branch:
     // nulling it parked Naive's container on <body> and made the next
     // open inert); the sheet leaves the screen with the Discard, and the
     // replayed traversal is what tells the host
-    popLayer(entry)
+    closeLayer(entry)
   } else {
     emit('close')
   }
   emit('discard')
+}
+
+/* ── THE EXIT (the fix round's P2-3 — a regression of the landing,
+ * restored) ──────────────────────────────────────────────────────────
+ *
+ * Measured on the pre-landing tree (d2ca8b2a): a closed sheet slid out
+ * over ~200ms and its mask faded (Naive's own leave: the drawer's
+ * `slide-in-from-*-transition-leave`, the mask's fade — NDrawer has no
+ * `animated` prop in 2.45, so `:animated="false"` switches nothing
+ * off). It played by accident, on the container the close re-teleported
+ * to <body>. The landing kept that container on the popped root (the
+ * second-open fix) — and the root went with the pop, so the exit played
+ * in a detached tree and the sheet simply vanished (22ms after the
+ * click at the landing).
+ *
+ * Restored on purpose: the LAYER leaves the stack at once (inert lifts,
+ * focus returns, Esc is free, the hooks fire — nothing waits on the
+ * animation) while the popped ROOT outlives the drawer's leave, and is
+ * released when NDrawer reports `after-leave` (a cap timer backstops a
+ * leave that never reports). Normal motion only: under
+ * prefers-reduced-motion the root goes with the pop — nothing plays. */
+const EXIT_CAP_MS = 400
+let releaseRoot: (() => void) | null = null
+let releaseTimer: ReturnType<typeof setTimeout> | undefined
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** every close path's pop (the host's close, the owed Discard) */
+function closeLayer(entry: LayerHandle): void {
+  // an exit still waiting from an earlier close: let its root go now
+  clearTimeout(releaseTimer)
+  const earlier = releaseRoot
+  releaseRoot = null
+  earlier?.()
+  if (prefersReducedMotion()) {
+    popLayer(entry)
+    return
+  }
+  releaseRoot = popLayerKeepingRoot(entry)
+  if (releaseRoot) releaseTimer = setTimeout(releaseRoot, EXIT_CAP_MS)
+}
+
+function onDrawerAfterLeave(): void {
+  clearTimeout(releaseTimer)
+  const release = releaseRoot
+  releaseRoot = null
+  release?.()
 }
 
 watch(
@@ -183,12 +256,20 @@ watch(
         urlBacked: !props.viewState,
         focusOnOpen: true,
         container: 'viewport',
-        dirty: props.dirty,
+        // READ LIVE (the fix round's P2-5): the stack keeps this function
+        // for the sheet's whole life, so it must read the PROP, not a
+        // snapshot of it — a host that swaps or drops its `dirty` while
+        // the sheet is open is obeyed by the ask and by the Back guard
+        // alike (at the landing this captured `props.dirty` once)
+        dirty: () => props.dirty?.() ?? false,
         onDirtyAsk: () => showAsk(),
         close: () => requestClose(),
       })
       layer = entry
       teleportTarget.value = entry.root
+      // a fresh open never inherits an earlier ask
+      askVisible.value = false
+      askReturnFocus = null
     } else if (!open && layer) {
       const entry = layer
       layer = null
@@ -202,13 +283,17 @@ watch(
       // root carrying the attribute, and the SECOND open of any sheet
       // was unclickable. The popped root is a fine parking place.
       askVisible.value = false
-      popLayer(entry)
+      askReturnFocus = null
+      closeLayer(entry)
     }
   },
   { immediate: true },
 )
 
 onBeforeUnmount(() => {
+  clearTimeout(releaseTimer)
+  releaseRoot?.()
+  releaseRoot = null
   if (layer) {
     const entry = layer
     layer = null
@@ -216,11 +301,25 @@ onBeforeUnmount(() => {
   }
 })
 
-/** the mask tap — a click landing inside ANY registered layer above
- *  the sheet (an action popover pinned in the payload) is not a mask
- *  tap (the clickoutside directive fires for it; the TorDialog twin) */
+/** the mask tap — ONLY a press on THIS sheet's own mask node (the
+ *  TorDialog twin's S6b finding, met again by the fix round's pin: a
+ *  bottom sheet's mask tap did NOTHING — measured live on the landing's
+ *  tree). With the mask on (the sheet's default) NDrawer emits
+ *  `mask-click` from the mask's own click handler, so the event already
+ *  names the target; the old `layerOf(target)` guard read the mask as
+ *  "inside a layer" — the sheet's OWN — and swallowed every genuine
+ *  tap. Should a host turn the mask off, Naive's clickoutside fallback
+ *  fires for any outside press, and a press inside a layer stacked
+ *  above (an action popover pinned in the payload) is not a mask tap. */
 function onMaskClick(ev: MouseEvent): void {
-  if (ev.target instanceof Element && layerOf(ev.target)) return
+  if (!layer) return // the leave: the mask is still clickable, the sheet is not open
+  if (!(ev.target instanceof Element)) return
+  const mask = frameEl.value?.closest('.n-drawer-container')?.querySelector('.n-drawer-mask')
+  if (mask) {
+    if (!mask.contains(ev.target)) return // the mask is on: only its own node is a mask tap
+  } else if (layerOf(ev.target)) {
+    return // the mask is off: a press inside a layer stacked above is not a mask tap
+  }
   requestClose()
 }
 
@@ -264,6 +363,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
       minWidth: 0,
     }"
     @mask-click="onMaskClick"
+    @after-leave="onDrawerAfterLeave"
   >
     <div
       ref="frameEl"
@@ -326,19 +426,22 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
         <slot />
       </div>
       <!-- THE INLINE DIRTY ASK (§7.3, the TorDialog contract): never a
-           native confirm; the safe action takes the focus -->
+           native confirm; the safe action takes the focus. ONE look with
+           the dialog — the shared .tor-ask rules in base.css (the danger
+           strip, the rise-in, the hit targets); this sheet adds only its
+           home-indicator band -->
       <div
         v-if="askVisible"
-        class="tor-sheet-ask"
+        class="tor-ask tor-sheet-ask"
         data-testid="tor-sheet-ask"
         role="alertdialog"
         :aria-label="dirtyLabel"
       >
-        <span class="tor-sheet-ask-text">{{ dirtyLabel }}</span>
-        <span class="tor-sheet-ask-actions">
+        <span class="tor-ask-text">{{ dirtyLabel }}</span>
+        <span class="tor-ask-actions">
           <button
             type="button"
-            class="tor-btn ghost small"
+            class="tor-btn ghost small tor-hit"
             data-ask-keep
             @click="onKeep()"
           >
@@ -346,7 +449,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
           </button>
           <button
             type="button"
-            class="tor-btn danger small"
+            class="tor-btn danger small tor-hit"
             data-ask-discard
             @click="onDiscard()"
           >
@@ -456,31 +559,21 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
   flex: 1 1 0;
   min-height: 0;
 }
-/* THE INLINE ASK (the TorDialog contract): the bar closes the frame,
- * on the raised surface over the default border — and it owns the
- * safe-area band while it shows (the body's own band would otherwise
- * open a gap above it) */
+/* THE INLINE ASK: the strip's look is the SHARED .tor-ask (base.css —
+ * one look with TorDialog: the danger surface and border, the 600 label,
+ * the rise-in, the hit targets); it owns the safe-area band while it
+ * shows (the body's own band would otherwise open a gap above it) */
 .tor-sheet-asking .tor-sheet-body {
   padding-bottom: 0;
 }
 .tor-sheet-ask {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  padding: var(--tor-space-2) var(--tor-space-3)
-    calc(var(--tor-space-2) + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--color-border-default);
-  background: var(--color-bg-raised);
+  padding-bottom: calc(var(--tor-space-2) + env(safe-area-inset-bottom));
 }
-.tor-sheet-ask-text {
-  flex: 1 1 auto;
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-}
-.tor-sheet-ask-actions {
-  display: flex;
-  gap: var(--tor-space-2);
+@media (pointer: coarse) {
+  /* the shared bar grows to host the 44px hit inset — so does the band */
+  .tor-sheet-ask {
+    padding-bottom: calc(var(--tor-space-3) + env(safe-area-inset-bottom));
+  }
 }
 /* THE BOTTOM MENU SHEET (fix-audit-cluster-3): the frame caps at the
  * viewport (a 52-item menu must not overflow off-screen) and the
@@ -501,10 +594,19 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
 
 <style>
 /* UNSCOPED on purpose (the BottomBar precedent): NDrawer portals its
- * panel outside scoped reach. The reveal preset (base.css) carries
- * the panel: the slide is Naive's own and it is OFF above; the frame
- * fades+rises through the token preset instead, reduced-motion
- * included (§6.2: spatial tier, 320ms; §6.4: the 80ms fade).
+ * panel outside scoped reach.
+ *
+ * WHAT ACTUALLY MOVES (measured in the fix round on this tree and the
+ * one before it — the old note here said the slide was OFF; it never
+ * was): NDrawer has no `animated` prop in 2.45, so `:animated="false"`
+ * on the tag switches nothing off and Naive's own slide IS on. The
+ * ENTER is Naive's 0.3s slide-in (from the right, the bottom placement
+ * from below) beside the frame's token preset below (the rise: §6.2's
+ * spatial tier, 320ms; the 80ms fade under reduced motion). The EXIT
+ * is Naive's 0.2s slide-out with the mask's fade, playing in the popped
+ * root that outlives the leave (the EXIT block in the script); under
+ * reduced motion the script drops the root with the pop, so nothing
+ * plays.
  *
  * THE SCRIM (fix-audit-cluster-3, finding 4): Naive paints the same
  * 30%-black mask in both schemes — a measured ~31% relative dim in

@@ -169,7 +169,7 @@ function noteDirty(): boolean {
     <!-- the dirty-guard demo (the TorDialog contract): `dirty` guards
          EVERY close path; the ask renders inside the sheet -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line -->
-    <TorSheet url-key="sg-dirty" :open="dirtyOpen" title="Edit the note" label="Edit the sheet note" back-name="Overview" :dirty="noteDirty" data-testid="sg-sheet-dirty" @close="closeDirty()" @discard="discards += 1">
+    <TorSheet url-key="sg-dirty" :open="dirtyOpen" title="Edit the note" label="Edit the sheet note" back-name="Overview" :dirty="noteDirty" dirty-label="Discard the unsaved note?" data-testid="sg-sheet-dirty" @close="closeDirty()" @discard="discards += 1">
       <div class="sheet-demo">
         <label class="sheet-field">
           <span>Note (edit me, then press Esc)</span>

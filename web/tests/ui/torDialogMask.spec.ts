@@ -1,3 +1,4 @@
+/* eslint-disable vue/one-component-per-file -- inline one-off test hosts (pre-existing at HEAD; the rule is new) */
 /**
  * The TorDialog mask-tap oracle (fix-tordialog-mask, the ledgered S6b
  * finding): `onMaskClick`'s `layerOf(ev.target)` guard read the mask

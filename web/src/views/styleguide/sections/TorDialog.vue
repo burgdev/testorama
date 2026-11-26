@@ -46,7 +46,7 @@ function saveForm(): void {
     <h2>TorDialog</h2>
     <p class="sec-note">
       The act rung: a form or an irreversible confirmation. NModal under the layer stack (trap/auto-focus off),
-      never in the URL (Back still closes it), the inline "Discard changes?" ask on dirty input.
+      never in the URL (Back still closes it), the inline ask on dirty input (the demo names what is lost: "Discard the unsaved note?").
     </p>
 
     <h3>A form dialog</h3>
@@ -144,7 +144,7 @@ function saveForm(): void {
     <!-- the dirty dialog: the inline ask wired through the layer
          stack's dirty contract -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line -->
-    <TorDialog v-model:open="dirtyOpen" transient title="Edit the profile note" :dirty="dirty" data-testid="sg-dialog-dirty">
+    <TorDialog v-model:open="dirtyOpen" transient title="Edit the profile note" :dirty="dirty" dirty-label="Discard the unsaved note?" data-testid="sg-dialog-dirty">
       <div class="fields">
         <label class="field">
           <span>Note (edit me, then press Esc)</span>

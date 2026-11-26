@@ -26,7 +26,7 @@ a pane or a fullscreen); never `window.confirm`/`alert`/`prompt` (L18).
 | `transient` | `boolean` | `true` | dialogs are transient BY TYPE — never URL-backed (the L19 marker) |
 | `width` | `number` | `560` | max panel width ≥641 (§7.7: 560 forms / 640 filter dialogs) |
 | `dirty` | `() => boolean` | — | declare unsaved input — the §7.3 guard |
-| `dirtyLabel` | `string` | `'Discard changes?'` | the ask's wording |
+| `dirtyLabel` | `string` | `'Discard changes?'` | the ask's wording — NAME what is lost (`'Discard the unsaved note?'`); the default is the fallback |
 
 Emits `update:open`, `close` (both after the leave begins) and
 `discard` (the ask's Discard was answered). Slots: `default` (the
@@ -49,13 +49,26 @@ scrolling body), `footer` (the action row).
   (settle, then `router.go(delta)`). `TorSheet` carries the same
   contract (the [TorSheet](TorSheet.md) chapter); its URL-backed
   Discard closes through the replayed traversal when a traversal owed
-  it, the one place the two differ.
-- **Esc in a text field**: a dialog's text fields are `TorInput` — a
-  filled field clears on the first Esc and the dialog STAYS; the next
-  Esc closes it (or asks, when dirty). An empty field's Esc closes on
-  the first press. A raw `<input>` never held that first Esc: before
-  2026-11-26 the stack granted it to every filled entry and nothing
-  cleared, so Esc in a filled field did nothing at all (the
+  it, the one place the two differ. Esc over a showing ask re-shows it
+  and never changes what it owes (only a traversal's block sets that).
+- **The ask is ONE look, shared with `TorSheet`** (base.css `.tor-ask`):
+  the danger family owns the strip — the danger surface over the
+  danger border — the label in primary ink at 600, and a rise-in on
+  the fast token (120ms: a stop never makes the user wait; the 80ms
+  fade alone under reduced motion). Keep editing is a `ghost`, Discard
+  a `tor-btn danger` (the ghost anatomy in the danger ink — a global
+  rule since the fix round; it used to render as a browser-default
+  button); both wear `tor-hit`, the 44px coarse-pointer floor, and a
+  coarse pointer parts them by a wider gap. Pass `dirtyLabel` that
+  names the object ("Discard the unsaved note?").
+- **Esc in a text field**: put `TorInput` in a dialog — a filled field
+  clears on the first Esc and the dialog STAYS; the next Esc closes it
+  (or asks, when dirty). An empty field's Esc closes on the first
+  press. (The migration is pending: at this writing no product dialog
+  carries one yet.) A raw `<input>` never holds that first Esc —
+  before 2026-11-26 the stack granted it to every filled entry and
+  nothing cleared, so Esc in a filled field did nothing at all; since
+  then a raw filled field's Esc is the stack's at once (the
   [TorInput](TorInput.md) chapter).
 - Compact (≤640): full screen — header (title · ×), scrolling body,
   sticky action footer above the safe area.
