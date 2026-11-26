@@ -68,6 +68,15 @@ activate result links to the guide's "Add the detector to a policy".
 Found by the Esc/sheet lane (2026-11-26) while isolating its gates: the
 same 16 lines fail at pure HEAD. Not touched; needs its own look.
 
+## The OpenAPI emitter documents no 404 for `{project}`-only routes
+
+Found by the policy picker's server lane (2026-11-26): the emitter adds
+a 404 response only to routes carrying `{id}`, `{testRun}` or `{case}`,
+so a route with `{project}` alone documents no 404 although its handler
+answers one. Pre-existing for every such route; the two detection-policy
+reads follow the same shape. The fix belongs in the emitter, in its own
+change.
+
 ## The sheet's unsaved-changes guard (design-system follow-up)
 
 TorSheet lacks the dirty-guard TorDialog carries; the authoring GUI
