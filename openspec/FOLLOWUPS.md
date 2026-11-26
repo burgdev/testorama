@@ -90,14 +90,16 @@ detector was refused as a regex timeout. Both are production questions
 for the owner: a CPU-time or job-count retire policy, and a regex budget
 that does not count the host's own stalls. The owner's call.
 
-## Four rail-spec tests fail at HEAD (not this session's changes)
+## Five web-spec tests fail at HEAD (not this session's changes)
 
 Found by the master's A/B on 2026-11-26, failing identically on
 pristine HEAD and with the icon patch, in isolation: `navRailGeometry`
 expects `--tor-nav-rail-w: 56px` in the token block (1 test);
 `navRailOwnerRound` has three (the popover's `.nav-info-tip` is expected
 `position: absolute`; two empty wrappers: the mini button and the
-popover on open). They are in the long-standing full-vitest red set.
+popover on open). And `runGlobalsParity` fails one ("our mirror: the fold carries the
+same structure": a computed in `useOverlayRoute` reads `route.query`
+with no route in the mount). They are in the long-standing full-vitest red set.
 Someone landed the nav work without these or the specs outlived it.
 
 ## Smaller controls at 390, outside the icon change

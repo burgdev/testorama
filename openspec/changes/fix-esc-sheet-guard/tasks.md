@@ -10,7 +10,7 @@
 - [x] 8. Landed: `e9188f38`, 18 files by pathspec from the isolated tree.
 - [x] 9. The fresh-context code review of `e9188f38`: FIX-FIRST — one P1, five P2.
 - [x] 10. The opus UI review live at 1440 and 390, both themes, from a pristine `git archive` build of `e9188f38` (also the pristine-HEAD verification: `vue-tsc -b` clean, vite built): FIX-FIRST — one P0, three P1, three P2. Report: `_work/ds-followups/review-ui/README.md`.
-- [ ] 11. Fix round 1. ZONE: `ui/layers.ts`, `ui/TorSheet.vue`, `ui/TorDialog.vue` (its ask bar), `ui/TorInput.vue`, `useLayerRouter.ts`, `styles/base.css`, `tests/ui/**`, `tests/nav/primitives.spec.ts`, the `TorInput` / `TorDialog` / `TorSheet` styleguide sections and chapters. ORACLE: each pin red on HEAD's code, then green.
+- [ ] 11. Fix round 1. (the round was interrupted by the provider's five-hour usage cap at 19:40 on 2026-11-26; it continues on sonnet from the tree's state) ZONE: `ui/layers.ts`, `ui/TorSheet.vue`, `ui/TorDialog.vue` (its ask bar), `ui/TorInput.vue`, `useLayerRouter.ts`, `styles/base.css`, `tests/ui/**`, `tests/nav/primitives.spec.ts`, the `TorInput` / `TorDialog` / `TorSheet` styleguide sections and chapters. ORACLE: each pin red on HEAD's code, then green.
   - From the code review:
     - P1: Esc over an already-owed traversal ask resets the replay flag, so Discard closes twice (Back and Forward branches). Re-asking is idempotent.
     - P2: `onEsc` has no `isComposing` guard.

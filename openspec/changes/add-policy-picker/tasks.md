@@ -223,7 +223,7 @@ what must be true). Commands go through `just` only. Nobody commits.
   - ZONE: none beyond the above (evidence goes in the report).
   - ORACLE: `just check` and `just web` exit 0; the screenshot set
     named in the handoff report; the UI review's verdict recorded.
-- [ ] 19. SERVER HALF, FIX ROUND 1. The fresh-context code review returned
+- [ ] 19. SERVER HALF, FIX ROUND 1. (the round was interrupted by the provider's five-hour usage cap at 19:40 on 2026-11-26; it continues on sonnet from the tree's state) The fresh-context code review returned
   FIX-FIRST: two P1 and five P2. ZONE: Zone S (the thirteen files of the
   server half's pathspec). ORACLE: each strengthened pin red against the
   break it guards, then green.
@@ -243,7 +243,7 @@ what must be true). Commands go through `just` only. Nobody commits.
   - P2: the seam matches the key argument, not a substring.
   - Not blocking: the oracle's cost (§3.3 item 12).
 - [ ] 20. The re-review of the server half after fix round 1.
-- [ ] 21. WEB HALF, FIX ROUND 1. The fresh-context code review returned
+- [ ] 21. WEB HALF, FIX ROUND 1. (the round was interrupted by the provider's five-hour usage cap at 19:40 on 2026-11-26; it continues on sonnet from the tree's state) The fresh-context code review returned
   FIX-FIRST: two P1, five P2. ZONE: the web half's pathspec (tasks 7
   to 15); the two files shared with the icon lane by minimal in-place
   edits only. ORACLE: each fix pinned red, then green.
