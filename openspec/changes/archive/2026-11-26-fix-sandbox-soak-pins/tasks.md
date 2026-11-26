@@ -12,5 +12,11 @@
   still covered. ORACLE: the measured quiet CPU per job times sixteen;
   green under fourteen burners.
 - [x] 8. The re-review (sonnet) after round 2: APPROVED. Four nits: three comment lines were corrected at landing (the per-job figures now match the record; "a coin flip" became "near the limit"); the fourth, a rare leak in `e2e_test.go` when its build fails, is ledgered (outside this change).
-- [ ] 9. Land by pathspec, then the dated correction note in the archived change (`oracle-sweep.md` §3 said "codegen ×1", now ×3; the two files; the cause).
-- [ ] 10. Archive.
+- [x] 9. Land by pathspec, then the dated correction note in the archived change (`oracle-sweep.md` §3 said "codegen ×1", now ×3; the two files; the cause).
+- [x] 10. Archive
+
+Landed at `6197d73d` and verified on a pristine `git archive` of that
+commit: `go vet ./cmd/...` clean, the e2e soak, the adversarial list and
+the sibling soak green, and no e2e binary directory left behind. The
+delta stays in the archive unsynced, like the earlier archives; the
+owner may call for a sync.
