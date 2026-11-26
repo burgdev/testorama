@@ -63,6 +63,11 @@ the js:* entries resolved against the detectors table, the cross-org
 400 surfaced, the kill-switch-off state honored). Until it lands, the
 activate result links to the guide's "Add the detector to a policy".
 
+## Pre-existing: `tests/defectsFrameV3.spec.ts` fails 16 tests at pure HEAD
+
+Found by the Esc/sheet lane (2026-11-26) while isolating its gates: the
+same 16 lines fail at pure HEAD. Not touched; needs its own look.
+
 ## The sheet's unsaved-changes guard (design-system follow-up)
 
 TorSheet lacks the dirty-guard TorDialog carries; the authoring GUI
