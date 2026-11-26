@@ -92,10 +92,18 @@ func TestSettingsLockedEnvWins(t *testing.T) {
 
 func TestSettingsNameValidation(t *testing.T) {
 	s := NewSettings(settingsDB(t), nil)
-	for _, bad := range []string{"", "with space", "a/b", "ünïcode", strings.Repeat("x", 200)} {
+	for _, bad := range []string{"", "with space", "a/b", "ünïcode", strings.Repeat("x", 200),
+		":leading", "trailing:", "a::b" /* the colon never leads, trails, or repeats */} {
 		if _, err := s.Set(context.Background(), bad, "v", false, "admin", ""); err == nil {
 			t.Errorf("bad name %q accepted", bad)
 		}
+	}
+	// THE SCOPED ROWS are admitted (the S5 docs lane's finding: the admin
+	// API refused the breaker's own documented manual-reset name because
+	// of its colons) — the exact row an operator writes to reset a circuit
+	const reset = "triage.detector.breaker:org_01HXXXX:det_01HYYYY"
+	if _, err := s.Set(context.Background(), reset, `{"resetAt": 1}`, false, "admin", ""); err != nil {
+		t.Fatalf("the breaker manual-reset row must be settable over the admin API: %v", err)
 	}
 }
 

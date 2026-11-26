@@ -33,6 +33,7 @@ Turn a stream of failures into a short list of known problems, each
 with a state, an owner trail, and tracker links.
 
 - **[Defects](defects.md)**: the triage queue and the defect registry
+- **[JS detectors](js-detectors.md)**: your own grouping rule as a small script, and the sandbox it runs in
 
 </div>
 

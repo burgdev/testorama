@@ -80,15 +80,26 @@ func NewSettings(d *db.DB, audit AuditFunc) *Settings {
 	}
 }
 
+// validSettingName admits the operator-authored setting keys. The colon
+// is the house SEPARATOR for scoped rows (triage.detector.breaker:<org>:<row>
+// is the breaker's manual-reset row — the S5 docs lane found the admin API
+// refusing the very name the breaker documents). The scoped rows keep
+// their dotted prefix; the colon never leads and never repeats.
 func validSettingName(name string) error {
 	if name == "" || len(name) > 128 {
 		return fmt.Errorf("invalid setting name %q", name)
 	}
-	for _, c := range name {
-		if !(c == '.' || c == '-' || c == '_' || (c >= 'a' && c <= 'z') ||
+	for i, c := range name {
+		if !(c == '.' || c == '-' || c == '_' || c == ':' || (c >= 'a' && c <= 'z') ||
 			(c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
-			return fmt.Errorf("invalid setting name %q (want [a-zA-Z0-9._-])", name)
+			return fmt.Errorf("invalid setting name %q (want [a-zA-Z0-9._:-])", name)
 		}
+		if c == ':' && (i == 0 || i == len(name)-1) {
+			return fmt.Errorf("invalid setting name %q (a colon never leads or trails)", name)
+		}
+	}
+	if strings.Contains(name, "::") {
+		return fmt.Errorf("invalid setting name %q (no empty scope segments)", name)
 	}
 	return nil
 }

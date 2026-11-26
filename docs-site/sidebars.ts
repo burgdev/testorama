@@ -25,6 +25,7 @@ const sidebars: SidebarsConfig = {
         'guides/compare',
         'guides/testcases',
         'guides/defects',
+        'guides/js-detectors',
         'guides/dashboards',
         'guides/metrics',
         'guides/quality-gates',
