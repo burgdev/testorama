@@ -409,3 +409,77 @@ describe('glyphLaw 8 — the lifecycle sources are exclusive (pin by source)', (
     }
   })
 })
+
+// ── glyphLaw 9 — no typed arrow in app UI (fix-icon-consistency fix round 1) ──
+// A dropdown caret is the registry's `chevron-down` (TorIcon, rung 12 or
+// 14), never a typed unicode character: the typed '▾' drew a second arrow
+// style right beside the registry chevrons (the owner's "style is not
+// always consistent"). The scan reads TEMPLATE element text only — a
+// comment, a code sample in a script string or a data arrow (↑ ↓ deltas)
+// is not a caret. The regex also catches the HTML-entity spellings.
+const TYPED_CARET = /[▾▸▴▼▲⌄⏷⏶˅˄]|&#(?:9662|9656|9652|9660|9650|x25be|x25b8|x25b4|x25bc|x25b2);|&(?:blacktriangledown|blacktriangleright|blacktriangle);/i
+
+/**
+ * Template element text that is JUST a caret glyph. The template body is
+ * scanned as ONE string (comments blanked, newlines kept), so a caret on
+ * its own line (`<button>\n  ▾\n</button>`) is caught. Two arms:
+ *  1. text between `>` and `<` (the node's text, any number of lines);
+ *  2. string literals inside `{{ … }}` (`{{ open ? '▾' : '▸' }}`).
+ * LIMIT: a caret built in script (a computed returning '▾') is not a
+ * template site and is not scanned.
+ */
+export function typedCaretSites(file: string, content: string): string[] {
+  const at = Math.max(0, content.search(/^<template\b/m))
+  const lead = content.slice(0, at).split('\n').length - 1 // lines before the template
+  const tpl = content.slice(at)
+  const end = tpl.lastIndexOf('</template>')
+  const body = (end < 0 ? tpl : tpl.slice(0, end)).replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '))
+  const lines = new Set<number>()
+  const lineOf = (offset: number) => lead + body.slice(0, offset).split('\n').length
+  const scan = (re: RegExp, pick: (m: RegExpMatchArray) => { text: string; off: number }) => {
+    for (const m of body.matchAll(re)) {
+      const { text, off } = pick(m)
+      const g = new RegExp(TYPED_CARET.source, 'gi')
+      for (const c of text.matchAll(g)) lines.add(lineOf(off + c.index!))
+    }
+  }
+  // arm 1: text runs between > and <
+  scan(/>([^<>]*)</g, (m) => ({ text: m[1]!, off: m.index! + 1 }))
+  // arm 2: quoted literals inside {{ }}
+  for (const m of body.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
+    const inner = m[1]!
+    for (const q of inner.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
+      const off = m.index! + 2 + q.index! + 1
+      for (const c of q[2]!.matchAll(new RegExp(TYPED_CARET.source, 'gi'))) lines.add(lineOf(off + c.index!))
+    }
+  }
+  return [...lines].sort((x, y) => x - y).map((n) => `${file}:${n}`)
+}
+
+describe('glyphLaw 9 — a caret is the registry chevron, never a typed glyph', () => {
+  it('the scan catches a planted typed caret (and ignores comments)', () => {
+    const planted = '<template>\n  <span class="c"\n  >▾</span>\n  <!-- Flat ▾ -->\n  <b>↑ 3</b>\n</template>'
+    expect(typedCaretSites('x.vue', planted)).toEqual(['x.vue:3'])
+    expect(typedCaretSites('y.vue', '<template><i>▾</i></template>')).toEqual(['y.vue:1'])
+    expect(typedCaretSites('z.vue', '<template><i>&#9662;</i></template>')).toEqual(['z.vue:1'])
+  })
+
+  it('catches a caret on its own line (multi-line element text)', () => {
+    const planted = '<template>\n  <div>\n    <button>\n      ▾\n    </button>\n  </div>\n</template>'
+    expect(typedCaretSites('m.vue', planted)).toEqual(['m.vue:4'])
+  })
+
+  it('catches a caret inside a {{ }} string literal', () => {
+    const planted = "<template>\n  <div>\n    <b>{{ open ? '▾' : '▸' }}</b>\n  </div>\n</template>"
+    expect(typedCaretSites('i.vue', planted)).toEqual(['i.vue:3'])
+    const multi = '<template>\n  <b>\n    {{\n      open ? "▴" : "ok"\n    }}\n  </b>\n</template>'
+    expect(typedCaretSites('j.vue', multi)).toEqual(['j.vue:4'])
+  })
+
+  it('no .vue template in src/ carries a typed caret', () => {
+    const hits = walkSrc()
+      .filter((f) => f.endsWith('.vue'))
+      .flatMap((f) => typedCaretSites(rel(f), read(f)))
+    expect(hits, 'use <TorIcon name="chevron-down" :size="12|14" /> (typed carets are forbidden)').toEqual([])
+  })
+})

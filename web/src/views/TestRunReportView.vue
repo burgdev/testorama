@@ -3763,7 +3763,11 @@ const durationText = computed(() => {
                           :size="12"
                         />
                         <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
-                        <span class="rp-caret">▾</span>
+                        <TorIcon
+                          class="rp-caret"
+                          name="chevron-down"
+                          :size="12"
+                        />
                       </button>
                     </template>
                     <div class="rp-pop-in">
@@ -3903,10 +3907,11 @@ const durationText = computed(() => {
                     />
                     <span class="rp-arrange-name">Group</span>
                     <span class="rp-arrange-val">{{ compactGroupLabel || '…' }}</span>
-                    <span
+                    <TorIcon
                       class="rp-caret"
-                      aria-hidden="true"
-                    >▾</span>
+                      name="chevron-down"
+                      :size="12"
+                    />
                   </button>
                 </template>
                 <div class="rp-pop-in rp-sort-pop">
@@ -3955,10 +3960,11 @@ const durationText = computed(() => {
                     />
                     <span class="rp-arrange-name">Sort</span>
                     <span class="rp-arrange-val">{{ orderLabel }}</span>
-                    <span
+                    <TorIcon
                       class="rp-caret"
-                      aria-hidden="true"
-                    >▾</span>
+                      name="chevron-down"
+                      :size="12"
+                    />
                   </button>
                 </template>
                 <div class="rp-pop-in rp-sort-pop">
@@ -4038,10 +4044,11 @@ const durationText = computed(() => {
                         :name="orderKey.endsWith(':desc') ? 'sort-down' : 'sort-up'"
                         :size="12"
                       />
-                      <span
+                      <TorIcon
                         class="rp-caret"
-                        aria-hidden="true"
-                      >▾</span>
+                        name="chevron-down"
+                        :size="12"
+                      />
                     </button>
                   </template>
                   <div class="rp-pop-in rp-sort-pop">
@@ -4099,10 +4106,11 @@ const durationText = computed(() => {
                         :name="orderKey.endsWith(':desc') ? 'sort-down' : 'sort-up'"
                         :size="12"
                       />
-                      <span
+                      <TorIcon
                         class="rp-caret"
-                        aria-hidden="true"
-                      >▾</span>
+                        name="chevron-down"
+                        :size="12"
+                      />
                     </button>
                   </template>
                   <div class="rp-pop-in rp-sort-pop">
@@ -6212,9 +6220,8 @@ const durationText = computed(() => {
   cursor: default;
 }
 .rp-caret {
-  /* 11px AUXILIARY (RECORDED USER RULING 2, reportTypeFloor ledger:
-   * glyphs/carets) */
-  font-size: var(--tor-text-2xs);
+  /* the registry's chevron-down at the 12 rung (not a typed glyph) */
+  flex: none;
   color: var(--color-text-muted);
 }
 .rp-qclear {

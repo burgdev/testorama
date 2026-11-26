@@ -929,7 +929,11 @@ const showExplainer = computed(
               data-testid="registry-category"
             >
               {{ catLabel }}
-              <span class="rl-caret">▾</span>
+              <TorIcon
+                class="rl-caret"
+                name="chevron-down"
+                :size="12"
+              />
             </button>
           </template>
           <div
@@ -991,7 +995,11 @@ const showExplainer = computed(
                 :size="12"
               />
               <span class="sort-text"><span class="sort-dim">Sort:</span> {{ SORT_LABELS[sortKey] }}</span>
-              <span class="rl-caret">▾</span>
+              <TorIcon
+                class="rl-caret"
+                name="chevron-down"
+                :size="12"
+              />
             </button>
           </template>
           <div
@@ -1911,7 +1919,7 @@ const showExplainer = computed(
   background: var(--color-accent-bg-subtle);
 }
 .rl-caret {
-  font-size: var(--tor-text-2xs);
+  flex: none;
   color: var(--color-text-muted);
 }
 /* S4: the menus ride TorPopover (its own panel chrome — overlay bg,

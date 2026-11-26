@@ -1220,11 +1220,9 @@ function select(node: TreeNode) {
               v-bind="tp"
             >
               <span class="tree-menu-label">{{ currentLabel }}</span>
-              <span
-                class="tree-menu-caret"
-                :class="{ open: menuOpen }"
-                aria-hidden="true"
-              >▾</span>
+              <span class="tree-menu-caret" :class="{ open: menuOpen }" aria-hidden="true">
+                <TorIcon name="chevron-down" :size="12" />
+              </span>
             </button>
           </template>
           <div class="tree-menu-list">
@@ -1572,11 +1570,10 @@ function select(node: TreeNode) {
   white-space: nowrap;
 }
 .tree-menu-caret {
+  /* a real box (the Allure icon root is display:contents — a rotation on it is dead) */
+  display: inline-flex;
   flex: none;
-  /* 11px AUXILIARY (RECORDED USER RULING 2, reportTypeFloor ledger:
-   * glyphs/carets) — the fix-status-styles sweep initially bumped
-   * this; the ruling's own examples put carets back at 2xs */
-  font-size: var(--tor-text-2xs);
+  /* the registry's chevron-down at the 12 rung (not a typed glyph) */
   color: var(--color-text-muted);
   transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }

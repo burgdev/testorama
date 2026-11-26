@@ -928,11 +928,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                   data-testid="cases-grouping"
                 >
                   <span class="groupsel-label">{{ tree ? 'By package' : 'Flat' }}</span>
-                  <span
-                    class="groupsel-caret"
-                    :class="{ open: groupMenuOpen }"
-                    aria-hidden="true"
-                  >▾</span>
+                  <span class="groupsel-caret" :class="{ open: groupMenuOpen }" aria-hidden="true">
+                    <TorIcon name="chevron-down" :size="12" />
+                  </span>
                 </button>
               </template>
               <div class="groupsel-pop">
@@ -1662,10 +1660,10 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   white-space: nowrap;
 }
 .groupsel-caret {
+  /* a real box (the Allure icon root is display:contents — a rotation on it is dead) */
+  display: inline-flex;
   flex: none;
-  /* fix-audit-cluster-3, finding 11: a TEXT glyph, not an icon —
-   * reads the 12px content floor (the sweep's minFont 11 '▾') */
-  font-size: var(--tor-text-min);
+  /* the registry's chevron-down at the 12 rung (not a typed glyph) */
   color: var(--color-text-muted);
   transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }

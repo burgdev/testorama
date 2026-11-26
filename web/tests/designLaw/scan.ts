@@ -829,7 +829,11 @@ export const LAW_SCANS: Record<LawId, Law> = {
    *  these freely, a commented-out bypass is not a bypass. The raw-id
    *  arm reads the `line-*` / `solid-*` ids from the context (the brand
    *  ids — `github`, `draggable` — are plain words and stay outside the
-   *  grammar). */
+   *  grammar). A template-string arm catches an id ASSEMBLED in a
+   *  template literal (`line-${x}` / `solid-${x}`, context-free: the
+   *  static head is the tell). What no static scan can catch: an id
+   *  FED from data (a variable, a table value, an API field) — only
+   *  its literal spelling or its template head is visible here. */
   L24: (files, ctx) => {
     const ids = (ctx?.allureIconIds ?? []).filter((id) => /^(?:line|solid)-/.test(id))
     const RAW_ID = ids.length
@@ -847,6 +851,7 @@ export const LAW_SCANS: Record<LawId, Law> = {
             /\ballureIcons\s*\./.exec(text) ??
             /lucide-vue-next/.exec(text) ??
             /\bSvgIcon\b/.exec(text) ??
+            /`(?:line|solid)-[^`]*\$\{/.exec(text) ??
             (RAW_ID ? RAW_ID.exec(text) : null)
           if (m) {
             out.push({
@@ -871,7 +876,10 @@ export const LAW_SCANS: Record<LawId, Law> = {
    *  exactly how `maximize` drew a dot in two compare headers while
    *  every other gate was green. And every static `:size` is one of the
    *  ladder rungs 12 / 14 / 16 / 20 / 24 (the prop is typed to the
-   *  union; the scan names the SITE at the gate). The registry is read
+   *  union; the scan names the SITE at the gate). The :size check sees
+   *  only a bare static digit (`:size="13"`): a ternary or any other
+   *  expression is NOT parsed here (no ternary parser) — vue-tsc
+   *  catches an off-union result at the build. The registry is read
    *  from TorIcon's source — the component is the contract, the source
    *  is the law. lib/dashboardCharts.ts is exempt from the `icon:` arm:
    *  its `icon: 'circle'` is an ECharts legend marker shape. */

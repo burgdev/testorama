@@ -193,6 +193,9 @@ const ALLURE_VIEWBOX_PATCH: Record<string, string> = {
   [allureIcons.lineFilesFile2]: '0 0 24 24',
   [allureIcons.lineAlertsAlertCircle]: '0 0 16 16',
   [allureIcons.lineGeneralEye]: '0 0 16 16',
+  // flag ships no viewBox and draws to 14.67 on the 16 grid: without the
+  // patch the 12 / 14 rungs clip it (fix-icon-consistency fix round 1)
+  [allureIcons.lineHelpersFlag]: '0 0 16 16',
 }
 
 /** The Allure COMPONENT icon id behind a registry name — for Allure's

@@ -342,6 +342,7 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
         '<template>',
         '  <div>',
         '    <PreactIsland :comp="SvgIcon" :island-props="{ id: allureIcons.lineGeneralEye, size: \'s\' }" />',
+        '    <TorIcon :name="`line-${kind}`" />', // an id assembled in a template string
         '  </div>',
         '</template>',
       ].join('\n')],
@@ -364,13 +365,13 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     const ctx = { allureIconIds: ['line-arrows-chevron-up-double', 'line-general-x-close', 'github'] }
     const hits = runLaw('L24', files, true, ctx)
     // every arm, counted, the SITE named: the SvgIcon import, the Lucide
-    // import, the raw id, the island
-    expect(hits.map((h) => h.line)).toEqual([2, 3, 4, 8])
+    // import, the raw id, the island, the template-string id
+    expect(hits.map((h) => h.line)).toEqual([2, 3, 4, 8, 9])
     expect(hits.every((h) => h.file === V)).toBe(true)
     expectClean('L24', files, C)
     expect(runLaw('L24', files, true, ctx).filter((h) => h.file === registry)).toHaveLength(0)
     // without the context the raw-id arm sleeps; the other arms still run
-    expect(runLaw('L24', files).map((h) => h.line)).toEqual([2, 3, 8])
+    expect(runLaw('L24', files).map((h) => h.line)).toEqual([2, 3, 8, 9])
   })
 
   it('L25: every literal TorIcon name resolves and every size sits on the ladder', () => {

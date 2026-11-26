@@ -37,8 +37,8 @@ const emit = defineEmits<{ filter: [token: string]; close: [] }>()
 interface Action {
   key: 'copy' | 'filter'
   label: string
+  /** a TorIcon registry name (one icon language here) */
   icon: string
-  /** the icon island (allureIcons for both — one icon language here) */
   hint: string
 }
 
