@@ -1,0 +1,684 @@
+/**
+ * DetectionPolicyForm (openspec add-policy-picker, task 12; design.md
+ * §4.1, §4.5): the load of both reads, the four rows (pinnable never
+ * offered, can-edit by canMaintainProject), Manual seeding from the
+ * effective value, the carried line and the read-only facts, Save /
+ * Stop overriding / Discard, the inline refusal with focus moved and
+ * the row marked, the legacy panel and the rewrite confirmation, the
+ * invalid-row state, the load error, the viewer.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { NSelect } from 'naive-ui'
+import { ApiError } from '@/api/client'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import type { DetectionPolicyRead, MeProfile, PolicyCandidate } from '@/api/types'
+import { useToastStore } from '@/stores/toast'
+import type { PolicyDraft } from '@/components/settings/detectionPolicy'
+
+const reads = vi.hoisted(() => ({ get: vi.fn(), candidates: vi.fn() }))
+vi.mock('@/api/detectionPolicy', () => ({ getDetectionPolicy: reads.get, listPolicyCandidates: reads.candidates }))
+const apiMock = vi.fn()
+// the client's ApiError class stays real (the refusals the form renders)
+vi.mock('@/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/client')>()), api: (...a: unknown[]) => apiMock(...a) }))
+
+const { default: DetectionPolicyForm } = await import('@/components/settings/DetectionPolicyForm.vue')
+
+const ID = 'det_01M6VZA2NM02VB4BP69JS7K3Y2' // DET-JS7K3Y2
+const CAND: PolicyCandidate = {
+  id: ID,
+  displayId: 'DET-JS7K3Y2',
+  type: 'js:p.checkout-shapes',
+  slug: 'checkout-shapes',
+  name: 'Checkout shapes',
+  description: 'Keys checkout failures by their shape',
+  tier: 'project',
+  ownerId: 'checkout',
+  activeGenerationId: 'dgn_1',
+  draftGenerationId: '',
+  nameable: true,
+  reason: '',
+}
+
+const prov = <T>(effective: T, source: DetectionPolicyRead['fields']['primary']['source'] = 'default', inherited: T = effective, inheritedSource = source) => ({
+  effective,
+  source,
+  inherited,
+  inheritedSource,
+})
+
+function read(over: Partial<DetectionPolicyRead> = {}): DetectionPolicyRead {
+  return {
+    plane: 'project',
+    fields: {
+      case_scoped: prov(false),
+      signature_anchor: prov('top'),
+      primary: prov(''),
+      fallback: prov(''),
+      suggest: prov(['message']),
+      enabled: { ...prov(['top', 'bottom']), windows: prov(['top', 'bottom']), async: prov([] as string[]) },
+      detectors: prov({} as Record<string, unknown>),
+    },
+    layers: [],
+    ignored: [],
+    vocabulary: {
+      types: [
+        { name: 'top', role: 'primary', confidence: 'high', strictness: 'window' },
+        { name: 'assertion_strict', role: 'primary', confidence: 'high', strictness: 'assertion', refines: ['top'], warning: 'Line numbers and literal values split groups.' },
+        { name: 'message', role: 'suggest', confidence: 'medium', strictness: 'message' },
+      ],
+      fallbacks: ['top', 'bottom', 'case_top', 'case_bottom'],
+      jsFamily: { role: 'primary', confidence: 'high' },
+    },
+    limits: { enabledMax: 16, asyncMax: 8, valueBytesMax: 4096 },
+    rewrite: null,
+    ...over,
+  }
+}
+
+const MAINTAINER: MeProfile = { kind: 'anonymous', id: 'anonymous', name: 'anonymous', scopes: ['*'], projects: [] }
+const VIEWER: MeProfile = { user: { id: 'u1', login: 'ada', display_name: 'Ada', email: '', is_admin: false, created_at: 1 }, projects: [{ project: 'checkout', roles: ['viewer'], scopes: ['project-settings:read'], bypasses_standing_filters: false }] }
+
+let w: VueWrapper | null = null
+const body = (sel: string): Element => {
+  const el = document.body.querySelector(sel)
+  if (!el) throw new Error(`not in the document: ${sel}`)
+  return el
+}
+const exists = (sel: string): boolean => document.body.querySelector(sel) !== null
+const text = (sel: string): string => document.body.querySelector(sel)?.textContent?.trim() ?? ''
+const toasts = (): string[] => useToastStore().toasts.map((t) => t.text)
+type Call = [string, { method: string; body?: unknown }]
+const put = (): Call[] => apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'PUT') as Call[]
+const del = (): Call[] => apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'DELETE') as Call[]
+
+async function click(sel: string): Promise<void> {
+  await w!.find(sel).trigger('click')
+  await flushPromises()
+}
+/** a teleported element (the dialog's layer container is outside the form's subtree) */
+async function clickBody(sel: string): Promise<void> {
+  ;(body(sel) as HTMLButtonElement).click()
+  await flushPromises()
+}
+async function setTick(type: string, checked: boolean): Promise<void> {
+  const el = w!.find(`[data-testid="detection-policy-tick-${type}"]`)
+  const input = el.element as HTMLInputElement
+  input.checked = checked
+  await el.trigger('change')
+  await flushPromises()
+}
+async function pick(sel: string, value: string): Promise<void> {
+  const select = w!.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === sel)
+  if (!select) throw new Error(`no select ${sel}`)
+  select.vm.$emit('update:value', value)
+  await flushPromises()
+}
+/** the form's working copy, read through its children (the chain's draft prop, the checklist's model) */
+const draft = (): PolicyDraft => {
+  const chain = w!.findComponent({ name: 'DetectionPolicyChain' })
+  const d = { ...(chain.props('draft') as PolicyDraft) }
+  const types = w!.findAllComponents({ name: 'DetectionPolicyActiveTypes' })[0]
+  if (types) d.enabled = types.props('modelValue') as string[]
+  else d.enabled = undefined
+  return d
+}
+
+async function mountForm(props: Record<string, unknown> = {}, r: DetectionPolicyRead = read(), setup?: () => void): Promise<VueWrapper> {
+  setActivePinia(createPinia())
+  const auth = useAuthStore()
+  auth.profile = MAINTAINER
+  apiMock.mockReset()
+  apiMock.mockResolvedValue({})
+  reads.get.mockReset()
+  reads.get.mockResolvedValue(r)
+  reads.candidates.mockReset()
+  reads.candidates.mockResolvedValue({ data: [CAND], plane: 'project', runtime: true })
+  // the test's own refusals land after the defaults (a once-rejection set
+  // before the mount would be wiped by the resets above)
+  setup?.()
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/settings', name: 'settings', component: { template: '<div />' } }],
+  })
+  await router.push('/settings?section=detection-policy&scope=project&project=checkout')
+  await router.isReady()
+  w = mount(DetectionPolicyForm, { props: { project: 'checkout', ...props }, attachTo: document.body, global: { plugins: [router] } })
+  await flushPromises()
+  await flushPromises()
+  return w
+}
+async function setProfile(p: MeProfile): Promise<void> {
+  useAuthStore().profile = p
+  await flushPromises()
+}
+
+const { useAuthStore } = await import('@/stores/auth')
+
+beforeEach(() => {
+  document.body.dataset.theme = 'light'
+})
+afterEach(() => {
+  w?.unmount()
+  w = null
+  document.body.innerHTML = ''
+})
+
+describe('the load', () => {
+  it('both reads load; every row starts on Inherit with the inherited preview; the pinned mode is never offered', async () => {
+    await mountForm()
+    expect(reads.get).toHaveBeenCalledWith('checkout')
+    expect(reads.candidates).toHaveBeenCalledWith('checkout', 'project')
+    for (const f of ['enabled', 'primary', 'fallback', 'suggest']) {
+      expect(exists(`[data-testid="inherit-mode-fingerprint_policy.${f}"]`), f).toBe(true)
+      expect(w!.find(`[data-testid="inherit-mode-fingerprint_policy.${f}"]`).classes()).toContain('on')
+      expect(exists(`[data-testid="pin-mode-fingerprint_policy.${f}"]`), f).toBe(false)
+    }
+    // the Inherit preview is the server's walk: the active set and the suggestions from the built-in default
+    expect(text('[data-testid="inherit-eff-fingerprint_policy.enabled"]')).toContain('top, bottom')
+    expect(text('[data-testid="inherit-eff-fingerprint_policy.enabled"]')).toContain('the built-in default')
+    expect(text('[data-testid="inherit-eff-fingerprint_policy.suggest"]')).toContain('message')
+    expect(text('[data-testid="inherit-eff-fingerprint_policy.primary"]')).toBe('the signature window settingfrom the built-in defaultall layers')
+    // the formula knobs and the help
+    // short facts, the source once (TorMetaLine items never wrap inside themselves)
+    expect(text('[data-testid="detection-policy-formula"]')).toBe('Case scoping: off·Signature window: top (the failing line)·from the built-in default')
+    expect(body('[data-testid="detection-policy-help"]').getAttribute('href')).toBe('/guides/js-detectors/#add-the-detector-to-a-policy')
+    expect(body('[data-testid="detection-policy-help"]').getAttribute('target')).toBe('_blank')
+    // nothing stored, nothing dirty: no Save, no Stop
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    expect(exists('[data-testid="detection-policy-stop"]')).toBe(false)
+  })
+
+  it('a failed read renders the error rung with Retry; the retry reloads', async () => {
+    await mountForm({}, read(), () => reads.get.mockRejectedValueOnce(new ApiError(503, 'triage_unwired', 'the triage service is not wired', 'Start the server with triage enabled.')))
+    expect(text('[data-testid="detection-policy-load-error"]')).toContain('the triage service is not wired')
+    expect(text('[data-testid="detection-policy-load-error"]')).toContain('Start the server with triage enabled.')
+    w!.findComponent(TorErrorState).vm.$emit('retry')
+    await flushPromises()
+    expect(exists('[data-testid="detection-policy-form"]')).toBe(true)
+    expect(exists('[data-testid="detection-policy-load-error"]')).toBe(false)
+  })
+
+  it('a corrupt plane above is stated with its reason, never shown as not set', async () => {
+    await mountForm({}, read({ ignored: [{ plane: 'org', reason: 'unknown fields foo' }] }))
+    expect(text('[data-testid="detection-policy-ignored-org"]')).toBe('The policy stored at the org is ignored: unknown fields foo')
+    // a role-law skip names its field (design.md §3.3 item 3)
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm({}, read({ ignored: [{ plane: 'org', field: 'primary', reason: 'primary names a suggest-role type, field ignored' }] }))
+    expect(text('[data-testid="detection-policy-ignored-org"]')).toBe('The policy stored at the org is ignored: primary names a suggest-role type, field ignored')
+  })
+})
+
+describe('the loop closes (the spec\'s first scenario)', () => {
+  it('tick a JS type, choose it as the matching type, save: the stored layer is what the form composed', async () => {
+    await mountForm()
+    // Active types: Manual seeds from the EFFECTIVE list (top, bottom ticked)
+    await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+    expect(draft().enabled).toEqual(['top', 'bottom'])
+    expect(w!.find('[data-testid="detection-policy-tick-top"]').element).toHaveProperty('checked', true)
+    await setTick('js:p.checkout-shapes', true)
+    expect(draft().enabled).toEqual(['top', 'bottom', 'js:p.checkout-shapes'])
+    // Matching type: Manual starts EMPTY (the effective answer is the derivation) and Save is blocked until chosen
+    await click('[data-testid="manual-mode-fingerprint_policy.primary"]')
+    expect(draft().primary).toBe('')
+    expect(text('[data-testid="detection-policy-issues"]')).toContain('Choose a matching type, or set the row to Inherit.')
+    await pick('detection-policy-primary', 'js:p.checkout-shapes')
+    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    // the sentence: the detector first, the built-in rule after, the message identity
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(
+      'Failures try Checkout shapes (js:p.checkout-shapes) first. While it is unavailable, matching falls back to the built-in rule. When nothing attaches, the message identity proposes a merge.',
+    )
+    expect(text('[data-testid="detection-policy-unsaved"]')).toBe('unsaved changes')
+    await click('[data-testid="detection-policy-save"]')
+    expect(put()).toHaveLength(1)
+    const [path, opts] = put()[0] as [string, { method: string; body: unknown }]
+    expect(path).toBe('/api/v1/projects/checkout/settings')
+    expect(opts.body).toEqual({
+      values: { fingerprint_policy: { enabled: ['top', 'bottom', 'js:p.checkout-shapes'], primary: 'js:p.checkout-shapes' } },
+    })
+    expect(toasts()).toContain('Detection policy saved for this project')
+    // the read is reloaded
+    expect(reads.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('the same-layer bound blocks before the save, naming the entry', async () => {
+    await mountForm()
+    await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+    await click('[data-testid="manual-mode-fingerprint_policy.primary"]')
+    await pick('detection-policy-primary', 'case_top')
+    expect(text('[data-testid="detection-policy-issues"]')).toBe('case_top needs case_top active. Tick it under Active types, or set Active types to Inherit.')
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    await setTick('case_top', true)
+    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    // the inherited fallback's window note never blocks
+    expect(text('[data-testid="detection-policy-sentence"]')).toContain('Failures match by the failing line, scoped to the testcase (case_top).')
+  })
+
+  it('Discard returns every row to the stored state', async () => {
+    await mountForm()
+    await click('[data-testid="manual-mode-fingerprint_policy.suggest"]')
+    expect(draft().suggest).toEqual(['message'])
+    await click('[data-testid="detection-policy-discard"]')
+    expect(draft().suggest).toBeUndefined()
+    expect(exists('[data-testid="detection-policy-unsaved"]')).toBe(false)
+  })
+})
+
+describe('Stop overriding and the per-field removal', () => {
+  it('a stored row: the last set field moved to Inherit leaves nothing to Save; Stop overriding is the DELETE', async () => {
+    await mountForm({}, read({ stored: { dialect: 'detection', layer: { primary: 'top' } }, fields: { ...read().fields, primary: prov('top', 'project', '') } }))
+    expect(w!.find(`[data-testid="manual-mode-fingerprint_policy.primary"]`).classes()).toContain('on')
+    expect(exists('[data-testid="detection-policy-stop"]')).toBe(false)
+    await click('[data-testid="inherit-mode-fingerprint_policy.primary"]')
+    expect(draft().primary).toBeUndefined()
+    expect(text('[data-testid="detection-policy-unsaved"]')).toBe('unsaved changes')
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    await click('[data-testid="detection-policy-stop"]')
+    expect(del()).toHaveLength(1)
+    expect(del()[0]![0]).toBe('/api/v1/projects/checkout/settings/fingerprint_policy')
+    expect(toasts()).toContain('This project inherits the detection policy again')
+    expect(reads.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('one of two stored fields moved to Inherit is a PUT without it (per field, never the whole key)', async () => {
+    const r = read({ stored: { dialect: 'detection', layer: { primary: 'top', fallback: 'bottom' } } })
+    r.fields.primary = prov('top', 'project', '')
+    r.fields.fallback = prov('bottom', 'project', '')
+    await mountForm({}, r)
+    await click('[data-testid="inherit-mode-fingerprint_policy.fallback"]')
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
+    await click('[data-testid="detection-policy-save"]')
+    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { primary: 'top' } } } })
+    expect(del()).toHaveLength(0)
+  })
+
+  it('the carried detectors map rides the save unchanged and is stated', async () => {
+    const r = read({ stored: { dialect: 'detection', layer: { primary: 'top', detectors: { fingerprint: { lines: 3 } } } } })
+    r.fields.primary = prov('top', 'project', '')
+    await mountForm({}, r)
+    expect(text('[data-testid="detection-policy-carried"]')).toBe('Per-detector settings: 1 entry, carried unchanged')
+    await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+    await click('[data-testid="detection-policy-save"]')
+    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { primary: 'top', enabled: ['top', 'bottom'], detectors: { fingerprint: { lines: 3 } } } } } })
+  })
+})
+
+describe('the carried map and Stop overriding (design.md §10 item 3)', () => {
+  /** a stored layer with a field AND a per-detector map the form never edits */
+  const withMap = (): DetectionPolicyRead => {
+    const r = read({ stored: { dialect: 'detection', layer: { enabled: ['top'], detectors: { fingerprint: { lines: 3 }, message: {} } } } })
+    r.fields.enabled = { ...prov(['top'], 'project', ['top', 'bottom']), windows: prov(['top'], 'project'), async: prov([], 'project') }
+    return r
+  }
+
+  it('the last field set to Inherit: Save PUTs the carried map alone (never a silent drop), and Stop overriding stays a separate action', async () => {
+    await mountForm({}, withMap())
+    expect(text('[data-testid="detection-policy-carried"]')).toBe('Per-detector settings: 2 entries, carried unchanged')
+    await click('[data-testid="inherit-mode-fingerprint_policy.enabled"]')
+    expect(draft().enabled).toBeUndefined()
+    expect(text('[data-testid="detection-policy-unsaved"]')).toBe('unsaved changes')
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
+    expect(exists('[data-testid="detection-policy-stop"]')).toBe(true)
+    await click('[data-testid="detection-policy-save"]')
+    expect(put()).toHaveLength(1)
+    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { detectors: { fingerprint: { lines: 3 }, message: {} } } } } })
+    expect(del()).toHaveLength(0)
+    expect(toasts()).toContain('Detection policy saved for this project')
+  })
+
+  it('Stop overriding with a carried map asks first, naming the per-detector settings it drops: Cancel keeps the draft, the confirm DELETEs the whole key', async () => {
+    await mountForm({}, withMap())
+    await click('[data-testid="inherit-mode-fingerprint_policy.enabled"]')
+    await click('[data-testid="detection-policy-stop"]')
+    expect(del()).toHaveLength(0)
+    const dialog = body('[data-testid="detection-policy-stop-dialog"]')
+    expect(dialog.textContent).toContain('This project stops setting a detection policy of its own and inherits the one from the planes above.')
+    expect(dialog.textContent).toContain("This also drops this project's per-detector settings: 2 entries (fingerprint, message). To keep them and inherit everything else, cancel and Save instead.")
+    await clickBody('[data-testid="detection-policy-stop-cancel"]')
+    await vi.waitFor(() => expect(exists('[data-testid="detection-policy-stop-dialog"]')).toBe(false))
+    expect(del()).toHaveLength(0)
+    // the draft is kept: the map alone is still what Save would send
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
+    await click('[data-testid="detection-policy-stop"]')
+    await clickBody('[data-testid="detection-policy-stop-ok"]')
+    expect(del()).toHaveLength(1)
+    expect(del()[0]![0]).toBe('/api/v1/projects/checkout/settings/fingerprint_policy')
+    expect(put()).toHaveLength(0)
+    expect(toasts()).toContain('This project inherits the detection policy again')
+    expect(reads.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('without a carried map Stop overriding asks nothing: nothing untouched is dropped', async () => {
+    await mountForm({}, read({ stored: { dialect: 'detection', layer: { primary: 'top' } }, fields: { ...read().fields, primary: prov('top', 'project', '') } }))
+    await click('[data-testid="inherit-mode-fingerprint_policy.primary"]')
+    await click('[data-testid="detection-policy-stop"]')
+    expect(exists('[data-testid="detection-policy-stop-dialog"]')).toBe(false)
+    expect(del()).toHaveLength(1)
+  })
+
+  it('a legacy layer with nothing mapped: Stop overriding is the direct DELETE (no map can ride a legacy layer)', async () => {
+    await mountForm({}, read({ stored: { dialect: 'legacy', layer: { case_scoped: true } }, rewrite: null }))
+    await click('[data-testid="detection-policy-stop"]')
+    expect(exists('[data-testid="detection-policy-stop-dialog"]')).toBe(false)
+    expect(del()).toHaveLength(1)
+  })
+})
+
+describe('the handoff arrives on Inherit (design.md §10 item 1)', () => {
+  const manualOf = (): Element => body('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+
+  it('a well-formed focus with Active types on Inherit: the honest line, focus on the row\'s Manual control, the row never flipped', async () => {
+    await mountForm({ focus: 'js:p.checkout-shapes' })
+    expect(text('[data-testid="detection-policy-focus-inherit"]')).toBe('js:p.checkout-shapes is not ticked. This project inherits its active types. Set this row to Manual to tick it.')
+    // the row is on Inherit (the default), the checklist is not mounted: the link ticked and flipped nothing (R6)
+    expect(w!.find('[data-testid="inherit-mode-fingerprint_policy.enabled"]').classes()).toContain('on')
+    expect(draft().enabled).toBeUndefined()
+    expect(exists('[data-testid="detection-policy-active-types"]')).toBe(false)
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    // focus moved to the row's control
+    expect(document.activeElement).toBe(manualOf())
+    // the user sets the row: the checklist mounts and the focused row arrives (K1: focus on the checkbox, the one flash)
+    await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+    expect(exists('[data-testid="detection-policy-focus-inherit"]')).toBe(false)
+    expect(document.activeElement).toBe(body('[data-testid="detection-policy-tick-js:p.checkout-shapes"]'))
+    expect(body('[data-testid="detection-policy-type-js:p.checkout-shapes"]').className).toContain('is-flash')
+    expect(draft().enabled).toEqual(['top', 'bottom'])
+  })
+
+  it('a window focus lands the same way; back on Inherit the line returns without stealing focus again', async () => {
+    await mountForm({ focus: 'case_top' })
+    expect(text('[data-testid="detection-policy-focus-inherit"]')).toBe('case_top is not ticked. This project inherits its active types. Set this row to Manual to tick it.')
+    expect(document.activeElement).toBe(manualOf())
+    await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+    expect(document.activeElement).toBe(body('[data-testid="detection-policy-tick-case_top"]'))
+    // a real click focuses the button first (jsdom's does not)
+    ;(w!.find('[data-testid="inherit-mode-fingerprint_policy.enabled"]').element as HTMLElement).focus()
+    await click('[data-testid="inherit-mode-fingerprint_policy.enabled"]')
+    expect(text('[data-testid="detection-policy-focus-inherit"]')).toContain('case_top is not ticked')
+    expect(document.activeElement).toBe(body('[data-testid="inherit-mode-fingerprint_policy.enabled"]'))
+  })
+
+  it('a type that is active through inheritance: said with the plane', async () => {
+    const r = read()
+    r.fields.enabled = { ...prov(['top', 'bottom', 'js:p.checkout-shapes'], 'space', ['top', 'bottom', 'js:p.checkout-shapes'], 'space'), windows: prov(['top', 'bottom'], 'space'), async: prov(['js:p.checkout-shapes'], 'space') }
+    await mountForm({ focus: 'js:p.checkout-shapes' }, r)
+    expect(text('[data-testid="detection-policy-focus-inherit"]')).toBe('js:p.checkout-shapes is not ticked here. It is active through inheritance: this project inherits its active types from the space. Set this row to Manual to tick it here.')
+  })
+
+  it('a focus on a type no detector of this project answers is the honest miss on Inherit too, once the list is in', async () => {
+    await mountForm({ focus: 'js:p.elsewhere' })
+    expect(text('[data-testid="detection-policy-focus-miss"]')).toBe(
+      'The link points at js:p.elsewhere. No detector with that type can be named on this project. It may have been deleted, or it belongs to another project or space.',
+    )
+    expect(exists('[data-testid="detection-policy-focus-inherit"]')).toBe(false)
+    expect(draft().enabled).toBeUndefined()
+  })
+
+  it('a viewer reads the state and is never told to set the row; no focus moves to a disabled control', async () => {
+    await mountForm({ focus: 'js:p.checkout-shapes' }, read(), () => reads.candidates.mockResolvedValue({ data: [], plane: 'project', runtime: true }))
+    await setProfile(VIEWER)
+    expect(text('[data-testid="detection-policy-focus-inherit"]')).toBe('js:p.checkout-shapes is not ticked. This project inherits its active types.')
+    expect(text('[data-testid="detection-policy-focus-inherit"]')).not.toContain('Set this row')
+    expect(document.activeElement).not.toBe(manualOf())
+    expect(draft().enabled).toBeUndefined()
+  })
+
+  it('no focus, a malformed focus, or a focus on the older spelling: no line', async () => {
+    await mountForm()
+    expect(exists('[data-testid="detection-policy-focus-inherit"]')).toBe(false)
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm({ focus: 'nonsense' })
+    expect(exists('[data-testid="detection-policy-focus-inherit"]')).toBe(false)
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm({ focus: 'js:p.checkout-shapes' }, read({ stored: { dialect: 'legacy', layer: { match_type: 'top' } }, rewrite: { layer: { primary: 'top' }, drops: [], pins: [] } }))
+    expect(exists('[data-testid="detection-policy-focus-inherit"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-legacy"]')).toBe(true)
+  })
+})
+
+describe('a stored JS entry while the candidates are unknown (design.md §10 item 2)', () => {
+  /** a stored active set naming a JS detector of this project */
+  const storedJs = (): DetectionPolicyRead => {
+    const r = read({ stored: { dialect: 'detection', layer: { enabled: ['top', 'js:p.checkout-shapes'] } } })
+    r.fields.enabled = { ...prov(['top', 'js:p.checkout-shapes'], 'project', ['top', 'bottom']), windows: prov(['top'], 'project'), async: prov(['js:p.checkout-shapes'], 'project', []) }
+    return r
+  }
+
+  it('pending: the entry reads as checking, with no Remove, and one issue blocks the save until the list is in', async () => {
+    let release!: (v: unknown) => void
+    await mountForm({}, storedJs(), () => reads.candidates.mockReturnValue(new Promise((res) => { release = res })))
+    const row = body('[data-testid="detection-policy-type-js:p.checkout-shapes"]')
+    expect(row.className).not.toContain('is-forbidden')
+    expect(row.className).toContain('is-unresolved')
+    expect(row.textContent).toContain('Stored on this project. Checking whether a live detector still answers this name…')
+    expect(row.textContent).not.toContain('deleted')
+    expect(exists('[data-testid="detection-policy-remove-js:p.checkout-shapes"]')).toBe(false)
+    expect((row.querySelector('input') as HTMLInputElement).disabled).toBe(true)
+    expect(text('[data-testid="detection-policy-issues"]')).toBe('JS detectors are still loading, so js:p.checkout-shapes cannot be checked yet. Save once the list is in.')
+    expect(exists('[data-testid="detection-policy-issues-retry"]')).toBe(false)
+    // the save is blocked while the entry is unresolved
+    await setTick('case_top', true)
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    // the list arrives: the entry is a candidate, the issue is gone, Save is back
+    release({ data: [CAND], plane: 'project', runtime: true })
+    await flushPromises()
+    await flushPromises()
+    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    expect(body('[data-testid="detection-policy-type-js:p.checkout-shapes"]').className).not.toContain('is-unresolved')
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('failed: the entry reads as could not be checked, with no Remove; one issue names the cause and carries Retry', async () => {
+    await mountForm({}, storedJs(), () => reads.candidates.mockRejectedValue(new ApiError(503, 'detector_registry_unavailable', 'the detector registry is not wired', 'Start the server with the JS detector runtime configured.')))
+    const row = body('[data-testid="detection-policy-type-js:p.checkout-shapes"]')
+    expect(row.className).not.toContain('is-forbidden')
+    expect(row.textContent).toContain('Stored on this project, but it could not be checked: JS detectors could not be loaded.')
+    expect(row.textContent).not.toContain('deleted')
+    expect(exists('[data-testid="detection-policy-remove-js:p.checkout-shapes"]')).toBe(false)
+    // exactly one guard issue, its Retry on the issue itself
+    const items = document.body.querySelectorAll('[data-testid="detection-policy-issues"] li')
+    expect(items).toHaveLength(1)
+    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).title).toBe('JS detectors could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
+    reads.candidates.mockResolvedValue({ data: [CAND], plane: 'project', runtime: true })
+    await clickBody('[data-testid="detection-policy-issues-retry"]')
+    expect(reads.candidates).toHaveBeenCalledTimes(2)
+    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+  })
+
+  it('failed with the row on Inherit and a stored JS matching type: the same one issue, the Retry beside the form\'s error line', async () => {
+    const r = read({ stored: { dialect: 'detection', layer: { primary: 'js:p.checkout-shapes' } } })
+    r.fields.primary = prov('js:p.checkout-shapes', 'project', '')
+    await mountForm({}, r, () => reads.candidates.mockRejectedValue(new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')))
+    expect(draft().enabled).toBeUndefined()
+    expect(exists('[data-testid="detection-policy-active-types"]')).toBe(false)
+    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
+    expect(exists('[data-testid="detection-policy-issues-retry"]')).toBe(true)
+    expect(exists('[data-testid="detection-policy-candidates-error"]')).toBe(true)
+  })
+})
+
+describe('a stored JS matching type that is not a candidate (design.md §10 item 6)', () => {
+  const optionsOf = (): Array<{ label: string; value: string; disabled?: boolean }> => {
+    const select = w!.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'detection-policy-primary')!
+    return select.props('options') as Array<{ label: string; value: string; disabled?: boolean }>
+  }
+
+  it('the select never shows a raw value, one issue names the type, Save is blocked', async () => {
+    const r = read({ stored: { dialect: 'detection', layer: { primary: 'js:p.gone' } } })
+    r.fields.primary = prov('js:p.gone', 'project', '')
+    await mountForm({}, r)
+    expect(optionsOf().find((o) => o.value === 'js:p.gone')?.label).toBe('js:p.gone (no live detector answers this name)')
+    expect(optionsOf().filter((o) => o.value === 'js:p.gone')).toHaveLength(1)
+    expect(text('[data-testid="detection-policy-issues"]')).toBe('js:p.gone is the matching type stored on this project, but no live detector answers this name. Choose another matching type, or set the row to Inherit.')
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    // the way out the issue names
+    await click('[data-testid="inherit-mode-fingerprint_policy.primary"]')
+    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+  })
+
+  it('while the candidates are unknown the option says so and the issue is the unresolved one, never a verdict', async () => {
+    const r = read({ stored: { dialect: 'detection', layer: { primary: 'js:p.gone' } } })
+    r.fields.primary = prov('js:p.gone', 'project', '')
+    await mountForm({}, r, () => reads.candidates.mockReturnValue(new Promise(() => {})))
+    expect(optionsOf().find((o) => o.value === 'js:p.gone')?.label).toBe('js:p.gone (checking…)')
+    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors are still loading, so js:p.gone cannot be checked yet. Save once the list is in.')
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm({}, r, () => reads.candidates.mockRejectedValue(new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')))
+    expect(optionsOf().find((o) => o.value === 'js:p.gone')?.label).toBe('js:p.gone (could not be checked)')
+  })
+})
+
+describe('a refusal after the read', () => {
+  it('the hook\'s 400 renders as the alert with focus moved to it, the row it names marked, the draft kept', async () => {
+    await mountForm()
+    await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+    await setTick('js:p.checkout-shapes', true)
+    apiMock.mockRejectedValueOnce(new ApiError(400, 'bad-settings-value', 'enabled entry "js:p.checkout-shapes" resolves to no live detector', 'The detector may have been deleted. Remove the entry and save again.'))
+    await click('[data-testid="detection-policy-save"]')
+    const alert = body('[data-testid="detection-policy-alert"]')
+    expect(alert.getAttribute('role')).toBe('alert')
+    expect(alert.textContent).toBe('enabled entry "js:p.checkout-shapes" resolves to no live detector. The detector may have been deleted. Remove the entry and save again.')
+    expect(document.activeElement).toBe(alert)
+    expect(body('[data-testid="detection-policy-type-js:p.checkout-shapes"]').getAttribute('data-refused')).toBe('true')
+    expect(draft().enabled).toEqual(['top', 'bottom', 'js:p.checkout-shapes'])
+  })
+})
+
+describe('the older spelling', () => {
+  const legacy = read({
+    stored: { dialect: 'legacy', layer: { match_type: 'top', plugin_types: ['plugin:x'], case_scoped: true, signature_anchor: 'bottom' } },
+    // the minimal rewrite with a forced active set: `drops` and `pins` are always arrays (design.md §3.1 at HEAD)
+    rewrite: {
+      layer: { primary: 'top', enabled: ['top', 'bottom', 'plugin:x'] },
+      drops: [{ field: 'case_scoped', before: true, after: false, afterSource: 'boot' }],
+      pins: [{ field: 'enabled', before: ['top', 'bottom'], after: ['top', 'bottom', 'plugin:x'], beforeSource: 'instance' }],
+    },
+  })
+
+  it('read-only in product words until the dialog\'s confirm PUTs the server\'s recipe', async () => {
+    await mountForm({}, legacy)
+    const panel = body('[data-testid="detection-policy-legacy"]')
+    expect(panel.textContent).toContain('Older spelling')
+    expect(panel.textContent).toContain('Matching type: top (the failing line)')
+    expect(panel.textContent).toContain('JS and plugin types: plugin:x')
+    expect(panel.textContent).toContain('Case scoping: on')
+    expect(panel.textContent).toContain('Signature window: bottom (the raise chain)')
+    // no editor rows while the layer speaks the older spelling
+    expect(exists('[data-testid="inherit-mode-fingerprint_policy.enabled"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-save"]')).toBe(false)
+    await click('[data-testid="detection-policy-rewrite"]')
+    const dialog = body('[data-testid="detection-policy-rewrite-dialog"]')
+    expect(dialog.textContent).toContain('New results may match under a different type.')
+    expect(dialog.textContent).toContain('Carries over: the matching type top (the failing line); the active types top, bottom, plugin:x')
+    expect(dialog.textContent).toContain('Case scoping today: on, set on this project. After the rewrite: off, from the deployment defaults.')
+    // the pin is named fully (design.md §10 item 5): what is inherited today and from where, what will be set here
+    const pins = [...document.body.querySelectorAll('[data-testid="detection-policy-rewrite-pin"]')].map((n) => n.textContent?.trim())
+    expect(pins).toEqual([
+      'This project stops inheriting its active types.',
+      'Today it inherits top, bottom from global.',
+      'After the rewrite this project sets top, bottom, plugin:x itself.',
+    ])
+    await clickBody('[data-testid="detection-policy-rewrite-ok"]')
+    expect(put()).toHaveLength(1)
+    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { primary: 'top', enabled: ['top', 'bottom', 'plugin:x'] } } } })
+    expect(toasts()).toContain('Policy rewritten to the current spelling')
+  })
+
+  it('the minimal rewrite: a legacy matching type alone carries no active types and pins nothing, so inheritance continues', async () => {
+    await mountForm({}, read({ stored: { dialect: 'legacy', layer: { match_type: 'case_top' } }, rewrite: { layer: { primary: 'case_top' }, drops: [], pins: [] } }))
+    await click('[data-testid="detection-policy-rewrite"]')
+    expect(text('[data-testid="detection-policy-rewrite-dialog"]')).toContain('Carries over: the matching type case_top (the failing line, scoped to the testcase)')
+    expect(exists('[data-testid="detection-policy-rewrite-pin"]')).toBe(false)
+    expect(document.body.querySelector('[data-testid="detection-policy-rewrite-dialog"]')!.textContent).not.toContain('stops setting')
+  })
+
+  it('a viewer with a recipe is told a maintainer can rewrite it, never that nothing maps (design.md §10 item 4)', async () => {
+    await mountForm({}, legacy)
+    await setProfile(VIEWER)
+    expect(text('[data-testid="detection-policy-rewrite-viewer"]')).toBe('A maintainer can rewrite this.')
+    expect(exists('[data-testid="detection-policy-rewrite-nothing"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-rewrite-blocked"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-rewrite"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-stop"]')).toBe(false)
+    // the panel itself still reads in product words
+    expect(body('[data-testid="detection-policy-legacy"]').textContent).toContain('Older spelling')
+    // a viewer with a blocked recipe still reads the server's reason; with nothing mapped, that nothing maps
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm({}, read({ stored: { dialect: 'legacy', layer: { match_type: 'top' } }, rewrite: { blocked: 'the plugin type plugin:x resolves to nothing', drops: [], pins: [] } }))
+    await setProfile(VIEWER)
+    expect(text('[data-testid="detection-policy-rewrite-blocked"]')).toBe('The server cannot rewrite this layer: the plugin type plugin:x resolves to nothing')
+    expect(exists('[data-testid="detection-policy-rewrite-viewer"]')).toBe(false)
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm({}, read({ stored: { dialect: 'legacy', layer: { case_scoped: true } }, rewrite: null }))
+    await setProfile(VIEWER)
+    expect(text('[data-testid="detection-policy-rewrite-nothing"]')).toBe('Nothing in this layer maps to the current spelling. Stop overriding remains available.')
+  })
+
+  it('no rewrite when nothing maps, or the server\'s reason when the recipe would not save; Stop overriding stays', async () => {
+    await mountForm({}, read({ stored: { dialect: 'legacy', layer: { case_scoped: true } }, rewrite: null }))
+    expect(text('[data-testid="detection-policy-rewrite-nothing"]')).toBe('Nothing in this layer maps to the current spelling. Stop overriding remains available.')
+    expect(exists('[data-testid="detection-policy-rewrite"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-stop"]')).toBe(true)
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm({}, read({ stored: { dialect: 'legacy', layer: { match_type: 'top' } }, rewrite: { blocked: 'the plugin type plugin:x resolves to nothing', drops: [], pins: [] } }))
+    expect(text('[data-testid="detection-policy-rewrite-blocked"]')).toBe('The server cannot rewrite this layer: the plugin type plugin:x resolves to nothing')
+    expect(exists('[data-testid="detection-policy-stop"]')).toBe(true)
+    await click('[data-testid="detection-policy-stop"]')
+    expect(del()).toHaveLength(1)
+  })
+})
+
+describe('the invalid row', () => {
+  it('read-only with the server\'s reason and the two ways out (said once: the row is under `ignored` too)', async () => {
+    await mountForm({}, read({ stored: { dialect: 'invalid', layer: { nope: 1 }, error: 'unknown fields nope' }, ignored: [{ plane: 'project', reason: 'unknown fields nope' }] }))
+    expect(text('[data-testid="detection-policy-invalid"]')).toContain('The stored policy cannot be read')
+    expect(text('[data-testid="detection-policy-invalid-reason"]')).toBe('unknown fields nope')
+    expect(exists('[data-testid="detection-policy-ignored-project"]')).toBe(false)
+    expect(text('[data-testid="detection-policy-invalid"]')).toContain('Fix the stored value through the API, or stop overriding below.')
+    expect(exists('[data-testid="inherit-mode-fingerprint_policy.enabled"]')).toBe(false)
+    await click('[data-testid="detection-policy-stop"]')
+    expect(del()).toHaveLength(1)
+  })
+})
+
+describe('a viewer reads, a maintainer edits', () => {
+  it('without project-settings:write every selector is disabled, no action is offered, the previews still render', async () => {
+    const r = read({ stored: { dialect: 'detection', layer: { primary: 'top' } } })
+    r.fields.primary = prov('top', 'project', '')
+    await mountForm({}, r)
+    await setProfile(VIEWER)
+    expect(text('[data-testid="detection-policy-readonly"]')).toContain('not change it on this project')
+    for (const f of ['enabled', 'primary', 'fallback', 'suggest']) {
+      expect((body(`[data-testid="manual-mode-fingerprint_policy.${f}"]`) as HTMLButtonElement).disabled, f).toBe(true)
+      expect((body(`[data-testid="inherit-mode-fingerprint_policy.${f}"]`) as HTMLButtonElement).disabled, f).toBe(true)
+    }
+    expect(w!.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'detection-policy-primary')!.props('disabled')).toBe(true)
+    expect(exists('[data-testid="detection-policy-save"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-stop"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-discard"]')).toBe(false)
+    expect(text('[data-testid="detection-policy-sentence"]')).toContain('Failures match by the failing line (top).')
+  })
+})
+
+describe('the candidates read failed', () => {
+  it('the windows still work and a save goes through', async () => {
+    await mountForm({}, read(), () => reads.candidates.mockRejectedValue(new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')))
+    expect(exists('[data-testid="detection-policy-candidates-error"]')).toBe(true)
+    await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+    await setTick('case_top', true)
+    await click('[data-testid="detection-policy-save"]')
+    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { enabled: ['top', 'bottom', 'case_top'] } } } })
+  })
+})

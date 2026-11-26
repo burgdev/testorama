@@ -47,6 +47,8 @@ import LinkTypesEditor from '@/components/settings/LinkTypesEditor.vue'
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 import SpacesSection from '@/components/settings/SpacesSection.vue'
 import VirtualProjectsSection from '@/components/settings/VirtualProjectsSection.vue'
+import DetectionPolicyForm from '@/components/settings/DetectionPolicyForm.vue'
+import { isWellFormedType } from '@/components/settings/detectionPolicy'
 import type { SpaceRecord } from '@/api/types'
 
 // widen the generated literals (string, not '' / 'dev'): the committed
@@ -76,6 +78,10 @@ const TOPICS: SectionDef[] = [
   { key: 'general', label: 'General' },
   { key: 'defects', label: 'Defects' },
   { key: 'detectors', label: 'Detectors' },
+  // add-policy-picker D8: the policy that names detector types (the
+  // authoring loop's missing half); a topic of its own, never a
+  // sub-anchor of Detectors (the policy names built-in windows too)
+  { key: 'detection-policy', label: 'Detection policy' },
   { key: 'links', label: 'Links' },
   { key: 'labels', label: 'Labels and properties' },
   { key: 'filters', label: 'Filters' },
@@ -186,14 +192,22 @@ function normalizeLegacyQuery() {
     section = TAB_SECTION[tab]
   }
   if (!sectionKeys.has(section)) section = ''
+  // the detection policy's deep link names a row by TYPE (?focus=js:p.x,
+  // a window, a plugin type); a malformed focus is junk and is dropped
+  // from the URL by the same replace (add-policy-picker D8), so the
+  // editor never sees it and no note is shown for it
+  const rawFocus = typeof q.focus === 'string' ? q.focus : ''
+  const junkFocus = section === 'detection-policy' && rawFocus !== '' && !isWellFormedType(rawFocus)
   const needsRedirect =
     Boolean(tab) ||
     (section !== '' && section !== rawSection) ||
-    (scope !== rawScope) // covers the tab=admin scope hop and junk scopes
+    (scope !== rawScope) || // covers the tab=admin scope hop and junk scopes
+    junkFocus
   if (!needsRedirect) return
   const next: Record<string, string> = {}
   for (const [k, v] of Object.entries(q)) {
     if (v === undefined || v === '' || ['tab', 'section', 'scope'].includes(k)) continue
+    if (junkFocus && k === 'focus') continue
     next[k] = String(v)
   }
   if (scope) next.scope = scope
@@ -211,6 +225,13 @@ const spaceId = computed(() => {
   const s = route.query.space
   if (typeof s === 'string' && s) return s
   return spaces.value[0]?.id ?? ''
+})
+
+/** the detection policy's focused row (?focus=<type>): read-only page
+ *  state, never rewritten on a well-formed arrival */
+const focusType = computed<string>(() => {
+  const f = route.query.focus
+  return typeof f === 'string' && isWellFormedType(f) ? f : ''
 })
 
 const section = computed<string>(() => {
@@ -509,6 +530,42 @@ function onEmptyNavigate(query: Record<string, string>) {
             title="Detectors are written from a project"
             body="Org and space detectors have no page of their own: they are listed and edited through any project they apply to."
             :action="{ label: 'Open a project', query: { scope: 'project', section: 'detectors' } }"
+            @navigate="onEmptyNavigate"
+          />
+        </template>
+
+        <!-- ── Detection policy (add-policy-picker): the project's
+             fingerprint_policy as a form. The editor ships at the PROJECT
+             plane only (D7): the instance plane rejects every js:* and is
+             written today only through the generic instance editor; no
+             web client exists for the space or org settings endpoints.
+             Both say so through the ONE empty state ──────────── -->
+        <template v-else-if="section === 'detection-policy'">
+          <DetectionPolicyForm
+            v-if="scopeKind === 'project' && projectId"
+            :key="`dp-${projectId}`"
+            :project="projectId"
+            :focus="focusType"
+          />
+          <ScopeEmptyState
+            v-else-if="scopeKind === 'project'"
+            title="No projects yet"
+            body="The detection policy is set per project: ingest a first testrun to create one, or work at the global scope meanwhile."
+            :action="{ label: 'Open global settings', query: { scope: 'global' } }"
+            @navigate="onEmptyNavigate"
+          />
+          <ScopeEmptyState
+            v-else-if="scopeKind === 'global'"
+            title="The detection policy is edited per project"
+            body="The server-wide policy is an operator setting (the triage.fingerprint row under General on this scope). It never names JS detectors. Projects inherit it; set a project's policy to override."
+            :action="{ label: 'Open a project', query: { scope: 'project', section: 'detection-policy' } }"
+            @navigate="onEmptyNavigate"
+          />
+          <ScopeEmptyState
+            v-else
+            title="No space-level detection policy editor yet"
+            body="A space can carry a detection policy through the admin API, but this screen does not edit it yet. Projects in the space inherit it."
+            :action="{ label: 'Open a project', query: { scope: 'project', section: 'detection-policy' } }"
             @navigate="onEmptyNavigate"
           />
         </template>

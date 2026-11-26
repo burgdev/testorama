@@ -15,7 +15,10 @@ export type InheritMode = 'inherit' | 'pinned' | 'manual'
 
 /** one layer of the resolution chain (outermost first) */
 export interface InheritLayer {
-  plane: 'global' | 'space' | 'project' | 'default'
+  /** `org` is the plane between the instance (`global` in the shell's
+   *  word) and the space (add-policy-picker D7: the detection policy
+   *  resolves project > space > org > instance > boot) */
+  plane: 'global' | 'space' | 'org' | 'project' | 'default'
   /** the value this layer contributes; undefined + set=false = not set */
   value?: unknown
   set?: boolean
@@ -23,4 +26,10 @@ export interface InheritLayer {
   name?: string
   /** pre-formatted value for the preview/list (e.g. tab labels) */
   display?: string
+  /** this plane spells a value the resolver SKIPPED for this field (a
+   *  role-law skip; add-policy-picker §10 item 7): its row stays on
+   *  screen as the plane's contribution, but it never wins under
+   *  Inherit or a pin (the winner is the plane the server names).
+   *  Unset everywhere else: an undefined flag changes nothing */
+  skipped?: boolean
 }

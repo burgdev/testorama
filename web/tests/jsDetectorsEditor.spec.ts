@@ -23,8 +23,8 @@
  *   - the kill switch's 409: the section is told, the dialog closes
  *   - the two-step delete inside the dialog
  *   - the activate dialog: the ask (the policy condition first), the
- *     result from the structured count with the guide's section, the
- *     re-check's 403
+ *     result from the structured count with the handoff into the policy
+ *     editor (add-policy-picker §6), the re-check's 403
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
@@ -880,13 +880,24 @@ describe('DetectorPreviewPanel on its own', () => {
 })
 
 describe('DetectorActivateDialog', () => {
+  /** the real dialog over a memory router: the result's handoff link is
+   *  resolved through the router (this project's Detection policy topic) */
   async function mountActivate(props: Record<string, unknown> = {}): Promise<VueWrapper> {
-    w = mount(DetectorActivateDialog, { props: { open: true, project: 'checkout', row: detail(), ...props }, attachTo: document.body })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/settings', name: 'settings', component: { template: '<div />' } },
+        { path: '/spaces/:spaceId/projects/:project/testruns/:testrunId/report', name: 'testrun-report', component: { template: '<div />' } },
+      ],
+    })
+    await router.push('/settings?section=detectors&scope=project&project=checkout')
+    await router.isReady()
+    w = mount(DetectorActivateDialog, { props: { open: true, project: 'checkout', row: detail(), ...props }, attachTo: document.body, global: { plugins: [router] } })
     await flushPromises()
     return w
   }
 
-  it('the ask states the policy condition first; the result reads the structured count and links the guide (item 7)', async () => {
+  it('the ask states the policy condition first; the result reads the structured count and links the policy editor (item 7)', async () => {
     api.activate.mockResolvedValue({ data: detail({ activeGenerationId: 'dgn_1', draftGenerationId: undefined }), reseedProjects: 2, message: 'raw — jargon' })
     await mountActivate()
     const ask = body('[data-testid="detector-activate-ask"]')
@@ -901,16 +912,16 @@ describe('DetectorActivateDialog', () => {
     const result = body('[data-testid="detector-activate-result"]')
     expect(result.attributes('role')).toBe('status')
     expect(result.text()).toContain('Checkout shapes is active. 2 projects under this organization key recent failures again in the background.')
-    expect(result.text()).toContain('Other projects use it once their policy names js:p.checkout-shapes.')
+    expect(result.text()).toContain('Projects whose policy lists it key recent failures again. For this project:')
     expect(result.text()).not.toContain('raw — jargon')
-    const link = body('[data-testid="detector-activate-guide"]')
-    expect(link.text()).toBe('Add the detector to a policy')
-    expect(link.attributes('href')).toBe('/guides/js-detectors/#add-the-detector-to-a-policy')
+    const link = body('[data-testid="detector-activate-policy"]')
+    expect(link.text()).toBe("Check this project's policy")
+    expect(link.attributes('href')).toContain('focus=js:p.checkout-shapes')
     expect(link.attributes('target')).toBe('_blank')
     expect(w!.emitted('activated')?.at(-1)?.[1]).toBe(2)
   })
 
-  it('a first activation with no project listing the detector says so, and points at the guide', async () => {
+  it("a first activation with no project listing the detector says so, and leads into this project's policy editor", async () => {
     api.activate.mockResolvedValue({ data: detail(), reseedProjects: 0, message: '' })
     await mountActivate({ row: detail({ activeGenerationId: undefined, generations: [DRAFT] }) })
     expect(body('[data-testid="detector-activate-ask"]').text()).toContain('This is its first active version.')
@@ -918,8 +929,31 @@ describe('DetectorActivateDialog', () => {
     await flushPromises()
     const result = body('[data-testid="detector-activate-result"]')
     expect(result.text()).toContain('No project lists js:p.checkout-shapes in its policy yet')
-    expect(result.text()).toContain("To make it key anything, add it to a project's policy.")
-    expect(body('[data-testid="detector-activate-guide"]').exists()).toBe(true)
+    expect(result.text()).toContain("To make it key anything, add it to this project's policy:")
+    const link = body('[data-testid="detector-activate-policy"]')
+    expect(link.text()).toBe("Add it to this project's policy")
+    // the docs-only stopgap is gone: the editor's own help carries the guide's section
+    expect(document.body.querySelector('[data-testid="detector-activate-guide"]')).toBeNull()
+  })
+
+  it("THE HANDOFF (add-policy-picker §6): the result links to this project's Detection policy topic with the activated row's TYPE focused, in a new tab", async () => {
+    api.activate.mockResolvedValue({ data: detail({ activeGenerationId: 'dgn_1', draftGenerationId: undefined }), reseedProjects: 2, message: '' })
+    await mountActivate()
+    await body('[data-testid="detector-activate-ok"]').trigger('click')
+    await flushPromises()
+    const link = body('[data-testid="detector-activate-policy"]')
+    expect(link.text()).toBe("Check this project's policy")
+    const href = link.attributes('href') ?? ''
+    const url = new URL(href, 'http://testorama.local')
+    expect(url.pathname).toBe('/settings')
+    // keyed on the TYPE the policy stores (js:p.<slug>), never the DET- id
+    expect(url.searchParams.get('focus')).toBe('js:p.checkout-shapes')
+    expect(url.searchParams.get('section')).toBe('detection-policy')
+    expect(url.searchParams.get('scope')).toBe('project')
+    expect(url.searchParams.get('project')).toBe('checkout')
+    // a new tab, so the author's editor stays open
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
   })
 
   it("THE RE-CHECK'S 403: the draft stays a draft", async () => {

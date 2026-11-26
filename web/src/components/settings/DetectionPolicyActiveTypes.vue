@@ -1,0 +1,584 @@
+<script setup lang="ts">
+/**
+ * DetectionPolicyActiveTypes (openspec add-policy-picker, design.md §4.3
+ * and §5): the Active types row's editor, slotted into the row's Manual
+ * mode. A checklist of rows, each a native checkbox in a `.tor-hit`
+ * label (the 44px coarse-pointer hit), the type in the mono face, its
+ * product words and, for a JS row, the detector's DET- id through
+ * TorEntityId.
+ *
+ * THE ROWS: the five built-in windows, every candidate the project may
+ * name (the candidates read), the typed plugin entries, and the
+ * stored-but-forbidden entries. `message` and custom patterns never
+ * appear (the message identity is the always-on suggest backbone; a
+ * custom pattern is a routing rule, not a policy type).
+ *
+ * THE STATES (§5): S2 a draft-only candidate is tickable and says it
+ * keys nothing until a version is activated; S3 the kill switch off keeps
+ * every JS row tickable and carries one note (the save-time hook never
+ * consults the switch); F1 a stored entry no live detector answers is
+ * ticked, disabled, marked, with a Remove action (never dropped
+ * silently; the form blocks the save while it stays); F2 a well-formed
+ * focus with no row gets the honest note; E1 no candidates, the link to
+ * author one; E2 the candidates read failed, the windows still work;
+ * N1 a row the plane forbids is disabled with the read's reason; K1 the
+ * focused row scrolls into view, flashes once and takes focus.
+ *
+ * THE THREE-WAY LIST (D2): the row lives only in Manual mode; the list
+ * is THIS plane's whole value (it replaces the inherited one, never adds
+ * to it), and nothing ticked means the default, never all (the R4
+ * sentence says so under the list).
+ */
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import type { PolicyCandidate } from '@/api/types'
+import TorEntityId from '@/components/ui/TorEntityId.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import TorInlineForm from '@/components/ui/TorInlineForm.vue'
+import { withFlags } from '@/lib/chromeFlags'
+import {
+  BUILTIN_WINDOWS,
+  COPY,
+  PLUGIN_PREFIX,
+  isBuiltinWindow,
+  isJsType,
+  isPluginType,
+  isWellFormedType,
+  pluginIdProblem,
+  windowWords,
+  type Limits,
+} from './detectionPolicy'
+
+type Group = 'windows' | 'js' | 'plugin' | 'other'
+
+interface Row {
+  type: string
+  group: Group
+  /** the row's product words */
+  words: string
+  ticked: boolean
+  disabled: boolean
+  /** F1: stored here, answered by nothing */
+  forbidden: boolean
+  /** a stored JS entry while the candidates read is pending or failed:
+   *  neither answered nor forbidden yet (design.md §10 item 2) */
+  unresolved: boolean
+  /** N1: a disabled row's reason */
+  reason: string
+  /** S2: a tickable row's state note */
+  note: string
+  id: string
+}
+
+const props = withDefaults(
+  defineProps<{
+    /** the draft's active set (Manual mode: the list is this plane's whole value) */
+    modelValue: string[]
+    candidates: PolicyCandidate[]
+    candidatesState: 'loading' | 'error' | 'ready'
+    /** the candidates read's failure line (E2) */
+    candidatesError?: string
+    /** the kill switch as the read saw it; null while unknown */
+    runtime: boolean | null
+    limits: Limits
+    canEdit?: boolean
+    /** the deep-linked type (?focus=), keyed on the TYPE */
+    focus?: string
+    /** the registry's pinned warning for assertion_strict */
+    warning?: string
+    /** the entries a save refusal named (the row is marked) */
+    refused?: string[]
+  }>(),
+  { canEdit: true, focus: '', candidatesError: '', warning: '', refused: () => [] },
+)
+
+const emit = defineEmits<{ 'update:modelValue': [value: string[]]; 'retry-candidates': [] }>()
+
+const route = useRoute()
+
+/** the checklist in its canonical order: windows, candidates (the read's
+ *  order), the typed plugin entries, then whatever the draft still
+ *  spells that nothing answers */
+const rows = computed<Row[]>(() => {
+  const value = props.modelValue
+  const out: Row[] = []
+  for (const w of BUILTIN_WINDOWS) {
+    out.push({ type: w, group: 'windows', words: windowWords(w), ticked: value.includes(w), disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '' })
+  }
+  const listed = new Set<string>(BUILTIN_WINDOWS)
+  for (const c of props.candidates) {
+    listed.add(c.type)
+    out.push({
+      type: c.type,
+      group: 'js',
+      words: c.description || c.name,
+      ticked: value.includes(c.type),
+      disabled: !props.canEdit || !c.nameable,
+      forbidden: false,
+      unresolved: false,
+      reason: c.nameable ? '' : c.reason,
+      note: c.activeGenerationId ? '' : COPY.draftOnly,
+      id: c.id,
+    })
+  }
+  for (const t of value) {
+    if (listed.has(t)) continue
+    if (isPluginType(t)) {
+      out.push({ type: t, group: 'plugin', words: COPY.pluginRowWords, ticked: true, disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '' })
+    } else if (isJsType(t) && props.candidatesState !== 'ready') {
+      out.push({
+        type: t,
+        group: 'js',
+        words: props.candidatesState === 'error' ? COPY.uncheckedRow : COPY.checkingRow,
+        ticked: true,
+        disabled: true,
+        forbidden: false,
+        unresolved: true,
+        reason: '',
+        note: '',
+        id: '',
+      })
+    } else {
+      out.push({ type: t, group: 'other', words: COPY.forbidden, ticked: true, disabled: true, forbidden: true, unresolved: false, reason: '', note: '', id: '' })
+    }
+  }
+  return out
+})
+
+const groups: ReadonlyArray<{ id: Group; title: string }> = [
+  { id: 'windows', title: 'Built-in windows' },
+  { id: 'js', title: 'JS detectors' },
+  { id: 'plugin', title: 'Plugin types' },
+  { id: 'other', title: 'No longer nameable' },
+]
+const rowsOf = (id: Group): Row[] => rows.value.filter((r) => r.group === id)
+const groupTitle = (id: Group): string => groups.find((g) => g.id === id)?.title ?? id
+/** the windows and the JS detectors always have something to say (the
+ *  JS group carries its loading, failed and empty states); the typed
+ *  plugin entries and the no-longer-nameable rows appear only when the
+ *  draft spells any: an empty heading is noise */
+const visibleGroups = computed(() => groups.filter((g) => g.id === 'windows' || g.id === 'js' || rowsOf(g.id).length > 0))
+
+/** the ticks in row order: the saved list is the checklist's order. A
+ *  disabled row (forbidden, or a plane the read forbids) is never
+ *  toggled, whatever event reaches it */
+function toggle(type: string, ev: Event): void {
+  if (!props.canEdit) return
+  const row = rows.value.find((r) => r.type === type)
+  if (!row || row.disabled) return
+  const on = (ev.target as HTMLInputElement | null)?.checked ?? false
+  const next = rows.value.filter((r) => (r.type === type ? on : r.ticked)).map((r) => r.type)
+  emit('update:modelValue', next)
+}
+
+/** F1: the stored-but-forbidden entry leaves the draft by the user's hand */
+function remove(type: string): void {
+  if (!props.canEdit) return
+  emit('update:modelValue', props.modelValue.filter((t) => t !== type))
+}
+
+// ── the typed plugin entry (D4): typed, shape-checked, duplicate-refused ──
+
+const pluginId = ref('')
+const typedType = computed(() => `${PLUGIN_PREFIX}${pluginId.value.trim()}`)
+const pluginProblem = computed(() => {
+  const id = pluginId.value.trim()
+  if (id === '') return ''
+  const problem = pluginIdProblem(id)
+  if (problem) return problem
+  return props.modelValue.includes(typedType.value) ? 'This plugin type is already on the list.' : ''
+})
+
+function addPlugin(): void {
+  if (!props.canEdit || pluginProblem.value || pluginId.value.trim() === '') return
+  emit('update:modelValue', [...props.modelValue, typedType.value])
+  pluginId.value = ''
+}
+
+// ── the notes ──────────────────────────────────────────────────────────
+
+const nothingTicked = computed(() => props.modelValue.length === 0)
+const warningTicked = computed(() => Boolean(props.warning) && props.modelValue.includes('assertion_strict'))
+
+/** the link to author a detector, the same project, the topic kept */
+const authorLink = computed(() => ({ name: 'settings', query: withFlags(route, { section: 'detectors' }) }))
+
+// ── the focus arrival (K1) and its honest miss (F2) ─────────────────────
+
+/** well-formed only: a malformed focus never reaches the list (the shell
+ *  drops it from the URL) */
+const focused = computed(() => (props.focus && isWellFormedType(props.focus) ? props.focus : ''))
+const focusMissText = computed(() => {
+  const t = focused.value
+  if (!t || props.candidatesState !== 'ready') return ''
+  return rows.value.some((r) => r.type === t) ? '' : COPY.focusMiss.replace('{type}', t)
+})
+
+const listEl = ref<HTMLElement | null>(null)
+const flashType = ref('')
+const arrived = ref('')
+
+async function arrive(): Promise<void> {
+  const type = focused.value
+  if (!type || arrived.value === type) return
+  // a JS type's row exists only once the candidates read answered
+  if (!isBuiltinWindow(type) && !isPluginType(type) && props.candidatesState !== 'ready') return
+  await nextTick()
+  const el = [...(listEl.value?.querySelectorAll<HTMLElement>('[data-type]') ?? [])].find((n) => n.dataset.type === type)
+  if (!el) return
+  arrived.value = type
+  el.scrollIntoView?.({ block: 'nearest' })
+  el.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus({ preventScroll: true })
+  flashType.value = type
+}
+
+watch([focused, () => props.candidatesState], arrive, { immediate: true })
+onMounted(arrive)
+</script>
+
+<template>
+  <div
+    class="dp-types"
+    data-testid="detection-policy-active-types"
+  >
+    <!-- S3: the kill switch off; the rows stay tickable (the hook never consults it) -->
+    <p
+      v-if="runtime === false"
+      class="dp-note"
+      data-testid="detection-policy-runtime-off"
+    >
+      {{ COPY.killSwitchOff }}
+    </p>
+    <!-- the registry's pinned warning, verbatim, only while the fifth window is ticked -->
+    <p
+      v-if="warningTicked"
+      class="dp-warn"
+      data-testid="detection-policy-assertion-warning"
+    >
+      {{ warning }}
+    </p>
+    <!-- F2: the well-formed focus that names no row -->
+    <p
+      v-if="focusMissText"
+      class="dp-note"
+      data-testid="detection-policy-focus-miss"
+    >
+      {{ focusMissText }}
+    </p>
+
+    <div
+      ref="listEl"
+      class="dp-groups"
+    >
+      <section
+        v-for="g in visibleGroups"
+        :key="g.id"
+        class="dp-group"
+        :class="`dp-group-${g.id}`"
+        :aria-label="groupTitle(g.id)"
+      >
+        <h4 class="dp-group-title">
+          {{ groupTitle(g.id) }}
+        </h4>
+
+        <!-- E2: the candidates read failed; the windows above still work -->
+        <div
+          v-if="g.id === 'js' && candidatesState === 'error'"
+          class="dp-note-row"
+        >
+          <p
+            class="dp-note"
+            role="alert"
+            data-testid="detection-policy-candidates-error"
+          >
+            {{ COPY.candidatesFailed }} {{ candidatesError }}
+          </p>
+          <button
+            type="button"
+            class="tor-btn small ghost tor-ring-inset"
+            data-testid="detection-policy-candidates-retry"
+            @click="emit('retry-candidates')"
+          >
+            {{ COPY.retry }}
+          </button>
+        </div>
+        <p
+          v-else-if="g.id === 'js' && candidatesState === 'loading'"
+          class="dp-note"
+          data-testid="detection-policy-candidates-loading"
+        >
+          {{ COPY.candidatesLoading }}
+        </p>
+        <!-- E1: nothing can be named yet; the way to author one, same project -->
+        <p
+          v-else-if="g.id === 'js' && candidatesState === 'ready' && rowsOf('js').length === 0"
+          class="dp-note dp-empty"
+          data-testid="detection-policy-candidates-empty"
+        >
+          {{ COPY.noCandidates }}
+          <RouterLink
+            :to="authorLink"
+            class="dp-verb"
+            data-testid="detection-policy-author-link"
+          >{{ COPY.authorOne }}</RouterLink>
+        </p>
+
+        <ul
+          v-if="rowsOf(g.id).length"
+          class="dp-list"
+        >
+          <li
+            v-for="row in rowsOf(g.id)"
+            :key="row.type"
+            class="dp-row"
+            :class="{
+              'is-forbidden': row.forbidden,
+              'is-unresolved': row.unresolved,
+              'is-flash': flashType === row.type,
+              'is-refused': !row.forbidden && refused.includes(row.type),
+            }"
+            :data-type="row.type"
+            :data-refused="!row.forbidden && refused.includes(row.type) ? 'true' : undefined"
+            :data-testid="`detection-policy-type-${row.type}`"
+            @animationend="flashType = ''"
+          >
+            <label
+              class="dp-pick tor-hit"
+              :class="{ 'is-disabled': row.disabled }"
+            >
+              <input
+                type="checkbox"
+                class="tor-check"
+                :checked="row.ticked"
+                :disabled="row.disabled"
+                :aria-label="row.type"
+                :aria-describedby="row.note || row.reason ? `dp-note-${row.type}` : undefined"
+                :data-testid="`detection-policy-tick-${row.type}`"
+                @change="toggle(row.type, $event)"
+              >
+              <span class="tor-mono dp-type">{{ row.type }}</span>
+              <span class="dp-words">{{ row.words }}</span>
+            </label>
+            <TorEntityId
+              v-if="row.id"
+              :id="row.id"
+              kind="detector"
+              class="dp-id"
+            />
+            <span
+              v-if="row.note || row.reason"
+              :id="`dp-note-${row.type}`"
+              class="dp-rownote"
+              :data-testid="row.note ? `detection-policy-draft-only-${row.type}` : `detection-policy-reason-${row.type}`"
+            >{{ row.note || row.reason }}</span>
+            <button
+              v-if="row.forbidden && canEdit"
+              type="button"
+              class="tor-btn small ghost tor-ring-inset dp-remove"
+              :aria-label="`${COPY.remove} ${row.type}`"
+              :data-testid="`detection-policy-remove-${row.type}`"
+              @click="remove(row.type)"
+            >
+              <TorIcon
+                name="x"
+                :size="14"
+              />
+              {{ COPY.remove }}
+            </button>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- R4: nothing ticked means the default, never all -->
+    <p
+      v-if="nothingTicked"
+      class="dp-note"
+      data-testid="detection-policy-nothing-ticked"
+    >
+      {{ COPY.nothingTicked }}
+    </p>
+
+    <!-- D4: the typed plugin entry, shape-checked, a duplicate refused -->
+    <TorInlineForm
+      v-if="canEdit"
+      :title="COPY.addPluginTitle"
+      class="dp-add"
+      data-testid="detection-policy-plugin-form"
+      @submit="addPlugin"
+    >
+      <label class="tor-iff-field">
+        <span>{{ COPY.pluginIdLabel }}</span>
+        <input
+          v-model="pluginId"
+          class="tor-iff-in tor-mono tor-ring-inset"
+          type="text"
+          :placeholder="COPY.pluginIdPlaceholder"
+          spellcheck="false"
+          data-testid="detection-policy-plugin-id"
+        >
+      </label>
+      <template #actions>
+        <button
+          type="submit"
+          class="tor-btn primary tor-ring-inset"
+          :disabled="pluginId.trim() === '' || !!pluginProblem"
+          data-testid="detection-policy-plugin-add"
+        >
+          {{ COPY.addPlugin }}
+        </button>
+      </template>
+    </TorInlineForm>
+    <p
+      v-if="pluginProblem"
+      class="dp-problem"
+      role="alert"
+      data-testid="detection-policy-plugin-problem"
+    >
+      {{ pluginProblem }}
+    </p>
+  </div>
+</template>
+
+<style scoped>
+.dp-types {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.dp-note,
+.dp-problem {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+  color: var(--color-text-secondary);
+  max-width: 72ch;
+}
+.dp-problem {
+  color: var(--color-intent-danger-text);
+}
+/* the registry's warning: a warning fill carries the warning ink (L21) */
+.dp-warn {
+  margin: 0;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border: 1px solid var(--color-intent-warning-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-intent-warning-bg-subtle);
+  color: var(--color-intent-warning-text);
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+  max-width: 72ch;
+}
+.dp-empty .dp-verb {
+  margin-left: var(--tor-space-2);
+  color: var(--color-link-text);
+  text-underline-offset: 3px;
+}
+
+.dp-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.dp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dp-group-title {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+.dp-note-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tor-space-2);
+}
+
+.dp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dp-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px var(--tor-space-2);
+  min-height: 28px;
+  padding: 2px var(--tor-space-2);
+  border-radius: var(--tor-radius-control);
+  transition: background-color var(--tor-motion-fast) var(--tor-ease-out);
+}
+/* hover is a background wash only (the list-row pattern) */
+.dp-row:hover {
+  background: var(--color-accent-bg-subtle);
+}
+/* F1: a stored-but-forbidden row reads as kept, not offered */
+.dp-row.is-forbidden,
+.dp-row.is-unresolved {
+  background: var(--color-bg-raised);
+}
+/* the arrival's one flash (base.css's shared keyframe; the draw token
+   zeroes under reduced motion) */
+.dp-row.is-flash {
+  animation: tor-flash var(--tor-motion-draw) var(--tor-ease-out);
+}
+/* a row a save refusal named: the danger bar (never color alone: the
+   alert above names the entry) */
+.dp-row.is-refused {
+  box-shadow: inset 2px 0 0 var(--color-intent-danger-border);
+}
+
+.dp-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-width: 0;
+}
+.dp-pick.is-disabled {
+  cursor: default;
+}
+.dp-type {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-primary);
+}
+.dp-words {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.dp-id {
+  flex: none;
+}
+.dp-rownote {
+  flex-basis: 100%;
+  padding-left: 22px;
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+  color: var(--color-text-secondary);
+}
+.dp-remove {
+  margin-left: auto;
+}
+.dp-add {
+  margin-top: var(--tor-space-2);
+}
+
+/* the phone tier: the rows wrap, the words take the line under the name */
+@media (max-width: 640px) {
+  .dp-pick {
+    flex-wrap: wrap;
+  }
+  .dp-rownote {
+    padding-left: 0;
+  }
+}
+</style>

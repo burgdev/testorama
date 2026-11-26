@@ -177,11 +177,25 @@ export function activateCopy(row: Pick<Detector, 'type' | 'activeGenerationId'>)
 export const ACTIVATION_RECHECK_NOTE =
   'Your authorship is checked again when you activate. If your access to this scope changed since the draft was saved, the draft stays a draft and nothing goes live.'
 
-/** the guide's section that explains the step an activation may leave
+/** the guide's section that explains the step an activation leaves
  *  (docs-site/docs/guides/js-detectors.md: "## Add the detector to a
- *  policy"; the Docusaurus heading id) */
+ *  policy"; the Docusaurus heading id). Since add-policy-picker the
+ *  activation result leads into the detection policy EDITOR (the in-app
+ *  link below); the anchor stays the editor's own help link and the
+ *  copy spec's pin (the heading is byte-unchanged) */
 export const POLICY_GUIDE_ANCHOR = 'add-the-detector-to-a-policy'
 export const POLICY_GUIDE_LINK_TEXT = 'Add the detector to a policy'
+
+/** the activation result's link into the policy editor (add-policy-picker
+ *  §6): the author's loop closes in the app. The text says which step is
+ *  left: nobody's policy lists the type yet (add it here), or projects
+ *  already key under it (check this one). Activation itself ticks
+ *  nothing: the editor lands on the row and the user ticks and saves */
+export const POLICY_LINK_TEXT_ADD = "Add it to this project's policy"
+export const POLICY_LINK_TEXT_CHECK = "Check this project's policy"
+export function policyLinkText(reseedProjects: number): string {
+  return reseedProjects <= 0 ? POLICY_LINK_TEXT_ADD : POLICY_LINK_TEXT_CHECK
+}
 
 /** the activation's result, from the structured answer (never the server's
  *  raw message: it carries an em dash and re-seed jargon) */
@@ -194,11 +208,13 @@ export function activatedCopy(row: Pick<Detector, 'name' | 'type'>, reseedProjec
   return `${row.name} is active. ${projects} recent failures again in the background.`
 }
 
-/** the result's next step, the lead-in to the guide's section (the link
- *  itself is markup: POLICY_GUIDE_LINK_TEXT) */
-export function activatedFollowUp(row: Pick<Detector, 'type'>, reseedProjects: number): string {
-  if (reseedProjects <= 0) return `To make it key anything, add it to a project's policy. The guide shows how:`
-  return `Other projects use it once their policy names ${row.type}. The guide shows how:`
+/** the result's next step, the lead-in to the policy editor's link (the
+ *  link itself is markup: policyLinkText). The lead-in's "it" is the
+ *  detector the line above names (activatedCopy), so the row itself is
+ *  not read here; the parameter stays for the call site's shape */
+export function activatedFollowUp(_row: Pick<Detector, 'type'>, reseedProjects: number): string {
+  if (reseedProjects <= 0) return `To make it key anything, add it to this project's policy:`
+  return `Projects whose policy lists it key recent failures again. For this project:`
 }
 
 // ── the preview, in words ────────────────────────────────────────────

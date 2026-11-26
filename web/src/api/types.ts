@@ -1698,3 +1698,164 @@ export interface DetectorActivationResponse {
   reseedProjects: number
   message: string
 }
+
+// ── The detection policy reads (openspec add-policy-picker, design.md §3).
+// Two project-scoped reads behind project-settings:read: the effective
+// policy with per-field provenance, and the candidates a plane may name.
+// The shapes are the wire contract of design.md §3 (contract-first: the
+// server lane builds to the same text; a drift is reconciled here). ────
+
+/** the plane that answered a field (the innermost plane that spelled
+ *  it; `boot` is the triage.yaml layer, `default` the built-in rule) */
+export type DetectionPolicyPlane = 'project' | 'space' | 'org' | 'instance' | 'boot' | 'default'
+
+/** how a stored layer is spelled: the detection dialect, the legacy
+ *  dialect (match_type / plugin_types / case_scoped / signature_anchor),
+ *  or a row that parses as neither */
+export type DetectionDialect = 'detection' | 'legacy' | 'invalid'
+
+/** one field's provenance: the effective value and the plane that
+ *  answered it, plus the answer with the project's own layer removed
+ *  (the Inherit preview; the resolver's walk, never a client walk) */
+export interface DetectionFieldProvenance<T> {
+  effective: T
+  source: DetectionPolicyPlane
+  inherited: T
+  inheritedSource: DetectionPolicyPlane
+}
+
+/** the active set's two halves as the resolver splits them: the builtin
+ *  windows and the async names (plugin: | js:). The two halves may
+ *  answer from different planes (the legacy plugin_types moves only the
+ *  async half), so one blended source would lie */
+export interface DetectionEnabledProvenance extends DetectionFieldProvenance<string[]> {
+  windows: DetectionFieldProvenance<string[]>
+  async: DetectionFieldProvenance<string[]>
+}
+
+/** the seven stored knobs (`primary` covers the legacy `match_type`,
+ *  `enabled` the legacy `plugin_types`) */
+export interface DetectionPolicyFields {
+  case_scoped: DetectionFieldProvenance<boolean>
+  signature_anchor: DetectionFieldProvenance<string>
+  primary: DetectionFieldProvenance<string>
+  fallback: DetectionFieldProvenance<string>
+  suggest: DetectionFieldProvenance<string[]>
+  enabled: DetectionEnabledProvenance
+  detectors: DetectionFieldProvenance<Record<string, unknown>>
+}
+
+/** one plane's stored layer the resolver applied (outermost first) */
+export interface DetectionPolicyLayerEntry {
+  plane: DetectionPolicyPlane
+  dialect: DetectionDialect
+  layer: Record<string, unknown>
+}
+
+/** a corrupt plane the resolver ignored, with its reason (a bad row
+ *  must not silently read as not set); a role-law skip names its
+ *  `field` (`primary` or `match_type`) and the plane stays applied for
+ *  its other fields (design.md §3.3 item 3) */
+export interface DetectionPolicyIgnored {
+  plane: DetectionPolicyPlane
+  reason: string
+  field?: string
+}
+
+/** the registry's own metadata for one type (the assertion_strict
+ *  warning is the pinned string read once from the registry) */
+export interface DetectionTypeVocab {
+  name: string
+  role: string
+  confidence: string
+  strictness: string
+  refines?: string[]
+  warning?: string
+}
+
+/** what a rewrite drops from this project: the knob's value today and
+ *  what answers after the rewrite (value + plane) */
+export interface DetectionPolicyDrop {
+  field: string
+  before: unknown
+  after: unknown
+  afterSource: DetectionPolicyPlane
+}
+
+/** what a rewrite PINS onto this project: one entry at most (`enabled`,
+ *  the one list that replaces both halves), the inherited list it
+ *  replaces and the list the layer writes */
+export interface DetectionPolicyPin {
+  field: string
+  before: string[]
+  after: string[]
+  beforeSource: DetectionPolicyPlane
+}
+
+/** the server-computed recipe for a legacy project layer: the MINIMAL
+ *  rewrite (design.md §3.1, §3.3 item 1). `primary` is the legacy
+ *  `match_type`; `enabled` is omitted unless the legacy layer forces it,
+ *  so a legacy matching type alone keeps the active types inherited;
+ *  `drops` and `pins` are always arrays */
+export interface DetectionPolicyRewrite {
+  layer: Record<string, unknown>
+  drops: DetectionPolicyDrop[]
+  pins: DetectionPolicyPin[]
+}
+
+/** the recipe would not save: the server's reason, the lists still arrays */
+export interface DetectionPolicyRewriteBlocked {
+  blocked: string
+  drops: DetectionPolicyDrop[]
+  pins: DetectionPolicyPin[]
+}
+
+/** GET /api/v1/projects/{project}/detection-policy */
+export interface DetectionPolicyRead {
+  plane: 'project'
+  /** absent when the project stores no layer; an invalid row adds
+   *  `error` (the parse's own text) */
+  stored?: { dialect: DetectionDialect; layer: Record<string, unknown>; error?: string }
+  fields: DetectionPolicyFields
+  /** outermost-first, ONLY the planes whose stored layer the resolver applied */
+  layers: DetectionPolicyLayerEntry[]
+  ignored: DetectionPolicyIgnored[]
+  vocabulary: {
+    types: DetectionTypeVocab[]
+    fallbacks: string[]
+    jsFamily: { role: string; confidence: string }
+  }
+  limits: { enabledMax: number; asyncMax: number; valueBytesMax: number }
+  /** null unless the stored dialect is legacy with a mappable field;
+   *  `blocked` carries the server's reason when the recipe would not save */
+  rewrite: DetectionPolicyRewrite | DetectionPolicyRewriteBlocked | null
+}
+
+/** one live detectors row a plane may name (the List wire shape minus
+ *  configSchema and generations: metadata only, never the code) */
+export interface PolicyCandidate {
+  id: string
+  displayId: string
+  /** js:<g|s|p>.<slug> */
+  type: string
+  slug: string
+  name: string
+  description: string
+  tier: DetectorTier
+  ownerId: string
+  /** empty when the row has no active version (draft-only) */
+  activeGenerationId: string
+  draftGenerationId: string
+  /** the plane grammar's answer AND vantage membership */
+  nameable: boolean
+  /** the grammar's sentence when not nameable */
+  reason: string
+}
+
+/** GET /api/v1/projects/{project}/detection-policy/candidates?plane=project */
+export interface DetectionCandidatesRead {
+  data: PolicyCandidate[]
+  plane: 'project'
+  /** the kill switch as this read saw it (triage.js_detectors) */
+  runtime: boolean
+}

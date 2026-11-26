@@ -14,9 +14,12 @@
  * THE ASK STATES THE POLICY CONDITION FIRST (the UX review's fix round):
  * activation changes which version a policy uses; only a project whose
  * policy lists the detector keys anything again. The ask promises no
- * effect it cannot keep, and the result's next step is the guide's own
- * "Add the detector to a policy" section (the docs link registry; a new
- * tab, so the author's editor stays open).
+ * effect it cannot keep, and the result's next step is the detection
+ * policy EDITOR of this project (add-policy-picker §6): an in-app link
+ * resolved through the router, with the activated detector's TYPE as the
+ * focused row, in a new tab so the author's editor stays open. (The
+ * guide's "Add the detector to a policy" section is the editor's own
+ * help link now.) Activation ticks nothing: the user ticks and saves.
  *
  * THE REFUSALS: a 403 here is the re-check (access changed since the draft
  * was saved): the draft stays a draft and the copy says so; the kill
@@ -24,14 +27,15 @@
  * do next (errorText).
  */
 import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { activateDetector, isRuntimeOff } from '@/api/detectors'
 import type { Detector } from '@/api/types'
-import { DOCS_LINKS } from '@/docs-links'
+import { withFlags } from '@/lib/chromeFlags'
 import { errorLine, errorText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
-import { ACTIVATION_RECHECK_NOTE, POLICY_GUIDE_ANCHOR, POLICY_GUIDE_LINK_TEXT, RUNTIME_OFF_SHORT, activatedCopy, activatedFollowUp, activateCopy } from './detectorCopy'
+import { ACTIVATION_RECHECK_NOTE, RUNTIME_OFF_SHORT, activatedCopy, activatedFollowUp, activateCopy, policyLinkText } from './detectorCopy'
 
 const props = withDefaults(
   defineProps<{
@@ -51,6 +55,8 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToastStore()
+const route = useRoute()
+const router = useRouter()
 
 const busy = ref(false)
 const result = ref<{ row: Detector; reseedProjects: number } | null>(null)
@@ -69,9 +75,18 @@ watch(
 
 const consequence = computed(() => (props.row ? activateCopy(props.row) : ''))
 
-/** the guide's section on the step an activation leaves: through the docs
- *  link registry (the only place a docs URL may live) */
-const policyGuideHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
+/** the policy editor's link on the step an activation leaves: this
+ *  project's Detection policy topic with the activated row's TYPE focused
+ *  (the policy stores types, never DET- ids), resolved through the
+ *  router from the CURRENT query (the session flags survive) */
+const policyHref = computed(() => {
+  const r = result.value
+  if (!r) return ''
+  return router
+    .resolve({ name: 'settings', query: withFlags(route, { scope: 'project', project: props.project, section: 'detection-policy', focus: r.row.type }) })
+    .href
+})
+const policyLinkLabel = computed(() => (result.value ? policyLinkText(result.value.reseedProjects) : ''))
 
 async function confirm(): Promise<void> {
   const row = props.row
@@ -148,8 +163,8 @@ function followUpLine(): string {
       </p>
     </div>
 
-    <!-- THE RESULT: from the structured count; the next step is the
-         guide's own section -->
+    <!-- THE RESULT: from the structured count; the next step is this
+         project's policy editor, the activated row focused -->
     <div
       v-else
       class="dac"
@@ -170,11 +185,11 @@ function followUpLine(): string {
         {{ followUpLine() }}
         <a
           class="dac-link"
-          :href="policyGuideHref"
+          :href="policyHref"
           target="_blank"
           rel="noopener noreferrer"
-          data-testid="detector-activate-guide"
-        >{{ POLICY_GUIDE_LINK_TEXT }}</a>
+          data-testid="detector-activate-policy"
+        >{{ policyLinkLabel }}</a>
       </p>
     </div>
 
@@ -226,8 +241,8 @@ function followUpLine(): string {
 .dac-note {
   color: var(--color-text-secondary);
 }
-/* the guide link: the house link (base.css's `a` rules), leading to its
-   own section; a new tab keeps the author's editor as it is. Focus is
+/* the policy link: the house link (base.css's `a` rules), leading to the
+   editor's row; a new tab keeps the author's editor as it is. Focus is
    the ONE house ring (base.css's global :focus-visible), never a second. */
 .dac-link {
   color: var(--color-text-primary);

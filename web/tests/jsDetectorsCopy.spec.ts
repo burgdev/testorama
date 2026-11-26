@@ -29,6 +29,8 @@ import {
   MISMATCH_HEADLINE,
   POLICY_GUIDE_ANCHOR,
   POLICY_GUIDE_LINK_TEXT,
+  POLICY_LINK_TEXT_ADD,
+  POLICY_LINK_TEXT_CHECK,
   PREVIEW_IDLE_COPY,
   PREVIEW_IDLE_NOTHING_COPY,
   PREVIEW_NOTHING_TITLE,
@@ -58,6 +60,7 @@ import {
   previewVerbCopy,
   previewVerdictCopy,
   previewWindowCopy,
+  policyLinkText,
   rateLimitedCopy,
   sampleFlag,
   shortHash,
@@ -105,6 +108,8 @@ describe('the product-words law (the dispatch: never tier-0 or generation jargon
     ['contract-keys', DETECTOR_KEYS_HINT],
     ['locate-line', locateLineCopy(3, 17)],
     ['policy-link', POLICY_GUIDE_LINK_TEXT],
+    ['policy-link-add', POLICY_LINK_TEXT_ADD],
+    ['policy-link-check', POLICY_LINK_TEXT_CHECK],
     ['activate-first', activateCopy(ROW)],
     ['activate-replace', activateCopy({ ...ROW, activeGenerationId: 'dgn_0' })],
     ['activated-0', activatedCopy(ROW, 0)],
@@ -287,9 +292,12 @@ describe('the small laws', () => {
     expect(activatedCopy(ROW, 1)).toBe('Checkout shapes is active. 1 project under this organization keys recent failures again in the background.')
     expect(activatedCopy(ROW, 3)).toContain('3 projects under this organization key recent failures again')
     expect(activatedCopy(ROW, 0)).toContain('No project lists js:p.checkout-shapes in its policy yet')
-    // the follow-up leads to the guide's section either way
-    expect(activatedFollowUp(ROW, 0)).toContain("add it to a project's policy")
-    expect(activatedFollowUp(ROW, 3)).toContain('Other projects use it once their policy names js:p.checkout-shapes')
+    // the follow-up leads into the policy editor either way (add-policy-picker §6)
+    expect(activatedFollowUp(ROW, 0)).toBe("To make it key anything, add it to this project's policy:")
+    expect(activatedFollowUp(ROW, 3)).toBe('Projects whose policy lists it key recent failures again. For this project:')
+    // the link text names the step that is left: add it here, or check this one
+    expect(policyLinkText(0)).toBe("Add it to this project's policy")
+    expect(policyLinkText(2)).toBe("Check this project's policy")
   })
 
   it("the row's code hash is the wire's whole sha256, shown short (8 characters: the server's own CodeHashPrefix length)", () => {

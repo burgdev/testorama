@@ -53,6 +53,7 @@ const emit = defineEmits<{ 'update:mode': [mode: InheritMode]; reset: [] }>()
 const PLANE_WORD: Record<InheritLayer['plane'], string> = {
   global: 'global',
   space: 'space',
+  org: 'the org',
   project: 'this project',
   default: 'the built-in default',
 }
@@ -64,10 +65,13 @@ const own = computed(() => props.layers[props.layers.length - 1])
 
 const hasSpace = computed(() => above.value.some((l) => l.plane === 'space'))
 
-/** nearest SET layer walking outward from just above this scope */
+/** nearest SET layer walking outward from just above this scope. A
+ *  layer whose value the resolver skipped never answers (its row stays
+ *  on screen as the plane's contribution; the winner is the plane the
+ *  read names; add-policy-picker §10 item 7) */
 function nearest(from: InheritLayer[]): InheritLayer | undefined {
   for (let i = from.length - 1; i >= 0; i--) {
-    if (from[i]!.set) return from[i]!
+    if (from[i]!.set && !from[i]!.skipped) return from[i]!
   }
   return from[0] // nothing set anywhere: the outermost (built-in) layer names the state
 }
@@ -103,9 +107,19 @@ const inheritLabel = computed(() => {
   return 'Inherit'
 })
 
+/** the Inherit title's `via` clause enumerates the planes ABOVE this
+ *  scope that are actually present in the chain (innermost first), never
+ *  a hardcoded trio (add-policy-picker D7: a chain with an org layer
+ *  reads "the space, then the org, then global, then"); the base layer
+ *  is the tail the sentence names itself */
+const VIA_WORD: Record<InheritLayer['plane'], string> = { ...PLANE_WORD, space: 'the space' }
 const inheritTitle = computed(() => {
   const target = nearest(above.value)
-  const via = props.scope === 'project' && hasSpace.value ? 'the space, then global, then ' : ''
+  const viaPlanes = above.value
+    .filter((l) => l.plane !== 'default')
+    .reverse()
+    .map((l) => VIA_WORD[l.plane])
+  const via = viaPlanes.length ? `${viaPlanes.join(', then ')}, then ` : ''
   return `Unset here: ${via}the built-in default answers (${fmt(target)})`
 })
 
