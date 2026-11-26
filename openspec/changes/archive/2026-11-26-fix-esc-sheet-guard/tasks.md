@@ -10,23 +10,8 @@
 - [x] 8. Landed: `e9188f38`, 18 files by pathspec from the isolated tree.
 - [x] 9. The fresh-context code review of `e9188f38`: FIX-FIRST — one P1, five P2.
 - [x] 10. The opus UI review live at 1440 and 390, both themes, from a pristine `git archive` build of `e9188f38` (also the pristine-HEAD verification: `vue-tsc -b` clean, vite built): FIX-FIRST — one P0, three P1, three P2. Report: `_work/ds-followups/review-ui/README.md`.
-- [ ] 11. Fix round 1. (the round was interrupted by the provider's five-hour usage cap at 19:40 on 2026-11-26; it continues on sonnet from the tree's state; the sonnet continuation was interrupted by the Claude usage cap at 20:38 and resumes at 22:00) ZONE: `ui/layers.ts`, `ui/TorSheet.vue`, `ui/TorDialog.vue` (its ask bar), `ui/TorInput.vue`, `useLayerRouter.ts`, `styles/base.css`, `tests/ui/**`, `tests/nav/primitives.spec.ts`, the `TorInput` / `TorDialog` / `TorSheet` styleguide sections and chapters. ORACLE: each pin red on HEAD's code, then green.
-  - From the code review:
-    - P1: Esc over an already-owed traversal ask resets the replay flag, so Discard closes twice (Back and Forward branches). Re-asking is idempotent.
-    - P2: `onEsc` has no `isComposing` guard.
-    - P2: the sheet's exit animation is probably lost with the popped root. Ruling: a regression of this change is restored; a pre-existing gap is recorded with frames.
-    - P2: a stale `askedEntry` survives a parent's pop. The flags reset when a descendant is spliced out.
-    - P2: `dirty` is captured once at push. It is read live.
-    - P2: an owed Discard with no discard hook leaves a layerless sheet on screen. Ruling: Discard falls back to `close`.
-    - The reviewer could not verify: no inert leaks after the second open; the original pins' red-then-green; the docs in full.
-  - From the UI review (one ask, one look: the sheet and the dialog):
-    - P0: Esc wipes a read-only `TorInput`, which still announces "Cleared". A read-only or disabled field never opts in; its Esc is the stack's.
-    - P1: the ask's Discard is an unstyled browser button (`.tor-btn.danger` exists only scoped in `SpacesSection.vue`). One global rule beside `.primary` and `.ghost`.
-    - P1: the ask's buttons are 24px at 390 and 8px apart. `tor-hit` on both; a wider gap on touch screens.
-    - P1: the ask reads as a status bar, which invites a second Esc. A danger-tinted surface and border, the label in the primary color at weight 600, a rise-in of at most 130ms (a fade under reduced motion). Tokens only.
-    - P2: the "Monospace" demo field isn't monospace.
-    - P2: the demo and docs should show a host naming what is lost.
-    - P2: the demo's placeholder equals the Filled example's text, so cleared cannot be told from filled. A hint-style placeholder.
-    - Not drivable live by the reviewer (unit pins): mask tap, the bottom sheet's ×, the detector editor dialog.
-- [ ] 12. The re-review after fix round 1: the code re-review and the opus UI re-review, live, all four contexts.
-- [ ] 13. Archive.
+- [x] 11. Fix round 1: all sixteen items with pins (the six from the code review, the three it could not verify, the seven from the UI review), plus two fixes the evidence run surfaced (a bottom sheet's mask tap did nothing; the ask's focus contract). The sheet's exit animation, which the original change had lost, was restored behind a kept root with a 400ms cap. The round was interrupted twice by the providers' usage caps and finished on sonnet.
+- [x] 12. The re-reviews: the code review APPROVED with three notes; the opus UI review live FIX-FIRST (a tap on the fading mask re-showed the ask and the next open started with it; no pressed feedback on the danger button in dark; a stale section note). Round 3 fixed them (a close request is ignored unless the sheet is open and has a layer; a dark-only pressed token; the note; the owed-Discard path documented; the new lint warnings silenced with reasons) and the opus re-check APPROVED live. The code review's notes are closed.
+- [x] 13. Archive.
+
+Landed: the change itself at `e9188f38` (18 files) and its fix rounds at `23cf2ae1` (20 files). The committed tree was verified on a pristine archive: the zone check, the release build, eslint with 0 errors, 304 tests and none failing, the vocabulary gate. The delta stays in the archive unsynced, like the earlier archives; the owner may call for a sync.
