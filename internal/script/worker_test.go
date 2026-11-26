@@ -64,10 +64,99 @@ func fixtureWorker(t testing.TB) []string {
 	return fixtureArgv
 }
 
+var (
+	cgoOnce  sync.Once
+	cgoArgv  []string
+	cgoSkip  error // this host has no C compiler: the soak has nothing to build with
+	cgoFatal error // a C compiler IS here and the build is not the link mode under test: the gate lost its cgo coverage
+	cgoDir   string
+)
+
+// withEnv answers the environment with key set to value, replacing any
+// spelling of key already there (os.Getenv answers a duplicate's FIRST
+// occurrence, so a plain append could not override).
+func withEnv(key, value string) []string {
+	prefix := key + "="
+	out := make([]string, 0, len(os.Environ())+1)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, prefix) {
+			out = append(out, kv)
+		}
+	}
+	return append(out, prefix+value)
+}
+
+// cgoFixtureWorker builds the fixture the way `just build` builds the
+// server: CGO-LINKED (CGO_ENABLED=1, the default wherever a C compiler
+// is), so every runtime thread is a glibc pthread with an 8MB stack.
+// THE LINK MODE THE HEADROOM BUG LIVED IN (limits.go): under the old
+// 1GiB address-space bound a cgo-linked worker sat 3MB under the cap
+// before its first job and died on its next thread — 26 deaths in 40
+// warm-pool jobs, a coin flip at startup — where the static fixture
+// answered 40 of 40; no oracle on the static build alone could see it.
+// Skips ONLY where the host has no C compiler to build it with. The link
+// mode is the thing under test, and it is EARNED, not assumed: left to
+// itself, CGO_ENABLED=1 builds this fixture STATIC (it imports nothing
+// that needs cgo, and the runtime never imports runtime/cgo on its own)
+// — which is how the soak once skipped itself on EVERY host, the
+// ld-linux check below firing each time, while the gate read green and
+// nothing in it exercised the link mode the bug lived in.
+// testdata/workerd/cgo.go (a blank import of runtime/cgo under the cgo
+// tag) is what makes the link dynamic; the ELF is checked for the
+// dynamic loader, and on a host WITH a C compiler a build that fails or
+// comes out static FAILS this gate — a skip there would be the same hole.
+func cgoFixtureWorker(t testing.TB) []string {
+	t.Helper()
+	cgoOnce.Do(func() {
+		if _, err := exec.LookPath("cc"); err != nil {
+			if _, err := exec.LookPath("gcc"); err != nil {
+				cgoSkip = errors.New("no C compiler on this host (cc or gcc): the cgo-linked soak has nothing to build with")
+				return
+			}
+		}
+		var err error
+		if cgoDir, err = os.MkdirTemp("", "testorama-script-worker-cgo-"); err != nil {
+			cgoFatal = err
+			return
+		}
+		bin := filepath.Join(cgoDir, "workerd")
+		// The audit question for any exec: this is the toolchain building
+		// the package's own checked-in fixture — no test input reaches it.
+		cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-tags", "scripttest", "-ldflags=-s -w", "-o", bin, "./testdata/workerd") //nolint:gosec // audited — the comment above: the toolchain builds this package's own fixture
+		cmd.Env = withEnv("CGO_ENABLED", "1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			cgoFatal = fmt.Errorf("building the cgo-linked worker fixture on a host that has a C compiler — the gate's cgo coverage is gone until this builds: %w: %s", err, out)
+			return
+		}
+		// the proof of the link mode: a dynamic loader in the ELF (a
+		// static Go binary names no ld-linux)
+		elf, err := os.ReadFile(bin) //nolint:gosec // audited — the fixture this test just built, in its own temp dir
+		if err != nil {
+			cgoFatal = err
+			return
+		}
+		if !bytes.Contains(elf, []byte("ld-linux")) {
+			cgoFatal = errors.New("the fixture built with CGO_ENABLED=1 came out STATIC on a host that has a C compiler: the cgo-linked soak would test nothing, and the gate's cgo coverage is gone — testdata/workerd/cgo.go (the blank import of runtime/cgo under the cgo tag) is missing, mis-tagged, or the link no longer needs it")
+			return
+		}
+		cgoArgv = []string{bin, WorkerSubcommand}
+	})
+	if cgoSkip != nil {
+		t.Skip(cgoSkip)
+	}
+	if cgoFatal != nil {
+		t.Fatal(cgoFatal)
+	}
+	return cgoArgv
+}
+
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if fixtureDir != "" {
 		_ = os.RemoveAll(fixtureDir)
+	}
+	if cgoDir != "" {
+		_ = os.RemoveAll(cgoDir)
 	}
 	os.Exit(code)
 }
@@ -209,10 +298,15 @@ func TestChildUnderAnOperatorCeilingStillAppliesItsLimits(t *testing.T) {
 	if _, err := exec.LookPath("prlimit"); err != nil {
 		t.Skip("no prlimit(1) on this host to pre-set the ceiling")
 	}
+	// A STRICTER ceiling than the worker's own — half the address space —
+	// so what the greeting reports is setLimit's clamp (an operator's
+	// lower hard limit is still a ceiling), and the parent must take it
+	// as one. (Half the bound still hosts a Go runtime's reservation:
+	// the fixture greets under it.)
 	// The audit question for any exec: the checked-in fixture under a
 	// pre-set RLIMIT_AS — prlimit sets the limit and execs it; no shell,
 	// no composed string, no test input.
-	cmd := exec.CommandContext(t.Context(), "prlimit", "--as="+strconv.FormatUint(WorkerAddressSpace, 10), "--", argv[0], argv[1]) //nolint:gosec // audited — the comment above
+	cmd := exec.CommandContext(t.Context(), "prlimit", "--as="+strconv.FormatUint(WorkerAddressSpace/2, 10), "--", argv[0], argv[1]) //nolint:gosec // audited — the comment above
 	cmd.Env = WorkerEnv()
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -237,6 +331,11 @@ func TestChildUnderAnOperatorCeilingStillAppliesItsLimits(t *testing.T) {
 	// every other limit must be there anyway
 	if f.CPUSoftMS != WorkerCPUSoft.Milliseconds() || f.NoFile != WorkerOpenFiles || f.FileSize != WorkerFileSize {
 		t.Errorf("a worker under an operator's ceiling lost its other limits: cpu %dms, open files %d, file size %d", f.CPUSoftMS, f.NoFile, f.FileSize)
+	}
+	// the operator's ceiling is what the kernel holds (the clamp), and it
+	// is still a ceiling
+	if f.AddressSpace != WorkerAddressSpace/2 {
+		t.Errorf("the operator's address-space ceiling must be the one reported: %d, want %d", f.AddressSpace, WorkerAddressSpace/2)
 	}
 	if err := validateReady(f); err != nil {
 		t.Errorf("the greeting must pass the parent's checks: %v", err)
@@ -297,12 +396,55 @@ func TestValidateReadyFailsClosed(t *testing.T) {
 	}
 }
 
-func TestStartHintNamesTheStaticBuild(t *testing.T) {
-	if h := startHint(exitInfo{stderr: "fatal error: runtime: out of memory\n"}); !strings.Contains(h, "CGO_ENABLED=0") {
-		t.Errorf("an out-of-memory start must name the static build: %q", h)
+// A worker the kernel refused memory is THE MEMORY BREACH whichever
+// runtime path met the refusal: the heap's own `out of memory`, or the
+// metadata arena the sweeper's mark bits needed — `cannot allocate
+// memory`. (Measured while the bound was being sized, under an interim
+// data limit that is NOT the shipped design — limits.go: repeat(1e9)
+// met the refusal in the sweeper about one run in six, and was reported
+// as a worker crash.)
+func TestBreachClassifiesEveryMemoryRefusal(t *testing.T) {
+	for _, stderr := range []string{
+		"fatal error: runtime: out of memory\n",
+		"fatal error: out of memory\n",
+		"runtime: out of memory: cannot allocate 67108864-byte block (536870912 in use)\n",
+		"fatal error: runtime: cannot allocate memory\n\nruntime stack:\nruntime.throw(...)\nruntime.newArenaMayUnlock()\n",
+	} {
+		if kind, _ := (exitInfo{code: 2, stderr: stderr}).breach(); kind != KindMemory {
+			t.Errorf("%q: want a memory breach, got %s", stderr, kind)
+		}
 	}
-	if h := startHint(exitInfo{stderr: "runtime/cgo: pthread_create failed"}); !strings.Contains(h, "static") {
-		t.Errorf("a cgo thread failure must name the static build: %q", h)
+	// a fatal that is neither a refusal nor a kill is still a worker crash
+	if kind, _ := (exitInfo{code: 2, stderr: "fatal error: unexpected signal during runtime execution\n"}).breach(); kind != KindCrash {
+		t.Errorf("an unrelated fatal is a worker crash, got %s", kind)
+	}
+	// and the start hint names the operator's levers for every refusal
+	// at start — memory in either spelling, threads, or a too-small
+	// address space for the runtime's reservations
+	for _, stderr := range []string{
+		"fatal error: runtime: out of memory\n",
+		"fatal error: runtime: cannot allocate memory\n",
+		"runtime/cgo: pthread_create failed: Resource temporarily unavailable\n",
+		"fatal error: failed to reserve page summary memory\n",
+	} {
+		if h := startHint(exitInfo{stderr: stderr}); h == "" {
+			t.Errorf("a start refused by memory or threads must carry the hint: %q", stderr)
+		}
+	}
+}
+
+// The hint names the levers an operator actually has when a worker runs
+// out at start (the address-space bound no longer depends on the
+// binary's link mode — limits.go): a pre-set memory rlimit, or the
+// account's process limit.
+func TestStartHintNamesTheOperatorsLevers(t *testing.T) {
+	for _, stderr := range []string{"fatal error: runtime: out of memory\n", "runtime/cgo: pthread_create failed: Resource temporarily unavailable"} {
+		h := startHint(exitInfo{stderr: stderr})
+		for _, want := range []string{"ulimit -v", "ulimit -u", "1920MB of address space"} {
+			if !strings.Contains(h, want) {
+				t.Errorf("a start failure on %q must name %q: %q", stderr, want, h)
+			}
+		}
 	}
 	if h := startHint(exitInfo{stderr: "something else"}); h != "" {
 		t.Errorf("no hint without the cause: %q", h)
@@ -862,14 +1004,39 @@ func TestPoolKillsAStuckChildAndServesTheNextJob(t *testing.T) {
 	}
 }
 
-// THE MEMORY LIMIT: repeat(1e9) needs more than the address-space
-// ceiling; the runtime dies inside it and the death is the breach.
+// THE MEMORY CEILING IS THE ADDRESS-SPACE BOUND, with two sides.
+// repeat(1e9) needs more than it; the runtime dies inside it and the
+// death is the breach. And it is roomy where the old 1GiB bound was
+// not (limits.go): a lawful 150MB string lives on a WARM child — in a
+// cgo-linked build the old bound left ~3MB at that point — and the
+// child stays warm for the job after.
 func TestPoolMemoryLimitEndsTheAllocatingChild(t *testing.T) {
-	p := newTestPool(t, 1, Limits{JobBudget: 10 * time.Second, KillGrace: 10 * time.Second})
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	// the per-result wall cap is widened with the slot's: a 150MB repeat
+	// is one native call of ~300ms, and what this test asks is the
+	// ceiling's, not the clock's
+	p := newTestPool(t, 1, Limits{JobBudget: 10 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second})
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+
+	// the warm child, then the lawful 150MB string on it
+	if b, err := runJob(t, ctx, p, ClassConsumer, quickCode, "a"); err != nil || b.Stats.OK != 1 {
+		t.Fatalf("the warm-up job: %+v %v", shape(b), err)
+	}
+	big := `function key(r) { return 'len:' + 'x'.repeat(1.5e8).length; }`
 	start := time.Now()
-	b, err := runJob(t, ctx, p, ClassConsumer, `function key(r) { return 'x'.repeat(1e9); }`, "a", "b")
+	b, err := runJob(t, ctx, p, ClassConsumer, big, "a")
+	if err != nil || b.Stats.OK != 1 || b.Results[0].Key != "len:150000000" || !b.Warm {
+		t.Fatalf("a 150MB string is lawful and under the ceiling, on the warm child: warm=%v %+v %v", b != nil && b.Warm, shape(b), err)
+	}
+	t.Logf("the 150MB string: %v wall, %v in the slot, %v of CPU; the child holds it under its %dMB address-space ceiling", time.Since(start).Round(time.Millisecond), b.Slot.Round(time.Millisecond), b.CPU.Round(time.Millisecond), WorkerAddressSpace>>20)
+	if c := p.warmChild(0); c == nil {
+		t.Fatal("the child that held a 150MB string must stay warm")
+	}
+
+	// repeat(1e9) needs more than the ceiling; the runtime dies inside it
+	// and the death is the breach
+	start = time.Now()
+	b, err = runJob(t, ctx, p, ClassConsumer, `function key(r) { return 'x'.repeat(1e9); }`, "a", "b")
 	d := time.Since(start)
 	if d > 9*time.Second {
 		t.Fatalf("the memory limit took %v to end the child", d)
@@ -880,7 +1047,7 @@ func TestPoolMemoryLimitEndsTheAllocatingChild(t *testing.T) {
 	}
 	wantKind(t, b.Results[0], KindMemory, true)
 	wantKind(t, b.Results[1], KindNotRun, true)
-	if s := p.Stats(); s.Deaths != 1 || s.Kills != 0 {
+	if s := p.Stats(); s.Jobs != 3 || s.Kills != 0 || s.Deaths != 1 {
 		t.Errorf("stats: %+v", s)
 	}
 }
@@ -944,6 +1111,176 @@ func TestPoolKeepsAWarmChildPerSlot(t *testing.T) {
 	if c := p.warmChild(0); c == nil || c.jobs != 4 {
 		t.Errorf("the slot's warm child tallied every job: %+v", c)
 	}
+}
+
+// --- THE WARM SOAK: THE HEADROOM ORACLE ---
+
+// procSample is a warm worker's /proc/<pid>/status as the headroom
+// oracle reads it (Linux; unreadable elsewhere, where the soak's other
+// assertions stand alone).
+type procSample struct {
+	VmSizeKB uint64
+	Threads  int
+}
+
+func sampleProc(pid int) (procSample, bool) {
+	// a kernel pseudo-file named by the pid of the pool's own child; no
+	// test input reaches the path
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
+	if err != nil {
+		return procSample{}, false
+	}
+	var s procSample
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		switch f[0] {
+		case "VmSize:":
+			s.VmSizeKB, _ = strconv.ParseUint(f[1], 10, 64)
+		case "Threads:":
+			s.Threads, _ = strconv.Atoi(f[1])
+		}
+	}
+	return s, s.VmSizeKB > 0
+}
+
+// warmSoak runs the reference detector over alternating 500-result
+// golden batches, `jobs` of them, on ONE slot's warm child — replaced
+// only by its CPU retirement (~150ms of CPU a job, the line at 1s: every
+// sixth job or so, so the soak crosses several cold starts too) — and
+// pins the headroom the fix lane measured (limits.go): no death, no
+// kill, every key golden, and a warm worker that keeps real room under
+// its address-space bound and does not creep within a child's life, on
+// a thread count that is the runtime's fixed set (8-9 warm).
+func warmSoak(t *testing.T, p *Pool, jobs int) {
+	t.Helper()
+	inputs, keys := readGolden(t)
+	ref := referenceJS(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	type life struct {
+		firstThreads int
+		minVS, maxVS uint64
+		maxThreads   int
+		samples      int
+	}
+	lives := map[int]*life{}
+	var sawProc bool
+	for i := 0; i < jobs; i++ {
+		part := (i % 2) * 500
+		b, err := runJob(t, ctx, p, ClassConsumer, ref, inputs[part:part+500]...)
+		if err != nil || b.Stats.OK != 500 {
+			t.Fatalf("job %d: %s (%v)", i, shape(b), err)
+		}
+		for j, r := range b.Results {
+			if r.Key != keys[part+j] {
+				t.Fatalf("job %d, result %d: want %q, got %q", i, j, keys[part+j], r.Key)
+			}
+		}
+		c := p.warmChild(0)
+		if c == nil || c.cmd.Process == nil {
+			continue // the job that crossed the retire line: the next one spawns
+		}
+		s, ok := sampleProc(c.cmd.Process.Pid)
+		if !ok {
+			continue // no /proc here: the death and golden assertions stand alone
+		}
+		sawProc = true
+		pid := c.cmd.Process.Pid
+		l := lives[pid]
+		if l == nil {
+			l = &life{firstThreads: s.Threads, minVS: s.VmSizeKB}
+			lives[pid] = l
+		}
+		l.samples++
+		l.minVS = min(l.minVS, s.VmSizeKB)
+		l.maxVS = max(l.maxVS, s.VmSizeKB)
+		l.maxThreads = max(l.maxThreads, s.Threads)
+	}
+	st := p.Stats()
+	if st.Deaths != 0 || st.Kills != 0 {
+		t.Fatalf("the warm pool lost workers: %+v", st)
+	}
+	// the soak ran on WARM children: every job reused one or spawned
+	// one, and all but the spawns reused — a broken warm path would show
+	// a reuse count near zero (the pool's counters are uint64; no
+	// conversion needed)
+	if st.Reused+st.Spawns != st.Jobs || st.Reused < st.Jobs/2 {
+		t.Fatalf("the soak must run on WARM children: %+v", st)
+	}
+	if !sawProc {
+		t.Log("no /proc on this host: the address-space assertions did not run")
+		return
+	}
+	// THE HEADROOM LAW (the bug this soaks for): a warm worker always
+	// keeps the GC's soft heap line (WorkerHeapSoft) of its address-space
+	// bound FREE — the heap must be able to reach the line the collector
+	// defends before any ceiling is met. Under the old 1GiB bound a
+	// cgo-linked worker had 3MB left at its greeting; measured at 1920MiB
+	// (limits.go): the shipped static binary keeps 560-620MB, a
+	// cgo-linked build 430-500MB — the runtime's ~1.3GiB of reservation,
+	// the binary and the stacks taking the rest.
+	// Within one child's life the address space may grow by one heap arena
+	// (64MiB) and its summaries — measured: a child is flat within its
+	// life (to under 1MB); children differ at birth by one reserved arena
+	// (the shipped static binary: 1298-1362MiB across six lives).
+	const arena = 80 << 10                   // kB
+	const needFree = WorkerHeapSoft >> 10    // kB
+	const boundKB = WorkerAddressSpace >> 10 // kB
+	var tightest uint64
+	for pid, l := range lives {
+		// a worker cannot hold more than the kernel allows it: no wrap
+		free := boundKB - min(l.maxVS, boundKB)
+		if free < needFree {
+			t.Errorf("worker %d reached %dMB of its %dMB address-space bound: %dMB left, under the GC's soft heap line (%dMB) — the runtime's reservation or the thread stacks are eating the ceiling", pid, l.maxVS>>10, boundKB>>10, free>>10, needFree>>10)
+		}
+		if grew := l.maxVS - l.minVS; grew > arena {
+			t.Errorf("worker %d's address space grew %dMB job over job (%d samples): the warm child is accumulating", pid, grew>>10, l.samples)
+		}
+		if l.maxThreads > l.firstThreads+4 || l.maxThreads > 48 {
+			t.Errorf("worker %d's thread count is not the runtime's fixed set: %d at first, %d at most", pid, l.firstThreads, l.maxThreads)
+		}
+		tightest = max(tightest, l.maxVS)
+	}
+	t.Logf("the soak: %d jobs, %d spawns (retirements), deaths %d; warm worker address space at most %dMB of the %dMB bound (%dMB free); %d worker lives sampled", jobs, st.Spawns, st.Deaths, tightest>>10, boundKB>>10, (boundKB-tightest)>>10, len(lives))
+}
+
+// soakLimits is the warm soak's clock, WIDE open: the slot, the
+// per-result wall and the grace at 30/10/10s against the budget law's
+// 250/100/750ms. The soak asks about the CEILING — a worker that keeps
+// its headroom job over job — not about the clock (the slot's numbers
+// are TestSrvSandboxWorkerSlotPercentiles' and the budget oracles'),
+// and the retirement it crosses is the CPU line's, untouched here. At
+// the defaults it read a CLOCK failure as a ceiling one: 4 of 4 runs
+// under a host load of 3.7 lost 31-221 of 500 results to `not run: the
+// CPU-pool slot budget is spent` (0.5-0.9ms a result there, 0.3 quiet),
+// then passed 6 of 6 on the quiet host — a flake in the always-on gate,
+// in both link modes. TestPoolMemoryLimitEndsTheAllocatingChild widens
+// the same three for the same reason.
+func soakLimits() Limits {
+	return Limits{JobBudget: 30 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second}
+}
+
+// THE WARM SOAK on the static fixture: the shipped recipe's link mode.
+func TestPoolWarmSoakHoldsItsHeadroom(t *testing.T) {
+	warmSoak(t, newTestPool(t, 1, soakLimits()), 40)
+}
+
+// THE WARM SOAK in the link mode the bug lived in: the fixture built
+// cgo-linked, as `just build` builds the server (CGO_ENABLED defaults
+// to 1 wherever a C compiler is). Under the old 1GiB address-space
+// bound this is the build that lost 26 workers in 40 jobs to
+// `runtime/cgo: pthread_create failed` (limits.go, the measurement).
+// The link mode is PROVEN on the built fixture before a job runs
+// (cgoFixtureWorker); this soak FAILS at a 1GiB bound and passes at
+// 1920MiB — the both-ways proof limits.go's ruling rests on.
+func TestPoolWarmSoakHoldsItsHeadroomInACgoBuild(t *testing.T) {
+	argv := cgoFixtureWorker(t)
+	t.Logf("the cgo-linked soak runs on a dynamically linked fixture: %s", argv[0])
+	p := testPool(t, 1, soakLimits(), func(o *Options) { o.WorkerCommand = argv })
+	warmSoak(t, p, 40)
 }
 
 // A warm child that went away between jobs is replaced, and its death

@@ -79,19 +79,103 @@ const (
 	// batch, 200 the preview's window).
 	MaxBatchSize = 2000
 
-	// WorkerAddressSpace is the child's RLIMIT_AS. THE MEASURED
-	// CORRECTION to the design's 512MB: no Go runtime starts under
-	// it (go1.27: `fatal error: failed to reserve page summary
-	// memory` — the runtime reserves 0.7-1.2GB of address space at
-	// start). 1GiB is the tightest value that hosts it: measured on
-	// linux/amd64, 300MB of heap allocates and 500MB dies with the
-	// runtime's out-of-memory — an effective ceiling UNDER the design's
-	// number, kernel-enforced. Larger values are worse, not better:
-	// at 1.3-1.5GiB the runtime's full reservation fits and leaves less
-	// room than at 1GiB.
-	WorkerAddressSpace uint64 = 1 << 30
+	// WorkerAddressSpace is the child's RLIMIT_AS — THE memory ceiling
+	// (the kernel's own), 1920MiB (1.875GiB). THE MEASURED CORRECTION, in
+	// three steps. (Every number: linux/amd64, go1.27.4, kernel 6.8, read from
+	// /proc/<pid>/smaps in the runtime's own mapping names.)
+	//
+	// 1. The design's 512MB killed every Go runtime (`fatal error:
+	//    failed to reserve page summary memory`), and 1GiB — "the
+	//    tightest value that hosts it" — was the worst value possible:
+	//    RLIMIT_AS charges a Go runtime for what it RESERVES. At startup
+	//    the runtime reserves ~585MB of `Go: page summary` (PROT_NONE:
+	//    the page allocator's summaries over the heap's whole address
+	//    range — never resident), a 32MB rw `Go: heap index` and 40-104MB
+	//    of `Go: heap reservation` (arenas ahead of use); under a 1GiB
+	//    cap it SHRINKS to 704MB to fit (skipping its 512MB `Go:
+	//    scavenge index`) and the cap leaves the shipped static binary
+	//    ~240MB of heap. Under ANY cap ≥1.5GiB it takes the scavenge
+	//    index too and its reservation is a FLAT ~1.2GiB (1,228MB at
+	//    1.5, 2, 3, 4 and 8GiB and at unlimited; the same in a static and
+	//    a cgo-linked build) — a larger cap costs nothing in reservation
+	//    and buys heap. The bound is that reservation plus the design's
+	//    512MB: the shipped static binary greets at 1297MiB (flat over
+	//    12 starts) and refuses a single allocation only from ~600MiB
+	//    (measured, 30 cold workers a size: a 572MiB string lives, a
+	//    954MiB one is refused — always a clean memory_limit).
+	// 2. The cgo-linked build — `just build`, since CGO_ENABLED
+	//    defaults to 1 wherever a C compiler is. There every runtime
+	//    thread is a glibc pthread whose 8MB stack is charged to the
+	//    cap. Under 1GiB the shipped binary's worker sat at 1021MiB
+	//    BEFORE its first job (14 threads); the next pthread_create
+	//    failed EAGAIN (glibc's spelling for a refused stack) and the
+	//    runtime aborted — `runtime/cgo: pthread_create failed:
+	//    Resource temporarily unavailable`, exit code 2 — a
+	//    worker_crashed for the job in flight: 26 deaths in 40 warm-pool
+	//    jobs and a coin flip at startup (0 in 40 on the static binary).
+	//    The thread count is a fixed set (8-9 warm, 13-14 at greeting,
+	//    no leak across 40 jobs); only its address-space cost differed.
+	//    AND glibc's malloc arenas: a cgo-linked build's every thread
+	//    that calls malloc gets its own 64MB RESERVED arena (up to 8 per
+	//    core), so the worker greeted anywhere between 1668 and 1732MiB
+	//    — 60MiB under a 1792MiB bound — start by start. WorkerEnv caps
+	//    the arenas (MALLOC_ARENA_MAX=2, child.go): 1412-1476MiB.
+	//    1920MiB leaves that build ~450MiB of heap beside its stacks
+	//    (measured the same way: a 429MiB string lives, a 477MiB one is
+	//    refused, 30 of 30 clean), ~400MiB at twice its threads.
+	// 3. Why not RLIMIT_DATA for the heap (measured, and rejected): the
+	//    runtime reserves heap arenas PROT_NONE and commits them in
+	//    sysMapOS (runtime/mem_linux.go:173, go1.27.4) with a MAP_FIXED
+	//    PROT_READ|PROT_WRITE mmap over its own reservation — and the
+	//    kernel's data-limit check in mmap_region (via may_expand_vm)
+	//    credits the pages the remap replaces as already accounted, so the
+	//    commit escapes the limit: under DATA=512MB a 762MB string mapped
+	//    768MB of heap, and the limit bit only on the NEXT fresh mmap: a
+	//    page summary (a clean `out of memory`) or the collector's span
+	//    ring — runtime.newSpanSPMC (runtime/mgcmark_greenteagc.go:724)
+	//    stores sysAlloc's result without a nil check, and the ring's next
+	//    access faults: a SIGSEGV, 23 runs in 30. That unchecked store is
+	//    an upstream runtime bug (reportable as such); the same path is
+	//    reachable under ANY memory refusal, this bound included, where it
+	//    would surface as a worker_crashed rather than a memory_limit —
+	//    unseen in 300+ boundary runs. The address-space bound refuses the
+	//    RESERVATION instead, in the allocating goroutine, before a page is
+	//    committed: 40/40 and 30/30 clean `memory_limit` deaths at 1GiB and
+	//    2GiB.
+	// 4. WHAT A HOST MUST SIZE FOR — the adversarial script (measured; the
+	//    security re-check's shape: N live 100MB strings built on a WARM
+	//    child, the slot widened so that only a ceiling can end it,
+	//    /proc/<pid>/status sampled every 4ms). The address-space bound is
+	//    the ONLY memory bound on the goja path — there is no JS heap cap
+	//    — and it holds. Static build: N=2/4/6 are all kept alive, 202/393/
+	//    583MB resident (VmSize 1465/1593/1849MB); N=8 and N=20 end the
+	//    worker at 584-679MB resident, a clean memory_limit every time (the
+	//    re-check's run ended N=8 as cpu_limit instead, 676MB: when a script
+	//    overshoots, the collector spinning under the soft line and the
+	//    heap meeting the bound RACE — either way a clean classified
+	//    breach). cgo-linked: N=2/4 alive, 203/394MB (VmSize 1587/1715);
+	//    N=6/8/20 memory_limit at 490-513MB. SO the live-hold ceiling is
+	//    ~680MB resident per worker in the static build (~515 cgo-linked:
+	//    its stacks and arenas take ~120MB of the cap), up from ~240-300
+	//    at 1GiB; at DefaultWorkers()=4 a host's worst case is ≈2.7GB of
+	//    script data. The static build is thus DELIBERATELY over the
+	//    design's 512MB, for two reasons: the runtime's PROT_NONE
+	//    reservations (~1.3GiB) are charged to the cap, so a cap that
+	//    leaves 512MB of heap is a cap no runtime starts under (step 1);
+	//    and the resident ceiling is the cost of not crashing. NO GOGC OR
+	//    SOFT-LIMIT KNOB BOUNDS THE LIVE HOLD — measured: GOGC=50, GOGC=off
+	//    and GOMEMLIMIT=64MiB (an eighth of the hold) each give the same
+	//    table to within noise, because the collector cannot free what a
+	//    script holds and its cycles over pointer-free strings cost ~nothing
+	//    (those knobs only choose WHICH ceiling ends an overshoot). A JS-
+	//    level heap cap would be the one lever, and goja has none: a
+	//    follow-up if 2.7GB a host ever prices out.
+	WorkerAddressSpace uint64 = 1920 << 20 // 1.875GiB
 	// WorkerHeapSoft is the child's GOMEMLIMIT: the GC defends this
-	// line before the kernel refuses at WorkerAddressSpace.
+	// line before the kernel refuses at WorkerAddressSpace. A SOFT line,
+	// and a lever over GARBAGE only — what a script holds LIVE is bounded
+	// by the address-space bound alone (limits.go, step 4: measured with
+	// the line at an eighth of the hold).
 	WorkerHeapSoft = 256 << 20
 	// WorkerCPUSoft / WorkerCPUHard are the child's RLIMIT_CPU (the
 	// design's 2s): at the soft limit the child exits on SIGXCPU with

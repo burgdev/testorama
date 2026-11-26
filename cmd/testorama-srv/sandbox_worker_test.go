@@ -1,0 +1,480 @@
+package main
+
+// sandbox_worker_test.go — the JS detector runtime's child in THIS
+// flavor: the pool re-execs the real testo-server binary with the
+// sandbox-worker subcommand. The pool validates the greeting (protocol,
+// engine, and the kernel limits in force — it refuses a child without
+// them), so a job that answers here is proof that this very binary
+// started under its ceiling. The adversarial oracles run on it too: the
+// kill, the memory ceiling, and the fresh child after.
+
+import (
+	"compress/gzip"
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/burgdev/testorama/internal/script"
+)
+
+var (
+	srvBinOnce sync.Once
+	srvBin     string
+	srvBinDir  string
+)
+
+// TestMain removes the binary the sandbox tests build (nothing else in
+// the package's tests needs one).
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if srvBinDir != "" {
+		_ = os.RemoveAll(srvBinDir)
+	}
+	os.Exit(code)
+}
+
+// sandboxBinary builds this flavor THE WAY THE RECIPE SHIPS IT: static
+// (CGO_ENABLED=0), the justfile's _build-srv. (The bound used to need
+// it — under the 1GiB address-space ceiling a cgo-linked build's thread
+// stacks did not fit; internal/script/limits.go has the measurement —
+// and the soak below now pins the headroom on the shipped artifact.)
+func sandboxBinary(t *testing.T) string {
+	t.Helper()
+	srvBinOnce.Do(func() {
+		var err error
+		if srvBinDir, err = os.MkdirTemp("", "testo-server-static-"); err != nil {
+			t.Fatal(err)
+		}
+		bin := filepath.Join(srvBinDir, "testo-server")
+		// The audit question for any exec: the toolchain building this
+		// package's own sources under the package's own overlay — no
+		// test input reaches it.
+		cmd := exec.CommandContext(t.Context(), "go", "build", "-overlay", overlayJSON(t), "-trimpath", "-tags", srvTags, //nolint:gosec // audited — the comment above: this package's own sources and overlay
+			"-ldflags=-s -w", "-o", bin, ".")
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build the static srv binary: %v: %s", err, out)
+		}
+		srvBin = bin
+	})
+	return srvBin
+}
+
+func srvPool(t *testing.T, lim script.Limits) *script.Pool {
+	t.Helper()
+	p, err := script.NewPool(script.Options{Workers: 1, Limits: lim,
+		WorkerCommand: []string{sandboxBinary(t), script.WorkerSubcommand}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	return p
+}
+
+// golden reads the first n recorded results and keys of the spike's
+// goja golden (the file the runtime's own cross-engine oracle reads).
+func golden(t *testing.T, n int) (inputs, keys []string) {
+	t.Helper()
+	f, err := os.Open(filepath.Join("..", "..", "internal", "script", "testdata", "goja_golden.bin.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const magic = "TJSG0001"
+	if !strings.HasPrefix(string(b), magic) || int(binary.BigEndian.Uint32(b[len(magic):])) < n {
+		t.Fatal("the golden is malformed or short")
+	}
+	b = b[len(magic)+4:]
+	for i := 0; i < n; i++ {
+		var rec [2]string
+		for j := 0; j < 2; j++ {
+			l := int(binary.BigEndian.Uint32(b))
+			b = b[4:]
+			if len(b) < l {
+				t.Fatal("the golden is truncated")
+			}
+			rec[j] = string(b[:l])
+			b = b[l:]
+		}
+		inputs = append(inputs, rec[0])
+		keys = append(keys, rec[1])
+	}
+	return inputs, keys
+}
+
+func wantBreach(t *testing.T, r script.Result, kind script.Kind) {
+	t.Helper()
+	var b *script.Breach
+	if !errors.As(r.Err, &b) || b.Kind != kind {
+		t.Fatalf("want a %s breach, got %v", kind, r.Err)
+	}
+}
+
+func TestSrvSandboxWorkerIsTheReExecdChild(t *testing.T) {
+	inputs, keys := golden(t, 200)
+	src, err := os.ReadFile(filepath.Join("..", "..", "internal", "script", "bench", "reference.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := srvPool(t, script.Limits{})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	start := time.Now()
+	b, err := p.Run(ctx, script.Job{Code: string(src), Inputs: inputs, Class: script.ClassConsumer})
+	if err != nil {
+		t.Fatalf("the job: %v", err)
+	}
+	for i, r := range b.Results {
+		if r.Err != nil || r.Key != keys[i] {
+			t.Fatalf("result %d: want %q, got %q (%v)", i, keys[i], r.Key, r.Err)
+		}
+	}
+	if s := p.Stats(); s.Jobs != 1 || s.Deaths != 0 || s.Kills != 0 {
+		t.Errorf("stats: %+v", s)
+	}
+	t.Logf("the srv binary as the worker: 200 results in %v (queued %v, spawned %v, in the slot %v)", time.Since(start), b.QueueWait, b.Spawn, b.Slot)
+	if b.Warm || b.Spawn <= 0 {
+		t.Errorf("the first job on a slot spawns: warm=%v spawn=%v", b.Warm, b.Spawn)
+	}
+}
+
+// workerFootprint is the pool's warm worker as /proc shows it.
+type workerFootprint struct {
+	VmSizeKB uint64
+	Threads  int
+}
+
+// workerFootprintNow finds the pool's ONE warm worker and answers its
+// footprint. The pool's children are not exported, so the worker is
+// found as this process's own child running the sandbox-worker
+// subcommand of `bin`. (Linux; elsewhere there is no /proc, the answer
+// is !ok, and the soak's other assertions stand alone.)
+func workerFootprintNow(bin string) (workerFootprint, int, bool) {
+	me := strconv.Itoa(os.Getpid())
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return workerFootprint{}, 0, false
+	}
+	for _, e := range entries {
+		if _, err := strconv.Atoi(e.Name()); err != nil {
+			continue
+		}
+		// audited — kernel pseudo-files of this process's own children,
+		// named by their pids; no test input reaches the paths
+		stat, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue
+		}
+		// pid (comm) state ppid …: the parent follows the comm's ')'
+		i := strings.LastIndexByte(string(stat), ')')
+		if i < 0 {
+			continue
+		}
+		fields := strings.Fields(string(stat)[i+1:])
+		if len(fields) < 2 || fields[1] != me {
+			continue
+		}
+		cmdline, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
+		if err != nil || strings.Join(strings.Split(string(cmdline), "\x00"), " ") != bin+" "+script.WorkerSubcommand+" " {
+			continue
+		}
+		status, err := os.ReadFile("/proc/" + e.Name() + "/status")
+		if err != nil {
+			continue
+		}
+		pid, _ := strconv.Atoi(e.Name())
+		var s workerFootprint
+		for _, line := range strings.Split(string(status), "\n") {
+			f := strings.Fields(line)
+			if len(f) < 2 {
+				continue
+			}
+			switch f[0] {
+			case "VmSize:":
+				s.VmSizeKB, _ = strconv.ParseUint(f[1], 10, 64)
+			case "Threads:":
+				s.Threads, _ = strconv.Atoi(f[1])
+			}
+		}
+		return s, pid, s.VmSizeKB > 0
+	}
+	return workerFootprint{}, 0, false
+}
+
+// THE WARM SOAK on the real binary: the headroom oracle (internal/script's
+// limits.go carries the measurement this pins). The reference detector
+// over 40 alternating 500-result golden batches on ONE slot — the child
+// is replaced only by its CPU retirement (~150ms of CPU a job, the line
+// at 1s: every sixth job), so the soak crosses several cold starts of
+// THIS binary too. Not one worker may be lost and every key must be
+// golden; and after every job /proc must show a warm worker that keeps
+// the GC's soft heap line of its address-space bound FREE, grows by
+// less than one heap arena within a life, and runs a fixed set of
+// threads. (Before the fix, under the 1GiB bound, `just build`'s
+// cgo-linked server binary lost 26 workers in 40 jobs to `runtime/cgo:
+// pthread_create failed`, and greeted with 3MiB to spare.)
+func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
+	inputs, keys := golden(t, 1000)
+	src, err := os.ReadFile(filepath.Join("..", "..", "internal", "script", "bench", "reference.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := sandboxBinary(t)
+	// the clock WIDE open (internal/script's soakLimits has the why): this
+	// soak asks about the CEILING, not the slot — at the defaults it read a
+	// clock failure under host load as a ceiling one, a flake in the gate
+	p := srvPool(t, script.Limits{JobBudget: 30 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second})
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	type life struct {
+		firstThreads int
+		minVS, maxVS uint64
+		maxThreads   int
+	}
+	lives := map[int]*life{}
+	const jobs = 40
+	for i := 0; i < jobs; i++ {
+		part := (i % 2) * 500
+		b, err := p.Run(ctx, script.Job{Code: string(src), Inputs: inputs[part : part+500], Class: script.ClassConsumer})
+		if err != nil {
+			t.Fatalf("job %d: %v", i, err)
+		}
+		for j, r := range b.Results {
+			if r.Err != nil || r.Key != keys[part+j] {
+				t.Fatalf("job %d, result %d: want %q, got %q (%v)", i, j, keys[part+j], r.Key, r.Err)
+			}
+		}
+		s, pid, ok := workerFootprintNow(bin)
+		if !ok {
+			continue // no worker (the job crossed the retire line) or no /proc
+		}
+		l := lives[pid]
+		if l == nil {
+			l = &life{firstThreads: s.Threads, minVS: s.VmSizeKB}
+			lives[pid] = l
+		}
+		l.minVS = min(l.minVS, s.VmSizeKB)
+		l.maxVS = max(l.maxVS, s.VmSizeKB)
+		l.maxThreads = max(l.maxThreads, s.Threads)
+	}
+	st := p.Stats()
+	if st.Deaths != 0 || st.Kills != 0 {
+		t.Fatalf("the warm pool lost workers on the real binary: %+v", st)
+	}
+	// the soak ran on WARM children: every job reused one or spawned
+	// one, and all but the spawns reused — a broken warm path would show
+	// a reuse count near zero (the pool's counters are uint64; no
+	// conversion needed)
+	if st.Reused+st.Spawns != st.Jobs || st.Reused < st.Jobs/2 {
+		t.Fatalf("the soak must run on WARM children: %+v", st)
+	}
+	if len(lives) == 0 {
+		t.Log("no /proc on this host: the headroom assertions did not run")
+		return
+	}
+	// the headroom law and the growth bound: internal/script's warmSoak
+	// states them with their numbers (one 64MiB heap arena and its
+	// summaries may be reserved within a life)
+	const arena = 80 << 10                          // kB
+	const needFree = script.WorkerHeapSoft >> 10    // kB
+	const boundKB = script.WorkerAddressSpace >> 10 // kB
+	var tightest uint64
+	for pid, l := range lives {
+		// a worker cannot hold more than the kernel allows it: no wrap
+		free := boundKB - min(l.maxVS, boundKB)
+		if free < needFree {
+			t.Errorf("worker %d reached %dMB of its %dMB address-space bound: %dMB left, under the GC's soft heap line (%dMB)", pid, l.maxVS>>10, boundKB>>10, free>>10, needFree>>10)
+		}
+		if grew := l.maxVS - l.minVS; grew > arena {
+			t.Errorf("worker %d's address space grew %dMB job over job: the warm child is accumulating", pid, grew>>10)
+		}
+		if l.maxThreads > l.firstThreads+4 || l.maxThreads > 48 {
+			t.Errorf("worker %d's thread count is not the runtime's fixed set: %d at first, %d at most", pid, l.firstThreads, l.maxThreads)
+		}
+		tightest = max(tightest, l.maxVS)
+	}
+	t.Logf("the soak on the real binary: %d jobs, %d spawns (retirements), deaths %d; warm worker address space at most %dMB of the %dMB bound (%dMB free); %d worker lives sampled", jobs, st.Spawns, st.Deaths, tightest>>10, boundKB>>10, (boundKB-tightest)>>10, len(lives))
+}
+
+// THE SLOT'S NUMBERS, on demand (TESTORAMA_SCRIPT_PERF=1 go test -run
+// TestSrvSandboxWorkerSlotPercentiles ./cmd/testorama-srv): the reference
+// detector over the spike's corpus in 500-result batches on the REAL
+// binary — a cold slot, then the warm child — as quiet as the host gets,
+// then under a load of five busy cores. Every key is checked against the
+// golden, or the batch is not a clean one. Reports the spawn, the slot's
+// p50/p99/max (the budget law's clock: it starts at the greeting), the
+// batch's whole wall (spawn + slot: the consumer's latency), and
+// results/s/core — one slot is one core's lane, as the spike measured.
+// TESTORAMA_SCRIPT_PERF_REPORT=<file> also appends the report there (a
+// passing test's log is not shown without -v).
+func TestSrvSandboxWorkerSlotPercentiles(t *testing.T) {
+	if os.Getenv("TESTORAMA_SCRIPT_PERF") == "" {
+		t.Skip("on demand: TESTORAMA_SCRIPT_PERF=1")
+	}
+	var report io.Writer
+	if path := os.Getenv("TESTORAMA_SCRIPT_PERF_REPORT"); path != "" {
+		// audited — a harness writing its report where the operator who
+		// opted in (TESTORAMA_SCRIPT_PERF_REPORT) points it; no test input
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // see the comment above
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = f.Close() }()
+		report = f
+	}
+	say := func(format string, args ...any) {
+		t.Logf(format, args...)
+		if report != nil {
+			_, _ = fmt.Fprintf(report, format+"\n", args...)
+		}
+	}
+	inputs, keys := golden(t, 1000)
+	src, err := os.ReadFile(filepath.Join("..", "..", "internal", "script", "bench", "reference.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := srvPool(t, script.Limits{})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	batches := [][]string{inputs[:500], inputs[500:]}
+	run := func(i int) *script.Batch {
+		part := i % 2
+		b, err := p.Run(ctx, script.Job{Code: string(src), Inputs: batches[part], Class: script.ClassConsumer})
+		if err != nil {
+			t.Fatalf("batch %d: %v", i, err)
+		}
+		for j, r := range b.Results {
+			if r.Err != nil || r.Key != keys[part*500+j] {
+				t.Fatalf("batch %d, result %d: want %q, got %q (%v)", i, j, keys[part*500+j], r.Key, r.Err)
+			}
+		}
+		return b
+	}
+	// scriptTime is the batch's time as the CHILD measured it (the sum of
+	// its per-result walls, compile aside) — the script's own share of the
+	// slot; the rest of the slot is the protocol and the parent's latency.
+	scriptTime := func(b *script.Batch) time.Duration {
+		var d time.Duration
+		for _, r := range b.Results {
+			d += r.Wall
+		}
+		return d
+	}
+	pct := func(ds []time.Duration, q float64) time.Duration {
+		s := append([]time.Duration(nil), ds...)
+		sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
+		i := int(q * float64(len(s)))
+		if i >= len(s) {
+			i = len(s) - 1
+		}
+		return s[i]
+	}
+	const n = 30
+	phase := func(name string) {
+		var slot, whole, cpu, script_ []time.Duration
+		spawns, rets := p.Stats().Spawns, p.Stats().Retired
+		for i := 0; i < n; i++ {
+			b := run(i)
+			slot = append(slot, b.Slot)
+			whole = append(whole, b.Spawn+b.Slot)
+			cpu = append(cpu, b.CPU)
+			script_ = append(script_, scriptTime(b))
+		}
+		st := p.Stats()
+		load, _ := os.ReadFile("/proc/loadavg")
+		say("%s — host load %s (as the phase ends) | script time (the child's own, Σ per-result) p50 %v p99 %v max %v | slot (parent-observed) p50 %v p99 %v max %v | whole (spawn+slot) p50 %v p99 %v max %v | cpu/batch p50 %v | %.0f results/s/core at p50 | spawns during the phase %d (retirements %d) | breaches %d kills %d deaths %d",
+			name, strings.Fields(string(load))[0],
+			pct(script_, .5).Round(time.Millisecond), pct(script_, .99).Round(time.Millisecond), pct(script_, 1).Round(time.Millisecond),
+			pct(slot, .5).Round(time.Millisecond), pct(slot, .99).Round(time.Millisecond), pct(slot, 1).Round(time.Millisecond),
+			pct(whole, .5).Round(time.Millisecond), pct(whole, .99).Round(time.Millisecond), pct(whole, 1).Round(time.Millisecond),
+			pct(cpu, .5).Round(time.Millisecond),
+			500/pct(slot, .5).Seconds(),
+			st.Spawns-spawns, st.Retired-rets, st.BreachJobs, st.Kills, st.Deaths)
+	}
+
+	cold := run(0)
+	say("COLD — the real binary's spawn (two execve) %v, then the 500-result batch in the slot %v (%.0f µs/result; the child's own script time %v)", cold.Spawn, cold.Slot, float64(cold.Slot.Microseconds())/500, scriptTime(cold))
+	phase("WARM, as quiet as the host gets")
+
+	// a load of five busy cores beside the slot: plain spins on pinned
+	// threads, until `stop` flips
+	var stop atomic.Bool
+	var wg sync.WaitGroup
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			runtime.LockOSThread()
+			for !stop.Load() {
+			}
+		}()
+	}
+	time.Sleep(500 * time.Millisecond) // the burners take their cores
+	phase("WARM, under a load of 5")
+	stop.Store(true)
+	wg.Wait()
+}
+
+func TestSrvSandboxWorkerEndsUnderItsLimits(t *testing.T) {
+	p := srvPool(t, script.Limits{JobBudget: 300 * time.Millisecond, KillGrace: 300 * time.Millisecond})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	// THE KILL: a native call no interrupt reaches; the parent's
+	// SIGKILL follows the grace
+	spin := `function key(r) { return [].reduce.call({ length: 1e9 }, function (a) { return 1; }); }`
+	start := time.Now()
+	b, err := p.Run(ctx, script.Job{Code: spin, Inputs: []string{"a", "b", "c"}, Class: script.ClassConsumer})
+	if d := time.Since(start); d > 4*time.Second {
+		t.Fatalf("the kill took %v: budget 300ms + grace 300ms", d)
+	}
+	if b == nil || !errors.Is(err, script.ErrDetectorBudget) {
+		t.Fatalf("want the budget breach with the batch: %v / %v", b, err)
+	}
+	wantBreach(t, b.Results[0], script.KindKilled)
+	wantBreach(t, b.Results[2], script.KindNotRun)
+
+	// THE MEMORY CEILING: the runtime dies inside it
+	b, err = p.Run(ctx, script.Job{Code: `function key(r) { return 'x'.repeat(1e9); }`, Inputs: []string{"a"}, Class: script.ClassConsumer})
+	if b == nil || !errors.Is(err, script.ErrDetectorBudget) {
+		t.Fatalf("want the budget breach with the batch: %v / %v", b, err)
+	}
+	wantBreach(t, b.Results[0], script.KindMemory)
+
+	// a fresh child serves the next job
+	b, err = p.Run(ctx, script.Job{Code: `function key(r) { return 'k:' + r; }`, Inputs: []string{"a"}, Class: script.ClassConsumer})
+	if err != nil || b.Results[0].Key != "k:a" {
+		t.Fatalf("the job after the deaths must run on a fresh child: %v / %v", b, err)
+	}
+	if s := p.Stats(); s.Jobs != 3 || s.Kills != 1 || s.Deaths != 1 {
+		t.Errorf("stats: %+v", s)
+	}
+}
+
+func TestSrvSandboxWorkerTakesNoArguments(t *testing.T) {
+	_, stderr, code := runSrv(t, nil, "sandbox-worker", "extra")
+	if code != 2 || !strings.Contains(stderr, "takes no arguments") {
+		t.Errorf("exit %d, stderr:\n%s", code, stderr)
+	}
+}

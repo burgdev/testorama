@@ -275,7 +275,17 @@ draft). It answers:
   merges when its key joins a group the baseline kept apart, and splits
   when it leaves a group the baseline kept together.
 - `samples`: the groups of both passes, largest first, each with a few
-  result ids.
+  member results. Every member carries `resultId`, `testrunId` and
+  `caseId`, so a sample links to the result instead of only naming it.
+- `errorCount` and `declinedCount`, plus `compileError` when the draft
+  does not compile. Every result in the window is keyed, declined or
+  errored, so `n` is always the sum of the three. A draft that does not
+  compile answers `compileError` with the message, the line and the
+  column, and nothing runs (`errorCount` equals `n`). A draft that
+  throws on some results counts them in `errorCount` and names the
+  first one in `firstError`. A draft that returns nothing for every
+  result shows `declinedCount: n` and no errors. Three previews whose
+  counts are all zero now read apart.
 - `mismatched`: the verdict.
 
 ```sh
@@ -295,12 +305,20 @@ curl -X POST "$API/api/v1/projects/checkout/detectors/DET-TVWXYZ0/preview" \
     "baseline": "none",
     "mergeCount": 0,
     "splitCount": 0,
+    "errorCount": 0,
+    "declinedCount": 0,
     "samples": [
       {
         "key": "failed|timeout after <dur> waiting for the cart service",
         "count": 37,
         "pass": "ordered",
-        "items": ["res_01JABCDEFGHJKMNPQRSTVWXYZ2"]
+        "items": [
+          {
+            "resultId": "res_01JABCDEFGHJKMNPQRSTVWXYZ2",
+            "testrunId": "run_01JABCDEFGHJKMNPQRSTVWXYZ3",
+            "caseId": "checkout-cart-timeout"
+          }
+        ]
       }
     ],
     "mismatched": false
@@ -422,7 +440,9 @@ restart after a change.
 While the runtime is off:
 
 - creating, drafting, previewing and activating answer **409**
-  `js_detectors_off`; listings and reads still work;
+  `js_detectors_off`; listings and reads still work, and the listing
+  says so up front: its `capabilities.runtime` is `false` while the
+  runtime is off;
 - no sandbox worker ever starts;
 - a policy entry whose detector exists is skipped and recorded as
   `kill_switch_off`: matching for that type falls back to the built-in
@@ -433,8 +453,9 @@ While the runtime is off:
 The sandbox needs kernel resource limits, so the runtime runs on
 **Linux and macOS** only; on other platforms it refuses to run anything.
 The worker is the server's own binary, started again in a special mode.
-Use the shipped static build: a dynamically linked binary cannot start
-under the worker's memory limit.
+The shipped static build and a dynamically linked build both start and
+run under the worker's memory limit; the static build leaves a worker
+the most room, and is what the release ships.
 
 ## The security model
 
@@ -455,11 +476,18 @@ change anything beyond its one result.
 
 | Limit | Value |
 | --- | --- |
-| Address space | 1 GiB |
+| Address space | 1920 MiB (1.875 GiB) |
 | CPU time | 2 s soft, 3 s hard |
 | Open files | 64 |
 | File size | 0: no file can be written |
 | Core dumps | none |
+
+**Sizing memory.** The address-space limit is the worker's only memory
+bound: a detector can hold up to about 680 MB of data live at once in
+the shipped static build, or about 515 MB in a dynamically linked build,
+before the kernel ends it — cleanly, as a `memory_limit` breach. With
+the default of four workers (`detector_cpu_slots`), budget about 2.7 GB
+of RAM for the runtime at its worst, on top of the server's own.
 
 - **A real kill.** The server asks a worker that misses the slot budget
   to stop, and kills it 750 ms later if it still has not answered. That
