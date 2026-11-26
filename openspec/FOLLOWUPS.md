@@ -105,6 +105,21 @@ The same class as the typed dropdown arrows that `fix-icon-consistency`
 replaced. The owner's call whether glyphLaw 9 (no typed arrow) widens to
 every typed glyph standing for an icon.
 
+## Three classification-ledger laws red since the icon follow-ups
+
+Found by the full-suite battery on `34ba46fc` (2026-11-26), not by the
+landing's targeted gates: `auditFixCluster3.spec.ts` (finding 11, L13:
+CasesView's `.groupsel-caret` must carry `font-size: var(--tor-text-min)`;
+the caret is a 12px `TorIcon` since `34158afc`, so the assertion is
+stale), `defectsFloorsFx.spec.ts` M7 (the zone's classification ledger
+still lists the registry lane's `.rl-caret` glyph), and
+`reportTypeFloor.spec.ts` (RECORDED USER RULING 2: the report's ledger
+still lists the report view's `.rp-caret` glyph). Fix: bring the two
+ledgers and the one assertion to the new truth (the carets are icons at
+the 12px rung), red then green. Until then the three are red at HEAD.
+Lesson for every landing: the gate list must include every source-scan
+law over the zones a change touches.
+
 ## Five web-spec tests fail at HEAD (not this session's changes)
 
 Found by the master's A/B on 2026-11-26, failing identically on
