@@ -66,7 +66,7 @@ fresh-context review, fix rounds — implementers never commit).
       down on sqlite AND postgres; the slug-reuse probe (a new row
       id → new hashes — HostHashKey's tag embeds the row id); the
       generations' immutability (no UPDATE path exists).
-- [ ] 5. THE REGISTRY ADAPTER + RESOLVER + GENERATION TAG (ZONE B:
+- [x] 5. THE REGISTRY ADAPTER + RESOLVER + GENERATION TAG (ZONE B:
       jsdetector.go NEW + detector.go (the prefix-owner slot: the four
       readers fall through to the family adapter) + fpolicy.go +
       service/park/matcher/facts/consumer/
@@ -86,7 +86,7 @@ fresh-context review, fix rounds — implementers never commit).
       parks and breaks independently); a mid-chunk activation never
       mixes tags; the existing types stay byte-identical (the
       equivalence corpus).
-- [ ] 6. THE AUTHORSHIP ACL (ZONES B+D: jsdetector.go +
+- [x] 6. THE AUTHORSHIP ACL (ZONES B+D: jsdetector.go +
       routes_detectors.go). Org tier OWNER ONLY (the content-blind
       intersection); space tier = space admin bypassing standing
       filters on EVERY member project (an explicit filtered
@@ -96,7 +96,7 @@ fresh-context review, fix rounds — implementers never commit).
       who and the tier, reveals nothing about the slug's existence
       (the same 403 for a nonexistent slug); the stale-authorship
       draft refuses activation.
-- [ ] 7. THE POLICY-SAVE HOOK + PLANE GRAMMAR (ZONES B+D:
+- [x] 7. THE POLICY-SAVE HOOK + PLANE GRAMMAR (ZONES B+D:
       routes_settings.go + fpolicy.go). The save-time hook
       resolving js:* against the table in the SAVING plane's org
       (works with the kill switch off); instance/boot reject js:*;
@@ -104,7 +104,7 @@ fresh-context review, fix rounds — implementers never commit).
       ORACLE: the cross-org 400 (org B naming org A's slug —
       nothing executes); the plane-grammar 400s; the off-switch
       save still resolves and 400s identically.
-- [ ] 8. THE KILL SWITCH (ZONES B+D+E: settings.go + serve.go +
+- [x] 8. THE KILL SWITCH (ZONES B+D+E: settings.go + serve.go +
       routes_detectors.go + config docs). triage.js_detectors *bool
       (nil = default OFF; the pointer pattern; wired at service
       construction); the metadata-only adapter when off (the dead
@@ -114,7 +114,7 @@ fresh-context review, fix rounds — implementers never commit).
       kill_switch_off (not unregistered), immediate fallback,
       match_source='fallback', and the four writes 409 while the
       reads 200.
-- [ ] 9. THE CONTRACTS + NOTIFICATION (ZONE D+E: routes_detectors.go
+- [x] 9. THE CONTRACTS + NOTIFICATION (ZONE D+E: routes_detectors.go
       + openapi.go + notify). CRUD/draft/preview/activate shapes;
       the preview's N=200 over the author-readable window (merge/
       split counts, sample groups, the shuffled-second-pass
