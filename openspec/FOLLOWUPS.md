@@ -122,7 +122,11 @@ Someone landed the nav work without these or the specs outlived it.
 Named by the icon UI review (2026-11-26), pre-existing: the root
 breadcrumb (30 by 20), the Zen and Report menu buttons (30 by 30), and
 a tag button in the report filter row with no accessible label. The
-44px law says these belong to their own change.
+44px law says these belong to their own change. Added by the later
+reviews the same day: the Inherit and Manual buttons of the shared
+settings row (`InheritableSetting`) are 24px at 390, and the danger
+buttons in `ConnectionDataSection` and `SpaceIconEditor` are 24 to
+28px there.
 
 ## The sheet's unsaved-changes guard (design-system follow-up)
 
