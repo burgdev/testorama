@@ -128,6 +128,21 @@ under an oversubscribed host and a budget ends it. The in-process pool
 tests have no widened clocks. Not a code regression; the gate's
 parallelism and the tests' budgets disagree.
 
+Seen again on 2026-11-27 at `f2a2a5f0`, under a harder saturation
+(three lanes running race-enabled suites; load 20 to 30 on 20 cores):
+the same six in `internal/script`, plus `cmd/testorama` (the
+ten-minute timeout in the sandbox worker's end-to-end tests),
+`cmd/testorama-srv` `TestSrvSandboxWorkerIsTheReExecdChild`, and
+`internal/query` `TestCompareScanMemoryBounded` (a memory bound, read
+on a host whose available memory other processes were consuming).
+Fifty-three packages passed. One failure in that run was NOT this
+class: `internal/plugin` `G16g`, whose injected failure (the test
+double closing its stdin after a valid describe) lost a race under
+load, so the spawn succeeded; it passes thirty of thirty alone. The
+injection is being made deterministic; the two sandbox packages and
+the query test are to be confirmed on a quiet machine at the next
+battery before anyone calls them fixed or broken.
+
 ## The frontend audit's three leftovers (the umbrella archived 2026-11-27)
 
 From `add-frontend-audit`'s harvest, never dispositioned: the status
