@@ -296,3 +296,15 @@ or live name on the suggestion row the way the active-types row does.
 Predates the summary's naming. The design system's owner takes it with
 the next pass on the suggestion rows.
 
+## A plugin reload does not notice a swapped binary behind an unchanged manifest
+
+From the wiring's review on 2026-11-27: the plugin directory fingerprint
+that now makes a plain reload rebuild the host covers the directory
+names and each manifest's bytes. An operator who replaces a plugin's
+binary and reloads, with the manifest unchanged, gets the old process
+until a restart. That matches the detector protocol's wording (the
+directory's contents: names and manifests) and predates it (a reload
+was a no-op unless the settings changed). To close it the fingerprint
+would take the entrypoint's size and mtime too. The plugin host's
+owner takes it with the next pass on reload semantics.
+
