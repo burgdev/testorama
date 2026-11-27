@@ -243,3 +243,15 @@ gains the clear-on-Esc the exception assumes, or the exception narrows to
 fields that actually consume Esc. The authoring GUI worked around it for
 its own CodeMirror (the editor's Escape entry moves focus so the second
 Esc closes the dialog). Evidence: /tmp/uxr2/ "X group 1440-light".
+
+## The journey recipe kills a stale pid without checking whose it is
+
+Seen on 2026-11-27 by the wiring lane: `journey-clean` (the justfile's
+journey recipe) sent a kill to pid 2211916, left in this worktree's
+pidfile by an earlier session before the lane started. The pid was
+nobody's by luck. A kill from a pidfile should verify the process first
+(its command line names this worktree's journey server) before it
+signals; a plain pidfile kill is the pidfile variant of a pattern kill.
+Fix belongs to the recipe's owner: read the pidfile, check
+`/proc/<pid>/cmdline` against the journey server's path under this
+worktree, and only then signal.
