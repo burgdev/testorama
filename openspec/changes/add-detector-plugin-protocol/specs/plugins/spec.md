@@ -74,6 +74,25 @@ The system SHALL store a plugin detector's config in the policy's `detectors{}` 
 - **WHEN** a stored policy holds a derived key whose plugin is no longer loaded
 - **THEN** the policy still validates and saves, and the value is never sent to any process
 
+### Requirement: A described config schema resolves no external reference
+
+The system SHALL compile a described `configSchema` hermetically: a `$ref` naming a file or a URL, or a remote `$schema`, SHALL be refused with the describe rejected (the plugin follows the restarting-then-disabled arc), and the host SHALL read no file and make no request on a plugin's behalf; a reference inside the schema SHALL resolve; the schema text SHALL be bounded before it is parsed.
+
+#### Scenario: A schema references a local file
+
+- **WHEN** a described `configSchema` carries `$ref: file:///etc/hostname`
+- **THEN** the describe is refused, the audit row names the external reference without any character of the file, and the file is not read
+
+#### Scenario: A schema references a URL
+
+- **WHEN** a described `configSchema` carries a `$ref` to an `http:` or `https:` URL, or a remote `$schema`
+- **THEN** the describe is refused and no request is made
+
+#### Scenario: A schema references itself
+
+- **WHEN** a described `configSchema` uses internal `#/` references only, one of them recursive
+- **THEN** it compiles within the handshake's timeout
+
 ### Requirement: The detect wire carries Keys and raw text only
 
 The system SHALL send `detector.detect` requests containing only the fields named in the detector's `needs`, each request identified by a batch-local index `i`, with `message` and `trace` truncated to 16 KiB and `stableKey` to 512 B on a rune boundary, at most 500 requests and 8 MiB per call, and SHALL accept answers whose facts are readable Keys, lawful under the ONE Key law the JS lane also uses (`ValidProducerKey`: non-empty, at most 512 bytes, valid UTF-8), that the host alone hashes under the producer-namespaced domain tag. No result id, project id, org id, case id, defect id, stored hash or domain tag SHALL cross the wire in either direction.

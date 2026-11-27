@@ -502,6 +502,8 @@ rate-limited.
 | G13 | describe `name`, `description` or `warning` over its cap (80, 400, 400 bytes), or carrying a control or bidi character | describe | `ProtocolError` at registration (section 2.2); the plugin follows the section 2.1 arc |
 | G14 | a log notification flood during detect (`onNotification` logs every `log` line with no limit, `host.go`) | process | the host rate-limits plugin log notifications per plugin (a token bucket, 20 lines per second, burst 40, excess dropped and counted; one summary line `plugin log lines dropped: N` per second at most); the call's deadline, the detect result and the host's memory are unaffected; the counter is asserted |
 
+| G15 | a described `configSchema` whose `$ref` names a file or a URL (found by the master's probe after the spec's approval: the validator's default loader READS `file://` URLs, so the host opened the file and put its first offending character into the error; `http:` was refused too, but by accident of that default, not by law) | describe | `ProtocolError` at registration (section 2.2): the compile is HERMETIC, through a loader that refuses every external reference, so only references inside the schema resolve; the file is not read, nothing is fetched, and a recursive internal reference does not hang (bounded by the handshake's deadline) |
+
 Healthy-but-empty (`results: []` for a non-empty batch) is a lawful
 decline, not garbage: the park's negative-fact outcome handles it.
 
@@ -924,6 +926,7 @@ The vocabulary gate stays green.
 | 8 the customs gate is a tautology | section 7 (Resolve dropped, `ListCustomPatterns`, the allow-list AST, the table, the order law), tasks 8 and 9 |
 | 9 R12 contradicts the umbrella | section 9 (the event, the marker's generation leg), section 10, spec delta (plugins), tasks 4 and 6 |
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
+| the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
 | R3 (detect wire only), R4 (`pr.call`), R5 (probe accounting), R10 (arm order), R11 (adversary), R12 (overruled) | sections 4.1, 4.2, 5.2, 5.4, 8, 9 |
 
 Round 2 (the spot re-check; the earlier items 2 to 8 and 10 are closed):
