@@ -20,7 +20,7 @@ re-checks the committed tree. Commands go through `just`.
       `internal/plugin/detector_adversary_test.go`; ZONE T test only for
       the rows that need the consumer or the park). Extend the test
       plugin with a detector mode switch (test-only env) covering H1 to
-      H6, F1, F3, G1 to G11, G13 to G15 as scripted behaviors, plus a
+      H6, F1, F3, G1 to G11, G13 to G16 as scripted behaviors, plus a
       request recorder for G12. The RED tests MUST COMPILE: the wire
       types and entry points they call land as STUB types and stub
       functions (returning "not implemented") in the same task, so the
@@ -47,8 +47,9 @@ re-checks the committed tree. Commands go through `just`.
       manifest tests (declared, missing, undeclared type, duplicate
       id-sorted `conflict`, owner removed, `refines` refused); H5 (the
       restarting-then-disabled arc), G13 to G15 (G15: the HERMETIC schema
-      compile, found by the master's probe: a `file://` `$ref` was read) and
-      the describe rows
+      compile, found by the master's probe: a `file://` `$ref` was read;
+      G16: an exponential schema refused at describe, found by the
+      review of record) and the describe rows
       green; an old 1.0.0 plugin loads unchanged.
 - [ ] 3. THE ADAPTER AND THE BRIDGE (ZONE T). `plugindetector.go`: the
       `plugin:` family adapter (`FamilyDetector`, atomic snapshot), the

@@ -136,10 +136,13 @@ reaches `running` for detection, audited, its types read
   `warning` is at most 400 bytes. All three are free text rendered as
   untrusted text (never HTML), and all three REFUSE (the describe is a
   `ProtocolError`) any control character (Unicode category Cc, newline
-  and tab included: these are single-line labels) and any bidirectional
+  and tab included: these are single-line labels), the line and
+  paragraph separators (U+2028, U+2029), every zero-width character
+  (U+200B to U+200D, U+2060 to U+2064, U+FEFF), and any bidirectional
   override or isolate character (U+202A to U+202E, U+2066 to U+2069,
-  U+200E, U+200F, U+061C), so a plugin cannot reorder or hide the text
-  an operator's tenants read.
+  U+200E, U+200F, U+061C), so a plugin cannot break, reorder or hide
+  the text an operator's tenants read (the zero-width and separator
+  refusal was the review of record's optional note, taken).
 - `generation` is a non-empty string, at most 32 bytes of
   `[A-Za-z0-9._-]`. It is the plugin's formula generation (the umbrella:
   "plugins declare generation in describe").
@@ -160,6 +163,17 @@ reaches `running` for detection, audited, its types read
   new owner re-derives through the seed job and nothing crosses.
   Owner changes by removal write the audit row
   `detector.plugin.owner_changed`.
+  RULING (the wire's review of record): ADDING a plugin can move
+  ownership too. A newly loaded plugin whose id sorts first takes the
+  type at that load, the former owner reads `conflict`, and the audit
+  row says so in its own words (a second text, distinct from the
+  removal text, which must not claim the old owner stopped declaring
+  the type). "A reload never flips owners" holds only for an
+  UNCHANGED manifest set: the id sort is stable across reloads of the
+  same set, not across a set that grows or shrinks. Facts stored under
+  the former owner's `detector_id` never match under the new owner's
+  (the producer id differs), so the new owner re-derives through the
+  seed job, as after a removal.
 - THE CONFIG KEY (review item 4). A plugin detector's config is stored
   in the policy's `detectors{}` map. `validateDetectionFields` refuses
   a key outside `[a-z0-9-]` (max 64), and `<pluginId>/<detectorId>`
@@ -448,7 +462,7 @@ nondeterministic or garbage answer is an `error` with a detail string).
 | F1 | crash-loop mid-detect | the supervisor's backoff (250 ms to 2 s) and 3-streak breaker apply; `error`; no restart storm (spawn count asserted over a window) |
 | F2 | up and down across batches | each batch records its own outcome; park attempts stay bounded (3 re-enqueues, the 24h reap); no attach under a transient cause; no fallback attach inside `async_park_max`. Test home: `internal/triage` with the real test plugin binary (it needs the consumer and the park) |
 | F3 | nondeterministic answers (same input, different keys) | the DETERMINISM PROBE rejects the batch: `error` (detail `nondeterministic`), facts dropped, the breaker counts |
-| F4 | describe set changes on respawn: type removed | a manifest still declaring it keeps it OWNED (declared but not described: `unavailable`, transient); the name classifies `unregistered` only when the manifest itself no longer declares it (an operator edit and reload) |
+| F4 | describe set changes on respawn: a declared type is missing from the describe | the describe REFUSES (design 2.2: extra or missing entries refuse; ruled by the wire's review of record): the type stays OWNED while the plugin restarts (`starting` or `restarting`, transient), and the plugin follows the section 2.1 arc: `restarting` three times, then `disabled` (`plugin_disabled`, deterministic), never `unavailable` and never `unregistered`; the name classifies `unregistered` only when the manifest itself no longer declares it (an operator edit and reload) |
 | F5 | describe set changes: type outside the manifest | `ProtocolError` at registration; the arc of the section 2.1 table: `restarting` (transient) three times, then `disabled` (`plugin_disabled`, deterministic), not an expiry fallback |
 | F6 | generation changes across a respawn | new facts store under the new `fp_gen`; old facts stay (frozen); audit row `detector.plugin.generation_changed`; the plugin-path seed marker's generation leg (section 9) makes the unit stale so the seed job re-derives for enabling projects; the activation event goes to the affected orgs (section 9) |
 
@@ -503,6 +517,8 @@ rate-limited.
 | G14 | a log notification flood during detect (`onNotification` logs every `log` line with no limit, `host.go`) | process | the host rate-limits plugin log notifications per plugin (a token bucket, 20 lines per second, burst 40, excess dropped and counted; one summary line `plugin log lines dropped: N` per second at most); the call's deadline, the detect result and the host's memory are unaffected; the counter is asserted |
 
 | G15 | a described `configSchema` whose `$ref` names a file or a URL (found by the master's probe after the spec's approval: the validator's default loader READS `file://` URLs, so the host opened the file and put its first offending character into the error; `http:` was refused too, but by accident of that default, not by law) | describe | `ProtocolError` at registration (section 2.2): the compile is HERMETIC, through a loader that refuses every external reference, so only references inside the schema resolve; the file is not read, nothing is fetched, and a recursive internal reference does not hang (bounded by the handshake's deadline) |
+
+| G16 | a described `configSchema` whose reference graph expands exponentially (found by the wire's review of record by probe: a 20-level chain where each level is `allOf` of two references to the next is 1307 bytes, compiles in 1.5 ms, and validating the empty config takes 1.7 to 2.6 s, about four times slower per two levels; at 30 levels, about 2 KB, roughly half an hour; the 16 KiB cap allows far deeper, and the grouping step re-validates configs, so a hostile plugin could wedge the triage consumer) | describe | `ProtocolError` at registration: after the compile the host computes the memoized expansion cost over the subschema and reference graph (a reference cycle counted once, because recursion is driven by the instance) and refuses by name above the bound (10 000 nodes); the G15e and G15f rows still compile |
 
 Healthy-but-empty (`results: []` for a non-empty batch) is a lawful
 decline, not garbage: the park's negative-fact outcome handles it.
@@ -927,6 +943,7 @@ The vocabulary gate stays green.
 | 9 R12 contradicts the umbrella | section 9 (the event, the marker's generation leg), section 10, spec delta (plugins), tasks 4 and 6 |
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
 | the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
+| the wire's review of record (opus): an exponential schema must be refused at describe; refusal details reach the audit table unbounded; the owner-changed text when a plugin is added; a held handle can call a starting process; the doc comment | section 5.3 G16; section 2.2 (the ownership ruling; the zero-width and separator refusal), section 5.2 F4 (the arc, not `unavailable`); spec delta (plugins), the expansion requirement; tasks 1 and 2 |
 | R3 (detect wire only), R4 (`pr.call`), R5 (probe accounting), R10 (arm order), R11 (adversary), R12 (overruled) | sections 4.1, 4.2, 5.2, 5.4, 8, 9 |
 
 Round 2 (the spot re-check; the earlier items 2 to 8 and 10 are closed):

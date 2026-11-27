@@ -93,6 +93,20 @@ The system SHALL compile a described `configSchema` hermetically: a `$ref` namin
 - **WHEN** a described `configSchema` uses internal `#/` references only, one of them recursive
 - **THEN** it compiles within the handshake's timeout
 
+### Requirement: A described config schema is bounded in expansion
+
+The system SHALL refuse, at registration and with the plugin following the restarting-then-disabled arc, a described `configSchema` whose memoized expansion over its subschema and reference graph exceeds 10,000 nodes, counting a reference cycle once; a schema within the bound SHALL compile and validate in time bounded by that expansion.
+
+#### Scenario: A reference-doubling chain
+
+- **WHEN** a described `configSchema` is a 20-level chain where each level is `allOf` of two references to the next
+- **THEN** the describe is refused with the expansion named, and no config is ever validated against it
+
+#### Scenario: A recursive reference within the bound
+
+- **WHEN** a described `configSchema` uses a recursive internal reference within the bound
+- **THEN** it compiles, because the cycle is counted once
+
 ### Requirement: The detect wire carries Keys and raw text only
 
 The system SHALL send `detector.detect` requests containing only the fields named in the detector's `needs`, each request identified by a batch-local index `i`, with `message` and `trace` truncated to 16 KiB and `stableKey` to 512 B on a rune boundary, at most 500 requests and 8 MiB per call, and SHALL accept answers whose facts are readable Keys, lawful under the ONE Key law the JS lane also uses (`ValidProducerKey`: non-empty, at most 512 bytes, valid UTF-8), that the host alone hashes under the producer-namespaced domain tag. No result id, project id, org id, case id, defect id, stored hash or domain tag SHALL cross the wire in either direction.
