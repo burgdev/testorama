@@ -363,12 +363,20 @@ Result:
   types, the health entries keyed to plugin producers), and it leaves
   every other producer's outcome alone (the JS rows' entries, and the
   entries of plugin producers whose hook is unchanged). A plugin
-  producer's outcomes reset to healthy only when its hook's spawn epoch
-  changed (IMPLEMENTER NOTE: the epoch needs a host accessor in
-  `host.go`, zone P, for example `SpawnEpoch(pluginID) int64`, monotonic
-  per spawn; `host.go` is already in zone P and the accessor joins its
-  list) (a fresh process earns a fresh record); a producer the new set
-  no longer carries is deleted. The substrate's suites that attach with
+  producer's per-org outcomes reset to healthy in TWO moments only
+  (RULING from the wiring's review, which found that the old attach
+  after an enable reset nothing: it read the old epoch, because the
+  spawn epoch is set inside the asynchronous spawn): when the host is
+  loaded or reloaded (the attach sees a new host), and when an OPERATOR
+  ENABLES the plugin (an explicit reset from the server: a deliberate
+  fresh start, as the host clears its own state). NEVER on a crash
+  respawn: the per-org consecutive-failure count must survive a
+  respawn, or an org whose content crashes the plugin on every call
+  would never reach three, and the host breaker would disable the
+  plugin for every tenant, which is the outcome the per-org breaker
+  exists to prevent. The host's spawn-epoch accessor (`SpawnEpoch`)
+  stays what the attach compares at a load or reload. A producer the
+  new set no longer carries is deleted. The substrate's suites that attach with
   an empty or replaced set keep passing unchanged..
 
 ## 4. Invocation
@@ -1009,6 +1017,7 @@ The vocabulary gate stays green.
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
 | the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
 | the triage lane's report: a read-path identity gap blocks two scenarios; the schema compiled twice | section 10 (the named exception in `asyncIdentityFor`'s plugin branch; ONE COMPILE through a host accessor); tasks 3 and 4 |
+| the wiring's review (sonnet, nine mutations): the one-transaction booking, the attach and unwire calls | section 3 (the per-org record's two reset moments; no reset on a crash respawn); spec delta (plugins), the seam requirement's corrected sentence and two scenarios; tasks 4 and 6 |
 | the wire's second review (opus, seven mutations): the sent contract holds in the product code, but a refused describe could become the kept display unproven, an answered call could read as a death at random, and a deliberate stop counted as a crash | section 2.1 (THE SENT CONTRACT: the `stopping` row, ErrNotSent, ErrStopped, the answered-then-exited read order); spec delta (plugins), the scenario 'An operator disables a plugin with calls in flight'; tasks 2, 4 and 5 |
 | the wiring lane's report: a disabled plugin's row lost its described name; a reload was a no-op unless the settings changed | section 2.1 (the last valid describe is kept for display; zones P and T), section 2.2 (a reload rebuilds on a changed plugin directory; zone S); spec delta (plugins), the scenarios 'A disabled plugin keeps its described name' and 'The owner is removed'; tasks 2, 3 and 6 |
 | the triage review of record (sonnet, with mutation tests): the retry set keeps ids that are never served and one org can fill the cap; a partly served group forgets its unsent chunks; the cross-org oracle the spec names did not exist as a test; a stored config failing a later describe must be refused, not sanitized | section 2.2 (the sanitize exemption ruling), section 4.2 (the retry set's liveness and per-org share); spec delta (plugins), the stored-config scenario; tasks 1 and 4 |

@@ -152,7 +152,7 @@ The system SHALL register ONE metadata adapter owning the `plugin:` type-name fa
 
 ### Requirement: The production seam is wired
 
-The system SHALL call `AttachFingerprintHooks` from the server at every plugin host load, reload, enable and disable with one hook per detector of every plugin that declares detectors, whatever the plugin's state, so a type of a plugin that is down or starting is owned and never reads `unregistered`, SHALL make an attach replace only the plugin-hook entries and keep every other producer's outcome (the JS rows' and the unchanged plugin hooks'), and SHALL read each hook's liveness from the plugin state on every call rather than caching it at attach.
+The system SHALL call `AttachFingerprintHooks` from the server at every plugin host load and reload with one hook per detector of every plugin that declares detectors, whatever the plugin's state, so a type of a plugin that is down or starting is owned and never reads `unregistered`, SHALL unwire the hooks when a reload turns plugins off or a rebuild fails, SHALL make an attach replace only the plugin-hook entries and keep every other producer's outcome (the JS rows' and the unchanged plugin hooks'), SHALL read each hook's liveness from the plugin state on every call rather than caching it at attach, SHALL reset a plugin's per-org triage records when an operator enables it through an explicit call, and SHALL NOT reset them when the plugin crashes and respawns on its own.
 
 #### Scenario: A plugin type matches in production wiring
 
@@ -163,6 +163,16 @@ The system SHALL call `AttachFingerprintHooks` from the server at every plugin h
 
 - **WHEN** a project's primary is `plugin:failing-file` and the plugin's process is down or still starting
 - **THEN** the type classifies as an unavailable owned type (transient park), never `unregistered`
+
+#### Scenario: An operator's re-arm starts the plugin's records clean
+
+- **WHEN** an operator disables a plugin whose per-org record holds failures and enables it again
+- **THEN** the plugin's per-org records are reset before its next call, and its next failure classifies from the plugin's live state
+
+#### Scenario: A crash respawn keeps the per-org count
+
+- **WHEN** a plugin crashes on a call and respawns on its own
+- **THEN** every org's consecutive-failure count for it is kept, so an org whose content crashes it three times opens its own breaker before the host's breaker disables it for every tenant
 
 #### Scenario: A reload does not erase another producer's health
 

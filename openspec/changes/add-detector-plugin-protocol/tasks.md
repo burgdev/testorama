@@ -92,6 +92,9 @@ re-checks the committed tree. Commands go through `just`.
       timeout recorded, its rejection scoped to the probed group); the
       health record keyed per `(org, producer)` with the new accessors;
       `AttachFingerprintHooks` keeping outcomes it does not replace; the
+      explicit per-producer reset an operator's enable calls (a crash
+      respawn resets nothing: ORACLE: a respawn keeps each org's
+      consecutive-failure count, an enable zeroes it); the
       seed marker's generation leg on the plugin path (design section
       9). ORACLE: the cross-org isolation test as a DISTINCT oracle (org A's
       failures present in the store, the plugin enabled for org B only,
@@ -123,8 +126,13 @@ re-checks the committed tree. Commands go through `just`.
       kill-switch and breaker arms unchanged.
 - [ ] 6. THE PRODUCTION WIRING (ZONE S:
       `internal/server/routes_plugin.go`, `cmd/testorama-srv/serve.go`).
-      `AttachFingerprintHooks` at every host load, reload, enable and
-      disable; the generation-change audit row, the
+      `AttachFingerprintHooks` at every host load and reload, and
+      unwired when a reload turns plugins off or a rebuild fails (no
+      attach at an enable or a disable: the live host pointer makes it
+      a no-op); an explicit reset of the producer's per-org triage
+      records when an operator enables it (design 3's two reset
+      moments), synchronous in the enable path so an oracle can read
+      the record right after; the generation-change audit row, the
       `detector.generation.activated` event to each org whose projects
       enable the plugin's type (design section 9; the marker's generation
       leg is task 4's). ORACLE: an end-to-end integration test with the
