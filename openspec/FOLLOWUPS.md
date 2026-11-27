@@ -105,7 +105,7 @@ The same class as the typed dropdown arrows that `fix-icon-consistency`
 replaced. The owner's call whether glyphLaw 9 (no typed arrow) widens to
 every typed glyph standing for an icon.
 
-## A date bomb in `internal/ops`: TestUsageHistoryAll fails since 2026-11-24
+## A date bomb in `internal/ops`: TestUsageHistoryAll fails since 2026-11-24 (RESOLVED at `b9c6d00e`)
 
 Found by the tier-1 gate on a pristine copy of `34ba46fc` (2026-11-26
 23:13), and reproduced on the earlier HEAD: `usage_rollup_test.go` seeds
@@ -137,14 +137,14 @@ report pane should take the compact Group/Sort controls the 390 tier has;
 P2-3: the report's first row sits at 47 percent of the pane. Each is the
 owner's call to schedule.
 
-## The suggestions' longest row: the confidence text touches a button
+## The suggestions' longest row: the confidence text touches a button (RESOLVED at `b9c6d00e`)
 
 Named by the opus re-shoot of the editor's polish (2026-11-27): at 1440 on
 the longest suggestion row (`plugin:long-named-plugin-for-triage`),
 "confidence: not declared" touches the Move up button with no gap. Fix: a
 column gap on `.dpc-row` in `DetectionPolicyChain.vue`. Next touch.
 
-## A three-line hardening for the policy picker specs' Pinia capture
+## A three-line hardening for the policy picker specs' Pinia capture (RESOLVED at `b9c6d00e`)
 
 The editor's specs had a load flake with a real cause (found on
 2026-11-27): `setProfile` wrote the profile into whichever Pinia was
@@ -158,7 +158,7 @@ createPinia()` and `setActivePinia(pinia)` in `mountForm`; mount with
 `plugins: [router, pinia]`; capture with `useAuthStore(pinia)`. Also
 not found: what switches the active Pinia mid-test. Optional, next touch.
 
-## A server message spliced mid-sentence: the candidates 503
+## A server message spliced mid-sentence: the candidates 503 (RESOLVED at `b9c6d00e`)
 
 The detector-registry fallback answers a message that begins in lowercase
 ("... still work. the detector registry is not wired"), and the policy
