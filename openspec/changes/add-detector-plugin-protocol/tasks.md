@@ -166,9 +166,12 @@ re-checks the committed tree. Commands go through `just`.
       docs lane found the read skipped a type's non-owner entries, so the
       editor showed one row and the Conflict chip and the ownership note
       could never render; design 2.1's table is the law): each loser a row
-      with `state` `conflict`, the owner's row carrying the other
-      declarers; the pin in it_plugin_detectors_test.go (about 1237) that
-      asserts the opposite is amended.
+      with `state` `conflict`; the wire stays at its fourteen fields (the
+      editor derives the other declarers from the rows; RULING: no
+      `alsoDeclaredBy` or `conflictsWith` on the wire); the OpenAPI's
+      `pluginId` is 'the declaring plugin's id'; the pins in
+      it_plugin_detectors_test.go and the candidates helper (by type
+      alone: a loser silently overwrote the owner) are amended.
 - [ ] 8. THE CUSTOMS KIND (ZONE T: NEW `customs_kind.go` only). The
       kind vocabulary `DetectorKindOf` and the descriptor, with the
       active count and highest priority taken from the existing
