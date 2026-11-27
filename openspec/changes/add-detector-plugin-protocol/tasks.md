@@ -150,7 +150,8 @@ re-checks the committed tree. Commands go through `just`.
       `custom_patterns_fix_test` and `confirm_pattern_test` green
       UNTOUCHED; (e) `git diff` over the read-only list is empty.
       ORACLE: those five, run in `just check`.
-- [ ] 10. THE POLICY EDITOR (ZONE W; the `testorama-design` skill and
+- [ ] 10. THE POLICY EDITOR (component half LANDED at `b771383c`, opus UI
+      review approving; the journey step follows the server side; ZONE W; the `testorama-design` skill and
       DESIGN.md first). SEQUENCED AFTER `fix-ledger-sweep-1` HAS
       LANDED (it holds `DetectionPolicyChain.vue` and
       `routes_detectors.go` until then; this task touches the former
