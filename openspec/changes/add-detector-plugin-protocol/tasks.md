@@ -1,0 +1,178 @@
+# Tasks
+
+SECURITY-CRITICAL (an out-of-process producer receives failure text and
+returns identity): opus spec review before task 1, opus code review
+after the last implementation task, fix-first verdicts get a fix round.
+Every task names its ZONE (design.md section 10) and its ORACLE.
+Implementers never commit; the master lands by strict pathspec and
+re-checks the committed tree. Commands go through `just`.
+
+- [x] 0. THE OPUS SPEC REVIEW (FIX-FIRST verdict, folded twice; the spot
+      re-review APPROVED, with one optional amendment the master applied:
+      the generation change's settings row, audit row and outbox row in
+      one write transaction). The review rules on R1 to R12 (design section
+      12) and on the adversarial list's completeness; its verdict is
+      folded into design.md (section 14 maps each item). ORACLE: the
+      review record; `npx --no-install openspec validate
+      add-detector-plugin-protocol --strict` passes.
+- [ ] 1. THE ORACLE FIRST (ZONE P test only:
+      `internal/plugin/testplugin/main.go` and a new
+      `internal/plugin/detector_adversary_test.go`; ZONE T test only for
+      the rows that need the consumer or the park). Extend the test
+      plugin with a detector mode switch (test-only env) covering H1 to
+      H6, F1, F3, G1 to G11, G13 and G14 as scripted behaviors, plus a
+      request recorder for G12. The RED tests MUST COMPILE: the wire
+      types and entry points they call land as STUB types and stub
+      functions (returning "not implemented") in the same task, so the
+      tests fail by assertion, never by a build error, and no test is
+      `t.Skip`ped. Rows that need the consumer or the park (H7, H8, H9,
+      F2, G8, G12) live in `internal/triage` against the REAL test
+      plugin binary, not in the plugin package. ORACLE: the adversarial
+      table in design section 5 exists as failing tests, one per row id,
+      named by it, and `just check`'s build passes with them present.
+- [ ] 2. THE WIRE (ZONE P). `provider:triage.detector` in
+      `resources.go` (new `triage` resource, `Since 1.2.0`);
+      `PluginAPI` 1.2.0; the `detectors:` manifest key (types as
+      `{name, role}`) and its load validation (shape, registry-global
+      uniqueness among the loaded manifests, required with the
+      capability, the owner-removed recompute and its audit row);
+      `detector.describe` at handshake with the full validation of
+      design 2.2 (role equals the manifest's, the name, description and
+      warning caps, control and bidi refusal); the describe snapshot,
+      the derived config key table and `DetectorProviders()`;
+      `detector.detect` through `pr.call` (never `longCall`); the
+      response parse with the raw-byte key check (design 2.3); the
+      per-plugin rate limit on `log` notifications (G14); the host accessor
+      `SpawnEpoch(pluginID) int64`, monotonic per spawn. ORACLE:
+      manifest tests (declared, missing, undeclared type, duplicate
+      id-sorted `conflict`, owner removed, `refines` refused); H5 (the
+      restarting-then-disabled arc), G13, G14 and the describe rows
+      green; an old 1.0.0 plugin loads unchanged.
+- [ ] 3. THE ADAPTER AND THE BRIDGE (ZONE T). `plugindetector.go`: the
+      `plugin:` family adapter (`FamilyDetector`, atomic snapshot), the
+      bridge `FingerprintHook` (one per detector of every plugin that
+      declares detectors, whatever its state; `Types()` and `ID()` from
+      the manifest; per-call liveness), the request builder (needs only,
+      caps, `i`), the answer validation (design 2.3 and 5.3, the one Key
+      law through `ValidProducerKey`), the `<pluginId>/<detectorId>`
+      and `p<gen>.g<marker>` identities, the save-time config
+      validation through the derived key (`detector_config.go`).
+      `service.go` registers the family. ORACLE: the registry answers
+      async for every plugin name, `unregistered` for an unowned one;
+      G2 to G11 green; the Keys-only wire pin (`host_hash` untouched,
+      the request has no identity); the two-plugins-one-detector-id
+      config test.
+- [ ] 4. THE GROUPING, THE SEED PATH, CONCURRENCY AND PROBE (ZONE T:
+      `fingerprint_hook.go`, `consumer.go`, `seed_job.go`). Replace the
+      all-hooks-get-everything batch with `(org, detector, generation,
+      config hash)` groups of enabling projects only, in the consumer
+      AND in `seedChunkPinned` (the seed's plugin path calls the
+      per-detector group method, never `runFingerprintHooks` over every
+      hook); the bounded concurrent worker set; the one-in-flight lock
+      at the bridge per plugin process, shared by the consumer and the
+      seed job (a seed chunk defers non-blocking); skipped groups record
+      NO outcome and leave breakers alone, with the rotating start
+      order; the 3-budget per-batch cap with the probe counted in it; the seed
+      deferral as the sentinel `errSeedDeferred` (stops `seedPass`
+      without the completion marker, no outcome, not logged as a
+      failure); the `SpawnEpoch(pluginID)` accessor consumed from
+      `host.go` (task 2 adds it);
+      the determinism probe (first batch after spawn, every 16th, its
+      timeout recorded, its rejection scoped to the probed group); the
+      health record keyed per `(org, producer)` with the new accessors;
+      `AttachFingerprintHooks` keeping outcomes it does not replace; the
+      seed marker's generation leg on the plugin path (design section
+      9). ORACLE: the cross-org isolation test (org B's plugin never
+      sees org A's failures, byte-level on the recorder); the seed-job
+      isolation test (a project's seed reaches only its enabled
+      detector's plugin); H7, H8, H9, F2, F3; the one-in-flight
+      no-pile-up test; the per-org breaker and health independence
+      test; the attach-keeps-JS-outcomes test; the marker-goes-stale
+      test; the deferred-chunk test (the consumer holds the lock during
+      chunk 2: the marker stays absent, the next tick completes the
+      unit); the substrate's own suites green UNCHANGED
+      (`jsbreaker_key_test`, `park_test`, `dpolicy_test`).
+- [ ] 5. THE CLASSIFICATION (ZONE T: `park.go`). The arm order of
+      design 5.4: the `plugin_disabled` deterministic cause and the
+      transient not-running arm BEFORE the breaker arm, read from the
+      plugin state through the bridge; arm 5 reading the per-org
+      plugin health. ORACLE: the classifier table test over the host's
+      six states, the conflict and unregistered rows of design 2.1's
+      table (each to its cause and determinism); a down plugin reads
+      owned, never `unregistered`; H1's end state (three hangs to
+      `plugin_disabled` to an immediate fallback, no park hour);
+      kill-switch and breaker arms unchanged.
+- [ ] 6. THE PRODUCTION WIRING (ZONE S:
+      `internal/server/routes_plugin.go`, `cmd/testorama-srv/serve.go`).
+      `AttachFingerprintHooks` at every host load, reload, enable and
+      disable; the generation-change audit row, the
+      `detector.generation.activated` event to each org whose projects
+      enable the plugin's type (design section 9; the marker's generation
+      leg is task 4's). ORACLE: an end-to-end integration test with the
+      REAL test plugin process (ingest to a plugin-typed defect, and the
+      disable and enable round trip); F4, F5, F6; the persisted last-described generation (a settings row compared on
+      every describe including the first after boot; the audit row and
+      the event fire once on a restart with a bumped generation and not
+      at all on a restart with the same one); `displayId` of the event
+      is the producer id; the admins-are-told test (two enabling orgs
+      notified, a third not); the
+      org-stamped-key-with-`plugins:write` refusal
+      (`instancePlaneGate`).
+- [ ] 7. THE SURFACING (ZONE T: the `PluginCandidate` builder in
+      `plugindetector.go`; ZONE S:
+      `internal/server/routes_detection_policy.go` and `openapi.go`;
+      `jsdetector.PolicyCandidate` is NOT edited). The candidates read's
+      `plugins[]` and `tier0`, `configKey` on each entry, metadata only, under
+      `project-settings:read`, additive. ORACLE: the OpenAPI drift and
+      golden tests extend; a previous-shape client test; a leak test
+      (no directory, digest, environment, stderr, schema text); the
+      three-active-patterns scenario.
+- [ ] 8. THE CUSTOMS KIND (ZONE T: NEW `customs_kind.go` only). The
+      kind vocabulary `DetectorKindOf` and the descriptor, with the
+      active count and highest priority taken from the existing
+      `ListCustomPatterns`. NO `Resolve` (design section 7: nothing
+      would call it, the gate would be a tautology). READ-ONLY zone
+      (design section 10). ORACLE: see task 9.
+- [ ] 9. THE CUSTOMS COMPOSITION GATE (ZONE T tests). (a) A
+      `DetectorKindOf` table over every real `match_source`, `link_kind`
+      and `proposed_by` value the tree can write, plus the unknown
+      default, and the descriptor's `active` count against a mixed
+      active and inactive fixture; (b) an ALLOW-LIST AST test: the
+      `customs_kind.go` file may call only the named functions (so
+      `customCandidatesTx`, `attachCustomLinkTx`, `regexp`, any
+      `overrideMatcher` construction and any SQL fail it); (c) the order
+      law through `resolveMatchTx` with a REAL plugin primary (the real
+      test plugin): a replace or standalone custom beats it, a
+      supplement composes with its match; (d) `custom_patterns_test`,
+      `custom_patterns_fix_test` and `confirm_pattern_test` green
+      UNTOUCHED; (e) `git diff` over the read-only list is empty.
+      ORACLE: those five, run in `just check`.
+- [ ] 10. THE POLICY EDITOR (ZONE W; the `testorama-design` skill and
+      DESIGN.md first). SEQUENCED AFTER `fix-ledger-sweep-1` HAS
+      LANDED (it holds `DetectionPolicyChain.vue` and
+      `routes_detectors.go` until then; this task touches the former
+      only after, and never the latter). Plugin types in the three
+      per-role chains with their states and warnings (escaped text),
+      the unregistered typed entry kept, the tier-0 note, 390 and 1440
+      layouts, reduced motion respected, the design-system laws (L1 to
+      L20) green with the ratchet lists still EMPTY; a
+      `web/STYLEGUIDE.md` entry for the new state chips
+      (`running | starting | down | disabled | conflict | unavailable`);
+      the JOURNEY (the policy picker's precedent): enable a plugin type
+      from the picker, see its state, disable the plugin, see the honest
+      note. ORACLE: component specs for every web scenario; the journey
+      spec; visual verification with screenshot evidence; the opus UI
+      review.
+- [ ] 11. THE DOCS (ZONE G). `write-a-plugin.md` gains the detector
+      provider section (manifest, describe, detect, the Key law, the
+      adversarial contract in plain terms, generation discipline); the
+      regenerated plugin reference and `schemas/plugin-protocol.v1.json`;
+      `guides/defects.md` (the chain's plugin rows, the tier-0 note).
+      ORACLE: `docs_drift_test.go` and the docs build green; vocabulary
+      gate (grep for the banned word is zero).
+- [ ] 12. THE GATES AND THE REVIEW. `just check`, then a fresh-context
+      OPUS code review (security-critical), then a fix round, then
+      the master lands by pathspec, the committed tree re-checked,
+      archive with the three archive notes: the rulings as finally
+      ruled, the deferrals ledgered with their reasons, the umbrella
+      ticked (S4b delivered).
