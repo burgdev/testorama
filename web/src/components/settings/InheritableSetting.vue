@@ -273,10 +273,21 @@ const showSelector = computed(() => props.scope !== 'global')
           :size="12"
           class="eff-ic"
         />
-        <span
-          class="eff-val"
-          :class="{ 'tor-mono': !emptyManual && !nothingInherited }"
-        >{{ effText }}</span>
+        <!-- OPTIONAL override of the VALUE text (scoped: the text and whether
+             it is set in the mono face). A consumer that states more about the
+             value than a string can say renders it here, in the value's own
+             place (the detection policy splices plugin state chips in); every
+             other consumer gets the fallback, the plain value -->
+        <slot
+          name="value"
+          :text="effText"
+          :mono="!emptyManual && !nothingInherited"
+        >
+          <span
+            class="eff-val"
+            :class="{ 'tor-mono': !emptyManual && !nothingInherited }"
+          >{{ effText }}</span>
+        </slot>
       </span>
       <span
         v-if="!nothingInherited"
@@ -292,6 +303,10 @@ const showSelector = computed(() => props.scope !== 'global')
         {{ chainOpen ? 'hide layers' : 'all layers' }}
       </button>
     </p>
+
+    <!-- OPTIONAL: read-only notes under the provenance line (the detection
+         policy's plugin state notes). Nothing for every other consumer -->
+    <slot name="notes" />
 
     <!-- the full chain: every layer's would-be value, the winner marked -->
     <ul

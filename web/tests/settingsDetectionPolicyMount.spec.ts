@@ -21,10 +21,23 @@ vi.mock('@/api/client', () => ({
 const routeQuery = reactive<Record<string, string>>({})
 const replaceMock = vi.fn()
 const pushMock = vi.fn()
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: {}, query: routeQuery, name: 'settings' }),
-  useRouter: () => ({ replace: replaceMock, push: pushMock, resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
-}))
+vi.mock('vue-router', async () => {
+  const { defineComponent, h } = await import('vue')
+  const resolve = (r: { name?: string }) => ({ href: `/${r.name ?? ''}` })
+  return {
+    useRoute: () => ({ params: {}, query: routeQuery, name: 'settings' }),
+    useRouter: () => ({ replace: replaceMock, push: pushMock, resolve }),
+    // the form's tier-0 note links to Defects through RouterLink: this stub
+    // resolves with the same mocked resolver (no real router is mounted here)
+    RouterLink: defineComponent({
+      name: 'RouterLink',
+      props: { to: { type: [String, Object] as never, required: true } },
+      setup(props, { slots }) {
+        return () => h('a', { href: resolve(props.to as { name?: string }).href }, slots.default?.())
+      },
+    }),
+  }
+})
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')

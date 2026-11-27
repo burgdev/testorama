@@ -118,6 +118,83 @@ adds files and edits no shared one.
 - **The split**: `TorSplitDivider` (the one split; S7 relocated it
   from `report/`).
 
+## The plugin state chips (the detection policy)
+
+A plugin type's row states one of seven facts about the plugin that
+serves it (openspec add-detector-plugin-protocol, design section 2.1).
+The chip is a **bordered badge** in the intent family of its state with
+the **word always inside**: status is never color alone. One anatomy
+lives in `components/settings/DetectionPolicyStateChip.vue`; the Active
+types rows, the Matching type's state line, the Suggestions rows and the
+inherited values' provenance line all wear it, so it cannot drift
+between them. It is the settings family's own part (it knows the
+plugin-state vocabulary), not a `ui/` primitive: the extraction
+threshold is not met outside this family.
+
+| State | Tone | What it means | What the reader does |
+|---|---|---|---|
+| Running | success | the plugin serves the type | nothing |
+| Starting | info | the plugin is starting (transient) | wait |
+| Down | warning | the plugin is down or restarting (transient) | wait; tell an operator if it persists |
+| Unavailable | warning | the plugin runs but has not answered which detectors it serves (transient) | wait; tell an operator if it persists |
+| Disabled | warning | switched off by an operator or by the host (the host breaker, a permanent error); stays off until it is enabled | results are already on the fallback: tell an operator, or change the policy |
+| Conflict | danger | another plugin owns the type or its settings key | an operator must fix the setup |
+| Unregistered | neutral, dashed | no loaded plugin declares the type | nothing serves the name yet |
+
+- **The tones say what the reader must do.** Info is wait and nothing
+  more (starting). Warning is wait, and tell an operator if it persists
+  (down, unavailable), or: results are already on the fallback, so tell
+  an operator or change the policy (disabled). Danger is a setup an
+  operator must fix (conflict). Down and Disabled share a tone and are
+  told apart by the word inside the chip.
+- **Unregistered is the unset-value grammar.** The neutral badge with a
+  DASHED border (the dashed ghost chip's grammar): the type names
+  nothing yet. The border style is the second signal beside the word.
+- **One row per type.** The policy's unit is the type, so a type several
+  plugins declare is ONE row: the owner's (the plugin whose id sorts
+  first in byte order, the server's own rule), and its note names the
+  other plugins. A `conflict` entry is its own row only when it is the
+  type's only entry (a settings-key collision); its note names the
+  plugin on the other side when the read carries it.
+- **Never unregistered before the read answers.** A typed or stored
+  plugin entry is unresolved while the candidates read is pending or
+  failed (it says it is being checked); it reads Unregistered only once
+  the read is in without it. It stays tickable and removable either
+  way, and the form still saves.
+- **The note says what happens in ITS OWN FIELD.** The lead names the
+  plugin and its state; what follows is the engine's own behavior for
+  the field the type sits in, never a guess. As the matching type: a
+  transient state parks failures for a while, then the built-in
+  fallback; a deterministic one is on the fallback at once (design
+  5.4). As a suggestion: the walk SKIPS the entry (it never parks a
+  result for a suggest type) and moves on. Tick-only: the type adds
+  nothing. A running type has no note.
+- **An inherited value states the same.** While a field is on Inherit,
+  the provenance line carries the chips of the plugin types it names and
+  the notes under it, read-only (no tick, reorder or remove), resolved
+  from the same candidates read (`DetectionPolicyInheritedPlugins.vue`
+  in the row's two optional slots).
+- **Untrusted text stays text.** The plugin's name, description and
+  warning are the plugin's own single-line strings: they render through
+  interpolation, never markup. The warning shows wherever the type is
+  enabled (the tick, the matching type, the suggestion) in the warning
+  ink, behind the lead-in "Plugin warning:".
+- **The chip's `title`** carries the detector's producer id
+  (`<pluginId>/<detectorId>`): the full id, never a cut. It is a hover
+  aid and nothing more (it is not announced): the chip's accessible
+  name is its word. Plugin ids are not ULIDs, so the short-id law does
+  not recast them.
+- **No motion of its own.** A chip is a fact and the page does not poll,
+  so there is no loop and no entrance: a loop would promise live
+  tracking the editor does not do. The family's only motion stays the
+  suggestions' FLIP reorder and the focus arrival's flash, both through
+  the tokens.
+- **The fallback never offers a plugin type**, and a custom pattern is
+  never a policy type: the note above the rows states that customs run
+  before the policy and outrank it. Its fact line holds one line in
+  every state (a count, zero, loading, not loaded), so the form never
+  shifts when the read lands.
+
 ## The copy laws
 
 - No em dashes in UI copy, with ONE exception: `EMPTY_VALUE` (the

@@ -148,7 +148,11 @@ async function mountForm(props: Record<string, unknown> = {}, r: DetectionPolicy
   setup?.()
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/settings', name: 'settings', component: { template: '<div />' } }],
+    routes: [
+      { path: '/settings', name: 'settings', component: { template: '<div />' } },
+      // the tier-0 note links to Defects (the customs' home): the route exists in the app router
+      { path: '/spaces/:spaceId/projects/:project/defects', name: 'defects', component: { template: '<div />' } },
+    ],
   })
   await router.push('/settings?section=detection-policy&scope=project&project=checkout')
   await router.isReady()
@@ -249,7 +253,7 @@ describe('the loop closes (the spec\'s first scenario)', () => {
     expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
     // the sentence: the detector first, the built-in rule after, the message identity
     expect(text('[data-testid="detection-policy-sentence"]')).toBe(
-      'Failures try Checkout shapes (js:p.checkout-shapes) first. While it is unavailable, matching falls back to the built-in rule. When nothing attaches, the message identity proposes a merge.',
+      'Failures try Checkout shapes (js:p.checkout-shapes) first. While it is unavailable, matching uses the built-in fallback. When nothing attaches, the message identity proposes a merge.',
     )
     expect(text('[data-testid="detection-policy-unsaved"]')).toBe('unsaved changes')
     await click('[data-testid="detection-policy-save"]')
@@ -497,15 +501,15 @@ describe('a stored JS entry while the candidates are unknown (design.md §10 ite
     await mountForm({}, storedJs(), () => reads.candidates.mockRejectedValue(new ApiError(503, 'detector_registry_unavailable', 'The JS detector registry is not wired on this server.', 'Start the server with the JS detector runtime configured.')))
     const row = body('[data-testid="detection-policy-type-js:p.checkout-shapes"]')
     expect(row.className).not.toContain('is-forbidden')
-    expect(row.textContent).toContain('Stored on this project, but it could not be checked: JS detectors could not be loaded.')
+    expect(row.textContent).toContain('Stored on this project, but it could not be checked: JS detectors and plugin types could not be loaded.')
     expect(row.textContent).not.toContain('deleted')
     expect(exists('[data-testid="detection-policy-remove-js:p.checkout-shapes"]')).toBe(false)
     // exactly one guard issue, its Retry on the issue itself
     const items = document.body.querySelectorAll('[data-testid="detection-policy-issues"] li')
     expect(items).toHaveLength(1)
-    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
+    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
     expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).title).toBe('JS detectors could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
+    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).title).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
     reads.candidates.mockResolvedValue({ data: [CAND], plane: 'project', runtime: true })
     await clickBody('[data-testid="detection-policy-issues-retry"]')
     expect(reads.candidates).toHaveBeenCalledTimes(2)
@@ -518,7 +522,7 @@ describe('a stored JS entry while the candidates are unknown (design.md §10 ite
     await mountForm({}, r, () => reads.candidates.mockRejectedValue(new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')))
     expect(draft().enabled).toBeUndefined()
     expect(exists('[data-testid="detection-policy-active-types"]')).toBe(false)
-    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
+    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
     expect(exists('[data-testid="detection-policy-issues-retry"]')).toBe(true)
     expect(exists('[data-testid="detection-policy-candidates-error"]')).toBe(true)
     // one failed read, one Retry: the one beside the blocking issue

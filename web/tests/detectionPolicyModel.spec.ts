@@ -264,7 +264,7 @@ describe('the guard (§4.4): every violation names its entry', () => {
     const failed = guardIssues(d, { limits: LIMITS, candidates: [], candidatesState: 'error' }, undefined)
     expect(failed).toHaveLength(1)
     expect(failed[0]!.kind).toBe('unresolved')
-    expect(failed[0]!.message).toBe('JS detectors could not be loaded, so js:p.checkout-shapes, js:p.gone cannot be checked. Retry, then save.')
+    expect(failed[0]!.message).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes, js:p.gone cannot be checked. Retry, then save.')
     expect(failed[0]!.retry).toBe(true)
     // the same layer once the list is in: the gone entry and the gone matching type are forbidden, each naming its entry; the live one is clean
     const ready = guardIssues(d, ctx, undefined)
@@ -371,7 +371,9 @@ describe('the sentence (§4.3), composed from the draft', () => {
     const d = draft({ primary: 'js:p.checkout-shapes', fallback: 'bottom', enabled: ['top', 'bottom', 'js:p.checkout-shapes'], suggest: ['message'] })
     expect(policySentence(view(d), CAND)).toBe('Failures try Checkout shapes (js:p.checkout-shapes) first. While it is unavailable, matching falls back to the raise chain (bottom). When nothing attaches, the message identity proposes a merge.')
     const noFallback = draft({ primary: 'js:p.checkout-shapes', enabled: ['top', 'bottom', 'js:p.checkout-shapes'], suggest: ['message'] })
-    expect(policySentence(view(noFallback), CAND)).toContain('matching falls back to the built-in rule.')
+    expect(policySentence(view(noFallback), CAND)).toContain('matching uses the built-in fallback.')
+    // never the tautology (the fix round's R-3): "falls back to" is for a window only
+    expect(policySentence(view(noFallback), CAND)).not.toMatch(/falls back to the built-in fallback/)
   })
   it('both suggest clauses', () => {
     expect(policySentence(view(draft({ primary: 'top', suggest: [] })), CAND)).toContain('When nothing attaches, nothing proposes a merge.')

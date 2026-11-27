@@ -1852,10 +1852,71 @@ export interface PolicyCandidate {
   reason: string
 }
 
+/** the plugin host's state of a plugin type (openspec
+ *  add-detector-plugin-protocol, design section 2.1's table). `starting`,
+ *  `down` and `unavailable` are transient (they heal by themselves);
+ *  `disabled` and `conflict` stay until someone acts. A type no loaded
+ *  plugin declares is ABSENT from the read: the client renders it
+ *  `unregistered` itself (the table's last row) */
+export type PluginState = 'running' | 'starting' | 'down' | 'disabled' | 'conflict' | 'unavailable'
+
+/** one registered plugin type as the candidates read lists it (design
+ *  section 6): metadata only. Never the plugin's directory, digest,
+ *  environment, stderr or config schema text. `name`, `description` and
+ *  `warning` are the plugin's own single-line text, rendered as text
+ *  and never as markup */
+export interface PluginPolicyCandidate {
+  /** plugin:<slug>, the name a policy spells */
+  type: string
+  pluginId: string
+  detectorId: string
+  /** the plugin's display name for the detector ('' until the plugin has answered) */
+  name: string
+  description: string
+  /** `primary` or `suggest`, declared when the plugin's manifest loads */
+  role: string
+  /** `high` or `medium`; unknown until the plugin has answered */
+  confidence: string
+  strictness: string
+  /** untrusted text, at most 400 bytes, often empty */
+  warning: string
+  generation: string
+  state: PluginState
+  /** the derived `p-` + 16 hex key the detector's config is stored under */
+  configKey: string
+  /** always true at the project plane (the flag is the generic row law) */
+  nameable: boolean
+  reason: string
+}
+
+/** the customs kind as the candidates read describes it (design section
+ *  7): the tier-0 pass as a READ-ONLY view in the plugin descriptor's
+ *  shape. It is never a policy type; it states that customs run before
+ *  the policy and outrank it */
+export interface Tier0Descriptor {
+  /** `custom-patterns` */
+  id: string
+  /** `custom` */
+  kind: string
+  /** `host`: the server evaluates the kind itself, no process is called */
+  evaluation: string
+  /** always empty: a custom pattern is never a policy type */
+  types: never[]
+  /** the project's active custom patterns */
+  active: number
+  /** the highest priority among the active patterns (0 when none is active) */
+  highestPriority: number
+}
+
 /** GET /api/v1/projects/{project}/detection-policy/candidates?plane=project */
 export interface DetectionCandidatesRead {
   data: PolicyCandidate[]
   plane: 'project'
   /** the kill switch as this read saw it (triage.js_detectors) */
   runtime: boolean
+  /** every registered plugin type, whatever its state (design section
+   *  6). Absent on a server built before add-detector-plugin-protocol */
+  plugins?: PluginPolicyCandidate[]
+  /** the customs kind's descriptor. Absent on the same older servers */
+  tier0?: Tier0Descriptor
 }

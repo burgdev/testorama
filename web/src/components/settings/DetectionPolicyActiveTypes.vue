@@ -24,6 +24,14 @@
  * N1 a row the plane forbids is disabled with the read's reason; K1 the
  * focused row scrolls into view, flashes once and takes focus.
  *
+ * THE PLUGIN TYPES (add-detector-plugin-protocol, design section 6):
+ * every REGISTERED plugin type is a row, whatever its state, with its
+ * state chip, its note (what matching does meanwhile) and its own
+ * warning while it is ticked (untrusted text, escaped); a typed or
+ * stored entry no loaded plugin owns is the UNREGISTERED row once the
+ * candidates are in, and UNRESOLVED while they are not (never called
+ * unregistered before the read answers).
+ *
  * THE THREE-WAY LIST (D2): the row lives only in Manual mode; the list
  * is THIS plane's whole value (it replaces the inherited one, never adds
  * to it), and nothing ticked means the default, never all (the R4
@@ -31,11 +39,12 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import type { PolicyCandidate } from '@/api/types'
+import type { PluginPolicyCandidate, PolicyCandidate } from '@/api/types'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorInlineForm from '@/components/ui/TorInlineForm.vue'
 import { withFlags } from '@/lib/chromeFlags'
+import DetectionPolicyStateChip from './DetectionPolicyStateChip.vue'
 import {
   BUILTIN_WINDOWS,
   COPY,
@@ -45,9 +54,18 @@ import {
   isPluginType,
   isWellFormedType,
   pluginIdProblem,
+  pluginProducerId,
+  pluginRowOf,
+  pluginRowsOf,
+  pluginStateNote,
+  pluginOwnershipNote,
+  pluginWarning,
   windowWords,
   type GuardNote,
   type Limits,
+  type PluginNoteContexts,
+  type PluginRow,
+  type PluginRowState,
 } from './detectionPolicy'
 
 type Group = 'windows' | 'js' | 'plugin' | 'other'
@@ -71,7 +89,21 @@ interface Row {
   /** S2: a tickable row's state note */
   note: string
   id: string
+  /** a plugin row's state ('' for the windows and the JS rows, and for
+   *  a plugin entry the candidates read has not resolved yet) */
+  state: PluginRowState | ''
+  /** the plugin's own warning, shown while the row is ticked */
+  warning: string
+  /** a plugin row's state note: what matching does meanwhile */
+  stateNote: string
+  /** the plugins that declare the same type and lost the ownership */
+  ownershipNote: string
+  /** the detector's producer id (the chip's title) */
+  producer: string
 }
+
+/** the fields a window or JS row never carries */
+const NO_PLUGIN: Pick<Row, 'state' | 'warning' | 'stateNote' | 'ownershipNote' | 'producer'> = { state: '', warning: '', stateNote: '', ownershipNote: '', producer: '' }
 
 const props = withDefaults(
   defineProps<{
@@ -95,22 +127,39 @@ const props = withDefaults(
     warning?: string
     /** the entries a save refusal named (the row is marked) */
     refused?: string[]
+    /** the registered plugin types (the candidates read's `plugins[]`) */
+    plugins?: PluginPolicyCandidate[]
+    /** the policy's effective matching type: an Active types row that is also it says what matching does meanwhile */
+    matchingType?: string
+    /** the policy's effective suggestions list: a row that is also on it says what the suggestion walk does meanwhile */
+    suggestions?: string[]
   }>(),
-  { canEdit: true, focus: '', candidatesError: '', retryShown: true, notes: () => [], warning: '', refused: () => [] },
+  { canEdit: true, focus: '', candidatesError: '', retryShown: true, notes: () => [], warning: '', refused: () => [], plugins: () => [], matchingType: '', suggestions: () => [] },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string[]]; 'retry-candidates': [] }>()
 
 const route = useRoute()
 
+/** the registered plugin types, one row each, once the candidates read answered */
+const pluginRows = computed(() => pluginRowsOf(props.plugins, props.candidatesState))
+
+/** a plugin row's other hats in this policy: the same type can be the
+ *  matching type, or sit on the suggestions list; the row's note then
+ *  adds that context's sentence to what the ticked type itself does */
+const hatsOf = (type: string): PluginNoteContexts => ({ matching: props.matchingType === type, suggestion: props.suggestions.includes(type) })
+/** the row's state note: the plugin's own state, read in the ACTIVE context */
+const activeNote = (row: PluginRow): string => pluginStateNote(row, 'active', hatsOf(row.type))
+
 /** the checklist in its canonical order: windows, candidates (the read's
- *  order), the typed plugin entries, then whatever the draft still
+ *  order), the plugin types (the registered ones in the read's order,
+ *  then the typed or stored entries), then whatever the draft still
  *  spells that nothing answers */
 const rows = computed<Row[]>(() => {
   const value = props.modelValue
   const out: Row[] = []
   for (const w of BUILTIN_WINDOWS) {
-    out.push({ type: w, group: 'windows', words: windowWords(w), detail: '', ticked: value.includes(w), disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '' })
+    out.push({ type: w, group: 'windows', words: windowWords(w), detail: '', ticked: value.includes(w), disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '', ...NO_PLUGIN })
   }
   const listed = new Set<string>(BUILTIN_WINDOWS)
   for (const c of props.candidates) {
@@ -127,12 +176,38 @@ const rows = computed<Row[]>(() => {
       reason: c.nameable ? '' : c.reason,
       note: c.activeGenerationId ? '' : COPY.draftOnly,
       id: c.id,
+      ...NO_PLUGIN,
+    })
+  }
+  for (const p of pluginRows.value.values()) {
+    listed.add(p.type)
+    out.push({
+      type: p.type,
+      group: 'plugin',
+      words: p.name,
+      detail: p.description && p.description !== p.name ? p.description : '',
+      ticked: value.includes(p.type),
+      disabled: !props.canEdit || !p.nameable,
+      forbidden: false,
+      unresolved: false,
+      reason: p.nameable ? '' : p.reason,
+      note: '',
+      id: '',
+      state: p.state,
+      warning: pluginWarning(p),
+      stateNote: activeNote(p),
+      ownershipNote: pluginOwnershipNote(p),
+      producer: pluginProducerId(p),
     })
   }
   for (const t of value) {
     if (listed.has(t)) continue
     if (isPluginType(t)) {
-      out.push({ type: t, group: 'plugin', words: COPY.pluginRowWords, detail: '', ticked: true, disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '' })
+      // typed in this session or stored, and no registered row answered it:
+      // unregistered once the candidates are in, unresolved until then
+      const p = pluginRowOf(t, pluginRows.value, props.candidatesState)
+      const words = p.state === '' ? (props.candidatesState === 'error' ? COPY.pluginUncheckedRow : COPY.pluginCheckingRow) : ''
+      out.push({ type: t, group: 'plugin', words, detail: '', ticked: true, disabled: !props.canEdit, forbidden: false, unresolved: p.state === '', reason: '', note: '', id: '', state: p.state, warning: '', stateNote: activeNote(p), ownershipNote: '', producer: '' })
     } else if (isJsType(t) && props.candidatesState !== 'ready') {
       out.push({
         type: t,
@@ -146,13 +221,27 @@ const rows = computed<Row[]>(() => {
         reason: '',
         note: '',
         id: '',
+        ...NO_PLUGIN,
       })
     } else {
-      out.push({ type: t, group: 'other', words: COPY.forbidden, detail: '', ticked: true, disabled: true, forbidden: true, unresolved: false, reason: '', note: '', id: '' })
+      out.push({ type: t, group: 'other', words: COPY.forbidden, detail: '', ticked: true, disabled: true, forbidden: true, unresolved: false, reason: '', note: '', id: '', ...NO_PLUGIN })
     }
   }
   return out
 })
+
+/** the ids of the notes a row's checkbox describes itself with (the
+ *  draft note or the refusal reason, then the plugin's state, who else
+ *  declares the type, and the warning) */
+function describedBy(row: Row): string | undefined {
+  const ids = [
+    row.note || row.reason ? `dp-note-${row.type}` : '',
+    row.stateNote ? `dp-state-note-${row.type}` : '',
+    row.ownershipNote ? `dp-ownership-${row.type}` : '',
+    row.ticked && row.warning ? `dp-warning-${row.type}` : '',
+  ].filter((x) => x !== '')
+  return ids.length ? ids.join(' ') : undefined
+}
 
 const groups: ReadonlyArray<{ id: Group; title: string }> = [
   { id: 'windows', title: 'Built-in windows' },
@@ -369,7 +458,7 @@ onMounted(arrive)
                 :checked="row.ticked"
                 :disabled="row.disabled"
                 :aria-label="row.type"
-                :aria-describedby="row.note || row.reason ? `dp-note-${row.type}` : undefined"
+                :aria-describedby="describedBy(row)"
                 :data-testid="`detection-policy-tick-${row.type}`"
                 @change="toggle(row.type, $event)"
               >
@@ -381,6 +470,13 @@ onMounted(arrive)
               :id="row.id"
               kind="detector"
               class="dp-id"
+            />
+            <!-- a plugin row's state: the chip names it, the note says what matching does meanwhile, then who else declares the type -->
+            <DetectionPolicyStateChip
+              v-if="row.state"
+              :state="row.state"
+              :producer="row.producer"
+              class="dp-state"
             />
             <span
               v-if="row.detail"
@@ -398,6 +494,25 @@ onMounted(arrive)
               class="dp-rownote"
               :data-testid="row.note ? `detection-policy-draft-only-${row.type}` : `detection-policy-reason-${row.type}`"
             >{{ row.note || row.reason }}</span>
+            <span
+              v-if="row.stateNote"
+              :id="`dp-state-note-${row.type}`"
+              class="dp-rownote"
+              :data-testid="`detection-policy-state-note-${row.type}`"
+            >{{ row.stateNote }}</span>
+            <span
+              v-if="row.ownershipNote"
+              :id="`dp-ownership-${row.type}`"
+              class="dp-rownote"
+              :data-testid="`detection-policy-ownership-${row.type}`"
+            >{{ row.ownershipNote }}</span>
+            <!-- the plugin's own warning, wherever the type is enabled: untrusted text through interpolation, never markup -->
+            <span
+              v-if="row.ticked && row.warning"
+              :id="`dp-warning-${row.type}`"
+              class="dp-rownote dp-plugin-warning"
+              :data-testid="`detection-policy-warning-${row.type}`"
+            >{{ COPY.pluginWarningLead }} {{ row.warning }}</span>
             <button
               v-if="row.forbidden && canEdit"
               type="button"
@@ -585,6 +700,12 @@ onMounted(arrive)
 .dp-id {
   flex: none;
 }
+/* the plugin row's state chip: a state column at the row's right edge,
+   beside the label (the badge never sits inside the label, so the
+   words wrap without it) */
+.dp-state {
+  margin-left: auto;
+}
 .dp-detail,
 .dp-rownote {
   flex-basis: 100%;
@@ -592,6 +713,12 @@ onMounted(arrive)
   font-size: var(--tor-text-xs);
   line-height: var(--tor-lh-body);
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+/* the plugin's own warning: the warning ink (a warning text carries the
+   warning tone; the lead-in names the speaker) */
+.dp-plugin-warning {
+  color: var(--color-intent-warning-text);
 }
 .dp-remove {
   margin-left: auto;
@@ -624,6 +751,9 @@ onMounted(arrive)
   }
   .dp-id {
     white-space: nowrap;
+  }
+  .dp-state {
+    margin-left: 0;
   }
   .dp-detail,
   .dp-rownote {

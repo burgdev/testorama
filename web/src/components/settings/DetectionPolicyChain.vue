@@ -19,12 +19,25 @@
  * transform only, and reduced motion re-steps it. The sentence is
  * composed from the DRAFT (fields on Inherit take the server's inherited
  * answer), announced politely.
+ *
+ * THE PLUGIN TYPES (add-detector-plugin-protocol, design section 6):
+ * every REGISTERED plugin type is offered by its role, whatever its
+ * state (the policy names intent and the fallback is declared): the
+ * matching type takes the `primary` ones, Suggestions the `suggest`
+ * ones with their declared confidence, and the fallback never a plugin
+ * type. Each shows its state chip and, while it is not served, the note
+ * on what matching does meanwhile; the plugin's own warning renders
+ * wherever the type is enabled (untrusted text, escaped). The typed
+ * "Add a plugin type" entry stays for names no loaded plugin owns:
+ * unregistered once the candidates are in, unresolved until then.
  */
 import { computed, ref } from 'vue'
 import { NSelect, type SelectOption } from 'naive-ui'
-import type { DetectionTypeVocab, PolicyCandidate } from '@/api/types'
+import type { DetectionTypeVocab, PluginPolicyCandidate, PolicyCandidate } from '@/api/types'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorInlineForm from '@/components/ui/TorInlineForm.vue'
+import DetectionPolicyInheritedPlugins from './DetectionPolicyInheritedPlugins.vue'
+import DetectionPolicyStateChip from './DetectionPolicyStateChip.vue'
 import InheritableSetting from './InheritableSetting.vue'
 import type { InheritLayer } from './inheritable'
 import {
@@ -37,13 +50,24 @@ import {
   ROWS,
   WORDS,
   isJsType,
+  isPluginType,
+  pluginConfidence,
   pluginIdProblem,
+  pluginProducerId,
+  pluginRowOf,
+  pluginRowsOf,
+  pluginOwnershipNote,
+  pluginStateNote,
+  pluginTypesOfRole,
+  pluginUnresolvedNote,
+  pluginWarning,
   declaredConfidence,
   optionLabel,
   policySentence,
   windowWords,
   type ChainField,
   type GuardNote,
+  type PluginRow,
   type PolicyDraft,
   type PolicyView,
 } from './detectionPolicy'
@@ -58,6 +82,8 @@ const props = withDefaults(
     candidates: PolicyCandidate[]
     /** the typed plugin entries the draft spells (offered by every role that takes them) */
     pluginEntries: string[]
+    /** the registered plugin types (the candidates read's `plugins[]`) */
+    plugins?: PluginPolicyCandidate[]
     vocabulary: DetectionTypeVocab[] | undefined
     /** the JS family's declared confidence (the read's vocabulary) */
     jsFamilyConfidence: string
@@ -68,7 +94,7 @@ const props = withDefaults(
      *  called orphaned once the list is in (design.md §10 items 2 and 6) */
     candidatesState?: 'loading' | 'error' | 'ready'
   }>(),
-  { canEdit: true, notes: () => [], candidatesState: 'ready' },
+  { canEdit: true, notes: () => [], candidatesState: 'ready', plugins: () => [] },
 )
 
 const emit = defineEmits<{
@@ -92,11 +118,17 @@ function onMode(field: ChainField, mode: 'inherit' | 'pinned' | 'manual'): void 
 
 // ── matching type ──────────────────────────────────────────────────────
 
-/** auto first, then the five windows, the candidates (ticked or not), the typed plugin entries */
+/** the registered plugin types, one row each, once the candidates read answered */
+const pluginRows = computed(() => pluginRowsOf(props.plugins, props.candidatesState))
+
+/** auto first, then the five windows, the candidates (ticked or not),
+ *  the registered plugin types whose role is primary, the typed plugin
+ *  entries; a type is offered once whatever lists it */
 const primaryOptions = computed<SelectOption[]>(() => {
   const js = props.candidates.map((c) => c.type)
-  const types = [AUTO, ...BUILTIN_WINDOWS, ...js, ...props.pluginEntries]
-  const out = types.map((t) => ({ label: optionLabel(t, props.candidates), value: t }))
+  const registered = pluginTypesOfRole(pluginRows.value, 'primary')
+  const types = [...new Set([AUTO, ...BUILTIN_WINDOWS, ...js, ...registered, ...props.pluginEntries])]
+  const out = types.map((t) => ({ label: optionLabel(t, props.candidates, pluginRows.value), value: t }))
   // a stored JS matching type no candidate answers keeps ONE named option,
   // right after the candidates, never a raw value (design.md §10 item 6);
   // its words follow the candidates read
@@ -114,6 +146,24 @@ function pickPrimary(v: string | null): void {
 
 const asyncPrimaryNote = computed(() => props.notes.find((n) => n.kind === 'async-primary')?.message ?? '')
 
+/** the chosen matching type when it is a plugin type: its state chip,
+ *  the note on what matching does meanwhile, and the plugin's own
+ *  warning ('' for the windows, auto and the JS types) */
+const primaryPlugin = computed<PluginRow | null>(() =>
+  props.draft.primary && isPluginType(props.draft.primary) ? pluginRowOf(props.draft.primary, pluginRows.value, props.candidatesState) : null,
+)
+const primaryPluginNote = computed(() => (primaryPlugin.value ? [pluginStateNote(primaryPlugin.value, 'matching'), pluginOwnershipNote(primaryPlugin.value)].filter((x) => x !== '').join(' ') : ''))
+const primaryPluginWarning = computed(() => (primaryPlugin.value ? pluginWarning(primaryPlugin.value) : ''))
+/** an unresolved typed entry says it is being checked, never a state */
+const primaryPluginChecking = computed(() => (primaryPlugin.value && primaryPlugin.value.state === '' ? pluginUnresolvedNote(props.candidatesState) : ''))
+
+/** the INHERITED matching type's plugin types: while the row is on
+ *  Inherit, the provenance line states their chips and notes itself
+ *  (read-only: no editor is mounted) */
+const inheritedPrimary = computed(() => (isPluginType(props.view.primary) ? [props.view.primary] : []))
+/** the inherited suggestions list's plugin types, in list order */
+const inheritedSuggest = computed(() => props.view.suggest.filter(isPluginType))
+
 // ── fallback ───────────────────────────────────────────────────────────
 
 const fallbackOptions: SelectOption[] = FALLBACK_WINDOWS.map((w) => ({ label: `${w} (${windowWords(w)})`, value: w }))
@@ -126,10 +176,39 @@ function pickFallback(v: string | null): void {
 
 const suggest = computed(() => props.draft.suggest ?? [])
 
+/** a registered plugin type's own declared confidence; an entry no
+ *  plugin registered yet keeps the vocabulary's answer */
 function confidenceText(type: string): string {
-  const c = declaredConfidence(type, props.vocabulary, { confidence: props.jsFamilyConfidence })
+  const row = isPluginType(type) ? pluginRowOf(type, pluginRows.value, props.candidatesState) : null
+  const c = row?.registered ? pluginConfidence(row) : declaredConfidence(type, props.vocabulary, { confidence: props.jsFamilyConfidence })
   return c ? COPY.confidence(c) : COPY.confidenceUndeclared
 }
+
+/** one suggestion row's plugin facts: the state chip (with the producer
+ *  id in its title), its confidence, the state note and the plugin's own warning */
+interface SuggestRow {
+  type: string
+  state: PluginRow['state']
+  producer: string
+  confidence: string
+  note: string
+  warning: string
+}
+const suggestRows = computed<SuggestRow[]>(() =>
+  suggest.value.map((type) => {
+    const confidence = confidenceText(type)
+    if (!isPluginType(type)) return { type, state: '', producer: '', confidence, note: '', warning: '' }
+    const row = pluginRowOf(type, pluginRows.value, props.candidatesState)
+    return {
+      type,
+      state: row.state,
+      producer: pluginProducerId(row),
+      confidence,
+      note: [pluginStateNote(row, 'suggestion'), pluginOwnershipNote(row)].filter((x) => x !== '').join(' '),
+      warning: pluginWarning(row),
+    }
+  }),
+)
 
 function move(type: string, delta: -1 | 1): void {
   const list = [...suggest.value]
@@ -145,12 +224,13 @@ function removeSuggestion(type: string): void {
   emit('update', 'suggest', suggest.value.filter((t) => t !== type))
 }
 
-/** message and the typed plugin entries not on the list yet */
+/** message, the registered plugin types whose role is suggest, and the
+ *  typed plugin entries; each only while it is not on the list yet */
 const suggestAddOptions = computed<SelectOption[]>(() => {
   const present = new Set(suggest.value)
-  return [MESSAGE, ...props.pluginEntries]
+  return [...new Set([MESSAGE, ...pluginTypesOfRole(pluginRows.value, 'suggest'), ...props.pluginEntries])]
     .filter((t) => !present.has(t))
-    .map((t) => ({ label: optionLabel(t, props.candidates), value: t }))
+    .map((t) => ({ label: optionLabel(t, props.candidates, pluginRows.value), value: t }))
 })
 
 function addSuggestion(v: string | null): void {
@@ -195,6 +275,33 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
       @update:mode="onMode('primary', $event)"
       @reset="emit('reset', 'primary')"
     >
+      <!-- the inherited matching type: its plugin state, read-only, in the provenance line and under it -->
+      <template
+        v-if="modeOf('primary') === 'inherit'"
+        #value="{ text, mono }"
+      >
+        <DetectionPolicyInheritedPlugins
+          part="value"
+          :text="text"
+          :mono="mono"
+          :types="inheritedPrimary"
+          context="matching"
+          :plugins="plugins"
+          :candidates-state="candidatesState"
+        />
+      </template>
+      <template
+        v-if="modeOf('primary') === 'inherit'"
+        #notes
+      >
+        <DetectionPolicyInheritedPlugins
+          part="notes"
+          :types="inheritedPrimary"
+          context="matching"
+          :plugins="plugins"
+          :candidates-state="candidatesState"
+        />
+      </template>
       <NSelect
         :value="draft.primary || null"
         :options="primaryOptions"
@@ -210,6 +317,32 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
         data-testid="detection-policy-async-primary-note"
       >
         {{ asyncPrimaryNote }}
+      </p>
+      <!-- the chosen plugin type: its state chip, what matching does meanwhile, and the plugin's own warning -->
+      <p
+        v-if="primaryPlugin && primaryPlugin.state"
+        class="dpc-plugin"
+        data-testid="detection-policy-primary-plugin"
+      >
+        <DetectionPolicyStateChip
+          :state="primaryPlugin.state"
+          :producer="pluginProducerId(primaryPlugin)"
+        />
+        <span v-if="primaryPluginNote">{{ primaryPluginNote }}</span>
+      </p>
+      <p
+        v-else-if="primaryPluginChecking"
+        class="dpc-note"
+        data-testid="detection-policy-primary-plugin"
+      >
+        {{ primaryPluginChecking }}
+      </p>
+      <p
+        v-if="primaryPluginWarning"
+        class="dpc-warning"
+        data-testid="detection-policy-primary-warning"
+      >
+        {{ COPY.pluginWarningLead }} {{ primaryPluginWarning }}
       </p>
     </InheritableSetting>
 
@@ -244,6 +377,33 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
       @update:mode="onMode('suggest', $event)"
       @reset="emit('reset', 'suggest')"
     >
+      <!-- the inherited list: its plugin types' state, read-only, spliced into the provenance line and stated under it -->
+      <template
+        v-if="modeOf('suggest') === 'inherit'"
+        #value="{ text, mono }"
+      >
+        <DetectionPolicyInheritedPlugins
+          part="value"
+          :text="text"
+          :mono="mono"
+          :types="inheritedSuggest"
+          context="suggestion"
+          :plugins="plugins"
+          :candidates-state="candidatesState"
+        />
+      </template>
+      <template
+        v-if="modeOf('suggest') === 'inherit'"
+        #notes
+      >
+        <DetectionPolicyInheritedPlugins
+          part="notes"
+          :types="inheritedSuggest"
+          context="suggestion"
+          :plugins="plugins"
+          :candidates-state="candidatesState"
+        />
+      </template>
       <TransitionGroup
         v-if="suggest.length"
         tag="ol"
@@ -253,14 +413,31 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
         data-testid="detection-policy-suggest-list"
       >
         <li
-          v-for="(t, i) in suggest"
-          :key="t"
+          v-for="(r, i) in suggestRows"
+          :key="r.type"
           class="dpc-row"
-          :data-testid="`detection-policy-suggest-${t}`"
+          :data-testid="`detection-policy-suggest-${r.type}`"
         >
           <span class="dpc-order tor-nums">{{ i + 1 }}</span>
-          <span class="tor-mono dpc-type">{{ t }}</span>
-          <span class="dpc-conf">{{ confidenceText(t) }}</span>
+          <span class="tor-mono dpc-type">{{ r.type }}</span>
+          <span class="dpc-conf">
+            <DetectionPolicyStateChip
+              v-if="r.state"
+              :state="r.state"
+              :producer="r.producer"
+            />
+            <span class="dpc-conf-text">{{ r.confidence }}</span>
+          </span>
+          <span
+            v-if="r.note"
+            class="dpc-plugin-note"
+            :data-testid="`detection-policy-suggest-note-${r.type}`"
+          >{{ r.note }}</span>
+          <span
+            v-if="r.warning"
+            class="dpc-warning"
+            :data-testid="`detection-policy-suggest-warning-${r.type}`"
+          >{{ COPY.pluginWarningLead }} {{ r.warning }}</span>
           <span
             v-if="canEdit"
             class="dpc-actions"
@@ -269,9 +446,9 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
               type="button"
               class="tor-btn small ghost tor-ring-inset tor-hit"
               :disabled="i === 0"
-              :aria-label="`${COPY.moveUp}: ${t}`"
-              :data-testid="`detection-policy-suggest-up-${t}`"
-              @click="move(t, -1)"
+              :aria-label="`${COPY.moveUp}: ${r.type}`"
+              :data-testid="`detection-policy-suggest-up-${r.type}`"
+              @click="move(r.type, -1)"
             >
               <TorIcon
                 name="chevron-up"
@@ -283,9 +460,9 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
               type="button"
               class="tor-btn small ghost tor-ring-inset tor-hit"
               :disabled="i === suggest.length - 1"
-              :aria-label="`${COPY.moveDown}: ${t}`"
-              :data-testid="`detection-policy-suggest-down-${t}`"
-              @click="move(t, 1)"
+              :aria-label="`${COPY.moveDown}: ${r.type}`"
+              :data-testid="`detection-policy-suggest-down-${r.type}`"
+              @click="move(r.type, 1)"
             >
               <TorIcon
                 name="chevron-down"
@@ -296,9 +473,9 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
             <button
               type="button"
               class="tor-btn small ghost tor-ring-inset tor-hit"
-              :aria-label="`${COPY.remove}: ${t}`"
-              :data-testid="`detection-policy-suggest-remove-${t}`"
-              @click="removeSuggestion(t)"
+              :aria-label="`${COPY.remove}: ${r.type}`"
+              :data-testid="`detection-policy-suggest-remove-${r.type}`"
+              @click="removeSuggestion(r.type)"
             >
               <TorIcon
                 name="x"
@@ -395,6 +572,29 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
   color: var(--color-text-secondary);
   max-width: 72ch;
 }
+/* the state notes share the form's note recipe (xs, secondary ink) */
+.dpc-note,
+.dpc-plugin,
+.dpc-plugin-note,
+.dpc-warning {
+  margin: var(--tor-space-1) 0 0;
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+  color: var(--color-text-secondary);
+  max-width: 72ch;
+}
+/* the chosen plugin type's state line: the chip, then what matching does meanwhile */
+.dpc-plugin {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px var(--tor-space-2);
+}
+/* the plugin's own warning, wherever the type is enabled: the warning ink (the lead-in names the speaker) */
+.dpc-warning {
+  color: var(--color-intent-warning-text);
+  overflow-wrap: anywhere;
+}
 
 .dpc-list {
   list-style: none;
@@ -429,8 +629,19 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
   color: var(--color-text-primary);
 }
 .dpc-conf {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-2);
   font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
+}
+/* a suggestion row's plugin facts: the state note and the plugin's own
+   warning, each on its own line under the type */
+.dpc-plugin-note,
+.dpc-row .dpc-warning {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: calc(1.5ch + var(--tor-space-2));
 }
 .dpc-actions {
   display: inline-flex;
@@ -464,12 +675,40 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
     white-space: nowrap;
     min-width: 0;
     overflow: hidden;
+  }
+  .dpc-conf-text {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
   }
   .dpc-row {
     display: grid;
     grid-template-columns: auto max-content minmax(0, 1fr) auto;
     column-gap: var(--tor-space-3);
+  }
+  /* every first-line cell is placed by name, so a plugin row's extra
+     lines (the state note, the warning) can never displace the actions */
+  .dpc-order {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .dpc-type {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .dpc-conf {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .dpc-actions {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  /* the plugin's lines sit under the type, from the type's column to the row's end */
+  .dpc-plugin-note,
+  .dpc-row .dpc-warning {
+    grid-column: 2 / -1;
+    padding-left: 0;
   }
   .dpc-actions {
     flex-wrap: nowrap;
@@ -480,6 +719,12 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
 @media (max-width: 640px) {
   .dpc-select {
     max-width: 100%;
+  }
+  /* a suggestion row wraps: its plugin lines line up with the chip and
+     the confidence line, which wrapped to the row's own left edge */
+  .dpc-plugin-note,
+  .dpc-row .dpc-warning {
+    padding-left: 0;
   }
   .dpc-actions {
     flex-basis: 100%;

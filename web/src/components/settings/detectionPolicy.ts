@@ -31,7 +31,10 @@ import type {
   DetectionPolicyPlane,
   DetectionPolicyRead,
   DetectionTypeVocab,
+  PluginPolicyCandidate,
+  PluginState,
   PolicyCandidate,
+  Tier0Descriptor,
 } from '@/api/types'
 import type { InheritLayer } from './inheritable'
 
@@ -101,6 +104,324 @@ export function selectorWindows(primary: string): string[] {
   if (primary === AUTO) return [BUILTIN_WINDOWS[0], BUILTIN_WINDOWS[1]]
   if (isBuiltinWindow(primary)) return [primary]
   return []
+}
+
+// ── the plugin types (add-detector-plugin-protocol, design section 6) ──
+
+/** the states a plugin type's row can state: the host's six (design
+ *  section 2.1's table) and the one the table gives a name that no
+ *  loaded plugin owns. `starting`, `down` and `unavailable` are
+ *  TRANSIENT (they heal by themselves); `disabled`, `conflict` and
+ *  `unregistered` stay until someone acts */
+export type PluginRowState = PluginState | 'unregistered'
+
+/** the states that heal by themselves: failures wait for the plugin for
+ *  a while before the fallback attaches. The others attach under the
+ *  fallback at once (design section 5.4) */
+export const PLUGIN_TRANSIENT_STATES: ReadonlySet<PluginRowState> = new Set<PluginRowState>(['starting', 'down', 'unavailable'])
+
+/** the tone family of a state chip (STYLEGUIDE.md, the plugin state
+ *  chips). The word always rides along: color is never the only signal.
+ *  THE RULE IS WHAT THE READER MUST DO: info is wait and nothing more
+ *  (starting); warning is wait, and tell an operator if it persists, or
+ *  change the policy (down, unavailable, and disabled: its results are
+ *  already on the fallback, and the design's table files the host breaker
+ *  and permanent errors under it too); danger is a setup an operator must
+ *  fix (conflict); neutral with a dashed border names nothing yet
+ *  (unregistered) */
+export type PluginTone = 'success' | 'info' | 'warning' | 'neutral' | 'danger'
+export const PLUGIN_STATE_TONE: Record<PluginRowState, PluginTone> = {
+  running: 'success',
+  starting: 'info',
+  down: 'warning',
+  unavailable: 'warning',
+  disabled: 'warning',
+  conflict: 'danger',
+  unregistered: 'neutral',
+}
+
+/** the chip's word */
+export const PLUGIN_STATE_LABEL: Record<PluginRowState, string> = {
+  running: 'Running',
+  starting: 'Starting',
+  down: 'Down',
+  disabled: 'Disabled',
+  conflict: 'Conflict',
+  unavailable: 'Unavailable',
+  unregistered: 'Unregistered',
+}
+
+/** the read's `state` as one of the six. A value this client does not
+ *  know (a newer server) reads as the conservative transient state:
+ *  the type is registered, so it is not called unregistered, and no
+ *  claim is made that someone has to act */
+export function pluginStateOf(raw: unknown): PluginState {
+  return raw === 'running' || raw === 'starting' || raw === 'down' || raw === 'disabled' || raw === 'conflict' ? raw : 'unavailable'
+}
+
+/** one plugin type as the editor shows it. The policy's unit is the
+ *  TYPE, so a type several plugins declare is ONE row: the owner's */
+export interface PluginRow {
+  type: string
+  /** a loaded plugin declares the type (the candidates read listed it) */
+  registered: boolean
+  /** '' while the candidates read is pending or failed: whether a
+   *  plugin registers the type is then UNKNOWN, and the row is never
+   *  called unregistered */
+  state: PluginRowState | ''
+  entry: PluginPolicyCandidate | null
+  /** the plugin's display name ('' until it answers) */
+  name: string
+  description: string
+  /** the plugin's own warning text, untrusted ('' when it carries none) */
+  warning: string
+  role: string
+  /** high | medium, or '' until the plugin declares it */
+  confidence: string
+  nameable: boolean
+  reason: string
+  /** the other plugins that declare the same type and lost the
+   *  id-sorted ownership (design section 2.2) */
+  alsoDeclaredBy: string[]
+  /** for a `conflict` entry, the plugins the read carries as the other
+   *  side: those declaring the same type, or sharing its derived config
+   *  key (the collision of design section 2.2) */
+  conflictsWith: string[]
+}
+
+function text(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+/** the read's `plugins[]`, tolerant of an older server (no key) and of
+ *  a malformed row: only the well-formed plugin types stay */
+export function pluginsOf(read: DetectionCandidatesRead | null | undefined): PluginPolicyCandidate[] {
+  const out: PluginPolicyCandidate[] = []
+  for (const p of read?.plugins ?? []) {
+    if (!p || typeof p.type !== 'string' || !isPluginType(p.type)) continue
+    out.push(p)
+  }
+  return out
+}
+
+/** the read's `tier0` descriptor, or null when the server sent none or
+ *  sent one whose `active` is not a number */
+export function tier0Of(read: DetectionCandidatesRead | null | undefined): Tier0Descriptor | null {
+  const t = read?.tier0
+  if (!t || typeof t !== 'object' || typeof t.active !== 'number' || !Number.isFinite(t.active)) return null
+  return t
+}
+
+/** the owner of a type comes first: an entry that lost the ownership
+ *  reads `conflict` and sorts after the owner; two entries of one rank
+ *  order by plugin id, the server's own rule (the id that sorts first
+ *  owns the type, so a reload never flips it). The order is BYTE order,
+ *  the server's `sort`: never a locale's collation, which could rank the
+ *  same two ids differently on another machine */
+function ownerFirst(a: PluginPolicyCandidate, b: PluginPolicyCandidate): number {
+  const rank = (p: PluginPolicyCandidate): number => (p.state === 'conflict' ? 1 : 0)
+  const x = text(a.pluginId)
+  const y = text(b.pluginId)
+  return rank(a) - rank(b) || (x < y ? -1 : x > y ? 1 : 0)
+}
+
+/** the plugins the read carries as the other side of an entry's conflict:
+ *  every other entry that declares the same type, or shares its derived
+ *  config key when both carry one (design section 2.2: a key collision
+ *  reads conflict) */
+function conflictsWith(p: PluginPolicyCandidate, all: readonly PluginPolicyCandidate[]): string[] {
+  const key = text(p.configKey)
+  const out: string[] = []
+  for (const q of all) {
+    if (q === p || text(q.pluginId) === text(p.pluginId) || out.includes(text(q.pluginId))) continue
+    if (q.type === p.type || (key !== '' && text(q.configKey) === key)) out.push(text(q.pluginId))
+  }
+  return out.filter((id) => id !== '').sort()
+}
+
+/** every registered plugin type as ONE row, keyed by type, in the
+ *  read's order. Until the candidates read is `ready` there is no row:
+ *  a stale list from an earlier read would name types whose state may
+ *  have changed, and an entry is then unresolved, never unregistered */
+export function pluginRowsOf(plugins: readonly PluginPolicyCandidate[], candidatesState: CandidatesState): Map<string, PluginRow> {
+  const out = new Map<string, PluginRow>()
+  if (candidatesState !== 'ready') return out
+  const byType = new Map<string, PluginPolicyCandidate[]>()
+  for (const p of plugins) byType.set(p.type, [...(byType.get(p.type) ?? []), p])
+  for (const [type, list] of byType) {
+    const sorted = [...list].sort(ownerFirst)
+    const owner = sorted[0]!
+    out.set(type, {
+      type,
+      registered: true,
+      state: pluginStateOf(owner.state),
+      entry: owner,
+      name: text(owner.name),
+      description: text(owner.description),
+      warning: text(owner.warning),
+      role: text(owner.role),
+      confidence: owner.confidence === 'high' || owner.confidence === 'medium' ? owner.confidence : '',
+      nameable: owner.nameable !== false,
+      reason: text(owner.reason),
+      alsoDeclaredBy: sorted.slice(1).map((p) => text(p.pluginId)).filter((id) => id !== ''),
+      conflictsWith: conflictsWith(owner, plugins),
+    })
+  }
+  return out
+}
+
+const UNRESOLVED_ROW: Omit<PluginRow, 'type' | 'state'> = {
+  registered: false,
+  entry: null,
+  name: '',
+  description: '',
+  warning: '',
+  role: '',
+  confidence: '',
+  nameable: true,
+  reason: '',
+  alsoDeclaredBy: [],
+  conflictsWith: [],
+}
+
+/** the row of a plugin type the draft spells: the registered row, or the
+ *  unregistered one once the candidates are in, or the unresolved one
+ *  while they are not (never called deleted: design section 10 of
+ *  add-policy-picker, the JS precedent) */
+export function pluginRowOf(type: string, rows: ReadonlyMap<string, PluginRow>, candidatesState: CandidatesState): PluginRow {
+  const r = rows.get(type)
+  if (r) return r
+  return { ...UNRESOLVED_ROW, type, state: candidatesState === 'ready' ? 'unregistered' : '' }
+}
+
+/** the registered plugin types of one role, in the read's order (the
+ *  matching type takes `primary`, Suggestions take `suggest`) */
+export function pluginTypesOfRole(rows: ReadonlyMap<string, PluginRow>, role: string): string[] {
+  return [...rows.values()].filter((r) => r.role === role).map((r) => r.type)
+}
+
+/** an option's label for a plugin type: the type alone, or with the
+ *  plugin's display name once it answered (the JS rows' shape) */
+export function pluginTypeLabel(type: string, rows: ReadonlyMap<string, PluginRow>): string {
+  const r = rows.get(type)
+  return r?.name ? `${type} (${r.name})` : type
+}
+
+/** the detector's producer id (`<pluginId>/<detectorId>`), the chip's
+ *  title: the full id, never a cut */
+export function pluginProducerId(row: PluginRow): string {
+  if (!row.entry) return ''
+  const id = text(row.entry.pluginId)
+  const detector = text(row.entry.detectorId)
+  return id && detector ? `${id}/${detector}` : id || detector
+}
+
+/** where a plugin type's note is read. The field the type sits in
+ *  decides what the note says happens meanwhile, because the engine has
+ *  three different paths (design section 5.4, the umbrella's park rule,
+ *  and the suggestion walk): */
+export type PluginNoteContext = 'matching' | 'suggestion' | 'active'
+
+/** an Active types row's other hats: the same type can also be the
+ *  policy's matching type, or sit on its suggestions list */
+export interface PluginNoteContexts {
+  matching?: boolean
+  suggestion?: boolean
+}
+
+/** the plugin a conflict note names: "plugin acme.one", "plugins acme.one
+ *  and acme.three" ('' when the read carries no other side) */
+function pluginOthers(row: PluginRow): string {
+  if (row.conflictsWith.length === 0) return ''
+  return `${row.conflictsWith.length === 1 ? 'plugin' : 'plugins'} ${andWords(row.conflictsWith)}`
+}
+
+/** the state's note in product words: which plugin and what is the matter,
+ *  then what happens meanwhile IN THE FIELD'S OWN CONTEXT. `matching`
+ *  says what matching does (a transient state parks failures for a while,
+ *  a deterministic one is on the fallback at once: design 5.4);
+ *  `suggestion` says the walk skips the entry (the engine never parks a
+ *  result for a suggest type: an entry with no stored fact proposes
+ *  nothing and the list moves on); `active` says the type itself adds
+ *  nothing, and adds the matching or suggestion sentence when the row
+ *  wears that hat too. '' while the plugin serves the type */
+export function pluginStateNote(row: PluginRow, context: PluginNoteContext, also: PluginNoteContexts = {}): string {
+  // a running type has nothing to say in any field
+  if (row.state === '' || row.state === 'running') return ''
+  const who = row.registered && row.entry && text(row.entry.pluginId) !== '' ? `Plugin ${row.entry.pluginId}` : 'The plugin'
+  const lead = COPY.pluginLead(row.state, who, pluginOthers(row))
+  if (context !== 'active') return `${lead} ${COPY.pluginTail(row.state, context)}`
+  const hat: PluginNoteContext = also.matching ? 'matching' : also.suggestion ? 'suggestion' : 'active'
+  return hat === 'active' ? `${lead} ${COPY.pluginTail(row.state, 'active')}` : `${lead} ${COPY.pluginActiveMeanwhile} ${COPY.pluginTail(row.state, hat)}`
+}
+
+/** what an UNRESOLVED entry says (the candidates read pending or failed):
+ *  it is being checked, never a state */
+export function pluginUnresolvedNote(candidatesState: CandidatesState): string {
+  return candidatesState === 'error' ? COPY.pluginUncheckedRow : COPY.pluginCheckingRow
+}
+
+/** the note naming the plugins that declare the same type and lost the
+ *  id-sorted ownership ('' when one plugin declares the type) */
+export function pluginOwnershipNote(row: PluginRow): string {
+  if (!row.registered || row.alsoDeclaredBy.length === 0) return ''
+  const owner = row.entry && text(row.entry.pluginId) !== '' ? `Plugin ${row.entry.pluginId}` : 'This plugin'
+  return COPY.pluginAlsoDeclared(row.alsoDeclaredBy, owner)
+}
+
+/** one plugin type of an INHERITED value, as the provenance line states
+ *  it: its chip (with the producer id in its title), the state's note in
+ *  the field's context, and the plugin's own warning. Resolved from the
+ *  same candidates read as the Manual rows: unresolved while it is
+ *  pending or failed, unregistered once it is in without the type */
+export interface PluginValueRow {
+  type: string
+  state: PluginRowState | ''
+  producer: string
+  note: string
+  warning: string
+}
+export function pluginValueRows(
+  types: readonly string[],
+  context: PluginNoteContext,
+  rows: ReadonlyMap<string, PluginRow>,
+  candidatesState: CandidatesState,
+  hats: (type: string) => PluginNoteContexts = () => ({}),
+): PluginValueRow[] {
+  return [...new Set(types.filter(isPluginType))].map((type) => {
+    const row = pluginRowOf(type, rows, candidatesState)
+    return {
+      type,
+      state: row.state,
+      producer: pluginProducerId(row),
+      note: row.state === '' ? pluginUnresolvedNote(candidatesState) : [pluginStateNote(row, context, hats(type)), pluginOwnershipNote(row)].filter((x) => x !== '').join(' '),
+      warning: pluginWarning(row),
+    }
+  })
+}
+
+/** a plugin type's warning: the plugin's own text, shown wherever the
+ *  type is enabled ('' when it carries none) */
+export function pluginWarning(row: PluginRow): string {
+  return row.registered ? row.warning : ''
+}
+
+/** a plugin type's declared confidence for the Suggestions rows: the
+ *  plugin's own answer alone ('' until it declares one; the registry's
+ *  conservative stand-in is never shown as the plugin's word) */
+export function pluginConfidence(row: PluginRow): string {
+  return row.confidence
+}
+
+/** the tier-0 note's fact line: the project's active custom patterns
+ *  and, when any is active, the highest priority among them. One line
+ *  in every state (the note never shifts the form when the read lands) */
+export function tier0Facts(tier0: Tier0Descriptor | null, candidatesState: CandidatesState): string[] {
+  if (candidatesState === 'loading') return [COPY.tier0Loading]
+  if (candidatesState === 'error') return [COPY.tier0Failed]
+  if (!tier0) return [COPY.tier0Absent]
+  const priority = tier0.highestPriority
+  return [tier0.active > 0 ? COPY.tier0Count(tier0.active) : COPY.tier0None, tier0.active > 0 && typeof priority === 'number' && Number.isFinite(priority) ? COPY.tier0Priority(priority) : '']
 }
 
 // ── the draft ──────────────────────────────────────────────────────────
@@ -485,6 +806,68 @@ export function refusedEntries(message: string, known: readonly string[]): strin
 
 // ── product words ──────────────────────────────────────────────────────
 
+/** a short list in prose: "a", "a and b", "a, b and c" */
+function andWords(list: readonly string[]): string {
+  if (list.length <= 1) return list.join('')
+  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
+}
+
+/** each state's first sentence. `who` is "Plugin <id>" (or "The plugin"
+ *  when the read carries no id); `others` names the other side of a
+ *  conflict when the read carries it */
+const PLUGIN_LEADS: Record<PluginRowState, (who: string, others: string) => string> = {
+  running: (who) => `${who} is running.`,
+  starting: (who) => `${who} is starting.`,
+  down: (who) => `${who} is down.`,
+  unavailable: (who) => `${who} is running, but its detectors are not available yet.`,
+  disabled: (who) => `${who} is disabled.`,
+  conflict: (who, others) => `${who} conflicts with ${others || 'another plugin'}.`,
+  unregistered: () => 'No plugin registers this type on this server yet.',
+}
+
+/** what happens meanwhile, per state, in the field's own context.
+ *  MATCHING is the engine's park rule for the matching type (design 5.4;
+ *  the umbrella's "THE PARK RULE"): a transient state parks failures for a
+ *  while, then the fallback; a deterministic one is on the fallback at
+ *  once. SUGGESTION is the suggestion walk (`suggestCandidateTx`): an
+ *  entry whose plugin stored no fact proposes nothing and the list moves
+ *  on, transient or not, so the walk never waits for it. ACTIVE is the
+ *  type's own contribution while it is ticked. One word for the fallback
+ *  everywhere: the spec's, "the built-in fallback" */
+const PLUGIN_TAILS: Record<PluginRowState, Record<PluginNoteContext, string>> = {
+  running: { matching: '', suggestion: '', active: '' },
+  starting: {
+    matching: 'Failures wait for it for a while; if it is still not up, they match under the built-in fallback.',
+    suggestion: 'Suggestions skip it until it is up.',
+    active: 'It adds nothing until it is up.',
+  },
+  down: {
+    matching: 'Failures wait for it for a while; if it stays down, they match under the built-in fallback.',
+    suggestion: 'Suggestions skip it until it is back.',
+    active: 'It adds nothing until it is back.',
+  },
+  unavailable: {
+    matching: 'Failures wait for them for a while; if they stay unavailable, they match under the built-in fallback.',
+    suggestion: 'Suggestions skip it until they are available again.',
+    active: 'It adds nothing until they are available again.',
+  },
+  disabled: {
+    matching: 'Matching uses the built-in fallback until it is enabled again.',
+    suggestion: 'Suggestions skip it until it is enabled again.',
+    active: 'It adds nothing until it is enabled again.',
+  },
+  conflict: {
+    matching: 'Matching does not use this detector until an operator resolves the conflict.',
+    suggestion: 'Suggestions skip it until an operator resolves the conflict.',
+    active: 'It adds nothing until an operator resolves the conflict.',
+  },
+  unregistered: {
+    matching: 'Matching uses the built-in fallback until one does.',
+    suggestion: 'Suggestions skip it until one does.',
+    active: 'It adds nothing until one does.',
+  },
+}
+
 export const COPY = {
   cardTitle: 'Detection policy',
   cardIntro:
@@ -517,16 +900,16 @@ export const COPY = {
   noCandidates: 'No JS detector can be named on this project yet.',
   authorOne: 'Author one under Detectors',
   candidatesLoading: 'Loading JS detectors…',
-  candidatesFailed: 'JS detectors could not be loaded. The built-in windows still work.',
+  candidatesFailed: 'JS detectors and plugin types could not be loaded. The built-in windows still work.',
   // a stored JS entry while the candidates are unknown (design.md §10 item 2)
   checkingRow: 'Stored on this project. Checking whether a live detector still answers this name…',
-  uncheckedRow: 'Stored on this project, but it could not be checked: JS detectors could not be loaded.',
+  uncheckedRow: 'Stored on this project, but it could not be checked: JS detectors and plugin types could not be loaded.',
   issueLoading: 'JS detectors are still loading, so {types} cannot be checked yet. Save once the list is in.',
-  issueFailed: 'JS detectors could not be loaded, so {types} cannot be checked. Retry, then save.',
+  issueFailed: 'JS detectors and plugin types could not be loaded, so {types} cannot be checked. Retry, then save.',
   // a stored JS matching type that is not a candidate (design.md §10 item 6)
   orphanPrimary: '{type} is the matching type stored on this project, but no live detector answers this name. Choose another matching type, or set the row to Inherit.',
   retry: 'Retry',
-  pluginRowWords: 'No plugin registers this type on this server yet. Matching falls back to the built-in rule until one does.',
+  pluginRowWords: 'No plugin registers this type on this server yet.',
   addPluginTitle: 'Add a plugin type',
   addSuggestionPluginTitle: 'Add a plugin suggestion',
   pluginIdLabel: 'Plugin id',
@@ -571,6 +954,32 @@ export const COPY = {
   invalidWays: 'Fix the stored value through the API, or stop overriding below.',
   ignored: 'The policy stored at {plane} is ignored: {reason}',
   readonlyNote: 'You can read this policy but not change it on this project.',
+  // the plugin types' states (add-detector-plugin-protocol, design sections 2.1 and 5.4): the
+  // LEAD says which plugin and what is the matter; the TAIL says what happens meanwhile in the
+  // field's own context (matching, suggestion or active)
+  pluginLead: (state: PluginRowState, who: string, others = ''): string => PLUGIN_LEADS[state](who, others),
+  pluginTail: (state: PluginRowState, context: PluginNoteContext): string => PLUGIN_TAILS[state][context],
+  // an Active types row that is also the matching type, or also a suggestion: one short sentence,
+  // then that context's own
+  pluginActiveMeanwhile: 'It adds nothing meanwhile.',
+  pluginAlsoDeclared: (others: readonly string[], owner: string): string =>
+    `${others.length === 1 ? `Plugin ${others[0]} declares` : `Plugins ${andWords(others)} declare`} this type too. ${owner} owns it: its id sorts first.`,
+  // an entry the candidates read has not resolved: whether a plugin registers it is unknown
+  pluginCheckingRow: 'Checking whether a plugin registers this type…',
+  pluginUncheckedRow: 'Could not be checked: plugin types could not be loaded.',
+  // the plugin's own warning, wherever the type is enabled (the lead-in says who is speaking)
+  pluginWarningLead: 'Plugin warning:',
+  // the tier-0 note: customs run before the policy and outrank it (the lead ends where the
+  // link to Defects begins; the template joins the three parts)
+  tier0Lead: 'Custom patterns run before this policy and outrank it. They are managed under',
+  tier0Where: 'Defects',
+  tier0NotHere: ', not here.',
+  tier0Loading: 'Loading…',
+  tier0Failed: 'The count could not be loaded.',
+  tier0Absent: 'This server does not report the count.',
+  tier0Count: (n: number): string => `${n.toLocaleString()} active on this project`,
+  tier0None: 'None active on this project',
+  tier0Priority: (p: number): string => `highest priority ${p.toLocaleString()}`,
 } as const
 
 /** a parenthetical a row or an option carries beside a type name (facts:
@@ -612,13 +1021,15 @@ export function typeWords(type: string, candidates: readonly PolicyCandidate[]):
   const cand = candidates.find((c) => c.type === type)
   if (cand) return cand.description || cand.name
   if (isJsType(type)) return type
-  if (isPluginType(type)) return COPY.pluginRowWords
+  // a plugin type's words come from the candidates read, which this helper does not take
+  if (isPluginType(type)) return type
   return type
 }
 
-/** an option's label: the type name with its words beside it */
-export function optionLabel(type: string, candidates: readonly PolicyCandidate[]): string {
-  if (isPluginType(type)) return type
+/** an option's label: the type name with its words beside it (a plugin
+ *  type takes its display name once a plugin registered it and answered) */
+export function optionLabel(type: string, candidates: readonly PolicyCandidate[], plugins?: ReadonlyMap<string, PluginRow>): string {
+  if (isPluginType(type)) return plugins ? pluginTypeLabel(type, plugins) : type
   if (isJsType(type)) {
     const cand = candidates.find((c) => c.type === type)
     return cand ? `${type} (${cand.name})` : type
@@ -792,8 +1203,10 @@ export function policySentence(view: PolicyView, candidates: readonly PolicyCand
   } else if (p === AUTO) {
     parts.push('Broken failures match by the raise chain, failed ones by the failing line.')
   } else if (isAsyncType(p)) {
-    const fb = isBuiltinWindow(view.fallback) ? `${windowWords(view.fallback)} (${view.fallback})` : 'the built-in rule'
-    parts.push(`Failures try ${asyncName(p, candidates)} first. While it is unavailable, matching falls back to ${fb}.`)
+    // a window is what matching FALLS BACK TO; the built-in fallback is USED (never "falls back to the built-in fallback")
+    const toWindow = isBuiltinWindow(view.fallback)
+    const fb = toWindow ? `${windowWords(view.fallback)} (${view.fallback})` : 'the built-in fallback'
+    parts.push(`Failures try ${asyncName(p, candidates)} first. While it is unavailable, matching ${toWindow ? 'falls back to' : 'uses'} ${fb}.`)
   } else {
     parts.push('Matching follows the signature anchor and case scoping set on the planes above.')
   }

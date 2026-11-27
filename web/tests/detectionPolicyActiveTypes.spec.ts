@@ -186,11 +186,11 @@ describe('the states of §5', () => {
     row = document.body.querySelector('[data-testid="detection-policy-type-js:p.gone"]')!
     expect(row.className).toContain('is-unresolved')
     expect(row.className).not.toContain('is-forbidden')
-    expect(row.textContent).toContain('Stored on this project, but it could not be checked: JS detectors could not be loaded.')
+    expect(row.textContent).toContain('Stored on this project, but it could not be checked: JS detectors and plugin types could not be loaded.')
     expect(row.textContent).not.toContain('deleted')
     expect(exists('[data-testid="detection-policy-remove-js:p.gone"]')).toBe(false)
     // the read's own error and Retry stay
-    expect(text('[data-testid="detection-policy-candidates-error"]')).toBe('JS detectors could not be loaded. The built-in windows still work. Testorama is unreachable.')
+    expect(text('[data-testid="detection-policy-candidates-error"]')).toBe('JS detectors and plugin types could not be loaded. The built-in windows still work. Testorama is unreachable.')
     // the list arrives: the same entry is the stored-but-forbidden row, with its Remove
     await w!.setProps({ candidatesState: 'ready' })
     await flushPromises()
@@ -211,7 +211,7 @@ describe('the states of §5', () => {
 
   it('E2: the candidates read failed: the error and Retry, never a blank list; the windows still tick', async () => {
     await mountTypes({ candidatesState: 'error', candidatesError: 'Testorama is unreachable.' })
-    expect(text('[data-testid="detection-policy-candidates-error"]')).toBe('JS detectors could not be loaded. The built-in windows still work. Testorama is unreachable.')
+    expect(text('[data-testid="detection-policy-candidates-error"]')).toBe('JS detectors and plugin types could not be loaded. The built-in windows still work. Testorama is unreachable.')
     expect(exists('[data-testid="detection-policy-type-top"]')).toBe(true)
     ;(document.body.querySelector('[data-testid="detection-policy-candidates-retry"]') as HTMLButtonElement).click()
     await flushPromises()

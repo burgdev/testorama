@@ -27,11 +27,20 @@
  * THE INHERIT PREVIEW IS THE SERVER'S WALK (§4.2): every row's layers
  * are built from the read (`fields.<f>.inherited`), the client never
  * resolves the planes.
+ *
+ * THE PLUGIN TYPES AND THE TIER-0 NOTE (add-detector-plugin-protocol,
+ * design sections 6 and 7): the candidates read's `plugins[]` feeds the
+ * Active types rows and the three chain rows (their states, their
+ * warnings); its `tier0` object is the read-only note that customs run
+ * before this policy and outrank it. Both are additive: an older server
+ * sends neither, and the note then states that the count is not reported
+ * (its line is always there, so the form never shifts when the read lands).
  */
 import { computed, nextTick, onMounted, ref, toRaw, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import { getDetectionPolicy, listPolicyCandidates } from '@/api/detectionPolicy'
-import type { DetectionPolicyPlane, DetectionPolicyRead, PolicyCandidate } from '@/api/types'
+import type { DetectionPolicyPlane, DetectionPolicyRead, PluginPolicyCandidate, PolicyCandidate, Tier0Descriptor } from '@/api/types'
 import { POLICY_GUIDE_ANCHOR } from '@/components/detectors/detectorCopy'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
@@ -39,12 +48,15 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import { DOCS_LINKS } from '@/docs-links'
+import { withFlags } from '@/lib/chromeFlags'
 import { canMaintainProject } from '@/lib/collab'
 import { errorLine, errorText } from '@/lib/errorText'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import DetectionPolicyActiveTypes from './DetectionPolicyActiveTypes.vue'
 import DetectionPolicyChain from './DetectionPolicyChain.vue'
+import DetectionPolicyInheritedPlugins from './DetectionPolicyInheritedPlugins.vue'
 import InheritableSetting from './InheritableSetting.vue'
 import type { InheritMode } from './inheritable'
 import {
@@ -73,7 +85,12 @@ import {
   rewritePinLines,
   dropLine,
   pluginEntriesOf,
+  pluginsOf,
+  isPluginType,
+  tier0Facts,
+  tier0Of,
   viewOf,
+  type PluginNoteContexts,
   type PolicyDraft,
   type PolicyField,
 } from './detectionPolicy'
@@ -90,6 +107,10 @@ const loadError = ref('')
 const loadGuidance = ref('')
 const read = ref<DetectionPolicyRead | null>(null)
 const candidates = ref<PolicyCandidate[]>([])
+/** the registered plugin types (the same read's `plugins[]`); empty until it answers */
+const plugins = ref<PluginPolicyCandidate[]>([])
+/** the customs kind's descriptor (the same read's `tier0`); null when the server sends none */
+const tier0 = ref<Tier0Descriptor | null>(null)
 const candidatesState = ref<'loading' | 'error' | 'ready'>('loading')
 const candidatesError = ref('')
 /** the kill switch as the candidates read saw it (null while unknown) */
@@ -119,10 +140,15 @@ async function loadCandidates(): Promise<void> {
   try {
     const res = await listPolicyCandidates(props.project, 'project')
     candidates.value = candidatesOf(res)
+    plugins.value = pluginsOf(res)
+    tier0.value = tier0Of(res)
     runtime.value = typeof res.runtime === 'boolean' ? res.runtime : null
     candidatesState.value = 'ready'
   } catch (err) {
     candidatesError.value = errorLine(err, 'Not loaded.')
+    // a list from an earlier read would state states that may have changed: nothing is known
+    plugins.value = []
+    tier0.value = null
     candidatesState.value = 'error'
   }
 }
@@ -209,6 +235,21 @@ const issueRetry = computed(() => issues.value.some((i) => i.retry))
 const layersFor = (field: PolicyField) => (read.value ? fieldLayers(field, read.value, draft.value, candidates.value) : [])
 const chainLayers = computed(() => ({ primary: layersFor('primary'), fallback: layersFor('fallback'), suggest: layersFor('suggest') }))
 const pluginEntries = computed(() => pluginEntriesOf(draft.value))
+/** the tier-0 note's fact line: the active custom patterns (and the highest priority among them once any is active) */
+const customsFacts = computed(() => tier0Facts(tier0.value, candidatesState.value))
+
+// ── the inherited active types: their plugin types' state (specs/web-ui-settings, "An inherited value states its plugin types' state") ──
+
+/** the plugin types the INHERITED active set names (nothing once the row is Manual: the checklist states them itself) */
+const inheritedEnabled = computed(() => (modeOf('enabled') === 'inherit' ? view.value.enabled.filter(isPluginType) : []))
+/** an inherited active row's other hats: the same type can be the effective matching type, or sit on the effective suggestions list */
+const inheritedHats = (type: string): PluginNoteContexts => ({ matching: view.value.primary === type, suggestion: view.value.suggest.includes(type) })
+
+// ── the customs: where they are managed (the note's one link, the same project) ──
+
+const route = useRoute()
+const { projectParams } = useSpaceNav()
+const customsTo = computed(() => ({ name: 'defects', params: projectParams(props.project), query: withFlags(route, {}, { name: 'defects' }) }))
 
 // ── the handoff on Inherit (design.md §10 item 1) ──────────────────────
 
@@ -317,6 +358,7 @@ function knownTypes(): string[] {
   for (const f of ['enabled', 'suggest'] as const) for (const t of draft.value[f] ?? []) out.add(t)
   if (draft.value.primary) out.add(draft.value.primary)
   for (const c of candidates.value) out.add(c.type)
+  for (const p of plugins.value) if (typeof p?.type === 'string') out.add(p.type)
   return [...out]
 }
 
@@ -532,6 +574,27 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
           data-testid="detection-policy-formula"
         />
 
+        <!-- the customs run first: the read-only tier-0 note (design section 7).
+             A custom pattern is never a policy type, so it is stated here and offered nowhere below -->
+        <div
+          class="dp-t0"
+          data-testid="detection-policy-tier0"
+        >
+          <p class="dp-t0-lead">
+            {{ COPY.tier0Lead }}
+            <RouterLink
+              :to="customsTo"
+              class="dp-verb"
+              data-testid="detection-policy-customs-link"
+            >{{ COPY.tier0Where }}</RouterLink>{{ COPY.tier0NotHere }}
+          </p>
+          <TorMetaLine
+            :items="customsFacts"
+            class="dp-t0-facts"
+            data-testid="detection-policy-tier0-facts"
+          />
+        </div>
+
         <!-- E2: the candidates read failed. The checklist repeats the error
              with its Retry once the row is Manual; on Inherit the failure
              would be invisible without this line -->
@@ -583,10 +646,42 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
           @update:mode="onMode('enabled', $event)"
           @reset="goInherit('enabled')"
         >
+          <!-- the inherited active set: its plugin types' state, read-only, spliced into the provenance line and stated under it -->
+          <template
+            v-if="modeOf('enabled') === 'inherit'"
+            #value="{ text, mono }"
+          >
+            <DetectionPolicyInheritedPlugins
+              part="value"
+              :text="text"
+              :mono="mono"
+              :types="inheritedEnabled"
+              context="active"
+              :plugins="plugins"
+              :candidates-state="candidatesState"
+              :hats="inheritedHats"
+            />
+          </template>
+          <template
+            v-if="modeOf('enabled') === 'inherit'"
+            #notes
+          >
+            <DetectionPolicyInheritedPlugins
+              part="notes"
+              :types="inheritedEnabled"
+              context="active"
+              :plugins="plugins"
+              :candidates-state="candidatesState"
+              :hats="inheritedHats"
+            />
+          </template>
           <DetectionPolicyActiveTypes
             v-if="draft.enabled !== undefined"
             :model-value="draft.enabled"
             :candidates="candidates"
+            :plugins="plugins"
+            :matching-type="view.primary"
+            :suggestions="view.suggest"
             :candidates-state="candidatesState"
             :candidates-error="candidatesError"
             :retry-shown="!issueRetry"
@@ -608,6 +703,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
           :layers="chainLayers"
           :view="view"
           :candidates="candidates"
+          :plugins="plugins"
           :plugin-entries="pluginEntries"
           :vocabulary="read.vocabulary.types"
           :js-family-confidence="read.vocabulary.jsFamily?.confidence ?? ''"
@@ -894,6 +990,36 @@ export default { name: 'DetectionPolicyForm' }
 }
 .dp-formula {
   display: block;
+}
+/* the tier-0 note: what runs before this policy. The sentence box's
+   grammar (a dashed, recessed fact), so the two bracket the editor:
+   what runs before it, and what it does */
+.dp-t0 {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 72ch;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-canvas);
+}
+.dp-t0-lead {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  line-height: var(--tor-lh-body);
+  color: var(--color-text-primary);
+}
+/* where the customs are managed: the one link of the note (the empty-state verb's anatomy) */
+.dp-t0-lead .dp-verb {
+  color: var(--color-link-text);
+  text-underline-offset: 3px;
+}
+/* the fact line holds its one line while the count loads, so the form
+   never shifts when the read lands (zero included: it reads zero) */
+.dp-t0-facts {
+  display: block;
+  min-height: calc(var(--tor-text-sm) * var(--tor-lh-body));
 }
 
 /* the read-only panels (the older spelling, the invalid row) */
