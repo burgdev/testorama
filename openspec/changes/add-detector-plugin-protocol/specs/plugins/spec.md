@@ -208,6 +208,11 @@ The system SHALL group detect requests by `(org, detector, generation, canonical
 - **WHEN** org A's content makes a plugin hang three consecutive calls
 - **THEN** the plugin host disables the plugin for every org, because the host breaker is instance-wide, and every org's types classify `plugin_disabled`
 
+#### Scenario: An operator disables a plugin with calls in flight
+
+- **WHEN** an operator disables a plugin while a batch for one org is written to it and further results arrive
+- **THEN** no call of that org counts toward any breaker, no result reads `error`, the abandoned results park transiently, and they are re-asked after the plugin's next successful spawn
+
 ### Requirement: Detect calls are concurrent across plugins and serial within one
 
 The system SHALL run the detect calls of different plugins concurrently with a bounded worker set, SHALL allow at most one detect call in flight per plugin, SHALL hold that one-in-flight lock per plugin process at the bridge so the consumer and the seed job share it, SHALL skip the remaining groups of a plugin whose prior call is unanswered or whose batch budget is spent WITHOUT recording any outcome and without touching any breaker (their results park transient, the host breaker counts only the one real hang), SHALL rotate the group start order across batches so the same orgs are not starved, and SHALL cap a plugin's wall time per consumer batch at three call budgets, the determinism probe's call included.

@@ -47,7 +47,11 @@ re-checks the committed tree. Commands go through `just`.
       keeps the LAST VALID describe's name, description, warning and
       confidence while the plugin is down, restarting, disabled or
       stopped (cleared when the plugin is removed or its manifest
-      changes). ORACLE:
+      changes); THE SENT CONTRACT (design 2.1: ErrNotSent for every
+      refusal before the write, ErrPluginDead only for an unplanned death
+      after it, ErrStopped for a written call a deliberate stop abandons,
+      the `stopping` mark set before the shutdown notice, the answer read
+      before the death channel). ORACLE:
       manifest tests (declared, missing, undeclared type, duplicate
       id-sorted `conflict`, owner removed, `refines` refused); H5 (the
       restarting-then-disabled arc), G13 to G15 (G15: the HERMETIC schema

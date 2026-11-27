@@ -94,6 +94,7 @@ wiring, the adversarial hardening, the surfacing, and the customs kind.
   | `restarting` (crash backoff) | `down` | `producer_down` | transient |
   | `disabled` (operator, `enabled: false`, host breaker, a permanent error) | `disabled` | `plugin_disabled` | deterministic |
   | `stopped` (host unloaded) | `down` | `producer_down` | transient (the next host load re-attaches) |
+  | `stopping` (a deliberate stop has begun: an operator's disable, a reload, the server's stop; not yet a host state today, added by the ruling below) | `down` | `producer_down` | transient |
   | loser of a type-ownership conflict | `conflict` | the owner's | the owner's |
   | no loaded manifest declares the type | row absent, typed entry | `unregistered` | deterministic |
 
@@ -105,6 +106,20 @@ wiring, the adversarial hardening, the surfacing, and the customs kind.
   breaker disables it (`disabled`, deterministic, `plugin_disabled`,
   the immediate fallback). H5 and F5 below follow this arc, not an
   "expiry fallback".
+- THE SENT CONTRACT (ruled on the wire's second review, which found the
+  restart gap by mutation): `plugin.ErrPluginDead` is returned ONLY for an
+  UNPLANNED death of the process AFTER the request was written. Every
+  refusal before the write is `plugin.ErrNotSent`, which the detector
+  surface wraps in `ErrDetectorUnavailable`: no outcome, no breaker
+  count. A DELIBERATE STOP IS NOT A CRASH: when an operator disables a
+  plugin, the host reloads, or the server stops, the plugin is marked
+  `stopping` BEFORE the shutdown notice; from then on new calls are
+  refused as not sent, a written call the stop abandons returns
+  `plugin.ErrStopped` (not `ErrPluginDead`), no breaker counts it, no
+  result reads `error`, and the results park transiently until the park
+  sweep re-asks after the next successful spawn. A call the plugin
+  ANSWERED and then exited is the answer, never a death: the caller
+  reads the answer channel before the death channel.
 - Wire methods (gated by the capability, listed in the registry so the
   generated docs carry them): `detector.describe`, `detector.detect`.
   Both are host-to-plugin requests. No notification is added; the
@@ -994,6 +1009,7 @@ The vocabulary gate stays green.
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
 | the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
 | the triage lane's report: a read-path identity gap blocks two scenarios; the schema compiled twice | section 10 (the named exception in `asyncIdentityFor`'s plugin branch; ONE COMPILE through a host accessor); tasks 3 and 4 |
+| the wire's second review (opus, seven mutations): the sent contract holds in the product code, but a refused describe could become the kept display unproven, an answered call could read as a death at random, and a deliberate stop counted as a crash | section 2.1 (THE SENT CONTRACT: the `stopping` row, ErrNotSent, ErrStopped, the answered-then-exited read order); spec delta (plugins), the scenario 'An operator disables a plugin with calls in flight'; tasks 2, 4 and 5 |
 | the wiring lane's report: a disabled plugin's row lost its described name; a reload was a no-op unless the settings changed | section 2.1 (the last valid describe is kept for display; zones P and T), section 2.2 (a reload rebuilds on a changed plugin directory; zone S); spec delta (plugins), the scenarios 'A disabled plugin keeps its described name' and 'The owner is removed'; tasks 2, 3 and 6 |
 | the triage review of record (sonnet, with mutation tests): the retry set keeps ids that are never served and one org can fill the cap; a partly served group forgets its unsent chunks; the cross-org oracle the spec names did not exist as a test; a stored config failing a later describe must be refused, not sanitized | section 2.2 (the sanitize exemption ruling), section 4.2 (the retry set's liveness and per-org share); spec delta (plugins), the stored-config scenario; tasks 1 and 4 |
 | the wire's review of record (opus): an exponential schema must be refused at describe; refusal details reach the audit table unbounded; the owner-changed text when a plugin is added; a held handle can call a starting process; the doc comment | section 5.3 G16; section 2.2 (the ownership ruling; the zero-width and separator refusal), section 5.2 F4 (the arc, not `unavailable`); spec delta (plugins), the expansion requirement; tasks 1 and 2 |
