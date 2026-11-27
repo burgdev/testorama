@@ -43,7 +43,11 @@ re-checks the committed tree. Commands go through `just`.
       `detector.detect` through `pr.call` (never `longCall`); the
       response parse with the raw-byte key check (design 2.3); the
       per-plugin rate limit on `log` notifications (G14); the host accessor
-      `SpawnEpoch(pluginID) int64`, monotonic per spawn. ORACLE:
+      `SpawnEpoch(pluginID) int64`, monotonic per spawn; the snapshot
+      keeps the LAST VALID describe's name, description, warning and
+      confidence while the plugin is down, restarting, disabled or
+      stopped (cleared when the plugin is removed or its manifest
+      changes). ORACLE:
       manifest tests (declared, missing, undeclared type, duplicate
       id-sorted `conflict`, owner removed, `refines` refused); H5 (the
       restarting-then-disabled arc), G13 to G15 (G15: the HERMETIC schema
@@ -121,7 +125,11 @@ re-checks the committed tree. Commands go through `just`.
       enable the plugin's type (design section 9; the marker's generation
       leg is task 4's). ORACLE: an end-to-end integration test with the
       REAL test plugin process (ingest to a plugin-typed defect, and the
-      disable and enable round trip); F4, F5, F6; the persisted last-described generation (a settings row compared on
+      disable and enable round trip); F4, F5, F6; a reload that REBUILDS the host when the discovered plugin
+      directory's contents changed (not only when the plugins settings
+      changed), so the owner-removed scenario holds on a plain reload:
+      the oracle removes the plugin directory and reloads with no
+      settings edit; the persisted last-described generation (a settings row compared on
       every describe including the first after boot; the audit row and
       the event fire once on a restart with a bumped generation and not
       at all on a restart with the same one); `displayId` of the event

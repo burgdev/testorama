@@ -66,6 +66,16 @@ wiring, the adversarial hardening, the surfacing, and the customs kind.
   value (it only ever labels an attach, and an attach needs a stored
   fact, which only a described run wrote). Required when the capability
   is declared and the manifest's api range includes 1.2.0.
+  THE LAST VALID DESCRIBE IS KEPT FOR DISPLAY (ruled on the wiring
+  lane's report): a detector's name, description, warning and confidence
+  come from the describe, and the describe belongs to the process that
+  answered it; when that process is down, restarting, disabled or
+  stopped, the snapshot KEEPS the fields of the last valid describe
+  (they are the plugin's declaration, true until its next describe) and
+  clears them only when the plugin is removed or its manifest changes.
+  Otherwise an operator's disable would blank the row's name in the very
+  state where a reader needs it. A type never described has no display
+  name, and the editor shows the type name alone.
   Why at load time: a stored policy naming `plugin:x` while its plugin
   is down must classify as "owned, unavailable" (transient park), not
   `unregistered` (deterministic fallback); the host needs the
@@ -156,7 +166,12 @@ reaches `running` for detection, audited, its types read
   `conflict` (deterministic, id-sorted, so a reload never flips
   owners). When the owner is removed (its manifest leaves the plugin
   directory) the next reload recomputes the sort over the remaining
-  manifests: the former loser becomes the owner, its type reads
+  manifests (RULING, from the wiring lane's report: a reload REBUILDS
+  the host when the discovered plugin directory's contents changed, not
+  only when the plugins settings changed; today `rebuildPlugins` is a
+  no-op otherwise, which made this paragraph unreachable in production
+  without an edit to plugins.yaml, and the oracle had to edit a timeout
+  to force it; zone S, task 6): the former loser becomes the owner, its type reads
   according to its own state, and facts stored under the removed
   owner's `detector_id` (`<removedPlugin>/<detectorId>`) never match
   under the new owner's (the producer id differs, section 3), so the
@@ -979,6 +994,7 @@ The vocabulary gate stays green.
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
 | the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
 | the triage lane's report: a read-path identity gap blocks two scenarios; the schema compiled twice | section 10 (the named exception in `asyncIdentityFor`'s plugin branch; ONE COMPILE through a host accessor); tasks 3 and 4 |
+| the wiring lane's report: a disabled plugin's row lost its described name; a reload was a no-op unless the settings changed | section 2.1 (the last valid describe is kept for display; zones P and T), section 2.2 (a reload rebuilds on a changed plugin directory; zone S); spec delta (plugins), the scenarios 'A disabled plugin keeps its described name' and 'The owner is removed'; tasks 2, 3 and 6 |
 | the triage review of record (sonnet, with mutation tests): the retry set keeps ids that are never served and one org can fill the cap; a partly served group forgets its unsent chunks; the cross-org oracle the spec names did not exist as a test; a stored config failing a later describe must be refused, not sanitized | section 2.2 (the sanitize exemption ruling), section 4.2 (the retry set's liveness and per-org share); spec delta (plugins), the stored-config scenario; tasks 1 and 4 |
 | the wire's review of record (opus): an exponential schema must be refused at describe; refusal details reach the audit table unbounded; the owner-changed text when a plugin is added; a held handle can call a starting process; the doc comment | section 5.3 G16; section 2.2 (the ownership ruling; the zero-width and separator refusal), section 5.2 F4 (the arc, not `unavailable`); spec delta (plugins), the expansion requirement; tasks 1 and 2 |
 | R3 (detect wire only), R4 (`pr.call`), R5 (probe accounting), R10 (arm order), R11 (adversary), R12 (overruled) | sections 4.1, 4.2, 5.2, 5.4, 8, 9 |

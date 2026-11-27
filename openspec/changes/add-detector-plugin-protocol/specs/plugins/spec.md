@@ -42,7 +42,7 @@ The system SHALL call `detector.describe` once per process spawn and SHALL refus
 
 #### Scenario: The owner is removed
 
-- **WHEN** the owning plugin's manifest leaves the plugin directory and the host reloads
+- **WHEN** the owning plugin's manifest leaves the plugin directory and the host reloads, with no settings edit
 - **THEN** the sort is recomputed over the remaining manifests, the former loser owns the type, an audit row `detector.plugin.owner_changed` is written, and facts stored under the removed owner's producer id never match under the new owner's
 
 #### Scenario: Describe text is bounded and clean
@@ -451,3 +451,8 @@ The system SHALL extend `GET /api/v1/projects/{project}/detection-policy/candida
 
 - **WHEN** a client written against the previous response reads the new one
 - **THEN** every previous field is present and unchanged
+
+#### Scenario: A disabled plugin keeps its described name
+
+- **WHEN** an operator disables a plugin that had described a detector with the name `Failing file`
+- **THEN** the plugin's `plugins[]` entries keep that name, description and confidence, with `state` reading `disabled`
