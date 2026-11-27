@@ -173,7 +173,18 @@ reaches `running` for detection, audited, its types read
   "plugins declare generation in describe").
 - `configSchema` is JSON Schema draft 2020-12 or null; it must compile
   under the same validator `detector_config.go` uses, and at most
-  16 KiB. An `x-identity: true` annotation keeps its existing meaning.
+  16 KiB. An `x-identity: true` annotation is ACCEPTED by the schema
+  law and has NO EFFECT on the plugin path (RULING, from the docs
+  lane's reading, which overturned the earlier 'keeps its existing
+  meaning'): a plugin's generation is the plugin's alone (section 9), it
+  bumps only in the describe, and a project's config change re-seeds and
+  never bumps (the seed job's marker path returns before any bump for a
+  plugin-bridge type). The plugin branch inside `BumpGenerationOnIdentityChange`
+  is therefore unreachable for plugin types and is removed (it also
+  keyed its marker by the derived config key where the plugin identity
+  reads the marker by the producer id: a latent mismatch). A plugin
+  author whose config knob changes what the Keys mean ships a new
+  generation; the docs say so.
 - A type name already owned by another loaded plugin (or by a builtin,
   or any `js:` name) refuses: among the LOADED manifests (the manifest
   set the host holds after discovery, whatever each plugin's process
@@ -1017,6 +1028,7 @@ The vocabulary gate stays green.
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
 | the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
 | the triage lane's report: a read-path identity gap blocks two scenarios; the schema compiled twice | section 10 (the named exception in `asyncIdentityFor`'s plugin branch; ONE COMPILE through a host accessor); tasks 3 and 4 |
+| the docs lane's fix round: the x-identity annotation has no effect on the plugin path; the design had said it kept its meaning | section 2.2 (the annotation accepted and inert; the dead plugin branch removed, task 4); the docs (write-a-plugin.md) state it |
 | the wiring's review (sonnet, nine mutations): the one-transaction booking, the attach and unwire calls | section 3 (the per-org record's two reset moments; no reset on a crash respawn); spec delta (plugins), the seam requirement's corrected sentence and two scenarios; tasks 4 and 6 |
 | the wire's second review (opus, seven mutations): the sent contract holds in the product code, but a refused describe could become the kept display unproven, an answered call could read as a death at random, and a deliberate stop counted as a crash | section 2.1 (THE SENT CONTRACT: the `stopping` row, ErrNotSent, ErrStopped, the answered-then-exited read order); spec delta (plugins), the scenario 'An operator disables a plugin with calls in flight'; tasks 2, 4 and 5 |
 | the wiring lane's report: a disabled plugin's row lost its described name; a reload was a no-op unless the settings changed | section 2.1 (the last valid describe is kept for display; zones P and T), section 2.2 (a reload rebuilds on a changed plugin directory; zone S); spec delta (plugins), the scenarios 'A disabled plugin keeps its described name' and 'The owner is removed'; tasks 2, 3 and 6 |

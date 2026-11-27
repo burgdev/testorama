@@ -94,7 +94,12 @@ re-checks the committed tree. Commands go through `just`.
       `AttachFingerprintHooks` keeping outcomes it does not replace; the
       explicit per-producer reset an operator's enable calls (a crash
       respawn resets nothing: ORACLE: a respawn keeps each org's
-      consecutive-failure count, an enable zeroes it); the
+      consecutive-failure count, an enable zeroes it); the DEAD plugin
+      branch in `BumpGenerationOnIdentityChange` removed (design 2.2's
+      ruling: a config change on a plugin detector never bumps a
+      generation and never writes a marker; ORACLE: a config change on
+      a plugin detector leaves the generation and the marker untouched);
+      the
       seed marker's generation leg on the plugin path (design section
       9). ORACLE: the cross-org isolation test as a DISTINCT oracle (org A's
       failures present in the store, the plugin enabled for org B only,
