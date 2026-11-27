@@ -128,6 +128,15 @@ under an oversubscribed host and a budget ends it. The in-process pool
 tests have no widened clocks. Not a code regression; the gate's
 parallelism and the tests' budgets disagree.
 
+## The frontend audit's three leftovers (the umbrella archived 2026-11-27)
+
+From `add-frontend-audit`'s harvest, never dispositioned: the status
+donuts draw quarter arcs at 1440 (a half or quarter where the count
+suggests otherwise: check the arc math against the data); P2-1: the 1440
+report pane should take the compact Group/Sort controls the 390 tier has;
+P2-3: the report's first row sits at 47 percent of the pane. Each is the
+owner's call to schedule.
+
 ## The suggestions' longest row: the confidence text touches a button
 
 Named by the opus re-shoot of the editor's polish (2026-11-27): at 1440 on
