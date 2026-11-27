@@ -17,6 +17,8 @@ import {
   DEPLOYMENT_DEFAULTS,
   FALLBACK_WINDOWS,
   WORDS,
+  planeWord,
+  fromPlane,
   carriedDetectors,
   composeBody,
   composeLayer,
@@ -211,7 +213,7 @@ describe('the guard (§4.4): every violation names its entry', () => {
     expect(issues).toHaveLength(1)
     expect(issues[0]!.kind).toBe('coherence')
     expect(issues[0]!.entry).toBe('case_top')
-    expect(issues[0]!.message).toContain('case_top needs case_top active')
+    expect(issues[0]!.message).toContain('The matching type case_top must be ticked under Active types')
     // auto needs both anchors
     expect(guardIssues(draft({ primary: AUTO, enabled: ['top'] }), ctx, undefined)[0]!.message).toContain('auto needs bottom active')
     // an empty active set is the default and claims nothing: the server allows it (the coherence law extends storage)
@@ -469,7 +471,7 @@ describe('fieldLayers: the Inherit preview is the server\'s walk', () => {
     })
     const l2 = fieldLayers('primary', toDefault, draft({}), CAND)
     expect(l2.map((l) => l.plane)).toEqual(['default', 'org', 'project'])
-    expect(l2[0]).toMatchObject({ display: 'the signature window setting' })
+    expect(l2[0]).toMatchObject({ display: 'the signature anchor setting' })
     expect(l2[1]).toMatchObject({ set: true, skipped: true, display: 'message (skipped)' })
 
     // the active set: the plane that answered either half wins, never the nearest that spelled a list
@@ -493,7 +495,7 @@ describe('fieldLayers: the Inherit preview is the server\'s walk', () => {
     const bare = { ...read({ layers: [{ plane: 'instance', dialect: 'detection', layer: { primary: 'top' } }, { plane: 'org', dialect: 'detection', layer: { primary: 'message' } }] }) }
     bare.fields.primary = { effective: 'top', source: 'instance', inherited: 'top' } as unknown as DetectionPolicyFields['primary']
     const l4 = fieldLayers('primary', bare, draft({}), CAND)
-    expect(l4.map((l) => l.display)).toEqual(['the signature window setting', 'top (the failing line)', 'message', undefined])
+    expect(l4.map((l) => l.display)).toEqual(['the signature anchor setting', 'top (the failing line)', 'message', undefined])
     expect(l4.map((l) => l.skipped)).toEqual([undefined, undefined, undefined, undefined])
   })
 
@@ -511,8 +513,8 @@ describe('fieldLayers: the Inherit preview is the server\'s walk', () => {
     expect(valueWords('enabled', [])).toBe('the default (top and bottom, no JS or plugin types)')
     expect(valueWords('suggest', [])).toBe('nothing (no suggestion)')
     // "" is the derivation answering, in product words (never "a built-in rule from a built-in default")
-    expect(valueWords('primary', '')).toBe('the signature window setting')
-    expect(valueWords('fallback', '')).toBe('the signature window setting')
+    expect(valueWords('primary', '')).toBe('the signature anchor setting')
+    expect(valueWords('fallback', '')).toBe('the signature anchor setting')
     expect(valueWords('fallback', 'bottom')).toBe('bottom (the raise chain)')
     expect(valueWords('primary', 'js:p.checkout-shapes', CAND)).toBe('js:p.checkout-shapes (Checkout shapes)')
     expect(limitsOf({ limits: undefined } as unknown as DetectionPolicyRead)).toEqual(LIMITS)
@@ -528,14 +530,14 @@ describe('the legacy layer, read-only until rewritten', () => {
       { key: 'match_type', text: 'Matching type: auto (the built-in rule over the stored types)' },
       { key: 'plugin_types', text: 'JS and plugin types: plugin:x' },
       { key: 'case_scoped', text: 'Case scoping: on' },
-      { key: 'signature_anchor', text: 'Signature window: bottom (the raise chain)' },
+      { key: 'signature_anchor', text: 'Signature anchor: bottom (the raise chain)' },
     ])
     expect(legacyLines(readLegacyLayer({ plugin_types: [] }))[0]!.text).toBe('JS and plugin types: none')
   })
 
   it('what a rewrite drops, and what it carries', () => {
     expect(dropLine({ field: 'case_scoped', before: true, after: false, afterSource: 'boot' })).toBe('Case scoping today: on, set on this project. After the rewrite: off, from the deployment defaults.')
-    expect(dropLine({ field: 'signature_anchor', before: 'bottom', after: 'top', afterSource: 'default' })).toBe('Signature window today: bottom (the raise chain), set on this project. After the rewrite: top (the failing line), from the built-in default.')
+    expect(dropLine({ field: 'signature_anchor', before: 'bottom', after: 'top', afterSource: 'default' })).toBe('Signature anchor today: bottom (the raise chain), set on this project. After the rewrite: top (the failing line), from the built-in default.')
     expect(rewriteCarriesWords({ primary: 'auto', enabled: ['top', 'bottom', 'plugin:x'] })).toBe('the matching type auto (the built-in rule over the stored types); the active types top, bottom, plugin:x')
     expect(rewriteCarriesWords({})).toBe('nothing')
     // the minimal rewrite (design.md §3.1 at HEAD): a legacy matching type alone keeps the active types inherited, and nothing is pinned
@@ -666,5 +668,15 @@ describe('the vocabulary', () => {
       expect(s, s).not.toMatch(/tier-0/i)
       expect(s, s).not.toMatch(/\bgenerations?\b/i)
     }
+  })
+})
+
+describe('a read that names no plane (an older server)', () => {
+  it('planeWord(undefined) says nothing, and no "from ..." clause is built from it', () => {
+    expect(planeWord(undefined)).toBe('')
+    expect(fromPlane(undefined)).toBe('')
+    expect(fromPlane('org')).toBe(' from the org')
+    const half = { inherited: ['top'], inheritedSource: undefined } as never
+    expect(enabledInheritedWords({ inherited: ['top'], windows: half, async: { inherited: [], inheritedSource: 'org' } } as never)).toContain('windows, JS and plugin types from the org')
   })
 })

@@ -46,6 +46,7 @@ import {
   isWellFormedType,
   pluginIdProblem,
   windowWords,
+  type GuardNote,
   type Limits,
 } from './detectionPolicy'
 
@@ -54,8 +55,10 @@ type Group = 'windows' | 'js' | 'plugin' | 'other'
 interface Row {
   type: string
   group: Group
-  /** the row's product words */
+  /** the row's product words (a JS row: the detector's name) */
   words: string
+  /** a JS row's description, secondary */
+  detail: string
   ticked: boolean
   disabled: boolean
   /** F1: stored here, answered by nothing */
@@ -78,6 +81,10 @@ const props = withDefaults(
     candidatesState: 'loading' | 'error' | 'ready'
     /** the candidates read's failure line (E2) */
     candidatesError?: string
+    /** the group's own Retry: false when the form already shows the one beside the blocking issue */
+    retryShown?: boolean
+    /** the coherence notes (design §4.4): the window the matching type or the fallback keeps active */
+    notes?: GuardNote[]
     /** the kill switch as the read saw it; null while unknown */
     runtime: boolean | null
     limits: Limits
@@ -89,7 +96,7 @@ const props = withDefaults(
     /** the entries a save refusal named (the row is marked) */
     refused?: string[]
   }>(),
-  { canEdit: true, focus: '', candidatesError: '', warning: '', refused: () => [] },
+  { canEdit: true, focus: '', candidatesError: '', retryShown: true, notes: () => [], warning: '', refused: () => [] },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string[]]; 'retry-candidates': [] }>()
@@ -103,7 +110,7 @@ const rows = computed<Row[]>(() => {
   const value = props.modelValue
   const out: Row[] = []
   for (const w of BUILTIN_WINDOWS) {
-    out.push({ type: w, group: 'windows', words: windowWords(w), ticked: value.includes(w), disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '' })
+    out.push({ type: w, group: 'windows', words: windowWords(w), detail: '', ticked: value.includes(w), disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '' })
   }
   const listed = new Set<string>(BUILTIN_WINDOWS)
   for (const c of props.candidates) {
@@ -111,7 +118,8 @@ const rows = computed<Row[]>(() => {
     out.push({
       type: c.type,
       group: 'js',
-      words: c.description || c.name,
+      words: c.name,
+      detail: c.description && c.description !== c.name ? c.description : '',
       ticked: value.includes(c.type),
       disabled: !props.canEdit || !c.nameable,
       forbidden: false,
@@ -124,12 +132,13 @@ const rows = computed<Row[]>(() => {
   for (const t of value) {
     if (listed.has(t)) continue
     if (isPluginType(t)) {
-      out.push({ type: t, group: 'plugin', words: COPY.pluginRowWords, ticked: true, disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '' })
+      out.push({ type: t, group: 'plugin', words: COPY.pluginRowWords, detail: '', ticked: true, disabled: !props.canEdit, forbidden: false, unresolved: false, reason: '', note: '', id: '' })
     } else if (isJsType(t) && props.candidatesState !== 'ready') {
       out.push({
         type: t,
         group: 'js',
         words: props.candidatesState === 'error' ? COPY.uncheckedRow : COPY.checkingRow,
+        detail: '',
         ticked: true,
         disabled: true,
         forbidden: false,
@@ -139,7 +148,7 @@ const rows = computed<Row[]>(() => {
         id: '',
       })
     } else {
-      out.push({ type: t, group: 'other', words: COPY.forbidden, ticked: true, disabled: true, forbidden: true, unresolved: false, reason: '', note: '', id: '' })
+      out.push({ type: t, group: 'other', words: COPY.forbidden, detail: '', ticked: true, disabled: true, forbidden: true, unresolved: false, reason: '', note: '', id: '' })
     }
   }
   return out
@@ -196,6 +205,13 @@ function addPlugin(): void {
 }
 
 // ── the notes ──────────────────────────────────────────────────────────
+
+/** the coherence note naming a row (the window stays active though unticked) */
+const guardOf = (type: string): string =>
+  props.notes
+    .filter((n) => n.kind !== 'async-primary' && n.entry === type)
+    .map((n) => n.message)
+    .join(' ')
 
 const nothingTicked = computed(() => props.modelValue.length === 0)
 const warningTicked = computed(() => Boolean(props.warning) && props.modelValue.includes('assertion_strict'))
@@ -294,8 +310,9 @@ onMounted(arrive)
             {{ COPY.candidatesFailed }} {{ candidatesError }}
           </p>
           <button
+            v-if="retryShown"
             type="button"
-            class="tor-btn small ghost tor-ring-inset"
+            class="tor-btn small ghost tor-ring-inset tor-hit"
             data-testid="detection-policy-candidates-retry"
             @click="emit('retry-candidates')"
           >
@@ -366,6 +383,16 @@ onMounted(arrive)
               class="dp-id"
             />
             <span
+              v-if="row.detail"
+              class="dp-detail"
+              :data-testid="`detection-policy-detail-${row.type}`"
+            >{{ row.detail }}</span>
+            <span
+              v-if="guardOf(row.type) && !row.ticked"
+              class="dp-rownote dp-guard"
+              :data-testid="`detection-policy-guard-${row.type}`"
+            >{{ guardOf(row.type) }}</span>
+            <span
               v-if="row.note || row.reason"
               :id="`dp-note-${row.type}`"
               class="dp-rownote"
@@ -374,7 +401,7 @@ onMounted(arrive)
             <button
               v-if="row.forbidden && canEdit"
               type="button"
-              class="tor-btn small ghost tor-ring-inset dp-remove"
+              class="tor-btn small ghost tor-ring-inset tor-hit dp-remove"
               :aria-label="`${COPY.remove} ${row.type}`"
               :data-testid="`detection-policy-remove-${row.type}`"
               @click="remove(row.type)"
@@ -421,7 +448,7 @@ onMounted(arrive)
       <template #actions>
         <button
           type="submit"
-          class="tor-btn primary tor-ring-inset"
+          class="tor-btn primary tor-ring-inset tor-hit"
           :disabled="pluginId.trim() === '' || !!pluginProblem"
           data-testid="detection-policy-plugin-add"
         >
@@ -558,6 +585,7 @@ onMounted(arrive)
 .dp-id {
   flex: none;
 }
+.dp-detail,
 .dp-rownote {
   flex-basis: 100%;
   padding-left: 22px;
@@ -572,13 +600,36 @@ onMounted(arrive)
   margin-top: var(--tor-space-2);
 }
 
-/* the phone tier: the rows wrap, the words take the line under the name */
+/* the phone tier: the row is a two-column grid (label | id), the words
+   stack in the label's own column (never under the checkbox), the detail
+   and notes take the full line below */
 @media (max-width: 640px) {
-  .dp-pick {
-    flex-wrap: wrap;
+  .dp-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
   }
+  .dp-pick {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 6px;
+    align-items: start;
+  }
+  .dp-pick > input {
+    grid-row: 1 / span 2;
+    margin-top: 2px;
+  }
+  .dp-type {
+    overflow-wrap: anywhere;
+  }
+  .dp-id {
+    white-space: nowrap;
+  }
+  .dp-detail,
   .dp-rownote {
-    padding-left: 0;
+    grid-column: 1 / -1;
+    /* the label column (the checkbox's width and gap), never under the box */
+    padding-left: 26px;
   }
 }
 </style>

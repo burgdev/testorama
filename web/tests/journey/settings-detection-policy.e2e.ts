@@ -3,7 +3,8 @@
  * 17; design.md §4) on the REAL scratch server, the builtin loop the spec
  * names:
  *
- *   the deep link with focus=case_top focuses the window's row → the tick
+ *   the deep link with focus=case_top says the row is on Inherit and focuses
+ *   its Manual control → Manual, the tick
  *   and a matching type save → a reload shows the project as the source
  *   (the effective read answers `project` for both fields) → Stop
  *   overriding returns every row to Inherit (the stored layer is gone).
@@ -30,18 +31,23 @@ async function effective(page: import('@playwright/test').Page): Promise<{ store
 }
 
 test('detection policy: the focused row, the tick and the matching type, the project as the source, stop overriding', async ({ page, clean }) => {
-  // 1. the deep link: the window's row takes focus, the URL is not rewritten
+  // 1. the deep link (design §10 item 1): the Active types row is on Inherit, so no
+  //    checklist is mounted; the form says so honestly and moves focus to the
+  //    row's Manual control. The URL is not rewritten, the row never flips.
   await page.goto(URL)
   await appReady(page)
   await expect(page).toHaveURL(/focus=case_top/)
   await expect(page.getByTestId('detection-policy-form')).toBeVisible()
-  await expect(page.getByTestId('detection-policy-tick-case_top')).toBeFocused()
+  await expect(page.getByTestId('detection-policy-focus-inherit')).toContainText('case_top is not ticked. This project inherits its active types. Set this row to Manual to tick it.')
+  await expect(page.getByTestId('manual-mode-fingerprint_policy.enabled')).toBeFocused()
+  await expect(page.getByTestId('detection-policy-tick-case_top')).toHaveCount(0)
 
   // 2. every row starts on Inherit with the inherited preview (the server's walk)
   await expect(page.getByTestId('manual-mode-fingerprint_policy.enabled')).toHaveAttribute('aria-checked', 'false')
   await expect(page.getByTestId('inherit-eff-fingerprint_policy.enabled')).toContainText('top, bottom')
 
   // 3. the tick: Active types to Manual (seeded from the effective list), tick case_top
+  //    (the Manual switch also brings the checklist's own arrival on the focused row)
   await page.getByTestId('manual-mode-fingerprint_policy.enabled').click()
   await expect(page.getByTestId('detection-policy-tick-top')).toBeChecked()
   await expect(page.getByTestId('detection-policy-tick-bottom')).toBeChecked()

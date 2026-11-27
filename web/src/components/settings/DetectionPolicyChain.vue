@@ -330,7 +330,7 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
       />
       <TorInlineForm
         v-if="canEdit"
-        :title="COPY.addPluginTitle"
+        :title="COPY.addSuggestionPluginTitle"
         data-testid="detection-policy-suggest-plugin-form"
         @submit="addTypedPlugin"
       >
@@ -348,7 +348,7 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
         <template #actions>
           <button
             type="submit"
-            class="tor-btn primary tor-ring-inset"
+            class="tor-btn primary tor-ring-inset tor-hit"
             :disabled="pluginId.trim() === '' || !!pluginProblem"
             data-testid="detection-policy-suggest-plugin-add"
           >
@@ -389,7 +389,7 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
   color: var(--color-intent-danger-text);
 }
 .dpc-note {
-  margin: 0;
+  margin: var(--tor-space-1) 0 0;
   font-size: var(--tor-text-xs);
   line-height: var(--tor-lh-body);
   color: var(--color-text-secondary);
@@ -435,7 +435,6 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
 .dpc-actions {
   display: inline-flex;
   gap: 2px;
-  margin-left: auto;
 }
 
 /* the sentence: what the policy does, in product words */
@@ -451,13 +450,39 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
   max-width: 72ch;
 }
 
+/* desktop: a suggestion row is ONE line in four columns (order, type,
+   confidence, actions that never wrap), so the action column stays
+   aligned however long the id is; the 390 layout below wraps instead */
+@media (min-width: 641px) {
+  .dpc-list {
+    max-width: 760px;
+  }
+  .dpc-conf {
+    white-space: nowrap;
+  }
+  .dpc-row {
+    display: grid;
+    grid-template-columns: auto max-content minmax(0, 1fr) auto;
+    column-gap: var(--tor-space-2);
+  }
+  .dpc-actions {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 640px) {
   .dpc-select {
     max-width: 100%;
   }
   .dpc-actions {
     flex-basis: 100%;
-    margin-left: 0;
+    flex-wrap: wrap;
+    /* room for each button's 44px hit band (.tor-hit reaches 10px past the
+       24px box): a later sibling would otherwise take the overlap back */
+    padding-block: 10px;
+    /* the Naive select below wears its own 44px band (base.css): the gap keeps the two apart */
+    margin-bottom: var(--tor-space-2);
   }
 }
 </style>

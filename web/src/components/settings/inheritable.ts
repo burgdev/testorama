@@ -32,4 +32,8 @@ export interface InheritLayer {
    *  Inherit or a pin (the winner is the plane the server names).
    *  Unset everywhere else: an undefined flag changes nothing */
   skipped?: boolean
+  /** this scope's own layer is set but empty (Manual with nothing chosen):
+   *  the preview answers what the planes above answer, in plain words,
+   *  never "from <this scope>" for an unset value */
+  inheritsWhenEmpty?: boolean
 }

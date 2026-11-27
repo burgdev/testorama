@@ -49,7 +49,7 @@ describe('InheritableSetting — the org plane (add-policy-picker D7)', () => {
     // the chain list names the org layer too, the winner marked
     await w.find('[data-testid="inherit-chain-demo_key"]').trigger('click')
     const rows = w.findAll('[data-testid="inherit-chainlist-demo_key"] li')
-    expect(rows.map((r) => r.text())).toEqual(['the built-in defaultsystem', 'globalnot set', 'the orgplugin:x', 'spacenot set', 'this projectnot set'])
+    expect(rows.map((r) => r.text())).toEqual(['the built-in defaultsystem', 'globalnot set', 'the orgplugin:x', 'the spacenot set', 'this projectnot set'])
     expect(rows[2]!.classes()).toContain('wins')
   })
 
@@ -75,7 +75,7 @@ describe('InheritableSetting — the org plane (add-policy-picker D7)', () => {
   it('a plane whose value the resolver skipped keeps its row but never wins (add-policy-picker §10 item 7): the preview names the server\'s plane', async () => {
     // the org spells a matching type the role law skips; the server names the instance as the plane that answers
     const w = mountRow([
-      { plane: 'default', set: true, value: '', display: 'the signature window setting' },
+      { plane: 'default', set: true, value: '', display: 'the signature anchor setting' },
       { plane: 'global', set: true, value: 'top', display: 'top (the failing line)' },
       { plane: 'org', set: true, value: 'message', display: 'message (skipped)', skipped: true },
       { plane: 'project', set: false },
@@ -86,18 +86,18 @@ describe('InheritableSetting — the org plane (add-policy-picker D7)', () => {
     // the chain list keeps the org's contribution, the winner marked elsewhere
     await w.find('[data-testid="inherit-chain-demo_key"]').trigger('click')
     const rows = w.findAll('[data-testid="inherit-chainlist-demo_key"] li')
-    expect(rows.map((r) => r.text())).toEqual(['the built-in defaultthe signature window setting', 'globaltop (the failing line)', 'the orgmessage (skipped)', 'this projectnot set'])
+    expect(rows.map((r) => r.text())).toEqual(['the built-in defaultthe signature anchor setting', 'globaltop (the failing line)', 'the orgmessage (skipped)', 'this projectnot set'])
     expect(rows[1]!.classes()).toContain('wins')
     expect(rows[2]!.classes()).not.toContain('wins')
   })
 
   it('a skipped plane with the server\'s answer at the built-in default: the base wins; an unskipped chain is unchanged by the new flag', async () => {
     const w = mountRow([
-      { plane: 'default', set: true, value: '', display: 'the signature window setting' },
+      { plane: 'default', set: true, value: '', display: 'the signature anchor setting' },
       { plane: 'org', set: true, value: 'message', display: 'message (skipped)', skipped: true },
       { plane: 'project', set: false },
     ])
-    expect(w.find('[data-testid="inherit-eff-demo_key"]').text()).toBe('the signature window settingfrom the built-in defaultall layers')
+    expect(w.find('[data-testid="inherit-eff-demo_key"]').text()).toBe('the built-in defaultall layers')
     await w.find('[data-testid="inherit-chain-demo_key"]').trigger('click')
     const rows = w.findAll('[data-testid="inherit-chainlist-demo_key"] li')
     expect(rows.map((r) => r.classes().includes('wins'))).toEqual([true, false, false])
@@ -105,7 +105,7 @@ describe('InheritableSetting — the org plane (add-policy-picker D7)', () => {
     // a pinned mode skips the space plane AND the skipped plane
     const p = mount(InheritableSetting, {
       props: { def: DEF, scope: 'project', mode: 'pinned', pinnable: true, layers: [
-        { plane: 'default', set: true, value: '', display: 'the signature window setting' },
+        { plane: 'default', set: true, value: '', display: 'the signature anchor setting' },
         { plane: 'global', set: true, value: 'top', display: 'top (the failing line)' },
         { plane: 'space', set: true, value: 'bottom', display: 'bottom (the raise chain)' },
         { plane: 'project', set: false },
@@ -114,5 +114,29 @@ describe('InheritableSetting — the org plane (add-policy-picker D7)', () => {
       attachTo: document.body,
     })
     expect(p.find('[data-testid="inherit-eff-demo_key"]').text()).toBe('top (the failing line)from globalall layers')
+  })
+
+  it('Manual with nothing chosen previews the inherited answer and its plane, in plain words, never "from this project"', async () => {
+    const layers: InheritLayer[] = [
+      { plane: 'default', set: true, value: '', display: 'the signature anchor setting' },
+      { plane: 'global', set: true, value: 'top', display: 'top (the failing line)' },
+      { plane: 'project', set: true, value: '', inheritsWhenEmpty: true },
+    ]
+    const w = mount(InheritableSetting, { props: { def: DEF, scope: 'project', mode: 'manual', layers }, slots: { default: '<input>' }, attachTo: document.body })
+    const eff = w.find('[data-testid="inherit-eff-demo_key"]')
+    expect(eff.text()).toBe('top (the failing line)from globalall layers')
+    expect(eff.find('.eff-val').classes()).not.toContain('tor-mono')
+    // nothing inherited: the built-in default, said once
+    const none = mount(InheritableSetting, { props: { def: DEF, scope: 'project', mode: 'manual', layers: [layers[0]!, layers[2]!] }, slots: { default: '<input>' }, attachTo: document.body })
+    expect(none.find('[data-testid="inherit-eff-demo_key"]').text()).toBe('the built-in defaultall layers')
+  })
+
+  it('the space plane reads "from the space", beside "from the org"', () => {
+    const w = mountRow([
+      { plane: 'default', set: true, value: 'x' },
+      { plane: 'space', set: true, value: 'y' },
+      { plane: 'project', set: false },
+    ])
+    expect(w.find('[data-testid="inherit-eff-demo_key"]').text()).toContain('from the space')
   })
 })

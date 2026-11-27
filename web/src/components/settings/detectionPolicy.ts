@@ -410,7 +410,10 @@ export function guardIssues(draft: PolicyDraft, ctx: GuardContext, stored: Recor
           kind: 'coherence',
           field: 'primary',
           entry: draft.primary,
-          message: `${draft.primary} needs ${w} active. Tick it under Active types, or set Active types to Inherit.`,
+          message:
+            w === draft.primary
+              ? `The matching type ${w} must be ticked under Active types, or set Active types to Inherit.`
+              : `${draft.primary} needs ${w} active. Tick it under Active types, or set Active types to Inherit.`,
         })
       }
     }
@@ -455,18 +458,20 @@ export function guardNotes(draft: PolicyDraft, fields: DetectionPolicyFields): G
   // the coherence notes speak of THIS layer's ticks: only a list set here
   if (draft.enabled !== undefined) {
     const inherited = draft.primary === undefined
+    let merged = ''
     for (const w of selectorWindows(view.primary)) {
       if (!active.has(w)) {
+        // one window that is both the matching type and the fallback: ONE note, never two back to back
+        const both = w === view.fallback && isBuiltinWindow(view.fallback)
+        if (both) merged = w
         out.push({
           kind: 'coherence-primary',
           entry: w,
-          message: inherited
-            ? `${w} is the inherited matching type. It stays active even though it is not ticked here.`
-            : `${w} is the matching type. It stays active even though it is not ticked here.`,
+          message: `${w} is the ${inherited ? 'inherited ' : ''}matching type${both ? ' and the fallback' : ''}. It stays active even though it is not ticked here.`,
         })
       }
     }
-    if (isBuiltinWindow(view.fallback) && !active.has(view.fallback)) {
+    if (isBuiltinWindow(view.fallback) && !active.has(view.fallback) && view.fallback !== merged) {
       out.push({ kind: 'coherence-fallback', entry: view.fallback, message: `${view.fallback} stays active because it is the fallback.` })
     }
   }
@@ -523,6 +528,7 @@ export const COPY = {
   retry: 'Retry',
   pluginRowWords: 'No plugin registers this type on this server yet. Matching falls back to the built-in rule until one does.',
   addPluginTitle: 'Add a plugin type',
+  addSuggestionPluginTitle: 'Add a plugin suggestion',
   pluginIdLabel: 'Plugin id',
   pluginIdPlaceholder: 'my-plugin',
   addPlugin: 'Add',
@@ -623,8 +629,10 @@ export function optionLabel(type: string, candidates: readonly PolicyCandidate[]
 }
 
 /** the plane that answered, in product words */
-export function planeWord(plane: DetectionPolicyPlane): string {
+export function planeWord(plane: DetectionPolicyPlane | undefined): string {
   switch (plane) {
+    case undefined:
+      return ''
     case 'project':
       return 'this project'
     case 'space':
@@ -638,6 +646,12 @@ export function planeWord(plane: DetectionPolicyPlane): string {
     default:
       return 'the built-in default'
   }
+}
+/** " from <plane>", or nothing when the server named no plane (an older
+ *  read that lacks inheritedSource: never "from the built-in default" for
+ *  a plane nobody said) */
+export function fromPlane(plane: DetectionPolicyPlane | undefined): string {
+  return plane === undefined ? '' : ` from ${planeWord(plane)}`
 }
 /** the deployment defaults' layer name (the triage.yaml plane) */
 export const DEPLOYMENT_DEFAULTS = 'Deployment defaults (triage.yaml)'
@@ -653,9 +667,9 @@ export function valueWords(field: PolicyField, value: string | string[] | undefi
     if (value.length === 0) return field === 'enabled' ? 'the default (top and bottom, no JS or plugin types)' : 'nothing (no suggestion)'
     return listWords(value)
   }
-  // "" is the derivation answering (the signature window setting of the
+  // "" is the derivation answering (the signature anchor setting of the
   // planes above), never "a rule from a default" doubled
-  if (value === EMPTY_CHOICE) return 'the signature window setting'
+  if (value === EMPTY_CHOICE) return 'the signature anchor setting'
   if (field === 'fallback') return `${value} (${windowWords(value)})`
   if (isBuiltinWindow(value) || value === AUTO) return optionLabel(value, candidates)
   const cand = candidates.find((c) => c.type === value)
@@ -667,7 +681,7 @@ export function enabledInheritedWords(enabled: DetectionEnabledProvenance): stri
   const all = [...enabled.inherited]
   const text = all.length === 0 ? 'the default (top and bottom, no JS or plugin types)' : listWords(all)
   if (enabled.windows.inheritedSource === enabled.async.inheritedSource) return text
-  return `${text} (windows from ${planeWord(enabled.windows.inheritedSource)}, JS and plugin types from ${planeWord(enabled.async.inheritedSource)})`
+  return `${text} (windows${fromPlane(enabled.windows.inheritedSource)}, JS and plugin types${fromPlane(enabled.async.inheritedSource)})`
 }
 
 /** the anchor of the formula knobs, in product words */
@@ -684,12 +698,12 @@ export function legacyLines(legacy: LegacyLayer): Array<{ key: string; text: str
     out.push({ key: 'plugin_types', text: `JS and plugin types: ${legacy.pluginTypes.length ? listWords(legacy.pluginTypes) : 'none'}` })
   }
   if (legacy.caseScoped !== undefined) out.push({ key: 'case_scoped', text: `Case scoping: ${legacy.caseScoped ? 'on' : 'off'}` })
-  if (legacy.signatureAnchor !== undefined) out.push({ key: 'signature_anchor', text: `Signature window: ${anchorWords(legacy.signatureAnchor)}` })
+  if (legacy.signatureAnchor !== undefined) out.push({ key: 'signature_anchor', text: `Signature anchor: ${anchorWords(legacy.signatureAnchor)}` })
   return out
 }
 
 function dropLabel(field: string): string {
-  return field === 'case_scoped' ? 'Case scoping' : field === 'signature_anchor' ? 'Signature window' : field
+  return field === 'case_scoped' ? 'Case scoping' : field === 'signature_anchor' ? 'Signature anchor' : field
 }
 function dropValue(field: string, v: unknown): string {
   if (field === 'case_scoped') return v === true ? 'on' : 'off'
@@ -700,7 +714,7 @@ function dropValue(field: string, v: unknown): string {
 /** what one dropped knob means for this project (the rewrite confirmation):
  *  the value today, then what answers after, with its plane */
 export function dropLine(drop: DetectionPolicyDrop): string {
-  return `${dropLabel(drop.field)} today: ${dropValue(drop.field, drop.before)}, set on this project. After the rewrite: ${dropValue(drop.field, drop.after)}, from ${planeWord(drop.afterSource)}.`
+  return `${dropLabel(drop.field)} today: ${dropValue(drop.field, drop.before)}, set on this project. After the rewrite: ${dropValue(drop.field, drop.after)}${drop.afterSource === undefined ? '' : `, from ${planeWord(drop.afterSource)}`}.`
 }
 
 /** what the rewrite carries over (the recipe's layer in product words).
@@ -746,7 +760,7 @@ export function focusOnInheritWords(type: string, fields: DetectionPolicyFields,
   const half = isBuiltinWindow(type) ? en.windows : en.async
   const activeAbove = half.inherited.includes(type)
   const line = activeAbove
-    ? COPY.focusInherited.replace('{type}', type).replace('{plane}', planeWord(half.inheritedSource))
+    ? COPY.focusInherited.replace('{type}', type).replace(/ from \{plane\}/, fromPlane(half.inheritedSource))
     : COPY.focusInherit.replace('{type}', type)
   if (!canEdit) return line
   return line + (activeAbove ? COPY.focusInheritedSet : COPY.focusInheritSet)
@@ -781,7 +795,7 @@ export function policySentence(view: PolicyView, candidates: readonly PolicyCand
     const fb = isBuiltinWindow(view.fallback) ? `${windowWords(view.fallback)} (${view.fallback})` : 'the built-in rule'
     parts.push(`Failures try ${asyncName(p, candidates)} first. While it is unavailable, matching falls back to ${fb}.`)
   } else {
-    parts.push('Matching follows the signature window and case scoping set on the planes above.')
+    parts.push('Matching follows the signature anchor and case scoping set on the planes above.')
   }
   if (view.suggest.length === 0) {
     parts.push('When nothing attaches, nothing proposes a merge.')
@@ -908,6 +922,9 @@ export function fieldLayers(
     set: own !== undefined,
     value: own,
     display: own === undefined ? undefined : valueWords(field, own, candidates),
+    // Manual with nothing chosen answers what the planes above answer
+    // (the row says so), never "from this project" for nothing
+    inheritsWhenEmpty: own === EMPTY_CHOICE && (field === 'primary' || field === 'fallback'),
   }
   return [base, ...above, project]
 }

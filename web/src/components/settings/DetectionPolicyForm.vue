@@ -202,6 +202,10 @@ const canSave = computed(
 /** Stop overriding: the draft sets nothing and a row is stored */
 const showStop = computed(() => canEdit.value && rowStored.value && !setsAny.value)
 
+/** one failed read, one Retry: the one beside the blocking issue wins; the
+ *  Inherit line and the checklist group render theirs only without it */
+const issueRetry = computed(() => issues.value.some((i) => i.retry))
+
 const layersFor = (field: PolicyField) => (read.value ? fieldLayers(field, read.value, draft.value, candidates.value) : [])
 const chainLayers = computed(() => ({ primary: layersFor('primary'), fallback: layersFor('fallback'), suggest: layersFor('suggest') }))
 const pluginEntries = computed(() => pluginEntriesOf(draft.value))
@@ -255,9 +259,10 @@ const formulaItems = computed(() => {
   const f = read.value?.fields
   if (!f) return []
   const scoping = `Case scoping: ${f.case_scoped.effective ? 'on' : 'off'}`
-  const window = `Signature window: ${anchorWords(f.signature_anchor.effective)}`
-  if (f.case_scoped.source === f.signature_anchor.source) return [scoping, window, `from ${planeWord(f.case_scoped.source)}`]
-  return [scoping, `from ${planeWord(f.case_scoped.source)}`, window, `from ${planeWord(f.signature_anchor.source)}`]
+  const anchor = `Signature anchor: ${anchorWords(f.signature_anchor.effective)}`
+  const src = (p: DetectionPolicyPlane | undefined): string[] => (p === undefined ? [] : [`from ${planeWord(p)}`])
+  if (f.case_scoped.source === f.signature_anchor.source) return [scoping, anchor, ...src(f.case_scoped.source)]
+  return [scoping, ...src(f.case_scoped.source), anchor, ...src(f.signature_anchor.source)]
 })
 
 const ignoredText = (ig: { plane: DetectionPolicyPlane; reason: string }): string =>
@@ -483,7 +488,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         <button
           v-if="rewriteRecipe && canEdit"
           type="button"
-          class="tor-btn primary tor-ring-inset"
+          class="tor-btn primary tor-ring-inset tor-hit"
           data-testid="detection-policy-rewrite"
           @click="rewriteOpen = true"
         >
@@ -542,8 +547,9 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
             {{ COPY.candidatesFailed }} {{ candidatesError }}
           </p>
           <button
+            v-if="!issueRetry"
             type="button"
-            class="tor-btn small ghost tor-ring-inset"
+            class="tor-btn small ghost tor-ring-inset tor-hit"
             data-testid="detection-policy-candidates-retry"
             @click="loadCandidates"
           >
@@ -583,6 +589,8 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
             :candidates="candidates"
             :candidates-state="candidatesState"
             :candidates-error="candidatesError"
+            :retry-shown="!issueRetry"
+            :notes="notes"
             :runtime="runtime"
             :limits="limits"
             :can-edit="canEdit"
@@ -622,11 +630,14 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
             v-for="(issue, i) in issues"
             :key="i"
           >
-            <span data-testid="detection-policy-issue">{{ issue.message }}</span>
+            <span
+              class="dp-issue-text"
+              data-testid="detection-policy-issue"
+            >{{ issue.message }}</span>
             <button
               v-if="issue.retry"
               type="button"
-              class="tor-btn small ghost tor-ring-inset"
+              class="tor-btn small ghost tor-ring-inset tor-hit dp-issue-retry"
               data-testid="detection-policy-issues-retry"
               @click="loadCandidates"
             >
@@ -653,7 +664,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         >
           <button
             type="button"
-            class="tor-btn primary tor-ring-inset"
+            class="tor-btn primary tor-ring-inset tor-hit"
             :disabled="!canSave || saving"
             :title="canSave ? '' : issues.length ? issues[0]!.message : ''"
             data-testid="detection-policy-save"
@@ -664,7 +675,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
           <button
             v-if="showStop"
             type="button"
-            class="tor-btn ghost tor-ring-inset"
+            class="tor-btn ghost tor-ring-inset tor-hit"
             :disabled="saving"
             data-testid="detection-policy-stop"
             @click="askStop"
@@ -674,7 +685,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
           <button
             v-if="canEdit && dirty"
             type="button"
-            class="tor-btn ghost tor-ring-inset"
+            class="tor-btn ghost tor-ring-inset tor-hit"
             data-testid="detection-policy-discard"
             @click="discard"
           >
@@ -698,7 +709,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         <button
           v-if="showStop"
           type="button"
-          class="tor-btn ghost tor-ring-inset"
+          class="tor-btn ghost tor-ring-inset tor-hit"
           :disabled="saving"
           data-testid="detection-policy-stop"
           @click="askStop"
@@ -738,7 +749,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
       <template #footer>
         <button
           type="button"
-          class="tor-btn ghost tor-ring-inset"
+          class="tor-btn ghost tor-ring-inset tor-hit"
           data-testid="detection-policy-stop-cancel"
           @click="stopOpen = false"
         >
@@ -746,7 +757,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         </button>
         <button
           type="button"
-          class="tor-btn primary tor-ring-inset"
+          class="tor-btn primary tor-ring-inset tor-hit"
           :disabled="saving"
           data-testid="detection-policy-stop-ok"
           @click="stopOverriding"
@@ -805,7 +816,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
       <template #footer>
         <button
           type="button"
-          class="tor-btn ghost tor-ring-inset"
+          class="tor-btn ghost tor-ring-inset tor-hit"
           :disabled="rewriteBusy"
           data-testid="detection-policy-rewrite-cancel"
           @click="rewriteOpen = false"
@@ -814,7 +825,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         </button>
         <button
           type="button"
-          class="tor-btn primary tor-ring-inset"
+          class="tor-btn primary tor-ring-inset tor-hit"
           :disabled="rewriteBusy"
           data-testid="detection-policy-rewrite-ok"
           @click="confirmRewrite"
@@ -941,6 +952,17 @@ export default { name: 'DetectionPolicyForm' }
   line-height: var(--tor-lh-body);
   color: var(--color-intent-danger-text);
   max-width: 72ch;
+}
+.dp-issue-text {
+  /* beside the Retry at desktop (it wraps below only when the line is too narrow) */
+  flex: 1 1 16ch;
+  min-width: 0;
+}
+.dp-issues li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px var(--tor-space-3);
 }
 .dp-alert {
   margin: 0;

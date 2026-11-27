@@ -86,7 +86,9 @@ describe('the rows', () => {
     expect(document.body.textContent).not.toContain('custom')
     // the words beside the names
     expect(text('[data-testid="detection-policy-type-top"]')).toContain('the failing line')
-    expect(text('[data-testid="detection-policy-type-js:p.checkout-shapes"]')).toContain('Keys checkout failures by their shape')
+    // the NAME is the row's words; the description is secondary
+    expect(text('[data-testid="detection-policy-type-js:p.checkout-shapes"] .dp-words')).toBe('Checkout shapes')
+    expect(text('[data-testid="detection-policy-detail-js:p.checkout-shapes"]')).toBe('Keys checkout failures by their shape')
     // the js row carries the detector id through TorEntityId: DET- plus the last 7
     expect(text(`[data-testid="entity-id-detector-${ID}"]`)).toBe('DET-JS7K3Y2')
   })
@@ -288,5 +290,25 @@ describe('the notes and the typed plugin entry', () => {
     expect((tick('top') as HTMLInputElement).disabled).toBe(true)
     expect(exists('[data-testid="detection-policy-plugin-form"]')).toBe(false)
     expect(exists('[data-testid="detection-policy-remove-js:p.gone"]')).toBe(false)
+  })
+})
+
+describe('the coherence notes (design.md §4.4), beside the checklist, naming the row', () => {
+  it('the fallback and the matching type keep an unticked window active: each row says so', async () => {
+    await mountTypes({
+      modelValue: ['top', 'case_bottom'],
+      notes: [
+        { kind: 'coherence-fallback', entry: 'case_top', message: 'case_top stays active because it is the fallback.' },
+        { kind: 'coherence-primary', entry: 'bottom', message: 'bottom is the matching type. It stays active even though it is not ticked here.' },
+      ],
+    })
+    expect(text('[data-testid="detection-policy-guard-case_top"]')).toBe('case_top stays active because it is the fallback.')
+    expect(text('[data-testid="detection-policy-guard-bottom"]')).toContain('bottom is the matching type')
+    expect(exists('[data-testid="detection-policy-guard-top"]')).toBe(false)
+  })
+
+  it('one failed read: the group\'s Retry hides when the form owns the issue\'s', async () => {
+    await mountTypes({ candidatesState: 'error', candidatesError: 'x', retryShown: false })
+    expect(exists('[data-testid="detection-policy-candidates-retry"]')).toBe(false)
   })
 })

@@ -27,6 +27,7 @@
  *     editor (add-policy-picker §6), the re-check's 403
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openLayers, popLayer } from '@/components/ui/layers'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -183,6 +184,16 @@ const maybe = (sel: string): DOMWrapper<Element> | null => {
   return el ? new DOMWrapper(el) : null
 }
 const stub = (): HTMLTextAreaElement => body('[data-testid="code-stub"]').element as HTMLTextAreaElement
+/** a trigger on a teleported element, then the render AND the promises it
+ *  started settle (TorDialog closes through a real 120ms timer; the
+ *  stubbed API answers on a microtask: asserting right after the bare
+ *  trigger raced both under load). Fake timers: the test advances them */
+async function fire(sel: string, ev = 'click', init?: object): Promise<void> {
+  await body(sel).trigger(ev, init)
+  if (!vi.isFakeTimers()) await flushPromises()
+}
+/** a wait-for-state, never a fixed flush: a trigger starts promises (and TorDialog's real 120ms timer) that a single flush does not finish */
+const settled = (fn: () => void | Promise<void>): Promise<void> => vi.waitFor(fn, { timeout: 5000, interval: 20 })
 async function typeInto(sel: string, value: string): Promise<void> {
   await body(sel).setValue(value)
   await flushPromises()
@@ -197,12 +208,16 @@ async function mountEditor(props: Record<string, unknown> = {}): Promise<VueWrap
   await router.push('/spaces/general/projects/checkout/testruns/run_01M6VZA2NM02VB4BP69RUN001/report')
   await flushPromises()
   await flushPromises()
+  // real readiness: the teleported dialog has rendered its editor (fake-timer tests advance their own clock)
+  if (!vi.isFakeTimers()) await settled(() => { body('[data-testid="code-stub"]') })
   return w
 }
 const trailRows = (): Element[] => [...document.body.querySelectorAll('[data-testid="detector-editor-trail-row"]')]
 const trailText = (i: number): string => trailRows()[i]?.textContent ?? ''
 
 beforeEach(() => {
+  // the layer stack is module state: a layer a failed earlier test left open must not leak into this one
+  for (const l of [...openLayers()]) popLayer(l)
   setActivePinia(createPinia())
   vi.clearAllMocks()
   focusPos.calls.length = 0
@@ -231,7 +246,7 @@ describe('the create flow', () => {
     expect(locked.text()).toBe('Org: only the org owner writes org detectors.')
     expect(org.attributes('aria-describedby')).toBe(locked.attributes('id'))
     // the arrow keys step among the authorable tiers and skip the disabled one
-    await body('[data-testid="detector-editor-tier-project"]').trigger('keydown', { key: 'ArrowRight' })
+    await fire('[data-testid="detector-editor-tier-project"]', 'keydown', { key: 'ArrowRight' })
     expect(body('[data-testid="detector-editor-tier-space"]').attributes('aria-checked')).toBe('true')
     expect(body('[data-testid="detector-editor-tier-reach"]').text()).toBe('Every project in the space this project belongs to.')
 
@@ -259,13 +274,13 @@ describe('the create flow', () => {
     await mountEditor()
     await typeInto('[data-testid="detector-editor-slug"]', 'checkout-shapes')
     await typeInto('[data-testid="code-stub"]', CODE)
-    await body('[data-testid="detector-editor-save"]').trigger('click')
-    await flushPromises()
-    await flushPromises()
+    await fire('[data-testid="detector-editor-save"]', 'click')
     // the narrowest authorable tier is the default pick (here: the project)
-    expect(api.create).toHaveBeenCalledWith('checkout', { tier: 'project', slug: 'checkout-shapes', name: 'checkout-shapes', description: '', configSchema: '', code: CODE })
-    expect(w!.emitted('saved')?.at(-1)?.[0]).toMatchObject({ id: ID, draftGenerationId: 'dgn_9' })
-    expect(toasts().some((t) => t.startsWith('Detector created as a draft'))).toBe(true)
+    await settled(() => {
+      expect(api.create).toHaveBeenCalledWith('checkout', { tier: 'project', slug: 'checkout-shapes', name: 'checkout-shapes', description: '', configSchema: '', code: CODE })
+      expect(w!.emitted('saved')?.at(-1)?.[0]).toMatchObject({ id: ID, draftGenerationId: 'dgn_9' })
+      expect(toasts().some((t) => t.startsWith('Detector created as a draft'))).toBe(true)
+    })
     // the create became an edit in place: the chip and the type name show
     expect(body(`[data-testid="entity-id-detector-${ID}"]`).text()).toBe('DET-JS7K3Y2')
     expect(document.body.textContent).toContain('js:p.checkout-shapes')
@@ -276,8 +291,8 @@ describe('the create flow', () => {
     api.create.mockRejectedValue(new ApiError(409, 'detector-taken', 'a detector with this slug already exists at that tier', 'pick another slug'))
     await mountEditor()
     await typeInto('[data-testid="detector-editor-slug"]', 'taken')
-    await body('[data-testid="detector-editor-save"]').trigger('click')
-    await flushPromises()
+    await fire('[data-testid="detector-editor-save"]', 'click')
+    await settled(() => { body('[data-testid="detector-editor-error"]') })
     const err = body('[data-testid="detector-editor-error"]')
     expect(err.attributes('role')).toBe('alert')
     expect(err.text()).toContain('a detector with this slug already exists at that tier')
@@ -289,11 +304,12 @@ describe('the create flow', () => {
     api.create.mockRejectedValue(offErr())
     await mountEditor()
     await typeInto('[data-testid="detector-editor-slug"]', 'shapes')
-    await body('[data-testid="detector-editor-save"]').trigger('click')
-    await flushPromises()
-    expect(w!.emitted('runtime-off')).toHaveLength(1)
-    expect(w!.emitted('update:open')?.at(-1)).toEqual([false])
-    expect(toasts().some((t) => t.startsWith('Detector not created: JS detectors are off on this server'))).toBe(true)
+    await fire('[data-testid="detector-editor-save"]', 'click')
+    await settled(() => {
+      expect(w!.emitted('runtime-off')).toHaveLength(1)
+      expect(w!.emitted('update:open')?.at(-1)).toEqual([false])
+      expect(toasts().some((t) => t.startsWith('Detector not created: JS detectors are off on this server'))).toBe(true)
+    })
   })
 })
 
@@ -339,7 +355,7 @@ describe('the edit flow', () => {
     expect(maybe('[data-testid="detector-editor-trail-load-dgn_old0"]')).toBeNull()
     // the waiting draft's own row has nothing to load: its bytes are the editor's
     expect(maybe('[data-testid="detector-editor-trail-load-dgn_1"]')).toBeNull()
-    await body('[data-testid="detector-editor-trail-more"]').trigger('click')
+    await fire('[data-testid="detector-editor-trail-more"]', 'click')
     expect(trailRows()).toHaveLength(7)
     expect(body(`[data-testid="detector-editor-trail-load-dgn_old0"]`).exists()).toBe(true)
     expect(document.body.querySelector('[data-testid="detector-editor-trail-more"]')).toBeNull()
@@ -354,14 +370,15 @@ describe('the edit flow', () => {
     expect(body('[data-testid="detector-editor-preview"]').text()).toBe('Save and preview')
     expect(body('[data-testid="detector-editor-activate"]').attributes('disabled')).toBeDefined()
     expect(body('[data-testid="detector-editor-activate"]').attributes('title')).toBe('Save the draft first.')
-    await body('[data-testid="detector-editor-save"]').trigger('click')
-    await flushPromises()
-    expect(api.draft).toHaveBeenCalledWith('checkout', ID, CODE2)
-    expect(api.updateMeta).not.toHaveBeenCalled()
-    expect(w!.emitted('saved')?.at(-1)?.[0]).toMatchObject({ id: ID, draftGenerationId: 'dgn_2' })
-    expect(body('[data-testid="detector-editor-activate"]').attributes('disabled')).toBeUndefined()
-    expect(body('[data-testid="detector-editor-preview"]').text()).toBe('Preview')
-    expect(toasts().some((t) => t.startsWith('Draft saved'))).toBe(true)
+    await fire('[data-testid="detector-editor-save"]', 'click')
+    await settled(() => {
+      expect(api.draft).toHaveBeenCalledWith('checkout', ID, CODE2)
+      expect(api.updateMeta).not.toHaveBeenCalled()
+      expect(w!.emitted('saved')?.at(-1)?.[0]).toMatchObject({ id: ID, draftGenerationId: 'dgn_2' })
+      expect(body('[data-testid="detector-editor-activate"]').attributes('disabled')).toBeUndefined()
+      expect(body('[data-testid="detector-editor-preview"]').text()).toBe('Preview')
+      expect(toasts().some((t) => t.startsWith('Draft saved'))).toBe(true)
+    })
   })
 
   it('a changed name patches the meta beside the draft', async () => {
@@ -370,10 +387,11 @@ describe('the edit flow', () => {
     await mountEditor({ row: detail() })
     await typeInto('[data-testid="detector-editor-name"]', 'Checkout shapes v2')
     await typeInto('[data-testid="code-stub"]', CODE2)
-    await body('[data-testid="detector-editor-save"]').trigger('click')
-    await flushPromises()
-    expect(api.updateMeta).toHaveBeenCalledWith('checkout', ID, { name: 'Checkout shapes v2' })
-    expect(api.draft).toHaveBeenCalledWith('checkout', ID, CODE2)
+    await fire('[data-testid="detector-editor-save"]', 'click')
+    await settled(() => {
+      expect(api.updateMeta).toHaveBeenCalledWith('checkout', ID, { name: 'Checkout shapes v2' })
+      expect(api.draft).toHaveBeenCalledWith('checkout', ID, CODE2)
+    })
   })
 
   it('a row with no draft and nothing typed has nothing to save, preview or activate (item 3: no false state); an edit makes the first new draft', async () => {
@@ -391,10 +409,11 @@ describe('the edit flow', () => {
     await typeInto('[data-testid="code-stub"]', CODE)
     expect(body('[data-testid="detector-editor-save"]').attributes('disabled')).toBeUndefined()
     expect(body('[data-testid="detector-editor-preview"]').text()).toBe('Save and preview')
-    await body('[data-testid="detector-editor-save"]').trigger('click')
-    await flushPromises()
-    expect(api.draft).toHaveBeenCalledWith('checkout', ID, CODE)
-    expect(body('[data-testid="detector-editor-activate"]').attributes('disabled')).toBeUndefined()
+    await fire('[data-testid="detector-editor-save"]', 'click')
+    await settled(() => {
+      expect(api.draft).toHaveBeenCalledWith('checkout', ID, CODE)
+      expect(body('[data-testid="detector-editor-activate"]').attributes('disabled')).toBeUndefined()
+    })
   })
 
   it('a meta edit on a row with no draft patches the meta and mints no copy of the active version', async () => {
@@ -402,24 +421,25 @@ describe('the edit flow', () => {
     api.updateMeta.mockImplementation(async (_p: string, _id: string, patch: { name?: string }) => detail({ name: patch.name, draftGenerationId: undefined, generations: [ACTIVE] }))
     await mountEditor({ row: detail({ draftGenerationId: undefined }) })
     await typeInto('[data-testid="detector-editor-name"]', 'Renamed')
-    await body('[data-testid="detector-editor-save"]').trigger('click')
-    await flushPromises()
-    expect(api.updateMeta).toHaveBeenCalledWith('checkout', ID, { name: 'Renamed' })
-    expect(api.draft).not.toHaveBeenCalled()
+    await fire('[data-testid="detector-editor-save"]', 'click')
+    await settled(() => {
+      expect(api.updateMeta).toHaveBeenCalledWith('checkout', ID, { name: 'Renamed' })
+      expect(api.draft).not.toHaveBeenCalled()
+    })
     // the code did not change: there is still nothing to activate
     expect(body('[data-testid="detector-editor-activate"]').attributes('disabled')).toBeDefined()
   })
 
   it('the Activate verb hands the row to the section', async () => {
     await mountEditor({ row: detail() })
-    await body('[data-testid="detector-editor-activate"]').trigger('click')
+    await fire('[data-testid="detector-editor-activate"]', 'click')
     expect(w!.emitted('activate')?.at(-1)?.[0]).toMatchObject({ id: ID })
   })
 
   it('the two-step delete inside the dialog', async () => {
     api.remove.mockResolvedValue(undefined)
     await mountEditor({ row: detail() })
-    await body('[data-testid="detector-editor-delete"]').trigger('click')
+    await fire('[data-testid="detector-editor-delete"]', 'click')
     const strip = body('[data-testid="detector-editor-delete-confirm"]')
     expect(strip.text()).toContain('Delete Checkout shapes?')
     await strip.find('[data-testid="detector-editor-delete-confirm-ok"]').trigger('click')
@@ -451,7 +471,7 @@ describe('THE OFF STATE: Edit is View (item 5)', () => {
       expect(maybe(`[data-testid="${t}"]`)).toBeNull()
     }
     expect(maybe('[data-testid="detector-preview-panel"]')).toBeNull()
-    await body(`[data-testid="detector-editor-trail-view-dgn_0"]`).trigger('click')
+    await fire(`[data-testid="detector-editor-trail-view-dgn_0"]`, 'click')
     expect(stub().value).toBe(CODE2)
     expect(stub().readOnly).toBe(true)
   })
@@ -460,7 +480,7 @@ describe('THE OFF STATE: Edit is View (item 5)', () => {
 describe('the code history: View and Load into editor', () => {
   it('View shows a version read-only with the way back; Load copies its bytes into the editor; unsaved edits hold Load', async () => {
     await mountEditor({ row: detail() })
-    await body('[data-testid="detector-editor-trail-view-dgn_0"]').trigger('click')
+    await fire('[data-testid="detector-editor-trail-view-dgn_0"]', 'click')
     const strip = body('[data-testid="detector-editor-version-view"]')
     expect(strip.text()).toContain('Viewing the version that is active now (3f9a1c2), activated')
     expect(stub().value).toBe(CODE2)
@@ -480,10 +500,10 @@ describe('the code history: View and Load into editor', () => {
     expect(body('[data-testid="detector-editor-save"]').attributes('disabled')).toBeUndefined()
     expect(body('[data-testid="detector-editor-activate"]').attributes('title')).toBe('Save the draft first.')
     // with unsaved edits, Load waits (they would be lost)
-    await body('[data-testid="detector-editor-trail-view-dgn_0"]').trigger('click')
+    await fire('[data-testid="detector-editor-trail-view-dgn_0"]', 'click')
     expect(body('[data-testid="detector-editor-trail-load-dgn_0"]').element).toHaveProperty('disabled', true)
     expect(body('[data-testid="detector-editor-trail-load-dgn_0"]').attributes('title')).toBe('You have unsaved edits. Save them first.')
-    await body('[data-testid="detector-editor-version-back"]').trigger('click')
+    await fire('[data-testid="detector-editor-version-back"]', 'click')
     expect(maybe('[data-testid="detector-editor-version-view"]')).toBeNull()
     expect(stub().value).toBe(CODE2)
     // back in the draft, the keys are named again
@@ -500,9 +520,8 @@ describe('the loop: preview', () => {
     api.preview.mockResolvedValue({ kind: 'ok', preview: preview() })
     await mountEditor({ row: detail(), previewOnOpen: false })
     expect(body('[data-testid="detector-preview-idle"]').text()).toContain('Preview tries the saved draft')
-    await body('[data-testid="detector-editor-preview"]').trigger('click')
-    await flushPromises()
-    expect(api.preview).toHaveBeenCalledWith('checkout', ID)
+    await fire('[data-testid="detector-editor-preview"]', 'click')
+    await settled(() => expect(api.preview).toHaveBeenCalledWith('checkout', ID))
     expect(api.draft).not.toHaveBeenCalled() // clean: nothing to save first
     const figs = document.body.querySelectorAll('[data-testid="detector-preview-figures"] .dpp-fig-num')
     expect([...figs].map((f) => f.textContent)).toEqual(['200', '12', '3'])
@@ -534,7 +553,7 @@ describe('the loop: preview', () => {
     api.preview.mockResolvedValue({ kind: 'ok', preview: preview({ samples }) })
     await mountEditor({ row: detail(), previewOnOpen: true })
     expect(document.body.querySelectorAll('[data-testid="detector-preview-group"]')).toHaveLength(6)
-    await body('[data-testid="detector-preview-more-groups"]').trigger('click')
+    await fire('[data-testid="detector-preview-more-groups"]', 'click')
     expect(document.body.querySelectorAll('[data-testid="detector-preview-group"]')).toHaveLength(8)
   })
 
@@ -577,7 +596,7 @@ describe('the loop: preview', () => {
     await flushPromises()
     expect(body('[data-testid="detector-preview-retry"]').element).toHaveProperty('disabled', false)
     expect(body('[data-testid="detector-preview-retry"]').text()).toBe('Retry now')
-    await body('[data-testid="detector-preview-retry"]').trigger('click')
+    await fire('[data-testid="detector-preview-retry"]', 'click')
     await vi.advanceTimersByTimeAsync(0)
     await flushPromises()
     expect(api.preview).toHaveBeenCalledTimes(2)
@@ -589,11 +608,12 @@ describe('the loop: preview', () => {
     api.preview.mockResolvedValue({ kind: 'ok', preview: preview({ generationId: 'dgn_2' }) })
     await mountEditor({ row: detail() })
     await typeInto('[data-testid="code-stub"]', CODE2)
-    await body('[data-testid="detector-editor-preview"]').trigger('click')
-    await flushPromises()
-    expect(api.draft).toHaveBeenCalledWith('checkout', ID, CODE2)
-    expect(api.preview).toHaveBeenCalledWith('checkout', ID)
-    expect(body('[data-testid="detector-preview-verdict"]')).not.toBeNull()
+    await fire('[data-testid="detector-editor-preview"]', 'click')
+    await settled(() => {
+      expect(api.draft).toHaveBeenCalledWith('checkout', ID, CODE2)
+      expect(api.preview).toHaveBeenCalledWith('checkout', ID)
+      expect(body('[data-testid="detector-preview-verdict"]')).not.toBeNull()
+    })
   })
 
   it('THE STALE LAW: an edit after a preview disarms it', async () => {
@@ -647,7 +667,7 @@ describe('THE THREE ZERO CAUSES (item 1: a preview where nothing got a key is ne
     expect(marks.some((t) => t.includes('Syntax error'))).toBe(false)
     expect(body('[data-testid="detector-editor-problem-count"]').text()).toContain('1 problem')
     // the jump lands on the server's position
-    await body('[data-testid="detector-preview-compile-locate"]').trigger('click')
+    await fire('[data-testid="detector-preview-compile-locate"]', 'click')
     expect(focusPos.calls.at(-1)).toBe(BROKEN.indexOf('}\n', 10))
     const activate = body('[data-testid="detector-editor-activate"]')
     expect(activate.attributes('disabled')).toBeDefined()
@@ -753,14 +773,15 @@ describe('THE THREE ZERO CAUSES (item 1: a preview where nothing got a key is ne
     expect(activate.attributes('disabled')).toBeDefined()
     expect(activate.attributes('title')).toBe('The script has 1 problem the server would refuse. Fix it and save.')
     // the note's verb leads to the marks under the editor
-    await body('[data-testid="detector-preview-problems-locate"]').trigger('click')
+    await fire('[data-testid="detector-preview-problems-locate"]', 'click')
     expect(document.activeElement).toBe(body('[data-testid="detector-editor-diagnostic-0"]').element)
     // even a server answer that keys nothing reads neutral, never green
     api.preview.mockResolvedValue({ kind: 'ok', preview: preview({ mergeCount: 0, splitCount: 0, samples: [], n: 8, declinedCount: 8 }) })
-    await body('[data-testid="detector-editor-preview"]').trigger('click')
-    await flushPromises()
-    expect(body('[data-testid="detector-preview-verdict"]').classes()).not.toContain('good')
-    expect(body('[data-testid="detector-preview-problems"]').exists()).toBe(true)
+    await fire('[data-testid="detector-editor-preview"]', 'click')
+    await settled(() => {
+      expect(body('[data-testid="detector-preview-verdict"]').classes()).not.toContain('good')
+      expect(body('[data-testid="detector-preview-problems"]').exists()).toBe(true)
+    })
   })
 
   it('the count beside the label counts every problem and a click leads to the list', async () => {
@@ -769,7 +790,7 @@ describe('THE THREE ZERO CAUSES (item 1: a preview where nothing got a key is ne
     // the purity law AND the contract: two marks
     expect(document.body.querySelectorAll('[data-testid^="detector-editor-diagnostic-"]')).toHaveLength(2)
     expect(body('[data-testid="detector-editor-problem-count"]').text()).toContain('2 problems')
-    await body('[data-testid="detector-editor-problem-count"]').trigger('click')
+    await fire('[data-testid="detector-editor-problem-count"]', 'click')
     expect(document.activeElement).toBe(body('[data-testid="detector-editor-diagnostic-0"]').element)
   })
 })
@@ -831,8 +852,8 @@ describe("the server's compile position on a save", () => {
     await mountEditor()
     await typeInto('[data-testid="detector-editor-slug"]', 'shapes')
     await typeInto('[data-testid="code-stub"]', 'function key(result) {\n  return 1 +\n}\n')
-    await body('[data-testid="detector-editor-save"]').trigger('click')
-    await flushPromises()
+    await fire('[data-testid="detector-editor-save"]', 'click')
+    await settled(() => expect(document.body.querySelectorAll('[data-testid^="detector-editor-diagnostic-"]').length).toBeGreaterThan(0))
     const marks = document.body.querySelectorAll('[data-testid^="detector-editor-diagnostic-"]')
     const texts = [...marks].map((m) => m.textContent ?? '')
     expect(texts.some((t) => t.includes('unexpected token') && t.includes('line 2'))).toBe(true)
@@ -906,9 +927,8 @@ describe('DetectorActivateDialog', () => {
     )
     expect(ask.text()).not.toContain('From now on')
     expect(ask.text()).toContain('authorship is checked again')
-    await body('[data-testid="detector-activate-ok"]').trigger('click')
-    await flushPromises()
-    expect(api.activate).toHaveBeenCalledWith('checkout', ID)
+    await fire('[data-testid="detector-activate-ok"]', 'click')
+    await settled(() => expect(api.activate).toHaveBeenCalledWith('checkout', ID))
     const result = body('[data-testid="detector-activate-result"]')
     expect(result.attributes('role')).toBe('status')
     expect(result.text()).toContain('Checkout shapes is active. 2 projects under this organization key recent failures again in the background.')
@@ -925,8 +945,8 @@ describe('DetectorActivateDialog', () => {
     api.activate.mockResolvedValue({ data: detail(), reseedProjects: 0, message: '' })
     await mountActivate({ row: detail({ activeGenerationId: undefined, generations: [DRAFT] }) })
     expect(body('[data-testid="detector-activate-ask"]').text()).toContain('This is its first active version.')
-    await body('[data-testid="detector-activate-ok"]').trigger('click')
-    await flushPromises()
+    await fire('[data-testid="detector-activate-ok"]', 'click')
+    await settled(() => { body('[data-testid="detector-activate-result"]') })
     const result = body('[data-testid="detector-activate-result"]')
     expect(result.text()).toContain('No project lists js:p.checkout-shapes in its policy yet')
     expect(result.text()).toContain("To make it key anything, add it to this project's policy:")
@@ -939,8 +959,8 @@ describe('DetectorActivateDialog', () => {
   it("THE HANDOFF (add-policy-picker §6): the result links to this project's Detection policy topic with the activated row's TYPE focused, in a new tab", async () => {
     api.activate.mockResolvedValue({ data: detail({ activeGenerationId: 'dgn_1', draftGenerationId: undefined }), reseedProjects: 2, message: '' })
     await mountActivate()
-    await body('[data-testid="detector-activate-ok"]').trigger('click')
-    await flushPromises()
+    await fire('[data-testid="detector-activate-ok"]', 'click')
+    await settled(() => { body('[data-testid="detector-activate-policy"]') })
     const link = body('[data-testid="detector-activate-policy"]')
     expect(link.text()).toBe("Check this project's policy")
     const href = link.attributes('href') ?? ''
@@ -959,8 +979,8 @@ describe('DetectorActivateDialog', () => {
   it("THE RE-CHECK'S 403: the draft stays a draft", async () => {
     api.activate.mockRejectedValue(new ApiError(403, 'forbidden', 'user:bob may not author project-tier detectors', 'ask the org owner'))
     await mountActivate()
-    await body('[data-testid="detector-activate-ok"]').trigger('click')
-    await flushPromises()
+    await fire('[data-testid="detector-activate-ok"]', 'click')
+    await settled(() => { body('[data-testid="detector-activate-error"]') })
     const err = body('[data-testid="detector-activate-error"]')
     expect(err.text()).toContain('Not activated: your access to this scope changed since the draft was saved. Checkout shapes stays a draft. user:bob may not author project-tier detectors.')
     expect(err.text()).toContain('Ask the org owner.')
@@ -970,10 +990,11 @@ describe('DetectorActivateDialog', () => {
   it('the kill switch: told, toasts, closes', async () => {
     api.activate.mockRejectedValue(offErr())
     await mountActivate()
-    await body('[data-testid="detector-activate-ok"]').trigger('click')
-    await flushPromises()
-    expect(w!.emitted('runtime-off')).toHaveLength(1)
-    expect(w!.emitted('update:open')?.at(-1)).toEqual([false])
-    expect(toasts().some((t) => t.startsWith('Not activated: JS detectors are off'))).toBe(true)
+    await fire('[data-testid="detector-activate-ok"]', 'click')
+    await settled(() => {
+      expect(w!.emitted('runtime-off')).toHaveLength(1)
+      expect(w!.emitted('update:open')?.at(-1)).toEqual([false])
+      expect(toasts().some((t) => t.startsWith('Not activated: JS detectors are off'))).toBe(true)
+    })
   })
 })

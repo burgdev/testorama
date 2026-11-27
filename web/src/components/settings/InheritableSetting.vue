@@ -52,7 +52,7 @@ const emit = defineEmits<{ 'update:mode': [mode: InheritMode]; reset: [] }>()
 
 const PLANE_WORD: Record<InheritLayer['plane'], string> = {
   global: 'global',
-  space: 'space',
+  space: 'the space',
   org: 'the org',
   project: 'this project',
   default: 'the built-in default',
@@ -78,7 +78,7 @@ function nearest(from: InheritLayer[]): InheritLayer | undefined {
 
 /** the layer that answers under each mode */
 const winner = computed<InheritLayer | undefined>(() => {
-  if (props.mode === 'manual') return own.value
+  if (props.mode === 'manual') return own.value?.inheritsWhenEmpty ? nearest(above.value) : own.value
   if (props.mode === 'pinned') {
     return nearest(above.value.filter((l) => l.plane !== 'space'))
   }
@@ -94,7 +94,17 @@ function fmt(layer: InheritLayer | undefined): string {
   return String(v)
 }
 
-const effText = computed(() => fmt(winner.value))
+/** Manual with nothing chosen: the inherited answer speaks, in plain words */
+const emptyManual = computed(() => props.mode === 'manual' && Boolean(own.value?.inheritsWhenEmpty))
+// ONE phrase for the unset answer, in both modes (Manual with nothing chosen, and Inherit when
+// the walk ends on the built-in default's empty choice): the text font, "the built-in default", no "from"
+const nothingInherited = computed(() => {
+  const w = winner.value
+  const empty = !w || (w.plane === 'default' && (w.value === '' || w.value === undefined || w.value === null) && !w.name)
+  if (emptyManual.value) return empty
+  return props.mode === 'inherit' && Boolean(w) && w!.plane === 'default' && w!.value === ''
+})
+const effText = computed(() => (nothingInherited.value ? 'the built-in default' : fmt(winner.value)))
 const effName = computed(() => (winner.value?.name ?? PLANE_WORD[winner.value?.plane ?? 'default']))
 
 /** the inherit segment's label: names the layer it follows (structural
@@ -256,13 +266,22 @@ const showSelector = computed(() => props.scope !== 'global')
       class="inh-eff"
       :data-testid="`inherit-eff-${def.key}`"
     >
-      <TorIcon
-        name="link"
-        :size="12"
-        class="eff-ic"
-      />
-      <span class="eff-val tor-mono">{{ effText }}</span>
-      <span class="eff-from">from {{ effName }}</span>
+      <!-- the icon rides INSIDE the value's own wrapping box: a long value wraps beside it, never leaves it alone on a line -->
+      <span class="eff-main">
+        <TorIcon
+          name="link"
+          :size="12"
+          class="eff-ic"
+        />
+        <span
+          class="eff-val"
+          :class="{ 'tor-mono': !emptyManual && !nothingInherited }"
+        >{{ effText }}</span>
+      </span>
+      <span
+        v-if="!nothingInherited"
+        class="eff-from"
+      >from {{ effName }}</span>
       <button
         type="button"
         class="chain-toggle"
@@ -386,13 +405,20 @@ const showSelector = computed(() => props.scope !== 'global')
 .inh-eff {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   margin: 0;
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
+.eff-main {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .eff-ic {
-  flex: none;
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 6px;
   color: var(--color-text-muted);
 }
 .eff-val {
@@ -410,6 +436,7 @@ const showSelector = computed(() => props.scope !== 'global')
   font: inherit;
   font-size: var(--tor-text-xs);
   cursor: pointer;
+  white-space: nowrap;
 }
 .chain-toggle:hover {
   text-decoration: underline;
