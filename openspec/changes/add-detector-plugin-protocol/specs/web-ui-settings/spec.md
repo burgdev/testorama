@@ -63,3 +63,12 @@ The detection policy editor SHALL render, for every plugin type in a field's inh
 
 - **WHEN** the candidates read is pending or failed and the inherited value names a plugin type
 - **THEN** the type reads unresolved, never unregistered
+
+### Requirement: The JS-off note speaks only of JS types
+
+When JS detectors are switched off on the server, the detection policy editor SHALL word its note so that it claims only that ticked JS detector types are idle, and SHALL NOT claim that every ticked type is idle while a plugin type is ticked.
+
+#### Scenario: A plugin type is ticked while JS detectors are off
+
+- **WHEN** JS detectors are off on the server and the policy ticks a running plugin type
+- **THEN** the note says that ticked JS detector types are saved but do not run until an operator turns them on, and says nothing that denies the plugin type runs

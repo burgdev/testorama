@@ -170,7 +170,9 @@ re-checks the committed tree. Commands go through `just`.
       `custom_patterns_fix_test` and `confirm_pattern_test` green
       UNTOUCHED; (e) `git diff` over the read-only list is empty.
       ORACLE: those five, run in `just check`.
-- [ ] 10. THE POLICY EDITOR (component half LANDED at `b771383c`, opus UI
+- [ ] 10. THE POLICY EDITOR (one item added from the real-data
+      screenshots: the JS-off note is worded to speak only of JS types,
+      requirement 'The JS-off note speaks only of JS types'; component half LANDED at `b771383c`, opus UI
       review approving; the journey step follows the server side; ZONE W; the `testorama-design` skill and
       DESIGN.md first). SEQUENCED AFTER `fix-ledger-sweep-1` HAS
       LANDED (it holds `DetectionPolicyChain.vue` and

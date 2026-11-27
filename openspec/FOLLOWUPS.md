@@ -255,3 +255,33 @@ signals; a plain pidfile kill is the pidfile variant of a pattern kill.
 Fix belongs to the recipe's owner: read the pidfile, check
 `/proc/<pid>/cmdline` against the journey server's path under this
 worktree, and only then signal.
+
+## Eighteen journeys fail at HEAD before the detector protocol's recipe
+
+From the wiring lane's A/B on 2026-11-27 (the same binary and bundle,
+the journey server started the HEAD way versus with a plugin plane):
+`attachmentBack`, `attachments`, `audit-cells` (two), `ds-runs-live`,
+`hiding`, `listsMobile`, `live-merge`, `nav` (seven), `report` (two)
+and the `scale` fixture's seed fail with identical lines in both legs.
+They predate the detector protocol. The `scale` family is load
+sensitive on top of that (a main-thread idleness probe under another
+lane's battery). Owner: whoever picks up the journey suite; the
+failures name their lines in the wiring lane's report.
+
+## The dark-theme checkbox tick and disabled primary buttons are low contrast
+
+Also from those real-data screenshots (the shared primitives, not the
+plugin rows): in dark the checkbox tick is `rgb(59,59,59)` on the green
+fill, 3.71:1 (light: white on teal, 6.18:1); disabled primary buttons
+read at 2.4 to 2.6:1 in both themes, and in dark "Add" is dark text on
+dark green. Inactive controls are exempt from the contrast floor, so
+this is polish; the tick is not exempt and should clear 4.5:1. The
+design system's owner takes both.
+
+## One em-dash in the OpenAPI plane description
+
+`internal/server/openapi.go`'s existing `plane` description carries an
+em-dash ("project — the plane served…"). It is another change's golden
+line, so the detector protocol left it. Fix it with the next edit that
+regenerates that golden.
+
