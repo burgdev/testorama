@@ -15,7 +15,7 @@ re-checks the committed tree. Commands go through `just`.
       folded into design.md (section 14 maps each item). ORACLE: the
       review record; `npx --no-install openspec validate
       add-detector-plugin-protocol --strict` passes.
-- [ ] 1. THE ORACLE FIRST (ZONE P test only:
+- [x] 1. THE ORACLE FIRST (ZONE P test only:
       `internal/plugin/testplugin/main.go` and a new
       `internal/plugin/detector_adversary_test.go`; ZONE T test only for
       the rows that need the consumer or the park). Extend the test
@@ -30,7 +30,7 @@ re-checks the committed tree. Commands go through `just`.
       plugin binary, not in the plugin package. ORACLE: the adversarial
       table in design section 5 exists as failing tests, one per row id,
       named by it, and `just check`'s build passes with them present.
-- [ ] 2. THE WIRE (ZONE P). `provider:triage.detector` in
+- [x] 2. THE WIRE (ZONE P). `provider:triage.detector` in
       `resources.go` (new `triage` resource, `Since 1.2.0`);
       `PluginAPI` 1.2.0; the `detectors:` manifest key (types as
       `{name, role}`) and its load validation (shape, registry-global
@@ -180,3 +180,5 @@ re-checks the committed tree. Commands go through `just`.
       archive with the three archive notes: the rulings as finally
       ruled, the deferrals ledgered with their reasons, the umbrella
       ticked (S4b delivered).
+
+Tasks 1 and 2 LANDED at `a12bc8ce` (the wire, zone P). Review of record: opus, four rounds (ten spec items and three spots before any code; then five wire items, the dynamic-reference hole and one correction), APPROVED on a twenty-seven-position probe. Row G16 and the hermetic compile (G15) were added by that review and by the master's probe, not by the first spec.
