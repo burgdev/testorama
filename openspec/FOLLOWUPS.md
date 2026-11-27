@@ -323,3 +323,12 @@ settle (or the fixture should not match), so the pass is deterministic.
 Predates the detector protocol; the owner of `pattern_preview_test.go`
 takes it.
 
+## `defects.md` still documents the legacy spelling of the detection policy
+
+From the docs lane on 2026-11-27: the existing "Typed fingerprints"
+paragraph in `docs-site/docs/guides/defects.md` documents `match_type`
+and `plugin_types`, while the editor and `js-detectors.md` use
+`enabled`, `primary`, `fallback` and `suggest`. Predates the detector
+protocol and the policy picker. The docs owner rewrites it against the
+editor's field names.
+

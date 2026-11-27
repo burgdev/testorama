@@ -157,7 +157,13 @@ re-checks the committed tree. Commands go through `just`.
       `project-settings:read`, additive. ORACLE: the OpenAPI drift and
       golden tests extend; a previous-shape client test; a leak test
       (no directory, digest, environment, stderr, schema text); the
-      three-active-patterns scenario.
+      three-active-patterns scenario; THE CONFLICT LOSER IS LISTED (the
+      docs lane found the read skipped a type's non-owner entries, so the
+      editor showed one row and the Conflict chip and the ownership note
+      could never render; design 2.1's table is the law): each loser a row
+      with `state` `conflict`, the owner's row carrying the other
+      declarers; the pin in it_plugin_detectors_test.go (about 1237) that
+      asserts the opposite is amended.
 - [ ] 8. THE CUSTOMS KIND (ZONE T: NEW `customs_kind.go` only). The
       kind vocabulary `DetectorKindOf` and the descriptor, with the
       active count and highest priority taken from the existing
@@ -202,8 +208,11 @@ re-checks the committed tree. Commands go through `just`.
       adversarial contract in plain terms, generation discipline); the
       regenerated plugin reference and `schemas/plugin-protocol.v1.json`;
       `guides/defects.md` (the chain's plugin rows, the tier-0 note).
-      ORACLE: `docs_drift_test.go` and the docs build green; vocabulary
-      gate (grep for the banned word is zero).
+      ORACLE: `docs_drift_test.go` and the docs build green (the docs
+      build is a real gate: it was red at HEAD from a bare `<slug>` in the
+      generated reference, committed at a12bc8ce, and no test saw it);
+      vocabulary gate (grep for the banned word is zero); every numeric
+      claim cited to a source line.
 - [ ] 12. THE GATES AND THE REVIEW. `just check`, then a fresh-context
       OPUS code review (security-critical), then a fix round, then
       the master lands by pathspec, the committed tree re-checked,
