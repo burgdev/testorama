@@ -128,7 +128,12 @@ under an oversubscribed host and a budget ends it. The in-process pool
 tests have no widened clocks. Not a code regression; the gate's
 parallelism and the tests' budgets disagree.
 
-## Three classification-ledger laws red since the icon follow-ups
+## Three classification-ledger laws red since the icon follow-ups (RESOLVED at `fef09d78`)
+
+Resolved by the change `fix-icon-ledgers`: the ledgers and the caret
+assertion now describe the icons; each law was shown red on a planted
+typed caret first. The lesson below stands.
+
 
 Found by the full-suite battery on `34ba46fc` (2026-11-26), not by the
 landing's targeted gates: `auditFixCluster3.spec.ts` (finding 11, L13:
