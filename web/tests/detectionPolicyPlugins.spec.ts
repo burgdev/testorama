@@ -16,13 +16,19 @@
  *   Requirement "An inherited value states its plugin types' state":
  *     A space policy names a disabled plugin · An inherited running type stays quiet ·
  *     Inherited before the read answers
+ *   Requirement "The JS-off note speaks only of JS types" (task 10's item
+ *     from the first real-data screenshots): A plugin type is ticked while JS
+ *     detectors are off
  *
  * and what the requirement text and the briefs add beyond the named
  * scenarios: every state renders (starting, down, unavailable, conflict),
  * each note says what happens in ITS FIELD'S OWN context, a type several
  * plugins declare is one row, the fallback never offers a plugin type, the
  * typed entry is never called unregistered while the candidates are
- * unknown, and the layout and motion laws hold at the source.
+ * unknown, the layout and motion laws hold at the source, and the summary
+ * sentence names a described plugin type the way the select does, in the
+ * matching clause and in the suggestion clause (the opus UI review's P2 on
+ * real data, and the master's ruling on the suggestion clause).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
@@ -49,6 +55,7 @@ import {
   pluginTypesOfRole,
   pluginValueRows,
   pluginsOf,
+  policySentence,
   tier0Facts,
   tier0Of,
   type PolicyDraft,
@@ -92,6 +99,22 @@ const plugin = (over: Partial<PluginPolicyCandidate> = {}): PluginPolicyCandidat
 })
 const suggestPlugin = (over: Partial<PluginPolicyCandidate> = {}): PluginPolicyCandidate =>
   plugin({ type: 'plugin:suggest-one', pluginId: 'acme.suggest', detectorId: 'one', name: 'Suggest one', description: 'Suggests merges by stack shape.', role: 'suggest', confidence: 'medium', configKey: `p-${digest('acme.suggest/one')}`, ...over })
+/** a JS detector the project may name (the candidates read's `data[]`), the policy picker's own fixture */
+const jsCand = (over: Partial<PolicyCandidate> = {}): PolicyCandidate => ({
+  id: 'det_01M6VZA2NM02VB4BP69JS7K3Y2',
+  displayId: 'DET-JS7K3Y2',
+  type: 'js:p.checkout-shapes',
+  slug: 'checkout-shapes',
+  name: 'Checkout shapes',
+  description: 'Keys checkout failures by their shape',
+  tier: 'project',
+  ownerId: 'checkout',
+  activeGenerationId: 'dgn_1',
+  draftGenerationId: '',
+  nameable: true,
+  reason: '',
+  ...over,
+})
 
 const customs = (over: Partial<Tier0Descriptor> = {}): Tier0Descriptor => ({ id: 'custom-patterns', kind: 'custom', evaluation: 'host', types: [], active: 3, highestPriority: 5, ...over })
 
@@ -486,7 +509,7 @@ describe('The policy editor lists registered plugin types with their state', () 
     await setTick('plugin:failing-file', true)
     await pick('detection-policy-primary', 'plugin:failing-file')
     expect(chip(body('[data-testid="detection-policy-primary-plugin"]'))).toEqual({ state: 'running', word: 'Running', title: 'acme.failing-file/failing-file' })
-    expect(text('[data-testid="detection-policy-sentence"]')).toContain('Failures try the plugin type plugin:failing-file first.')
+    expect(text('[data-testid="detection-policy-sentence"]')).toContain('Failures try Failing file (plugin:failing-file) first.')
     // the save writes the registered type exactly as a JS type is written: inside the active set, as ticked
     await click('[data-testid="detection-policy-save"]')
     expect(puts()).toHaveLength(1)
@@ -854,6 +877,199 @@ describe("An inherited value states its plugin types' state", () => {
     expect(text('[data-testid="detection-policy-inherited-note-plugin:gone"]')).toBe('Could not be checked: plugin types could not be loaded.')
     expect(document.body.querySelector('[data-testid="detection-policy-form"]')?.textContent).not.toContain('Unregistered')
     expect(document.body.querySelector('[data-testid="detection-policy-form"]')?.textContent).not.toContain('No plugin registers')
+  })
+})
+
+// ── the JS-off note (task 10's item from the first real-data screenshots) ──
+
+describe('The JS-off note speaks only of JS types', () => {
+  const NOTE = 'JS detectors are off on this server (triage.js_detectors). Ticked JS detector types are saved, but they do not run until an operator turns them on.'
+  /** every word the form shows, whitespace folded */
+  const formText = (): string => (body('[data-testid="detection-policy-form"]').textContent ?? '').replace(/\s+/g, ' ')
+  /** the words that would claim a ticked type is idle; the note's own (JS) sentence is left out of the walk */
+  const IDLE = /nothing runs|Ticked types are saved|adds nothing|\bidle\b/
+  const formTextOutsideNote = (): string => formText().replace(NOTE, '')
+
+  it('A plugin type is ticked while JS detectors are off', async () => {
+    // JS detectors are off on the server, and the policy ticks a running plugin type under Active types
+    await mountForm(read({ enabled: ['top', 'bottom', 'plugin:failing-file'] }), { ...candidatesRead([plugin()]), runtime: false })
+    // the note says that ticked JS detector types are saved but do not run until an operator turns them on
+    expect(document.body.querySelectorAll('[data-testid="detection-policy-runtime-off"]')).toHaveLength(1)
+    expect(text('[data-testid="detection-policy-runtime-off"]')).toBe(NOTE)
+    // it speaks of JS detector types only: it makes no claim about plugin types at all, and keeps the setting key
+    expect(NOTE).toContain('Ticked JS detector types')
+    expect(NOTE).toContain('(triage.js_detectors)')
+    expect(NOTE).not.toMatch(/plugin/i)
+    expect(NOTE).not.toContain('Ticked types are saved')
+    // the copy laws: full stops between full sentences (a setting key's own dot is no boundary), sentence case, no em dash
+    const sentences = NOTE.split(/(?<=\.)\s+/)
+    expect(sentences).toHaveLength(2)
+    for (const s of sentences) {
+      expect(s.endsWith('.'), s).toBe(true)
+      expect(s[0], s).toBe(s[0]!.toUpperCase())
+    }
+    expect(NOTE).not.toContain('—')
+    // and it says nothing that denies the plugin type runs: the row is the running one, ticked and live, and carries no note at all
+    expect(chip(row('plugin:failing-file'))).toEqual({ state: 'running', word: 'Running', title: 'acme.failing-file/failing-file' })
+    const input = body('[data-testid="detection-policy-tick-plugin:failing-file"]') as HTMLInputElement
+    expect(input.checked).toBe(true)
+    expect(input.disabled).toBe(false)
+    expect(exists('[data-testid="detection-policy-state-note-plugin:failing-file"]')).toBe(false)
+    expect(row('plugin:failing-file').textContent).not.toMatch(IDLE)
+    // nowhere else in the form either: the switch's old claim ("nothing runs") is gone for good
+    expect(formTextOutsideNote()).not.toMatch(IDLE)
+    // unticking the plugin type is the user's own act: the row stays live and the note does not change
+    await setTick('plugin:failing-file', false)
+    expect(text('[data-testid="detection-policy-runtime-off"]')).toBe(NOTE)
+    w!.unmount()
+    document.body.innerHTML = ''
+    // a ticked JS detector type beside it is the type the note speaks of: still one note, the same words, and the plugin row untouched
+    await mountForm(read({ enabled: ['top', 'bottom', 'js:p.checkout-shapes', 'plugin:failing-file'] }), { ...candidatesRead([plugin()]), data: [jsCand()], runtime: false })
+    expect(document.body.querySelectorAll('[data-testid="detection-policy-runtime-off"]')).toHaveLength(1)
+    expect(text('[data-testid="detection-policy-runtime-off"]')).toBe(NOTE)
+    expect((body('[data-testid="detection-policy-tick-js:p.checkout-shapes"]') as HTMLInputElement).checked).toBe(true)
+    expect((body('[data-testid="detection-policy-tick-plugin:failing-file"]') as HTMLInputElement).checked).toBe(true)
+    expect(chip(row('plugin:failing-file'))?.word).toBe('Running')
+    expect(row('plugin:failing-file').textContent).not.toMatch(IDLE)
+    expect(formTextOutsideNote()).not.toMatch(IDLE)
+    // the switch on: the note is gone
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read({ enabled: ['top', 'bottom', 'plugin:failing-file'] }), candidatesRead([plugin()]))
+    expect(exists('[data-testid="detection-policy-runtime-off"]')).toBe(false)
+    expect(formText()).not.toMatch(IDLE)
+  })
+})
+
+// ── the summary sentence's name for a plugin type (the opus UI review's P2 on real data) ──
+
+describe('The sentence names a described plugin type the way the select does', () => {
+  const DESCRIBED = 'Failures try Failing file (plugin:failing-file) first. While it is unavailable, matching uses the built-in fallback. When nothing attaches, the message identity proposes a merge.'
+  const BARE = 'Failures try the plugin type plugin:failing-file first. While it is unavailable, matching uses the built-in fallback. When nothing attaches, the message identity proposes a merge.'
+  /** a stored policy whose matching type is the plugin type */
+  const POLICY = { enabled: ['top', 'bottom', 'plugin:failing-file'], primary: 'plugin:failing-file' }
+
+  it('the pure sentence: the registered rows name a described type; no rows (the read not in) or a never-described type keep the bare words', () => {
+    const v: PolicyView = { enabled: POLICY.enabled, primary: 'plugin:failing-file', fallback: '', suggest: ['message'] }
+    expect(policySentence(v, [], pluginRowsOf([plugin()], 'ready'))).toBe(DESCRIBED)
+    expect(policySentence(v, [], pluginRowsOf([plugin({ name: '' })], 'ready'))).toBe(BARE)
+    expect(policySentence(v, [], pluginRowsOf([plugin()], 'loading'))).toBe(BARE)
+    expect(policySentence(v, [], pluginRowsOf([plugin()], 'error'))).toBe(BARE)
+    // no rows given at all (the callers that predate the plugin types)
+    expect(policySentence(v, [])).toBe(BARE)
+  })
+
+  it('the pure sentence, the suggestion clause: the same lookup names a described plugin there; no rows or a never-described one keep the bare words, and a JS type\'s naming is unchanged', () => {
+    // THE RULING: the suggestion clause gets the same naming as the matching type (one described plugin reads by its name in both)
+    const TAIL = 'When nothing attaches, the message identity proposes a merge, then '
+    const s: PolicyView = { enabled: ['top', 'bottom'], primary: 'top', fallback: '', suggest: ['message', 'plugin:suggest-one'] }
+    expect(policySentence(s, [], pluginRowsOf([suggestPlugin()], 'ready'))).toBe(`Failures match by the failing line (top). ${TAIL}Suggest one (plugin:suggest-one).`)
+    // never described (no display name in the candidates), or the read not in: the bare words
+    expect(policySentence(s, [], pluginRowsOf([suggestPlugin({ name: '' })], 'ready'))).toBe(`Failures match by the failing line (top). ${TAIL}the plugin type plugin:suggest-one.`)
+    expect(policySentence(s, [], pluginRowsOf([suggestPlugin()], 'loading'))).toBe(`Failures match by the failing line (top). ${TAIL}the plugin type plugin:suggest-one.`)
+    expect(policySentence(s, [], pluginRowsOf([suggestPlugin()], 'error'))).toBe(`Failures match by the failing line (top). ${TAIL}the plugin type plugin:suggest-one.`)
+    expect(policySentence(s, [])).toBe(`Failures match by the failing line (top). ${TAIL}the plugin type plugin:suggest-one.`)
+    // three in order: message first, a described plugin, a never-described one
+    const three: PolicyView = { ...s, suggest: ['message', 'plugin:suggest-one', 'plugin:gone'] }
+    expect(policySentence(three, [], pluginRowsOf([suggestPlugin()], 'ready'))).toBe(
+      `Failures match by the failing line (top). ${TAIL}Suggest one (plugin:suggest-one), then the plugin type plugin:gone.`,
+    )
+    // a JS type's naming in this clause is unchanged: a JS detector never suggests, and it keeps the words it had (never its candidate name)
+    const j: PolicyView = { ...s, suggest: ['js:p.checkout-shapes'] }
+    expect(policySentence(j, [jsCand()], pluginRowsOf([suggestPlugin()], 'ready'))).toBe('Failures match by the failing line (top). When nothing attaches, the plugin type js:p.checkout-shapes proposes a merge.')
+    // the matching type's own JS naming is the one it had
+    const m: PolicyView = { ...s, primary: 'js:p.checkout-shapes' }
+    expect(policySentence(m, [jsCand()], pluginRowsOf([suggestPlugin()], 'ready'))).toBe(
+      `Failures try Checkout shapes (js:p.checkout-shapes) first. While it is unavailable, matching uses the built-in fallback. ${TAIL}Suggest one (plugin:suggest-one).`,
+    )
+  })
+
+  it('a described plugin type reads Name (type) in the summary, running or disabled (a kept name is used: the candidates carry it)', async () => {
+    await mountForm(read(POLICY), candidatesRead([plugin()]))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(DESCRIBED)
+    // the form the select labels it in
+    expect(optionsOf('detection-policy-primary').find((o) => o.value === 'plugin:failing-file')?.label).toBe('plugin:failing-file (Failing file)')
+    // the clause the review ruled stays: the sentence states the policy's rule, whatever the live state (the row's chip states that)
+    expect(chip(body('[data-testid="detection-policy-primary-plugin"]'))?.word).toBe('Running')
+    // a window as the fallback keeps its own clause
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read({ ...POLICY, fallback: 'case_top' }), candidatesRead([plugin()]))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe('Failures try Failing file (plugin:failing-file) first. While it is unavailable, matching falls back to the failing line, scoped to the testcase (case_top). When nothing attaches, the message identity proposes a merge.')
+    // a disabled plugin keeps its last valid describe: the name is used, and the clause is the same
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read(POLICY), candidatesRead([plugin({ state: 'disabled' })]))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(DESCRIBED)
+    expect(chip(body('[data-testid="detection-policy-primary-plugin"]'))?.word).toBe('Disabled')
+  })
+
+  it('a type that was never described keeps "the plugin type X"', async () => {
+    // never described: the candidates carry no display name (design 2.1)
+    await mountForm(read(POLICY), candidatesRead([plugin({ name: '' })]))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(BARE)
+    // the select says the type alone too
+    expect(optionsOf('detection-policy-primary').find((o) => o.value === 'plugin:failing-file')?.label).toBe('plugin:failing-file')
+    // while the candidates read is not in, no row exists to name the type: the bare words, never a stale name; the name arrives with the read
+    let answer!: (v: unknown) => void
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read(POLICY), new Promise((resolve) => { answer = resolve }))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(BARE)
+    answer(candidatesRead([plugin()]))
+    await flushPromises()
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(DESCRIBED)
+    // a failed read: the bare words
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read(POLICY), Promise.reject(new Error('Testorama is unreachable.')))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(BARE)
+    // the plugin never named it at all (the unregistered typed entry): the bare words, as before
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read({ ...POLICY, primary: 'plugin:gone', enabled: ['top', 'bottom', 'plugin:gone'] }), candidatesRead([plugin()]))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(BARE.replace('plugin:failing-file', 'plugin:gone'))
+  })
+
+  it('a described plugin on the suggestion list reads Name (type) too, the way the add select labels it; a never-described one keeps "the plugin type X"', async () => {
+    // THE RULING: the suggestion clause gets the same naming. A stored policy whose list names a described plugin type after the message identity (a window as the matching type)
+    const LIST = { enabled: ['top', 'bottom'], primary: 'top', suggest: ['message', 'plugin:suggest-one'] }
+    const HEAD = 'Failures match by the failing line (top). '
+    const TAIL = 'When nothing attaches, the message identity proposes a merge, then '
+    await mountForm(read(LIST), candidatesRead([suggestPlugin()]))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(`${HEAD}${TAIL}Suggest one (plugin:suggest-one).`)
+    // the name is the one the add select labels the type with (the select offers the types not on the list yet, so it is read with the list holding the message identity alone)
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read({ ...LIST, suggest: ['message'] }), candidatesRead([suggestPlugin()]))
+    expect(optionsOf('detection-policy-suggest-add').find((o) => o.value === 'plugin:suggest-one')?.label).toBe('plugin:suggest-one (Suggest one)')
+    // choosing it there names it at once
+    await pick('detection-policy-suggest-add', 'plugin:suggest-one')
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(`${HEAD}${TAIL}Suggest one (plugin:suggest-one).`)
+    // the type alone on the list
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read({ ...LIST, suggest: ['plugin:suggest-one'] }), candidatesRead([suggestPlugin()]))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(`${HEAD}When nothing attaches, Suggest one (plugin:suggest-one) proposes a merge.`)
+    // never described: the bare words
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read(LIST), candidatesRead([suggestPlugin({ name: '' })]))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(`${HEAD}${TAIL}the plugin type plugin:suggest-one.`)
+    // while the candidates read is not in: the bare words, never a stale name; the name arrives with the read
+    let answer!: (v: unknown) => void
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read(LIST), new Promise((resolve) => { answer = resolve }))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(`${HEAD}${TAIL}the plugin type plugin:suggest-one.`)
+    answer(candidatesRead([suggestPlugin()]))
+    await flushPromises()
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(`${HEAD}${TAIL}Suggest one (plugin:suggest-one).`)
+    // a failed read: the bare words
+    w!.unmount()
+    document.body.innerHTML = ''
+    await mountForm(read(LIST), Promise.reject(new Error('Testorama is unreachable.')))
+    expect(text('[data-testid="detection-policy-sentence"]')).toBe(`${HEAD}${TAIL}the plugin type plugin:suggest-one.`)
   })
 })
 

@@ -121,7 +121,7 @@ describe('the states of §5', () => {
   it('S3: the kill switch off keeps every JS row tickable and carries one note', async () => {
     await mountTypes({ runtime: false })
     expect(text('[data-testid="detection-policy-runtime-off"]')).toBe(
-      'JS detectors are off on this server (triage.js_detectors). Ticked types are saved, but nothing runs until an operator turns them on.',
+      'JS detectors are off on this server (triage.js_detectors). Ticked JS detector types are saved, but they do not run until an operator turns them on.',
     )
     expect((tick('js:p.checkout-shapes') as HTMLInputElement).disabled).toBe(false)
     w!.unmount()

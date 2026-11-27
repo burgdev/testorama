@@ -257,7 +257,9 @@ function addTypedPlugin(): void {
 
 // ── the sentence ───────────────────────────────────────────────────────
 
-const sentence = computed(() => policySentence(props.view, props.candidates))
+// the registered plugin rows name a described plugin type in the sentence,
+// the way the select labels it (a never-described type keeps its bare words)
+const sentence = computed(() => policySentence(props.view, props.candidates, pluginRows.value))
 </script>
 
 <template>

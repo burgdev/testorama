@@ -884,8 +884,12 @@ export const COPY = {
   notSaved: 'Not saved.',
   notStopped: 'Not cleared.',
   nothingTicked: 'Nothing ticked. This means the default: top and bottom stay active, with no JS or plugin types.',
+  // the kill switch is JS ONLY (design section 5.4): the note speaks of
+  // ticked JS detector types and never of plugin types, which run
+  // whatever the switch says (the requirement "The JS-off note speaks
+  // only of JS types")
   killSwitchOff:
-    'JS detectors are off on this server (triage.js_detectors). Ticked types are saved, but nothing runs until an operator turns them on.',
+    'JS detectors are off on this server (triage.js_detectors). Ticked JS detector types are saved, but they do not run until an operator turns them on.',
   draftOnly: 'Not activated yet. Saved, but it keys nothing until a version is activated.',
   forbidden:
     'Stored on this project, but no live detector answers this name for this project any more. It may have been deleted, or the project moved to another space. Remove it to save.',
@@ -1186,16 +1190,37 @@ export function hasActiveTypeRow(type: string, candidates: readonly PolicyCandid
 
 // ── the sentence (design.md §4.3), composed from the draft ─────────────
 
-function suggestName(t: string): string {
-  return t === MESSAGE ? 'the message identity' : `the plugin type ${t}`
-}
-function asyncName(type: string, candidates: readonly PolicyCandidate[]): string {
+/** the sentence's name for an async type: `Name (type)`, the form the
+ *  select labels it in, for a JS detector and for a plugin type a plugin
+ *  DESCRIBED (a kept name included: the candidates read carries it). A
+ *  plugin type that was never described has no display name (design
+ *  2.1) and reads `the plugin type X`; so does every plugin type while
+ *  the candidates read is not in (no row exists to name it) */
+function asyncName(type: string, candidates: readonly PolicyCandidate[], plugins: ReadonlyMap<string, PluginRow>): string {
   const cand = candidates.find((c) => c.type === type)
-  return cand ? `${cand.name} (${type})` : isPluginType(type) ? `the plugin type ${type}` : type
+  if (cand) return `${cand.name} (${type})`
+  const row = plugins.get(type)
+  return row?.name ? `${row.name} (${type})` : isPluginType(type) ? `the plugin type ${type}` : type
 }
 
-/** the live "what happens" sentence */
-export function policySentence(view: PolicyView, candidates: readonly PolicyCandidate[]): string {
+/** the sentence's name for a suggestion: THE SAME NAMING as the matching
+ *  type (the master's ruling: one described plugin reads by its name in
+ *  both clauses, and leaving one bare is the drift this change exists to
+ *  avoid). The message identity is itself; a plugin type goes through the
+ *  same lookup, so a described plugin reads `Name (type)` and one never
+ *  described keeps `the plugin type X`. No JS candidate is offered to the
+ *  lookup: a JS detector never suggests, and anything else the list spells
+ *  keeps the words it had */
+function suggestName(t: string, plugins: ReadonlyMap<string, PluginRow>): string {
+  if (t === MESSAGE) return 'the message identity'
+  const name = asyncName(t, [], plugins)
+  return name === t ? `the plugin type ${t}` : name
+}
+
+/** the live "what happens" sentence. `plugins` are the registered plugin
+ *  rows once the candidates read answered: the matching type's and the
+ *  suggestions' display names come from them */
+export function policySentence(view: PolicyView, candidates: readonly PolicyCandidate[], plugins: ReadonlyMap<string, PluginRow> = new Map()): string {
   const parts: string[] = []
   const p = view.primary
   if (isBuiltinWindow(p)) {
@@ -1206,14 +1231,14 @@ export function policySentence(view: PolicyView, candidates: readonly PolicyCand
     // a window is what matching FALLS BACK TO; the built-in fallback is USED (never "falls back to the built-in fallback")
     const toWindow = isBuiltinWindow(view.fallback)
     const fb = toWindow ? `${windowWords(view.fallback)} (${view.fallback})` : 'the built-in fallback'
-    parts.push(`Failures try ${asyncName(p, candidates)} first. While it is unavailable, matching ${toWindow ? 'falls back to' : 'uses'} ${fb}.`)
+    parts.push(`Failures try ${asyncName(p, candidates, plugins)} first. While it is unavailable, matching ${toWindow ? 'falls back to' : 'uses'} ${fb}.`)
   } else {
     parts.push('Matching follows the signature anchor and case scoping set on the planes above.')
   }
   if (view.suggest.length === 0) {
     parts.push('When nothing attaches, nothing proposes a merge.')
   } else {
-    const names = view.suggest.map(suggestName)
+    const names = view.suggest.map((s) => suggestName(s, plugins))
     parts.push(names.length === 1 ? `When nothing attaches, ${names[0]} proposes a merge.` : `When nothing attaches, ${names[0]} proposes a merge, then ${names.slice(1).join(', then ')}.`)
   }
   return parts.join(' ')
