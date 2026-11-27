@@ -128,6 +128,20 @@ under an oversubscribed host and a budget ends it. The in-process pool
 tests have no widened clocks. Not a code regression; the gate's
 parallelism and the tests' budgets disagree.
 
+## A three-line hardening for the policy picker specs' Pinia capture
+
+The editor's specs had a load flake with a real cause (found on
+2026-11-27): `setProfile` wrote the profile into whichever Pinia was
+active at that moment, which under load was not always the store the
+mounted form reads, so no wait could see the change. The fix captures the
+form's store in `mountForm`. The code re-check approved it and named the
+remaining window (between the capture and the form's setup, a later
+switch can still land). The airtight form, about three lines in
+`web/tests/detectionPolicyForm.spec.ts`: create `const pinia =
+createPinia()` and `setActivePinia(pinia)` in `mountForm`; mount with
+`plugins: [router, pinia]`; capture with `useAuthStore(pinia)`. Also
+not found: what switches the active Pinia mid-test. Optional, next touch.
+
 ## A server message spliced mid-sentence: the candidates 503
 
 The detector-registry fallback answers a message that begins in lowercase
