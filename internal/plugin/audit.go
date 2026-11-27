@@ -20,6 +20,17 @@ const (
 	AuditFormatRejected = "plugin.format_rejected" // scratch output failed validation (add-plugin-platform)
 	AuditAPIDisabled    = "plugin.api_disabled"    // operator stop via the admin API (slice 2b)
 	AuditAPIEnabled     = "plugin.api_enabled"     // operator re-arm via the admin API (slice 2b)
+	// AuditDetectorDescribeRejected: a detector.describe answer failed
+	// its validation (a protocol error at registration — NOT permanent:
+	// the plugin restarts, and the host breaker disables it on the
+	// third consecutive refusal). One row per refused spawn.
+	AuditDetectorDescribeRejected = "plugin.detector_describe_rejected"
+	// AuditDetectorOwnerChanged: a plugin type's OWNER changed because
+	// the previous owner's manifest left the plugin directory and the
+	// reload recomputed the id-sorted ownership over the remaining
+	// manifests (design 2.2). PluginID is the NEW owner; From/To carry
+	// the old and new owner ids. A first sight writes no row.
+	AuditDetectorOwnerChanged = "detector.plugin.owner_changed"
 )
 
 // AuditEvent is one lifecycle audit row.

@@ -7,6 +7,7 @@ package plugin
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -29,6 +30,11 @@ var (
 	// fallthrough to another format, never a silent detection skip —
 	// callers surface it as a distinct 503 (review round 1).
 	ErrFormatUnavailable = errors.New("format plugin unavailable")
+	// ErrDetectorUnavailable: the plugin process is running but the named
+	// detector has no valid describe (declared, never described — the
+	// plugin negotiated below 1.2.0 — or not declared at all). Transient
+	// like ErrPluginDead: nothing was sent.
+	ErrDetectorUnavailable = errors.New("plugin detector unavailable (not described)")
 )
 
 // FormatUnavailableError names the format whose plugin cannot serve it.
@@ -168,10 +174,129 @@ func (e *EntrypointError) Error() string {
 // isPermanent reports whether an error can never be fixed by restarting:
 // version incompatibility, digest pins and entrypoint refusals are
 // deterministic, so the host disables the plugin immediately instead of
-// retrying.
+// retrying. A refused detector.describe is deliberately ABSENT (a
+// ProtocolError wrapped in DetectorDescribeError): its arc is three
+// restarts and THEN the breaker (design 2.1).
 func isPermanent(err error) bool {
 	var inc *IncompatibleError
 	var dig *DigestError
 	var ent *EntrypointError
 	return errors.As(err, &inc) || errors.As(err, &dig) || errors.As(err, &ent)
+}
+
+// DetectorDescribeError wraps a refused detector.describe. It IS the
+// ProtocolError it wraps (errors.As finds it) and it is NOT permanent:
+// the supervisor restarts the plugin — its types read down, transient —
+// and the host breaker disables it on the third consecutive refusal.
+// The type exists so the supervisor can audit each refusal on its own.
+type DetectorDescribeError struct {
+	ProtocolError *ProtocolError
+}
+
+// Error implements error.
+func (e *DetectorDescribeError) Error() string { return e.ProtocolError.Error() }
+
+// Unwrap exposes the ProtocolError for errors.As and errors.Is.
+func (e *DetectorDescribeError) Unwrap() error { return e.ProtocolError }
+
+// echoCap bounds every plugin-supplied value a refusal detail, a log
+// line, an audit detail or lastErr repeats (the review of record, W-2:
+// refusal details reached the audit table unbounded, 4 MiB per row).
+const echoCap = 64
+
+// echo renders a plugin-supplied value for a refusal detail, a log line,
+// an audit detail or lastErr: quoted, so a reader can tell its extent and
+// a control or bidirectional character shows as an escape, and cut to
+// echoCap bytes on a rune boundary, with an ellipsis when it was cut.
+// ONE helper for every such echo, so none is missed.
+func echo(s string) string {
+	if len(s) <= echoCap {
+		return strconv.Quote(s)
+	}
+	return strconv.Quote(TruncateUTF8(s, echoCap)) + "\u2026"
+}
+
+// detailCap bounds a whole refusal detail: it may carry the plugin's own
+// error text from the wire.
+const detailCap = 512
+
+// capDetail cuts a refusal detail to detailCap bytes on a rune boundary.
+func capDetail(s string) string {
+	if len(s) <= detailCap {
+		return s
+	}
+	return TruncateUTF8(s, detailCap) + "\u2026"
+}
+
+// SchemaExpansionError: a described configSchema expands, over its
+// subschema and reference graph, past the bound (design 5.3, row G16):
+// validating a config against it would not be bounded in time, and the
+// grouping step re-validates configs. A reference cycle counts once.
+type SchemaExpansionError struct {
+	Expansion int64
+	Bound     int
+}
+
+// SchemaKeywordError: a described configSchema uses a keyword the wire
+// refuses outright (design 5.3, row G16, the ruling at 054c8780):
+// $dynamicRef or $recursiveRef, in a keyword position anywhere in the
+// document. The validator resolves them at validation time (to the
+// outermost $dynamicAnchor of that name in scope), so no static cost can
+// see where they go, and an 18-level chain of 2.5 KB validated the empty
+// config for seconds while computing an expansion of 5. A config schema
+// has no use for dynamic recursion: a rule that cannot be escaped beats
+// a model that must be kept exact. At is the keyword's position, its
+// JSON pointer in the schema.
+type SchemaKeywordError struct {
+	Keyword string
+	At      string
+}
+
+// Error implements error.
+func (e *SchemaKeywordError) Error() string {
+	return "the config schema uses the keyword " + e.Keyword + " at " + echo(e.At) +
+		": a config schema has no use for dynamic recursion, and a reference resolved at validation time cannot be bounded at describe"
+}
+
+// Error implements error.
+func (e *SchemaExpansionError) Error() string {
+	n := strconv.FormatInt(e.Expansion, 10)
+	if e.Expansion >= expansionSaturation {
+		n = "at least " + n
+	}
+	return "the config schema expands to " + n + " subschema applications over its reference graph (a reference cycle counted once), over the bound of " +
+		strconv.Itoa(e.Bound) + ": validating a config against it would not be bounded in time"
+}
+
+// ExternalSchemaRefError: a described configSchema named a reference
+// OUTSIDE itself — a file, a URL, a relative spelling that resolves to
+// another location, a remote $schema — and the hermetic compile refused
+// it (design 5.3, row G15). It carries the reference and nothing else:
+// the host opened no file and dialed no URL, so not one byte of whatever
+// the reference names can ride into the error, and from there into the
+// audit row. The URL is rendered quoted, which also neutralizes any
+// control or bidirectional character a plugin put into its reference.
+type ExternalSchemaRefError struct {
+	URL string
+}
+
+// SchemaDialectError: a described configSchema declared a dialect other
+// than 2020-12 (design 2.2: "configSchema is JSON Schema draft 2020-12
+// or null"). Asked is the $schema value as the plugin wrote it — the
+// refusal names it, so the plugin's author sees what to change.
+type SchemaDialectError struct {
+	Asked string
+}
+
+// Error implements error.
+func (e *SchemaDialectError) Error() string {
+	return "the config schema declares dialect " + strconv.Quote(e.Asked) +
+		"; the detector wire speaks JSON Schema draft 2020-12 only: write " + strconv.Quote(DetectorSchemaDialect) +
+		" (a trailing # is tolerated), or leave $schema out"
+}
+
+// Error implements error.
+func (e *ExternalSchemaRefError) Error() string {
+	return "external schema reference refused: " + strconv.Quote(e.URL) +
+		" (only references inside the described schema resolve; the host reads no file and makes no request on a plugin's behalf)"
 }

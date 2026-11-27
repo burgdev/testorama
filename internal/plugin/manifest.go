@@ -84,6 +84,29 @@ type TransformDecl struct {
 	Fail FailPolicyName `yaml:"fail"` // fail-open (default) | fail-closed
 }
 
+// DetectorDecl is one declared detector: its id and the types it serves
+// (the load-time half of provider:triage.detector; the formats:
+// precedent).
+type DetectorDecl struct {
+	ID    string             `yaml:"id"`    // [a-z0-9][a-z0-9-]{0,63}
+	Types []DetectorTypeDecl `yaml:"types"` // at least one
+}
+
+// DetectorTypeDecl is one declared type: the full plugin:<slug> name it
+// registers and its role. The role is declared at load time so the role
+// law and the editor know it before any describe answers (design 2.1).
+type DetectorTypeDecl struct {
+	Name string `yaml:"name"` // plugin:<slug>
+	Role string `yaml:"role"` // primary | suggest
+	// detectorID is set by Validate: the id of the detector declaring
+	// this type (the flattened pair's other half).
+	detectorID string
+}
+
+// DetectorID is the id of the detector declaring this type ("" on a
+// type Validate never saw).
+func (d DetectorTypeDecl) DetectorID() string { return d.detectorID }
+
 // Manifest is the parsed, validated plugin.yaml.
 type Manifest struct {
 	ID           string          `yaml:"id"`
@@ -112,6 +135,16 @@ type Manifest struct {
 	// tokens exist (slice 2); registry-checked (each scope's resource
 	// half must be a resource registry name).
 	Scopes []string `yaml:"scopes"`
+	// Detectors declares the plugin's detectors (add-detector-plugin-
+	// protocol): the load-time half of the provider:triage.detector
+	// contract. The host needs the ids, the type names and their ROLES
+	// BEFORE a process ever speaks — a stored policy naming plugin:x
+	// while its plugin is down must classify as owned-but-unavailable,
+	// never unregistered, and the role law must hold for a declared type
+	// that was never described. The registration-time detector.describe
+	// must equal this declaration. Min-protocol gate: required when the
+	// manifest's api range includes 1.2.0 and the capability is declared.
+	Detectors []DetectorDecl `yaml:"detectors"`
 
 	// dir is the plugin root directory (set by the loader, not YAML).
 	dir string
@@ -232,6 +265,73 @@ func (m Manifest) Validate() error {
 			seenFmt[fid] = true
 		}
 	}
+	return m.validateDetectors()
+}
+
+// detectorIDShapeRe pins a detector id; detectorTypeShapeRe pins the
+// plugin:<slug> type names a manifest may declare (the registry's
+// pluginTypeShapeRe: the same kebab slug every type name carries). A
+// builtin name or a js: name can never match — those belong to other
+// producers, and a plugin may not claim them.
+var (
+	detectorIDShapeRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	detectorTypeShapeRe = regexp.MustCompile(`^plugin:[a-z0-9][a-z0-9-]{0,63}$`)
+)
+
+// validateDetectors checks the detectors: declaration — the load-time
+// half of provider:triage.detector (design 2.1 and 2.2). It is REQUIRED
+// with the capability on a range that speaks 1.2.0 (the formats: gate's
+// precedent), refused without the capability (the subscriptions:
+// precedent) and refused on a range that cannot speak 1.2.0 (a plugin
+// that never reaches the wire's minor could never describe). Ids and
+// type names are shape-checked, roles are the two-value vocabulary, and
+// no detector id or type name appears twice in one manifest — whether
+// ANOTHER loaded plugin declares the same type is the host's ownership
+// question (Host.Load), never a load refusal. Each type's detector id
+// is stamped for the flattened DetectorID accessor.
+func (m Manifest) validateDetectors() error {
+	hasCap := m.HasCapability(CapTriageDetector)
+	speaks12 := false
+	if rng, err := parseSemRange(m.API); err == nil {
+		v12, _ := parseSemver("1.2.0")
+		speaks12 = rng.matches(v12)
+	}
+	switch {
+	case hasCap && !speaks12:
+		return fmt.Errorf("capabilities: %q needs an api range including 1.2.0 (the plugin API it appeared in); api is %q", CapTriageDetector, m.API)
+	case hasCap && len(m.Detectors) == 0:
+		return fmt.Errorf("detectors: required when capabilities declare %q (list every detector the plugin serves: {id, types: [{name, role}]})", CapTriageDetector)
+	case !hasCap && len(m.Detectors) > 0:
+		return fmt.Errorf("detectors: declared without the %q capability; detector.describe and detector.detect require it", CapTriageDetector)
+	}
+	seenDet := map[string]bool{}
+	seenType := map[string]bool{}
+	for i, d := range m.Detectors {
+		if !detectorIDShapeRe.MatchString(d.ID) {
+			return fmt.Errorf("detectors[%d]: id %q must match %s", i, d.ID, detectorIDShapeRe.String())
+		}
+		if seenDet[d.ID] {
+			return fmt.Errorf("detectors[%d]: id %q declared twice", i, d.ID)
+		}
+		seenDet[d.ID] = true
+		if len(d.Types) == 0 {
+			return fmt.Errorf("detectors[%d] (%s): types is required; declare at least one {name: plugin:<slug>, role: primary|suggest}", i, d.ID)
+		}
+		for j, t := range d.Types {
+			where := fmt.Sprintf("detectors[%d].types[%d]", i, j)
+			if !detectorTypeShapeRe.MatchString(t.Name) {
+				return fmt.Errorf("%s: name %q must be a plugin type name, plugin:<slug> with slug [a-z0-9][a-z0-9-]{0,63} (a builtin or js: name belongs to another producer)", where, t.Name)
+			}
+			if t.Role != DetectorRolePrimary && t.Role != DetectorRoleSuggest {
+				return fmt.Errorf("%s: role %q must be primary or suggest", where, t.Role)
+			}
+			if seenType[t.Name] {
+				return fmt.Errorf("%s: type %q declared twice in this manifest", where, t.Name)
+			}
+			seenType[t.Name] = true
+			m.Detectors[i].Types[j].detectorID = d.ID
+		}
+	}
 	return nil
 }
 
@@ -292,6 +392,32 @@ func (m Manifest) DeclaresFormat(formatID string) bool {
 		}
 	}
 	return false
+}
+
+// DeclaresDetector reports whether the manifest declares detector id (the
+// load-time half of provider:triage.detector).
+func (m Manifest) DeclaresDetector(id string) (DetectorDecl, bool) {
+	for _, d := range m.Detectors {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return DetectorDecl{}, false
+}
+
+// DeclaredDetectorType reports whether the manifest declares the type
+// name, with its load-time role and the id of the detector serving it.
+// The ownership question (another loaded plugin declaring the same
+// name) is the HOST's, answered in the describe snapshot — never here.
+func (m Manifest) DeclaredDetectorType(name string) (DetectorTypeDecl, bool) {
+	for _, d := range m.Detectors {
+		for _, t := range d.Types {
+			if t.Name == name {
+				return t, true
+			}
+		}
+	}
+	return DetectorTypeDecl{}, false
 }
 
 // subscribableNames renders SubscribableEvents sorted (error detail).

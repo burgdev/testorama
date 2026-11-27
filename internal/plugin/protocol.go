@@ -45,9 +45,13 @@ import (
 //	         notifications; api-field version negotiation (plugin
 //	         returns what it will speak within both ranges; host sends
 //	         its own range in apiRange).
+//	v1.2.0 — add-detector-plugin-protocol: provider:triage.detector;
+//	         detector.describe (the registration-time descriptor set)
+//	         and detector.detect (batched, Keys-only, never an
+//	         identity); the manifest `detectors:` declaration.
 const (
 	// PluginAPI is the host's CURRENT plugin API version.
-	PluginAPI = "1.1.0"
+	PluginAPI = "1.2.0"
 	// PluginAPIRange is the range of plugin API versions this host can
 	// speak (major-pinned).
 	PluginAPIRange = ">=1.0.0 <2.0.0"
@@ -96,6 +100,15 @@ const (
 	// Analytics provider (gated by provider:analytics.collector).
 	MethodAnalyticsDescribe     = "analytics.describe"     // request
 	MethodAnalyticsForwardEvent = "analytics.forwardEvent" // request
+
+	// Detector provider (gated by provider:triage.detector; plugin API
+	// 1.2.0, add-detector-plugin-protocol). Both are host→plugin requests.
+	// detector.describe is the registration call (once per spawn, after
+	// initialized); detector.detect is the batched Keys-only call. No
+	// notification is added: the progress notification is deliberately
+	// NOT honored for detector.detect (its deadline never moves).
+	MethodDetectorDescribe = "detector.describe" // request → DetectorDescribeResult
+	MethodDetectorDetect   = "detector.detect"   // request → DetectorDetectResult
 
 	// NotifProgress (plugin→host, during format.convert): resets the
 	// convert's deadline. A healthy long convert must never trip the
@@ -504,4 +517,114 @@ type EventDeliverResult struct {
 type eventDeliverResult struct {
 	Accepted bool   `json:"accepted"`
 	Detail   string `json:"detail,omitempty"`
+}
+
+// --- detector provider (add-detector-plugin-protocol; provider:triage.detector) ---
+//
+// A plugin detector is an adapter onto the ONE Detector interface: it
+// DECLARES its detectors in the manifest (the load-time half: ids, type
+// names, roles — known before any process speaks), DESCRIBES them once
+// per spawn (roles repeated, confidence, formula generation, needs, the
+// config schema) and answers DETECT calls with KEYS — readable strings
+// the host alone hashes (the seam law: raw text in, Keys out, never an
+// identity in either direction).
+
+// The describe vocabulary (triage's DetectorType spellings on the wire).
+const (
+	DetectorRolePrimary = "primary" // attach-eligible
+	DetectorRoleSuggest = "suggest" // routing hint only
+
+	DetectorConfidenceHigh   = "high"
+	DetectorConfidenceMedium = "medium"
+
+	DetectorStrictnessMessage   = "message"
+	DetectorStrictnessWindow    = "window"
+	DetectorStrictnessCase      = "case+window"
+	DetectorStrictnessAssertion = "assertion"
+
+	// The needs vocabulary: the raw text fields a detector's formulas read.
+	DetectorNeedStatus    = "status"
+	DetectorNeedMessage   = "message"
+	DetectorNeedTrace     = "trace"
+	DetectorNeedStableKey = "stable_key"
+)
+
+// DetectorDescribeResult answers detector.describe: the plugin's
+// detector set, which MUST equal its manifest declaration (design 2.2).
+type DetectorDescribeResult struct {
+	Detectors []DetectorDescriptor `json:"detectors"`
+}
+
+// DetectorDescriptor is one described plugin detector.
+type DetectorDescriptor struct {
+	ID           string                   `json:"id"`
+	Name         string                   `json:"name"`         // single-line label, at most 80 bytes
+	Description  string                   `json:"description"`  // single line, at most 400 bytes
+	Generation   string                   `json:"generation"`   // the formula generation, [A-Za-z0-9._-]{1,32}
+	Needs        []string                 `json:"needs"`        // subset of status | message | trace | stable_key
+	Types        []DetectorTypeDescriptor `json:"types"`        // the plugin:<slug> types it serves
+	ConfigSchema json.RawMessage          `json:"configSchema"` // null or JSON Schema draft 2020-12, at most 16 KiB
+}
+
+// DetectorTypeDescriptor is one type a described detector serves.
+type DetectorTypeDescriptor struct {
+	Name       string `json:"name"`       // plugin:<slug>, declared in the manifest
+	Role       string `json:"role"`       // primary | suggest; EQUALS the manifest's
+	Confidence string `json:"confidence"` // high | medium
+	Strictness string `json:"strictness"` // message | window | case+window | assertion (a display hint)
+	Warning    string `json:"warning"`    // single line, at most 400 bytes, untrusted text
+}
+
+// DetectorDetectParams is the host→plugin detector.detect request. The
+// host sends ONLY the fields named in the detector's needs: a request
+// entry carries `i` plus its needs, never a result, project, org or case
+// id and never a stored hash or domain tag.
+type DetectorDetectParams struct {
+	Detector   string                  `json:"detector"`
+	Generation string                  `json:"generation"` // the described generation the call keys under
+	Config     json.RawMessage         `json:"config"`     // the group's resolved config; {} when the detector declares no schema
+	Requests   []DetectorDetectRequest `json:"requests"`   // at most 500 entries, 8 MiB of request JSON per call
+}
+
+// DetectorDetectRequest is one batch entry on the wire: the batch-local
+// index plus the declared needs (absent fields were not asked for).
+type DetectorDetectRequest struct {
+	I         int    `json:"i"`
+	Status    string `json:"status,omitempty"`
+	Message   string `json:"message,omitempty"` // truncated to 16 KiB on a rune boundary
+	Trace     string `json:"trace,omitempty"`   // truncated to 16 KiB on a rune boundary
+	StableKey string `json:"stableKey,omitempty"`
+}
+
+// DetectorDetectInput is one result's raw text as the host's caller
+// hands it to the provider — the only shape that can reach the wire, so
+// no identity exists to leak: the provider builds the wire entries from
+// the declared needs alone.
+type DetectorDetectInput struct {
+	Status    string
+	Message   string
+	Trace     string
+	StableKey string
+}
+
+// DetectorDetectResult is the wire answer: the echoed generation plus
+// one entry per answered request. A missing entry, or `facts: []`, is a
+// lawful decline.
+type DetectorDetectResult struct {
+	Generation string                `json:"generation"`
+	Results    []DetectorDetectEntry `json:"results"`
+}
+
+// DetectorDetectEntry is one answered request.
+type DetectorDetectEntry struct {
+	I     int            `json:"i"`
+	Facts []DetectorFact `json:"facts"` // at most 4, one per type
+}
+
+// DetectorFact is one answered fact: a type the plugin owns and a
+// readable Key under the one Key law (non-empty, at most 512 bytes,
+// valid UTF-8 — judged on the RAW wire bytes before decoding).
+type DetectorFact struct {
+	Type string `json:"type"`
+	Key  string `json:"key"`
 }

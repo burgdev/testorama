@@ -35,11 +35,32 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "testplugin build:", err)
 		os.Exit(1)
 	}
-	defer os.RemoveAll(dir)
+	// The exit code is computed first and the directory removed on EVERY
+	// exit path of this function: a deferred RemoveAll never ran past
+	// os.Exit, which used to leak one directory (two binaries) per test
+	// run under TMPDIR. (A SIGKILL — the harness's test timeout — can run
+	// nothing; that is the one exit no code can clean up after.)
+	code := buildTestPluginBins(dir)
+	if code == 0 {
+		code = m.Run()
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		fmt.Fprintf(os.Stderr, "testplugin build: removing %s: %v\n", dir, err)
+		if code == 0 {
+			code = 1 // a leak of this main's own directory is its failure, not a warning
+		}
+	}
+	os.Exit(code)
+}
+
+// buildTestPluginBins builds the two plugin doubles the suite spawns —
+// the testplugin and the reference hello plugin — into dir. It answers
+// the exit code: 0 once both are built.
+func buildTestPluginBins(dir string) int {
 	here, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "testplugin build:", err)
-		os.Exit(1)
+		return 1
 	}
 	root := filepath.Join(here, "..", "..")
 	testPluginBin = filepath.Join(dir, "testplugin")
@@ -52,10 +73,10 @@ func TestMain(m *testing.M) {
 		cmd.Dir = b.wd
 		if out, err := cmd.CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr, "building %s: %v\n%s", b.pkg, err, out)
-			os.Exit(1)
+			return 1
 		}
 	}
-	os.Exit(m.Run())
+	return 0
 }
 
 // --- fixtures -------------------------------------------------------------------
@@ -139,6 +160,16 @@ func (s *auditSink) actions() []string {
 		out[i] = e.Action
 	}
 	return out
+}
+
+// events answers a copy of the collected rows under the sink's lock: the
+// supervise goroutines keep appending after Start returns (the started
+// row follows the transition that wakes Start), so a test must not read
+// the slice itself.
+func (s *auditSink) events() []AuditEvent {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]AuditEvent(nil), s.ev...)
 }
 
 func (s *auditSink) contains(action string) bool {

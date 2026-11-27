@@ -1,5 +1,5 @@
 {
-  "api": "1.1.0",
+  "api": "1.2.0",
   "apiRange": "\u003e=1.0.0 \u003c2.0.0",
   "transport": "JSON-RPC 2.0 over the plugin process's stdin/stdout, one JSON message per line (newline-delimited, same framing family as MCP stdio). stderr is host-captured diagnostics, never protocol. Host→plugin carries requests and notifications; plugin→host carries responses and only the log and progress notifications (plugin→host REQUESTS do not exist in v1; the scoped API client is the named slice-2 extension).",
   "maxWireLine": "64 MiB",
@@ -66,6 +66,17 @@
       ],
       "Since": "1.0.0",
       "Description": "Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals)."
+    },
+    {
+      "Role": "provider",
+      "Resource": "triage",
+      "Qualifier": "detector",
+      "Methods": [
+        "detector.describe",
+        "detector.detect"
+      ],
+      "Since": "1.2.0",
+      "Description": "Defect detection producer: the manifest declares its detectors (detectors:, holding ids, plugin:\u003cslug\u003e types and roles, known at load time before any process speaks); describe (once per spawn) repeats each type's role and adds confidence, the formula generation, the needs and the config schema; detect answers KEYS for a batch of failures. Only the declared needs cross the wire (never a result, project, org or case id, never a stored hash); the host alone hashes. Bounded by the call budget: a progress notification never extends a detect call; three consecutive hangs, crashes or refused describes disable the plugin."
     }
   ],
   "resources": [
@@ -88,6 +99,10 @@
     {
       "Name": "events",
       "Description": "Server events (observer): fire-and-forget delivery with an ack (notification channels)."
+    },
+    {
+      "Name": "triage",
+      "Description": "Triage: defect detection producers (provider). Plugin detectors are declared in the manifest, described at handshake and answer Keys-only detect calls (plugin API 1.2.0)."
     }
   ],
   "timeouts": [
@@ -99,7 +114,7 @@
     {
       "name": "call (default)",
       "default": "5s",
-      "description": "health.check, transform.apply, issueTemplate.prefill, requestEvent.handle, event.deliver, format.describe, analytics.*"
+      "description": "health.check, transform.apply, issueTemplate.prefill, requestEvent.handle, event.deliver, format.describe, analytics.*, detector.describe, detector.detect (a progress notification never extends a detect call)"
     },
     {
       "name": "format.detect",
@@ -117,8 +132,8 @@
       "name": "initialize",
       "kind": "request",
       "direction": "host→plugin",
-      "params": "{\"host\": {\"name\", \"version\"}, \"api\": \"1.1.0\", \"apiRange\": \"\u003e=1.0.0 \u003c2.0.0\", \"capabilities\": [\"provider:results.format\", …]}",
-      "result": "{\"plugin\": {\"id\", \"name\", \"version\"}, \"api\": \"1.1.0\", \"capabilities\": [\"provider:results.format\", …]}",
+      "params": "{\"host\": {\"name\", \"version\"}, \"api\": \"1.2.0\", \"apiRange\": \"\u003e=1.0.0 \u003c2.0.0\", \"capabilities\": [\"provider:results.format\", …]}",
+      "result": "{\"plugin\": {\"id\", \"name\", \"version\"}, \"api\": \"1.2.0\", \"capabilities\": [\"provider:results.format\", …]}",
       "description": "Handshake. Version rule (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 rule). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities are the registry's canonical grammar names (the pre-grammar 1.0.0 bare names were dropped in alpha). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict.",
       "since": "1.0.0"
     },
@@ -257,6 +272,28 @@
       "description": "One server-side analytics event (fire-and-forget: the host drops-and-counts transport errors, never retries).",
       "since": "1.1.0",
       "capability": "provider:analytics.collector",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "detector.describe",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{}",
+      "result": "{\"detectors\": [{\"id\": \"failing-file\", \"name\": \"Failing file\", \"description\": \"…\", \"generation\": \"3\", \"needs\": [\"status\", \"trace\"], \"types\": [{\"name\": \"plugin:failing-file\", \"role\": \"primary\", \"confidence\": \"high\", \"strictness\": \"window\", \"warning\": \"\"}], \"configSchema\": null}]}",
+      "description": "Registration-time detector list, called once per process spawn after initialized. The detector set and every detector's type set MUST equal the manifest's detectors: declaration (extra AND missing entries are refused) and each role must repeat the manifest's. name is at most 80 bytes, description and warning at most 400; all three refuse control characters, line and paragraph separators, zero-width characters and bidirectional overrides and isolates (they render as untrusted single-line text). generation is the formula generation ([A-Za-z0-9._-]{1,32}); needs is a subset of status | message | trace | stable_key; configSchema is null or a JSON Schema in the 2020-12 dialect only. Its $schema, when present, must be https://json-schema.org/draft/2020-12/schema (a trailing # is tolerated, and an absent $schema means the same dialect); any other dialect, including the bare json-schema.org/schema alias, is refused and named. The schema must compile hermetically, sit under 16 KiB and expand to at most 10,000 subschema applications over its reference graph (a reference cycle counted once): a $ref naming a file or a URL is refused, only references inside the schema resolve, and the host reads no file and makes no request on the plugin's behalf. The keywords $dynamicRef and $recursiveRef are refused outright wherever they appear as keywords: a config schema has no use for dynamic recursion, and a reference resolved at validation time cannot be bounded at describe. A plugin cannot claim refines edges. A refused describe is a protocol error: the plugin restarts, and the host breaker disables it on the third consecutive refusal.",
+      "since": "1.2.0",
+      "capability": "provider:triage.detector",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "detector.detect",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"detector\": \"failing-file\", \"generation\": \"3\", \"config\": {}, \"requests\": [{\"i\": 0, \"status\": \"failed\", \"message\": \"…\", \"trace\": \"…\"}]}",
+      "result": "{\"generation\": \"3\", \"results\": [{\"i\": 0, \"facts\": [{\"type\": \"plugin:failing-file\", \"key\": \"failed\\nshop.spec.ts\\n\"}]}]}",
+      "description": "Batched, Keys-only detection. The request carries ONLY the fields named in the detector's needs per request (i plus status | message | trace | stableKey, and never a result, project, org or case id or a stored hash): at most 500 requests and 8 MiB of JSON per call, message and trace truncated to 16 KiB on a rune boundary and stableKey to 512 B. The echoed generation MUST equal the request's. Each fact names a type the plugin owns and a readable Key (non-empty, at most 512 bytes, valid UTF-8 judged on the raw bytes before decoding; an escaped U+FFFD is accepted); at most 4 facts per result and one per type. A missing entry, or facts: [], is a lawful decline. Structural garbage (a wrong shape, a bad i, a generation mismatch, a response over 4 MiB) rejects the batch; content garbage drops the fact or the result; an answer whose every fact is invalid is an error. A progress notification never extends this call's deadline; three consecutive hangs disable the plugin.",
+      "since": "1.2.0",
+      "capability": "provider:triage.detector",
       "timeout": "call (default)"
     },
     {

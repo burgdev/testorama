@@ -20,12 +20,19 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/burgdev/testorama/internal/version"
 )
@@ -95,6 +102,16 @@ type Options struct {
 	// the values ride the private stdio wire via config.deliver, never
 	// the subprocess environment, never the manifest. Nil = no credential.
 	Credential func(pluginID string) (name string, values map[string]string)
+	// OnDetectorDescribe, when set, is called once per process spawn
+	// that REACHED RUNNING with a valid describe, after the credential
+	// step and the state transition (never for a spawn that fails at
+	// the handshake, the describe or the credential step, and never on
+	// a refusal, which is AuditDetectorDescribeRejected): the seam the
+	// server's generation bookkeeping rides (design section 9 compares
+	// EVERY describe, respawns included, against the persisted
+	// last-described generation). It runs on the plugin's supervise
+	// goroutine and must not block.
+	OnDetectorDescribe func(DetectorDescribeEvent)
 }
 
 // Host owns every plugin process. Construct with NewHost, then Load,
@@ -106,6 +123,13 @@ type Host struct {
 
 	mu      sync.Mutex
 	plugins []*pluginState // sorted by id (Load)
+	// detOwners / detKeys are the detector ownership tables of the LOADED
+	// manifest set (design 2.2), recomputed by every Load: type name →
+	// owning plugin id, derived config key → owning producer id. Guarded
+	// by mu. A first Load starts empty; a reload generation inherits the
+	// previous table through InheritDetectorOwners.
+	detOwners map[string]string
+	detKeys   map[string]string
 
 	// heartbeats: the fan-out loop runs at most once per host.
 	heartbeating bool
@@ -200,6 +224,22 @@ type pluginState struct {
 	// negotiated is the plugin API version agreed at handshake ("" =
 	// 1.0.0-era / not yet handshaken).
 	negotiated string
+	// detectors is the CURRENT process's validated detector.describe, each
+	// with the schema the host compiled for it (nil before it answers,
+	// after a refusal and once the process is gone): a describe belongs
+	// to the process that answered it.
+	detectors []describedDetector
+	// epoch numbers this plugin's latest spawn (SpawnEpoch).
+	epoch int64
+	// logLim bounds the plugin's log notifications (G14); logDropped
+	// counts what it refused; logSummaryAt paces the summary line.
+	logLim       logLimiter
+	logDropped   int64
+	logSummaryAt time.Time
+	// garbageAt paces the content-garbage log lines (5.3); garbageHeld
+	// counts the lines a pace window folded into the next one.
+	garbageAt   time.Time
+	garbageHeld int
 	// Dispatch accounting (slice 2a): pending = transform jobs admitted
 	// but not completed; dropped = dead-lettered at admission. Surfaced
 	// in Statuses — the operator-visible DLQ signal.
@@ -292,9 +332,23 @@ func (h *Host) Load(ctx context.Context) error {
 		}
 	}
 	sort.Slice(loaded, func(i, j int) bool { return loaded[i].manifest.ID < loaded[j].manifest.ID })
+	// Detector ownership is a function of the LOADED manifest set (design
+	// 2.2): for each declared type the id-sorted first plugin owns it and
+	// the others read conflict — deterministic, so a reload never flips
+	// owners; each derived config key gets its owner the same way. The
+	// diff against the previous table writes detector.plugin.owner_changed
+	// (a first sight writes nothing).
+	typeOwners, keyOwners := detectorOwners(loaded)
 	h.mu.Lock()
+	prevOwners := h.detOwners
 	h.plugins = loaded
+	h.detOwners, h.detKeys = typeOwners, keyOwners
 	h.mu.Unlock()
+	loadedIDs := make(map[string]bool, len(loaded))
+	for _, p := range loaded {
+		loadedIDs[p.manifest.ID] = true
+	}
+	h.auditOwnerChanges(prevOwners, typeOwners, loadedIDs)
 	return nil
 }
 
@@ -451,11 +505,13 @@ func (p *pluginState) supervise() {
 				return
 			}
 			if p.failuresReachedLimit() {
+				p.auditDescribeRefusal(err, StateDisabled)
 				h.audit(AuditCircuitOpened, p.manifest.ID, string(StateStarting), string(StateDisabled),
 					p.streakDetail("start"))
 				p.disable(err)
 				return
 			}
+			p.auditDescribeRefusal(err, StateRestarting)
 			p.setState(StateRestarting, err.Error())
 			if !p.sleep(backoff) {
 				p.setState(StateStopped, "")
@@ -487,6 +543,10 @@ func (p *pluginState) supervise() {
 			h.audit(AuditStarted, p.manifest.ID, string(StateStarting), string(StateRunning),
 				"version "+p.manifest.Version)
 		}
+		// The describe hook fires HERE and only here: the spawn succeeded
+		// and the plugin is Running, so the generation bookkeeping never
+		// runs for a spawn that failed at any step.
+		p.notifyDetectorDescribe()
 		// Serve until death or stop.
 		select {
 		case <-p.stopCh:
@@ -606,6 +666,24 @@ func (p *pluginState) spawnAndHandshake() (*proc, error) {
 			p.setFormats(out.Formats)
 		}
 	}
+	// Detector registration (plugin API >= 1.2.0, once per spawn): the
+	// describe must equal the manifest and pass design 2.2's validation.
+	// A refusal is a ProtocolError that is NOT permanent (errors.go), so
+	// the supervisor restarts the plugin and the host breaker disables it
+	// on the third consecutive refusal — design 2.1's arc, never an
+	// expiry fallback. A plugin that declares the capability but
+	// negotiated below 1.2.0 is never asked: its types stay declared but
+	// not described (unavailable, transient).
+	if p.manifest.HasCapability(CapTriageDetector) {
+		if NegotiatedAtLeast(pr.NegotiatedAPI(), "1.2.0") {
+			if err := p.registerDetectors(ctx, pr); err != nil {
+				return fail(err)
+			}
+		} else {
+			h.log.Warn("plugin: declares provider:triage.detector but negotiated a plugin API below 1.2.0; detector.describe is never called, and its types stay unavailable until it speaks 1.2.0",
+				"plugin", p.manifest.ID, "api", pr.NegotiatedAPI())
+		}
+	}
 	// Named credential (add-notifications): resolve and push over the wire.
 	// A missing named credential is load-fatal-equivalent at spawn: the
 	// plugin would run half-configured — refuse loudly instead (permanent:
@@ -624,9 +702,22 @@ func (p *pluginState) spawnAndHandshake() (*proc, error) {
 }
 
 // onNotification handles plugin→host notifications ("log" only in v1).
+//
+// G14 (design 5.3): a plugin may flood log lines — thousands per second
+// during a call — and the read loop hands every one to this function, so
+// the per-plugin token bucket sits BEFORE the parse and the log write:
+// 20 lines per second after a burst of 40, the excess dropped and
+// counted (Statuses.LogDropped), one summary line per second at most.
+// The call's deadline, its answer and the host's log memory stay bounded
+// by the bucket, never by the plugin's chattiness.
 func (p *pluginState) onNotification(method string, params json.RawMessage) {
 	if method != NotifLog {
 		p.host.log.Debug("plugin: unknown notification", "plugin", p.manifest.ID, "method", method)
+		return
+	}
+	now := time.Now()
+	if !p.takeLogToken(now) {
+		p.summarizeDroppedLogs(now)
 		return
 	}
 	var entry struct {
@@ -658,6 +749,14 @@ func (p *pluginState) callHook(ctx context.Context, method string, params any) (
 		}
 		return nil, fmt.Errorf("plugin %s: %w", p.manifest.ID, ErrPluginDead)
 	}
+	return p.callProc(ctx, pr, method, params)
+}
+
+// callProc is callHook's budget and accounting half over a process the
+// caller already holds. detector.detect pins the process AND the
+// describe it read under one lock, so a respawn between the two can
+// never send one process's generation to another's.
+func (p *pluginState) callProc(ctx context.Context, pr *proc, method string, params any) (json.RawMessage, error) {
 	timeout := p.callTimeout()
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -734,15 +833,25 @@ func (p *pluginState) disable(err error) {
 	p.lastErr = err.Error()
 	p.lastErrV = err
 	p.proc = nil
+	p.detectors = nil // the process that answered the describe is gone
 	close(p.changed)
 	p.changed = make(chan struct{})
 	p.mu.Unlock()
 }
 
+// setState publishes a state change. Any transition OUT of running
+// drops the current describe: it belongs to the process that answered
+// it, and a state change off running means that process is going or
+// gone (crash, stop, the breaker, an operator disable through the admin
+// API) — the snapshot then reads declared-but-not-described, whatever
+// the reason the plugin is not serving.
 func (p *pluginState) setState(s State, detail string) {
 	p.mu.Lock()
 	p.state = s
 	p.lastErr = detail
+	if s != StateRunning {
+		p.detectors = nil
+	}
 	close(p.changed)
 	p.changed = make(chan struct{})
 	p.mu.Unlock()
@@ -791,12 +900,14 @@ func (p *pluginState) attach(pr *proc) {
 	defer p.mu.Unlock()
 	p.proc = pr
 	p.upSince = time.Now()
+	p.epoch = spawnEpochSeq.Add(1)
 }
 
 func (p *pluginState) detach() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.proc = nil
+	p.detectors = nil // a describe belongs to the process that answered it
 }
 
 func (p *pluginState) setFormats(f []ImportFormat) {
@@ -917,6 +1028,9 @@ type PluginStatus struct {
 	// counts jobs dead-lettered at admission (queue full / stopped).
 	Pending int
 	Dropped int
+	// LogDropped counts the plugin log notifications the per-plugin rate
+	// limit dropped (design 5.3, G14).
+	LogDropped int64
 	// LastHealth is the latest health.check result (zero Status = never
 	// probed), LastHealthAt when it was observed.
 	LastHealth   HealthResult
@@ -935,7 +1049,7 @@ func (h *Host) Statuses() []PluginStatus {
 			API: p.manifest.API, State: p.state, Enabled: p.enabledByConfig(),
 			Caps: p.manifest.Capabilities, Restarts: p.restarts, LastError: p.lastErr,
 			Formats: p.formats, DigestPin: p.opts.Digest,
-			Pending: p.pending, Dropped: p.dropped,
+			Pending: p.pending, Dropped: p.dropped, LogDropped: p.logDropped,
 			LastHealth: p.lastHealth, LastHealthAt: p.lastHealthAt,
 		})
 		p.mu.Unlock()
@@ -1087,4 +1201,764 @@ func minDuration(a, b time.Duration) time.Duration {
 		return a
 	}
 	return b
+}
+
+// --- detector provider surface (add-detector-plugin-protocol) --------------------
+//
+// THE MODEL. A plugin detector is DECLARED in the manifest (ids, type
+// names, roles — known before any process speaks), DESCRIBED once per
+// spawn at registration (design 2.2's full validation) and answered
+// through detector.detect (hooks.go). The host keeps two things:
+//
+//   - THE OWNERSHIP TABLES (Load, above): among the LOADED manifests the
+//     id-sorted first plugin owns a type name and the others read
+//     conflict; each derived config key gets its owner the same way.
+//   - THE DESCRIBE SNAPSHOT: an immutable view built on demand from the
+//     live plugin states (cheap — O(plugins × detectors)). A caller that
+//     needs a stable view holds the value it got and re-reads on host
+//     events; the triage adapter swaps its own pointer on every host
+//     load, reload, enable and disable (design section 3).
+//
+// Liveness is never cached in the snapshot: its state column is read
+// from the plugin state at build time, and the bridge reads the state
+// again on every call.
+
+// spawnEpochSeq numbers every process spawn in THIS process, across
+// host generations: the server builds a NEW host per reload, and a
+// per-host counter would hand a reloaded plugin's first spawn the same
+// epoch its previous generation had — a consumer diffing epochs to
+// decide "same process, keep its record" would keep a dead process's.
+var spawnEpochSeq atomic.Int64
+
+// DetectorTypeState is the state vocabulary the park classifier and the
+// candidates read share — design 2.1's table, one value per declared
+// plugin type.
+type DetectorTypeState string
+
+const (
+	DetectorStateRunning     DetectorTypeState = "running"     // running and validly described
+	DetectorStateStarting    DetectorTypeState = "starting"    // loaded, never started / starting
+	DetectorStateDown        DetectorTypeState = "down"        // restarting (crash backoff) / stopped
+	DetectorStateDisabled    DetectorTypeState = "disabled"    // operator, config, a permanent error or the host breaker
+	DetectorStateConflict    DetectorTypeState = "conflict"    // another loaded plugin owns the name or the key
+	DetectorStateUnavailable DetectorTypeState = "unavailable" // running without a valid describe
+)
+
+// DetectorDescribeEvent is what Options.OnDetectorDescribe receives:
+// the plugin and the describe its fresh process just answered
+// (validated, in the manifest's declared order).
+type DetectorDescribeEvent struct {
+	PluginID  string
+	Detectors []DetectorDescriptor
+}
+
+// DetectorRegistration is one declared detector of one LOADED plugin in
+// the describe snapshot, whatever the plugin's state. The manifest's
+// half (ids, types, roles, the derived key, ownership) is known before
+// any process speaks; the described half (Desc) exists only while the
+// process that answered it is alive.
+type DetectorRegistration struct {
+	PluginID   string
+	DetectorID string
+	// ProducerID is THE one producer id, <pluginId>/<detectorId>: the
+	// stored detector_id, the host-hash domain tag and the breaker and
+	// health key (design section 3). A plugin id is dotted lowercase
+	// with neither "/" nor "_", so it can never equal a js det_ row id.
+	ProducerID string
+	// ConfigKey is the derived policy key (design 2.2): p- plus 16 hex.
+	ConfigKey string
+	// State is the plugin's host state (loaded | starting | running |
+	// restarting | disabled | stopped).
+	State State
+	// KeyOwner is false when another loaded plugin's detector derives
+	// the same key (the id-sorted later one reads conflict).
+	KeyOwner bool
+	// Described: a valid describe answered and its process is alive.
+	Described bool
+	Desc      DetectorDescriptor
+	// Compiled is the configSchema as the HOST compiled it (hermetic, one
+	// dialect, bounded in expansion; nil when the detector declares no
+	// schema). It is what a save-time path validates a config against;
+	// Host.DetectorCompiledSchema answers it for a running plugin.
+	Compiled *jsonschema.Schema
+	Types    []DetectorTypeRegistration
+}
+
+// DetectorTypeRegistration is one declared type in the snapshot.
+type DetectorTypeRegistration struct {
+	Name string
+	// Role is the MANIFEST's role — known before any describe answers.
+	Role string
+	// Owner is false when another loaded plugin owns the name.
+	Owner bool
+	State DetectorTypeState
+}
+
+// DetectorSnapshot is the immutable describe snapshot over every loaded
+// plugin. The same value answers the three readers of design section 3:
+// the family adapter (Types and roles, before any process speaks), the
+// candidates read (the state column) and the save-time config path (the
+// derived-key table).
+type DetectorSnapshot struct {
+	Detectors []DetectorRegistration // plugin id, then manifest order
+	byKey     map[string]int         // derived key → the index of its OWNER
+}
+
+// Type answers the registration and the type entry owning name. When
+// two loaded plugins declare the name, the OWNER answers (the id-sorted
+// first), never the conflict loser.
+func (s *DetectorSnapshot) Type(name string) (DetectorRegistration, DetectorTypeRegistration, bool) {
+	var first DetectorRegistration
+	var firstType DetectorTypeRegistration
+	found := false
+	for _, d := range s.Detectors {
+		for _, t := range d.Types {
+			if t.Name != name {
+				continue
+			}
+			if t.Owner {
+				return d, t, true
+			}
+			if !found {
+				first, firstType, found = d, t, true
+			}
+		}
+	}
+	return first, firstType, found
+}
+
+// ByConfigKey resolves a derived policy key back to its detector
+// (design 2.2's table). A colliding loser is not resolvable through it,
+// and neither is a key whose plugin is gone: that one validates by
+// grammar alone and stays inert, like a removed type's name.
+func (s *DetectorSnapshot) ByConfigKey(key string) (DetectorRegistration, bool) {
+	if i, ok := s.byKey[key]; ok {
+		return s.Detectors[i], true
+	}
+	return DetectorRegistration{}, false
+}
+
+// DetectorSnapshot builds the current describe snapshot (immutable once
+// returned). It reads the host's plugin list and ownership tables under
+// h.mu and each plugin's describe and state under its own lock.
+func (h *Host) DetectorSnapshot() *DetectorSnapshot {
+	h.mu.Lock()
+	ps := append([]*pluginState(nil), h.plugins...)
+	typeOwners, keyOwners := h.detOwners, h.detKeys
+	h.mu.Unlock()
+	snap := &DetectorSnapshot{byKey: map[string]int{}}
+	for _, p := range ps {
+		p.mu.Lock()
+		descs := append([]describedDetector(nil), p.detectors...)
+		st := p.state
+		p.mu.Unlock()
+		for _, d := range p.manifest.Detectors {
+			producer := p.manifest.ID + "/" + d.ID
+			key := DetectorConfigKey(p.manifest.ID, d.ID)
+			reg := DetectorRegistration{
+				PluginID:   p.manifest.ID,
+				DetectorID: d.ID,
+				ProducerID: producer,
+				ConfigKey:  key,
+				State:      st,
+				KeyOwner:   keyOwners[key] == producer,
+				Types:      make([]DetectorTypeRegistration, 0, len(d.Types)),
+			}
+			for i := range descs {
+				if descs[i].Desc.ID == d.ID {
+					reg.Described, reg.Desc, reg.Compiled = true, descs[i].Desc, descs[i].Compiled
+					break
+				}
+			}
+			for _, t := range d.Types {
+				owner := typeOwners[t.Name] == p.manifest.ID
+				reg.Types = append(reg.Types, DetectorTypeRegistration{
+					Name:  t.Name,
+					Role:  t.Role,
+					Owner: owner,
+					State: detectorTypeState(st, owner, reg.KeyOwner, reg.Described),
+				})
+			}
+			if reg.KeyOwner {
+				snap.byKey[key] = len(snap.Detectors)
+			}
+			snap.Detectors = append(snap.Detectors, reg)
+		}
+	}
+	return snap
+}
+
+// detectorTypeState is design 2.1's table: the host state, the
+// ownership and "has this process a valid describe" → the one state a
+// reader sees. A conflict loser reads conflict whatever its process
+// does; a running plugin without a valid describe reads unavailable
+// (transient); loaded and starting read starting; restarting and
+// stopped read down; disabled reads disabled (the only deterministic
+// arm of the table besides conflict).
+func detectorTypeState(host State, owner, keyOwner, described bool) DetectorTypeState {
+	if !owner || !keyOwner {
+		return DetectorStateConflict
+	}
+	switch host {
+	case StateRunning:
+		if described {
+			return DetectorStateRunning
+		}
+		return DetectorStateUnavailable
+	case StateLoaded, StateStarting:
+		return DetectorStateStarting
+	case StateRestarting, StateStopped:
+		return DetectorStateDown
+	case StateDisabled:
+		return DetectorStateDisabled
+	}
+	return DetectorStateDown
+}
+
+// DetectorProviders returns one provider per RUNNING plugin with a
+// valid describe, plugin id order. A loaded, starting, restarting,
+// stopped or disabled plugin exposes none — its types stay OWNED in the
+// snapshot (the bridge attaches a hook for every declaring plugin) and
+// the call refuses through the state the bridge reads per call.
+func (h *Host) DetectorProviders() []DetectorProvider {
+	return collect(h, func(p *pluginState) bool {
+		return p.curState() == StateRunning && p.manifest.HasCapability(CapTriageDetector) && p.describedCount() > 0
+	}, func(p *pluginState) DetectorProvider { return detectorProvider{p: p} })
+}
+
+// SpawnEpoch answers the plugin's latest spawn epoch: positive once the
+// plugin spawned, strictly increasing on every spawn (a crash and its
+// respawn, an operator re-arm, a new host generation), 0 for an unknown
+// plugin. A consumer that caches per-process state keys it on the epoch
+// and resets when it moves (design section 3: a fresh process earns a
+// fresh record).
+func (h *Host) SpawnEpoch(pluginID string) int64 {
+	p := h.find(pluginID)
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.epoch
+}
+
+// InheritDetectorOwners hands the previous host generation's detector
+// ownership table to this one, so its next Load diffs against it and
+// writes detector.plugin.owner_changed when the reload changed an owner
+// (the server builds a NEW host per reload; without the hand-off every
+// load would be a first sight). Call it before Load. A host that
+// already owns a table keeps its own.
+func (h *Host) InheritDetectorOwners(prev *Host) {
+	if prev == nil || prev == h {
+		return
+	}
+	prev.mu.Lock()
+	table := prev.detOwners
+	prev.mu.Unlock()
+	if len(table) == 0 {
+		return
+	}
+	h.mu.Lock()
+	if len(h.detOwners) == 0 {
+		h.detOwners = maps.Clone(table)
+	}
+	h.mu.Unlock()
+}
+
+// DetectorConfigKey derives the policy key a plugin detector's config is
+// stored under (design 2.2): p- plus the first 16 lowercase hex
+// characters of sha256("<pluginId>/<detectorId>") — 18 characters inside
+// the policy's [a-z0-9-] grammar, so no migration and no edit to the
+// grammar check. A one-way label: the host resolves it back through the
+// snapshot's key table, never by parsing.
+func DetectorConfigKey(pluginID, detectorID string) string {
+	sum := sha256.Sum256([]byte(pluginID + "/" + detectorID))
+	return "p-" + hex.EncodeToString(sum[:])[:16]
+}
+
+// detectorOwners computes both ownership tables over the loaded
+// manifests (id-sorted): type name → owning plugin id, derived key →
+// owning producer id. The first declarer owns; the others read conflict.
+func detectorOwners(loaded []*pluginState) (types, keys map[string]string) {
+	keys = detectorKeyTable(loaded, DetectorConfigKey)
+	types = map[string]string{}
+	for _, p := range loaded {
+		for _, d := range p.manifest.Detectors {
+			for _, t := range d.Types {
+				if _, taken := types[t.Name]; !taken {
+					types[t.Name] = p.manifest.ID
+				}
+			}
+		}
+	}
+	return types, keys
+}
+
+// detectorKeyTable derives the config-key table over the loaded
+// manifests: key → owning producer id. The id-sorted first detector
+// deriving a key owns it and a later one reads conflict — a safety net
+// at 64 bits, not an expected event (the collision pin injects keyFn).
+func detectorKeyTable(loaded []*pluginState, keyFn func(pluginID, detectorID string) string) map[string]string {
+	ps := append([]*pluginState(nil), loaded...)
+	sort.SliceStable(ps, func(i, j int) bool { return ps[i].manifest.ID < ps[j].manifest.ID })
+	keys := map[string]string{}
+	for _, p := range ps {
+		for _, d := range p.manifest.Detectors {
+			key := keyFn(p.manifest.ID, d.ID)
+			if _, taken := keys[key]; !taken {
+				keys[key] = p.manifest.ID + "/" + d.ID
+			}
+		}
+	}
+	return keys
+}
+
+// auditOwnerChanges writes detector.plugin.owner_changed for every type
+// whose owner changed between the previous table and this load, in the
+// words that fit the cause (design 2.2's ruling): a REMOVAL when the
+// former owner's manifest is gone, an ADDITION when a newly loaded
+// plugin sorts first and takes the type while the former owner still
+// declares it (and reads conflict). A first sight is not a change.
+func (h *Host) auditOwnerChanges(prev, next map[string]string, loaded map[string]bool) {
+	for _, typ := range sortedMapKeys(next) {
+		old, had := prev[typ]
+		owner := next[typ]
+		if !had || old == owner {
+			continue
+		}
+		detail := fmt.Sprintf("detector type %s: %s no longer declares it; %s owns it among the loaded manifests (facts stored under %s's producer ids never match under the new owner's)",
+			typ, old, owner, old)
+		if loaded[old] {
+			detail = fmt.Sprintf("detector type %s: %s is newly loaded and sorts first among the loaded manifests, so it takes the type; %s still declares it and reads conflict (facts stored under %s's producer ids never match under the new owner's)",
+				typ, owner, old, old)
+		}
+		h.audit(AuditDetectorOwnerChanged, owner, old, owner, detail)
+	}
+}
+
+func sortedMapKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// --- registration: the describe at handshake --------------------------------------
+
+// auditDescribeRefusal writes plugin.detector_describe_rejected when err
+// is a refused detector.describe — once per refused spawn, naming the
+// state the plugin takes next (restarting, or disabled when this refusal
+// opened the breaker). Any other start failure is not audited here.
+func (p *pluginState) auditDescribeRefusal(err error, next State) {
+	var dse *DetectorDescribeError
+	if !errors.As(err, &dse) {
+		return
+	}
+	p.host.audit(AuditDetectorDescribeRejected, p.manifest.ID, string(StateStarting), string(next), dse.ProtocolError.Detail)
+}
+
+// registerDetectors calls detector.describe once for this spawn and
+// stores the validated set. Every failure is a DetectorDescribeError —
+// a ProtocolError, never permanent (errors.go) — carrying the plugin's
+// stderr tail; the supervisor restarts the plugin and the host breaker
+// disables it on the third consecutive refusal (design 2.1's arc).
+// registerDetectors calls detector.describe once for this spawn and
+// stores the validated set, each detector with the schema the host
+// compiled for it. Every failure is a DetectorDescribeError, a
+// ProtocolError that is never permanent (errors.go), carrying the
+// plugin's stderr tail; the supervisor restarts the plugin and the host
+// breaker disables it on the third consecutive refusal (design 2.1's
+// arc). The describe hook is NOT fired here: see notifyDetectorDescribe.
+func (p *pluginState) registerDetectors(ctx context.Context, pr *proc) error {
+	refuse := func(detail string) error {
+		return &DetectorDescribeError{ProtocolError: &ProtocolError{
+			PluginID: p.manifest.ID,
+			Detail:   capDetail(fmt.Sprintf("%s refused: %s", MethodDetectorDescribe, detail)),
+			Stderr:   pr.StderrTail(),
+		}}
+	}
+	raw, err := pr.call(ctx, MethodDetectorDescribe, map[string]any{})
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return refuse(fmt.Sprintf("no answer within the handshake budget (%s)", p.host.opts.HandshakeTimeout))
+		}
+		return refuse(err.Error())
+	}
+	descs, verr := validateDetectorDescribe(p.manifest, raw, pr.StderrTail())
+	if verr != nil {
+		var pe *ProtocolError
+		if errors.As(verr, &pe) {
+			return &DetectorDescribeError{ProtocolError: pe}
+		}
+		return refuse(verr.Error())
+	}
+	p.setDetectors(descs)
+	return nil
+}
+
+// notifyDetectorDescribe fires Options.OnDetectorDescribe for a spawn
+// that just reached Running with a valid describe. It runs on the
+// supervise goroutine AFTER the credential step and the state
+// transition (the review of record, W-4: fire after success), so the
+// generation bookkeeping never runs for a spawn that failed at any step
+// (handshake, describe, credential) or lost a disable that landed
+// mid-spawn. The hook must not block.
+func (p *pluginState) notifyDetectorDescribe() {
+	fn := p.host.opts.OnDetectorDescribe
+	if fn == nil {
+		return
+	}
+	p.mu.Lock()
+	descs := make([]DetectorDescriptor, 0, len(p.detectors))
+	for _, d := range p.detectors {
+		descs = append(descs, d.Desc)
+	}
+	p.mu.Unlock()
+	if len(descs) == 0 {
+		return
+	}
+	fn(DetectorDescribeEvent{PluginID: p.manifest.ID, Detectors: descs})
+}
+
+// DetectorCompiledSchema answers the schema the host compiled for one
+// described detector of a RUNNING plugin: the very schema the host's own
+// compile produced (the refusing loader, the hierarchical base, the one
+// dialect and the expansion bound), so a save-time path validates a
+// config against it without compiling the text a second time (the
+// triage lane's second hermetic compile would drift from this one).
+// ok is false for an unknown plugin, a plugin that is not running with
+// a valid describe, or a detector it does not describe; ok is true with
+// a nil schema for a described detector that declares no config schema.
+// The value is immutable and safe for concurrent use (the validator
+// keeps a validation's state in its own validator value, never in the
+// schema) and it stays valid after the plugin respawns or the host
+// stops: a later describe answers a new value, the old one still works.
+func (h *Host) DetectorCompiledSchema(pluginID, detectorID string) (*jsonschema.Schema, bool) {
+	p := h.find(pluginID)
+	if p == nil {
+		return nil, false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.state != StateRunning {
+		return nil, false
+	}
+	for _, d := range p.detectors {
+		if d.Desc.ID == detectorID {
+			return d.Compiled, true
+		}
+	}
+	return nil, false
+}
+
+func (p *pluginState) setDetectors(d []describedDetector) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.detectors = d
+}
+
+// describedCount answers how many detectors the current process
+// described (0 before the answer, after a refusal, once it is gone).
+func (p *pluginState) describedCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.detectors)
+}
+
+// wireDetector and wireDetectorType are the describe's decode shapes.
+// refines is decoded RAW so its mere presence can be refused; every
+// other unknown field is tolerated (the wire-tolerant side).
+type wireDetector struct {
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	Description  string             `json:"description"`
+	Generation   string             `json:"generation"`
+	Needs        []string           `json:"needs"`
+	Types        []wireDetectorType `json:"types"`
+	ConfigSchema json.RawMessage    `json:"configSchema"`
+}
+
+type wireDetectorType struct {
+	Name       string          `json:"name"`
+	Role       string          `json:"role"`
+	Confidence string          `json:"confidence"`
+	Strictness string          `json:"strictness"`
+	Warning    string          `json:"warning"`
+	Refines    json.RawMessage `json:"refines"`
+}
+
+// detectorGenerationRe pins the formula generation (DetectorGenerationCap
+// is its length — keep the two in step).
+var detectorGenerationRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
+
+var detectorNeeds = map[string]bool{
+	DetectorNeedStatus: true, DetectorNeedMessage: true, DetectorNeedTrace: true, DetectorNeedStableKey: true,
+}
+
+var detectorStrictnesses = map[string]bool{
+	DetectorStrictnessMessage: true, DetectorStrictnessWindow: true,
+	DetectorStrictnessCase: true, DetectorStrictnessAssertion: true,
+}
+
+// validateDetectorDescribe is design 2.2's full validation of one
+// detector.describe answer against the manifest. Any failure is a
+// ProtocolError naming the field; the plugin never reaches running for
+// detection on a refused describe. The detector set and every type set
+// must EQUAL the manifest's declaration (extra AND missing refuse);
+// the role repeats the manifest's; confidence, strictness, needs and
+// the generation are the vocabularies; the three rendered strings are
+// capped and clean; the schema compiles hermetically, in the one
+// dialect, bounded in expansion; a plugin cannot claim refines. The
+// answer is the validated set in the manifest's declared order, each
+// detector with the schema the host compiled for it.
+//
+// Every plugin-supplied value a refusal repeats goes through echo
+// (quoted, 64 bytes) and every detail through capDetail (the review of
+// record, W-2): a plugin's bytes never ride into the audit table
+// unbounded, and a value that is only named (refines) is not echoed.
+func validateDetectorDescribe(m Manifest, raw json.RawMessage, stderr string) ([]describedDetector, error) {
+	perr := func(field, format string, a ...any) error {
+		return &ProtocolError{PluginID: m.ID, Stderr: stderr,
+			Detail: capDetail(fmt.Sprintf("%s refused (%s): %s", MethodDetectorDescribe, field, fmt.Sprintf(format, a...)))}
+	}
+	declared := func() string {
+		ids := make([]string, 0, len(m.Detectors))
+		for _, d := range m.Detectors {
+			ids = append(ids, d.ID)
+		}
+		return strings.Join(ids, ", ")
+	}
+	if len(raw) > DetectorMaxResponseBytes {
+		return nil, perr("result", "%d bytes, over the %d MiB cap", len(raw), DetectorMaxResponseBytes>>20)
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		return nil, perr("result", "not a JSON object: %v", err)
+	}
+	listed, ok := top["detectors"]
+	if !ok || string(listed) == "null" {
+		return nil, perr("detectors", "the describe lists no detectors; the manifest declares %s", declared())
+	}
+	var wire []wireDetector
+	if err := json.Unmarshal(listed, &wire); err != nil {
+		return nil, perr("detectors", "not a detector list (%v); the manifest declares %s", err, declared())
+	}
+	if len(wire) == 0 {
+		return nil, perr("detectors", "the describe lists no detectors; the manifest declares %s", declared())
+	}
+	byID := map[string]describedDetector{}
+	for i, d := range wire {
+		where := fmt.Sprintf("detectors[%d]", i)
+		if _, dup := byID[d.ID]; dup {
+			return nil, perr(where+".id", "detector %s is listed twice", echo(d.ID))
+		}
+		decl, ok := m.DeclaresDetector(d.ID)
+		if !ok {
+			return nil, perr(where+".id", "detector %s is not declared in the manifest (declares %s)", echo(d.ID), declared())
+		}
+		if err := cleanDetectorText(perr, where+".name", d.Name, DetectorNameCap, true); err != nil {
+			return nil, err
+		}
+		if err := cleanDetectorText(perr, where+".description", d.Description, DetectorDescriptionCap, false); err != nil {
+			return nil, err
+		}
+		if !detectorGenerationRe.MatchString(d.Generation) {
+			return nil, perr(where+".generation", "%s must be 1 to 32 characters of [A-Za-z0-9._-] (the formula generation)", echo(d.Generation))
+		}
+		needs := make([]string, 0, len(d.Needs))
+		for _, n := range d.Needs {
+			if !detectorNeeds[n] {
+				return nil, perr(where+".needs", "%s is not one of status | message | trace | stable_key", echo(n))
+			}
+			if !containsStr(needs, n) {
+				needs = append(needs, n)
+			}
+		}
+		compiled, cerr := compileDetectorSchemaCompiled(d.ConfigSchema)
+		if cerr != nil {
+			return nil, perr(where+".configSchema", "%v", cerr)
+		}
+		seenType := map[string]bool{}
+		types := make([]DetectorTypeDescriptor, 0, len(d.Types))
+		for j, t := range d.Types {
+			tw := fmt.Sprintf("%s.types[%d]", where, j)
+			declT, ok := m.DeclaredDetectorType(t.Name)
+			if !ok || declT.DetectorID() != d.ID {
+				return nil, perr(tw+".name", "type %s is not declared by detector %s in the manifest", echo(t.Name), echo(d.ID))
+			}
+			if t.Role != DetectorRolePrimary && t.Role != DetectorRoleSuggest {
+				return nil, perr(tw+".role", "%s is not primary or suggest", echo(t.Role))
+			}
+			if t.Role != declT.Role {
+				return nil, perr(tw+".role", "%s differs from the manifest's %q for %s", echo(t.Role), declT.Role, t.Name)
+			}
+			if t.Confidence != DetectorConfidenceHigh && t.Confidence != DetectorConfidenceMedium {
+				return nil, perr(tw+".confidence", "%s is not high or medium", echo(t.Confidence))
+			}
+			if !detectorStrictnesses[t.Strictness] {
+				return nil, perr(tw+".strictness", "%s is not one of message | window | case+window | assertion", echo(t.Strictness))
+			}
+			if err := cleanDetectorText(perr, tw+".warning", t.Warning, DetectorWarningCap, false); err != nil {
+				return nil, err
+			}
+			if len(t.Refines) > 0 && string(t.Refines) != "null" {
+				return nil, perr(tw+".refines", "a plugin cannot claim refinement edges (RULING R6)")
+			}
+			seenType[t.Name] = true
+			types = append(types, DetectorTypeDescriptor{Name: t.Name, Role: t.Role, Confidence: t.Confidence, Strictness: t.Strictness, Warning: t.Warning})
+		}
+		for _, declT := range decl.Types {
+			if !seenType[declT.Name] {
+				return nil, perr(where+".types", "the manifest declares type %s for this detector but the describe does not list it (extra or missing entries refuse)", declT.Name)
+			}
+		}
+		schema := d.ConfigSchema
+		if len(schema) == 0 || string(schema) == "null" {
+			schema = nil
+		}
+		byID[d.ID] = describedDetector{
+			Desc:     DetectorDescriptor{ID: d.ID, Name: d.Name, Description: d.Description, Generation: d.Generation, Needs: needs, Types: types, ConfigSchema: schema},
+			Compiled: compiled,
+		}
+	}
+	out := make([]describedDetector, 0, len(m.Detectors))
+	for _, d := range m.Detectors {
+		dd, ok := byID[d.ID]
+		if !ok {
+			return nil, perr("detectors", "the manifest declares detector %q but the describe does not list it (extra or missing entries refuse)", d.ID)
+		}
+		out = append(out, dd)
+	}
+	return out, nil
+}
+
+// cleanDetectorText is design 2.2's text law for the three rendered
+// strings: a byte cap (bytes, not runes) and NO control character
+// (Unicode Cc, newline and tab included: these are single-line labels),
+// NO line or paragraph separator (U+2028, U+2029), NO zero-width
+// character (U+200B to U+200D, U+2060 to U+2064, U+FEFF) and NO
+// bidirectional override, isolate or mark, so a plugin can never break,
+// reorder or hide the text an operator's tenants read.
+func cleanDetectorText(perr func(field, format string, a ...any) error, field, s string, max int, required bool) error {
+	if s == "" {
+		if required {
+			return perr(field, "is empty (a single-line label)")
+		}
+		return nil
+	}
+	if len(s) > max {
+		return perr(field, "%d bytes, over the %d-byte cap", len(s), max)
+	}
+	for i, r := range s {
+		switch {
+		case unicode.IsControl(r):
+			return perr(field, "control character U+%04X at byte %d (these are single-line labels)", r, i)
+		case r == 0x2028 || r == 0x2029:
+			return perr(field, "line or paragraph separator U+%04X at byte %d (these are single-line labels)", r, i)
+		case detectorZeroWidth(r):
+			return perr(field, "zero-width character U+%04X at byte %d (a plugin cannot break, reorder or hide the text its readers see)", r, i)
+		case detectorBidiControl(r):
+			return perr(field, "bidirectional character U+%04X at byte %d (a plugin cannot reorder or hide the text its readers see)", r, i)
+		}
+	}
+	return nil
+}
+
+// detectorZeroWidth reports the zero-width characters of design 2.2's
+// list: U+200B to U+200D, U+2060 to U+2064 and U+FEFF.
+func detectorZeroWidth(r rune) bool {
+	return (r >= 0x200B && r <= 0x200D) || (r >= 0x2060 && r <= 0x2064) || r == 0xFEFF
+}
+
+// detectorBidiControl reports the bidirectional overrides, isolates and
+// marks of design 2.2's list: U+202A to U+202E, U+2066 to U+2069,
+// U+200E, U+200F and U+061C.
+func detectorBidiControl(r rune) bool {
+	switch {
+	case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+		return true
+	case r == 0x200E, r == 0x200F, r == 0x061C:
+		return true
+	}
+	return false
+}
+
+// --- the per-plugin log rate limit (G14) --------------------------------------------
+
+// takeLogToken draws one token from the plugin's log bucket; a refused
+// draw is counted as a dropped line.
+func (p *pluginState) takeLogToken(now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.logLim.allow(now) {
+		return true
+	}
+	p.logDropped++
+	return false
+}
+
+// summarizeDroppedLogs writes "plugin log lines dropped: N" at most once
+// per second per plugin (the first drop is announced at once).
+func (p *pluginState) summarizeDroppedLogs(now time.Time) {
+	p.mu.Lock()
+	if !p.logSummaryAt.IsZero() && now.Sub(p.logSummaryAt) < time.Second {
+		p.mu.Unlock()
+		return
+	}
+	p.logSummaryAt = now
+	n := p.logDropped
+	p.mu.Unlock()
+	p.host.log.Warn("plugin: log lines dropped: "+itoa64(n), "plugin", p.manifest.ID)
+}
+
+// logLimiter is the per-plugin token bucket for log notifications
+// (design 5.3, G14): a burst of 40 lines, then 20 per second. The zero
+// value is a full bucket.
+type logLimiter struct {
+	tokens float64
+	last   time.Time // zero = never drawn from
+}
+
+const (
+	logBurst     = 40
+	logPerSecond = 20
+)
+
+func newLogLimiter() *logLimiter { return &logLimiter{} }
+
+// allow answers whether one line may be logged at now, refilling from
+// the time elapsed since the last draw (never past the burst).
+func (l *logLimiter) allow(now time.Time) bool {
+	if l.last.IsZero() {
+		l.tokens = logBurst
+	} else {
+		l.tokens = math.Min(logBurst, l.tokens+now.Sub(l.last).Seconds()*logPerSecond)
+	}
+	l.last = now
+	if l.tokens < 1 {
+		return false
+	}
+	l.tokens--
+	return true
+}
+
+// logGarbage writes one rate-limited line per plugin per second for
+// content garbage the host dropped (design 5.3: "logs rate-limited") —
+// a plugin answering garbage on every batch must not flood the log. The
+// next line carries how many it folded in.
+func (p *pluginState) logGarbage(detail string) {
+	now := time.Now()
+	p.mu.Lock()
+	if !p.garbageAt.IsZero() && now.Sub(p.garbageAt) < time.Second {
+		p.garbageHeld++
+		p.mu.Unlock()
+		return
+	}
+	held := p.garbageHeld
+	p.garbageHeld = 0
+	p.garbageAt = now
+	p.mu.Unlock()
+	p.host.log.Warn("plugin: "+detail, "plugin", p.manifest.ID, "held", held)
 }

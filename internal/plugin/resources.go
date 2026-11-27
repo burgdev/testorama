@@ -48,6 +48,7 @@ const (
 	CapResultsTransform   = "hook:results.transform"       // ingest batches
 	CapRequestsGate       = "hook:requests.gate"           // allow/deny/suggest
 	CapEventsObserve      = "observer:events"              // event consumers
+	CapTriageDetector     = "provider:triage.detector"     // defect detection producers (plugin API 1.2.0)
 )
 
 // Resource is one entry of the resource registry — the shared
@@ -85,6 +86,7 @@ var registryResources = []Resource{
 	{Name: "analytics", Description: "Product analytics collectors (provider): script injection proposals and server-side event forwarding."},
 	{Name: "requests", Description: "In-flight mutation gates (hook): allow/deny/suggest verdicts on triage operations."},
 	{Name: "events", Description: "Server events (observer): fire-and-forget delivery with an ack (notification channels)."},
+	{Name: "triage", Description: "Triage: defect detection producers (provider). Plugin detectors are declared in the manifest, described at handshake and answer Keys-only detect calls (plugin API 1.2.0)."},
 }
 
 // registryCapabilities is the closed capability set. Unknown grammar
@@ -127,6 +129,12 @@ var registryCapabilities = []CapabilitySpec{
 		Methods:     []string{MethodEventDeliver},
 		Since:       "1.0.0",
 		Description: "Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals).",
+	},
+	{
+		Role: RoleProvider, Resource: "triage", Qualifier: "detector",
+		Methods:     []string{MethodDetectorDescribe, MethodDetectorDetect},
+		Since:       "1.2.0",
+		Description: "Defect detection producer: the manifest declares its detectors (detectors:, holding ids, plugin:<slug> types and roles, known at load time before any process speaks); describe (once per spawn) repeats each type's role and adds confidence, the formula generation, the needs and the config schema; detect answers KEYS for a batch of failures. Only the declared needs cross the wire (never a result, project, org or case id, never a stored hash); the host alone hashes. Bounded by the call budget: a progress notification never extends a detect call; three consecutive hangs, crashes or refused describes disable the plugin.",
 	},
 }
 
