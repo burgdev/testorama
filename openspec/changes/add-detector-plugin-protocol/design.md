@@ -877,6 +877,27 @@ service port; the plugin row is a new type, not an edit), and
 its grammar unedited). `breaker.go` and `host_hash.go` stay untouched on purpose
 (the plugin path feeds them as they are).
 
+THE ONE NAMED EXCEPTION (ruled after the triage lane's report, before
+its review): `internal/triage/jsdetector.go`, the PLUGIN branch only
+of `asyncIdentityFor`. On the read path a hook-owned type's `fp_gen`
+was computed as the marker's generation, so a fact stored under
+`p<gen>.g<marker>` was never found, and two spec scenarios ("Recovery
+re-drives the park", "A supplement composes with the plugin match")
+were red on exactly that. The branch that resolves a plugin type's
+identity may call the plugin identity resolver (or route through
+`asyncIdentityTx`); the JS branch stays byte-identical and pinned by
+the existing JS suites; no other line of the file changes. Zone T owns
+that branch for this change.
+
+ONE COMPILE (ruled the same way). The host compiles a described
+`configSchema` at describe, hermetically, under the dialect rule and
+the expansion bound (G15, G16). The save-time path REUSES that compiled
+schema through an accessor on the host's snapshot (zone P adds it) and
+never compiles the text again: two hermetic compiles would drift, and
+the second would not know the first's bounds. Until the accessor
+lands, a local hermetic compile with its own validation-time bound is
+the interim, and it is removed when the accessor is used.
+
 ## 11. Deferrals, with the reason
 
 - A plugin PREVIEW (merge and split counts before enabling): it would
@@ -943,6 +964,7 @@ The vocabulary gate stays green.
 | 9 R12 contradicts the umbrella | section 9 (the event, the marker's generation leg), section 10, spec delta (plugins), tasks 4 and 6 |
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
 | the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
+| the triage lane's report: a read-path identity gap blocks two scenarios; the schema compiled twice | section 10 (the named exception in `asyncIdentityFor`'s plugin branch; ONE COMPILE through a host accessor); tasks 3 and 4 |
 | the wire's review of record (opus): an exponential schema must be refused at describe; refusal details reach the audit table unbounded; the owner-changed text when a plugin is added; a held handle can call a starting process; the doc comment | section 5.3 G16; section 2.2 (the ownership ruling; the zero-width and separator refusal), section 5.2 F4 (the arc, not `unavailable`); spec delta (plugins), the expansion requirement; tasks 1 and 2 |
 | R3 (detect wire only), R4 (`pr.call`), R5 (probe accounting), R10 (arm order), R11 (adversary), R12 (overruled) | sections 4.1, 4.2, 5.2, 5.4, 8, 9 |
 
