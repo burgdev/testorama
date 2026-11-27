@@ -95,12 +95,17 @@ The system SHALL compile a described `configSchema` hermetically: a `$ref` namin
 
 ### Requirement: A described config schema is bounded in expansion
 
-The system SHALL refuse, at registration and with the plugin following the restarting-then-disabled arc, a described `configSchema` whose memoized expansion over its subschema and reference graph exceeds 10,000 nodes, counting a reference cycle once; a schema within the bound SHALL compile and validate in time bounded by that expansion.
+The system SHALL refuse, at registration and with the plugin following the restarting-then-disabled arc, a described `configSchema` whose memoized expansion over its subschema and reference graph exceeds 10,000 nodes, counting a reference cycle once; a schema within the bound SHALL compile and validate in time bounded by that expansion. A `$dynamicRef` or `$recursiveRef` keyword SHALL be refused outright: the validator resolves it at validation time, out of the expansion model's reach, and a config schema has no use for dynamic recursion.
 
 #### Scenario: A reference-doubling chain
 
 - **WHEN** a described `configSchema` is a 20-level chain where each level is `allOf` of two references to the next
 - **THEN** the describe is refused with the expansion named, and no config is ever validated against it
+
+#### Scenario: A dynamic reference chain
+
+- **WHEN** a described `configSchema` builds its doubling through `$dynamicRef` and `$dynamicAnchor`, so that every static reference lands on a cheap local anchor while the dynamic one lands on the next level
+- **THEN** the describe is refused with the keyword named, whatever its computed expansion
 
 #### Scenario: A recursive reference within the bound
 
