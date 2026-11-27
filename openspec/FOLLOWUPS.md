@@ -128,6 +128,15 @@ under an oversubscribed host and a budget ends it. The in-process pool
 tests have no widened clocks. Not a code regression; the gate's
 parallelism and the tests' budgets disagree.
 
+## A server message spliced mid-sentence: the candidates 503
+
+The detector-registry fallback answers a message that begins in lowercase
+("... still work. the detector registry is not wired"), and the policy
+picker's editor splices it into the middle of a sentence. Predates the
+editor (the unwired fallback in `routes_detectors.go`). Fix on the
+server: a full sentence starting with a capital, phrased to stand alone.
+Found by the opus spot-check of the editor's polish round (2026-11-27).
+
 ## Three classification-ledger laws red since the icon follow-ups (RESOLVED at `fef09d78`)
 
 Resolved by the change `fix-icon-ledgers`: the ledgers and the caret
