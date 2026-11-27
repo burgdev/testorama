@@ -81,7 +81,7 @@ function stripComments(text: string): string {
  *   PatternEditor      .pat-splitmark (the "split" auxiliary mark
  *                      chip — sentence case since FX-4)
  *   ServerPreview      .svp-rids (mono run ids)
- *   RegistryLane       .rl-caret + .rl-group-caret (chevron glyphs)
+ *   RegistryLane       (none: the .rl-caret chevrons are TorIcon chevron-down at the 12 rung, not typed glyphs; fix-icon-ledgers)
  *   RegistryRow        .ovr ("override" pattern-source mark) + .kind
  *                      (the M10 kind suffix chip, the sweep's own
  *                      11px license: an auxiliary mark chip on
@@ -172,7 +172,7 @@ const LEDGER: Record<string, [number, number]> = {
   // its label — controls are content). fix-audit-cluster-1 S-C6: the
   // never-visible group-by dropdown fallback died with its .rl-group-caret
   // aux glyph — aux 2→1
-  'components/defects/RegistryLane.vue': [1, 4],
+  'components/defects/RegistryLane.vue': [0, 4],
   // fix-defect-list-ux asks 1+2: +2 aux (.idc became the badge chip at
   // the licensed 2xs id step; the compact tier's .facts steps down),
   // +1 content (the facts line itself reads min)

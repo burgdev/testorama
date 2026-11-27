@@ -149,9 +149,13 @@ describe('the tile budget (findings 9-10)', () => {
 // ── finding 11: THE 12PX FLOOR ───────────────────────────────────────────
 
 describe('the fn subtitles read the 12px floor (finding 11, L13)', () => {
-  it('CasesView: the row subtitle + the caret glyph read --tor-text-min (12px inside .tor-type-v1 too)', () => {
+  it('CasesView: the row subtitle reads --tor-text-min; the caret is a TorIcon chevron-down at the 12px rung (no typed glyph)', () => {
     const css = src('src/views/CasesView.vue')
     expect(css).toMatch(/\.crow-sub\s*{[^}]*font-size:\s*var\(--tor-text-min\)/s)
-    expect(css).toMatch(/\.groupsel-caret\s*{[^}]*font-size:\s*var\(--tor-text-min\)/s)
+    // the caret: a wrapper span holding the registry's chevron-down at the 12 rung
+    expect(css).toMatch(/<span class="groupsel-caret"[^>]*>\s*<TorIcon name="chevron-down" :size="12" \/>\s*<\/span>/)
+    // ...and the wrapper never types a glyph below the floor
+    const wrap = css.match(/\.groupsel-caret\s*{([^}]*)}/s)?.[1] ?? ''
+    expect(wrap).not.toMatch(/font-size:\s*(?!var\(--tor-text-min\))/)
   })
 })

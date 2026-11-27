@@ -45,7 +45,7 @@ const LEDGER: Record<string, [number, number]> = {
   // labels, the filtered count line, the queue row's Confirm verb, the
   // empty state's Show all action, and the run-scoped tests heading
   // pair — every one a label or action that matters)
-  'src/views/TestRunReportView.vue': [5, 10],
+  'src/views/TestRunReportView.vue': [4, 10], // -1 aux: the .rp-caret typed glyph became a TorIcon chevron-down at the 12 rung (fix-icon-ledgers)
   'src/views/TestRunCompareView.vue': [1, 0],
   'src/views/CompareResultsView.vue': [1, 0],
   'src/components/report/CompareSection.vue': [5, 9], // +1: the compact stack's BASE/CURRENT row labels (fix-b1b-musts B1B-02, tertiary side markers)
@@ -60,7 +60,7 @@ const LEDGER: Record<string, [number, number]> = {
   // buttons (controls: the depth labels the reader clicks) and its
   // honest cap note (a line that says what happened); 2xs keeps the
   // skeleton/count auxiliaries
-  'src/components/report/ResultsTreeSidebar.vue': [2, 3],
+  'src/components/report/ResultsTreeSidebar.vue': [1, 3], // -1 aux: the .tree-menu-caret typed glyph became a TorIcon chevron-down at the 12 rung (fix-icon-ledgers)
   // fix-report-defects-ux task 3 → fix-defect-surfaces-2 A: the test's
   // defect surface reshaped COMPACT (collapsed lists, the DFC id chip,
   // the row actions) — all content (the rows, the id, the actions);
