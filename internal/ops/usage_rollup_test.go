@@ -134,9 +134,12 @@ func TestUsageHistoryAll(t *testing.T) {
 	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	day1 := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
-	day2 := time.Date(2026, 11, 10, 11, 0, 0, 0, time.UTC)
-	dayOld := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC) // outside the 14d window
+	// Seeded relative to the clock: UsageHistoryAll reads time.Now()
+	// directly (no seam), so fixed dates rot out of the window.
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	day1 := today.AddDate(0, 0, -2).Add(10 * time.Hour)
+	day2 := today.AddDate(0, 0, -1).Add(11 * time.Hour)
+	dayOld := today.AddDate(0, 0, -30).Add(10 * time.Hour) // outside the 14d window
 	for _, p := range []string{"pa", "pb"} {
 		if _, err := d.Write.ExecContext(ctx, d.Rebind(
 			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`),
@@ -163,7 +166,7 @@ func TestUsageHistoryAll(t *testing.T) {
 	if len(hist["pa"]) != 2 {
 		t.Fatalf("pa series = %+v, want 2 points in the window", hist["pa"])
 	}
-	if hist["pa"][0].Day != "2026-11-09" || hist["pa"][1].Day != "2026-11-10" {
+	if want1, want2 := day1.Format("2006-01-02"), day2.Format("2006-01-02"); hist["pa"][0].Day != want1 || hist["pa"][1].Day != want2 {
 		t.Fatalf("pa series must be oldest-first: %+v", hist["pa"])
 	}
 	if len(hist["pb"]) != 2 || hist["pb"][1].BlobBytes != 50 {

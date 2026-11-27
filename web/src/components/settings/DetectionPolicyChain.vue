@@ -455,15 +455,21 @@ const sentence = computed(() => policySentence(props.view, props.candidates))
    aligned however long the id is; the 390 layout below wraps instead */
 @media (min-width: 641px) {
   .dpc-list {
-    max-width: 760px;
+    max-width: 840px;
   }
+  /* the 1fr column is a real box: a nowrap text longer than it used to spill into the gap and
+     touch Move up (measured -1px at 1440 on plugin:long-named-plugin-for-triage), so it clips
+     inside its column and the column gap below always holds */
   .dpc-conf {
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .dpc-row {
     display: grid;
     grid-template-columns: auto max-content minmax(0, 1fr) auto;
-    column-gap: var(--tor-space-2);
+    column-gap: var(--tor-space-3);
   }
   .dpc-actions {
     flex-wrap: nowrap;

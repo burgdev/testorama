@@ -130,8 +130,11 @@ const draft = (): PolicyDraft => {
 }
 
 async function mountForm(props: Record<string, unknown> = {}, r: DetectionPolicyRead = read(), setup?: () => void): Promise<VueWrapper> {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
+  // one pinia, created, activated, mounted with and read from by name: no later switch of the
+  // active pinia (a sibling's beforeEach, a late setup) can land between the capture and the form's setup
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const auth = useAuthStore(pinia)
   auth.profile = MAINTAINER
   authStore = auth
   apiMock.mockReset()
@@ -149,7 +152,7 @@ async function mountForm(props: Record<string, unknown> = {}, r: DetectionPolicy
   })
   await router.push('/settings?section=detection-policy&scope=project&project=checkout')
   await router.isReady()
-  w = mount(DetectionPolicyForm, { props: { project: 'checkout', ...props }, attachTo: document.body, global: { plugins: [router] } })
+  w = mount(DetectionPolicyForm, { props: { project: 'checkout', ...props }, attachTo: document.body, global: { plugins: [router, pinia] } })
   // real readiness: the form is mounted AND its read has settled (the skeleton is gone);
   // two bare flushes raced the mocked read under load
   await vi.waitFor(() => expect(exists('[data-testid="detection-policy-form"]') && !exists('[data-testid="detection-policy-form"] .skel')).toBe(true), { timeout: 5000, interval: 20 })
@@ -491,7 +494,7 @@ describe('a stored JS entry while the candidates are unknown (design.md §10 ite
   })
 
   it('failed: the entry reads as could not be checked, with no Remove; one issue names the cause and carries Retry', async () => {
-    await mountForm({}, storedJs(), () => reads.candidates.mockRejectedValue(new ApiError(503, 'detector_registry_unavailable', 'the detector registry is not wired', 'Start the server with the JS detector runtime configured.')))
+    await mountForm({}, storedJs(), () => reads.candidates.mockRejectedValue(new ApiError(503, 'detector_registry_unavailable', 'The JS detector registry is not wired on this server.', 'Start the server with the JS detector runtime configured.')))
     const row = body('[data-testid="detection-policy-type-js:p.checkout-shapes"]')
     expect(row.className).not.toContain('is-forbidden')
     expect(row.textContent).toContain('Stored on this project, but it could not be checked: JS detectors could not be loaded.')
@@ -601,6 +604,7 @@ describe('the older spelling', () => {
     expect(exists('[data-testid="inherit-mode-fingerprint_policy.enabled"]')).toBe(false)
     expect(exists('[data-testid="detection-policy-save"]')).toBe(false)
     await click('[data-testid="detection-policy-rewrite"]')
+    await settled(() => { body('[data-testid="detection-policy-rewrite-dialog"]') })
     const dialog = body('[data-testid="detection-policy-rewrite-dialog"]')
     expect(dialog.textContent).toContain('New results may match under a different type.')
     expect(dialog.textContent).toContain('Carries over: the matching type top (the failing line); the active types top, bottom, plugin:x')
@@ -613,7 +617,7 @@ describe('the older spelling', () => {
       'After the rewrite this project sets top, bottom, plugin:x itself.',
     ])
     await clickBody('[data-testid="detection-policy-rewrite-ok"]')
-    expect(put()).toHaveLength(1)
+    await settled(() => expect(put()).toHaveLength(1))
     expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { primary: 'top', enabled: ['top', 'bottom', 'plugin:x'] } } } })
     await settled(() => expect(toasts()).toContain('Policy rewritten to the current spelling'))
   })
@@ -621,7 +625,7 @@ describe('the older spelling', () => {
   it('the minimal rewrite: a legacy matching type alone carries no active types and pins nothing, so inheritance continues', async () => {
     await mountForm({}, read({ stored: { dialect: 'legacy', layer: { match_type: 'case_top' } }, rewrite: { layer: { primary: 'case_top' }, drops: [], pins: [] } }))
     await click('[data-testid="detection-policy-rewrite"]')
-    expect(text('[data-testid="detection-policy-rewrite-dialog"]')).toContain('Carries over: the matching type case_top (the failing line, scoped to the testcase)')
+    await settled(() => expect(text('[data-testid="detection-policy-rewrite-dialog"]')).toContain('Carries over: the matching type case_top (the failing line, scoped to the testcase)'))
     expect(exists('[data-testid="detection-policy-rewrite-pin"]')).toBe(false)
     expect(document.body.querySelector('[data-testid="detection-policy-rewrite-dialog"]')!.textContent).not.toContain('stops setting')
   })
@@ -661,7 +665,7 @@ describe('the older spelling', () => {
     expect(text('[data-testid="detection-policy-rewrite-blocked"]')).toBe('The server cannot rewrite this layer: the plugin type plugin:x resolves to nothing')
     expect(exists('[data-testid="detection-policy-stop"]')).toBe(true)
     await click('[data-testid="detection-policy-stop"]')
-    expect(del()).toHaveLength(1)
+    await settled(() => expect(del()).toHaveLength(1))
   })
 })
 
@@ -674,7 +678,7 @@ describe('the invalid row', () => {
     expect(text('[data-testid="detection-policy-invalid"]')).toContain('Fix the stored value through the API, or stop overriding below.')
     expect(exists('[data-testid="inherit-mode-fingerprint_policy.enabled"]')).toBe(false)
     await click('[data-testid="detection-policy-stop"]')
-    expect(del()).toHaveLength(1)
+    await settled(() => expect(del()).toHaveLength(1))
   })
 })
 

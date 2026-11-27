@@ -337,7 +337,7 @@ func (s *Server) writeDetectorErr(w http.ResponseWriter, err error) {
 		return
 	case errors.Is(err, jsdetector.ErrUnavailable):
 		apiErr = &ingest.APIError{Status: http.StatusServiceUnavailable, Code: "detector_registry_unavailable",
-			Message:  "the JS detector registry is not wired on this server",
+			Message:  "The JS detector registry is not wired on this server.",
 			Guidance: "the runtime's adapter is constructed at service construction (cmd/testorama-srv); a reload or restart re-wires it"}
 	default:
 		var ae *ingest.APIError
