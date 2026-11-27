@@ -200,7 +200,21 @@ reaches `running` for detection, audited, its types read
   answered (no schema known) accepts the value by grammar alone and the
   grouping step re-validates against the schema once known, a failing
   config reading as `error` detail `config-invalid` for that group
-  (nothing sent, no breaker count, because the host refused it). The
+  (nothing sent, no breaker count, because the host refused it).
+  RULING (the triage review of record, on the implementer's question):
+  the read-time sanitize (`sanitizedDetectorConfigs`, the archived
+  MUST-FIX 4 law) runs before anything groups and would drop a
+  schema-failing plugin value silently, leaving the detector to run on
+  its defaults while the policy read still shows the stored value. A
+  derived key (`p-<16 hex>`) is therefore EXEMPT from the sanitize's
+  schema validation (grammar only, as the inert path is). The safety
+  argument: the wire is reachable only through `pluginDetectGroup`,
+  whose gate validates every config before any call, from the consumer,
+  the seed and the park re-ask alike, so no invalid config can be sent;
+  the save path still refuses one with a 400. The exemption's comment
+  names that invariant, and the verdict is cached by (producer,
+  generation, config hash) so the per-group gate is the one place
+  validation runs.
   canonical config hash of the grouping (section 4.1) is the hash of the
   canonical JSON of that value (empty object when the detector has no
   schema or the key is absent). 
@@ -965,6 +979,7 @@ The vocabulary gate stays green.
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
 | the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
 | the triage lane's report: a read-path identity gap blocks two scenarios; the schema compiled twice | section 10 (the named exception in `asyncIdentityFor`'s plugin branch; ONE COMPILE through a host accessor); tasks 3 and 4 |
+| the triage review of record (sonnet, with mutation tests): the retry set keeps ids that are never served and one org can fill the cap; a partly served group forgets its unsent chunks; the cross-org oracle the spec names did not exist as a test; a stored config failing a later describe must be refused, not sanitized | section 2.2 (the sanitize exemption ruling), section 4.2 (the retry set's liveness and per-org share); spec delta (plugins), the stored-config scenario; tasks 1 and 4 |
 | the wire's review of record (opus): an exponential schema must be refused at describe; refusal details reach the audit table unbounded; the owner-changed text when a plugin is added; a held handle can call a starting process; the doc comment | section 5.3 G16; section 2.2 (the ownership ruling; the zero-width and separator refusal), section 5.2 F4 (the arc, not `unavailable`); spec delta (plugins), the expansion requirement; tasks 1 and 2 |
 | R3 (detect wire only), R4 (`pr.call`), R5 (probe accounting), R10 (arm order), R11 (adversary), R12 (overruled) | sections 4.1, 4.2, 5.2, 5.4, 8, 9 |
 

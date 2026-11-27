@@ -57,7 +57,7 @@ The system SHALL call `detector.describe` once per process spawn and SHALL refus
 
 ### Requirement: A plugin detector's config is stored under a derived key and validated against its schema
 
-The system SHALL store a plugin detector's config in the policy's `detectors{}` map under the derived key `p-` followed by the first 16 lowercase hex characters of the SHA-256 of `<pluginId>/<detectorId>` (a key inside the existing `[a-z0-9-]` grammar, so no migration and no edit to the grammar check), SHALL resolve the key back to its detector through the current describe snapshot, SHALL validate a saved value against the detector's described `configSchema` when one is known, and SHALL keep a key whose plugin is gone as an inert, grammar-valid entry.
+The system SHALL store a plugin detector's config in the policy's `detectors{}` map under the derived key `p-` followed by the first 16 lowercase hex characters of the SHA-256 of `<pluginId>/<detectorId>` (a key inside the existing `[a-z0-9-]` grammar, so no migration and no edit to the grammar check), SHALL resolve the key back to its detector through the current describe snapshot, SHALL validate a saved value against the detector's described `configSchema` when one is known, SHALL validate a stored value against that schema at grouping time when a schema becomes known only later, refusing the group unsent rather than running the detector on its defaults, and SHALL keep a key whose plugin is gone as an inert, grammar-valid entry.
 
 #### Scenario: Two plugins with the same detector id
 
@@ -68,6 +68,11 @@ The system SHALL store a plugin detector's config in the policy's `detectors{}` 
 
 - **WHEN** a policy saves a config that violates the detector's described `configSchema`
 - **THEN** the save is refused with a 400 naming the violation
+
+#### Scenario: A stored config that fails a later describe
+
+- **WHEN** a stored config was saved while the detector described no schema, and a later describe arrives with a schema the value fails
+- **THEN** the group is refused unsent, its `(org, producer)` record reads `error` with detail `config-invalid`, no breaker counts, nothing reaches the plugin, and no read-time step drops the value silently
 
 #### Scenario: A removed plugin's key is inert
 

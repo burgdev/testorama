@@ -85,15 +85,23 @@ re-checks the committed tree. Commands go through `just`.
       health record keyed per `(org, producer)` with the new accessors;
       `AttachFingerprintHooks` keeping outcomes it does not replace; the
       seed marker's generation leg on the plugin path (design section
-      9). ORACLE: the cross-org isolation test (org B's plugin never
-      sees org A's failures, byte-level on the recorder); the seed-job
+      9). ORACLE: the cross-org isolation test as a DISTINCT oracle (org A's
+      failures present in the store, the plugin enabled for org B only,
+      and the recorder asserting zero of A's bytes; the triage review
+      found this missing: the request recorder covered the consumer's
+      own-org bytes only); the seed-job
       isolation test (a project's seed reaches only its enabled
       detector's plugin); H7, H8, H9, F2, F3; the one-in-flight
       no-pile-up test; the per-org breaker and health independence
       test; the attach-keeps-JS-outcomes test; the marker-goes-stale
       test; the deferred-chunk test (the consumer holds the lock during
       chunk 2: the marker stays absent, the next tick completes the
-      unit); the substrate's own suites green UNCHANGED
+      unit); the retry set's liveness (an id absent from the batch or
+      outside every built group leaves it; one org cannot fill the
+      producer's cap; a partly served group notes its unsent chunks as
+      skipped); the stored-config oracle (a value that fails a later
+      describe: the group refused unsent, health `config-invalid`, no
+      breaker count, nothing at the recorder); the substrate's own suites green UNCHANGED
       (`jsbreaker_key_test`, `park_test`, `dpolicy_test`).
 - [ ] 5. THE CLASSIFICATION (ZONE T: `park.go`). The arm order of
       design 5.4: the `plugin_disabled` deterministic cause and the
