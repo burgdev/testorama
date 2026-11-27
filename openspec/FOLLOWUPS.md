@@ -308,3 +308,18 @@ was a no-op unless the settings changed). To close it the fingerprint
 would take the entrypoint's size and mtime too. The plugin host's
 owner takes it with the next pass on reload semantics.
 
+## `TestDefectCaseRuns` can race its own insert against a detached re-triage
+
+Seen once in ten whole-package passes on 2026-11-27 by the triage lane
+(`pattern_preview_test.go:255`, `UNIQUE constraint failed:
+defect_occurrences.result_id`), not reproduced alone (3 of 3 pass) or at
+a clean HEAD archive (0 of 24). The mechanism, by reading: confirming a
+suggestion starts the fingerprint re-triage (`service.go`,
+`ConfirmSuggestion`), which hands the pass to a detached goroutine
+(`retriage.go`) that attaches the project's matching failures; the
+test's confirmed shape matches its own inserted failure, inserted
+moments after the confirm. The test should wait for the re-triage to
+settle (or the fixture should not match), so the pass is deterministic.
+Predates the detector protocol; the owner of `pattern_preview_test.go`
+takes it.
+
