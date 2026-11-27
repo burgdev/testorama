@@ -285,3 +285,14 @@ em-dash ("project — the plane served…"). It is another change's golden
 line, so the detector protocol left it. Fix it with the next edit that
 regenerates that golden.
 
+## A suggestion row does not show its described plugin name
+
+From the opus UI re-check of the policy editor on 2026-11-27: in the
+Suggestions list a `plugin:` row shows its type, its state chip and its
+confidence, but not the described name, while the summary sentence
+beside it now reads "Stack shape (plugin:suggest-one)". The type id in
+brackets lets a reader find the row, so this is polish: show the kept
+or live name on the suggestion row the way the active-types row does.
+Predates the summary's naming. The design system's owner takes it with
+the next pass on the suggestion rows.
+
