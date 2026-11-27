@@ -44,3 +44,22 @@ The detection policy editor SHALL show a read-only tier-0 note from the candidat
 
 - **WHEN** the project has no active custom patterns
 - **THEN** the note is hidden or reads zero, and no layout shift occurs on load
+
+### Requirement: An inherited value states its plugin types' state
+
+The detection policy editor SHALL render, for every plugin type in a field's inherited (effective) value while that field is on Inherit, the same state chip as the Manual rows, the state's note in that field's context when the state is not running, and the plugin's warning for an enabled type, all read-only with no tick, reorder or remove controls, and SHALL resolve them from the same candidates read (unresolved while it is pending or failed, unregistered once it is in without the type).
+
+#### Scenario: A space policy names a disabled plugin
+
+- **WHEN** the project inherits a matching type `plugin:failing-file` from its space and that plugin is disabled
+- **THEN** the inherited value shows the Disabled chip and the note that matching uses the built-in fallback, with no control to change it
+
+#### Scenario: An inherited running type stays quiet
+
+- **WHEN** the project inherits an active types list naming a running plugin type with no warning
+- **THEN** the inherited value shows the Running chip and no note
+
+#### Scenario: Inherited before the read answers
+
+- **WHEN** the candidates read is pending or failed and the inherited value names a plugin type
+- **THEN** the type reads unresolved, never unregistered
