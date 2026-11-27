@@ -7,7 +7,7 @@ what must be true). Commands go through `just` only. Nobody commits.
 
 ## S — the two server reads (design.md §3, §8 Zone S)
 
-- [ ] 1. The candidates port: add the `PolicyCandidate` wire shape
+- [x] 1. The candidates port: add the `PolicyCandidate` wire shape
   (metadata only: id, displayId, type, slug, name, description, tier,
   ownerId, activeGenerationId, draftGenerationId, nameable, reason) and
   the `Service.Candidates(ctx, v, plane)` method to the jsdetector
@@ -19,7 +19,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     `var _ jsdetector.Service = (*Service)(nil)`
     (`internal/triage/jsdetector_service.go:129`) fails to build until
     task 2 lands.
-- [ ] 2. The candidates read in the triage service: every live row in
+- [x] 2. The candidates read in the triage service: every live row in
   the PLANE's vantage (the `List` query, ordering and batched
   generation handles), WITHOUT the authorship filter; `nameable` and
   `reason` per the plane grammar; `plane=project` served, any other
@@ -32,7 +32,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     are absent; a row with no active generation carries an empty
     handle; `plane=space` is refused; the existing listing test is
     unchanged (GET /detectors still filters by authorship).
-- [ ] 3. The effective walk: `EffectiveFingerprintPolicy(ctx, project)`
+- [x] 3. The effective walk: `EffectiveFingerprintPolicy(ctx, project)`
   answering the contract of design.md §3.1 (`stored` with dialect,
   `fields` with effective/source/inherited/inheritedSource and the
   `enabled` halves, `layers` outermost-first, `ignored`, `vocabulary`,
@@ -50,7 +50,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     vocabulary carries `triage.AssertionStrictWarning` verbatim and the
     js family's declared role and confidence; (e) `limits` is
     `{16, DetectorMaxTypes, 4096}`.
-- [ ] 4. The rewrite recipe: for a legacy project layer with a
+- [x] 4. The rewrite recipe: for a legacy project layer with a
   mappable field, the detection-dialect layer that preserves today's
   behavior, offered only when it passes the project plane's whole save
   path (`ValidateFingerprintPolicy`, `CheckJSPolicy` with the project
@@ -64,7 +64,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     a superset of today's; a layer with only formula knobs offers no
     recipe; a recipe the save path refuses is `blocked` with the
     server's reason.
-- [ ] 5. The routes, the scopes, the OpenAPI:
+- [x] 5. The routes, the scopes, the OpenAPI:
   `GET /api/v1/projects/{project}/detection-policy` and
   `GET …/detection-policy/candidates` behind
   `project-settings:read`; unknown project 404 `project-not-found`;
@@ -77,7 +77,7 @@ what must be true). Commands go through `just` only. Nobody commits.
   - ORACLE: `just openapi` then `just testf 'TestAuthSpecsMatchMountedMux|TestOpenAPITableMatchesMountedRoutes|TestOpenAPIGolden' ./internal/server`
     green, and a second `just openapi` leaves `api/openapi-v1.json`
     byte-identical.
-- [ ] 6. The server IT over the two-org `jsHookWorld`.
+- [x] 6. The server IT over the two-org `jsHookWorld`.
   - ZONE: `internal/server/it_detection_policy_reads_test.go` (NEW).
   - ORACLE: `just testf 'TestDetectionPolicyReadsIT' ./internal/server` —
     (a) the candidates of the ungrouped `p_hook` are `js:g.shared` and
@@ -95,7 +95,7 @@ what must be true). Commands go through `just` only. Nobody commits.
 
 ## W — the web (design.md §4–§7, §8 Zone W)
 
-- [ ] 7. The typed client and the wire types: the two reads, the
+- [x] 7. The typed client and the wire types: the two reads, the
   `plane` parameter, the wire interfaces.
   - ZONE: `web/src/api/detectionPolicy.ts` (NEW);
     `web/src/api/types.ts`.
@@ -103,7 +103,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     `web/tests/detectionPolicyApi.spec.ts` pinning the exact paths
     (`/api/v1/projects/<id>/detection-policy` and `…/candidates` with
     `plane=project`) and the error normalization.
-- [ ] 8. The pure model: parsing a stored layer of either dialect into
+- [x] 8. The pure model: parsing a stored layer of either dialect into
   the draft; composing the PUT body (unset fields omitted, no
   null-valued key, the `detectors` value carried unchanged); the
   guard of design.md §4.4; the sentence of §4.3; every UI string in
@@ -118,7 +118,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     fallback, and both suggest clauses are pinned; every string passes
     the product-words law (no em dash, no "generation", no tier
     jargon).
-- [ ] 9. The primitive's org plane: `InheritLayer['plane']` gains
+- [x] 9. The primitive's org plane: `InheritLayer['plane']` gains
   `'org'`, `PLANE_WORD` gains the word, and the Inherit title's `via`
   clause enumerates the layers present.
   - ZONE: `web/src/components/settings/inheritable.ts`;
@@ -128,7 +128,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     layer names "the org" and the title reads "the space, then the
     org, then global, then") passes and every existing case is
     unchanged; `just web` (vue-tsc) green.
-- [ ] 10. The Active types row: the windows, the candidates, the typed
+- [x] 10. The Active types row: the windows, the candidates, the typed
   plugin entries, the stored-but-forbidden rows; the states S1–S3, F1,
   E1, E2, N1, K1 of design.md §5; the `assertion_strict` warning.
   - ZONE: `web/src/components/settings/DetectionPolicyActiveTypes.vue`
@@ -139,7 +139,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     nothing; `message` and custom patterns never render; the plugin
     field refuses a malformed and a duplicate id; the warning shows
     only while `assertion_strict` is ticked.
-- [ ] 11. The chain: the Matching type select, the Fallback select, the
+- [x] 11. The chain: the Matching type select, the Fallback select, the
   ordered Suggestions list, the sentence.
   - ZONE: `web/src/components/settings/DetectionPolicyChain.vue` (NEW).
   - ORACLE: `just dev web vitest` with the NEW
@@ -147,7 +147,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     per role (D3); Move up / Move down reorder and are keyboard
     reachable; each suggest row shows its confidence; the sentence
     changes with the draft, not with the stored layer.
-- [ ] 12. The form: the load of both reads, the four
+- [x] 12. The form: the load of both reads, the four
   `InheritableSetting` rows (`pinnable` never passed, `can-edit` by
   `canMaintainProject`), Manual seeding from the effective value, the
   carried line, the read-only facts, Save / Stop overriding / Discard,
@@ -160,7 +160,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     400 rendered as the alert with focus moved; a legacy layer is
     read-only until the dialog's confirm PUTs the server's recipe; a
     viewer gets disabled selectors and no actions.
-- [ ] 13. The shell: the `TOPICS` entry after `detectors`, the mount at
+- [x] 13. The shell: the `TOPICS` entry after `detectors`, the mount at
   the project scope, the two `ScopeEmptyState`s (design.md §7), the
   `focus` passthrough and the malformed-`focus` cleanup.
   - ZONE: `web/src/views/SettingsView.vue`.
@@ -170,7 +170,7 @@ what must be true). Commands go through `just` only. Nobody commits.
     form; global and space render the empty state with the exact
     titles and the "Open a project" action; a malformed `focus` is
     removed by a replace, a well-formed one reaches the form.
-- [ ] 14. The handoff: the activation result's in-app link (new tab,
+- [x] 14. The handoff: the activation result's in-app link (new tab,
   `withFlags` + `router.resolve`, `focus` = the activated row's type),
   the reworded lead-ins, the link texts.
   - ZONE: `web/src/components/detectors/DetectorActivateDialog.vue`;
@@ -191,7 +191,7 @@ what must be true). Commands go through `just` only. Nobody commits.
   - ORACLE: `just check-design-zones` exits 0 (at HEAD 72bcbaeb it
     exits 1 with the 7 detector files as orphans); no new orphan from
     this change's files.
-- [ ] 16. The docs: the guide's "Add the detector to a policy" section
+- [x] 16. The docs: the guide's "Add the detector to a policy" section
   leads with the editor (Settings → Project → Detection policy) and
   keeps the API example; the heading is byte-unchanged; the settings
   guide gains the topic bullet.
@@ -205,7 +205,7 @@ what must be true). Commands go through `just` only. Nobody commits.
 
 ## G — the gates
 
-- [ ] 17. The journey: on the real scratch server, the builtin loop —
+- [x] 17. The journey: on the real scratch server, the builtin loop —
   the deep link with `focus=case_top` focuses the window's row, the
   tick and a matching type save, a reload shows the project as the
   source, Stop overriding returns every row to Inherit. The JS-row
@@ -214,7 +214,7 @@ what must be true). Commands go through `just` only. Nobody commits.
   there).
   - ZONE: `web/tests/journey/settings-detection-policy.e2e.ts` (NEW).
   - ORACLE: `just journey` green with the new journey.
-- [ ] 18. The lane gates and the reviews: `just check`; `just web`
+- [x] 18. The lane gates and the reviews: `just check`; `just web`
   (vue-tsc on BOTH projects — the release truth); the law suite
   (`web/tests/designSystemLaw.spec.ts`, the ratchet lists stay
   empty); the vocabulary gate; screenshot evidence at 390 and 1440 in
@@ -264,7 +264,16 @@ what must be true). Commands go through `just` only. Nobody commits.
     `inheritedSource` from the server half).
   - Also: the typed plugin entry on Suggestions (item 10); the
     `POLICY_GUIDE_ANCHOR` literal (a nit).
-- [ ] 22. The web re-review after fix round 1 (APPROVED with three P3 nits, kept for the polish round: `planeWord(undefined)` reads as the built-in default for an older server; one Retry, not two, in the failed-candidates state; the two specs' load flakiness, most likely real timers beside `flushPromises`; one site is confirmed: `detectionPolicyForm.spec.ts:662` asserts right after `await setProfile(VIEWER)` without awaiting the render, and failed once under load on the committed tree while passing three times alone). The editor landed at `af48d8a8` (22 files). Then the opus UI review
+- [x] 22. The web re-review after fix round 1 (APPROVED with three P3 nits, kept for the polish round: `planeWord(undefined)` reads as the built-in default for an older server; one Retry, not two, in the failed-candidates state; the two specs' load flakiness, most likely real timers beside `flushPromises`; one site is confirmed: `detectionPolicyForm.spec.ts:662` asserts right after `await setProfile(VIEWER)` without awaiting the render, and failed once under load on the committed tree while passing three times alone). The editor landed at `af48d8a8` (22 files). Then the opus UI review
   on a real server, then the journey (task 17).
-- [ ] 23. POLISH ROUND (after the live review on the real server, opus, FIX-FIRST with two P1): P1 the journey spec still expects a tick box on Inherit and is red at HEAD (ruling 10.1 changed that); P1 two of the three guard notes from design section 4.4 are computed but never rendered (a fallback window inherited from the org shows unticked with no note). P2: an unset matching type previews a made-up phrase in the code font instead of the inherited answer; JS rows show the description, not the name; two Retry buttons, one jammed against "save."; "from space" beside "from the org"; the Suggestions add form reuses "Add a plugin type" and its row buttons sit apart from their row; at 390 the checklist descriptions wrap under the checkbox, the DET- id drops to its own line and "all layers" breaks; Save and Add are 28px without tor-hit and Move/Remove shrink to 31px at 390; "Signature window" where section 4.2 says "Signature anchor". Plus the three P3 nits from the code re-review (`planeWord(undefined)`, one Retry, the specs' real-timer flakiness with its confirmed site at `detectionPolicyForm.spec.ts:662`). ORACLE: each item pinned or shown in a screenshot; the journey green on a real server. STATE at 22:55 on 2026-11-26: the polish lane was interrupted by the Claude usage cap at 22:50 (it resets at 03:00) after its source edits (twelve files in its zone, +277/-97) and before its gates. The master gated those edits on an isolated copy: zones 1/1, build 0/1, eslint 1/1, tests 0/1 green (the log: /tmp/pp-partial-gates.log; the patch: _work/policy-picker/polish-partial.patch). The lane resumes at 03:00: verify the edits item by item, finish what is missing, run the journey on a scratch server, then the evidence.
-- [ ] 24. The re-check of the polish round (code, and opus live), then archive.
+- [x] 23. POLISH ROUND (after the live review on the real server, opus, FIX-FIRST with two P1): P1 the journey spec still expects a tick box on Inherit and is red at HEAD (ruling 10.1 changed that); P1 two of the three guard notes from design section 4.4 are computed but never rendered (a fallback window inherited from the org shows unticked with no note). P2: an unset matching type previews a made-up phrase in the code font instead of the inherited answer; JS rows show the description, not the name; two Retry buttons, one jammed against "save."; "from space" beside "from the org"; the Suggestions add form reuses "Add a plugin type" and its row buttons sit apart from their row; at 390 the checklist descriptions wrap under the checkbox, the DET- id drops to its own line and "all layers" breaks; Save and Add are 28px without tor-hit and Move/Remove shrink to 31px at 390; "Signature window" where section 4.2 says "Signature anchor". Plus the three P3 nits from the code re-review (`planeWord(undefined)`, one Retry, the specs' real-timer flakiness with its confirmed site at `detectionPolicyForm.spec.ts:662`). ORACLE: each item pinned or shown in a screenshot; the journey green on a real server. STATE at 22:55 on 2026-11-26: the polish lane was interrupted by the Claude usage cap at 22:50 (it resets at 03:00) after its source edits (twelve files in its zone, +277/-97) and before its gates. The master gated those edits on an isolated copy: zones 1/1, build 0/1, eslint 1/1, tests 0/1 green (the log: /tmp/pp-partial-gates.log; the patch: _work/policy-picker/polish-partial.patch). The lane resumes at 03:00: verify the edits item by item, finish what is missing, run the journey on a scratch server, then the evidence.
+- [x] 24. The re-check of the polish round (code, and opus live), then archive.
+
+## Landing record (2026-11-26 to 2026-11-27)
+
+- Tasks 1 to 6, the server half: `4ec488d7`. Reviewed fix-first (two P1, five P2), fixed, re-reviewed approving. Rulings in design.md sections 3.3 and 10.
+- Tasks 7 to 14 and 16, the editor: `af48d8a8`. Reviewed fix-first (two P1, five P2), fixed, re-reviewed approving.
+- Task 15, the zone map: `4a041d42`, landed ahead of the rest because the gate it fixes was red at HEAD.
+- Task 17, the journey: red at the first landing because its step 1 predated ruling 10.1; fixed in the polish round and green on a real scratch server.
+- Tasks 18, 22, 23 and 24: the live review on a real scratch server (opus, fix-first with two P1), the polish round, its code re-check and opus re-shoot (both approving), all landed at `857735d3`. The specs' load flake had a real cause, found and fixed there (the profile written into the wrong Pinia store under load).
+- Not done, ledgered: a three-line hardening of that Pinia capture; a column gap on the suggestions' longest row; the detector-registry fallback message that begins mid-sentence (the server).

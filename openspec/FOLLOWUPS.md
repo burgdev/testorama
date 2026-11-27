@@ -128,6 +128,13 @@ under an oversubscribed host and a budget ends it. The in-process pool
 tests have no widened clocks. Not a code regression; the gate's
 parallelism and the tests' budgets disagree.
 
+## The suggestions' longest row: the confidence text touches a button
+
+Named by the opus re-shoot of the editor's polish (2026-11-27): at 1440 on
+the longest suggestion row (`plugin:long-named-plugin-for-triage`),
+"confidence: not declared" touches the Move up button with no gap. Fix: a
+column gap on `.dpc-row` in `DetectionPolicyChain.vue`. Next touch.
+
 ## A three-line hardening for the policy picker specs' Pinia capture
 
 The editor's specs had a load flake with a real cause (found on
