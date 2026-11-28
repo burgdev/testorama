@@ -21,14 +21,17 @@ package triage
 // other's writes (query owns the project/space KV CRUD, the orgs
 // package the org plane, this package the instance row), so the job
 // observes the RESOLVED policy: discovery hashes the four planes'
-// raw policy rows and re-scans the project list only when the hash
-// moves (idle deployments pay four indexed probes per sweep). A unit
+// raw policy rows, the JS detectors' active generations and the plugin
+// leg (seedPlanesHash) and re-scans the project list only when the hash
+// moves (idle deployments pay the indexed probes per sweep). A unit
 // is pending when the project's effective policy enables an async
 // type whose seeding marker is absent (a fresh enable) or whose
 // recorded config hash no longer matches (a generation activation —
 // an x-identity knob changed the detector's config; the generation
 // marker bumps and the window re-derives under the new config, the
-// recompute precedent).
+// recompute precedent) or whose recorded generation leg no longer
+// matches the described one (a JS activation, a plugin generation bump
+// or an ownership change: design section 9's re-keying).
 //
 // Slice-2 boundary, stated: facts are FROZEN at first write (the
 // flip law), so a generation's re-derivation inserts only where no
@@ -57,6 +60,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -205,9 +209,13 @@ func (s *Service) seedRequeue(unit seedUnit) {
 	s.seedState.pending = append(s.seedState.pending, unit)
 }
 
-// seedDiscover re-scans the project list when the four planes' raw
-// policy rows changed since the last scan (or on the first tick) and
-// rebuilds the pending queue.
+// seedDiscover re-scans the project list when the discovery hash
+// moved since the last scan (the four planes' raw policy rows, the JS
+// detectors' active generations, the plugin leg: seedPlanesHash) or on
+// the first tick, and rebuilds the pending queue. A rebuilt queue is
+// re-derived from the markers, so a unit the previous queue held that
+// is still stale is in the new one too (a pass that did not complete
+// wrote no marker) — a rescan never drops a pending unit.
 func (s *Service) seedDiscover(ctx context.Context) error {
 	hash, err := s.seedPlanesHash(ctx)
 	if err != nil {
@@ -245,7 +253,9 @@ func (s *Service) seedDiscover(ctx context.Context) error {
 // space_settings, org_settings carry the fingerprint_policy key, the
 // settings table the instance row) — plus the JS detectors' ACTIVE
 // generations (add-js-detector-runtime: an activation is a trigger of
-// its own). Idle deployments: five indexed probes.
+// its own) and THE PLUGIN LEG (add-detector-plugin-protocol, design
+// section 9). Idle deployments: six indexed probes and one snapshot walk
+// per sweep.
 func (s *Service) seedPlanesHash(ctx context.Context) (string, error) {
 	var b strings.Builder
 	probe := func(q string, args ...any) error {
@@ -291,6 +301,70 @@ func (s *Service) seedPlanesHash(ctx context.Context) (string, error) {
 	// active index — the set is small by construction).
 	if err := probe(`SELECT detector_id, code_hash FROM js_detector_generations WHERE state = 'active' ORDER BY detector_id`); err != nil {
 		return "", err
+	}
+	// THE PLUGIN LEG (add-detector-plugin-protocol, design section 9): the
+	// activation event promises that N projects re-seed, and until this
+	// leg nothing here moved on a plugin change — a generation bump or an
+	// ownership change touches neither the four planes nor the JS table,
+	// so the re-seed waited for the next unrelated policy write or a
+	// restart. Two halves, and both are needed:
+	//
+	//   (a) THE BOOKED GENERATIONS: the settings rows the server's booking
+	//       writes (pluginGenRowPrefix: one producer's last-described
+	//       generation, flipped in the same transaction as the audit row
+	//       and the event). A generation bump moves them and nothing else
+	//       here — the booking is the persisted fact the event was sent
+	//       on, so the re-seed keys on exactly what the admins were told.
+	//
+	//   (b) THE LIVE OWNER TABLE: the host's CURRENT describe snapshot
+	//       (pluginSnapshotFresh: a live read, never the registry adapter's
+	//       quarter-second memo), every type that resolves to a DESCRIBED
+	//       owner with that owner's producer id, sorted by type. The
+	//       ownership is the seed path's own (pluginIdentityFor: the
+	//       manifest's owner AND a live describe — the wanted tag reads the
+	//       described generation, and an undescribed type's wanted tag is
+	//       empty). An ownership change between two plugins that describe
+	//       the SAME generation string moves (b) alone: the new owner's row
+	//       was booked while it was a conflict loser, so (a) sees nothing.
+	//
+	// THE CHURN, stated: a respawn's describe gap removes the owner for a
+	// moment, so one respawn moves the hash twice — the gap, the return —
+	// and a discovery scan may follow each move (at most one per tick: the
+	// hash is sampled per sweep). A draining queue survives it: the rescan
+	// re-derives the queue from the markers (a not-yet-seeded unit has no
+	// marker and reads pending again), the gap's head defers and is
+	// re-queued, and the return's scan finds the seeded units current
+	// (TestPluginSeedTriggerRespawnGapKeepsTheDrainingQueue). The scan's
+	// price per 1,000 projects is measured beside it and pinned under the
+	// sweep tick; no debounce is owed while it stays there.
+	//
+	// A nil host (no host wired: the registry adapter's path, the
+	// unwire) contributes nothing.
+	if err := probe(`SELECT name, value FROM settings WHERE name >= ? AND name < ? ORDER BY name`,
+		pluginGenRowPrefix, pluginGenRowPrefix+"\U0010FFFF"); err != nil {
+		return "", err
+	}
+	if snap := s.pluginSnapshotFresh(); snap != nil {
+		type owner struct{ typ, producer string }
+		owners := make([]owner, 0, len(snap.Detectors))
+		for _, reg := range snap.Detectors {
+			if !reg.Described {
+				continue
+			}
+			for _, tr := range reg.Types {
+				if tr.Owner {
+					owners = append(owners, owner{typ: tr.Name, producer: reg.ProducerID})
+				}
+			}
+		}
+		sort.Slice(owners, func(i, j int) bool { return owners[i].typ < owners[j].typ })
+		for _, o := range owners {
+			b.WriteString("plugin-owner:")
+			b.WriteString(o.typ)
+			b.WriteByte('=')
+			b.WriteString(o.producer)
+			b.WriteByte('\n')
+		}
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(sum[:]), nil
