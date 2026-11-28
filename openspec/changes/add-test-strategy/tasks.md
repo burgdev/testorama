@@ -382,27 +382,44 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
 
 ## 5. The journey debts (zone W)
 
-- [ ] 5.1 THE ISOLATED RUN. On a quiet box, each of the ten journey
+- [x] 5.1 THE ISOLATED RUN. On a quiet box, each of the ten journey
       files of design section 7.1 alone against a freshly seeded
       scratch server; every error recorded beside its row; rows 1 and
       16 are "not settled" until it runs; the shared-state mechanism
       (7.2: server-side, unconfirmed) is settled here. ORACLE: the
       table updated with the isolated errors and the mechanism named.
-- [ ] 5.2 Preconditions: `enterProject` in `helpers.ts`; the nav
+      (DONE `54cadef6`: the isolated run settled all 18 reds. The
+      mechanism is not a preference: `audit-cells` seeds
+      `audit-pills`, which sorts before `demo`, and the rail falls
+      back to the first project (`App.vue:321`). Rows 1 and 16 are
+      settled as not state: 5.7's. Evidence `~/.tmp-ci/ats-w-evidence/`.)
+- [x] 5.2 Preconditions: `enterProject` in `helpers.ts`; the nav
       journeys, and every journey the isolated run showed state
       dependent, state their world. ORACLE (law L4): each journey file
       alone green and the suite serial green; with the helper removed
       from the nav journeys, a run after `audit-cells` reds on the
       `audit-pills` URL (recorded), if 5.1 confirms that is the leak;
       otherwise the mutant is the one 5.1's mechanism names.
-- [ ] 5.3 The scroll wait in `ds-runs-live.e2e.ts`: `expect.poll` on
+      (DONE `54cadef6`: `enterProject` by URL; the mutant is the one
+      5.1's mechanism names, recorded by the lane and approved by the
+      review.)
+- [x] 5.3 The scroll wait in `ds-runs-live.e2e.ts`: `expect.poll` on
       the position, the row-count precondition stated. ORACLE: green
       ten times under the rig.
-- [ ] 5.4 The stale specs (rows 6, 7, 14, 15 and 17; rows 1 and 16 are
+      (DONE `54cadef6`: approved as written by the review.)
+- [x] 5.4 The stale specs (rows 6, 7, 14, 15 and 17; rows 1 and 16 are
       NOT here, they are not settled): each rewritten to the product's truth, the source line cited
       in the test. ORACLE: each green alone and in the suite.
-- [ ] 5.5 The quarantine: `test.fail()` on row 4
-      (`audit-cells.e2e.ts:466`, the 44px floor; its owner the 44px
+      (DONE `54cadef6`, its fix round `8fe505da`: nine specs rewritten
+      to the product's truth; the split-width journey's false reset
+      removed, its comment true against `stores/prefs.ts`.)
+- [ ] 5.5 The quarantine: `test.fail()` on row 4  (OPEN on ONE line:
+      the checker's line in `just check`'s web slice, zone J's. The
+      rest landed: the annotation, and the checker `8fe505da`,
+      `63525941`, which now refuses a skip of any form carrying the
+      marker. Row 4's true reading: the file alone, 4 passed, 1
+      failed (row 3, 5.7's), 1 expected-failure.)
+      (`audit-cells.e2e.ts:456`, the 44px floor; its owner the 44px
       change, which also takes the two unledgered entries `a 135x39`
       and `button[registry-help] 30x30`) and
       `scripts/check-quarantine.sh` (it greps `test.fail(` and

@@ -647,7 +647,7 @@ root as `ats-w-evidence/TABLE.md`). Every "not settled" row is settled:
 | 1 | not state: a stale spec, the tree head is folded at 390 (`ResultsTreeSidebar.vue:245`, `:1204`) | task 5.7 |
 | 2 | not state: a stale selector, the Summary step list renders a hidden twin and `.first()` lands on it | task 5.7 |
 | 3 | not state: the cell's premise, full numerals fit at rung 1 now | routed to the frontend audit |
-| 4 | not state: a true red | quarantined by task 5.5 |
+| 4 | not state: a true red | quarantined by task 5.5: the file alone 4 passed, 1 failed (row 3), 1 expected-failure; the suite reads true; the planted pass fails naming the test |
 | 5 | not the clock: the precondition, the fresh list scrolls 123 px so `> 300` is unreachable | fixed by task 5.3 |
 | 6, 7, 14, 15, 17 | not state: stale specs and selectors, source lines cited in the tests | fixed by task 5.4 |
 | 8 | not a remembered grouping: stale by ruling, the new-items law holds the arrival in the pill | task 5.7 |
@@ -727,8 +727,12 @@ wait on facts".
   forms it greps for (`test.fail(` in `web/tests/**/*.ts`, `it.fails(`
   and `test.fails(` in `web/tests/**/*.spec.ts` and `web/src/**` specs)
   and fails on one without a reason or an owner on the marker comment
-  beside it; it also fails on a `test.fixme(` or `.skip(` that carries a
-  quarantine marker (a skip is not a quarantine); it prints the count.
+  beside it; it also fails on any skip that carries a quarantine
+  marker, a skip is not a quarantine: both fixme forms
+  (`test.fixme(`, `test.describe.fixme(`), `.skip(` and its `skipIf`
+  and `skip.each` forms, and `todo(`; a blank before the parenthesis
+  is the same call (the fix round `8fe505da` and the re-check's
+  conditional skip, `63525941`); it prints the count.
   It runs in `just check`'s web slice beside the vocabulary gate, whose
   rule it copies: keep the list short; an entry dies when its reason
   does (`scripts/check-vocabulary.sh:26`).
