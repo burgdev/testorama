@@ -15,8 +15,9 @@
 // cannot be written without its measurement and its multiple: law L3
 // (every timing bound that is added or widened states its margin and
 // what it proves) moves from a comment into the compiler. A Bound with
-// a zero Quiet or a Multiple below one is refused before anything is
-// waited on, naming the field.
+// a zero Quiet, a Multiple below one, or a product that does not fit a
+// Duration is refused before anything is waited on, naming the field
+// or the overflow.
 //
 // WHERE THE QUIET TIME WAS MEASURED. The quiet box and the rig differ
 // (the two 20 second oracles that failed on 2026-11-28 under load
@@ -49,6 +50,7 @@ package wait
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +100,14 @@ func (b Bound) problems() []string {
 	if b.Multiple < 1 {
 		p = append(p, fmt.Sprintf("Bound.Multiple is %d, below one: a bound needs its multiple", b.Multiple))
 	}
+	// The product is checked once both factors are admissible: a division
+	// by a multiple below one would be meaningless, and a refused factor
+	// is already named above. It is a division so the check cannot
+	// overflow itself; a sign check on the product would pass a wrap to
+	// a POSITIVE bound, which waits a wrong time instead of refusing.
+	if b.Multiple > 0 && b.Quiet > math.MaxInt64/time.Duration(b.Multiple) {
+		p = append(p, fmt.Sprintf("Bound.Quiet %v times Bound.Multiple %d overflows: the bound does not fit a Duration", b.Quiet, b.Multiple))
+	}
 	return p
 }
 
@@ -134,21 +144,31 @@ func (b Bound) record(took time.Duration, checks int) string {
 // The package's clock and sleep are variables so that the package's own
 // tests replace them and never read the wall clock: a unit test is
 // deterministic (the strategy's own definition), and a wait is then
-// arithmetic. Only those tests assign them.
+// arithmetic. Only those tests assign them, and a test that assigns
+// them must not call t.Parallel: the variables are unexported and each
+// test binary has its own copy, so two packages cannot interfere, but
+// two parallel tests of THIS package would restore each other's clock
+// and read the other's time. None does today; this names the hazard a
+// future one must not create.
 var (
 	now   = time.Now
 	sleep = time.Sleep
 )
 
 // For waits for cond to hold within Bound's limit and fails the test
-// when it does not.
+// when it does not. Call it on the test's own goroutine: a failed wait
+// ends through Fatalf, which the testing package allows only there.
 //
 // cond is checked at once, then at every poll interval (Bound.Every, or
 // the default), and once more exactly on the limit: a fact that arrives
 // at the limit is seen. A refused Bound fails the test at once, naming
 // the field, and cond is never called. On success the measured time is
 // logged against the bound (the record); the measurement is never
-// asserted.
+// asserted. A panic in cond is neither caught nor recorded: it
+// propagates as any test's panic does, and no record line is logged.
+// Every is the caller's cadence and is not floored: a nanosecond on a
+// long bound spins, a sleep of a nanosecond being no sleep, which is
+// the caller's choice.
 func For(t testing.TB, b Bound, cond func() bool) {
 	t.Helper()
 	if problems := b.problems(); len(problems) > 0 {

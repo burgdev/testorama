@@ -2,6 +2,7 @@ package wait
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,9 @@ type fakeClock struct {
 	slept []time.Duration
 }
 
+// install replaces the package's clock and sleep for the test. The
+// installing test must not call t.Parallel (the variables' comment in
+// wait.go): two parallel tests of this package would share one clock.
 func (c *fakeClock) install(t *testing.T) {
 	t.Helper()
 	oldNow, oldSleep := now, sleep
@@ -115,6 +119,67 @@ func TestForRefusesABoundWithoutItsMeasurement(t *testing.T) {
 			}
 			if s.helper != 1 {
 				t.Errorf("Helper was called %d time(s), want once on entry", s.helper)
+			}
+		})
+	}
+}
+
+// ORACLE (a'), THE OVERFLOW (the review's note 2 on task 3.0): a Bound
+// whose Quiet times Multiple does not fit a Duration is refused at once,
+// naming the overflow, and cond is never called. Two products, because a
+// guard on the SIGN of the limit catches only the first: an hour times ten
+// million wraps NEGATIVE (THE MUTANT, the guard removed: For checks once
+// and fails naming the negative bound; the red is recorded in the change),
+// and a second times 18,446,744,074 wraps POSITIVE, to a 290 ms bound (the
+// mutant waits 290 ms for a bound the caller wrote as centuries; its red
+// is recorded too). Each case first proves its product overflows on this
+// platform, so a wider Duration cannot make the oracle pass vacuously.
+func TestForRefusesABoundWhoseProductOverflows(t *testing.T) {
+	cases := []struct {
+		name    string
+		bound   Bound
+		wrapped time.Duration
+	}{
+		{"an hour times ten million wraps negative",
+			Bound{What: "the pass leaves running", Quiet: time.Hour, Multiple: 10_000_000},
+			-893488147419103232},
+		{"a second times 18446744074 wraps positive",
+			Bound{What: "the pass leaves running", Quiet: time.Second, Multiple: 18_446_744_074},
+			290448384},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.bound.Limit(); got != tc.wrapped {
+				t.Fatalf("Limit() = %v, want the wrapped %v: this product no longer overflows, and the oracle proves nothing", got, tc.wrapped)
+			}
+			var c fakeClock
+			c.install(t)
+			s := &spyTB{}
+			calls := 0
+			For(s, tc.bound, func() bool { calls++; return false })
+			if !s.failed() {
+				t.Fatalf("the overflowing bound was not refused: fatal %q, logs %q", s.fatal, s.logs)
+			}
+			if !strings.HasPrefix(s.fatal, "wait: refused bound for "+strconv.Quote(tc.bound.What)+": ") {
+				t.Errorf("the failure is not a refusal naming the fact: %q", s.fatal)
+			}
+			for _, part := range []string{"overflow", "Bound.Quiet", tc.bound.Quiet.String(), "Bound.Multiple", strconv.Itoa(tc.bound.Multiple)} {
+				if !strings.Contains(s.fatal, part) {
+					t.Errorf("the refusal does not name %q: %q", part, s.fatal)
+				}
+			}
+			if strings.Contains(s.fatal, "not met within") {
+				t.Errorf("the overflowing bound was waited on and failed as a negative or wrapped bound: %q", s.fatal)
+			}
+			if calls != 0 {
+				t.Errorf("cond was called %d time(s): a refused bound waits for nothing", calls)
+			}
+			if c.reads != 0 || len(c.slept) != 0 {
+				t.Errorf("the clock was read %d time(s) and slept %d time(s): a refused bound waits for nothing",
+					c.reads, len(c.slept))
+			}
+			if len(s.logs) != 0 {
+				t.Errorf("a refused bound records nothing, got %q", s.logs)
 			}
 		})
 	}

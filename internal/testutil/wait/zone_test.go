@@ -20,10 +20,11 @@ import (
 // its floor fails the test):
 //
 //   - THE WALK: every non-test Go file under cmd/ and internal/ is read
-//     for its imports (parsed in full, not grepped, so a comment cannot
-//     lie and a file go build would refuse is named); none may import a
-//     path under internal/testutil. Files under internal/testutil itself
-//     are skipped: a helper may use a sibling.
+//     for its imports (parsed, not grepped, so a comment cannot lie;
+//     imports only, so the leg costs a second under -race and not seven,
+//     and a build-ignored file go build accepts is not named as broken);
+//     none may import a path under internal/testutil. Files under
+//     internal/testutil itself are skipped: a helper may use a sibling.
 //   - THE CLOSURE: go list -deps of the product binaries names no
 //     package under internal/testutil. This leg sees a product import
 //     from anywhere in the module, web/ included, which the walk does
@@ -117,12 +118,23 @@ const (
 	minClosurePackages = 100
 )
 
-// importsOf returns the file's import paths from a FULL parse (the
-// compiler's own view; go list reads the leading block only). A file that
-// does not parse fails the test: go build fails on it too.
+// importsOf returns the file's import paths with parser.ImportsOnly: the
+// package clause and the import block, the part go list reads too and
+// all the walk needs. The body is left unparsed, which is the saving (a
+// full parse of the tree cost seven seconds under -race on every just
+// check; this costs one). What the full parse saw beyond the imports was
+// a compiled file's broken body, which was never this guard's subject:
+// go build and go vet fail on that file (go list -deps does not, so the
+// closure leg never did), and just check builds. The full parse also
+// failed a build-ignored file (//go:build ignore, run with go run) over
+// a trailing import no build reads, a false failure go build does not
+// share. The parser does not evaluate build constraints, so a
+// build-ignored file's imports ARE read here: that file is the one
+// go list skips, and the walk alone names it. A file whose package
+// clause or import block does not parse still fails the test.
 func importsOf(t *testing.T, path string) []string {
 	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
 	if err != nil {
 		t.Errorf("%s does not parse: %v", path, err)
 		return nil
