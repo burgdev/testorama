@@ -380,7 +380,18 @@ func (s *Service) asyncIdentityFor(ctx context.Context, q fpQuerier, rebind func
 		return asyncIdentity{producer: r.row.id, gen: jsFactGen(r.codeHash, r.marker(s, ctx, q, rebind, project))}, true
 	}
 	if id, ok := s.asyncHookOwner(fpType); ok && id != "" {
-		return asyncIdentity{producer: id, gen: s.markerGen(ctx, q, rebind, project, id)}, true
+		gen := s.markerGen(ctx, q, rebind, project, id)
+		// THE ONE NAMED EXCEPTION (add-detector-plugin-protocol, design
+		// section 10): a PLUGIN type's generation is its describe's
+		// p<generation>.g<marker>, resolved by the bridge (plugindetector.go)
+		// — the marker alone never finds a plugin fact. Every other
+		// hook-owned type keeps the marker; the JS branch above is untouched.
+		if s.pluginBridgeOwnerOf(fpType) != nil {
+			if pid, ok := s.pluginIdentityFor(ctx, q, rebind, project, fpType); ok {
+				gen = pid.gen
+			}
+		}
+		return asyncIdentity{producer: id, gen: gen}, true
 	}
 	return asyncIdentity{}, false
 }

@@ -19,9 +19,16 @@ import (
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/plugin"
 	"github.com/burgdev/testorama/internal/query"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
+
+// pluginHostCell holds the wired plugin host behind an atomic pointer
+// (plugindetector.go): AttachFingerprintHooks reads a bridge hook's
+// spawn epoch WHILE holding fpHookMu, so the liveness reads must never
+// take that mutex for the host pointer.
+type pluginHostCell struct{ h PluginHost }
 
 // Service owns the triage/defect/mute domain (spec 12 minus tracker
 // sync): the queue (suggestions), the defect state machine with both
@@ -105,6 +112,40 @@ type Service struct {
 	fpHookHealth map[string]fpOutcome
 	fpHookOwner  map[string]string
 	fpHookWarnAt map[string]int64
+	// fpPluginHealth is the PLUGIN producers' health record, keyed per
+	// (org, <pluginId>/<detectorId>) (design 5.5: org A's failing group
+	// must never flip the health org B's results classify under), and
+	// fpPluginEpoch the plugin producers the last attach carried, with
+	// their spawn epochs at that time: the producer set's bookkeeping
+	// (which producers a new set still carries), never a reset trigger
+	// (a plugin producer's per-org records start over at a host change or
+	// an operator's enable only, design 3). Both under fpHookMu; the JS
+	// rows' map above stays producer-keyed (a JS row is single-org by
+	// construction).
+	fpPluginHealth map[pluginHealthKey]fpOutcome
+	fpPluginEpoch  map[string]int64
+	// The plugin detector bridge's state (plugindetector.go): the wired
+	// host (nil = none), the last swapped describe snapshot (the family
+	// adapter's read while no host is wired), and — under pluginMu — the
+	// adapter's short snapshot memo, the per-plugin-process one-in-flight
+	// locks, the rotating group cursors, the determinism probe's
+	// bookkeeping, the per-(producer, org) retry set of skipped results
+	// (bounded per org), the stop marks (a result whose WRITTEN call a
+	// deliberate stop abandoned parks transiently at its first
+	// classification, whatever the plugin reads by then) and the test knob
+	// mirroring a shorter host call budget.
+	pluginHostCell         atomic.Pointer[pluginHostCell]
+	pluginSnap             *plugin.DetectorSnapshot
+	pluginMu               sync.Mutex
+	pluginSnapMemo         *plugin.DetectorSnapshot
+	pluginSnapAt           time.Time
+	pluginFlight           map[string]*sync.Mutex
+	pluginCursor           map[string]int
+	pluginProbeBook        map[pluginProbeKey]*pluginProbeState
+	pluginRetry            map[pluginRetryKey]map[string]bool
+	pluginVerdicts         map[pluginVerdictKey]error
+	pluginStopped          map[string]pluginStoppedMark
+	pluginCallUnitOverride time.Duration
 	// breakerMu + breakers are the detector breaker's live state
 	// (breaker.go, add-async-detector-substrate): per (org, producer),
 	// the consumer's memory (the single async driver), under the hook
@@ -171,6 +212,17 @@ func NewService(d *db.DB, cfg Settings) *Service {
 			// registry answers).
 			jsRuntimeAdapter{},
 		),
+	}
+	// THE PLUGIN FAMILY (add-detector-plugin-protocol): the ONE metadata
+	// adapter owns every plugin:<slug> through the prefix-owner slot —
+	// role, confidence and placement (always async) from the plugin
+	// host's describe snapshot, no owner for a name no loaded plugin
+	// holds (RULING R2: no per-type Register churn on reload, enable or
+	// disable). Registered after construction (the adapter reads the
+	// service's snapshot); the bridge's hooks are attached by the server
+	// through AttachPluginDetectors at every host (re)load.
+	if err := s.detectors.Register(&pluginFamilyAdapter{snapshot: s.pluginSnapshotMemo}); err != nil {
+		panic("triage: detector registry: " + err.Error()) // the compileDefaults posture: a fixed, shipped registration
 	}
 	// THE KILL SWITCH, wired at construction: triage.js_detectors (nil /
 	// false = OFF). Read only through jsRuntimeEnabled.

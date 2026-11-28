@@ -354,6 +354,22 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 		}
 		want = append(want, failing{resultID: p.ResultID, project: e.project, caseID: p.CaseID})
 	}
+	// THE RETRY SET (add-detector-plugin-protocol, design 4.2): results
+	// whose plugin group a prior batch skipped re-join this batch — the
+	// texts load by result id and the grouping resolves their project
+	// afresh; a hidden or pruned result reads as absent and drops out.
+	// DEDUP BY RESULT ID: a retry id that also arrives fresh in this
+	// batch is one result, sent once (two members would send it twice).
+	seenWant := make(map[string]bool, len(want))
+	for i := range want {
+		seenWant[want[i].resultID] = true
+	}
+	for _, id := range c.svc.pluginRetryMembers() {
+		if !seenWant[id] {
+			seenWant[id] = true
+			want = append(want, failing{resultID: id})
+		}
+	}
 	if len(want) == 0 {
 		return
 	}
@@ -394,10 +410,17 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 	// detector-runtime): projects gating a js: type collect their
 	// results for the (project, detector row, generation) split below —
 	// each group its own sandbox job under its own breaker scope.
+	// (2b) THE PLUGIN FAMILY (add-detector-plugin-protocol, design 4.1):
+	// the bridge's hooks are never fed the whole batch — a result joins
+	// only the (org, detector, generation, config) groups of the DESCRIBED
+	// plugin types its own project enables, so org A's failure text never
+	// reaches a plugin only org B enabled.
 	var hookBatch []FingerprintRequest
 	gated := map[string]bool{}
+	cfgs := map[string]FingerprintConfig{}
 	jsNames := map[string][]string{}
 	var jsProjects []string
+	groups := newPluginGroupBuilder(c.svc)
 	for _, w := range want {
 		r, ok := texts[w.resultID]
 		if !ok {
@@ -409,8 +432,10 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 		}); err != nil {
 			c.log.Warn("triage: typed facts heal failed for one result", "result", r.ResultID, "err", err.Error())
 		}
-		if _, seen := gated[r.ProjectID]; !seen {
-			cfg := c.svc.fpCfgFor(ctx, c.db.Read, r.ProjectID)
+		cfg, seen := cfgs[r.ProjectID]
+		if !seen {
+			cfg = c.svc.fpCfgFor(ctx, c.db.Read, r.ProjectID)
+			cfgs[r.ProjectID] = cfg
 			gated[r.ProjectID] = len(cfg.PluginTypes) > 0
 			if names := jsEnabledTypes(cfg.PluginTypes); len(names) > 0 {
 				jsNames[r.ProjectID] = names
@@ -419,6 +444,7 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 		}
 		if gated[r.ProjectID] {
 			hookBatch = append(hookBatch, r)
+			groups.add(ctx, r, cfg)
 		}
 	}
 	if len(hookBatch) > 0 {
@@ -436,6 +462,28 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 					"project", project, "err", err.Error())
 			} else if n > 0 {
 				c.log.Info("triage: plugin fingerprint facts stored", "project", project, "rows", n)
+			}
+		}
+	}
+	// THE RETRY SET'S LIVENESS TEST: an id that joined no group this batch
+	// (hidden or pruned, or its project no longer enabling the type)
+	// leaves the set for good, before any call is made
+	joined := map[string]bool{}
+	for _, g := range groups.list {
+		for _, m := range g.members {
+			joined[m.req.ResultID] = true
+		}
+	}
+	c.svc.pluginRetryPrune(joined)
+	// (2b) the plugin bridge's groups: concurrent across plugins, serial
+	// within one, every skipped group recording nothing (plugindetector.go)
+	if pluginFacts := c.svc.pluginDetectGroups(ctx, groups.list); len(pluginFacts) > 0 {
+		for project, facts := range pluginFacts {
+			if n, err := c.svc.StorePluginFacts(ctx, project, facts); err != nil {
+				c.log.Warn("triage: plugin detector facts store failed (plugin types absent this batch)",
+					"project", project, "err", err.Error())
+			} else if n > 0 {
+				c.log.Info("triage: plugin detector facts stored", "project", project, "rows", n)
 			}
 		}
 	}

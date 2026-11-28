@@ -69,19 +69,128 @@ type FingerprintHook interface {
 // AttachFingerprintHooks wires the hook source (nil detaches). The
 // consumer reads the snapshot per batch; health is tracked per hook id
 // from the consumer's calls.
+//
+// ATTACH KEEPS WHAT IT DOES NOT REPLACE (add-detector-plugin-protocol,
+// design section 3): the server re-attaches on every plugin host reload,
+// so an attach REPLACES only the hook set's own entries and leaves every
+// other producer's outcome alone: the JS rows' entries (they record
+// through setHookHealth with nothing attached) and a plugin producer's
+// per-org records while its hook stays in the set. A hook the new set no
+// longer carries is deleted; a non-bridge hook that stays or arrives
+// reads healthy until a call says otherwise (the substrate's standing
+// contract).
+//
+// THE TWO RESET MOMENTS (design 3, the ruling from the wiring's review):
+// a plugin producer's per-org records (the health outcome and the
+// consecutive-failure count) start over when a NEW HOST is wired (a load
+// or a reload: AttachPluginDetectors sees the host pointer change and
+// resets before this attach runs) and when an operator enables the
+// plugin (ResetPluginProducer, the server's synchronous call), and NEVER
+// on a crash respawn: the per-org consecutive-failure count must survive
+// a respawn, or an org whose content crashes the plugin on every call
+// would never reach the threshold and the host breaker would disable the
+// plugin for every tenant. So THIS attach keeps every carried producer's
+// records whatever its spawn epoch: the stored epochs are the producer
+// set's bookkeeping (which producers a new set still carries), never a
+// reset trigger, and a same-host re-attach after a respawn resets
+// nothing.
 func (s *Service) AttachFingerprintHooks(hooks []FingerprintHook) {
 	s.fpHookMu.Lock()
 	defer s.fpHookMu.Unlock()
+	old := s.fpHooks
 	s.fpHooks = hooks
-	// fresh attach: everything healthy until a call says otherwise
-	s.fpHookHealth = map[string]fpOutcome{}
+	newIDs := map[string]FingerprintHook{}
+	for _, h := range hooks {
+		newIDs[h.ID()] = h
+	}
+	health := s.fpHookHealth
+	if health == nil {
+		health = map[string]fpOutcome{}
+	}
+	if s.fpPluginHealth == nil {
+		s.fpPluginHealth = map[pluginHealthKey]fpOutcome{}
+	}
+	if s.fpPluginEpoch == nil {
+		s.fpPluginEpoch = map[string]int64{}
+	}
+	// the spawn epochs of the new set's plugin producers, read NOW (the
+	// producer set's bookkeeping: a carried producer keeps its records
+	// whatever the epoch)
+	carried := map[string]int64{}
+	for _, h := range hooks {
+		if b, ok := h.(*pluginBridgeHook); ok {
+			carried[b.ID()] = b.spawnEpoch()
+		}
+	}
+	for _, oh := range old {
+		nh, kept := newIDs[oh.ID()]
+		if !kept {
+			delete(health, oh.ID()) // retired with its hook
+			continue
+		}
+		if _, isBridge := nh.(*pluginBridgeHook); isBridge {
+			continue // a carried plugin producer's entry stands (its per-org records are its record)
+		}
+		health[oh.ID()] = fpOutcomeOK
+	}
+	for _, h := range hooks {
+		if _, tracked := health[h.ID()]; !tracked {
+			health[h.ID()] = fpOutcomeOK // fresh attach: healthy until a call says otherwise
+		}
+	}
+	// the per-(org, producer) plugin records: a producer the new set no
+	// longer carries starts over (deleted with its hook); a carried one
+	// keeps its records whatever its spawn epoch (a respawn is not a
+	// reset: the load/reload reset is AttachPluginDetectors', on a host
+	// change)
+	for producer := range s.fpPluginEpoch {
+		if _, ok := carried[producer]; ok {
+			continue
+		}
+		for k := range s.fpPluginHealth {
+			if k.producer == producer {
+				delete(s.fpPluginHealth, k)
+			}
+		}
+		delete(s.fpPluginEpoch, producer)
+	}
+	for producer, epoch := range carried {
+		s.fpPluginEpoch[producer] = epoch
+	}
+	s.fpHookHealth = health
 	s.fpHookOwner = map[string]string{}
 	for _, h := range hooks {
-		s.fpHookHealth[h.ID()] = fpOutcomeOK
 		for _, t := range h.Types() {
 			s.fpHookOwner[t] = h.ID()
 		}
 	}
+}
+
+// pluginHealthKey is the plugin producers' health record key: per (org,
+// <pluginId>/<detectorId>), design 5.5.
+type pluginHealthKey struct{ org, producer string }
+
+// setPluginHookHealth records one plugin producer group's outcome for
+// ONE org and answers whether that org's record TRANSITIONED (the
+// caller logs transitions only).
+func (s *Service) setPluginHookHealth(org, producer string, o fpOutcome) bool {
+	s.fpHookMu.Lock()
+	defer s.fpHookMu.Unlock()
+	if s.fpPluginHealth == nil {
+		s.fpPluginHealth = map[pluginHealthKey]fpOutcome{}
+	}
+	k := pluginHealthKey{org: org, producer: producer}
+	was, tracked := s.fpPluginHealth[k]
+	s.fpPluginHealth[k] = o
+	return !tracked || was != o
+}
+
+// pluginHookHealthOf answers one plugin producer's last outcome for one
+// org (untracked reads ok — an unknown producer was never called).
+func (s *Service) pluginHookHealthOf(org, producer string) fpOutcome {
+	s.fpHookMu.RLock()
+	defer s.fpHookMu.RUnlock()
+	return s.fpPluginHealth[pluginHealthKey{org: org, producer: producer}]
 }
 
 // fingerprintHooks snapshots the attached hooks (nil = none).
@@ -197,6 +306,12 @@ func (s *Service) runFingerprintHooks(ctx context.Context, batch []FingerprintRe
 	orgs := s.batchOrgsOf(ctx, batch)
 	var out []ResultTypedFingerprints
 	for _, h := range hooks {
+		if _, bridge := h.(pluginBridgeMarker); bridge {
+			// the plugin bridge is served by the per-detector group call
+			// (plugindetector.go), never hook by hook over a batch (design
+			// R3): no call, no outcome here
+			continue
+		}
 		blocked := false
 		for _, org := range orgs {
 			if s.breakerBlocks(ctx, s.db.Read, org, h.ID()) {

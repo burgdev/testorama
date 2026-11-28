@@ -369,7 +369,7 @@ func (s *Service) storeAsyncFacts(ctx context.Context, project string, facts []R
 		if id, ok := idOf[fpType]; ok {
 			return id, true
 		}
-		id, owned := s.asyncIdentityFor(ctx, tx, s.db.Rebind, project, fpType)
+		id, owned := s.asyncIdentityTx(ctx, tx, s.db.Rebind, project, fpType)
 		if owned {
 			idOf[fpType] = id
 		}

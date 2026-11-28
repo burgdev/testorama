@@ -34,12 +34,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/burgdev/testorama/internal/plugin"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -104,9 +108,26 @@ func (s *Service) validateDetectorConfigs(detectors map[string]json.RawMessage) 
 // project/space/org KV planes validate shape only — the registry's
 // answer happens HERE at read time so a bad entry never reaches
 // Detect inline).
+//
+// THE DERIVED KEY (add-detector-plugin-protocol, design 2.2): a plugin
+// detector's config lives under `p-` + 16 hex — a one-way label no
+// detector id matches. The key resolves through the describe snapshot's
+// table: a DESCRIBED detector's value validates against its described
+// configSchema (an invalid config is a 400 at save); a detector whose
+// describe has not answered (no schema known) accepts the value by
+// grammar alone — the grouping step re-validates once known (design
+// 2.2's config-invalid path); a key with NO snapshot entry (its plugin
+// removed) validates by grammar alone and stays INERT (kept, never sent
+// anywhere), like a removed type's name.
 func (s *Service) checkDetectorConfig(id string, raw json.RawMessage) error {
 	d, ok := s.detectors.Detector(id)
 	if !ok {
+		if reg, resolved := s.pluginDetectorByKey(id); resolved {
+			return s.checkPluginDetectorConfig(reg, raw)
+		}
+		if isPluginConfigKey(id) {
+			return checkInertPluginConfig(raw)
+		}
 		return fmt.Errorf("detectors entry %q names no registered detector (registered: %s)",
 			id, s.detectors.registeredDetectorIDs())
 	}
@@ -129,6 +150,114 @@ func (s *Service) checkDetectorConfig(id string, raw json.RawMessage) error {
 	return nil
 }
 
+// pluginConfigKeyRe pins the derived policy key's shape (design 2.2):
+// p- plus 16 lowercase hex characters — inside the detectors{} grammar
+// ([a-z0-9-], max 64), so fpolicy.go's shape check accepts it unedited.
+var pluginConfigKeyRe = regexp.MustCompile(`^p-[0-9a-f]{16}$`)
+
+// isPluginConfigKey answers whether a detectors{} key speaks the plugin
+// detectors' derived-key namespace.
+func isPluginConfigKey(id string) bool { return pluginConfigKeyRe.MatchString(id) }
+
+// pluginDetectorByKey resolves a derived key back to its detector
+// through the CURRENT describe snapshot's table (the host's own
+// DetectorConfigKey derivation; a colliding loser is not resolvable).
+func (s *Service) pluginDetectorByKey(key string) (plugin.DetectorRegistration, bool) {
+	snap := s.pluginSnapshotFresh()
+	if snap == nil {
+		return plugin.DetectorRegistration{}, false
+	}
+	return snap.ByConfigKey(key)
+}
+
+// checkPluginDetectorConfig validates one plugin detector's config
+// against the schema the HOST compiled (design section 10, ONE COMPILE:
+// the describe's own hermetic, bounded compile, reused, never a second
+// one): a described schema validates (the 400 names the violation); a
+// described detector with NO schema accepts only null / {} (the builtin
+// rule, the wire sends {}); an undescribed detector accepts by grammar
+// alone. A described schema with no compiled value at hand cannot be
+// validated here and is refused honestly (the second compile is gone).
+// THE VERDICT CACHE: keyed by (producer, generation, config hash), so
+// the save path and the per-group gate validate a config once.
+func (s *Service) checkPluginDetectorConfig(reg plugin.DetectorRegistration, raw json.RawMessage) error {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil // absent config: the detector's defaults
+	}
+	if !reg.Described {
+		return checkInertPluginConfig(raw)
+	}
+	schema := reg.Desc.ConfigSchema
+	if len(schema) == 0 || string(schema) == "null" {
+		var obj map[string]any
+		if err := json.Unmarshal(raw, &obj); err != nil || len(obj) != 0 {
+			return fmt.Errorf("plugin detector %s declares no config schema: detectors.%s accepts only null or {}", reg.ProducerID, reg.ConfigKey)
+		}
+		return nil
+	}
+	typ := reg.ProducerID
+	for _, t := range reg.Desc.Types {
+		typ = t.Name
+		break
+	}
+	if err := s.pluginConfigVerdict(reg, raw); err != nil {
+		if errors.Is(err, errPluginConfigValidationTimeout) {
+			// THE BOUND's refusal stands ALONE in the 400 (no key or
+			// producer prefix): it is the sentence an operator reads
+			return fmt.Errorf("The config for %s %w. Simplify it or ask the plugin author to.", typ, err)
+		}
+		return fmt.Errorf("detectors.%s (plugin detector %s): %v", reg.ConfigKey, reg.ProducerID, err)
+	}
+	return nil
+}
+
+// pluginVerdictKey / the cache bound. The verdict of one config under
+// one (producer, generation): an operator's distinct bad values are
+// few; the map is cleared when it would grow past the bound.
+type pluginVerdictKey struct{ producer, generation, cfgHash string }
+
+const pluginVerdictCacheMax = 1024
+
+// pluginConfigVerdict answers the cached verdict of one config against
+// the detector's HOST-compiled schema, computing it (under the
+// validation-time bound) on the first sight.
+func (s *Service) pluginConfigVerdict(reg plugin.DetectorRegistration, raw json.RawMessage) error {
+	key := pluginVerdictKey{producer: reg.ProducerID, generation: reg.Desc.Generation, cfgHash: canonicalConfigHash(raw)}
+	s.pluginMu.Lock()
+	if v, ok := s.pluginVerdicts[key]; ok {
+		s.pluginMu.Unlock()
+		return v
+	}
+	s.pluginMu.Unlock()
+	var err error
+	if reg.Compiled == nil {
+		err = fmt.Errorf("config schema unavailable, the host compiled none for this describe; non-empty config refused (see the server log)")
+	} else {
+		err = validateCompiledBounded(reg.Compiled, raw)
+	}
+	s.pluginMu.Lock()
+	if s.pluginVerdicts == nil || len(s.pluginVerdicts) >= pluginVerdictCacheMax {
+		s.pluginVerdicts = map[pluginVerdictKey]error{}
+	}
+	s.pluginVerdicts[key] = err
+	s.pluginMu.Unlock()
+	return err
+}
+
+// checkInertPluginConfig is the grammar-alone law: the value must be
+// valid JSON (an object, the shape the wire carries); nothing else is
+// known about it, so nothing else is refused.
+func checkInertPluginConfig(raw json.RawMessage) error {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return fmt.Errorf("plugin detector config is not a JSON object: %v", err)
+	}
+	return nil
+}
+
 // sanitizedDetectorConfigs answers the entries of one plane's
 // detectors map that pass the registry's validation — the bad ones
 // drop with a rate-limited warn (the fpPlaneWarn posture: matching
@@ -142,6 +271,29 @@ func (s *Service) sanitizedDetectorConfigs(plane string, detectors map[string]js
 	}
 	out := make(map[string]json.RawMessage, len(detectors))
 	for id, raw := range detectors {
+		if isPluginConfigKey(id) {
+			// THE EXEMPTION (add-detector-plugin-protocol, design 2.2's
+			// RULING): a derived key (p- plus 16 hex) is checked for
+			// GRAMMAR ONLY here, never against its described schema. THE
+			// INVARIANT: the wire is reachable only through
+			// pluginDetectGroup (plugindetector.go), whose config gate
+			// validates every config before any call, from the consumer,
+			// the seed and the park re-ask alike, so no invalid config can
+			// be sent; the save path (checkDetectorConfig) still refuses
+			// one with a 400. Sanitizing a schema-failing plugin value here
+			// would drop it silently and leave the detector running on its
+			// defaults while the policy read still shows the stored value;
+			// kept, the gate refuses the group instead (error, detail
+			// config-invalid, nothing sent) and the results park where an
+			// operator sees why.
+			if err := checkInertPluginConfig(raw); err != nil {
+				s.fpPlaneWarn(plane, "detection policy: detectors entry ignored (not a JSON object)",
+					"detector", id, "err", err.Error())
+				continue
+			}
+			out[id] = raw
+			continue
+		}
 		if err := s.checkDetectorConfig(id, raw); err != nil {
 			s.fpPlaneWarn(plane, "detection policy: detectors entry ignored (unregistered or schema-failing)",
 				"detector", id, "err", err.Error())
@@ -177,6 +329,14 @@ type schemaCache struct {
 // REGISTERED detector's schema is the detector's own bug: validation
 // degrades to refusing every non-empty config for it (never a panic —
 // a bad schema must not take down writes).
+// compiledSchema answers the BUILTIN detector's ConfigSchema compiled
+// (once); nil when the detector declares no schema. A compile failure of
+// a registered builtin's schema is the detector's own bug: validation
+// degrades to refusing every non-empty config for it (never a panic — a
+// bad schema must not take down writes). The builtins' schemas are the
+// host's own text; a PLUGIN detector's schema is never compiled here
+// (design section 10, ONE COMPILE: the host's compile is reused through
+// the snapshot's Compiled, checkPluginDetectorConfig).
 func (s *Service) compiledSchema(detectorID string, schema json.RawMessage) *jsonschema.Schema {
 	if len(schema) == 0 {
 		return nil
@@ -185,9 +345,6 @@ func (s *Service) compiledSchema(detectorID string, schema json.RawMessage) *jso
 	defer s.schemaMu.Unlock()
 	if s.schemas == nil {
 		s.schemas = map[string]*jsonschema.Schema{}
-	}
-	if c, ok := s.schemas[detectorID]; ok {
-		return c
 	}
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema))
 	if err != nil {
@@ -220,6 +377,11 @@ func (s *Service) validateAgainstSchema(detectorID string, schema json.RawMessag
 		// poison-marked): the honest refusal, never a silent pass
 		return fmt.Errorf("config schema unavailable — non-empty config refused (see the server log)")
 	}
+	return s.validateInstance(compiled, raw)
+}
+
+// validateInstance checks one config value against one compiled schema.
+func (s *Service) validateInstance(compiled *jsonschema.Schema, raw json.RawMessage) error {
 	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Errorf("not valid JSON: %v", err)
@@ -448,6 +610,19 @@ func (s *Service) readGenMarkerTx(ctx context.Context, q fpQuerier, rebind func(
 // the flip for stored rows; the bounded seed job re-derives the
 // window's facts). Called by the policy write paths with the OLD
 // resolved config captured before the write.
+//
+// A PLUGIN DETECTOR NEVER COMES HERE (design 2.2's configSchema bullet
+// and design section 9, the docs lane's find): a plugin's generation is
+// the plugin's alone — a project's config change on a plugin detector
+// re-seeds and never bumps (seed_job.go's bumpGenerationFromMarker
+// returns before the bump for a plugin-bridge type). This function
+// resolves no plugin schema, and a derived key (`p-` + 16 hex) matches
+// no registered detector, so it answers (false, nil) for one: the
+// function's former plugin branch was dead for plugin types, and had it
+// been reached it would have keyed the marker by the derived key while
+// the plugin identity reads the marker keyed by the PRODUCER id (a
+// latent mismatch). The registry path is the committed text unchanged
+// (the closure the plugin branch hung on went with it).
 func (s *Service) BumpGenerationOnIdentityChange(ctx context.Context, project, detectorID string, oldCfg, newCfg json.RawMessage) (bool, error) {
 	d, ok := s.detectors.Detector(detectorID)
 	if !ok {
@@ -516,4 +691,64 @@ func (s *Service) GenerationSnapshot(ctx context.Context, project string) (map[s
 		out[strings.TrimPrefix(name, prefix)] = m.Generation
 	}
 	return out, rows.Err()
+}
+
+// --- the plugin detectors' save-time validation (design 2.2) ---------------
+
+// pluginConfigValidateBound is the save-time validation's deadline for
+// one plugin detector's config against the HOST-compiled schema. THE
+// WIRE LANE'S MEASUREMENT: the validator's COMPILE of a
+// reference-doubling chain is linear, but its Validate on that chain is
+// EXPONENTIAL (a 22-level chain with a failing instance ran past this
+// bound before the wire's expansion bound existed). The host's compile
+// now refuses a schema whose expansion exceeds its bound, so a described
+// schema cannot blow the validator up any more; this bound stays as the
+// belt under it (a validator slower than the bound predicts, a value
+// accepted by grammar alone before a describe) and a timeout REFUSES the
+// save with a sentence that stands alone — an unvalidated config is
+// never accepted. WHY A DEADLINE GOROUTINE HERE AND NONE AT DESCRIBE
+// (host.go adds none there): the validator's call cannot be stopped, so
+// at describe — once per spawn — a deadline goroutine per refused spawn
+// would leak with every restart; the save path is rare and
+// operator-driven, so the one abandoned validator is bounded by the
+// number of such saves.
+const pluginConfigValidateBound = 2 * time.Second
+
+// errPluginConfigValidationTimeout is the bound's refusal: the caller
+// answers its sentence UNPREFIXED (it must stand alone in the 400).
+var errPluginConfigValidationTimeout = errors.New("could not be validated against its schema in time")
+
+// validateCompiledBounded validates one config value against one
+// HOST-compiled schema under the bound.
+func validateCompiledBounded(compiled *jsonschema.Schema, raw json.RawMessage) error {
+	done := make(chan error, 1)
+	go func() {
+		inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+		if err != nil {
+			done <- fmt.Errorf("not valid JSON: %v", err)
+			return
+		}
+		if err := compiled.Validate(inst); err != nil {
+			done <- fmt.Errorf("config does not satisfy the detector's schema: %v", err)
+			return
+		}
+		done <- nil
+	}()
+	timer := time.NewTimer(pluginConfigValidateBound)
+	defer timer.Stop() // the per-group gate validates per batch: no timer may outlive the answer
+	select {
+	case err := <-done:
+		return err
+	case <-timer.C:
+		return errPluginConfigValidationTimeout
+	}
+}
+
+// pluginConfigProblem is THE PER-GROUP GATE's validation (design 2.2's
+// RULING: the one place a plugin config is validated before the wire).
+func (s *Service) pluginConfigProblem(reg plugin.DetectorRegistration, config json.RawMessage) error {
+	if len(config) == 0 || string(config) == "null" {
+		return nil
+	}
+	return s.checkPluginDetectorConfig(reg, config)
 }

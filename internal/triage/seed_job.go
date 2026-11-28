@@ -55,6 +55,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -67,6 +68,22 @@ const (
 	SeedMaxResults = 10000
 	SeedChunk      = 500
 )
+
+// errSeedDeferred is the SEED DEFERRAL sentinel (add-detector-plugin-
+// protocol, design 4.1, round-2 SPOT 1): a plugin-owned chunk that
+// could not run NOW — the plugin's one-in-flight lock is held by the
+// consumer's call, or the plugin is not serving this tick (starting,
+// down, disabled, not yet described, its breaker open). THE DEFERRAL IS
+// A SENTINEL, NOT A NIL ERROR: seedPass (seedUnit below) returns it and
+// seedSweepTick recognizes it with errors.Is, STOPS THE PASS WITHOUT the
+// completion marker and re-queues the unit QUIETLY — no outcome, no
+// health, no breaker, no failure logged. A nil return would read as "a
+// chunk that ran and stored nothing": the loop would carry on, write the
+// marker over the chunk it skipped, and nothing would ever re-pick the
+// unit. The pass answers it to its caller so the unit stays pending and
+// the job re-picks it on its next tick (seeding is below the consumer's
+// priority by the umbrella's law).
+var errSeedDeferred = errors.New("the seed chunk deferred")
 
 // seedMarkerPrefix keys the per-(project, type) completion rows in the
 // settings table: triage.detection.seed:<project>:<type> ->
@@ -92,8 +109,12 @@ type seedMarker struct {
 	// c<codeGen>.e<engineVer>.g<marker>. ACTIVATION invalidates the
 	// marker here — a new active generation changes codeGen with zero
 	// knob changes, so the recorded tag no longer equals the current one
-	// and the window re-derives under the new tag. "" for every other
-	// type (the legacy namespace: the config hash alone governs).
+	// and the window re-derives under the new tag. A PLUGIN type carries
+	// its describe's `p<generation>.g<marker>` on the same leg
+	// (add-detector-plugin-protocol, design section 9): a plugin upgrade
+	// that bumps its generation makes the marker stale and the enabling
+	// projects re-derive under the new fp_gen. "" for every other type
+	// (the legacy namespace: the config hash alone governs).
 	FPGen string `json:"fpGen,omitempty"`
 }
 
@@ -141,6 +162,14 @@ func (s *Service) seedSweepTick(ctx context.Context) error {
 	}
 	if err := s.seedUnit(ctx, unit.project, unit.fpType); err != nil {
 		s.seedRequeue(unit)
+		if errors.Is(err, errSeedDeferred) {
+			// THE DEFERRAL (add-detector-plugin-protocol): not a failure —
+			// no marker landed, the unit goes back to the tail, the next
+			// tick re-picks it; a debug line at most
+			s.log.Debug("detection policy: a seed chunk deferred (the plugin's call is in flight or it is not serving this tick); the unit stays pending",
+				"project", unit.project, "type", unit.fpType, "why", err.Error())
+			return nil
+		}
 		return err
 	}
 	return nil
@@ -311,6 +340,22 @@ func (s *Service) seedScanProjects(ctx context.Context) ([]seedUnit, error) {
 				pending = append(pending, seedUnit{project: project, fpType: fpType})
 				continue
 			}
+			if s.pluginBridgeOwnerOf(fpType) != nil {
+				// THE PLUGIN FAMILY (add-detector-plugin-protocol, design
+				// section 9): the staleness is TWO-LEGGED like the JS path's —
+				// the config hash AND the describe's generation tag. A type
+				// with no described generation yet (declared, never described,
+				// or its plugin down) is never current: the unit stays pending
+				// and defers quietly each tick until the describe lands (the
+				// marker is left untouched). No config bump applies: a plugin
+				// bumps ITS generation itself.
+				wantGen := s.seedPluginWantGen(ctx, project, fpType)
+				if wantGen != "" && marker.CompletedAt > 0 && marker.ConfigHash == want && marker.FPGen == wantGen {
+					continue // seeded under the current config AND generation
+				}
+				pending = append(pending, seedUnit{project: project, fpType: fpType})
+				continue
+			}
 			if marker.CompletedAt > 0 && marker.ConfigHash == want {
 				continue // seeded under the current config
 			}
@@ -348,6 +393,15 @@ func stringSliceEq(a, b []string) bool {
 // detectors{} map cannot key a script detector — its generation moves
 // through ACTIVATION, which the marker's fpGen leg carries).
 func (s *Service) seedWantedConfig(_ context.Context, _ string, fpType string, cfg FingerprintConfig) (hash string, raw json.RawMessage) {
+	if _, reg, ok := s.pluginTypeStateOf(fpType); ok && s.pluginBridgeOwnerOf(fpType) != nil {
+		// a plugin detector's config lives under its DERIVED key (design
+		// 2.2); the hash is the group key's own ({} when absent)
+		config := json.RawMessage(`{}`)
+		if c := cfg.Detectors[reg.ConfigKey]; len(c) > 0 && string(c) != "null" {
+			config = c
+		}
+		return canonicalConfigHash(config), nil
+	}
 	d, ok := s.detectors.DetectorOfType(fpType)
 	if !ok || isFamilyAdapter(d) {
 		return "", nil
@@ -386,6 +440,17 @@ func (s *Service) seedJSWantGen(ctx context.Context, project, fpType string) str
 	return pin.identity(s, ctx, s.db.Read, s.db.Rebind, project).gen
 }
 
+// seedPluginWantGen answers the CURRENT generation tag of one plugin
+// type for one project ("" when its detector has not described): the
+// marker's fpGen leg is compared against it.
+func (s *Service) seedPluginWantGen(ctx context.Context, project, fpType string) string {
+	id, ok := s.pluginIdentityFor(ctx, s.db.Read, s.db.Rebind, project, fpType)
+	if !ok {
+		return ""
+	}
+	return id.gen
+}
+
 // bumpGenerationFromMarker records the identity-knob generation bump
 // when the recorded config and the effective one differ ON AN
 // ANNOTATED KNOB (non-identity config drift re-seeds but never bumps).
@@ -394,6 +459,9 @@ func (s *Service) seedJSWantGen(ctx context.Context, project, fpType string) str
 func (s *Service) bumpGenerationFromMarker(ctx context.Context, project, fpType string, marker seedMarker, newRaw json.RawMessage) {
 	if s.jsTableOwned(fpType) {
 		return
+	}
+	if s.pluginBridgeOwnerOf(fpType) != nil {
+		return // a plugin bumps ITS generation (the describe's); a config change re-seeds and never bumps
 	}
 	d, ok := s.detectors.DetectorOfType(fpType)
 	if !ok {
@@ -454,6 +522,14 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 	if tableJS && !s.jsRuntimeEnabled() {
 		return nil // nothing seeds while the kill switch is off (discovery skips the unit too)
 	}
+	// THE PLUGIN PATH (add-detector-plugin-protocol): the unit pins the
+	// describe's generation per chunk (resolved before the chunk's scan,
+	// the full identity the missing-fact filter walks); a type with no
+	// described generation defers the unit (the sentinel — the marker
+	// stays untouched). A generation change mid-pass stops the pass the
+	// way a JS activation does: the marker records the pass's own tag,
+	// stale by construction, and the next discovery re-derives whole.
+	pluginOwned := s.pluginBridgeOwnerOf(fpType) != nil
 	var name jsTypeName
 	scope := projectScope{}
 	if tableJS {
@@ -512,6 +588,25 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 			 ORDER BY r.created_at DESC, r.id DESC
 			 LIMIT ?`
 			args = []any{project, windowStart, fpType, id.producer, id.gen, lastAt, lastAt, lastRid, chunk}
+		}
+		if pluginOwned {
+			pid, ok := s.pluginIdentityFor(ctx, s.db.Read, s.db.Rebind, project, fpType)
+			if !ok {
+				return fmt.Errorf("%w: %s has no described plugin generation yet (the marker stays untouched)", errSeedDeferred, fpType)
+			}
+			if passGen != "" && pid.gen != passGen {
+				break // the plugin's generation moved mid-pass: the marker goes stale, the next pass runs whole under the new tag
+			}
+			passGen = pid.gen
+			scan = `SELECT r.id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
+			 FROM test_results r
+			 WHERE r.project_id = ? AND r.status IN ('failed','broken') AND r.hidden = 0
+			   AND r.created_at > ?
+			   AND NOT EXISTS (SELECT 1 FROM result_fingerprints f WHERE f.result_id = r.id AND f.fp_type = ? AND f.detector_id = ? AND f.fp_gen = ?)
+			   AND (r.created_at < ? OR (r.created_at = ? AND r.id < ?))
+			 ORDER BY r.created_at DESC, r.id DESC
+			 LIMIT ?`
+			args = []any{project, windowStart, fpType, pid.producer, pid.gen, lastAt, lastAt, lastRid, chunk}
 		}
 		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(scan), args...)
 		if err != nil {
@@ -611,6 +706,11 @@ func (s *Service) seedChunkPinned(ctx context.Context, project, fpType string, p
 	}
 	if s.jsTableOwned(fpType) {
 		return s.seedJSChunk(ctx, project, fpType, pin, reqs)
+	}
+	if s.pluginBridgeOwnerOf(fpType) != nil {
+		// THE PLUGIN PATH (design 4.1): the detector that owns the seeded
+		// type, through the bridge's group call — never every attached hook
+		return s.seedPluginChunk(ctx, project, fpType, reqs)
 	}
 	if d, ok := s.detectors.exactOwner(fpType); ok && d.Placement() == PlacementAsync && !isFamilyAdapter(d) {
 		var config json.RawMessage

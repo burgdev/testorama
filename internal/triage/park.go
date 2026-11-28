@@ -27,9 +27,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/plugin"
 )
 
 // The park causes (the classification table). The four deterministic
@@ -46,6 +48,14 @@ const (
 	ParkCauseProducerDown = "producer_down"    // the owning producer's last batch errored (transient)
 	ParkCauseTimeout      = "timeout"          // the health record's timeout kind (transient)
 	ParkCauseNoFactYet    = "no_fact_yet"      // the producer is healthy but the result's stored fact is absent (transient)
+	// ParkCausePluginDisabled (add-detector-plugin-protocol, design
+	// 5.4): the owning plugin's state is disabled — the operator
+	// disabled it, plugins.yaml says enabled: false, or its host
+	// breaker opened (no auto re-enable: a park hour cannot heal it).
+	// DETERMINISTIC: the declared fallback attaches immediately. RULING
+	// R10: no boot key — the plugin host is the operator's switch, and
+	// this cause is its classification.
+	ParkCausePluginDisabled = "plugin_disabled"
 )
 
 // The park outcomes (the sweep's terminal answers; ” = still parked).
@@ -147,10 +157,54 @@ func (s *Service) classifyAsyncSelection(ctx context.Context, q fpQuerier, org s
 	// (3) THE REGISTRY: no producer owns the name (malformed names never
 	// reach here — they never validate as selections). A js: name is
 	// owned by its detectors ROW or by nothing: the row id is the
-	// producer every later arm keys on.
+	// producer every later arm keys on. A plugin: name is owned by the
+	// BRIDGE hook of the plugin that declares it, whatever that plugin's
+	// state (design section 3): a down or starting plugin is OWNED and
+	// never reads unregistered.
 	detID, owned := s.asyncProducerFor(ctx, q, rebind, scope, in.project, sel)
 	if !owned {
 		return asyncClass{cause: ParkCauseUnregistered, deterministic: true}
+	}
+	// (3a) THE STOP MARK (design 2.1, THE SENT CONTRACT, the ruling at
+	// 680772ba): a result whose WRITTEN call a deliberate stop abandoned
+	// (ErrStopped: an operator's disable, a reload, the server's stop)
+	// parks transiently whatever the plugin reads now. An operator's
+	// disable lands `disabled` BEFORE the kill that abandons the call, so
+	// the state alone would resolve the fallback at once for a result
+	// that was about to get the plugin's answer. The sweep decides from
+	// here: re-asked after the next successful spawn; a plugin still
+	// disabled at that tick reads arm (3b). The mark is consumed on this
+	// first read: the park row is the durable record (the suggestion
+	// tiers' later read answers the fallback identity either way). The
+	// park is bounded, so the worst case for an abandoned result is a
+	// delay under the park policy, never a loss; a server restart inside
+	// the window loses the in-memory mark and the result classifies under
+	// arm (3b) (the fallback at once): an accepted degradation (the
+	// master's ruling on this arm).
+	if s.pluginStoppedTake(in.resultID, detID) {
+		return asyncClass{cause: ParkCauseProducerDown, deterministic: false}
+	}
+	// (3b) THE PLUGIN STATE — plugin_disabled (add-detector-plugin-
+	// protocol, design 5.4's arm order): read through the bridge's
+	// liveness probe, never a producer call. The owning plugin disabled
+	// (operator, config, a permanent error, the host breaker) is
+	// DETERMINISTIC; so is a type another loaded plugin owns or whose
+	// config key collides (conflict — the owner's class, the table's
+	// row; nothing this plugin can heal by running).
+	if reg, described, isPlugin := s.pluginLivenessOf(detID); isPlugin {
+		if tr, _, ok := s.pluginTypeStateOf(sel); ok && tr.State == plugin.DetectorStateConflict {
+			return asyncClass{cause: ParkCausePluginDisabled, deterministic: true}
+		}
+		if reg.State == plugin.StateDisabled {
+			return asyncClass{cause: ParkCausePluginDisabled, deterministic: true}
+		}
+		// (3c) THE TRANSIENT ARM: loaded, starting, restarting, stopped,
+		// or running without a valid describe — producer_down, a park
+		// (design 2.1's table), BEFORE the breaker arm so a plugin that
+		// is merely down never reads through its record.
+		if reg.State != plugin.StateRunning || !described {
+			return asyncClass{cause: ParkCauseProducerDown, deterministic: false}
+		}
 	}
 	// (4) THE BREAKER: the producer's circuit is open (and its cooldown
 	// has not elapsed) — deterministic, immediate fallback.
@@ -159,7 +213,14 @@ func (s *Service) classifyAsyncSelection(ctx context.Context, q fpQuerier, org s
 	}
 	// (5) THE HEALTH RECORD: the owning producer's last batch outcome
 	// (fingerprint_hook.go's map, extended to record the failure KIND).
-	switch s.hookHealthOf(detID) {
+	// A plugin producer's record is PER ORG (design 5.5 — the producer
+	// id carries the "/" a js row's det_ id never does): org A's failing
+	// group never flips the health org B's results classify under.
+	health := s.hookHealthOf(detID)
+	if strings.Contains(detID, "/") {
+		health = s.pluginHookHealthOf(org, detID)
+	}
+	switch health {
 	case fpOutcomeError:
 		return asyncClass{cause: ParkCauseProducerDown, deterministic: false}
 	case fpOutcomeTimeout, fpOutcomeBudget:
@@ -207,7 +268,9 @@ func (s *Service) parkRetryDeltaMs() int64 {
 // identity — the PRODUCER's id and generation: a plugin hook's, or a JS
 // detectors ROW's id with its composite tag (never the adapter's).
 func (s *Service) parkResultTx(ctx context.Context, tx *sql.Tx, in matchInput, sel, cause string) error {
-	id, _ := s.asyncIdentityFor(ctx, tx, s.db.Rebind, in.project, sel)
+	// a plugin type's row stamps the bridge's identity (the describe's
+	// generation); every other async type the archived resolver's
+	id, _ := s.asyncIdentityTx(ctx, tx, s.db.Rebind, in.project, sel)
 	now := nowMillis()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO result_fp_parks (result_id, org_id, project_id, fp_type, detector_id, fp_gen,
@@ -273,6 +336,12 @@ func (s *Service) parkSweepTick(ctx context.Context) error {
 	}
 	s.parkState.pending = s.parkState.pending[len(batch):]
 	s.parkState.mu.Unlock()
+	// THE PLUGIN RE-ASK, batched per (org, producer, generation, config)
+	// over this sweep's units BEFORE any unit resolves (plugindetector.go,
+	// its own transactions): a recovered producer's answers store now, so
+	// a parked result attaches under the plugin's type in this same sweep
+	// instead of waiting for the next one.
+	s.pluginReaskBatch(ctx, batch)
 	for _, unit := range batch {
 		if err := s.resolveParkUnit(ctx, unit); err != nil {
 			return err // the chunk re-discovers next tick (resume-safe)
