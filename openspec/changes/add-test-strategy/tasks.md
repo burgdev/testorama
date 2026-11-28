@@ -81,31 +81,46 @@ with its evidence.
       task 3, its log kept as `$TMPDIR/ats-saturated-before.log`.
       ORACLE: the log shows the task 3 tests red with the report line
       present.
-- [ ] 2.5 `just testf` gains an optional `TIMEOUT="20m"` parameter that
-      reaches `go test` unchanged (design 17.3, R17). The gate recipes
-      do not move: `_test-tier2` keeps `-timeout 20m`. ORACLE:
-      `just testf '^TestX' ./internal/x TIMEOUT=30m` prints the flag in
-      its command; with the parameter absent the recipe prints what it
-      printed before; `_test-tier2`'s `-timeout 20m` is unchanged (a
-      grep).
-- [ ] 2.6 THE TWO SLOTS (design 17.2, R14): `_test-tier2` and
-      `_test-full` each take one of two machine-wide slots before their
-      first step, an exclusive `flock` on
-      `$TMPDIR/testorama-race-slot.1`, else `.2`, held on an open
-      descriptor for the run's life; a run that finds both taken waits
-      on the first and prints that it waits and whose pid holds it.
-      Tier 1 and `just testf` take no slot. ORACLE (law L4): two
-      scratch holders on both slots (pids recorded, ended by the
-      test): a third run prints that it waits; one holder ended by its
-      recorded pid: the third proceeds; the mutant (the slot lines
-      removed) starts the third at once (the red recorded); a holder
-      killed with `SIGKILL` releases its slot (the kernel closes the
-      descriptor).
+- [ ] 2.5 `just testf` gains a third, positional parameter, the timeout,
+      defaulting to `20m`, that reaches `go test` unchanged (design
+      17.3, R17; just 1.40 takes recipe arguments by position only).
+      The gate recipes do not move: `_test-tier2` keeps `-timeout 20m`.
+      ORACLE: `just testf '^TestX' ./internal/x 30m` prints
+      `-timeout 30m` in its command; with the parameter absent the
+      recipe prints what it printed before; `_test-tier2`'s
+      `-timeout 20m` is unchanged (a grep).
+- [ ] 2.6 THE SLOTS (design 17.2, R14): `_test-tier2` and `_test-full`
+      each take a machine-wide slot before any work runs; for
+      `_test-full` the dependency `test-server` moves into the body
+      after the lock (`justfile:294` runs it before the body today);
+      `just test-server` by itself stays unslotted; a recipe holding a
+      slot never invokes the other slotted battery. A slot is an
+      exclusive `flock` on `$TMPDIR/testorama-race-slot.<n>` held on a
+      descriptor opened without truncation for the work's life, its
+      children inheriting it on purpose, so it frees when the holder's
+      whole process tree has ended; the holder writes its pid into the
+      slot file after it acquires it. The COUNT is one variable: the
+      recipes ship with ONE slot (the measured value) until the owner
+      rules, and this oracle runs with one and with two. A run that
+      finds every slot taken takes whichever is released first and
+      prints that it waits and the holder's pid. Tier 1 and `just
+      testf` take no slot. ORACLE (law L4): two scratch holders on both
+      slots (pids recorded): a third run prints that it waits and the
+      pid of a holder; the SLOT-2 holder ended by its recorded pid: the
+      third proceeds (a waiter parked on slot 1 alone fails this); a
+      holder whose shell is killed with `SIGKILL` while its background
+      child lives keeps the slot, and the child ended by its recorded
+      pid frees it; the mutant (the slot lines removed) starts the
+      third at once (the red recorded); with the count at one, a second
+      run waits and the first holder's pid is printed; a grep shows no
+      slotted recipe invoking the other; `_test-full`'s server battery
+      starts only after its slot line (read from the recipe).
 
 ## 3. The pool and the memory-bound debts (zones P and Q)
 
-Every bound this section adds or widens is declared through the helper
-of task 3.0 (design 17.1).
+Every WAIT this section adds or widens is declared through the helper
+of task 3.0 (design 17.1); a non-wait bound (a job budget, a pool
+limit) keeps law L3's comment form, and a time oracle stays per test.
 
 - [ ] 3.0 THE ONE WAIT HELPER (design 17.1, R13): the test-only package
       `internal/testutil/wait`, `wait.For(t, wait.Bound{What, Quiet,
@@ -113,13 +128,18 @@ of task 3.0 (design 17.1).
       with a zero `Quiet` or a `Multiple` below one is refused; the
       failure names what it waited for, the bound, the quiet time and
       the multiple; success logs the measured time against the bound
-      and prints a `margin<10x` line within a tenth of it. It records
-      and never asserts. It is its own zone (design section 10 names
-      it). ORACLE (law L4): the refused `Bound` fails at once naming
-      the field; a false condition fails with the four parts in the
-      message; the `margin<10x` line prints for a wait inside a tenth
-      and not for one outside; the mutant (the helper asserting the
-      measured multiple) turns a slow, passing wait into a failure
+      and prints a `margin<10x` line when the bound divided by the
+      measured time is below ten. It records and never asserts. It is
+      its own zone (design section 10, zone H). ORACLE (law L4): the
+      refused `Bound` fails at once naming the field; a false
+      condition fails with the four parts in the message; the
+      `margin<10x` line prints for a wait at a fifth of the bound and
+      not for one at a twentieth (the two readings of "a tenth" told
+      apart); the mutant (the helper asserting the measured multiple)
+      turns a slow, passing wait into a failure (the red recorded);
+      no non-test file under `cmd/` or `internal/` imports
+      `internal/testutil/` (a grep, and `go list -deps` of the product
+      binaries): a product import planted in a scratch edit fails it
       (the red recorded).
 - [ ] 3.1 `TestStackOracle`: shape (a), the job budget widened beside
       the result wall, with the comment law L3 asks for. ORACLE: green
@@ -156,6 +176,21 @@ of task 3.0 (design 17.1).
       only removes the gate's own parallel sweep. A row is admitted only
       when the test is green in the serial leg under the rig; a test
       red there is a budget defect to fix, or the task is not done.
+- [ ] 3.7 THE SEED JOB'S SLOWEST TESTS (design 13, the last gate's
+      risk): `internal/triage/plugindetector_trigger_test.go` and
+      `internal/triage/seed_job_test.go` hold, under `-race`, the two
+      slowest tests of the package (266 s and 199 s on 2026-11-28), so
+      the package can miss `_test-full`'s fixed ceiling on a loaded
+      box. Each is made cheaper, never weaker: the clock it sits on is
+      named with its line, the wait shortened to what the oracle
+      needs, the seed sweep's 15 s tick not waited on where the test
+      can call the step itself. Zone T, after `add-detector-plugin-protocol`
+      archives (the files are that slice's until then). ORACLE (law
+      L4): the package's `TestPlugin*` subset under `-race` finishes
+      inside 10 minutes on a quiet box, the time printed before and
+      after; every test that passed before passes after; the named
+      mutant (the shortened wait removed) still fails the test it
+      protects (the red recorded).
 
 ## 4. The fixture debts (zones E, T and J)
 
@@ -165,7 +200,9 @@ of task 3.0 (design 17.1).
       `:757`, `:885`, `:908`, `:1139`) and for the server's (`:125`);
       the one-wait shape is the helper's own at `:1228` to `:1241`. The
       process group (`Setpgid`, the cleanup's group `SIGKILL`) and
-      `WaitDelay` are DEFENCE IN DEPTH, labelled as such. ORACLE (law
+      `WaitDelay` are DEFENCE IN DEPTH, labelled as such; the
+      two-second bound on the cleanup's return goes through the helper
+      of task 3.0. ORACLE (law
       L4): the named mutant is the concurrent second `Wait()`: kill
       while the goroutine waits, then call `Wait()` again on a
       test-side bound; at HEAD's shape it does not return (red
@@ -184,8 +221,9 @@ of task 3.0 (design 17.1).
 - [ ] 4.3 `awaitRetriage` becomes a package function over `*Service`
       (there is no shared env: `stampEnv` and `matchEnv` are separate
       types with a copy each, `ingest_stamp_test.go:204` and
-      `matcher_test.go:95`); `TestDefectCaseRuns` waits on the pass
-      after its confirm (`pattern_preview_test.go:234`). The files are
+      `matcher_test.go:95`); `TestDefectCaseRuns` waits, through the
+      helper of task 3.0 (design 17.1's example is this wait), on the
+      pass after its confirm (`pattern_preview_test.go:234`). The files are
       disjoint from the detector slice's, so editing is free; the
       `-count=200` oracle runs on the landed tree, after
       `add-detector-plugin-protocol`. ORACLE (law L4): green at `-count=200`
@@ -314,16 +352,22 @@ of task 3.0 (design 17.1).
       in a scratch copy reds the scan, and the compile where the
       toolchain is installed (both recorded); the compile leg skips
       with its message where it is not.
-- [ ] 7.3 THE BATTERY'S DOCS LEG (design 9.3, R15): `just battery-docs`
-      makes a `git clone --local` of the current branch under
-      `$TMPDIR`, installs the web and docs-site dependencies there with
-      `pnpm install --offline --frozen-lockfile`, and runs the docs
-      build's three steps (the versions check, the strict build, the
-      explorer-assets check); it removes its clone on every exit path
-      or names the directory it left. ORACLE (law L4): a scratch broken
-      link committed on a scratch branch fails the leg naming the page
-      (the red recorded); the leg's wall time is printed; a green run
-      leaves no clone under `$TMPDIR`.
+- [ ] 7.3 THE BATTERY'S DOCS LEG (design 9.3, R15): `just battery-docs
+      [SHA]` makes a `git clone --local` of the repository under
+      `$TMPDIR`, checked out at the named sha (default: the caller's
+      `git rev-parse HEAD`), installs the web and docs-site
+      dependencies there with `pnpm install --offline --frozen-lockfile`
+      (a miss fails naming the install; no network fallback), runs
+      `_docs-build` whole, its generators included, then fails on any
+      tracked-file drift in the clone (`git status --porcelain`),
+      naming the file; it removes its clone on every exit path or
+      names the directory it left. `just check committed-full` invokes
+      it after its web slice. ORACLE (law L4): a scratch broken link
+      committed on a scratch branch fails the leg naming the page (the
+      red recorded); a scratch commit that omits a regenerated
+      reference page fails the leg naming the file (the drift, the red
+      recorded); the leg's wall time is printed; a green run leaves no
+      clone under `$TMPDIR`.
 
 ## 8. The gates and the review
 
@@ -333,7 +377,8 @@ of task 3.0 (design 17.1).
 - [ ] 8.2 A fresh-context OPUS code review (the kill paths and the
       gates), a fix round, then the master lands by strict pathspec,
       the committed tree is re-checked (`just check committed` plus the
-      battery's web gates), and the change is archived with its notes:
+      battery's web gates and `just battery-docs`, this change's own
+      last gate: it adds a docs page and the docs gate), and the change is archived with its notes:
       the rulings as finally ruled, the deferrals with their reasons,
       the open questions still open, in the owner's wording, and the
       owner's standing order of 2026-11-28 (the process decision,
@@ -345,5 +390,5 @@ The order: 2 before 3 (the rig is task 3's oracle); 5.1 before 5.2 to
 time); 4.3's oracle and 7.1 run on the landed tree; 1.1 last, after
 2.2, 5.6 and 7.1 (it names recipes that exist only after them). Section
 7 is NOT independent of the rest: 7.1 waits for the detector slice, and
-7.2 only for zone G. 3.0 comes before 3.1 to 3.4 (their bounds use the
-helper); 2.5 and 2.6 open with zone J; 7.3 after 7.1.
+7.2 only for zone G. 3.0 comes before 3.1 to 3.4, 4.1 and 4.3 (their waits use the
+helper); 3.7 after the detector slice archives; 2.5 and 2.6 open with zone J; 7.3 after 7.1.

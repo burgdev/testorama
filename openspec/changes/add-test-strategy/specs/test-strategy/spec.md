@@ -171,13 +171,13 @@ assertion). A test SHALL NOT be deleted for being red.
 
 ### Requirement: A focused run may widen its own timeout; a gate may not
 
-`just testf`, the lane's focused run, SHALL accept an optional
-`TIMEOUT` parameter that reaches `go test` unchanged and defaults to
-its previous value, and the gate recipes (`_test-tier2`, `_test-full`)
+`just testf`, the lane's focused run, SHALL accept a third,
+positional parameter, the timeout, that reaches `go test` unchanged
+and defaults to its previous value, and the gate recipes (`_test-tier2`, `_test-full`)
 SHALL keep their fixed per-run timeout.
 
 #### Scenario: A lane widens a focused run
-- **WHEN** a lane runs `just testf` with `TIMEOUT=30m`
+- **WHEN** a lane runs `just testf '^TestX' ./internal/x 30m`
 - **THEN** the printed command carries `-timeout 30m` and nothing else
   changes
 

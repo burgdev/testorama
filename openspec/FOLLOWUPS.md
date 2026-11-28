@@ -425,9 +425,11 @@ ceiling per package or split the package's tiers. Until then a loaded
 CI box can time this gate out with nothing wrong in the code. ROUTED
 (the test strategy's ruling R17, 2026-11-28): the slowest tests are
 made cheaper, not given a wider ceiling, and the seed job's pair is a
-load-class budget defect for the triage owner; `just testf` gains an
-optional timeout (that change's task 2.5) and Tier 2 keeps its fixed
-one.
+load-class budget defect for the triage owner; `just testf` gains a
+positional timeout parameter (that change's task 2.5) and Tier 2 keeps
+its fixed one. MADE A TASK of that change, not a ledger line (its task
+3.7): the standing order parks ledger lines while any change has an
+open task, and the last gate can time out on this package meanwhile.
 
 ## The first-sight read in the respawn oracle is a wait in disguise
 

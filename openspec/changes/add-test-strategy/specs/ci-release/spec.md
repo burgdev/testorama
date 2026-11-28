@@ -74,7 +74,8 @@ reference files and writes `docs-site/.docusaurus` and
   first finishes; neither run fails from the other's writes
 
 #### Scenario: The lock is released
-- **WHEN** the holder of the lock ends by any exit path
+- **WHEN** the holder of the lock and its children have ended by any
+  exit path
 - **THEN** the lock is released and a waiting run proceeds
 
 ### Requirement: The load contract of a tier
@@ -188,51 +189,74 @@ a change lands a load-class fix, and by hand.
 
 #### Scenario: No schedule
 - **WHEN** no change lands a load-class fix
-- **THEN** nothing runs the recipe by itself, and a red found by a
+- **THEN** no workflow trigger and no committed timer names
+  `test-saturated` or `scale` (a grep over `.github/workflows` and the
+  repository's timer files, by recipe name), and a red found by a
   by-hand run is dispositioned like any other load-class red
 
 ### Requirement: The heavy race batteries take a machine-wide slot
 
 The two heavy race batteries, `_test-tier2` and `_test-full`, SHALL
-each take one of two machine-wide slots before their first step, an
-exclusive lock held on an open descriptor for the run's life and
-released by the kernel on every exit path, and SHALL print that they
-wait, and which process holds the slot, while both are taken. Tier 1
-and the focused run `just testf` SHALL take no slot.
+each take a machine-wide slot before any of their work runs, a just
+dependency included, and SHALL take whichever slot is released first
+when every slot is taken, printing that they wait and the pid of a
+holder. A slot SHALL be an exclusive lock held on an open descriptor
+for the work's life and inherited by the work's children, so that it
+is released when the holder's whole process tree has ended, by any
+exit path. The number of slots SHALL come from one variable. Tier 1
+and the focused run `just testf` SHALL take no slot, and a recipe
+holding a slot SHALL NOT invoke the other slotted battery.
 
-#### Scenario: Both slots are taken
-- **WHEN** a third heavy battery starts while two hold the slots
-- **THEN** it prints that it waits and for which process, writes
-  nothing, and starts when a slot is released
+#### Scenario: Every slot is taken
+- **WHEN** a heavy battery starts while every slot is held
+- **THEN** it prints that it waits and the pid of a holder, writes
+  nothing, and takes the slot that is released first, whichever it is
 
-#### Scenario: A holder is killed
-- **WHEN** a holder ends by `SIGKILL`
-- **THEN** its slot is released and a waiting battery proceeds; no
-  stale file stops it
+#### Scenario: The other slot frees first
+- **WHEN** a waiter has found every slot held and the second slot's
+  holder ends
+- **THEN** the waiter takes the second slot at once, not waiting for
+  the first
+
+#### Scenario: A holder's shell is killed
+- **WHEN** a holder's shell ends by `SIGKILL` while its children still
+  run
+- **THEN** the slot stays taken until those children end, and is
+  released then
+
+#### Scenario: A dependency of the battery
+- **WHEN** `_test-full` runs its server battery
+- **THEN** the slot is taken before the server battery starts
 
 #### Scenario: A focused run
-- **WHEN** a lane runs `just testf` while both slots are taken
+- **WHEN** a lane runs `just testf` while every slot is taken
 - **THEN** the focused run starts at once
 
 ### Requirement: The committed tree is the last gate
 
-After each server-affecting landing the committed tree SHALL be checked
-on a pristine copy of the commit (the master's battery), and that
-battery SHALL include a docs leg: a local clone of the branch with its
-history, the web and docs-site dependencies installed from the
-machine's shared store without the network, and the docs build run
-there. No pull request SHALL be required for a change during the
-initial build (the owner's ruling of 2026-11-28); the battery is what
-stands in for the missing pull-request gate until the merge.
+After every landing the committed tree at the landed sha SHALL be
+checked on a pristine copy of the commit (`just check committed-full`,
+the master's battery), and that battery SHALL include a docs leg,
+`just battery-docs`: a local clone with its history checked out at
+that sha, the web and docs-site dependencies installed from the
+machine's shared store without the network, the whole docs build with
+its generators, and then a failure on any tracked file the build
+changed.
 
 #### Scenario: A landing leaves a page that does not build
 - **WHEN** a committed page carries a broken link
 - **THEN** the battery's docs leg fails naming the page
 
-#### Scenario: The working tree is green and the commit is not
-- **WHEN** a lane's working tree holds a regenerated file the landing
-  did not include
-- **THEN** the battery, built from the commit alone, is what finds it
+#### Scenario: A landing omits a regenerated file
+- **WHEN** a commit changes a generator's input and does not include
+  the regenerated reference page
+- **THEN** the docs leg's build rewrites the page in its clone, and
+  the leg fails naming the file
+
+#### Scenario: The install cannot be done offline
+- **WHEN** the shared store lacks a package of the lockfile
+- **THEN** the leg fails naming the install and does not use the
+  network
 
 #### Scenario: The leg leaves nothing behind
 - **WHEN** the docs leg ends by any exit path

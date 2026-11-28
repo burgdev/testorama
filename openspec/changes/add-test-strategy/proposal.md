@@ -73,6 +73,21 @@ red, and closes the gate that let unbuildable docs through.
    the PR job gains the docs toolchain. Every generated reference page
    gains a compile-as-MDX oracle beside its generator, red-proven on a
    bare angle bracket. Design section 9.
+8. THE ONE WAIT HELPER (2026-11-28). A test-only package,
+   `internal/testutil/wait`, declares a bound as a quiet time times a
+   multiple, records the measured time and never asserts it. New and
+   widened waits go through it. Design section 17.1.
+9. THE SLOTS (2026-11-28). The two heavy race batteries take a
+   machine-wide slot before any work runs, so two of them stop
+   thrashing the box; the count is the owner's call. Design section
+   17.2.
+10. THE FOCUSED RUN'S TIMEOUT (2026-11-28). `just testf` gains a
+   positional timeout parameter; the gate's ceiling stays fixed; the
+   slowest triage tests are made cheaper (task 3.7). Design section
+   17.3.
+11. THE LAST GATE (2026-11-28). The master's committed-tree battery
+   gains a docs leg, `just battery-docs`, run after every landing.
+   Design section 9.3.
 
 No product API changes. Nothing is **BREAKING**.
 
@@ -81,7 +96,8 @@ No product API changes. Nothing is **BREAKING**.
 ### New capabilities
 
 - `test-strategy`: the strategy document and the laws it states (one
-  requirement per law).
+  requirement per law, and the focused run's timeout: a lane may
+  widen its own run, a gate may not).
 - `test-harness`: the load-class and fixture debts of the Go battery:
   the pool and memory-bound tests, the e2e fixture, the re-triage
   wait, the pidfile kill.
@@ -93,8 +109,10 @@ No product API changes. Nothing is **BREAKING**.
 
 - `ci-release`: the requirement "Three-tier verify ladder" gains the
   serial leg in Tier 1, the docs build in Tier 2 and quiet-box
-  targets. Three requirements are added: the load contract of a tier,
-  the serial manifest, the saturated run.
+  targets. Six requirements are added: the docs build serialized
+  across lanes, the load contract of a tier, the serial manifest, the
+  saturated run, the heavy race batteries' slot, the committed tree as
+  the last gate.
 - `docs`: one requirement is added: a generated reference page
   compiles as MDX.
 
@@ -418,8 +436,9 @@ everything is good, every open task before any refactoring or bugfix.
 - Documents: `docs-site/docs/developers/test-strategy.md` (new, joins
   the Developers sidebar and so the docs build),
   `DEVELOPMENT.md` (one link), this change's own files.
-- Recipes and scripts: `justfile` (`test`, `_ci`, a new
-  `test-saturated`), `scripts/stress-run.sh` (new),
+- Recipes and scripts: `justfile` (`test`, `_ci`, `testf`,
+  `_test-tier2`, `_test-full`, `_check-committed-full`, a new
+  `test-saturated`, a new `battery-docs`), `scripts/stress-run.sh` (new),
   `scripts/test-serial.txt` (new), `scripts/check-quarantine.sh` (new),
   `scripts/stop-recorded-pid.sh` (new), `_journey-stop`, `_demo-stop`,
   `_demo-live`, `_demo-clean`, `dogfood-clean`,
@@ -429,8 +448,10 @@ everything is good, every open task before any refactoring or bugfix.
   worker_test.go`, `cmd/testorama-srv/sandbox_worker_test.go`,
   `internal/query/compare_test.go`, `cmd/testorama/e2e_test.go`,
   `cmd/testorama/sandbox_worker_e2e_test.go`,
-  `internal/triage/pattern_preview_test.go`, and a compile oracle in
-  `cmd/gendocs-cli` (the CLI and config references).
+  `internal/triage/pattern_preview_test.go`, `internal/triage/
+  plugindetector_trigger_test.go` and `internal/triage/seed_job_test.go`
+  (task 3.7), a new test-only package `internal/testutil/wait`, and
+  a compile oracle in `cmd/gendocs-cli` (the CLI and config references).
 - Web tests: `web/tests/journey/*.e2e.ts` (the ten files named in
   design section 7), the journey Playwright config, the four web specs
   red at HEAD.
@@ -438,7 +459,9 @@ everything is good, every open task before any refactoring or bugfix.
   journey red is routed to its owner (never cross-edited here).
 - Gate cost: Tier 2 gains about 160 seconds of docs build on a quiet
   box (tonight's measurement); Tier 1 gains the serial leg only for
-  the packages the manifest names.
+  the packages the manifest names. The committed-tree battery gains
+  about three minutes of docs leg on a quiet box (an estimate; task
+  7.3 prints the measured time).
 
 ## Follow-ups to ledger (for the master to add to `openspec/FOLLOWUPS.md`)
 

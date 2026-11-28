@@ -234,8 +234,9 @@ probe (open question 1, ruled).
 REVISED BY R14 (2026-11-28, on an opus advisor's advice the owner
 took): the gates CAN now coordinate, not through a shared `-p` but
 through `$TMPDIR`, as R12's lock already proved. The two heavy race
-batteries, `_test-tier2` and `_test-full`, each take one of TWO
-machine-wide slots before they start (section 17.2). What this does
+batteries, `_test-tier2` and `_test-full`, each take a machine-wide slot
+before any work runs (section 17.2; how many slots exist is the
+owner's call, pending). What this does
 not change: Tier 1 and `testf` stay unlocked, so the saturation
 promise above and law L6 are untouched, and a lane's focused run is
 never queued behind a gate. The evidence for the revision: two race
@@ -779,7 +780,10 @@ THREE CONSTRAINTS, from the review:
   docs build` by hand writes the same files). The lock is held on an open
   descriptor (`flock -x 9` with `9>file`, or `flock file cmd`), never
   judged by the file's existence, so the kernel releases it on any exit,
-  `SIGKILL` included. `TMPDIR` is one directory for every worktree of
+  `SIGKILL` included. The descriptor is inherited by the build's
+  children on purpose, as 17.2's slots are: the lock frees when the
+  holder's whole process tree has ended, so a build whose shell is
+  killed while its generators still run keeps the lock until they end. `TMPDIR` is one directory for every worktree of
   this machine, so separate worktrees wait on each other too: that is
   conservative and intended. The second lane WAITS rather
   than clobbers, and the wait is printed. ALTERNATIVE NOT TAKEN: a
@@ -820,15 +824,29 @@ battery, and a pathspec landing can leave the committed tree without
 a regenerated file the working tree had. A Tier 2 green in the working
 tree does not prove the commit builds.
 
-THE SHAPE: one recipe, `just battery-docs` (task 7.3), that makes a
-`git clone --local` of the branch under `$TMPDIR` (history present),
-installs the web and docs-site dependencies there with `pnpm install
---offline --frozen-lockfile` from the machine's shared store (hard
-links, no network), and runs the docs build's three steps: the
-versions check, the strict build, the explorer-assets check. Cost:
-about three minutes on a quiet box (the advisor's estimate; the task
-prints the measured time). It runs after each server-affecting landing,
-with the rest of the battery, before the demo is rebuilt.
+THE SHAPE: one recipe, `just battery-docs [SHA]` (task 7.3), which
+`just check committed-full` (`_check-committed-full`, `justfile:1461`)
+invokes after its web slice, and which the master runs by hand after a
+landing that touches no Go. It makes a `git clone --local` of the
+repository under `$TMPDIR`, checked out at the named sha (the default
+is the caller's `git rev-parse HEAD`: the landed commit, never "the
+branch", which another lane's commit can move), installs the web and
+docs-site dependencies there with `pnpm install --offline
+--frozen-lockfile` from the machine's shared store (hard links, no
+network; an offline install that misses the store FAILS naming the
+install and never falls back to the network), and runs `_docs-build`
+WHOLE, its generators included: a fresh clone lacks the gitignored
+generated inputs (`docs-site/api/`, `static/schemas`, the changelog
+pages, the explorer copy, the CLI staging), so the three build steps
+alone would fail for the wrong reason. The generators rewrite the
+tracked reference pages in the clone, so the build compiles what the
+commit's GENERATORS emit; and because that regeneration would also
+repair a page the landing forgot to regenerate, the leg's last step
+fails on any tracked-file drift in the clone (`git status --porcelain`
+not empty), naming the file. Cost: about three minutes on a quiet box
+(the advisor's estimate; the task prints the measured time). It runs
+after EVERY landing: a docs-only landing, a guide page with a broken
+link, is exactly where the leg matters.
 
 Why a local clone and not the working tree: the working tree holds
 other lanes' uncommitted files; the clone holds exactly the commit.
@@ -863,7 +881,11 @@ so the job is right the day the pull request is opened.
 - Zone T: `internal/triage/pattern_preview_test.go`,
   `internal/triage/ingest_stamp_test.go`,
   `internal/triage/matcher_test.go` (the helper becomes a package
-  function over `*Service`, so all three files edit). The files are
+  function over `*Service`, so all three files edit). Task 3.7 adds
+  `internal/triage/plugindetector_trigger_test.go` and
+  `internal/triage/seed_job_test.go` (the seed job's slowest tests),
+  AFTER `add-detector-plugin-protocol` archives: they are that
+  slice's files until then. The files are
   disjoint from `add-detector-plugin-protocol`'s source files, so
   editing is free (open question 11, ruled); task 4.3's `-count=200`
   oracle runs on the landed tree.
@@ -893,8 +915,8 @@ above keeps the edit off the detector slice's uncommitted lines.
 
 ## 11. Goals and non-goals
 
-Goals: the laws written and checked; a disposition per red; Tier 1 and
-Tier 2 green on a saturated box; the docs unbuildable at HEAD never
+Goals: the laws written and checked; a disposition per red; Tier 1
+green on a saturated box (Tier 2 once it has a rig run); the docs unbuildable at HEAD never
 green again.
 
 Non-goals: fixing the product reds the journeys and specs found (they
@@ -933,18 +955,20 @@ about the product.
   docs toolchain; task 7.1 waits for the detector slice (9.1).
 - R13 One test-only wait helper carries law L3 in its type: a bound is
   a quiet time multiplied by a margin; it records the measured time
-  and never asserts it; new and widened bounds only, no sweep (17.1).
+  and never asserts it; new and widened waits only, no sweep (17.1).
 - R14 The two heavy race batteries, `_test-tier2` and `_test-full`,
-  each take one of two machine-wide slots; Tier 1 and `testf` take
-  none (17.2).
-- R15 The committed-tree battery is the last gate and gains a docs leg
-  over a local clone with history; no pull request is required during
+  each take a machine-wide slot before any work runs, whichever slot
+  is released first; the count is the owner's call, one until ruled;
+  Tier 1 and `testf` take none (17.2).
+- R15 The committed-tree battery is the last gate after every landing
+  and gains a docs leg over a local clone at the landed sha: the whole
+  docs build, then a drift check; no pull request is required during
   the initial build, by the owner's process decision (9.3).
 - R16 No scheduled run yet, in the owner's words "no nightly run
   (yet)": the saturated run's standing is the before-and-after of each
   load-class fix; the scale family runs by hand on a quiet box; the
   nightly shapes are kept for later (18).
-- R17 `just testf` gains an optional `TIMEOUT`; Tier 2's ceiling stays
+- R17 `just testf` gains a positional timeout parameter; Tier 2's ceiling stays
   fixed; per-package ceilings and a partitioned package are rejected;
   the slowest tests are made cheaper and routed (17.3).
 
@@ -981,10 +1005,12 @@ about the product.
   was not measurable on a busy box; `just scale` keeps it where it is
   honest, and the owner ruled on 2026-11-28 that no scheduled quiet
   run exists yet (section 18).
-- [Two slots queue a gate behind another lane's] The wait is printed
-  with the holder's pid, and a lane's focused runs never queue. The
-  alternative was measured on 2026-11-28: two gates side by side
-  thrash, which is slower for both than a queue.
+- [A slot queues a gate behind another's] The wait is printed with
+  the holder's pid, and a lane's focused runs never queue. The
+  alternative was measured on 2026-11-28: two heavy race suites side
+  by side thrash, five minutes becoming fifteen, slower for both than
+  a queue. The count is the owner's call (17.2): with one slot a gate
+  may wait a whole battery, and the wait is visible.
 - [The wait helper records but never asserts] A recorded margin is
   evidence for the next bound, not an oracle; a helper that failed a
   slow, passing wait would be the load-class defect it exists to
@@ -993,6 +1019,23 @@ about the product.
   the last gate, and it is only as good as its recipes: the docs leg
   (task 7.3) is what stands in for the missing pull-request gate. The
   pull-request job's edit is untested until the merge.
+- [No scheduled run means nothing warns early] Until the owner lifts
+  the deferral (R16): a newly landed load-fragile test is seen only
+  when some lane's Tier 1 goes red on the shared box, because the
+  saturated run runs only for a load-class fix; Tier 2 and the vitest
+  slice under load are measured once (task 2.2) and never again; the
+  scale surfaces have no regular measurement at all (R6 took them out
+  of the gate and R16 gave them no schedule), so a scale regression is
+  seen only by a by-hand `just scale`; and the pull-request job's edit
+  is untested. Each is accepted by the owner's ruling, not overlooked.
+- [The last gate can time out on triage, and its fix must not be
+  parked] `_test-full` runs the triage package at `-race -timeout 20m`
+  (`justfile:296`), and the ledger says a loaded box can cut that
+  package at the ceiling with nothing wrong in the code. The standing
+  order parks ledger lines while any change has an open task, so the
+  fix is a TASK of this change, not a ledger line: task 3.7 makes the
+  seed job's slowest tests cheaper. When the timeout fires before 3.7
+  lands, the disposition is that task: a rerun is not a disposition.
 
 ## 14. Migration and rollback
 
@@ -1082,23 +1125,31 @@ THE SHAPE: one test-only package, `internal/testutil/wait`.
 - The bound is `Quiet` multiplied by `Multiple`. A bound cannot be
   written without its measurement and its multiple: L3 moves from a
   comment into the type, and the compiler keeps it.
+- `Quiet` says where it was measured: a comment states whether the
+  quiet time is the quiet box's or the rig's, because the evidence
+  below says the two differ.
 - A `Bound` with a zero `Quiet` or a `Multiple` below one is refused:
   `For` fails the test at once, naming the field.
 - On failure the message names what it waited for, the bound, the
   quiet time and the multiple.
 - On success it logs the measured time against the bound, and prints a
-  greppable `margin<10x` line when the measured time came within a
-  tenth of the bound.
+  greppable `margin<10x` line when the bound divided by the measured
+  time is below ten (the measured time above a tenth of the bound).
 - IT RECORDS AND NEVER ASSERTS. Checking the measured multiple at run
   time would turn a wait into a time oracle, the load-class failure
-  this change exists to remove. The record is evidence: a saturated
-  run's log names the ten smallest margins, which warns before a red.
+  this change exists to remove. The record is evidence: greppable by
+  hand, and read by the deferred nightly run (section 18.1), which
+  names the ten smallest margins. No recipe of this change reads it.
 
-SCOPE: new and widened bounds only; L3's grandfather clause stands.
-The five existing helpers migrate when their file is next edited; there
-is no sweep. The detector protocol's two 20 second end-to-end oracles
-move the same way (its zones, its files). Open question 10 (budgets
-whose oracle is itself a time) stays per test, as ruled.
+SCOPE: new and widened WAITS only. A non-wait bound (a job budget, a
+pool limit) keeps L3's comment form, and open question 10's time
+oracles stay per test, as ruled: `wait.For`, which never asserts,
+cannot express them. L3's grandfather clause stands. Tasks 4.1's
+two-second cleanup bound and 4.3's wait (the example above is that
+wait) go through the helper, so task 3.0 precedes both. The five
+existing helpers migrate when their file is next edited; there is no
+sweep. The detector protocol's two 20 second end-to-end oracles move
+the same way (its zones, its files).
 
 COST: about one hundred lines and its own tests (law L4): the refused
 `Bound`, the failure message's four parts, the `margin<10x` line.
@@ -1113,12 +1164,30 @@ each other turned a five-minute suite into a fifteen-minute crawl, and
 the load reached 31 on 20 cores (2026-11-28).
 
 THE SHAPE: `_test-tier2` and `_test-full`, the two heavy race
-batteries, each take one of TWO slots before their first step: an
-exclusive `flock` on `$TMPDIR/testorama-race-slot.1`, else on
-`$TMPDIR/testorama-race-slot.2`, held on an open descriptor for the
-run's life (as R12 holds the docs lock), released by the kernel on any
-exit. A run that finds both taken waits on the first and prints that it
-waits, and the pid of the holder it waits for.
+batteries, each take a slot before any of their work runs. For
+`_test-tier2` that is before its first step. For `_test-full` it is
+BEFORE its dependency: the recipe is `_test-full: test-server`
+(`justfile:294`), and a just dependency runs before the recipe's
+body, so the heaviest part, the sharded server battery at `-race`,
+would run unslotted; the dependency moves into the body after the
+lock. `just test-server` run by itself stays unslotted, because
+`_test-tier2` calls it nested and a recipe cannot lock itself twice.
+A recipe that holds a slot never invokes the other slotted battery:
+nested holders would deadlock. That holds at HEAD (`_ci-full` and
+`_ci-release` each reach one battery), and task 2.6's oracle keeps it
+true.
+
+A slot is an exclusive `flock` on `$TMPDIR/testorama-race-slot.<n>`,
+held on an open descriptor for the work's life. The descriptor is
+INHERITED by the battery's children on purpose: the slot stays taken
+while any of the holder's work still runs and frees only when the
+holder's whole process tree has ended, by any path. The descriptor is
+opened without truncation (`9<>`), and the holder writes its pid into
+the slot file after it acquires it, because `flock` reports no holder:
+a waiter prints that pid. A run that finds every slot taken takes
+WHICHEVER SLOT IS RELEASED FIRST and prints that it waits; the
+mechanism is the implementer's (a `flock -n` poll over the slots,
+which ends on a fact and so stays inside law L2).
 
 WHAT STAYS UNLOCKED: Tier 1 and `just testf`. Law L6's saturation
 promise is that a test holds whatever else runs; a gate that emptied
@@ -1126,10 +1195,15 @@ the box would hide the load-class defects it exists to find. The slots
 remove one contention only: the gate's own timing, which today means
 nothing when two gates run at once.
 
-WHY TWO: the box holds two to five lanes; two heavy gates may run side
-by side with margin, three thrash (measured above). WHY NOT A QUEUE
-PER PACKAGE: the battery is one run; splitting it re-creates the
-coordination the slots replace.
+THE COUNT IS THE OWNER'S CALL (the review's item 1, 2026-11-28): the
+only measurement says two heavy race suites beside each other already
+thrash (five minutes became fifteen), which is a case for ONE slot;
+the advisor's two was an allowance for a box with two to five lanes,
+unmeasured. The recipes take the count from one variable, so the
+ruling is a one-line change. Until the owner rules they ship with ONE
+slot, the measured value, and task 2.6's oracle runs with one and with
+two. WHY NOT A QUEUE PER PACKAGE: the battery is one run; splitting it
+re-creates the coordination the slots replace.
 
 ### 17.3 The focused run's timeout, and the gate's (RULING R17)
 
@@ -1144,8 +1218,9 @@ lane finished it by partition. Three answers were considered.
   wording).
 - REJECTED: partitioning the package. It churns the product's package
   structure to buy gate time.
-- RULED: (a) `just testf` gains an optional `TIMEOUT="20m"` parameter
-  (task 2.5). It is the lane's inner loop, not a gate: a lane widening
+- RULED: (a) `just testf` gains a third, positional parameter, the
+  timeout, defaulting to `20m` (`just testf '^TestX' ./internal/x 30m`:
+  just 1.40 takes recipe arguments by position only) (task 2.5). It is the lane's inner loop, not a gate: a lane widening
   its own focused run hides nothing. (b) Tier 2 keeps `-timeout 20m`.
   (c) The slowest tests are made cheaper, not given room: the ledger's
   entry on the triage package names the seed job's pair (266 s and
