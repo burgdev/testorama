@@ -8,7 +8,9 @@
  *     (the explainer lives in the empty state + the ? sheet)
  *   - R2 flush panes (the report grid, no cards) + R4 .tor-type-v1 on
  *     the defects root (the report's type scale)
- *   - R3 the 30% px split model (key tor.defects.listWidth)
+ *   - R3 the px split model (the device pref `split.defects`; the legacy
+ *     key `tor.defects.listWidth` is swept once at import,
+ *     `prefs.ts:235`, and read by no product code)
  *   - R6 the report filter ORDER: search → quick row (Category ▾ ·
  *     Override · Sort) → chips; the Queue chip reads "Suggested" (X2)
  *   - R7 Group by (None default per the advisor's Q3 ruling; Status
@@ -772,7 +774,7 @@ describe('R3 fix round: the default follows the pane until a pick exists (MUST 1
     // way the product stores it: the device bucket's `split.defects`
     // (useSplitWidth.ts:107 reads it; mountDefects' reboot re-points
     // the store at it)
-    localStorage.setItem('testorama.prefs.v1:device', JSON.stringify({ v: 1, values: { 'split.defects': 500 } }))
+    localStorage.setItem('testorama.prefs.v1:device', JSON.stringify({ v: 1, values: { 'split.defects': 500 }, pending: {} }))
     const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700)
     const w = await mountDefects()
     expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('420')
