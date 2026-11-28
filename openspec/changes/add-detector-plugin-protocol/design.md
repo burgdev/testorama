@@ -1040,6 +1040,14 @@ call), dropped and retried when that identity changed inside the join
 window; and the seed marker carries the producer (the generation leg
 below).
 
+The fix round surfaced a fourth, closed the same way: the seed job's
+discovery had no plugin leg in its hash, so the re-seed the activation
+event promises waited for an unrelated policy write or a restart. The
+hash now carries the booked generation rows and the live owner table,
+as the JS activation leg does; measured, one discovery scan costs
+about 70 ms per thousand projects against a 15 second tick, so nothing
+is debounced.
+
 | item | landed in |
 |---|---|
 | 1 seed job sends every project's failures to every plugin | section 4.1 (the seed path through the group call, the lock at the bridge, per process), section 10 (seed_job.go in zone T), tasks 4 |
