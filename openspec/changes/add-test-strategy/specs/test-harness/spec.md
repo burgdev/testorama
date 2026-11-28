@@ -49,8 +49,7 @@ manifest with that reason.
 
 ### Requirement: The e2e fixture waits on each process once and ends its tree within a stated bound
 
-The e2e harness (`cmd/testorama/e2e_test.go`, and every end-to-end
-test file of that package that the change widens it to) SHALL
+Every end-to-end harness file (`cmd/testorama/e2e_test.go` and those the change widens it to) SHALL
 wait on each process exactly once: one goroutine waits and closes a
 done channel, and a cleanup only observes that channel and never calls
 the wait again (a second concurrent `Wait()` can consume the single
