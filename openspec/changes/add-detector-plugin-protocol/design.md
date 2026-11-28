@@ -124,9 +124,15 @@ wiring, the adversarial hardening, the surfacing, and the customs kind.
   seed trigger lane's report opened): a re-arm that lands before the
   replaced loop observed the disable is not a crash either. Every step
   the loop takes is decided against the loop's generation and, where a
-  process is involved, against the process it supervises, never against
-  the plugin's state alone; a replaced loop records nothing and ends: no
-  detach of the re-armed process, no streak, no second loop. Two
+  process is involved, against the process it supervises, and never for
+  a plugin that was stopped or disabled meanwhile: never against the
+  plugin's state alone. A replaced loop records nothing and ends: no
+  detach of the re-armed process, no streak, no second loop. THE SAME
+  FOR A PLAIN DISABLE (the addendum's fourth window): a disable with no
+  re-enable that lands between a spawn's start and its attach counts
+  nothing; the attach guard refuses for a plugin stopped or disabled in
+  the meantime, as its three siblings do, so no handshake is spent on a
+  plugin that is down and no failure is counted against it. Two
   behaviours follow and are recorded: a restart is counted when the
   respawn reaches running, as the `plugin.restarted` row already was;
   and a disable that kills a process still starting counts no crash.
@@ -1050,8 +1056,20 @@ call), dropped and retried when that identity changed inside the join
 window; and the seed marker carries the producer (the generation leg
 below).
 
-The fix round surfaced a fourth, closed the same way: the seed job's
-discovery had no plugin leg in its hash, so the re-seed the activation
+The addendum's re-check (opus, at `36888dd4`) confirmed the three
+landings by mutation and found five gaps in their oracles and one in a
+harness read, all closed in `c8d5a3d3` and `de30de5a`: the booking
+row's prefix spelled once (the second spelling removed, the constant
+exported from the triage package, which owns the row); the trigger
+oracle anchored on the respawn, not on the booking; the harness read
+that waits on an absent row; every supervise window given an oracle
+that always lands in it, through two test-only hold points that cost
+one pointer comparison each in production; the two-step order pinned
+by an oracle on the audit sink; and a fourth window found on the way,
+a plain disable before the attach, closed in the attach guard.
+
+The fix round before it surfaced a fourth, closed the same way: the
+seed job's discovery had no plugin leg in its hash, so the re-seed the activation
 event promises waited for an unrelated policy write or a restart. The
 hash now carries the booked generation rows and the live owner table,
 as the JS activation leg does; measured, one discovery scan costs

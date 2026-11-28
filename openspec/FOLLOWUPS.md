@@ -458,7 +458,7 @@ is bounded: the plugin is already disabled and the next enable resets
 the streak. A deliberate stop is not a crash; an audit row that says a
 call timed out during a deliberate stop is noise against that ruling.
 
-## The booking row's prefix is spelled in two packages
+## The booking row's prefix is spelled in two packages (RESOLVED at `de30de5a`)
 
 `triage.detection.plugingen:` is an unexported constant in
 `internal/triage/seed_job.go` and another in
@@ -467,6 +467,11 @@ times by hand in the server's tests. The server imports triage, so one
 exported constant would make the drift impossible; until then the
 end-to-end oracle `TestPluginDetectorSeedTriggerGenerationBumpReseedsWithoutAPolicyWrite`
 goes red if the two spellings part.
+
+RESOLVED by the detector slice's addendum round: the second spelling is
+gone, not guarded. The constant is exported from the triage package,
+which owns the row (`triage.PluginGenRowPrefix`), and the server and
+every test read it; one spelling remains, in one file.
 
 ## The read pool reopens its connections under a burst, and each opening takes the write lock
 
