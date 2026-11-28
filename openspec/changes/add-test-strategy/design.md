@@ -791,10 +791,10 @@ own contract and sits beside the test it silences.
 
 | Spec | Red | The ledger's line | Disposition |
 | --- | --- | --- | --- |
-| `tests/defectsFrameV3.spec.ts` | 16 | "fails 16 tests at pure HEAD" (2026-11-26) | isolate first |
-| `tests/navRailGeometry.spec.ts` | 1 | expects `--tor-nav-rail-w: 56px` in the token block | isolate first |
-| `tests/navRailOwnerRound.spec.ts` | 3 | the popover's `.nav-info-tip` expected `position: absolute`; two empty wrappers | isolate first |
-| `tests/runGlobalsParity.spec.ts` | 1 | a computed reads `route.query` with no route in the mount | isolate first |
+| `tests/defectsFrameV3.spec.ts` | 16 | "fails 16 tests at pure HEAD" (2026-11-26) | STALE SPEC, fixed `b3ddedf0`: a group-by dropdown retired at `21f196f4` for the button rail (`RegistryLane.vue:1434`), and a list width under a key the settings redesign retired for `split.defects` (`useSplitWidth.ts:55`, `:107`); one intra-file spy leak fixed by L1 |
+| `tests/navRailGeometry.spec.ts` | 1 | expects `--tor-nav-rail-w: 56px` in the token block | STALE SPEC, fixed `b3ddedf0`: the token sheet split at `dcdd7d9c`, the width in the second root block (`tokens.css:256`) |
+| `tests/navRailOwnerRound.spec.ts` | 3 | the popover's `.nav-info-tip` expected `position: absolute`; two empty wrappers (both the tip, `:203` and `:233`: a correction) | STALE SPEC, fixed `b3ddedf0`: the tip on the popover's body-level layer since `635e4877` (`NavInfoItem.vue:79`, `layers.ts:28`) |
+| `tests/runGlobalsParity.spec.ts` | 1 | a computed reads `route.query` with no route in the mount | STALE SPEC, fixed `b3ddedf0`: the fold given `useOverlayRoute` at `580c649a` (`RunGlobalsFold.vue:98`); pinia for the theme |
 
 Task 6.1 runs each alone at the next quiet battery. A spec that passes
 alone and fails in the file set is an order dependency (L1); one that

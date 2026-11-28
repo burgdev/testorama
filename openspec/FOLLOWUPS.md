@@ -82,10 +82,17 @@ the js:* entries resolved against the detectors table, the cross-org
 400 surfaced, the kill-switch-off state honored). Until it lands, the
 activate result links to the guide's "Add the detector to a policy".
 
-## Pre-existing: `tests/defectsFrameV3.spec.ts` fails 16 tests at pure HEAD
+## Pre-existing: `tests/defectsFrameV3.spec.ts` fails 16 tests at pure HEAD (RESOLVED at `b3ddedf0`)
 
 Found by the Esc/sheet lane (2026-11-26) while isolating its gates: the
-same 16 lines fail at pure HEAD. Not touched; needs its own look.
+sixteen tests were stale, not product: eleven on a group-by
+dropdown that `21f196f4` retired for the button rail, five on a list
+width under a key the settings redesign retired for the device
+preference. Rewritten to the product's truth by add-test-strategy task
+6.1, each source line cited, a mutant in the product file for each.
+One passing assertion had been true for no reason (it read the retired
+key); it reads the device bucket now, and a pick persisted to the old
+key reds four tests.
 
 ## The OpenAPI emitter documents no 404 for `{project}`-only routes
 
@@ -221,7 +228,7 @@ the 12px rung), red then green. Until then the three are red at HEAD.
 Lesson for every landing: the gate list must include every source-scan
 law over the zones a change touches.
 
-## Five web-spec tests fail at HEAD (not this session's changes)
+## Five web-spec tests fail at HEAD (not this session's changes) (RESOLVED at `b3ddedf0`)
 
 Found by the master's A/B on 2026-11-26, failing identically on
 pristine HEAD and with the icon patch, in isolation: `navRailGeometry`
@@ -232,6 +239,15 @@ popover on open). And `runGlobalsParity` fails one ("our mirror: the fold carrie
 same structure": a computed in `useOverlayRoute` reads `route.query`
 with no route in the mount). They are in the long-standing full-vitest red set.
 Someone landed the nav work without these or the specs outlived it.
+
+RESOLVED (2026-11-28, add-test-strategy task 6.1): the specs outlived
+the landings, all three. The token sheet was split at `dcdd7d9c` and
+the rail's width lives in the second root block; the tip moved to the
+popover's body-level layer at `635e4877` and no longer positions
+itself (and a correction to the line above: both empty wrappers were
+the tip, `:203` and `:233`; the mini button was found and its
+`aria-expanded` flipped); the fold was given `useOverlayRoute` at
+`580c649a`, and its sibling spec got a router while this one did not.
 
 ## Smaller controls at 390, outside the icon change
 

@@ -486,12 +486,29 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
 
 ## 6. The web specs red at HEAD (zone W)
 
-- [ ] 6.1 Each of the four specs (`defectsFrameV3`, `navRailGeometry`,
+- [x] 6.1 Each of the four specs (`defectsFrameV3`, `navRailGeometry`,
       `navRailOwnerRound`, `runGlobalsParity`) alone at a quiet
       battery, then in its file set; dispositioned by design section
       8. ORACLE: the four rows completed; a stale spec red then green
       with its source line cited; a product red routed with its
       evidence; an order dependency fixed by law L1.
+      (DONE `b3ddedf0`, its nits `a12cdd0b`; APPROVED by the fallback
+      review, by mutation. No order dependency: each fails alone at
+      HEAD, the same way in its set, and the four pass as a set in
+      three orders, shuffled and unisolated. No product red: each a
+      STALE SPEC, the source line cited (section 8's table). The
+      mutants, each in a product file: the drag path persisting
+      (`useSplitWidth.ts:133`, red `:800`), the pane-following
+      default persisting (`:151`, red `:740`), a pick written to the
+      RETIRED key (`:120`, red four times; the old assertions read
+      that key and would have stayed green), a reset that writes no
+      default (`prefs.ts:600`, red `:755`), the rail without
+      `aria-pressed` (`RegistryLane.vue:1450`, red `:526`), the token
+      at 57px (`tokens.css:256`, red `:101`), the tip's placement
+      (`NavInfoItem.vue:85`, red `:236`), the fold rendering over
+      null globals (`RunGlobalsFold.vue:167`, red `:138`). The
+      intra-file leak: with the restore removed, a planted red
+      reds the next two tests; at HEAD only the planted one.)
 
 ## 7. The docs gate (zones J and G)
 
