@@ -533,8 +533,22 @@ func TestCompareDefaultBaseBeyondScanWindow(t *testing.T) {
 // 10-pair page. The 12MB bound sits an order of magnitude under the
 // un-hashed footprint — generous for allocator/driver noise, still
 // impossible for body-text retention.
+//
+// SERIAL, BY CONSTRUCTION (openspec add-test-strategy, design 5.3 and
+// task 3.5; the ci-release precedent, "Parallel where isolated"): the
+// bound is a delta of this test BINARY's heap (runtime.MemStats.HeapAlloc
+// is process-wide), so a parallel sibling's allocations in the same
+// window count against it. THE SHARED STATE IS THE TEST BINARY'S HEAP;
+// no t.Parallel() here, and the package's other tests keep theirs. The
+// ledger's red read it as a memory bound "read on a host whose available
+// memory other processes were consuming"; a sibling tearing down in the
+// same window ("sql: database is closed" beside it in that log) is the
+// likelier source. The bisect ($TMPDIR/ats-compare-bisect.log,
+// 2026-11-28, under scripts/stress-run.sh) did not reproduce either
+// way: alone 20 of 20 green at -count=20, and green once in parallel with
+// the whole package; it confirms no failure to route, and the reading
+// stands on the construction.
 func TestCompareScanMemoryBounded(t *testing.T) {
-	t.Parallel()
 	s := cmpSeed(t)
 	cmpRun(t, s, "base", 100, "finished", "main", nil)
 	cmpRun(t, s, "cur", 200, "finished", "main", nil)

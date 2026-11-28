@@ -251,6 +251,74 @@ func kinds(b *Batch) map[Kind]int {
 	return out
 }
 
+// wantAccounting asserts THE ACCOUNTING INVARIANT of a pool that ran
+// real jobs (openspec add-test-strategy, design 5.1 (b); the shape
+// cmd/testorama-srv's sandbox soak states): every job ran on a warm
+// child or on a fresh one (Reused + Spawns == Jobs: pool.go acquire, the
+// only two ways into a slot); every fresh one is a slot's one cold
+// start or the replacement for a child the CPU tally lawfully retired
+// (Retired <= Spawns <= Retired + slots: a child leaves the warm set
+// only by that retirement, pool.go runJob, or by a death, which the
+// next acquire tallies, so a spawn nothing explains is a child that
+// left untallied); nobody died, nobody was killed.
+//
+// It holds on any host. The counts it does NOT assert, how many jobs a
+// warm child served and how many it was retired after, are the host's
+// speed: under load every child may lawfully retire after its job
+// (Spawns == Retired, Reused 0) and the invariant still holds. A warm
+// path that ends its child after one job cannot hide: the parent finds
+// it dead while idle (acquire: deadWhileIdle, then tallyDeath), so
+// Deaths counts it, and its replacement is a spawn no retirement
+// explains.
+func wantAccounting(t *testing.T, p *Pool) {
+	t.Helper()
+	st := p.Stats()
+	slots := uint64(p.Workers()) //nolint:gosec // G115: a pool's worker count is positive (NewPool floors a non-positive one at DefaultWorkers, pool.go)
+	if st.Deaths != 0 || st.Kills != 0 ||
+		st.Reused+st.Spawns != st.Jobs ||
+		st.Retired > st.Spawns || st.Spawns > st.Retired+slots {
+		t.Fatalf("the pool's accounting: %+v, %d slot(s) (want every job on a warm child or a fresh one, every spawn a cold start or a lawful retirement's replacement, none dead, none killed)", st, slots)
+	}
+}
+
+// wantOverrunShape checks a slot overrun's batch against THE BREAKER'S
+// LAW (HIGH-2), the shape TestPoolSlotOverrunIsNeverACancel and
+// TestPoolParentWinsTheDeadlineRace both pin: every result answered
+// with a key, a wall breach or a slot-budget breach, never a cancel; at
+// most ONE slot_deadline breach (the result in flight when the parent's
+// clock fired; none when it fired in the gap between two results); and
+// once the deadline is seen, as its breach or as the first result that
+// never started, no key and no wall breach follows. A result cut by the
+// PER-RESULT wall cap is lawful anywhere before the deadline (the
+// default is a 100 ms clock: the saturated tier's sweep of 2026-11-28
+// read one among 2000, $TMPDIR/ats-saturated-before.log) and is a
+// breach like the deadline's. The kinds are answered for the log.
+func wantOverrunShape(t *testing.T, b *Batch) map[Kind]int {
+	t.Helper()
+	k := kinds(b)
+	if b.Stats.Cancelled != 0 || k[KindDeadline] > 1 ||
+		k[KindDeadline]+k[KindNotRun]+k[KindWall]+k["key"] != len(b.Results) {
+		t.Fatalf("keys and wall-capped results, then at most ONE deadline breach, then not_run: %v (%+v)", k, b.Stats)
+	}
+	ended := false
+	for i, r := range b.Results {
+		var breach *Breach
+		switch {
+		case r.Err == nil:
+			if ended {
+				t.Fatalf("result %d: a key after the slot deadline was spent %v", i, k)
+			}
+		case errors.As(r.Err, &breach) && breach.Kind == KindWall:
+			if ended {
+				t.Fatalf("result %d: a result ran after the slot deadline was spent %v", i, k)
+			}
+		default: // slot_deadline, or the first result that never started
+			ended = true
+		}
+	}
+	return k
+}
+
 // --- THE CHILD ---
 
 // A worker started WITHOUT limits lowers its own, re-execs, and
@@ -938,37 +1006,180 @@ func TestChildRetiresAtHalfItsCPUAllowance(t *testing.T) {
 
 // --- THE POOL ---
 
+// The budget the golden jobs run under, law L3's form: the quiet time
+// measured for the fact, times the multiple that covers a loaded box.
+//
+// THE FACT: one 500-result job of the reference detector answers inside
+// its slot budget. The budget law's own figure is the default 250 ms
+// (limits.go: DefaultJobBudget), and this test ran both its jobs under
+// it, which made it a TIME oracle: the saturated tier's sweep read
+// `job 0: detector cpu-pool budget breach: 479 of 500 results (not_run:
+// the CPU-pool slot budget is spent)` ($TMPDIR/ats-saturated-before.log,
+// 2026-11-28), a clock reading where the test meant to see the golden
+// answers. RULED per test with a stated margin (design 5.2, open
+// question 10): the correctness leg runs under the budget below, and
+// the law's own figure keeps its assertion behind a quiet precondition
+// (R6's shape, the subtest at the end of the test), so neither leg is
+// a load-class red again and the law is still asserted on a quiet box.
+//
+// THE LEG'S JOBS ARE SLICED (shape (c), design 5.1): ten 100-result jobs
+// over the whole golden, a fifth of the consumer's batch each, not two
+// 500-result batches on one slot. RLIMIT_CPU is a process-lifetime
+// counter, and the retire line (limits.go: half the soft limit) leaves
+// room for one more lawful job on the assumption that a job costs at
+// most the default slot budget on two procs, 500 ms of CPU. Under this
+// leg's wide budget a 500-result job outgrows that room under load:
+// 889 ms of CPU at a load of 8 under -race (2026-11-28), the child warm
+// and under the line, and its NEXT job met RLIMIT_CPU mid-run
+// (`cpu_limit: RLIMIT_CPU: the worker spent its CPU time`, one run in
+// ten of the -race oracle). A 100-result job costs a fifth of that, so
+// a job needs 24x its quiet CPU before the gap is in reach, and the CPU
+// limit cannot be what ends one (the soak's slice below and the sibling
+// soak's ruling 4 are the same arithmetic). The law's own figure, 500
+// results inside the DEFAULT budget, is the subtest's, where the budget
+// itself bounds a job's CPU.
+//
+// quiet box: 2026-11-28, the shared box without -race (just _fast, the
+// Tier 1 sweep's mode) at a one-minute load of 1.4: the two cold jobs
+// took 173 and 170 ms in the slot (346 and 340 µs a result), 207 and
+// 203 ms of CPU; under -race at a load of 1.0, 118 to 222 ms cold and
+// 101 to 195 ms warm over ten runs. rig (scripts/stress-run.sh, one hog
+// per core, 2026-11-28): 723 and 656 ms cold, 577 and 470 ms warm (382
+// to 438 ms of CPU); beside another lane's test binary (the box the
+// sweep makes: its own twenty test binaries beside the twenty hogs)
+// 646 ms to 2.9 s, median 2.1 s. The sweep itself cut the job at 250 ms
+// with 479 of 500 answered, about 275 ms for the 500 at that instant:
+// the lightest of the loaded readings, since the child's work is one
+// core's and which core it got was luck. Declared at 250 ms, the law's
+// own figure and above every quiet reading, times 100: 25 s, 35x the
+// rig's worst reading alone and 8.6x its worst beside another lane's
+// test binary.
+const (
+	goldenJobQuiet    = 250 * time.Millisecond
+	goldenJobMultiple = 100
+)
+
+// goldenSlice is one job of the correctness leg: the golden's 1000
+// results in ten slices, a fifth of the consumer's 500-result batch.
+const goldenSlice = 100
+
+// goldenJobLimits are the correctness leg's: the stated slot budget, and
+// the regex match timeout at 2 s, a WALL clock (soakLimits below carries
+// the why for the soaks; the reading reached this leg too: under the rig
+// one of forty runs refused a lawful pattern of reference.js at the
+// default 20 ms, `job 9: ... regex_timeout`, 2026-11-28). This leg proves
+// no regex oracle: TestRegexTimeoutOracle (engine_test.go) pins the
+// default with its own Limits.
+func goldenJobLimits() Limits {
+	return Limits{JobBudget: goldenJobQuiet * goldenJobMultiple, MatchTimeout: 2 * time.Second}
+}
+
 // The full path, parent → child → wire → engine: the spike's golden
-// answers byte-for-byte through two 500-result jobs, each inside the
-// slot budget — with the spawn off the clock, a clean batch is script
-// time alone.
+// answers byte-for-byte through children, the whole 1000 in ten
+// 100-result jobs on ONE slot inside the stated budget (a clean job is
+// script time alone: the spawn is off the first job's clock, and every
+// job after it rides the slot's child, warm, with no spawn and no
+// handshake, or its lawful retirement's replacement), on a pool whose
+// accounting balances on any host.
 func TestPoolAnswersTheSpikeGoldenThroughChildren(t *testing.T) {
 	inputs, keys := readGolden(t)
-	p := newTestPool(t, 2, Limits{})
+	ref := referenceJS(t)
+	p := newTestPool(t, 1, goldenJobLimits())
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	for _, part := range []struct {
-		base int
-		in   []string
-	}{{0, inputs[:500]}, {500, inputs[500:]}} {
-		b, err := runJob(t, ctx, p, ClassConsumer, referenceJS(t), part.in...)
+	batches := make([]*Batch, len(inputs)/goldenSlice)
+	// Retired as each job starts: a retirement is tallied at the tally of
+	// the job before, and the job after it is the one that spawns
+	var startPrev, startThis uint64
+	for i := range batches {
+		startPrev, startThis = startThis, p.Stats().Retired
+		part := inputs[i*goldenSlice : (i+1)*goldenSlice]
+		b, err := runJob(t, ctx, p, ClassConsumer, ref, part...)
 		if err != nil {
-			t.Fatalf("job %d: %v", part.base, err)
+			t.Fatalf("job %d: %v", i, err)
 		}
-		for i, r := range b.Results {
-			if r.Err != nil || r.Key != keys[part.base+i] {
-				t.Fatalf("result %d: want %q, got %q (%v)", part.base+i, keys[part.base+i], r.Key, r.Err)
+		for j, r := range b.Results {
+			if r.Err != nil || r.Key != keys[i*goldenSlice+j] {
+				t.Fatalf("result %d: want %q, got %q (%v)", i*goldenSlice+j, keys[i*goldenSlice+j], r.Key, r.Err)
 			}
 		}
-		t.Logf("a cold 500-result job: queued %v, spawned %v, in the slot %v (%.0f µs/result), cpu %v", b.QueueWait, b.Spawn, b.Slot,
-			float64(b.Slot.Microseconds())/500, b.CPU)
-		if b.Warm {
-			t.Errorf("the first job on a slot spawns: %+v", b)
+		t.Logf("a %d-result job, %s: queued %v, spawned %v, in the slot %v (%.0f µs/result), cpu %v", len(part), servedBy(b), b.QueueWait, b.Spawn, b.Slot,
+			float64(b.Slot.Microseconds())/float64(len(part)), b.CPU)
+		// the first job spawns. Every job after it runs on the slot's child,
+		// warm with no spawn; or, when a job before crossed the retire line
+		// (1 s: a job's CPU reads 2.5x quiet under the rig and more beside
+		// other lanes), on the replacement the retirement explains. Which
+		// one is the host's speed, and either way warm and spawn agree and
+		// the accounting balances (wantAccounting).
+		if b.Warm != (b.Spawn == 0) || (i > 0 && (b.Spawn > 0) != (startThis > startPrev)) {
+			t.Errorf("job %d: warm=%v spawn=%v after %d retirement(s) since the job before: a spawn nothing explains", i, b.Warm, b.Spawn, startThis-startPrev)
 		}
+		batches[i] = b
 	}
-	if s := p.Stats(); s.Jobs != 2 || s.Kills != 0 || s.Deaths != 0 || s.Spawns != 2 || s.Reused != 0 {
-		t.Errorf("stats: %+v", s)
+	if cold := batches[0]; cold.Spawn <= 0 || cold.Warm {
+		t.Errorf("the first job on a slot spawns: %+v", cold)
 	}
+	wantAccounting(t, p)
+	// the law's own figure, on a quiet box only: the cold job's slot time
+	// per result under the stated budget is this box's reading
+	t.Run("the budget law, 500 results inside the default slot budget", func(t *testing.T) {
+		theBudgetLawOnAQuietBox(t, ref, inputs, batches[0].Slot/goldenSlice)
+	})
+}
+
+// servedBy names a batch's child for a log line: warm, or cold (spawned).
+func servedBy(b *Batch) string {
+	if b.Warm {
+		return "warm"
+	}
+	return "cold"
+}
+
+// theBudgetLawOnAQuietBox is the budget law's leg (the default 250 ms per
+// 500-result batch, limits.go: DefaultJobBudget) behind its stated QUIET
+// PRECONDITION, the scale family's shape (design 7.5, ruling R6, and
+// 17.3 (c)): a time oracle keeps its assertion, skips under load while
+// reporting its measurement, and asserts on a quiet box, so it never
+// reds on a busy box and never passes silently. The precondition is the
+// test's own reading, `before`, a result's slot time under the stated
+// budget: at or under four fifths of the law's figure per result (400
+// µs), which leaves the leg's own job a fifth of the budget as its
+// margin. The reading is taken again when the leg's job breaches: a box
+// that read quiet before and after a breach is a box where the law
+// broke, and the leg fails naming the three readings; a box that got
+// busy under the leg skips naming them.
+func theBudgetLawOnAQuietBox(t *testing.T, ref string, inputs []string, before time.Duration) {
+	t.Helper()
+	const quietLine = DefaultJobBudget * 4 / 5 / 500 // a result's share
+	if before > quietLine {
+		t.Skipf("under load, not measurable here: the cold job read %v a result in the slot, past the quiet line of %v (four fifths of the law's %v, a result's share)", before, quietLine, DefaultJobBudget)
+	}
+	law := newTestPool(t, 1, Limits{}) // the 250 ms law
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	b, err := runJob(t, ctx, law, ClassConsumer, ref, inputs[:500]...)
+	if err != nil {
+		// the reading again, on a pool whose clock cannot be what ended it
+		probe := newTestPool(t, 1, goldenJobLimits())
+		pb, perr := runJob(t, ctx, probe, ClassConsumer, ref, inputs[500:]...)
+		if perr != nil || pb.Slot/500 > quietLine {
+			t.Skipf("the box changed under the leg: its job read %v, and the probe after it %v in the slot (%v), past the quiet line of %v a result: not measurable on this box now", err, pb.Slot, perr, quietLine)
+		}
+		// a quiet box before and after: one more job, on the child that just served
+		first := err
+		b, err = runJob(t, ctx, law, ClassConsumer, ref, inputs[:500]...)
+		if err != nil {
+			t.Fatalf("on a quiet box (the reading before %v, the probe after %v, the quiet line %v): 500 results did not answer inside the default slot budget of %v: first %v, then %v", before, pb.Slot, quietLine, DefaultJobBudget, first, err)
+		}
+		// the log says what was observed (answered without a breach under
+		// the default budget), not a slot figure against the budget: the
+		// slot is more than the budget's window (the cold job's includes
+		// the spawn), so a reading of 253 ms beside a 250 ms law is lawful
+		t.Logf("the budget law on a quiet box: the first job breached (%v); the job after it answered without a breach, warm, in the slot %v (%.0f µs/result) under the default %v (the reading before %v)", first, b.Slot, float64(b.Slot.Microseconds())/500, DefaultJobBudget, before)
+	} else {
+		t.Logf("the budget law on a quiet box: 500 results answered without a breach, cold, in the slot %v (%.0f µs/result; the slot includes the spawn, the budget's own clock starts at the greeting) under the default %v (the reading before %v)", b.Slot, float64(b.Slot.Microseconds())/500, DefaultJobBudget, before)
+	}
+	wantAccounting(t, law)
 }
 
 // THE KILL: a native call the interrupt cannot reach is SIGKILLed
@@ -1007,43 +1218,68 @@ func TestPoolKillsAStuckChildAndServesTheNextJob(t *testing.T) {
 // THE MEMORY CEILING IS THE ADDRESS-SPACE BOUND, with two sides.
 // repeat(1e9) needs more than it; the runtime dies inside it and the
 // death is the breach. And it is roomy where the old 1GiB bound was
-// not (limits.go): a lawful 150MB string lives on a WARM child — in a
-// cgo-linked build the old bound left ~3MB at that point — and the
+// not (limits.go): a lawful 128MiB string lives on a WARM child (in a
+// cgo-linked build the old bound left ~3MB at that point), and the
 // child stays warm for the job after.
+//
+// THE LAWFUL JOB IS BUILT BY DOUBLING, not by repeat (shape (c), design
+// 5.1: the limit under test is the only one that may end a job). goja's
+// repeat appends one byte at a time, 1.5e8 times for the 150MB string
+// this test used to hold: 0.5 s of CPU on a quiet box (load 1.4,
+// 2026-11-28), 0.84 s at a load of 2, and under the rig (one hog per
+// core) 1.2 s, past the retire line of 1 s; the saturated tier's sweep
+// read the LAWFUL job end as `cpu_limit: RLIMIT_CPU: the worker spent
+// its CPU time` ($TMPDIR/ats-saturated-before.log, 2026-11-28). RLIMIT_CPU
+// is a process-lifetime counter, so no size of repeat keeps a lawful
+// job under it on every host. Twenty-seven doublings hold the same
+// room: a 128MiB string through 28 allocations (a job costs its largest
+// live moment, the last step's 192MiB: the string beside its double),
+// measured 2026-11-28 at 1 to 8 ms in the slot and at most 4 ms of CPU
+// under the rig, against a quiet 6 ms: 250x under the retire line, so
+// the CPU limit cannot be what ends it and the ceiling is the only
+// limit the lawful job can meet. (The headroom itself, the free room
+// under the bound, is the soak's law below: 256MB free at every job.)
 func TestPoolMemoryLimitEndsTheAllocatingChild(t *testing.T) {
-	// the per-result wall cap is widened with the slot's: a 150MB repeat
-	// is one native call of ~300ms, and what this test asks is the
-	// ceiling's, not the clock's
+	// The per-result wall cap is widened with the slot's, and the grace
+	// too: the lawful job is twenty-seven native concatenations (6 ms
+	// quiet, 1 to 8 ms under the rig) and the dying one a refused
+	// allocation (12 ms quiet, 6 to 44 ms under the rig, 2026-11-28), and
+	// what this test asks is the ceiling's, not the clock's. The three at
+	// 10 s are 227x the dying job's worst reading: a clock reading here
+	// would be a job that never met a limit. The grace is there so a
+	// child that dies inside its allocation is reaped by its own exit (a
+	// kill would be another breach's shape).
 	p := newTestPool(t, 1, Limits{JobBudget: 10 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second})
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	// the warm child, then the lawful 150MB string on it
+	// the warm child, then the lawful 128MiB string on it
 	if b, err := runJob(t, ctx, p, ClassConsumer, quickCode, "a"); err != nil || b.Stats.OK != 1 {
 		t.Fatalf("the warm-up job: %+v %v", shape(b), err)
 	}
-	big := `function key(r) { return 'len:' + 'x'.repeat(1.5e8).length; }`
+	big := `function key(r) { var s = 'x'; for (var i = 0; i < 27; i++) { s += s; } return 'len:' + s.length; }`
 	start := time.Now()
 	b, err := runJob(t, ctx, p, ClassConsumer, big, "a")
-	if err != nil || b.Stats.OK != 1 || b.Results[0].Key != "len:150000000" || !b.Warm {
-		t.Fatalf("a 150MB string is lawful and under the ceiling, on the warm child: warm=%v %+v %v", b != nil && b.Warm, shape(b), err)
+	if err != nil || b.Stats.OK != 1 || b.Results[0].Key != "len:134217728" || !b.Warm {
+		t.Fatalf("a 128MiB string is lawful and under the ceiling, on the warm child: warm=%v %+v %v", b != nil && b.Warm, shape(b), err)
 	}
-	t.Logf("the 150MB string: %v wall, %v in the slot, %v of CPU; the child holds it under its %dMB address-space ceiling", time.Since(start).Round(time.Millisecond), b.Slot.Round(time.Millisecond), b.CPU.Round(time.Millisecond), WorkerAddressSpace>>20)
+	t.Logf("the 128MiB string: %v wall, %v in the slot, %v of CPU; the child holds it under its %dMB address-space ceiling", time.Since(start).Round(time.Millisecond), b.Slot.Round(time.Millisecond), b.CPU.Round(time.Millisecond), WorkerAddressSpace>>20)
 	if c := p.warmChild(0); c == nil {
-		t.Fatal("the child that held a 150MB string must stay warm")
+		t.Fatal("the child that held a 128MiB string must stay warm")
 	}
 
 	// repeat(1e9) needs more than the ceiling; the runtime dies inside it
-	// and the death is the breach
+	// and the death is the breach. On the warm child that held the
+	// lawful string: the job after is what "stays warm" means.
 	start = time.Now()
 	b, err = runJob(t, ctx, p, ClassConsumer, `function key(r) { return 'x'.repeat(1e9); }`, "a", "b")
 	d := time.Since(start)
 	if d > 9*time.Second {
 		t.Fatalf("the memory limit took %v to end the child", d)
 	}
-	t.Logf("repeat(1e9): the worker died in %v", d)
-	if b == nil || !errors.Is(err, ErrDetectorBudget) {
-		t.Fatalf("want the budget breach with the batch, got %v / %v", b, err)
+	t.Logf("repeat(1e9): the worker died in %v (warm: %v)", d, b != nil && b.Warm)
+	if b == nil || !b.Warm || !errors.Is(err, ErrDetectorBudget) {
+		t.Fatalf("want the budget breach with the batch, on the warm child, got %v / %v", b, err)
 	}
 	wantKind(t, b.Results[0], KindMemory, true)
 	wantKind(t, b.Results[1], KindNotRun, true)
@@ -1077,39 +1313,86 @@ func TestPoolCPULimitEndsASpinningChild(t *testing.T) {
 	}
 }
 
-// THE WARM CHILD (MEDIUM-3): the second job on a slot reuses the child
-// that greeted for the first — no spawn, no handshake; a clean batch is
-// script time alone.
+// warmJobQuiet is the time a 200-result quick job takes in its slot on a
+// warm child, on a quiet box (law L3's form, as goldenJobQuiet's).
+//
+// quiet box: 2026-11-28, the shared box at a one-minute load of 1.4 to
+// 1.9, without -race: 21 to 33 ms (29 to 40 ms of CPU). rig
+// (scripts/stress-run.sh, one hog per core, 2026-11-28): 51 to 96 ms;
+// beside another lane's test binary, 158 to 325 ms. The saturated
+// tier's sweep cut the FIRST job at the default 250 ms with 45 of 200
+// not run ($TMPDIR/ats-saturated-before.log), twenty times the quiet
+// reading: the parent and the child hand a frame over per result, and
+// under a five-times-oversubscribed box each hand-off waits for a core.
+// Declared at 40 ms, above every quiet reading, times 250: 10 s, 104x
+// the rig's worst reading alone and 31x its worst beside another lane's
+// test binary.
+const (
+	warmJobQuiet    = 40 * time.Millisecond
+	warmJobMultiple = 250
+)
+
+// THE WARM CHILD (MEDIUM-3): the job after the first on a slot reuses
+// the child that greeted for the first: no spawn, no handshake; a clean
+// batch is script time alone.
+//
+// THE CLOCK (shape (a), law L3): the slot budget is warmJobQuiet's, wide,
+// because the oracle is the child, never the clock.
+//
+// THE COUNTS (shape (b), the accounting invariant in place of `Retired
+// != 0` and the exact one-spawn-three-reuse): how many of the four jobs
+// ONE child serves is the host's speed, since a child is retired at its
+// CPU allowance (1 s; a job's CPU read 2.5x quiet under the rig and more
+// in the sweep) and its replacement is a lawful spawn. What holds on
+// any host: the first job spawns; the job after it runs on that child
+// with no spawn (the retire line is 25x the job's quiet CPU away); every
+// job after that runs on the warm child or on a lawful retirement's
+// replacement, each spawn explained (wantAccounting); and the child in
+// the slot at the end tallied every job since the last spawn.
 func TestPoolKeepsAWarmChildPerSlot(t *testing.T) {
-	p := newTestPool(t, 1, Limits{})
+	p := newTestPool(t, 1, Limits{JobBudget: warmJobQuiet * warmJobMultiple})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	inputs := probeInputs(200)
-	var cold, warm *Batch
-	for i := 0; i < 4; i++ {
+	const jobs = 4
+	batches := make([]*Batch, jobs)
+	// Retired as each job starts: a retirement is tallied at the tally of
+	// the job before, and the job after it is the one that spawns
+	var startPrev, startThis uint64
+	servedSince := 0 // the first job the child now in the slot served
+	for i := range batches {
+		startPrev, startThis = startThis, p.Stats().Retired
 		b, err := runJob(t, ctx, p, ClassConsumer, quickCode, inputs...)
 		if err != nil || b.Stats.OK != 200 {
 			t.Fatalf("job %d: %+v %v", i, shape(b), err)
 		}
-		if i == 0 {
-			cold = b
-		} else {
-			warm = b
+		batches[i] = b
+		if b.Spawn > 0 {
+			servedSince = i
+		}
+		// a job runs on a warm child with no spawn, or on a fresh one it
+		// spawned; and a spawn after the first job is the replacement for
+		// a retirement tallied since the job before started
+		if b.Warm != (b.Spawn == 0) {
+			t.Errorf("job %d: warm and spawn disagree: warm=%v spawn=%v", i, b.Warm, b.Spawn)
+		}
+		if i > 0 && (b.Spawn > 0) != (startThis > startPrev) {
+			t.Errorf("job %d: spawn %v after %d retirement(s) since the job before: a spawn nothing explains", i, b.Spawn, startThis-startPrev)
 		}
 	}
+	cold, second := batches[0], batches[1]
 	if cold.Spawn <= 0 || cold.Warm {
 		t.Errorf("the first job on a slot spawns: %+v", cold)
 	}
-	if warm == nil || !warm.Warm || warm.Spawn != 0 {
-		t.Errorf("a job after the first runs on the warm child: warm=%v spawn=%v", warm != nil && warm.Warm, warm.Spawn)
+	if !second.Warm || second.Spawn != 0 {
+		t.Errorf("the job after the first runs on the warm child: warm=%v spawn=%v", second.Warm, second.Spawn)
 	}
-	t.Logf("cold 200-result job: spawn %v, slot %v; warm: queued %v, slot %v (%.0f µs/result)", cold.Spawn, cold.Slot, warm.QueueWait, warm.Slot,
-		float64(warm.Slot.Microseconds())/200)
-	if s := p.Stats(); s.Spawns != 1 || s.Reused != 3 || s.Jobs != 4 || s.Retired != 0 || s.Deaths != 0 {
-		t.Errorf("stats: %+v (one spawn, three warm jobs)", s)
-	}
-	if c := p.warmChild(0); c == nil || c.jobs != 4 {
-		t.Errorf("the slot's warm child tallied every job: %+v", c)
+	t.Logf("cold 200-result job: spawn %v, slot %v; the job after: queued %v, slot %v (%.0f µs/result); then %v, %v", cold.Spawn, cold.Slot, second.QueueWait, second.Slot,
+		float64(second.Slot.Microseconds())/200, batches[2].Slot.Round(time.Millisecond), batches[3].Slot.Round(time.Millisecond))
+	wantAccounting(t, p)
+	// the child in the slot tallied every job since the last spawn
+	if c := p.warmChild(0); c == nil || c.jobs != jobs-servedSince {
+		t.Errorf("the slot's warm child tallied every job since the last spawn (job %d): %+v, stats %+v", servedSince, c, p.Stats())
 	}
 }
 
@@ -1146,14 +1429,63 @@ func sampleProc(pid int) (procSample, bool) {
 	return s, s.VmSizeKB > 0
 }
 
-// warmSoak runs the reference detector over alternating 500-result
-// golden batches, `jobs` of them, on ONE slot's warm child — replaced
-// only by its CPU retirement (~150ms of CPU a job, the line at 1s: every
-// sixth job or so, so the soak crosses several cold starts too) — and
-// pins the headroom the fix lane measured (limits.go): no death, no
-// kill, every key golden, and a warm worker that keeps real room under
-// its address-space bound and does not creep within a child's life, on
-// a thread count that is the runtime's fixed set (8-9 warm).
+// haveProc says whether this host has the /proc the headroom oracle
+// reads (this process's own status file answers). Where it does not, the
+// soak's other assertions stand alone and the soak says so; where it
+// does, a soak that sampled no life with two samples skips with its
+// reading instead of passing (warmSoak).
+func haveProc() bool {
+	_, ok := sampleProc(os.Getpid())
+	return ok
+}
+
+// soakSlice is one soak job's size: the golden's 1000 results in twenty
+// slices, round after round.
+const soakSlice = 50
+
+// soakJobs is the warm soak's job count: 10,000 results, half the
+// 500-result batches' 20,000 (cheaper under load, never weaker: more
+// samples on every life, see warmSoak).
+const soakJobs = 200
+
+// warmSoak runs the reference detector over 50-result golden slices (the
+// golden's 1000 results in twenty slices, round after round), `jobs` of
+// them, on ONE slot's warm child, replaced only by its CPU retirement
+// (the line at 1s), and pins the headroom the fix lane measured
+// (limits.go): no death, no kill, every key golden, and a warm worker
+// that keeps real room under its address-space bound and does not creep
+// within a child's life, on a thread count that is the runtime's fixed
+// set (8-9 warm).
+//
+// THE SLICE (shape (c), design 5.1; the sibling soak's ruling 4 in
+// cmd/testorama-srv/sandbox_worker_test.go: a job's quiet CPU times
+// sixteen stays under half the retire line). The soak ran 500-result
+// jobs, ~150 to 200 ms of CPU a job quiet, every sixth job a life. A
+// job's CPU reads 2x quiet on a merely shared box (load 2) and 2.5x+
+// under the rig, and the saturated tier's sweep retired every child
+// after its job: 40 jobs, 40 spawns, 40 retirements, no warm sample
+// ($TMPDIR/ats-saturated-before.log, 2026-11-28), the creep oracle
+// vacuous. A 50-result slice costs 13 to 15 ms of CPU on a quiet box
+// (measured 2026-11-28 at a one-minute load of 1.5: a life ran 66 to 76
+// slices) and 47 to 160 ms under the rig: at sixteen times the quiet
+// figure, 240 ms, it stays under half the line. Quiet, 200 jobs cross
+// the line two or three times, three or four lives with seventy samples
+// on a life (the 500-result jobs crossed it six times in forty jobs, six
+// samples on a life); under the rig, 100 jobs read 16 spawns and 84
+// reuses (six slices a life, 2026-11-28): several jobs share one life
+// on either box, and every life keeps its samples.
+//
+// THE QUIET PRECONDITION of the creep oracle (R6's shape, design 7.5 and
+// 17.3 (c); the vacuous-pass class law L4 names): the oracle reads ONE
+// life job over job, so it needs a life with two samples. Under load
+// every child may lawfully retire after its job (Spawns == Retired,
+// Reused 0; the accounting invariant holds, and the saturated tier's
+// sweep read exactly that on the cgo soak: 40 jobs, 40 spawns, 40
+// retirements), and then there is no life to read: the soak SKIPS with
+// its reading and never passes on that box. It used to log "no /proc on
+// this host" there and pass: the retire-every-child mutant in pool.go
+// (runJob's `c.retiring` made always true) ran both soaks green with no
+// sample at all (the fix round of 2026-11-28); under the guard it skips.
 func warmSoak(t *testing.T, p *Pool, jobs int) {
 	t.Helper()
 	inputs, keys := readGolden(t)
@@ -1167,11 +1499,11 @@ func warmSoak(t *testing.T, p *Pool, jobs int) {
 		samples      int
 	}
 	lives := map[int]*life{}
-	var sawProc bool
+	proc := haveProc()
 	for i := 0; i < jobs; i++ {
-		part := (i % 2) * 500
-		b, err := runJob(t, ctx, p, ClassConsumer, ref, inputs[part:part+500]...)
-		if err != nil || b.Stats.OK != 500 {
+		part := (i % (1000 / soakSlice)) * soakSlice
+		b, err := runJob(t, ctx, p, ClassConsumer, ref, inputs[part:part+soakSlice]...)
+		if err != nil || b.Stats.OK != soakSlice {
 			t.Fatalf("job %d: %s (%v)", i, shape(b), err)
 		}
 		for j, r := range b.Results {
@@ -1187,7 +1519,6 @@ func warmSoak(t *testing.T, p *Pool, jobs int) {
 		if !ok {
 			continue // no /proc here: the death and golden assertions stand alone
 		}
-		sawProc = true
 		pid := c.cmd.Process.Pid
 		l := lives[pid]
 		if l == nil {
@@ -1199,20 +1530,29 @@ func warmSoak(t *testing.T, p *Pool, jobs int) {
 		l.maxVS = max(l.maxVS, s.VmSizeKB)
 		l.maxThreads = max(l.maxThreads, s.Threads)
 	}
+	// THE ACCOUNTING INVARIANT (shape (b)) in place of the reuse floor
+	// `Reused >= Jobs/2`, a quiet host's number: every job on a warm
+	// child or a fresh one, every spawn explained by a lawful retirement,
+	// none lost (wantAccounting has the law and the mutant that reds it).
+	wantAccounting(t, p)
 	st := p.Stats()
-	if st.Deaths != 0 || st.Kills != 0 {
-		t.Fatalf("the warm pool lost workers: %+v", st)
-	}
-	// the soak ran on WARM children: every job reused one or spawned
-	// one, and all but the spawns reused — a broken warm path would show
-	// a reuse count near zero (the pool's counters are uint64; no
-	// conversion needed)
-	if st.Reused+st.Spawns != st.Jobs || st.Reused < st.Jobs/2 {
-		t.Fatalf("the soak must run on WARM children: %+v", st)
-	}
-	if !sawProc {
+	// a host without /proc (not Linux): the golden, death and accounting
+	// assertions above ran; the address-space ones cannot
+	if !proc {
 		t.Log("no /proc on this host: the address-space assertions did not run")
 		return
+	}
+	// THE QUIET PRECONDITION (the doc comment's): a life with two samples
+	// for the creep oracle to read, or the soak skips with its reading.
+	// The skip is the oracle's own (law L4): the retire-every-child
+	// mutant in pool.go lands here on both soaks, where it used to pass
+	// behind the "no /proc" line above.
+	var mostSamples int
+	for _, l := range lives {
+		mostSamples = max(mostSamples, l.samples)
+	}
+	if mostSamples < 2 {
+		t.Skipf("under load, not measurable here: no warm life with two samples, so the creep oracle cannot read; %d jobs of %d results, %d spawns, %d retired, %d reused, deaths %d; %d worker lives sampled, at most %d job(s) on one (a child retiring after every job is lawful: the accounting above holds); the address-space assertions did not run", jobs, soakSlice, st.Spawns, st.Retired, st.Reused, st.Deaths, len(lives), mostSamples)
 	}
 	// THE HEADROOM LAW (the bug this soaks for): a warm worker always
 	// keeps the GC's soft heap line (WorkerHeapSoft) of its address-space
@@ -1244,7 +1584,7 @@ func warmSoak(t *testing.T, p *Pool, jobs int) {
 		}
 		tightest = max(tightest, l.maxVS)
 	}
-	t.Logf("the soak: %d jobs, %d spawns (retirements), deaths %d; warm worker address space at most %dMB of the %dMB bound (%dMB free); %d worker lives sampled", jobs, st.Spawns, st.Deaths, tightest>>10, boundKB>>10, (boundKB-tightest)>>10, len(lives))
+	t.Logf("the soak: %d jobs of %d results, %d spawns (retirements), %d reused, deaths %d; warm worker address space at most %dMB of the %dMB bound (%dMB free); %d worker lives sampled, at most %d jobs on one", jobs, soakSlice, st.Spawns, st.Reused, st.Deaths, tightest>>10, boundKB>>10, (boundKB-tightest)>>10, len(lives), mostSamples)
 }
 
 // soakLimits is the warm soak's clock, WIDE open: the slot, the
@@ -1259,13 +1599,22 @@ func warmSoak(t *testing.T, p *Pool, jobs int) {
 // then passed 6 of 6 on the quiet host — a flake in the always-on gate,
 // in both link modes. TestPoolMemoryLimitEndsTheAllocatingChild widens
 // the same three for the same reason.
+//
+// THE REGEX MATCH TIMEOUT too (2 s): it is a WALL clock, and the
+// saturated tier's sweep refused a lawful pattern of reference.js
+// mid-match at the default 20 ms (`job 7: ... regex_timeout`,
+// $TMPDIR/ats-saturated-before.log, 2026-11-28), where the sibling soak
+// in cmd/testorama-srv had widened it for the same reading
+// (fix-sandbox-soak-pins). The soak proves no regex oracle:
+// TestRegexTimeoutOracle (engine_test.go) pins the default with its own
+// Limits.
 func soakLimits() Limits {
-	return Limits{JobBudget: 30 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second}
+	return Limits{JobBudget: 30 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second, MatchTimeout: 2 * time.Second}
 }
 
 // THE WARM SOAK on the static fixture: the shipped recipe's link mode.
 func TestPoolWarmSoakHoldsItsHeadroom(t *testing.T) {
-	warmSoak(t, newTestPool(t, 1, soakLimits()), 40)
+	warmSoak(t, newTestPool(t, 1, soakLimits()), soakJobs)
 }
 
 // THE WARM SOAK in the link mode the bug lived in: the fixture built
@@ -1280,7 +1629,7 @@ func TestPoolWarmSoakHoldsItsHeadroomInACgoBuild(t *testing.T) {
 	argv := cgoFixtureWorker(t)
 	t.Logf("the cgo-linked soak runs on a dynamically linked fixture: %s", argv[0])
 	p := testPool(t, 1, soakLimits(), func(o *Options) { o.WorkerCommand = argv })
-	warmSoak(t, p, 40)
+	warmSoak(t, p, soakJobs)
 }
 
 // A warm child that went away between jobs is replaced, and its death
@@ -1342,19 +1691,54 @@ func TestPoolKeepsTheChildAfterACallerCancel(t *testing.T) {
 // process-lifetime counter, so the job that crosses the line is
 // answered in full and the next job spawns a fresh child — no healthy
 // job ever meets the limit.
+//
+// THE BURN IS SLICED (shape (c), design 5.1: the limit under test is
+// the only one that can end the child's life). The burn was ONE job of
+// three results spinning to a 500 ms wall cap, ~1.5 s of CPU on a quiet
+// box; but a wall cap measures wall, not CPU. On a host where the child
+// got half a core (the saturated tier's sweep, 2026-11-28) 1.5 s of
+// wall read 757 ms of CPU: `under the retire line, the oracle cannot
+// see a retirement` ($TMPDIR/ats-saturated-before.log). Now a job holds
+// ONE such result, and the jobs repeat on the warm child until the pool
+// retires it, whatever the host's share. A single-threaded spin spends
+// no more CPU than wall, so a job adds at most its wall cap to the
+// child's CPU, and a child enters every job under the line (1 s): no
+// job can reach the kernel's soft limit (2 s), and the retirement is
+// the only thing that can end the child's life. A quiet box crosses in
+// four jobs (1.25 s of CPU over them, measured 2026-11-28); the bound
+// leaves a host giving the child a twelfth of a core room to cross,
+// far past the contract's one hog per core.
 func TestPoolRetiresAWarmChildAtItsCPUAllowance(t *testing.T) {
-	lim := Limits{Steps: 1 << 40, ResultWall: 500 * time.Millisecond, JobBudget: 10 * time.Second}
+	// The wall cap at 300 ms (was 500): three results a job were 1.5 s,
+	// and one result a job at 300 ms keeps the line-to-limit gap (1 s)
+	// three jobs wide under any load; the slot budget stays at 10 s
+	// (soakLimits' shape): a job is one result at its wall cap, and the
+	// oracle is the retire line, never the clock.
+	lim := Limits{Steps: 1 << 40, ResultWall: 300 * time.Millisecond, JobBudget: 10 * time.Second}
 	p := newTestPool(t, 1, lim)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	// three results spinning to their wall cap: ~1.5s of CPU, past the
-	// 1s line and under the 2s limit
-	b, err := runJob(t, ctx, p, ClassConsumer, `function key(r) { for (;;) {} }`, "a", "b", "c")
-	if b == nil || b.Stats.Breaches != 3 {
-		t.Fatalf("the burning job answers in full: %+v %v", shape(b), err)
+	const spin = `function key(r) { for (;;) {} }`
+	const most = 40
+	var burning *Batch
+	var cpu time.Duration
+	jobs := 0
+	for jobs = 1; jobs <= most; jobs++ {
+		b, err := runJob(t, ctx, p, ClassConsumer, spin, "a")
+		if b == nil || b.Stats.Breaches != 1 {
+			t.Fatalf("job %d: the burning job answers in full: %+v %v", jobs, shape(b), err)
+		}
+		// the wall cap ended the result: had the CPU limit done it, the
+		// child would be dead and the breach a cpu_limit one
+		wantKind(t, b.Results[0], KindWall, true)
+		burning = b
+		cpu += b.CPU
+		if p.Stats().Retired > 0 {
+			break // the job whose tally crossed the line
+		}
 	}
-	if b.CPU < WorkerCPUSoft/2 {
-		t.Fatalf("the burning job: %s %v — under the retire line, the oracle cannot see a retirement", shape(b), b.CPU)
+	if jobs > most {
+		t.Fatalf("the child was not retired after %d jobs at their wall cap, %v of CPU over them: the retire line is %v", most, cpu, WorkerCPUSoft/2)
 	}
 	if c := p.warmChild(0); c != nil {
 		t.Fatal("a child past its CPU allowance must not stay warm")
@@ -1366,7 +1750,7 @@ func TestPoolRetiresAWarmChildAtItsCPUAllowance(t *testing.T) {
 	if s := p.Stats(); s.Retired != 1 || s.Spawns != 2 || s.Deaths != 0 || s.Kills != 0 {
 		t.Errorf("stats: %+v (one retirement, two spawns, no death)", s)
 	}
-	t.Logf("the burning job: cpu %v (retire line %v), slot %v; the next job spawned in %v", b.CPU, WorkerCPUSoft/2, b.Slot, next.Spawn)
+	t.Logf("the retire line (%v) crossed after %d job(s) of one result at its wall cap: %v of CPU over them, the last in the slot %v; the next job spawned in %v", WorkerCPUSoft/2, jobs, cpu, burning.Slot, next.Spawn)
 }
 
 // THE REVIEWER'S PROBE (HIGH-2): a 500-result job that overruns its
@@ -1394,31 +1778,12 @@ func TestPoolSlotOverrunIsNeverACancel(t *testing.T) {
 		if b.Stats.Cancelled != 0 || b.Stats.Breaches == 0 {
 			t.Fatalf("run %d: cancels are not breaches: %+v", run, b.Stats)
 		}
-		// the shape: keys, then ONE result cut by the deadline (or, if the
-		// clock fired between results, not started), then not_run
-		k := kinds(b)
-		if k[KindDeadline]+k[KindNotRun] != b.Stats.Breaches || k[KindDeadline] > 1 {
-			t.Fatalf("run %d: unexpected breach kinds %v", run, k)
-		}
-		seenBreach := false
-		for i, r := range b.Results {
-			var breach *Breach
-			switch {
-			case r.Err == nil:
-				if seenBreach {
-					t.Fatalf("run %d, result %d: a key after the slot deadline %v", run, i, k)
-				}
-			case errors.As(r.Err, &breach) && breach.Kind == KindDeadline:
-				if seenBreach {
-					t.Fatalf("run %d, result %d: a second deadline breach", run, i)
-				}
-				seenBreach = true
-			default:
-				seenBreach = true
-			}
-		}
-		t.Logf("run %d: ok %d, deadline %d, not run %d, cancelled %d; warm %v, slot %v, cpu %v", run,
-			b.Stats.OK, k[KindDeadline], k[KindNotRun], b.Stats.Cancelled, b.Warm, b.Slot.Round(time.Millisecond), b.CPU.Round(time.Millisecond))
+		// the shape is the breaker's law (wantOverrunShape): keys and
+		// wall-capped results, then ONE result cut by the deadline (or, if
+		// the clock fired between results, not started), then not_run
+		k := wantOverrunShape(t, b)
+		t.Logf("run %d: ok %d, wall %d, deadline %d, not run %d, cancelled %d; warm %v, slot %v, cpu %v", run,
+			b.Stats.OK, k[KindWall], k[KindDeadline], k[KindNotRun], b.Stats.Cancelled, b.Warm, b.Slot.Round(time.Millisecond), b.CPU.Round(time.Millisecond))
 	}
 	if s := p.Stats(); s.BreachJobs != 5 || s.Deaths != 0 || s.Kills != 0 {
 		t.Errorf("stats: %+v (the worker is not to blame)", s)
@@ -1453,22 +1818,35 @@ func TestPoolParentWinsTheDeadlineRace(t *testing.T) {
 			if !errors.Is(err, ErrDetectorBudget) {
 				t.Fatalf("the breaker never counts this overrun: %v (stats %s)", err, shape(b))
 			}
-			k := kinds(b)
-			if b.Stats.Cancelled != 0 || k[KindNotRun]+k[KindDeadline]+k["key"] != c.inputs {
-				t.Fatalf("cancels are not breaches: %v", k)
-			}
+			k := wantOverrunShape(t, b)
 			if c.hold > c.budget {
 				// nothing ran: the child started on an already-spent slot
 				if k[KindNotRun] != c.inputs {
 					t.Fatalf("every result never started: %v", k)
 				}
-			} else {
-				// keys, then the rest never finished: ONE deadline breach when a
-				// result was in flight at the cancel — or none, when the cancel
-				// landed in the gap between two results (the next never started)
-				if k[KindDeadline] > 1 || k["key"] == 0 || k[KindNotRun] != c.inputs-k["key"]-k[KindDeadline] {
-					t.Fatalf("keys, then at most ONE deadline breach, then not_run: %v", k)
-				}
+			}
+			// else the shape is wantOverrunShape's: keys and wall-capped
+			// results, then at most ONE deadline breach (the result in
+			// flight at the cancel; none when it landed in the gap between
+			// two results), then not_run. How many keys landed before the
+			// parent's clock fired is the host's speed, not the oracle:
+			// the saturated tier's sweep read none (`map[not_run:399
+			// slot_deadline:1]`, 2026-11-28) where the old shape asked for
+			// some ($TMPDIR/ats-saturated-before.log).
+			// THE CLOCK ITSELF, host-independent: the parent's deadline may
+			// fire LATE under load, never early, and the slot's clock starts
+			// before the greeting while the deadline is set after it (pool.go
+			// slotRun), so a slot the parent's clock ended spans at least the
+			// whole budget on any host. This is what the dropped counts owed
+			// (`k["key"] == 0`, the exact not_run tally: this host's speed): the
+			// mutant with the parent's deadline at a fiftieth of the budget
+			// read `map[not_run:400]` and passed; under this line the mid-run
+			// case fails, `the slot ended at 133ms, before its own budget
+			// 150ms` (the fix round of 2026-11-28, $TMPDIR/ats-p-fix-2-
+			// red-mutant.log); the landed code read 172 to 190 ms there over
+			// twenty runs under -race, late, never early.
+			if b.Slot < c.budget {
+				t.Errorf("the slot ended at %v, before its own budget %v: not the parent's deadline that ended it", b.Slot, c.budget)
 			}
 			if s := p.Stats(); s.BreachJobs != 1 || s.Deaths != 0 || s.Kills != 0 {
 				t.Errorf("stats: %+v (the worker answered the cancel: not its death)", s)

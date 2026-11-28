@@ -131,13 +131,59 @@ func wantBreach(t *testing.T, r script.Result, kind script.Kind) {
 	}
 }
 
+// soakClock is the WIDE clock the two sandbox soaks of this file sit on
+// (law L3, openspec add-test-strategy design 3: every figure states what
+// it proves beside the time it is a multiple of). The slot budget at
+// 30 s and the per-result wall cap and the grace at 10 s each, against
+// the budget law's 250/100/750 ms (internal/script's soakLimits has the
+// same three with the same why): TestSrvSandboxWorkerWarmSoak asks about
+// the CEILING, a worker that keeps its headroom job over job, and
+// TestSrvSandboxWorkerIsTheReExecdChild about THIS binary having started
+// under its ceiling and served. Neither oracle is a clock, and at the
+// defaults both read a CLOCK failure as their own: the soak in 4 of 4
+// runs under a host load of 3.7 (fix-sandbox-soak-pins), and the
+// re-exec'd child in the saturated tier's sweep, `185 of 200 results
+// (not_run: the CPU-pool slot budget is spent)`
+// ($TMPDIR/ats-saturated-before.log, 2026-11-28), where the test meant
+// to see the greeting this binary gave under its limits.
+//
+// quiet box: 2026-11-28, the shared box at a one-minute load of 3.7:
+// the re-exec'd child's 200-result job took 81 ms in the slot (405 µs a
+// result; the spawn, 25 ms, is off the clock; $TMPDIR/ats-p-srv-quiet-
+// before-shape.log). rig
+// (scripts/stress-run.sh, one hog per core, 2026-11-28): 1.08 to 2.63 s
+// in the slot over forty runs, with another lane's race build of this
+// package's e2e tests beside it at the start (the box the sweep makes).
+// The sweep's own cut was 250 ms with 185 of 200 answered, about 270 ms
+// for the 200 at that instant. The slot budget at 30 s is 370x the
+// quiet reading (30,000 / 81), 11x the rig's worst reading and 111x the
+// sweep's cut; the wall cap and the grace at 10 s stand in the same
+// proportion to a single result's and a reap's readings (a result is a
+// two-hundredth of the job).
+//
+// THE REGEX MATCH TIMEOUT too (2 s): it is a WALL clock, and at a host
+// load of 50+ a lawful pattern in reference.js was refused mid-match
+// (fix-sandbox-soak-pins); the soak proves no regex oracle, the
+// adversarial list pins it at its default (internal/script's
+// TestRegexTimeoutOracle).
+func soakClock() script.Limits {
+	return script.Limits{JobBudget: 30 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second, MatchTimeout: 2 * time.Second}
+}
+
+// THE RE-EXEC'D CHILD in this flavor: one job over the golden on the
+// pool that re-execs the binary just built, under the wide clock its
+// sibling soak uses (soakClock). What it observes is the greeting this
+// very binary gave under its ceiling (the pool refuses one without the
+// limits in force, so a job that answers here is proof it started under
+// them) and the golden answers, key for key; the slot's numbers are the
+// percentiles test's (on demand), never this test's oracle.
 func TestSrvSandboxWorkerIsTheReExecdChild(t *testing.T) {
 	inputs, keys := golden(t, 200)
 	src, err := os.ReadFile(filepath.Join("..", "..", "internal", "script", "bench", "reference.js"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := srvPool(t, script.Limits{})
+	p := srvPool(t, soakClock())
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	start := time.Now()
@@ -222,6 +268,18 @@ func workerFootprintNow(bin string) (workerFootprint, int, bool) {
 	return workerFootprint{}, 0, false
 }
 
+// haveProc says whether this host has the /proc the headroom oracle
+// reads: this process's own status file answers (Linux). Where it does
+// not, the soak's other assertions stand alone and the soak says so;
+// where it does, a soak that sampled no life with two samples skips with
+// its reading instead of passing (TestSrvSandboxWorkerWarmSoak).
+func haveProc() bool {
+	// audited: a kernel pseudo-file of this process; no test input
+	// reaches the path
+	b, err := os.ReadFile("/proc/self/status")
+	return err == nil && len(b) > 0
+}
+
 // THE WARM SOAK on the real binary: the headroom oracle (internal/script's
 // limits.go carries the measurement this pins). The reference detector
 // over 40 alternating 100-result golden batches on ONE slot — the child
@@ -245,6 +303,20 @@ func workerFootprintNow(bin string) (workerFootprint, int, bool) {
 // fourteen times quiet.) The 500-result job it replaces cost ~150ms →
 // 2.4s at sixteen: under fourteen burners (a host load of 20) job 2
 // died to cpu_limit before it could retire.
+//
+// THE QUIET PRECONDITION of the creep oracle (openspec add-test-strategy,
+// design 7.5 and 17.3 (c): ruling R6's shape; law L4's vacuous-pass
+// class): the oracle reads ONE life job over job, so it needs a life with
+// two samples. Under load every child may lawfully retire after its job
+// (Spawns == Retired, Reused 0: the accounting invariant holds), and then
+// there is no life to read: the soak SKIPS with its reading and never
+// passes on that box. It used to log "no /proc on this host" there and
+// pass: the retire-every-child mutant in internal/script's pool.go (runJob's
+// `c.retiring` made always true) ran this soak green with no sample at
+// all ($TMPDIR/ats-p-fix-flag-srv-soak-mutant.log, 2026-11-28); under the
+// guard it skips (the fix round of 2026-11-28). The "no /proc" line is
+// kept for a host that really has no /proc, probed on this process's own
+// status file (haveProc).
 func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 	inputs, keys := golden(t, 1000)
 	src, err := os.ReadFile(filepath.Join("..", "..", "internal", "script", "bench", "reference.js"))
@@ -252,26 +324,25 @@ func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := sandboxBinary(t)
-	// the clock WIDE open (internal/script's soakLimits has the why): this
-	// soak asks about the CEILING, not the slot — at the defaults it read a
-	// clock failure under host load as a ceiling one, a flake in the gate.
-	// The regex match timeout too (2s): it is a WALL clock, and at a host
-	// load of 50+ a lawful pattern in reference.js was refused mid-match
-	// (fix-sandbox-soak-pins); this soak proves no regex oracle — the
-	// adversarial list pins it at its default.
-	p := srvPool(t, script.Limits{JobBudget: 30 * time.Second, ResultWall: 10 * time.Second, KillGrace: 10 * time.Second, MatchTimeout: 2 * time.Second})
+	// the clock WIDE open (soakClock has the why): this soak asks about
+	// the CEILING, not the slot, and at the defaults it read a clock
+	// failure under host load as a ceiling one, a flake in the gate
+	p := srvPool(t, soakClock())
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	type life struct {
 		firstThreads int
 		minVS, maxVS uint64
 		maxThreads   int
+		samples      int
 	}
 	lives := map[int]*life{}
 	const jobs = 40
+	const slice = 100 // one job's size (the job size paragraph above)
+	proc := haveProc()
 	for i := 0; i < jobs; i++ {
 		part := (i % 2) * 500
-		b, err := p.Run(ctx, script.Job{Code: string(src), Inputs: inputs[part : part+100], Class: script.ClassConsumer})
+		b, err := p.Run(ctx, script.Job{Code: string(src), Inputs: inputs[part : part+slice], Class: script.ClassConsumer})
 		if err != nil {
 			t.Fatalf("job %d: %v", i, err)
 		}
@@ -292,6 +363,7 @@ func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 		l.minVS = min(l.minVS, s.VmSizeKB)
 		l.maxVS = max(l.maxVS, s.VmSizeKB)
 		l.maxThreads = max(l.maxThreads, s.Threads)
+		l.samples++
 	}
 	st := p.Stats()
 	slots := uint64(p.Workers()) //nolint:gosec // G115: a pool's worker count is positive — NewPool floors a non-positive one at DefaultWorkers (pool.go)
@@ -324,9 +396,23 @@ func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 		load = strings.Fields(string(b))[0]
 	}
 	t.Logf("the soak on the real binary: %d jobs, %d spawns, %d reused, %d retired (CPU), deaths %d, kills %d; load %s", st.Jobs, st.Spawns, st.Reused, st.Retired, st.Deaths, st.Kills, load)
-	if len(lives) == 0 {
+	// a host without /proc (not Linux): the golden, death and accounting
+	// assertions above ran; the address-space ones cannot
+	if !proc {
 		t.Log("no /proc on this host: the headroom assertions did not run")
 		return
+	}
+	// THE QUIET PRECONDITION (the doc comment's): a life with two samples
+	// for the creep oracle to read, or the soak skips with its reading.
+	// The skip is the oracle's own (law L4): the retire-every-child
+	// mutant in internal/script's pool.go lands here, where it used to
+	// pass behind the "no /proc" line above.
+	var mostSamples int
+	for _, l := range lives {
+		mostSamples = max(mostSamples, l.samples)
+	}
+	if mostSamples < 2 {
+		t.Skipf("under load, not measurable here: no warm life with two samples, so the creep oracle cannot read; %d jobs of %d results, %d spawns, %d retired, %d reused, deaths %d, kills %d; %d worker lives sampled, at most %d job(s) on one (a child retiring after every job is lawful: the accounting above holds); the headroom assertions did not run", jobs, slice, st.Spawns, st.Retired, st.Reused, st.Deaths, st.Kills, len(lives), mostSamples)
 	}
 	// the headroom law and the growth bound: internal/script's warmSoak
 	// states them with their numbers (one 64MiB heap arena and its
@@ -349,7 +435,7 @@ func TestSrvSandboxWorkerWarmSoak(t *testing.T) {
 		}
 		tightest = max(tightest, l.maxVS)
 	}
-	t.Logf("the soak on the real binary: %d jobs, %d spawns (retirements), deaths %d; warm worker address space at most %dMB of the %dMB bound (%dMB free); %d worker lives sampled", jobs, st.Spawns, st.Deaths, tightest>>10, boundKB>>10, (boundKB-tightest)>>10, len(lives))
+	t.Logf("the soak on the real binary: %d jobs, %d spawns (retirements), deaths %d; warm worker address space at most %dMB of the %dMB bound (%dMB free); %d worker lives sampled, at most %d jobs on one", jobs, st.Spawns, st.Deaths, tightest>>10, boundKB>>10, (boundKB-tightest)>>10, len(lives), mostSamples)
 }
 
 // THE SLOT'S NUMBERS, on demand (TESTORAMA_SCRIPT_PERF=1 go test -run

@@ -426,7 +426,24 @@ func TestStackOracle(t *testing.T) {
 	// only thing that may end a case (a recursion through a nested
 	// JSON.parse per frame can cross the default 100ms cap on a slow,
 	// race-instrumented run — and would then rightly answer a wall breach)
-	eachWithin(t, Limits{Steps: 1 << 40, ResultWall: 30 * time.Second}, cases, func(t *testing.T, r Result) {
+	//
+	// THE JOB BUDGET is widened beside the wall cap (law L3; the shape
+	// stepOracleLimits above already has): the slot budget is the THIRD
+	// clock a recursion can meet, and the job budget used to stay at its
+	// default 250 ms. What this budget proves is the breach KIND, that the
+	// call-stack limit ended each case; the clock is never the oracle.
+	// quiet box: 2026-11-28, the shared box at a one-minute load of 1.8,
+	// the slowest cases took 65 to 72 ms (via JSON) and 38 to 47 ms (via
+	// arrow), the other nine under 40 ms. rig (scripts/stress-run.sh, one
+	// hog per core, 2026-11-28): via JSON 115 to 140 ms, via arrow 65 to
+	// 77 ms. The saturated tier's sweep ($TMPDIR/ats-saturated-before.log,
+	// 2026-11-28) read the default budget end three cases at 250 ms
+	// (via JSON, via map, via proxy) with `slot_deadline` where this test
+	// meant to see the stack limit. Declared beside the wall cap at 30 s,
+	// stepOracleLimits' figure: 214x the rig's worst reading and 120x the
+	// sweep's cut. The mutant (the budget back at its default) reads the
+	// clock breach again under the rig (task 3.1's record).
+	eachWithin(t, Limits{Steps: 1 << 40, ResultWall: 30 * time.Second, JobBudget: 30 * time.Second}, cases, func(t *testing.T, r Result) {
 		wantKind(t, r, KindStack, true)
 	})
 }
