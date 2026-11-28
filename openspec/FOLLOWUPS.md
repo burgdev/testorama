@@ -597,3 +597,24 @@ repository's root: the git fallback it exists to exercise needs only a
 repository, and a temporary one of the test's own is a repository. The
 owner should check the root of every checkout for a stub under the
 secrets file's name.
+
+## TorPopover's controlled mode swallows a reopen inside the exit fade
+
+Found by the journeys lane of the test strategy (2026-11-28), measured,
+and routed to the design system's owner: a consumer that closes a
+controlled `TorPopover` by flipping its own flag and reopens it inside
+the 120 ms exit fade gets an invisible layer. The retake branch never
+emits `update:open true` (`web/src/components/ui/TorPopover.vue:256`;
+the `:show` path at `:440`). Measured: swallowed at +36 to +100 ms,
+fine from +135 ms. It made two report journeys red alone once in four
+runs; the journeys now wait on the fact, and the primitive keeps the
+defect. Evidence under the temp root, `ats-w-evidence/`.
+
+## Two smaller leaks in the journey's own scripts
+
+Noticed by the same lane, outside its zone: `web/tests/journey/seed-journey.sh`
+writes a bare `/tmp/journey-resp.json`; and the comments that call the
+grouping pick "remembered server-side" in `attachmentBack.e2e.ts` and
+`attachments.e2e.ts` are false on this server (the pick is a device
+preference). The first belongs with the bare `/tmp` names the lane
+hygiene law forbids; the second is task 5.7's, in those files.

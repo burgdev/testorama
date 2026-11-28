@@ -637,10 +637,50 @@ None is deleted. Every journey exists for a regression that shipped
 (its own header says so); a journey whose assertion a ruling retired
 would be the only lawful delete, and no such ruling is in the ledger.
 
+THE ISOLATED RUN (2026-11-28, task 5.1: a `git archive` copy on a quiet
+box, each of the ten files alone against a freshly seeded server; the
+full table with its sources is the lane's evidence, kept under the temp
+root as `ats-w-evidence/TABLE.md`). Every "not settled" row is settled:
+
+| # | Settled by the run | Now |
+| --- | --- | --- |
+| 1 | not state: a stale spec, the tree head is folded at 390 (`ResultsTreeSidebar.vue:245`, `:1204`) | task 5.7 |
+| 2 | not state: a stale selector, the Summary step list renders a hidden twin and `.first()` lands on it | task 5.7 |
+| 3 | not state: the cell's premise, full numerals fit at rung 1 now | routed to the frontend audit |
+| 4 | not state: a true red | quarantined by task 5.5 |
+| 5 | not the clock: the precondition, the fresh list scrolls 123 px so `> 300` is unreachable | fixed by task 5.3 |
+| 6, 7, 14, 15, 17 | not state: stale specs and selectors, source lines cited in the tests | fixed by task 5.4 |
+| 8 | not a remembered grouping: stale by ruling, the new-items law holds the arrival in the pill | task 5.7 |
+| 9, 11, 12, 13 | green alone, red only in the suite: the mechanism of 7.2 | fixed by task 5.2 |
+| 10 | red alone at another line: the mechanism, plus the virtual cases window | fixed by task 5.2 |
+| 16 | red alone with another label: the back button is never disabled, and the suite's "Defects" label is the defects tab's own pick (`:1868`) | task 5.7 |
+| 18 | not state: the seed sits inside the timed test | task 5.6 |
+| 19 | leg A green alone (floor 16.61 ms); leg B is row 18's consequence | task 5.6 |
+
+Two rows red only ALONE, both state dependent and both outside the
+eighteen, were settled in the same run and fixed with task 5.2:
+`report.e2e.ts:78` (the grouping tabs walk depends on the pick it finds)
+and `report.e2e.ts:297` (the tag popup on its second open). The suite,
+serial, went from 55 of 76 passing in 27 minutes to 66 of 71 in 5.5
+minutes with the scale family set apart; the five that remain are rows
+1, 2, 3, 8 and 16, and the scale family's are 5.6's.
+
 ### 7.2 Preconditions (the shared state class)
 
-THE MECHANISM IS UNCONFIRMED BY READING. The first reading (the shell
-remembers the last project as a preference) does not hold:
+THE MECHANISM IS SETTLED (2026-11-28, by task 5.1's isolated run), and
+it is NOT a preference on either side. The leak is the PROJECTS
+LISTING'S ORDER plus the shell's fallback: the server lists ungrouped
+projects by id (`internal/query/service.go:2041`); `audit-cells` seeds a
+dedicated project `audit-pills`, which sorts before `demo` (the listing
+goes from `['demo', 'mobile']` to `['audit-pills', 'demo', 'mobile']`);
+on the global overview (`/projects`) the rail's section links fall back
+to the first known project (`App.vue:321`), so in a fresh, empty-storage
+context the rail's links already read
+`/spaces/general/projects/audit-pills/...`, the preferences API answers
+an empty list, and `nav` run after `audit-cells` reds on those URLs (6
+passed, 7 failed). The first reading, refuted before the run confirmed
+it (the shell remembers the last project as a preference), does not
+hold:
 `_lastProject` lives in the DEVICE bucket (`web/src/stores/prefs.ts:68`,
 `setLastProject` at `:548` to `:552`), which is per-browser storage,
 and every journey runs in a fresh Playwright context (no
