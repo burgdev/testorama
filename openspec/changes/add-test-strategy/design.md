@@ -231,6 +231,18 @@ ledger's saturation was "load 20 to 30 on 20 cores", which the
 one-per-core rig reproduces; the 3 times round stays a lane's private
 probe (open question 1, ruled).
 
+REVISED BY R14 (2026-11-28, on an opus advisor's advice the owner
+took): the gates CAN now coordinate, not through a shared `-p` but
+through `$TMPDIR`, as R12's lock already proved. The two heavy race
+batteries, `_test-tier2` and `_test-full`, each take one of TWO
+machine-wide slots before they start (section 17.2). What this does
+not change: Tier 1 and `testf` stay unlocked, so the saturation
+promise above and law L6 are untouched, and a lane's focused run is
+never queued behind a gate. The evidence for the revision: two race
+suites beside each other turned a five-minute suite into a
+fifteen-minute crawl, and the box's load reached 31 on 20 cores
+(2026-11-28): the contention class this change exists to remove.
+
 ### 4.2 The rig
 
 `scripts/stress-run.sh N <command...>` is the lane's script
@@ -728,6 +740,16 @@ THREE CONSTRAINTS, from the review:
   ci-release scenario stays. The alternative, dropping the claim, would
   leave the gate local-only and the PR gate the very place the
   unbuildable docs got through.
+  CORRECTED (2026-11-28, on the advisor's reading of the job): moving
+  the three install steps is not enough. They must also move ABOVE the
+  Tier 2 step (`:38` to `:41`), and the web install joins them, because
+  `_ci` calls `_web-vitest` (`justfile:680`), which needs pnpm and the
+  web dependencies. AND the job has never run: no pull request has
+  been opened and no workflow run exists (`main` holds one commit),
+  so the two docs reds passed the LOCAL Tier 2. By the owner's process
+  decision (section 9.3) the edit stays in this change for the merge
+  and has no effect until a pull request exists; its oracle reads the
+  step order from the file.
 - THE GATE WRITES TRACKED FILES. `_docs-build`'s prerequisites include
   `_docs-changelogs`, `_docs-api` (which writes
   `static/openapi-specs/current.json` from an in-flight
@@ -782,13 +804,37 @@ adds the CLI and config references' in `cmd/gendocs-cli`.
 Oracle (L4): the mutant is a bare `<slug>` in a scratch copy of the
 page; the scanner and the compiler both fail naming the line.
 
-### 9.3 What stays open
+### 9.3 The committed-tree battery is the last gate, and gains a docs leg (RULING R15)
 
-The committed-tree battery keeps docs out (`justfile:1453`), and
-tonight added a second reason: `showLastUpdateTime: true`
-(`docs-site/docusaurus.config.ts:111`) needs history an archive lacks.
-Open question 3 asks whether that battery gains a docs leg over a local
-clone.
+The committed-tree battery, the master's catchup after each landing on
+a pristine copy of HEAD, kept docs out (`justfile:1453`) for two
+reasons: the network install, and `showLastUpdateTime: true`
+(`docs-site/docusaurus.config.ts:111`), which needs history an archive
+lacks. RULED BY THE OWNER (2026-11-28): the battery gains a docs leg,
+and it is the LAST GATE. The owner's process decision, verbatim:
+"Currently we are building the initial version, therefore it is okay
+to not have a PR for all changes. Commits are needed. When everything
+is good we merge into main." So no pull request exists and CI is
+dormant by choice; nothing checks a committed tree except this
+battery, and a pathspec landing can leave the committed tree without
+a regenerated file the working tree had. A Tier 2 green in the working
+tree does not prove the commit builds.
+
+THE SHAPE: one recipe, `just battery-docs` (task 7.3), that makes a
+`git clone --local` of the branch under `$TMPDIR` (history present),
+installs the web and docs-site dependencies there with `pnpm install
+--offline --frozen-lockfile` from the machine's shared store (hard
+links, no network), and runs the docs build's three steps: the
+versions check, the strict build, the explorer-assets check. Cost:
+about three minutes on a quiet box (the advisor's estimate; the task
+prints the measured time). It runs after each server-affecting landing,
+with the rest of the battery, before the demo is rebuilt.
+
+Why a local clone and not the working tree: the working tree holds
+other lanes' uncommitted files; the clone holds exactly the commit.
+Why not simply open a pull request: the owner's call, deferred with
+the merge; the pull-request job's edit (task 7.1) stays in this change
+so the job is right the day the pull request is opened.
 
 ## 10. The zone map (one owner per file while this change is in flight)
 
@@ -879,6 +925,22 @@ about the product.
   output directory, whose generated-cache risk is the alternative not
   taken); the PR job gains the
   docs toolchain; task 7.1 waits for the detector slice (9.1).
+- R13 One test-only wait helper carries law L3 in its type: a bound is
+  a quiet time multiplied by a margin; it records the measured time
+  and never asserts it; new and widened bounds only, no sweep (17.1).
+- R14 The two heavy race batteries, `_test-tier2` and `_test-full`,
+  each take one of two machine-wide slots; Tier 1 and `testf` take
+  none (17.2).
+- R15 The committed-tree battery is the last gate and gains a docs leg
+  over a local clone with history; no pull request is required during
+  the initial build, by the owner's process decision (9.3).
+- R16 No scheduled run yet, in the owner's words "no nightly run
+  (yet)": the saturated run's standing is the before-and-after of each
+  load-class fix; the scale family runs by hand on a quiet box; the
+  nightly shapes are kept for later (18).
+- R17 `just testf` gains an optional `TIMEOUT`; Tier 2's ceiling stays
+  fixed; per-package ceilings and a partitioned package are rejected;
+  the slowest tests are made cheaper and routed (17.3).
 
 ## 13. Risks and trade-offs
 
@@ -911,8 +973,20 @@ about the product.
   by pathspec.
 - [R6 removes a measurement from an always-on gate] The measurement
   was not measurable on a busy box; `just scale` keeps it where it is
-  honest, and open question 5 asks whether a scheduled quiet run is
-  wanted.
+  honest, and the owner ruled on 2026-11-28 that no scheduled quiet
+  run exists yet (section 18).
+- [Two slots queue a gate behind another lane's] The wait is printed
+  with the holder's pid, and a lane's focused runs never queue. The
+  alternative was measured on 2026-11-28: two gates side by side
+  thrash, which is slower for both than a queue.
+- [The wait helper records but never asserts] A recorded margin is
+  evidence for the next bound, not an oracle; a helper that failed a
+  slow, passing wait would be the load-class defect it exists to
+  remove.
+- [CI is dormant by the owner's choice] The committed-tree battery is
+  the last gate, and it is only as good as its recipes: the docs leg
+  (task 7.3) is what stands in for the missing pull-request gate. The
+  pull-request job's edit is untested until the merge.
 
 ## 14. Migration and rollback
 
@@ -922,8 +996,9 @@ the rig are additive files and recipe lines.
 
 ## 15. Open questions
 
-The proposal's list, "Open questions for the owner", is the source;
-the ladder's task 0 presents it to the review with this design.
+The proposal's list, "Open questions for the owner", was the source;
+the review ruled most of it, and the owner ruled the rest on 2026-11-28
+(the proposal's section of that date). Nothing is open.
 
 ## 16. The review's FIX-FIRST verdict: where each item landed
 
@@ -946,6 +1021,7 @@ the ladder's task 0 presents it to the review with this design.
 | The laws (kinds by what a test does; L3 grandfather; journey wait scope; the load contract's where and what) | design 2 (the definition), 3 (L1, L3, L6), 4.1; test-strategy requirements; proposal follow-ups list |
 | Zones (J after the detector slice; the read-only range) | design 10; tasks order paragraph |
 | The open questions | proposal "Open questions for the owner" (each marked RULED BY THE REVIEW or KEPT AS THE OWNER'S) |
+| Round 3 (2026-11-28): the owner's decisions and an opus advisor's advice | proposal "The owner's decisions of 2026-11-28" and open questions 1, 3, 5; design 4.1 (R14 revisits the parallelism paragraph), 9.1 (the step order), 9.3 (R15), 12 (R13 to R17), 13, 17, 18; tasks 0, 1.1, 2.5, 2.6, 3.0, 7.1, 7.3, 8.2, the order paragraph; test-strategy "Every timing bound states its margin and what it proves" and "A focused run may widen its own timeout; a gate may not"; ci-release "The saturated run", "The heavy race batteries take a machine-wide slot", "The committed tree is the last gate" |
 
 ### SPOT list: the passages for the re-check
 
@@ -973,3 +1049,153 @@ the ladder's task 0 presents it to the review with this design.
 - tasks: 1.1 last in the order, 4.1's mutant, 4.4's eight sites, 5.4
   and 5.7's row lists, 7.1's sequencing, the order paragraph.
 - every spec delta's changed requirement text, read against design.
+- design 17.1 (the helper: record, never assert), 17.2 (two slots;
+  Tier 1 and the focused run unlocked), 17.3 (the focused run's
+  timeout; the gate's fixed), 18 (the deferred nightly: the owner's
+  wording, and the orchestrator's part in the window).
+
+## 17. Three mechanisms (RULINGS R13, R14 and R17, 2026-11-28)
+
+An opus advisor's advice on the questions the owner kept; the owner
+took it whole, minus every scheduled run (section 18).
+
+### 17.1 The one wait helper (RULING R13)
+
+Law L3 asks every bound added or widened to state its margin and what
+it proves, in a comment. Five wait helpers already exist with three
+signatures and a sixth was being written, so the precedent is
+splitting; and the two 20 second oracles that failed on 2026-11-28
+under load carried quiet margins of 74 to 10,000 times, which shows a
+quiet multiple alone does not predict a loaded run.
+
+THE SHAPE: one test-only package, `internal/testutil/wait`.
+
+    wait.For(t, wait.Bound{What: "the pass leaves running",
+        Quiet: 40 * time.Millisecond, Multiple: 50}, cond)
+
+- The bound is `Quiet` multiplied by `Multiple`. A bound cannot be
+  written without its measurement and its multiple: L3 moves from a
+  comment into the type, and the compiler keeps it.
+- A `Bound` with a zero `Quiet` or a `Multiple` below one is refused:
+  `For` fails the test at once, naming the field.
+- On failure the message names what it waited for, the bound, the
+  quiet time and the multiple.
+- On success it logs the measured time against the bound, and prints a
+  greppable `margin<10x` line when the measured time came within a
+  tenth of the bound.
+- IT RECORDS AND NEVER ASSERTS. Checking the measured multiple at run
+  time would turn a wait into a time oracle, the load-class failure
+  this change exists to remove. The record is evidence: a saturated
+  run's log names the ten smallest margins, which warns before a red.
+
+SCOPE: new and widened bounds only; L3's grandfather clause stands.
+The five existing helpers migrate when their file is next edited; there
+is no sweep. The detector protocol's two 20 second end-to-end oracles
+move the same way (its zones, its files). Open question 10 (budgets
+whose oracle is itself a time) stays per test, as ruled.
+
+COST: about one hundred lines and its own tests (law L4): the refused
+`Bound`, the failure message's four parts, the `margin<10x` line.
+
+### 17.2 Two machine-wide slots for the heavy race batteries (RULING R14)
+
+Section 4.1 rejected bounding the gate's parallelism because three
+lanes "cannot coordinate a shared `-p`". R12 has since shown they can
+coordinate through `$TMPDIR`, one directory for every worktree of the
+machine. The evidence for acting on it: two race-detector suites beside
+each other turned a five-minute suite into a fifteen-minute crawl, and
+the load reached 31 on 20 cores (2026-11-28).
+
+THE SHAPE: `_test-tier2` and `_test-full`, the two heavy race
+batteries, each take one of TWO slots before their first step: an
+exclusive `flock` on `$TMPDIR/testorama-race-slot.1`, else on
+`$TMPDIR/testorama-race-slot.2`, held on an open descriptor for the
+run's life (as R12 holds the docs lock), released by the kernel on any
+exit. A run that finds both taken waits on the first and prints that it
+waits, and the pid of the holder it waits for.
+
+WHAT STAYS UNLOCKED: Tier 1 and `just testf`. Law L6's saturation
+promise is that a test holds whatever else runs; a gate that emptied
+the box would hide the load-class defects it exists to find. The slots
+remove one contention only: the gate's own timing, which today means
+nothing when two gates run at once.
+
+WHY TWO: the box holds two to five lanes; two heavy gates may run side
+by side with margin, three thrash (measured above). WHY NOT A QUEUE
+PER PACKAGE: the battery is one run; splitting it re-creates the
+coordination the slots replace.
+
+### 17.3 The focused run's timeout, and the gate's (RULING R17)
+
+`just testf` runs with a fixed `-timeout 20m`, and on 2026-11-28 the
+triage package's plugin subset alone took 906 s under `-race` on a
+loaded box; the whole package did not close inside the ceiling, and a
+lane finished it by partition. Three answers were considered.
+
+- REJECTED: per-package ceilings in Tier 2. Section 4.3 already says
+  it: "a timeout hides a budget that disagrees with the box". A Tier 2
+  timeout on a package is a budget defect to disposition (R1's
+  wording).
+- REJECTED: partitioning the package. It churns the product's package
+  structure to buy gate time.
+- RULED: (a) `just testf` gains an optional `TIMEOUT="20m"` parameter
+  (task 2.5). It is the lane's inner loop, not a gate: a lane widening
+  its own focused run hides nothing. (b) Tier 2 keeps `-timeout 20m`.
+  (c) The slowest tests are made cheaper, not given room: the ledger's
+  entry on the triage package names the seed job's pair (266 s and
+  199 s under `-race`) and routes it to the triage owner as a
+  load-class budget defect. Zone T of this change names three triage
+  files; the pair is not among them, so the routing is a ledger line,
+  not a task here.
+
+## 18. The nightly run, deferred (the owner's ruling of 2026-11-28)
+
+The advisor recommended two scheduled runs. The owner ruled, verbatim:
+"no nightly run (yet)". Both are deferred with that wording; their
+shapes are kept here so the day the owner lifts the deferral starts
+from the advice, not from nothing.
+
+### 18.1 The saturated run as a nightly early warning
+
+- THE OBLIGATION STAYS WHAT IT WAS: the before-and-after of each
+  load-class fix (tasks 2.4 and 3.6). The nightly run would add an
+  early warning that can never block.
+- A MEASURED PRECONDITION, not a clock: the run starts only when the
+  one-minute load average is below 2 (a tenth of the cores) and no
+  other `go test`, compile or `node` process has run for 60 s. The rig
+  then adds one hog per core, so the measured load is the contract.
+- A DEDICATED CHECKOUT: a detached worktree of the branch's committed
+  HEAD, refreshed each night, never the shared working tree, which
+  holds lanes' uncommitted files.
+- AN ADMISSIBILITY RULE: if the report line's peak runnable count goes
+  above 1.5 times the cores (a lane started mid-run), a green still
+  counts and a red is "inadmissible, rerun next night". Only a red at
+  contract load is a finding.
+- SUITES: `just test-saturated` only (Tier 1), until a
+  `check-saturated` exists.
+- A WINDOW: try at 02:00 and every 30 minutes until 06:00; a box that
+  never goes quiet records "skipped: load X", which is not a red.
+- A RED'S ROUTE: never a block. The recipe writes its verdict and log
+  under `$TMPDIR/nightly/` and notifies; the master ledgers it, and it
+  owes a disposition under L7. The scheduled job never writes a
+  tracked file.
+- THE OWNER: a cron or systemd timer the owner installs, running one
+  `just nightly` recipe; not an agent per night.
+- WHAT THE ADVICE MISSED, recorded on 2026-11-28: the box did not go
+  quiet between 02:00 and 08:30 that night (loads of 10 to 31: lanes
+  work around the clock). The window needs the orchestrator to dispatch
+  no heavy lane inside it, or the run is skipped every night.
+
+### 18.2 The scale family's quiet run
+
+- In the same nightly run, BEFORE the saturated one: `just scale`
+  first, on the quiet box, because the rig would make its probe refuse.
+- The probe's "not measurable on this box now" is a skip, recorded
+  with the idle floor (task 5.6 says so already); only a measured
+  breach is a red.
+- A red goes to the ledger and a notification, never a block: a
+  landing gate a lane cannot reproduce on demand only stalls lanes.
+- The same surface red on two consecutive admissible nights becomes a
+  must-disposition item before the next change touching that surface
+  lands.
+- Until then `just scale` runs by hand, on a quiet box, when wanted.

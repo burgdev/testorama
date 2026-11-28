@@ -162,6 +162,9 @@ code. A
 change that lands a load-class fix SHALL run the tests it names under
 the rig before the fix (red) and after it (green) and record both runs.
 A run without the report line SHALL NOT be cited as a saturated run.
+No scheduled run of the recipe SHALL exist until the owner lifts the
+deferral of 2026-11-28 ("no nightly run (yet)"): the recipe runs when
+a change lands a load-class fix, and by hand.
 
 #### Scenario: The recipe runs
 - **WHEN** `just test-saturated` finishes
@@ -182,3 +185,55 @@ A run without the report line SHALL NOT be cited as a saturated run.
 - **WHEN** a change lands a load-class fix
 - **THEN** its tasks record the red run before the fix and the green run
   after it, each with its report line
+
+#### Scenario: No schedule
+- **WHEN** no change lands a load-class fix
+- **THEN** nothing runs the recipe by itself, and a red found by a
+  by-hand run is dispositioned like any other load-class red
+
+### Requirement: The heavy race batteries take a machine-wide slot
+
+The two heavy race batteries, `_test-tier2` and `_test-full`, SHALL
+each take one of two machine-wide slots before their first step, an
+exclusive lock held on an open descriptor for the run's life and
+released by the kernel on every exit path, and SHALL print that they
+wait, and which process holds the slot, while both are taken. Tier 1
+and the focused run `just testf` SHALL take no slot.
+
+#### Scenario: Both slots are taken
+- **WHEN** a third heavy battery starts while two hold the slots
+- **THEN** it prints that it waits and for which process, writes
+  nothing, and starts when a slot is released
+
+#### Scenario: A holder is killed
+- **WHEN** a holder ends by `SIGKILL`
+- **THEN** its slot is released and a waiting battery proceeds; no
+  stale file stops it
+
+#### Scenario: A focused run
+- **WHEN** a lane runs `just testf` while both slots are taken
+- **THEN** the focused run starts at once
+
+### Requirement: The committed tree is the last gate
+
+After each server-affecting landing the committed tree SHALL be checked
+on a pristine copy of the commit (the master's battery), and that
+battery SHALL include a docs leg: a local clone of the branch with its
+history, the web and docs-site dependencies installed from the
+machine's shared store without the network, and the docs build run
+there. No pull request SHALL be required for a change during the
+initial build (the owner's ruling of 2026-11-28); the battery is what
+stands in for the missing pull-request gate until the merge.
+
+#### Scenario: A landing leaves a page that does not build
+- **WHEN** a committed page carries a broken link
+- **THEN** the battery's docs leg fails naming the page
+
+#### Scenario: The working tree is green and the commit is not
+- **WHEN** a lane's working tree holds a regenerated file the landing
+  did not include
+- **THEN** the battery, built from the commit alone, is what finds it
+
+#### Scenario: The leg leaves nothing behind
+- **WHEN** the docs leg ends by any exit path
+- **THEN** its clone is removed, or the directory it left is named

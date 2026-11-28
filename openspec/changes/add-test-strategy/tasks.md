@@ -13,9 +13,12 @@ its log lands under `TMPDIR` with this change's prefix (`ats-`), never
 a bare `/tmp` name. No product file is edited; a product red is routed
 with its evidence.
 
-- [ ] 0. THE OPUS SPEC REVIEW. The review rules on R1 to R10 (design
-      section 12), the seven laws and the eleven open questions (the
-      proposal); its verdict is folded into design.md. ORACLE: the
+- [ ] 0. THE OPUS SPEC REVIEW. The review rules on R1 to R17 (design
+      section 12; R13 to R17 came on 2026-11-28 from the owner's
+      decisions and an opus advisor's advice, design sections 17 and
+      18), the seven laws and the open questions (the proposal; the
+      owner ruled those the review left, on 2026-11-28); its verdict
+      is folded into design.md. ORACLE: the
       review record; `npx --no-install openspec validate
       add-test-strategy --strict` passes.
 
@@ -25,7 +28,10 @@ with its evidence.
       test-saturated`, `just scale` and the docs build, which exist
       only after them). Write `docs-site/docs/developers/test-strategy.md` from
       design sections 2 and 3: the tiers table, the seven laws, each
-      with its rationale and its precedent in the tree. Add the page to
+      with its rationale and its precedent in the tree. The last gate
+      (the committed-tree battery and its docs leg, design 9.3), the
+      two slots of the heavy race batteries (17.2) and the one wait
+      helper (17.1) have their paragraphs. Add the page to
       the Developers sidebar (`docs-site/sidebars.ts`) and link it from
       `DEVELOPMENT.md`'s verification battery. ORACLE: the strict docs
       build is green with the page; every recipe the page names exists
@@ -75,9 +81,46 @@ with its evidence.
       task 3, its log kept as `$TMPDIR/ats-saturated-before.log`.
       ORACLE: the log shows the task 3 tests red with the report line
       present.
+- [ ] 2.5 `just testf` gains an optional `TIMEOUT="20m"` parameter that
+      reaches `go test` unchanged (design 17.3, R17). The gate recipes
+      do not move: `_test-tier2` keeps `-timeout 20m`. ORACLE:
+      `just testf '^TestX' ./internal/x TIMEOUT=30m` prints the flag in
+      its command; with the parameter absent the recipe prints what it
+      printed before; `_test-tier2`'s `-timeout 20m` is unchanged (a
+      grep).
+- [ ] 2.6 THE TWO SLOTS (design 17.2, R14): `_test-tier2` and
+      `_test-full` each take one of two machine-wide slots before their
+      first step, an exclusive `flock` on
+      `$TMPDIR/testorama-race-slot.1`, else `.2`, held on an open
+      descriptor for the run's life; a run that finds both taken waits
+      on the first and prints that it waits and whose pid holds it.
+      Tier 1 and `just testf` take no slot. ORACLE (law L4): two
+      scratch holders on both slots (pids recorded, ended by the
+      test): a third run prints that it waits; one holder ended by its
+      recorded pid: the third proceeds; the mutant (the slot lines
+      removed) starts the third at once (the red recorded); a holder
+      killed with `SIGKILL` releases its slot (the kernel closes the
+      descriptor).
 
 ## 3. The pool and the memory-bound debts (zones P and Q)
 
+Every bound this section adds or widens is declared through the helper
+of task 3.0 (design 17.1).
+
+- [ ] 3.0 THE ONE WAIT HELPER (design 17.1, R13): the test-only package
+      `internal/testutil/wait`, `wait.For(t, wait.Bound{What, Quiet,
+      Multiple}, cond)`, the bound `Quiet` times `Multiple`; a `Bound`
+      with a zero `Quiet` or a `Multiple` below one is refused; the
+      failure names what it waited for, the bound, the quiet time and
+      the multiple; success logs the measured time against the bound
+      and prints a `margin<10x` line within a tenth of it. It records
+      and never asserts. It is its own zone (design section 10 names
+      it). ORACLE (law L4): the refused `Bound` fails at once naming
+      the field; a false condition fails with the four parts in the
+      message; the `margin<10x` line prints for a wait inside a tenth
+      and not for one outside; the mutant (the helper asserting the
+      measured multiple) turns a slow, passing wait into a failure
+      (the red recorded).
 - [ ] 3.1 `TestStackOracle`: shape (a), the job budget widened beside
       the result wall, with the comment law L3 asks for. ORACLE: green
       at `-count=40` under the rig; the mutant (the budget back at its
@@ -254,19 +297,33 @@ with its evidence.
       writes the same files; the lanes share the working tree and the
       TMPDIR is one directory per machine, so the second lane waits and
       the wait is printed), and
-      `.github/workflows/ci.yaml` installs pnpm, node and the docs-site
-      dependencies on pull requests too (today only on push, `:51` to
-      `:66`). The gate regenerates tracked files by design (design
+      `.github/workflows/ci.yaml` installs pnpm, node, the web
+      dependencies and the docs-site dependencies on pull requests
+      too, ABOVE the Tier 2 step (today only on push, `:51` to `:66`,
+      and after the gate at `:38`; `_ci` runs the vitest slice, so the
+      order matters: design 9.1, the correction of 2026-11-28). The gate regenerates tracked files by design (design
       9.1); the master lands by strict pathspec. ORACLE: a scratch broken link and
       a scratch bare `<slug>` each fail `just check` naming the page
       (both recorded), then the gate is green; the tier's wall time on
-      a quiet box is printed and within its budget.
+      a quiet box is printed and within its budget; the job's step
+      order is checked by reading the file (the job cannot run: no
+      pull request exists by the owner's choice, design 9.3).
 - [ ] 7.2 The compile oracle for the CLI and config references in
       `cmd/gendocs-cli` (the plugin reference's oracle is the detector
       protocol's and is not edited). ORACLE (law L4): a bare `<slug>`
       in a scratch copy reds the scan, and the compile where the
       toolchain is installed (both recorded); the compile leg skips
       with its message where it is not.
+- [ ] 7.3 THE BATTERY'S DOCS LEG (design 9.3, R15): `just battery-docs`
+      makes a `git clone --local` of the current branch under
+      `$TMPDIR`, installs the web and docs-site dependencies there with
+      `pnpm install --offline --frozen-lockfile`, and runs the docs
+      build's three steps (the versions check, the strict build, the
+      explorer-assets check); it removes its clone on every exit path
+      or names the directory it left. ORACLE (law L4): a scratch broken
+      link committed on a scratch branch fails the leg naming the page
+      (the red recorded); the leg's wall time is printed; a green run
+      leaves no clone under `$TMPDIR`.
 
 ## 8. The gates and the review
 
@@ -278,7 +335,9 @@ with its evidence.
       the committed tree is re-checked (`just check committed` plus the
       battery's web gates), and the change is archived with its notes:
       the rulings as finally ruled, the deferrals with their reasons,
-      and the open questions still open, in the owner's wording.
+      the open questions still open, in the owner's wording, and the
+      owner's standing order of 2026-11-28 (the process decision,
+      verbatim; the head of `openspec/FOLLOWUPS.md` carries it).
 
 The order: 2 before 3 (the rig is task 3's oracle); 5.1 before 5.2 to
 5.5 (isolation first); zone J (2, 4.4, 4.5, 5.6, 7.1) opens after
@@ -286,4 +345,5 @@ The order: 2 before 3 (the rig is task 3's oracle); 5.1 before 5.2 to
 time); 4.3's oracle and 7.1 run on the landed tree; 1.1 last, after
 2.2, 5.6 and 7.1 (it names recipes that exist only after them). Section
 7 is NOT independent of the rest: 7.1 waits for the detector slice, and
-7.2 only for zone G.
+7.2 only for zone G. 3.0 comes before 3.1 to 3.4 (their bounds use the
+helper); 2.5 and 2.6 open with zone J; 7.3 after 7.1.

@@ -285,11 +285,13 @@ e2e_test.go:1233` (section 4).
    `-race -count=10` idle). RULED BY THE REVIEW, carried as this
    change's content: the gate is one hog per core (the ledger's load
    20 to 30 on 20 cores); the 3 times round stays a lane's private
-   probe. KEPT AS THE OWNER'S: where it stands, a scheduled run on the
-   shared box, a CI leg, or only the before-and-after of a load-class
-   fix. The reviewer recommends the schedule plus the before-and-after
-   and no CI leg (a runner's few cores make one per core a different
-   load). The spec requires the recipe and the before-and-after.
+   probe. RULED BY THE OWNER (2026-11-28, on an opus advisor's advice):
+   only the before-and-after of a load-class fix, run by the change
+   that lands it; no scheduled run yet, in the owner's words "no
+   nightly run (yet)"; no CI leg. The reviewer had recommended a
+   schedule beside the before-and-after; the nightly shape is kept in
+   design section 18 for the day the owner lifts the deferral. The
+   spec requires the recipe and the before-and-after.
 2. Tier targets under saturation. The ladder is worded here as
    "correct on a saturated box, the time targets on a quiet one".
    RULED BY THE REVIEW: the wording as written, with Tier 2 left out
@@ -299,8 +301,11 @@ e2e_test.go:1233` (section 4).
    docs for two reasons (the network install, and tonight's git
    last-update failure on an archive). Should the committed-tree
    battery gain a docs leg over a local clone with history, or does
-   Tier 2 in the working tree plus Tier 3 on main suffice? KEPT AS THE
-   OWNER'S; the reviewer recommends Tier 2 plus Tier 3.
+   Tier 2 in the working tree plus Tier 3 on main suffice? RULED BY THE
+   OWNER (2026-11-28): the committed-tree battery gains the docs leg
+   (design 9.3, R15, task 7.3). With no pull request during the
+   initial build, by the owner's choice, that battery is the last
+   gate.
 4. Five journey reds whose cause tonight's logs do not settle:
    `attachmentBack.e2e.ts:69`, `attachments.e2e.ts:51`,
    `audit-cells.e2e.ts:231`, `live-merge.e2e.ts:130` and
@@ -314,8 +319,9 @@ e2e_test.go:1233` (section 4).
    is busy ("box too busy to sample", `scale.e2e.ts:268`). RULED BY
    THE REVIEW: the family leaves the gate for its own recipe (the
    probe refuses by design, and a shared runner reports "not
-   measurable"). KEPT AS THE OWNER'S: a scheduled quiet run, which the
-   reviewer recommends.
+   measurable"). RULED BY THE OWNER (2026-11-28): no scheduled
+   quiet run yet ("no nightly run (yet)"); `just scale` runs by hand
+   on a quiet box; the scheduled shape is kept in design section 18.
 6. The true red on the defects surface (`audit-cells.e2e.ts:466`, the
    44px floor assertion; its test starts at `:441`; this change cites
    the failing assertion's line everywhere). RULED BY THE REVIEW:
@@ -349,6 +355,63 @@ e2e_test.go:1233` (section 4).
     files. RULED BY THE REVIEW: the files are disjoint, so editing is
     free; task 4.3's `-count=200` oracle runs on the landed tree. The
     real overlap is the `justfile` (design section 10, zone J).
+
+## The owner's decisions of 2026-11-28, and the advisor's advice
+
+The owner asked for an opus advisor's view on the questions kept for
+the owner, then ruled, verbatim: "Do the opus advices, but no nightly
+run (yet)." And on the process, verbatim: "Currently we are building
+the initial version, therefore it is okay to not have a PR for all
+changes. Commits are needed. When everything is good we merge into
+main. But first finish all open tasks and then we start with
+refactoring and bugfixes".
+
+THREE FACTS the advice rests on, checked in the tree on 2026-11-28:
+
+1. CI has never gated this work. No pull request exists, of any state,
+   and no workflow run; `main` holds one commit and this branch about
+   1,348. The workflow triggers on pull requests and on pushes to
+   `main` only. The two docs reds passed the LOCAL Tier 2.
+2. The pull-request job could not run the gate as written. `_ci` calls
+   `_web-vitest` (`justfile:680`), but the job installs pnpm, node and
+   the web dependencies only after its gate step, and only on push
+   (`.github/workflows/ci.yaml:38` to `:66`). Removing the conditions
+   is not enough: the install steps move above the gate, and the web
+   install joins them (task 7.1).
+3. Five wait helpers already exist with three signatures
+   (`internal/auth/store_test.go:170`, `internal/ops/jobs_test.go:670`,
+   `internal/triage/plugindetector_main_test.go:201`,
+   `internal/server/it_tus_test.go:239`,
+   `internal/server/it_triage_test.go:240`), and a sixth was being
+   written in the detector slice's fix round.
+
+WHAT THE DECISION CHANGES in this change (design sections 17 and 18,
+rulings R13 to R17):
+
+- The saturated run keeps only the before-and-after of each load-class
+  fix (tasks 2.4 and 3.6). No nightly run, no CI leg.
+- The docs gate stays in Tier 2, and the pull-request job's edit stays
+  in task 7.1 for the merge, with the step-order correction above. It
+  has no effect until a pull request exists.
+- The committed-tree battery of the master is the LAST GATE, by the
+  owner's process decision, and gains a docs leg over a local clone
+  with history (design 9.3, task 7.3).
+- One test-only wait helper carries law L3 in its type: a bound is a
+  quiet time multiplied by a margin; it records the measured time and
+  never asserts it (design 17.1, R13, task 3.0).
+- The two heavy race batteries take one of two machine-wide slots
+  (design 17.2, R14, task 2.6). Tier 1 and the focused run stay
+  unlocked.
+- The focused run, `just testf`, gains an optional `TIMEOUT`; the
+  gate's ceiling stays fixed; the slowest tests are made cheaper and
+  routed (design 17.3, R17, task 2.5).
+- The scale family's scheduled quiet run, the nightly saturated run and
+  its owner are deferred with the owner's wording; their shapes are
+  kept in design 18.
+
+The standing order at the head of `openspec/FOLLOWUPS.md` carries the
+process decision: commits to this branch, a merge to `main` when
+everything is good, every open task before any refactoring or bugfix.
 
 ## Impact
 
@@ -402,3 +465,14 @@ wait-on-a-fact shape the day its file is next edited:
 Also ledgered: the Go tests hold about 544 literal timing bounds without
 the margin comment law L3 asks for; L3 binds bounds added or widened
 from this change on.
+
+Ledgered with the owner's decisions of 2026-11-28:
+
+- The detector protocol's two end-to-end oracles with a 20 second
+  bound (`internal/server/it_plugin_seed_trigger_test.go`,
+  `internal/server/it_plugin_detectors_test.go`) move to the helper of
+  task 3.0 the day their file is next edited; they belong to that
+  slice's zones.
+- The triage package's slowest tests under `-race`, the seed job's pair
+  at 266 s and 199 s, are a load-class budget defect for the triage
+  owner (design 17.3): made cheaper, not given a wider ceiling.

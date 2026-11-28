@@ -9,6 +9,20 @@ lives in openspec/changes/ where the spec law demands:
 - **add-collapse-ui-updates** — CollapsibleSection fold-a11y +
   nav-collapse placement (lane running)
 
+## The owner's standing order (2026-11-28, verbatim)
+
+"Currently we are building the initial version, therefore it is okay
+to not have a PR for all changes. Commits are needed. When everything
+is good we merge into main. But first finish all open tasks and then
+we start with refactoring and bugfixes"
+
+What it orders, until the owner lifts it: every change lands as
+commits on the working branch, with no pull request per change; the
+master's committed-tree battery is the last gate (the test strategy's
+ruling R15); and nothing in this ledger is scheduled while any change
+under `openspec/changes/` has an open task. A fix round of a change in
+flight is part of finishing that change, not a bugfix in this sense.
+
 ## Still blocked on the user (kept verbatim, never silently dropped)
 
 - Em-dash placeholder sweep: ~25 sites render bare —/– as empty-value
@@ -408,7 +422,12 @@ questions for whoever picks this up: whether the slowest tests (the
 seed job's, 266 s and 199 s under `-race`) earn their cost or wait on
 real clocks they could shorten; and whether the gate should size its
 ceiling per package or split the package's tiers. Until then a loaded
-CI box can time this gate out with nothing wrong in the code.
+CI box can time this gate out with nothing wrong in the code. ROUTED
+(the test strategy's ruling R17, 2026-11-28): the slowest tests are
+made cheaper, not given a wider ceiling, and the seed job's pair is a
+load-class budget defect for the triage owner; `just testf` gains an
+optional timeout (that change's task 2.5) and Tier 2 keeps its fixed
+one.
 
 ## The first-sight read in the respawn oracle is a wait in disguise
 

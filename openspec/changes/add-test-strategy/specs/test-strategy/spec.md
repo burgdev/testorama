@@ -94,7 +94,10 @@ at its definition, a comment names the quiet-host measurement it is a
 multiple of and the fact it proves (a timeout, a budget, a deadline, a
 retry limit). A clock that is not the oracle under test SHALL be set
 wide enough that it cannot be the thing that ends the scenario on a
-saturated box.
+saturated box. A bound declared through the one wait helper (the
+test-only package `internal/testutil/wait`) SHALL carry its quiet time
+and its multiple in its declaration; the helper SHALL record the
+measured time and SHALL NOT fail a passing wait on it.
 
 #### Scenario: A budget is read where a kind was expected
 - **WHEN** a test observes a breach kind and leaves a job budget at its
@@ -106,6 +109,13 @@ saturated box.
 - **WHEN** a change adds or widens a timing bound
 - **THEN** the bound's comment states the measured quiet time, the
   multiple and what it proves, and the review checks the three
+
+#### Scenario: A bound declared through the helper
+- **WHEN** a change adds or widens a timing bound through the one wait
+  helper
+- **THEN** the declaration names what the bound proves, its quiet time
+  and its multiple, a declaration without them is refused, and the
+  measured time is logged without failing a passing wait
 
 ### Requirement: A gate or a security-critical oracle is proven red under a named mutant
 
@@ -158,3 +168,21 @@ assertion). A test SHALL NOT be deleted for being red.
 - **WHEN** a change proposes deleting a red test
 - **THEN** it cites the ruling that retired the assertion; a test
   deleted only for being red is a review finding
+
+### Requirement: A focused run may widen its own timeout; a gate may not
+
+`just testf`, the lane's focused run, SHALL accept an optional
+`TIMEOUT` parameter that reaches `go test` unchanged and defaults to
+its previous value, and the gate recipes (`_test-tier2`, `_test-full`)
+SHALL keep their fixed per-run timeout.
+
+#### Scenario: A lane widens a focused run
+- **WHEN** a lane runs `just testf` with `TIMEOUT=30m`
+- **THEN** the printed command carries `-timeout 30m` and nothing else
+  changes
+
+#### Scenario: A gate is not widened
+- **WHEN** `just check` runs
+- **THEN** `_test-tier2` runs with its fixed `-timeout 20m`, and a
+  timeout that fires there is a budget defect to disposition, never a
+  wider gate
