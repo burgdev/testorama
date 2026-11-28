@@ -243,15 +243,19 @@ test:
     # file's header is never a reason (the header ends at the file's
     # first blank line; the reason is the block of comment lines directly
     # above the entry). An entry named twice fails the tier: a row would
-    # run twice.
+    # run twice. An entry is compared, and passed on, without its
+    # trailing blanks and carriage return (task 2.3's owed nit, the
+    # review's: a trailing space or a CRLF hid a duplicate from an exact
+    # string match, and a CRLF would reach `go test` inside the path).
     module=$(go list -m)
     serial=$(awk '
         BEGIN { header = 1 }
         /^#/ { if (!header) reason = ($0 !~ /^#[[:space:]]*$/); next }
         /^[[:space:]]*$/ { header = 0; reason = 0; next }
-        { if (!reason) { printf "test(T1): scripts/test-serial.txt: entry \"%s\" has no reason directly above it\n", $0 > "/dev/stderr"; bad = 1 }
-          if ($0 in seen) { printf "test(T1): scripts/test-serial.txt: entry \"%s\" is named twice (a row would run twice)\n", $0 > "/dev/stderr"; bad = 1 }
-          seen[$0] = 1; header = 0; reason = 0; print }
+        { entry = $0; gsub(/[ \t\r]+$/, "", entry)
+          if (!reason) { printf "test(T1): scripts/test-serial.txt: entry \"%s\" has no reason directly above it\n", entry > "/dev/stderr"; bad = 1 }
+          if (entry in seen) { printf "test(T1): scripts/test-serial.txt: entry \"%s\" is named twice (a row would run twice; entries compare without their trailing blanks and carriage return)\n", entry > "/dev/stderr"; bad = 1 }
+          seen[entry] = 1; header = 0; reason = 0; print entry }
         END { exit bad }' scripts/test-serial.txt)
     for pkg in $serial; do
         [ -d "$pkg" ] || { echo "test(T1): scripts/test-serial.txt: entry '$pkg' names no directory" >&2; exit 1; }
@@ -321,6 +325,16 @@ test-saturated:
     set -euo pipefail
     bash scripts/stress-run.sh "$(nproc)" just test
 
+# THE RACE SLOTS (openspec add-test-strategy, design 17.2, RULING R14;
+# task 2.6): the count of machine-wide slots the heavy race batteries
+# (_test-tier2, _test-full) take, ONE variable so the ruling is a
+# one-line change. The owner adopted the advice, so the recipes ship
+# with TWO slots until the owner rules otherwise (the one measurement
+# says two heavy race suites beside each other already thrash: five
+# minutes became fifteen; a case for one, put to the owner as a
+# question). The slot block itself, with its law, is in _test-tier2.
+race_slots := env_var_or_default("RACE_SLOTS", "2")
+
 # TIER 2's Go battery (openspec add-ci-speed): everything at -race with
 # coverage (owner ruling: "Do we have coverage measurements?" — wired)
 # — the full non-server packages plus the server battery minus the
@@ -333,6 +347,72 @@ _test-tier2:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "$TMPDIR"
+
+    # THE SLOT (openspec add-test-strategy, design 17.2, RULING R14): a
+    # heavy race battery takes a machine-wide slot BEFORE any of its work
+    # runs, so two of them never thrash the box. The slot is an exclusive
+    # flock on $TMPDIR/testorama-race-slot.<n>, one directory for every
+    # worktree of the machine (the /home law, AGENTS.md), held on a
+    # descriptor opened WITHOUT truncation (<>: the inode IS the slot; no
+    # recipe ever removes a slot file, because a deleted file gives the
+    # next opener a new inode and two batteries would share one slot).
+    # The descriptor is inherited by the children on purpose: the slot
+    # frees only when the holder's whole process tree has ended, by any
+    # path. flock reports no holder, so the holder writes its pid into
+    # the slot file right after it acquires it: a waiter prints that pid,
+    # and says when that pid has ended while its tree still holds the
+    # slot. Tier 1 and `just testf` take no slot (law L6: a saturated
+    # box is the promise, not a thing to clear away).
+    slots="{{ race_slots }}"
+    case "$slots" in ''|*[!0-9]*) echo "race-slot: RACE_SLOTS must be a positive integer (got '$slots')" >&2; exit 2 ;; esac
+    [ "$slots" -ge 1 ] || { echo "race-slot: RACE_SLOTS must be >= 1" >&2; exit 2; }
+    slot_fds=()
+    for ((n = 1; n <= slots; n++)); do
+        exec {fd}<>"$TMPDIR/testorama-race-slot.$n"
+        slot_fds+=("$fd")
+    done
+    # WHICHEVER IS RELEASED FIRST: a non-blocking flock over every slot,
+    # asked again once a second. The wait ENDS ON A FACT (the lock is
+    # ours; law L2): the clock only paces the asking, it bounds nothing.
+    # A blocking flock on one descriptor would park the waiter on that
+    # slot alone and miss the other's release. The holders' state is
+    # printed when it changes, never per round. (The same block stands in
+    # _test-full: a held descriptor cannot cross a recipe boundary.)
+    rounds=0
+    declare -a shown=()
+    while :; do
+        for i in "${!slot_fds[@]}"; do
+            n=$((i + 1))
+            if flock -n "${slot_fds[$i]}"; then
+                echo "$$" >"$TMPDIR/testorama-race-slot.$n"
+                held="${slot_fds[$i]}"
+                break 2
+            fi
+        done
+        changed=0; state=""
+        for i in "${!slot_fds[@]}"; do
+            n=$((i + 1))
+            pid=$(head -n1 "$TMPDIR/testorama-race-slot.$n" 2>/dev/null | tr -d '[:blank:]')
+            if [ -z "$pid" ]; then d="slot $n: its holder has not written its pid yet"
+            elif [ -d "/proc/$pid" ] && ! grep -q '^State:[[:space:]]*Z' "/proc/$pid/status" 2>/dev/null; then d="slot $n: holder $pid"
+            else d="slot $n: holder $pid has ended; its process tree still holds the slot"
+            fi
+            state="$state$d; "
+            if [ "${shown[$i]:-}" != "$d" ]; then shown[$i]="$d"; changed=1; fi
+        done
+        if [ "$changed" -eq 1 ]; then
+            if [ "$rounds" -eq 0 ]; then
+                echo "race-slot: waiting: all $slots slot(s) taken (${state%; }); taking whichever is released first"
+            else
+                echo "race-slot: still waiting: ${state%; }"
+            fi
+        fi
+        rounds=$((rounds + 1))
+        sleep 1
+    done
+    for fd in "${slot_fds[@]}"; do [ "$fd" -eq "$held" ] || exec {fd}>&-; done
+    echo "race-slot: took slot $n of $slots (holder pid $$; $TMPDIR/testorama-race-slot.$n)"
+
     echo "test(T2): non-server packages at -race + coverage"
     go test $(go list ./... | grep -v '/internal/server$' | tr '\n' ' ') \
         -race -count=1 -coverprofile="$TMPDIR/cover-rest.out" -covermode=atomic -timeout 20m
@@ -351,15 +431,70 @@ _test-tier2:
     pct=$(go tool cover -func="$TMPDIR/cover-total.out" | tail -1 | awk '{print $3}')
     echo "test(T2): coverage: $pct total — profile: $TMPDIR/cover-total.out"
 
-# TIER 3's Go battery: the FULL race suite — the sharded server battery
+# TIER 3's Go battery: the FULL race suite, the sharded server battery
 # (all ITs) + every other package. This is what the old `just test`
 # ran; now the Tier-3 (`just release`) and catchup (`just check
-# committed-full`) core.
+# committed-full`) core. The server battery runs INSIDE the body, after
+# the slot is taken (openspec add-test-strategy, design 17.2, task 2.6:
+# it was a dependency, and just runs a dependency before the body, so
+# the heaviest part, the sharded server battery at -race, would have run
+# unslotted). `just test-server` by itself stays unslotted, because
+# _test-tier2 calls it nested from inside its own slot: a recipe cannot
+# lock itself twice.
 [group('verify')]
-_test-full: test-server
-    @mkdir -p "$TMPDIR"
+_test-full:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+
+    # THE SLOT: the same block as _test-tier2 (its law is written there),
+    # inline because a held descriptor cannot cross a recipe boundary.
+    slots="{{ race_slots }}"
+    case "$slots" in ''|*[!0-9]*) echo "race-slot: RACE_SLOTS must be a positive integer (got '$slots')" >&2; exit 2 ;; esac
+    [ "$slots" -ge 1 ] || { echo "race-slot: RACE_SLOTS must be >= 1" >&2; exit 2; }
+    slot_fds=()
+    for ((n = 1; n <= slots; n++)); do
+        exec {fd}<>"$TMPDIR/testorama-race-slot.$n"
+        slot_fds+=("$fd")
+    done
+    rounds=0
+    declare -a shown=()
+    while :; do
+        for i in "${!slot_fds[@]}"; do
+            n=$((i + 1))
+            if flock -n "${slot_fds[$i]}"; then
+                echo "$$" >"$TMPDIR/testorama-race-slot.$n"
+                held="${slot_fds[$i]}"
+                break 2
+            fi
+        done
+        changed=0; state=""
+        for i in "${!slot_fds[@]}"; do
+            n=$((i + 1))
+            pid=$(head -n1 "$TMPDIR/testorama-race-slot.$n" 2>/dev/null | tr -d '[:blank:]')
+            if [ -z "$pid" ]; then d="slot $n: its holder has not written its pid yet"
+            elif [ -d "/proc/$pid" ] && ! grep -q '^State:[[:space:]]*Z' "/proc/$pid/status" 2>/dev/null; then d="slot $n: holder $pid"
+            else d="slot $n: holder $pid has ended; its process tree still holds the slot"
+            fi
+            state="$state$d; "
+            if [ "${shown[$i]:-}" != "$d" ]; then shown[$i]="$d"; changed=1; fi
+        done
+        if [ "$changed" -eq 1 ]; then
+            if [ "$rounds" -eq 0 ]; then
+                echo "race-slot: waiting: all $slots slot(s) taken (${state%; }); taking whichever is released first"
+            else
+                echo "race-slot: still waiting: ${state%; }"
+            fi
+        fi
+        rounds=$((rounds + 1))
+        sleep 1
+    done
+    for fd in "${slot_fds[@]}"; do [ "$fd" -eq "$held" ] || exec {fd}>&-; done
+    echo "race-slot: took slot $n of $slots (holder pid $$; $TMPDIR/testorama-race-slot.$n)"
+
+    just test-server
     go test $(go list ./... | grep -v '/internal/server$' | tr '\n' ' ') -race -count=1 -timeout 20m
-    @cd sdk/go && go test -race -count=1 -timeout 10m ./...
+    (cd sdk/go && go test -race -count=1 -timeout 10m ./...)
 
 # Server IT battery (openspec add-ci-speed): the internal/server suite
 # split into parallel-safe groups. The package's ITs boot their own
@@ -490,12 +625,29 @@ test-server:
     fi
     exit "$fail"
 
-# Focused suite — the lane inner loop:
-# just testf 'TestE2ETus' ./cmd/testorama
+# THE GOFLAGS GUARD on the focused run (the amendment's review): the
+# recipe sets -count, -run and -timeout itself, and a flag on the
+# command line wins over the same flag in GOFLAGS, so GOFLAGS=-count=3
+# through here is silently VOID: one iteration, and a reading that
+# looks like a pass. The guard refuses such a GOFLAGS before anything
+# runs. It does not honour it instead: that would mean dropping
+# -count=1, which re-admits the test cache, the worse trap. A repeat
+# count travels in the package argument (a test binary flag, passed
+# through after the package, the later one winning):
+# just testf '^TestX' './internal/x -count=3'. `just _fast` keeps
+# honouring GOFLAGS (it sets none of these flags). The timeout is the
+# lane's own run, not a gate: a lane may widen it, a gate may not
+# (_test-tier2 and _test-full keep their fixed timeout; design 17.3).
+#
+# The lane's focused run: just testf '<focus>' <pkg> [timeout] (positional; default 20m)
 [group('verify')]
-testf RUN PKG="./...":
+testf RUN PKG="./..." TIMEOUT="20m":
     @mkdir -p "$TMPDIR"
-    go test -race -count=1 -run '{{ RUN }}' -timeout 20m {{ PKG }}
+    @case " ${GOFLAGS:-} " in \
+        *" -count"*|*" -run"*|*" -timeout"*) \
+        echo "testf: refused: GOFLAGS='$GOFLAGS' carries -count, -run or -timeout, a flag this recipe sets itself, so the setting would be silently void (its own flag wins; -count=N would run one iteration and read as a pass). Unset GOFLAGS for a focused run; a repeat count travels in the package argument: just testf '{{ RUN }}' '{{ PKG }} -count=N' {{ TIMEOUT }}" >&2; exit 2 ;; \
+    esac
+    go test -race -count=1 -run '{{ RUN }}' -timeout {{ TIMEOUT }} {{ PKG }}
 
 # Fast iteration gate (lane inner loop): cached tests on what you
 # touched — no -count=1 (let the cache work), no forced race (use testf
@@ -1242,11 +1394,17 @@ _web-build:
 
 # Web workspace gates: type-check, unit tests (vitest), lint + the
 # design-token lint (every referenced var(--tor-*) defined —
-# openspec add-test-strategy layer 3).
+# openspec add-test-strategy layer 3) + the quarantine gate beside the
+# vocabulary gate (openspec add-test-strategy task 5.5, law L7:
+# scripts/check-quarantine.sh refuses an expected-failure annotation
+# without its QUARANTINE marker, Reason and Owner, and a skip that
+# carries the marker), so a red without a disposition fails the slice
+# before any test runs.
 [group('web')]
 _web-test:
     bash scripts/token-lint.sh
     bash scripts/check-vocabulary.sh
+    bash scripts/check-quarantine.sh
     cd web && pnpm run check && pnpm run test && pnpm run lint
 
 # Dev loop: demo server (auth=none loopback, .demo state — same one
