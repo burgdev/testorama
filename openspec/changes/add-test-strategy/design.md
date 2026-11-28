@@ -288,6 +288,38 @@ change the verdict); a run that started no hog (mutant: the spawn loop
 emptied) is refused on its live-hog count, whatever other lanes load
 the box with.
 
+THE RIG'S SIGNAL PATHS, CORRECTED (2026-11-28, the review of stage 1,
+by measurement): the project's own procedure is "start the rig in the
+background, signal the pid the shell hands back", and on that path the
+first shape did nothing until its command ended. Bash defers a trap
+while a foreground child runs, so a TERM to the rig alone left every
+hog burning for the command's remaining time (up to twelve minutes of
+a tier); an INT alone was swallowed, four runs of four ending with
+exit 0; a HUP alone stopped the hogs but orphaned the command and
+printed a false `rc=0`. RULING: the command runs in its OWN process
+group; the `INT`, `TERM` and `HUP` traps forward the signal to that
+group by its recorded leader pid at once, wait a stated bound (law
+L3's comment form), then exit `130`, `143` or `129` through the
+finisher; a command that outlives the bound is KILLED by its recorded
+leader pid, in a line. A KILL of the rig itself is the one path no
+trap covers, and the script's header says so. The oracles: each signal
+sent to the rig's pid alone with a 30 s command, red on the first
+shape (the rig alive five seconds after the TERM, the hog's CPU time
+grown; the INT run exit 0; the command's parent become 1), green with
+the forward; the forwarding itself has a mutant (the forward removed,
+the rest kept), which is the first shape.
+
+Four smaller rulings from the same review: `N` is capped at the core
+count (the contract is one hog per core; a by-hand 200 would fork 200
+loops); in the stop, a recorded pid whose parent is no longer the
+script is not killed (a reused pid would be a stranger), and is named
+in a line; alive means the pid exists and is not a zombie, which the
+admission needs too (a hog that died unwaited keeps its pid); the
+report line is the last line THE RIG prints, and on a red run `just`
+adds its own one-line trailer after it, which the recipe's comment
+says. No CI guard: nothing invokes the recipe, so its scope lives in
+its comment.
+
 ### 4.3 The serial manifest (RULING R2, reviewed)
 
 `scripts/test-serial.txt` names Go packages that run one at a time
@@ -302,6 +334,19 @@ follows the two existing manifests:
   shows the test red under the rig after the shapes of section 5 were
   applied, and removed by the change that makes it hold.
 - No test is skipped by the manifest: the package runs in full, alone.
+- Three definitions the first stage had to choose (ruled by its
+  review): an entry is the package's directory from the repo root,
+  exactly as `go list ./...` prints it without the module prefix,
+  and the recipe prefixes `go list -m` for the exact match; the
+  REASON is the block of comment lines directly above the entry with
+  no blank between, the header (everything before its first blank
+  line) is never a reason and a bare `#` is not one, the guard
+  checks the reason's PRESENCE and its content (the load
+  sensitivity, the cited run) is enforced in review; an entry the
+  parallel sweep does not run (`internal/server`, which has its own
+  slice) fails the tier, since the sweep could not drop it and the
+  row would run beside another leg; a duplicate entry fails the
+  tier.
 
 WHAT THE SERIAL LEG CAN DO, STATED HONESTLY. Under `just
 test-saturated` the hogs run for the whole run, serial leg included.
@@ -1163,10 +1208,12 @@ the rig are additive files and recipe lines.
 
 The proposal's list, "Open questions for the owner", was the source;
 the review ruled most of it, and the owner ruled the rest on 2026-11-28
-(the proposal's section of that date). One is open: 12, the hold
+(the proposal's section of that date). Two are open: 12, the hold
 point in the re-triage pass (design 6.3), put to the owner at this
-amendment's review; until it is ruled, the static pin of task 4.3b is
-the answer.
+amendment's review, where the static pin of task 4.3b is the answer
+until it is ruled; and 13, the web red set's home (about 248 red
+tests in 46 files, outside this change's tasks), for which task 2.3's
+second oracle stays OWED.
 
 ## 16. The review's FIX-FIRST verdict: where each item landed
 

@@ -385,6 +385,17 @@ e2e_test.go:1233` (section 4).
     and prove), or leave the static pin (task 4.3b) as the
     change's whole answer. Until the owner rules, the static pin
     is the answer.
+13. (2026-11-28, the review of the rig's first stage.) THE WEB
+    RED SET'S HOME. `just test` promises a green Tier 1, and its
+    web slice carries about 248 long-standing red tests in about
+    46 files at HEAD (the four specs this change dispositions are
+    21 of them). This change's tasks do not cover the rest, so
+    "the tier is green" waits on a sweep nobody has tasked. OPEN,
+    THE OWNER'S: a change of its own after this one (the master's
+    recommendation: a debt sweep in the journeys' manner, isolate
+    first, disposition each, a mutant for each fix), or a zone
+    added here. Until it is ruled, task 2.3's second oracle is
+    OWED, not met, and the record says so.
 
 ## The owner's decisions of 2026-11-28, and the advisor's advice
 

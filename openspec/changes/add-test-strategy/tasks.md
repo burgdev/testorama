@@ -233,6 +233,24 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       owner accepts that `_test-full` is outside the saturation
       promise, as R1 already rules for Tier 2, and the last gate runs
       on a quieter box.
+- [ ] 3.8 THE BEFORE RUN'S OTHER REDS (law L7: no red without a
+      disposition; found by the rig lane's before run and named by
+      its review): `TestSrvStartupBudget` (`cmd/testorama-srv`, a
+      30 s budget), `TestE2ECIUploadWatchRetriesDeadServer`
+      (`e2e_test.go:879`) and `TestE2ETestoNoColorEquality`
+      (`testo_e2e_test.go:421`), both zone E; and three packages
+      whose 10 m package timeout fired under the sweep with the
+      hogs up (`internal/auth`, `internal/ingest`,
+      `cmd/testorama-srv`; each on a test that had just started,
+      so the package's total cost, not a hang; `internal/triage`'s
+      is 3.7's). Each by 3.6's rule: a shape of section 5 if it is
+      load-class (green at `-count=40` under the rig, its named
+      mutant red); a manifest row ONLY if the package is green in
+      the serial leg under the rig (the admission test, design
+      4.3); ROUTED with its evidence if the fault is the product's.
+      ORACLE (law L4): the after run of 3.6 names none of them
+      red, or names its disposition; each fix's mutant red on the
+      test as it was (recorded).
 
 ## 4. The fixture debts (zones E, T and J)
 
