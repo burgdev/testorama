@@ -7,8 +7,16 @@ tree. Commands go through `just`.
 
 - [ ] 1. THE GENERATOR'S ESCAPING, and the oracle with it (zone:
       `cmd/gendocs-cli`). `mdxProse` backslash-escapes `<`, `{` and `}`
-      outside code spans, applied to every description, type and the
-      intro the generator renders; the intro reworded. The compile
+      outside code spans, applied to every description and type the
+      generator renders; the intro reworded, guarded by the scanner
+      (the proposal's patch rewords it and does not escape it); the
+      `mdxProse` comment says the site renders better after the change,
+      without the stray paragraphs, not exactly as before. A
+      table-driven unit test of `mdxProse`: a code span holding
+      `<x>{y}` stays unchanged; bare markers outside it are escaped;
+      an unmatched backtick escapes the rest of the line (CommonMark
+      reads an unmatched backtick as a literal character), so the
+      scanner's and the escaper's shared backtick rule is pinned. The compile
       oracle of `add-test-strategy` task 7.2 lands in the same commit:
       `cmd/gendocs-cli/docs_mdx_test.go`, and the `TestMain` that
       builds the fat binary once into a directory removed on every
@@ -24,4 +32,7 @@ tree. Commands go through `just`.
       by strict pathspec; `just build`, `go vet`, the package under
       `-race`, gofmt, the vocabulary gate and
       `node scripts/docs-versions-check.mjs` on the committed tree;
-      `add-test-strategy` task 7.2 is ticked in the same record.
+      `add-test-strategy` task 7.2 is ticked in the same record; the
+      two follow-ups of the proposal, the published page's tables and
+      the editor hook, are in `openspec/FOLLOWUPS.md` (they were
+      written with this spec's fold).

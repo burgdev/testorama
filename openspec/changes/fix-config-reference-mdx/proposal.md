@@ -9,12 +9,15 @@ bare placeholders on six lines: `<head>`, `{KEY}`, `<key>`,
 `'<job>#<order>@<8hex>'` and `<= 0` in descriptions of the committed
 config schema (`schemas/config.latest.json`), and a `defaults < ... <
 DB overrides` clause in the generator's own intro
-(`cmd/gendocs-cli/main.go`). The docs build stays green because the
-page is included as a snippet and re-parsed as plain CommonMark, which
-turns raw markup into text: measured against the site's own compiler,
-`<key>` becomes an empty element and `{KEY}` a bare identifier. The
-published reference shows blanks where a placeholder should be, and
-nothing says so.
+(`cmd/gendocs-cli/main.go`). The page is not MDX, which is the law
+the oracle judges. What the live site shows is milder, and still
+wrong (measured through the site's own pipeline): the include
+re-parses the page as plain CommonMark and turns raw markup into
+text, and its sanitize nests a paragraph inside a paragraph around
+each tag-shaped placeholder, so `<head>`, `<key>`, `<job>` and
+`<order>` each break into a paragraph of their own, mid-sentence;
+`{KEY}` and `<= 0` render as text. Compiled directly as MDX, as the
+oracle does, `<key>` is an empty element and `{KEY}` a bare identifier.
 
 This is the defect the oracle exists to find, found on its first day.
 The test strategy's change cannot fix it: product files are read-only
@@ -58,6 +61,18 @@ gitignored directory and embedded at build time.
 
 ## Follow-ups to ledger
 
+- THE PUBLISHED CONFIG REFERENCE HAS NO TABLES (the larger defect,
+  the docs site's). The site's snippet include
+  (`docs-site/remark/snippets.mjs`, about line 146) re-parses every
+  included Markdown page with the bare parser and no tables extension,
+  so each table arrives as a paragraph of literal pipe characters.
+  Measured on 2026-11-28 through the site's own MDX pipeline in memory
+  (the tables extension, the comment plugin, the include, on
+  `docs-site/docs/reference/config.md`): zero table nodes and fourteen
+  paragraphs of pipe-table text, the first beginning
+  `| Key | Env var | Type | Default | Description |`. Not this
+  change's zone: it needs its own change or an owner ruling, and a
+  built site to confirm on (`just docs build`).
 - The editor's post-edit Go hook runs a package's tests after an edit
   and then kills them, without the temp root set, leaving a build
   directory under `/tmp` each time (three of 93 MB in one lane). The

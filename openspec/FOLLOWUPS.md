@@ -504,3 +504,33 @@ and answer with a narrower policy than the project has. A busy read is
 transient; the answer it produced is not marked as partial. Whether a
 busy read should retry, park, or answer partial and say so is a
 ruling for the owner of the resolver.
+
+## The published configuration reference has no tables
+
+Measured on 2026-11-28, in memory, through the documentation site's
+own MDX pipeline (the tables extension, the comment plugin and the
+snippet include, in the site's order) on
+`docs-site/docs/reference/config.md`: zero table nodes, and fourteen
+paragraphs of literal pipe-table text, the first beginning
+`| Key | Env var | Type | Default | Description |`. The cause is one
+line: the include (`docs-site/remark/snippets.mjs`, about line 146)
+re-parses every included Markdown page with the bare parser and no
+tables extension, and its nodes are spliced into the page after the
+page's own tables were recognised. Everything the config reference
+exists to show, its tables of keys, publishes as pipes. The same
+include hides an MDX error in an included page from the docs build
+(the test strategy's docs scenario says so now). A built site was not
+on disk to confirm on; `just docs build` would. The fix is the
+include's: parse Markdown includes with the tables extension, as MDX,
+so that a table stays a table and a broken include fails the build.
+It is the docs site's zone, and by the standing order it waits behind
+the open tasks unless the owner pulls it forward.
+
+## The editor's post-edit Go hook leaks build directories
+
+Not this repository's: the coding agent's. A post-edit hook runs the
+edited package's Go tests and then kills them, without the temp root
+set, so the test binary's build directory stays under `/tmp`: three of
+93 MB appeared during one lane on 2026-11-28 (removed by exact path).
+No test code can clean up after a kill. A pointer for whoever owns the
+hook: set the temp root for the hook, or let its runs finish.
