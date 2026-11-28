@@ -220,7 +220,9 @@ _build-srv:
 
 # ── TIER 1 ── `just test` (<5 min, NO race — openspec add-ci-speed,
 # the owner's "all tests together take max a few minutes" tier):
-#   (1) every package's pure unit suite (no race),
+#   (1) every package's pure unit suite (no race), then the serial
+#       manifest's packages one at a time (scripts/test-serial.txt;
+#       openspec add-test-strategy, design 4.3),
 #   (2) the server package's unit tests (non-it_ files) + the curated
 #       ~20 smoke IT manifest (scripts/server-smoke-it.txt: login,
 #       upload, report, tree, defects CRUD) — drift-guarded: a manifest
@@ -233,8 +235,54 @@ test:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "$TMPDIR"
-    echo "test(T1): unit suites (no race)"
-    go test $(go list ./... | grep -v '/internal/server$' | tr '\n' ' ') -count=1 -timeout 10m
+
+    # The serial manifest (openspec add-test-strategy, design 4.3): its
+    # guards run before the sweep, so the sweep's list can drop every
+    # entry by an exact match on the whole path (a row runs once). An
+    # entry without its reason directly above it fails the tier; the
+    # file's header is never a reason (the header ends at the file's
+    # first blank line; the reason is the block of comment lines directly
+    # above the entry). An entry named twice fails the tier: a row would
+    # run twice.
+    module=$(go list -m)
+    serial=$(awk '
+        BEGIN { header = 1 }
+        /^#/ { if (!header) reason = ($0 !~ /^#[[:space:]]*$/); next }
+        /^[[:space:]]*$/ { header = 0; reason = 0; next }
+        { if (!reason) { printf "test(T1): scripts/test-serial.txt: entry \"%s\" has no reason directly above it\n", $0 > "/dev/stderr"; bad = 1 }
+          if ($0 in seen) { printf "test(T1): scripts/test-serial.txt: entry \"%s\" is named twice (a row would run twice)\n", $0 > "/dev/stderr"; bad = 1 }
+          seen[$0] = 1; header = 0; reason = 0; print }
+        END { exit bad }' scripts/test-serial.txt)
+    for pkg in $serial; do
+        [ -d "$pkg" ] || { echo "test(T1): scripts/test-serial.txt: entry '$pkg' names no directory" >&2; exit 1; }
+    done
+
+    all=$(go list ./... | grep -v '/internal/server$')
+    held=0
+    if [ -n "$serial" ]; then
+        full=$(printf '%s\n' "$serial" | sed "s|^|$module/|")
+        while IFS= read -r f; do
+            grep -qxF "$f" <<<"$all" || { echo "test(T1): scripts/test-serial.txt: entry '${f#$module/}' is not a package of the parallel sweep" >&2; exit 1; }
+        done <<<"$full"
+        all=$(printf '%s\n' "$all" | grep -vxF "$full")
+        held=$(printf '%s\n' "$full" | wc -l)
+    fi
+    echo "test(T1): unit suites (no race)$( [ "$held" -gt 0 ] && echo ", $held serial package(s) held for the serial step")"
+    go test $(printf '%s\n' "$all" | tr '\n' ' ') -count=1 -timeout 10m
+
+    # The serial step (design 4.4): each manifest package ALONE, after the
+    # sweep: go test -count=1 -timeout 10m per package. No -p 1 (a no-op
+    # for one package) and no -parallel 1 (an in-package race is not a
+    # manifest row's to hide). "Alone" means no other package runs with it.
+    if [ -n "$serial" ]; then
+        echo "test(T1): serial packages: $held, one at a time"
+        while IFS= read -r pkg; do
+            echo "test(T1): serial: $module/$pkg"
+            go test -count=1 -timeout 10m "$module/$pkg"
+        done <<<"$serial"
+    else
+        echo "test(T1): serial packages: none"
+    fi
 
     smoke=$(grep -vE '^(#|[[:space:]]*$)' scripts/server-smoke-it.txt)
     [ -n "$smoke" ] || { echo "test(T1): scripts/server-smoke-it.txt is empty" >&2; exit 1; }
@@ -255,6 +303,23 @@ test:
 
     echo "test(T1): web vitest"
     cd web && pnpm run test
+
+# TIER 1 UNDER THE RIG (openspec add-test-strategy, design 4.1 and 4.2,
+# law L6): `just test` with one busy-loop CPU hog per core for the whole
+# run. Tier 2 is out of the promise until a `check-saturated` rig run
+# exists (a later change). Correctness is what is promised here: a test
+# red under the rig is a load-class defect of the test, never "the box
+# was busy". The rig runs on the shared box only (a CI runner's few
+# cores make one hog per core a different load): it is not a CI leg.
+# A refused run prints no report line and exits nonzero.
+# The rig's report line (stress: cpu-busy=... peak-runnable=... rc=...)
+# is the last line the rig prints; on a red run just adds its one-line
+# trailer after it: the proof it ran under the rig.
+[group('verify')]
+test-saturated:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bash scripts/stress-run.sh "$(nproc)" just test
 
 # TIER 2's Go battery (openspec add-ci-speed): everything at -race with
 # coverage (owner ruling: "Do we have coverage measurements?" — wired)
