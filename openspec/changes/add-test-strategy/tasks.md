@@ -306,7 +306,17 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       serial form (a static pin like 4.3b's is not owed without a
       regression history).)
 - [ ] 3.6 THE AFTER RUN. `just test-saturated`, its log kept as
-      `$TMPDIR/ats-saturated-after.log`. ORACLE: green with the report
+      `$TMPDIR/ats-saturated-after.log`. (RUN 2026-11-28 22:20 on HEAD
+      729104a2, the committed tree, twenty hogs, report line
+      `cpu-busy=99% peak-runnable=108 ... rc=1`: the pool's nine rows
+      GREEN under the rig, `internal/script` ok in 218 s against the
+      before run's red 242 s, `cmd/testorama-srv` ok in 575 s against a
+      10 m cut, `internal/query` ok; still red, by 3.8's and 3.7's rows:
+      `cmd/testorama` on four e2e tests, and `internal/auth`,
+      `internal/ingest` and `internal/triage` cut at 10 m; the tier
+      stopped at the sweep, so the serial, smoke and web legs did not
+      run. The task stays open until those land and the run is green.)
+      ORACLE: green with the report
       line. A test still red is NOT given a manifest row on the strength
       of that run: the hogs run through the serial leg too, so the leg
       only removes the gate's own parallel sweep. A row is admitted only
@@ -366,7 +376,16 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       round's finding (2026-11-28), `TestMessageSearchOwnerShapeEvidence`
       (`internal/query/fts_test.go`, a best-of-five bar under 100 ms with
       no quiet precondition: 229 ms under `-race` on a loaded box, 143.8 ms
-      alone on HEAD), zone S's too. Each by 3.6's rule: a shape of section 5 if it is
+      alone on HEAD), zone S's too; and, by the AFTER run of 3.6
+      (`$TMPDIR/ats-saturated-after.log`, HEAD 729104a2 under the rig),
+      two more e2e rows of zone E: `TestE2ECIUploadLive` (`e2e_test.go`,
+      red at `:518`: the EXIT-trap final upload did not show within the
+      test's wait) and `TestE2ETestoRunSIGTERMGracefulFinish`
+      (`testo_e2e_test.go`, red at `:599`: `testo run` did not exit
+      after SIGTERM within the test's wait); and the three packages'
+      cuts name their tests: `internal/auth` in `users_test.go:718`,
+      `internal/ingest` in `retry_parity_test.go:152`, `internal/triage`
+      in 3.7's. Each by 3.6's rule: a shape of section 5 if it is
       load-class (green at `-count=40` under the rig, its named
       mutant red); a manifest row ONLY if the package is green in
       the serial leg under the rig (the admission test, design
