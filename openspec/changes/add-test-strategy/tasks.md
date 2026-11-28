@@ -475,9 +475,14 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       `return err != nil || X.State != ReTriageRunning` (parentheses and
       whitespace aside; either operand order; a `==` is the same wrong
       anchor inverted), that the closure has exactly ONE return
-      statement, that `X` is assigned in the closure from a
-      `ReTriageStatusOf` call that is a direct statement of the closure,
-      and that `awaitRetriage` contains exactly ONE `wait.For`; and no
+      statement, that `X` AND the error operand `E` are assigned in
+      the closure, in the SAME statement, from a `ReTriageStatusOf`
+      call that is a direct statement of the closure (declarations
+      outside the closure stay allowed: the check looks only at where
+      they are assigned; a second review ruled this after a mutant whose
+      error operand was a variable declared outside and never assigned
+      made the return always true), and that `awaitRetriage` contains
+      exactly ONE `wait.For`; and no
       method named `awaitRetriage`
       exists on any type in the package (the 29 callers in the 7
       files of zone T's list call the package function; the shim is
@@ -495,8 +500,10 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       the comparison, `|| true` after it, a decoy early return ahead of
       it, a second `wait.For` anchored wrong while the first is right;
       an EQUIVALENT re-anchor passes (the operands swapped, parentheses
-      added, whitespace changed); green as landed, and the package's
-      tests green.
+      added, whitespace changed); the error operand's own gap: a
+      variable declared outside the closure and never assigned makes the
+      return always true and must fail the pin (the `gerr` mutant);
+      green as landed, and the package's tests green.
 - [ ] 4.4 The pidfile verification at the EIGHT sites (`justfile:811`,
       `:855`, `:882`, `:894`, `:927`, `:1275`, `:1353` and
       `web/scripts/demo-seed.sh:51`) through one script
