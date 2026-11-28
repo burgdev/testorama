@@ -502,7 +502,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       exceeds the limit and whose first subdirectory does not is
       refused); the message names `.demo` for `.demo` and `.journey`
       when the journey recipe calls the seed.
-- [ ] 4.6 `TestE2ERunAutodiscovery` (`cmd/testorama/autodiscovery_e2e_test.go`,
+- [x] 4.6 `TestE2ERunAutodiscovery` (`cmd/testorama/autodiscovery_e2e_test.go`,
       zone E; the ledger's finding) writes its `testorama.toml` and the
       environment file at the REPOSITORY'S ROOT and removes them in a
       cleanup a killed run never reaches (one such run overwrote the
@@ -528,6 +528,16 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       an owner may keep one there); with the working directory
       planted back as the root the check fails naming the path
       (recorded).
+      (DONE `96c07d4f`; sonnet APPROVED. The test stands in
+      `autodisc-scratch`, a named subdirectory of its temp directory,
+      `git init` there; the mutant fails at `:312` naming three paths
+      absent before and made by the test; the guard's other arm,
+      "its content changed", fires for a rewrite, an added file and a
+      removed file; pre-existing files left byte-identical pass; no
+      discovery assertion changed. The skip without git is lawful
+      (the whole family skips the same way through `repoRoot`). OWED
+      at the file's next touch: a removed file is reported as
+      "content changed", where "removed" would say more.)
 
 ## 5. The journey debts (zone W)
 

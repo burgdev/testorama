@@ -583,7 +583,7 @@ goroutines live; a failing health probe would. A sync buffer, or a copy
 taken under a mutex, closes it. The fixture's zone when it is next
 touched.
 
-## The autodiscovery end-to-end test writes into the repository and never cleans up
+## The autodiscovery end-to-end test writes into the repository and never cleans up (RESOLVED at `96c07d4f`)
 
 `TestE2ERunAutodiscovery` (`cmd/testorama/autodiscovery_e2e_test.go`) roots
 its run at the repository's own `build/` directory, with a
