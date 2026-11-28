@@ -424,9 +424,10 @@ and one test is a time oracle that FAILS there,
 against its 15 s pin at a load of 30; its own message says "the plugin
 leg owes a debounce"). An earlier report named a pair at 266 s and
 199 s from one loaded run; it names no test, and the measurement did
-not reproduce it. ROUTED (the test strategy's rulings R13 and R17,
-2026-11-28): the cost pin becomes a record that asserts no wall clock,
-the slowest tests are made cheaper, not given a wider ceiling; `just
+not reproduce it. ROUTED (the test strategy's rulings R6 and R17,
+2026-11-28): the cost pin keeps its assertion behind a quiet
+precondition (it skips under load, reporting its measurement), and the
+slowest tests are made cheaper, not given a wider ceiling; `just
 testf` gains a
 positional timeout parameter (that change's task 2.5) and Tier 2 keeps
 its fixed one. MADE A TASK of that change, not a ledger line (its task

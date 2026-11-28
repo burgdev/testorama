@@ -189,10 +189,14 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       load: `TestSeedScanCostPerThousandProjects`
       (`internal/triage/plugindetector_trigger_test.go`) pins a
       discovery scan under the 15 s sweep tick and read 15.88 s at a
-      load of 30. For (b): the test records its cost and asserts no
-      wall clock (the helper's law, R13), or states a quiet
-      precondition and skips when the box is loaded (the scale family's
-      shape, R6); its measurement line stays. For (a): MEASURE FIRST,
+      load of 30. For (b): the pin STAYS, a budget oracle with its
+      stated margin (open question 10's shape), and the test takes the
+      scale family's shape (R6): it states its quiet precondition,
+      skips under load while reporting its measurement (law L4: it
+      never refuses to pass silently), and asserts the pin on a quiet
+      box. Its own named mutant: a planted slow scan (the leg's cost
+      doubled in a scratch edit) fails the test on a quiet box (the
+      red recorded). For (a): MEASURE FIRST,
       each test's `-race` time on a quiet box and under the rig, the
       table recorded; then the slowest are made cheaper, never weaker:
       the clock each sits on named with its line, the wait shortened to
@@ -201,12 +205,17 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       `add-detector-plugin-protocol` archives (the files are that
       slice's until then). ORACLE (law L4): the package's whole `-race`
       run under the rig closes inside `_test-full`'s 20 m, the before
-      run's cut recorded (it fails today); the named test passes under
-      the rig and its cost line still prints; every test that passed
-      before passes after; the "never weaker" mutant is the product
-      defect each shortened test exists to catch (for the idempotence
-      test, a seed job that triggers twice), still red after the change
-      (recorded).
+      run's cut recorded (it fails today); the named test passes or
+      skips with its measurement under the rig, and on a quiet box its
+      cost line still prints; every test that passed before passes
+      after; the "never weaker" mutant is the product defect each
+      shortened test exists to catch (for the idempotence test, a seed
+      job that triggers twice), still red after the change (recorded).
+      If "cheaper, never weaker" cannot bring the package inside the
+      20 m under the rig, the task does not stall open: the measured
+      table is recorded and the question (a wider ceiling for this
+      package under the rig, or a manifest row for its slowest tests)
+      is put to the owner with the table.
 
 ## 4. The fixture debts (zones E, T and J)
 

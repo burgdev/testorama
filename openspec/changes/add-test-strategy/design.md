@@ -1238,8 +1238,10 @@ lane finished it by partition. Three answers were considered.
   timeout, defaulting to `20m` (`just testf '^TestX' ./internal/x 30m`:
   just 1.40 takes recipe arguments by position only) (task 2.5). It is the lane's inner loop, not a gate: a lane widening
   its own focused run hides nothing. (b) Tier 2 keeps `-timeout 20m`.
-  (c) The slowest tests are made cheaper, never weaker, and a test
-  whose oracle is the wall clock stops asserting it. The ledger's entry
+  (c) The slowest tests are made cheaper, never weaker, and a budget
+  oracle that fires under load keeps its assertion and gains a quiet
+  precondition: it skips under load, reporting its measurement, and
+  asserts on a quiet box (R6's shape, open question 10's margin). The ledger's entry
   on the triage package carries the measurement of 2026-11-28: the
   cost spread across the plugin and seed tests, 20 to 45 s each under
   `-race` on a loaded box, and one time oracle,

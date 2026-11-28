@@ -500,5 +500,5 @@ Ledgered with the owner's decisions of 2026-11-28:
   under `-race` on a loaded box, and one of them,
   `TestSeedScanCostPerThousandProjects`, is a time oracle that fails
   there (measured 2026-11-28): a load-class budget defect, task 3.7
-  (design 17.3), a record instead of the pin and cheaper, never
-  weaker, tests.
+  (design 17.3): the pin keeps its assertion behind a quiet
+  precondition, and the tests are made cheaper, never weaker.
