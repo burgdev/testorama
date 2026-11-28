@@ -199,24 +199,28 @@ test('split + fill (items 3+4): the divider resizes the LEFT pane, width persist
   ]) {
     await page.setViewportSize(vp)
     await page.goto('/projects/demo/testruns')
-    // each iteration measures from the DEFAULT split (the fill law is
-    // PANE-relative and holds from any pick; the default follows the
-    // pane). The previous iteration's pick (240px after its Home key)
-    // persists in the prefs store's DEVICE bucket under `split.report`
-    // (`composables/useSplitWidth.ts`: the surface's storage key names
-    // that registry entry), so the entry is cleared the way the store's
-    // `resetLayout` does (`stores/prefs.ts`): the same bucket read
-    // `tests/badgesAndNav.spec.ts` uses. The old `tor.report.treeWidth`
-    // key is a LEGACY key the store migrated once (`stores/prefs.ts`,
-    // LEGACY_MAP): nothing reads it any more.
-    await page.evaluate(() => {
-      const KEY = 'testorama.prefs.v1:device'
-      const raw = localStorage.getItem(KEY)
-      if (!raw) return
-      const bucket = JSON.parse(raw) as { values?: Record<string, unknown> }
-      delete bucket.values?.['split.report']
-      localStorage.setItem(KEY, JSON.stringify(bucket))
-    })
+    // WHAT EACH ITERATION STARTS FROM (the product's truth; task 5.4's
+    // fix round): the first iteration opens the report on the DEFAULT
+    // split, the second on the previous iteration's pick, 240px (its
+    // Home key). The pick lives in the prefs store's DEVICE bucket
+    // under `split.report` (`composables/useSplitWidth.ts`: the
+    // surface's storage key names that registry entry), and the store
+    // reads a device pref ONLY from its in-memory snapshot: the boot
+    // read at module import (`stores/prefs.ts`, prefBoot), taken again
+    // on another tab's storage event, on the store's own write, or on
+    // a reboot (`read()`, `resetLayout`). An edit of localStorage after
+    // the page has loaded reaches no snapshot (measured on the isolated
+    // copy: the key gone from storage, the report still at 240px), so
+    // the block that stood here, deleting the entry after this goto,
+    // cleared nothing. Nothing below needs the default: the fill law is
+    // PANE-relative and holds from any pick, and the drag, the arrow
+    // key and the Home key each set their own width. The two iterations
+    // thus cover two picks, the default at 1920 and a stored one at
+    // 2560, where the 240px tree gives the detail its widest pane. The
+    // product's own path back to the default is Reset layout
+    // (`resetLayout`, Preferences -> Connection & data). The old
+    // `tor.report.treeWidth` key is a LEGACY key the store migrated
+    // once (`stores/prefs.ts`, LEGACY_MAP): nothing reads it any more.
     await appReady(page)
     await page.locator('a.ref', { hasText: 'ci-nightly#1' }).click()
     await expect(page.getByTestId('testrun-report')).toBeVisible()

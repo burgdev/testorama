@@ -10,6 +10,15 @@
 # quarantine: they skip the test, so it can never report the unexpected
 # pass that lifts the quarantine (the self-expiry the ruling promises).
 #
+# The forms are read the way the runners read them (the fix round's two
+# surviving mutants, M13 and M14): a horizontal blank before the
+# parenthesis is the same call (`test.fail (` is `test.fail(`), and the
+# DESCRIBE form of fixme (`test.describe.fixme(`) is the same skip, one
+# annotation that skips every test in its group. Each grep below
+# tolerates the blanks, and the skip grep names both fixme forms. A
+# skip is never counted as an expected-failure annotation: the count
+# stays the count of the forms that RUN the test.
+#
 # Law: every expected-failure annotation carries a marker comment
 # DIRECTLY ABOVE it (one contiguous `//` or `/* */` block) that holds
 # all three:
@@ -92,15 +101,16 @@ check_skip() {
 # (Playwright), the specs under web/tests and web/src (vitest).
 while IFS=: read -r file line text; do
   check_annotation "$file" "$line" "$text"
-done < <(grep -rnE --include='*.ts' '\btest\.fail\(' web/tests 2>/dev/null || true)
+done < <(grep -rnE --include='*.ts' '\btest\.fail[[:blank:]]*\(' web/tests 2>/dev/null || true)
 while IFS=: read -r file line text; do
   check_annotation "$file" "$line" "$text"
-done < <(grep -nE '\b(it|test)\.fails\(' "${spec_files[@]}" 2>/dev/null || true)
+done < <(grep -nE '\b(it|test)\.fails[[:blank:]]*\(' "${spec_files[@]}" 2>/dev/null || true)
 
-# A skip is never a quarantine.
+# A skip is never a quarantine (both fixme forms; a blank before the
+# parenthesis is the same call).
 while IFS=: read -r file line text; do
   check_skip "$file" "$line" "$text"
-done < <(grep -rnE --include='*.ts' '\btest\.fixme\(|\.skip\(' web/tests web/src 2>/dev/null | grep -v 'scripts/check-quarantine.sh' || true)
+done < <(grep -rnE --include='*.ts' '\btest\.(describe\.)?fixme[[:blank:]]*\(|\.skip[[:blank:]]*\(' web/tests web/src 2>/dev/null | grep -v 'scripts/check-quarantine.sh' || true)
 
 if [[ $status -ne 0 ]]; then
   echo "quarantine: a red without a lawful disposition: give the annotation its marker (QUARANTINE, Reason:, Owner: directly above it) or lift it (scripts/check-quarantine.sh)" >&2
