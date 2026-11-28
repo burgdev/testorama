@@ -8,6 +8,8 @@ package main
 // `go test ./cmd/...` honest from a clean checkout.
 
 import (
+	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +18,64 @@ import (
 )
 
 const root = "../.."
+
+// testoramaBin is the fat binary the suite builds ONCE (TestMain): its -h
+// output is the CLI page's source, so the capture gate below and the
+// compile oracle (docs_mdx_test.go) both run the generator against it.
+// Empty under -short: that mode builds nothing, and every test needing
+// the binary skips through requireTestoramaBin, naming why.
+var testoramaBin string
+
+// TestMain builds ./cmd/testorama into a directory it records and removes
+// on EVERY exit path (the plugin suite's TestMain is the model: the exit
+// code is computed first, the removal runs after it, and a failed
+// removal fails the run). One build per suite, not one per test: the
+// fat binary costs about twenty seconds, and Tier 1 runs this package
+// without -short. Under -short nothing is built or created.
+func TestMain(m *testing.M) {
+	flag.Parse() // testing.Short reads the flags; m.Run parses them too late for it
+	if testing.Short() {
+		os.Exit(m.Run())
+	}
+	dir, err := os.MkdirTemp("", "ats-gendocs-cli-bins-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "testorama build:", err)
+		os.Exit(1)
+	}
+	testoramaBin = filepath.Join(dir, "testorama")
+	code := 0
+	if out, err := buildTestorama(testoramaBin); err != nil {
+		fmt.Fprintf(os.Stderr, "build cmd/testorama: %v\n%s", err, out)
+		code = 1
+	} else {
+		code = m.Run()
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		fmt.Fprintf(os.Stderr, "testorama build: removing %s: %v\n", dir, err)
+		if code == 0 {
+			code = 1 // a leak of this main's own directory is its failure, not a warning
+		}
+	}
+	os.Exit(code)
+}
+
+// buildTestorama builds the fat binary to out, the way the _docs-cli
+// recipe does (go build -o <bin> ./cmd/testorama, from this package).
+func buildTestorama(out string) ([]byte, error) {
+	build := exec.Command("go", "build", "-o", out, "./"+filepath.Join(root, "cmd", "testorama"))
+	build.Dir = "."
+	return build.CombinedOutput()
+}
+
+// requireTestoramaBin gates every test that runs the generator: the
+// binary is its help source, and -short builds none (the skip says so;
+// a skip is never a silent pass).
+func requireTestoramaBin(t *testing.T) {
+	t.Helper()
+	if testoramaBin == "" {
+		t.Skip("runs the generator against the freshly built cmd/testorama (its -h output is the CLI page's source): full mode only, not -short")
+	}
+}
 
 // TestConfigTableRenders: schema → table, order preserved, sane counts.
 func TestConfigTableRenders(t *testing.T) {
@@ -77,20 +137,12 @@ func TestCommittedWrappersExact(t *testing.T) {
 	}
 }
 
-// TestCLICaptureAgainstFreshBinary: builds ./cmd/testorama into a temp
-// dir and runs the full capture — the same gate `just docs cli` applies.
+// TestCLICaptureAgainstFreshBinary: runs the full capture against the
+// binary TestMain built for this suite: the same gate `just docs cli`
+// applies.
 func TestCLICaptureAgainstFreshBinary(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds the fat binary: full mode only")
-	}
-	bin := filepath.Join(t.TempDir(), "testorama")
-	build := exec.Command("go", "build", "-o", bin, "./"+filepath.Join(root, "cmd", "testorama"))
-	build.Dir = "."
-
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build cmd/testorama: %v\n%s", err, out)
-	}
-	md, ncmds, err := renderCLI(bin)
+	requireTestoramaBin(t)
+	md, ncmds, err := renderCLI(testoramaBin)
 	if err != nil {
 		t.Fatalf("renderCLI: %v", err)
 	}
@@ -109,7 +161,7 @@ func TestCLICaptureAgainstFreshBinary(t *testing.T) {
 		Cmds    []string
 	}{"Bogus", []string{"definitely-not-a-command"}})
 	defer func() { cliTree = old }()
-	if _, _, err := renderCLI(bin); err == nil {
+	if _, _, err := renderCLI(testoramaBin); err == nil {
 		t.Error("a bogus command survived the capture — the rename gate is broken")
 	}
 }
