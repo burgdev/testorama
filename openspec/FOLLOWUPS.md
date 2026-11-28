@@ -383,3 +383,49 @@ removed alone.
   generation's schema, is not pinned.
 
 Optional pins, each a small triage test with its named mutant.
+
+## The triage package outgrows the race gate's fixed ceiling on a loaded box
+
+`just testf` runs with `-timeout 20m`, and Tier 2 gives this package the
+same ceiling (`justfile`). The detector slice grew the plugin tests to
+62 (53 at the slice's final review, then the seam, trigger and prune
+oracles), and under `-race` that subset alone took 435 s, then 491 s,
+then 906 s as the box filled. The oracle lane of the fix round could
+not close the whole package in one run on a loaded box: three runs were
+cut at the ceiling with no failure, the runner only waiting on the next
+test, because the plugin test files sit late in file order. It completed
+the package by partition instead, every test once, 363 of 363. Two
+questions for whoever picks this up: whether the slowest tests (the
+seed job's, 266 s and 199 s under `-race`) earn their cost or wait on
+real clocks they could shorten; and whether the gate should size its
+ceiling per package or split the package's tiers. Until then a loaded
+CI box can time this gate out with nothing wrong in the code.
+
+## The first-sight read in the respawn oracle is a wait in disguise
+
+`TestPluginDetectorGenerationChangesOnRespawn`
+(`internal/server/it_plugin_detectors_test.go`, about line 1166) reads
+the first-sight row once, with no poll and no margin: the row is
+written by the drainer goroutine, asynchronously to the fact store it
+follows. It was already written in all eight timed runs, so it has
+never failed. A one-line bounded poll would make it honest.
+
+## A kill can still write a timeout row in the kill-to-dead window
+
+The re-arm fix round left one audit path alone, by its own report. When
+an operator disables a plugin, `breakOnTimeout` on the process just
+killed can still write a `plugin.timed_out` row if a call's deadline
+expires inside the kill-to-dead window, about a millisecond. The effect
+is bounded: the plugin is already disabled and the next enable resets
+the streak. A deliberate stop is not a crash; an audit row that says a
+call timed out during a deliberate stop is noise against that ruling.
+
+## The booking row's prefix is spelled in two packages
+
+`triage.detection.plugingen:` is an unexported constant in
+`internal/triage/seed_job.go` and another in
+`internal/server/routes_plugin.go`, equal today, and spelled three more
+times by hand in the server's tests. The server imports triage, so one
+exported constant would make the drift impossible; until then the
+end-to-end oracle `TestPluginDetectorSeedTriggerGenerationBumpReseedsWithoutAPolicyWrite`
+goes red if the two spellings part.
