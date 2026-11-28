@@ -141,17 +141,27 @@ const e2eWaitDelay = e2eCleanupQuiet * e2eCleanupMultiple / 2
 // cmd.WaitDelay (e2eWaitDelay) bounds the one Wait's patience with a pipe
 // still open after the exit.
 type e2eProc struct {
-	cmd    *exec.Cmd
-	exited <-chan error  // the one Wait's result, for the site
-	pgid   int           // the group this helper created (the child is its leader); the cleanup kills by it and nothing else
-	done   chan struct{} // closed once the one Wait has RETURNED: os/exec's internals are at rest
+	cmd *exec.Cmd
+	// exited is the one Wait's result, for the site. Buffered by ONE, and
+	// that is load-bearing: the send never blocks, so close(done) always
+	// follows it, even when no site reads the result (startE2EServer's never
+	// does); a closed done therefore implies the value is in exited.
+	exited <-chan error
+	// pgid is the group this helper created (the child is its leader); the
+	// cleanup kills by it and nothing else. The cleanup is registered only
+	// after pgid is set, so the group kill can never run with pgid zero (a
+	// kill of group 0 is the caller's own group).
+	pgid int
+	// done is closed once the one Wait has RETURNED: os/exec's internals
+	// are at rest.
+	done chan struct{}
 }
 
 // newE2EProc builds a command the harness will wait on once: in its own
 // process group, with WaitDelay set. The site configures cmd (Env, Stdout,
 // Stderr), calls start, and reads exited.
 func newE2EProc(name string, arg ...string) *e2eProc {
-	cmd := exec.Command(name, arg...)
+	cmd := exec.Command(name, arg...) //nolint:gosec,noctx // G204: the harness's own command, every site passes a constant name and constant arguments (this package's freshly built binary, bash, a script of this repo), never input; noctx: the process is ended by the group kill of start's cleanup, never by a context, which would end the child alone
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = e2eWaitDelay
 	return &e2eProc{cmd: cmd}
@@ -164,8 +174,8 @@ func (p *e2eProc) start(t *testing.T) {
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	p.pgid = p.cmd.Process.Pid // Setpgid: the child leads the new group, its pgid is its pid
-	exited := make(chan error, 1)
+	p.pgid = p.cmd.Process.Pid    // Setpgid: the child leads the new group, its pgid is its pid
+	exited := make(chan error, 1) // buffered by one, load-bearing: the exited field's comment says why
 	done := make(chan struct{})
 	p.exited, p.done = exited, done
 	go func() {
@@ -954,7 +964,7 @@ func TestE2EWatchJournalRestart(t *testing.T) {
 	p1.start(t)
 	waitOutput(t, out1, `"event":"queue"`, 20*time.Second)
 	_ = p1.cmd.Process.Kill() // the runner died abruptly; the journal persists
-	<-p1.exited
+	t.Logf("watch run 1 after the kill: %v", <-p1.exited)
 
 	// Run 2: same ref, no new files — the journal must drain on eval ticks.
 	out2 := &syncBuf{}
@@ -1386,64 +1396,195 @@ func portOfURL(base string) string {
 
 // --- the one-wait shape: its oracles (design 6.1; law L4) ------------------------
 
-// ORACLE (law L4) of the one-wait shape: every Wait() call in this file is
-// the helper's own. The remedy is structural (one goroutine calls
-// cmd.Wait(); a cleanup only observes its return), so the gate is
-// structural: the file is parsed, and every zero-argument call of a method
-// named Wait must stand inside e2eProc.start, which holds exactly one.
-// THE NAMED MUTANT, recorded in the change: a second Wait() beside the
-// waiting goroutine (a cleanup's own Wait(), HEAD's shape at the seven
-// closures) fails this naming the line; run against HEAD's file, where no
-// helper exists, it names all sixteen (each site's goroutine and its
-// cleanup's second call). The dynamic red is the isolated copy's scratch
-// test (the concurrent second Wait(): 10 of 10 runs left one of the two
-// calls unreturned). Scoped to this file, zone E: testo_e2e_test.go and
-// tus_e2e_test.go carry HEAD's shape at their own cleanups and are not
-// this task's.
+// e2eOneWaitFiles is the LIST of files the one-wait shape's static oracle
+// reads: every file of this package that starts a process through e2eProc,
+// named relative to the package. A list and not one constant, because the
+// oracle's scope widens by task 4.1b (tasks.md 4.1b; design 6.1): that task
+// adds testo_e2e_test.go, tus_e2e_test.go, autodiscovery_e2e_test.go,
+// configfile_e2e_test.go, upload_url_e2e_test.go and mcp_e2e_test.go to it as
+// it converts their nine sites to the helper. A file joins WITH its
+// conversion, never before: at HEAD's shape each of the six names its own
+// lines, and until then they are that task's.
+var e2eOneWaitFiles = []string{"e2e_test.go"}
+
+// ORACLE (law L4) of the one-wait shape, over every file in
+// e2eOneWaitFiles. Structural, because the remedy is structural: one
+// goroutine calls cmd.Wait(), and a cleanup only observes its return under a
+// bound. Three facts, each failed naming its line:
+//
+//   - THE ONE WAIT (law L2): every zero-argument call of a method named Wait
+//     stands inside e2eProc.start, which holds exactly one.
+//   - THE BOUND (law L3): e2eProc.start holds exactly one wait.For call whose
+//     bound is e2eCleanupBound, and its condition is what observes done.
+//     Without that call the cleanup still ends the process and the package
+//     stays green; only the linter notices the unused bound.
+//   - NO PARKING RECEIVE (law L2): no channel NAMED done in the listed files
+//     is received from except as a case of a select with a default, a peek
+//     that never parks. The helper's own is the rule's subject; a site's
+//     channel of that name is the same shape and takes the same rule
+//     (testo_e2e_test.go holds two such cleanups today, so the list will
+//     name them the day task 4.1b adds it). A bare <-done, a select without
+//     a default or a range over it parks the cleanup for the package's whole
+//     timeout; under the bound the same wait is the bound's own two-second
+//     message.
+//
+// THE NAMED MUTANTS, each recorded in the change from an isolated copy of
+// the tree: a second Wait() beside the waiting goroutine (HEAD's shape at
+// the seven closures) fails the first naming the line, and run against
+// HEAD's file, where no helper exists, it names all sixteen; the cleanup's
+// bounded wait replaced by a bare <-done fails the second and the third,
+// the third naming the receive's line. The dynamic red of the first is the
+// isolated copy's scratch test (the concurrent second Wait(): 10 of 10 runs
+// left one of the two calls unreturned).
 func TestE2ECleanupWaitsOnce(t *testing.T) {
-	const file = "e2e_test.go"
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, file, nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	var files []*ast.File
 	var helper *ast.BlockStmt
-	for _, d := range f.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil && fn.Name.Name == "start" {
-			helper = fn.Body
+	helperAt := ""
+	for _, name := range e2eOneWaitFiles {
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil && fn.Name.Name == "start" {
+				helper, helperAt = fn.Body, name
+			}
 		}
 	}
 	if helper == nil {
-		t.Errorf("%s: e2eProc.start not found: the one-wait helper moved or was renamed, and every Wait() below is unowned", file)
+		helperAt = strings.Join(e2eOneWaitFiles, ", ")
+		t.Errorf("%s: e2eProc.start not found: the one-wait helper moved or was renamed, and every Wait() below is unowned", helperAt)
 	}
 	owned := func(pos token.Pos) bool {
 		return helper != nil && pos >= helper.Lbrace && pos <= helper.Rbrace
 	}
-	var outside []string
-	inside := 0
-	ast.Inspect(f, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) != 0 {
-			return true
+	// namesDone reports whether e is the helper's done channel: start's own
+	// local, or the field a site holds.
+	namesDone := func(e ast.Expr) bool {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return x.Name == "done"
+		case *ast.SelectorExpr:
+			return x.Sel.Name == "done"
 		}
+		return false
+	}
+	// receivesDone reports whether n receives from done: a <-done, or a range
+	// over the channel (a receive until it closes).
+	receivesDone := func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.UnaryExpr:
+			return x.Op == token.ARROW && namesDone(x.X)
+		case *ast.RangeStmt:
+			return namesDone(x.X)
+		}
+		return false
+	}
+	// receiveIn returns the first receive from done inside n, or nil. A select
+	// case's communication is a STATEMENT that wraps the receive (an
+	// ExprStmt for a bare receive, an AssignStmt for a valued one), so the
+	// receive is looked for inside it.
+	receiveIn := func(n ast.Node) ast.Node {
+		var found ast.Node
+		ast.Inspect(n, func(m ast.Node) bool {
+			if receivesDone(m) {
+				found = m
+			}
+			return found == nil
+		})
+		return found
+	}
+	// boundedByCleanup reports whether call is wait.For(t, e2eCleanupBound, cond).
+	boundedByCleanup := func(call *ast.CallExpr) bool {
 		sel, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "Wait" {
+		if !ok || sel.Sel.Name != "For" || len(call.Args) != 3 {
+			return false
+		}
+		fn, fnOK := sel.X.(*ast.Ident)
+		bound, boundOK := call.Args[1].(*ast.Ident)
+		return fnOK && fn.Name == "wait" && boundOK && bound.Name == "e2eCleanupBound"
+	}
+	var outside, parking, blind []string
+	inside, bounded, peeks := 0, 0, 0
+	for _, f := range files {
+		file := fset.Position(f.Pos()).Filename
+		peeksIn := map[token.Pos]bool{}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectStmt:
+				// Visited before its cases: a select WITH a default never parks, so
+				// each receive case in it is a peek.
+				hasDefault := false
+				var peekCases []ast.Node
+				for _, c := range x.Body.List {
+					comm, ok := c.(*ast.CommClause)
+					if !ok {
+						continue
+					}
+					if comm.Comm == nil {
+						hasDefault = true
+					} else if r := receiveIn(comm.Comm); r != nil {
+						peekCases = append(peekCases, r)
+					}
+				}
+				if hasDefault {
+					for _, r := range peekCases {
+						peeksIn[r.Pos()] = true
+					}
+				}
+			case *ast.CallExpr:
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Wait" && len(x.Args) == 0 {
+					if owned(sel.Pos()) {
+						inside++
+					} else {
+						outside = append(outside, fmt.Sprintf("%s:%d", file, fset.Position(sel.Pos()).Line))
+					}
+				}
+				if owned(x.Pos()) && boundedByCleanup(x) {
+					bounded++
+					if receiveIn(x.Args[2]) == nil {
+						blind = append(blind, fmt.Sprintf("%s:%d", file, fset.Position(x.Pos()).Line))
+					}
+				}
+			case *ast.ExprStmt, *ast.UnaryExpr:
+				// A receive statement is one receive with its wrapped expression:
+				// counted here, and its subtree is not walked again.
+				if receivesDone(n) {
+					if peeksIn[n.Pos()] {
+						peeks++
+					} else {
+						parking = append(parking, fmt.Sprintf("%s:%d", file, fset.Position(n.Pos()).Line))
+					}
+					return false
+				}
+			case *ast.RangeStmt:
+				// A range is no select case, so it is never a peek.
+				if receivesDone(n) {
+					parking = append(parking, fmt.Sprintf("%s:%d", file, fset.Position(n.Pos()).Line))
+				}
+			}
 			return true
-		}
-		if owned(sel.Pos()) {
-			inside++
-		} else {
-			outside = append(outside, fmt.Sprintf("%s:%d", file, fset.Position(sel.Pos()).Line))
-		}
-		return true
-	})
+		})
+	}
 	for _, at := range outside {
 		t.Errorf("%s: a Wait() outside e2eProc.start (law L2: a process is waited on once; a cleanup OBSERVES the helper's one Wait, it never calls its own)", at)
 	}
-	if inside != 1 {
-		t.Errorf("%s: e2eProc.start holds %d Wait() calls, want exactly one", file, inside)
+	for _, at := range blind {
+		t.Errorf("%s: the wait.For bounded by e2eCleanupBound observes nothing of done in its condition (it would return at once and leave the one Wait in flight)", at)
 	}
-	t.Logf("%s: %d Wait() call(s) outside e2eProc.start, %d inside (want 0 and 1)", file, len(outside), inside)
+	for _, at := range parking {
+		t.Errorf("%s: a receive from done that can park (law L2: the clock only bounds how long the one Wait's return is awaited; receive from done only as a case of a select with a default, and let the wait.For under e2eCleanupBound do the waiting)", at)
+	}
+	if inside != 1 {
+		t.Errorf("%s: e2eProc.start holds %d Wait() calls, want exactly one", helperAt, inside)
+	}
+	if bounded != 1 {
+		t.Errorf("%s: e2eProc.start holds %d wait.For call(s) bounded by e2eCleanupBound, want exactly one (law L3: the cleanup's wait states its bound; without it the cleanup parks until the package's timeout)", helperAt, bounded)
+	}
+	t.Logf("%s: %d Wait() call(s) outside e2eProc.start and %d inside; %d wait.For call(s) bounded by e2eCleanupBound inside it, %d of them blind to done; %d receive(s) from done, %d peeks, %d parking (want 0, 1; 1, 0; 0 parking)",
+		strings.Join(e2eOneWaitFiles, ", "), len(outside), inside, bounded, len(blind), peeks+len(parking), peeks, len(parking))
 }
 
 // procState names a pid's state as /proc/<pid>/stat shows it: "gone" when
