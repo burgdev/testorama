@@ -216,22 +216,27 @@ func TestSrvClosureGuard(t *testing.T) {
 // the keep-list (the s3 client alone is ~16MB); the guard's job is the
 // closure, not the absolute grams.
 //
-// 50 MB (the owner's ruling, 2026-11-26): the JS detector runtime
-// (add-js-detector-runtime) adds goja + regexp2 + goja's go-sourcemap
-// and pprof baggage — ~8 MB, measured 49.65 MB stripped. A feature's
-// honest cost, priced in; the guard still catches the accidental
-// relinks above. The shrinkable piece is go-sourcemap (goja pulls it,
-// Testorama never reads source maps): a goja replace directive would
-// reclaim ~2-4 MB — recorded as optional, not required.
+// THE BUDGET IS THE OWNER'S RULING, a feature's honest cost priced in,
+// and it has moved twice. 50 MB on 2026-11-26: the JS detector runtime
+// (add-js-detector-runtime) adds goja, regexp2 and goja's go-sourcemap
+// and pprof baggage, about 8 MB; measured 49.65 MB stripped. 70 MB on
+// 2026-11-28, in the owner's words "Increase binary max size to
+// 70mb": the detector plugin protocol (add-detector-plugin-protocol)
+// grew the binary by about 0.2 MB (the triage bridge, the wire, the
+// wiring) against about 0.13 MB of headroom; measured 50.07 MB stripped.
+// That leaves about 20 MB for the slices ahead, and the guard still
+// catches the accidental relinks above. The shrinkable piece stays
+// optional, not required: go-sourcemap (goja pulls it, Testorama never
+// reads source maps); a goja replace directive would reclaim 2 to 4 MB.
 func TestSrvSizeBudget(t *testing.T) {
 	bin := buildSrv(t)
 	st, err := os.Stat(bin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const budget = 50 << 20
+	const budget = 70 << 20
 	if st.Size() >= budget {
-		t.Errorf("srv binary is %.2f MB (budget %d MB) — inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?",
+		t.Errorf("srv binary is %.2f MB (budget %d MB); inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?",
 			float64(st.Size())/(1<<20), budget>>20)
 	}
 	t.Logf("srv binary: %.2f MB (budget %d MB)", float64(st.Size())/(1<<20), budget>>20)

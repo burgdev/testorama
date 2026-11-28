@@ -332,7 +332,7 @@ and `plugin_types`, while the editor and `js-detectors.md` use
 protocol and the policy picker. The docs owner rewrites it against the
 editor's field names.
 
-## The server binary is 70 KB over the owner's 50 MB budget (BLOCKED on the owner)
+## The server binary is 70 KB over the owner's 50 MB budget (RESOLVED by the owner's ruling of 2026-11-28: 70 MB)
 
 Seen by the tier-1 battery on the committed tree at `fb857d59`, after
 the detector plugin protocol's four landings: `TestSrvSizeBudget`
@@ -350,6 +350,15 @@ owner's call: raise the budget by the slice's honest cost, or take the
 optional go-sourcemap shrink as its own small change (with an oracle
 that the JS detectors still run). Until then the battery has this one
 deterministic red, besides the load-class ones.
+
+RESOLVED by the owner's ruling of 2026-11-28, in the owner's words:
+"Increase binary max size to 70mb". Both guards moved in one commit, the
+test's constant and the justfile's `_build-srv` gate, with the ruling's
+lineage carried in their comments: 50 MB on 2026-11-26 for the JS detector
+runtime, 70 MB on 2026-11-28 for the detector plugin protocol. Measured
+at the ruling: 50.09 MB by the test's own build, 49.97 MB by the gate's
+overlay build. That leaves about 20 MB of headroom for the slices ahead.
+The go-sourcemap shrink stays optional, not required.
 
 
 ## The generation booking retries forever past about 72,000 projects

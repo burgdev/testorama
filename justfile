@@ -177,8 +177,10 @@ _build-thin:
 # closure (TUI/charm, the client command surface, the sqlite driver,
 # and — openspec reduce-srv-binary — the AWS ambient credential chain
 # config/imds/sts/sso/signin that the env-key S3 construction sheds);
-# the size gate is 50MB (the owner's ruling 2026-11-26: the JS detector
-# runtime's goja baggage priced in) — the measured keep-list baseline is ~41MB
+# the size gate is 70MB (the owner's rulings: 50MB on 2026-11-26 for the
+# JS detector runtime's goja baggage, 70MB on 2026-11-28 for the detector
+# plugin protocol; cmd/testorama-srv/srv_test.go is the twin). The
+# measured keep-list baseline is ~41MB
 # after reduce-srv-binary (the s3 client itself is ~16MB; the
 # proposal's original ≤20MB arithmetic predated the keep-list) and any
 # single dropped-family relink adds 8-15MB and trips it. The EMBED
@@ -203,8 +205,8 @@ _build-srv:
     emb=$(go list -overlay "$TMPDIR/srv-overlay.json" -tags "srv nostyle" -f '{{ "{{" }}len .EmbedFiles{{ "}}" }}' ./web)
     printf 'srv: testo-server %.2f MB / %d packages (tui/client/sqlite hits: %s; web embeds: %s)\n' \
         "$(echo "scale=2; $size/1048576" | bc)" "$deps" "${heavy:-0}" "$emb"
-    if [ "$size" -ge 52428800 ]; then
-        echo "srv: SIZE GATE FAILED (>= 50MB) — inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?" >&2
+    if [ "$size" -ge 73400320 ]; then
+        echo "srv: SIZE GATE FAILED (>= 70MB); inspect with: go tool nm / bloaty; a dropped family (TUI, sqlite driver, UI embed) relinked?" >&2
         exit 1
     fi
     if [ "${heavy:-0}" != "0" ]; then
