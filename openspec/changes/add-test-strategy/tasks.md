@@ -226,7 +226,9 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
 
 ## 4. The fixture debts (zones E, T and J)
 
-- [ ] 4.1 The e2e single wait and the bounded cleanup: one helper for
+- [x] 4.1 The e2e single wait and the bounded cleanup (LANDED 96ff7cbf,
+      its fix round 9aab8b07; two fallback reviews by mutation: FIX-FIRST
+      on the bound's missing oracle, then APPROVED): one helper for
       the seven cleanup closures in six tests that call `Wait()` beside
       a goroutine already waiting (`e2e_test.go:355`, `:419`, `:536`,
       `:757`, `:885`, `:908`, `:1139`) and for the server's (`:125`);
@@ -260,11 +262,19 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       `upload_url_e2e_test.go` about `:224`, `mcp_e2e_test.go` about
       `:892`: each takes the helper for the bound, as the server's own
       cleanup did in task 4.1. The static oracle takes a LIST of files,
-      not one. ORACLE (law L4): the static oracle names each of the
+      not one. THREE FOLD-INS from the re-check of task 4.1's fix round,
+      comment only, on this next touch of `e2e_test.go`: the rule for a
+      channel named `done` binds by NAME (any local or field so named
+      takes it), so `namesDone`'s comment must say that and not "the
+      helper's channel"; the lint directive on the helper's command
+      says "the harness's own arguments (temp dirs, ports, URLs it
+      started)", not "constant arguments"; and `noctx` may leave that
+      directive (it suppresses nothing on the linter's current version). ORACLE (law L4): the static oracle names each of the
       nine sites at HEAD's shape and none after; with a `Wait()`
       planted in any one of them it names the line; the whole package
       under `-race` shows no data race.
-- [ ] 4.2 The e2e build directory: recorded in the package variable
+- [x] 4.2 The e2e build directory (LANDED 96ff7cbf with 4.1; approved
+      with it): recorded in the package variable
       before the build; the package `TestMain` removes it on every exit
       path; a failed removal fails the run (the plugin `TestMain` is
       the model). ORACLE (law L4): a mutant build command that always
