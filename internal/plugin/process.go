@@ -524,6 +524,16 @@ func (p *proc) markStopping(cause error) {
 	p.mu.Unlock()
 }
 
+// stoppedByHost reports whether the HOST ended this process deliberately:
+// markStopping recorded a cause (an operator's disable, a reload, the
+// server's stop). Its death or its failed handshake is then the stop it
+// is, never a crash (design 2.1, THE SENT CONTRACT).
+func (p *proc) stoppedByHost() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.stopCause != nil
+}
+
 // errWriteAbandoned is writeLine's answer when the process died with a
 // write in flight and the pipe did not report the write's fate within
 // the abandon grace. Real processes almost never reach it: the kernel

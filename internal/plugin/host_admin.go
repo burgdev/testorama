@@ -7,16 +7,24 @@ package plugin
 // explicit operator re-arm, the same authority a reload/restart carries.
 //
 // Concurrency stance: DisablePlugin must win against EVERY interleaving
-// of the supervise loop (spawning, handshaking, serving, backing off).
-// The two tricky windows are closed by construction:
+// of the supervise loop (spawning, handshaking, serving, backing off),
+// and so must a re-arm that follows it at once. Three windows are closed
+// by construction, each a locked step in host.go:
 //
-//   - MID-SPAWN: supervise's post-spawn transition runs through
-//     setRunningIfNotDisabled — an atomic (under p.mu) check-then-set
-//     that refuses to overwrite Disabled. A disable that lands first
-//     leaves the fresh process to be killed by that check; one that
-//     lands after sees the attached process and kills it directly.
-//   - MID-BACKOFF: the loop re-checks the state at its top, so a disable
-//     during the sleep exits the loop instead of respawning.
+//   - MID-SPAWN: supervise's Starting→Running transition runs through
+//     setRunningIfCurrent — an atomic (under p.mu) check-then-set that
+//     refuses to overwrite Disabled. A disable that lands first leaves
+//     the fresh process to be killed by that check; one that lands after
+//     sees the attached process and kills it directly.
+//   - MID-BACKOFF: beginSpawn, the loop's gate before a spawn, re-checks
+//     the state, so a disable during the sleep ends the loop instead of
+//     respawning.
+//   - THE RE-ARM BEFORE THE LOOP SAW EITHER (a disable and its enable at
+//     once): the old loop's process is no longer the plugin's and its
+//     loop generation is no longer the plugin's, so every step it still
+//     has to take records nothing and ends it — no detach of the process
+//     the enable armed, no crash count, no restart, no second loop
+//     (pluginState.loopGen; the invariant at supervise's death branch).
 
 import (
 	"errors"
@@ -54,7 +62,7 @@ func (h *Host) DisablePlugin(id, reason string) error {
 	p.setState(StateDisabled, reason)
 	// Re-read the process AFTER publishing the state: a spawn that
 	// attached mid-disable is either visible here (killed now) or caught
-	// by supervise's setRunningIfNotDisabled check (killed there). Either
+	// by supervise's setRunningIfCurrent check (killed there). Either
 	// way no process outlives the disable.
 	p.mu.Lock()
 	pr := p.proc
@@ -106,6 +114,13 @@ func (h *Host) EnablePlugin(id string) error {
 	p.lastErr = "re-armed via admin API"
 	p.consec, p.consecTO = 0, 0
 	p.stopping, p.stopCause = false, nil // the re-armed plugin's next process starts unmarked
+	// The NEW loop's generation is taken under the same lock as the
+	// transition, before its goroutine exists: from here on every step of
+	// the loop the disable ended is stale (pluginState.loopGen) — the
+	// death it may still be about to observe, or the handshake failure the
+	// disable caused, is recorded as nothing.
+	p.loopGen++
+	gen := p.loopGen
 	close(p.changed)
 	p.changed = make(chan struct{})
 	p.mu.Unlock()
@@ -115,23 +130,6 @@ func (h *Host) EnablePlugin(id string) error {
 	h.wg.Add(1)
 	h.mu.Unlock()
 	h.audit(AuditAPIEnabled, id, string(StateDisabled), string(StateLoaded), "re-armed via admin API")
-	go p.supervise() // supervise owns its own wg.Done
+	go p.supervise(gen) // supervise owns its own wg.Done
 	return nil
-}
-
-// setRunningIfNotDisabled is supervise's Starting→Running transition,
-// atomic under p.mu so an API disable that lands mid-spawn can never be
-// clobbered by a Running state. Reports whether the transition happened;
-// false means Disabled/Stopped won and the caller must kill its process.
-func (p *pluginState) setRunningIfNotDisabled() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.state == StateDisabled || p.state == StateStopped {
-		return false
-	}
-	p.state = StateRunning
-	p.lastErr = ""
-	close(p.changed)
-	p.changed = make(chan struct{})
-	return true
 }

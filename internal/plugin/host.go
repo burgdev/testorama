@@ -261,6 +261,18 @@ type pluginState struct {
 	stopCause error
 	// epoch numbers this plugin's latest spawn (SpawnEpoch).
 	epoch int64
+	// loopGen numbers the plugin's supervise loops. Start and EnablePlugin
+	// — the only two places a loop begins — take the next value under mu
+	// BEFORE the loop's goroutine exists, and the loop carries its value for
+	// its life. A loop that finds the value moved is STALE: an operator's
+	// disable ended its process and a re-arm began a newer loop before this
+	// one observed either (design 2.1, THE SENT CONTRACT: a deliberate stop
+	// is not a crash). Every transition a loop makes on this state is one
+	// locked step that first checks the value — and, where a process is
+	// involved, that the process is the one the loop supervised — so a stale
+	// loop touches nothing: no state, no streak, no process. It ends at its
+	// next step. Guarded by mu.
+	loopGen uint64
 	// logLim bounds the plugin's log notifications (G14); logDropped
 	// counts what it refused; logSummaryAt paces the summary line.
 	logLim       logLimiter
@@ -436,10 +448,11 @@ func (h *Host) Start(ctx context.Context) error {
 			p.setState(StateDisabled, "disabled by config (plugins.yaml)")
 			continue
 		}
+		gen := p.nextLoop()
 		h.wg.Add(1)
-		go func(p *pluginState) {
-			p.supervise() // supervise owns its own wg.Done
-		}(p)
+		go func(p *pluginState, gen uint64) {
+			p.supervise(gen) // supervise owns its own wg.Done
+		}(p, gen)
 	}
 	// Wait for every started plugin to settle (running/disabled/stopped)
 	// or the context to give up. A settled-disabled plugin fails Start.
@@ -514,7 +527,18 @@ func (h *Host) Stop(ctx context.Context) {
 // on crash, backoff and retry; after MaxConsecutiveFailures consecutive
 // failures (or a permanent refusal) disable the plugin (circuit breaker,
 // spec 07) and stop.
-func (p *pluginState) supervise() {
+//
+// gen is this loop's generation (pluginState.loopGen). Every transition
+// the loop makes on the plugin — starting, the attach, running, a failed
+// spawn, a death — is one locked step that is decided against the loop
+// and, where a process is involved, against the process the loop
+// supervises: never against the plugin's current state alone. A loop a
+// re-arm replaced (an operator's disable and its enable, both landed
+// before this loop observed either) therefore ends at its next step
+// having touched nothing — no detach, no crash count, no restart, no
+// second process (design 2.1, THE SENT CONTRACT: a deliberate stop is
+// not a crash).
+func (p *pluginState) supervise(gen uint64) {
 	defer p.host.wg.Done()
 	h := p.host
 	backoff := h.opts.Backoff
@@ -527,29 +551,51 @@ func (p *pluginState) supervise() {
 			return
 		default:
 		}
-		if p.curState() == StateDisabled {
-			// An operator disable landed while this loop slept in backoff
-			// (admin API, slice 2b): stop supervising — DisablePlugin already
-			// audited the transition and cleared any attached process.
+		// The gate before a spawn, one locked step: an operator disable that
+		// landed while this loop slept in backoff (admin API, slice 2b) ends
+		// it here instead of respawning — DisablePlugin already audited the
+		// transition and cleared any attached process — and so does a re-arm
+		// that began a newer loop before this one saw the disable.
+		if !p.beginSpawn(gen) {
 			return
 		}
-		pr, err := p.spawnAndHandshake()
+		pr, err := p.spawnAndHandshake(gen)
 		if err != nil {
-			p.noteCrashFailure(err)
-			if isPermanent(err) {
-				h.audit(AuditRejected, p.manifest.ID, string(StateStarting), string(StateDisabled), err.Error())
-				p.disable(err)
+			var aside *spawnSetAside
+			if errors.As(err, &aside) {
+				// The HOST ended this attempt — an operator's disable marked
+				// and killed its process, or a re-arm replaced this loop while
+				// the process was starting — so nothing is the plugin's to
+				// answer for: no count, no restart, the state stays where the
+				// stop put it. The loop top decides what is next: a stopped
+				// host, a disable that still stands, or a stale loop each end
+				// it there.
+				continue
+			}
+			counted, out := p.countSpawnFailure(gen, err)
+			if !counted {
+				return // a re-arm replaced this loop between the failure and the count
+			}
+			// The rows precede the state they describe — waitSettled and the
+			// readers of Statuses wake on the state, so the audit trail is
+			// complete before the transition is published.
+			if out.disabled {
+				if out.permanent {
+					h.audit(AuditRejected, p.manifest.ID, string(StateStarting), string(StateDisabled), err.Error())
+				} else {
+					p.auditDescribeRefusal(err, StateDisabled)
+					h.audit(AuditCircuitOpened, p.manifest.ID, string(StateStarting), string(StateDisabled),
+						p.streakDetail("start"))
+				}
+			} else {
+				p.auditDescribeRefusal(err, StateRestarting)
+			}
+			if !p.publishSpawnFailure(gen, err, out.disabled) {
+				return // a re-arm, a disable or a stop landed between the count and the transition
+			}
+			if out.disabled {
 				return
 			}
-			if p.failuresReachedLimit() {
-				p.auditDescribeRefusal(err, StateDisabled)
-				h.audit(AuditCircuitOpened, p.manifest.ID, string(StateStarting), string(StateDisabled),
-					p.streakDetail("start"))
-				p.disable(err)
-				return
-			}
-			p.auditDescribeRefusal(err, StateRestarting)
-			p.setState(StateRestarting, err.Error())
 			if !p.sleep(backoff) {
 				p.setState(StateStopped, "")
 				h.audit(AuditStopped, p.manifest.ID, string(StateRestarting), string(StateStopped), "host unload during backoff")
@@ -560,17 +606,16 @@ func (p *pluginState) supervise() {
 			continue
 		}
 		// Up: reset the backoff ladder; audit start/restart. An operator
-		// disable can also land mid-spawn (admin API, slice 2b): the atomic
-		// check-then-set below refuses the Running transition in that case —
-		// kill the fresh process and leave the state exactly where the API
-		// put it (the audit trail carries the API row, not a restart row).
+		// disable — or a disable and its re-arm — can also land mid-spawn
+		// (admin API, slice 2b): the Running transition below is one locked
+		// step checked against the loop and the state, and it refuses in
+		// that case: kill the fresh process and leave the state exactly
+		// where the API put it (the audit trail carries the API row, not a
+		// restart row).
 		backoff = h.opts.Backoff
-		if crashed {
-			p.noteRestart()
-		}
-		if !p.setRunningIfNotDisabled() {
-			pr.kill(fmt.Errorf("disabled while starting"))
-			p.detach()
+		if !p.setRunningIfCurrent(gen, crashed) {
+			pr.kill(fmt.Errorf("disabled or re-armed while starting"))
+			p.detachIfCurrent(pr)
 			return
 		}
 		if crashed {
@@ -597,30 +642,47 @@ func (p *pluginState) supervise() {
 			_ = pr.notify(nctx, NotifShutdown, map[string]any{})
 			nc()
 			pr.waitGone(DefaultShutdownGrace)
-			p.detach()
+			p.detachIfCurrent(pr)
 			p.setState(StateStopped, "")
 			h.audit(AuditStopped, p.manifest.ID, string(StateRunning), string(StateStopped), "host unload")
 			return
 		case <-pr.Dead():
 		}
-		p.detach()
-		if p.curState() == StateDisabled || p.curState() == StateStopped {
-			return // killed by the breaker/stop path
+		// THE INVARIANT (the re-arm races the watcher): a death is recorded
+		// only against the process the loop supervises, while that process
+		// is still the plugin's current process and this loop is still the
+		// plugin's loop — decided in one locked step (countDeath), never
+		// against the plugin's current state alone; the audit rows follow,
+		// and the transition is published by a second step guarded the same
+		// way (publishDeath). A re-arm that landed
+		// before the watcher woke has already taken the dead process away
+		// (DisablePlugin clears it before the kill) and begun a newer loop;
+		// when this loop wakes on the old process's death, pr is no longer
+		// p.proc: the death is recorded as NOTHING — no detach (so the new
+		// process stays attached), no crash count, no restart, no state
+		// change — and this loop ends here, leaving the one loop the re-arm
+		// began. What stays real: the unplanned death of the CURRENT process
+		// counts one crash and restarts with backoff (or opens the breaker);
+		// a stop or a plain disable still ends the loop without a crash.
+		detail := pr.deathDetail()
+		death := fmt.Errorf("process exited unexpectedly: %v", pr.deathErr) // read after Dead: ordered by the channel close
+		counted, tripped := p.countDeath(gen, pr, death)
+		if !counted {
+			return // stale, or killed by the breaker/disable/stop path
 		}
-		// A plugin that ran stably keeps a clean slate: only crashes within
-		// StableUptime of coming up chain into a breaker-opening streak.
-		if p.stableUptimeElapsed() {
-			p.resetCrashStreak()
-		}
-		p.noteCrashFailure(fmt.Errorf("process exited unexpectedly: %v", pr.deathErr))
-		h.audit(AuditCrashed, p.manifest.ID, string(StateRunning), string(StateRestarting), pr.deathDetail())
-		if p.failuresReachedLimit() {
+		// The rows precede the state they describe (the failed-spawn
+		// branch's law): the trail is complete before the transition.
+		h.audit(AuditCrashed, p.manifest.ID, string(StateRunning), string(StateRestarting), detail)
+		if tripped {
 			h.audit(AuditCircuitOpened, p.manifest.ID, string(StateRunning), string(StateDisabled),
 				p.streakDetail("crash"))
-			p.disable(fmt.Errorf("process exited unexpectedly: %v", pr.deathErr))
-			return
 		}
-		p.setState(StateRestarting, pr.deathDetail())
+		if !p.publishDeath(gen, detail, death, tripped) {
+			return // a re-arm, a disable or a stop landed between the count and the transition
+		}
+		if tripped {
+			return // the breaker disabled the plugin
+		}
 		if !p.sleep(backoff) {
 			p.setState(StateStopped, "")
 			h.audit(AuditStopped, p.manifest.ID, string(StateRestarting), string(StateStopped), "host unload during backoff")
@@ -632,10 +694,13 @@ func (p *pluginState) supervise() {
 }
 
 // spawnAndHandshake runs one attempt: clean-env subprocess, initialize
-// exchange, capability-specific registration calls (import formats).
-func (p *pluginState) spawnAndHandshake() (*proc, error) {
+// exchange, capability-specific registration calls (import formats). The
+// caller has taken the Starting transition (beginSpawn); the process is
+// attached only while the loop gen is still the plugin's loop, and an
+// attempt that fails answers spawnSetAside when the HOST ended it — a
+// deliberate stop, never a crash (design 2.1) — or the plugin's own error.
+func (p *pluginState) spawnAndHandshake(gen uint64) (*proc, error) {
 	h := p.host
-	p.setState(StateStarting, "")
 	if err := checkEntrypoint(p.manifest, p.opts.Digest); err != nil {
 		return nil, err // pinned binary changed under us — permanent
 	}
@@ -644,11 +709,23 @@ func (p *pluginState) spawnAndHandshake() (*proc, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.attach(pr) // visible to Stop's force-kill path mid-handshake
+	if !p.attachIfCurrent(pr, gen) {
+		// A re-arm replaced this loop while the process was starting: the
+		// process is nobody's. Killed here and never attached, so no call
+		// reaches it and no stale detach can orphan it; its own read loop and
+		// reap goroutines end with it.
+		pr.kill(errLoopReplaced)
+		return nil, &spawnSetAside{err: errLoopReplaced}
+	}
 	fail := func(err error) (*proc, error) {
 		pr.kill(err)
 		<-pr.Dead()
-		p.detach()
+		// The detach is the loop's only while pr IS still the plugin's
+		// process: an operator's disable cleared it before the kill, and a
+		// re-arm may have attached another — neither may be detached here.
+		if pr.stoppedByHost() || !p.detachIfCurrent(pr) {
+			return nil, &spawnSetAside{err: err}
+		}
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), h.opts.HandshakeTimeout)
@@ -963,19 +1040,78 @@ func (p *pluginState) getProc() *proc {
 	return p.proc
 }
 
-func (p *pluginState) attach(pr *proc) {
+// signalLocked wakes every waiter on the plugin's state (waitSettled);
+// the caller holds p.mu and has just changed it.
+func (p *pluginState) signalLocked() {
+	close(p.changed)
+	p.changed = make(chan struct{})
+}
+
+// nextLoop takes the next loop generation for a supervise loop that is
+// about to begin (Start and EnablePlugin are the only callers), under the
+// same lock as the re-arm's own transition, so two loops begun in quick
+// succession — a disable and its enable before the first loop ran a line
+// — carry their BEGIN order whatever the scheduler does: the later begin
+// is the plugin's loop, the earlier one is stale from its first step.
+func (p *pluginState) nextLoop() uint64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.loopGen++
+	return p.loopGen
+}
+
+// beginSpawn is supervise's gate before a spawn, one locked step: the
+// plugin moves to starting only while this loop is still the plugin's
+// loop and no operator disable or stop stands. An API disable that landed
+// while the loop slept in backoff ends it here instead of respawning, and
+// so does a re-arm that began a newer loop. false ends the loop — stale,
+// disabled or stopped — and is the reason the re-arm's enable is never
+// refused on a `starting` state a replaced loop wrote over the disable.
+func (p *pluginState) beginSpawn(gen uint64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.loopGen != gen || p.state == StateDisabled || p.state == StateStopped {
+		return false
+	}
+	p.state = StateStarting
+	p.lastErr = ""
+	p.signalLocked()
+	return true
+}
+
+// attachIfCurrent is attach for a loop that has just spawned pr: the
+// process becomes the plugin's current process (visible to Stop's
+// force-kill path mid-handshake, numbered with the next spawn epoch) only
+// while that loop is still the plugin's loop. A re-arm that began another
+// loop while this one was starting a process leaves the process nobody's
+// (false): the caller kills it, and it is never attached — so no call
+// reaches it, and no stale detach can orphan it.
+func (p *pluginState) attachIfCurrent(pr *proc, gen uint64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.loopGen != gen {
+		return false
+	}
 	p.proc = pr
 	p.upSince = time.Now()
 	p.epoch = spawnEpochSeq.Add(1)
+	return true
 }
 
-func (p *pluginState) detach() {
+// detachIfCurrent is detach for a loop whose process pr ended: the
+// plugin's process is cleared only while pr IS that process, under the
+// same lock. false: the process was already taken away — an operator's
+// disable clears it before the kill, a re-arm's loop attached another —
+// and the caller must not touch the plugin on that process's behalf again.
+func (p *pluginState) detachIfCurrent(pr *proc) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.proc != pr {
+		return false
+	}
 	p.proc = nil
 	p.detectors = nil // a describe belongs to the process that answered it
+	return true
 }
 
 func (p *pluginState) setFormats(f []ImportFormat) {
@@ -984,13 +1120,56 @@ func (p *pluginState) setFormats(f []ImportFormat) {
 	p.formats = f
 }
 
-// noteCrashFailure records a crash or handshake failure on the crash
-// streak (stable-uptime gated — see supervise).
-func (p *pluginState) noteCrashFailure(err error) {
+// spawnOutcome is countSpawnFailure's decision beside the count.
+type spawnOutcome struct {
+	// disabled: the plugin ends disabled — permanently, or because the
+	// crash or hang streak tripped the breaker.
+	disabled bool
+	// permanent: the refusal can never be fixed by restarting (isPermanent).
+	permanent bool
+}
+
+// countSpawnFailure is the counting half of supervise's failed-spawn
+// branch, for a failure that is the plugin's own (spawnSetAside is
+// everything the host ended): ONE locked step, decided against the loop,
+// in which the crash streak takes one count and the branch's outcome is
+// read off the streaks. The plugin's state is NOT changed here —
+// publishSpawnFailure writes it, after the audit rows. A loop a re-arm
+// replaced before the count records nothing and ends (counted false); its
+// dead process was already detached under the same law (detachIfCurrent).
+func (p *pluginState) countSpawnFailure(gen uint64, err error) (counted bool, out spawnOutcome) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.loopGen != gen {
+		return false, spawnOutcome{}
+	}
 	p.consec++
 	p.lastErr = err.Error()
+	max := p.host.opts.MaxConsecutiveFailures
+	out.permanent = isPermanent(err)
+	out.disabled = out.permanent || p.consec >= max || p.consecTO >= max
+	return true, out
+}
+
+// publishSpawnFailure is the branch's other half: the transition the
+// audit rows just described — disabled, or restarting — written only
+// while this loop is still the plugin's loop and no operator disable or
+// stop landed meanwhile (their state stands, and the loop ends). false:
+// nothing was published.
+func (p *pluginState) publishSpawnFailure(gen uint64, err error, disabled bool) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.loopGen != gen || p.state == StateDisabled || p.state == StateStopped {
+		return false
+	}
+	if disabled {
+		p.state = StateDisabled
+		p.lastErrV = err
+	} else {
+		p.state = StateRestarting
+	}
+	p.signalLocked()
+	return true
 }
 
 // noteTimeoutFailure records a timed-out hook call on the hang streak.
@@ -999,13 +1178,6 @@ func (p *pluginState) noteTimeoutFailure() {
 	defer p.mu.Unlock()
 	p.consecTO++
 	p.lastErr = "hook call timed out"
-}
-
-// resetCrashStreak clears the crash streak (stable uptime observed).
-func (p *pluginState) resetCrashStreak() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.consec = 0
 }
 
 // resetTimeoutStreak clears the hang streak after a healthy call.
@@ -1033,26 +1205,108 @@ func (p *pluginState) streakDetail(kind string) string {
 		kind, c, ct, p.host.opts.MaxConsecutiveFailures)
 }
 
-// noteRestart counts one crash recovery.
-func (p *pluginState) noteRestart() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.restarts++
-}
-
+// restartCount is the crash recoveries that reached running: counted by
+// setRunningIfCurrent when a crash recovery comes up, as the
+// plugin.restarted row is written there.
 func (p *pluginState) restartCount() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.restarts
 }
 
-// stableUptimeElapsed reports whether the current process ran at least
-// StableUptime before its death (checked by supervise after detach).
-func (p *pluginState) stableUptimeElapsed() bool {
+// countDeath is the counting half of supervise's death branch, ONE locked
+// step decided against the process the loop supervises — never against
+// the plugin's current state alone (the invariant is stated at the
+// branch). The unplanned death of the CURRENT process, while this loop is
+// still the plugin's loop, detaches it and counts one crash — a plugin
+// that ran stably for StableUptime starts the streak over first: only
+// crashes within that uptime chain into a breaker-opening streak — and
+// answers whether either streak tripped the breaker. Nothing is counted,
+// and the loop ends, when pr is no longer the plugin's current process or
+// this loop is no longer the plugin's loop (a re-arm raced the watcher),
+// or when the state already says the breaker, an operator's disable or a
+// stop took the process (they clear it first). The plugin's state is NOT
+// changed here: publishDeath writes it, after the audit rows.
+func (p *pluginState) countDeath(gen uint64, pr *proc, death error) (counted, tripped bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return !p.upSince.IsZero() && time.Since(p.upSince) >= StableUptime
+	if p.proc != pr || p.loopGen != gen || p.state == StateDisabled || p.state == StateStopped {
+		return false, false
+	}
+	p.proc = nil
+	p.detectors = nil // a describe belongs to the process that answered it
+	if !p.upSince.IsZero() && time.Since(p.upSince) >= StableUptime {
+		p.consec = 0
+	}
+	p.consec++
+	p.lastErr = death.Error()
+	max := p.host.opts.MaxConsecutiveFailures
+	return true, p.consec >= max || p.consecTO >= max
 }
+
+// publishDeath is the death branch's other half: the transition the audit
+// rows just described — disabled when the breaker tripped, else
+// restarting — written only while this loop is still the plugin's loop
+// and no operator disable or stop landed meanwhile (their state stands,
+// and the loop ends: a disable that raced a crash is never resurrected
+// by a stale `restarting`). false: nothing was published.
+func (p *pluginState) publishDeath(gen uint64, detail string, death error, tripped bool) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.loopGen != gen || p.state == StateDisabled || p.state == StateStopped {
+		return false
+	}
+	if tripped {
+		p.state = StateDisabled
+		p.lastErr, p.lastErrV = death.Error(), death
+	} else {
+		p.state = StateRestarting
+		p.lastErr = detail
+	}
+	p.signalLocked()
+	return true
+}
+
+// setRunningIfCurrent is supervise's Starting→Running transition, one
+// locked step (host_admin.go's stance: an API disable that lands mid-spawn
+// is never clobbered by a Running state): it happens only while this loop
+// is still the plugin's loop and no operator disable or stop stands. A
+// crash recovery is counted as a restart here and only here — when the
+// plugin is up again, as the plugin.restarted row says. Reports whether
+// the transition happened; false means stale, disabled or stopped won, and
+// the caller must kill its process.
+func (p *pluginState) setRunningIfCurrent(gen uint64, crashed bool) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.loopGen != gen || p.state == StateDisabled || p.state == StateStopped {
+		return false
+	}
+	p.state = StateRunning
+	p.lastErr = ""
+	if crashed {
+		p.restarts++
+	}
+	p.signalLocked()
+	return true
+}
+
+// errLoopReplaced is the kill cause of a process a stale loop spawned:
+// the plugin was re-armed while it was starting.
+var errLoopReplaced = errors.New("the plugin was re-armed while this process was starting")
+
+// spawnSetAside is the outcome of a spawn attempt that is not the
+// plugin's to answer for: the HOST ended its process (an operator's
+// disable marked and killed it — design 2.1, a deliberate stop is not a
+// crash), or a re-arm replaced the loop while the process was starting,
+// so the process was never the plugin's. supervise counts no failure for
+// it and goes back to its loop top, where a stopped host, a disable that
+// still stands, or a stale loop each end it; the plugin's state is left
+// exactly where the stop put it.
+type spawnSetAside struct{ err error }
+
+func (e *spawnSetAside) Error() string { return e.err.Error() }
+
+func (e *spawnSetAside) Unwrap() error { return e.err }
 
 // sleep waits d or until stopped; false = stop requested.
 func (p *pluginState) sleep(d time.Duration) bool {
