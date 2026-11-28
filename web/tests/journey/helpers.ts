@@ -83,6 +83,34 @@ export async function appReady(page: Page): Promise<void> {
 }
 
 /**
+ * Enter a project by URL and land on its landing section: THE WAY A
+ * JOURNEY STATES ITS WORLD when it assumes a project (openspec
+ * add-test-strategy design 7.2, the shared-state class; settled by
+ * task 5.1's isolated run).
+ *
+ * Why the global overview cannot be that world: on `/projects` the
+ * rail's section links open the FIRST KNOWN project (`App.vue`,
+ * `settingsProject`: the route's :project, else the device's last
+ * project, else `projects.items[0]`), and the server lists ungrouped
+ * projects by id (`internal/query/service.go`, `Projects`: `ORDER BY
+ * ... p.id`). A dedicated fixture project whose id sorts before `demo`
+ * (`audit-cells`' audit-pills) therefore takes every rail link of every
+ * later journey, with NO preference involved: the auth=none server keeps
+ * no server prefs (`GET /api/v1/me/prefs` answers `200 {"data":[]}`)
+ * and each journey runs in a fresh context (an empty device bucket).
+ *
+ * So a journey that means `demo` enters it by URL first; from inside the
+ * project the rail's links open the CURRENT project. Lands on the
+ * landing section (Dashboards), never Test runs, so a journey's click on
+ * the Test runs item is a real navigation.
+ */
+export async function enterProject(page: Page, id: string): Promise<void> {
+  await page.goto(`/projects/${id}/dashboards`)
+  await appReady(page)
+  await expect(page, `entered project ${id}`).toHaveURL((u) => u.pathname.includes(`/projects/${id}/`))
+}
+
+/**
  * Open a result in the report tree: expand until the leaf name is
  * clickable, then click it. Tree rows are [data-testid^="tree-node-"] —
  * the leaf testid is the node NAME, so behavior-based lookup by text is

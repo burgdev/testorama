@@ -438,7 +438,22 @@ test('the new-dashboard popover at 390 spans >=90vw (S-C4, the >=90vw law for pa
   await context.close()
 })
 
-test('the coarse-pointer floor at 390: zero interactive boxes under 44px on the defects surface (S-C5)', async ({ browser }) => {
+// QUARANTINE (openspec add-test-strategy, design 7.1 row 4; law L7; RULING R3):
+// the form below RUNS the test and FAILS the run when it passes.
+// Reason: 39 interactive boxes on the defects surface measure under 44px at
+//   390 with a coarse pointer (the sweep's own INT selector, measured
+//   below): the registry toolbar (registry-zen/help/menu 30x30), the filter
+//   cluster (24x24), the status segment, the overview chips (ov-* 20px),
+//   the group buttons, the root breadcrumb link "a 135x39" and
+//   "button[registry-help] 30x30" (the two the ledger had not named).
+//   A TRUE RED: the ledger's smaller controls (openspec/FOLLOWUPS.md,
+//   "Smaller controls at 390, outside the icon change"). Settled red
+//   alone by task 5.1's isolated run on a freshly seeded server.
+// Owner: the 44px change (the touch-target law for the smaller controls).
+// Lift: delete this annotation the moment the test passes; until then the
+//   run reports it as expected to fail, and an unexpected pass FAILS the
+//   run naming this test (the self-expiry the ruling promises).
+test.fail('the coarse-pointer floor at 390: zero interactive boxes under 44px on the defects surface (S-C5)', async ({ browser }) => {
   const { context, page, failures } = await auditContext(browser)
   await page.goto('/projects/demo/defects')
   await page.waitForSelector('[data-testid="defect-search-input"]')

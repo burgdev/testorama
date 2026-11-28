@@ -47,11 +47,18 @@ test('hide via 3-dot: confirmation, hidden from the list, unhide restores', asyn
   await page.locator('a.ref', { hasText: 'journey-hide#1' }).click()
   await expect(page.getByTestId('testrun-report')).toBeVisible()
 
-  // the 3-dot menu offers Hide run… — and hiding ALWAYS confirms first
+  // the 3-dot menu offers Hide run, and hiding ALWAYS confirms first.
+  // The confirmation is the report's TorDialog (`views/TestRunReportView.vue`:
+  // `<TorDialog data-testid="hide-confirm-dialog" :title="Hide this test
+  // run?">`); the primitive passes that testid to its panel
+  // (`components/ui/TorDialog.vue`, panelTestid): a `role="dialog"`
+  // named by its title. The old `.rp-confirm` / `rp-hide-title` selectors
+  // belonged to the hand-rolled modal the primitive replaced.
   await page.getByTestId('report-menu').click()
   await page.getByRole('menuitem', { name: /Hide run/ }).click()
-  const dialog = page.locator('.rp-confirm, [aria-labelledby="rp-hide-title"]').first()
+  const dialog = page.getByTestId('hide-confirm-dialog')
   await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAccessibleName('Hide this test run?')
   clean('hide confirmation modal opens')
 
   // cancel first: the run must still be there

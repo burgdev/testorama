@@ -13,24 +13,30 @@
  * /projects/demo/dashboards resolves the landing board, or the
  * template-picker empty state on a project without boards).
  */
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, enterProject } from './helpers'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/projects')
-  await appReady(page)
-  // normalize the rail to EXPANDED: nav_collapsed is a server-side pref
-  // on the shared anonymous principal (auth=none journey server), so a
-  // previous test or run may have left the rail mini — tests asserting
-  // expanded-rail chrome (the inline info text, badge chips) start from
-  // a known state
-  const toggle = page.getByTestId('nav-collapse-toggle')
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
-    await toggle.click()
-    await expect(page.locator('.shell')).not.toHaveClass(/mini-nav/)
-  }
+  // THE WORLD (design 7.2): these journeys assume `demo`. On the global
+  // overview the rail's section links open the FIRST known project
+  // (`App.vue` settingsProject's items[0] fallback; the listing orders
+  // ungrouped projects by id), so a fixture project that sorts before
+  // `demo` (audit-cells' audit-pills, left behind in the suite) takes
+  // every link (task 5.1's isolated run: nav alone green, nav after
+  // audit-cells red on the audit-pills URL). The journeys enter demo by
+  // URL first; from inside the project the rail opens the CURRENT one.
+  await enterProject(page, 'demo')
+  // the rail starts EXPANDED: `nav_collapsed` is a DEVICE pref
+  // (`lib/prefs/registry.ts`; per-browser storage, never synced, and
+  // the auth=none server keeps no prefs), so a fresh context always
+  // starts expanded. The tests asserting expanded-rail chrome (the
+  // inline info text, badge chips) state it as the fact it is.
+  await expect(page.getByTestId('nav-collapse-toggle')).toHaveAttribute('aria-expanded', 'true')
 })
 
 test('landing: /projects renders the projects overview in CARDS by default; the toggle swaps to the list (item 1)', async ({ page, clean }) => {
+  // this journey's world is the GLOBAL overview, not a project
+  await page.goto('/projects')
+  await appReady(page)
   // default view: the project cards (both seeded projects visible)
   const cards = page.getByTestId('projects-cards')
   await expect(cards.getByText('demo', { exact: true })).toBeVisible()
@@ -44,6 +50,9 @@ test('landing: /projects renders the projects overview in CARDS by default; the 
 })
 
 test('nav: Dashboards leads the sidenav; Projects lives in the navbar only (slice A §1.1)', async ({ page, clean }) => {
+  // this journey's world is the GLOBAL overview: the crumb root is its door
+  await page.goto('/projects')
+  await appReady(page)
   const items = page.locator('nav.sidenav a.nav-item')
   // Dashboards is FIRST (the user order: "drop Projects, open with dashboards")
   await expect(items.nth(0)).toContainText('Dashboards')
@@ -56,6 +65,10 @@ test('nav: Dashboards leads the sidenav; Projects lives in the navbar only (slic
 })
 
 test('nav: the project switcher footer keeps All projects reachable', async ({ page, clean }) => {
+  // this journey's world is the GLOBAL overview (the cards are the way
+  // into a project)
+  await page.goto('/projects')
+  await appReady(page)
   // fix-one-shell M10: the switcher exists only IN PROJECT SCOPE — the
   // journey starts on the global projects overview, so walk into a
   // project first (the cards are the way in), then use the switcher's
@@ -83,8 +96,17 @@ test('nav: Test cases lists cases derived from the seeded runs', async ({ page, 
   // the surface is the LIST now (fix-case-view: the table became the
   // stacked .lscroll rows — cases-list is its testid)
   await expect(page.getByTestId('cases-list')).toBeVisible()
-  // a case every seeded nightly carries
-  await expect(page.getByText('api/login', { exact: true })).toBeVisible()
+  // a case every seeded nightly carries (web/scripts/demo-seed.sh:
+  // api/login). The list is a VIRTUAL window over the health sort
+  // (`views/CasesView.vue`: `windowedRows = healthSorted.slice(vStart,
+  // vEnd)`), so a seeded case is not necessarily mounted on landing:
+  // it is reached the way a user reaches it, through the list's own
+  // filter grammar (`lib/filterContexts.ts`, the cases context; the case
+  // name field is `name`, an exact match: `lib/caseFields.ts`), typed
+  // into TorFilter and committed on Enter
+  await page.getByTestId('filter-input').fill('name==api/login')
+  await page.getByTestId('filter-input').press('Enter')
+  await expect(page.getByTestId('cases-list').getByText('api/login', { exact: true })).toBeVisible()
   clean('nav Test cases')
 })
 
@@ -150,8 +172,8 @@ test('nav rail G1: the toggle straddles the divider; the mini rail centers its i
   // CENTERED icons (jsdom cannot measure — only the journey can)
   const rail = page.locator('nav.sidenav')
   const toggle = page.getByTestId('nav-collapse-toggle')
-  // the beforeEach normalized the rail to expanded (the shared pref may
-  // have been left collapsed by an earlier run)
+  // the rail starts expanded (the beforeEach asserted the fact: the
+  // collapsed pref is the device's own, so a fresh context is expanded)
   const railBox = await rail.boundingBox()
   const toggleBox = await toggle.boundingBox()
   expect(railBox).toBeTruthy()
@@ -225,11 +247,13 @@ test('nav rail G1: the toggle straddles the divider; the mini rail centers its i
 
 test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ page, clean }) => {
   // start on mobile's dashboards (NOT a visit surface): the baseline
-  // stamps now, no badge can pre-exist
+  // stamps now, no badge can pre-exist. This journey states its own
+  // world (mobile first, then demo): the beforeEach's demo entry is
+  // left by the goto below
   await page.goto('/projects/mobile/dashboards')
   await appReady(page)
-  // (the beforeEach normalized the rail to expanded — the chip only
-  // renders on the expanded rail)
+  // the rail is expanded (a fresh context's device pref is the default:
+  // the beforeEach asserted it); the chip only renders on the expanded rail
   // .first(): during the landing's redirect both the leaving picker and
   // the arriving tabs can be mounted under the crossfade (the existing
   // dashboards journey's strict-mode guard)
@@ -250,7 +274,11 @@ test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ p
   await page.getByTestId('project-switcher').click()
   await page.locator('.n-base-select-option', { hasText: /^demo$/ }).click()
   await expect(page).toHaveURL(/\/projects\/demo\/dashboards/)
-  await expect(runs).toHaveAttribute('aria-label', /Test runs \(\d+ new test runs?\)/)
+  // the label's grammar is `<item>, <badge aria>` (`App.vue` navAriaLabel)
+  // and the badge's aria is the plural `<n> new test run(s)`
+  // (`stores/navBadges.ts`): "Test runs, 1 new test run". The old
+  // parenthesised form ("Test runs (1 new test runs?)") is gone.
+  await expect(runs).toHaveAttribute('aria-label', /^Test runs, \d+ new test runs?$/)
   await expect(page.getByTestId('nav-badge-chip').first()).toBeVisible()
 
   // visiting the surface clears it immediately (visit-clears, G6).
@@ -328,9 +356,13 @@ test('nav at 390px: the bottom bar is the primary nav (D1), DOT badges on its ta
   await page.locator('.n-base-select-option', { hasText: /^demo$/ }).click()
   await page.waitForTimeout(600) // the nav-badges store refreshes on scope change
   // ONE NAV LAW (the rail's own grammar on the bar's tab): the link's
-  // aria-label carries the full meaning, the icon carries the DOT
+  // aria-label carries the full meaning, the icon carries the DOT.
+  // The grammar is `<item>, <badge aria>` (`App.vue` navAriaLabel,
+  // `toBottomTab` hands the same string to the bar) with the badge's
+  // plural `<n> new test run(s)` (`stores/navBadges.ts`): "Test runs, 1
+  // new test run". The old parenthesised form is gone.
   const runs = bar.locator('a.bar-tab', { hasText: 'Test runs' })
-  await expect(runs).toHaveAttribute('aria-label', /Test runs \(\d+ new test runs?\)/)
+  await expect(runs).toHaveAttribute('aria-label', /^Test runs, \d+ new test runs?$/)
   // DOT ONLY (the user ruling, honored at the tier too): the dot sits
   // in the icon slot, NO count chip anywhere in the bar
   await expect(runs.locator('.bar-icon [data-testid="nav-badge-dot"]')).toBeVisible()
@@ -371,20 +403,32 @@ test('nav at 390px: the bottom bar is the primary nav (D1), DOT badges on its ta
   await expect(ninfoBtn).toBeVisible()
   // THE TAP CONTRACT (fix round): one tap leaves the popover SHOWN —
   // the old hover+focus+click sequence opened and closed it in one
-  // gesture; it must stay shown until tapped away
+  // gesture; it must stay shown until tapped away.
+  // THE CONTRACT'S HOME (design system S6b, 635e4877): the engine is
+  // TorPopover `hover-click` (`components/nav/NavInfoItem.vue`: kind
+  // "dialog", label "Build info"). The tip span carries NO `shown` class
+  // any more (the hand-rolled opacity tip is gone); the popover's own
+  // PANEL is the surface (`.tor-pop`, `role="dialog"`, named by its
+  // label: `components/ui/TorPopover.vue`), mounted while open or in its
+  // 120ms exit fade. So the contract reads: the panel is visible and the
+  // button expanded after the tap, gone and collapsed after the tap-away.
   await ninfoBtn.tap()
-  const ntip = npage.getByTestId('nav-build-tip')
-  await expect(ntip).toHaveClass(/shown/) // the CLASS is the contract (I2)
+  const ntip = npage.getByRole('dialog', { name: 'Build info' })
+  await expect(ntip).toBeVisible()
+  await expect(ntip, 'the popover carries the full build stamp').toContainText(/\b[0-9a-f]{7,}\b/)
   await expect(ninfoBtn).toHaveAttribute('aria-expanded', 'true')
-  await npage.waitForTimeout(500) // no hover-close path may fire post-tap
-  await expect(ntip).toHaveClass(/shown/) // still pinned (I2: toBeVisible proved nothing)
+  // the negative window: no hover-close path may fire after the gesture.
+  // A bounded ABSENCE check has no fact to poll: 500ms is 3.3x the
+  // engine's hover-out delay (HOVER_OUT_MS = 150) and 4x its exit fade
+  // (EXIT_MS = 120). Unchanged here (ledgered with the other fixed
+  // sleeps), never widened.
+  await npage.waitForTimeout(500)
+  await expect(ntip).toBeVisible() // still pinned
   await expect(ninfoBtn).toHaveAttribute('aria-expanded', 'true')
-  // tap-away closes (the touch-first dismissal). The popover's hidden
-  // state is the CLASS (opacity 0 — the span stays mounted so
-  // aria-describedby always resolves; Playwright's visibility check
-  // ignores opacity, so the contract here is the shown class)
+  // tap-away closes (the touch-first dismissal): the panel leaves the DOM
+  // once the exit fade ends
   await npage.locator('main').tap({ position: { x: 300, y: 300 } })
-  await expect(ntip).not.toHaveClass(/shown/)
+  await expect(ntip).toHaveCount(0)
   await expect(ninfoBtn).toHaveAttribute('aria-expanded', 'false')
 
   expect(failures, 'nav journeys: zero failed fetches').toEqual([])

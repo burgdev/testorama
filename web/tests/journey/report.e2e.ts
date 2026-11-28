@@ -58,11 +58,20 @@ test('grouping tabs: switching suite → behaviors rebinds the tree', async ({ p
   await page.locator('a.ref', { hasText: 'journey-charts#1' }).click()
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
 
-  // the grouping pick is remembered DURABLY (server-side pref, item 9):
-  // a previous journey may have left Behaviors active — this one walks
-  // the suite tree first, so it starts from Suites explicitly
+  // the walk starts from Suites explicitly so the tree below is
+  // deterministic: on this server the pick is a per-browser preference
+  // (auth=none keeps no server prefs, task 5.1's evidence), so a fresh
+  // context starts at the project's default and nothing is carried over
   await page.getByTestId('tree-group-by').click()
   await page.getByTestId('tree-group-suite').click()
+  // THE FACT between a pick and the next open: the pick closed the menu
+  // (its options leave the DOM when the popover's 120ms exit fade ends:
+  // `components/ui/TorPopover.vue`, EXIT_MS). A trigger click landing
+  // INSIDE that fade is swallowed in the controlled mode the sidebar
+  // uses (measured by task 5.1: swallowed up to +100ms, reopened from
+  // +135ms; `report-group-menu.window.log`), and a journey on a quiet box
+  // lands there. The wait is on the close as a fact, never on the clock.
+  await expect(page.getByTestId('tree-group-suite')).toHaveCount(0)
 
   // default grouping (Suites): the parity law skips "Unknown" wrapper
   // levels, so the seeded suite label IS the root (all results labeled)
@@ -190,9 +199,24 @@ test('split + fill (items 3+4): the divider resizes the LEFT pane, width persist
   ]) {
     await page.setViewportSize(vp)
     await page.goto('/projects/demo/testruns')
-    // each iteration measures from the DEFAULT split (the previous
-    // iteration persists its drag — clear it so the fill law sees 460px)
-    await page.evaluate(() => localStorage.removeItem('tor.report.treeWidth'))
+    // each iteration measures from the DEFAULT split (the fill law is
+    // PANE-relative and holds from any pick; the default follows the
+    // pane). The previous iteration's pick (240px after its Home key)
+    // persists in the prefs store's DEVICE bucket under `split.report`
+    // (`composables/useSplitWidth.ts`: the surface's storage key names
+    // that registry entry), so the entry is cleared the way the store's
+    // `resetLayout` does (`stores/prefs.ts`): the same bucket read
+    // `tests/badgesAndNav.spec.ts` uses. The old `tor.report.treeWidth`
+    // key is a LEGACY key the store migrated once (`stores/prefs.ts`,
+    // LEGACY_MAP): nothing reads it any more.
+    await page.evaluate(() => {
+      const KEY = 'testorama.prefs.v1:device'
+      const raw = localStorage.getItem(KEY)
+      if (!raw) return
+      const bucket = JSON.parse(raw) as { values?: Record<string, unknown> }
+      delete bucket.values?.['split.report']
+      localStorage.setItem(KEY, JSON.stringify(bucket))
+    })
     await appReady(page)
     await page.locator('a.ref', { hasText: 'ci-nightly#1' }).click()
     await expect(page.getByTestId('testrun-report')).toBeVisible()
@@ -249,13 +273,19 @@ test('split + fill (items 3+4): the divider resizes the LEFT pane, width persist
     await page.mouse.up()
     await expect(split).toHaveAttribute('aria-valuenow', String(target))
 
-    // keyboard ±32 + the localStorage persistence law (ArrowRight at the
-    // cap stays at the cap — the clamp is the truth, not the +32)
+    // keyboard ±32 + the persistence law: the pick lands in the prefs
+    // store's DEVICE bucket under `split.report` (the write is
+    // synchronous: `stores/prefs.ts`, `set` -> `writeBucket`), and the
+    // reloaded page answers with it
     await split.focus()
     await page.keyboard.press('ArrowRight')
     const stored = String(Math.min(target + 32, SPLIT_MAX))
     await expect(split).toHaveAttribute('aria-valuenow', stored)
-    expect(await page.evaluate(() => localStorage.getItem('tor.report.treeWidth'))).toBe(stored)
+    const storedPick = await page.evaluate(() => {
+      const bucket = JSON.parse(localStorage.getItem('testorama.prefs.v1:device') ?? '{}') as { values?: Record<string, unknown> }
+      return bucket.values?.['split.report']
+    })
+    expect(String(storedPick), 'the pick persists in the device bucket (split.report)').toBe(stored)
     await page.reload()
     await expect(page.getByTestId('report-split')).toHaveAttribute('aria-valuenow', stored)
 
@@ -285,6 +315,10 @@ test('tag/label popup (item 11): Copy + Filter — Filter composes the token int
   // label.story chip (fix-filter-round-2: the model is RSQL now) and
   // the flat list narrows to the story's result
   await pop.getByTestId('tlp-filter').click()
+  // the Filter action closed the popup: a fact waited on before the
+  // reopen below (a click inside the popover's exit fade is swallowed:
+  // the grouping-tabs journey's comment names the measurement)
+  await expect(pop).toHaveCount(0)
   // the narrow pane collapses the chip behind +N at rest; opening the
   // editing overlay (the +N click) renders every token
   await page.getByTestId('filter-overflow').click()

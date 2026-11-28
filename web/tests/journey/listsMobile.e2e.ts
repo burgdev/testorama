@@ -160,12 +160,19 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
     await page.waitForSelector('[data-testid="milestones-table"]')
     await assertScrollGate(page, 'milestones')
     await assertScrollFade(page, 'milestones', '.tbl-wrap[data-testid="milestones-table"] .tscroll[data-scroll]', 'td.namecell')
-    // the row ⋮ menu ESCAPES the contained scroller (teleported): the
-    // last row's menu must render in full at the viewport
+    // the row ⋮ menu ESCAPES the contained scroller: TorPopover
+    // teleports its panel into its own layer container
+    // (`components/ui/TorPopover.vue`), so the last row's menu renders
+    // in full at the viewport. The row menu is `TorPopover kind="menu"
+    // label="Milestone actions"` (`components/milestones/MilestonesTable.vue`):
+    // its panel carries `role="menu"` and that label, the rows are
+    // `role="menuitem"` buttons. The old `.pop.menu.teleported` selector
+    // named the hand-rolled teleport TorPopover replaced (the class is
+    // gone with it; `.pop.menu` is the content's own class today).
     await page.getByTestId(`milestone-menu-${msName}`).click()
-    const rowMenu = page.locator('.pop.menu.teleported')
+    const rowMenu = page.getByRole('menu', { name: 'Milestone actions' })
     await expect(rowMenu).toBeVisible()
-    await expect(rowMenu.getByText('Rename…')).toBeVisible()
+    await expect(rowMenu.getByRole('menuitem', { name: 'Rename…' })).toBeVisible()
     const box = await rowMenu.boundingBox()
     expect(box, 'the teleported menu has a real box').toBeTruthy()
     expect(box!.y + box!.height).toBeLessThanOrEqual(844)
