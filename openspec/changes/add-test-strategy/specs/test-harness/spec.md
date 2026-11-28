@@ -49,22 +49,24 @@ manifest with that reason.
 
 ### Requirement: The e2e fixture waits on each process once and ends its tree within a stated bound
 
-The e2e harness (`cmd/testorama/e2e_test.go`) SHALL wait on each process
-exactly once: one goroutine waits and closes a done channel, and a
-cleanup only observes that channel and never calls the wait again (a
-second concurrent `Wait()` consumes the single result of the output
-copier and then blocks for ever, which is the ten-minute hang, and
-races the first). As defence in depth, it SHALL start every process
+The e2e harness (`cmd/testorama/e2e_test.go`, and every end-to-end
+test file of that package that the change widens it to) SHALL
+wait on each process exactly once: one goroutine waits and closes a
+done channel, and a cleanup only observes that channel and never calls
+the wait again (a second concurrent `Wait()` can consume the single
+result of the output copier and leave the other call parked for good, a
+race between the two callers that is the ten-minute hang, and it races
+the first). As defence in depth, it SHALL start every process
 that has children in its own process group, end the group in its
 cleanup and bound the wait for output after the exit, within a stated
 bound, on every exit path (pass, fail, timeout).
 
-#### Scenario: A second wait is made while the first waits
-- **WHEN** a cleanup kills a command while its waiting goroutine waits
-  and a second `Wait()` is then made (the named mutant)
-- **THEN** the second call does not return inside the test-side bound
-  at the old shape (the red recorded), and with the helper no cleanup
-  calls it
+#### Scenario: A second wait is made outside the helper
+- **WHEN** a `Wait()` is planted in any harness file outside the
+  helper's one site (the named mutant)
+- **THEN** the fixture's static oracle names its line, and with no such
+  call it names none; the race itself is recorded as evidence in the
+  change's design, not asserted as a test
 
 #### Scenario: A grandchild holds the pipe (defence in depth)
 - **WHEN** a script under test leaves a child that inherited its

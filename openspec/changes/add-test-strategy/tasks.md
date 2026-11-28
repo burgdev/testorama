@@ -239,40 +239,76 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       of task 3.0. ORACLE (law
       L4): the named mutant is the concurrent second `Wait()`: kill
       while the goroutine waits, then call `Wait()` again on a
-      test-side bound; at HEAD's shape it does not return (red
-      recorded: one of the two calls never returns, ten of ten runs;
-      which one is the scheduler's), with the helper no site calls it. A
+      test-side bound; at HEAD's shape one of the two calls is left
+      unreturned (recorded as EVIDENCE, not asserted as a test: a race
+      between the two callers, seen in ten of ten runs by the lane and in
+      five of ten by the review; design 6.1); the oracle is the STATIC
+      one: a `Wait()` planted outside the helper is named by its line. A
       second, defence-in-depth check: a script that leaves a `sleep`
       holding its output and ignoring the terminate signal, the cleanup
       returns within two seconds and no `sleep` of the group remains;
       and a `-race` run of the package reports no data race in a
       cleanup.
 - [ ] 4.1b THE SAME SHAPES BEYOND THE FIXTURE (design 6.1; zone E
-      widened; found by the lane that did task 4.1 and sorted by its
-      review), in three classes. (a) THE DOUBLE-WAIT HAZARD, two sites:
-      `cmd/testorama/testo_e2e_test.go` (about `:94` to `:102` and
-      `:600` to `:608`): a goroutine's `Wait()` beside the cleanup's
-      second `Wait()`; convert them to the helper of task 4.1. (b) AN
-      UNBOUNDED OBSERVE: `cmd/testorama/tus_e2e_test.go` (about `:590`
-      to `:597`): the cleanup kills and then observes the exit channel
-      with no stated bound; give it the helper. (c) SIX SINGLE UNBOUNDED
-      WAITS of the server's old class:
-      `tus_e2e_test.go` about `:155`, `autodiscovery_e2e_test.go` about
-      `:277`, `configfile_e2e_test.go` about `:158`, `:174` and `:212`,
-      `upload_url_e2e_test.go` about `:224`, `mcp_e2e_test.go` about
-      `:892`: each takes the helper for the bound, as the server's own
-      cleanup did in task 4.1. The static oracle takes a LIST of files,
-      not one. THREE FOLD-INS from the re-check of task 4.1's fix round,
-      comment only, on this next touch of `e2e_test.go`: the rule for a
-      channel named `done` binds by NAME (any local or field so named
-      takes it), so `namesDone`'s comment must say that and not "the
-      helper's channel"; the lint directive on the helper's command
-      says "the harness's own arguments (temp dirs, ports, URLs it
-      started)", not "constant arguments"; and `noctx` may leave that
-      directive (it suppresses nothing on the linter's current version). ORACLE (law L4): the static oracle names each of the
-      nine sites at HEAD's shape and none after; with a `Wait()`
-      planted in any one of them it names the line; the whole package
-      under `-race` shows no data race.
+      widened; found by the lane that did task 4.1, sorted by its
+      review, and counted by the spot check: THIRTEEN SITES, SIXTEEN
+      NAMED LINES, fourteen `Wait()` calls and two blocking receives,
+      at `a29ac034`). Each site is cited by the function it sits in and
+      its shape; the lines are pinned to `a29ac034` and will drift.
+      (a) THE DOUBLE-WAIT HAZARD, two cleanups in
+      `cmd/testorama/testo_e2e_test.go`: a goroutine's `Wait()` beside
+      the cleanup's second `Wait()` (about `:94` to `:102` and `:600` to
+      `:608`): converted to the helper of task 4.1. (b) AN UNBOUNDED
+      OBSERVE, three cleanups that kill and then receive from the exit
+      channel with no stated bound: one in `tus_e2e_test.go` (about
+      `:590` to `:597`), and in `testo_e2e_test.go` the cleanups of
+      `TestE2ETestoRunSecondSignalAbortsGrace` and
+      `TestE2ETestoRunLiveFalseLane` (a bare receive from `done`, about
+      `:710` and `:767`): given the helper. (c) SIX SINGLE UNBOUNDED
+      WAITS of the server's old class, a terminate signal then one
+      `Wait()` with no goroutine: `tus_e2e_test.go` about `:155`,
+      `autodiscovery_e2e_test.go` about `:277`, `configfile_e2e_test.go`
+      about `:158`, `:174` and `:212`, `upload_url_e2e_test.go` about
+      `:224`, `mcp_e2e_test.go`'s `startMCP` about `:89` to `:92` (it
+      reads the command's output through a pipe: RULED, converted like
+      the others; the body's reader has returned before the cleanup, and
+      the helper's wait delay closes the pipe after the exit). Each
+      takes the helper for the bound. THE TASK SAYS WHAT THAT CHANGES:
+      the helper kills the process group with the kill signal where these
+      cleanups sent the terminate signal, and adds the one-second wait
+      delay; these cleanups run after each test body and only the temp
+      directory's removal runs after them, so nothing depends on the
+      difference; a held pipe would now surface as the wait delay's
+      error, which is the intended defence. (d) A KILL IN A TEST BODY,
+      one site: `TestE2ETusResumeAfterKill` (`tus_e2e_test.go`, about
+      `:461` to `:462`) kills the process and then calls `Wait()`
+      outside any cleanup: the body observes the helper's exit channel
+      under a bound (a select with a timer, as the other bodies do)
+      instead. The static oracle takes a LIST of files (it does since
+      `9aab8b07`, holding the fixture alone; its comment's count follows
+      this inventory). ORACLE (law L4): the static oracle names each of
+      the sixteen lines at HEAD's shape and none after; with a `Wait()`
+      planted in any one of them it names the line. ITS SECOND RULE
+      WIDENS (law L4, the named mutant): inside a closure passed to
+      `t.Cleanup`, a receive from a channel named `done` OR `exited` is
+      allowed only as a non-blocking check, a select case with a
+      default; the test bodies' selects with a timer case are bounded
+      and allowed; the named mutant is the tus cleanup's old shape
+      planted after its conversion, a kill and then a bare receive from
+      `exited`: the oracle names its line (recorded). The whole package
+      under `-race` shows no data race. FOUR COMMENT-ONLY FOLD-INS from
+      the re-check of task 4.1's fix round, on this next touch of
+      `e2e_test.go`: the rule for a channel named `done` binds by NAME
+      (any local or field so named takes it), so `namesDone`'s comment
+      says that and not "the helper's channel"; the lint directive on
+      the helper's command says "the harness's own arguments (temp dirs,
+      ports, URLs it started)", not "constant arguments"; `noctx` may
+      leave that directive (it suppresses nothing on the linter's
+      current version); and the header's account of the hazard (about
+      `:128` to `:136`) and the oracle's own comment (about `:1437` to
+      `:1438`) still say "the other never does" and "10 of 10": both say
+      a race, with both tallies (ten of ten by the lane, five of ten by
+      the review).
 - [x] 4.2 The e2e build directory (LANDED 96ff7cbf with 4.1; approved
       with it): recorded in the package variable
       before the build; the package `TestMain` removes it on every exit
@@ -458,3 +494,5 @@ time); 4.3's oracle and 7.1 run on the landed tree; 1.1 last, after
 7 is NOT independent of the rest: 7.1 waits for the detector slice, and
 7.2 only for zone G. 3.0 comes before 3.1 to 3.4, 4.1 and 4.3 (their waits use the
 helper); 3.7 after the detector slice archives; 2.5 and 2.6 open with zone J; 7.3 after 7.1.
+4.1b after 4.1, before 1.1, whose one-wait paragraph (17.1) describes
+the shape across every file; its `-race` leg on a quiet box.
