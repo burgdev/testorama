@@ -31,6 +31,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -187,6 +188,17 @@ func (f formatProvider) Convert(ctx context.Context, formatID, path string) (*Co
 	if !f.p.servesFormat(formatID) {
 		return nil, &ProtocolError{PluginID: f.ID(), Detail: fmt.Sprintf("format %q is not served by this plugin", formatID)}
 	}
+	// A deliberate stop has begun (design 2.1): refused before a scratch
+	// dir is made, like every other call surface. The gate repeats at the
+	// write below: the mark may land in between, and a call written then
+	// would come back ErrStopped (counted toward nothing) — the second
+	// gate spares the write (F-10 pins it).
+	if _, st, stopping := f.p.stopGate(); stopping {
+		return nil, f.p.refusedWithoutProcess(MethodFormatConvert, st, true)
+	}
+	if hook := convertBetweenGates.Load(); hook != nil {
+		(*hook)()
+	}
 	h := f.p.host
 	scratch, err := os.MkdirTemp("", "testorama-plugin-convert-*")
 	if err != nil {
@@ -200,8 +212,14 @@ func (f formatProvider) Convert(ctx context.Context, formatID, path string) (*Co
 		releaseOnce.Do(func() { _ = os.RemoveAll(scratch) })
 	}
 	out, err := func() (*ConvertOutcome, error) {
-		pr := f.p.getProc()
+		// The gate again, at the write: the mark may have landed since.
+		pr, st, stopping := f.p.stopGate()
+		if stopping {
+			release()
+			return nil, f.p.refusedWithoutProcess(MethodFormatConvert, st, true)
+		}
 		if pr == nil {
+			release()
 			return nil, f.p.formatUnavailableError()
 		}
 		raw, err := pr.longCall(ctx, MethodFormatConvert, FormatConvertParams{
@@ -409,6 +427,13 @@ func (p *pluginState) convertTimeout() time.Duration {
 	return p.host.opts.ConvertTimeout
 }
 
+// convertBetweenGates is a TEST hook: called between Convert's two
+// stopping gates (the one before its scratch dir and the one at the
+// write), so a test can land the mark in the window the second gate
+// narrows. Nil in production; atomic because a test clears it while a
+// convert may be running.
+var convertBetweenGates atomic.Pointer[func()]
+
 // detectTimeout resolves the detect budget.
 func (p *pluginState) detectTimeout() time.Duration {
 	return p.host.opts.DetectTimeout
@@ -419,12 +444,10 @@ func (p *pluginState) detectTimeout() time.Duration {
 // timeout of the call's OWN budget feeds the hang breaker: a caller
 // whose outer context expired earlier is a cancellation, not a hang.
 func (p *pluginState) callMethod(ctx context.Context, method string, params any, budget time.Duration) (json.RawMessage, error) {
-	pr := p.getProc()
-	if pr == nil {
-		if p.curState() == StateDisabled {
-			return nil, fmt.Errorf("plugin %s: %w: %s", p.manifest.ID, ErrCircuitOpen, p.errDetail())
-		}
-		return nil, fmt.Errorf("plugin %s: %w", p.manifest.ID, ErrPluginDead)
+	pr, st, stopping := p.stopGate()
+	if pr == nil || stopping {
+		// Refused before any write, like callHook: never ErrPluginDead.
+		return nil, p.refusedWithoutProcess(method, st, stopping)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()

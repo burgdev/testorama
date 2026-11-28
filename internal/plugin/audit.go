@@ -31,6 +31,15 @@ const (
 	// manifests (design 2.2). PluginID is the NEW owner; From/To carry
 	// the old and new owner ids. A first sight writes no row.
 	AuditDetectorOwnerChanged = "detector.plugin.owner_changed"
+	// AuditDetectorConflict: a plugin type is declared by MORE than one
+	// loaded manifest (design 2.2: the id-sorted first owns it, the others
+	// read conflict). PluginID is the owner; From names the losers (comma-
+	// separated, sorted); To is the type; the detail says it in words.
+	// Written at FIRST SIGHT (a conflict is worth a row when a generation
+	// is not a change) and again on each change of the winner or the loser
+	// set against the PREVIOUS load: a conflict that resolves and returns
+	// is a new event, a second row (P-13).
+	AuditDetectorConflict = "detector.plugin.conflict"
 )
 
 // AuditEvent is one lifecycle audit row.

@@ -80,17 +80,36 @@
 //	                  detector, one primary type, Keys derived from
 //	                  status + the first message line
 //	hang              H1: detector.detect never answers
-//	late              H2: the FIRST detect answers after the call budget
-//	                  (TESTPLUGIN_DETECT_DELAY_MS, default 600); every
-//	                  later call answers at once
-//	progress-spam     H3: detect sends a progress note every 25 ms for
-//	                  TESTPLUGIN_DETECT_DELAY_MS (default 1000), then
-//	                  answers late
+//	late              H2: the FIRST detect is left unanswered when it
+//	                  arrives; it is answered (Key "late") only once the
+//	                  NEXT detect request has reached the double — after
+//	                  the host has provably abandoned it — and that next
+//	                  call is answered lawfully right after
+//	progress-spam     H3: the first detect sends a progress note every
+//	                  25 ms and keeps sending until the file
+//	                  TESTPLUGIN_SPAM_RELEASE_FILE exists (the test
+//	                  releases it once the call returned) or
+//	                  TESTPLUGIN_DETECT_DELAY_MS passed (the cap, default
+//	                  5000), then answers late
 //	wedge             H4: the first detect stops reading stdin forever
 //	                  (alive but deaf)
 //	describe-hang     H5: detector.describe never answers
 //	slow              H6: detect answers after TESTPLUGIN_DETECT_DELAY_MS
 //	crash             F1: every detect exits 1 without answering
+//	crash-once       P-10: the FIRST detect call after the plugin's
+//	                  FIRST spawn is written and then dies mid-call,
+//	                  exactly `crash` (F1's first call); every later
+//	                  call, on that process or on its respawn, answers
+//	                  lawfully, exactly `ok` — a plugin that crashes
+//	                  once and then serves (a recovery oracle's
+//	                  fixture; `crash` itself is unchanged). FIRST is
+//	                  told by the spawn counter, so TESTPLUGIN_SPAWN_FILE
+//	                  is REQUIRED: the respawn serves from its first
+//	                  call; without the file the double refuses to start
+//	                  (stderr names the variable, exit 2)
+//	exit-after-answer the sent contract (design 2.1): every detect
+//	                  answers lawfully, then exits 0 at once; the host
+//	                  must read the answer before the death
 //	nondeterministic  F3: the Key carries a per-call counter (the same
 //	                  input, different Keys across calls)
 //	garbage           G1 to G11: the detect ANSWER is garbage, selected by
@@ -152,20 +171,34 @@
 //	TESTPLUGIN_DETECTOR_GENERATION=g  the described generation (default 1)
 //	TESTPLUGIN_DETECTOR_SCHEMA=json   the described configSchema (default
 //	                                 null)
-//	TESTPLUGIN_DETECT_DELAY_MS=n      the mode's delay (see the modes)
+//	TESTPLUGIN_DETECT_DELAY_MS=n      the mode's delay (see the modes): slow
+//	                                 (H6, the lawful delay), progress-spam
+//	                                 (H3, the spam's cap)
 //	TESTPLUGIN_DETECTOR_FACT_TYPE=t   the foreign type of a garbage fact
 //	TESTPLUGIN_DETECTOR_SCHEMA_REF=u  the external reference of G15's
 //	                                 ref-external / remote-dialect describes
 //	TESTPLUGIN_DETECT_REQUEST_LOG=p   G12's recorder: every detector.detect
 //	                                 params line is appended to p
-//	TESTPLUGIN_START_DELAY_MS=n       sleep n ms before answering the
-//	                                 first initialize (a deterministic
-//	                                 Starting window; G16f)
-//	TESTPLUGIN_CLOSE_STDIN_AFTER_DESCRIBE=1
-//	                                 close stdin right after answering
-//	                                 detector.describe, so the host's
-//	                                 next write fails and the spawn
-//	                                 fails at its credential step (G16g)
+//	TESTPLUGIN_START_GATE_FILE=p      every initialize waits until the file
+//	                                 p exists before it is answered (a
+//	                                 Starting window the TEST opens and
+//	                                 closes: a probe of the window cannot
+//	                                 race it; the host's handshake
+//	                                 deadline bounds a gate never
+//	                                 opened, and the double gives
+//	                                 up after 60 s); G16f
+//	TESTPLUGIN_FAIL_AT_CREDENTIAL_STEP=1
+//	                                 on detector.describe: close stdin
+//	                                 FIRST, then answer lawfully and stay
+//	                                 alive (deaf) until the host kills
+//	                                 the process (60 s at most, then it
+//	                                 exits by itself) — the host
+//	                                 (config.deliver) meets a closed
+//	                                 pipe whatever the scheduling, so
+//	                                 the spawn fails at its credential
+//	                                 step after a VALID describe; G16g
+//	TESTPLUGIN_SPAM_RELEASE_FILE=p   the progress spam's release: it ends
+//	                                 once the file p exists (H3)
 //	TESTPLUGIN_SPAWN_FILE=p           spawn counter (incremented at each
 //	                                 initialize); with
 //	                                 TESTPLUGIN_DETECTOR_RESPAWN=drop-type
@@ -205,6 +238,20 @@ const (
 	defaultDetectorType = "failing-file"
 )
 
+// orphanGuard bounds every wait in this double that is meant to be ended
+// by the HOST — the breaker's kill, a process-group kill, a gate the test
+// opens. A double whose host never came (a SIGKILLed test binary, a kill
+// that failed) exits by itself after it instead of orphaning; every test
+// ends such a double within seconds, so the guard changes nothing a test
+// observes.
+const orphanGuard = 60 * time.Second
+
+// waitUntilKilled is that wait: block for the guard, then exit.
+func waitUntilKilled() {
+	time.Sleep(orphanGuard)
+	os.Exit(0)
+}
+
 func main() {
 	mode := os.Getenv("TESTPLUGIN_MODE")
 	id := os.Getenv("TESTORAMA_PLUGIN_ID")
@@ -219,9 +266,7 @@ func main() {
 		os.Exit(3)
 	}
 	if mode == "childsleep" {
-		for {
-			time.Sleep(time.Hour) // only a process-group kill reaches us
-		}
+		waitUntilKilled() // only a process-group kill reaches us
 	}
 	// Alpha law: canonical grammar names only (the bare 1.0.0 aliases
 	// were dropped; a manifest or handshake carrying them is refused).
@@ -237,6 +282,12 @@ func main() {
 	det := newDetectorDouble(os.Getenv("TESTORAMA_TESTPLUGIN_DETECTOR_MODE"))
 	if det.mode != "" {
 		caps = append(caps, capProviderDetector)
+	}
+	// crash-once without its spawn counter is a fixture trap, not a
+	// plugin that never recovers: refuse to start, naming the variable.
+	if det.mode == "crash-once" && det.spawnFile == "" {
+		fmt.Fprintln(os.Stderr, "testplugin: TESTORAMA_TESTPLUGIN_DETECTOR_MODE=crash-once needs TESTPLUGIN_SPAWN_FILE: without it every process counts as the first spawn and crashes on its own first call, so the plugin would look like one that never recovers")
+		os.Exit(2)
 	}
 	// TESTPLUGIN_FORMATS=1 keeps its format-surface meaning
 	// (describe/detect/convert answer); provider:results.format is
@@ -317,10 +368,7 @@ func main() {
 			_ = json.Unmarshal(req.Params, &ip)
 			hostAPI = ip.API
 			det.noteSpawn()
-			if det.startDelay > 0 {
-				time.Sleep(det.startDelay)
-				det.startDelay = 0
-			}
+			det.waitStartGate()
 			answer := api
 			if mode != "wrongapi" && hostAPI != "" && hostAPI < api {
 				answer = hostAPI
@@ -400,9 +448,7 @@ func main() {
 				// Registration is done; NOW go deaf. The next host write
 				// (transform.apply, big enough to fill the pipe) must still
 				// respect its call budget instead of wedging the writer.
-				for {
-					time.Sleep(time.Hour) // alive but deaf: stdin is never read again
-				}
+				waitUntilKilled() // alive but deaf: stdin is never read again
 			}
 		case "format.describe":
 			respond(out, req.ID, map[string]any{
@@ -508,16 +554,29 @@ func main() {
 			case "describe-hang":
 				continue
 			}
+			if det.failAtCredential {
+				// G16g: the READ end closes BEFORE the lawful answer goes out,
+				// so the host's next write (the credential step) meets a
+				// closed pipe whatever the scheduling: the close is ordered
+				// before the answer, and that write after the answer's
+				// reading. (Closing AFTER the answer raced the host's write:
+				// on a loaded box the deliver landed in the pipe first and
+				// the spawn succeeded.)
+				if err := os.Stdin.Close(); err != nil {
+					_, _ = fmt.Fprintln(os.Stderr, "testplugin: closing stdin:", err)
+					os.Exit(90)
+				}
+			}
 			if raw, ok := det.describe(); ok {
 				write(out, map[string]any{"jsonrpc": "2.0", "id": *req.ID, "result": json.RawMessage(raw)})
-			}
-			if det.closeStdinAfterDescribe {
-				// The answer is on the wire; the double stops reading for
-				// good, so the host's next write (the credential step)
-				// fails and the spawn fails after a VALID describe.
 				_ = out.Flush()
-				_ = os.Stdin.Close()
-				continue
+			}
+			if det.failAtCredential {
+				// Alive but deaf until the host's fail path kills this process.
+				// Exiting here instead would race the host's reading of the
+				// answer: a dead process turns a VALID describe into a
+				// "plugin dead" refusal row.
+				waitUntilKilled()
 			}
 		case "detector.detect":
 			det.detect(out, req.ID, req.Params)
@@ -567,9 +626,7 @@ func (a *atomicBool) Get() bool {
 // progress notifications (deadline resets); hang mode never answers.
 func convertFixture(out *bufio.Writer, id *int64, path, scratch string, cancelled *atomicBool) (map[string]any, error) {
 	if os.Getenv("TESTPLUGIN_CONVERT_HANG") == "1" {
-		for {
-			time.Sleep(time.Hour) // never answers, never progresses
-		}
+		waitUntilKilled() // never answers, never progresses
 	}
 	progressEvery := 3
 	if v := os.Getenv("TESTPLUGIN_PROGRESS_EVERY"); v != "" {
@@ -734,13 +791,21 @@ type detectorDouble struct {
 	spawnFile  string
 	respawn    string
 	logFlood   int
-	// startDelay sleeps before the first initialize answer; the double's
-	// loop is single-threaded, so it widens the host's Starting window.
-	startDelay time.Duration
-	// closeStdinAfterDescribe ends the double's reading right after its
-	// describe answer: the process stays alive until main returns, and
-	// the host's next write meets a closed pipe.
-	closeStdinAfterDescribe bool
+	// startGate is TESTPLUGIN_START_GATE_FILE: every initialize waits
+	// until the file exists before it is answered (waitStartGate), so a
+	// test owns how long the host's Starting window lasts.
+	startGate string
+	// failAtCredential is TESTPLUGIN_FAIL_AT_CREDENTIAL_STEP: a lawful
+	// describe answered after closing stdin, then deaf until killed, so
+	// the host's credential step fails after a VALID describe (G16g).
+	failAtCredential bool
+	// spamRelease is TESTPLUGIN_SPAM_RELEASE_FILE: the progress spam ends
+	// once the file exists (the test releases it) or the delay, its
+	// cap, passes (H3).
+	spamRelease string
+	// held is the late mode's first detect: read, not answered until the
+	// next request arrives (H2).
+	held *heldDetect
 
 	calls int // detector.detect calls seen (the first one misbehaves)
 	spawn int // 1-based spawn count (0 = no counter file)
@@ -768,17 +833,48 @@ func newDetectorDouble(mode string) *detectorDouble {
 	if s := os.Getenv("TESTPLUGIN_DETECTOR_SCHEMA"); s != "" {
 		d.schema = json.RawMessage(s)
 	}
-	d.startDelay = time.Duration(envInt("TESTPLUGIN_START_DELAY_MS", 0)) * time.Millisecond
-	d.closeStdinAfterDescribe = os.Getenv("TESTPLUGIN_CLOSE_STDIN_AFTER_DESCRIBE") == "1"
-	if d.delay == 0 {
-		switch mode {
-		case "late":
-			d.delay = 600 * time.Millisecond
-		case "progress-spam":
-			d.delay = time.Second
-		}
+	if d.delay == 0 && mode == "progress-spam" {
+		d.delay = 5 * time.Second // the spam's cap (H3): 5× the row's budget; the release file ends it earlier
 	}
+	d.startGate = os.Getenv("TESTPLUGIN_START_GATE_FILE")
+	d.failAtCredential = os.Getenv("TESTPLUGIN_FAIL_AT_CREDENTIAL_STEP") == "1"
+	d.spamRelease = os.Getenv("TESTPLUGIN_SPAM_RELEASE_FILE")
 	return d
+}
+
+// waitStartGate holds the initialize answer until the start gate opens:
+// with TESTPLUGIN_START_GATE_FILE set, every initialize of every spawn
+// waits for the file to exist (polled every 10 ms). The host's handshake
+// runs under its own deadline, so a gate the test never opens fails the
+// spawn there instead of wedging it; and the wait is bounded by
+// orphanGuard besides, so no double outlives a host that stopped asking.
+// Without the knob it returns at once.
+func (d *detectorDouble) waitStartGate() {
+	if d.startGate == "" {
+		return
+	}
+	deadline := time.Now().Add(orphanGuard)
+	for {
+		//nolint:gosec // TESTPLUGIN_START_GATE_FILE names a test fixture path the test itself supplies (the double only stats it)
+		if _, err := os.Stat(d.startGate); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			return // never opened: answer rather than orphan (the host gave up long before)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// released reports whether the progress spam was released: its release
+// file exists. No file configured means never (the cap alone ends it).
+func (d *detectorDouble) released() bool {
+	if d.spamRelease == "" {
+		return false
+	}
+	//nolint:gosec // TESTPLUGIN_SPAM_RELEASE_FILE names a test fixture path the test itself supplies (the double only stats it)
+	_, err := os.Stat(d.spamRelease)
+	return err == nil
 }
 
 func (d *detectorDouble) typeName() string { return "plugin:" + d.slug }
@@ -995,19 +1091,31 @@ func (d *detectorDouble) detect(out *bufio.Writer, id *int64, params json.RawMes
 	switch d.mode {
 	case "hang": // H1: never answers; keeps reading
 		return
-	case "late": // H2: the first answer arrives after the call budget
+	case "late": // H2: the first answer goes out only once the NEXT call has arrived
+		if d.held != nil {
+			// The host sent this call only after it abandoned the held one,
+			// so the held answer is late by construction, not by a clock:
+			// it reaches the host while THIS call is the pending one.
+			held := d.held
+			d.held = nil
+			respond(out, &held.id, d.keyedResult(held.gen, held.reqs, "late"))
+			_ = out.Flush()
+		}
 		if d.calls == 1 {
-			time.Sleep(d.delay)
-			answer(d.keyedResult(p.Generation, p.Requests, "late"))
+			d.held = &heldDetect{id: *id, gen: p.Generation, reqs: p.Requests}
 			return
 		}
 	case "progress-spam": // H3: progress notes must not extend the deadline (the first call)
 		if d.calls > 1 {
 			break
 		}
+		// The notes flow until the test releases the spam (after the call
+		// returned, so they provably crossed the deadline) or the cap
+		// passes — a host that let notes extend its deadline returns the
+		// late answer at the cap instead of hanging.
 		deadline := time.Now().Add(d.delay)
 		percent := 0
-		for time.Now().Before(deadline) {
+		for !d.released() && time.Now().Before(deadline) {
 			write(out, map[string]any{"jsonrpc": "2.0", "method": "progress", "params": map[string]any{
 				"id": *id, "message": "still working", "percent": percent,
 			}})
@@ -1018,15 +1126,22 @@ func (d *detectorDouble) detect(out *bufio.Writer, id *int64, params json.RawMes
 		answer(d.keyedResult(p.Generation, p.Requests, "late-after-spam"))
 		return
 	case "wedge": // H4: alive but deaf; stdin is never read again
-		for {
-			time.Sleep(time.Hour)
-		}
+		waitUntilKilled()
 	case "slow": // H6: lawful, after the configured delay
 		time.Sleep(d.delay)
 	case "crash": // F1: dies mid-detect on every call
 		fmt.Fprintln(os.Stderr, "testplugin: simulated crash mid-detect")
 		_ = out.Flush()
 		os.Exit(1)
+	case "crash-once": // P-10: the first call after the plugin's first spawn dies mid-call, exactly `crash`; every later call falls through to the lawful answer
+		if d.calls == 1 && d.spawn < 2 {
+			fmt.Fprintln(os.Stderr, "testplugin: simulated crash mid-detect")
+			_ = out.Flush()
+			os.Exit(1)
+		}
+	case "exit-after-answer": // the sent contract: the answer is on the wire, then the process is gone
+		answer(d.lawfulDetectResult(p.Generation, p.Requests, 0))
+		os.Exit(0)
 	case "nondeterministic": // F3: the same input, a different Key per call
 		answer(d.lawfulDetectResult(p.Generation, p.Requests, d.calls))
 		return
@@ -1053,6 +1168,14 @@ func (d *detectorDouble) detect(out *bufio.Writer, id *int64, params json.RawMes
 		}
 	}
 	lawful()
+}
+
+// heldDetect is a detector.detect request the double read but has not
+// answered: the late mode's first call (H2).
+type heldDetect struct {
+	id   int64
+	gen  string
+	reqs []detectReq
 }
 
 // keyedResult answers every request with the same Key (the late and

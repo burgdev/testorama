@@ -244,10 +244,13 @@ type DetectorProvider interface {
 	// the VALIDATED result. Generation is the generation the call keyed
 	// under (the plugin's current describe — the caller stores under
 	// it). A timeout is a *TimeoutError and feeds the host's hang
-	// streak; a dead or disabled plugin answers ErrPluginDead or
-	// ErrCircuitOpen; a detector with no valid describe answers
-	// ErrDetectorUnavailable; STRUCTURAL garbage and an all-invalid
-	// answer are a *ProtocolError carrying the reason. The outcome's
+	// streak; a disabled plugin answers ErrCircuitOpen; a plugin that is
+	// not running — or whose process was replaced before the write —
+	// answers ErrDetectorUnavailable wrapping ErrNotSent (nothing was
+	// sent: the caller records no outcome); a process that dies AFTER the
+	// call was written answers ErrPluginDead; a detector with no valid
+	// describe answers ErrDetectorUnavailable; STRUCTURAL garbage and an
+	// all-invalid answer are a *ProtocolError carrying the reason. The outcome's
 	// Answered and Dropped let the caller finish the content law it
 	// alone can judge (G8, G10 after its own drops).
 	Detect(ctx context.Context, detectorID string, config json.RawMessage, reqs []DetectorDetectInput) (DetectorDetectOutcome, error)
@@ -297,7 +300,7 @@ func (d detectorProvider) Detect(ctx context.Context, detectorID string, config 
 	// call would be spent).
 	p.mu.Lock()
 	pr := p.proc
-	st := p.state
+	st, stopping, cause := p.state, p.stopping, p.stopCause
 	var desc DetectorDescriptor
 	for i := range p.detectors {
 		if p.detectors[i].Desc.ID == detectorID {
@@ -310,7 +313,16 @@ func (d detectorProvider) Detect(ctx context.Context, detectorID string, config 
 		if st == StateDisabled {
 			return DetectorDetectOutcome{}, fmt.Errorf("plugin %s: %w: %s", p.manifest.ID, ErrCircuitOpen, p.errDetail())
 		}
-		return DetectorDetectOutcome{}, fmt.Errorf("plugin %s: %w", p.manifest.ID, ErrPluginDead)
+		// No live process: loaded, restarting, starting before the attach
+		// (the gap a respawn holds between a death and its next process),
+		// or stopped with a handle still held. Nothing can be written, so
+		// nothing may be counted against the plugin.
+		return DetectorDetectOutcome{}, p.detectorNotSent("the plugin is " + string(st))
+	}
+	if stopping {
+		// A deliberate stop has begun (design 2.1): no call is written to
+		// the process being ended, whatever the state still says.
+		return DetectorDetectOutcome{}, p.detectorNotSent("the plugin is stopping (the host is ending it: " + causeText(cause) + ")")
 	}
 	// ONLY a Running process is called (the review of record, W-4). The
 	// process is attached before the handshake and the describe is stored
@@ -318,7 +330,7 @@ func (d detectorProvider) Detect(ctx context.Context, detectorID string, config 
 	// by the bridge could otherwise reach a process that is still
 	// Starting and has not received its credential.
 	if st != StateRunning {
-		return DetectorDetectOutcome{}, fmt.Errorf("plugin %s: %w: the plugin is %s", p.manifest.ID, ErrDetectorUnavailable, st)
+		return DetectorDetectOutcome{}, p.detectorNotSent("the plugin is " + string(st))
 	}
 	if desc.ID == "" {
 		return DetectorDetectOutcome{}, fmt.Errorf("plugin %s: %w: detector %q", p.manifest.ID, ErrDetectorUnavailable, detectorID)
@@ -329,6 +341,12 @@ func (d detectorProvider) Detect(ctx context.Context, detectorID string, config 
 	}
 	raw, err := p.callProc(ctx, pr, MethodDetectorDetect, params)
 	if err != nil {
+		if errors.Is(err, ErrNotSent) {
+			// The process was replaced — it died — between the gate above and
+			// the write, or the write could not land: the call never reached
+			// the plugin, so it reads like every refusal before the wire.
+			return DetectorDetectOutcome{}, fmt.Errorf("%w: %w", ErrDetectorUnavailable, err)
+		}
 		return DetectorDetectOutcome{}, err
 	}
 	out, err := parseDetectAnswer(p.manifest.ID, detectorID, raw, len(params.Requests), desc.Generation, p.typeOwnership(detectorID, desc))
@@ -341,6 +359,25 @@ func (d detectorProvider) Detect(ctx context.Context, detectorID string, config 
 		p.logGarbage(fmt.Sprintf("detector.detect (%s): dropped %d of %d answered facts as content garbage", detectorID, out.Dropped, out.Answered))
 	}
 	return out, err
+}
+
+// detectorNotSent refuses a detector call before any byte reaches a
+// process — the plugin is not Running, there is no live process while it
+// respawns, or a deliberate stop has begun: ErrDetectorUnavailable, the
+// triage bridge's no-outcome arm (nothing is recorded, no breaker counts
+// it), wrapping the package's ErrNotSent so either name classifies it.
+// Never ErrPluginDead, which the bridge records as a crash: that is
+// reserved for an unplanned death after the write.
+func (p *pluginState) detectorNotSent(reason string) error {
+	return fmt.Errorf("plugin %s: %w: %w: %s", p.manifest.ID, ErrDetectorUnavailable, ErrNotSent, reason)
+}
+
+// causeText renders a stop cause for a refusal.
+func causeText(cause error) string {
+	if cause == nil {
+		return "no cause recorded"
+	}
+	return cause.Error()
 }
 
 // typeOwnership answers the predicate a fact's type must satisfy (G7):

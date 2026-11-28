@@ -18,10 +18,19 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
+
+// readLoopAfterLine is a TEST hook: called after every line the read loop
+// has handled and before it reads the next. A test sets it to deschedule
+// the loop between reads (the answered-then-exited row's delayed variant,
+// F-5). Nil in production; atomic because the loop reads it while a test
+// clears it.
+var readLoopAfterLine atomic.Pointer[func()]
 
 // maxWireLine is the per-message cap on the stdio wire (64 MiB — result
 // batches are the largest payloads). An overlong line is a protocol
@@ -49,6 +58,27 @@ type proc struct {
 	deadCh   chan struct{}
 	deathErr error
 	onNotif  func(method string, params json.RawMessage)
+	// drained closes once the read loop has finished the pipe (EOF, or a
+	// framing failure it killed the process for): every answer the process
+	// wrote before it died is then in its caller's channel, so a caller that
+	// finds the death channel closed reads the answer first (the sent
+	// contract, design 2.1).
+	drained chan struct{}
+	// exited closes once cmd.Wait has reaped the process, before the group
+	// kill and markDead: the moment the process is really gone, after
+	// whatever exit latency the plugin itself had.
+	exited chan struct{}
+	// readErr is why the read loop stopped short of EOF: the framing
+	// failure it killed the process for. nil once drained has closed means
+	// the loop read the pipe to a REAL EOF — the parent's copy of the write
+	// end was closed after Start, or no EOF could ever come. Guarded by mu,
+	// written before drained closes.
+	readErr error
+	// stopCause is set when the HOST ends this process deliberately (an
+	// operator's disable, a reload, the server's stop: markStopping). A
+	// written call the stop abandons answers ErrStopped then, never
+	// ErrPluginDead, which an unplanned death alone earns. Guarded by mu.
+	stopCause error
 
 	// negotiated is the plugin API version agreed at handshake (0 = not
 	// handshaken yet). Guarded by mu.
@@ -83,28 +113,47 @@ func spawnProcess(pluginID, exe string, args []string, env []string, log *slog.L
 		pending:    map[int64]chan *rpcResponse{},
 		longResets: map[int64]func(){},
 		deadCh:     make(chan struct{}),
+		drained:    make(chan struct{}),
+		exited:     make(chan struct{}),
 		onNotif:    onNotif,
 	}
 	p.cmd = exec.Command(exe, args...)
 	p.cmd.Env = env           // clean env: no os.Environ() anywhere
 	setNewProcessGroup(p.cmd) // own process group: kills take the whole tree
-	stdin, err := p.cmd.StdinPipe()
-	if err != nil {
-		return nil, fmt.Errorf("plugin %s: stdin pipe: %w", pluginID, err)
-	}
-	stdout, err := p.cmd.StdoutPipe()
+	// The plugin's stdout is OUR pipe, not exec's StdoutPipe. StdoutPipe
+	// registers BOTH ends with the command, and Wait closes them when the
+	// process exits: the read end under the read loop (its next read fails
+	// "file already closed") and an answer the plugin wrote before exiting,
+	// still in the pipe, is lost (F-5). Here the read loop OWNS the read end
+	// and reads to a real EOF; the parent's write end is closed right after
+	// Start (F-8 pins it: left open, no EOF could ever come and the loop
+	// would leak with both descriptors, once per spawn), so the pipe reaches
+	// EOF once the plugin (and, after the group kill, any grandchild holding
+	// it) is gone; Wait touches neither. Made BEFORE the stdin pipe, so a
+	// failure here leaves nothing to clean up.
+	stdout, stdoutW, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("plugin %s: stdout pipe: %w", pluginID, err)
+	}
+	p.cmd.Stdout = stdoutW
+	stdin, err := p.cmd.StdinPipe()
+	if err != nil {
+		_, _ = stdout.Close(), stdoutW.Close()
+		return nil, fmt.Errorf("plugin %s: stdin pipe: %w", pluginID, err)
 	}
 	p.stdin = stdin
 	p.stderr = newTailBuffer(stderrTailCap)
 	p.cmd.Stderr = p.stderr
 	if err := p.cmd.Start(); err != nil {
+		_, _ = stdout.Close(), stdoutW.Close()
+		_ = stdin.Close()
 		return nil, fmt.Errorf("plugin %s: start %s: %w", pluginID, exe, err)
 	}
+	_ = stdoutW.Close() // the child holds its own copy now; ours would keep the pipe from EOF
 	go p.readLoop(stdout)
 	go func() {
 		err := p.cmd.Wait() // reaps and reports the exit status
+		close(p.exited)
 		// Orphaned grandchildren: a plugin's children must not outlive
 		// it (spec 07 isolation). The leader is dead; anything still in
 		// its group gets killed before callers observe the death.
@@ -118,51 +167,71 @@ func spawnProcess(pluginID, exe string, args []string, env []string, log *slog.L
 // the plugin ("log" and "progress") go to onNotif / the long-call
 // deadline reset; unknown notifications are logged at debug. A scan
 // error (oversized line, I/O) kills the process: framing cannot recover.
-func (p *proc) readLoop(r io.Reader) {
+// The loop owns the read end: it closes it when the pipe is finished
+// (EOF, or the framing failure it killed the process for), and only then
+// reports drained — a real EOF, never a descriptor closed under it.
+func (p *proc) readLoop(r *os.File) {
+	defer close(p.drained) // the pipe is finished and its read end released: markDead may fail the pending calls
+	defer func() { _ = r.Close() }()
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 256<<10), maxWireLine)
 	for sc.Scan() {
-		line := sc.Bytes()
-		if len(line) == 0 {
-			continue
-		}
-		var msg struct {
-			JSONRPC string          `json:"jsonrpc"`
-			ID      *int64          `json:"id"`
-			Method  string          `json:"method"`
-			Params  json.RawMessage `json:"params"` // notifications carry their payload here
-			Result  json.RawMessage `json:"result"` // responses carry it here
-			Error   *rpcError       `json:"error"`
-		}
-		if err := json.Unmarshal(line, &msg); err != nil {
-			p.log.Warn("plugin: unreadable stdout line", "plugin", p.pluginID, "err", err.Error())
-			p.kill(fmt.Errorf("wrote a non-JSON stdout line"))
+		if len(sc.Bytes()) > 0 && !p.handleLine(sc.Bytes()) {
 			return
 		}
-		if msg.Method != "" && msg.ID == nil { // notification
-			if msg.Method == NotifProgress {
-				p.resetProgressDeadline(msg.Params)
-				continue
-			}
-			if p.onNotif != nil {
-				p.onNotif(msg.Method, msg.Params)
-			}
-			continue
-		}
-		if msg.ID == nil {
-			continue // stray frame — ignore
-		}
-		p.mu.Lock()
-		ch, ok := p.pending[*msg.ID]
-		delete(p.pending, *msg.ID)
-		p.mu.Unlock()
-		if ok {
-			ch <- &rpcResponse{JSONRPC: msg.JSONRPC, ID: *msg.ID, Result: msg.Result, Error: msg.Error}
+		if hook := readLoopAfterLine.Load(); hook != nil {
+			(*hook)()
 		}
 	}
 	if err := sc.Err(); err != nil {
+		p.mu.Lock()
+		p.readErr = err
+		p.mu.Unlock()
 		p.kill(fmt.Errorf("stdout framing failed: %w", err))
 	}
+}
+
+// handleLine dispatches one stdout line; false means the loop must stop
+// (the process was killed for a framing violation). The line's bytes are
+// the scanner's buffer: everything is consumed before the next read.
+func (p *proc) handleLine(line []byte) bool {
+	var msg struct {
+		JSONRPC string          `json:"jsonrpc"`
+		ID      *int64          `json:"id"`
+		Method  string          `json:"method"`
+		Params  json.RawMessage `json:"params"` // notifications carry their payload here
+		Result  json.RawMessage `json:"result"` // responses carry it here
+		Error   *rpcError       `json:"error"`
+	}
+	if err := json.Unmarshal(line, &msg); err != nil {
+		p.log.Warn("plugin: unreadable stdout line", "plugin", p.pluginID, "err", err.Error())
+		p.mu.Lock()
+		p.readErr = fmt.Errorf("wrote a non-JSON stdout line: %w", err)
+		p.mu.Unlock()
+		p.kill(fmt.Errorf("wrote a non-JSON stdout line"))
+		return false
+	}
+	if msg.Method != "" && msg.ID == nil { // notification
+		if msg.Method == NotifProgress {
+			p.resetProgressDeadline(msg.Params)
+			return true
+		}
+		if p.onNotif != nil {
+			p.onNotif(msg.Method, msg.Params)
+		}
+		return true
+	}
+	if msg.ID == nil {
+		return true // a stray frame is ignored
+	}
+	p.mu.Lock()
+	ch, ok := p.pending[*msg.ID]
+	delete(p.pending, *msg.ID)
+	p.mu.Unlock()
+	if ok {
+		ch <- &rpcResponse{JSONRPC: msg.JSONRPC, ID: *msg.ID, Result: msg.Result, Error: msg.Error}
+	}
+	return true
 }
 
 // resetProgressDeadline handles one plugin→host progress notification:
@@ -202,6 +271,10 @@ func (p *proc) NegotiatedAPI() string {
 // keep even the breaker's kill path hostage. The abandoned goroutine
 // stays blocked until the process dies (the breaker kill or Stop) and
 // the pipe breaks — bounded by the breaker threshold, not infinity.
+//
+// When the process dies with a write in flight, the write's own outcome
+// is what the caller may report (see the death arm below): a write that
+// completed was SENT, a failed or unreported one was not.
 func (p *proc) writeLine(ctx context.Context, line []byte) error {
 	done := make(chan error, 1)
 	go func() {
@@ -219,19 +292,37 @@ func (p *proc) writeLine(ctx context.Context, line []byte) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-p.deadCh:
-		return ErrPluginDead
+		// The process died with this write in flight or its result not
+		// yet read. The WRITE's own outcome decides what the caller may
+		// report: a write that completed was sent — the process died
+		// after it, ErrPluginDead's one lawful case — while a failed one,
+		// or one the pipe never reports within the abandon grace, never
+		// provably reached the plugin.
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(writeAbandonGrace):
+			return errWriteAbandoned
+		}
 	}
 }
 
 // call sends one JSON-RPC request and waits for its response or ctx.
 // On ctx cancellation the pending entry is removed (a late response is
 // dropped); the process keeps running — one timeout is not a kill.
+//
+// THE SENTINEL LAW (the triage seam's contract; longCall obeys it too):
+// ErrPluginDead is returned only AFTER the request was written, by a
+// process that then died before it answered. Every failure before that
+// — a process already dead when the call arrived, a write that failed or
+// was abandoned — is ErrNotSent: nothing reached the plugin, so nothing
+// is its doing.
 func (p *proc) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	p.mu.Lock()
 	if p.deathErr != nil {
 		dead := p.deathErr
 		p.mu.Unlock()
-		return nil, fmt.Errorf("plugin %s: %w (last exit: %v)", p.pluginID, ErrPluginDead, dead)
+		return nil, p.notSent(method, fmt.Errorf("the process already exited (%v)", dead))
 	}
 	p.nextID++
 	id := p.nextID
@@ -250,20 +341,20 @@ func (p *proc) call(ctx context.Context, method string, params any) (json.RawMes
 			return nil, werr
 		}
 		p.kill(fmt.Errorf("stdin write failed: %w", werr))
-		return nil, fmt.Errorf("plugin %s: %w: sending %s: %v", p.pluginID, ErrPluginDead, method, werr)
+		return nil, p.notSent(method, werr)
 	}
 
 	select {
 	case resp := <-ch:
-		if resp.Error != nil {
-			return nil, fmt.Errorf("plugin %s: %s failed: %s", p.pluginID, method, resp.Error.Error())
+		if raw, err, ok := p.settle(method, resp); ok {
+			return raw, err
 		}
-		return resp.Result, nil
+		return nil, p.deadErr(method)
 	case <-ctx.Done():
 		p.unpend(id)
 		return nil, ctx.Err()
 	case <-p.deadCh:
-		return nil, fmt.Errorf("plugin %s: %w: waiting for %s", p.pluginID, ErrPluginDead, method)
+		return p.deadSettle(method, ch)
 	}
 }
 
@@ -300,7 +391,7 @@ func (p *proc) longCall(ctx context.Context, method string, params any, budget t
 	if p.deathErr != nil {
 		dead := p.deathErr
 		p.mu.Unlock()
-		return nil, fmt.Errorf("plugin %s: %w (last exit: %v)", p.pluginID, ErrPluginDead, dead)
+		return nil, p.notSent(method, fmt.Errorf("the process already exited (%v)", dead))
 	}
 	p.nextID++
 	id := p.nextID
@@ -340,15 +431,15 @@ func (p *proc) longCall(ctx context.Context, method string, params any, budget t
 			return nil, werr
 		}
 		p.kill(fmt.Errorf("stdin write failed: %w", werr))
-		return nil, fmt.Errorf("plugin %s: %w: sending %s: %v", p.pluginID, ErrPluginDead, method, werr)
+		return nil, p.notSent(method, werr)
 	}
 
 	select {
 	case resp := <-ch:
-		if resp.Error != nil {
-			return nil, fmt.Errorf("plugin %s: %s failed: %s", p.pluginID, method, resp.Error.Error())
+		if raw, err, ok := p.settle(method, resp); ok {
+			return raw, err
 		}
-		return resp.Result, nil
+		return nil, p.deadErr(method)
 	case <-timer.C:
 		// No progress within the window: genuinely hung (or a plugin that
 		// never sends progress on a very long convert — the budget is the
@@ -361,9 +452,90 @@ func (p *proc) longCall(ctx context.Context, method string, params any, budget t
 		p.notifyCancel(id) //nolint:contextcheck // cancel rides its own bounded deadline; this ctx is done by definition
 		return nil, ctx.Err()
 	case <-p.deadCh:
-		return nil, fmt.Errorf("plugin %s: %w: waiting for %s", p.pluginID, ErrPluginDead, method)
+		return p.deadSettle(method, ch)
 	}
 }
+
+// notSent answers ErrNotSent for a request that never reached the
+// process; why names what stopped it.
+func (p *proc) notSent(method string, why error) error {
+	return fmt.Errorf("plugin %s: %w: %s: %v", p.pluginID, ErrNotSent, method, why)
+}
+
+// diedWaiting answers the one lawful ErrPluginDead: the request was
+// written and the process died before it answered, unplanned.
+func (p *proc) diedWaiting(method string) error {
+	return fmt.Errorf("plugin %s: %w: waiting for %s", p.pluginID, ErrPluginDead, method)
+}
+
+// settle reads a WRITTEN call's answer: the plugin's own answer, or the
+// JSON-RPC error it answered with. ok is false for the host's death
+// marker, which is not an answer.
+func (p *proc) settle(method string, resp *rpcResponse) (json.RawMessage, error, bool) {
+	if resp.died {
+		return nil, nil, false
+	}
+	if resp.Error != nil {
+		return nil, fmt.Errorf("plugin %s: %s failed: %s", p.pluginID, method, resp.Error.Error()), true
+	}
+	return resp.Result, nil, true
+}
+
+// deadSettle answers a WRITTEN call that finds the process dead. The
+// answer comes first: a plugin that answered and then exited is answered,
+// never dead — with both channels ready, Go's select would otherwise pick
+// between them at random (the sent contract, design 2.1). Without an
+// answer, the death's kind: the host's own deliberate stop (ErrStopped) or
+// an unplanned death (ErrPluginDead).
+func (p *proc) deadSettle(method string, ch <-chan *rpcResponse) (json.RawMessage, error) {
+	select {
+	case resp := <-ch:
+		if raw, err, ok := p.settle(method, resp); ok {
+			return raw, err
+		}
+	default:
+	}
+	return nil, p.deadErr(method)
+}
+
+// deadErr answers a written call whose process died without answering it:
+// ErrStopped when the host stopped the process deliberately (which is
+// ErrNotSent for a breaker's purposes: nothing is the plugin's doing), and
+// only for an unplanned death ErrPluginDead.
+func (p *proc) deadErr(method string) error {
+	p.mu.Lock()
+	cause := p.stopCause
+	p.mu.Unlock()
+	if cause != nil {
+		return fmt.Errorf("plugin %s: %w: %w: waiting for %s (the host stopped the process: %v)", p.pluginID, ErrStopped, ErrNotSent, method, cause)
+	}
+	return p.diedWaiting(method)
+}
+
+// markStopping records that the HOST is ending this process deliberately
+// (an operator's disable, a reload, the server's stop). From here on a
+// written call the stop abandons answers ErrStopped, never ErrPluginDead.
+// Idempotent: the first cause stays.
+func (p *proc) markStopping(cause error) {
+	p.mu.Lock()
+	if p.stopCause == nil {
+		p.stopCause = cause
+	}
+	p.mu.Unlock()
+}
+
+// errWriteAbandoned is writeLine's answer when the process died with a
+// write in flight and the pipe did not report the write's fate within
+// the abandon grace. Real processes almost never reach it: the kernel
+// fails a pipe write at once once the dead process's end is closed, and
+// exec.Cmd.Wait closes the host's end of stdin before markDead runs,
+// which unblocks a pending write at once. The grace is the fallback for a
+// pipe some other process still holds open; then the request may not have
+// reached the plugin, and is reported as not sent.
+var errWriteAbandoned = errors.New("the process exited while the request was being written")
+
+// writeAbandonGrace bounds that wait.
+const writeAbandonGrace = time.Second
 
 // notifyCancel best-effort sends the cancel notification for one call
 // id (bounded: a deaf plugin must not wedge the cancel path — the
@@ -383,10 +555,22 @@ func (p *proc) unpend(id int64) {
 	p.mu.Unlock()
 }
 
-// markDead transitions the process to dead exactly once: all pending
-// calls fail with ErrPluginDead. The supervisor learns via deadCh.
+// markDead transitions the process to dead exactly once. The read loop
+// gets its moment to finish the pipe FIRST (drained): every answer the
+// process wrote before dying is then in its caller's channel, and the
+// caller reads the answer before the death (the sent contract — a
+// answered call is never a death). Swapping the pending table before the
+// loop ran would drop an answer still sitting in the pipe. The wait is
+// bounded: a pipe some other process still holds open never reaches EOF.
+// Then every pending call fails with the death's kind — ErrStopped for a
+// deliberate stop, ErrPluginDead for an unplanned death — and the
+// supervisor learns via deadCh.
 func (p *proc) markDead(err error) {
 	p.deadOnce.Do(func() {
+		select {
+		case <-p.drained:
+		case <-time.After(writeAbandonGrace):
+		}
 		p.mu.Lock()
 		p.deathErr = err
 		pending := p.pending
@@ -394,7 +578,14 @@ func (p *proc) markDead(err error) {
 		p.mu.Unlock()
 		close(p.deadCh)
 		for id, ch := range pending {
-			ch <- &rpcResponse{ID: id, Error: &rpcError{Code: rpcCodeInternal, Message: ErrPluginDead.Error()}}
+			// The marker rides only into an empty slot: a slot that holds the
+			// plugin's real answer keeps it (the caller reads the answer
+			// first, deadSettle), and a caller that already left by another
+			// arm would otherwise leave this send waiting forever.
+			select {
+			case ch <- &rpcResponse{ID: id, died: true, Error: &rpcError{Code: rpcCodeInternal, Message: ErrPluginDead.Error()}}:
+			default:
+			}
 		}
 	})
 }

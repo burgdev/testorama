@@ -134,7 +134,7 @@ var registryCapabilities = []CapabilitySpec{
 		Role: RoleProvider, Resource: "triage", Qualifier: "detector",
 		Methods:     []string{MethodDetectorDescribe, MethodDetectorDetect},
 		Since:       "1.2.0",
-		Description: "Defect detection producer: the manifest declares its detectors (detectors:, holding ids, plugin:<slug> types and roles, known at load time before any process speaks); describe (once per spawn) repeats each type's role and adds confidence, the formula generation, the needs and the config schema; detect answers KEYS for a batch of failures. Only the declared needs cross the wire (never a result, project, org or case id, never a stored hash); the host alone hashes. Bounded by the call budget: a progress notification never extends a detect call; three consecutive hangs, crashes or refused describes disable the plugin.",
+		Description: "Defect detection producer: the manifest declares its detectors (detectors:, holding ids, `plugin:<slug>` types and roles, known at load time before any process speaks); describe (once per spawn) repeats each type's role and adds confidence, the formula generation, the needs and the config schema; detect answers KEYS for a batch of failures. Only the declared needs cross the wire (never a result, project, org or case id, never a stored hash); the host alone hashes. Bounded by the call budget: a progress notification never extends a detect call; three consecutive hangs, crashes or refused describes disable the plugin.",
 	},
 }
 

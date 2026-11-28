@@ -233,39 +233,87 @@ func waitRunning(t *testing.T, h *Host) {
 	waitUntil(t, 10*time.Second, func() bool { return detState(h) == StateRunning }, "recovery to running")
 }
 
-// stateLog records the type states a concurrent observer saw a declared
-// type read while a host settled (the arc itself — restarting, restarting,
-// disabled — is asserted on the audit trail, which cannot miss a window).
+// arcBackoff is the restart delay the describe-arc rows run with: about a
+// second, so each restart shows the declared type `down` for ~200 samples
+// of the 5 ms poller below — a sample cannot miss it by scheduling.
+const arcBackoff = time.Second
+
+// stateLog records the type states a concurrent reader saw a declared type
+// take while a host settled. It carries ONE claim, the TRANSIENT state, and
+// only against a window the test holds open for it (arcBackoff). The arc's
+// ORDER is the audit trail's — its rows are written on the transitions
+// themselves — and its END is the snapshot's after Start returned, which is
+// stable: neither is sampled. (Two earlier shapes were wrong: a 150 ms
+// window could be missed by the poller on a loaded box, and an arc DERIVED
+// from the audit rows could not see a host that declares `restarting` and
+// never enters it — the rows precede the state change. The oracles review
+// proved the second by mutation.)
 type stateLog struct {
 	mu         sync.Mutex
 	typeStates map[DetectorTypeState]bool
+	samples    int
 }
 
+// recordStates starts the poller and answers a stop function that also
+// waits for it to exit.
 func recordStates(h *Host) (*stateLog, func()) {
 	sl := &stateLog{typeStates: map[DetectorTypeState]bool{}}
 	stop := make(chan struct{})
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		for {
 			select {
 			case <-stop:
 				return
 			default:
 			}
-			if _, ts, ok := h.DetectorSnapshot().Type("plugin:failing-file"); ok {
-				sl.mu.Lock()
-				sl.typeStates[ts.State] = true
-				sl.mu.Unlock()
-			}
+			sl.sample(h)
 			time.Sleep(5 * time.Millisecond)
 		}
 	}()
-	return sl, func() { close(stop) }
+	return sl, func() { close(stop); <-done }
+}
+
+func (sl *stateLog) sample(h *Host) {
+	if _, ts, ok := h.DetectorSnapshot().Type("plugin:failing-file"); ok {
+		sl.mu.Lock()
+		sl.typeStates[ts.State] = true
+		sl.samples++
+		sl.mu.Unlock()
+	}
 }
 
 func (sl *stateLog) sawType(s DetectorTypeState) bool {
 	sl.mu.Lock()
 	defer sl.mu.Unlock()
 	return sl.typeStates[s]
+}
+
+// seen renders what the poller read, for a failure message.
+func (sl *stateLog) seen() string {
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+	states := make([]string, 0, len(sl.typeStates))
+	for s := range sl.typeStates {
+		states = append(states, string(s))
+	}
+	sort.Strings(states)
+	return fmt.Sprintf("%d samples, states %v", sl.samples, states)
+}
+
+// assertArcTypeStates closes a describe-arc row's type-state claim: the
+// declared type READ `down` while the plugin restarted (sampled against the
+// window arcBackoff holds open), and the snapshot — stable once Start
+// returned — reads it `disabled` after the breaker.
+func assertArcTypeStates(t *testing.T, h *Host, sl *stateLog) {
+	t.Helper()
+	if !sl.sawType(DetectorStateDown) {
+		t.Fatalf("while restarting the declared type must read down (transient): %s", sl.seen())
+	}
+	if tr := mustType(t, h, "plugin:failing-file"); tr.State != DetectorStateDisabled {
+		t.Fatalf("after the breaker the declared type must read disabled on the snapshot, got %s", tr.State)
+	}
 }
 
 // describeRefusalStates lists, in order, the state each refused
@@ -653,6 +701,105 @@ func TestDetectorOwnerRemovedRecompute(t *testing.T) {
 	}
 }
 
+// conflictRows lists the audit sink's detector.plugin.conflict rows.
+func conflictRows(sink *auditSink) []AuditEvent {
+	var out []AuditEvent
+	for _, e := range sink.events() {
+		if e.Action == AuditDetectorConflict {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// A conflict is worth an audit row at FIRST SIGHT, unlike a generation
+// (P-13, the master's ruling on the docs lane's finding): on a load where a
+// type has more than one declarer, one row per conflicted type names the
+// owner and the losers; it repeats on each change of the winner or the
+// loser set against the PREVIOUS load (a conflict that resolves and
+// returns is a new event, a second row); a reload that changes nothing
+// writes nothing; and when the loser leaves, the removal's owner_changed
+// row is written and no conflict row is.
+func TestDetectorConflictAuditRow(t *testing.T) {
+	root := dupRoot(t)
+	load := func(sink *auditSink, prev *Host) *Host {
+		t.Helper()
+		h := NewHost(dupOptions(root), nil, sink.record)
+		t.Cleanup(func() { h.Stop(context.Background()) })
+		if prev != nil {
+			h.InheritDetectorOwners(prev)
+		}
+		if err := h.Load(context.Background()); err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		return h
+	}
+	// A first load with two declarers: exactly one row, naming the winner
+	// (the id-sorted first) and the loser, targeted at the type.
+	sink1 := &auditSink{}
+	h1 := load(sink1, nil)
+	if rows := conflictRows(sink1); len(rows) != 1 || rows[0].PluginID != "acme.aaa" || rows[0].From != "acme.bbb" || rows[0].To != "plugin:dup" ||
+		!strings.Contains(rows[0].Detail, "acme.aaa") || !strings.Contains(rows[0].Detail, "acme.bbb") {
+		t.Fatalf("a first load with two declarers writes exactly one conflict row naming the owner and the loser: %+v", rows)
+	}
+	if sink1.contains(AuditDetectorOwnerChanged) {
+		t.Fatalf("a first sight is not a change: %v", sink1.actions())
+	}
+	h1.Stop(context.Background())
+
+	// The same set reloaded: nothing.
+	sink2 := &auditSink{}
+	h2 := load(sink2, h1)
+	if n := len(conflictRows(sink2)); n != 0 {
+		t.Fatalf("a reload that changes nothing repeats no conflict row: %d (%v)", n, sink2.actions())
+	}
+	if sink2.contains(AuditDetectorOwnerChanged) {
+		t.Fatalf("no owner changed: %v", sink2.actions())
+	}
+	h2.Stop(context.Background())
+
+	// The loser leaves: the removal's owner_changed row as today, and no
+	// conflict row (one declarer is not a conflict).
+	if err := os.RemoveAll(filepath.Join(root, "aaa")); err != nil {
+		t.Fatal(err)
+	}
+	sink3 := &auditSink{}
+	h3 := load(sink3, h2)
+	if n := countActions(sink3, AuditDetectorOwnerChanged); n != 1 {
+		t.Fatalf("the removal writes its owner_changed row: %d (%v)", n, sink3.actions())
+	}
+	if n := len(conflictRows(sink3)); n != 0 {
+		t.Fatalf("one declarer is not a conflict: %d rows", n)
+	}
+	h3.Stop(context.Background())
+
+	// A new declarer beside the owner: the loser set changed, so one row.
+	writePlugin(t, root, "ccc", fmt.Sprintf(dupManifestTmpl, "acme.ccc", "CCC"), testPluginBin, "testplugin")
+	sink4 := &auditSink{}
+	h4 := load(sink4, h3)
+	if rows := conflictRows(sink4); len(rows) != 1 || rows[0].PluginID != "acme.bbb" || rows[0].From != "acme.ccc" || rows[0].To != "plugin:dup" {
+		t.Fatalf("a changed loser set writes one row for the type: %+v", rows)
+	}
+
+	// Resolved, then back: the same winner and the same loser set as the
+	// row before, but each load is judged against the PREVIOUS one, so
+	// the return is a new event and writes a second row.
+	if err := os.RemoveAll(filepath.Join(root, "ccc")); err != nil {
+		t.Fatal(err)
+	}
+	sink5 := &auditSink{}
+	h5 := load(sink5, h4)
+	if n := len(conflictRows(sink5)); n != 0 || sink5.contains(AuditDetectorOwnerChanged) {
+		t.Fatalf("a resolved conflict writes nothing: %d rows, %v", n, sink5.actions())
+	}
+	writePlugin(t, root, "ccc", fmt.Sprintf(dupManifestTmpl, "acme.ccc", "CCC"), testPluginBin, "testplugin")
+	sink6 := &auditSink{}
+	load(sink6, h5)
+	if rows := conflictRows(sink6); len(rows) != 1 || rows[0].PluginID != "acme.bbb" || rows[0].From != "acme.ccc" || rows[0].To != "plugin:dup" {
+		t.Fatalf("a conflict that resolves and returns is a new event, a second row: %+v", rows)
+	}
+}
+
 // --- the derived config key --------------------------------------------------------
 
 // The key is DERIVED, never typed: p- plus the first 16 lowercase hex
@@ -876,13 +1023,15 @@ func TestDetectorDescribeValidationTable(t *testing.T) {
 }
 
 // describeArc boots a describe-garbage double through the real wire and
-// returns the audit sink, the type states a concurrent observer saw while
-// the arc ran, and Start's error.
-func describeArc(t *testing.T, variant string) (*auditSink, *stateLog, error) {
+// returns the host, the audit sink, the type states a concurrent reader saw
+// while the arc ran, and Start's error. The backoff is the test's:
+// arcBackoff for a row that asserts the transient state (the poller's
+// window), less for a row that does not.
+func describeArc(t *testing.T, variant string, backoff time.Duration) (*Host, *auditSink, *stateLog, error) {
 	t.Helper()
 	sink := &auditSink{}
 	h := detectorHost(t, "describe-garbage", map[string]string{"TESTPLUGIN_DETECTOR_GARBAGE": variant}, func(o *Options) {
-		o.Backoff = 150 * time.Millisecond
+		o.Backoff = backoff
 	}, nil, sink)
 	if err := h.Load(context.Background()); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -893,7 +1042,7 @@ func describeArc(t *testing.T, variant string) (*auditSink, *stateLog, error) {
 	if len(h.DetectorProviders()) != 0 {
 		t.Fatal("a plugin whose describe was refused is never served for detection")
 	}
-	return sink, sl, err
+	return h, sink, sl, err
 }
 
 // G13: a describe name, description or warning over its cap (80, 400,
@@ -909,7 +1058,7 @@ func TestDetectorAdversaryG13DescribeTextBounds(t *testing.T) {
 	}
 	for variant, field := range rows {
 		t.Run(variant, func(t *testing.T) {
-			sink, sl, err := describeArc(t, variant)
+			h, sink, sl, err := describeArc(t, variant, arcBackoff)
 			pe := protocolErr(t, err)
 			if !strings.Contains(pe.Error(), MethodDetectorDescribe) || !strings.Contains(pe.Error(), field) {
 				t.Fatalf("refusal must name the method and the field %q: %v", field, pe)
@@ -917,9 +1066,10 @@ func TestDetectorAdversaryG13DescribeTextBounds(t *testing.T) {
 			if n := countActions(sink, AuditDetectorDescribeRejected); n != 3 {
 				t.Fatalf("describe refusals = %d, want 3 (one per spawn): %v", n, sink.actions())
 			}
-			if !sl.sawType(DetectorStateDown) && !sl.sawType(DetectorStateUnavailable) {
-				t.Fatal("during the arc the declared type must read transient (down or unavailable)")
-			}
+			// The declared type follows the same arc on the REAL snapshot:
+			// transient (down) while the plugin restarts between the
+			// refusals, disabled only once the breaker opened.
+			assertArcTypeStates(t, h, sl)
 		})
 	}
 }
@@ -929,7 +1079,7 @@ func TestDetectorAdversaryG13DescribeTextBounds(t *testing.T) {
 // detection, and it restarts transient three times before the host
 // breaker disables it (design 2.1's arc — never an expiry fallback).
 func TestDetectorDescribeTypeOutsideManifestFollowsTheArc(t *testing.T) {
-	sink, sl, err := describeArc(t, "type-outside-manifest")
+	h, sink, sl, err := describeArc(t, "type-outside-manifest", arcBackoff)
 	pe := protocolErr(t, err)
 	if !strings.Contains(pe.Error(), "plugin:other") {
 		t.Fatalf("refusal must name the undeclared type: %v", pe)
@@ -944,15 +1094,16 @@ func TestDetectorDescribeTypeOutsideManifestFollowsTheArc(t *testing.T) {
 	if got := strings.Join(describeRefusalStates(sink), ","); got != "restarting,restarting,disabled" {
 		t.Fatalf("the arc must pass through restarting between the refusals, then disable: %s", got)
 	}
-	if !sl.sawType(DetectorStateDown) {
-		t.Fatal("while restarting the declared type must read down (transient)")
-	}
+	// The declared type reads the arc on the REAL snapshot: down
+	// (transient) while the plugin restarts — polled across the window
+	// arcBackoff holds open — disabled once the breaker opened.
+	assertArcTypeStates(t, h, sl)
 }
 
 // A plugin cannot claim a refinement edge (RULING R6): the describe is
 // refused naming the field.
 func TestDetectorDescribeRefinesRefused(t *testing.T) {
-	sink, _, err := describeArc(t, "refines")
+	_, sink, _, err := describeArc(t, "refines", 50*time.Millisecond)
 	pe := protocolErr(t, err)
 	if !strings.Contains(pe.Error(), "refines") {
 		t.Fatalf("refusal must name refines: %v", pe)
@@ -1017,10 +1168,13 @@ func TestDetectorAdversaryH1DetectNeverAnswers(t *testing.T) {
 // H2: an answer after the deadline is dropped (the pending entry is
 // gone); nothing of it is stored; the next call works.
 func TestDetectorAdversaryH2LateAnswerDropped(t *testing.T) {
-	// Budget 1 s; the first answer arrives at 1.5 s — after call 1's
-	// deadline (1 s), well inside call 2's (2 s), with margin for a
-	// loaded machine.
-	h := startDetectorHost(t, "late", map[string]string{"TESTPLUGIN_DETECT_DELAY_MS": "1500"}, func(o *Options) {
+	// Budget 1 s. The double holds its first answer back until the NEXT
+	// detect request has reached it: the late line (Key "late") arrives
+	// while call 2 is the pending one, by construction — the host sent
+	// call 2 only once call 1 had returned — not by a sleep racing the
+	// deadline (a 1.5 s answer against the 1 s budget lost that race on
+	// a loaded box whenever the host's timer fired late).
+	h := startDetectorHost(t, "late", nil, func(o *Options) {
 		setDetTimeout(o, time.Second)
 	}, nil, false)
 	prov := onlyProvider(t, h)
@@ -1029,7 +1183,8 @@ func TestDetectorAdversaryH2LateAnswerDropped(t *testing.T) {
 		t.Fatalf("call 1: want a timeout with no facts, got %T %v %+v", err, err, out)
 	}
 	// The next call proceeds normally and carries only ITS OWN answers:
-	// the late line (Key "late") was dropped on arrival.
+	// the double answers call 1 late first, and that line is dropped on
+	// arrival.
 	next := detect(t, prov, twoInputs)
 	wantKeys(t, next, twoKeys...)
 	for _, r := range next.Results {
@@ -1049,13 +1204,23 @@ func TestDetectorAdversaryH2LateAnswerDropped(t *testing.T) {
 }
 
 // H3: progress spam during detect does NOT extend the deadline — the
-// call rides pr.call, never longCall (a longCall would have run past
-// the 1000 ms of spam).
+// call rides pr.call, never longCall (a longCall would have run past the
+// budget for as long as the notes kept coming).
 func TestDetectorAdversaryH3ProgressSpamDoesNotExtendDeadline(t *testing.T) {
-	// Budget 1 s against a 1 s spam window: on pr.call the deadline
-	// fires at 1 s; a longCall would have been reset by every note and
-	// returned the late answer at the spam's end instead (≥ 2 s).
-	h := startDetectorHost(t, "progress-spam", map[string]string{"TESTPLUGIN_DETECT_DELAY_MS": "1000"}, func(o *Options) {
+	// Budget 1 s against a spam the test ends, not a clock: the double
+	// sends a note every 25 ms until its release file exists — created
+	// HERE, after the call returned — or 5 s pass (the cap: a longCall
+	// host, its deadline reset by every note, returns the late answer at
+	// the cap instead of hanging). The notes therefore provably crossed
+	// the 1 s deadline whatever the scheduling. (A 1 s window against the
+	// 1 s budget left the double's loop granularity — up to 25 ms — as
+	// the whole margin: a host timer firing a few ms late accepted the
+	// late answer.) On pr.call the deadline fires at 1 s.
+	release := filepath.Join(t.TempDir(), "release")
+	h := startDetectorHost(t, "progress-spam", map[string]string{
+		"TESTPLUGIN_DETECT_DELAY_MS":   "5000",
+		"TESTPLUGIN_SPAM_RELEASE_FILE": release,
+	}, func(o *Options) {
 		setDetTimeout(o, time.Second)
 	}, nil, false)
 	prov := onlyProvider(t, h)
@@ -1066,22 +1231,25 @@ func TestDetectorAdversaryH3ProgressSpamDoesNotExtendDeadline(t *testing.T) {
 		t.Fatalf("want *TimeoutError, got %T %v", err, err)
 	}
 	// The pin is the KIND of answer (a timeout, not the late answer a
-	// longCall would have returned); the ceiling only bounds the return
-	// itself, with margin for a loaded box.
-	if el >= 1900*time.Millisecond {
+	// longCall would have returned). The ceiling is only a sanity bound
+	// under the spam's 5 s cap, loose enough for a loaded box: with the
+	// release file the call returns at its 1 s deadline, and a ceiling
+	// near it measured the box, not the host.
+	if el >= 4*time.Second {
 		t.Fatalf("the call did not return on its 1 s budget: %s", el)
 	}
 	if el < 900*time.Millisecond {
 		t.Fatalf("the call returned before its budget: %s", el)
 	}
-	// One hang is one count: the plugin keeps running. The spam window
-	// (1 s) must pass before the next call — the double answers the hung
-	// call late at its end, then serves normally.
+	// One hang is one count: the plugin keeps running.
 	if detState(h) != StateRunning {
 		t.Fatalf("state = %s after one hang, want running", detState(h))
 	}
-	time.Sleep(time.Until(start.Add(1800 * time.Millisecond)))
-	prov = onlyProvider(t, h)
+	// Release the spam: the double answers the hung call late (dropped on
+	// arrival) and serves the next call right after it.
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	wantKeys(t, detect(t, prov, twoInputs), twoKeys...)
 }
 
@@ -1128,7 +1296,7 @@ func TestDetectorAdversaryH5DescribeNeverAnswers(t *testing.T) {
 	sink := &auditSink{}
 	h := detectorHost(t, "describe-hang", nil, func(o *Options) {
 		o.HandshakeTimeout = 300 * time.Millisecond
-		o.Backoff = 200 * time.Millisecond
+		o.Backoff = arcBackoff
 	}, nil, sink)
 	if err := h.Load(context.Background()); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -1153,9 +1321,10 @@ func TestDetectorAdversaryH5DescribeNeverAnswers(t *testing.T) {
 	if got := strings.Join(describeRefusalStates(sink), ","); got != "restarting,restarting,disabled" {
 		t.Fatalf("two transient restarts, then the deterministic disable: %s", got)
 	}
-	if !sl.sawType(DetectorStateDown) {
-		t.Fatal("while restarting the declared type must read down (transient)")
-	}
+	// The declared type reads the arc on the REAL snapshot: down
+	// (transient) while the plugin restarts — polled across the window
+	// arcBackoff holds open — disabled once the breaker opened.
+	assertArcTypeStates(t, h, sl)
 	if !sink.contains(AuditCircuitOpened) {
 		t.Fatalf("the third refusal must open the host breaker: %v", sink.actions())
 	}
@@ -1174,16 +1343,22 @@ func TestDetectorAdversaryH5DescribeNeverAnswers(t *testing.T) {
 func TestDetectorAdversaryH6SlowButLawfulNotCounted(t *testing.T) {
 	// 80% of a 4 s budget: the 800 ms of headroom keeps the row from
 	// flaking on a loaded box (the review's note iii) without changing
-	// what it proves.
+	// what it proves. The premise IS an answer inside a deadline, so two
+	// clocks meet here by margin — the one injection in this file that
+	// cannot be made causal. What is asserted is the outcome (ok, not a
+	// timeout: detect fatals on one) and that the double really took its
+	// 80%; an upper bound on the elapsed time would measure only the
+	// box's load after the answer had landed.
 	h := startDetectorHost(t, "slow", map[string]string{"TESTPLUGIN_DETECT_DELAY_MS": "3200"}, func(o *Options) {
 		setDetTimeout(o, 4*time.Second)
 	}, nil, false)
 	prov := onlyProvider(t, h)
 	start := time.Now()
-	wantKeys(t, detect(t, prov, twoInputs), twoKeys...)
-	if el := time.Since(start); el < 3100*time.Millisecond || el > 3990*time.Millisecond {
-		t.Fatalf("the slow answer took %s, want about 80%% of the 4 s budget", el)
+	out := detect(t, prov, twoInputs)
+	if el := time.Since(start); el < 3100*time.Millisecond {
+		t.Fatalf("the slow answer took %s: the double did not take its 80%% of the 4 s budget", el)
 	}
+	wantKeys(t, out, twoKeys...)
 	p := h.find(detPluginID)
 	p.mu.Lock()
 	to, crash := p.consecTO, p.consec
@@ -1729,6 +1904,48 @@ func TestDetectorProvidersAndTypeStates(t *testing.T) {
 	}
 }
 
+// The type state a reader sees is design 2.1's table, pure: the host
+// state, the ownership, "has this process a valid describe" and the
+// stopping mark (THE SENT CONTRACT: a deliberate stop has begun). The wire
+// rows read the arc's transient state on a snapshot taken while the plugin
+// really was `restarting` (assertArcTypeStates); this pins every row of
+// the design's table white-box beside them, including the ones the wire
+// shows only between its own transitions, and the stopping row: down
+// whatever the host state still says, except for a conflict loser.
+func TestDetectorTypeStateIsDesign21Table(t *testing.T) {
+	for _, c := range []struct {
+		host                       State
+		owner, keyOwner, described bool
+		stopping                   bool
+		want                       DetectorTypeState
+	}{
+		{StateLoaded, true, true, false, false, DetectorStateStarting},
+		{StateStarting, true, true, false, false, DetectorStateStarting},
+		{StateRunning, true, true, true, false, DetectorStateRunning},
+		{StateRunning, true, true, false, false, DetectorStateUnavailable},
+		{StateRestarting, true, true, false, false, DetectorStateDown},
+		{StateStopped, true, true, false, false, DetectorStateDown},
+		{StateDisabled, true, true, false, false, DetectorStateDisabled},
+		{StateRunning, false, true, true, false, DetectorStateConflict},
+		{StateRunning, true, false, true, false, DetectorStateConflict},
+		{StateRestarting, false, false, false, false, DetectorStateConflict},
+		// The stopping row: a deliberate stop has begun; the host state
+		// still says running until the stop completes, and the type reads
+		// down meanwhile. Once the stop completed, the state's own row
+		// reads: an operator's disable stays disabled (deterministic), a
+		// stop reads down, a conflict loser conflict.
+		{StateRunning, true, true, true, true, DetectorStateDown},
+		{StateRunning, true, true, false, true, DetectorStateDown},
+		{StateStopped, true, true, false, true, DetectorStateDown},
+		{StateDisabled, true, true, false, true, DetectorStateDisabled},
+		{StateRunning, false, true, true, true, DetectorStateConflict},
+	} {
+		if got := detectorTypeState(c.host, c.owner, c.keyOwner, c.described, c.stopping); got != c.want {
+			t.Fatalf("detectorTypeState(%s, owner %v, keyOwner %v, described %v, stopping %v) = %s, want %s", c.host, c.owner, c.keyOwner, c.described, c.stopping, got, c.want)
+		}
+	}
+}
+
 // SpawnEpoch is monotonic per spawn: it moves on every spawn (a crash
 // and its respawn), and an unknown plugin has none.
 func TestDetectorSpawnEpochMonotonicPerSpawn(t *testing.T) {
@@ -1817,17 +2034,23 @@ func TestDetectorOnDescribeHookFiresPerValidSpawn(t *testing.T) {
 		defer mu.Unlock()
 		return append([]DetectorDescribeEvent(nil), events...)
 	}
+	// The hook fires on the supervise goroutine AFTER the state reached
+	// running (W-4: only a spawn that succeeded fires it), so "running" —
+	// what Start and waitRunning wait for — does not imply "fired": the
+	// oracle waits for the event itself, never on an ordering between the
+	// two that a loaded box can invert.
+	waitUntil(t, 5*time.Second, func() bool { return len(snapshot()) >= 1 }, "the first spawn's describe event")
 	if ev := snapshot(); len(ev) != 1 || ev[0].PluginID != detPluginID || len(ev[0].Detectors) != 1 ||
 		ev[0].Detectors[0].ID != "failing-file" || ev[0].Detectors[0].Types[0].Name != "plugin:failing-file" {
 		t.Fatalf("one validated describe per spawn: %+v", ev)
 	}
-	// A crash and its respawn: a second event (the hook runs before the
-	// state reaches running, so waitRunning already implies it).
+	// A crash and its respawn: a second event.
 	if _, err := onlyProvider(t, h).Detect(context.Background(), "failing-file", nil, twoInputs); !errors.Is(err, ErrPluginDead) {
 		t.Fatalf("want ErrPluginDead, got %v", err)
 	}
 	waitUntil(t, 5*time.Second, func() bool { return detState(h) != StateRunning }, "the crash to be detected")
 	waitRunning(t, h)
+	waitUntil(t, 5*time.Second, func() bool { return len(snapshot()) >= 2 }, "the respawn's describe event")
 	if ev := snapshot(); len(ev) != 2 {
 		t.Fatalf("a respawn fires the hook again: %d events", len(ev))
 	}
@@ -2630,23 +2853,46 @@ func TestDetectorAdversaryG16fDetectRefusesAProcessThatIsNotRunning(t *testing.T
 	// The same handle serves once running again.
 	wantKeys(t, detect(t, prov, twoInputs), twoKeys...)
 
-	// Through the wire: the plugin crashes, and while its respawn is
-	// still handshaking (the double delays its initialize) the held
-	// handle is refused and nothing reaches the process.
+	// Through the wire: the plugin crashes, and its respawn is held inside
+	// its handshake for as long as the probe needs: the double answers no
+	// initialize while a gate file is missing, and the gate was closed
+	// BEFORE the crash, so the window cannot close under the probe. (A
+	// timed window — 800 ms, once — let a loaded box finish the handshake
+	// before the probe landed.) The held handle is refused and nothing
+	// reaches the process.
+	gate := filepath.Join(t.TempDir(), "gate")
 	env2, log2 := g16Recorder(t)
-	env2["TESTPLUGIN_START_DELAY_MS"] = "800"
+	env2["TESTPLUGIN_START_GATE_FILE"] = gate
+	if err := os.WriteFile(gate, nil, 0o600); err != nil { // open: the first spawn starts at once
+		t.Fatal(err)
+	}
 	h2 := startDetectorHost(t, "crash", env2, nil, nil, false)
 	prov2 := onlyProvider(t, h2)
+	if err := os.Remove(gate); err != nil { // closed: every later spawn waits
+		t.Fatal(err)
+	}
 	if _, err := prov2.Detect(context.Background(), "failing-file", nil, twoInputs); !errors.Is(err, ErrPluginDead) {
 		t.Fatalf("the crash: want ErrPluginDead, got %v", err)
 	}
-	waitUntil(t, 5*time.Second, func() bool { return detState(h2) == StateStarting }, "the respawn to begin its handshake")
+	// The probe must land on a process that EXISTS: Starting is set before
+	// the spawn, and until the new process is attached Detect answers
+	// ErrPluginDead (no process at all — lawful, and the before-run's
+	// failure at 8/40 under load: the probe landed in that fork/exec gap).
+	// The refusal this row is about is W-4's state check on an attached,
+	// still-handshaking process, so wait for the attach; the gate holds
+	// that window open until the probe is done.
+	waitUntil(t, 5*time.Second, func() bool {
+		return detState(h2) == StateStarting && h2.find(detPluginID).getProc() != nil
+	}, "the respawn's process to be attached and still handshaking")
 	_, err = prov2.Detect(context.Background(), "failing-file", nil, twoInputs)
 	if !errors.Is(err, ErrDetectorUnavailable) {
 		t.Fatalf("a call on a respawning process: want ErrDetectorUnavailable, got %T %v", err, err)
 	}
 	if n := g16Recorded(t, log2); n != 1 {
 		t.Fatalf("only the crashing call may reach the process; %d requests were written", n)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil { // open: the handshake completes
+		t.Fatal(err)
 	}
 	waitRunning(t, h2)
 	if detState(h2) != StateRunning {
@@ -2655,13 +2901,20 @@ func TestDetectorAdversaryG16fDetectRefusesAProcessThatIsNotRunning(t *testing.T
 }
 
 // G16g: OnDetectorDescribe fires only for a spawn that SUCCEEDS. A
-// spawn that fails at the credential step (the double answers the
-// describe, then closes its stdin, so the host's next write fails) never
-// fires it. Before the fix it fired inside the describe step.
+// spawn that fails at the credential step never fires it: the double
+// answers the describe lawfully but has closed its stdin FIRST, so the
+// host's config.deliver write meets a closed pipe whatever the
+// scheduling, and it stays alive until the host's fail path kills it.
+// Before the fix it fired inside the describe step. (The knob this one
+// replaces closed stdin AFTER its answer and exited at once: the host's
+// write could land first — the spawn then succeeded and the hook fired —
+// and the exit could beat the host's reading of the answer, which turned
+// the valid describe into a refusal row. A saturated battery saw the
+// first; the stress rig that reproduced it saw both.)
 func TestDetectorAdversaryG16gOnDescribeNeverFiresForAFailedSpawn(t *testing.T) {
 	var fired atomic.Int64
 	sink := &auditSink{}
-	h := detectorHost(t, "ok", map[string]string{"TESTPLUGIN_CLOSE_STDIN_AFTER_DESCRIBE": "1"}, func(o *Options) {
+	h := detectorHost(t, "ok", map[string]string{"TESTPLUGIN_FAIL_AT_CREDENTIAL_STEP": "1"}, func(o *Options) {
 		o.Backoff = 50 * time.Millisecond
 		o.Credential = func(string) (string, map[string]string) {
 			return "smtp", map[string]string{"host": "mail.example.test"}
@@ -2672,14 +2925,28 @@ func TestDetectorAdversaryG16gOnDescribeNeverFiresForAFailedSpawn(t *testing.T) 
 		t.Fatalf("Load: %v", err)
 	}
 	err := h.Start(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "config.deliver") {
+	if err == nil || !strings.Contains(err.Error(), NotifConfigDeliver) {
 		t.Fatalf("the spawn must fail at the credential step: %v", err)
+	}
+	// ...at that step alone: the failure is not a describe refusal.
+	var dse *DetectorDescribeError
+	if errors.As(err, &dse) {
+		t.Fatalf("the describe was valid; the spawn must fail after it, not at it: %v", err)
 	}
 	if n := fired.Load(); n != 0 {
 		t.Fatalf("OnDetectorDescribe fired %d time(s) for spawns that failed at the credential step", n)
 	}
 	if n := countActions(sink, AuditDetectorDescribeRejected); n != 0 {
 		t.Fatalf("the describe was valid; %d describe refusals were recorded", n)
+	}
+	// Every attempt failed the same way — three credential failures, then
+	// the breaker — and not one spawn reached running (no started row),
+	// so the hook had three spawns to stay silent on.
+	if n := countActions(sink, AuditCircuitOpened); n != 1 {
+		t.Fatalf("circuit-opened rows = %d, want 1 (three failed spawns): %v", n, sink.actions())
+	}
+	if n := countActions(sink, AuditStarted); n != 0 {
+		t.Fatalf("started rows = %d, want 0 (no spawn reaches running): %v", n, sink.actions())
 	}
 }
 

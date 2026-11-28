@@ -149,6 +149,11 @@ type rpcResponse struct {
 	ID      int64           `json:"id"`
 	Result  json.RawMessage `json:"result,omitempty"`
 	Error   *rpcError       `json:"error,omitempty"`
+	// died marks the HOST's own answer to a pending call whose process
+	// died before answering (markDead) — never a wire frame. The request
+	// was written, so the caller reports ErrPluginDead, the same error as
+	// its death-channel arm, whichever of the two its select takes.
+	died bool
 }
 
 // rpcError is the JSON-RPC error object.

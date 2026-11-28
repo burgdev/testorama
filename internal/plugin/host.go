@@ -25,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -130,6 +131,16 @@ type Host struct {
 	// previous table through InheritDetectorOwners.
 	detOwners map[string]string
 	detKeys   map[string]string
+	// detDeclarers is, per declared type, the sorted ids of every loaded
+	// manifest that declares it (design 2.2: the id-sorted first owns it,
+	// the others read conflict). It is what the conflict audit row is
+	// written from: a conflict is worth a row at first sight, and again on
+	// each change of its winner or its loser set against the PREVIOUS load
+	// (a conflict that resolves and returns is a new event, a second row;
+	// P-13). It is handed to the next host generation with the owner
+	// table, so a reload can tell a changed conflict from an unchanged
+	// one. Guarded by mu.
+	detDeclarers map[string][]string
 
 	// heartbeats: the fan-out loop runs at most once per host.
 	heartbeating bool
@@ -229,6 +240,25 @@ type pluginState struct {
 	// after a refusal and once the process is gone): a describe belongs
 	// to the process that answered it.
 	detectors []describedDetector
+	// lastDescribe holds the DISPLAY fields of the last valid describe
+	// (design 2.1: the last valid describe is kept for display). It is
+	// written with the live describe (setDetectors) and outlives it:
+	// while the plugin is down, restarting, disabled or stopped the
+	// snapshot answers these fields in Desc, with Described false. It goes
+	// with the plugin state — a removed plugin or a changed manifest is a
+	// new state on reload — and the next valid describe replaces it.
+	lastDescribe []DetectorDescriptor
+	// stopping is set the moment the HOST begins ending this plugin's
+	// process deliberately (design 2.1, THE SENT CONTRACT: an operator's
+	// disable, a reload, the server's stop) — BEFORE the shutdown notice
+	// or the kill. From then on every call surface refuses new calls as
+	// not sent, a written call the stop abandons answers ErrStopped, the
+	// declared types read down (the table's stopping row), and no breaker
+	// counts anything. Cleared when the plugin is re-armed: a stopped host
+	// never starts again, so a reload's new state begins unmarked.
+	// stopCause rides into the error. Guarded by mu.
+	stopping  bool
+	stopCause error
 	// epoch numbers this plugin's latest spawn (SpawnEpoch).
 	epoch int64
 	// logLim bounds the plugin's log notifications (G14); logDropped
@@ -339,16 +369,18 @@ func (h *Host) Load(ctx context.Context) error {
 	// diff against the previous table writes detector.plugin.owner_changed
 	// (a first sight writes nothing).
 	typeOwners, keyOwners := detectorOwners(loaded)
+	declarers := detectorDeclarers(loaded)
 	h.mu.Lock()
-	prevOwners := h.detOwners
+	prevOwners, prevDeclarers := h.detOwners, h.detDeclarers
 	h.plugins = loaded
-	h.detOwners, h.detKeys = typeOwners, keyOwners
+	h.detOwners, h.detKeys, h.detDeclarers = typeOwners, keyOwners, declarers
 	h.mu.Unlock()
 	loadedIDs := make(map[string]bool, len(loaded))
 	for _, p := range loaded {
 		loadedIDs[p.manifest.ID] = true
 	}
 	h.auditOwnerChanges(prevOwners, typeOwners, loadedIDs)
+	h.auditDetectorConflicts(prevOwners, typeOwners, prevDeclarers, declarers)
 	return nil
 }
 
@@ -455,6 +487,11 @@ func (h *Host) Stop(ctx context.Context) {
 	h.mu.Unlock()
 
 	for _, p := range ps {
+		// Marked stopping BEFORE the stop channel closes: the supervise
+		// loop's shutdown notice follows the close, and from the mark on no
+		// call is written to the process being ended (design 2.1). The
+		// server's reload swap ends the previous generation through here too.
+		p.markStopping(errors.New("host stop"))
 		p.stopOnce.Do(func() { close(p.stopCh) })
 	}
 	done := make(chan struct{})
@@ -552,7 +589,10 @@ func (p *pluginState) supervise() {
 		case <-p.stopCh:
 			// Graceful unload: shutdown notification → grace → kill. The
 			// notify is bounded (a deaf plugin must not wedge the loop
-			// before the grace-period kill can run).
+			// before the grace-period kill can run). Stopping was marked
+			// when the stop began (Stop closes the channel after marking);
+			// marked again here for a stop channel closed by any other path.
+			p.markStopping(errors.New("host unload"))
 			nctx, nc := context.WithTimeout(context.Background(), DefaultShutdownGrace)
 			_ = pr.notify(nctx, NotifShutdown, map[string]any{})
 			nc()
@@ -741,15 +781,42 @@ func (p *pluginState) onNotification(method string, params json.RawMessage) {
 
 // callHook is the adapter path: per-call budget, timeout accounting
 // (TimeoutError counts toward the breaker), success resets the streak.
+// The process and the state are read under one lock, and a call that
+// finds no live process is refused BEFORE any write — never
+// ErrPluginDead, which is reserved for a process that died after the
+// write (the triage seam's contract; ErrNotSent).
 func (p *pluginState) callHook(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	pr := p.getProc()
-	if pr == nil {
-		if p.curState() == StateDisabled {
-			return nil, fmt.Errorf("plugin %s: %w: %s", p.manifest.ID, ErrCircuitOpen, p.errDetail())
-		}
-		return nil, fmt.Errorf("plugin %s: %w", p.manifest.ID, ErrPluginDead)
+	pr, st, stopping := p.stopGate()
+	if pr == nil || stopping {
+		return nil, p.refusedWithoutProcess(method, st, stopping)
 	}
 	return p.callProc(ctx, pr, method, params)
+}
+
+// stopGate is a call surface's gate: the live process, the state and the
+// stopping mark, read under one lock. A caller refuses as not sent when the
+// process is nil or the mark is set (design 2.1, THE SENT CONTRACT: from the
+// mark on, no call is written to the process being ended, whatever the state
+// still says through the shutdown grace).
+func (p *pluginState) stopGate() (pr *proc, st State, stopping bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.proc, p.state, p.stopping
+}
+
+// refusedWithoutProcess answers a call that found no live process, or a
+// plugin the host is stopping deliberately, with both read under the same
+// lock (stopGate): the breaker's refusal when the plugin is disabled,
+// otherwise ErrNotSent — nothing was written, whatever the state (loaded,
+// starting, restarting, stopping, stopped).
+func (p *pluginState) refusedWithoutProcess(method string, st State, stopping bool) error {
+	if st == StateDisabled {
+		return fmt.Errorf("plugin %s: %w: %s", p.manifest.ID, ErrCircuitOpen, p.errDetail())
+	}
+	if stopping {
+		return fmt.Errorf("plugin %s: %w: %s: the plugin is stopping (the host is ending it deliberately)", p.manifest.ID, ErrNotSent, method)
+	}
+	return fmt.Errorf("plugin %s: %w: %s: the plugin is %s", p.manifest.ID, ErrNotSent, method, st)
 }
 
 // callProc is callHook's budget and accounting half over a process the
@@ -843,8 +910,9 @@ func (p *pluginState) disable(err error) {
 // drops the current describe: it belongs to the process that answered
 // it, and a state change off running means that process is going or
 // gone (crash, stop, the breaker, an operator disable through the admin
-// API) — the snapshot then reads declared-but-not-described, whatever
-// the reason the plugin is not serving.
+// API) — the snapshot then reads declared-but-not-described, keeping the
+// last valid describe's display fields (lastDescribe), whatever the
+// reason the plugin is not serving.
 func (p *pluginState) setState(s State, detail string) {
 	p.mu.Lock()
 	p.state = s
@@ -998,9 +1066,17 @@ func (p *pluginState) sleep(d time.Duration) bool {
 	}
 }
 
+// deathDetail renders why a process died, with its stderr tail. It is
+// read for a dead process (after Dead, ordered by the channel) AND for a
+// live one (the restart audit row names the process that just came up),
+// so deathErr is read under the mutex it is written under: a process that
+// dies while that row is being written must not race the read.
 func (p *proc) deathDetail() string {
-	if p.deathErr != nil {
-		return p.deathErr.Error() + " " + p.StderrTail()
+	p.mu.Lock()
+	err := p.deathErr
+	p.mu.Unlock()
+	if err != nil {
+		return err.Error() + " " + p.StderrTail()
 	}
 	return p.StderrTail()
 }
@@ -1255,8 +1331,10 @@ type DetectorDescribeEvent struct {
 // DetectorRegistration is one declared detector of one LOADED plugin in
 // the describe snapshot, whatever the plugin's state. The manifest's
 // half (ids, types, roles, the derived key, ownership) is known before
-// any process speaks; the described half (Desc) exists only while the
-// process that answered it is alive.
+// any process speaks; the described half is the live describe while the
+// process that answered it is alive (Described, the whole Desc, Compiled)
+// and, once that process is gone, the display fields of the LAST VALID
+// describe kept in Desc alone (design 2.1) — see Desc.
 type DetectorRegistration struct {
 	PluginID   string
 	DetectorID string
@@ -1273,9 +1351,23 @@ type DetectorRegistration struct {
 	// KeyOwner is false when another loaded plugin's detector derives
 	// the same key (the id-sorted later one reads conflict).
 	KeyOwner bool
-	// Described: a valid describe answered and its process is alive.
+	// Described: a valid describe answered and its process is alive — the
+	// only state in which Desc is the WHOLE descriptor and Compiled is set.
 	Described bool
-	Desc      DetectorDescriptor
+	// Desc is the live describe while Described is set. While it is not —
+	// the plugin is loaded, starting, down, restarting, disabled or
+	// stopped — Desc carries the DISPLAY fields of the last valid describe
+	// (design 2.1, kept for display): the detector's name and description,
+	// and per type its confidence, strictness and warning; the id and the
+	// type names are kept to find them by. Generation, needs, configSchema
+	// and the types' role are empty: a kept copy is text for a reader (the
+	// candidates read), never a formula or a schema, and the role always
+	// comes from the manifest (Types). The copy is replaced by the next
+	// valid describe and goes with the plugin state — gone when the plugin
+	// is removed or its manifest changes (a reload rebuilds the state). A
+	// detector never described has an empty Desc: the editor shows the
+	// type name alone.
+	Desc DetectorDescriptor
 	// Compiled is the configSchema as the HOST compiled it (hermetic, one
 	// dialect, bounded in expansion; nil when the detector declares no
 	// schema). It is what a save-time path validates a config against;
@@ -1298,7 +1390,12 @@ type DetectorTypeRegistration struct {
 // plugin. The same value answers the three readers of design section 3:
 // the family adapter (Types and roles, before any process speaks), the
 // candidates read (the state column) and the save-time config path (the
-// derived-key table).
+// derived-key table). A plugin that is not running — loaded, starting,
+// down, restarting, disabled or stopped — keeps the DISPLAY fields of its
+// last valid describe in each registration's Desc (the detector's name and
+// description, per type its confidence, strictness and warning), and only
+// those: Described stays false and Compiled is nil, so a kept copy is text
+// for a reader, never a live describe (DetectorRegistration).
 type DetectorSnapshot struct {
 	Detectors []DetectorRegistration // plugin id, then manifest order
 	byKey     map[string]int         // derived key → the index of its OWNER
@@ -1350,7 +1447,8 @@ func (h *Host) DetectorSnapshot() *DetectorSnapshot {
 	for _, p := range ps {
 		p.mu.Lock()
 		descs := append([]describedDetector(nil), p.detectors...)
-		st := p.state
+		kept := append([]DetectorDescriptor(nil), p.lastDescribe...)
+		st, stopping := p.state, p.stopping
 		p.mu.Unlock()
 		for _, d := range p.manifest.Detectors {
 			producer := p.manifest.ID + "/" + d.ID
@@ -1370,13 +1468,23 @@ func (h *Host) DetectorSnapshot() *DetectorSnapshot {
 					break
 				}
 			}
+			if !reg.Described {
+				// Not live: the display fields of the LAST VALID describe this
+				// plugin state held, if it ever held one (design 2.1).
+				for i := range kept {
+					if kept[i].ID == d.ID {
+						reg.Desc = kept[i]
+						break
+					}
+				}
+			}
 			for _, t := range d.Types {
 				owner := typeOwners[t.Name] == p.manifest.ID
 				reg.Types = append(reg.Types, DetectorTypeRegistration{
 					Name:  t.Name,
 					Role:  t.Role,
 					Owner: owner,
-					State: detectorTypeState(st, owner, reg.KeyOwner, reg.Described),
+					State: detectorTypeState(st, owner, reg.KeyOwner, reg.Described, stopping),
 				})
 			}
 			if reg.KeyOwner {
@@ -1389,15 +1497,23 @@ func (h *Host) DetectorSnapshot() *DetectorSnapshot {
 }
 
 // detectorTypeState is design 2.1's table: the host state, the
-// ownership and "has this process a valid describe" → the one state a
-// reader sees. A conflict loser reads conflict whatever its process
-// does; a running plugin without a valid describe reads unavailable
-// (transient); loaded and starting read starting; restarting and
-// stopped read down; disabled reads disabled (the only deterministic
-// arm of the table besides conflict).
-func detectorTypeState(host State, owner, keyOwner, described bool) DetectorTypeState {
+// ownership, "has this process a valid describe" and the stopping mark →
+// the one state a reader sees. A conflict loser reads conflict whatever
+// its process does. The stopping row stands in while the host state still
+// says running (the shutdown notice and its grace): a plugin the host is
+// stopping deliberately reads down (transient, producer_down) before the
+// stop completes. Once it completes, the state's own row reads: an
+// operator's disable is disabled (deterministic, plugin_disabled — the
+// immediate fallback, so the mark must never soften it) and a stop reads
+// down. A running plugin without a valid describe reads unavailable
+// (transient); loaded and starting read starting; restarting and stopped
+// read down.
+func detectorTypeState(host State, owner, keyOwner, described, stopping bool) DetectorTypeState {
 	if !owner || !keyOwner {
 		return DetectorStateConflict
+	}
+	if stopping && host == StateRunning {
+		return DetectorStateDown
 	}
 	switch host {
 	case StateRunning:
@@ -1443,17 +1559,20 @@ func (h *Host) SpawnEpoch(pluginID string) int64 {
 }
 
 // InheritDetectorOwners hands the previous host generation's detector
-// ownership table to this one, so its next Load diffs against it and
-// writes detector.plugin.owner_changed when the reload changed an owner
-// (the server builds a NEW host per reload; without the hand-off every
-// load would be a first sight). Call it before Load. A host that
-// already owns a table keeps its own.
+// ownership table — and its declarer sets — to this one, so its next
+// Load diffs against them: it writes detector.plugin.owner_changed when
+// the reload changed an owner, and detector.plugin.conflict for every
+// conflict whose winner or loser set differs from the previous load's
+// (one that resolves and returns is written again; the server
+// builds a NEW host per reload; without the hand-off every load would be
+// a first sight). Call it before Load. A host that already owns a table
+// keeps its own.
 func (h *Host) InheritDetectorOwners(prev *Host) {
 	if prev == nil || prev == h {
 		return
 	}
 	prev.mu.Lock()
-	table := prev.detOwners
+	table, declarers := prev.detOwners, prev.detDeclarers
 	prev.mu.Unlock()
 	if len(table) == 0 {
 		return
@@ -1461,8 +1580,48 @@ func (h *Host) InheritDetectorOwners(prev *Host) {
 	h.mu.Lock()
 	if len(h.detOwners) == 0 {
 		h.detOwners = maps.Clone(table)
+		h.detDeclarers = maps.Clone(declarers)
 	}
 	h.mu.Unlock()
+}
+
+// auditDetectorConflicts writes detector.plugin.conflict for every type
+// this load finds declared by more than one manifest: a conflict is
+// worth a row at FIRST SIGHT, unlike a generation, which is not a change
+// (P-13, the master's ruling on the docs lane's finding — before it a
+// first boot with two plugins declaring one type wrote nothing). The row
+// names the owner (the id-sorted first) and the losers. It is written
+// again whenever the winner or the loser set of that type differs from
+// the PREVIOUS LOAD's (its declarer sets and owner table, handed over
+// with the table): a reload that changes nothing writes nothing, and a
+// conflict that resolves and returns is a new event, written again (the
+// master's ruling: each change against the previous load is a row).
+func (h *Host) auditDetectorConflicts(prevOwners, owners map[string]string, prevDeclarers, declarers map[string][]string) {
+	for _, typ := range sortedMapKeys(declarers) {
+		losers := conflictLosers(declarers[typ], owners[typ])
+		if len(losers) == 0 {
+			continue // one declarer: not a conflict
+		}
+		owner := owners[typ]
+		if prev, had := prevDeclarers[typ]; had && prevOwners[typ] == owner && slices.Equal(conflictLosers(prev, owner), losers) {
+			continue // the same conflict as the previous load declared for this type
+		}
+		h.audit(AuditDetectorConflict, owner, strings.Join(losers, ", "), typ,
+			fmt.Sprintf("detector type %s: %s owns it (the id-sorted first among the loaded manifests); also declared by %s, which read conflict (facts stored under a loser's producer ids never match: a plugin can never write another producer's identity)",
+				typ, owner, strings.Join(losers, ", ")))
+	}
+}
+
+// conflictLosers lists, sorted, the declarers of a type other than its
+// owner (a type with one declarer has none).
+func conflictLosers(declarers []string, owner string) []string {
+	losers := make([]string, 0, len(declarers))
+	for _, id := range declarers {
+		if id != owner {
+			losers = append(losers, id)
+		}
+	}
+	return losers
 }
 
 // DetectorConfigKey derives the policy key a plugin detector's config is
@@ -1474,6 +1633,25 @@ func (h *Host) InheritDetectorOwners(prev *Host) {
 func DetectorConfigKey(pluginID, detectorID string) string {
 	sum := sha256.Sum256([]byte(pluginID + "/" + detectorID))
 	return "p-" + hex.EncodeToString(sum[:])[:16]
+}
+
+// detectorDeclarers lists, per declared type, the sorted ids of the
+// loaded manifests that declare it: the set a conflict row is about.
+func detectorDeclarers(loaded []*pluginState) map[string][]string {
+	out := map[string][]string{}
+	for _, p := range loaded {
+		for _, d := range p.manifest.Detectors {
+			for _, t := range d.Types {
+				if !slices.Contains(out[t.Name], p.manifest.ID) {
+					out[t.Name] = append(out[t.Name], p.manifest.ID)
+				}
+			}
+		}
+	}
+	for typ := range out {
+		sort.Strings(out[typ])
+	}
+	return out
 }
 
 // detectorOwners computes both ownership tables over the loaded
@@ -1653,10 +1831,53 @@ func (h *Host) DetectorCompiledSchema(pluginID, detectorID string) (*jsonschema.
 	return nil, false
 }
 
+// markStopping marks the plugin and its current process with the cause,
+// the moment the host begins ending it deliberately (design 2.1, THE SENT
+// CONTRACT): before the shutdown notice or the kill. Idempotent — the
+// first cause stays. From the mark on, new calls are refused as not sent
+// (ErrNotSent; the detector surface wraps ErrDetectorUnavailable) and a
+// written call the stop abandons answers ErrStopped, never ErrPluginDead.
+func (p *pluginState) markStopping(cause error) {
+	p.mu.Lock()
+	if !p.stopping {
+		p.stopping, p.stopCause = true, cause
+	}
+	pr := p.proc
+	p.mu.Unlock()
+	if pr != nil {
+		pr.markStopping(cause)
+	}
+}
+
+// clearStopping unmarks a re-armed plugin: its next process starts clean.
+func (p *pluginState) clearStopping() {
+	p.mu.Lock()
+	p.stopping, p.stopCause = false, nil
+	p.mu.Unlock()
+}
+
 func (p *pluginState) setDetectors(d []describedDetector) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.detectors = d
+	p.lastDescribe = displayDescribe(d)
+}
+
+// displayDescribe reduces a validated describe to its display fields —
+// the detector's id, name and description, and per type its name,
+// confidence, strictness and warning — and nothing else: a kept copy is
+// text a reader sees, never a formula (generation, needs) or a schema
+// (configSchema, compiled), and the role always comes from the manifest.
+func displayDescribe(d []describedDetector) []DetectorDescriptor {
+	out := make([]DetectorDescriptor, 0, len(d))
+	for _, dd := range d {
+		keep := DetectorDescriptor{ID: dd.Desc.ID, Name: dd.Desc.Name, Description: dd.Desc.Description}
+		for _, t := range dd.Desc.Types {
+			keep.Types = append(keep.Types, DetectorTypeDescriptor{Name: t.Name, Confidence: t.Confidence, Strictness: t.Strictness, Warning: t.Warning})
+		}
+		out = append(out, keep)
+	}
+	return out
 }
 
 // describedCount answers how many detectors the current process

@@ -13,8 +13,12 @@ import (
 
 // Sentinel errors wrapped/returned by the host.
 var (
-	// ErrPluginDead: the plugin process is not running (crashed or never
-	// started). Callers apply the fail policy.
+	// ErrPluginDead: the request was written to a plugin process that
+	// then died before it answered, UNPLANNED — returned only after the
+	// request was written. A refusal before any byte reached a process is
+	// ErrNotSent, and a written call the host itself abandoned by stopping
+	// the process is ErrStopped, never this: a caller can tell a plugin
+	// that crashed from one that was merely not there or was stopped.
 	ErrPluginDead = errors.New("plugin process not running")
 	// ErrCircuitOpen: the circuit breaker tripped (N consecutive failures)
 	// and the plugin was auto-disabled. A reload or restart re-arms it.
@@ -30,11 +34,34 @@ var (
 	// fallthrough to another format, never a silent detection skip —
 	// callers surface it as a distinct 503 (review round 1).
 	ErrFormatUnavailable = errors.New("format plugin unavailable")
-	// ErrDetectorUnavailable: the plugin process is running but the named
-	// detector has no valid describe (declared, never described — the
-	// plugin negotiated below 1.2.0 — or not declared at all). Transient
-	// like ErrPluginDead: nothing was sent.
-	ErrDetectorUnavailable = errors.New("plugin detector unavailable (not described)")
+	// ErrNotSent: the call was refused before any byte reached a plugin
+	// process — the plugin is not running (loaded, starting, restarting
+	// or stopped), the handle the caller holds is no longer the live
+	// process, a respawn is in progress, or the process was replaced
+	// under the call between its gate and its write. Nothing was
+	// delivered, so nothing is the plugin's doing: transient, never
+	// counted against it. The detector surface answers it wrapped in
+	// ErrDetectorUnavailable (the triage bridge's no-outcome arm); the
+	// hook and format surfaces answer it directly.
+	ErrNotSent = errors.New("plugin request not sent")
+	// ErrDetectorUnavailable: the detector surface's refusal when no call
+	// can be served — the plugin is not Running (loaded, starting,
+	// restarting, stopping or stopped: there is no live process to call),
+	// the process was replaced before the write, a deliberate stop
+	// abandoned the written call (ErrStopped), or the plugin is running
+	// but the named detector has no valid describe (declared, never
+	// described — the plugin negotiated below 1.2.0 — or not declared at
+	// all). Every such refusal is transient and counts nothing against the
+	// plugin; the reason rides in the wrapping text, and the not-running
+	// and stopped refusals wrap ErrNotSent with it.
+	ErrDetectorUnavailable = errors.New("plugin detector unavailable")
+	// ErrStopped: the request was written, and the host then stopped the
+	// process deliberately (an operator's disable, a reload, the server's
+	// stop: design 2.1, THE SENT CONTRACT). Not sent for a breaker's
+	// purposes — nothing is the plugin's doing — and returned errors wrap
+	// ErrNotSent with it, so either name classifies it. Never returned for
+	// an unplanned death, which is ErrPluginDead.
+	ErrStopped = errors.New("plugin process stopped by the host")
 )
 
 // FormatUnavailableError names the format whose plugin cannot serve it.

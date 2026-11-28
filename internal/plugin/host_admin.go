@@ -47,6 +47,10 @@ func (h *Host) DisablePlugin(id, reason string) error {
 	case StateDisabled:
 		return nil // idempotent (breaker or a prior API disable)
 	}
+	// Marked stopping BEFORE the state and the kill (design 2.1, THE SENT
+	// CONTRACT): a written call the disable abandons answers ErrStopped,
+	// never a crash the plugin never caused.
+	p.markStopping(errors.New(reason))
 	p.setState(StateDisabled, reason)
 	// Re-read the process AFTER publishing the state: a spawn that
 	// attached mid-disable is either visible here (killed now) or caught
@@ -101,6 +105,7 @@ func (h *Host) EnablePlugin(id string) error {
 	p.state = StateLoaded
 	p.lastErr = "re-armed via admin API"
 	p.consec, p.consecTO = 0, 0
+	p.stopping, p.stopCause = false, nil // the re-armed plugin's next process starts unmarked
 	close(p.changed)
 	p.changed = make(chan struct{})
 	p.mu.Unlock()
