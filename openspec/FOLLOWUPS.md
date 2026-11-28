@@ -554,3 +554,15 @@ not. The recipes zone of the test strategy (`justfile`'s test tiers) is
 the place: a gate that runs named oracle tests should report their skip
 actions, and count them, so a bare box shows what it did not check. To
 become a task of that change when its recipes zone opens.
+
+## A data race on the e2e server's log buffer in the health-loop failure path
+
+Found by the lane that landed the test strategy's task 4.1
+(2026-11-28), outside its brief: in the e2e fixture the health-probe
+loop's failure path reads the fake server's `bytes.Buffer` of logs while
+the server's goroutine still writes to it. The buffer has no lock, and
+`String` against `WriteFrom` is a race. The whole package is clean
+under `-race` today because no test reaches that path with both
+goroutines live; a failing health probe would. A sync buffer, or a copy
+taken under a mutex, closes it. The fixture's zone when it is next
+touched.

@@ -447,7 +447,22 @@ test kills the command while its waiting goroutine waits, then calls
 `Wait()` again on a test-side bound (the deadlock cannot be asserted
 otherwise); at HEAD's shape the second call does not return inside the
 bound (red recorded), with the helper no site calls it. This mutant is
-deterministic. A second, defence-in-depth oracle: a script that spawns
+deterministic in ONE respect: at the old shape ONE of the two calls
+never returns inside the bound (ten of ten runs on 2026-11-28, with two
+data races each). WHICH one is the scheduler's choice: three of the ten
+the cleanup's call, seven the waiting goroutine's. CORRECTED by the
+lane that implemented task 4.1, on the runtime of the day (Go 1.27):
+the mechanics differ from the lines quoted above; the deadlock needs
+both callers parked before the copying goroutine's one result is sent,
+and a second caller that arrives after that result was delivered
+returns at once. The quoted lines stay as the evidence of the original
+dump. With the helper a STATIC oracle reads the fixture's own source
+and fails on any `Wait()` outside the helper's one site. THE SAME SHAPE
+SITS OUTSIDE THIS ZONE, found by the same lane:
+`cmd/testorama/testo_e2e_test.go` (about `:95` to `:101` and `:601` to
+`:607`) and `cmd/testorama/tus_e2e_test.go` (about `:591`); task 4.1b
+converts them, and the static oracle's scope widens with them. A
+second, defence-in-depth oracle: a script that spawns
 a `sleep` inheriting its output and ignoring `SIGTERM`; the cleanup
 returns within the stated bound and no process of the group remains.
 And a `-race` run of the package shows no data race in a cleanup.
@@ -881,7 +896,10 @@ so the job is right the day the pull request is opened.
   `cmd/testorama-srv/sandbox_worker_test.go`. Test files only.
 - Zone Q: `internal/query/compare_test.go`. Test file only.
 - Zone E: `cmd/testorama/e2e_test.go`,
-  `cmd/testorama/sandbox_worker_e2e_test.go`. Test files only.
+  `cmd/testorama/sandbox_worker_e2e_test.go`,
+  `cmd/testorama/testo_e2e_test.go` and `cmd/testorama/tus_e2e_test.go`
+  (the last two by task 4.1b: the same wait shape, found by the lane
+  that did task 4.1). Test files only.
 - Zone T: `internal/triage/pattern_preview_test.go`,
   `internal/triage/ingest_stamp_test.go`,
   `internal/triage/matcher_test.go` (the helper becomes a package
