@@ -297,6 +297,126 @@ detail's **related** surface uses the other anchor's stored hashes to
 list defects sharing the raise chain — two top identities, one root
 cause, one human merge call.
 
+### The detection policy: plugin types and their states
+
+The chain that uses these types is the project's **detection policy**,
+the Detection policy card in the project settings. It has four rows. A
+field on Inherit takes its value from the plane above it (the space, the
+org, the global settings, then the deployment defaults in `triage.yaml`):
+
+| Row | What it holds |
+| --- | --- |
+| **Active types** | the types whose keys are computed and stored for every failing result. A list set here replaces the inherited one; it never adds to it |
+| **Matching type** | the type matching runs under |
+| **Fallback** | the built-in window that matches while the matching type cannot |
+| **Suggestions** | what proposes a merge when nothing attaches, tried in list order |
+
+**Custom patterns run first.** A read-only note above the chain says so
+in these words: "Custom patterns run before this policy and outrank it.
+They are managed under Defects, not here." Under it sits the count of
+[custom patterns](#custom-patterns-tier-0) active on the project and,
+when any is active, the highest priority among them. A custom pattern
+is never a policy type: it is created and edited on the Defects page,
+and a replace or standalone pattern that claims a failure wins over
+any matching type, plugin or built-in.
+
+#### Plugin types in the chain
+
+A plugin detector's type is spelled `plugin:<slug>`. Every type a
+loaded plugin declares appears in the rows its role allows (a `primary`
+type as the Matching type and in Active types, a `suggest` type in
+Suggestions and Active types; never as the Fallback), whatever state the
+plugin is in. Each row wears a **state chip** (a bordered badge with the
+word inside, so color is never the only signal) and a note that says
+what the state means in that row. The plugin's own warning shows as
+text wherever the type is enabled, behind the lead-in "Plugin
+warning:". Writing a detector plugin is
+[the author's page](../developers/write-a-plugin.md#defect-detector-providers).
+
+| Chip | When it shows | The note, as the Matching type |
+| --- | --- | --- |
+| **Running** | the plugin serves the type | nothing: a running type has no note in any row |
+| **Starting** | the plugin is starting | "Plugin acme.one is starting. Failures wait for it for a while; if it is still not up, they match under the built-in fallback." |
+| **Down** | the plugin crashed and the host is restarting it, or the host is stopping it | "Plugin acme.one is down. Failures wait for it for a while; if it stays down, they match under the built-in fallback." |
+| **Unavailable** | the plugin runs but has not answered which detectors it serves | "Plugin acme.one is running, but its detectors are not available yet. Failures wait for them for a while; if they stay unavailable, they match under the built-in fallback." |
+| **Disabled** | switched off by an operator, or by the host: its breaker after three crashes or refused describes in a row, or three hung calls in a row, or a permanent error such as a changed entrypoint digest | "Plugin acme.one is disabled. Matching uses the built-in fallback until it is enabled again." |
+| **Conflict** | the type's row reads Conflict, which a collision of the derived settings key causes (the owner's own detector lost its key). A type-name conflict alone leaves the owner's row in the owner's own state and shows as the note: "Plugin acme.two declares this type too. Plugin acme.one owns it: its id sorts first." If both happen at once, the chip and that note show together. | "Plugin acme.one conflicts with plugin acme.two. Matching does not use this detector until an operator resolves the conflict." |
+| **Unregistered** | no loaded plugin declares the type | "No plugin registers this type on this server yet. Matching uses the built-in fallback until one does." |
+
+The note follows the field it sits in. In the Suggestions list the same
+states say "Suggestions skip it until it is back." (or "until it is
+up", "until they are available again", "until it is enabled again",
+"until an operator resolves the conflict", "until one does"); ticked
+in Active types without being the Matching type or a suggestion, the
+type says "It adds nothing until it is back." (and likewise). "For a
+while" is the park window: an hour by default, during which the
+failures wait and are re-asked; past it they match under the Fallback.
+
+#### What an operator sees
+
+The chip tells a reader what to do: Starting is wait and nothing more;
+Down and Unavailable are wait, and tell an operator if they persist;
+Disabled does not heal by itself (its results are already on the
+Fallback), so tell an operator or change the policy; Conflict is a setup
+an operator must fix. The operator's own view is
+the plugin status list (`GET /api/v1/plugins`: state, restarts, last
+error) and the audit log, under [Plugins
+(operating)](../self-hosting/plugins.md):
+
+- **Down** after a crash: the host restarts the plugin with backoff
+  (250 ms, doubling to 2 s) and writes `plugin.crashed`, then
+  `plugin.restarted` when it is up again. A plugin that ran stably for
+  30 seconds before crashing starts the streak anew. Three crashes or
+  refused describes in a row, or three hung calls in a row, open the
+  host's breaker (`plugin.circuit_open`): the plugin reads **Disabled**
+  for every org, and only an operator's enable brings it back.
+- **Unavailable** that persists: the plugin runs but its
+  `detector.describe` was refused, or it speaks a plugin API below
+  1.2.0. A refused describe writes `plugin.detector_describe_rejected`
+  with the field that was refused; the arc is three restarts, then
+  Disabled.
+- **Disabled** by a person: the admin API's disable, or `enabled:
+  false` in `plugins.yaml`. Either way back on starts the plugin's
+  per-org records clean (the outcome of its last calls per org, its
+  failure counts and its open circuits), so its next failure
+  classifies from its live state: the admin API's enable resets them
+  before it answers, and a `plugins.yaml` edit that re-enables the
+  plugin rebuilds the host on reload, which resets them for every
+  plugin.
+- **Two plugins, one type**: the plugin whose id sorts first owns the
+  type; the other's declaration is listed in Conflict and is never
+  served. The type's row is the owner's, in its own state, and its note
+  names the other plugin: "Plugin acme.two declares this type too.
+  Plugin acme.one owns it: its id sorts first." Remove or rename one
+  of the two and reload; the hand-over writes
+  `detector.plugin.owner_changed`.
+- **Unregistered**: the policy names a type no loaded plugin declares
+  (a removed plugin, or a misspelled id). The row stays removable and
+  the form still saves; matching uses the built-in fallback at once.
+
+The per-org breakers of the detector engine sit under that host
+breaker: a plugin that fails for one org's results does not trip
+another org's circuit, and that org's results classify under their own
+record.
+
+#### Inherited values
+
+A field on Inherit shows the same: the line under it that says where
+the value comes from carries the chips of the plugin types the
+inherited value names, with the state's note in that field's context
+and the plugin's warning, all read-only (no tick, reorder or remove
+control). They resolve from the same list of plugin types as the rows
+you can edit. While that list is loading the type reads "Checking
+whether a plugin registers this type…"; it reads Unregistered only once
+the list is in without it.
+
+A typed entry ("Add a plugin type", an id under `plugin:`) stays for a
+name no loaded plugin owns. And the note that JS detectors are off
+speaks only of JS types: "JS detectors are off on this server
+(triage.js_detectors). Ticked JS detector types are saved, but they do
+not run until an operator turns them on." A ticked plugin type is not
+affected; plugin types run whenever the plugin host runs them.
+
 ### Resolution policy details
 
 The occurrence counter is **consecutive, never cumulative**: any
