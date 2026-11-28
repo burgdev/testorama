@@ -14,10 +14,13 @@
 # surviving mutants, M13 and M14): a horizontal blank before the
 # parenthesis is the same call (`test.fail (` is `test.fail(`), and the
 # DESCRIBE form of fixme (`test.describe.fixme(`) is the same skip, one
-# annotation that skips every test in its group. Each grep below
-# tolerates the blanks, and the skip grep names both fixme forms. A
-# skip is never counted as an expected-failure annotation: the count
-# stays the count of the forms that RUN the test.
+# annotation that skips every test in its group. The re-check found one
+# more form the gate could not see, vitest's conditional skip
+# (`it.skipIf(cond)(`), in use in the tree. Each grep below tolerates
+# the blanks; the skip grep names both fixme forms, `skipIf`, the
+# `skip.each` form and `todo`, which skips the same way. A skip is never
+# counted as an expected-failure annotation: the count stays the count
+# of the forms that RUN the test.
 #
 # Law: every expected-failure annotation carries a marker comment
 # DIRECTLY ABOVE it (one contiguous `//` or `/* */` block) that holds
@@ -25,8 +28,9 @@
 #   the word  QUARANTINE
 #   a line    Reason: <why the test is red>
 #   a line    Owner:   <the change that lifts it>
-# and no `test.fixme(` / `.skip(` carries that marker (a skip is not a
-# quarantine). The count is printed.
+# and no skip (`test.fixme(`, `.skip(`, `skipIf(`, `skip.each(`,
+# `todo(`) carries that marker (a skip is not a quarantine). The count
+# is printed.
 #
 # Keep this list SHORT: an entry dies when its reason does (the
 # vocabulary gate's rule, scripts/check-vocabulary.sh): the ledger of
@@ -106,11 +110,12 @@ while IFS=: read -r file line text; do
   check_annotation "$file" "$line" "$text"
 done < <(grep -nE '\b(it|test)\.fails[[:blank:]]*\(' "${spec_files[@]}" 2>/dev/null || true)
 
-# A skip is never a quarantine (both fixme forms; a blank before the
-# parenthesis is the same call).
+# A skip is never a quarantine: both fixme forms, `.skip(` and its
+# `skipIf` / `skip.each` forms, `todo(`; a blank before the parenthesis
+# is the same call.
 while IFS=: read -r file line text; do
   check_skip "$file" "$line" "$text"
-done < <(grep -rnE --include='*.ts' '\btest\.(describe\.)?fixme[[:blank:]]*\(|\.skip[[:blank:]]*\(' web/tests web/src 2>/dev/null | grep -v 'scripts/check-quarantine.sh' || true)
+done < <(grep -rnE --include='*.ts' '\btest\.(describe\.)?fixme[[:blank:]]*\(|\.(skip(If|\.each)?|todo)[[:blank:]]*\(' web/tests web/src 2>/dev/null | grep -v 'scripts/check-quarantine.sh' || true)
 
 if [[ $status -ne 0 ]]; then
   echo "quarantine: a red without a lawful disposition: give the annotation its marker (QUARANTINE, Reason:, Owner: directly above it) or lift it (scripts/check-quarantine.sh)" >&2
