@@ -582,3 +582,18 @@ test strategy is the place: the test should work in a copy it owns (a
 temp directory with a repository of its own), or at least register the
 removal with the test's cleanup. To become a task of that change at
 its next amendment.
+
+MORE SERIOUS, found the same hour: the test writes its scratch files at
+the REPOSITORY ROOT under two names a developer uses for real: the
+ignored `testorama.toml`, and the name of the end-to-end secrets file
+that the repository's agents are told never to read. A run overwrites
+both for the length of the test and removes them in its cleanup; a run
+cut off before the cleanup leaves the scratch files behind, and a
+developer's own files under those names are gone either way. On
+2026-11-28 at 14:11 a run in the shared working tree was cut off that
+way: its scratch config was found at the root and removed by hand, and
+its output directory with it. The test has no business writing at a
+repository's root: the git fallback it exists to exercise needs only a
+repository, and a temporary one of the test's own is a repository. The
+owner should check the root of every checkout for a stub under the
+secrets file's name.
