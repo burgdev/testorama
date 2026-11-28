@@ -221,8 +221,9 @@ holding a slot SHALL NOT invoke the other slotted battery.
 #### Scenario: A holder's shell is killed
 - **WHEN** a holder's shell ends by `SIGKILL` while its children still
   run
-- **THEN** the slot stays taken until those children end, and is
-  released then
+- **THEN** the slot stays taken until those children end and is
+  released then, and a waiter is told that the holder's pid has ended
+  while its process tree holds the slot
 
 #### Scenario: A dependency of the battery
 - **WHEN** `_test-full` runs its server battery

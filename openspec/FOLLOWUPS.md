@@ -417,15 +417,17 @@ then 906 s as the box filled. The oracle lane of the fix round could
 not close the whole package in one run on a loaded box: three runs were
 cut at the ceiling with no failure, the runner only waiting on the next
 test, because the plugin test files sit late in file order. It completed
-the package by partition instead, every test once, 363 of 363. Two
-questions for whoever picks this up: whether the slowest tests (the
-seed job's, 266 s and 199 s under `-race`) earn their cost or wait on
-real clocks they could shorten; and whether the gate should size its
-ceiling per package or split the package's tiers. Until then a loaded
-CI box can time this gate out with nothing wrong in the code. ROUTED
-(the test strategy's ruling R17, 2026-11-28): the slowest tests are
-made cheaper, not given a wider ceiling, and the seed job's pair is a
-load-class budget defect for the triage owner; `just testf` gains a
+the package by partition instead, every test once, 363 of 363. MEASURED on 2026-11-28, per test under `-race` at a load of 14 to
+30: the cost is spread, each plugin and seed test taking 20 to 45 s,
+and one test is a time oracle that FAILS there,
+`TestSeedScanCostPerThousandProjects` (a discovery scan of 15.88 s
+against its 15 s pin at a load of 30; its own message says "the plugin
+leg owes a debounce"). An earlier report named a pair at 266 s and
+199 s from one loaded run; it names no test, and the measurement did
+not reproduce it. ROUTED (the test strategy's rulings R13 and R17,
+2026-11-28): the cost pin becomes a record that asserts no wall clock,
+the slowest tests are made cheaper, not given a wider ceiling; `just
+testf` gains a
 positional timeout parameter (that change's task 2.5) and Tier 2 keeps
 its fixed one. MADE A TASK of that change, not a ledger line (its task
 3.7): the standing order parks ledger lines while any change has an

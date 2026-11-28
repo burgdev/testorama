@@ -496,6 +496,9 @@ Ledgered with the owner's decisions of 2026-11-28:
   `internal/server/it_plugin_detectors_test.go`) move to the helper of
   task 3.0 the day their file is next edited; they belong to that
   slice's zones.
-- The triage package's slowest tests under `-race`, the seed job's pair
-  at 266 s and 199 s, are a load-class budget defect for the triage
-  owner (design 17.3): made cheaper, not given a wider ceiling.
+- The triage package's plugin and seed tests take 20 to 45 s each
+  under `-race` on a loaded box, and one of them,
+  `TestSeedScanCostPerThousandProjects`, is a time oracle that fails
+  there (measured 2026-11-28): a load-class budget defect, task 3.7
+  (design 17.3), a record instead of the pin and cheaper, never
+  weaker, tests.

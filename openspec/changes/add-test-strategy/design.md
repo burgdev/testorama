@@ -783,7 +783,10 @@ THREE CONSTRAINTS, from the review:
   `SIGKILL` included. The descriptor is inherited by the build's
   children on purpose, as 17.2's slots are: the lock frees when the
   holder's whole process tree has ended, so a build whose shell is
-  killed while its generators still run keeps the lock until they end. `TMPDIR` is one directory for every worktree of
+  killed while its generators still run keeps the lock until they end.
+  No recipe removes the lock file, for the reason 17.2 gives for slot
+  files: a deleted file is a new inode, and two builds would run under
+  one lock. `TMPDIR` is one directory for every worktree of
   this machine, so separate worktrees wait on each other too: that is
   conservative and intended. The second lane WAITS rather
   than clobbers, and the wait is printed. ALTERNATIVE NOT TAKEN: a
@@ -826,7 +829,8 @@ tree does not prove the commit builds.
 
 THE SHAPE: one recipe, `just battery-docs [SHA]` (task 7.3), which
 `just check committed-full` (`_check-committed-full`, `justfile:1461`)
-invokes after its web slice, and which the master runs by hand after a
+invokes outside its archive subshell, which has no `.git`, with the
+sha passed in, and which the master runs by hand after a
 landing that touches no Go. It makes a `git clone --local` of the
 repository under `$TMPDIR`, checked out at the named sha (the default
 is the caller's `git rev-parse HEAD`: the landed commit, never "the
@@ -883,7 +887,7 @@ so the job is right the day the pull request is opened.
   `internal/triage/matcher_test.go` (the helper becomes a package
   function over `*Service`, so all three files edit). Task 3.7 adds
   `internal/triage/plugindetector_trigger_test.go` and
-  `internal/triage/seed_job_test.go` (the seed job's slowest tests),
+  `internal/triage/seed_job_test.go` (the seed tests under load),
   AFTER `add-detector-plugin-protocol` archives: they are that
   slice's files until then. The files are
   disjoint from `add-detector-plugin-protocol`'s source files, so
@@ -958,7 +962,7 @@ about the product.
   and never asserts it; new and widened waits only, no sweep (17.1).
 - R14 The two heavy race batteries, `_test-tier2` and `_test-full`,
   each take a machine-wide slot before any work runs, whichever slot
-  is released first; the count is the owner's call, one until ruled;
+  is released first; the count is the owner's call, two until ruled;
   Tier 1 and `testf` take none (17.2).
 - R15 The committed-tree battery is the last gate after every landing
   and gains a docs leg over a local clone at the landed sha: the whole
@@ -1009,8 +1013,9 @@ about the product.
   the holder's pid, and a lane's focused runs never queue. The
   alternative was measured on 2026-11-28: two heavy race suites side
   by side thrash, five minutes becoming fifteen, slower for both than
-  a queue. The count is the owner's call (17.2): with one slot a gate
-  may wait a whole battery, and the wait is visible.
+  a queue. The count is the owner's call (17.2): the advice says two,
+  the only measurement says one. With one slot a gate may wait a whole
+  battery, visibly; with two, a third waits.
 - [The wait helper records but never asserts] A recorded margin is
   evidence for the next bound, not an oracle; a helper that failed a
   slow, passing wait would be the load-class defect it exists to
@@ -1030,12 +1035,18 @@ about the product.
   is untested. Each is accepted by the owner's ruling, not overlooked.
 - [The last gate can time out on triage, and its fix must not be
   parked] `_test-full` runs the triage package at `-race -timeout 20m`
-  (`justfile:296`), and the ledger says a loaded box can cut that
-  package at the ceiling with nothing wrong in the code. The standing
-  order parks ledger lines while any change has an open task, so the
-  fix is a TASK of this change, not a ledger line: task 3.7 makes the
-  seed job's slowest tests cheaper. When the timeout fires before 3.7
-  lands, the disposition is that task: a rerun is not a disposition.
+  (`justfile:296`); a loaded box cuts that package at the ceiling, and
+  one of its tests, a time oracle, fails there (both measured on
+  2026-11-28). The standing order parks ledger lines while any change
+  has an open task, so the fix is a TASK of this change, not a ledger
+  line: task 3.7 turns the scan's cost pin into a record and makes the
+  seed tests cheaper. When the timeout fires before 3.7 lands, the
+  disposition is that task: a rerun is not a disposition.
+- [An orphan holds a slot] An orphan leaked by a battery (a test
+  server that outlived its test, say) holds the slot until it ends.
+  That is law L5's defect made visible, which is the point: the wait
+  names the holder's pid, and a pid that is gone is reported as a
+  process tree, never as a stale file to delete.
 
 ## 14. Migration and rollback
 
@@ -1184,7 +1195,11 @@ while any of the holder's work still runs and frees only when the
 holder's whole process tree has ended, by any path. The descriptor is
 opened without truncation (`9<>`), and the holder writes its pid into
 the slot file after it acquires it, because `flock` reports no holder:
-a waiter prints that pid. A run that finds every slot taken takes
+a waiter prints that pid, and a waiter whose printed pid is gone says
+so: "holder <pid> has ended; its process tree still holds the slot".
+NO RECIPE REMOVES a slot file, and none removes the R12 docs lock
+file: a deleted file gives the next opener a new inode, and two
+batteries would run on one slot. A run that finds every slot taken takes
 WHICHEVER SLOT IS RELEASED FIRST and prints that it waits; the
 mechanism is the implementer's (a `flock -n` poll over the slots,
 which ends on a fact and so stays inside law L2).
@@ -1200,9 +1215,10 @@ only measurement says two heavy race suites beside each other already
 thrash (five minutes became fifteen), which is a case for ONE slot;
 the advisor's two was an allowance for a box with two to five lanes,
 unmeasured. The recipes take the count from one variable, so the
-ruling is a one-line change. Until the owner rules they ship with ONE
-slot, the measured value, and task 2.6's oracle runs with one and with
-two. WHY NOT A QUEUE PER PACKAGE: the battery is one run; splitting it
+ruling is a one-line change. The owner adopted the advice, so the
+recipes ship with TWO slots until the owner rules otherwise, and the
+measured case for one is put to the owner as a question; task 2.6's
+oracle runs with one and with two. WHY NOT A QUEUE PER PACKAGE: the battery is one run; splitting it
 re-creates the coordination the slots replace.
 
 ### 17.3 The focused run's timeout, and the gate's (RULING R17)
@@ -1222,12 +1238,16 @@ lane finished it by partition. Three answers were considered.
   timeout, defaulting to `20m` (`just testf '^TestX' ./internal/x 30m`:
   just 1.40 takes recipe arguments by position only) (task 2.5). It is the lane's inner loop, not a gate: a lane widening
   its own focused run hides nothing. (b) Tier 2 keeps `-timeout 20m`.
-  (c) The slowest tests are made cheaper, not given room: the ledger's
-  entry on the triage package names the seed job's pair (266 s and
-  199 s under `-race`) and routes it to the triage owner as a
-  load-class budget defect. Zone T of this change names three triage
-  files; the pair is not among them, so the routing is a ledger line,
-  not a task here.
+  (c) The slowest tests are made cheaper, never weaker, and a test
+  whose oracle is the wall clock stops asserting it. The ledger's entry
+  on the triage package carries the measurement of 2026-11-28: the
+  cost spread across the plugin and seed tests, 20 to 45 s each under
+  `-race` on a loaded box, and one time oracle,
+  `TestSeedScanCostPerThousandProjects`, failing there (15.88 s against
+  its 15 s pin at a load of 30). It is task 3.7 of this change (zone T
+  gains the files; see the risk on the last gate), not a ledger line:
+  the standing order parks ledger lines while any change has an open
+  task.
 
 ## 18. The nightly run, deferred (the owner's ruling of 2026-11-28)
 

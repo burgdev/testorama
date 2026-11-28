@@ -100,8 +100,9 @@ with its evidence.
       children inheriting it on purpose, so it frees when the holder's
       whole process tree has ended; the holder writes its pid into the
       slot file after it acquires it. The COUNT is one variable: the
-      recipes ship with ONE slot (the measured value) until the owner
-      rules, and this oracle runs with one and with two. A run that
+      recipes ship with TWO slots (the advice the owner adopted) until
+      the owner rules otherwise, and this oracle runs with one and with
+      two. A run that
       finds every slot taken takes whichever is released first and
       prints that it waits and the holder's pid. Tier 1 and `just
       testf` take no slot. ORACLE (law L4): two scratch holders on both
@@ -109,8 +110,10 @@ with its evidence.
       pid of a holder; the SLOT-2 holder ended by its recorded pid: the
       third proceeds (a waiter parked on slot 1 alone fails this); a
       holder whose shell is killed with `SIGKILL` while its background
-      child lives keeps the slot, and the child ended by its recorded
-      pid frees it; the mutant (the slot lines removed) starts the
+      child lives keeps the slot, a waiter then prints that the
+      holder's pid has ended and its process tree holds the slot, and
+      the child ended by its recorded pid frees it; no recipe removes
+      a slot file (a grep); the mutant (the slot lines removed) starts the
       third at once (the red recorded); with the count at one, a second
       run waits and the first holder's pid is printed; a grep shows no
       slotted recipe invoking the other; `_test-full`'s server battery
@@ -176,21 +179,34 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       only removes the gate's own parallel sweep. A row is admitted only
       when the test is green in the serial leg under the rig; a test
       red there is a budget defect to fix, or the task is not done.
-- [ ] 3.7 THE SEED JOB'S SLOWEST TESTS (design 13, the last gate's
-      risk): `internal/triage/plugindetector_trigger_test.go` and
-      `internal/triage/seed_job_test.go` hold, under `-race`, the two
-      slowest tests of the package (266 s and 199 s on 2026-11-28), so
-      the package can miss `_test-full`'s fixed ceiling on a loaded
-      box. Each is made cheaper, never weaker: the clock it sits on is
-      named with its line, the wait shortened to what the oracle
-      needs, the seed sweep's 15 s tick not waited on where the test
-      can call the step itself. Zone T, after `add-detector-plugin-protocol`
-      archives (the files are that slice's until then). ORACLE (law
-      L4): the package's `TestPlugin*` subset under `-race` finishes
-      inside 10 minutes on a quiet box, the time printed before and
-      after; every test that passed before passes after; the named
-      mutant (the shortened wait removed) still fails the test it
-      protects (the red recorded).
+- [ ] 3.7 THE SEED TESTS UNDER LOAD (design 13, the last gate's risk).
+      Two facts, measured on 2026-11-28. (a) The plugin and seed tests
+      of `internal/triage` each take 20 to 45 s under `-race` on a
+      loaded box (a load of 14 to 30), 62 of them together 906 s at a
+      load of 9 to 13, and three by-hand runs of the whole package were
+      cut at the 20 m ceiling with no test failing: the cost is spread,
+      not in two tests. (b) ONE test is a time oracle that FAILS under
+      load: `TestSeedScanCostPerThousandProjects`
+      (`internal/triage/plugindetector_trigger_test.go`) pins a
+      discovery scan under the 15 s sweep tick and read 15.88 s at a
+      load of 30. For (b): the test records its cost and asserts no
+      wall clock (the helper's law, R13), or states a quiet
+      precondition and skips when the box is loaded (the scale family's
+      shape, R6); its measurement line stays. For (a): MEASURE FIRST,
+      each test's `-race` time on a quiet box and under the rig, the
+      table recorded; then the slowest are made cheaper, never weaker:
+      the clock each sits on named with its line, the wait shortened to
+      what its oracle needs, the 15 s tick not waited on where the test
+      can call the step itself. Zone T, after
+      `add-detector-plugin-protocol` archives (the files are that
+      slice's until then). ORACLE (law L4): the package's whole `-race`
+      run under the rig closes inside `_test-full`'s 20 m, the before
+      run's cut recorded (it fails today); the named test passes under
+      the rig and its cost line still prints; every test that passed
+      before passes after; the "never weaker" mutant is the product
+      defect each shortened test exists to catch (for the idempotence
+      test, a seed job that triggers twice), still red after the change
+      (recorded).
 
 ## 4. The fixture debts (zones E, T and J)
 
@@ -362,7 +378,8 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       tracked-file drift in the clone (`git status --porcelain`),
       naming the file; it removes its clone on every exit path or
       names the directory it left. `just check committed-full` invokes
-      it after its web slice. ORACLE (law L4): a scratch broken link
+      it OUTSIDE its archive subshell (the archive copy has no `.git`),
+      before or after its own steps, with the sha passed in. ORACLE (law L4): a scratch broken link
       committed on a scratch branch fails the leg naming the page (the
       red recorded); a scratch commit that omits a regenerated
       reference page fails the leg naming the file (the drift, the red
