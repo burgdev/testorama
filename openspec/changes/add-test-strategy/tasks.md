@@ -281,10 +281,10 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       closed by the wait itself when it returns after the exit; the
       body's reads finish while the process is alive. The cost, named:
       if the process exits on its own, the drain of its error output may
-      lose its tail. THE TASK SAYS WHAT THAT CHANGES:
-      the helper kills the process group with the kill signal where these
-      cleanups sent the terminate signal, and adds the one-second wait
-      delay; these cleanups run after each test body and only the temp
+      lose its tail. THE TASK SAYS WHAT THAT CHANGES FOR THE CLASS (c)
+      CLEANUPS: the helper kills the process group with the kill signal
+      where they sent the terminate signal, and adds the one-second wait
+      delay; they run after each test body and only the temp
       directory's removal runs after them, so nothing depends on the
       difference; a held pipe would now surface as the wait delay's
       error, which is the intended defence. (d) A KILL IN A TEST BODY,
