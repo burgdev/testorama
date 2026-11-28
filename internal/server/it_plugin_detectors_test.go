@@ -33,13 +33,18 @@ package server_test
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -195,6 +200,8 @@ func bootDetPluginEnvTuned(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot st
 		if err := d.Migrate(ctx); err != nil {
 			t.Fatalf("migrate: %v", err)
 		}
+		logWALSize(t, "after the migration", dbPath)
+		warmReadPool(t, ctx, d)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
@@ -235,53 +242,297 @@ func bootDetPluginEnvTuned(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot st
 	// (detTune: a deploy plane spelled through the real loader)
 	settings := tune.orFast(cfgDir)
 	jobsCtx, jobsCancel := context.WithCancel(context.Background())
+	loopsBefore := serverLoops()
 	srv := server.NewWithOptions(cfg, d, st, svc, nil, server.Options{
 		Manager: mgr, JobsCtx: jobsCtx, Triage: settings, IPRatePerMin: -1})
 	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		jobsCancel()               // plugin plane teardown (drain + reap)
-		<-srv.WaitPluginTeardown() // teardown audit rows written before the server closes
-		ts.Close()
-	})
+	// THE STOP IS UNCONDITIONAL (the seed trigger oracles' fix round, the
+	// leak): registered at the boot, so a FAILED test stops its server
+	// exactly like a passed one — see stopDetServer.
+	t.Cleanup(func() { stopDetServer(t, srv, ts, d, jobsCancel, reuseDB == nil, loopsBefore) })
 	return &pluginEnv{t: t, url: ts.URL, client: ts.Client(), dbh: d, dbPath: dbPath,
 		cfgDir: cfgDir, pluginRoot: pluginRoot, mgr: mgr, srv: srv, jobsCancel: jobsCancel}
 }
 
-// pollFor waits for cond, polling every 50 ms (the shared waitFor has
-// no sleep and would trip a rate cap on a hot read).
+// The stop's bounds. pluginTeardownWait covers the host's own stop (a
+// 30 s drain-and-kill budget, routes_plugin.go stopRuntime) and the
+// drainers' bounded writes; loopsGoneWait is 20× the slowest loop
+// cadence the server starts on its base context (the tracker plane's
+// 500 ms poll; the triage consumer's and the live sweeper's are the
+// harness's 200 ms): a loop ends at its next tick, and a pass caught
+// mid-flight returns at its first query under the cancelled context.
+const (
+	pluginTeardownWait = 60 * time.Second
+	loopsGoneWait      = 10 * time.Second
+)
+
+// stopDetServer stops one booted server UNCONDITIONALLY, in the safe
+// order. Before this, the cleanup cancelled only the plugin plane's
+// context and closed the listener: the loops the server starts on its
+// OWN base context — the tracker plane, the triage consumer, the live
+// tailer — never learned of it and kept ticking against the test's
+// deleted temp dir for the rest of the binary's life (every tick a wave
+// of "tracker plane pass failed (retrying)" lines). THE ORDER: the
+// plugin plane first (jobsCancel: the host stops its processes by the
+// pid it recorded for each — grace, then the process-group kill — and
+// reaps them; the drainers write the teardown audit rows), then the
+// listener, then srv.Close (the base context's loops end at their next
+// tick), then a bounded wait until no loop beyond the ones running
+// before the boot is left on the goroutine profile, then the db. Every
+// wait is bounded and never skips a step: a teardown that does not
+// settle logs and the stop proceeds; loops that outlive the wait are
+// the test's failure.
+func stopDetServer(t *testing.T, srv *server.Server, ts *httptest.Server, d *db.DB, jobsCancel context.CancelFunc, ownDB bool, loopsBefore int) {
+	t.Helper()
+	jobsCancel()
+	select {
+	case <-srv.WaitPluginTeardown():
+	case <-time.After(pluginTeardownWait):
+		t.Logf("harness: the plugin teardown did not settle within %s; stopping the server regardless", pluginTeardownWait)
+	}
+	ts.Close()
+	srv.Close()
+	deadline := time.Now().Add(loopsGoneWait)
+	for left := serverLoops(); left > loopsBefore; left = serverLoops() {
+		if time.Now().After(deadline) {
+			t.Errorf("harness: %d server loop(s) still running %s after srv.Close (a leaked server):\n%s", left-loopsBefore, loopsGoneWait, serverLoopStacks())
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if ownDB {
+		if err := d.Close(); err != nil {
+			t.Logf("harness: close db: %v", err)
+		}
+	}
+}
+
+// serverLoopFrames are the goroutine frames of the server's background
+// loops (the tracker plane's two, the triage consumer's two, the live
+// manager's three): what serverLoops counts and serverLoopStacks shows.
+var serverLoopFrames = []string{
+	"tracker.(*Plane).loop(",
+	"triage.(*Consumer).loop(",
+	"live.(*Manager).tailLoop(",
+	"live.(*Manager).loop(",
+	"live.(*Manager).bridge(",
+}
+
+// serverLoops counts the goroutines running one of the server's loops
+// (a whole-process goroutine dump; the harness's tests run serially, so
+// the count is the live servers' — the boot's own baseline, taken before
+// NewWithOptions, is what the stop compares against).
+func serverLoops() int {
+	dump := goroutineDump()
+	n := 0
+	for _, frame := range serverLoopFrames {
+		n += strings.Count(dump, frame)
+	}
+	return n
+}
+
+// serverLoopStacks answers the goroutines running a server loop, verbatim.
+func serverLoopStacks() string {
+	var out []string
+	for _, g := range strings.Split(goroutineDump(), "\n\n") {
+		for _, frame := range serverLoopFrames {
+			if strings.Contains(g, frame) {
+				out = append(out, g)
+				break
+			}
+		}
+	}
+	return strings.Join(out, "\n\n")
+}
+
+func goroutineDump() string {
+	buf := make([]byte, 1<<20)
+	for {
+		n := runtime.Stack(buf, true)
+		if n < len(buf) {
+			return string(buf[:n])
+		}
+		buf = make([]byte, 2*len(buf))
+	}
+}
+
+// THE WAITS' INSTRUMENTATION (the seed trigger oracles' fix round): every
+// pollFor times itself and logs what it cost — its duration, its polls,
+// the SQLITE_BUSY reads it absorbed (busyReads) and its bound. The
+// timing tables above S1 and S2 (it_plugin_seed_trigger_test.go) cite
+// these lines; visible with -v.
 func pollFor(t *testing.T, d time.Duration, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(d)
+	start := time.Now()
+	busyBefore := busyReads.Load()
+	polls := 0
+	deadline := start.Add(d)
 	for time.Now().Before(deadline) {
 		if cond() {
+			logWait(t, what, start, fmt.Sprintf("%d poll(s)", polls+1), busyBefore, d)
 			return
 		}
+		polls++
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for %s", what)
+	t.Fatalf("timed out after %s and %d poll(s) (%d busy read(s)) waiting for %s; bound %s",
+		time.Since(start).Round(time.Millisecond), polls, busyReads.Load()-busyBefore, what, d)
+}
+
+// warmReadPool retains every connection of the read pool and opens them
+// all before the server boots — THE HARNESS CONTROL the seed trigger
+// oracles' fix round measured its way to. The pool admits 8 connections
+// (db.openSQLite) but retains 2 idle ones (database/sql's default), so
+// every burst of more than two readers — the server's loops and a test's
+// polls — closes and reopens connections, and EVERY new connection parses
+// the whole schema and runs the DSN pragmas; one of those pragmas begins a
+// write transaction (_btreeBeginTrans with wrflag=1 under applyQueryParams,
+// the goroutine capture of the fix round), so a reader opening a
+// connection waits on the single writer and the writer on it, up to
+// busy_timeout (30 s). Under -race at load 16–40 that measured as 2 s
+// reads and ~31 s stalls — exactly busy_timeout, every connection
+// answering SQLITE_BUSY at once and recovering after — with no product
+// cadence involved (the WAL never passed 400 frames). At native speed it
+// is milliseconds, and production's own concern (reported, not fixed
+// here); here the pool is opened once, in the boot, so the oracles' clocks
+// measure the seed job's cadences and not connection setup.
+func warmReadPool(t *testing.T, ctx context.Context, d *db.DB) {
+	t.Helper()
+	start := time.Now()
+	n := d.Read.Stats().MaxOpenConnections
+	if n <= 0 {
+		n = 8
+	}
+	d.Read.SetMaxIdleConns(n)
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- d.Read.PingContext(ctx)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("open the read pool's %d connections: %v", n, err)
+		}
+	}
+	t.Logf("step %q: %d connections in %s (at %s)", "warmReadPool", n, time.Since(start).Round(time.Millisecond), start.Format("15:04:05.000"))
+}
+
+// logWALSize records the database file's size and its WAL's size and live
+// frame count (the checkpoint evidence: a WAL past SQLite's 1000-frame
+// auto-checkpoint threshold is backfilled by the next commit, under every
+// reader's busy_timeout). The frame count is the wal-index header's
+// mxFrame, a native-order u32 at offset 16 of the -shm file.
+func logWALSize(t *testing.T, when, dbPath string) {
+	t.Helper()
+	var db, wal int64
+	if st, err := os.Stat(dbPath); err == nil {
+		db = st.Size()
+	}
+	if st, err := os.Stat(dbPath + "-wal"); err == nil {
+		wal = st.Size()
+	}
+	frames := ""
+	if raw, err := os.ReadFile(dbPath + "-shm"); err == nil && len(raw) >= 20 && binary.LittleEndian.Uint32(raw[0:4]) == 3007000 {
+		frames = fmt.Sprintf(", %d live frames", binary.LittleEndian.Uint32(raw[16:20]))
+	}
+	t.Logf("sqlite files %s: db %d bytes, wal %d bytes%s", when, db, wal, frames)
+}
+
+// logWait is one wait's record; polls says how the wait polled.
+func logWait(t *testing.T, what string, start time.Time, polls string, busyBefore int64, bound time.Duration) {
+	t.Helper()
+	t.Logf("wait %q: %s over %s, %d busy read(s); bound %s", what,
+		time.Since(start).Round(time.Millisecond), polls, busyReads.Load()-busyBefore, bound)
 }
 
 // The test-own reads' lock-contention retry (db.RetryOnBusy): a WAL
 // reader can meet a checkpoint or a recovering peer under load — seen
 // once as SQLITE_BUSY in this file's own facts query while the triage
 // package ran beside it (the final re-check's note on
-// TestPluginDetectorGenerationChangesOnRespawn). Bounded on purpose: a
-// permanently held lock must surface, not spin.
+// TestPluginDetectorGenerationChangesOnRespawn), and again in S2 under
+// the seed trigger oracles' fix round, PAST this budget's attempts (the
+// note at busyAttempts). Bounded on purpose: a permanently held lock
+// must surface, not spin.
 const (
 	busyAttempts = 5
 	busyPause    = 20 * time.Millisecond
 )
 
+// busyReads counts the test-own reads that answered SQLITE_BUSY — each
+// contention of a retried read, each busy poll of an absorbed one: a
+// wait's log line reports the delta over the wait.
+var busyReads atomic.Int64
+
 // readBusy runs one test-own read, restarting it WHOLE while SQLite
 // reports lock contention; any other error, or contention past the last
-// attempt, is fatal as the plain read was.
+// attempt, is fatal as the plain read was. A read that contended logs
+// its streak — the evidence the budget is sized on — and a read that
+// contended for seconds records the goroutines inside SQLite at that
+// moment (who held the lock: the diagnostic the seed trigger oracles'
+// fix round was diagnosed by).
 func readBusy(t *testing.T, what string, read func() error) {
 	t.Helper()
-	if _, err := db.RetryOnBusy(context.Background(), busyAttempts, busyPause, func() (struct{}, error) {
-		return struct{}{}, read()
-	}); err != nil {
+	start, hits := time.Now(), 0
+	_, err := db.RetryOnBusy(context.Background(), busyAttempts, busyPause, func() (struct{}, error) {
+		attemptStart := time.Now()
+		watch := time.AfterFunc(slowRead, func() {
+			t.Logf("busy read %q: one attempt has been inside SQLite for %s; the goroutines inside SQLite NOW:\n%s", what, time.Since(attemptStart).Round(time.Millisecond), sqliteGoroutines())
+		})
+		err := read()
+		watch.Stop()
+		if db.IsSQLiteBusy(err) {
+			hits++
+			busyReads.Add(1)
+			t.Logf("busy read %q: one attempt answered SQLITE_BUSY after %s", what, time.Since(attemptStart).Round(time.Millisecond))
+		}
+		return struct{}{}, err
+	})
+	if hits > 0 {
+		t.Logf("busy read %q: %d contention(s) over %s", what, hits, time.Since(start).Round(time.Millisecond))
+	}
+	if err != nil {
 		t.Fatalf("%s: %v", what, err)
 	}
+}
+
+// slowRead is the attempt length past which a contended read records the
+// SQLite goroutines: a busy_timeout is 30 s and a healthy read is
+// milliseconds, so anything past a few seconds is a lock held long.
+const slowRead = 2 * time.Second
+
+// sqliteGoroutines answers the goroutines that touch the database layer —
+// the SQLite driver's frames (the lock's waiters, with the call they
+// wait in) and the product's own frames (the holder: a goroutine that
+// keeps a transaction open while it waits elsewhere) — every frame kept
+// (the file:line lines only for the product's), so no holder is cut off.
+func sqliteGoroutines() string {
+	var out []string
+	for _, g := range strings.Split(goroutineDump(), "\n\n") {
+		if !strings.Contains(g, "modernc.org/sqlite") && !strings.Contains(g, "database/sql") && !strings.Contains(g, "testorama/internal/") {
+			continue
+		}
+		lines := strings.Split(g, "\n")
+		keep := []string{lines[0]}
+		for i := 1; i+1 < len(lines) || (i < len(lines) && strings.HasPrefix(lines[i], "created by")); i += 2 {
+			fn := strings.TrimSpace(lines[i])
+			if !strings.Contains(fn, "sqlite") && !strings.Contains(fn, "database/sql") && !strings.Contains(fn, "testorama/") &&
+				!strings.Contains(fn, "goose") && !strings.Contains(fn, "errgroup") && !strings.Contains(fn, "created by") {
+				continue
+			}
+			keep = append(keep, fn)
+			if i+1 < len(lines) && strings.Contains(lines[i+1], "testorama/") {
+				keep = append(keep, strings.TrimSpace(lines[i+1]))
+			}
+		}
+		out = append(out, strings.Join(keep, "\n"))
+	}
+	return strings.Join(out, "\n\n")
 }
 
 // orFast answers the hook's settings, or the harness's fast defaults.
@@ -311,7 +562,9 @@ func bootOneDetector(t *testing.T, dir, dbPath string, reuseDB *db.DB, mode stri
 	t.Helper()
 	spec := detPluginSpec{id: detPluginID, slug: detSlug, role: "primary", mode: mode, env: env}
 	e := bootDetectorEnv(t, dir, dbPath, reuseDB, spec)
+	start, busyBefore := time.Now(), busyReads.Load()
 	e.waitPluginState(detPluginID, "running")
+	logWait(t, "the first process running (the boot)", start, "hot polls (waitFor)", busyBefore, 20*time.Second)
 	return e
 }
 
@@ -347,16 +600,29 @@ func (e *detEnv) waitProducerCount(t *testing.T, org string, n int) triage.Plugi
 func (e *detEnv) waitSeedMarkerComplete(t *testing.T, project, typ string) {
 	t.Helper()
 	pollFor(t, 90*time.Second, "the seed job's pass over "+project+"/"+typ+" to complete", func() bool {
-		var raw string
-		if err := e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
-			`SELECT value FROM settings WHERE name = ?`), "triage.detection.seed:"+project+":"+typ).Scan(&raw); err != nil {
-			return false
-		}
 		var m struct {
 			CompletedAt int64 `json:"completedAt"`
 		}
-		return json.Unmarshal([]byte(raw), &m) == nil && m.CompletedAt > 0
+		raw, ok := e.seedMarkerRaw(t, project, typ)
+		return ok && json.Unmarshal([]byte(raw), &m) == nil && m.CompletedAt > 0
 	})
+}
+
+// seedMarkerRaw answers the seed marker's stored bytes (ok = the row is
+// present); a BUSY read retries through readBusy.
+func (e *detEnv) seedMarkerRaw(t *testing.T, project, typ string) (raw string, ok bool) {
+	t.Helper()
+	readBusy(t, "seed marker read", func() error {
+		raw, ok = "", false
+		err := e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
+			`SELECT value FROM settings WHERE name = ?`), "triage.detection.seed:"+project+":"+typ).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		ok = err == nil
+		return err
+	})
+	return raw, ok
 }
 
 // --- the scenario helpers --------------------------------------------------------
@@ -365,7 +631,7 @@ func (e *detEnv) waitSeedMarkerComplete(t *testing.T, project, typ string) {
 // precedent) when it does not exist yet.
 func (e *detEnv) ensureProject(t *testing.T, project string) {
 	t.Helper()
-	if n := countRows(t, e.dbh, `SELECT COUNT(*) FROM projects WHERE id = ?`, project); n > 0 {
+	if n := countRowsBusy(t, e.dbh, `SELECT COUNT(*) FROM projects WHERE id = ?`, project); n > 0 {
 		return
 	}
 	if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
@@ -471,11 +737,21 @@ func (e *detEnv) uploadFailure(t *testing.T, ref, uuid, message string) {
 }
 
 // resultOf answers the one result a ref uploaded ("" until it lands).
+// The row is committed before the upload answers, so "" is the read's
+// own contention or the row's absence — never a late write; a BUSY read
+// retries through readBusy.
 func (e *detEnv) resultOf(t *testing.T, ref string) string {
 	t.Helper()
 	var id string
-	_ = e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
-		`SELECT r.id FROM test_results r JOIN testruns t ON t.id = r.testrun_id WHERE t.external_ref = ?`), ref).Scan(&id)
+	readBusy(t, "result query", func() error {
+		id = ""
+		err := e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
+			`SELECT r.id FROM test_results r JOIN testruns t ON t.id = r.testrun_id WHERE t.external_ref = ?`), ref).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
 	return id
 }
 
@@ -647,8 +923,15 @@ func (e *detEnv) defectClaimsHash(t *testing.T, project, defect, hash string) bo
 func (e *detEnv) builtinHash(t *testing.T, result, fpType string) string {
 	t.Helper()
 	var h string
-	_ = e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
-		`SELECT hash FROM result_fingerprints WHERE result_id = ? AND fp_type = ?`), result, fpType).Scan(&h)
+	readBusy(t, "builtin hash read", func() error {
+		h = ""
+		err := e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
+			`SELECT hash FROM result_fingerprints WHERE result_id = ? AND fp_type = ?`), result, fpType).Scan(&h)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
 	return h
 }
 
