@@ -1,0 +1,975 @@
+# Design: add-test-strategy (the third round of the test harness lane)
+
+Status: SPEC, the opus review's FIX-FIRST verdict folded (section 16
+maps each of its items to where it landed and lists the passages for
+the re-check). The proposal (`proposal.md`) carries the why and the
+evidence; this file carries the laws, the tiers, the contract and one
+disposition per red. Where a real decision was open this file writes a
+RULING with its why; section 12 lists them.
+
+Line numbers into `justfile` are the working tree's at the time of the
+fold, which carries the detector slice's uncommitted `_journey-serve`
+edit (12 lines at `:1297` to `:1331`): sites above `_journey-serve` are
+the same at HEAD, sites below it are 12 lines lower at HEAD.
+
+## 1. Context: what exists, and what is missing
+
+### 1.1 What exists (verified in the tree)
+
+- The ladder. Three tiers through `just` (`justfile:28` to `:40`):
+  Tier 1 `just test` (`:230`), Tier 2 `just check` (`_ci`, `:678`), Tier
+  3 `just release` (`_ci-release`, `:706`). CI maps PRs to Tier 2 and
+  pushes to main to Tier 3 (`.github/workflows/ci.yaml:40` and `:72`).
+- Two manifests with drift guards. The smoke manifest
+  (`scripts/server-smoke-it.txt`): a name that no longer exists fails
+  the tier. The slow-family valve (`scripts/server-slow-it.txt`): a
+  prefix that matches nothing fails the battery.
+- The server battery's bounded parallelism: `SERVER_SHARDS` times
+  `SERVER_SHARD_PARALLEL` "approximately the box's env budget"
+  (`justfile:305`).
+- The precedence of a widened clock that is not the oracle. The warm
+  soaks' `soakLimits()` (`internal/script/worker_test.go:1262`) and
+  the shipped-binary pin's "clock WIDE open"
+  (`cmd/testorama/sandbox_worker_e2e_test.go:139`).
+- The accounting invariant as an oracle. The shipped-binary pin:
+  `Reused + Spawns == Jobs`, `Retired <= Spawns <= Retired + slots`,
+  no death, no kill (`cmd/testorama/sandbox_worker_e2e_test.go:245`).
+- The workload sized for a busy host. The same pin's twenty-key slices:
+  "sixteen times that is about 96ms against half the retire line"
+  (`:159` to `:183`), the archived `fix-sandbox-soak-pins` ruling 4.
+- The measured-delivered budget. The importfmt lane's B6: "delivered
+  over workers times an overhead plus slack", with its teeth proven by
+  `TestPerfSmokeBudgetRedsOnSerialWalk` (`2026-11-10-add-test-strategy`,
+  proposal).
+- A `TestMain` that owns its directory on every exit path
+  (`internal/plugin/host_test.go:32`): the exit code is computed first,
+  the directory removed afterwards, a failed removal is the failure.
+- The wait on a pass's state. `awaitRetriage`
+  (`internal/triage/ingest_stamp_test.go:204`) polls
+  `ReTriageStatusOf` (`internal/triage/retriage.go:326`).
+- The serial fallback with a named cause. "Proven-unsafe families stay
+  serial: its file is reverted to serial with a comment naming the
+  shared state" (`openspec/specs/ci-release/spec.md`, "Parallel where
+  isolated").
+- A saturated-box rig, tonight, as a lane's scratch script
+  (`~/.tmp-ci/pluginq-stress.sh`): busy-loop hogs with their pids
+  recorded and killed through a trap on every exit path, the runnable
+  count sampled from `/proc/loadavg`, one report line. It has defects of its own on a shared box,
+  fixed in section 4.2: a fixed scratch-file name, a "peak" that is the
+  last sample, and a CPU busy figure measured system-wide.
+- An adversarial table as named tests (the detector protocol's design
+  section 5: one failing test per row id) and planted mutants as
+  proof (`~/.tmp-ci/pluginq-mut-*.log`: a named mutant, the oracle red).
+
+### 1.2 What is missing
+
+- No document states the tiers, what each may depend on, or the laws.
+  `DEVELOPMENT.md`'s verification battery (`:56`) lists five layers
+  with no rules for writing a test.
+- No contract between a tier's parallelism and a test's budget. Tier 1
+  runs every non-server package in one `go test` invocation
+  (`justfile:235`), which starts up to `GOMAXPROCS` package processes
+  at once; on a box shared by three lanes that is three full sweeps.
+- No disposition for any journey red, and no quarantine mechanism in
+  either web runner (no expected-failure annotation exists under
+  `web/tests`).
+- No gate a lane runs builds the docs, and no test compiles a
+  generated page as MDX. The plugin reference's compile oracle is the
+  detector protocol's, untracked tonight.
+- Eight kills from a pidfile without a check; an e2e cleanup that
+  deadlocks on a second `Wait()`; a build directory that leaks on a
+  failed build; a seed guard that has been inert.
+
+## 2. The tiers, and what each may depend on
+
+The strategy document states this table. "Owns" means the test or its
+recipe creates and destroys the resource inside the run.
+
+| Tier | Runner | May depend on | Never depends on | Shape |
+| --- | --- | --- | --- | --- |
+| Unit (Go) | `go test`, in process | the package's own code, memory, `t.TempDir()` | the network, child processes, the wall clock, other tests' order | any parallelism |
+| Integration (Go) | `go test`, the server battery, `t.TempDir()` | a SQLite file it owns (the per-process baseline copy), an `httptest` listener on an ephemeral port, a process it spawned, a container it started | a shared server, a fixed port, the demo's 8670 or `.demo/`, a sibling's state | `t.Parallel()` only when state is owned (`ci-release`, "Parallel where isolated") |
+| Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20s test and hook timeouts (`web/vitest.config.ts:17`) |
+| Journey (Playwright) | `just journey`, one seeded scratch server (`justfile:1304`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30s (`web/tests/journey/playwright.config.ts:28`) |
+| Visual (Playwright) | `just visual`, the same scratch server (`justfile:1438`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`web/tests/visual/playwright.config.ts:40`); baselines refreshed by hand |
+| On demand | `just audit-frontend`, `just parity-capture`, the scale family | a seeded demo, a quiet main thread where the probe says so | nothing waits on them | never a gate (the audit recipe's comment, `justfile:1395`) |
+
+Two families of tier sit on top of these: the recipe ladder (Tier 1, 2,
+3) decides where a test runs and how often; the kinds above decide what
+a test may touch.
+
+THE KINDS ARE DEFINED BY WHAT A TEST DOES, NOT BY THE TIER THAT RUNS
+IT. A test that starts a child process, opens a socket, reads a
+database file or a container, or reads the wall clock as an input is an
+integration test, whichever recipe runs it; a test that does none of
+those is a unit test. Tier 1's Go sweep runs both kinds: it already runs
+`cmd/testorama`'s e2e tests, `cmd/testorama-srv` and the
+`internal/script` pool tests, all of which spawn children and are
+integration tests by this definition. So the literal rule "a unit test
+does not depend on a child process" holds because such a test is, by
+definition, not a unit test, and nothing in Tier 1 is reclassified or
+moved. The ladder's recipes are unchanged by the definition.
+
+## 3. The laws, with their rationale
+
+Each law is a requirement: L1, L3, L4 and L7 in
+`specs/test-strategy/spec.md`, the concrete shapes of L2 and L5 in
+`specs/test-harness/spec.md`, L6 in `specs/ci-release/spec.md`. Each
+names the evidence that made it a law and the precedent already in the
+tree.
+
+**L1. No oracle waits on a transient state.** A test waits for a
+stable fact: a row's value, a pass's state, a child's greeting, a
+spawn epoch. Evidence: `TestDefectCaseRuns` inserted moments after a
+confirm that starts a detached pass (ledger). The journeys that read
+`scrollTop` after a fixed sleep. Precedent: `awaitRetriage`;
+`awaitWalkDone` in `scale.e2e.ts:206` ("the container's data-loaded
+reaches the match set's total"). SCOPE for journeys: the wait law binds
+new code and the named rows (`ds-runs-live.e2e.ts:80`); the 32
+existing `waitForTimeout` calls in 12 web test files are LEDGERED in
+the proposal's follow-ups list (the master adds it to
+`openspec/FOLLOWUPS.md`), not fixed here.
+
+**L2. No test kills or waits by wall clock alone.** A kill is preceded
+by a check that the process is the test's (a recorded pid, a verified
+executable, a process group it created). A wait ends on a fact; the
+clock only bounds how long the fact is awaited. A process is waited on
+once. Evidence: the journey recipe's stale pid (ledger); the e2e
+cleanup blocked eight minutes in a channel receive in `Wait()` because
+a second `Wait()` ran beside the goroutine already waiting
+(`master-battery.log` lines 5 to 92; the same hazard the file records
+at `cmd/testorama/e2e_test.go:1233` as a data race); eight pidfile
+kills unchecked (`justfile:811`, `:855`, `:882`, `:894`, `:927`,
+`:1275`, `:1353`, `web/scripts/demo-seed.sh:51`). Precedent: the
+port-holder branch that verifies `/proc/<pid>/cmdline` (`justfile:1357`;
+a substring match, strengthened in 6.4); the one-wait helper
+(`e2e_test.go:1228`); the plugin `TestMain`.
+
+**L3. Every timing bound that is added or widened states its margin
+and what it proves.** A bound is written as what it proves plus the
+measured quiet time it is a multiple of. GRANDFATHER CLAUSE: the law
+binds bounds added or widened from this change on; the Go tests hold
+about 544 literal timing bounds without the comment (the review's
+count), ledgered and not swept here. Evidence: `TestStackOracle` widened the result wall and
+not the job budget (`engine_test.go:429`) and read a clock breach where
+it meant to see a stack limit; the warm soak's reuse floor
+(`worker_test.go:1210`) was a quiet host's number. Precedent: the B6
+budget's header; `soakLimits()`'s comment; the security config's "150 s
+covers the cold leg with margin" (`web/tests/security/playwright.config.ts:43`).
+
+**L4. A gate or a security-critical oracle is proven red under a named
+mutant.** The mutant is planted in the test or in a scratch copy, the
+oracle fails naming it, and the red run is recorded in the change.
+Evidence: "Red-probed with the exact historical defect" (the rebind
+sweep); "Teeth proven by `TestPerfSmokeBudgetRedsOnSerialWalk`"; the
+detector protocol's adversarial table and its `pluginq-mut-*` logs.
+The vacuous-pass class this battery keeps fixing: a cgo soak that once
+skipped itself on every host (`worker_test.go:101`), a walk with a sites
+floor, a vocabulary gate that refuses an empty file list
+(`scripts/check-vocabulary.sh:92`).
+
+**L5. Fixtures own their resources.** A fixture that creates a
+directory records it before the first fallible step and removes it on
+every exit path of the package. A fixture that starts a process records
+the pid, starts it in its own process group where it has children, and
+ends the group within a stated bound. Evidence: the e2e build directory
+leak (ledger); the e2e cleanup hang; the scratch seed refused by a
+guard written for another directory (`~/.tmp-ci/plugins-journey-ab/serve-B2.log`).
+Precedent: `internal/plugin/host_test.go:32`; the rig's trap.
+
+**L6. Tier 1 is green on a saturated box.** Correctness is promised
+under one busy loop per core; the time targets are a quiet box's. The
+promise is Tier 1's (the Go sweep, the server slice and the vitest
+slice `just test-saturated` runs); Tier 2 joins it only once it has a
+rig run of its own (4.1). Evidence: section 1 of the proposal. The
+proof is the saturated run (section 4). WHERE IT RUNS: the shared box
+only (a CI runner's few cores make one hog per core a different load).
+WHAT A TIER MAY ASSUME of the host: the per-package timeout (600 s)
+and nothing else.
+
+**L7. No red stays without a disposition.** A red at HEAD carries one
+of three dispositions in a committed place before the suite is called
+green: fix (this change, with its task), quarantine (with a reason and
+an owner, lifted the moment the test passes), or delete (with the
+ruling that retired the assertion). Evidence: eighteen journey reds
+with none; four web specs "in the long-standing full-vitest red set".
+Precedent: the 2026-11-10 round's split into harness defects and routed
+product regressions.
+
+## 4. The load contract, the rig and the serial manifest
+
+### 4.1 The contract (RULING R1, reviewed)
+
+A tier promises two different things and says which is which:
+
+- Correctness on a saturated box, for Tier 1. Every test in Tier 1
+  passes while one busy loop per core runs for the whole run. A test
+  that fails only there is a load-class defect of the test (its budget
+  or its oracle), never "the box was busy", and gets a disposition in
+  the change that finds it. Tier 1 includes the vitest slice (20 s
+  test and hook timeouts), which has never been measured under load:
+  the first rig run measures it, and a red there is a load-class defect
+  like any other. Tier 2 is NOT in the promise yet: `just
+  test-saturated` runs Tier 1 only, so Tier 2's promise waits for a rig
+  run of its own (a `check-saturated` recipe, a later change's work).
+- Speed on a quiet box. Tier 1's "<5 minutes" and Tier 2's "15 to 20
+  minutes" hold when the box is quiet. On a saturated box only the
+  per-package timeouts are promised, and one that fires is a failed
+  budget to disposition (tonight's fired on a fixture defect, section
+  6.1).
+
+WHERE THE CONTRACT RUNS: the shared box only. A CI runner has a few
+cores, so one hog per core is a different load there (heavier per
+test, lighter in total) and its result is not comparable; the rig is
+not a CI leg. WHAT A TIER MAY ASSUME of the host: the 600 s per-package
+timeout, and nothing else (no free core, no quiet clock).
+
+Why not bound the gate's own parallelism instead: three lanes cannot
+coordinate a shared `-p`, and a test that needs a quiet box is red
+every time another lane runs. Why one hog per core and not three: the
+ledger's saturation was "load 20 to 30 on 20 cores", which the
+one-per-core rig reproduces; the 3 times round stays a lane's private
+probe (open question 1, ruled).
+
+### 4.2 The rig
+
+`scripts/stress-run.sh N <command...>` is the lane's script
+(`~/.tmp-ci/pluginq-stress.sh`) with the prefix removed and the changes
+demanded by L4 and L5 and by sharing the box with other lanes, whose
+hogs are the same `sh -c 'while :; do :; done'`:
+
+- The hogs' pids are recorded and killed through a trap on `EXIT`,
+  `INT` and `TERM` (kept). After the stop the script checks THE
+  RECORDED PIDS only (`kill -0` on each) and fails when one is left.
+  It never counts busy loops by command line: another lane's hogs
+  share the box and the same command line, so a command-line count
+  fails a clean run on a shared box.
+- The saturation check refuses on the COUNT OF LIVE HOGS, never on
+  system-wide CPU. CPU busy is measured system-wide, so other lanes'
+  load makes a run with no hog of its own look saturated: a run whose
+  recorded hogs are not all alive after the settle sleep is refused
+  (`stress: refused, <k> of <n> hogs alive`, nonzero exit). The CPU
+  busy percent stays in the report as information, never as the gate.
+- The report line is kept: CPU busy percent over the run from
+  `/proc/stat`, the peak runnable count from `/proc/loadavg`, the load
+  average at both ends, the exit code. The peak is a RUNNING MAXIMUM
+  (the sampler compares each sample with the maximum so far; the lane's
+  script overwrote the file each sample, so its "peak" was the last
+  sample). The recipe prints it; a log without the line did not run
+  under the rig.
+- The scratch file is made by `mktemp` under `TMPDIR` with the script's
+  name as the template, never a fixed name (two rigs on one box
+  collided on `pluginq-stress.running`).
+
+`just test-saturated` runs `just test` under the rig with `N` equal to
+the core count. A change that lands a load-class fix runs the named
+tests under the rig before the fix (the red recorded) and after (the
+green recorded), then at `-race` on an idle box: the plugin lane's
+battery shape (`~/.tmp-ci/pluginq-before-heavy.sh`,
+`pluginq-after-battery.sh`).
+
+The rig's own oracles (L4): with the trap removed, an interrupted run
+leaves a hog and the script fails (mutant: the stop function emptied;
+the check reads the recorded pids, so a second lane's hogs do not
+change the verdict); a run that started no hog (mutant: the spawn loop
+emptied) is refused on its live-hog count, whatever other lanes load
+the box with.
+
+### 4.3 The serial manifest (RULING R2, reviewed)
+
+`scripts/test-serial.txt` names Go packages that run one at a time
+after Tier 1's parallel sweep, in the manifest's order. The shape
+follows the two existing manifests:
+
+- One package path per line; a line that names no directory fails the
+  tier; a comment above each entry states the load sensitivity the
+  package cannot shed (the oracle is a time) and cites the saturated
+  run that showed it.
+- The manifest starts EMPTY. A row is added only by a change that
+  shows the test red under the rig after the shapes of section 5 were
+  applied, and removed by the change that makes it hold.
+- No test is skipped by the manifest: the package runs in full, alone.
+
+WHAT THE SERIAL LEG CAN DO, STATED HONESTLY. Under `just
+test-saturated` the hogs run for the whole run, serial leg included.
+The leg therefore removes only the gate's own parallel sweep (the
+other packages competing for the cores); a test whose oracle is a time
+still sees a box saturated by the hogs. So the ADMISSION TEST FOR A
+ROW is "green in the serial leg under the rig": a package that is red
+under the rig even alone is not a manifest row, it is a budget defect
+to fix (a manifest row that cannot be proven green hides a red). A
+package that is green only on a quiet box does not belong in a tier
+that promises saturation.
+
+Why a manifest and not a wider `-timeout`: a timeout hides a budget
+that disagrees with the box; the manifest says which budget and why.
+
+### 4.4 Tier 1's recipe
+
+`just test` gains one step after the parallel sweep and before the
+server slice: the manifest's packages, each `go test -count=1 -timeout
+10m`, serially. Three details, each a RULING:
+
+- THE PACKAGES RUN ONCE. Today the sweep is `go test $(go list ./... |
+  grep -v '/internal/server$' ...)` (`justfile:235`); the design never
+  removed a manifest package from it, so a row would run twice. The
+  sweep's list also drops every package the manifest names, by an
+  ANCHORED EXACT MATCH on the full import path (`grep -vxF`, the
+  manifest's entries as the pattern file, built after its drift
+  guard): an unanchored `grep -v` on an entry like `internal/query`
+  would drop its subpackages too.
+- NO `-p 1`. For one package `-p` is a no-op, because it bounds how
+  many packages build and run at once; the package's own `t.Parallel`
+  tests still fan out inside it. `-parallel 1` is NOT meant either: it
+  would hide an in-package race that a manifest row is not the cure
+  for. A test that is parallel-unsafe by construction is made serial in
+  its own file with a comment (5.3), not by a flag. "Alone" means no
+  other package runs at the same time.
+- ONLY `just test` CHANGES. The manifest is a Tier 1 mechanism; Tier 2
+  (`_test-tier2`, at `-race`) does not read it in this change, so the
+  phrase "in every tier" is dropped from the spec. Tier 2 gets its own
+  leg with its own rig run when it joins the contract (4.1).
+
+The step prints "test(T1): serial packages: none" when the manifest is
+empty, so a reader can tell an empty manifest from a broken one.
+
+## 5. The load-class debts, one by one
+
+### 5.1 Three shapes of fix
+
+- (a) Widen the clock that is not the oracle. The test observes a
+  breach kind, a key, a greeting; the job budget, the result wall and
+  the grace are set wide, as `soakLimits()` does.
+- (b) Assert the accounting invariant, not a count that depends on the
+  host's speed. "Reused at least half the jobs" and "no retirement" are
+  quiet-host numbers; "every spawn explained by a lawful retirement,
+  no death, no kill" holds on any host.
+- (c) Size the work for a busy host, or make the limit under test the
+  only one that can end the job. The shipped-binary pin's slices are
+  the precedent.
+
+### 5.2 The rows
+
+| Test | Tonight's words | What it means to observe | Shape |
+| --- | --- | --- | --- |
+| `TestStackOracle` (`engine_test.go:411`) | `slot_deadline` on two cases | the breach kind `stack_overflow` | (a): widen the job budget too; `stepOracleLimits` (`:300`) is the in-file precedent |
+| `TestPoolAnswersTheSpikeGoldenThroughChildren` (`worker_test.go:945`) | 452 of 500 not run | the golden answers byte for byte through children, the spawn off the clock | (b) for the correctness leg; the claim "500 results inside the default slot budget" becomes a stated budget (open question 10) |
+| `TestPoolMemoryLimitEndsTheAllocatingChild` (`:1013`) | `RLIMIT_CPU` on the lawful 150MB job | the address-space ceiling: a 150MB string lives, a 1e9 repeat dies | (c): the warm-up's CPU tally rides the child; order or size the jobs so the CPU limit cannot be what ends the lawful one |
+| `TestPoolKeepsAWarmChildPerSlot` (`:1083`) | red on 2026-11-26 (the ledger's "warm-child") | the job after the first needs no spawn or handshake | (b): the invariant in place of `Retired != 0` (`:1108`); (a) for the clock |
+| `TestPoolWarmSoakHoldsItsHeadroom` and the cgo soak (`:1267`, `:1279`) | `Reused:2` of 40; `RLIMIT_CPU` at job 32 | a warm worker keeps its headroom and does not creep within one life | (b): the invariant in place of `Reused >= Jobs/2` (`:1210`); (c): the sliced workload, so several jobs share one life and the creep oracle keeps its samples |
+| `TestSrvSandboxWorkerIsTheReExecdChild` (`sandbox_worker_test.go:134`) | 148 of 200 not run | this flavor's binary started under its ceiling and served | (a): the wide clock its sibling soak uses |
+| `TestCompareScanMemoryBounded` (`compare_test.go:536`) | +46MB against 12MB | the digest boundary retains no body text | bisect first (below) |
+| `TestE2ECIUploadLive` (the package timeout) | the cleanup hung 8m47s | a fixture, not a budget | section 6.1 |
+| `TestDetectorAdversaryG16g...` | the injection lost a race | not this class (the ledger) | routed: the detector protocol's lane makes it deterministic |
+
+Each row's mutant (L4): for (b), a pool whose warm path ends its child
+after one job must fail the invariant (already the sandbox soak spec's
+scenario "The warm path breaks"); for `TestStackOracle`, a budget at
+the default must read the clock breach again (the red run recorded).
+
+### 5.3 The compare memory bound
+
+The ledger reads it as a memory bound "read on a host whose available
+memory other processes were consuming". By reading the test, the bound
+is a delta of the test binary's own heap across one call
+(`compare_test.go:574`), taken in a `t.Parallel()` test (`:537`), so a
+sibling test's allocations in the same window count; the same log shows
+siblings tearing down ("sql: database is closed") beside it. RULED BY THE
+REVIEW: it is parallel-unsafe by construction (a process-wide
+`HeapAlloc` read in a parallel package), so the ci-release precedent
+applies without waiting for a bisect: the test goes serial with a
+comment naming the shared state (the test binary's heap). Task 3.5's
+bisect (alone and in parallel under the rig) only confirms it. If it
+fails alone too, the digest boundary is leaking and the finding is
+routed to the compare's owner with the number.
+
+## 6. The fixture debts
+
+### 6.1 The e2e cleanup deadlocks on a second `Wait()` (RULING R10)
+
+ONE hazard. What the dump says (`~/.tmp-ci/master-battery.log` lines 5
+to 92; Go's own `os/exec/exec.go` at about `:757` and `:995`): the test
+had failed its own 20 second wait (`e2e_test.go:214` from `:369`) and
+was in its cleanup (`:355`), blocked about eight minutes on a channel
+receive at `exec.go:995` (`return <-c.goroutineErr`; the channel is
+made with a buffer of one value at `exec.go:757`). The goroutine
+started at `:358` (`exited <- cmd.Wait()`) is absent from the dump, so
+it had returned and taken that one value. The only goroutine in `IO
+wait` copies into a raw `*bytes.Buffer` (`bytes.(*Buffer).ReadFrom`),
+which the file's `syncBuf` (Write and String only) cannot produce: it
+is the server's log buffer (`:119`), the server still alive because its
+cleanup runs later. Both waits passed `Process.Wait`; the first
+consumed the copier's result and the second blocks forever. That is
+exactly the deadlock the comment at `:1233` describes: "a second
+concurrent cmd.Wait() races os/exec internals and can deadlock in wait4
+(observed as a DATA RACE plus a 20-minute package hang under -race)".
+It has no ledger line, only this comment, and it is the "e2e data
+race" the dispatch names. The package then sat until the 600 s timeout
+took every test in it down.
+
+Seven cleanup closures in six tests carry the hazard (`e2e_test.go:355`,
+`:419`, `:536`, `:757`, `:885`, `:908` and `:1139`, each beside a
+goroutine already waiting; the tests are `TestE2ECIUploadLive`,
+`TestE2EWatchLive`, `TestE2EWatchSIGTERMMidBatch`,
+`TestE2ECIUploadWatchRetriesDeadServer`, `TestE2EWatchJournalRestart`
+twice and `TestE2ECIUploadWatchDuringContinuousWrites`), and the
+server's own cleanup (`:125`) is a single `Wait()` with no goroutine, so
+it is not the hazard but takes the same helper for the bound.
+
+THE SHAPE, one helper for every site: exactly ONE goroutine waits on
+the command and closes a done channel; the cleanup signals and then
+only OBSERVES the done channel, under a stated bound (the one-wait
+shape already at the server helper, `:1228` to `:1241`, landed
+2026-11-01). That is the remedy for the finding. Two further lines are
+DEFENCE IN DEPTH, labelled as such and not as the remedy: the command
+starts in its own process group (`SysProcAttr.Setpgid`) and the cleanup
+signals the group with `SIGKILL`, so a child of the script ends with it;
+and `Cmd.WaitDelay` bounds the wait for I/O after the exit. Both are
+standard library. They answer a hypothesis, "a grandchild holds the
+pipe", that the evidence above does not show: the dump has one
+goroutine in IO wait and it is the server's, not a script's.
+
+Oracle (L4), the named mutant: THE CONCURRENT SECOND `Wait()`. The
+test kills the command while its waiting goroutine waits, then calls
+`Wait()` again on a test-side bound (the deadlock cannot be asserted
+otherwise); at HEAD's shape the second call does not return inside the
+bound (red recorded), with the helper no site calls it. This mutant is
+deterministic. A second, defence-in-depth oracle: a script that spawns
+a `sleep` inheriting its output and ignoring `SIGTERM`; the cleanup
+returns within the stated bound and no process of the group remains.
+And a `-race` run of the package shows no data race in a cleanup.
+
+### 6.2 The e2e build directory
+
+`testoramaBin` (`e2e_test.go:48`) creates the directory at `:51` and
+returns on a failed build at `:59` with `e2eBuild.bin` empty, so the
+package's `TestMain` (`sandbox_worker_e2e_test.go:59`) skips the
+removal. The shape is the plugin `TestMain`'s: record the directory in
+the package variable before the build; the `TestMain` removes it
+whenever it is non-empty, on every exit path; a failed removal fails
+the run.
+
+Oracle: a mutant build command that always fails leaves no
+`testorama-e2e-bin-*` directory under `TMPDIR` (counted before and
+after).
+
+### 6.3 The detached re-triage (RULING R5)
+
+`TestDefectCaseRuns` confirms a suggestion (`pattern_preview_test.go:234`),
+which starts the detached members pass, then inserts an occurrence the
+pass also attaches (`:258`). The ledger offers two shapes: wait for the
+pass to settle, or make the fixture not match. RULING: wait on the
+pass's state through the house `awaitRetriage`, made a package function
+over `*Service` (there is no shared env: `matchEnv`,
+`matcher_test.go:20`, and `stampEnv` are separate types, each with its
+own copy of the method at `matcher_test.go:95` and
+`ingest_stamp_test.go:204`, and both copies call the service's
+`ReTriageStatusOf`); the test's intent is the base resolution
+over matching occurrences, so an un-matching fixture would test
+something else. The wait is on a stable fact (L1): the state leaves
+`running` (`retriage.go:76`).
+
+Oracle: the mutant is the wait removed; the test is run `-count=200`
+under the rig and must stay green with it, and is allowed to show the
+`UNIQUE constraint` without it (the ledger's one-in-ten shape).
+
+### 6.4 The pidfile kills (RULING R11)
+
+THE INVENTORY. Eight sites read a pidfile and signal the pid with no
+check:
+
+| # | Site | Pidfile | What the pid should be |
+| --- | --- | --- | --- |
+| 1 | `justfile:811` (`_demo-live`, the stale watcher) | `.demo/agent.pid` | `./.demo/testorama`, argv `watch` |
+| 2 | `justfile:855` (`_demo-live`, the watcher after its cycle) | `.demo/agent.pid` | the same |
+| 3 | `justfile:882` (the SSE stop in `demo`) | `.demo/sse.pid` | `curl`, argv `/api/v1/events` |
+| 4 | `justfile:894` (`_demo-stop`) | `.demo/serve.pid` | `./.demo/testorama`, argv `serve` |
+| 5 | `justfile:927` (`_demo-clean`, a loop over three pidfiles) | the three above | one expectation per pidfile |
+| 6 | `justfile:1275` (`dogfood-clean`) | `.dogfood/serve.pid` | `./bin/testorama`, argv `serve` |
+| 7 | `justfile:1353` (`_journey-stop`) | `.journey/serve.pid` | `./.journey/testorama`, argv `serve` |
+| 8 | `web/scripts/demo-seed.sh:51` (the reset mode) | `.demo/serve.pid` | `./.demo/testorama`, argv `serve` |
+
+The ninth, `justfile:2030` (the security recipe's trap), is RULED
+EXEMPT: its `$work` directory is removed and recreated at the start of
+the recipe (`rm -rf "$work"; mkdir -p "$work"`), the pid is the `$!` of
+the recipe's own subshell, and the trap runs in the shell that started
+it, so no earlier run's pidfile can be read there. The exemption is
+stated in the requirement, not left to the word "every". (The demo
+recipe's sites 2 and 3 also read a file written moments earlier by the
+same run, but in a directory that persists across runs; they take the
+check because it is cheap and keeps the rule one rule.)
+
+THE CHECK. The port-holder branch (`justfile:1357`) greps `.journey/
+testorama` as a substring of the command line, and the server runs as
+`./.journey/testorama`, a relative path, so its command line names no
+worktree: the match is true of any worktree's journey server. The check
+that can actually tell "this worktree's" is the process's executable,
+not its argv: `readlink /proc/<pid>/exe` (with a trailing ` (deleted)`
+stripped, because the recipe rebuilds the binary over the same path and
+a stale server then reads as a deleted inode), compared with
+`$(pwd)/.journey/testorama` (or the site's own path). There is NO
+`/proc/<pid>/cwd` fallback: a cwd match is true of every process
+started from the worktree root (the user's shell, an editor, `go test`,
+another lane's recipe), so a stale pidfile naming a reused pid would
+justify a signal, the failure this section exists to prevent. It is
+never needed either: for the user's own processes the executable is
+readable, and it is unreadable only for another user's processes, whose
+cwd is unreadable too. A pid whose executable is unreadable is
+somebody else's and is left alone.
+
+One script, `scripts/stop-recorded-pid.sh <pidfile> <expected-exe>
+[<argv-marker>]`, takes a PER-SITE EXPECTED COMMAND, because the
+watcher and the SSE capture are not servers: the watcher is the same
+binary with `watch` as its first argument (the argv marker, read from
+`/proc/<pid>/cmdline`) and the SSE capture is `curl` (its expected exe
+is `readlink -f "$(command -v curl)"`) WITH the argv marker
+`/api/v1/events`, because "the exe is curl" alone matches any `curl`
+on the shared box. It signals only on a match,
+otherwise prints that the pid is somebody else's and leaves it, and
+exits 0 so a recipe continues to its port-holder check where one
+exists. The port-holder branch of sites 4 and 7 takes the same
+executable check in place of its substring grep.
+
+Oracle (L4, a destructive path): a pidfile naming a sleeping process
+whose executable is not the site's; the script must not signal it and
+must say so, at each of the eight sites. The mutant: the check
+removed from one site shows the sleeper signalled (the red recorded).
+
+### 6.5 The journey scratch state and a seed guard that has been inert (RULING R9)
+
+Two findings from the A/B logs, both in `web/scripts/demo-seed.sh`'s
+guard (`:1` to `:13`) as the journey recipe calls it (`justfile:1331`,
+with `DEMO_DIR=.journey`):
+
+- The guard measures the wrong number. `du -m "$GUARD_DIR/data"`
+  prints one line per subdirectory with the total LAST (today
+  `.demo/data` prints `1 .demo/data/tus-staging`, `1 .demo/data/tmp`,
+  `1335 .demo/data`), so `cut -f1` yields several lines and the
+  comparison errors (`line 8: [: 1` then `1: integer expression
+  expected`), which made the `if` false and the guard pass silently.
+  Seven of tonight's logs show it (`seed-A`, `seed`, `serve-B`,
+  `serve-final`, `serve-final2`, `serve-final3`, `serve-final4`). A
+  one-line read by `head -1` is NOT the fix: it would compare a
+  subdirectory's size (the first line); `serve-B2.log` shows the
+  blob read printing `79`, `79`, `79` on three lines (subdirectories).
+  The fix is `du -sm`, one line, the total. The
+  guard protects the OWNER'S `.demo` data from being wiped, and it has
+  been silently inert there too, not only for `.journey`; the fix
+  restores a protection the owner thought they had.
+- The database read is a single file and is right: the same guard
+  refused the scratch seed on it ("carries 336MB db + 79 ...",
+  `serve-B2.log`). The scratch directory is the recipe's own and grows by
+  design ("data kept", `justfile:1365`), so a guard written for the
+  owner's `.demo/` data eventually fires on it. Its message also names
+  `.demo` whatever directory it measured.
+
+The shape: the journey recipe owns its scratch state (L5) and passes
+`DEMO_FORCE=1` to the seed for `.journey/`, with a comment saying why
+no owner data can be there; the guard's size reads use `du -sm` and its
+message names the directory it measured.
+
+## 7. The journey debts
+
+### 7.1 The eighteen, and the family's nineteenth
+
+From `full-A.log` and `full-B.log` (design reads each error; "source"
+means a grep of `web/src` at HEAD). Classes: shared state, stale spec,
+true red, wall-clock read, not settled, precondition. A row the logs
+and the source do not settle is "not settled": isolate first, edit
+nothing, and never guess a class. Failing-line convention: every row
+and every citation of a journey names the line of the FAILING
+assertion (row 4 is `:466`; its test starts at `:441`).
+
+| # | Journey | Tonight's error, shortened | Class | Disposition | Ground |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `attachmentBack.e2e.ts:69` | `waiting for getByTestId('tree-group-by')`, 30s timeout | not settled | isolate first, no edit | log; source: the red is at `:69`, on `tree-group-by`, which exists; `:70`'s `tree-group-suite` is NOT stale, the testid is built dynamically (`tree-group-${g.value}`, `ResultsTreeSidebar.vue:1236`) and the value `suite` exists (`:185`) |
+| 2 | `attachments.e2e.ts:51` | `[data-testid^="att-chip-"]` never visible | not settled (the testid exists, `AttachmentChip.vue:728`) | isolate first | log; source |
+| 3 | `audit-cells.e2e.ts:231` | `.rp-statusrow` rung `1`, expected `2` at 390 | not settled (the cell's own premise, `:226`) | route after isolation: the frontend audit's owner | log; source |
+| 4 | `audit-cells.e2e.ts:466` | under-44 boxes on the defects surface | true red (the ledger's smaller controls) | quarantine, reason and owner (the 44px change) | log; ledger |
+| 5 | `ds-runs-live.e2e.ts:82` | `scrollTop` 123, expected above 300, after `waitForTimeout(400)` | wall-clock read | fix: wait on the scroll position as a fact | log; source `ds-runs-live.e2e.ts:80` |
+| 6 | `hiding.e2e.ts:54` | `.rp-confirm, [aria-labelledby="rp-hide-title"]` not found | stale spec | fix: the dialog's current selector | log; source: no `rp-hide-title` |
+| 7 | `listsMobile.e2e.ts:167` | `.pop.menu.teleported` not found | stale spec | fix: the menu's current selector | log; source: `class="pop menu"` |
+| 8 | `live-merge.e2e.ts:130` | `tree-node-streamed_case_15` never visible | not settled (a remembered grouping suspected) | isolate first | log; `attachmentBack.e2e.ts:67` |
+| 9 | `nav.e2e.ts:73` | URL expected `/projects/demo/testruns`, received `.../projects/audit-pills/testruns` | shared state | fix: the journey states its project | log; source |
+| 10 | `nav.e2e.ts:82` | the same, `testcases` | shared state | fix | log |
+| 11 | `nav.e2e.ts:93` | the same, `defects` | shared state | fix | log |
+| 12 | `nav.e2e.ts:105` | the same, `dashboards` | shared state | fix | log |
+| 13 | `nav.e2e.ts:139` | `a.ref ci-nightly#1` never visible | shared state | fix | log |
+| 14 | `nav.e2e.ts:253` | aria-label expected `Test runs (N new test runs?)`, received `Test runs, 1 new test run` | stale spec | fix | log; source: `navBadges.ts:128` |
+| 15 | `nav.e2e.ts:333` | the same, the bottom bar | stale spec | fix | log; source |
+| 16 | `report.e2e.ts:49` | `report-back-btn` expected disabled | not settled | keep "not settled" until isolation explains the defect selection; no edit | log; source: there is no disabled binding (`onBackButton` falls through to the runs list, `TestRunReportView.vue:793`), but the failing button reads "Back to the defects list", which `backLabel` produces only when `selectedDefectId` is set (`:807` to `:809`, `:816`), so the walk is not where the test thinks; a rewrite to "enabled" alone would hide that |
+| 17 | `report.e2e.ts:258` | `localStorage 'tor.report.treeWidth'` expected `560`, received null | stale spec (the key maps to `split.report`, `prefs.ts:170`) | fix: read the preference, or keep `:260`'s reload assertion | log; source |
+| 18 | `scale.e2e.ts:151` | `Test timeout of 900000ms exceeded`, 15.0m in both legs | precondition (two `go run` compiles, 10k results; its note says 1 to 3 minutes) | fix (RULING R7): the seed leaves the timed test for the recipe | log; source `:146` |
+| 19 | `scale.e2e.ts:495` (leg A), `:571` (leg B) | `probe: box too busy to sample (idle floor 67.59ms > 22ms)` | precondition (`:268`, by design) | route to its own recipe with the precondition stated (RULING R6, FOR REVIEW) | log; source |
+
+None is deleted. Every journey exists for a regression that shipped
+(its own header says so); a journey whose assertion a ruling retired
+would be the only lawful delete, and no such ruling is in the ledger.
+
+### 7.2 Preconditions (the shared state class)
+
+THE MECHANISM IS UNCONFIRMED BY READING. The first reading (the shell
+remembers the last project as a preference) does not hold:
+`_lastProject` lives in the DEVICE bucket (`web/src/stores/prefs.ts:68`,
+`setLastProject` at `:548` to `:552`), which is per-browser storage,
+and every journey runs in a fresh Playwright context (no
+`storageState`), so it cannot carry `audit-pills` from one test to the
+next. The leak, if the logs' URL is the leak, must be SERVER-SIDE: an
+account-bucket preference on the shared anonymous principal (the
+journey server runs `auth=none`), or a server default. A comment
+already in the tree says a server-side memory exists for another pick
+("the grouping pick is remembered server-side", `attachmentBack.e2e.ts:66`).
+`audit-cells` seeds and walks into its own project
+(`audit-cells.e2e.ts:77`, "a DEDICATED audit-pills project, never
+demo"); `nav.e2e.ts`'s journeys click a sidenav item from `/projects`
+without walking into `demo` first; `nav.e2e.ts:17` to `:24` already
+normalizes one such preference (the rail's collapsed state) for the
+same reason. Task 5.1's isolated run settles the mechanism; THE REMEDY
+HOLDS WHATEVER IT IS.
+
+The shape: every journey's `beforeEach` states the world it needs
+(the project, the rail, the grouping) and sets it, or the journey walks
+in by URL. `helpers.ts` gains one helper, "enter project `<id>` by
+URL", used by the journeys that assume `demo`.
+
+### 7.3 Waits
+
+`ds-runs-live.e2e.ts:80` sleeps 400ms and reads `scrollTop`. The shape
+is L1: `expect.poll` on the scroll position, and the row-count
+precondition stated (a list long enough to scroll). The wait law is
+scoped to new code and the named rows: the 32 other `waitForTimeout`
+calls in 12 web test files (the proposal's follow-ups list) are
+ledgered, not fixed here, so the other journeys are NOT said to "already
+wait on facts".
+
+### 7.4 The quarantine (RULING R3, reviewed)
+
+- A quarantined test carries an in-file expected-failure annotation
+  naming the reason and the owner, and the mechanism is the form that
+  RUNS the test and fails the run when it passes: `test.fail()` in
+  Playwright, `it.fails` in vitest. `test.fixme` is NOT a quarantine:
+  it skips the test, so it never runs and can never report an
+  unexpected pass, which is the self-expiry this ruling promises. The
+  gate does not count a quarantined test as red, and a run in which it
+  passes is a FAILED run that names it, so the quarantine is lifted.
+- `scripts/check-quarantine.sh` walks both runners' trees for the two
+  forms it greps for (`test.fail(` in `web/tests/**/*.ts`, `it.fails(`
+  and `test.fails(` in `web/tests/**/*.spec.ts` and `web/src/**` specs)
+  and fails on one without a reason or an owner on the marker comment
+  beside it; it also fails on a `test.fixme(` or `.skip(` that carries a
+  quarantine marker (a skip is not a quarantine); it prints the count.
+  It runs in `just check`'s web slice beside the vocabulary gate, whose
+  rule it copies: keep the list short; an entry dies when its reason
+  does (`scripts/check-vocabulary.sh:26`).
+- The ledger of record is design section 7.1's table until each row is
+  lifted; the annotation carries the row's number.
+
+Why in-file and not a manifest the runners read: a manifest needs
+code in both configs to skip by list; the annotation is the runners'
+own contract and sits beside the test it silences.
+
+### 7.5 The scale family (RULINGS R6 and R7, FOR REVIEW)
+
+- The probe is honest by design: it refuses to measure when the idle
+  floor exceeds 22ms (`scale.e2e.ts:268`). In an always-on gate that
+  refusal reads as a product failure. The family leaves the journey
+  gate for `just scale`, which measures the floor first and reports
+  "not measurable on this box now" with the load, and fails only on a
+  measured breach. RULED BY THE REVIEW (open question 5): leave the
+  gate; the probe refuses by design and a shared runner reports "not
+  measurable". A scheduled quiet run stays the owner's call.
+- The seed is a fixture: it moves to the recipe (idempotent, as
+  `seed-journey.sh` is), with its own bound and a progress line, so no
+  timed test waits on two compiler invocations.
+
+## 8. The web specs red at HEAD
+
+| Spec | Red | The ledger's line | Disposition |
+| --- | --- | --- | --- |
+| `tests/defectsFrameV3.spec.ts` | 16 | "fails 16 tests at pure HEAD" (2026-11-26) | isolate first |
+| `tests/navRailGeometry.spec.ts` | 1 | expects `--tor-nav-rail-w: 56px` in the token block | isolate first |
+| `tests/navRailOwnerRound.spec.ts` | 3 | the popover's `.nav-info-tip` expected `position: absolute`; two empty wrappers | isolate first |
+| `tests/runGlobalsParity.spec.ts` | 1 | a computed reads `route.query` with no route in the mount | isolate first |
+
+Task 6.1 runs each alone at the next quiet battery. A spec that passes
+alone and fails in the file set is an order dependency (L1); one that
+fails alone is either a stale spec (fix, red then green, as the icon
+ledgers were at `fef09d78`) or a product red (route with the evidence).
+None is deleted without the ruling that retired its assertion.
+
+## 9. The docs gate
+
+### 9.1 The docs build joins Tier 2 (RULING R8)
+
+`_ci` gains `_docs-build` (`justfile:633`): the versions check, the
+strict Docusaurus build, the explorer-assets check. Cost: 158 seconds
+on a quiet box tonight, against Tier 2's 15 to 20 minutes.
+`_docs-install` self-heals a fresh clone. `just check fast` (the lane
+inner loop) is unchanged.
+
+Why Tier 2 and not only Tier 3: Tier 2 is the gate a lane runs and CI's
+PR gate; Tier 3 runs on main, after the red has landed. Tonight's two
+reds sat in a committed tree for hours with every Tier 2 gate green.
+
+THREE CONSTRAINTS, from the review:
+
+- SEQUENCING. HEAD is red today: `docs-site/docs/reference/plugins.md:47`
+  carries the bare `plugin:<slug>`, and the fix is in the detector
+  slice's uncommitted tree. Task 7.1 runs AFTER
+  `add-detector-plugin-protocol` lands; a gate added before it fails
+  `just check` on a page this change does not own. Section 7 of the
+  tasks is therefore not independent of the rest.
+- THE PR JOB CANNOT BUILD DOCS TODAY. `.github/workflows/ci.yaml` installs
+  pnpm, node and the docs-site dependencies only `if: github.event_name
+  == 'push'` (`:51` to `:66`); the PR job runs `just check` without
+  them. RULED: the workflow joins zone J, and those three install steps
+  run on pull requests too (the cost is one install per PR job, cached
+  by the `cache: pnpm` already configured); the PR claim in the
+  ci-release scenario stays. The alternative, dropping the claim, would
+  leave the gate local-only and the PR gate the very place the
+  unbuildable docs got through.
+- THE GATE WRITES TRACKED FILES. `_docs-build`'s prerequisites include
+  `_docs-changelogs`, `_docs-api` (which writes
+  `static/openapi-specs/current.json` from an in-flight
+  `api/openapi-v1.json`) and `_docs-cli` (which writes `docs/reference`).
+  RULED: TIER 2 REGENERATES BY DESIGN, and no non-writing variant is
+  built. The why: the failure class this gate exists for is a
+  generator emitting a page that does not compile, so the build must
+  compile what the generators emit NOW; a non-writing variant would
+  build the committed copy and miss exactly that. The writes are
+  tracked-file churn in the lane's own worktree, never a landed change
+  by themselves: the master lands by strict pathspec, so a regenerated
+  file enters a commit only when the change owns that generator or
+  that spec; a regeneration that differs from HEAD is the drift gate's
+  finding for the owner of the generator (rule 3 is about who edits a
+  file, and the gate edits generated files only).
+  THE LANES SHARE THE WORKING TREE (`justfile:1451`: "never the working
+  tree (lanes share it)"; this tree holds the detector slice's
+  uncommitted files beside this change's own), so the writes are NOT
+  harmless on their own: two lanes running `just check` at once both
+  regenerate `docs/reference/{cli,config}.md`, the changelog and spec
+  copies, and both run Docusaurus, two writers on
+  `docs-site/.docusaurus` and `docs-site/build`, with spurious reds from
+  a gate clobbering itself, the contention class this change exists to
+  remove. RULED (R12): the `_docs-build` recipe ITSELF takes an exclusive,
+  descriptor-held `flock` on `$TMPDIR/testorama-docs-build.lock` before
+  its first step (not only when `_ci` calls it: a lane that runs `just
+  docs build` by hand writes the same files). The lock is held on an open
+  descriptor (`flock -x 9` with `9>file`, or `flock file cmd`), never
+  judged by the file's existence, so the kernel releases it on any exit,
+  `SIGKILL` included. `TMPDIR` is one directory for every worktree of
+  this machine, so separate worktrees wait on each other too: that is
+  conservative and intended. The second lane WAITS rather
+  than clobbers, and the wait is printed. ALTERNATIVE NOT TAKEN: a
+  per-run output directory (`docusaurus build --out-dir "$(mktemp -d)"`)
+  removes the build-directory writer but not the tracked regenerated
+  files, and risks a stale or shared generated cache
+  (`docs-site/.docusaurus`) leaking between runs; the lock covers both
+  writers.
+
+### 9.2 Every generated page compiles as MDX
+
+The docs spec's drift gate checks that names are present, not that the
+page compiles (the detector protocol lane's finding). The law: each
+generator package carries a compile oracle for its page beside its
+drift test, in Tier 1: the dependency-free scanner (no bare `<` outside
+a code span, a fence or a comment) always, and the docs site's own
+`@mdx-js/mdx` with the loader's plugins when the toolchain is
+installed. The plugin reference's oracle is the detector protocol's
+(`internal/plugin/docs_mdx_test.go`, untracked tonight); this change
+adds the CLI and config references' in `cmd/gendocs-cli`.
+
+Oracle (L4): the mutant is a bare `<slug>` in a scratch copy of the
+page; the scanner and the compiler both fail naming the line.
+
+### 9.3 What stays open
+
+The committed-tree battery keeps docs out (`justfile:1453`), and
+tonight added a second reason: `showLastUpdateTime: true`
+(`docs-site/docusaurus.config.ts:111`) needs history an archive lacks.
+Open question 3 asks whether that battery gains a docs leg over a local
+clone.
+
+## 10. The zone map (one owner per file while this change is in flight)
+
+- Zone D, docs: `docs-site/docs/developers/test-strategy.md` (new),
+  `docs-site/sidebars.ts` (one item), `DEVELOPMENT.md` (one link).
+- Zone J, recipes: `justfile` (`test`, `_ci`, `test-saturated`,
+  `_demo-live`, `_demo-stop`, `_demo-clean`, `dogfood-clean`,
+  `_journey-stop`, `_journey-serve`'s seed line, a new `scale`),
+  `scripts/stress-run.sh` (new), `scripts/test-serial.txt` (new),
+  `scripts/check-quarantine.sh` (new), `scripts/stop-recorded-pid.sh`
+  (new), `web/scripts/demo-seed.sh` (the guard and the pidfile kill),
+  `web/tests/journey/seed-journey.sh` (the scale seed, if R7 holds),
+  `.github/workflows/ci.yaml` (the PR job's docs toolchain, 9.1).
+  ZONE J OPENS AFTER `add-detector-plugin-protocol` LANDS: the
+  `justfile` is shared with that slice's uncommitted `_journey-serve`
+  edit, and a shared file has exactly one owner at a time (AGENTS.md
+  rule 3), so this is a sequencing constraint, not a split.
+- Zone P, the pool: `internal/script/engine_test.go`,
+  `internal/script/worker_test.go`,
+  `cmd/testorama-srv/sandbox_worker_test.go`. Test files only.
+- Zone Q: `internal/query/compare_test.go`. Test file only.
+- Zone E: `cmd/testorama/e2e_test.go`,
+  `cmd/testorama/sandbox_worker_e2e_test.go`. Test files only.
+- Zone T: `internal/triage/pattern_preview_test.go`,
+  `internal/triage/ingest_stamp_test.go`,
+  `internal/triage/matcher_test.go` (the helper becomes a package
+  function over `*Service`, so all three files edit). The files are
+  disjoint from `add-detector-plugin-protocol`'s source files, so
+  editing is free (open question 11, ruled); task 4.3's `-count=200`
+  oracle runs on the landed tree.
+- Zone W: `web/tests/journey/*.e2e.ts` (the ten files of section
+  7.1), `web/tests/journey/helpers.ts`,
+  `web/tests/journey/playwright.config.ts`, `web/tests/journey/scale.e2e.ts`
+  (the family; how its runner is split from the journeys is the
+  implementer's choice), the four web specs of section 8.
+- Zone G: `cmd/gendocs-cli` (the compile oracle for the CLI and config
+  references).
+
+READ-ONLY: every product file (`web/src/**`, `internal/**` and
+`cmd/**` non-test); `internal/plugin/` in full (the detector protocol's
+zone P, its compile oracle included); THE JOURNEY RECIPE'S PLUGIN PLANE
+only (the `.journey/plugins` and `.journey/conf` build and write steps
+and the `TESTORAMA_CONFIG_DIR` env of `_journey-serve`, `justfile:1312`
+to `:1318`, the detector protocol's task 10); the `_ci-release` battery
+beyond what section 9 adds. The range is narrowed from the whole
+`_journey-serve` recipe (`:1304` to `:1337`) because task 4.5 edits the
+seed line inside it (`justfile:1331`, `DEMO_FORCE=1` for `.journey/`);
+that line is not part of the plugin plane, and zone J's sequencing
+above keeps the edit off the detector slice's uncommitted lines.
+
+## 11. Goals and non-goals
+
+Goals: the laws written and checked; a disposition per red; Tier 1 and
+Tier 2 green on a saturated box; the docs unbuildable at HEAD never
+green again.
+
+Non-goals: fixing the product reds the journeys and specs found (they
+are routed with their evidence); re-tuning the server battery's shard
+shape; the CI runner's size; any change to what the journeys assert
+about the product.
+
+## 12. The rulings, for review
+
+- R1 The contract: correctness under saturation for Tier 1, speed
+  targets on a quiet box, Tier 2 out of the promise until it has a rig
+  run (4.1).
+- R2 The serial manifest starts empty; a row is admitted only when
+  green in the serial leg under the rig; manifest packages leave the
+  parallel sweep; no `-p 1`, no `-parallel 1`; Tier 1 only (4.3, 4.4).
+- R3 The quarantine is an in-file `test.fail()` (Playwright) or
+  `it.fails` (vitest) checked by one script; never `test.fixme` (7.4).
+- R4 A true red is quarantined with its reason and owner, never left
+  red and never deleted (7.1, row 4).
+- R5 `TestDefectCaseRuns` waits on the pass's state (6.3).
+- R6 The scale family leaves the journey gate for a recipe that states
+  its precondition (7.5).
+- R7 The scale seed leaves the timed test for the recipe (7.5).
+- R8 The docs build joins Tier 2 (9.1).
+- R9 The journey recipe forces its own scratch seed; the guard reads
+  `du -sm` and names the directory it measured (6.5).
+- R10 The e2e cleanup waits once (the double `Wait()` is the hang) and
+  bounds the wait; the process group and `WaitDelay` are defence in
+  depth (6.1).
+- R11 Every pidfile kill verifies the executable through one script
+  with a per-site expectation; `justfile:2030` is exempt (6.4).
+- R12 The docs gate: Tier 2 regenerates by design; `_docs-build` itself takes a descriptor-held `flock` on `$TMPDIR/testorama-docs-build.lock` (one lock per machine, by design)
+  because the lanes share the working tree (the lock, not a per-run
+  output directory, whose generated-cache risk is the alternative not
+  taken); the PR job gains the
+  docs toolchain; task 7.1 waits for the detector slice (9.1).
+
+## 13. Risks and trade-offs
+
+- [Tier 2 grows by the docs build, and on a fresh clone by a network
+  install] The measured 158 seconds is inside the tier's budget; the
+  install is a one-time step per worktree.
+- [The saturated run is long and noisy to run by hand] It is a recipe
+  with one report line; a log without the line is not evidence.
+- [A quarantine hides a true red] The checker forces a reason and an
+  owner, and a passing run is reported so the quarantine is lifted;
+  the count is printed at every Tier 2 run.
+- [Widened clocks hide a real slowdown] The clock that is widened is
+  never the oracle; a budget law keeps its own test with a stated
+  margin (L3) or a place in the serial manifest.
+- [The process-group kill reaches a process the test did not start]
+  The group is created by the fixture for that command alone; nothing
+  else joins it.
+- [The saturation promise has thin margin on the slowest package]
+  Tonight's slowest package ran 442 s against the 600 s timeout, a
+  margin of 1.36x, with no hog per core added; the rig adds load to a
+  package that already uses three quarters of its timeout. The first
+  rig run may fire a timeout, and the answer is a budget defect of that
+  package (L6), not a wider timeout. Tier 2 is outside the promise
+  until it has a rig run, and the vitest slice (20 s timeouts) has
+  never been measured under load.
+- [The serial leg under the rig still sees the hogs] See 4.3: the leg
+  only removes the gate's own parallel sweep, so the admission test is
+  green in the leg under the rig.
+- [The docs gate writes tracked files] See 9.1: by design, landed only
+  by pathspec.
+- [R6 removes a measurement from an always-on gate] The measurement
+  was not measurable on a busy box; `just scale` keeps it where it is
+  honest, and open question 5 asks whether a scheduled quiet run is
+  wanted.
+
+## 14. Migration and rollback
+
+No product behaviour changes and no data changes. Rollback is a revert
+of the change's commits. The quarantine annotations, the manifest and
+the rig are additive files and recipe lines.
+
+## 15. Open questions
+
+The proposal's list, "Open questions for the owner", is the source;
+the ladder's task 0 presents it to the review with this design.
+
+## 16. The review's FIX-FIRST verdict: where each item landed
+
+| Review item | Landed in |
+| --- | --- |
+| 1 The e2e hang is the double `Wait()` deadlock | proposal "What changes" 4 and evidence 1 (second bullet) and 4; design 3 (L2), 6.1, R10; tasks 4.1; test-harness "The e2e fixture waits once..." |
+| 2 The demo-seed guard fix is `du -sm` | proposal evidence 4 (last bullet); design 6.5, R9; tasks 4.5; journey-battery "The journey recipe owns its scratch state" |
+| 3 Two journey dispositions were guesses (rows 1, 16) | design 7.1 rows 1 and 16; tasks 5.4, 5.7; proposal open question 4 |
+| 4 The shared-state mechanism is unconfirmed | design 7.2; tasks 5.1, 5.2; journey-battery "A journey states its own preconditions" |
+| 5 `test.fixme` contradicts self-expiry | design 7.4, R3; tasks 5.5; journey-battery "Quarantines are explicit..."; test-strategy "No red stays..." |
+| 6 The pidfile inventory and the worktree check | proposal "What changes" 4 and evidence 4; design 3 (L2), 6.4, R11; tasks 4.4; test-harness "A kill from a pidfile verifies the process first" |
+| 7 The rig breaks its own L2 and L5 | design 4.2; tasks 2.1, 2.2; ci-release "The saturated run" |
+| 8 The serial manifest cannot do what 3.6 relies on | design 4.3, 4.4, R2; tasks 2.3, 3.6; ci-release "The serial manifest" and the MODIFIED ladder |
+| 9 L6 promises Tier 2 with nothing to prove it | design 3 (L6), 4.1, R1, 13 (risks); tasks 2.2; ci-release "The load contract of a tier" |
+| Round 2a The `cwd` fallback and the SSE marker | design 6.4 (cwd fallback deleted; `/api/v1/events` marker); tasks 4.4; test-harness pidfile requirement |
+| Round 2b The shared working tree and the docs lock | design 9.1 (third constraint), R12; tasks 7.1; ci-release "The docs build is serialized" |
+| Round 2c The anchored sweep exclusion | design 4.4; tasks 2.3 |
+| 10 The docs gate's sequencing and zones | design 9.1, 10, R12; tasks 1.1, 7.1, the order paragraph; proposal "What changes" 7; ci-release MODIFIED scenarios |
+| Smaller citations (`:234`, no shared env, `:466` vs `:441`) | design 6.3 and 7.1 (failing-line convention); proposal evidence 4 and open question 6 |
+| The laws (kinds by what a test does; L3 grandfather; journey wait scope; the load contract's where and what) | design 2 (the definition), 3 (L1, L3, L6), 4.1; test-strategy requirements; proposal follow-ups list |
+| Zones (J after the detector slice; the read-only range) | design 10; tasks order paragraph |
+| The open questions | proposal "Open questions for the owner" (each marked RULED BY THE REVIEW or KEPT AS THE OWNER'S) |
+
+### SPOT list: the passages for the re-check
+
+- design 6.1 (the one-hazard restatement and the mutant) against
+  `master-battery.log` lines 5 to 92 and `os/exec/exec.go` `:757`,
+  `:995`.
+- design 6.4 (the inventory table, the `/proc/<pid>/exe` check with the
+  deleted-inode suffix, the per-site expectations, the `justfile:2030`
+  exemption).
+- design 6.5 (`du -sm`, the seven logs, the inert guard on `.demo`).
+- design 7.1 rows 1 and 16; 7.2 (unconfirmed mechanism); 7.4
+  (`test.fail()` and `it.fails`).
+- design 4.2 (the rig: recorded pids, live-hog count, running maximum,
+  `mktemp`), 4.3 (admission test) and 4.4 (the sweep exclusion, no
+  `-p 1`, Tier 1 only).
+- design 3 (L6) and 4.1 (Tier 1 only; where it runs; the 600 s
+  assumption).
+- design 6.4 (no `cwd` fallback; the SSE argv marker) and 9.1's third
+  constraint (the `flock`, the corrected sentence, the alternative not
+  taken); design 4.4's `grep -vxF`.
+- design 9.1 (sequencing, the PR job, the writing gate) and 10 (zone J
+  after the detector slice; the narrowed read-only range).
+- design 2 (the definition of the kinds) and 3 (L1 scope, L3
+  grandfather).
+- tasks: 1.1 last in the order, 4.1's mutant, 4.4's eight sites, 5.4
+  and 5.7's row lists, 7.1's sequencing, the order paragraph.
+- every spec delta's changed requirement text, read against design.
