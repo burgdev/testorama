@@ -57,7 +57,13 @@ re-checks the committed tree. Commands go through `just`.
       restarting-then-disabled arc), G13 to G15 (G15: the HERMETIC schema
       compile, found by the master's probe: a `file://` `$ref` was read;
       G16: an exponential schema refused at describe, found by the
-      review of record) and the describe rows
+      review of record); THE CONFLICT AUDIT (`detector.plugin.conflict`,
+      one row per conflicted type when the winner or the loser set
+      differs from the previous load's declarers, including the first
+      sight: design 2.2's ruling); the generated reference as valid MDX
+      (angle brackets AND braces escaped outside code, the scanner and
+      the docs site's own compiler on the real page, the compiler row
+      skipping only when the toolchain is absent) and the describe rows
       green; an old 1.0.0 plugin loads unchanged.
 - [ ] 3. THE ADAPTER AND THE BRIDGE (ZONE T). `plugindetector.go`: the
       `plugin:` family adapter (`FamilyDetector`, atomic snapshot), the

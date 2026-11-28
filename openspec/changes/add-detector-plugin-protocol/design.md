@@ -215,6 +215,16 @@ reaches `running` for detection, audited, its types read
   the former owner's `detector_id` never match under the new owner's
   (the producer id differs), so the new owner re-derives through the
   seed job, as after a removal.
+  A CONFLICT IS WORTH A ROW AT FIRST SIGHT (RULING, from the docs lane's
+  finding that a first boot with two declarers said nothing): the host
+  keeps each type's sorted declarers beside the owner table (carried
+  across a reload with it), and after the owner-changes audit writes one
+  `detector.plugin.conflict` row per type with more than one declarer
+  (the owner as the plugin, the losers as the source, the type as the
+  target) whenever the winner or the loser set differs from the
+  PREVIOUS LOAD'S declarers, INCLUDING the first time; a reload that
+  changes nothing writes nothing; a conflict that resolves and returns
+  is a new event and writes a second row.
 - THE CONFIG KEY (review item 4). A plugin detector's config is stored
   in the policy's `detectors{}` map. `validateDetectionFields` refuses
   a key outside `[a-z0-9-]` (max 64), and `<pluginId>/<detectorId>`
@@ -1028,6 +1038,7 @@ The vocabulary gate stays green.
 | 10 the tasks' ladder | tasks 1, 4, 10; section 6 (the offer), section 2.2 (among loaded manifests, owner removal), section 5 test homes |
 | the master's probe, after approval: the schema compile follows a `file://` `$ref` | section 5.3 G15; spec delta (plugins), the hermetic schema requirement; tasks 1 and 2 |
 | the triage lane's report: a read-path identity gap blocks two scenarios; the schema compiled twice | section 10 (the named exception in `asyncIdentityFor`'s plugin branch; ONE COMPILE through a host accessor); tasks 3 and 4 |
+| the docs lane's report: no signal at load for a same-type duplicate; the wire's last spot re-check: the published reference rendered a regex wrong through an unescaped brace | section 2.2 (the conflict row at first sight, `detector.plugin.conflict`); task 2 (the conflict audit; the brace escape and the compiler row's skip/fail split) |
 | the docs lane's fix round: the x-identity annotation has no effect on the plugin path; the design had said it kept its meaning | section 2.2 (the annotation accepted and inert; the dead plugin branch removed, task 4); the docs (write-a-plugin.md) state it |
 | the wiring's review (sonnet, nine mutations): the one-transaction booking, the attach and unwire calls | section 3 (the per-org record's two reset moments; no reset on a crash respawn); spec delta (plugins), the seam requirement's corrected sentence and two scenarios; tasks 4 and 6 |
 | the wire's second review (opus, seven mutations): the sent contract holds in the product code, but a refused describe could become the kept display unproven, an answered call could read as a death at random, and a deliberate stop counted as a crash | section 2.1 (THE SENT CONTRACT: the `stopping` row, ErrNotSent, ErrStopped, the answered-then-exited read order); spec delta (plugins), the scenario 'An operator disables a plugin with calls in flight'; tasks 2, 4 and 5 |
