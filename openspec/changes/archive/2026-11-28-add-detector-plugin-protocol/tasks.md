@@ -232,7 +232,7 @@ re-checks the committed tree. Commands go through `just`.
       generated reference, committed at a12bc8ce, and no test saw it);
       vocabulary gate (grep for the banned word is zero); every numeric
       claim cited to a source line.
-- [x] 12. THE GATES AND THE REVIEW (DONE: every gate green on the committed tree; the final review in five passes and three fix rounds after it, the last two by the fallback reviewer while the opus reviewer's quota was out, that reviewer's own gates on disk all green; APPROVED to archive on 2026-11-28, the opus confirmation to follow on the record at 17:40). `just check`, then a fresh-context
+- [x] 12. THE GATES AND THE REVIEW (DONE: every gate green on the committed tree; the final review in five passes and three fix rounds after it, the last two by the fallback reviewer while the opus reviewer's quota was out, that reviewer's own gates on disk all green; APPROVED to archive on 2026-11-28; CONFIRMED by the opus reviewer the same evening, on its own evidence: its gates green at `977f37d4`, the seven legs of `cbaeb5d2` and `a9f855af` each killed 3 of 3 re-run by itself, the reap probe clean, and the six rulings seconded with their reasons, design section 14). `just check`, then a fresh-context
       OPUS code review (security-critical), then a fix round, then
       the master lands by pathspec, the committed tree re-checked,
       archive with the three archive notes: the rulings as finally

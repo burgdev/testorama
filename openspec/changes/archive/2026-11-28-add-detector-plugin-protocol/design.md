@@ -1123,3 +1123,34 @@ Round 2 (the spot re-check; the earlier items 2 to 8 and 10 are closed):
 | notes for the implementer | section 3 (the `SpawnEpoch` accessor in `host.go`, zone P), section 9 (`displayId` is the producer id), section 2.2 (the inert-key edit sits in `detector_config.go`, zone T) |
 
 The three passages for the re-check: SPOT 1, SPOT 2, SPOT 3 above.
+
+THE OPUS CONFIRMATION (2026-11-28, on the record). The slice closed on
+the fallback reviewer's verdict while the opus reviewer's quota was
+out; that reviewer resumed the same evening and CONFIRMED the verdict
+on its own evidence: its third-pass gates all green at `977f37d4`
+(build and vet; the server suites under `-race`, 478 s; the triage
+`TestPlugin*` under `-race`, 817 s; `internal/plugin/...`, 148 s); its
+seven mutants each killed 3 of 3 by their own oracle; the seven legs
+of `cbaeb5d2` and `a9f855af` each killed 3 of 3, re-run by itself on a
+copy, one leg removed at a time (one of them planted by hand after its
+driver's first two runs wrote no edit and were discarded); the reap
+probe clean across fifty re-arm cycles in three shapes. The six
+rulings, seconded: (1) F2's dropped lower bound is right, the
+`plugin.started` stamp is the audit drainer's write time, which
+nothing orders against the booking, and S1 already waits for the
+marker leg, which only exists after the respawn's describe; (2) W2a's
+host `Stop` is right, the stop-mark window is "marked and still the
+current process", which `DisablePlugin` cannot reach because it
+clears the process first; (3) W2b's direct call into the breaker's
+step runs the production step itself, and what triggers it is pinned
+by H1; (4) the order law read from the row's side is exact, under the
+plugin's lock on the publishing goroutine; (5) the hold points cost
+one inlined atomic load and nil test per spawn, never per call, and
+are nil in production; (6) the fourth window's one-line fix gives
+`attachIfCurrent` its siblings' state check, and W4's three red lines
+are the bug's three effects. One note for the ledger, not a fix:
+`TestDetectorRearmDisableEnableAtOnceIsNotACrash` (P1) failed once on
+the unmutated tree at load about 15, its "held in its handshake"
+shape timing out on a fixed 5 s wait; the window oracles have replaced
+it as evidence, so it is a load-sensitive gate flake to measure and
+widen, or whose covered shapes to retire (`openspec/FOLLOWUPS.md`).

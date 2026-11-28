@@ -634,3 +634,19 @@ grouping pick "remembered server-side" in `attachmentBack.e2e.ts` and
 `attachments.e2e.ts` are false on this server (the pick is a device
 preference). The first belongs with the bare `/tmp` names the lane
 hygiene law forbids; the second is task 5.7's, in those files.
+
+## A load-sensitive gate flake in the detector re-arm test (P1)
+
+From the opus confirmation of the detector plugin slice (2026-11-28,
+`openspec/changes/archive/2026-11-28-add-detector-plugin-protocol`,
+design section 14). `TestDetectorRearmDisableEnableAtOnceIsNotACrash`
+(`internal/plugin/detector_rearm_test.go:128`) failed once on the
+unmutated tree at a load of about 15: its "held in its handshake"
+shape timed out on a fixed 5 s wait for the previous enable's attach.
+Not a product defect: the deterministic window oracles (`cbaeb5d2`,
+`a9f855af`) have replaced those shapes as evidence, but the test still
+runs in the gate with the fixed wait and can redden Tier 2 on a busy
+box. Fix by the house shapes (design section 5 of add-test-strategy):
+measure its waits and widen them with the law L3 comment, or retire the
+shapes the window oracles now cover. Behind the open tasks, by the
+owner's standing order.
