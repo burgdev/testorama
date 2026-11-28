@@ -7,10 +7,12 @@ package main
 // (docs_mdx_test.go) judges the page; this file pins the escaper's own
 // rule, case by case, then runs the committed schema's every
 // description and type through it under the oracle's scanner, and then
-// the page's SECTION line on a scratch schema: the one application site
-// the committed schema cannot exercise, its fourteen section
-// descriptions carrying no marker. None of them needs the fat binary or
-// the docs toolchain.
+// the two application sites the committed schema cannot exercise, each
+// on a scratch schema (law L4 of the test strategy): the page's SECTION
+// line (its fourteen section descriptions carry no marker) and the TYPE
+// column (only an enum's values leave a code span, and the schema's four
+// enums carry no marker). None of them needs the fat binary or the docs
+// toolchain.
 //
 // The two halves keep different backtick rules ON PURPOSE. The scanner's
 // is the simple toggle (it judges a finished page; a stray backtick there
@@ -201,19 +203,45 @@ func TestSchemaProseRendersAsText(t *testing.T) {
 	t.Logf("the committed schema: %d descriptions, %d carrying a bare marker before the escaper, none after", descriptions, withMarkers)
 }
 
+// scratchConfigPage renders the config page from a SCRATCH copy of the
+// committed schema (raw): the schema decoded as generic JSON, handed to
+// mutate, re-encoded (object keys re-sorted; nothing in these pins
+// depends on the order) and written under the test's temp dir. The
+// committed schema is never touched. Both pins below use it, because the
+// committed schema cannot exercise the line each of them judges.
+func scratchConfigPage(t *testing.T, raw []byte, mutate func(doc map[string]any)) string {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("the committed schema as generic JSON: %v", err)
+	}
+	mutate(doc)
+	schema, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("re-encode the scratch schema: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.marked.json")
+	if err := os.WriteFile(path, schema, 0o600); err != nil {
+		t.Fatalf("the scratch schema: %v", err)
+	}
+	md, _, err := renderConfig(path)
+	if err != nil {
+		t.Fatalf("renderConfig on the scratch schema: %v", err)
+	}
+	return md
+}
+
 // TestRenderConfigEscapesASectionDescription pins the escaper's
 // application to the SECTION line: the description under a section's
 // heading (renderConfig; law L4 of the test strategy). The committed
 // schema's fourteen section descriptions carry no marker, so every page
 // oracle can fail only on the cells, and a scratch edit that dropped
 // mdxProse from the section line alone left the whole package green.
-// Here a scratch copy of the schema carries `<x>` and `{x}` at the end
-// of the first described section's description, the real renderConfig
-// renders it, and the section's line must show both escaped, with the
-// oracle's scanner finding no bare marker anywhere on the page. The copy
-// is the committed schema decoded as generic JSON and re-encoded (object
-// keys re-sorted; nothing in this pin depends on the order), the one
-// description changed, written under the test's temp dir.
+// Here a scratch copy of the schema (scratchConfigPage, above) carries
+// `<x>` and `{x}` at the end of the first described section's
+// description, the real renderConfig renders it, and the section's line
+// must show both escaped, with the oracle's scanner finding no bare
+// marker anywhere on the page.
 func TestRenderConfigEscapesASectionDescription(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(root, "schemas", "config.latest.json"))
 	if err != nil {
@@ -235,28 +263,14 @@ func TestRenderConfigEscapesASectionDescription(t *testing.T) {
 	}
 	const markers = " Placeholders <x> and {x} follow."
 	const escaped = " Placeholders \\<x> and \\{x\\} follow."
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatalf("the committed schema as generic JSON: %v", err)
-	}
-	prop, _ := doc["properties"].(map[string]any)[section.key].(map[string]any)
-	if prop == nil {
-		t.Fatalf("section %q is not an object in the generic decode of the schema", section.key)
-	}
-	desc, _ := prop["description"].(string)
-	prop["description"] = desc + markers
-	schema, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatalf("re-encode the scratch schema: %v", err)
-	}
-	path := filepath.Join(t.TempDir(), "config.marked.json")
-	if err := os.WriteFile(path, schema, 0o600); err != nil {
-		t.Fatalf("the scratch schema: %v", err)
-	}
-	md, _, err := renderConfig(path)
-	if err != nil {
-		t.Fatalf("renderConfig on the scratch schema: %v", err)
-	}
+	md := scratchConfigPage(t, raw, func(doc map[string]any) {
+		prop, _ := doc["properties"].(map[string]any)[section.key].(map[string]any)
+		if prop == nil {
+			t.Fatalf("section %q is not an object in the generic decode of the schema", section.key)
+		}
+		desc, _ := prop["description"].(string)
+		prop["description"] = desc + markers
+	})
 	// The section's line: the text under its heading, before its table.
 	heading := "## " + section.key + "\n"
 	at := strings.Index(md, heading)
@@ -266,6 +280,81 @@ func TestRenderConfigEscapesASectionDescription(t *testing.T) {
 	line, _, _ := strings.Cut(strings.TrimLeft(md[at+len(heading):], "\n"), "\n")
 	if !strings.HasSuffix(line, escaped) {
 		t.Errorf("law L4: the section %q's description line does not show <x> and {x} escaped (mdxProse is not applied to the section line):\n  %s", section.key, line)
+	}
+	if bad := bareMdxMarkers(md); len(bad) > 0 {
+		t.Fatal(scannerRed("config.md, rendered from the scratch schema", md, bad))
+	}
+}
+
+// TestRenderConfigEscapesTheTypeColumn pins the escaper's application to
+// the TYPE column, the other line the committed schema cannot exercise
+// (renderConfig; law L4 of the test strategy). A leaf's type is a code
+// span, and only an enum's values leave it (`string`: a \| b); the
+// schema's four enums carry no marker, so a scratch edit that dropped
+// mdxProse from the type column alone left the whole package green, the
+// section pin above included. Here a scratch copy of the schema has its
+// first enum leaf's values replaced by `<x>` and `{x}`, the real
+// renderConfig renders it, and the leaf's row must show both escaped in
+// its type cell, with the oracle's scanner finding no bare marker
+// anywhere on the page.
+func TestRenderConfigEscapesTheTypeColumn(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(root, "schemas", "config.latest.json"))
+	if err != nil {
+		t.Fatalf("committed config schema missing: %v", err)
+	}
+	roots, err := parseConfigSchema(raw)
+	if err != nil {
+		t.Fatalf("parse schema: %v", err)
+	}
+	// The first leaf, in the schema's order, whose type renders an enum's
+	// values: the enum branch is the one that writes text after the
+	// type's code span.
+	var leaf *cfgNode
+	var path string
+	var walk func(nodes []cfgNode, prefix string)
+	walk = func(nodes []cfgNode, prefix string) {
+		for i := range nodes {
+			p := nodes[i].key
+			if prefix != "" {
+				p = prefix + "." + nodes[i].key
+			}
+			if leaf == nil && nodes[i].leaf && strings.Contains(nodes[i].typ, "`: ") {
+				leaf, path = &nodes[i], p
+			}
+			walk(nodes[i].kids, p)
+		}
+	}
+	walk(roots, "")
+	if leaf == nil {
+		t.Fatal("no leaf of the committed schema renders an enum: nothing to inject the markers into")
+	}
+	var typ string
+	md := scratchConfigPage(t, raw, func(doc map[string]any) {
+		prop := doc
+		for _, k := range strings.Split(path, ".") {
+			next, _ := prop["properties"].(map[string]any)[k].(map[string]any)
+			if next == nil {
+				t.Fatalf("the leaf %q is not an object in the generic decode of the schema", path)
+			}
+			prop = next
+		}
+		typ, _ = prop["type"].(string)
+		prop["enum"] = []string{"<x>", "{x}"}
+	})
+	// The leaf's row: the line whose first cell names it.
+	var row string
+	for _, line := range strings.Split(md, "\n") {
+		if strings.HasPrefix(line, "| `"+path+"` ") {
+			row = line
+			break
+		}
+	}
+	if row == "" {
+		t.Fatalf("the page has no row for the leaf %q:\n%s", path, md)
+	}
+	wantType := "`" + typ + "`: \\<x> \\| \\{x\\}"
+	if !strings.Contains(row, " | "+wantType+" | ") {
+		t.Errorf("law L4: the row %q does not show <x> and {x} escaped in its type cell (mdxProse is not applied to the type column):\n  %s", path, row)
 	}
 	if bad := bareMdxMarkers(md); len(bad) > 0 {
 		t.Fatal(scannerRed("config.md, rendered from the scratch schema", md, bad))
