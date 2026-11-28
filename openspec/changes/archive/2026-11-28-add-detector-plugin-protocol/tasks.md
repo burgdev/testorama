@@ -65,7 +65,7 @@ re-checks the committed tree. Commands go through `just`.
       the docs site's own compiler on the real page, the compiler row
       skipping only when the toolchain is absent) and the describe rows
       green; an old 1.0.0 plugin loads unchanged.
-- [ ] 3. THE ADAPTER AND THE BRIDGE (ZONE T). `plugindetector.go`: the
+- [x] 3. THE ADAPTER AND THE BRIDGE (LANDED a12bc8ce and cebace9d; the wire's review of record in four rounds) (ZONE T). `plugindetector.go`: the
       `plugin:` family adapter (`FamilyDetector`, atomic snapshot), the
       bridge `FingerprintHook` (one per detector of every plugin that
       declares detectors, whatever its state; `Types()` and `ID()` from
@@ -79,7 +79,7 @@ re-checks the committed tree. Commands go through `just`.
       G2 to G11 green; the Keys-only wire pin (`host_hash` untouched,
       the request has no identity); the two-plugins-one-detector-id
       config test.
-- [ ] 4. THE GROUPING, THE SEED PATH, CONCURRENCY AND PROBE (ZONE T:
+- [x] 4. THE GROUPING, THE SEED PATH, CONCURRENCY AND PROBE (LANDED 5936d651, 14c2da59, f0030540; the final review, its addendum and the third pass) (ZONE T:
       `fingerprint_hook.go`, `consumer.go`, `seed_job.go`). Replace the
       all-hooks-get-everything batch with `(org, detector, generation,
       config hash)` groups of enabling projects only, in the consumer
@@ -125,7 +125,7 @@ re-checks the committed tree. Commands go through `just`.
       describe: the group refused unsent, health `config-invalid`, no
       breaker count, nothing at the recorder); the substrate's own suites green UNCHANGED
       (`jsbreaker_key_test`, `park_test`, `dpolicy_test`).
-- [ ] 5. THE CLASSIFICATION (ZONE T: `park.go`). The arm order of
+- [x] 5. THE CLASSIFICATION (LANDED 5936d651, with its rulings folded: a crash respawn keeps the per-org counts) (ZONE T: `park.go`). The arm order of
       design 5.4: the `plugin_disabled` deterministic cause and the
       transient not-running arm BEFORE the breaker arm, read from the
       plugin state through the bridge; arm 5 reading the per-org
@@ -135,7 +135,7 @@ re-checks the committed tree. Commands go through `just`.
       owned, never `unregistered`; H1's end state (three hangs to
       `plugin_disabled` to an immediate fallback, no park hour);
       kill-switch and breaker arms unchanged.
-- [ ] 6. THE PRODUCTION WIRING (ZONE S:
+- [x] 6. THE PRODUCTION WIRING (LANDED b3bab22b, d1d1465c, de30de5a, 36888dd4) (ZONE S:
       `internal/server/routes_plugin.go`, `cmd/testorama-srv/serve.go`).
       `AttachFingerprintHooks` at every host load and reload, and
       unwired when a reload turns plugins off or a rebuild fails (no
@@ -160,7 +160,7 @@ re-checks the committed tree. Commands go through `just`.
       notified, a third not); the
       org-stamped-key-with-`plugins:write` refusal
       (`instancePlaneGate`).
-- [ ] 7. THE SURFACING (ZONE T: the `PluginCandidate` builder in
+- [x] 7. THE SURFACING (LANDED 5936d651, 14c2da59; the candidates read's fourteen fields agree across its five surfaces) (ZONE T: the `PluginCandidate` builder in
       `plugindetector.go`; ZONE S:
       `internal/server/routes_detection_policy.go` and `openapi.go`;
       `jsdetector.PolicyCandidate` is NOT edited). The candidates read's
@@ -183,13 +183,13 @@ re-checks the committed tree. Commands go through `just`.
       `pluginId` is 'the declaring plugin's id'; the pins in
       it_plugin_detectors_test.go and the candidates helper (by type
       alone: a loser silently overwrote the owner) are amended.
-- [ ] 8. THE CUSTOMS KIND (ZONE T: NEW `customs_kind.go` only). The
+- [x] 8. THE CUSTOMS KIND (LANDED 5936d651; the kind read-only behind the allow-list AST) (ZONE T: NEW `customs_kind.go` only). The
       kind vocabulary `DetectorKindOf` and the descriptor, with the
       active count and highest priority taken from the existing
       `ListCustomPatterns`. NO `Resolve` (design section 7: nothing
       would call it, the gate would be a tautology). READ-ONLY zone
       (design section 10). ORACLE: see task 9.
-- [ ] 9. THE CUSTOMS COMPOSITION GATE (ZONE T tests). (a) A
+- [x] 9. THE CUSTOMS COMPOSITION GATE (LANDED 5936d651) (ZONE T tests). (a) A
       `DetectorKindOf` table over every real `match_source`, `link_kind`
       and `proposed_by` value the tree can write, plus the unknown
       default, and the descriptor's `active` count against a mixed
@@ -203,7 +203,7 @@ re-checks the committed tree. Commands go through `just`.
       `custom_patterns_fix_test` and `confirm_pattern_test` green
       UNTOUCHED; (e) `git diff` over the read-only list is empty.
       ORACLE: those five, run in `just check`.
-- [ ] 10. THE POLICY EDITOR (one item added from the real-data
+- [x] 10. THE POLICY EDITOR (LANDED b771383c, 3adb3b00; the opus UI review on live screenshots, two rounds) (one item added from the real-data
       screenshots: the JS-off note is worded to speak only of JS types,
       requirement 'The JS-off note speaks only of JS types'; component half LANDED at `b771383c`, opus UI
       review approving; the journey step follows the server side; ZONE W; the `testorama-design` skill and
@@ -222,7 +222,7 @@ re-checks the committed tree. Commands go through `just`.
       note. ORACLE: component specs for every web scenario; the journey
       spec; visual verification with screenshot evidence; the opus UI
       review.
-- [ ] 11. THE DOCS (ZONE G). `write-a-plugin.md` gains the detector
+- [x] 11. THE DOCS (LANDED fb857d59, d1a1465c; twenty-one numeric claims cited to source lines) (ZONE G). `write-a-plugin.md` gains the detector
       provider section (manifest, describe, detect, the Key law, the
       adversarial contract in plain terms, generation discipline); the
       regenerated plugin reference and `schemas/plugin-protocol.v1.json`;
@@ -232,7 +232,7 @@ re-checks the committed tree. Commands go through `just`.
       generated reference, committed at a12bc8ce, and no test saw it);
       vocabulary gate (grep for the banned word is zero); every numeric
       claim cited to a source line.
-- [ ] 12. THE GATES AND THE REVIEW. `just check`, then a fresh-context
+- [x] 12. THE GATES AND THE REVIEW (DONE: every gate green on the committed tree; the final review in five passes and three fix rounds after it, the last two by the fallback reviewer while the opus reviewer's quota was out, that reviewer's own gates on disk all green; APPROVED to archive on 2026-11-28, the opus confirmation to follow on the record at 17:40). `just check`, then a fresh-context
       OPUS code review (security-critical), then a fix round, then
       the master lands by pathspec, the committed tree re-checked,
       archive with the three archive notes: the rulings as finally

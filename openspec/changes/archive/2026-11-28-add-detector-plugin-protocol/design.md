@@ -1056,6 +1056,14 @@ call), dropped and retried when that identity changed inside the join
 window; and the seed marker carries the producer (the generation leg
 below).
 
+The final review's third pass was completed by the fallback reviewer
+while the opus reviewer's quota was out, the opus reviewer's own gates
+(all green) read from disk; it swept the supervise loop one leg at a
+time and found three state legs with no deterministic oracle, with their
+harms shown (`c8d5a3d3` closed the windows before it; `cbaeb5d2` gave the
+six legs an oracle each; `a9f855af` the one-line hardening its re-check
+recommended). The opus confirmation follows on the record.
+
 The addendum's re-check (opus, at `36888dd4`) confirmed the three
 landings by mutation and found five gaps in their oracles and one in a
 harness read, all closed in `c8d5a3d3` and `de30de5a`: the booking
