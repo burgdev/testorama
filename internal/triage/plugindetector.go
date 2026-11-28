@@ -438,6 +438,62 @@ func pluginFactGen(generation string, marker int64) string {
 	return "p" + generation + ".g" + strconv.FormatInt(marker, 10)
 }
 
+// pluginSeedTag renders a plugin type's SEED-MARKER generation leg:
+// `<producer>@p<generation>.g<marker>` — the producer id ahead of the
+// identity the facts land under (the final seam review, finding 3). The
+// leg is written AND compared in this shape: without the producer, an
+// ownership change between two plugins that describe the same generation
+// string ('1', the common default) with no stored config (both hash '{}')
+// read the marker as current, the 30-day window never got the new owner's
+// facts, and every first failure under it opened a fresh defect (an
+// over-split). The marker KEY (triage.detection.seed:<project>:<type>)
+// is unchanged — the type is the same under either owner; the VALUE's
+// leg tells the owners apart. A marker written before this leg (a bare
+// `p<gen>.g<marker>`) reads stale once under the current owner and the
+// window re-seeds: idempotent by the missing-fact filter, never a
+// duplicate.
+func pluginSeedTag(id asyncIdentity) string { return id.producer + "@" + id.gen }
+
+// pluginPinnedFrom answers THE CALL'S IDENTITY for one type's answers:
+// the producer that was called and the generation the plugin echoed
+// for the call (pluginGroupResult.echoed), spelled with the project's
+// x-identity marker — the same marker read pluginIdentityFor makes, so
+// while nothing moved the two compare equal and the fact lands exactly
+// where the store-time read would have put it; when something moved, the
+// store-time read is the one that is wrong (it names a formula the
+// answers were not computed under, and a fact frozen under it could
+// never be repaired). Every plugin store pins through it: the consumer
+// (pluginDetectGroups), the park re-ask and the seed chunk.
+func (s *Service) pluginPinnedFrom(ctx context.Context, q fpQuerier, rebind func(string) string, project, producer, echoed string) asyncIdentity {
+	return asyncIdentity{producer: producer, gen: pluginFactGen(echoed, s.readGenMarkerTx(ctx, q, rebind, project, producer).Generation)}
+}
+
+// pluginIdentityMoved answers whether the identity a call ran under —
+// the producer that was called and the generation it echoed — is no
+// longer the type's CURRENT identity: the describe snapshot's owner moved
+// (a reload that changed the type's owner; the former owner now reads
+// conflict) or its generation bumped (a respawn under a new formula), or
+// nothing owns the type any more. THE STORE-TIME LEG of the pinned
+// identity (the final seam review, finding 2, its fix c): the join waits
+// for the slowest plugin, so the snapshot is re-read when the answers
+// hand over to the store, and a moved group's facts are DROPPED with its
+// members sent back through the retry set (no outcome recorded for the
+// drop: the call's own outcome stands) — the next batch re-sends them
+// under the identity then current. The read path resolves the CURRENT
+// identity, so a fact stored under a moved one would be invisible for
+// good: dropping is the only repair.
+func (s *Service) pluginIdentityMoved(fpType, producer, echoed string) bool {
+	snap := s.pluginSnapshotFresh()
+	if snap == nil {
+		return true
+	}
+	reg, tr, ok := snap.Type(fpType)
+	if !ok || !tr.Owner || !reg.Described {
+		return true
+	}
+	return reg.ProducerID != producer || reg.Desc.Generation != echoed
+}
+
 // pluginIdentityFor answers one plugin type's FULL stored identity for
 // one project's chain: (producer id, `p<generation>.g<marker>`), the
 // generation read from the CURRENT describe. false when no loaded
@@ -550,9 +606,25 @@ type pluginGroupResult struct {
 	// facts are the kept answers (the content law applied), each under
 	// its result id; nil when nothing was sent or kept.
 	facts []ResultTypedFingerprints
-	// producer and generation are the identity the call keyed under.
+	// producer and generation are the identity the group was keyed under
+	// (the snapshot at grouping time).
 	producer   string
 	generation string
+	// echoed is the generation the plugin ECHOED for the calls whose
+	// answers are kept (out.Generation: the host reads the describe under
+	// the process's lock at call time and refuses an echo that differs) —
+	// THE CALL'S OWN GENERATION, the one the store pins the answers under
+	// (the final seam review, finding 2: the join waits for the slowest
+	// plugin, and a respawn or a reload inside that window must never
+	// re-key an answer). "" when nothing was kept.
+	echoed string
+	// moved reports a call that ran under ANOTHER generation than the
+	// group's key: the process described a new formula between the
+	// grouping and the call. Its answers are dropped and EVERY member of
+	// the group re-joins the next batch, which groups under the generation
+	// now described. The call's outcome stands recorded (the plugin
+	// answered lawfully); the seed reads it as a deferral.
+	moved bool
 	// served reports whether a call was actually sent (an outcome was
 	// recorded); why names the skip when it was not.
 	served bool
@@ -672,18 +744,24 @@ func (s *Service) pluginRetryMembers() []string {
 	return out
 }
 
-// pluginRetryPrune drops every retry id that joined NO group this batch:
-// a result later hidden or pruned (absent from the store), or whose
-// project stopped enabling the type, leaves the set at once (no TTL or
-// generation stamp: the batch's own grouping is the liveness test). The
-// consumer calls it after grouping and before the calls, so a served or
-// skipped group's own note below still applies to the ids that stayed.
-func (s *Service) pluginRetryPrune(joined map[string]bool) {
+// pluginRetryPrune drops every retry id that joined NO group under its
+// OWN (producer, org) key this batch: a result later hidden or pruned
+// (absent from the store), or whose project stopped enabling the type,
+// leaves the set at once (no TTL or generation stamp: the batch's own
+// grouping is the liveness test) — and so does one that joined only a
+// group of ANOTHER producer: after an ownership change the former
+// owner's share (the key the drop under a moved identity re-adds under)
+// would otherwise linger while the new owner serves the result every
+// batch. The consumer calls it after grouping and before the calls, so
+// a served or skipped group's own note below still applies to the ids
+// that stayed.
+func (s *Service) pluginRetryPrune(joined map[pluginRetryKey]map[string]bool) {
 	s.pluginMu.Lock()
 	defer s.pluginMu.Unlock()
 	for key, set := range s.pluginRetry {
+		mine := joined[key]
 		for id := range set {
-			if !joined[id] {
+			if mine == nil || !mine[id] {
 				delete(set, id)
 			}
 		}
@@ -727,13 +805,43 @@ func (s *Service) pluginRetryNote(g *pluginGroup, served, skipped []pluginGroupM
 	}
 }
 
+// pluginProjectFacts is one project's share of a consumer batch's kept
+// plugin answers WITH the identity each type's call ran under (pinned,
+// per type): the store lands under it — never under the identity the
+// snapshot reads at store time (the final seam review, finding 2).
+type pluginProjectFacts struct {
+	facts  []ResultTypedFingerprints
+	pinned map[string]asyncIdentity
+}
+
+// pluginKept is one served group awaiting the store-time leg after the
+// join: the group and its answer.
+type pluginKept struct {
+	g   *pluginGroup
+	res pluginGroupResult
+}
+
 // pluginDetectGroups runs one consumer batch's plugin groups: the
 // plugins distributed over a bounded worker set, each plugin's groups
 // SEQUENTIALLY in rotated order under the one-in-flight lock and the
-// three-budget cap. Answers the kept facts per project. Every group's
-// outcome is recorded by pluginDetectGroup; a skipped group records
-// nothing and its results re-join the next batch (pluginRetryMembers).
-func (s *Service) pluginDetectGroups(ctx context.Context, groups []*pluginGroup) map[string][]ResultTypedFingerprints {
+// three-budget cap. Answers the kept facts per project, each type under
+// the identity its call ran under. Every group's outcome is recorded by
+// pluginDetectGroup; a skipped group records nothing and its results
+// re-join the next batch (pluginRetryMembers).
+//
+// THE STORE-TIME LEG (the final seam review, finding 2): the join is the
+// window — it waits for the slowest plugin, up to the 15 s budget — so
+// AFTER it, when the answers hand over to the store, each kept group's
+// identity is read against the CURRENT snapshot: a producer or
+// generation that moved since the call (a respawn with a bump, a reload
+// that changed the type's owner) DROPS the group's facts and sends its
+// served members back through the retry set, recording no outcome; the
+// next batch re-sends them under the identity then current. A fact is
+// frozen at first write and the read path resolves the current
+// identity, so nothing may land under a moved one. What stays is pinned
+// from the call itself (g.producer, the echoed generation, the project's
+// marker) and stored through the pinned map — never re-resolved.
+func (s *Service) pluginDetectGroups(ctx context.Context, groups []*pluginGroup) map[string]pluginProjectFacts {
 	if len(groups) == 0 {
 		return nil
 	}
@@ -766,7 +874,7 @@ func (s *Service) pluginDetectGroups(ctx context.Context, groups []*pluginGroup)
 	jobs := make(chan string)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	out := map[string][]ResultTypedFingerprints{}
+	var kept []*pluginKept
 	for w := 0; w < workers; w++ {
 		wg.Add(1)
 		go func() {
@@ -782,16 +890,8 @@ func (s *Service) pluginDetectGroups(ctx context.Context, groups []*pluginGroup)
 					if len(res.facts) == 0 {
 						continue
 					}
-					projectOf := make(map[string]string, len(g.members))
-					for _, m := range g.members {
-						projectOf[m.req.ResultID] = m.project
-					}
 					mu.Lock()
-					for _, f := range res.facts {
-						if p, ok := projectOf[f.ResultID]; ok {
-							out[p] = append(out[p], f)
-						}
-					}
+					kept = append(kept, &pluginKept{g: g, res: res})
 					mu.Unlock()
 				}
 				s.advancePluginCursor(id, batch.servedCount(id))
@@ -803,6 +903,58 @@ func (s *Service) pluginDetectGroups(ctx context.Context, groups []*pluginGroup)
 	}
 	close(jobs)
 	wg.Wait()
+	return s.pluginKeepAnswers(ctx, kept)
+}
+
+// pluginKeepAnswers is the post-join store-time leg of one consumer
+// batch's kept answers: the identity each call ran under, read against
+// the current snapshot; a moved group drops whole and its served members
+// re-join the retry set, the rest hand over per project under the pinned
+// identity (pluginDetectGroups names the law).
+func (s *Service) pluginKeepAnswers(ctx context.Context, kept []*pluginKept) map[string]pluginProjectFacts {
+	out := map[string]pluginProjectFacts{}
+	for _, k := range kept {
+		g, res := k.g, k.res
+		movedType := ""
+		for _, f := range res.facts {
+			for _, tf := range f.Facts {
+				if s.pluginIdentityMoved(tf.Type, g.producer, res.echoed) {
+					movedType = tf.Type
+					break
+				}
+			}
+			if movedType != "" {
+				break
+			}
+		}
+		if movedType != "" {
+			s.pluginRetryNote(g, nil, res.servedMembers)
+			s.log.Info("plugin detector answers dropped: the identity moved since the call (a respawn under a new generation, or a reload that changed the type's owner); the results re-join the next batch under the identity now current",
+				"detector", g.producer, "org", g.org, "type", movedType, "call_generation", res.echoed, "results", len(res.servedMembers))
+			continue
+		}
+		projectOf := make(map[string]string, len(g.members))
+		for _, m := range g.members {
+			projectOf[m.req.ResultID] = m.project
+		}
+		for _, f := range res.facts {
+			project, ok := projectOf[f.ResultID]
+			if !ok {
+				continue
+			}
+			a := out[project]
+			if a.pinned == nil {
+				a.pinned = map[string]asyncIdentity{}
+			}
+			for _, tf := range f.Facts {
+				if _, done := a.pinned[tf.Type]; !done {
+					a.pinned[tf.Type] = s.pluginPinnedFrom(ctx, s.db.Read, s.db.Rebind, project, g.producer, res.echoed)
+				}
+			}
+			a.facts = append(a.facts, f)
+			out[project] = a
+		}
+	}
 	return out
 }
 
@@ -1007,6 +1159,22 @@ func (s *Service) pluginDetectGroup(ctx context.Context, g *pluginGroup, batch *
 			return res
 		}
 		batch.noteServed(g.pluginID)
+		if cr.err == nil && cr.echoed != g.generation {
+			// THE CALL RAN UNDER ANOTHER GENERATION THAN THE GROUP'S KEY
+			// (the final seam review, finding 2): the process described a new
+			// formula between the grouping and the call (a respawn with a
+			// bump). The call was sent and its outcome stands recorded (the
+			// plugin answered lawfully); its answers are NOT kept — they are
+			// not the key's formula, and a fact is frozen at first write — and
+			// EVERY member of the group re-joins the next batch, which groups
+			// under the generation now described. Nothing stores under a
+			// stale key.
+			res.moved = true
+			res.served = true
+			res.facts, res.servedMembers = nil, nil
+			res.unservedMembers = membersOf(chunks)
+			return res
+		}
 		res.servedMembers = append(res.servedMembers, ch...)
 		if cr.err != nil {
 			// the plugin just failed this very group: the later chunks are
@@ -1019,6 +1187,7 @@ func (s *Service) pluginDetectGroup(ctx context.Context, g *pluginGroup, batch *
 		}
 		res.served = true
 		res.facts = append(res.facts, cr.facts...)
+		res.echoed = cr.echoed
 	}
 	return res
 }
@@ -1105,6 +1274,10 @@ func (s *Service) pluginCall(ctx context.Context, g *pluginGroup, prov plugin.De
 	s.pluginProbeServed(g.org, g.producer, epoch)
 	s.recordPluginOutcome(ctx, g.org, g.producer, fpOutcomeOK, "")
 	res.facts = facts
+	// THE CALL'S OWN GENERATION (the final seam review, finding 2): the
+	// answers are kept under the generation the plugin echoed for THIS
+	// call, never the one a later snapshot reads — the store pins it.
+	res.echoed = out.Generation
 	return res
 }
 
@@ -1352,7 +1525,16 @@ var errPluginDidNotRun = errors.New("the plugin detector did not run")
 // serving now (starting, down, disabled, not yet described, its breaker
 // open) defers the same way: nothing ran, nothing counts. A group the
 // plugin really failed answers errPluginDidNotRun (its outcome stands
-// recorded). Answers how many facts landed under the PINNED identity.
+// recorded). Answers how many facts landed under the PINNED identity —
+// THE CALL's (the final seam review, finding 2, its fix d): the scan
+// pinned pid BEFORE the call, so the chunk DEFERS when the call ran
+// under another generation than pid (a respawn with a bump between the
+// pin and the call: a generation-1 Key must never land under the p9.g0
+// the scan pinned), and again when the identity moved between the call
+// and the store (the consumer's store-time leg, the same law: nothing
+// lands under an identity that is no longer current). Both are the
+// sentinel, as for the lock: no marker, no outcome, the unit stays
+// pending and re-pins under the identity now current.
 func (s *Service) seedPluginChunk(ctx context.Context, project, fpType string, reqs []FingerprintRequest) (int64, error) {
 	pid, ok := s.pluginIdentityFor(ctx, s.db.Read, s.db.Rebind, project, fpType)
 	if !ok {
@@ -1381,7 +1563,20 @@ func (s *Service) seedPluginChunk(ctx context.Context, project, fpType string, r
 	if res.err != nil {
 		return 0, pluginDidNotRun(res.err)
 	}
-	n, err := s.storeAsyncFacts(ctx, project, res.facts, map[string]asyncIdentity{fpType: pid})
+	if res.moved {
+		return 0, fmt.Errorf("%w: %s's call ran under another generation than the group's key %s (the scan pinned %s); the marker stays untouched", errSeedDeferred, fpType, g.generation, pid.gen)
+	}
+	// THE CALL'S IDENTITY, checked twice: against the scan's pin (the
+	// producer called and the generation echoed are the ones the scan
+	// filtered on), then against the CURRENT identity at store time.
+	pinned := s.pluginPinnedFrom(ctx, s.db.Read, s.db.Rebind, project, g.producer, res.echoed)
+	if pinned != pid {
+		return 0, fmt.Errorf("%w: %s's call answered under %s while the scan pinned %s (the marker stays untouched)", errSeedDeferred, fpType, pluginSeedTag(pinned), pluginSeedTag(pid))
+	}
+	if s.pluginIdentityMoved(fpType, g.producer, res.echoed) {
+		return 0, fmt.Errorf("%w: %s's identity moved since the call (a respawn or an ownership change); the unit re-pins under the identity now current", errSeedDeferred, fpType)
+	}
+	n, err := s.storeAsyncFacts(ctx, project, res.facts, map[string]asyncIdentity{fpType: pinned})
 	if err != nil {
 		return 0, err
 	}
@@ -1397,9 +1592,14 @@ func (s *Service) seedPluginChunk(ctx context.Context, project, fpType string, r
 // bridge gates (a producer still down, disabled, broken or skipped
 // answers nothing and the parks re-enqueue exactly as before — the
 // attempt budget bounds the re-asks). A kept answer stores under the
-// pinned identity in its OWN transaction, before the sweep's unit
-// transactions read the fact (the read path's named exception resolves
-// the same identity). The one-in-flight lock is taken per group call as
+// pinned identity — THE CALL's (the final seam review, finding 2: the
+// producer called, the generation it echoed, the project's marker) — in
+// its OWN transaction, before the sweep's unit transactions read the
+// fact (the read path's named exception resolves the same identity);
+// when that identity moved between the call and the store (a respawn
+// with a bump, an ownership change) nothing stores and the park
+// re-enqueues as before: the next sweep re-asks under the identity then
+// current. The one-in-flight lock is taken per group call as
 // everywhere: held by the consumer, that group's parks wait for the
 // next sweep. Non-plugin parks, pruned or hidden results, an
 // undescribed detector and a type the policy no longer enables ask
@@ -1427,11 +1627,32 @@ func (s *Service) pluginReaskBatch(ctx context.Context, units []fpParkRow) {
 	for _, key := range order {
 		g := byKey[key]
 		res := s.pluginDetectGroup(ctx, g, s.newPluginBatch())
-		if !res.served || res.err != nil || len(res.facts) == 0 {
+		if !res.served || res.err != nil || res.moved || len(res.facts) == 0 {
+			continue
+		}
+		// THE STORE-TIME LEG (finding 2, its fix c): the identity the call
+		// ran under, read against the current snapshot — a moved group
+		// stores nothing here (no retry set for parks: the sweep's own Δ
+		// re-asks under the identity then current)
+		movedType := ""
+		for _, f := range res.facts {
+			for _, tf := range f.Facts {
+				if s.pluginIdentityMoved(tf.Type, g.producer, res.echoed) {
+					movedType = tf.Type
+					break
+				}
+			}
+			if movedType != "" {
+				break
+			}
+		}
+		if movedType != "" {
+			s.log.Info("plugin detector re-ask answers dropped: the identity moved since the call; the parks re-enqueue and the next sweep re-asks under the identity now current",
+				"detector", g.producer, "org", g.org, "type", movedType, "call_generation", res.echoed)
 			continue
 		}
 		// the facts store per project, each fact type under the project's
-		// own pinned identity (the describe's generation, its marker)
+		// own pinned identity (the call's generation, its marker)
 		byProject := map[string][]ResultTypedFingerprints{}
 		projectOf := map[string]string{}
 		for _, m := range g.members {
@@ -1449,9 +1670,7 @@ func (s *Service) pluginReaskBatch(ctx context.Context, units []fpParkRow) {
 					if _, done := pinned[tf.Type]; done {
 						continue
 					}
-					if id, ok := s.pluginIdentityFor(ctx, s.db.Read, s.db.Rebind, project, tf.Type); ok {
-						pinned[tf.Type] = id
-					}
+					pinned[tf.Type] = s.pluginPinnedFrom(ctx, s.db.Read, s.db.Rebind, project, g.producer, res.echoed)
 				}
 			}
 			if _, serr := s.storeAsyncFacts(ctx, project, facts, pinned); serr != nil {

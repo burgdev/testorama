@@ -85,6 +85,20 @@ const (
 // priority by the umbrella's law).
 var errSeedDeferred = errors.New("the seed chunk deferred")
 
+// pluginGenRowPrefix keys the persisted last-described generation of each
+// plugin producer — THE SERVER'S BOOKING ROW (internal/server/
+// routes_plugin.go, bookPluginGeneration: design section 9, round-2
+// SPOT 2): `triage.detection.plugingen:<pluginId>/<detectorId>` holds the
+// generation string the plugin last described, written in the same
+// transaction as the audit row and the activation event. The seed
+// discovery's plugin leg reads it (seedPlanesHash). The triage package
+// cannot import the server's constant (the server imports triage), so the
+// string is spelled here byte for byte; the server oracle
+// it_plugin_seed_trigger_test.go runs the REAL booking against this read —
+// a drift between the two spellings would leave it red (the bump's
+// booking would never reach the hash).
+const pluginGenRowPrefix = "triage.detection.plugingen:"
+
 // seedMarkerPrefix keys the per-(project, type) completion rows in the
 // settings table: triage.detection.seed:<project>:<type> ->
 // {"configHash":"…","completedAt":ms,"seeded":N}. The config hash is
@@ -110,11 +124,16 @@ type seedMarker struct {
 	// marker here — a new active generation changes codeGen with zero
 	// knob changes, so the recorded tag no longer equals the current one
 	// and the window re-derives under the new tag. A PLUGIN type carries
-	// its describe's `p<generation>.g<marker>` on the same leg
-	// (add-detector-plugin-protocol, design section 9): a plugin upgrade
-	// that bumps its generation makes the marker stale and the enabling
-	// projects re-derive under the new fp_gen. "" for every other type
-	// (the legacy namespace: the config hash alone governs).
+	// its describe's generation on the same leg WITH THE PRODUCER AHEAD
+	// (add-detector-plugin-protocol, design section 9, the final seam
+	// review's finding 3): `<producer>@p<generation>.g<marker>`
+	// (pluginSeedTag, plugindetector.go), written and compared in that
+	// shape — a plugin upgrade that bumps its generation makes the marker
+	// stale, and so does an ownership change between two plugins that
+	// describe the SAME generation string (the common default '1'): the
+	// leg names the former owner, the new owner's window re-derives. ""
+	// for every other type (the legacy namespace: the config hash alone
+	// governs).
 	FPGen string `json:"fpGen,omitempty"`
 }
 
@@ -343,12 +362,14 @@ func (s *Service) seedScanProjects(ctx context.Context) ([]seedUnit, error) {
 			if s.pluginBridgeOwnerOf(fpType) != nil {
 				// THE PLUGIN FAMILY (add-detector-plugin-protocol, design
 				// section 9): the staleness is TWO-LEGGED like the JS path's —
-				// the config hash AND the describe's generation tag. A type
-				// with no described generation yet (declared, never described,
-				// or its plugin down) is never current: the unit stays pending
-				// and defers quietly each tick until the describe lands (the
-				// marker is left untouched). No config bump applies: a plugin
-				// bumps ITS generation itself.
+				// the config hash AND the describe's generation tag, the tag
+				// carrying the PRODUCER ahead of the generation (the final seam
+				// review's finding 3: an ownership change under the same
+				// generation string must read stale). A type with no described
+				// generation yet (declared, never described, or its plugin down)
+				// is never current: the unit stays pending and defers quietly each
+				// tick until the describe lands (the marker is left untouched).
+				// No config bump applies: a plugin bumps ITS generation itself.
 				wantGen := s.seedPluginWantGen(ctx, project, fpType)
 				if wantGen != "" && marker.CompletedAt > 0 && marker.ConfigHash == want && marker.FPGen == wantGen {
 					continue // seeded under the current config AND generation
@@ -441,14 +462,15 @@ func (s *Service) seedJSWantGen(ctx context.Context, project, fpType string) str
 }
 
 // seedPluginWantGen answers the CURRENT generation tag of one plugin
-// type for one project ("" when its detector has not described): the
-// marker's fpGen leg is compared against it.
+// type for one project — `<producer>@p<generation>.g<marker>` ("" when
+// its detector has not described): the marker's fpGen leg is compared
+// against it, in the shape seedUnit writes it.
 func (s *Service) seedPluginWantGen(ctx context.Context, project, fpType string) string {
 	id, ok := s.pluginIdentityFor(ctx, s.db.Read, s.db.Rebind, project, fpType)
 	if !ok {
 		return ""
 	}
-	return id.gen
+	return pluginSeedTag(id)
 }
 
 // bumpGenerationFromMarker records the identity-knob generation bump
@@ -594,10 +616,14 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 			if !ok {
 				return fmt.Errorf("%w: %s has no described plugin generation yet (the marker stays untouched)", errSeedDeferred, fpType)
 			}
-			if passGen != "" && pid.gen != passGen {
-				break // the plugin's generation moved mid-pass: the marker goes stale, the next pass runs whole under the new tag
+			// the marker's leg carries the PRODUCER ahead of the generation
+			// (pluginSeedTag): a mid-pass ownership change stops the pass the
+			// same way a generation change does
+			tag := pluginSeedTag(pid)
+			if passGen != "" && tag != passGen {
+				break // the plugin's generation (or the type's owner) moved mid-pass: the marker goes stale, the next pass runs whole under the new tag
 			}
-			passGen = pid.gen
+			passGen = tag
 			scan = `SELECT r.id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
 			 FROM test_results r
 			 WHERE r.project_id = ? AND r.status IN ('failed','broken') AND r.hidden = 0

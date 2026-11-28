@@ -273,8 +273,8 @@ func TestPluginConfigChangeNeverBumpsAGeneration(t *testing.T) {
 	e.setPolicy(t, "p1", policy("a"))
 	e.seedDrain(t)
 	before := e.seedMarkerOf(t, "p1", trDetType)
-	if before.CompletedAt == 0 || before.FPGen != "p1.g0" {
-		t.Fatalf("the type seeds under config a, its marker recording the described generation: %+v", before)
+	if before.CompletedAt == 0 || before.FPGen != trDetProducer+"@p1.g0" {
+		t.Fatalf("the type seeds under config a, its marker recording the described generation (the producer ahead): %+v", before)
 	}
 	if m := e.svc.readGenMarker(ctx, "p1", trDetProducer); m.Generation != 0 {
 		t.Fatalf("no generation marker exists for the producer: %+v", m)
@@ -290,8 +290,8 @@ func TestPluginConfigChangeNeverBumpsAGeneration(t *testing.T) {
 	if after.CompletedAt == 0 || after.ConfigHash == before.ConfigHash || after.ConfigHash == "" {
 		t.Fatalf("the type re-seeds under the new config: %+v", after)
 	}
-	if after.FPGen != "p1.g0" {
-		t.Fatalf("the plugin's fp_gen is the describe's generation alone (a config change never bumps it): %+v", after)
+	if after.FPGen != trDetProducer+"@p1.g0" {
+		t.Fatalf("the plugin's fp_gen is the describe's generation alone (a config change never bumps it), got %+v", after)
 	}
 	id, ok := e.svc.pluginIdentityFor(ctx, e.d.Read, e.d.Rebind, "p1", trDetType)
 	if !ok || id.gen != "p1.g0" || id.producer != trDetProducer {

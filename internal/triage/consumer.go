@@ -465,21 +465,33 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 			}
 		}
 	}
-	// THE RETRY SET'S LIVENESS TEST: an id that joined no group this batch
-	// (hidden or pruned, or its project no longer enabling the type)
-	// leaves the set for good, before any call is made
-	joined := map[string]bool{}
+	// THE RETRY SET'S LIVENESS TEST: an id that joined no group under its
+	// OWN (producer, org) key this batch (hidden or pruned, its project no
+	// longer enabling the type, or an owner that moved so it joins only
+	// the new owner's group) leaves the set for good, before any call is
+	// made
+	joined := map[pluginRetryKey]map[string]bool{}
 	for _, g := range groups.list {
+		key := pluginRetryKey{producer: g.producer, org: g.org}
 		for _, m := range g.members {
-			joined[m.req.ResultID] = true
+			if joined[key] == nil {
+				joined[key] = map[string]bool{}
+			}
+			joined[key][m.req.ResultID] = true
 		}
 	}
 	c.svc.pluginRetryPrune(joined)
 	// (2b) the plugin bridge's groups: concurrent across plugins, serial
-	// within one, every skipped group recording nothing (plugindetector.go)
-	if pluginFacts := c.svc.pluginDetectGroups(ctx, groups.list); len(pluginFacts) > 0 {
-		for project, facts := range pluginFacts {
-			if n, err := c.svc.StorePluginFacts(ctx, project, facts); err != nil {
+	// within one, every skipped group recording nothing (plugindetector.go).
+	// THE PINNED IDENTITY (the final seam review, finding 2): each type
+	// stores under the identity its call ran under — the producer
+	// called, the generation the plugin echoed, the project's marker —
+	// never the one the snapshot reads at store time; a group whose
+	// identity moved inside the join's window already dropped there and
+	// returned its members to the retry set.
+	if answers := c.svc.pluginDetectGroups(ctx, groups.list); len(answers) > 0 {
+		for project, a := range answers {
+			if n, err := c.svc.storeAsyncFacts(ctx, project, a.facts, a.pinned); err != nil {
 				c.log.Warn("triage: plugin detector facts store failed (plugin types absent this batch)",
 					"project", project, "err", err.Error())
 			} else if n > 0 {

@@ -141,10 +141,10 @@ func TestPluginPartiallyServedGroupKeepsItsUnsentChunksInRetry(t *testing.T) {
 		g.members = append(g.members, pluginGroupMember{req: FingerprintRequest{ResultID: id, ProjectID: "p1", Status: "failed", Message: "m" + id},
 			project: "p1", enabled: map[string]bool{trDetType: true}})
 	}
-	factsByProject := e.svc.pluginDetectGroups(context.Background(), []*pluginGroup{g})
+	answers := e.svc.pluginDetectGroups(context.Background(), []*pluginGroup{g})
 	var sent int
-	for _, fs := range factsByProject {
-		sent += len(fs)
+	for _, a := range answers {
+		sent += len(a.facts)
 	}
 	if sent != pluginDetectCallRequests {
 		t.Fatalf("chunk 0 is sent and answers (500 facts through the batch runner): facts=%d", sent)

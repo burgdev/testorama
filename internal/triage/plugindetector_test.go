@@ -496,8 +496,8 @@ func TestPluginSeedChunkDefersBehindTheConsumersLock(t *testing.T) {
 	if got := e.countFacts(t, trDetType); got != SeedChunk+100 {
 		t.Fatalf("the next tick completes the unit, got %d facts", got)
 	}
-	if m := e.svc.readSeedMarker(ctx, "p1", trDetType); m.CompletedAt == 0 || m.FPGen != "p1.g0" {
-		t.Fatalf("the completion marker lands under the plugin's generation leg, got %+v", m)
+	if m := e.svc.readSeedMarker(ctx, "p1", trDetType); m.CompletedAt == 0 || m.FPGen != trDetProducer+"@p1.g0" {
+		t.Fatalf("the completion marker lands under the plugin's generation leg (the producer ahead of it), got %+v", m)
 	}
 }
 
@@ -627,17 +627,28 @@ func TestPluginSeedMarkerGenerationLeg(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// the OLD generation under the same config hash: stale, the unit is pending
-	write("p1.g0")
-	e.seedDiscoverOnly(t)
-	if !e.svc.seedHasPending() {
-		t.Fatal("a marker recording another generation must read pending (the generation leg)")
+	// the OLD generation under the same config hash: stale, the unit is
+	// pending (the rescan is forced: an idle discovery — planes unchanged,
+	// queue empty — re-scans nothing, so without it each half below
+	// proves nothing; and the probe is the PLUGIN unit's, since the window
+	// units of these few results are pending on their own)
+	write(trDetProducer + "@p1.g0")
+	e.seedRescan(t)
+	if !e.seedPendingUnit("p1", trDetType) {
+		t.Fatal("a marker recording another generation must read the unit pending (the generation leg)")
 	}
-	// the described generation: current, nothing pending
+	// a marker written BEFORE the leg carried the producer (a bare
+	// p<gen>.g<marker>): stale once under the current owner, and the
+	// window re-seeds idempotently (the final seam review, finding 3)
 	write("p2.g0")
-	e.svc.seedState.pending = nil
-	e.seedDiscoverOnly(t)
-	if e.svc.seedHasPending() {
+	e.seedRescan(t)
+	if !e.seedPendingUnit("p1", trDetType) {
+		t.Fatal("a bare generation leg (a pre-leg marker) must read the unit stale once under the current owner")
+	}
+	// the described generation, the producer ahead: current, the unit is not pending
+	write(trDetProducer + "@p2.g0")
+	e.seedRescan(t)
+	if e.seedPendingUnit("p1", trDetType) {
 		t.Fatal("a marker recording the described generation and config reads current")
 	}
 }
