@@ -861,7 +861,13 @@ R12 "no activation event" contradicted the umbrella and is overruled):
   job re-derives
   claims under the new `fp_gen` for the projects that enable the type
   (bounded by the seed job's window, chunk and priority limits).
-- THE SEED MARKER'S GENERATION LEG (the edit item 1's zone carries).
+- THE SEED MARKER'S GENERATION LEG (the edit item 1's zone carries; CORRECTED by the
+  final seam review: the leg also carries the PRODUCER, as
+  `<producer>@p<gen>.g<marker>` on both the write and the compare, because
+  without it an ownership change between two plugins that describe the
+  same generation string, the common default, reads the marker as current
+  and the new owner's facts never land: every first failure under the new
+  owner would open a fresh defect).
   Today the staleness check has two legs only on the JS path
   (`seed_job.go`: the config hash AND `seedJSWantGen`); the plugin path
   compares the config hash alone, so "invalidate the seed marker" has
@@ -1023,6 +1029,16 @@ type names, `provider:triage.detector`, `detector.describe`,
 The vocabulary gate stays green.
 
 ## 14. Where each review item landed (the fold's map)
+
+The final seam review of the whole slice as landed (opus, after the four
+landings) added three corrections at the zone boundaries, each with its
+oracle in the fix round: the activation event's enabling-orgs query
+honours the deploy plane (the boot active set), not only the four stored
+planes; plugin facts are stored under the identity pinned FROM THE CALL
+(the group's producer and the generation the plugin echoed for that
+call), dropped and retried when that identity changed inside the join
+window; and the seed marker carries the producer (the generation leg
+below).
 
 | item | landed in |
 |---|---|

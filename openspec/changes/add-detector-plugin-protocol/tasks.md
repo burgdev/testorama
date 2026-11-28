@@ -168,7 +168,12 @@ re-checks the committed tree. Commands go through `just`.
       `project-settings:read`, additive. ORACLE: the OpenAPI drift and
       golden tests extend; a previous-shape client test; a leak test
       (no directory, digest, environment, stderr, schema text); the
-      three-active-patterns scenario; THE CONFLICT LOSER IS LISTED (the
+      three-active-patterns scenario; THE ENABLING-ORGS QUERY OF THE
+      ACTIVATION EVENT honours the deploy plane (the final seam review's
+      finding 1: with the type enabled only through the boot active set,
+      the bump writes the audit row and ONE event per enabling org); the
+      event's project count covers only the types the producer owns
+      (finding 4: a conflict loser's describe misleads no admin); THE CONFLICT LOSER IS LISTED (the
       docs lane found the read skipped a type's non-owner entries, so the
       editor showed one row and the Conflict chip and the ownership note
       could never render; design 2.1's table is the law): each loser a row
