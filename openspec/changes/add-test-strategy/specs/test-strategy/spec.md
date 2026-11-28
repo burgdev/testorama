@@ -177,7 +177,9 @@ assertion). A test SHALL NOT be deleted for being red.
 `just testf`, the lane's focused run, SHALL accept a third,
 positional parameter, the timeout, that reaches `go test` unchanged
 and defaults to its previous value, and the gate recipes (`_test-tier2`, `_test-full`)
-SHALL keep their fixed per-run timeout.
+SHALL keep their fixed per-run timeout, and `just testf` SHALL refuse
+a `GOFLAGS` that carries a flag it sets itself (`-count`, `-run`,
+`-timeout`), running nothing.
 
 #### Scenario: A lane widens a focused run
 - **WHEN** a lane runs `just testf '^TestX' ./internal/x 30m`

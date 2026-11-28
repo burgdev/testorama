@@ -388,10 +388,10 @@ e2e_test.go:1233` (section 4).
     is the answer.
 13. (2026-11-28, the review of the rig's first stage.) THE WEB
     RED SET'S HOME. `just test` promises a green Tier 1, and its
-    web slice carries about 248 long-standing red tests in about
-    46 files at HEAD: 249 failed tests in 47 files in the web-specs
-    lane's whole-suite run at `95338a07` with the four specs of task
-    6.1 already fixed (`~/.tmp-ci/ats-w-specs-evidence/suite-after.log`),
+    web slice carries a long-standing red set at HEAD: 249 failed
+    tests in 47 files in the web-specs lane's whole-suite run at
+    `95338a07` with the four specs of task 6.1 already fixed
+    (`~/.tmp-ci/ats-w-specs-evidence/suite-after.log`),
     against 267 failed in the rig lane's quiet baseline before that
     fix (`~/.tmp-ci/ats-j-rig-vitest-quiet.log`; the two differ by
     flakes the lanes named). This change's tasks do not cover the

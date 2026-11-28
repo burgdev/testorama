@@ -486,8 +486,10 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       directory as its working directory and the wrapped command
       reaching the module by `go -C <repository root> test
       ./internal/dogfood/ ...` (`ALLURE_OUTPUT_PATH` absolute, under
-      the scratch repository); the expected project is the scratch
-      directory's slug; nothing is written or removed under the
+      the scratch repository); a `t.TempDir()` path ends in a numbered
+      directory, so the scratch repository is a NAMED subdirectory of
+      it (such as `autodisc-scratch`) and the expected project is that
+      name's slug; nothing is written or removed under the
       repository root, `build/` included. ORACLE (law L4): the
       repository root's `testorama.toml`, its environment file and
       `build/` are UNCHANGED by the test (absent stays absent, present

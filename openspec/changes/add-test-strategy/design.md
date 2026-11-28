@@ -1060,7 +1060,7 @@ so the job is right the day the pull request is opened.
   files that hold the 29 callers of the shim: `categories_test.go`,
   `custom_patterns_test.go`, `detector_fixround_test.go`,
   `detector_test.go`, `lifecycle_codereview_test.go`,
-  `subject_runs_test.go`,   `suggestions_lifecycle_test.go` (all under
+  `subject_runs_test.go`, `suggestions_lifecycle_test.go` (all under
   `internal/triage/`, test files only). Task 4.3b adds
   `internal/triage/retriage_wait_pin_test.go` (new, the static pin).
 - Zone W: `web/tests/journey/*.e2e.ts` (the ten files of section
@@ -1231,8 +1231,9 @@ the review ruled most of it, and the owner ruled the rest on 2026-11-28
 (the proposal's section of that date). Two are open: 12, the hold
 point in the re-triage pass (design 6.3), put to the owner at this
 amendment's review, where the static pin of task 4.3b is the answer
-until it is ruled; and 13, the web red set's home (about 248 red
-tests in 46 files, outside this change's tasks), for which task 2.3's
+until it is ruled; and 13, the web red set's home (249 red tests
+in 47 files at `95338a07`, `ats-w-specs-evidence/suite-after.log`,
+outside this change's tasks), for which task 2.3's
 second oracle stays OWED.
 
 ## 16. The review's FIX-FIRST verdict: where each item landed
