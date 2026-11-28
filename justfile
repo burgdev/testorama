@@ -644,8 +644,8 @@ test-server:
 testf RUN PKG="./..." TIMEOUT="20m":
     @mkdir -p "$TMPDIR"
     @case " ${GOFLAGS:-} " in \
-        *" -count"*|*" -run"*|*" -timeout"*) \
-        echo "testf: refused: GOFLAGS='$GOFLAGS' carries -count, -run or -timeout, a flag this recipe sets itself, so the setting would be silently void (its own flag wins; -count=N would run one iteration and read as a pass). Unset GOFLAGS for a focused run; a repeat count travels in the package argument: just testf '{{ RUN }}' '{{ PKG }} -count=N' {{ TIMEOUT }}" >&2; exit 2 ;; \
+        *" -count"*|*" --count"*|*" -test.count"*|*" -run"*|*" --run"*|*" -test.run"*|*" -timeout"*|*" --timeout"*|*" -test.timeout"*) \
+        echo "testf: refused: GOFLAGS='$GOFLAGS' carries -count, -run or -timeout (in any of their spellings: --count, -test.count and the like), a flag this recipe sets itself, so the setting would be silently void (its own flag wins; -count=N would run one iteration and read as a pass). Unset GOFLAGS for a focused run; a repeat count travels in the package argument: just testf '{{ RUN }}' '{{ PKG }} -count=N' {{ TIMEOUT }}" >&2; exit 2 ;; \
     esac
     go test -race -count=1 -run '{{ RUN }}' -timeout {{ TIMEOUT }} {{ PKG }}
 
@@ -1701,8 +1701,9 @@ _check-committed-full:
       (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test && pnpm run lint)
       bash scripts/token-lint.sh
       bash scripts/check-vocabulary.sh
+      bash scripts/check-quarantine.sh
     )
-    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint + vocab gate)"
+    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint + vocab gate + quarantine gate)"
 
 # Parity screenshot pairs (layer 5, the board-keeper chore): capture
 # ours + the vendored awesome report on the SAME run, light + dark, per
