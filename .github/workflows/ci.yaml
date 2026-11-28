@@ -26,6 +26,30 @@ jobs:
           curl -fsSL
           https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
           | sudo tar xz -C /usr/local/bin just
+      # ── The node toolchain for BOTH tiers (openspec add-test-strategy,
+      # design 9.1, the correction of 2026-11-28): pnpm, node, the web
+      # dependencies and the docs-site dependencies install on PULL
+      # REQUESTS too, and ABOVE the Tier 2 step: `just check` runs the
+      # web vitest slice (`_ci` calls `_web-vitest`), which needs pnpm and
+      # web/node_modules, and the PR claim in the ci-release scenario
+      # needs the docs-site ones. One install per job, cached by
+      # `cache: pnpm`. (The job has never run: no pull request exists by
+      # the owner's choice, design 9.3; this order is read from the file.)
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            docs-site/pnpm-lock.yaml
+      - name: Install web deps (the vitest slice's node_modules)
+        run: just web install
+      - name: Install docs-site deps (the docs gate's node_modules)
+        run: cd docs-site && pnpm install --frozen-lockfile
       # ── The three-tier ladder (openspec add-ci-speed, owner ruling:
       # "Ideally all tests together take max a few minutes. Maybe a
       # longer full check on release."): PRs run TIER 2 (`just check` —
@@ -46,27 +70,11 @@ jobs:
           name: go-coverage-profile
           path: /home/runner/.tmp-ci/cover-total.out
           if-no-files-found: warn
-      # ── Tier 3 toolchain (journeys need chromium, web + docs gates
-      # need node+pnpm)
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-        if: github.event_name == 'push'
-        with:
-          version: 10.28.2
-          run_install: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        if: github.event_name == 'push'
-        with:
-          node-version: '24'
-          cache: pnpm
-          cache-dependency-path: |
-            web/pnpm-lock.yaml
-            docs-site/pnpm-lock.yaml
-      - name: Install docs-site deps (the docs gate's node_modules)
-        if: github.event_name == 'push'
-        run: cd docs-site && pnpm install --frozen-lockfile
+      # ── Tier 3's browser (the journeys need chromium; the node
+      # toolchain and both installs are above, shared with Tier 2)
       - name: Install chromium (the journey lane)
         if: github.event_name == 'push'
-        run: cd web && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+        run: cd web && pnpm exec playwright install --with-deps chromium
       - name: "Tier 3 — just release (main gate: everything)"
         if: github.event_name == 'push'
         run: just release

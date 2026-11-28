@@ -663,7 +663,6 @@ _fast PKG="./...":
 _ci-full: _ci
     just _web-test
     just _web-build
-    just _docs-build
     just _check-committed
 
 [group('verify')]
@@ -848,10 +847,53 @@ _docs-serve-prod port="3000":
 # --strict equivalent); the screenshot registry + generated pages are
 # ensured first so a fresh clone builds green; the versions gate keeps
 # the docs' version surfaces in lockstep with the apiversion registry.
+#
+# THE LOCK (openspec add-test-strategy, design 9.1, RULING R12): this
+# recipe takes an exclusive, descriptor-held flock on
+# $TMPDIR/testorama-docs-build.lock BEFORE its first step, whichever
+# recipe or lane invoked it (not only under a gate: a by-hand `just docs
+# build` writes the same files). The generators regenerate the tracked
+# reference pages and Docusaurus writes docs-site/.docusaurus and
+# docs-site/build, and the lanes share the working tree (and one TMPDIR
+# per machine), so two builds at once clobber each other. Hence the
+# steps are CALLED from this one shell instead of listed as
+# prerequisites: prerequisites run before the body, each in its own
+# process, and a held descriptor cannot cross a recipe boundary (the
+# _test-tier2 note). The descriptor is opened WITHOUT truncation (<>:
+# the inode IS the lock, and no recipe ever removes the lock file, since
+# a deleted file is a new inode and two builds would run under one lock;
+# a truncating open by a waiter would also erase the holder's pid before
+# the waiter reads it). The descriptor is inherited by the children on
+# purpose: the lock frees when the holder's whole process tree has
+# ended, by any exit path, SIGKILL included. flock reports no holder, so
+# the holder writes its pid into the lock file right after it takes it
+# and a waiter prints that pid. The wait ENDS ON A FACT (the lock is
+# ours; law L2): the clock bounds nothing.
 [group('docs')]
-_docs-build: _docs-install _docs-changelogs _docs-schemas _docs-api _docs-api-gen _docs-cli _docs-screenshots-ensure
+_docs-build:
     #!/usr/bin/env bash
     set -euo pipefail
+    mkdir -p "$TMPDIR"
+    lock="$TMPDIR/testorama-docs-build.lock"
+    exec 9<>"$lock"
+    if ! flock -n 9; then
+        holder=$(head -n1 "$lock" 2>/dev/null | tr -d '[:blank:]')
+        if [ -n "$holder" ]; then
+            echo "docs build: waiting for the lock (holder $holder; $lock)"
+        else
+            echo "docs build: waiting for the lock (its holder has not written its pid yet; $lock)"
+        fi
+        flock -x 9
+    fi
+    echo "$$" >"$lock"
+    echo "docs build: lock taken (holder $$; $lock)"
+    just _docs-install
+    just _docs-changelogs
+    just _docs-schemas
+    just _docs-api
+    just _docs-api-gen
+    just _docs-cli
+    just _docs-screenshots-ensure
     node scripts/docs-versions-check.mjs
     cd docs-site && pnpm run build
     node scripts/check-explorer-assets.mjs
@@ -892,9 +934,11 @@ _docs-screenshots-ensure:
 # TIER 2 — `just check` (the lane gate, ~15-20 min): fmt + lint + the
 # Tier-2 race battery (everything at -race with coverage; the slowest
 # wall-clock IT families carved out — the tier's valve) + web vitest +
-# build + thin. CI's PR gate (ci.yaml maps PRs here).
+# build + thin + the strict docs build (design 9.1 of add-test-strategy:
+# the gate a lane runs must compile what the generators emit now). CI's
+# PR gate (ci.yaml maps PRs here).
 [group('verify')]
-_ci: fmt lint _test-tier2 _web-vitest build _build-thin
+_ci: fmt lint _test-tier2 _web-vitest build _build-thin _docs-build
     @bash scripts/check-skill-links.sh
 
 # Web vitest only — the Tier-1/2 web slice (the FULL web gates stay in
@@ -998,15 +1042,39 @@ _demo-serve:
         TESTORAMA_STORAGE=fs://.demo/data \
         TESTORAMA_AUTH=none \
         ./.demo/testorama serve --insecure >> .demo/serve.log 2>&1 & echo $! > .demo/serve.pid )
-    for i in $(seq 1 60); do
+    # THE WINDOW (openspec add-test-strategy task 4.7, laws L2 and L3): the
+    # wait ends on the FACT, /healthz answering, and the clock only bounds
+    # it. What the bound proves: a start on a FRESH database (the
+    # migrations run before the server answers) reaches /healthz on a
+    # saturated box. Measured quiet: 0.3 s (0.27, 0.27 and 0.53 s for three
+    # fresh databases at load 7, 2026-11-29; 2.7 s for the first start of a
+    # freshly built binary at load 17). Saturated: about 15 s, the stage-3
+    # lane's finding (/healthz held about 15 s after "serving on"), where
+    # the old window (60 polls x 0.25 s, a 15 s clock) lost the race. The
+    # bound is 60 s: 4x the saturated start, 200x the quiet one (sized by
+    # the saturated observation, since the quiet time says nothing about a
+    # starved start). A server that never answers still fails inside the
+    # bound, and the line names it; a server whose recorded pid has ended
+    # fails at once (its log says why) instead of waiting the bound out.
+    bound=60
+    started=$SECONDS
+    pid=$(cat .demo/serve.pid)
+    echo "demo: waiting for {{ demo_base }}/healthz (up to ${bound}s)"
+    while :; do
         if curl -sf {{ demo_base }}/healthz >/dev/null 2>&1; then
-            echo "demo: server ready ({{ demo_base }}/healthz)"
+            echo "demo: server ready ({{ demo_base }}/healthz, $((SECONDS - started))s)"
             exit 0
+        fi
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "demo: server (pid $pid) ended before it answered {{ demo_base }}/healthz: check .demo/serve.log" >&2
+            exit 1
+        fi
+        if [ $((SECONDS - started)) -ge "$bound" ]; then
+            echo "demo: server did not answer {{ demo_base }}/healthz within ${bound}s: check .demo/serve.log" >&2
+            exit 1
         fi
         sleep 0.25
     done
-    echo "demo: server did not become ready — check .demo/serve.log" >&2
-    exit 1
 
 # Run the example suite once, local only (no server, no upload). Fails by
 # design: the suite ships a deterministic failure palette (DEVELOPMENT.md).
@@ -1761,13 +1829,81 @@ visual what="": _journey-serve
     cd web && pnpm install --frozen-lockfile
     TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/visual/playwright.config.ts $mode
 
+# The committed-tree battery's docs leg, the LAST GATE after a landing
+# (openspec add-test-strategy, design 9.3, RULING R15): `just check
+# committed-full` runs it from the working tree, outside its archive
+# subshell (an archive has no .git), and it runs by hand after a landing
+# that touches no Go: `just battery-docs [SHA]`. A Tier 2 green in the
+# working tree does not prove the COMMIT builds: a pathspec landing can
+# leave the committed tree without a regenerated file the working tree
+# had, and a docs-only landing (a guide page with a broken link) is
+# exactly where that shows. THE LEG: a `git clone --local` of this
+# repository under $TMPDIR, checked out at SHA (default: the caller's
+# `git rev-parse HEAD`, the landed commit, never "the branch", which
+# another lane's commit can move); the web and docs-site dependencies
+# installed there with `pnpm install --offline --frozen-lockfile` from
+# the machine's shared store (hard links, no network; a miss FAILS
+# naming the install and never falls back to the network); `_docs-build`
+# WHOLE, its generators included (a fresh clone lacks the gitignored
+# generated inputs, so the three build steps alone would fail for the
+# wrong reason); then `git status --porcelain` in the clone: the
+# generators rewrite the tracked reference pages, so a page the landing
+# forgot to regenerate shows as drift and the leg fails naming the file.
+# The clone is removed on every exit path (a trap: a gate leaves no state
+# behind). Cost: about three minutes on a quiet box (the advisor's
+# estimate); the leg prints its measured wall time.
+# Usage: just battery-docs [SHA] (default HEAD): the committed tree's
+# docs build in a local clone, dependencies offline, then the drift check.
+[group('verify')]
+battery-docs SHA="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    sha="{{ SHA }}"
+    [ -n "$sha" ] || sha=$(git rev-parse HEAD)
+    if ! full=$(git rev-parse --verify --quiet "$sha^{commit}"); then
+        echo "battery-docs: '$sha' is not a commit in this repository" >&2
+        exit 2
+    fi
+    # A KILLed leg cannot run its trap and leaves its clone behind (its
+    # review's finding), and no later run would name it. Clones over two
+    # hours old are swept here, each removal printed: a live leg's clone
+    # is minutes old, never swept.
+    for old in $(find "$TMPDIR" -maxdepth 1 -type d -name 'battery-docs.*' -mmin +120 2>/dev/null); do
+        rm -rf "$old" && echo "battery-docs: removed the stale clone $old (over two hours old)"
+    done
+    d="$(mktemp -d "$TMPDIR/battery-docs.XXXXXX")"
+    trap 'rm -rf "$d"' EXIT
+    started=$SECONDS
+    echo "battery-docs: $full (a local clone under $d, removed on exit)"
+    git clone --local --quiet --no-checkout . "$d"
+    git -C "$d" checkout --quiet --detach "$full"
+    if ! (cd "$d/web" && pnpm install --offline --frozen-lockfile); then
+        echo "battery-docs: the web install failed (pnpm install --offline --frozen-lockfile in web/ of the clone: a package outside the machine's store; no network fallback by design)" >&2
+        exit 1
+    fi
+    if ! (cd "$d/docs-site" && pnpm install --offline --frozen-lockfile); then
+        echo "battery-docs: the docs-site install failed (pnpm install --offline --frozen-lockfile in docs-site/ of the clone: a package outside the machine's store; no network fallback by design)" >&2
+        exit 1
+    fi
+    build_started=$SECONDS
+    (cd "$d" && just _docs-build)
+    build_secs=$((SECONDS - build_started))
+    if [ -n "$(git -C "$d" status --porcelain)" ]; then
+        echo "battery-docs: drift in the clone after the docs build at $full (a tracked file the build rewrote: a page the commit did not regenerate, or a generator whose output moved; or an untracked file the commit lacks):" >&2
+        git -C "$d" status --porcelain >&2
+        exit 1
+    fi
+    echo "battery-docs: green at $full (the docs build ${build_secs} s, the leg $((SECONDS - started)) s; no clone left under $TMPDIR)"
+
 # The catchup battery (layer 2, standing commit gate): the FULL suite
 # against a clean `git archive` of HEAD — never the working tree (lanes
 # share it), never targeted-only. Runs build + vet + lint + the full
-# race suite + the web gates + the token lint. Docs (pnpm/docusaurus)
-# stay in `just check full`'s tier: a cold archive tree resolves the
-# docs toolchain's node_modules from the network, which is not
-# commit-gate material.
+# race suite + the web gates + the token lint + the docs leg
+# (`battery-docs`, openspec add-test-strategy design 9.3: a local clone
+# at the same sha, an offline install, `_docs-build` whole, then the
+# drift check; the one part that needs the repository, since an archive
+# has no .git and `showLastUpdateTime` reads the history).
 # NOTE: the web gates need node_modules in the archive — pnpm install
 # runs there (cached store, no lockfile mutation).
 [group('verify')]
@@ -1775,9 +1911,10 @@ _check-committed-full:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "$TMPDIR"
+    sha=$(git rev-parse HEAD)
     d="$(mktemp -d "$TMPDIR/commitfull.XXXXXX")"
     trap 'rm -rf "$d"' EXIT
-    git archive HEAD | tar -x -C "$d"
+    git archive "$sha" | tar -x -C "$d"
     (
       cd "$d"
       go build ./...
@@ -1793,7 +1930,11 @@ _check-committed-full:
       bash scripts/check-vocabulary.sh
       bash scripts/check-quarantine.sh
     )
-    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint + vocab gate + quarantine gate)"
+    # The docs leg (design 9.3, R15; task 7.3): from the working tree,
+    # OUTSIDE the archive subshell above (an archive has no .git), at
+    # the sha the archive was taken from. It clones the repository itself.
+    just battery-docs "$sha"
+    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint + vocab gate + quarantine gate + the docs leg)"
 
 # Parity screenshot pairs (layer 5, the board-keeper chore): capture
 # ours + the vendored awesome report on the SAME run, light + dark, per
