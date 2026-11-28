@@ -25,6 +25,12 @@ package plugin
 // P2 (the mutant: the guard removed) and P4 (the existing stop, disable
 // and breaker rows stay green) are run by hand and reported with this
 // file's lines; nothing here is skipped.
+//
+// THE WINDOW ORACLES (the final review's addendum, fix round 2) live in
+// supervise_window_test.go: P1 lands in the narrow windows only when the
+// scheduler happens to, so it catches the loop's guards in pairs and
+// probabilistically; there each guard is pinned ALONE in ITS window,
+// deterministically, through a test-only hold in spawnAndHandshake.
 
 import (
 	"context"
@@ -256,6 +262,7 @@ func TestDetectorRearmRealCrashOfTheCurrentProcessIsStillACrash(t *testing.T) {
 			h := startDetectorHost(t, "ok", nil, func(o *Options) { o.Backoff = 20 * time.Millisecond }, sink, false)
 			waitRunning(t, h)
 			p := h.find(detPluginID)
+			sink.enforceOrder(p) // the crash rows below must precede the state they publish
 			for i := 1; i <= tc.cycles; i++ {
 				if err := h.DisablePlugin(detPluginID, "re-arm oracle"); err != nil {
 					t.Fatalf("cycle %d: DisablePlugin: %v", i, err)
@@ -304,6 +311,9 @@ func TestDetectorRearmRealCrashOfTheCurrentProcessIsStillACrash(t *testing.T) {
 			}
 			if e1 != e0+1 {
 				t.Errorf("spawn epochs across the crash: %d then %d, want exactly one respawn", e0, e1)
+			}
+			if late := sink.lateRows(); len(late) != 0 {
+				t.Errorf("the crash rows precede the state they publish: %v", late)
 			}
 			next := p.getProc()
 			if next == nil || next == pr || next.cmd.Process.Pid == pid {

@@ -141,15 +141,85 @@ func newHost(t *testing.T, plugins map[string]PluginOptions, mutate func(dir str
 }
 
 // auditSink collects audit events for assertions.
+//
+// The ORDER LAW (supervise_window_test.go, F5): when subject is set, every
+// row that DESCRIBES a transition (the two-step branches' rows: a crash, a
+// breaker opening, a refusal) is checked, at the moment it is recorded,
+// against the plugin's PUBLISHED state: the row must come first, so a
+// reader woken by the publication (waitSettled, Statuses) finds the trail
+// complete. The check is exact, not a sample: the row is written on the
+// very goroutine that publishes, so the state read under the plugin's lock
+// at record time is the state at the row's moment.
 type auditSink struct {
 	mu sync.Mutex
 	ev []AuditEvent
+	// subject is the plugin whose published state the describing rows are
+	// checked against (nil: no order law enforced).
+	subject *pluginState
+	// late rows: the describing rows recorded AFTER the state they describe
+	// was published, in words.
+	late []string
+	// seen: for each describing row, the published state at its moment.
+	seen []string
+}
+
+// describesTransition reports the rows that must precede the state they
+// describe: the supervise loop's two-step branches (the failed-spawn branch
+// and the death branch) and the breaker's own opening row write them BEFORE
+// publishSpawnFailure / publishDeath / disable publish the transition. The
+// lifecycle rows that FOLLOW their transition on purpose (plugin.started and
+// plugin.restarted after the Running transition, plugin.stopped after
+// Stopped, the API rows after their state) are not in the set.
+func describesTransition(action string) bool {
+	switch action {
+	case AuditCrashed, AuditCircuitOpened, AuditRejected, AuditDetectorDescribeRejected:
+		return true
+	}
+	return false
 }
 
 func (s *auditSink) record(e AuditEvent) {
 	s.mu.Lock()
+	subject := s.subject
+	s.mu.Unlock()
+	var at State
+	checked := false
+	if subject != nil && e.PluginID == subject.manifest.ID && describesTransition(e.Action) {
+		at, checked = subject.curState(), true // under the plugin's lock, released before the sink's
+	}
+	s.mu.Lock()
 	defer s.mu.Unlock()
+	if checked {
+		s.seen = append(s.seen, fmt.Sprintf("%s recorded at %s (%s to %s)", e.Action, at, e.From, e.To))
+		if at == State(e.To) {
+			s.late = append(s.late, fmt.Sprintf("%s (%s to %s) was recorded with the plugin already published as %s: the state came before its row", e.Action, e.From, e.To, at))
+		}
+	}
 	s.ev = append(s.ev, e)
+}
+
+// enforceOrder turns the order law on for one plugin (the sink's rows are
+// checked against its published state from here on).
+func (s *auditSink) enforceOrder(p *pluginState) {
+	s.mu.Lock()
+	s.subject = p
+	s.mu.Unlock()
+}
+
+// lateRows answers the order law's violations in words (empty: every
+// describing row preceded its publication).
+func (s *auditSink) lateRows() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.late...)
+}
+
+// rowsSeen answers what the law saw: one line per describing row, with the
+// published state at its moment.
+func (s *auditSink) rowsSeen() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.seen...)
 }
 
 func (s *auditSink) actions() []string {

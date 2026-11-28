@@ -530,14 +530,16 @@ func (h *Host) Stop(ctx context.Context) {
 //
 // gen is this loop's generation (pluginState.loopGen). Every transition
 // the loop makes on the plugin — starting, the attach, running, a failed
-// spawn, a death — is one locked step that is decided against the loop
-// and, where a process is involved, against the process the loop
-// supervises: never against the plugin's current state alone. A loop a
+// spawn, a death, is one locked step that is decided against the loop's
+// generation AND, where a process is involved, against the process the
+// loop supervises AND never for a plugin that was stopped or disabled
+// meanwhile: never against the plugin's current state alone. A loop a
 // re-arm replaced (an operator's disable and its enable, both landed
 // before this loop observed either) therefore ends at its next step
 // having touched nothing — no detach, no crash count, no restart, no
-// second process (design 2.1, THE SENT CONTRACT: a deliberate stop is
-// not a crash).
+// second process; and so does a loop whose plugin a plain disable or a
+// stop ended between two of its steps (design 2.1, THE SENT CONTRACT: a
+// deliberate stop is not a crash).
 func (p *pluginState) supervise(gen uint64) {
 	defer p.host.wg.Done()
 	h := p.host
@@ -709,11 +711,14 @@ func (p *pluginState) spawnAndHandshake(gen uint64) (*proc, error) {
 	if err != nil {
 		return nil, err
 	}
+	testHold(&testHoldBeforeAttach, p, pr)
 	if !p.attachIfCurrent(pr, gen) {
-		// A re-arm replaced this loop while the process was starting: the
-		// process is nobody's. Killed here and never attached, so no call
-		// reaches it and no stale detach can orphan it; its own read loop and
-		// reap goroutines end with it.
+		// A re-arm replaced this loop while the process was starting, or the
+		// plugin was disabled or stopped after beginSpawn: the process is
+		// nobody's. Killed here and never attached, so no call reaches it,
+		// no handshake is spent on a plugin that is already down, and no
+		// stale detach can orphan it; its own read loop and reap goroutines
+		// end with it.
 		pr.kill(errLoopReplaced)
 		return nil, &spawnSetAside{err: errLoopReplaced}
 	}
@@ -815,6 +820,7 @@ func (p *pluginState) spawnAndHandshake(gen uint64) (*proc, error) {
 			}
 		}
 	}
+	testHold(&testHoldBeforeRunning, p, pr)
 	return pr, nil
 }
 
@@ -1082,14 +1088,19 @@ func (p *pluginState) beginSpawn(gen uint64) bool {
 // attachIfCurrent is attach for a loop that has just spawned pr: the
 // process becomes the plugin's current process (visible to Stop's
 // force-kill path mid-handshake, numbered with the next spawn epoch) only
-// while that loop is still the plugin's loop. A re-arm that began another
-// loop while this one was starting a process leaves the process nobody's
-// (false): the caller kills it, and it is never attached — so no call
-// reaches it, and no stale detach can orphan it.
+// while that loop is still the plugin's loop and no operator disable or
+// stop stands, the gate every step of the loop shares. A re-arm that began
+// another loop while this one was starting a process leaves the process
+// nobody's (false), and so does a plain disable that landed after
+// beginSpawn wrote `starting`: the disable found nothing attached to
+// clear or kill, so the loop must not attach a process over it and
+// handshake it (a handshake that then failed would count against a
+// disabled plugin). The caller kills it, and it is never attached, so
+// no call reaches it, and no stale detach can orphan it.
 func (p *pluginState) attachIfCurrent(pr *proc, gen uint64) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.loopGen != gen {
+	if p.loopGen != gen || p.state == StateDisabled || p.state == StateStopped {
 		return false
 	}
 	p.proc = pr
@@ -1290,23 +1301,49 @@ func (p *pluginState) setRunningIfCurrent(gen uint64, crashed bool) bool {
 	return true
 }
 
-// errLoopReplaced is the kill cause of a process a stale loop spawned:
-// the plugin was re-armed while it was starting.
-var errLoopReplaced = errors.New("the plugin was re-armed while this process was starting")
+// errLoopReplaced is the kill cause of a process a loop spawned for a
+// plugin that was then re-armed, disabled or stopped while the process
+// was starting: the process is nobody's.
+var errLoopReplaced = errors.New("the plugin was re-armed, disabled or stopped while this process was starting")
 
 // spawnSetAside is the outcome of a spawn attempt that is not the
 // plugin's to answer for: the HOST ended its process (an operator's
 // disable marked and killed it — design 2.1, a deliberate stop is not a
-// crash), or a re-arm replaced the loop while the process was starting,
-// so the process was never the plugin's. supervise counts no failure for
-// it and goes back to its loop top, where a stopped host, a disable that
-// still stands, or a stale loop each end it; the plugin's state is left
-// exactly where the stop put it.
+// crash), or a re-arm replaced the loop, or the plugin was disabled or
+// stopped, while the process was starting, so the process was never the
+// plugin's. supervise counts no failure for it and goes back to its loop
+// top, where a stopped host, a disable that still stands, or a stale loop
+// each end it; the plugin's state is left exactly where the stop put it.
 type spawnSetAside struct{ err error }
 
 func (e *spawnSetAside) Error() string { return e.err.Error() }
 
 func (e *spawnSetAside) Unwrap() error { return e.err }
+
+// testHoldBeforeAttach and testHoldBeforeRunning are TEST-ONLY
+// interleaving points of spawnAndHandshake (supervise_window_test.go): a
+// test stores a function to hold the supervise loop at that point until it
+// releases it, so a re-arm lands deterministically in a window the loop's
+// guards protect: between beginSpawn and the attach (the first point,
+// attachIfCurrent's window) and after the handshake, before the loop's
+// move to running (the second, setRunningIfCurrent's window). Nil in
+// production, where each point costs ONE atomic pointer load compared
+// against nil: no allocation, no lock, no call; and both sit on the spawn
+// path, which runs once per process and never on a call. Atomic because a
+// test stores and clears a hook while a loop may be running (the
+// convertBetweenGates precedent, format.go). Nothing outside a test
+// stores them.
+var (
+	testHoldBeforeAttach  atomic.Pointer[func(p *pluginState, pr *proc)]
+	testHoldBeforeRunning atomic.Pointer[func(p *pluginState, pr *proc)]
+)
+
+// testHold runs the hook a test stored at one interleaving point, if any.
+func testHold(slot *atomic.Pointer[func(*pluginState, *proc)], p *pluginState, pr *proc) {
+	if fn := slot.Load(); fn != nil {
+		(*fn)(p, pr)
+	}
+}
 
 // sleep waits d or until stopped; false = stop requested.
 func (p *pluginState) sleep(d time.Duration) bool {
