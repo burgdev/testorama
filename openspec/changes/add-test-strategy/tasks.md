@@ -242,11 +242,16 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       `internal/testutil/` (a grep, and `go list -deps` of the product
       binaries): a product import planted in a scratch edit fails it
       (the red recorded).
-- [ ] 3.1 `TestStackOracle`: shape (a), the job budget widened beside
+- [x] 3.1 `TestStackOracle`: shape (a), the job budget widened beside
       the result wall, with the comment law L3 asks for. ORACLE: green
       at `-count=40` under the rig; the mutant (the budget back at its
       default) reads the clock breach again (recorded).
-- [ ] 3.2 `TestPoolAnswersTheSpikeGoldenThroughChildren`,
+      (DONE `036d0405`: `JobBudget: 30s` beside the wall at `:446`; quiet 65
+      to 72 ms, rig 115 to 140 ms; before `:430 want breach stack_overflow,
+      got slot_deadline` x3; after 40 of 40 under the rig; the mutant red
+      3 of 3 under the 20-hog rig, and under three hogs only with the
+      budget pushed below the quiet reading, which the review accepted.)
+- [x] 3.2 `TestPoolAnswersTheSpikeGoldenThroughChildren`,
       `TestPoolKeepsAWarmChildPerSlot` and the two warm soaks: shapes
       (b) and (c), the accounting invariant in place of the reuse
       floors, the sliced workload so several jobs share one child's
@@ -256,13 +261,36 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       `-count=40` under the rig, then `-race -count=10` on an idle box;
       the warm-path mutant (a child ended after one job) reds the
       invariant (recorded).
-- [ ] 3.3 `TestPoolMemoryLimitEndsTheAllocatingChild`: shape (c), the
+      (DONE `036d0405`, its fix round: the golden in ten 100-result jobs
+      on one slot, 25 s stated (250 ms x 100) with MatchTimeout 2 s, the
+      law's figure a leg behind a quiet precondition; the warm-child test
+      on the invariant with a per-job explanation; the soaks in 50-result
+      slices with the accounting in place of the floor AND a sample guard
+      (after the review: no life with two samples is a SKIP with the
+      reading, never a pass on a false line; the server package's soak
+      too); the retire, overrun and parent-wins siblings by their shapes,
+      parent-wins with a slot bound no load can shrink. The review's
+      rulings on the lane's five decisions: ten jobs on one slot approved;
+      the law leg behind the precondition approved; the soaks at half the
+      results approved only with the guard, landed; the string by doubling
+      approved; the overrun shape approved, parent-wins with the bound.
+      The warm-path mutant reds all four on the invariant's line; the
+      retire-every-child mutant skips all three soaks with a reading.)
+- [x] 3.3 `TestPoolMemoryLimitEndsTheAllocatingChild`: shape (c), the
       lawful job ordered or sized so the CPU limit cannot be what ends
       it. ORACLE: green at `-count=40` under the rig.
-- [ ] 3.4 `TestSrvSandboxWorkerIsTheReExecdChild`: shape (a), the wide
+      (DONE `036d0405`: the lawful job by 27 doublings, 128 MiB, 1 to 8 ms
+      in the slot where goja's `repeat` appended one byte at a time (0.5 s
+      of CPU quiet, past the retire line); the dying job asserted on that
+      warm child; before `:1029 ... RLIMIT_CPU`, after 40 of 40.)
+- [x] 3.4 `TestSrvSandboxWorkerIsTheReExecdChild`: shape (a), the wide
       clock its sibling soak uses. ORACLE: green at `-count=40` under
       the rig.
-- [ ] 3.5 `TestCompareScanMemoryBounded`: parallel-unsafe by
+      (DONE `036d0405`: `soakClock()`, the sibling soak's four figures
+      under one function; quiet 81 ms, rig 1.08 to 2.63 s, 370x the quiet
+      reading; before `:146 ... 185 of 200 results`, after 40 of 40; the
+      sibling soak on the shared clock 3 of 3, and its sample guard.)
+- [x] 3.5 `TestCompareScanMemoryBounded`: parallel-unsafe by
       construction (a process-wide `HeapAlloc` read in a parallel
       package): the test goes serial with a comment naming the shared
       state. The bisect (alone and in parallel under the rig) only
@@ -270,6 +298,13 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       the number. ORACLE: the bisect log
       (`$TMPDIR/ats-compare-bisect.log`); green at `-count=20` the way
       the bisect says.
+      (DONE `036d0405`: the bisect under the rig reproduced nothing (alone
+      20 of 20 at `-count=20`, in parallel with the package green once),
+      so the ruling stands on the reading; the test is serial with its
+      comment naming the test binary's heap; 20 of 20 under the rig. The
+      review's residual, the owner's call: only the comment guards the
+      serial form (a static pin like 4.3b's is not owed without a
+      regression history).)
 - [ ] 3.6 THE AFTER RUN. `just test-saturated`, its log kept as
       `$TMPDIR/ats-saturated-after.log`. ORACLE: green with the report
       line. A test still red is NOT given a manifest row on the strength

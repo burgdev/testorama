@@ -650,3 +650,49 @@ box. Fix by the house shapes (design section 5 of add-test-strategy):
 measure its waits and widen them with the law L3 comment, or retire the
 shapes the window oracles now cover. Behind the open tasks, by the
 owner's standing order.
+
+## A pool child's wait parks forever if called twice, against its doc
+
+From the pool lane of add-test-strategy (2026-11-28, `036d0405`), found
+when a mis-planted mutant finished a child twice. `child.go:321`'s doc
+says the wait is safe to call twice; after one `finish()` of a child
+returned (`clean=true code=0`), a second `finish()` on the same child
+parked forever at `child.go:330` (`return <-c.exitCh`): the once
+block's single buffered exit was consumed by the first call. Latent,
+since no shipped path finishes a child twice today (each path clears or
+replaces the slot's child), but it is the unbounded-wait class the
+test-strategy change names. Proposed fix: keep the exit under the once
+and answer the stored value. Behind the open tasks, by the owner's
+standing order.
+
+## The pool's retire margin is measured against the default slot budget
+
+From the same lane. `limits.go`'s `WorkerRetireCPUShare` comment assumes
+a lawful job costs at most the slot budget on two procs (500 ms of
+CPU). With a widened `JobBudget` a 500-result job outgrows that room
+under load and `RLIMIT_CPU` ends a healthy job (`cpu_limit`: the worker
+spent its CPU time), one run in ten of the lane's `-race` oracle while
+the golden still ran two 500-result jobs under a 25 s budget. Not
+reachable in the product (the only pool is built with the default
+`Limits`, `internal/triage/jsdetector.go:536`). A sentence on the
+constant would do; any test that widens the slot budget must slice its
+jobs, which the landed golden does.
+
+## A time oracle in the search tests with no quiet precondition
+
+From the pool lane's fix round (2026-11-28). `TestMessageSearchOwnerShapeEvidence`
+(`internal/query/fts_test.go`), a best-of-five bar under 100 ms, read
+229 ms under `-race` on a loaded box and 143.8 ms alone on a pristine
+copy of HEAD under `-race`. Its file is in no zone of the change; the
+shape it needs is design section 5's (R6's: a quiet precondition that
+skips with the reading), as a row of task 3.8's family. Routed, not
+fixed.
+
+## The soaks' counters cannot see a death tallied as a retirement at job end
+
+The pool review's residual (2026-11-28, `036d0405`): a mutant that calls
+`finish()` and adds to the retired tally at the END of a job is
+invisible to the soaks' counters, and both soaks pass it; a tally that
+lands during the job is caught by the golden's and the warm-child
+test's per-job delta. Recorded, not blocking: the accounting invariant
+reads tallies, not causes.
