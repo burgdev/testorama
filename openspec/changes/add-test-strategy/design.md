@@ -840,7 +840,9 @@ so the job is right the day the pull request is opened.
 
 - Zone D, docs: `docs-site/docs/developers/test-strategy.md` (new),
   `docs-site/sidebars.ts` (one item), `DEVELOPMENT.md` (one link).
-- Zone J, recipes: `justfile` (`test`, `_ci`, `test-saturated`,
+- Zone J, recipes: `justfile` (`test`, `_ci`, `testf` and the two
+  race batteries `_test-tier2` and `_test-full` for tasks 2.5 and 2.6,
+  `test-saturated`, `battery-docs` (new, task 7.3),
   `_demo-live`, `_demo-stop`, `_demo-clean`, `dogfood-clean`,
   `_journey-stop`, `_journey-serve`'s seed line, a new `scale`),
   `scripts/stress-run.sh` (new), `scripts/test-serial.txt` (new),
@@ -872,9 +874,13 @@ so the job is right the day the pull request is opened.
   implementer's choice), the four web specs of section 8.
 - Zone G: `cmd/gendocs-cli` (the compile oracle for the CLI and config
   references).
+- Zone H, the one wait helper (R13): `internal/testutil/wait`, a new
+  test-only package, its source and its tests (task 3.0). It is its
+  own zone because zones P, Q, E and T import it while it is written.
 
 READ-ONLY: every product file (`web/src/**`, `internal/**` and
-`cmd/**` non-test); `internal/plugin/` in full (the detector protocol's
+`cmd/**` non-test, EXCEPT zone H's package `internal/testutil/wait`,
+a test-only package that ships no product code); `internal/plugin/` in full (the detector protocol's
 zone P, its compile oracle included); THE JOURNEY RECIPE'S PLUGIN PLANE
 only (the `.journey/plugins` and `.journey/conf` build and write steps
 and the `TESTORAMA_CONFIG_DIR` env of `_journey-serve`, `justfile:1312`
