@@ -64,8 +64,9 @@ const (
 	detType     = "plugin:" + detSlug
 	detProducer = detPluginID + "/" + detSlug
 	// pluginGenRow is the settings row of the last-described generation
-	// (design section 9): the value is the generation string.
-	pluginGenRow = "triage.detection.plugingen:" + detProducer
+	// (design section 9), keyed by the ONE spelling, triage's
+	// PluginGenRowPrefix: the value is the generation string.
+	pluginGenRow = triage.PluginGenRowPrefix + detProducer
 	// the action and the event the wiring writes on a changed generation.
 	genChangedAction = "detector.plugin.generation_changed"
 	genActivatedEvt  = "detector.generation.activated"
@@ -1057,13 +1058,25 @@ func (e *detEnv) activationEvents(t *testing.T) []struct{ org, payload string } 
 	return out
 }
 
-// settingValue answers a settings row's value ("" = absent).
+// settingValue answers a settings row's value ("" = absent). AN ABSENT
+// ROW IS AN ANSWER, NOT A FAILURE: a first sight's booking is the
+// drainer's asynchronous write (routes_plugin.go:213), so the oracles'
+// first-sight waits START before the row exists and must wait, not die
+// on their first read (the final review's addendum F3: since 36888dd4
+// sql.ErrNoRows went through readBusy's fatal, and such a poll failed
+// with `settings read: sql: no rows`); only a busy database is retried
+// (readBusy). The one readBusy user that polls a point row which may
+// legitimately be absent.
 func (e *detEnv) settingValue(t *testing.T, name string) string {
 	t.Helper()
 	var v string
 	readBusy(t, "settings read", func() error {
 		v = ""
-		return e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(`SELECT value FROM settings WHERE name = ?`), name).Scan(&v)
+		err := e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(`SELECT value FROM settings WHERE name = ?`), name).Scan(&v)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
 	})
 	return v
 }
@@ -2178,7 +2191,7 @@ func TestPluginDetectorGenerationEventCountsOnlyOwnedTypes(t *testing.T) {
 			"TESTPLUGIN_DETECTOR_RESPAWN": "bump-generation",
 		}}
 	}
-	genRow := func(id string) string { return "triage.detection.plugingen:" + id + "/" + detSlug }
+	genRow := func(id string) string { return triage.PluginGenRowPrefix + id + "/" + detSlug }
 	e := bootDetectorEnv(t, dir, dbPath, nil, spec(owner), spec(loser))
 	e.waitPluginState(owner, "running")
 	e.waitPluginState(loser, "running")

@@ -1344,7 +1344,9 @@ func (s *Server) handlePluginTokenVerify(w http.ResponseWriter, r *http.Request)
 // THE GENERATIONS (design section 9, round-2 SPOT 2). The host reports
 // every VALIDATED describe through Options.OnDetectorDescribe (once per
 // process spawn, the first after a boot included). Each producer's
-// last-described generation lives in a settings row; a differing value
+// last-described generation lives in a settings row keyed by
+// triage.PluginGenRowPrefix (seed_job.go: the ONE spelling, which the
+// booking and the seed discovery both read); a differing value
 // is a change and books, in ONE write transaction, the settings row, the
 // audit row detector.plugin.generation_changed and one
 // detector.generation.activated outbox row per org whose projects
@@ -1355,13 +1357,6 @@ func (s *Server) handlePluginTokenVerify(w http.ResponseWriter, r *http.Request)
 // the PRODUCER ID itself (<pluginId>/<detectorId>): the display law
 // covers ULIDs and a plugin id is not one; its tier is the free field
 // "instance".
-
-// pluginGenRowPrefix keys the persisted last-described generation of
-// each plugin producer: the row name is the prefix plus the producer
-// id, the value the generation string (the detectionGenPrefix precedent
-// in the settings KV; a producer whose plugin is removed keeps an inert,
-// tiny row).
-const pluginGenRowPrefix = "triage.detection.plugingen:"
 
 // auditPluginGenerationChanged is the audit row a changed generation
 // writes (design section 9).
@@ -1601,7 +1596,7 @@ func (s *Server) bookDetectorDescribe(ctx context.Context, ev plugin.DetectorDes
 // is persisted, a later ownership change compares against it).
 func (s *Server) bookPluginGeneration(ctx context.Context, pluginID string, det plugin.DetectorDescriptor) error {
 	producer := pluginID + "/" + det.ID
-	row := pluginGenRowPrefix + producer
+	row := triage.PluginGenRowPrefix + producer
 	var stored string
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`SELECT value FROM settings WHERE name = ?`), row).Scan(&stored)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

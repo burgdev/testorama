@@ -76,7 +76,7 @@ const trigPluginB = "testorama.zeta"
 func trigBookGeneration(t *testing.T, e *seedEnv, producer, generation string) {
 	t.Helper()
 	ctx := context.Background()
-	row := pluginGenRowPrefix + producer
+	row := PluginGenRowPrefix + producer
 	var stored string
 	err := e.d.Read.QueryRowContext(ctx, e.d.Rebind(`SELECT value FROM settings WHERE name = ?`), row).Scan(&stored)
 	switch {

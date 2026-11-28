@@ -124,14 +124,18 @@ package server_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 // seedMarkerRead is the seed marker as the oracles read it: the
@@ -180,6 +184,27 @@ func (e *detEnv) waitSeedMarkerLeg(t *testing.T, project, typ, want string) int6
 func (e *detEnv) pluginStartedRows(t *testing.T) int {
 	t.Helper()
 	return len(e.auditRows(t, "plugin.started"))
+}
+
+// pluginStartedAt answers the created_at stamp (ms) of the n-th
+// plugin.started row (1-based, the rows pluginStartedRows counts; 0 while
+// fewer than n exist): the respawn's own clock, the anchor of S1's lag.
+// The stamp is the audit drainer's write time (routes_plugin.go:184: the
+// host hands the row to a channel and a goroutine of its own writes it),
+// so it is never EARLIER than the handshake it names.
+func (e *detEnv) pluginStartedAt(t *testing.T, n int) int64 {
+	t.Helper()
+	var at int64
+	readBusy(t, "plugin.started stamp", func() error {
+		at = 0
+		err := e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
+			`SELECT created_at FROM audit_log WHERE action = ? ORDER BY created_at, id LIMIT 1 OFFSET ?`), "plugin.started", n-1).Scan(&at)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return at
 }
 
 // uploadFailures posts n failed results of one message shape (one
@@ -267,11 +292,26 @@ func (e *detEnv) waitStateTimed(t *testing.T, id, want string) map[string]any {
 // second process (the spawn epoch moved, then running) describes
 // generation 2 and the server books the row (the audit row and the
 // event of the wiring suite). From here NO policy is written and nothing
-// forces a rescan: the sweep's own tick must discover the unit pending —
+// forces a rescan: the sweep's own tick must discover the unit pending,
 // the marker's leg moves to `<producer>@p2.g0` within a few ticks of the
-// booking, and each window failure carries a p2.g0 fact beside its
+// RESPAWN, and each window failure carries a p2.g0 fact beside its
 // frozen p1.g0 one. Before the leg the marker stayed at p1 until the
 // next unrelated policy write or a restart.
+//
+// WHAT S1 DOES NOT PROVE (the final review's addendum, F1 and F2). Not
+// the booking row's SPELLING: the discovery hash has two plugin legs
+// (seed_job.go:344, the booked rows; :347, the live owner table), and the
+// owner's return at the describe re-seeds a bump on its own, so a
+// booking written under a drifted key would leave this oracle green (the
+// review's mutant M9 survived it). The key has ONE spelling,
+// triage.PluginGenRowPrefix, which the booking and every read here use.
+// Nor an ORDER between the booking and the re-seed: design section 9
+// promises the re-seed on a changed generation and no order; the live
+// table moves the moment the re-armed process describes, BEFORE the
+// asynchronous drainer books, so a sweep tick in that window re-seeds
+// under p2 while the row still reads 1 (seen once in three runs: the
+// marker 132 ms before the booking). THE LAG is therefore bounded against
+// the respawn (THE LAG, in the body).
 //
 // THE WAITS — what each proves, the chain it waits on as the code spells
 // it, its bound and the nearest-rank p50/p99 over the six proof runs
@@ -280,9 +320,15 @@ func (e *detEnv) waitStateTimed(t *testing.T, id, want string) map[string]any {
 // its helper already carried — NONE was widened. Polls step 50 ms, so the
 // figures are quantized; the boot's own steps (the double's build, the
 // migration, the warm pool: 38–58 s under that load) are not waits and
-// sit outside the table. The re-seed's lag assertion (the marker follows
-// the booking within 10 s) is the chain of W14 at 1.8× its ceiling
-// (one sweep period + one call ≤ 5 s); its measured lag was 247–689 ms.
+// sit outside the table. The re-seed's lag assertion (the marker lands
+// within 10 s after the respawn's plugin.started row; THE LAG, in the
+// body) is the chain of W14 at 1.8x its ceiling (one sweep period + one
+// call ≤ 5 s). Measured: 247–689 ms against the booking in those six
+// runs; 119–232 ms after the respawn over the addendum's nine serial
+// runs (2026-11-28, a quiet box, load 2–8; S1 8.1 s, 7.6 s, 8.8 s, 8.9 s,
+// 7.3 s, 8.4 s, 9.3 s, 9.6 s, 10.0 s), in two of which the booking's
+// stamp preceded the row's by 19 ms: the two drainers' stamps are not
+// ordered (hence the one-sided lag).
 //
 //	#   wait (its site)                          proves                                              chain                                              bound   p50     p99     margin
 //	W1  the first process running (the boot)         the server booted; its first process described                                     spawn + handshake ≤ 10 s (host.go:541, hooks.go:38)                            20s    24.0ms  35.0ms  571x
@@ -298,7 +344,7 @@ func (e *detEnv) waitStateTimed(t *testing.T, id, want string) map[string]any {
 //	W11 the re-arm's spawn (a second plugin.started row) the re-arm spawned a second process and its handshake completed                    spawn + handshake ≤ 10 s + the drainer's audit row                             20s    69.5ms  87.0ms  230x
 //	W12 plugin testorama.detector to reach state running the second process described generation 2                                          the describe after the handshake                                               20s    22.5ms  42.0ms  476x
 //	W13 the booking to flip the generation row       the describe BOOKED: the row reads 2 (audit row and events with it)                the drainer's transaction, retried                                             20s    4.5ms   75.0ms  267x
-//	W14 the seed marker's leg of … to read <producer>@p2.g0 THE SWEEP'S OWN TICK found the unit pending and re-seeded it under p2 — no policy write, no forced rescan one sweep period (the hash moved at the booking) + one unit: one call ≤ 5 s (seed_job.go:177-204, :610) 30s    193ms   535ms   56x
+//	W14 the seed marker's leg of … to read <producer>@p2.g0 THE SWEEP'S OWN TICK found the unit pending and re-seeded it under p2: no policy write, no forced rescan one sweep period (the hash moved at the describe or the booking) + one unit: one call ≤ 5 s (seed_job.go:177-204, :610) 30s    193ms   535ms   56x
 //	W15 the plugin fact of res under p2.g0           the seeded fact landed beside the frozen one                                       stored before the marker is written (seed_job.go:733, :758)                    20s    6.0ms   14.0ms  1429x
 //	W16 the plugin fact of res under p1.g0 (site 4)  the generation-1 fact stays frozen                                                 same                                                                           20s    5.5ms   14.0ms  1429x
 //	W17 the plugin fact of res under p2.g0 (site 2)  same                                                                               same                                                                           20s    5.5ms   7.0ms   2857x
@@ -339,6 +385,13 @@ func TestPluginDetectorSeedTriggerGenerationBumpReseedsWithoutAPolicyWrite(t *te
 	// next step having touched nothing (the host's fix, a2930e38 — THE
 	// SENT CONTRACT: a deliberate stop is not a crash), so the re-arm may
 	// land the moment the disable has.
+	//
+	// THE RESPAWN'S CLOCKS: startedAt is the re-arm's own plugin.started
+	// row (host.go, supervise: AuditStarted at :625, the describe hook at
+	// :631, at ace5e8ec), the anchor the lag is bounded against; bookedAt
+	// is the drainer's booking of the same describe, logged beside it. The
+	// two are concurrent from the describe on, and with them the sweep's
+	// re-seed: no order among the three is promised.
 	started := e.pluginStartedRows(t)
 	e.stepLog(t, "disable", func() {
 		if code, out := e.call(http.MethodPost, "/api/v1/plugins/"+detPluginID+"/disable", nil, ""); code != http.StatusOK {
@@ -351,8 +404,10 @@ func TestPluginDetectorSeedTriggerGenerationBumpReseedsWithoutAPolicyWrite(t *te
 			t.Fatalf("enable = %d %v", code, out)
 		}
 	})
+	var startedAt int64
 	pollFor(t, 20*time.Second, "the re-arm's spawn (a second plugin.started row)", func() bool {
-		return e.pluginStartedRows(t) > started
+		startedAt = e.pluginStartedAt(t, started+1)
+		return startedAt > 0
 	})
 	e.waitStateTimed(t, detPluginID, "running")
 	pollFor(t, 20*time.Second, "the booking to flip the generation row", func() bool {
@@ -365,12 +420,31 @@ func TestPluginDetectorSeedTriggerGenerationBumpReseedsWithoutAPolicyWrite(t *te
 	})
 
 	// THE SWEEP'S OWN TICK discovers the unit pending (no forced rescan,
-	// no policy write) and the window re-derives under p2
+	// no policy write) and the window re-derives under p2.
+	//
+	// THE LAG (the final review's addendum F2): bounded against the
+	// RESPAWN, upper side only. The chain from the plugin.started row is
+	// one sweep period (~0.5 s loaded) and one unit (one call, 5 s at
+	// most): about 5.5 s, so 10 s keeps the 1.8x of the ceiling. NOT
+	// against the booking: the discovery hash moves at the owner's return
+	// in the live table (seed_job.go:347) the moment the second process
+	// describes, before the asynchronous drainer flips the row (:344), so
+	// a sweep tick in that window re-seeds under p2 while the row still
+	// reads 1 (the reviewer's run: the marker 132 ms before the booking).
+	// And no lower side even here: the row's stamp is the audit drainer's
+	// write time (routes_plugin.go:184), which the code does not order
+	// against another writer's stamp (in two of the addendum's nine runs
+	// the booking's, itself a drainer's, preceded the row's by 19 ms); a
+	// late stamp can only shrink the measured lag. That the re-seed ran
+	// under the SECOND process's describe is the leg's own proof: only it
+	// describes p2.
 	completedAt := e.waitSeedMarkerLeg(t, project, detType, detProducer+"@p2.g0")
-	if lag := time.Duration(completedAt-bookedAt) * time.Millisecond; lag < 0 || lag > 10*time.Second {
-		t.Fatalf("the re-seed must follow the booking within a few sweep ticks (200 ms each here), took %s", lag)
+	if lag := time.Duration(completedAt-startedAt) * time.Millisecond; lag > 10*time.Second {
+		t.Fatalf("the re-seed must land within a few sweep ticks (200 ms each here) of the respawn, took %s after the re-arm's plugin.started row", lag)
 	}
-	t.Logf("S1: the booking landed at %d, the re-seeded marker at %d (%s later, sweep tick %s)", bookedAt, completedAt, time.Duration(completedAt-bookedAt)*time.Millisecond, 200*time.Millisecond)
+	t.Logf("S1: the re-arm's plugin.started row at %d, the booking at %d (%s later), the re-seeded marker at %d: %s after the respawn, %s against the booking (sweep tick %s)",
+		startedAt, bookedAt, time.Duration(bookedAt-startedAt)*time.Millisecond, completedAt,
+		time.Duration(completedAt-startedAt)*time.Millisecond, time.Duration(completedAt-bookedAt)*time.Millisecond, 200*time.Millisecond)
 	for _, res := range results {
 		rows := countRowsBusy(t, e.dbh, `SELECT COUNT(*) FROM result_fingerprints WHERE result_id = ? AND fp_type = ?`, res, detType)
 		if rows != 2 {
@@ -427,7 +501,7 @@ func TestPluginDetectorSeedTriggerOwnerRemovedReloadReseedsUnderTheNewOwner(t *t
 	dbPath := filepath.Join(dir, "test.db")
 	const owner, loser = "testorama.aaa", "testorama.bbb"
 	producerA, producerB := owner+"/"+detSlug, loser+"/"+detSlug
-	genRow := func(id string) string { return "triage.detection.plugingen:" + id + "/" + detSlug }
+	genRow := func(id string) string { return triage.PluginGenRowPrefix + id + "/" + detSlug }
 	var e *detEnv
 	stepLog(t, "bootDetectorEnv (the double's build, the migration, the server)", func() {
 		e = bootDetectorEnv(t, dir, dbPath, nil,

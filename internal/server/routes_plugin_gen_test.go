@@ -55,7 +55,7 @@ func TestPluginGenerationBookingRetriesUntilItLands(t *testing.T) {
 	var attempts atomic.Int32
 	p := newGenTestPlane(func(context.Context, plugin.DetectorDescribeEvent) error {
 		if attempts.Add(1) < 3 {
-			return errors.New("read triage.detection.plugingen:p/d: database is locked (5) (SQLITE_BUSY)")
+			return errors.New("read " + triage.PluginGenRowPrefix + "p/d: database is locked (5) (SQLITE_BUSY)")
 		}
 		return nil
 	})
@@ -157,7 +157,7 @@ func genRowValue(ctx context.Context, t *testing.T, s *Server, row string) strin
 func TestPluginGenerationBookingIsIdempotent(t *testing.T) {
 	s := newGenTestServer(t)
 	const producer = "testorama.p/failing-file"
-	row := pluginGenRowPrefix + producer
+	row := triage.PluginGenRowPrefix + producer
 	desc := plugin.DetectorDescriptor{ID: "failing-file", Generation: "1", Name: "Failing file",
 		Types: []plugin.DetectorTypeDescriptor{{Name: "plugin:failing-file", Role: "primary"}}}
 	ctx := t.Context()
@@ -256,7 +256,7 @@ func genEvents(ctx context.Context, t *testing.T, s *Server) int {
 const (
 	genTestPlugin     = "testorama.p"
 	genTestProducer   = genTestPlugin + "/failing-file"
-	genTestRow        = pluginGenRowPrefix + genTestProducer
+	genTestRow        = triage.PluginGenRowPrefix + genTestProducer
 	genTestDefaultOrg = "org_00000000000000000000000001"
 )
 
@@ -818,7 +818,7 @@ func TestPluginGenerationEventCountsOnlyOwnedTypes(t *testing.T) {
 	if err := s.bookPluginGeneration(ctx, loser, genTestDescriptor("2")); err != nil {
 		t.Fatalf("the loser's change: %v", err)
 	}
-	if got := genRowValue(ctx, t, s, pluginGenRowPrefix+loser+"/failing-file"); got != "2" {
+	if got := genRowValue(ctx, t, s, triage.PluginGenRowPrefix+loser+"/failing-file"); got != "2" {
 		t.Fatalf("the loser's row is booked (the generation is persisted), got %q", got)
 	}
 	rows := genTestAuditAfter(t, s)

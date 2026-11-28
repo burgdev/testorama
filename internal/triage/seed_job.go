@@ -89,19 +89,20 @@ const (
 // priority by the umbrella's law).
 var errSeedDeferred = errors.New("the seed chunk deferred")
 
-// pluginGenRowPrefix keys the persisted last-described generation of each
-// plugin producer — THE SERVER'S BOOKING ROW (internal/server/
+// PluginGenRowPrefix keys the persisted last-described generation of each
+// plugin producer: THE SERVER'S BOOKING ROW (internal/server/
 // routes_plugin.go, bookPluginGeneration: design section 9, round-2
-// SPOT 2): `triage.detection.plugingen:<pluginId>/<detectorId>` holds the
-// generation string the plugin last described, written in the same
-// transaction as the audit row and the activation event. The seed
-// discovery's plugin leg reads it (seedPlanesHash). The triage package
-// cannot import the server's constant (the server imports triage), so the
-// string is spelled here byte for byte; the server oracle
-// it_plugin_seed_trigger_test.go runs the REAL booking against this read —
-// a drift between the two spellings would leave it red (the bump's
-// booking would never reach the hash).
-const pluginGenRowPrefix = "triage.detection.plugingen:"
+// SPOT 2). The row is the prefix plus the producer id
+// `<pluginId>/<detectorId>` and holds the generation string the plugin
+// last described, written in the same transaction as the audit row and
+// the activation event; the seed discovery's plugin leg reads it
+// (seedPlanesHash). ONE SPELLING, EXPORTED: the server imports this
+// package, so the booking and every oracle read the key from here (the
+// final review's addendum F1: a second constant in the server and three
+// hand-spelled copies in its tests had no oracle for their drift, since
+// the discovery's owner-table leg re-seeds a bump on its own and the
+// end-to-end oracle stayed green under a drifted booking row).
+const PluginGenRowPrefix = "triage.detection.plugingen:"
 
 // seedMarkerPrefix keys the per-(project, type) completion rows in the
 // settings table: triage.detection.seed:<project>:<type> ->
@@ -310,7 +311,7 @@ func (s *Service) seedPlanesHash(ctx context.Context) (string, error) {
 	// restart. Two halves, and both are needed:
 	//
 	//   (a) THE BOOKED GENERATIONS: the settings rows the server's booking
-	//       writes (pluginGenRowPrefix: one producer's last-described
+	//       writes (PluginGenRowPrefix: one producer's last-described
 	//       generation, flipped in the same transaction as the audit row
 	//       and the event). A generation bump moves them and nothing else
 	//       here — the booking is the persisted fact the event was sent
@@ -341,7 +342,7 @@ func (s *Service) seedPlanesHash(ctx context.Context) (string, error) {
 	// A nil host (no host wired: the registry adapter's path, the
 	// unwire) contributes nothing.
 	if err := probe(`SELECT name, value FROM settings WHERE name >= ? AND name < ? ORDER BY name`,
-		pluginGenRowPrefix, pluginGenRowPrefix+"\U0010FFFF"); err != nil {
+		PluginGenRowPrefix, PluginGenRowPrefix+"\U0010FFFF"); err != nil {
 		return "", err
 	}
 	if snap := s.pluginSnapshotFresh(); snap != nil {
