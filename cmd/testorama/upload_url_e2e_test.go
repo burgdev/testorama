@@ -16,12 +16,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -205,8 +203,8 @@ func startE2EServerWithImports(t *testing.T) string {
 	tmp := t.TempDir()
 	port := freePort(t)
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
-	cmd := exec.Command(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
-	cmd.Env = append(os.Environ(),
+	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
+	p.cmd.Env = append(os.Environ(),
 		"TESTORAMA_AUTH=none",
 		"TESTORAMA_CONFIG_DIR="+cfgDir,
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
@@ -214,15 +212,12 @@ func startE2EServerWithImports(t *testing.T) string {
 		"TESTORAMA_DISK_CAP=1",
 	)
 	var logs bytes.Buffer
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start server: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		_ = cmd.Wait()
-	})
+	p.cmd.Stdout = &logs
+	p.cmd.Stderr = &logs
+	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
+	// signal and one unbounded Wait): the group is ended and the one Wait
+	// observed.
+	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop

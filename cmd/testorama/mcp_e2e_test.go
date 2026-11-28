@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -26,9 +25,10 @@ import (
 // --- MCP subprocess harness ---------------------------------------------------
 
 // mcpProc is one running `testo mcp` subprocess plus its JSON-RPC plumbing.
+// The process itself is the e2e helper's (startMCP): its one Wait is the
+// helper's goroutine's, never this type's.
 type mcpProc struct {
 	t        *testing.T
-	cmd      *exec.Cmd
 	stdin    io.WriteCloser
 	stdout   *bufio.Reader
 	stderr   syncBufDrip
@@ -66,30 +66,34 @@ func startMCP(t *testing.T, bin, base, project, apiKey string) *mcpProc {
 	if apiKey != "" {
 		args = append(args, "--api-key", apiKey)
 	}
-	cmd := exec.Command(bin, args...) //nolint:gosec — test-controlled binary + args
-	cmd.Env = append(os.Environ(), "TESTORAMA_LOG_FORMAT=json")
-	stdin, err := cmd.StdinPipe()
+	proc := newE2EProc(bin, args...)
+	proc.cmd.Env = append(os.Environ(), "TESTORAMA_LOG_FORMAT=json")
+	stdin, err := proc.cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	stdout, err := cmd.StdoutPipe()
+	stdout, err := proc.cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	stderrPipe, err := cmd.StderrPipe()
+	stderrPipe, err := proc.cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start testo mcp: %v", err)
-	}
-	p := &mcpProc{t: t, cmd: cmd, stdin: stdin, stdout: bufio.NewReaderSize(stdout, 1<<20)}
+	// THE PIPES CHANGE WHAT THE HELPER'S WAIT DELAY DOES HERE (task 4.1b,
+	// design 6.1): a pipe held as an *os.File runs no copying goroutine, so
+	// the delay has nothing to bound; the one Wait closes the parent's ends
+	// itself when it returns after the exit, and the body's reads finish while
+	// the process is alive. The cost, named: if the process exits on its own,
+	// the drain of its error output may lose its tail (the Wait closes the
+	// pipe under the copier).
+	proc.start(t) // the helper's cleanup is registered here, so it runs AFTER the stdin close below (last in, first out)
+	p := &mcpProc{t: t, stdin: stdin, stdout: bufio.NewReaderSize(stdout, 1<<20)}
 	go func() { _, _ = io.Copy(&p.stderr, stderrPipe) }() // drain
-	t.Cleanup(func() {
-		_ = stdin.Close()
-		_ = cmd.Process.Kill()
-		_, _ = cmd.Process.Wait()
-	})
+	// EOF on stdin first (registered after start, so it runs before the
+	// helper's cleanup), then the helper's: the group is ended and the one
+	// Wait observed.
+	t.Cleanup(func() { _ = stdin.Close() })
 	p.initialize()
 	return p
 }
@@ -874,8 +878,8 @@ func startE2EServerAuthKeys(t *testing.T) string {
 	tmp := t.TempDir()
 	port := freePort(t)
 	base := "http://127.0.0.1:" + fmt.Sprintf("%d", port)
-	cmd := exec.Command(bin, "serve", "--addr", "127.0.0.1:"+fmt.Sprintf("%d", port))
-	cmd.Env = append(os.Environ(),
+	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+fmt.Sprintf("%d", port))
+	p.cmd.Env = append(os.Environ(),
 		"TESTORAMA_AUTH=keys",
 		"TESTORAMA_ADMIN_TOKEN=tor_admin_mcp_e2e",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
@@ -883,14 +887,11 @@ func startE2EServerAuthKeys(t *testing.T) string {
 		"TESTORAMA_DISK_CAP=1",
 	)
 	var logs syncBuf
-	cmd.Stdout, cmd.Stderr = &logs, &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start server: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		_ = cmd.Wait()
-	})
+	p.cmd.Stdout, p.cmd.Stderr = &logs, &logs
+	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
+	// signal and one unbounded Wait): the group is ended and the one Wait
+	// observed.
+	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/health", nil) //nolint:noctx — probe

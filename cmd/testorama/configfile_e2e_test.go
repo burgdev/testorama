@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -147,32 +146,24 @@ func TestE2EConfigFileCleanBoot(t *testing.T) {
 	// serve boots on the file alone (no TESTORAMA_* env at all).
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
 	var logs strings.Builder
-	cmd := exec.Command(bin, "--config", cfgPath, "serve")
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start server: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		_ = cmd.Wait()
-	})
+	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
+	// signal and one unbounded Wait): the group is ended and the one Wait
+	// observed. Each server takes its own, so the last registered runs first,
+	// as before.
+	p := newE2EProc(bin, "--config", cfgPath, "serve")
+	p.cmd.Stdout = &logs
+	p.cmd.Stderr = &logs
+	p.start(t)
 	waitHealthy(t, base, &logs)
 
 	// env beats the file on a real boot: same file, different port.
 	port2 := freePort(t)
 	var logs2 strings.Builder
-	cmd2 := exec.Command(bin, "--config", cfgPath, "serve")
-	cmd2.Env = append(os.Environ(), "TESTORAMA_ADDR=127.0.0.1:"+strconv.Itoa(port2))
-	cmd2.Stdout = &logs2
-	cmd2.Stderr = &logs2
-	if err := cmd2.Start(); err != nil {
-		t.Fatalf("start env-override server: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = cmd2.Process.Signal(syscall.SIGTERM)
-		_ = cmd2.Wait()
-	})
+	p2 := newE2EProc(bin, "--config", cfgPath, "serve")
+	p2.cmd.Env = append(os.Environ(), "TESTORAMA_ADDR=127.0.0.1:"+strconv.Itoa(port2))
+	p2.cmd.Stdout = &logs2
+	p2.cmd.Stderr = &logs2
+	p2.start(t)
 	waitHealthy(t, "http://127.0.0.1:"+strconv.Itoa(port2), &logs2)
 }
 
@@ -201,15 +192,12 @@ func TestE2EConfigExportRoundTrip(t *testing.T) {
 
 	// The exported file boots clean — same db, so migrations carry over.
 	var logs strings.Builder
-	cmd := exec.Command(bin, "--config", exported, "serve")
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start server on exported config: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		_ = cmd.Wait()
-	})
+	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
+	// signal and one unbounded Wait): the group is ended and the one Wait
+	// observed.
+	p := newE2EProc(bin, "--config", exported, "serve")
+	p.cmd.Stdout = &logs
+	p.cmd.Stderr = &logs
+	p.start(t)
 	waitHealthy(t, "http://127.0.0.1:"+strconv.Itoa(port), &logs)
 }

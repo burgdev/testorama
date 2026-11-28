@@ -26,7 +26,6 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -136,24 +135,21 @@ func startE2EServerEnvStorage(t *testing.T, extraEnv ...string) (base, storage s
 	storage = filepath.Join(tmp, "store")
 	port := freePort(t)
 	base = "http://127.0.0.1:" + strconv.Itoa(port)
-	cmd := exec.Command(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
-	cmd.Env = append(os.Environ(),
+	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
+	p.cmd.Env = append(os.Environ(),
 		"TESTORAMA_AUTH=none",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
 		"TESTORAMA_STORAGE=fs://"+storage,
 		"TESTORAMA_DISK_CAP=1",
 	)
-	cmd.Env = append(cmd.Env, extraEnv...)
+	p.cmd.Env = append(p.cmd.Env, extraEnv...)
 	var logs syncBuf
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start server: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		_ = cmd.Wait()
-	})
+	p.cmd.Stdout = &logs
+	p.cmd.Stderr = &logs
+	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
+	// signal and one unbounded Wait): the group is ended and the one Wait
+	// observed.
+	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop
@@ -451,15 +447,26 @@ func TestE2ETusResumeAfterKill(t *testing.T) {
 
 	// Run 1: die mid-transfer once ~2 chunks (4 MiB) are confirmed.
 	out1 := &syncBuf{}
-	cmd := exec.Command(bin, upArgs...)
-	cmd.Stdout, cmd.Stderr = out1, out1
-	cmd.Env = append(os.Environ(), "TMPDIR="+tmp)
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	p := newE2EProc(bin, upArgs...)
+	p.cmd.Stdout, p.cmd.Stderr = out1, out1
+	p.cmd.Env = append(os.Environ(), "TMPDIR="+tmp)
+	p.start(t)
 	waitOutput(t, out1, `"offset":4194304`, 30*time.Second)
-	_ = cmd.Process.Kill() // SIGKILL: no cleanup, no journal flush beyond what persisted
-	_ = cmd.Wait()
+	_ = p.cmd.Process.Kill() // SIGKILL: no cleanup, no journal flush beyond what persisted
+	// The body observes the helper's one Wait under a bound (task 4.1b). Law
+	// L3: 30 s proves the killed upload's one Wait returned, so the process
+	// is reaped and its journal at rest before it is read. The kill's quiet
+	// time is 1 to 2 ms (a kill's own reading among e2eCleanupBound's record
+	// lines), a multiple of 15,000; the number is the fixture's other exit
+	// selects' (e2e_test.go), for uniformity, and not a time oracle: the kill
+	// cannot be ignored, and a pipe held past the exit is the wait delay's
+	// to bound (1 s).
+	select {
+	case err := <-p.exited: // the kill's own result: "signal: killed"
+		t.Logf("the killed upload's one Wait returned: %v", err)
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the killed upload's one Wait did not return within 30s of the kill; output:\n%s", out1.String())
+	}
 
 	// The journal persisted the upload location (it is written at creation,
 	// before the first PATCH — a kill can never lose it). The journal lives
@@ -579,36 +586,27 @@ func TestE2ETusHeartbeatKeepsRunLiveDuringSlowUpload(t *testing.T) {
 	// the transfer).
 	arm := func(ref string, hbEnv ...string) (nonLiveMid bool, out string, runErr error) {
 		outBuf := &syncBuf{}
-		cmd := exec.Command(bin, "upload",
+		p := newE2EProc(bin, "upload",
 			"--api-url", proxy, "--project", "e2e-hb", "--testrun-ref", ref,
 			"--results-dir", dir, "--format", "json", "--tus-threshold", "1MB")
-		cmd.Stdout, cmd.Stderr = outBuf, outBuf
-		cmd.Env = append(os.Environ(), append([]string{"TMPDIR=" + t.TempDir()}, hbEnv...)...)
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		exited := make(chan error, 1)
-		go func() { exited <- cmd.Wait() }()
-		waited := false
-		t.Cleanup(func() { // belt: never leak a hung child (no-op when reaped)
-			if !waited {
-				_ = cmd.Process.Kill()
-				<-exited
-			}
-		})
+		p.cmd.Stdout, p.cmd.Stderr = outBuf, outBuf
+		p.cmd.Env = append(os.Environ(), append([]string{"TMPDIR=" + t.TempDir()}, hbEnv...)...)
+		// The helper's cleanup is the belt (never leak a hung child): it ends
+		// the group and observes the one Wait under e2eCleanupBound, also when
+		// the deadline below killed the upload and nobody observed it.
+		p.start(t)
 		waitOutput(t, outBuf, `"via":"tus"`, 20*time.Second) // transfer underway
 		// Hard deadline: a hung child fails loudly (with its output) instead
 		// of stalling the test forever.
 		armDeadline := time.After(75 * time.Second)
 		for done := false; !done; {
 			select {
-			case runErr = <-exited:
+			case runErr = <-p.exited:
 				done = true
-				waited = true
 			case <-armDeadline:
-				_ = cmd.Process.Kill()
+				_ = p.cmd.Process.Kill()
 				runErr = fmt.Errorf("upload did not exit within 75s")
-				done, waited = true, true
+				done = true
 			case <-time.After(200 * time.Millisecond):
 				// LEASE-ERA GATE (add-upload-lease): leaving "live" counts
 				// only MID-TRANSFER. The session's explicit finish lands

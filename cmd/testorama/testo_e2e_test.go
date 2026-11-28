@@ -82,25 +82,13 @@ func TestE2ETestoRunLiveUploadAndExitCode(t *testing.T) {
 		fixtureDir, dir, fixtureDir, dir)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+	p := newE2EProc(bin, "run",
 		"--api-url", base, "--project", "e2e-run", "--testrun-ref", "run#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
 		"--batch-wait", "800ms", "--", "bash", bashScriptFile(t, script))
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	t.Cleanup(func() {
-		select {
-		case <-exited:
-		default:
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	})
+	p.cmd.Stdout, p.cmd.Stderr = out, out
+	p.start(t)
 
 	// LIVE upload verified while the command is still running: the first
 	// batch lands during the 2s sleep, before any finish could exist.
@@ -109,7 +97,7 @@ func TestE2ETestoRunLiveUploadAndExitCode(t *testing.T) {
 		20*time.Second)
 
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) || ee.ExitCode() != 7 {
 			t.Fatalf("testo run exit: want code 7, got %v\noutput:\n%s", err, out.String())
@@ -588,33 +576,21 @@ func TestE2ETestoRunSIGTERMGracefulFinish(t *testing.T) {
 	bin := testoramaBin(t)
 	dir := t.TempDir()
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+	p := newE2EProc(bin, "run",
 		"--api-url", base, "--project", "e2e-sig", "--testrun-ref", "sig#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
 		"bash", bashScriptFile(t, fmt.Sprintf(`cp %s/00-login-passed-result.json %s/; sleep 30`, fixtureDir, dir)))
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	t.Cleanup(func() {
-		select {
-		case <-exited:
-		default:
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	})
+	p.cmd.Stdout, p.cmd.Stderr = out, out
+	p.start(t)
 
 	// the first batch is live, then SIGTERM the wrapper
 	e2eWaitTestRun(t, base, "e2e-sig", "sig#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
-	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) || ee.ExitCode() != 143 {
 			t.Fatalf("testo run under SIGTERM: want 143, got %v\noutput:\n%s", err, out.String())
@@ -685,41 +661,30 @@ func TestE2ETestoRunSecondSignalAbortsGrace(t *testing.T) {
 	bin := testoramaBin(t)
 	dir := t.TempDir()
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+	p := newE2EProc(bin, "run",
 		"--api-url", base, "--project", "e2e-sig2", "--testrun-ref", "sig2#1",
 		"--results-dir", dir, "--format", "json", "--grace", "30s",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
 		"bash", bashScriptFile(t, fmt.Sprintf(
 			// short-lived sleeps, not one `sleep 30`: the SIGKILLed bash leaves
 			// its current sleep orphaned, and an orphan holding the inherited
-			// stdio pipes blocks the test's cmd.Wait() for its full lifetime.
+			// stdio pipes holds the one Wait for its full lifetime (a second at
+			// most here; the wait delay bounds a longer one, and the helper's
+			// group kill ends any that outlive the test).
 			`trap '' TERM INT; cp %s/00-login-passed-result.json %s/; while :; do sleep 1; done`, fixtureDir, dir)))
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	done := make(chan struct{})
-	go func() {
-		exited <- cmd.Wait()
-		close(done)
-	}()
-	// one Wait ever (see serveRun): cleanup kills + observes via done.
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		<-done
-	})
+	p.cmd.Stdout, p.cmd.Stderr = out, out
+	p.start(t) // the one Wait is the helper's; its cleanup ends the group and observes
 
 	// first batch live, then TERM (ignored by the child) + a second signal
 	e2eWaitTestRun(t, base, "e2e-sig2", "sig2#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
-	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	time.Sleep(300 * time.Millisecond)
-	_ = cmd.Process.Signal(syscall.SIGINT)
+	_ = p.cmd.Process.Signal(syscall.SIGINT)
 
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) || ee.ExitCode() != 137 { // 128+SIGKILL
 			t.Fatalf("second signal: want exit 137 (SIGKILL), got %v\noutput:\n%s", err, out.String())
@@ -746,26 +711,13 @@ func TestE2ETestoRunLiveFalseLane(t *testing.T) {
 		fixtureDir, dir, fixtureDir, dir)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+	p := newE2EProc(bin, "run",
 		"--api-url", base, "--project", "e2e-nolive", "--testrun-ref", "nl#1",
 		"--results-dir", dir, "--format", "json", "--live=false",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
 		"bash", bashScriptFile(t, script))
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	done := make(chan struct{})
-	go func() {
-		exited <- cmd.Wait()
-		close(done)
-	}()
-	// one Wait ever (see serveRun): cleanup kills + observes via done.
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		<-done
-	})
+	p.cmd.Stdout, p.cmd.Stderr = out, out
+	p.start(t) // the one Wait is the helper's; its cleanup ends the group and observes
 
 	// Mid-run: the testrun exists but carries ZERO results (no live lane).
 	mid := e2eWaitTestRun(t, base, "e2e-nolive", "nl#1",
@@ -775,7 +727,7 @@ func TestE2ETestoRunLiveFalseLane(t *testing.T) {
 	}
 
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		if err != nil {
 			t.Fatalf("testo run --live=false: %v\noutput:\n%s", err, out.String())
 		}

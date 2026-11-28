@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -260,22 +259,19 @@ func TestE2EInitRoundTrip(t *testing.T) {
 	// DB/storage via env — env wins over the file, the layering contract)
 	// and wait for health.
 	port := freePort(t)
-	serve := exec.Command(bin, "--config", cfgPath, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
-	serve.Env = append(cleanTestoramaEnv(),
+	serve := newE2EProc(bin, "--config", cfgPath, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
+	serve.cmd.Env = append(cleanTestoramaEnv(),
 		"TESTORAMA_DB=sqlite://"+filepath.Join(dir, "db.sqlite"),
 		"TESTORAMA_STORAGE=fs://"+filepath.Join(dir, "store"),
 		"TESTORAMA_DISK_CAP=1",
 	)
 	var logs strings.Builder
-	serve.Stdout = &logs
-	serve.Stderr = &logs
-	if err := serve.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = serve.Process.Signal(syscall.SIGTERM)
-		_ = serve.Wait()
-	})
+	serve.cmd.Stdout = &logs
+	serve.cmd.Stderr = &logs
+	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
+	// signal and one unbounded Wait): the group is ended and the one Wait
+	// observed.
+	serve.start(t)
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
