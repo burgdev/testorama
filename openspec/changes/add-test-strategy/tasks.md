@@ -131,7 +131,10 @@ with its evidence.
       test` green" wait on task 3.6 and open question 13. OWED to
       the next stage of zone J, from the review's nit: the duplicate
       check is an exact string match, so a trailing space or a CRLF
-      hides a duplicate; normalise both before it.)
+      hides a duplicate; normalise both before it.) (DONE `482215e9`:
+      a trailing space, a tab and a CRLF each refused as named twice; a
+      leading blank still fails the tier at the exact-match step, so
+      nothing runs twice.)
 - [x] 2.4 THE BEFORE RUN. `just test-saturated` on the tree before
       task 3, its log kept as `$TMPDIR/ats-saturated-before.log`.
       ORACLE: the log shows the task 3 tests red with the report line
@@ -139,7 +142,7 @@ with its evidence.
       (DONE: `$TMPDIR/ats-saturated-before.log`, HEAD 80b52246,
       731 s, exit 1; its report line `cpu-busy=99% peak-runnable=98
       ... rc=1`; task 3's rows red in it.)
-- [ ] 2.5 `just testf` gains a third, positional parameter, the timeout,
+- [x] 2.5 `just testf` gains a third, positional parameter, the timeout,
       defaulting to `20m`, that reaches `go test` unchanged (design
       17.3, R17; just 1.40 takes recipe arguments by position only).
       The gate recipes do not move: `_test-tier2` keeps `-timeout 20m`.
@@ -161,10 +164,16 @@ with its evidence.
       mean dropping `-count=1`, which re-admits the test cache, the
       worse trap. ORACLE (law L4): `GOFLAGS=-count=3 just testf
       '^TestX' ./internal/x` and `GOFLAGS=-timeout=1h just testf
-      '^TestX' ./internal/x` are each refused with the message and
+      '^TestX' ./internal/x` are each refused       message and
       run nothing (recorded); without `GOFLAGS` the recipe is
       unchanged.
-- [ ] 2.6 THE SLOTS (design 17.2, R14): `_test-tier2` and `_test-full`
+      (DONE `482215e9`, its follow-up `c4e15a50`; sonnet APPROVED by
+      mutation: with the guard removed `GOFLAGS=-count=3` ran one
+      iteration; with it every spelling of the three flags is refused
+      before anything runs, and a harmless flag (`-mod=mod`) passes
+      through. The review's two extra spellings, `--count` and
+      `-test.count`, are refused by the follow-up.)
+- [x] 2.6 THE SLOTS (design 17.2, R14): `_test-tier2` and `_test-full`
       each take a machine-wide slot before any work runs; for
       `_test-full` the dependency `test-server` moves into the body
       after the lock (`justfile:294` runs it before the body today);
@@ -193,6 +202,16 @@ with its evidence.
       run waits and the first holder's pid is printed; a grep shows no
       slotted recipe invoking the other; `_test-full`'s server battery
       starts only after its slot line (read from the recipe).
+      (DONE `482215e9`; sonnet APPROVED by mutation, its rulings in
+      design 17.2: the two recipes' slot blocks are identical,
+      comments aside; a real `_test-full` run with `go` and `just`
+      shimmed printed its slot line before the server battery, a KILL
+      of its shell left the slot held and a TERM to its group freed
+      both; a slot released between polls is taken on the next round
+      (27 ms after a release); two waiters racing for one freed slot
+      never both take it; a body that execs keeps its slot, as does a
+      holder killed while its child lives; `RACE_SLOTS` refuses 0, a
+      letter and a negative.)
 
 ## 3. The pool and the memory-bound debts (zones P and Q)
 
@@ -583,12 +602,13 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       (DONE `54cadef6`, its fix round `8fe505da`: nine specs rewritten
       to the product's truth; the split-width journey's false reset
       removed, its comment true against `stores/prefs.ts`.)
-- [ ] 5.5 The quarantine: `test.fail()` on row 4  (OPEN on ONE line:
-      the checker's line in `just check`'s web slice, zone J's. The
-      rest landed: the annotation, and the checker `8fe505da`,
-      `63525941`, which now refuses a skip of any form carrying the
-      marker. Row 4's true reading: the file alone, 4 passed, 1
-      failed (row 3, 5.7's), 1 expected-failure.)
+- [x] 5.5 The quarantine: `test.fail()` on row 4  (DONE: the checker's
+      line landed with zone J's stage 2, `482215e9`, and its follow-up
+      `c4e15a50` put the checker into the committed-tree battery too,
+      beside the vocabulary gate; the rest earlier: the annotation, and
+      the checker `8fe505da`, `63525941`, which refuses a skip of any
+      form carrying the marker. Row 4's true reading: the file alone, 4
+      passed, 1 failed (row 3, 5.7's), 1 expected-failure.)
       (`audit-cells.e2e.ts:456`, the 44px floor; its owner the 44px
       change, which also takes the two unledgered entries `a 135x39`
       and `button[registry-help] 30x30`) and

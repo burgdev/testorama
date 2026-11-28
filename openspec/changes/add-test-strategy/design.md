@@ -363,7 +363,9 @@ follows the two existing manifests:
   parallel sweep does not run (`internal/server`, which has its own
   slice) fails the tier, since the sweep could not drop it and the
   row would run beside another leg; a duplicate entry fails the
-  tier.
+  tier (entries compared without their trailing blanks or a carriage
+  return; a leading blank still fails the tier at the exact-match
+  step, so nothing runs twice).
 
 WHAT THE SERIAL LEG CAN DO, STATED HONESTLY. Under `just
 test-saturated` the hogs run for the whole run, serial leg included.
@@ -1404,6 +1406,22 @@ recipes ship with TWO slots until the owner rules otherwise, and the
 measured case for one is put to the owner as a question; task 2.6's
 oracle runs with one and with two. WHY NOT A QUEUE PER PACKAGE: the battery is one run; splitting it
 re-creates the coordination the slots replace.
+
+THE LANDED SHAPE AND THE REVIEW'S RULINGS (2026-11-28, `482215e9`):
+the slot descriptor is `exec {fd}<>` (fd 10 and 11), the same shape as
+the `9<>` above (no truncation, inherited, held for the script's life)
+with the number dynamic so the count stays one variable; the waiter
+asks every slot once a second and has no timeout, the wait ending on
+the lock (law L2), and a heartbeat line every 60 rounds would be a
+courtesy, not owed; `RACE_SLOTS` is env-overridable and every run prints
+`took slot n of N`, so an override is auditable (if the owner wants the
+count enforced, AGENTS.md says so rather than the variable going); a
+waiter may briefly print a recycled pid as the holder, or the previous
+holder's in the instant after a take, misprints both. The review's
+mutants: a release between polls is taken on the next round; two
+waiters never both take one freed slot; an exec in the body keeps the
+slot; a holder killed while its child lives keeps it; the count refuses
+0, a letter and a negative.
 
 ### 17.3 The focused run's timeout, and the gate's (RULING R17)
 
