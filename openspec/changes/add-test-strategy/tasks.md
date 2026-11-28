@@ -127,7 +127,11 @@ Every WAIT this section adds or widens is declared through the helper
 of task 3.0 (design 17.1); a non-wait bound (a job budget, a pool
 limit) keeps law L3's comment form, and a time oracle stays per test.
 
-- [ ] 3.0 THE ONE WAIT HELPER (design 17.1, R13): the test-only package
+- [x] 3.0 THE ONE WAIT HELPER (LANDED 33c562aa, polished 5b932475; two
+      sonnet reviews APPROVED by mutation, six mutants and the polish's
+      sign guard each killed; OWED on the next touch of zone H: a
+      fixture test of the walk leg on a build-ignored file, which
+      today is proven by a scratch plant only) (design 17.1, R13): the test-only package
       `internal/testutil/wait`, `wait.For(t, wait.Bound{What, Quiet,
       Multiple}, cond)`, the bound `Quiet` times `Multiple`; a `Bound`
       with a zero `Quiet` or a `Multiple` below one is refused; the
