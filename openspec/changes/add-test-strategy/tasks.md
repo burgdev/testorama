@@ -464,7 +464,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       200 pass. In a widened window (a 20 ms scratch sleep before the
       pass's first scan) the wrong anchor is 18 of 20 red and the
       landed wait 20 of 20 green, at load 40. The pin is 4.3b's.)
-- [ ] 4.3b THE PIN, STATIC (design 6.3, the 4.1 ruling's shape; the
+- [x] 4.3b THE PIN, STATIC (design 6.3, the 4.1 ruling's shape; the
       review's ruling; RULED LAWFUL under law L4 by the amendment's
       review, with its scope said): a new test file in zone T,
       `internal/triage/retriage_wait_pin_test.go`, parses
@@ -504,6 +504,27 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       variable declared outside the closure and never assigned makes the
       return always true and must fail the pin (the `gerr` mutant);
       green as landed, and the package's tests green.
+      (DONE `733f05e6`, its rulings `f6c25b60` and `0040a0e0`; three
+      sonnet rounds by mutation. The first pin, which looked for a
+      CONTAINED comparison, passed four shapes that decide nothing: a
+      `false &&` before the comparison, a `|| true` after it, a decoy
+      early return, a second wait anchored wrong behind a right one;
+      it also took the LAST wait, not the first, and refused a
+      redundant-parentheses rewrite. The second passed an error operand
+      declared outside the closure and never assigned, the first
+      review's hole through the other operand. The landed pin: both
+      operands assigned in the same status read, a direct statement of
+      the closure; refused, each by name and line: those five, a split
+      read, a wrapper around the call, `==`, `!= ReTriageIdle`, a stale
+      read outside the closure, a nested closure never called, a loop
+      for the wait, a local alias of the constant, a return followed by
+      a panic, a nested literal's return; passing: the landed helper,
+      the operands swapped, a parenthesised rewrite, a rename.
+      RESIDUAL, recorded and left: the read's RECEIVER is not pinned
+      (`o := s` passes), harmless since the closure still reads the
+      pass's real method, and the ruling named no receiver. WHAT THE PIN
+      PROVES stands: the helper's anchor, not that every caller waits
+      before its write (open question 12's case).)
 - [ ] 4.4 The pidfile verification at the EIGHT sites (`justfile:811`,
       `:855`, `:882`, `:894`, `:927`, `:1275`, `:1353` and
       `web/scripts/demo-seed.sh:51`) through one script
