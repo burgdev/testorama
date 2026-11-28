@@ -331,6 +331,12 @@ adds its own one-line trailer after it, which the recipe's comment
 says. No CI guard: nothing invokes the recipe, so its scope lives in
 its comment.
 
+PROCEDURE NOTE (the fix round's review): start the rig in the
+foreground or under job control; a rig backgrounded with `&` from a
+NON-interactive shell ignores INT by POSIX and cannot trap it back,
+while TERM and HUP reach it. The script's header says so, and the
+lane docs carry the line (section 8's page, task 1.1's paragraph).
+
 ### 4.3 The serial manifest (RULING R2, reviewed)
 
 `scripts/test-serial.txt` names Go packages that run one at a time

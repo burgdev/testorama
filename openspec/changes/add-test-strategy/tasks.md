@@ -42,7 +42,7 @@ with its evidence.
 
 ## 2. The rig, the contract and the manifest (zone J)
 
-- [ ] 2.1 `scripts/stress-run.sh`, from the lane's script
+- [x] 2.1 `scripts/stress-run.sh`, from the lane's script
       (`~/.tmp-ci/pluginq-stress.sh`) with its prefix removed: the
       hogs' pids recorded and ended through a trap on `EXIT`, `INT` and
       `TERM`; after the stop a check of the RECORDED PIDS ONLY (never a
@@ -56,7 +56,19 @@ with its evidence.
       fails (the red recorded), including while another lane's hogs
       run; with the spawn loop emptied the run is refused on its
       live-hog count; the healthy run prints the line.
-- [ ] 2.2 `just test-saturated`: Tier 1 (Go sweep, server slice and
+      (DONE `15dfd21f`, with its fix round: the signal paths, the KILL
+      path, the cap, the stranger rule, the sampler's check; sonnet
+      APPROVED by mutation: with the forward removed the rig takes
+      5.1 s and kills where the real rig ends the command in 0.13 s;
+      with the hog's parent check removed three hogs outlive a KILL
+      of the rig; the cap's mutant is caught through a stubbed
+      `nproc`. RULING on INT: a rig backgrounded with `&` from a
+      NON-interactive shell ignores INT (POSIX) and cannot trap it
+      back; the header says so; `just test-saturated` in the
+      foreground, or an interactive shell, reaches it; use TERM
+      otherwise. The bound is 5 s, and its L3 comment carries what
+      it proves, the 0.1 s quiet time and the multiple.)
+- [x] 2.2 `just test-saturated`: Tier 1 (Go sweep, server slice and
       vitest) under the rig with one hog per core, on the shared box
       only. Tier 2 is out of the promise until a `check-saturated` rig
       run exists (a later change). ORACLE: a run finishes with the
@@ -64,7 +76,15 @@ with its evidence.
       trailer follows it); a run whose hogs never started is refused
       on its live-hog count, whatever the box's other load; the first
       run records how the vitest slice (20 s timeouts) fares.
-- [ ] 2.2b THE RIG'S SIGNAL PATHS AND GUARDS (design 4.2, the
+      (DONE `15dfd21f`. The vitest finding: 271 red under the rig
+      against 267 on a quiet box, 266 common, so not load-class; the
+      rig-only four are two assertions in tests that also flake
+      quiet and two 20 s timeouts (`primitives`' trailing-slash
+      tolerance, which also timed out quiet, and one `runOverviewTrend`
+      click). No green Tier 1 run exists at HEAD, so "the rig's last
+      line" is shown on the slices and on a red run; task 3.6's
+      after run shows it on a green one.)
+- [x] 2.2b THE RIG'S SIGNAL PATHS AND GUARDS (design 4.2, the
       review's ruling of 2026-11-28; the fix round of stage 1): the
       command in the background in its own process group, the rig
       blocking in `wait`; INT, TERM and HUP sent to the rig's pid
@@ -82,7 +102,9 @@ with its evidence.
       within 2 s; `N` above the core count refused as usage; a reused
       pid not ended; a command that ignores TERM killed after the
       bound, in a line.
-- [ ] 2.3 `scripts/test-serial.txt`, empty, with its header contract
+      (DONE `15dfd21f`; every oracle red on the first shape first,
+      then green; sonnet APPROVED.)
+- [x] 2.3 `scripts/test-serial.txt`, empty, with its header contract
       (one package path a line, a reason above each entry, and the
       admission test: green in the serial leg under the rig), and the
       Tier 1 serial step after the parallel sweep, printing that no
@@ -104,10 +126,19 @@ with its evidence.
       empty manifest" waits on the web red set's ruling; the other
       clauses are met on their own. 2.3 is ticked with OWED written,
       never silently.
-- [ ] 2.4 THE BEFORE RUN. `just test-saturated` on the tree before
+      (DONE `15dfd21f`, ticked with the OWED clause above written:
+      the code landed; the serial leg's first real run and "`just
+      test` green" wait on task 3.6 and open question 13. OWED to
+      the next stage of zone J, from the review's nit: the duplicate
+      check is an exact string match, so a trailing space or a CRLF
+      hides a duplicate; normalise both before it.)
+- [x] 2.4 THE BEFORE RUN. `just test-saturated` on the tree before
       task 3, its log kept as `$TMPDIR/ats-saturated-before.log`.
       ORACLE: the log shows the task 3 tests red with the report line
       present.
+      (DONE: `$TMPDIR/ats-saturated-before.log`, HEAD 80b52246,
+      731 s, exit 1; its report line `cpu-busy=99% peak-runnable=98
+      ... rc=1`; task 3's rows red in it.)
 - [ ] 2.5 `just testf` gains a third, positional parameter, the timeout,
       defaulting to `20m`, that reaches `go test` unchanged (design
       17.3, R17; just 1.40 takes recipe arguments by position only).
