@@ -504,6 +504,36 @@ Oracle: the mutant is the wait removed; the test is run `-count=200`
 under the rig and must stay green with it, and is allowed to show the
 `UNIQUE constraint` without it (the ledger's one-in-ten shape).
 
+THE ORACLE, CORRECTED (2026-11-28, the review of `d17182fe`, by
+mutation): the `-count=200` red is EVIDENCE, not the oracle. Without
+the wait a run of 200 is green three times in four (the lane: 7 of 7
+runs red, 10 of 1,400 iterations; the review: 0 of 200, 1 of 600), and
+with the wait anchored on the wrong fact, the kick's registration
+(`!= ReTriageIdle`) instead of the pass's completion, 200 of 200 pass.
+No repeat count makes an oracle of a probabilistic red; law L4's "fails
+naming it" means deterministically. RULING, by 4.1's: the pin is
+STATIC (task 4.3b), a test that reads the helper's own code: its
+`wait.For` closure calls `ReTriageStatusOf` and compares `.State` with
+`ReTriageRunning`. In a widened window (a 20 ms scratch sleep before
+the pass's first scan) the wrong anchor is 18 of 20 red and the landed
+wait 20 of 20 green, at load 40: the wait is load-bearing and rightly
+anchored; the window it closes is the few milliseconds between the
+result row and the occurrence row, which the pass (11 to 19 ms)
+normally finishes first. The bound is right: 5 s leaves a margin of 8.7
+under `-race` at load 14, where the design example's 2 s would have
+left 3.5.
+
+OPEN QUESTION 12 (for the owner, at this amendment's review): a HOLD
+POINT in `retriage.go`, nil in production, like the plugin slice's in
+`spawnAndHandshake`, would let one behavioural oracle cover every
+detached-pass test in the package deterministically. It is a product
+file, read-only under section 10, so it is not done here. Its case, the
+review's: every one of the 29 callers reaches the wait with the pass
+still in flight (a 1 ms bound fails all 18 tests), but for 21 calls in
+11 tests the wait is house discipline against a race that did not fire
+in one run (a shim that waits for nothing leaves them green); a hold
+point is what would let one test hold that window open on purpose.
+
 ### 6.4 The pidfile kills (RULING R11)
 
 THE INVENTORY. Eight sites read a pidfile and signal the pid with no
@@ -961,8 +991,13 @@ so the job is right the day the pull request is opened.
   AFTER `add-detector-plugin-protocol` archives: they are that
   slice's files until then. The files are
   disjoint from `add-detector-plugin-protocol`'s source files, so
-  editing is free (open question 11, ruled); task 4.3's `-count=200`
-  oracle runs on the landed tree.
+  editing is free (open question 11, ruled). Task 4.3b (2026-11-28,
+  the slice ARCHIVED, so its two files are free too) adds the seven
+  files that hold the 29 callers of the shim: `categories_test.go`,
+  `custom_patterns_test.go`, `detector_fixround_test.go`,
+  `detector_test.go`, `lifecycle_codereview_test.go`,
+  `subject_runs_test.go`, `suggestions_lifecycle_test.go` (all under
+  `internal/triage/`, test files only).
 - Zone W: `web/tests/journey/*.e2e.ts` (the ten files of section
   7.1), `web/tests/journey/helpers.ts`,
   `web/tests/journey/playwright.config.ts`, `web/tests/journey/scale.e2e.ts`
@@ -1128,7 +1163,10 @@ the rig are additive files and recipe lines.
 
 The proposal's list, "Open questions for the owner", was the source;
 the review ruled most of it, and the owner ruled the rest on 2026-11-28
-(the proposal's section of that date). Nothing is open.
+(the proposal's section of that date). One is open: 12, the hold
+point in the re-triage pass (design 6.3), put to the owner at this
+amendment's review; until it is ruled, the static pin of task 4.3b is
+the answer.
 
 ## 16. The review's FIX-FIRST verdict: where each item landed
 
@@ -1151,6 +1189,7 @@ the review ruled most of it, and the owner ruled the rest on 2026-11-28
 | The laws (kinds by what a test does; L3 grandfather; journey wait scope; the load contract's where and what) | design 2 (the definition), 3 (L1, L3, L6), 4.1; test-strategy requirements; proposal follow-ups list |
 | Zones (J after the detector slice; the read-only range) | design 10; tasks order paragraph |
 | The open questions | proposal "Open questions for the owner" (each marked RULED BY THE REVIEW or KEPT AS THE OWNER'S) |
+| Amendment of 2026-11-28 (the re-triage wait's review): the static pin, the callers, the `GOFLAGS` trap, the autodiscovery test's scratch directory | proposal open question 12; design 6.3 (the corrected oracle, open question 12), 10 (zone T widened); tasks 2.5 (the guard), 4.3 (ticked), 4.3b, 4.6 |
 | Round 3 (2026-11-28): the owner's decisions and an opus advisor's advice | proposal "The owner's decisions of 2026-11-28" and open questions 1, 3, 5; design 4.1 (R14 revisits the parallelism paragraph), 9.1 (the step order), 9.3 (R15), 12 (R13 to R17), 13, 17, 18; tasks 0, 1.1, 2.5, 2.6, 3.0, 7.1, 7.3, 8.2, the order paragraph; test-strategy "Every timing bound states its margin and what it proves" and "A focused run may widen its own timeout; a gate may not"; ci-release "The saturated run", "The heavy race batteries take a machine-wide slot", "The committed tree is the last gate" |
 
 ### SPOT list: the passages for the re-check

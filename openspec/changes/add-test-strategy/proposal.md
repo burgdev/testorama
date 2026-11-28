@@ -371,8 +371,20 @@ e2e_test.go:1233` (section 4).
 11. This change's tasks touch `internal/triage` and `internal/query`
     test files while `add-detector-plugin-protocol` holds triage source
     files. RULED BY THE REVIEW: the files are disjoint, so editing is
-    free; task 4.3's `-count=200` oracle runs on the landed tree. The
-    real overlap is the `justfile` (design section 10, zone J).
+   free; task 4.3's `-count=200` oracle runs on the landed tree. The
+   real overlap is the `justfile` (design section 10, zone J).
+12. (2026-11-28, the review of task 4.3.) A HOLD POINT in the
+    re-triage pass, nil in production, like the one the detector
+    slice put in its plugin spawn: it would let one test hold the
+    pass's window open on purpose, so that every test that waits
+    for the pass is proved to wait, deterministically, instead of
+    by a race that fires once in eight hundred. It is a product
+    file, which this change may not edit (design section 10).
+    OPEN, THE OWNER'S: allow the hold point as this change's one
+    product-file exception (design 6.3 says what it would cost
+    and prove), or leave the static pin (task 4.3b) as the
+    change's whole answer. Until the owner rules, the static pin
+    is the answer.
 
 ## The owner's decisions of 2026-11-28, and the advisor's advice
 

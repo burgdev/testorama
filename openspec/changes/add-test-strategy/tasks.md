@@ -90,7 +90,17 @@ with its evidence.
       ORACLE: `just testf '^TestX' ./internal/x 30m` prints
       `-timeout 30m` in its command; with the parameter absent the
       recipe prints what it printed before; `_test-tier2`'s
-      `-timeout 20m` is unchanged (a grep).
+      `-timeout 20m` is unchanged (a grep). THE TRAP (the re-triage
+      review's finding, (C)): `GOFLAGS=-count=N` is silently VOID
+      through `testf`, its own `-count=1` winning, so a reading runs
+      one iteration and looks like a pass; `just _fast` honours it.
+      RULING: `testf` REFUSES a `GOFLAGS` that carries `-count` (one
+      guard, its message naming the `PKG` route for a repeat count:
+      `-count=N` is a `go test` flag and travels in the package
+      argument); a comment would not close a trap. ORACLE (law L4):
+      `GOFLAGS=-count=3 just testf '^TestX' ./internal/x` is refused
+      with the message and runs nothing (recorded); without `GOFLAGS`
+      the recipe is unchanged.
 - [ ] 2.6 THE SLOTS (design 17.2, R14): `_test-tier2` and `_test-full`
       each take a machine-wide slot before any work runs; for
       `_test-full` the dependency `test-server` moves into the body
@@ -332,7 +342,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       the model). ORACLE (law L4): a mutant build command that always
       fails leaves no `testorama-e2e-bin-*` directory under `TMPDIR`
       (counted before and after).
-- [ ] 4.3 `awaitRetriage` becomes a package function over `*Service`
+- [x] 4.3 `awaitRetriage` becomes a package function over `*Service`
       (there is no shared env: `stampEnv` and `matchEnv` are separate
       types with a copy each, `ingest_stamp_test.go:204` and
       `matcher_test.go:95`); `TestDefectCaseRuns` waits, through the
@@ -344,6 +354,27 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       under the rig with the wait; with the wait removed the run is
       allowed to show the unique-constraint failure (recorded if it
       does: the ledger's one-in-ten shape).
+      (DONE `d17182fe`; APPROVED by the fallback review, by mutation.
+      The `-count=200` red is EVIDENCE, not the oracle: the lane read
+      7 of 7 runs red without the wait (10 of 1,400 iterations), the
+      review 0 of 200 and 1 of 600; with the wait anchored on the
+      wrong fact (`!= ReTriageIdle`, the kick's registration) 200 of
+      200 pass. In a widened window (a 20 ms scratch sleep before the
+      pass's first scan) the wrong anchor is 18 of 20 red and the
+      landed wait 20 of 20 green, at load 40. The pin is 4.3b's.)
+- [ ] 4.3b THE PIN, STATIC (design 6.3, the 4.1 ruling's shape; the
+      review's ruling): a test in zone T parses `awaitRetriage`,
+      finds its `wait.For` call and requires the closure to call
+      `ReTriageStatusOf` and compare `.State` with `ReTriageRunning`;
+      and no method named `awaitRetriage` on an env type exists any
+      more (the 29 callers in the 7 files of zone T's list call the
+      package function; the shim is deleted). The comment's
+      "committed" says what is true: the pass swallows a failed
+      summary write and still sets `done`. ORACLE (law L4): with the
+      anchor planted as `!= ReTriageIdle` the pin fails naming the
+      line; with one caller planted back on a method of its env the
+      pin fails naming the file; green as landed, and the package's
+      tests green.
 - [ ] 4.4 The pidfile verification at the EIGHT sites (`justfile:811`,
       `:855`, `:882`, `:894`, `:927`, `:1275`, `:1353` and
       `web/scripts/demo-seed.sh:51`) through one script
@@ -379,6 +410,16 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       exceeds the limit and whose first subdirectory does not is
       refused); the message names `.demo` for `.demo` and `.journey`
       when the journey recipe calls the seed.
+- [ ] 4.6 `TestE2ERunAutodiscovery` (`cmd/testorama/autodiscovery_e2e_test.go`,
+      zone E; the ledger's finding) writes its `testorama.toml` and the
+      environment file at the REPOSITORY'S ROOT and removes them in a
+      cleanup a killed run never reaches (one such run overwrote the
+      owner's own file there). It writes both under its own
+      `t.TempDir()` and runs the command with that directory as its
+      working directory. ORACLE (law L4): the test's last step finds
+      neither name at the root; with its working directory planted
+      back as the root the step fails naming the file (recorded).
+
 
 ## 5. The journey debts (zone W)
 
