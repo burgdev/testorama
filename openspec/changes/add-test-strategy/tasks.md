@@ -241,8 +241,9 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       while the goroutine waits, then call `Wait()` again on a
       test-side bound; at HEAD's shape one of the two calls is left
       unreturned (recorded as EVIDENCE, not asserted as a test: a race
-      between the two callers, seen in ten of ten runs by the lane and in
-      five of ten by the review; design 6.1); the oracle is the STATIC
+      between the two callers, seen in ten of ten runs by the lane, in five of ten by the review
+      without the wait delay and in two of twelve with it, the
+      configuration the helper runs; design 6.1); the oracle is the STATIC
       one: a `Wait()` planted outside the helper is named by its line. A
       second, defence-in-depth check: a script that leaves a `sleep`
       holding its output and ignoring the terminate signal, the cleanup
@@ -251,9 +252,9 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       cleanup.
 - [ ] 4.1b THE SAME SHAPES BEYOND THE FIXTURE (design 6.1; zone E
       widened; found by the lane that did task 4.1, sorted by its
-      review, and counted by the spot check: THIRTEEN SITES, SIXTEEN
-      NAMED LINES, fourteen `Wait()` calls and two blocking receives,
-      at `a29ac034`). Each site is cited by the function it sits in and
+      review, and counted twice by the spot check: FOURTEEN SITES,
+      EIGHTEEN NAMED LINES, sixteen `Wait()` calls and two blocking
+      receives, at `a29ac034`). Each site is cited by the function it sits in and
       its shape; the lines are pinned to `a29ac034` and will drift.
       (a) THE DOUBLE-WAIT HAZARD, two cleanups in
       `cmd/testorama/testo_e2e_test.go`: a goroutine's `Wait()` beside
@@ -269,11 +270,18 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       `Wait()` with no goroutine: `tus_e2e_test.go` about `:155`,
       `autodiscovery_e2e_test.go` about `:277`, `configfile_e2e_test.go`
       about `:158`, `:174` and `:212`, `upload_url_e2e_test.go` about
-      `:224`, `mcp_e2e_test.go`'s `startMCP` about `:89` to `:92` (it
-      reads the command's output through a pipe: RULED, converted like
-      the others; the body's reader has returned before the cleanup, and
-      the helper's wait delay closes the pipe after the exit). Each
-      takes the helper for the bound. THE TASK SAYS WHAT THAT CHANGES:
+      `:224`, and `mcp_e2e_test.go`'s `startE2EServerAuthKeys` about
+      `:891` to `:892`). Each takes the helper for the bound.
+      (e) A KILL THEN `Process.Wait()` THROUGH PIPES, one site:
+      `mcp_e2e_test.go`'s `startMCP` about `:89` to `:92`: RULED,
+      converted, for the same reason as every other site, that no
+      cleanup calls a wait itself. THE PIPES CHANGE WHAT THE HELPER'S
+      WAIT DELAY DOES THERE: with pipes, the runtime runs no copying
+      goroutines, so the delay has nothing to bound, and the pipe is
+      closed by the wait itself when it returns after the exit; the
+      body's reads finish while the process is alive. The cost, named:
+      if the process exits on its own, the drain of its error output may
+      lose its tail. THE TASK SAYS WHAT THAT CHANGES:
       the helper kills the process group with the kill signal where these
       cleanups sent the terminate signal, and adds the one-second wait
       delay; these cleanups run after each test body and only the temp
@@ -287,7 +295,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       instead. The static oracle takes a LIST of files (it does since
       `9aab8b07`, holding the fixture alone; its comment's count follows
       this inventory). ORACLE (law L4): the static oracle names each of
-      the sixteen lines at HEAD's shape and none after; with a `Wait()`
+      the eighteen lines at HEAD's shape and none after; with a `Wait()`
       planted in any one of them it names the line. ITS SECOND RULE
       WIDENS (law L4, the named mutant): inside a closure passed to
       `t.Cleanup`, a receive from a channel named `done` OR `exited` is
@@ -307,8 +315,8 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       current version); and the header's account of the hazard (about
       `:128` to `:136`) and the oracle's own comment (about `:1437` to
       `:1438`) still say "the other never does" and "10 of 10": both say
-      a race, with both tallies (ten of ten by the lane, five of ten by
-      the review).
+      a race, with every tally (ten of ten by the lane; five of ten by
+      the review without the wait delay, two of twelve with it).
 - [x] 4.2 The e2e build directory (LANDED 96ff7cbf with 4.1; approved
       with it): recorded in the package variable
       before the build; the package `TestMain` removes it on every exit
