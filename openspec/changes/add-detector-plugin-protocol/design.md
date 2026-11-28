@@ -119,7 +119,17 @@ wiring, the adversarial hardening, the surfacing, and the customs kind.
   result reads `error`, and the results park transiently until the park
   sweep re-asks after the next successful spawn. A call the plugin
   ANSWERED and then exited is the answer, never a death: the caller
-  reads the answer channel before the death channel.
+  reads the answer channel before the death channel. THE SAME LAW HOLDS
+  ONE LEVEL DEEPER, AT THE SUPERVISE LOOP (ruled on the fix round the
+  seed trigger lane's report opened): a re-arm that lands before the
+  replaced loop observed the disable is not a crash either. Every step
+  the loop takes is decided against the loop's generation and, where a
+  process is involved, against the process it supervises, never against
+  the plugin's state alone; a replaced loop records nothing and ends: no
+  detach of the re-armed process, no streak, no second loop. Two
+  behaviours follow and are recorded: a restart is counted when the
+  respawn reaches running, as the `plugin.restarted` row already was;
+  and a disable that kills a process still starting counts no crash.
 - Wire methods (gated by the capability, listed in the registry so the
   generated docs carry them): `detector.describe`, `detector.detect`.
   Both are host-to-plugin requests. No notification is added; the
@@ -1046,7 +1056,13 @@ event promises waited for an unrelated policy write or a restart. The
 hash now carries the booked generation rows and the live owner table,
 as the JS activation leg does; measured, one discovery scan costs
 about 70 ms per thousand projects against a 15 second tick, so nothing
-is debounced.
+is debounced. And the seed trigger lane found the re-arm race in the
+host: a plugin disabled and enabled at once was read as a crash by the
+replaced supervise loop, in three windows (the death branch, the attach,
+the failed handshake), each of which could detach the re-armed process,
+count a crash against the breaker or start a second loop. The loop now
+carries a generation and decides every step against it and against the
+process it supervises (section 2.1, the sent contract).
 
 | item | landed in |
 |---|---|
