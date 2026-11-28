@@ -34,8 +34,11 @@
       review + opus code review (security-critical); the spike
       gate first
       DELIVERED and archived: `2026-11-26-add-js-detector-runtime`; the oracle tests a landing had missed, `2026-11-26-fix-sandbox-soak-pins`.
-- [ ] S4b. add-detector-plugin-protocol (the plugin wire + the
-      customs kind) — gate: adversarial hung/flapping/garbage +
+- [x] S4b. add-detector-plugin-protocol (the plugin wire + the
+      customs kind) (ARCHIVED 2026-11-28 as
+      `2026-11-28-add-detector-plugin-protocol`, `2932dfab`; R9b,
+      plugin-supplied pattern rules, deferred BLOCKED on the owner by
+      its wording, in that archive) — gate: adversarial hung/flapping/garbage +
       the customs kind composing; LAST by priority (the customs
       zone is free since add-custom-patterns archived 2026-11-24)
 
