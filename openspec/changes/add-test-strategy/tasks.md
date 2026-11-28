@@ -757,7 +757,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       RESIDUE, harmless: a directory kept by a false failure stays until
       the journey's clean recipe wipes it (the `nothing to do` branch
       returns before the leftover sweep).)
-- [ ] 4.7 `_demo-serve`'s 15 s window loses to a fresh-database
+- [x] 4.7 `_demo-serve`'s 15 s window loses to a fresh-database
       start under load (`/healthz` held about 15 s after "serving
       on"; the stage-3 lane's finding, ruled a task by its review:
       a real defect outside that stage's zone). The window waits on the
@@ -766,6 +766,15 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       recipe reaches its next step (red first: today it exits before
       the server answers); a server that never answers still fails it
       inside the bound.
+      (DONE `056a4cd9`: a poll on the fact with `bound=60`; quiet
+      measured 0.27 to 0.53 s, saturated about 15 s (where the old 15 s
+      clock lost), 60 = 4x saturated and 200x quiet; the wait printed,
+      the ready line with its elapsed seconds; a server whose recorded
+      pid ended fails at once (the lane's addition). Sonnet: HEAD's
+      recipe with a stand-in answering at 20 s exits 1 at 17.6 s; the
+      new one is ready at 20 s; never answering fails at 60 s naming
+      the bound; dead at once in 0 s; a `/healthz` answering 500 is not
+      ready (`curl -sf`) and fails at the bound.)
 - [ ] 5.7 The rows left by isolation (1, 2, 3, 8 and 16: 1 and 16 stay
       "not settled" until isolation explains them, 16 in particular the
       defect selection behind "Back to the defects list"): fix, quarantine or route, by
@@ -802,7 +811,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
 
 ## 7. The docs gate (zones J and G)
 
-- [ ] 7.1 AFTER `add-detector-plugin-protocol` HAS LANDED (HEAD is red:
+- [x] 7.1 AFTER `add-detector-plugin-protocol` HAS LANDED (HEAD is red:
       `docs-site/docs/reference/plugins.md:47` carries the bare
       `plugin:<slug>`; the fix is in that slice's uncommitted tree) and
       once zone J has opened: the `_docs-build` recipe itself takes an
@@ -824,6 +833,25 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       a quiet box is printed and within its budget; the job's step
       order is checked by reading the file (the job cannot run: no
       pull request exists by the owner's choice, design 9.3).
+      (DONE `056a4cd9`: the lock on `exec 9<>` (no truncation: a
+      truncating open by a waiter erases the holder's pid, the
+      review's mutant), `flock -n` then the printed wait naming the
+      holder, then `flock -x`; the seven generators CALLED from the
+      shell that holds the lock (a descriptor cannot cross a recipe
+      boundary; their order and the build body unchanged, the review's
+      ruling). THE TIER NOW CALLS THE DOCS BUILD, as the design and the
+      spec said and as it never had: the master's one token, after the
+      lane followed the brief's wrong oracle (`just docs build` for
+      `just check`); placed LAST so a red tier is not made three minutes
+      longer; the full gate's own build removed (it would have built
+      twice). The CI job's installs unconditional and above the tier,
+      read from the file. Sonnet's mutations: two builds serial, the
+      second starting 3 ms after the first's end; a KILLed holder's
+      child keeps the lock by inheritance until it ends, the waiter in
+      within 1 ms, the inode unchanged; three builds never overlap; a
+      hand-deleted lock file lets two overlap, and no recipe or script
+      removes it. Wall times on a box never below load 7: the cold
+      build 390 s including the installs, warm 80 s.)
 - [x] 7.2 The compile oracle for the CLI and config references (LANDED
       d1aebf6e with the fix of openspec change fix-config-reference-mdx,
       whose oracle was red on this page at HEAD; the skip-versus-pass pin
@@ -833,7 +861,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       in a scratch copy reds the scan, and the compile where the
       toolchain is installed (both recorded); the compile leg skips
       with its message where it is not.
-- [ ] 7.3 THE BATTERY'S DOCS LEG (design 9.3, R15): `just battery-docs
+- [x] 7.3 THE BATTERY'S DOCS LEG (design 9.3, R15): `just battery-docs
       [SHA]` makes a `git clone --local` of the repository under
       `$TMPDIR`, checked out at the named sha (default: the caller's
       `git rev-parse HEAD`), installs the web and docs-site
@@ -850,6 +878,21 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       reference page fails the leg naming the file (the drift, the red
       recorded); the leg's wall time is printed; a green run leaves no
       clone under `$TMPDIR`.
+      (DONE `056a4cd9`: a local clone at the captured sha (HEAD moving
+      under the leg leaves the clone at that sha, the review's case),
+      offline installs, the clone's docs build whole, `git status
+      --porcelain` as the drift gate (untracked non-ignored files count:
+      a page the commit forgot to add is drift, the review's ruling),
+      the trap removing the clone; `_check-committed-full` invokes the
+      leg outside its archive subshell with the same captured sha.
+      Sonnet: a broken link fails naming the page (173 s); a stale
+      regenerated page fails naming `docs/reference/cli.md` (216 s);
+      green 194 s; no clone left on any exit but a KILL, which cannot
+      run its trap and left a 1.3 GB clone: TAKEN in the same pass (a
+      sweep of clones over two hours old at the leg's start, each
+      removal printed, a live clone never touched). The leg's wall
+      time: three to four minutes under load 6 to 12 (design 9.3
+      corrected).)
 
 ## 8. The gates and the review
 

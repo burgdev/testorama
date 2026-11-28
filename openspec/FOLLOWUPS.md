@@ -728,3 +728,13 @@ uploads nothing and says `nothing to do`, returning before the
 leftover sweep, so the directory stays until `just journey-clean`
 wipes `.journey`. Harmless by construction; moving the sweep ahead of
 that early return would remove it.
+
+## The docs serve recipes run the generators without the lock
+
+The fourth stage's review (2026-11-29, `056a4cd9`): `_docs-serve` and
+`_docs-serve-prod` still run the same seven generators as unlocked
+prerequisites. A long-lived serve cannot hold the lock for its life,
+and a lock around the seconds-long generator phase alone would not
+cover Docusaurus's own `.docusaurus` writes during the serve; the
+generators write the same bytes either way. A residual, ledgered
+with that reason; behind the open tasks.

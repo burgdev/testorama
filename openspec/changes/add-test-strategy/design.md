@@ -1006,7 +1006,7 @@ tracked reference pages in the clone, so the build compiles what the
 commit's GENERATORS emit; and because that regeneration would also
 repair a page the landing forgot to regenerate, the leg's last step
 fails on any tracked-file drift in the clone (`git status --porcelain`
-not empty), naming the file. Cost: about three minutes on a quiet box
+not empty), naming the file. Cost: three to four minutes, measured under load 6 to 12 (2026-11-29, `056a4cd9`: 173 to 216 s; the first figure, about three minutes, was a quiet-box estimate)
 (the advisor's estimate; the task prints the measured time). It runs
 after EVERY landing: a docs-only landing, a guide page with a broken
 link, is exactly where the leg matters.
