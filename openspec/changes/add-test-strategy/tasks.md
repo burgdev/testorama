@@ -13,7 +13,9 @@ its log lands under `TMPDIR` with this change's prefix (`ats-`), never
 a bare `/tmp` name. No product file is edited; a product red is routed
 with its evidence.
 
-- [ ] 0. THE OPUS SPEC REVIEW. The review rules on R1 to R17 (design
+- [x] 0. THE OPUS SPEC REVIEW (APPROVED 2026-11-28 after three folds:
+      fourteen items, then three, then one; the record is the change's
+      commit history and the reviewer's verdicts). The review rules on R1 to R17 (design
       section 12; R13 to R17 came on 2026-11-28 from the owner's
       decisions and an opus advisor's advice, design sections 17 and
       18), the seven laws and the open questions (the proposal; the
@@ -193,8 +195,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       stated margin (open question 10's shape), and the test takes the
       scale family's shape (R6): it states its quiet precondition,
       skips under load while reporting its measurement (law L4: it
-      never refuses to pass silently), and asserts the pin on a quiet
-      box. Its own named mutant: a planted slow scan (the leg's cost
+      never passes silently), and asserts the pin on a quiet box. Its own named mutant: a planted slow scan (the leg's cost
       doubled in a scratch edit) fails the test on a quiet box (the
       red recorded). For (a): MEASURE FIRST,
       each test's `-race` time on a quiet box and under the rig, the
@@ -213,9 +214,11 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       job that triggers twice), still red after the change (recorded).
       If "cheaper, never weaker" cannot bring the package inside the
       20 m under the rig, the task does not stall open: the measured
-      table is recorded and the question (a wider ceiling for this
-      package under the rig, or a manifest row for its slowest tests)
-      is put to the owner with the table.
+      table is recorded and the question is put to the owner with the
+      table: a wider ceiling for this package under the rig, or the
+      owner accepts that `_test-full` is outside the saturation
+      promise, as R1 already rules for Tier 2, and the last gate runs
+      on a quieter box.
 
 ## 4. The fixture debts (zones E, T and J)
 
