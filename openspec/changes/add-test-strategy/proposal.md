@@ -371,14 +371,15 @@ e2e_test.go:1233` (section 4).
 11. This change's tasks touch `internal/triage` and `internal/query`
     test files while `add-detector-plugin-protocol` holds triage source
     files. RULED BY THE REVIEW: the files are disjoint, so editing is
-   free; task 4.3's `-count=200` oracle runs on the landed tree. The
-   real overlap is the `justfile` (design section 10, zone J).
+    free; task 4.3's `-count=200` oracle runs on the landed tree. The
+    real overlap is the `justfile` (design section 10, zone J).
 12. (2026-11-28, the review of task 4.3.) A HOLD POINT in the
     re-triage pass, nil in production, like the one the detector
     slice put in its plugin spawn: it would let one test hold the
     pass's window open on purpose, so that every test that waits
     for the pass is proved to wait, deterministically, instead of
-    by a race that fires once in eight hundred. It is a product
+    by a race that fires once in 140 to 800 iterations (the lane's
+    and the review's readings). It is a product
     file, which this change may not edit (design section 10).
     OPEN, THE OWNER'S: allow the hold point as this change's one
     product-file exception (design 6.3 says what it would cost
@@ -388,14 +389,25 @@ e2e_test.go:1233` (section 4).
 13. (2026-11-28, the review of the rig's first stage.) THE WEB
     RED SET'S HOME. `just test` promises a green Tier 1, and its
     web slice carries about 248 long-standing red tests in about
-    46 files at HEAD (the four specs this change dispositions are
-    21 of them). This change's tasks do not cover the rest, so
-    "the tier is green" waits on a sweep nobody has tasked. OPEN,
-    THE OWNER'S: a change of its own after this one (the master's
-    recommendation: a debt sweep in the journeys' manner, isolate
-    first, disposition each, a mutant for each fix), or a zone
-    added here. Until it is ruled, task 2.3's second oracle is
-    OWED, not met, and the record says so.
+    46 files at HEAD: 249 failed tests in 47 files in the web-specs
+    lane's whole-suite run at `95338a07` with the four specs of task
+    6.1 already fixed (`~/.tmp-ci/ats-w-specs-evidence/suite-after.log`),
+    against 267 failed in the rig lane's quiet baseline before that
+    fix (`~/.tmp-ci/ats-j-rig-vitest-quiet.log`; the two differ by
+    flakes the lanes named). This change's tasks do not cover the
+    rest, so "the tier is green" waits on a sweep nobody has tasked.
+    OPEN, THE OWNER'S, three options: (a) a change of its own after
+    this one (the master's recommendation: a debt sweep in the
+    journeys' manner, isolate first, disposition each, a mutant for
+    each fix), with this change's archive carrying the OWED and the
+    set ledgered as one row, fix owned by that change, so the seventh
+    law is met at the set's level; (b) a zone added here; (c) a bulk
+    quarantine here (`it.fails` on each, reason and owner,
+    self-lifting when a test passes), which makes the tier green
+    honestly now and leaves the sweep to the follow-up. Until it is
+    ruled, task 2.3's clause "`just test` is green" is OWED, not met,
+    and the record says so; the change does not archive with the set
+    undispositioned.
 
 ## The owner's decisions of 2026-11-28, and the advisor's advice
 

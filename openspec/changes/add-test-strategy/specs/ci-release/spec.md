@@ -112,10 +112,16 @@ timeout that fires under saturation SHALL be filed the same way.
 ### Requirement: The serial manifest
 
 Tier 1 SHALL run the Go packages named in `scripts/test-serial.txt` one
-at a time after its parallel sweep, each in full. Every entry SHALL
-carry a comment naming the load sensitivity the package cannot shed and
-the saturated run that showed it. An entry naming no directory SHALL
-fail the tier. The manifest SHALL start empty, gain a row only from a
+at a time after its parallel sweep, each in full. Every entry SHALL be
+the package's directory path from the repository root, exactly as
+`go list ./...` prints it without the module prefix, SHALL name a
+package the parallel sweep runs, and SHALL carry, directly above it
+with no blank line between, a comment naming the load sensitivity the
+package cannot shed and the saturated run that showed it (the file's
+header, everything before its first blank line, is never a reason, and
+a bare `#` is not one; the tier checks the reason's presence and its
+content is enforced in review). An entry SHALL appear once. An entry
+naming no directory SHALL fail the tier. The manifest SHALL start empty, gain a row only from a
 change that showed the test red under the rig after the harness shapes
 were applied and green in the serial leg under the rig (the rig's busy
 loops run through the serial leg too, so the leg only removes the
@@ -137,6 +143,16 @@ include a package the manifest names.
   and the run that showed it
 - **THEN** Tier 1 fails naming the entry
 
+#### Scenario: An entry the sweep does not run
+- **WHEN** a manifest entry names a package the parallel sweep leaves
+  out (`internal/server`, which has its own slice)
+- **THEN** Tier 1 fails naming the entry, since the sweep could not drop
+  it and the row would run beside another leg
+
+#### Scenario: A duplicate entry
+- **WHEN** a package is named twice in the manifest
+- **THEN** Tier 1 fails naming the entry
+
 #### Scenario: An entry is not green in the serial leg under the rig
 - **WHEN** a package is red under the rig even when it runs alone in
   the serial leg
@@ -152,14 +168,24 @@ include a package the manifest names.
 
 The repository SHALL expose `just test-saturated`, which runs Tier 1
 under `scripts/stress-run.sh` with one busy loop per core. The rig
-SHALL record every hog's pid, end the hogs on every exit path, verify
-by the recorded pids only (never by command line: other lanes' hogs
-share it) that none survives, refuse a run whose recorded hogs are not
-alive (on the count of live hogs, never on system-wide CPU), keep the
-peak runnable count as a running maximum, make its scratch file with
-`mktemp` under `TMPDIR`, and print one line with the CPU busy percent,
-the peak runnable count, the load average at both ends and the exit
-code. A
+SHALL record every hog's pid, end the hogs on every exit path (a hog
+also ends itself when the rig is no longer alive, so even a KILL of
+the rig leaves none), verify by the recorded pids only (never by
+command line: other lanes' hogs share it) that none survives (alive
+means the pid exists and is not a zombie), refuse a run whose recorded
+hogs are not alive (on the count of live hogs, never on system-wide
+CPU), refuse a hog count above the core count, never end a recorded
+pid whose parent is no longer the rig (a reused pid is a stranger;
+it is named in a line and counted neither as a leak nor as ended),
+keep the peak runnable count as a running maximum, make its scratch
+file with `mktemp` under `TMPDIR`, and print one line with the CPU busy
+percent, the peak runnable count, the load average at both ends and
+the exit code. The command SHALL run in the background, in its own
+process group, the rig blocking in a wait that a trapped signal
+interrupts; a signal sent to the rig's own pid (INT, TERM or HUP)
+SHALL be forwarded to that group at once by its recorded leader pid,
+the rig SHALL exit 130, 143 or 129 within a stated bound, and a command
+that outlives the bound SHALL be killed by that pid, in a line. A
 change that lands a load-class fix SHALL run the tests it names under
 the rig before the fix (red) and after it (green) and record both runs.
 A run without the report line SHALL NOT be cited as a saturated run.
@@ -169,13 +195,34 @@ a change lands a load-class fix, and by hand.
 
 #### Scenario: The recipe runs
 - **WHEN** `just test-saturated` finishes
-- **THEN** its last line reports the CPU busy percent, the peak runnable
-  count, both load averages and the exit code
+- **THEN** the rig's last line reports the CPU busy percent, the peak
+  runnable count, both load averages and the exit code (on a red run
+  `just`'s own one-line trailer follows it)
 
 #### Scenario: An interrupted run
-- **WHEN** the recipe is interrupted
-- **THEN** none of the rig's recorded hogs survives, and a surviving
-  one fails the script, whatever other busy loops share the box
+- **WHEN** the rig's pid alone receives INT, TERM or HUP while its
+  command runs, or the recipe is interrupted as a group
+- **THEN** the command's process group receives the signal at once, the
+  rig exits 130, 143 or 129 within its stated bound (a command that
+  outlives the bound is killed by its recorded leader pid, in a line),
+  and none of the rig's recorded hogs survives; a surviving one fails
+  the script, whatever other busy loops share the box
+
+#### Scenario: The rig itself is killed
+- **WHEN** the rig's pid is killed with KILL, the one signal no trap
+  covers
+- **THEN** every hog it recorded ends itself within two seconds, because
+  each hog checks once a second that the rig is alive
+
+#### Scenario: A hog count above the core count
+- **WHEN** the rig is asked for more hogs than the box has cores
+- **THEN** it refuses as a usage error and runs nothing
+
+#### Scenario: A reused pid
+- **WHEN** a recorded pid's parent is no longer the rig when the stop
+  runs
+- **THEN** the rig does not end it, names it in a line, and counts it
+  neither as a leak nor as ended
 
 #### Scenario: Another lane's load, and no hog of its own
 - **WHEN** a run starts no hog while other lanes load the box

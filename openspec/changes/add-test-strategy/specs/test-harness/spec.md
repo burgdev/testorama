@@ -110,8 +110,16 @@ a fixture that happens not to match.
 #### Scenario: The test inserts an occurrence the pass attaches
 - **WHEN** `TestDefectCaseRuns` confirms the suggestion and then
   inserts its occurrences
-- **THEN** the pass has finished before the first insert, and 200
-  repetitions under the rig show no unique-constraint failure
+- **THEN** the pass has finished before the first insert; the static
+  pin on the helper's anchor is the oracle, and 200 repetitions under
+  the rig showing no unique-constraint failure are evidence (without
+  the wait such a run is green three times in four)
+
+#### Scenario: The wait is anchored on the kick
+- **WHEN** the helper's closure compares the state with anything but
+  `!= ReTriageRunning` (for example `!= ReTriageIdle`, the kick's
+  registration, which the confirm has already written)
+- **THEN** the static pin on the helper fails naming the line
 
 #### Scenario: The pass fails
 - **WHEN** the pass reports `failed`

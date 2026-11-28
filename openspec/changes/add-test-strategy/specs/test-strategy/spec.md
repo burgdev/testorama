@@ -79,10 +79,13 @@ ledgered, not swept.
 - **THEN** it polls the position until it holds, and never sleeps for a
   fixed time and then reads
 
-#### Scenario: The wait is removed
+#### Scenario: The wait is removed, or anchored too early
 - **WHEN** the wait on the stable fact is deleted from a test that
-  needs it
-- **THEN** the test fails under repetition, and the red run is recorded
+  needs it, or anchored on a fact that precedes the one the next write
+  needs
+- **THEN** a deterministic oracle fails naming it (a static pin on the
+  wait's anchor, or a hold point that holds the window open); a red
+  under repetition is evidence, never the oracle
 
 ### Requirement: Every timing bound states its margin and what it proves
 
@@ -186,3 +189,11 @@ SHALL keep their fixed per-run timeout.
 - **THEN** `_test-tier2` runs with its fixed `-timeout 20m`, and a
   timeout that fires there is a budget defect to disposition, never a
   wider gate
+
+#### Scenario: A flag the recipe sets arrives in GOFLAGS
+- **WHEN** `GOFLAGS` carries `-count`, `-run` or `-timeout`, a flag
+  `just testf` sets itself (its own flag wins, so the setting is
+  silently void)
+- **THEN** the recipe refuses, naming the package argument as the route
+  for a repeat count, and runs nothing; `just _fast` keeps honouring
+  `GOFLAGS`

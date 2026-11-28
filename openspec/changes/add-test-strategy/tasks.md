@@ -60,9 +60,28 @@ with its evidence.
       vitest) under the rig with one hog per core, on the shared box
       only. Tier 2 is out of the promise until a `check-saturated` rig
       run exists (a later change). ORACLE: a run finishes with the
-      report line as its last line; a run whose hogs never started is
-      refused on its live-hog count, whatever the box's other load; the
-      first run records how the vitest slice (20 s timeouts) fares.
+      report line as THE RIG's last line (on a red run `just`'s own
+      trailer follows it); a run whose hogs never started is refused
+      on its live-hog count, whatever the box's other load; the first
+      run records how the vitest slice (20 s timeouts) fares.
+- [ ] 2.2b THE RIG'S SIGNAL PATHS AND GUARDS (design 4.2, the
+      review's ruling of 2026-11-28; the fix round of stage 1): the
+      command in the background in its own process group, the rig
+      blocking in `wait`; INT, TERM and HUP sent to the rig's pid
+      alone forwarded to the group at once by its recorded leader pid;
+      exit 130, 143 or 129 within a stated bound; a survivor killed by
+      that pid, in a line; `N` capped at the core count; a recorded
+      pid whose parent is no longer the rig not ended; alive means
+      exists and not a zombie; each hog checks once a second that the
+      rig is alive and ends itself otherwise (the KILL path closed).
+      ORACLE (law L4), each RED on the first shape first: INT, TERM
+      and HUP each alone with a 30 s command (the command and the
+      hogs gone inside the bound, the exit code and `rc=` as ruled, no
+      leak); the forward removed (the first shape) reds the INT and
+      TERM oracles; KILL of the rig alone: no recorded hog alive
+      within 2 s; `N` above the core count refused as usage; a reused
+      pid not ended; a command that ignores TERM killed after the
+      bound, in a line.
 - [ ] 2.3 `scripts/test-serial.txt`, empty, with its header contract
       (one package path a line, a reason above each entry, and the
       admission test: green in the serial leg under the rig), and the
@@ -77,8 +96,14 @@ with its evidence.
       manifest. ORACLE: a scratch entry naming no directory fails the
       tier, and a scratch entry without its reason fails the tier (both
       recorded); a scratch entry runs in the serial leg and NOT in the
-      parallel sweep (counted from the run's output); `just test` is
-      green with the empty manifest and prints the none line.
+      parallel sweep (counted from the run's output); an entry the
+      sweep does not run (`internal/server`) fails the tier; a
+      duplicate entry fails the tier (both recorded); `just test` is
+      green with the empty manifest and prints the none line. OWED
+      (open question 13): the clause "`just test` is green with the
+      empty manifest" waits on the web red set's ruling; the other
+      clauses are met on their own. 2.3 is ticked with OWED written,
+      never silently.
 - [ ] 2.4 THE BEFORE RUN. `just test-saturated` on the tree before
       task 3, its log kept as `$TMPDIR/ats-saturated-before.log`.
       ORACLE: the log shows the task 3 tests red with the report line
@@ -93,14 +118,21 @@ with its evidence.
       `-timeout 20m` is unchanged (a grep). THE TRAP (the re-triage
       review's finding, (C)): `GOFLAGS=-count=N` is silently VOID
       through `testf`, its own `-count=1` winning, so a reading runs
-      one iteration and looks like a pass; `just _fast` honours it.
-      RULING: `testf` REFUSES a `GOFLAGS` that carries `-count` (one
-      guard, its message naming the `PKG` route for a repeat count:
-      `-count=N` is a `go test` flag and travels in the package
-      argument); a comment would not close a trap. ORACLE (law L4):
-      `GOFLAGS=-count=3 just testf '^TestX' ./internal/x` is refused
-      with the message and runs nothing (recorded); without `GOFLAGS`
-      the recipe is unchanged.
+      one iteration and looks like a pass; `-run` and `-timeout` in
+      `GOFLAGS` are voided the same way, and `-timeout` matters once
+      this task adds the parameter; `just _fast` honours `GOFLAGS`.
+      RULING (widened by the amendment's review): `testf` REFUSES a
+      `GOFLAGS` that carries `-count`, `-run` or `-timeout`, the flags
+      it sets itself (`-race` cannot be voided; one guard, its
+      message naming the `PKG` route for a repeat count: `-count=N`
+      is a `go test` flag and travels in the package argument); a
+      comment would not close a trap, and honouring `GOFLAGS` would
+      mean dropping `-count=1`, which re-admits the test cache, the
+      worse trap. ORACLE (law L4): `GOFLAGS=-count=3 just testf
+      '^TestX' ./internal/x` and `GOFLAGS=-timeout=1h just testf
+      '^TestX' ./internal/x` are each refused with the message and
+      run nothing (recorded); without `GOFLAGS` the recipe is
+      unchanged.
 - [ ] 2.6 THE SLOTS (design 17.2, R14): `_test-tier2` and `_test-full`
       each take a machine-wide slot before any work runs; for
       `_test-full` the dependency `test-server` moves into the body
@@ -235,15 +267,17 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       on a quieter box.
 - [ ] 3.8 THE BEFORE RUN'S OTHER REDS (law L7: no red without a
       disposition; found by the rig lane's before run and named by
-      its review): `TestSrvStartupBudget` (`cmd/testorama-srv`, a
-      30 s budget), `TestE2ECIUploadWatchRetriesDeadServer`
-      (`e2e_test.go:879`) and `TestE2ETestoNoColorEquality`
-      (`testo_e2e_test.go:421`), both zone E; and three packages
-      whose 10 m package timeout fired under the sweep with the
-      hogs up (`internal/auth`, `internal/ingest`,
+      its review; `$TMPDIR/ats-saturated-before.log`, its report
+      line the proof it ran under the rig): `TestSrvStartupBudget`
+      (`cmd/testorama-srv/startup_test.go`, a 30 s budget; zone S,
+      design 10), `TestE2ECIUploadWatchRetriesDeadServer`
+      (`e2e_test.go:840`, red at `:879`) and `TestE2ETestoNoColorEquality`
+      (`testo_e2e_test.go:403`, red at `:421`), both zone E; and
+      three packages whose 10 m package timeout fired under the sweep
+      with the hogs up (`internal/auth`, `internal/ingest`,
       `cmd/testorama-srv`; each on a test that had just started,
       so the package's total cost, not a hang; `internal/triage`'s
-      is 3.7's). Each by 3.6's rule: a shape of section 5 if it is
+      is 3.7's; their test files are zone S's). Each by 3.6's rule: a shape of section 5 if it is
       load-class (green at `-count=40` under the rig, its named
       mutant red); a manifest row ONLY if the package is green in
       the serial leg under the rig (the admission test, design
@@ -381,18 +415,27 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       pass's first scan) the wrong anchor is 18 of 20 red and the
       landed wait 20 of 20 green, at load 40. The pin is 4.3b's.)
 - [ ] 4.3b THE PIN, STATIC (design 6.3, the 4.1 ruling's shape; the
-      review's ruling): a test in zone T parses `awaitRetriage`,
-      finds its `wait.For` call and requires the closure to call
-      `ReTriageStatusOf` and compare `.State` with `ReTriageRunning`;
-      and no method named `awaitRetriage` on an env type exists any
-      more (the 29 callers in the 7 files of zone T's list call the
-      package function; the shim is deleted). The comment's
+      review's ruling; RULED LAWFUL under law L4 by the amendment's
+      review, with its scope said): a new test file in zone T,
+      `internal/triage/retriage_wait_pin_test.go`, parses
+      `awaitRetriage` (`matcher_test.go`), finds its `wait.For` call,
+      and requires the closure's return expression to contain
+      `X.State != ReTriageRunning`, where `X` is assigned from a
+      `ReTriageStatusOf` call inside the same closure (a `==` is the
+      same wrong anchor inverted); and no method named `awaitRetriage`
+      exists on any type in the package (the 29 callers in the 7
+      files of zone T's list call the package function; the shim is
+      deleted). The pin's message says that an equivalent re-anchor
+      updates the pin in the same change, under review. The comment's
       "committed" says what is true: the pass swallows a failed
-      summary write and still sets `done`. ORACLE (law L4): with the
-      anchor planted as `!= ReTriageIdle` the pin fails naming the
-      line; with one caller planted back on a method of its env the
-      pin fails naming the file; green as landed, and the package's
-      tests green.
+      summary write and still sets `done`. WHAT THE PIN PROVES: the
+      helper's anchor; that every caller waits before its write has
+      no oracle, which is open question 12's whole case. ORACLE (law
+      L4): with the anchor planted as `!= ReTriageIdle` the pin fails
+      naming the line; with the operator flipped to `==` the pin
+      fails naming the line; with a method `awaitRetriage` planted
+      back on any type in the package the pin fails naming the file
+      and the type; green as landed, and the package's tests green.
 - [ ] 4.4 The pidfile verification at the EIGHT sites (`justfile:811`,
       `:855`, `:882`, `:894`, `:927`, `:1275`, `:1353` and
       `web/scripts/demo-seed.sh:51`) through one script
@@ -432,11 +475,26 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       zone E; the ledger's finding) writes its `testorama.toml` and the
       environment file at the REPOSITORY'S ROOT and removes them in a
       cleanup a killed run never reaches (one such run overwrote the
-      owner's own file there). It writes both under its own
-      `t.TempDir()` and runs the command with that directory as its
-      working directory. ORACLE (law L4): the test's last step finds
-      neither name at the root; with its working directory planted
-      back as the root the step fails naming the file (recorded).
+      owner's own file there), and its cleanup also removes the
+      repository's `build/` directory (`:67`), the same class of
+      harm. Its subject IS the repository's discovery (the project is
+      the slug of the `git rev-parse --show-toplevel` basename,
+      `internal/commands/discovery.go:77`), so a bare temp directory
+      would go red for the wrong reason: it makes a scratch git
+      repository under its own `t.TempDir()` (`git init`), writes both
+      files and its discovery root there, runs `testo run` with that
+      directory as its working directory and the wrapped command
+      reaching the module by `go -C <repository root> test
+      ./internal/dogfood/ ...` (`ALLURE_OUTPUT_PATH` absolute, under
+      the scratch repository); the expected project is the scratch
+      directory's slug; nothing is written or removed under the
+      repository root, `build/` included. ORACLE (law L4): the
+      repository root's `testorama.toml`, its environment file and
+      `build/` are UNCHANGED by the test (absent stays absent, present
+      stays byte-identical: the root's config file is gitignored so
+      an owner may keep one there); with the working directory
+      planted back as the root the check fails naming the path
+      (recorded).
 
 ## 5. The journey debts (zone W)
 
@@ -604,3 +662,7 @@ time); 4.3's oracle and 7.1 run on the landed tree; 1.1 last, after
 helper); 3.7 after the detector slice archives; 2.5 and 2.6 open with zone J; 7.3 after 7.1.
 4.1b after 4.1, before 1.1, whose one-wait paragraph (17.1) describes
 the shape across every file; its `-race` leg on a quiet box.
+2.2b lands with the fix round of 2.1 to 2.2. 3.8 after 2.4 (its reds
+are the before run's) and before 3.6 (the after run is its oracle);
+4.3b any time after 4.3 (landed; zone T is free); 4.6 with zone E,
+after 4.1b (the same file family).

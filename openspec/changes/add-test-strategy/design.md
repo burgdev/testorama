@@ -296,13 +296,24 @@ while a foreground child runs, so a TERM to the rig alone left every
 hog burning for the command's remaining time (up to twelve minutes of
 a tier); an INT alone was swallowed, four runs of four ending with
 exit 0; a HUP alone stopped the hogs but orphaned the command and
-printed a false `rc=0`. RULING: the command runs in its OWN process
-group; the `INT`, `TERM` and `HUP` traps forward the signal to that
-group by its recorded leader pid at once, wait a stated bound (law
-L3's comment form), then exit `130`, `143` or `129` through the
-finisher; a command that outlives the bound is KILLED by its recorded
-leader pid, in a line. A KILL of the rig itself is the one path no
-trap covers, and the script's header says so. The oracles: each signal
+printed a false `rc=0`. RULING: the command runs in the BACKGROUND, in its own process
+group, and the rig blocks in `wait`, which a trapped signal
+interrupts (the group alone does not cure the deferral; a `wait` a
+trap interrupts returns 128 plus the signal, so the trap waits again
+for the command's true status after its forward); the recorded
+leader pid is verified to be the group leader (`ps -o pgid=` equals
+the pid; `setsid` without `--fork` from a non-interactive script,
+or `set -m` for a background child, gives that). The `INT`, `TERM`
+and `HUP` traps forward the signal to that group by its recorded
+leader pid at once, wait a stated bound (law L3's comment form), then
+exit `130`, `143` or `129` through the finisher; a command that
+outlives the bound is KILLED by its recorded leader pid, in a line.
+A KILL of the rig itself, the one signal no trap covers, is closed
+from the other side (the amendment's review): each hog checks once a
+second that the rig is alive and ends itself when it is not, so
+every exit path ends the hogs (oracle: KILL the rig's pid alone, no
+recorded hog alive within two seconds; the check does not change the
+load contract, one core each). The oracles: each signal
 sent to the rig's pid alone with a 30 s command, red on the first
 shape (the rig alive five seconds after the TERM, the hog's CPU time
 grown; the INT run exit 0; the command's parent become 1), green with
@@ -566,7 +577,10 @@ anchored; the window it closes is the few milliseconds between the
 result row and the occurrence row, which the pass (11 to 19 ms)
 normally finishes first. The bound is right: 5 s leaves a margin of 8.7
 under `-race` at load 14, where the design example's 2 s would have
-left 3.5.
+left 3.5. The static pin proves the helper's ANCHOR; that every
+caller waits before its write has no oracle, which is open question
+12's whole case (ruled lawful under law L4 by the amendment's review,
+with this scope said).
 
 OPEN QUESTION 12 (for the owner, at this amendment's review): a HOLD
 POINT in `retriage.go`, nil in production, like the plugin slice's in
@@ -1017,6 +1031,11 @@ so the job is right the day the pull request is opened.
   `internal/script/worker_test.go`,
   `cmd/testorama-srv/sandbox_worker_test.go`. Test files only.
 - Zone Q: `internal/query/compare_test.go`. Test file only.
+- Zone S (task 3.8): `cmd/testorama-srv/startup_test.go` and the
+  test files of `internal/auth` and `internal/ingest` that 3.8's
+  disposition names (test files only; the lane names each file in its
+  record before it edits, and the master checks that no live lane
+  holds it).
 - Zone E: `cmd/testorama/e2e_test.go`,
   `cmd/testorama/sandbox_worker_e2e_test.go`, and by task 4.1b the six
   more e2e files that carry the same shapes:
@@ -1041,8 +1060,9 @@ so the job is right the day the pull request is opened.
   files that hold the 29 callers of the shim: `categories_test.go`,
   `custom_patterns_test.go`, `detector_fixround_test.go`,
   `detector_test.go`, `lifecycle_codereview_test.go`,
-  `subject_runs_test.go`, `suggestions_lifecycle_test.go` (all under
-  `internal/triage/`, test files only).
+  `subject_runs_test.go`,   `suggestions_lifecycle_test.go` (all under
+  `internal/triage/`, test files only). Task 4.3b adds
+  `internal/triage/retriage_wait_pin_test.go` (new, the static pin).
 - Zone W: `web/tests/journey/*.e2e.ts` (the ten files of section
   7.1), `web/tests/journey/helpers.ts`,
   `web/tests/journey/playwright.config.ts`, `web/tests/journey/scale.e2e.ts`
@@ -1237,6 +1257,7 @@ second oracle stays OWED.
 | Zones (J after the detector slice; the read-only range) | design 10; tasks order paragraph |
 | The open questions | proposal "Open questions for the owner" (each marked RULED BY THE REVIEW or KEPT AS THE OWNER'S) |
 | Amendment of 2026-11-28 (the re-triage wait's review): the static pin, the callers, the `GOFLAGS` trap, the autodiscovery test's scratch directory | proposal open question 12; design 6.3 (the corrected oracle, open question 12), 10 (zone T widened); tasks 2.5 (the guard), 4.3 (ticked), 4.3b, 4.6 |
+| Amendment of 2026-11-28, second half (the rig's first-stage review, and the opus review of both halves) | proposal open questions 12 (the two readings of the race) and 13 (three options, the counts with their runs); design 4.2 (the signal ruling corrected, the mechanism named, the KILL path, four smaller rulings), 4.3 (three definitions, two scenarios), 6.3 (the pin's scope), 10 (zone S, the pin's file), 15, this table; tasks 2.2 (the rig's last line), 2.2b, 2.3 (two oracles, OWED), 2.5 (the guard widened to the flags it sets), 3.8, 4.3b (precise, three mutants), 4.6 (feasible: a scratch repository), the order paragraph; ci-release "The serial manifest" and "The saturated run"; test-strategy "The wait is removed, or anchored too early" and "A flag the recipe sets arrives in GOFLAGS"; test-harness "The wait is anchored on the kick" |
 | Round 3 (2026-11-28): the owner's decisions and an opus advisor's advice | proposal "The owner's decisions of 2026-11-28" and open questions 1, 3, 5; design 4.1 (R14 revisits the parallelism paragraph), 9.1 (the step order), 9.3 (R15), 12 (R13 to R17), 13, 17, 18; tasks 0, 1.1, 2.5, 2.6, 3.0, 7.1, 7.3, 8.2, the order paragraph; test-strategy "Every timing bound states its margin and what it proves" and "A focused run may widen its own timeout; a gate may not"; ci-release "The saturated run", "The heavy race batteries take a machine-wide slot", "The committed tree is the last gate" |
 
 ### SPOT list: the passages for the re-check
