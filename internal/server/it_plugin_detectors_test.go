@@ -261,6 +261,29 @@ func pollFor(t *testing.T, d time.Duration, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// The test-own reads' lock-contention retry (db.RetryOnBusy): a WAL
+// reader can meet a checkpoint or a recovering peer under load — seen
+// once as SQLITE_BUSY in this file's own facts query while the triage
+// package ran beside it (the final re-check's note on
+// TestPluginDetectorGenerationChangesOnRespawn). Bounded on purpose: a
+// permanently held lock must surface, not spin.
+const (
+	busyAttempts = 5
+	busyPause    = 20 * time.Millisecond
+)
+
+// readBusy runs one test-own read, restarting it WHOLE while SQLite
+// reports lock contention; any other error, or contention past the last
+// attempt, is fatal as the plain read was.
+func readBusy(t *testing.T, what string, read func() error) {
+	t.Helper()
+	if _, err := db.RetryOnBusy(context.Background(), busyAttempts, busyPause, func() (struct{}, error) {
+		return struct{}{}, read()
+	}); err != nil {
+		t.Fatalf("%s: %v", what, err)
+	}
+}
+
 // orFast answers the hook's settings, or the harness's fast defaults.
 func (tune detTune) orFast(cfgDir string) *triage.Settings {
 	if tune == nil {
@@ -475,20 +498,24 @@ type pluginFact struct {
 // pluginFacts lists a result's stored plugin facts (detector_id set).
 func (e *detEnv) pluginFacts(t *testing.T, result string) []pluginFact {
 	t.Helper()
-	rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
-		`SELECT fp_type, detector_id, fp_gen, hash FROM result_fingerprints WHERE result_id = ? AND detector_id <> ''`), result)
-	if err != nil {
-		t.Fatalf("facts query: %v", err)
-	}
-	defer rows.Close()
 	var out []pluginFact
-	for rows.Next() {
-		var f pluginFact
-		if err := rows.Scan(&f.fpType, &f.detectorID, &f.fpGen, &f.hash); err != nil {
-			t.Fatal(err)
+	readBusy(t, "facts query", func() error {
+		out = nil
+		rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
+			`SELECT fp_type, detector_id, fp_gen, hash FROM result_fingerprints WHERE result_id = ? AND detector_id <> ''`), result)
+		if err != nil {
+			return err
 		}
-		out = append(out, f)
-	}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var f pluginFact
+			if err := rows.Scan(&f.fpType, &f.detectorID, &f.fpGen, &f.hash); err != nil {
+				return err
+			}
+			out = append(out, f)
+		}
+		return rows.Err()
+	})
 	return out
 }
 
@@ -582,7 +609,7 @@ func (e *detEnv) waitPluginClaimed(t *testing.T, result string) claimShape {
 				return true
 			}
 		}
-		if countRows(t, e.dbh, `SELECT COUNT(*) FROM result_fp_parks WHERE result_id = ? AND fp_type = ? AND resolved_at IS NULL`,
+		if countRowsBusy(t, e.dbh, `SELECT COUNT(*) FROM result_fp_parks WHERE result_id = ? AND fp_type = ? AND resolved_at IS NULL`,
 			result, detType) == 1 {
 			got = claimShape{parked: true}
 			return true
@@ -590,6 +617,18 @@ func (e *detEnv) waitPluginClaimed(t *testing.T, result string) claimShape {
 		return false
 	})
 	return got
+}
+
+// countRowsBusy is countRows (it_plugins_test.go) restarted on SQLite lock
+// contention (readBusy): the park count waitPluginClaimed polls sits on
+// TestPluginDetectorGenerationChangesOnRespawn's path under load.
+func countRowsBusy(t *testing.T, d *db.DB, query string, args ...any) int {
+	t.Helper()
+	var n int
+	readBusy(t, fmt.Sprintf("count %q", query), func() error {
+		return d.Read.QueryRowContext(context.Background(), d.Rebind(query), args...).Scan(&n)
+	})
+	return n
 }
 
 // defectClaimsHash reports whether a defect's claims carry the hash
@@ -675,33 +714,38 @@ func (e *detEnv) confirmQueue(t *testing.T, project, rowID string) string {
 func (e *detEnv) resultDefect(t *testing.T, result string) string {
 	t.Helper()
 	var d sql.NullString
-	if err := e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
-		`SELECT defect_id FROM test_results WHERE id = ?`), result).Scan(&d); err != nil {
-		t.Fatalf("result defect: %v", err)
-	}
+	readBusy(t, "result defect", func() error {
+		d = sql.NullString{}
+		return e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
+			`SELECT defect_id FROM test_results WHERE id = ?`), result).Scan(&d)
+	})
 	return d.String
 }
 
 // auditRows lists the audit rows of one action, oldest first.
 func (e *detEnv) auditRows(t *testing.T, action string) []map[string]any {
 	t.Helper()
-	rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
-		`SELECT target, old_value, new_value FROM audit_log WHERE action = ? ORDER BY created_at, id`), action)
-	if err != nil {
-		t.Fatalf("audit query: %v", err)
-	}
-	defer rows.Close()
 	var out []map[string]any
-	for rows.Next() {
-		var target, oldV, newV string
-		if err := rows.Scan(&target, &oldV, &newV); err != nil {
-			t.Fatal(err)
+	readBusy(t, "audit query", func() error {
+		out = nil
+		rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
+			`SELECT target, old_value, new_value FROM audit_log WHERE action = ? ORDER BY created_at, id`), action)
+		if err != nil {
+			return err
 		}
-		var before, after any
-		_ = json.Unmarshal([]byte(oldV), &before)
-		_ = json.Unmarshal([]byte(newV), &after)
-		out = append(out, map[string]any{"target": target, "before": before, "after": after})
-	}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var target, oldV, newV string
+			if err := rows.Scan(&target, &oldV, &newV); err != nil {
+				return err
+			}
+			var before, after any
+			_ = json.Unmarshal([]byte(oldV), &before)
+			_ = json.Unmarshal([]byte(newV), &after)
+			out = append(out, map[string]any{"target": target, "before": before, "after": after})
+		}
+		return rows.Err()
+	})
 	return out
 }
 
@@ -709,20 +753,24 @@ func (e *detEnv) auditRows(t *testing.T, action string) []map[string]any {
 // payload.
 func (e *detEnv) activationEvents(t *testing.T) []struct{ org, payload string } {
 	t.Helper()
-	rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
-		`SELECT org_id, payload FROM event_outbox WHERE event_type = ? ORDER BY created_at, id`), genActivatedEvt)
-	if err != nil {
-		t.Fatalf("outbox query: %v", err)
-	}
-	defer rows.Close()
 	var out []struct{ org, payload string }
-	for rows.Next() {
-		var r struct{ org, payload string }
-		if err := rows.Scan(&r.org, &r.payload); err != nil {
-			t.Fatal(err)
+	readBusy(t, "outbox query", func() error {
+		out = nil
+		rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
+			`SELECT org_id, payload FROM event_outbox WHERE event_type = ? ORDER BY created_at, id`), genActivatedEvt)
+		if err != nil {
+			return err
 		}
-		out = append(out, r)
-	}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var r struct{ org, payload string }
+			if err := rows.Scan(&r.org, &r.payload); err != nil {
+				return err
+			}
+			out = append(out, r)
+		}
+		return rows.Err()
+	})
 	return out
 }
 
@@ -730,7 +778,10 @@ func (e *detEnv) activationEvents(t *testing.T) []struct{ org, payload string } 
 func (e *detEnv) settingValue(t *testing.T, name string) string {
 	t.Helper()
 	var v string
-	_ = e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(`SELECT value FROM settings WHERE name = ?`), name).Scan(&v)
+	readBusy(t, "settings read", func() error {
+		v = ""
+		return e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(`SELECT value FROM settings WHERE name = ?`), name).Scan(&v)
+	})
 	return v
 }
 
@@ -1049,6 +1100,44 @@ func TestPluginDetectorDescribeRefusalArc(t *testing.T) {
 // frozen, and the same Key bytes never match across generations. The
 // respawn's describe is compared against the PERSISTED row, so the
 // change is seen although the host's in-memory snapshot moved too.
+//
+// THE WAITS — what each proves and its margin (the timing doctrine; the
+// test-only fix round, item 2). THE EVIDENCE: 8 runs under -race WHILE
+// the triage package's TestPlugin suite ran beside it (the loaded box
+// the flake was seen on), 2026-11-28, each wait timed around its call;
+// the nearest-rank p99 of 8 runs is that set's maximum. Every bound is
+// the one its helper already carried — NONE was widened: the p99s sit
+// 74× and more under the bounds, so the one timeout this oracle produced
+// under load (the p2.g0 fact, W10) was not a tight wait but the host
+// race on the disable→enable re-arm (diagnosed in internal/plugin/
+// host.go: the OLD supervise loop reads the re-arm as a crash and
+// detaches the NEW process, which then answers nothing — a sleep or a
+// wider bound here would hide that, not bound it; the fix is the host's).
+// What the test OWNS is its reads: they restart on SQLITE_BUSY
+// (readBusy), the other face of the flake under load. Polls step 50 ms,
+// so the figures are quantized.
+//
+//	#   wait (its site)                     proves                                                 bound   p50     p99     margin
+//	W1  plugin running, the boot            the server booted; the first process described      20 s    4 ms    5 ms    4000×
+//	W2  the result of gen-a                 the upload's batch lane landed the result row         20 s    1 ms    1 ms    20000×
+//	W3  the fact of gen-a under p1.g0       the consumer's poll called the plugin and stored    20 s    207 ms  208 ms  96×
+//	W4  the open queue row of the type      the stored plugin shape minted its queue row         20 s    15 ms   18 ms   1100×
+//	W5  plugin running after the enable     the re-arm's NEW process described (a fresh spawn)   20 s    32 ms   33 ms   600×
+//	W6  the candidates state running        the respawn's describe is live in the host: gen 2    30 s    7 ms    10 ms   3000×
+//	W7  the generation_changed audit row    the respawn's describe BOOKED against the row: once  20 s    1 ms    2 ms    10000×
+//	W8  the activation events               the enabling orgs' admins are told, once each        20 s    1 ms    1 ms    20000×
+//	W9  the result of gen-c                 the second upload landed                                 20 s    1 ms    1 ms    20000×
+//	W10 the fact of gen-c under p2.g0       the consumer called the NEW process and stored       20 s    52 ms   155 ms  130×
+//	W11 the plugin-typed claim of gen-c     the new-generation shape resolved (attach, row, park) 20 s   164 ms  271 ms  74×
+//
+// NOT WAITS, by construction: the first-sight row is read once after W3
+// (its booking lands off the plane's drainer before the process reads
+// running; in all 8 runs it was written by W3) and the row's move to
+// generation 2 is read once after W7 (one transaction with the audit
+// row). The 300 ms quiet window before "no second row, no second event"
+// is the NEGATIVE check's settle: no second describe follows the
+// respawn, so nothing may book behind the first — 300 ms is 150× the
+// p99 of a booking's visibility (W7).
 func TestPluginDetectorGenerationChangesOnRespawn(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "test.db")
@@ -1070,13 +1159,16 @@ func TestPluginDetectorGenerationChangesOnRespawn(t *testing.T) {
 	e.enablePluginType(t, project)
 	e.enablePluginType(t, "pb_gen")
 
-	// generation 1: the fact stores under p1.g0 and the row records the first sight
+	// generation 1 (W2 the result, W3 the fact under p1.g0; then the
+	// first-sight row, read once — not a wait, see the table): the fact
+	// stores under p1.g0 and the row records the first sight
 	e.uploadFailure(t, "gen-a", "gen_a", "boom gen")
 	resA := e.waitResultOf(t, "gen-a")
 	factA := e.waitPluginFact(t, resA, "p1.g0")
 	if got := e.settingValue(t, pluginGenRow); got != "1" {
 		t.Fatalf("the first sight records generation 1, got %q", got)
 	}
+	// W4: the type's open queue row, confirmed into the generation 1 defect
 	defectA := e.confirmQueue(t, project, e.waitQueueRow(t, project, detType)["id"].(string))
 
 	// THE RESPAWN with generation 2: disable, enable (a fresh process, spawn 2).
@@ -1088,12 +1180,13 @@ func TestPluginDetectorGenerationChangesOnRespawn(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("enable = %d %v", code, out)
 	}
+	// W5 the respawned process running, W6 its describe live in the candidates
 	e.waitPluginState(detPluginID, "running")
 	st := e.waitCandidateState(t, project, detType, "running")
 	if st["generation"] != "2" {
 		t.Fatalf("the respawn describes generation 2, got %v", st)
 	}
-	// the audit row fires once, naming both generations
+	// W7: the audit row fires once, naming both generations
 	var rows []map[string]any
 	pollFor(t, 20*time.Second, "the generation_changed audit row", func() bool {
 		rows = e.auditRows(t, genChangedAction)
@@ -1104,7 +1197,7 @@ func TestPluginDetectorGenerationChangesOnRespawn(t *testing.T) {
 	if before["generation"] != "1" || after["generation"] != "2" || after["detectorId"] != detSlug {
 		t.Fatalf("the audit row names the producer and both generations, got %v", rows[0])
 	}
-	// the admins of exactly the enabling orgs are told, once each
+	// W8: the admins of exactly the enabling orgs are told, once each
 	var events []struct{ org, payload string }
 	pollFor(t, 20*time.Second, "the activation events", func() bool {
 		events = e.activationEvents(t)
@@ -1132,6 +1225,7 @@ func TestPluginDetectorGenerationChangesOnRespawn(t *testing.T) {
 		}
 	}
 	// no second row, no second event: the same generation again fires nothing
+	// (the quiet window — the negative check's settle, see the table)
 	time.Sleep(300 * time.Millisecond)
 	if n := len(e.auditRows(t, genChangedAction)); n != 1 {
 		t.Fatalf("the audit row fires exactly once, got %d", n)
@@ -1143,7 +1237,8 @@ func TestPluginDetectorGenerationChangesOnRespawn(t *testing.T) {
 		t.Fatalf("the row moves to the new generation, got %q", got)
 	}
 
-	// generation 2: the same Key bytes store under p2.g0 with a different hash
+	// generation 2 (W9 the result, W10 the fact under p2.g0): the same Key
+	// bytes store under p2.g0 with a different hash
 	e.uploadFailure(t, "gen-c", "gen_c", "boom gen")
 	resC := e.waitResultOf(t, "gen-c")
 	factC := e.waitPluginFact(t, resC, "p2.g0")
@@ -1175,6 +1270,7 @@ func TestPluginDetectorGenerationChangesOnRespawn(t *testing.T) {
 	if !e.defectClaimsHash(t, project, defectA, factA.hash) {
 		t.Fatalf("the generation 1 defect claims the generation 1 hash %s", factA.hash)
 	}
+	// W11: the new-generation shape is claimed on one of the two lawful paths
 	claimed := e.waitPluginClaimed(t, resC)
 	if claimed.attached && e.resultDefect(t, resC) == defectA {
 		t.Fatalf("the new-generation failure attached to the old generation's defect %s", defectA)

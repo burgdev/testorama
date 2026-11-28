@@ -657,16 +657,26 @@ func TestPluginGenerationEnablingOrgsHonourTheBootActiveSet(t *testing.T) {
 		}
 	}
 	// THE QUERY: every project is a candidate and the resolver alone decides
+	// — and the wide branch is OBSERVABLE: the pre-filter is lifted, so all
+	// FOUR projects reach the resolver (under it, pb_row alone would)
+	pluginEnablingCandidates.Store(0)
 	if got, want := genTestEnabling(t, s, genTestType), []string{genTestDefaultOrg + ":1", orgB + ":2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("with the deploy plane naming the type the query counts the default org's project (1) and org B's two, got %v (want %v)", got, want)
+	}
+	if n := pluginEnablingCandidates.Load(); n != 4 {
+		t.Fatalf("with the boot active set naming the type no project is pre-filtered out (4 candidate rows), got %d", n)
 	}
 	// THE BOOKING: a first sight records; the bump writes the audit row and
 	// one event per enabling org, each with its own enabling count
 	if err := s.bookPluginGeneration(t.Context(), genTestPlugin, genTestDescriptor("1")); err != nil {
 		t.Fatalf("the first sight: %v", err)
 	}
+	pluginEnablingCandidates.Store(0)
 	if err := s.bookPluginGeneration(t.Context(), genTestPlugin, genTestDescriptor("2")); err != nil {
 		t.Fatalf("the change: %v", err)
+	}
+	if n := pluginEnablingCandidates.Load(); n != 4 {
+		t.Fatalf("the booking's query takes the wide branch too (4 candidate rows), got %d", n)
 	}
 	rows := genTestAuditAfter(t, s)
 	if len(rows) != 1 || rows[0].target != "plugin:"+genTestPlugin {
@@ -701,6 +711,15 @@ func TestPluginGenerationEnablingOrgsHonourTheBootActiveSet(t *testing.T) {
 // candidate: its org is told nothing. The world of
 // TestPluginDetectorPersistedGenerationAcrossRestarts (org C), pinned
 // at the query and at the booking.
+//
+// THE BOUND IS OBSERVABLE (the final re-check's note): the resolver
+// gives the same answer with or without the pre-filter, so an oracle
+// reading the answer alone cannot see the bound this test is named
+// for — the reviewer's inverted mutant (never pre-filter) survived it.
+// The oracle reads the candidate rows the query let through
+// (pluginEnablingCandidates, routes_plugin.go): ONE of the three
+// projects, org C's (the one a stored row names), at the direct query
+// AND at the booking's own — under the mutant both read THREE.
 func TestPluginGenerationEnablingOrgsStayBoundedWithoutTheBootSet(t *testing.T) {
 	s := newGenTestServer(t) // the default settings: the deploy plane names nothing
 	const orgB, orgC = "org_00000000000000000000000002", "org_00000000000000000000000003"
@@ -712,12 +731,24 @@ func TestPluginGenerationEnablingOrgsStayBoundedWithoutTheBootSet(t *testing.T) 
 	if got := genTestEnabledTypes(t, s, "p1"); !reflect.DeepEqual(got, []string{"bottom", "top"}) {
 		t.Fatalf("with nothing spelled the default active set holds, got %v", got)
 	}
+	// THE ANSWER, and THE BOUND beside it: the stored-plane pre-filter lets
+	// ONE candidate row through — org C's project, the only one a stored
+	// row names — and p1 and pb never reach the resolver
+	pluginEnablingCandidates.Store(0)
 	if got, want := genTestEnabling(t, s, genTestType), []string{orgC + ":1"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("only org C's project enables the type through its stored row, got %v (want %v)", got, want)
 	}
+	if n := pluginEnablingCandidates.Load(); n != 1 {
+		t.Fatalf("without the boot set the stored-plane pre-filter bounds the query to the ONE project a stored row names (3 projects exist), got %d candidate rows", n)
+	}
 	genTestFirstSight(t, s)
+	// the booking's OWN query (the production caller) is bounded the same way
+	pluginEnablingCandidates.Store(0)
 	if err := s.bookPluginGeneration(t.Context(), genTestPlugin, genTestDescriptor("2")); err != nil {
 		t.Fatalf("the change: %v", err)
+	}
+	if n := pluginEnablingCandidates.Load(); n != 1 {
+		t.Fatalf("the booking's query is bounded by the pre-filter too (ONE candidate row), got %d", n)
 	}
 	events := genTestEvents(t, s)
 	if len(events) != 1 || events[0].org != orgC || events[0].payload["reseedProjects"] != float64(1) {

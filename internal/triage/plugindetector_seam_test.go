@@ -55,6 +55,7 @@ type pluginSwapHost struct {
 	swap    func(*plugin.DetectorSnapshot) *plugin.DetectorSnapshot
 	swapped *plugin.DetectorSnapshot
 	answers int
+	byID    map[string]int // the answered calls per provider id (which plugin was asked)
 }
 
 func (w *pluginSwapHost) DetectorSnapshot() *plugin.DetectorSnapshot {
@@ -75,11 +76,16 @@ func (w *pluginSwapHost) DetectorProviders() []plugin.DetectorProvider {
 	return out
 }
 
-// answered lands the swap once a real call answered.
-func (w *pluginSwapHost) answered() {
+// answered lands the swap once a real call answered, under the
+// provider's id.
+func (w *pluginSwapHost) answered(providerID string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.answers++
+	if w.byID == nil {
+		w.byID = map[string]int{}
+	}
+	w.byID[providerID]++
 	if w.swap != nil && w.swapped == nil {
 		w.swapped = w.swap(w.PluginHost.DetectorSnapshot())
 	}
@@ -89,6 +95,13 @@ func (w *pluginSwapHost) answerCount() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.answers
+}
+
+// answersOf answers how many calls ONE provider (by plugin id) answered.
+func (w *pluginSwapHost) answersOf(pluginID string) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.byID[pluginID]
 }
 
 // disarm returns the real snapshot (the plugin describes again what its
@@ -109,7 +122,7 @@ type pluginSwapProvider struct {
 func (p *pluginSwapProvider) Detect(ctx context.Context, detectorID string, config json.RawMessage, reqs []plugin.DetectorDetectInput) (plugin.DetectorDetectOutcome, error) {
 	out, err := p.DetectorProvider.Detect(ctx, detectorID, config, reqs)
 	if err == nil {
-		p.w.answered()
+		p.w.answered(p.ID())
 	}
 	return out, err
 }
@@ -415,6 +428,117 @@ func TestPluginSeamOwnershipFlipInTheWindowNeverStoresAUnderB(t *testing.T) {
 	}
 	if members := e.svc.pluginRetryMembers(); containsString(members, "seamf1") {
 		t.Fatalf("a served member leaves the retry set, got %v", members)
+	}
+}
+
+// TestPluginSeamOwnershipFlipLeavesTheFormerOwnersShareWhenTheNewOwnerServes
+// — (iv-b) the retry set's PER-KEY PRUNE under an ownership flip that
+// STAYS with the new owner (the final re-check's R1). The flip oracle
+// above settles the ownership BACK to A, so the key the store-time drop
+// re-adds the member under (A's (producer, org) share) is the key the
+// next batch joins it under again — and no oracle saw the prune keyed
+// per key: the reviewer's mutant (the prune keyed by result id across
+// all keys again) survived it. Under the mutant, with B the owner from
+// here on: batch 2 joins the member under B's key alone, a prune by id
+// sees the id joined SOMEWHERE and keeps A's share, B serves it (which
+// empties B's share alone, never A's), and every batch after loads it
+// out of A's share and re-sends it to B — indefinitely, for a result
+// whose fact is long stored.
+//
+// THE REPRO IS THE PRODUCTION SEQUENCE, on two hosts: the ownership
+// moves for real only through a reload (the server builds a NEW host
+// per reload; the real host's wire refuses a conflict loser's facts by
+// its own owner table, G7 at the wire — so no snapshot swap can make B
+// SERVE while A is loaded). BATCH 1 runs on the old host (A owns, A is
+// called; the wrapper lands the move before the store, as the reload
+// would inside the join's window): the group drops and the store-time
+// leg re-adds the member under A's share. THE RELOAD: a second host
+// with A gone, B the owner for real — the host reset touches the
+// per-org records, never the retry set, so A's share carries over.
+// BATCH 2: B answers, the fact stores under B's identity, and the
+// member leaves BOTH shares (A's by the per-key prune, B's by the
+// serve). BATCH 3, nothing new: B is not asked again.
+func TestPluginSeamOwnershipFlipLeavesTheFormerOwnersShareWhenTheNewOwnerServes(t *testing.T) {
+	e := newTypedEnv(t)
+	producerB := trDetPluginB + "/failing-file"
+	// HOST 1, the host before the reload: both plugins loaded, A owns
+	fx := startPlugins(t, e.svc, false,
+		triagePlugin{id: trDetPlugin, slug: "failing-file", role: "primary"},
+		triagePlugin{id: trDetPluginB, slug: "failing-file", role: "primary"})
+	if reg, tr, ok := fx.host.DetectorSnapshot().Type(trDetType); !ok || !tr.Owner || reg.ProducerID != trDetProducer {
+		t.Fatalf("harness: the id-sorted first plugin owns the type, got %+v %+v", reg.ProducerID, tr)
+	}
+	w := &pluginSwapHost{PluginHost: fx.host, swap: ownerMoved(trDetType, trDetPlugin, trDetPluginB)}
+	e.svc.AttachPluginDetectors(w)
+	e.setPolicy(t, "p1", pluginPolicy(""))
+	e.seedResultFull(t, "seamf2", "seamfc2", "failed", "boom seam flip stays", "at SeamFlipStays.Code (s.ts:1)")
+	// BATCH 1: A is called and answers; by the store the snapshot says B
+	// owns the type — the group drops, and the store-time leg re-adds the
+	// member under the key it ran under: the FORMER owner's share
+	e.poll(t)
+	answeredA := w.answersOf(trDetPlugin)
+	if answeredA == 0 {
+		t.Fatal("harness: A must have answered the batch's call")
+	}
+	if rows := e.asyncRows(t, "seamf2"); len(rows) != 0 {
+		t.Fatalf("A's keys never store once the snapshot says B owns the type, got %+v", rows)
+	}
+	if n := e.svc.retryCountUnder(trDetProducer, trDefaultOrg); n != 1 {
+		t.Fatalf("harness: the store-time drop re-adds the member under the FORMER owner's (producer, org) key, got %d ids under A's share", n)
+	}
+	if n := e.svc.retryCountUnder(producerB, trDefaultOrg); n != 0 {
+		t.Fatalf("B's share holds nothing before B is asked, got %d ids", n)
+	}
+	// THE RELOAD: a new host with A gone — B owns the type for real (the
+	// counting wrapper alone: no swap). The host change resets the
+	// per-org records and nothing else: A's share is still in the set.
+	fx2 := loadPlugins(t, e.svc, triagePlugin{id: trDetPluginB, slug: "failing-file", role: "primary"})
+	if err := fx2.host.Start(context.Background()); err != nil {
+		t.Fatalf("plugin host Start (the reload): %v", err)
+	}
+	w2 := &pluginSwapHost{PluginHost: fx2.host}
+	e.svc.AttachPluginDetectors(w2)
+	if reg, tr, ok := w2.DetectorSnapshot().Type(trDetType); !ok || !tr.Owner || reg.ProducerID != producerB || fx2.state(trDetPluginB) != plugin.StateRunning {
+		t.Fatalf("harness: after the reload B owns the type and runs, got %+v %+v", reg.ProducerID, tr)
+	}
+	if n := e.svc.retryCountUnder(trDetProducer, trDefaultOrg); n != 1 {
+		t.Fatalf("harness: the host change leaves the retry set alone (the reset touches the per-org records, never the set), got %d ids under A's share", n)
+	}
+	// BATCH 2, on the new host: the grouping joins the member under B's
+	// key ALONE; the per-key prune drops A's share before any call is
+	// made; B answers and the fact stores under B's identity; the serve
+	// empties B's own share
+	e.poll(t)
+	answeredB := w2.answersOf(trDetPluginB)
+	if answeredB == 0 {
+		t.Fatal("harness: B, the owner, must have answered the re-sent member's call")
+	}
+	rows := e.asyncRows(t, "seamf2")
+	if len(rows) != 1 || rows[0].detectorID != producerB || rows[0].fpGen != "p1.g0" {
+		t.Fatalf("the re-sent result stores under the new owner's identity (%s, p1.g0), got %+v", producerB, rows)
+	}
+	if want := HostHashKey(trDetType, producerB, "p1.g0", "failed\nboom seam flip stays\n"); rows[0].hash != want {
+		t.Fatalf("the stored hash is the host's over B's Key under B's identity: got %s want %s", rows[0].hash, want)
+	}
+	// THE PER-KEY PRUNE, the re-check's R1: the id sits under NEITHER
+	// share — not A's (which it did not re-join under: a prune keyed by
+	// id alone would keep it there) and not B's (which the serve emptied)
+	if n := e.svc.retryCountUnder(trDetProducer, trDefaultOrg); n != 0 {
+		t.Fatalf("the former owner's share must drop the member it was NOT re-joined under (the prune is per (producer, org) key), got %d ids under A's share", n)
+	}
+	if n := e.svc.retryCountUnder(producerB, trDefaultOrg); n != 0 {
+		t.Fatalf("a served member leaves its own share too, got %d ids under B's share", n)
+	}
+	if members := e.svc.pluginRetryMembers(); containsString(members, "seamf2") {
+		t.Fatalf("the retry set as a whole no longer holds the member, got %v", members)
+	}
+	// BATCH 3, nothing new failing: a served member is never re-sent. (The
+	// by-id mutant fails the share checks above; should they ever be
+	// relaxed, this is the behaviour they stand for — B asked again, and
+	// in every batch after.)
+	e.poll(t)
+	if got := w2.answersOf(trDetPluginB); got != answeredB {
+		t.Fatalf("a served member is never re-sent: B answered %d calls by batch 2 and %d after a quiet batch 3", answeredB, got)
 	}
 }
 

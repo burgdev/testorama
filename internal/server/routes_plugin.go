@@ -1741,6 +1741,17 @@ type pluginEnablingOrg struct {
 	Projects int
 }
 
+// pluginEnablingCandidates counts the candidate rows pluginEnablingOrgs'
+// query let through since the last reset — THE ONE OBSERVABLE of the
+// stored-plane pre-filter (the final re-check's note on the converse
+// oracle): the resolver answers the same enabling orgs with or without
+// the pre-filter, so an oracle that reads the answer alone cannot see
+// the bound it buys, and a mutant that never pre-filters survives it.
+// Test-only: the generation oracles (routes_plugin_gen_test.go) reset and
+// read it; nothing in production reads it. One int64 add per booking
+// (a changed generation, never a hot path).
+var pluginEnablingCandidates atomic.Int64
+
 // pluginEnablingOrgs answers the orgs whose projects' EFFECTIVE policy
 // enables one of the types, oldest org id first. The jsReseedProjects
 // precedent's reach: the four STORED planes (project, space, org and
@@ -1780,11 +1791,13 @@ func (s *Server) pluginEnablingOrgs(ctx context.Context, types []string) ([]plug
 	}
 	defer func() { _ = rows.Close() }()
 	candidates := map[string]map[string]bool{}
+	rowsLetThrough := 0
 	for rows.Next() {
 		var org, id string
 		if err := rows.Scan(&org, &id); err != nil {
 			return nil, err
 		}
+		rowsLetThrough++
 		if candidates[org] == nil {
 			candidates[org] = map[string]bool{}
 		}
@@ -1793,6 +1806,7 @@ func (s *Server) pluginEnablingOrgs(ctx context.Context, types []string) ([]plug
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	pluginEnablingCandidates.Add(int64(rowsLetThrough))
 	orgs := make([]string, 0, len(candidates))
 	for org := range candidates {
 		orgs = append(orgs, org)
