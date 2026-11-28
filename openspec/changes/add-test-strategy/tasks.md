@@ -583,7 +583,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       pass's real method, and the ruling named no receiver. WHAT THE PIN
       PROVES stands: the helper's anchor, not that every caller waits
       before its write (open question 12's case).)
-- [ ] 4.4 The pidfile verification at the EIGHT sites (`justfile:811`,
+- [x] 4.4 The pidfile verification at the EIGHT sites (`justfile:811`,
       `:855`, `:882`, `:894`, `:927`, `:1275`, `:1353` and
       `web/scripts/demo-seed.sh:51`) through one script
       (`scripts/stop-recorded-pid.sh <pidfile> <expected-exe>
@@ -605,7 +605,25 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       mutant (the check removed from one site) shows the sleeper
       signalled (the red recorded); a second worktree's server is not
       signalled by this worktree's recipe.
-- [ ] 4.5 The journey scratch state: the journey recipe passes
+      (DONE `c02d500f`: `scripts/stop-recorded-pid.sh`, the eight sites
+      with their expectations, the port holders by `--pid`; sonnet
+      APPROVED by mutation: a sleeper, another path's copy, a matching
+      executable with the wrong marker, pids below two and junk, a
+      foreign port holder, all left alone and said aloud; the ` (deleted)`
+      case still matches; a TERM-ignoring process is killed after the
+      bound. RULINGS: the bound is 15 s, a server with an open stream
+      draining to the product's own 10 s shutdown (measured 9.1 to 9.5 s),
+      and it stretches only in the safe direction; the `--pid` form exits
+      0 whatever it found, the recipes re-checking the port and exiting 1
+      themselves; three pre-existing defects in the recipes the stage
+      already owned are REPAIRED here with their evidence at HEAD:
+      `_demo-clean`'s guard never ran (`$$` is no escape in just 1.40,
+      and `sh -cu` died on the unset `DEMO_FORCE`: `just demo clean`
+      exited 2 whenever `.demo/` existed), and `demo-seed.sh reset`
+      called the nonexistent `just demo-serve` and killed the pidfile's
+      pid while a stale file let the real server keep the port (now
+      through `just demo stop`).)
+- [x] 4.5 The journey scratch state: the journey recipe passes
       `DEMO_FORCE=1` to the seed for `.journey/` with its comment (the
       seed line of `_journey-serve`, `justfile:1331`, outside the
       plugin plane the detector slice owns); the guard reads its sizes
@@ -618,6 +636,12 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       exceeds the limit and whose first subdirectory does not is
       refused); the message names `.demo` for `.demo` and `.journey`
       when the journey recipe calls the seed.
+      (DONE `c02d500f`: `DEMO_FORCE=1` for `.journey/` at `_journey-serve`;
+      the guard reads `du -sm` and names its directory; sonnet's oracle:
+      HEAD printed `integer expression expected` and passed silently on
+      a 1 MB first subdirectory beside a 70 MB second one; the new guard
+      refused with `carries 0MB db + 72MB blobs`, naming `.demo` or
+      `.journey`; `DEMO_FORCE=1` passes.)
 - [x] 4.6 `TestE2ERunAutodiscovery` (`cmd/testorama/autodiscovery_e2e_test.go`,
       zone E; the ledger's finding) writes its `testorama.toml` and the
       environment file at the REPOSITORY'S ROOT and removes them in a
@@ -706,12 +730,42 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       reads true with the row quarantined; with the 44px floor made to
       pass in a scratch edit the run FAILS naming the test (the
       unexpected pass, recorded).
-- [ ] 5.6 The scale family: `just scale` measures the idle floor first
+- [x] 5.6 The scale family: `just scale` measures the idle floor first
       and reports not measurable with the floor on a busy box; the seed
       moves to the recipe, idempotent, with a progress line. ORACLE: on
       a busy box (the rig) the recipe reports not measurable and fails
       nothing; on a quiet box a planted breach (the threshold tightened
       in a scratch edit) fails naming the surface (recorded).
+      (DONE `c02d500f`, its fix round: `just scale` = the journey server,
+      the idle floor (`scale-floor.mjs`, 1x and 4x), the idempotent seed
+      with a progress line, the family alone, and `just journey` filters
+      the family out; under the rig: `idle floor 17.00ms @1x,
+      28.02ms @4x ... not measurable on this box now ... Failing
+      nothing`, rc=0; quiet: `16.40ms @1x, 16.51ms @4x`, 4 passed; the
+      seed twice: `nothing to do`; a planted breach (the 4x ceiling 50
+      to 20) fails naming the surface. The review found, by reading, the
+      seed's SILENT SHORT FIXTURE (a failed upload's directory swept
+      after a line that said kept, exit 0 whatever failed): fixed with
+      failures counted, the kept directories named, exit 1 before the
+      sweep, a test-only `SCALE_SERIES=<n>`; the re-check ran the loop on
+      a stand-in through a middle refusal, the last refusal, and a false
+      failure. RULINGS: the two runs legs' budgets widened 180 s to 300 s
+      (too tight on a QUIET box; the ceilings untouched, the arithmetic
+      in the comments); the `journey` filter and the vocabulary
+      allowlist line are in zone; the first seed's 46 minutes is a
+      ledger note; `_demo-serve`'s 15 s window under load is task 4.7.
+      RESIDUE, harmless: a directory kept by a false failure stays until
+      the journey's clean recipe wipes it (the `nothing to do` branch
+      returns before the leftover sweep).)
+- [ ] 4.7 `_demo-serve`'s 15 s window loses to a fresh-database
+      start under load (`/healthz` held about 15 s after "serving
+      on"; the stage-3 lane's finding, ruled a task by its review:
+      a real defect outside that stage's zone). The window waits on the
+      fact through the helper (task 3.0) with its L3 comment, or is
+      widened with the measurement. ORACLE (law L4): on a loaded box the
+      recipe reaches its next step (red first: today it exits before
+      the server answers); a server that never answers still fails it
+      inside the bound.
 - [ ] 5.7 The rows left by isolation (1, 2, 3, 8 and 16: 1 and 16 stay
       "not settled" until isolation explains them, 16 in particular the
       defect selection behind "Back to the defects list"): fix, quarantine or route, by
@@ -825,4 +879,5 @@ the shape across every file; its `-race` leg on a quiet box.
 2.2b lands with the fix round of 2.1 to 2.2. 3.8 after 2.4 (its reds
 are the before run's) and before 3.6 (the after run is its oracle);
 4.3b any time after 4.3 (landed; zone T is free); 4.6 with zone E,
-after 4.1b (the same file family).
+after 4.1b (the same file family); 4.7 any time after 4.4 (zone J's
+demo recipes, free).

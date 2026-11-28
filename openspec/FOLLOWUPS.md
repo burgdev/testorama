@@ -696,3 +696,35 @@ invisible to the soaks' counters, and both soaks pass it; a tally that
 lands during the job is caught by the golden's and the warm-child
 test's per-job delta. Recorded, not blocking: the accounting invariant
 reads tallies, not causes.
+
+## The scale seed's first run takes 46 minutes
+
+A note from the recipes' third stage (2026-11-28, `c02d500f`): the
+scale family's first seed of 10,000 cases and 2,000 runs took 46
+minutes, the per-upload cost growing with the run count, where an
+older comment claimed 6 to 8; the comment now says so. Not a defect:
+`just scale` runs by hand on a quiet box, and the second run has
+nothing to do.
+
+## A stray test run was uploaded into the live demo, and removed
+
+A process note (2026-11-28): a lane ran the demo recipe from the
+worktree by mistake; its watcher cycle uploaded a failed test run
+(`demo-20261128195812-1`) into the demo at :8670. The master deleted
+it through the product's route (hidden with purge intent, the run
+answering 404 since) and removed the three files the run wrote into
+`.demo/`; its raw files go with the next retention sweep after the
+grace period, by the product's design. The lane's report had
+understated the error as five small files; the master found the run
+by looking. Rule for every lane brief since: never a demo recipe from
+the worktree.
+
+## The scale seed keeps a directory a false failure left, until the clean recipe
+
+The third stage's re-check (2026-11-28, `c02d500f`): when the server
+stores a run the uploader reports failed, the seed keeps that run's
+directory and exits 1; the re-run finds the reference present,
+uploads nothing and says `nothing to do`, returning before the
+leftover sweep, so the directory stays until `just journey-clean`
+wipes `.journey`. Harmless by construction; moving the sweep ahead of
+that early return would remove it.
