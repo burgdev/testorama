@@ -15,10 +15,7 @@ compile.
 
 #### Scenario: A type shape is written bare
 - **WHEN** a generated page carries `plugin:<slug>` outside a code span
-- **THEN** the oracle fails naming the line with the parser's words;
-  the docs build does not fail today, because the site's snippet
-  include re-parses included pages as plain CommonMark (ledgered for
-  the docs site's owner), so the oracle is the gate that catches it
+- **THEN** the oracle fails naming the line with the parser's words
 
 #### Scenario: The toolchain is absent
 - **WHEN** the docs site's MDX compiler is not installed on the machine

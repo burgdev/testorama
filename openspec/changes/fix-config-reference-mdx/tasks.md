@@ -16,7 +16,8 @@ tree. Commands go through `just`.
       `<x>{y}` stays unchanged; bare markers outside it are escaped;
       an unmatched backtick escapes the rest of the line (CommonMark
       reads an unmatched backtick as a literal character), so the
-      scanner's and the escaper's shared backtick rule is pinned. The compile
+      escaper's backtick rule is pinned; the scanner keeps its simple
+      toggle. The compile
       oracle of `add-test-strategy` task 7.2 lands in the same commit:
       `cmd/gendocs-cli/docs_mdx_test.go`, and the `TestMain` that
       builds the fat binary once into a directory removed on every
