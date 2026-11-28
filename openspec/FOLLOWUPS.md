@@ -332,3 +332,22 @@ and `plugin_types`, while the editor and `js-detectors.md` use
 protocol and the policy picker. The docs owner rewrites it against the
 editor's field names.
 
+## The server binary is 70 KB over the owner's 50 MB budget (BLOCKED on the owner)
+
+Seen by the tier-1 battery on the committed tree at `fb857d59`, after
+the detector plugin protocol's four landings: `TestSrvSizeBudget`
+(`cmd/testorama-srv/srv_test.go`) measures 50.07 MB against its budget
+of 50 MB. The budget is the owner's ruling of 2026-11-26 (the JS
+detector runtime's honest cost, priced in), so the number is not the
+master's to move. Attribution by building the same way at each landing:
+the slice's three server-side landings grew the binary by about 0.2 MB
+(about 0.15 MB the triage bridge, 0.02 the wire, 0.03 the wiring), and
+the budget had about 0.13 MB of headroom. No family was dropped or
+relinked; the growth is the feature. The test's own comment names the
+shrinkable piece: goja pulls go-sourcemap, which Testorama never reads,
+worth 2 to 4 MB reclaimed by a replace directive. Two ways forward, the
+owner's call: raise the budget by the slice's honest cost, or take the
+optional go-sourcemap shrink as its own small change (with an oracle
+that the JS detectors still run). Until then the battery has this one
+deterministic red, besides the load-class ones.
+
