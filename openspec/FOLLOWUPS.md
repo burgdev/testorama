@@ -539,3 +539,18 @@ set, so the test binary's build directory stays under `/tmp`: three of
 93 MB appeared during one lane on 2026-11-28 (removed by exact path).
 No test code can clean up after a kill. A pointer for whoever owns the
 hook: set the temp root for the hook, or let its runs finish.
+
+## A gate that prints only "ok" never shows that an oracle was skipped
+
+The fallback review of the config reference fix (2026-11-28) pinned what
+it could: a subtest that skipped rather than passed, seen through the
+test runner's own record of the subtest. What it could not pin is the
+skip's reason, and the reason never reaches a gate anyway. Tier 1 and
+Tier 2 run `go test` without `-v` or `-json`, so where a toolchain is
+absent and an oracle skips with its message, the package's whole output
+is `ok`. Law L4 of the test strategy says an oracle that can skip never
+passes silently; the runner half of that law holds, the gate half does
+not. The recipes zone of the test strategy (`justfile`'s test tiers) is
+the place: a gate that runs named oracle tests should report their skip
+actions, and count them, so a bare box shows what it did not check. To
+become a task of that change when its recipes zone opens.
