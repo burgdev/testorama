@@ -22,13 +22,42 @@
  *   each row (the env-grouping mirrored at row level, the TUI's
  *   flattened order); no fold at all when the run carries no globals.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+// the attachment row's AttachmentChip connects the chart theme
+// (AttachmentChip.vue:70 useChartTheme, useTheme.ts:97 usePrefsStore),
+// which needs an installed pinia; the fold's own assertions are
+// structural, so the theme is the sibling specs' fixed mock
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
 import type { RunGlobalsSection } from '@/api/types'
 const RunGlobalsFold = (await import('@/components/report/RunGlobalsFold.vue')).default
+
+/** S6 (580c649a) gave the fold its full-body rung: RunGlobalsFold.vue:98
+ *  reads `?fs=globals:<id>` through useOverlayRoute, and its immediate
+ *  watch (:111 to :130) evaluates `route.query` in SETUP
+ *  (useOverlayRoute.ts:62, off the :58 useRoute), so a mount with no
+ *  router throws before the first assertion. Every mount carries a real
+ *  router (memory history), the runGlobalsFold spec's own posture since
+ *  the same landing */
+async function mountFold(g: RunGlobalsSection | null) {
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+  })
+  await router.push('/report')
+  return mount(RunGlobalsFold, {
+    props: { project: 'demo', testrunId: 'l1', globals: g },
+    global: { plugins: [router] },
+  })
+}
 
 // the vendored AWESOME report (the parity oracle), resolved from
 // web/tests into the repo's internal vendor tree
@@ -81,9 +110,7 @@ describe('the oracle: the vendored AWESOME report HAS the globals surfaces', () 
 
 describe('our mirror: the fold carries the same structure, our tokens', () => {
   it('errors lead with their count, attachments follow through the EXISTING viewer, environment rides each row', async () => {
-    const w = mount(RunGlobalsFold, {
-      props: { project: 'demo', testrunId: 'l1', globals: globals() },
-    })
+    const w = await mountFold(globals())
     // two folds, errors FIRST (their tab order: errors tab rides after
     // attachments in the strip, but the ERROR payload is what the fold
     // exists for: the TUI's flattened order, errors leading)
@@ -107,7 +134,7 @@ describe('our mirror: the fold carries the same structure, our tokens', () => {
     const chips = w.findAllComponents({ name: 'AttachmentChip' })
     expect(chips.length).toBe(1)
     // the absent-globals run mirrors their hidden tabs: no fold at all
-    const clean = mount(RunGlobalsFold, { props: { project: 'demo', testrunId: 'l1', globals: null } })
+    const clean = await mountFold(null)
     expect(clean.find('[data-testid="run-globals-fold"]').exists()).toBe(false)
     w.unmount()
     clean.unmount()

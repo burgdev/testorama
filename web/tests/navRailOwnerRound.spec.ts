@@ -195,20 +195,46 @@ describe('owner round (d): the (i) info concept, never the question mark', () =>
 
   it('the mini button names its meaning (Build info) and expands the popover state', async () => {
     const w = mount(NavInfoItem, { props: { mini: true }, attachTo: document.body })
-    const btn = w.find('[data-testid="nav-info-btn"]')
-    expect(btn.attributes('aria-label')).toMatch(/^Build info: /)
-    expect(btn.attributes('aria-expanded')).toBe('false')
-    await btn.trigger('click')
-    expect(w.find('[data-testid="nav-info-btn"]').attributes('aria-expanded')).toBe('true')
-    expect(w.find('[data-testid="nav-build-tip"]').classes()).toContain('shown')
-    w.unmount()
+    try {
+      const btn = w.find('[data-testid="nav-info-btn"]')
+      expect(btn.attributes('aria-label')).toMatch(/^Build info: /)
+      expect(btn.attributes('aria-expanded')).toBe('false')
+      await btn.trigger('click')
+      const open = w.find('[data-testid="nav-info-btn"]')
+      expect(open.attributes('aria-expanded')).toBe('true')
+      // S6b (635e4877): the tip is TorPopover's panel, rendered in the
+      // layer's OWN container at body level (NavInfoItem.vue:79 to :86;
+      // layers.ts:28: every layer gets its own [data-tor-layer] div
+      // appended to body), so it is not in the wrapper's tree and the
+      // old hand-rolled `.shown` class is gone. The trigger's
+      // aria-controls names that panel (TorPopover.vue:177)
+      const panel = document.getElementById(open.attributes('aria-controls') ?? '')
+      expect(panel, 'the panel the trigger controls').not.toBeNull()
+      expect(panel!.getAttribute('role')).toBe('dialog')
+      expect(panel!.getAttribute('aria-label')).toBe('Build info')
+      expect(panel!.querySelector('[data-testid="nav-build-tip"]')).not.toBeNull()
+      expect(panel!.closest('[data-tor-layer]')).not.toBeNull()
+    } finally {
+      // a red mid-test must not leave the layer (and its outside
+      // pointerdown registration) alive for the next test
+      w.unmount()
+    }
   })
 })
 
 describe('owner round (c)+(e): the popover overlays — vertical text fixed, tail pinned', () => {
   it('source: the width law (max-content beats the one-character shrink-to-fit collapse)', () => {
     const tip = cssBlock(InfoSource, '.nav-info-tip')
-    expect(tip).toContain('position: absolute')
+    // S6b (635e4877): the tip no longer positions ITSELF. The old
+    // hand-rolled popover was `position: absolute` inside the li (the
+    // vertical-text bug's `left` beyond the containing block came with
+    // it); TorPopover owns the surface and the placement now
+    // (NavInfoItem.vue:79, :85 placement="right-end": the engine opens
+    // to the RIGHT of the icon, outside the 56px rail), so the tip is
+    // flow content and the width law is its own (:182)
+    expect(InfoSource).toContain('<TorPopover')
+    expect(InfoSource).toContain('placement="right-end"')
+    expect(tip).not.toContain('position:')
     expect(tip).toContain('width: max-content')
     // the cap that makes long stamps wrap (not spill) stays — 400
     // (fix-nav-round3, owner: "Info tooltip is two lines (increase
@@ -219,22 +245,29 @@ describe('owner round (c)+(e): the popover overlays — vertical text fixed, tai
 
   it('opening the popover inserts NOTHING into the tail row (the three bottom icons cannot move)', async () => {
     const w = mount(NavInfoItem, { props: { mini: true }, attachTo: document.body })
-    const li = w.find('li.nav-info')
-    /** the flow fingerprint: the li's children (tag names, in order) —
-     *  opening the popover may only toggle the tip's CLASS, never
-     *  insert, remove or reorder a node */
-    const fingerprint = () => [...li.element.children].map((c) => c.tagName)
-    const before = fingerprint()
-    await w.find('[data-testid="nav-info-btn"]').trigger('click')
-    expect(fingerprint()).toEqual(before)
-    // the tip is the li's LAST child and never sits between the tail
-    // rows (it overlays from the anchor, it does not push)
-    const tip = w.find('[data-testid="nav-build-tip"]')
-    expect(tip.element).toBe(li.element.lastElementChild)
-    // hover preview + pin round trips change nothing structural either
-    await w.find('[data-testid="nav-info-btn"]').trigger('pointerenter')
-    await w.find('[data-testid="nav-info-btn"]').trigger('pointerleave')
-    expect(fingerprint()).toEqual(before)
-    w.unmount()
+    try {
+      const li = w.find('li.nav-info')
+      /** the flow fingerprint: the li's children (tag names, in order):
+       *  opening the popover may never insert, remove or reorder a node */
+      const fingerprint = () => [...li.element.children].map((c) => c.tagName)
+      const before = fingerprint()
+      await w.find('[data-testid="nav-info-btn"]').trigger('click')
+      expect(fingerprint()).toEqual(before)
+      // S6b (635e4877): the tip is not the li's child at all any more;
+      // it renders in the layer's OWN container at body level
+      // (layers.ts:28), outside the rail's flow entirely: the strongest
+      // form of "it overlays from the anchor, it does not push". The
+      // old law named it the li's LAST child (the hand-rolled popover)
+      const tip = document.querySelector('[data-testid="nav-build-tip"]')
+      expect(tip, 'the tip is open').not.toBeNull()
+      expect(li.element.contains(tip)).toBe(false)
+      expect(tip!.closest('[data-tor-layer]')).not.toBeNull()
+      // hover preview + pin round trips change nothing structural either
+      await w.find('[data-testid="nav-info-btn"]').trigger('pointerenter')
+      await w.find('[data-testid="nav-info-btn"]').trigger('pointerleave')
+      expect(fingerprint()).toEqual(before)
+    } finally {
+      w.unmount()
+    }
   })
 })

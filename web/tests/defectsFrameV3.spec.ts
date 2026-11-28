@@ -62,6 +62,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import DefectsView from '@/views/DefectsView.vue'
 import { routes } from '@/router/routes'
+import { usePrefsStore } from '@/stores/prefs'
 import type { Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 
@@ -168,8 +169,29 @@ afterEach(() => {
   document.body.innerHTML = ''
   localStorage.clear()
   sessionStorage.clear()
+  // L1 (add-test-strategy design section 3): a spy a FAILED test never
+  // reached its mockRestore() for must not survive it. The R3 tests
+  // spy HTMLElement.clientWidth; a red before the restore leaked the
+  // 700px pane into the NEXT test (its drag clamped at 700 - 280 =
+  // 420 instead of its own 424), a red manufacturing the next red
+  vi.restoreAllMocks()
 })
 
+
+/** the registry's stored list width: the DEVICE pref `split.defects`
+ *  in the device bucket (add-settings-redesign R1: useSplitWidth.ts
+ *  maps the surface's legacy key onto the registry entry at :55 and
+ *  reads the pick through prefs.read at :107; the bucket is
+ *  `testorama.prefs.v1:device`, prefs.ts:9 and :76). The legacy
+ *  `tor.defects.listWidth` localStorage key is only the one-time
+ *  migration's INPUT (prefs.ts:169): the product never writes it, so
+ *  a drag that writes it would be a second source of truth.
+ *  undefined: nothing written; null: the default, written through the
+ *  normal path by resetKey (prefs.ts:593, LWW, never a DELETE) */
+function storedPick(): unknown {
+  const bucket = JSON.parse(localStorage.getItem('testorama.prefs.v1:device') ?? '{}') as { values?: Record<string, unknown> }
+  return bucket.values?.['split.defects']
+}
 
 /** the Category menu teleports to body (fix-defects-surfaces task 4):
  *  its items live in the document, outside the wrapper tree */
@@ -182,6 +204,11 @@ function catItem(id: string): HTMLElement {
 async function mountDefects() {
   const pinia = createPinia()
   setActivePinia(pinia)
+  // the prefs engine's boot snapshot froze at import (prefs.ts:238);
+  // re-point the store at THIS test's prepared localStorage world
+  // (prefs.ts:399, reboot: "tests re-point the engine at a prepared
+  // world through this"), so a stored pick seeded above is read
+  usePrefsStore().reboot()
   const wrapper = mount(DefectsView, {
     global: {
       plugins: [pinia],
@@ -194,9 +221,14 @@ async function mountDefects() {
   return wrapper
 }
 
+/** R7 + fix-defect-list-ux (the owner's ask 3: "The group by should
+ *  be buttons if enough space"): the Group by control is the BUTTON
+ *  RAIL (RegistryLane.vue:1434 to :1457, `registry-group-rail`, one
+ *  `registry-group-<value>` button per option, aria-pressed on the
+ *  active one). The audit's first fix cluster retired the dropdown
+ *  fallback and its `registry-group-by` trigger (21f196f4, S-C6): there
+ *  is nothing to open first, the option IS the control */
 async function pickGroup(w: Awaited<ReturnType<typeof mountDefects>>, value: string) {
-  await w.find('[data-testid="registry-group-by"]').trigger('click')
-  await nextTick()
   await w.find(`[data-testid="registry-group-${value}"]`).trigger('click')
   await flushPromises()
 }
@@ -483,7 +515,15 @@ describe('R6: the report filter order (search → quick row → chips)', () => {
 describe('R7: Group by (default flat, one control per dimension)', () => {
   it('the default is FLAT with the chips (the advisor Q3 ruling); the control reads None', async () => {
     const w = await mountDefects()
-    expect(w.find('[data-testid="registry-group-by"]').text()).toContain('Group by: None')
+    // the control is the rail (RegistryLane.vue:1434): the group names
+    // itself, and exactly ONE button is pressed, None (the rail stays
+    // the mode selector in flat mode too, :1427)
+    const rail = w.find('[data-testid="registry-group-rail"]')
+    expect(rail.attributes('aria-label')).toBe('Group the registry by')
+    const pressed = ['none', 'status', 'category', 'case'].filter(
+      (v) => rail.find(`[data-testid="registry-group-${v}"]`).attributes('aria-pressed') === 'true',
+    )
+    expect(pressed).toEqual(['none'])
     expect(w.find('[data-testid="registry-chips"]').exists()).toBe(true)
     // flat: every row is a root leaf, no group headers
     expect(w.findAll('[data-testid="registry-list"] .group').length).toBe(0)
@@ -695,8 +735,9 @@ describe('R3 fix round: the default follows the pane until a pick exists (MUST 1
     window.dispatchEvent(new Event('resize'))
     await nextTick()
     expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('340')
-    // following the pane never writes a pick
-    expect(localStorage.getItem('tor.defects.listWidth')).toBe(null)
+    // following the pane never writes a pick (the device bucket holds
+    // none; the legacy key is the migration's input only)
+    expect(storedPick()).toBeUndefined()
     cw.mockRestore()
     w.unmount()
   })
@@ -705,9 +746,13 @@ describe('R3 fix round: the default follows the pane until a pick exists (MUST 1
     const w = await mountDefects()
     pointer(w.find('[data-testid="defects-split"]').element, 'pointerdown', 420)
     await w.find('[data-testid="defects-split"]').trigger('pointerup')
-    expect(localStorage.getItem('tor.defects.listWidth')).toBe('420')
-    // reset: the pick is forgotten
+    expect(storedPick()).toBe(420)
+    // reset: the pick is forgotten. resetKey WRITES the default through
+    // the normal path (prefs.ts:593: LWW, a per-key DELETE would
+    // resurrect on the next server-wins hydration), so the bucket reads
+    // null, and the legacy key is never touched
     await w.find('[data-testid="defects-split"]').trigger('dblclick')
+    expect(storedPick()).toBeNull()
     expect(localStorage.getItem('tor.defects.listWidth')).toBe(null)
     expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('340')
     // and the default tracks the pane again — the old law was false,
@@ -723,8 +768,11 @@ describe('R3 fix round: the default follows the pane until a pick exists (MUST 1
 
   it("a stored pick re-clamps into today's bounds (the 280px detail floor)", async () => {
     // 500px was savable at a wider pane; on a 700px pane the detail
-    // floor caps the list at 700 - 280 = 420
-    localStorage.setItem('tor.defects.listWidth', '500')
+    // floor caps the list at 700 - 280 = 420. The pick is seeded the
+    // way the product stores it: the device bucket's `split.defects`
+    // (useSplitWidth.ts:107 reads it; mountDefects' reboot re-points
+    // the store at it)
+    localStorage.setItem('testorama.prefs.v1:device', JSON.stringify({ v: 1, values: { 'split.defects': 500 } }))
     const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700)
     const w = await mountDefects()
     expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('420')
@@ -749,9 +797,9 @@ describe('R3 fix round: persistence timing (MUST 2)', () => {
     // the width follows the pointer live (jsdom: left = 0, so clientX
     // IS the px width), but nothing is persisted yet
     expect(split.attributes('aria-valuenow')).toBe('424')
-    expect(localStorage.getItem('tor.defects.listWidth')).toBe(null)
+    expect(storedPick()).toBeUndefined()
     await split.trigger('pointerup')
-    expect(localStorage.getItem('tor.defects.listWidth')).toBe('424')
+    expect(storedPick()).toBe(424)
     w.unmount()
   })
 
@@ -760,10 +808,10 @@ describe('R3 fix round: persistence timing (MUST 2)', () => {
     const split = w.find('[data-testid="defects-split"]')
     pointer(split.element, 'pointerdown', 300)
     await split.trigger('pointerup')
-    expect(localStorage.getItem('tor.defects.listWidth')).toBe('300')
+    expect(storedPick()).toBe(300)
     pointer(split.element, 'pointerdown', 380)
     await split.trigger('pointerup')
-    expect(localStorage.getItem('tor.defects.listWidth')).toBe('380')
+    expect(storedPick()).toBe(380)
     w.unmount()
   })
 
@@ -775,7 +823,7 @@ describe('R3 fix round: persistence timing (MUST 2)', () => {
     // 340 — the window-seeded pane, not the old 1200 fallback)
     await split.trigger('keydown', { key: 'ArrowRight' })
     expect(split.attributes('aria-valuenow')).toBe('372') // 340 + 32
-    expect(localStorage.getItem('tor.defects.listWidth')).toBe('372')
+    expect(storedPick()).toBe(372)
     // the floor: repeated left presses stop at 240 (LIST_MIN_PX)
     for (let i = 0; i < 8; i++) await split.trigger('keydown', { key: 'ArrowLeft' })
     expect(split.attributes('aria-valuenow')).toBe('240')

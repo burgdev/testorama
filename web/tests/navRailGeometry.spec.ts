@@ -38,6 +38,23 @@ function cssBlock(source: string, selector: string): string {
   return source.slice(i, source.indexOf('}', i))
 }
 
+/** every `:root {` block of the token sheet, each up to its closing
+ *  brace. The sheet was ONE block when this law was written; the
+ *  design system S1b (dcdd7d9c) split it into several `:root {`
+ *  blocks (tokens.css:11, :176, :325, :418), so a helper that reads
+ *  only the FIRST block reads no nav token at all: that block ends
+ *  at :155 with the type, spacing, radius, motion and icon tokens, and
+ *  the nav grid lives in the second */
+function rootBlocks(tokens: string): string[] {
+  const out: string[] = []
+  let i = tokens.indexOf(':root {')
+  while (i !== -1) {
+    out.push(tokens.slice(i, tokens.indexOf('}', i)))
+    i = tokens.indexOf(':root {', i + 1)
+  }
+  return out
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
 })
@@ -74,9 +91,13 @@ describe('one glyph size — no state-conditional icon sizes in the rail', () =>
     expect(AppSource).toContain('const NAV_GLYPH = 20')
   })
 
-  it('the token block declares the grid (slot 24, inset 16, rail 56, gap 4)', async () => {
+  it('the token block declares the grid (slot 24, inset 16, rail 56, gap 4)', () => {
     const tokens = readFileSync('src/styles/tokens.css', 'utf-8')
-    const block = cssBlock(tokens, ':root {')
+    // the nav grid is a GLOBAL `:root` declaration (every rail glyph
+    // reads it on every theme): tokens.css:256 to :260, inside the
+    // second `:root {` block (:176)
+    const block = rootBlocks(tokens).find((b) => b.includes('--tor-nav-rail-w'))
+    expect(block, 'a :root block declares the rail width').toBeTruthy()
     expect(block).toContain('--tor-nav-rail-w: 56px')
     expect(block).toContain('--tor-nav-glyph: 20px')
     expect(block).toContain('--tor-nav-slot: 24px')
