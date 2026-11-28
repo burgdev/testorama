@@ -254,8 +254,8 @@ func TestMessageDetectorSuggestRoleClaims(t *testing.T) {
 	}
 	// the confirms kick the async members-pass lane: converge it before
 	// the assertions (the lane's writes must never race the reads)
-	e.awaitRetriage(t, d1.DefectID)
-	e.awaitRetriage(t, d2.DefectID)
+	awaitRetriage(t, e.svc, d1.DefectID)
+	awaitRetriage(t, e.svc, d2.DefectID)
 	// D1 owns traceA's shape, D2 traceB's — the fixture's ownership map
 	if got := e.resultDefect(t, "m1"); got != d1.DefectID {
 		t.Fatalf("m1 must attach to D1, got %s", got)

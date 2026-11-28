@@ -93,8 +93,10 @@ func (e *matchEnv) defectByTitle(t *testing.T, needle string) *Defect {
 // retriageWaitBound bounds awaitRetriage (law L3, through the helper of
 // add-test-strategy task 3.0; design 17.1's example is this wait). What
 // it proves: the defect's pass, kicked before the call, has left
-// running, so every row it writes is in the database when the caller
-// reads next.
+// running, so every OCCURRENCE row it writes is in the database when
+// the caller reads next. The pass's summary rows are not promised (a
+// failed summary write is swallowed and the pass still sets done): see
+// awaitRetriage's THE FACT.
 //
 // quiet box: 2026-11-28, the shared box at a one-minute load of 2.8 to
 // 8, WITHOUT -race (just _fast; the Tier 1 sweep's mode, the one the
@@ -127,16 +129,25 @@ var retriageWaitBound = wait.Bound{
 //
 // THE FACT (law L1, a stable one): the pass publishes its state under
 // the service's re-triage lock, and it sets done only after its last
-// chunk's transaction committed and its summary rows landed
-// (retriage.go, runReTriage), so once the state is read off running,
-// every row the pass writes is in the database. The kick registers the
-// pass as running before the confirm returns (StartFingerprintReTriage,
-// under the same lock), so the wait never reads a stale pre-pass state.
-// A failed pass fails the test with the pass's own error.
+// chunk's transaction committed (retriage.go, retriageChunkTx), so once
+// the state is read off running, every OCCURRENCE the pass writes is in
+// the database. What the wait does NOT promise: the summary rows. The
+// triage log entry and the audit entry are written after the last chunk
+// (retriage.go, runReTriage, :468 to :482), and only when the pass
+// moved or attached something (`moved > 0 || attached > 0`); a failed
+// summary write is swallowed: a failed statement is rolled back, a
+// failed begin simply returns its error, the error is discarded either
+// way, and the pass still sets done. No caller is harmed: the wait's
+// callers read occurrences, never the triage log. The kick registers
+// the pass as running before the confirm returns
+// (StartFingerprintReTriage, under the same lock), so the wait never
+// reads a stale pre-pass state. A failed pass fails the test with the
+// pass's own error.
 //
-// Every caller of the package runs this one wait; its callers outside
-// zone T (add-test-strategy design 10) reach it through the matchEnv
-// method below.
+// Every caller of the package runs this one wait, as the package
+// function: the matchEnv method that stood in for the callers outside
+// this file is deleted (add-test-strategy task 4.3b), and
+// retriage_wait_pin_test.go pins this anchor and the method's absence.
 func awaitRetriage(t *testing.T, s *Service, defectID string) *ReTriageStatus {
 	t.Helper()
 	var st *ReTriageStatus
@@ -156,20 +167,6 @@ func awaitRetriage(t *testing.T, s *Service, defectID string) *ReTriageStatus {
 	t.Logf("re-triage: the pass %s: %d ms from its kick, %d results scanned, %d attached, %d moved",
 		st.State, st.FinishedAt-st.StartedAt, st.Scanned, st.Attached, st.Moved)
 	return st
-}
-
-// awaitRetriage is matchEnv's method form of the package function: the
-// same one wait, reached as a method. It exists for the callers outside
-// zone T of add-test-strategy (design 10: categories_test.go,
-// custom_patterns_test.go, detector_fixround_test.go, detector_test.go,
-// lifecycle_codereview_test.go, subject_runs_test.go and
-// suggestions_lifecycle_test.go; the two detector files are the detector
-// slice's while it is in flight), which still say e.awaitRetriage(t, id).
-// Converting each is awaitRetriage(t, e.svc, id), a hand-over to the
-// master (zone T's three files convert in this change).
-func (e *matchEnv) awaitRetriage(t *testing.T, defectID string) *ReTriageStatus {
-	t.Helper()
-	return awaitRetriage(t, e.svc, defectID)
 }
 
 // TestMatchTiers: full tier attaches; message-only tier (same normalized

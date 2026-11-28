@@ -123,8 +123,8 @@ func TestMessageClaimSeedingOrder(t *testing.T) {
 	// the confirms kick the async members-pass lane: converge it before
 	// writing again (the house awaitRetriage pattern — the lane's chunk
 	// transactions must never race this test's writes under load)
-	e.awaitRetriage(t, dA.DefectID)
-	e.awaitRetriage(t, dB.DefectID)
+	awaitRetriage(t, e.svc, dA.DefectID)
+	awaitRetriage(t, e.svc, dB.DefectID)
 	cfg := DefaultSettings().Fingerprint
 	mk := MessageKey(cfg, "failed", msg)
 	// the live world already claimed on mint: the first CONFIRM holds it
@@ -199,7 +199,7 @@ func TestSuggestClaimsHiddenAndRemoveRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.awaitRetriage(t, out.DefectID) // converge the kicked members pass first
+	awaitRetriage(t, e.svc, out.DefectID) // converge the kicked members pass first
 	// the defect HOLDS a message claim (the mint attach wrote it)…
 	cfg := DefaultSettings().Fingerprint
 	mk := MessageKey(cfg, "failed", "boom surfaces")
@@ -267,7 +267,7 @@ func TestOverrideDefectsHoldNoMessageClaims(t *testing.T) {
 	if claims := e.claimsOf(t, "p1", outA.DefectID); len(claims) == 0 {
 		t.Fatal("harness: the primary shapes must still claim on the override defect")
 	}
-	e.awaitRetriage(t, outA.DefectID) // converge the kicked members pass first
+	awaitRetriage(t, e.svc, outA.DefectID) // converge the kicked members pass first
 
 	// a computed defect of the same message: its mint claims the message,
 	// and a pattern save RELEASES it (the pattern is the newer statement)
@@ -278,7 +278,7 @@ func TestOverrideDefectsHoldNoMessageClaims(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.awaitRetriage(t, outB.DefectID) // converge before the pattern save (the lane must not race it)
+	awaitRetriage(t, e.svc, outB.DefectID) // converge before the pattern save (the lane must not race it)
 	if owner := e.messageClaimOwner(t, mk); owner != outB.DefectID {
 		t.Fatalf("harness: the computed mint must claim the message, got %q", owner)
 	}

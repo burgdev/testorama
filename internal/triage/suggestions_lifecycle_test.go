@@ -50,7 +50,7 @@ func TestConfirmAttachesAllMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := e.defectByTitle(t, msg)
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 	if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.ID); got != 3 {
 		t.Fatalf("confirm must attach ALL members (the P3 fix): occurrences = %d, want 3", got)
 	}
@@ -88,7 +88,7 @@ func TestBulkConfirmOneMembersPass(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.awaitRetriage(t, d.DefectID)
+		awaitRetriage(t, e.svc, d.DefectID)
 		if got := e.count(t, `SELECT occurrences FROM defects WHERE id = ?`, d.DefectID); got != 2 {
 			t.Fatalf("defect %s occurrences = %d, want 2 (both members attached)", d.DefectID, got)
 		}
@@ -120,7 +120,7 @@ func TestMergePinsEverySourceOccurrence(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := e.defectByTitle(t, msgA)
-	e.awaitRetriage(t, target.ID)
+	awaitRetriage(t, e.svc, target.ID)
 
 	// The source defect is born from shape C.
 	e.seedResultFull(t, "r2", "cs1", "failed", msgC, traceC)
@@ -130,7 +130,7 @@ func TestMergePinsEverySourceOccurrence(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := e.defectByTitle(t, msgC)
-	e.awaitRetriage(t, source.ID)
+	awaitRetriage(t, e.svc, source.ID)
 
 	// A human asserts shape B INTO the source (the explicit merge
 	// variant: the occurrence neither pattern ever covered).
@@ -189,11 +189,11 @@ func TestConsumerOverrideCachePerBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := e.defectByTitle(t, msg)
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 	if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", d.ID, `boom\s+cached`, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 
 	// One batch, five failures of a DIFFERENT shape (each runs the full
 	// matching order, tier 1 included).
@@ -260,7 +260,7 @@ func TestClaimsSurviveFlipsWithoutRekey(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := e.defectByTitle(t, msgA)
-	e.awaitRetriage(t, target.ID)
+	awaitRetriage(t, e.svc, target.ID)
 
 	e.seedResultFull(t, "rky2", "cky2", "failed", msgB, traceB)
 	e.poll(t)
@@ -418,7 +418,7 @@ func TestNarrowingReleasesClaimOfSplitShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := e.defectByTitle(t, msg)
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 
 	e.seedResultFull(t, "rn2", "cn2", "failed", msg, traceB)
 	e.poll(t)

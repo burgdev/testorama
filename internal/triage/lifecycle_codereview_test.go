@@ -170,12 +170,12 @@ func TestReSaveIdenticalPatternKeepsClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := e.defectByTitle(t, msgA)
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 	pat := "boom resave base"
 	if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", d.ID, pat, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 
 	// A human asserts shape B into the defect (occurrence + claim).
 	e.seedResultFull(t, "r2", "c2", "failed", msgB, traceB)
@@ -269,12 +269,12 @@ func TestNarrowingStillSplitsTheOldShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := e.defectByTitle(t, msg)
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 	// trace wildcard: both shapes covered by the OLD pattern
 	if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", d.ID, msg, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 
 	// shape B rides the wildcard...
 	e.seedResultFull(t, "r2", "c2", "failed", msg, traceB)
@@ -320,11 +320,11 @@ func TestMergeClaimsEveryPinnedShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	tgt := e.defectByTitle(t, msgA)
-	e.awaitRetriage(t, tgt.ID)
+	awaitRetriage(t, e.svc, tgt.ID)
 	if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", tgt.ID, "boom pinned target", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	e.awaitRetriage(t, tgt.ID)
+	awaitRetriage(t, e.svc, tgt.ID)
 
 	// Source: trace-only override (message wildcard) - the union with
 	// the target is match-everything: opposite-wildcards, no broaden.
@@ -335,11 +335,11 @@ func TestMergeClaimsEveryPinnedShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := e.defectByTitle(t, msgB)
-	e.awaitRetriage(t, src.ID)
+	awaitRetriage(t, e.svc, src.ID)
 	if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", src.ID, "", `pin\.code\.b`, ""); err != nil {
 		t.Fatal(err)
 	}
-	e.awaitRetriage(t, src.ID)
+	awaitRetriage(t, e.svc, src.ID)
 
 	// An asserted shape C rides the source (confirm-into).
 	e.seedResultFull(t, "r3", "cc1", "failed", msgC, traceC)

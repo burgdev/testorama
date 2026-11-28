@@ -292,7 +292,7 @@ func TestOracleManualSecondarySurvivesRetriage(t *testing.T) {
 	if _, err := e.svc.StartReTriage(ctx, "human", "p1", d2.ID, "rerun"); err != nil {
 		t.Fatal(err)
 	}
-	e.awaitRetriage(t, d2.ID)
+	awaitRetriage(t, e.svc, d2.ID)
 	if got := e.patternCount(t, `SELECT COUNT(*) FROM defect_occurrences WHERE result_id = 'r1' AND defect_id = ? AND link_kind = 'manual'`, d3.ID); got != 1 {
 		t.Fatalf("the manual link must survive the move: %d", got)
 	}
@@ -578,7 +578,7 @@ func TestOracleZeroCustomsWorldUnchanged(t *testing.T) {
 		// the confirm's members pass converges before the next (r2
 		// joins r1's defect — the serialized lane keeps the world
 		// deterministic).
-		e.awaitRetriage(t, out.DefectID)
+		awaitRetriage(t, e.svc, out.DefectID)
 	}
 	e.poll(t)
 	if got := e.patternCount(t, `SELECT COUNT(*) FROM defect_occurrences WHERE link_kind = 'match'`); got != 4 {

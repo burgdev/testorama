@@ -273,7 +273,7 @@ func TestRetriagePassConvergesAndIsIdempotent(t *testing.T) {
 	if _, err := e.svc.StartReTriage(ctx, "human", "p1", d2.ID, "rerun"); err != nil {
 		t.Fatal(err)
 	}
-	st := e.awaitRetriage(t, d2.ID)
+	st := awaitRetriage(t, e.svc, d2.ID)
 	// r1, r2, r3 MOVE (every occurrence the override claims first), r4
 	// ATTACHES (the failure no defect held, now covered — its aimed-at-
 	// another-defect suggestion resolves with it), r5 is skipped.
@@ -320,7 +320,7 @@ func TestRetriagePassConvergesAndIsIdempotent(t *testing.T) {
 	if st2.State != ReTriageRunning && st2.State != ReTriageDone {
 		t.Fatalf("re-run must start, got %s", st2.State)
 	}
-	st2 = e.awaitRetriage(t, d2.ID)
+	st2 = awaitRetriage(t, e.svc, d2.ID)
 	if st2.Moved != 0 || st2.Attached != 0 {
 		t.Fatalf("re-run must be a no-op through the wrote-gates: %+v", st2)
 	}
@@ -372,7 +372,7 @@ func TestRetriageKeepsFixedStatesFrozen(t *testing.T) {
 	if _, err := e.svc.StartReTriage(ctx, "human", "p1", dNew.ID, "rerun"); err != nil {
 		t.Fatal(err)
 	}
-	st := e.awaitRetriage(t, dNew.ID)
+	st := awaitRetriage(t, e.svc, dNew.ID)
 	if st.Moved != 1 {
 		t.Fatalf("the old occurrence must move to the fixed defect: %+v", st)
 	}

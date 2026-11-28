@@ -356,7 +356,7 @@ func TestCategoryConfirmCreatesDefectWithPattern(t *testing.T) {
 		t.Fatalf("state = %s, want confirmed", items[0].State)
 	}
 	// the convergence pass attached the OTHER matching failure too
-	e.awaitRetriage(t, d.ID)
+	awaitRetriage(t, e.svc, d.ID)
 	if got := e.count(t, `SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?`, d.ID); got < 2 {
 		t.Fatalf("the members law: both matching failures attach, got %d", got)
 	}
