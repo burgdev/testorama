@@ -23,6 +23,11 @@ ruling R15); and nothing in this ledger is scheduled while any change
 under `openspec/changes/` has an open task. A fix round of a change in
 flight is part of finishing that change, not a bugfix in this sense.
 
+The implementation model, verbatim, the same day: "Use glm 5.4". Every
+implementation lane runs on `pi/zai/glm-5.4` (the `worker` profile);
+reviews on `claude/claude-sonnet-5-5`, spec reviews and the advisor on
+opus, by the owner's profiles.
+
 ## Still blocked on the user (kept verbatim, never silently dropped)
 
 - Em-dash placeholder sweep: ~25 sites render bare —/– as empty-value
