@@ -450,10 +450,16 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       review, with its scope said): a new test file in zone T,
       `internal/triage/retriage_wait_pin_test.go`, parses
       `awaitRetriage` (`matcher_test.go`), finds its `wait.For` call,
-      and requires the closure's return expression to contain
-      `X.State != ReTriageRunning`, where `X` is assigned from a
-      `ReTriageStatusOf` call inside the same closure (a `==` is the
-      same wrong anchor inverted); and no method named `awaitRetriage`
+      and requires, by the code review's ruling of 2026-11-28 (a pin
+      that looks for a CONTAINED comparison is satisfied by one that
+      decides nothing), that the closure's FINAL statement is
+      `return err != nil || X.State != ReTriageRunning` (parentheses and
+      whitespace aside; either operand order; a `==` is the same wrong
+      anchor inverted), that the closure has exactly ONE return
+      statement, that `X` is assigned in the closure from a
+      `ReTriageStatusOf` call that is a direct statement of the closure,
+      and that `awaitRetriage` contains exactly ONE `wait.For`; and no
+      method named `awaitRetriage`
       exists on any type in the package (the 29 callers in the 7
       files of zone T's list call the package function; the shim is
       deleted). The pin's message says that an equivalent re-anchor
@@ -466,7 +472,12 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       naming the line; with the operator flipped to `==` the pin
       fails naming the line; with a method `awaitRetriage` planted
       back on any type in the package the pin fails naming the file
-      and the type; green as landed, and the package's tests green.
+      and the type; the review's survivors each red: `false &&` before
+      the comparison, `|| true` after it, a decoy early return ahead of
+      it, a second `wait.For` anchored wrong while the first is right;
+      an EQUIVALENT re-anchor passes (the operands swapped, parentheses
+      added, whitespace changed); green as landed, and the package's
+      tests green.
 - [ ] 4.4 The pidfile verification at the EIGHT sites (`justfile:811`,
       `:855`, `:882`, `:894`, `:927`, `:1275`, `:1353` and
       `web/scripts/demo-seed.sh:51`) through one script
