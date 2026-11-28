@@ -12,10 +12,15 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -104,6 +109,14 @@ func TestPluginGenerationBookingStopsAtTeardownWithALastAttempt(t *testing.T) {
 // anything here, so a change writes the audit row and no event).
 func newGenTestServer(t *testing.T) *Server {
 	t.Helper()
+	return newGenTestServerTuned(t, triage.DefaultSettings())
+}
+
+// newGenTestServerTuned is newGenTestServer over the caller's triage
+// settings (the deployment's boot active set among them). The server is
+// hand-built: no plugin plane, so the booking reads no live host.
+func newGenTestServerTuned(t *testing.T, settings triage.Settings) *Server {
+	t.Helper()
 	ctx := t.Context()
 	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "gen.db"))
 	if err != nil {
@@ -113,7 +126,7 @@ func newGenTestServer(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	s := &Server{db: d, log: slog.New(slog.NewTextHandler(io.Discard, nil)), tri: triage.NewService(d, triage.DefaultSettings())}
+	s := &Server{db: d, log: slog.New(slog.NewTextHandler(io.Discard, nil)), tri: triage.NewService(d, settings)}
 	t.Cleanup(s.tri.Close)
 	return s
 }
@@ -454,5 +467,358 @@ func TestPluginGenerationDrainHoldsGenDoneUntilBooked(t *testing.T) {
 	case <-p.genDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the drainer never settled after its last attempt returned")
+	}
+}
+
+// --- the final seam review: the deploy plane in the event, the owned types ---------
+//
+// (design section 14's preamble, the commit that recorded the seam
+// review's corrections.) Finding 1: the enabling-orgs query honoured
+// only the four STORED planes and missed every org enabling the type
+// through the DEPLOY plane. Finding 4: a conflict loser's describe told
+// admins "N projects re-seed" for a type another plugin owns. One
+// oracle per finding, plus the converse of the first.
+
+// loadGenTestSettings spells the deployment's triage.yaml — the
+// DOCUMENTED deploy plane of the active set — and answers the settings
+// the real loader builds from it.
+func loadGenTestSettings(t *testing.T, yaml string) triage.Settings {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "triage.yaml"), []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := triage.LoadSettings(dir)
+	if err != nil {
+		t.Fatalf("triage.yaml: %v", err)
+	}
+	return st
+}
+
+// genTestSeedOrg adds an org (the default org exists after the migrate).
+func genTestSeedOrg(t *testing.T, s *Server, org, slug string) {
+	t.Helper()
+	execGen(context.Background(), t, s, `INSERT INTO orgs (id, slug, name, created_at) VALUES (?, ?, ?, ?)`, org, slug, slug, time.Now().UnixMilli())
+}
+
+// genTestSeedProject adds a project of the org; policy "" leaves no
+// stored row (the deploy plane alone decides for it).
+func genTestSeedProject(t *testing.T, s *Server, org, project, policy string) {
+	t.Helper()
+	now := time.Now().UnixMilli()
+	execGen(context.Background(), t, s, `INSERT INTO projects (id, name, org_id, space_id, created_at) VALUES (?, ?, ?, NULL, ?)`, project, project, org, now)
+	if policy != "" {
+		execGen(context.Background(), t, s, `INSERT INTO project_settings (project_id, key, value, updated_at, updated_by) VALUES (?, 'fingerprint_policy', ?, ?, 'test')`, project, policy, now)
+	}
+}
+
+// genTestEnabledTypes answers the resolver's effective active set for a
+// project as a sorted list.
+func genTestEnabledTypes(t *testing.T, s *Server, project string) []string {
+	t.Helper()
+	eff, err := s.tri.EffectiveFingerprintPolicy(t.Context(), project)
+	if err != nil {
+		t.Fatalf("the effective policy of %s: %v", project, err)
+	}
+	names, _ := eff.Fields.Enabled.Effective.([]string)
+	out := append([]string(nil), names...)
+	sort.Strings(out)
+	return out
+}
+
+// genTestEnabling answers the query's orgs as "org:count" strings, in
+// the query's own order.
+func genTestEnabling(t *testing.T, s *Server, types ...string) []string {
+	t.Helper()
+	orgs, err := s.pluginEnablingOrgs(t.Context(), types)
+	if err != nil {
+		t.Fatalf("the enabling orgs: %v", err)
+	}
+	out := make([]string, 0, len(orgs))
+	for _, o := range orgs {
+		out = append(out, fmt.Sprintf("%s:%d", o.Org, o.Projects))
+	}
+	return out
+}
+
+// genTestEvent is one activation event the booking wrote.
+type genTestEvent struct {
+	org     string
+	payload map[string]any
+}
+
+// genTestEvents lists the activation events, oldest first.
+func genTestEvents(t *testing.T, s *Server) []genTestEvent {
+	t.Helper()
+	rows, err := s.db.Read.QueryContext(t.Context(),
+		`SELECT org_id, payload FROM event_outbox WHERE event_type = ? ORDER BY created_at, id`, "detector.generation.activated")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []genTestEvent
+	for rows.Next() {
+		var org, raw string
+		if err := rows.Scan(&org, &raw); err != nil {
+			t.Fatal(err)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			t.Fatalf("the event payload is not JSON: %v", err)
+		}
+		out = append(out, genTestEvent{org: org, payload: payload})
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// genTestAuditAfter answers the generation_changed audit rows' targets
+// and their `after` maps, oldest first.
+func genTestAuditAfter(t *testing.T, s *Server) []struct {
+	target string
+	after  map[string]any
+} {
+	t.Helper()
+	rows, err := s.db.Read.QueryContext(t.Context(),
+		`SELECT target, new_value FROM audit_log WHERE action = ? ORDER BY created_at, id`, auditPluginGenerationChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []struct {
+		target string
+		after  map[string]any
+	}
+	for rows.Next() {
+		var target, raw string
+		if err := rows.Scan(&target, &raw); err != nil {
+			t.Fatal(err)
+		}
+		var after map[string]any
+		if err := json.Unmarshal([]byte(raw), &after); err != nil {
+			t.Fatalf("the audit row's after is not JSON: %v", err)
+		}
+		out = append(out, struct {
+			target string
+			after  map[string]any
+		}{target, after})
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+const genTestType = "plugin:failing-file"
+
+// genTestEnablingPolicy is a project row enabling the type.
+const genTestEnablingPolicy = `{"enabled":["top","bottom","plugin:failing-file"],"primary":"plugin:failing-file","fallback":"top"}`
+
+// TestPluginGenerationEnablingOrgsHonourTheBootActiveSet — the final
+// seam review's finding 1 (TENANCY): the deploy plane enables the type
+// where nothing stored names it. triage.yaml's fingerprint.active is a
+// documented deploy plane of the active set: the loader splits it into
+// the windows and the async names (settings.go applyActiveTypes), the
+// resolver starts EVERY project's config from it (fpCfgFor), and the
+// boot mapping copies only case_scoped and signature_anchor onto the
+// instance row (SeedGlobalFingerprintFromConfig) — so no stored row
+// names the type. The query pre-filtered its candidates by the four
+// stored planes and found none; a bump wrote its audit row and told no
+// one while the seed job re-derived under the new generation: the
+// silent regroup design section 9 exists to prevent.
+//
+// THE REPRO: the deploy plane names the type, one project of the
+// default org, NO stored row — the bump writes the audit row and ONE
+// event for the default org with reseedProjects 1. And the resolver
+// still decides per project: an org whose stored list REPLACES the
+// deploy plane's without the type is told nothing, and a stored row
+// naming the type counts as before.
+func TestPluginGenerationEnablingOrgsHonourTheBootActiveSet(t *testing.T) {
+	settings := loadGenTestSettings(t, "fingerprint:\n  active: [top, bottom, "+genTestType+"]\n")
+	s := newGenTestServerTuned(t, settings)
+	const orgB, orgC = "org_00000000000000000000000002", "org_00000000000000000000000003"
+	genTestSeedOrg(t, s, orgB, "orgb")
+	genTestSeedOrg(t, s, orgC, "orgc")
+	genTestSeedProject(t, s, genTestDefaultOrg, "p1", "") // the repro's project: the deploy plane alone enables the type
+	genTestSeedProject(t, s, orgB, "pb_boot", "")
+	genTestSeedProject(t, s, orgB, "pb_row", genTestEnablingPolicy)
+	genTestSeedProject(t, s, orgC, "pc_off", `{"enabled":["top","bottom"]}`) // a stored list REPLACES the deploy plane's: the opt-out
+
+	// THE PRECONDITION, through the resolver itself: the deploy plane enables
+	// the type for every project with no stored list, and the opt-out holds.
+	on := []string{"bottom", genTestType, "top"}
+	for project, want := range map[string][]string{
+		"p1": on, "pb_boot": on, "pb_row": on, "pc_off": {"bottom", "top"},
+	} {
+		if got := genTestEnabledTypes(t, s, project); !reflect.DeepEqual(got, want) {
+			t.Fatalf("the effective active set of %s = %v, want %v", project, got, want)
+		}
+	}
+	// THE QUERY: every project is a candidate and the resolver alone decides
+	if got, want := genTestEnabling(t, s, genTestType), []string{genTestDefaultOrg + ":1", orgB + ":2"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("with the deploy plane naming the type the query counts the default org's project (1) and org B's two, got %v (want %v)", got, want)
+	}
+	// THE BOOKING: a first sight records; the bump writes the audit row and
+	// one event per enabling org, each with its own enabling count
+	if err := s.bookPluginGeneration(t.Context(), genTestPlugin, genTestDescriptor("1")); err != nil {
+		t.Fatalf("the first sight: %v", err)
+	}
+	if err := s.bookPluginGeneration(t.Context(), genTestPlugin, genTestDescriptor("2")); err != nil {
+		t.Fatalf("the change: %v", err)
+	}
+	rows := genTestAuditAfter(t, s)
+	if len(rows) != 1 || rows[0].target != "plugin:"+genTestPlugin {
+		t.Fatalf("the bump writes its audit row once, got %+v", rows)
+	}
+	if got, _ := rows[0].after["orgs"].([]any); !reflect.DeepEqual(got, []any{genTestDefaultOrg, orgB}) {
+		t.Fatalf("the audit row names both enabling orgs, got %v", rows[0].after["orgs"])
+	}
+	events := genTestEvents(t, s)
+	if len(events) != 2 {
+		t.Fatalf("one event per enabling org (the default org and org B; org C opted out), got %d: %+v", len(events), events)
+	}
+	for i, want := range []struct {
+		org    string
+		reseed float64
+	}{{genTestDefaultOrg, 1}, {orgB, 2}} {
+		if events[i].org != want.org || events[i].payload["reseedProjects"] != want.reseed {
+			t.Fatalf("event %d goes to %s with its enabling-project count %.0f, got %+v", i, want.org, want.reseed, events[i])
+		}
+	}
+	for _, ev := range events {
+		if ev.payload["type"] != genTestType || ev.payload["generationId"] != "2" || ev.payload["displayId"] != genTestProducer {
+			t.Fatalf("the event carries the type, the new generation and the producer id, got %+v", ev)
+		}
+	}
+}
+
+// TestPluginGenerationEnablingOrgsStayBoundedWithoutTheBootSet — the
+// converse of finding 1's fix: when the deploy plane names NONE of the
+// detector's types, the stored-plane pre-filter stays (it bounds the
+// work) and a project whose org stores no row enabling the type is no
+// candidate: its org is told nothing. The world of
+// TestPluginDetectorPersistedGenerationAcrossRestarts (org C), pinned
+// at the query and at the booking.
+func TestPluginGenerationEnablingOrgsStayBoundedWithoutTheBootSet(t *testing.T) {
+	s := newGenTestServer(t) // the default settings: the deploy plane names nothing
+	const orgB, orgC = "org_00000000000000000000000002", "org_00000000000000000000000003"
+	genTestSeedOrg(t, s, orgB, "orgb")
+	genTestSeedOrg(t, s, orgC, "orgc")
+	genTestSeedProject(t, s, genTestDefaultOrg, "p1", "")
+	genTestSeedProject(t, s, orgB, "pb", "")
+	genTestSeedProject(t, s, orgC, "pc", genTestEnablingPolicy)
+	if got := genTestEnabledTypes(t, s, "p1"); !reflect.DeepEqual(got, []string{"bottom", "top"}) {
+		t.Fatalf("with nothing spelled the default active set holds, got %v", got)
+	}
+	if got, want := genTestEnabling(t, s, genTestType), []string{orgC + ":1"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("only org C's project enables the type through its stored row, got %v (want %v)", got, want)
+	}
+	genTestFirstSight(t, s)
+	if err := s.bookPluginGeneration(t.Context(), genTestPlugin, genTestDescriptor("2")); err != nil {
+		t.Fatalf("the change: %v", err)
+	}
+	events := genTestEvents(t, s)
+	if len(events) != 1 || events[0].org != orgC || events[0].payload["reseedProjects"] != float64(1) {
+		t.Fatalf("the bump tells org C alone (the default org and org B store no enabling row and the deploy plane names nothing), got %+v", events)
+	}
+}
+
+// genTestManifest is one detector plugin's manifest: one detector (id
+// slug) serving the type plugin:<slug> as a primary.
+func genTestManifest(id, slug string) string {
+	return "id: " + id + "\nname: " + id + "\nversion: 1.0.0\napi: \">=1.2.0 <2.0.0\"\n" +
+		"entrypoint: ./testplugin\ncapabilities: [provider:triage.detector]\n" +
+		"detectors:\n  - id: " + slug + "\n    types:\n      - {name: plugin:" + slug + ", role: primary}\n"
+}
+
+// genTestAttachHost LOADS a host over the given plugin ids (no process
+// ever spawns: ownership is a function of the loaded manifest set, design
+// 2.2) and publishes it as the server's live runtime. Every plugin
+// declares the one type; the id-sorted first owns it, the others read
+// conflict.
+func genTestAttachHost(t *testing.T, s *Server, ids ...string) {
+	t.Helper()
+	root := t.TempDir()
+	for _, id := range ids {
+		d := filepath.Join(root, id)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte(genTestManifest(id, "failing-file")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	host := plugin.NewHost(plugin.Options{Enabled: true, Dir: root}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	if err := host.Load(t.Context()); err != nil {
+		t.Fatalf("the host load: %v", err)
+	}
+	s.plugins = &pluginPlane{runtime: &pluginRuntime{host: host}}
+}
+
+// TestPluginGenerationEventCountsOnlyOwnedTypes — the final seam
+// review's finding 4: the host reports every spawn's describe, a
+// conflict loser's included, and the booking counted enabling orgs over
+// ALL the detector's types — the ones another plugin owns too — so
+// those orgs' admins read "N projects re-seed" while nothing re-seeds
+// under the loser. The booking keeps booking the row (the loser's
+// generation is persisted and audited) but counts orgs and projects
+// only over the types the producer OWNS at booking time, read from the
+// live host's owner table. THE ORACLE: two loaded plugins declare one
+// type and a project enables it; the loser's bump writes its audit row
+// with NO event; the owner's bump over the same project writes one
+// event with the count. And the fallback, pinned: with no live host at
+// booking time (the plane between generations, or a hand-built server)
+// the ownership cannot be read and the describe's own types are counted,
+// so a change is never lost.
+func TestPluginGenerationEventCountsOnlyOwnedTypes(t *testing.T) {
+	s := newGenTestServerWithEnablingProject(t)
+	const owner, loser = "testorama.aaa", "testorama.bbb"
+	genTestAttachHost(t, s, owner, loser)
+	ctx := t.Context()
+	for _, id := range []string{owner, loser} {
+		if err := s.bookPluginGeneration(ctx, id, genTestDescriptor("1")); err != nil {
+			t.Fatalf("%s's first sight: %v", id, err)
+		}
+	}
+	// THE LOSER bumps: its row flips and its audit row books; the type it
+	// does not own counts ZERO projects, so nobody is told
+	if err := s.bookPluginGeneration(ctx, loser, genTestDescriptor("2")); err != nil {
+		t.Fatalf("the loser's change: %v", err)
+	}
+	if got := genRowValue(ctx, t, s, pluginGenRowPrefix+loser+"/failing-file"); got != "2" {
+		t.Fatalf("the loser's row is booked (the generation is persisted), got %q", got)
+	}
+	rows := genTestAuditAfter(t, s)
+	if len(rows) != 1 || rows[0].target != "plugin:"+loser {
+		t.Fatalf("the loser's bump writes its audit row, got %+v", rows)
+	}
+	if orgs, _ := rows[0].after["orgs"].([]any); len(orgs) != 0 {
+		t.Fatalf("the loser's audit row counts no org (it owns no type), got %v", rows[0].after["orgs"])
+	}
+	if events := genTestEvents(t, s); len(events) != 0 {
+		t.Fatalf("a conflict loser's describe tells no admin: the enabling project's type is the owner's, got %+v", events)
+	}
+	// THE OWNER bumps over the same project: one event, with the count
+	if err := s.bookPluginGeneration(ctx, owner, genTestDescriptor("2")); err != nil {
+		t.Fatalf("the owner's change: %v", err)
+	}
+	events := genTestEvents(t, s)
+	if len(events) != 1 || events[0].org != genTestDefaultOrg || events[0].payload["reseedProjects"] != float64(1) ||
+		events[0].payload["displayId"] != owner+"/failing-file" {
+		t.Fatalf("the owner's bump tells the enabling org once with its count, got %+v", events)
+	}
+	// THE FALLBACK: no live host at booking time (the plane between
+	// generations) — the describe's own types are counted, never lost
+	s.plugins.mu.Lock()
+	s.plugins.runtime = nil
+	s.plugins.mu.Unlock()
+	if err := s.bookPluginGeneration(ctx, owner, genTestDescriptor("3")); err != nil {
+		t.Fatalf("the change with no live host: %v", err)
+	}
+	events = genTestEvents(t, s)
+	if len(events) != 2 || events[1].payload["generationId"] != "3" || events[1].payload["reseedProjects"] != float64(1) {
+		t.Fatalf("without a live host the ownership is unreadable and the describe's own types are counted, got %+v", events)
 	}
 }

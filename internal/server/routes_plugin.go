@@ -352,15 +352,6 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Hos
 	// a down or starting plugin is OWNED and never reads unregistered.
 	// THE SERVER'S CALL, at every host load.
 	s.attachPluginDetectors(host)
-	go func() {
-		// Per-plugin terminal refusals surface in the statuses (disabled),
-		// not in server boot; the settle wait is bounded by the host's own
-		// derived budget (worst breaker path), not a hard-coded window.
-		if err := host.Start(context.Background()); err != nil {
-			s.log.Error("plugins: host start reported plugin failures (kept disabled individually; see /api/v1/plugins)",
-				"err", err.Error())
-		}
-	}()
 	disp := plugin.NewTransformDispatcher(host, plugin.TransformDispatcherOptions{}, s.log)
 	s.svc.AttachPluginTransforms(disp) // activation on; zero overhead was while nothing is running
 	rt := &pluginRuntime{host: host, disp: disp, settings: ps, dir: ps.Dir, dirFP: dirFP}
@@ -384,6 +375,22 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Hos
 	p.everRan = true
 	p.offReason = ""
 	p.mu.Unlock()
+	// THE PUBLISH PRECEDES THE SPAWN (the final seam review's finding
+	// 4). Only host.Start starts the supervise goroutines whose
+	// describes the generation booking reads the live host's owner table
+	// under (ownedPluginTypes), so with the spawn begun after the
+	// runtime is published, a describe is never booked while its own host
+	// is still unpublished — the booking would otherwise fall back to the
+	// describe's own types in a window that is real, however short.
+	go func() {
+		// Per-plugin terminal refusals surface in the statuses (disabled),
+		// not in server boot; the settle wait is bounded by the host's own
+		// derived budget (worst breaker path), not a hard-coded window.
+		if err := host.Start(context.Background()); err != nil {
+			s.log.Error("plugins: host start reported plugin failures (kept disabled individually; see /api/v1/plugins)",
+				"err", err.Error())
+		}
+	}()
 	go func() {
 		defer close(rt.done)
 		defer hbCancel()
@@ -1583,6 +1590,15 @@ func (s *Server) bookDetectorDescribe(ctx context.Context, ev plugin.DetectorDes
 //     of the detector's types are read first, then ONE write transaction
 //     flips the row (a compare-and-set on the stored value), writes the
 //     audit row and lands one activation event per enabling org.
+//
+// THE COUNTED TYPES (the final seam review's finding 4): the event's
+// orgs and project count cover the types the producer OWNS at booking
+// time alone (ownedPluginTypes). The host reports EVERY spawn's
+// describe, a conflict loser's included; over all the described types
+// the loser's bump told the enabling orgs' admins "N projects re-seed"
+// for a type another plugin owns, under which nothing re-seeds. The
+// loser's row still flips and its audit row still books (its generation
+// is persisted, a later ownership change compares against it).
 func (s *Server) bookPluginGeneration(ctx context.Context, pluginID string, det plugin.DetectorDescriptor) error {
 	producer := pluginID + "/" + det.ID
 	row := pluginGenRowPrefix + producer
@@ -1605,9 +1621,13 @@ func (s *Server) bookPluginGeneration(ctx context.Context, pluginID string, det 
 	for _, t := range det.Types {
 		types = append(types, t.Name)
 	}
-	orgs, gerr := s.pluginEnablingOrgs(ctx, types)
-	if gerr != nil {
-		return gerr
+	counted, ownedRead := s.ownedPluginTypes(pluginID, det)
+	var orgs []pluginEnablingOrg
+	if len(counted) > 0 {
+		var gerr error
+		if orgs, gerr = s.pluginEnablingOrgs(ctx, counted); gerr != nil {
+			return gerr
+		}
 	}
 	orgIDs := make([]string, 0, len(orgs))
 	for _, o := range orgs {
@@ -1615,12 +1635,12 @@ func (s *Server) bookPluginGeneration(ctx context.Context, pluginID string, det 
 	}
 	before, _ := json.Marshal(map[string]any{"generation": stored})
 	after, _ := json.Marshal(map[string]any{"generation": det.Generation, "detectorId": det.ID,
-		"producer": producer, "types": types, "orgs": orgIDs})
+		"producer": producer, "types": types, "countedTypes": counted, "orgs": orgIDs})
 	payloads := make(map[string][]byte, len(orgs))
 	for _, o := range orgs {
 		raw, merr := json.Marshal(jsdetector.EventPayload{
 			OrgID: o.Org, DetectorID: producer, DisplayID: producer,
-			Type: strings.Join(types, ", "), Tier: pluginGenerationTier, Slug: pluginID, Name: det.Name,
+			Type: strings.Join(counted, ", "), Tier: pluginGenerationTier, Slug: pluginID, Name: det.Name,
 			GenerationID: det.Generation, ActivatedBy: triage.ActorSystem, ReseedProjects: o.Projects,
 			Message: fmt.Sprintf("Plugin detector %s now describes generation %s (was %s): %d projects under this org re-seed",
 				producer, det.Generation, stored, o.Projects),
@@ -1658,9 +1678,59 @@ func (s *Server) bookPluginGeneration(ctx context.Context, pluginID string, det 
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	s.log.Info("plugin detector generation changed: the audit row is written and the enabling orgs' admins are told",
-		"producer", producer, "from", stored, "to", det.Generation, "orgs", len(orgIDs))
+	if ownedRead {
+		s.log.Info("plugin detector generation changed: the audit row is written and the enabling orgs' admins are told",
+			"producer", producer, "from", stored, "to", det.Generation, "countedTypes", counted, "orgs", len(orgIDs))
+	} else {
+		// The one window the owner table cannot be read in: the plane is
+		// between generations or off, or the server is hand-built. The
+		// describe's own types were counted (never a lost change); said
+		// loudly, because the count may include a type this producer does
+		// not own.
+		s.log.Warn("plugin detector generation changed: no live host at booking time, so the describe's own types were counted",
+			"producer", producer, "from", stored, "to", det.Generation, "countedTypes", counted, "orgs", len(orgIDs))
+	}
 	return nil
+}
+
+// ownedPluginTypes answers the detector's described types the producer
+// OWNS at this moment — design 2.2's ownership ruling, read from the
+// live host's owner table (DetectorSnapshot.Type answers a name's
+// OWNER, never a conflict loser) — and whether that table was read.
+// The final seam review's finding 4: the host reports every spawn's
+// describe, a conflict loser's included, so the activation event's orgs
+// and project count must cover the owned types alone or an org's admins
+// read "N projects re-seed" for a type nothing re-seeds under.
+//
+// A live host that carries no registration for the producer, or whose
+// owner table gives its types to another plugin, answers nothing for
+// it: nobody is told. WITHOUT a live host (the plane between
+// generations or off, a hand-built server) the ownership cannot be
+// read: the describe's own types are answered, unread — the answer
+// before this ruling, so a change is never lost; the booking logs that
+// window at warn.
+func (s *Server) ownedPluginTypes(pluginID string, det plugin.DetectorDescriptor) ([]string, bool) {
+	owned := make([]string, 0, len(det.Types))
+	if p := s.plugins; p != nil {
+		p.mu.Lock()
+		rt := p.runtime
+		p.mu.Unlock()
+		if rt != nil {
+			// THE LIVE OWNER TABLE. The snapshot is immutable once built;
+			// one read per changed generation, never on any hot path.
+			snap := rt.host.DetectorSnapshot()
+			for _, t := range det.Types {
+				if owner, _, ok := snap.Type(t.Name); ok && owner.PluginID == pluginID && owner.DetectorID == det.ID {
+					owned = append(owned, t.Name)
+				}
+			}
+			return owned, true
+		}
+	}
+	for _, t := range det.Types {
+		owned = append(owned, t.Name)
+	}
+	return owned, false
 }
 
 // pluginEnablingOrg is one org whose projects enable one of a
@@ -1677,30 +1747,33 @@ type pluginEnablingOrg struct {
 // the instance row) pre-filter the candidates by the type's quoted
 // name, and the resolver's own answer (EffectiveFingerprintPolicy)
 // decides, so an ignored corrupt plane or a dropped type never counts.
+//
+// THE DEPLOY PLANE IS A FIFTH (the final seam review's finding 1,
+// TENANCY). triage.yaml's fingerprint.active is a documented deploy
+// plane of the active set (settings.go, applyActiveTypes): the resolver
+// seeds its async names into EVERY project's config before any stored
+// plane applies, and the boot mapping (SeedGlobalFingerprintFromConfig)
+// copies nothing of it onto the instance row, so no stored row names
+// the type. Over the stored planes alone the pre-filter finds no
+// candidate while the grouping, the seed job and the effective policy
+// all enable it, and the bump's event reaches nobody: the silent
+// regroup design section 9 exists to prevent. When the boot active set
+// names one of the types, EVERY project is a candidate and the
+// resolver alone decides; when it names none, the pre-filter stays (it
+// bounds the work to the projects a stored row names). The JS
+// precedent never needed this: the boot plane refuses js: names. The
+// wide branch's cost is one resolver read per project, once per
+// changed generation (never on a hot path), on the booking's bounded
+// attempt; a deployment that outgrows pluginGenAttemptTTL's budget
+// there would see the booking retry, never a wrong count.
 func (s *Server) pluginEnablingOrgs(ctx context.Context, types []string) ([]pluginEnablingOrg, error) {
-	patterns := make([]string, 0, len(types))
-	for _, t := range types {
-		patterns = append(patterns, `%"`+t+`"%`)
-	}
-	// The four planes of the precedent, spelled out.
-	var where []string
+	q := `SELECT DISTINCT p.org_id, p.id FROM projects p`
 	var all []any
-	add := func(exists string, keyArg any) {
-		ls := make([]string, 0, len(patterns))
-		for range patterns {
-			ls = append(ls, "v.value LIKE ?")
-		}
-		where = append(where, fmt.Sprintf(exists, strings.Join(ls, " OR ")))
-		all = append(all, keyArg)
-		for _, p := range patterns {
-			all = append(all, p)
-		}
+	if !s.bootActiveSetNamesAny(types) {
+		where, args := storedPlanePrefilter(types)
+		q += ` WHERE ` + strings.Join(where, " OR ")
+		all = args
 	}
-	add(`EXISTS (SELECT 1 FROM project_settings v WHERE v.project_id = p.id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
-	add(`EXISTS (SELECT 1 FROM space_settings v WHERE v.space_id = p.space_id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
-	add(`EXISTS (SELECT 1 FROM org_settings v WHERE v.org_id = p.org_id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
-	add(`EXISTS (SELECT 1 FROM settings v WHERE v.name = ? AND (%s))`, triage.GlobalFingerprintSetting)
-	q := `SELECT DISTINCT p.org_id, p.id FROM projects p WHERE ` + strings.Join(where, " OR ")
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), all...)
 	if err != nil {
 		return nil, fmt.Errorf("plugin detector enabling projects: %w", err)
@@ -1747,6 +1820,48 @@ func (s *Server) pluginEnablingOrgs(ctx context.Context, types []string) ([]plug
 		}
 	}
 	return out, nil
+}
+
+// storedPlanePrefilter spells the jsReseedProjects precedent's four
+// stored planes — the project, space and org rows and the instance
+// row — each an EXISTS over a settings value naming one of the types in
+// quotes. It answers the clauses the caller OR-joins into the query's
+// WHERE, and their args.
+func storedPlanePrefilter(types []string) ([]string, []any) {
+	patterns := make([]string, 0, len(types))
+	for _, t := range types {
+		patterns = append(patterns, `%"`+t+`"%`)
+	}
+	var where []string
+	var all []any
+	add := func(exists string, keyArg any) {
+		ls := make([]string, 0, len(patterns))
+		for range patterns {
+			ls = append(ls, "v.value LIKE ?")
+		}
+		where = append(where, fmt.Sprintf(exists, strings.Join(ls, " OR ")))
+		all = append(all, keyArg)
+		for _, p := range patterns {
+			all = append(all, p)
+		}
+	}
+	add(`EXISTS (SELECT 1 FROM project_settings v WHERE v.project_id = p.id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
+	add(`EXISTS (SELECT 1 FROM space_settings v WHERE v.space_id = p.space_id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
+	add(`EXISTS (SELECT 1 FROM org_settings v WHERE v.org_id = p.org_id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
+	add(`EXISTS (SELECT 1 FROM settings v WHERE v.name = ? AND (%s))`, triage.GlobalFingerprintSetting)
+	return where, all
+}
+
+// bootActiveSetNamesAny reports whether the deployment's boot active set
+// (triage.yaml's fingerprint.active, its async names; the triage
+// service's BootActiveAsyncTypes) names one of the types. It then seeds
+// every project's config, so no stored row needs to name the type and
+// pluginEnablingOrgs must not pre-filter by the stored planes.
+func (s *Server) bootActiveSetNamesAny(types []string) bool {
+	if s.tri == nil {
+		return false
+	}
+	return enabledNamesAny(s.tri.BootActiveAsyncTypes(), types)
 }
 
 // enabledNamesAny reports whether the effective active set (the windows

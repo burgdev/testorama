@@ -87,17 +87,42 @@ func detectorPluginManifest(id, slug, role string) string {
 
 // detEnv is one full server boot with detector plugin(s) live: a
 // pluginEnv (it_plugins_test.go: the admin calls, the status poll, the
-// reference hello plugin) plus the specs it was booted from.
+// reference hello plugin) plus the specs it was booted from and its
+// triage-settings hook (tune; a restart boots the same deploy plane).
 type detEnv struct {
 	*pluginEnv
 	specs  []detPluginSpec
+	tune   detTune
 	reqLog string
+}
+
+// detTune is a boot's triage-settings hook: it answers the settings the
+// server boots with, config dir in hand (plugins.yaml already written),
+// so a scenario can spell the DEPLOY plane through the real loader — a
+// triage.yaml under the config dir, triage.LoadSettings. nil = the fast
+// default loops (fastDetSettings).
+type detTune func(cfgDir string) *triage.Settings
+
+// fastDetSettings is the harness's default triage settings: fast loops
+// (the jsEnv precedent), so the park sweep that resolves a deterministic
+// cause runs within a few hundred ms.
+func fastDetSettings() *triage.Settings {
+	settings := triage.DefaultSettings()
+	settings.PollInterval = 200 * time.Millisecond
+	settings.SweepInterval = 200 * time.Millisecond
+	return &settings
 }
 
 // bootDetectorEnv writes the detector plugins under dir/plugins and
 // boots the server over dir/dbPath (bootPluginEnv: the hello plugin
 // joins the root). reuseDB rides bootPluginEnv's restart scenario.
 func bootDetectorEnv(t *testing.T, dir, dbPath string, reuseDB *db.DB, specs ...detPluginSpec) *detEnv {
+	t.Helper()
+	return bootDetectorEnvTuned(t, dir, dbPath, reuseDB, nil, specs...)
+}
+
+// bootDetectorEnvTuned is bootDetectorEnv over a triage-settings hook.
+func bootDetectorEnvTuned(t *testing.T, dir, dbPath string, reuseDB *db.DB, tune detTune, specs ...detPluginSpec) *detEnv {
 	t.Helper()
 	pluginRoot := filepath.Join(dir, "plugins")
 	raw, err := os.ReadFile(buildTestPlugin(t))
@@ -134,7 +159,7 @@ func bootDetectorEnv(t *testing.T, dir, dbPath string, reuseDB *db.DB, specs ...
 			fmt.Fprintf(&y, "      %s: %q\n", k, env[k])
 		}
 	}
-	e := &detEnv{pluginEnv: bootDetPluginEnv(t, dir, dbPath, y.String(), pluginRoot, reuseDB), specs: specs}
+	e := &detEnv{pluginEnv: bootDetPluginEnvTuned(t, dir, dbPath, y.String(), pluginRoot, reuseDB, tune), specs: specs, tune: tune}
 	for _, sp := range specs {
 		if p := sp.env["TESTPLUGIN_DETECT_REQUEST_LOG"]; p != "" {
 			e.reqLog = p
@@ -149,6 +174,13 @@ func bootDetectorEnv(t *testing.T, dir, dbPath string, reuseDB *db.DB, specs ...
 // plugin, with the pre-auth rate cap off (the scenarios poll the
 // candidates read faster than 600 requests a minute).
 func bootDetPluginEnv(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot string, reuseDB *db.DB) *pluginEnv {
+	t.Helper()
+	return bootDetPluginEnvTuned(t, dir, dbPath, pluginsYAML, pluginRoot, reuseDB, nil)
+}
+
+// bootDetPluginEnvTuned is bootDetPluginEnv over a triage-settings hook
+// (detTune; nil = the harness's fast default loops).
+func bootDetPluginEnvTuned(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot string, reuseDB *db.DB, tune detTune) *pluginEnv {
 	t.Helper()
 	ctx := context.Background()
 	var d *db.DB
@@ -199,14 +231,12 @@ func bootDetPluginEnv(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot string,
 		DiskCapRatio:       cfg.DiskCapRatio,
 		Disk:               ops.NewChecker(filepath.Join(dir, "objects")),
 	})
-	// fast triage loops (the jsEnv precedent): the park sweep that
-	// resolves a deterministic cause runs within a few hundred ms
-	settings := triage.DefaultSettings()
-	settings.PollInterval = 200 * time.Millisecond
-	settings.SweepInterval = 200 * time.Millisecond
+	// the triage settings: the harness's fast loops, or the scenario's own
+	// (detTune: a deploy plane spelled through the real loader)
+	settings := tune.orFast(cfgDir)
 	jobsCtx, jobsCancel := context.WithCancel(context.Background())
 	srv := server.NewWithOptions(cfg, d, st, svc, nil, server.Options{
-		Manager: mgr, JobsCtx: jobsCtx, Triage: &settings, IPRatePerMin: -1})
+		Manager: mgr, JobsCtx: jobsCtx, Triage: settings, IPRatePerMin: -1})
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() {
 		jobsCancel()               // plugin plane teardown (drain + reap)
@@ -229,6 +259,14 @@ func pollFor(t *testing.T, d time.Duration, what string, cond func() bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", what)
+}
+
+// orFast answers the hook's settings, or the harness's fast defaults.
+func (tune detTune) orFast(cfgDir string) *triage.Settings {
+	if tune == nil {
+		return fastDetSettings()
+	}
+	return tune(cfgDir)
 }
 
 func sortedKeys(m map[string]string) []string {
@@ -790,7 +828,7 @@ func (e *detEnv) restart(t *testing.T, dir, dbPath string, specs ...detPluginSpe
 	if err := e.dbh.Close(); err != nil {
 		t.Fatalf("close db: %v", err)
 	}
-	return bootDetectorEnv(t, dir, dbPath, nil, specs...)
+	return bootDetectorEnvTuned(t, dir, dbPath, nil, e.tune, specs...)
 }
 
 // --- the wiring: ingest to a plugin-typed defect, disable and enable --------------
@@ -1607,5 +1645,222 @@ func TestPluginDetectorEnableResetsTheProducerRecords(t *testing.T) {
 	fresh := e.waitProducerCount(t, orgA, 1)
 	if fresh.Outcome != "error" || e.detectCalls(t) <= calls {
 		t.Fatalf("the re-armed process is called and its failure counts from zero, got %+v", fresh)
+	}
+}
+
+// --- the final seam review: the deploy plane in the event (finding 1) ---------------
+
+// deployPlaneTune is a boot's triage.yaml with the type on
+// fingerprint.active — the DOCUMENTED deploy plane of the active set
+// (settings.go applyActiveTypes: its async names land in
+// Fingerprint.PluginTypes), read by the real loader — over the harness's
+// fast loops. The boot mapping copies only case_scoped and
+// signature_anchor onto the instance row, so nothing stored names it.
+func deployPlaneTune(t *testing.T, types ...string) detTune {
+	return func(cfgDir string) *triage.Settings {
+		t.Helper()
+		active := append([]string{"top", "bottom"}, types...)
+		raw := "fingerprint:\n  active: [" + strings.Join(active, ", ") + "]\n"
+		if err := os.WriteFile(filepath.Join(cfgDir, "triage.yaml"), []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		st, err := triage.LoadSettings(cfgDir)
+		if err != nil {
+			t.Fatalf("triage.yaml: %v", err)
+		}
+		st.PollInterval, st.SweepInterval = 200*time.Millisecond, 200*time.Millisecond
+		return &st
+	}
+}
+
+// effectiveEnabled reads a project's effective active set through the
+// real detection-policy read (the resolver's own answer).
+func (e *detEnv) effectiveEnabled(t *testing.T, project string) []string {
+	t.Helper()
+	code, out := e.call(http.MethodGet, "/api/v1/projects/"+project+"/detection-policy", nil, "")
+	if code != http.StatusOK {
+		t.Fatalf("the effective policy of %s = %d %v", project, code, out)
+	}
+	data, _ := out["data"].(map[string]any)
+	fields, _ := data["fields"].(map[string]any)
+	enabled, _ := fields["enabled"].(map[string]any)
+	raw, _ := json.Marshal(enabled["effective"])
+	var names []string
+	_ = json.Unmarshal(raw, &names)
+	return names
+}
+
+// TestPluginDetectorGenerationEventHonoursTheDeployPlane — the final
+// seam review's finding 1 (TENANCY, blocking): the activation event
+// missed every org that enables the type through the DEPLOY config.
+// triage.yaml's fingerprint.active names the type; the resolver seeds
+// it into every project's config before any stored plane applies; the
+// enabling-orgs query looked only at the four stored planes and found
+// no candidate — so the grouping, the seed job and the effective policy
+// all enabled the type while the bump's event went to nobody: the silent
+// regroup design section 9 exists to prevent (the JS precedent never
+// needed this: the boot plane refuses js: names).
+//
+// THE REPRO, end to end over the real deploy plane: the type on
+// fingerprint.active, one project of the default org with NO stored row;
+// the effective policy reads it enabled; the respawn's bump writes the
+// audit row and ONE event for the default org with reseedProjects 1. The
+// resolver still decides per project: an org whose own stored list
+// REPLACES the deploy plane's without the type is told nothing.
+func TestPluginDetectorGenerationEventHonoursTheDeployPlane(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "test.db")
+	orgB := "org_00000000000000000000000002"
+	e := bootDetectorEnvTuned(t, dir, dbPath, nil, deployPlaneTune(t, detType), detPluginSpec{id: detPluginID, slug: detSlug, role: "primary", env: map[string]string{
+		"TESTPLUGIN_SPAWN_FILE":       filepath.Join(dir, "spawned"),
+		"TESTPLUGIN_DETECTOR_RESPAWN": "bump-generation",
+	}})
+	e.waitPluginState(detPluginID, "running")
+	const project = "demo"
+	e.ensureProject(t, project)
+	// org B's project opts out through its own stored list: a spelled
+	// enabled[] REPLACES the deploy plane's list for its projects
+	e.seedOrg(t, orgB, "orgb", "pb_deploy")
+	code, out := e.call(http.MethodPut, "/api/v1/projects/pb_deploy/settings", map[string]any{
+		"values": map[string]any{"fingerprint_policy": map[string]any{"enabled": []string{"top", "bottom"}}}}, "")
+	if code != http.StatusOK {
+		t.Fatalf("the opt-out policy save = %d %v", code, out)
+	}
+	// THE PRECONDITION, through the real read: the deploy plane enables the
+	// type where nothing is stored; the opt-out holds
+	if got := e.effectiveEnabled(t, project); strings.Join(got, ",") != "top,bottom,"+detType {
+		t.Fatalf("the deploy plane enables the type for %s (no stored row), got %v", project, got)
+	}
+	if got := e.effectiveEnabled(t, "pb_deploy"); strings.Join(got, ",") != "top,bottom" {
+		t.Fatalf("a stored list replaces the deploy plane's for its project, got %v", got)
+	}
+	pollFor(t, 20*time.Second, "the first sight to record generation 1", func() bool {
+		return e.settingValue(t, pluginGenRow) == "1"
+	})
+	if n := len(e.activationEvents(t)); n != 0 {
+		t.Fatalf("a first sight fires no event, got %d", n)
+	}
+
+	// THE RESPAWN with generation 2 (spawn 2): the audit row and ONE event
+	for _, verb := range []string{"disable", "enable"} {
+		if code, out := e.call(http.MethodPost, "/api/v1/plugins/"+detPluginID+"/"+verb, nil, ""); code != http.StatusOK {
+			t.Fatalf("%s = %d %v", verb, code, out)
+		}
+	}
+	e.waitPluginState(detPluginID, "running")
+	var events []struct{ org, payload string }
+	pollFor(t, 20*time.Second, "the bump's event", func() bool {
+		events = e.activationEvents(t)
+		return len(events) == 1
+	})
+	time.Sleep(300 * time.Millisecond)
+	if n := len(e.activationEvents(t)); n != 1 {
+		t.Fatalf("the deploy-plane-only project's org is told exactly once, got %d events", n)
+	}
+	if events[0].org != "org_00000000000000000000000001" {
+		t.Fatalf("the default org is the one told (org B opted out), got %s", events[0].org)
+	}
+	var p map[string]any
+	if err := json.Unmarshal([]byte(events[0].payload), &p); err != nil {
+		t.Fatalf("the event payload is not JSON: %v", err)
+	}
+	if p["reseedProjects"] != float64(1) || p["generationId"] != "2" || p["type"] != detType || p["displayId"] != detProducer || p["orgId"] != events[0].org {
+		t.Fatalf("the event carries the enabling count 1, the new generation, the type and the producer id, got %v", p)
+	}
+	rows := e.auditRows(t, genChangedAction)
+	if len(rows) != 1 {
+		t.Fatalf("the bump writes its audit row once, got %d", len(rows))
+	}
+	if after, _ := rows[0]["after"].(map[string]any); after["generation"] != "2" {
+		t.Fatalf("the audit row names the new generation, got %v", rows[0])
+	}
+}
+
+// --- the final seam review: a conflict loser's describe (finding 4) ------------------
+
+// TestPluginDetectorGenerationEventCountsOnlyOwnedTypes — the final
+// seam review's finding 4: the host reports every spawn's describe, a
+// conflict loser's included, and the booking counted enabling orgs over
+// ALL the detector's types — the one another plugin owns too — so those
+// admins read "N projects re-seed" while nothing re-seeds under the
+// loser. The booking keeps booking the loser's row (persisted and
+// audited) but counts orgs and projects only over the types the producer
+// OWNS at booking time (the live host's owner table). THE ORACLE: two
+// plugins declare one type, a project enables it; the loser's re-arm
+// bumps its generation and writes its audit row with NO event; the
+// owner's re-arm over the same project writes one event with the count.
+func TestPluginDetectorGenerationEventCountsOnlyOwnedTypes(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "test.db")
+	const owner, loser = "testorama.aaa", "testorama.bbb"
+	spec := func(id string) detPluginSpec {
+		return detPluginSpec{id: id, slug: detSlug, role: "primary", env: map[string]string{
+			"TESTPLUGIN_SPAWN_FILE":       filepath.Join(dir, "spawned-"+id),
+			"TESTPLUGIN_DETECTOR_RESPAWN": "bump-generation",
+		}}
+	}
+	genRow := func(id string) string { return "triage.detection.plugingen:" + id + "/" + detSlug }
+	e := bootDetectorEnv(t, dir, dbPath, nil, spec(owner), spec(loser))
+	e.waitPluginState(owner, "running")
+	e.waitPluginState(loser, "running")
+	const project = "demo"
+	e.ensureProject(t, project)
+	e.enablePluginType(t, project) // the type the OWNER serves
+	for _, id := range []string{owner, loser} {
+		pollFor(t, 20*time.Second, id+"'s first sight to record generation 1", func() bool {
+			return e.settingValue(t, genRow(id)) == "1"
+		})
+	}
+	rearm := func(id string) {
+		t.Helper()
+		for _, verb := range []string{"disable", "enable"} {
+			if code, out := e.call(http.MethodPost, "/api/v1/plugins/"+id+"/"+verb, nil, ""); code != http.StatusOK {
+				t.Fatalf("%s %s = %d %v", verb, id, code, out)
+			}
+		}
+		e.waitPluginState(id, "running")
+	}
+
+	// THE LOSER re-arms (spawn 2, generation 2): its row flips, its audit
+	// row books, and the type it does not own counts ZERO projects — no event
+	rearm(loser)
+	pollFor(t, 20*time.Second, "the loser's bump to book", func() bool {
+		return e.settingValue(t, genRow(loser)) == "2" && len(e.auditRows(t, genChangedAction)) == 1
+	})
+	time.Sleep(300 * time.Millisecond)
+	if n := len(e.activationEvents(t)); n != 0 {
+		t.Fatalf("a conflict loser's describe tells no admin: the enabling project's type is the owner's, got %d events: %+v", n, e.activationEvents(t))
+	}
+	rows := e.auditRows(t, genChangedAction)
+	after, _ := rows[0]["after"].(map[string]any)
+	if rows[0]["target"] != "plugin:"+loser || after["generation"] != "2" {
+		t.Fatalf("the loser's bump is booked and audited under its own plugin, got %+v", rows[0])
+	}
+	if orgs, _ := after["orgs"].([]any); len(orgs) != 0 {
+		t.Fatalf("the loser's audit row counts no org (it owns no type), got %v", after["orgs"])
+	}
+
+	// THE OWNER re-arms over the same project: one event, with the count
+	rearm(owner)
+	var events []struct{ org, payload string }
+	pollFor(t, 20*time.Second, "the owner's bump to tell the enabling org", func() bool {
+		events = e.activationEvents(t)
+		return len(events) == 1
+	})
+	time.Sleep(300 * time.Millisecond)
+	if n := len(e.activationEvents(t)); n != 1 {
+		t.Fatalf("the owner's bump tells the enabling org exactly once, got %d events", n)
+	}
+	var p map[string]any
+	if err := json.Unmarshal([]byte(events[0].payload), &p); err != nil {
+		t.Fatalf("the event payload is not JSON: %v", err)
+	}
+	if events[0].org != "org_00000000000000000000000001" || p["reseedProjects"] != float64(1) || p["generationId"] != "2" ||
+		p["type"] != detType || p["displayId"] != owner+"/"+detSlug {
+		t.Fatalf("the owner's event goes to the enabling org with the count, the new generation, the type and its producer id, got %v", p)
+	}
+	rows = e.auditRows(t, genChangedAction)
+	if len(rows) != 2 || rows[1]["target"] != "plugin:"+owner {
+		t.Fatalf("each bump writes its own audit row under its own plugin, got %+v", rows)
 	}
 }

@@ -377,9 +377,13 @@ not because you released a new version.
 
 On a changed generation the host writes an audit row
 (`detector.plugin.generation_changed`), tells each org's admins whose
-projects enable your type (`detector.generation.activated`), and keys
-those projects' recent failures again in the background, the same
-re-keying the JS detectors use. Facts already stored stay as they
+projects enable a type you own (`detector.generation.activated`), and
+keys those projects' recent failures again in the background, the same
+re-keying the JS detectors use. The count covers only the types you own
+when the server books the change, whether a policy row or the
+deployment's `triage.yaml` enables them. A conflict loser owns none:
+its bump books the row and tells nobody, because none of its types
+keys any project. Facts already stored stay as they
 are: the same key under a new generation hashes differently, so it
 starts a new group instead of joining the old one. A restart that
 describes the same generation changes nothing. The comparison is
