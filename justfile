@@ -1025,11 +1025,11 @@ _demo-live runs="1" non_clean="": _demo-serve
     #!/usr/bin/env bash
     set -euo pipefail
     NONCLEAN="{{ non_clean }}"
-    if [ -f .demo/agent.pid ] && kill -0 $(cat .demo/agent.pid) 2>/dev/null; then
-        echo "demo: stopping stale watcher (pid $(cat .demo/agent.pid)) from a previous run"
-        kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
-        for i in $(seq 1 40); do kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; sleep 0.25; done
-    fi
+    # A previous run's watcher pidfile: the pid is verified against THIS
+    # worktree's demo binary (argv watch) before any signal (design 6.4,
+    # RULING R11; a stale file naming a reused pid must never kill a
+    # stranger). The script's line says what it found.
+    bash scripts/stop-recorded-pid.sh .demo/agent.pid "$(pwd)/.demo/testorama" watch
     echo "demo: fresh results dir + deps"
     rm -rf examples/demo/tests/python/.allure-results && mkdir -p examples/demo/tests/python/.allure-results
     (cd examples/demo/tests/python && uv sync)
@@ -1066,13 +1066,15 @@ _demo-live runs="1" non_clean="": _demo-serve
         # — the old blind `sleep 3` raced the grep under pipefail and
         # killed the recipe at a random cycle, orphaning the watcher.
         # 30s ceiling, then fall through gracefully: the LID extract
-        # below is failure-tolerant either way.
+        # below is failure-tolerant either way. The watcher is then
+        # ended through the one verified script (TERM, a stated bound,
+        # KILL): its pidfile names THIS worktree's binary or it is left
+        # alone.
         for i in $(seq 1 120); do
             grep -q 'lifecycle=finished\|counters=' .demo/agent.log 2>/dev/null && break
             sleep 0.25
         done
-        kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
-        for i in $(seq 1 120); do kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; sleep 0.25; done
+        bash scripts/stop-recorded-pid.sh .demo/agent.pid "$(pwd)/.demo/testorama" watch
         # || true: an unbooted watcher must degrade this cycle's echo, not
         # kill the tour (pipefail + empty grep = exit 1)
         LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log 2>/dev/null | head -1 | cut -d= -f2 || true)
@@ -1098,31 +1100,40 @@ _demo-all runs="1" non_clean="":
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
         curl -sf {{ demo_base }}/api/v1/projects/demo/testruns/$LID \
         | uv run --project examples/demo/tests/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
-    @kill $(cat .demo/sse.pid) 2>/dev/null || true
+    # the SSE capture ends through the verified script too: the pid must be
+    # curl with /api/v1/events on its command line (any curl on the shared
+    # box is not enough)
+    @bash scripts/stop-recorded-pid.sh .demo/sse.pid "$(readlink -f "$(command -v curl)")" /api/v1/events
     @echo "demo: SSE sample (first frames, .demo/sse.log):"; head -6 .demo/sse.log 2>/dev/null || echo "  (no frames captured — see DEVELOPMENT.md > troubleshooting)"
     @echo "demo: done — browse the viewer URL above or stop everything with: just demo clean"
 
 # Stop the demo server (keeps .demo data — `just demo clean` wipes it).
 _demo-stop:
     #!/usr/bin/env bash
-    # Stop by PID FILE first, then by PORT: if the port is still held and
-    # the holder is OUR demo server (cmdline matches .demo/testorama),
-    # kill it — a stale pidfile must not leave a zombie serving the demo.
-    # A foreign process on the port is NEVER killed (honest error, exit 1).
-    pid=""; [ -f .demo/serve.pid ] && pid=$(cat .demo/serve.pid)
-    if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
-    sleep 0.3
-    holder=$(ss -tlnp 2>/dev/null | grep ':{{ demo_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1)
+    # Stop by PID FILE first, then by PORT. Every signal goes through
+    # scripts/stop-recorded-pid.sh, which verifies that the pid's
+    # EXECUTABLE is THIS worktree's demo binary (argv serve) before any
+    # TERM (design 6.4, RULING R11: a stale pidfile naming a reused pid
+    # must never kill a stranger, and a command line naming
+    # .demo/testorama is true of every worktree's server). A pid that is
+    # not ours is left alone and said so. The port check that follows
+    # is the fact: a port still held is either OUR server under a stale
+    # pidfile (the holder is checked the same way, through --pid, and
+    # stopped) or a foreign process, which is NEVER killed (honest
+    # error, exit 1).
+    bash scripts/stop-recorded-pid.sh .demo/serve.pid "$(pwd)/.demo/testorama" serve
+    holder=$(ss -tlnp 2>/dev/null | grep ':{{ demo_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1 || true)
     if [ -n "$holder" ]; then
-        if tr '\0' ' ' < "/proc/$holder/cmdline" 2>/dev/null | grep -q '.demo/testorama'; then
-            kill "$holder" 2>/dev/null || true; sleep 0.3
-            echo "demo: stopped stale server (pid $holder held port {{ demo_port }}; pidfile was stale)"
-        else
-            echo "demo: port {{ demo_port }} is held by pid $holder — NOT our demo process; leaving it alone" >&2
+        echo "demo: port {{ demo_port }} is still held by pid $holder after the pidfile's verdict: checking the holder the same way"
+        bash scripts/stop-recorded-pid.sh --pid "$holder" "$(pwd)/.demo/testorama" serve
+        holder=$(ss -tlnp 2>/dev/null | grep ':{{ demo_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1 || true)
+        if [ -n "$holder" ]; then
+            echo "demo: port {{ demo_port }} is held by pid $holder, which is not our demo server (the line above says what it runs): leaving it alone" >&2
             exit 1
         fi
-    elif [ -n "$pid" ]; then
-        echo "demo: stopped server (pid $pid) — data kept (.demo/)"
+        echo "demo: stopped the stale server that held port {{ demo_port }} (the pidfile did not name it; data kept, .demo/)"
+    elif [ -f .demo/serve.pid ]; then
+        echo "demo: stop done as the pidfile's line above says (data kept, .demo/)"
     else
         echo "demo: no server running"
     fi
@@ -1142,18 +1153,27 @@ _demo-restart: _demo-stop
 # Stop server/agent/SSE capture and wipe all demo state.
 [group('demo')]
 _demo-clean:
-    @for p in .demo/serve.pid .demo/agent.pid .demo/sse.pid; do \
-        if [ -f $p ]; then kill $(cat $p) 2>/dev/null || true; fi; \
-    done
+    # Every signal through the one verified script, one expectation per
+    # pidfile (RULING R11): a file naming a stranger's pid stops nothing.
+    @bash scripts/stop-recorded-pid.sh .demo/serve.pid "$(pwd)/.demo/testorama" serve
+    @bash scripts/stop-recorded-pid.sh .demo/agent.pid "$(pwd)/.demo/testorama" watch
+    @bash scripts/stop-recorded-pid.sh .demo/sse.pid "$(readlink -f "$(command -v curl)")" /api/v1/events
     # NONSTANDARD_DEMO_GUARD: .demo sometimes carries OWNER data (real
     # uploads). Refuse to wipe beyond the standard seed footprint unless
     # DEMO_FORCE=1 (the 2026-11-20 wipe lesson; web/scripts/demo-seed.sh
-    # carries the same guard).
-    @if [ -d .demo ] && [ -z "$DEMO_FORCE" ]; then \
-        DBSZ=$$(du -m .demo/testorama.db 2>/dev/null | cut -f1); DBSZ=$${DBSZ:-0}; \
-        BLOBSZ=$$(du -m .demo/data 2>/dev/null | cut -f1); BLOBSZ=$${BLOBSZ:-0}; \
-        if [ "$$DBSZ" -gt 8 ] || [ "$$BLOBSZ" -gt 64 ]; then \
-            echo "demo guard: .demo carries $${DBSZ}MB db + $${BLOBSZ}MB blobs (beyond the standard seed)."; \
+    # carries the same guard). Two pre-existing defects fixed here with
+    # the seed's (design 6.5): `$$` is NOT an escape in just (1.40 passes
+    # it through, so `sh` read `DBSZ=<pid>(du ...)` and the recipe died
+    # with a syntax error whenever .demo/ existed: the guard never ran;
+    # and just runs these lines under `sh -cu`, where a bare $DEMO_FORCE
+    # unset dies as "parameter not set", so it is read as ${DEMO_FORCE:-}),
+    # and `du -m <dir>` prints one line per subdirectory, so the sizes
+    # are read with `du -sm`, one line, the total.
+    @if [ -d .demo ] && [ -z "${DEMO_FORCE:-}" ]; then \
+        DBSZ=$(du -sm .demo/testorama.db 2>/dev/null | cut -f1); DBSZ=${DBSZ:-0}; \
+        BLOBSZ=$(du -sm .demo/data 2>/dev/null | cut -f1); BLOBSZ=${BLOBSZ:-0}; \
+        if [ "$DBSZ" -gt 8 ] || [ "$BLOBSZ" -gt 64 ]; then \
+            echo "demo guard: .demo carries ${DBSZ}MB db + ${BLOBSZ}MB blobs (beyond the standard seed)."; \
             echo "This looks like real data. Set DEMO_FORCE=1 to wipe it anyway."; \
             exit 1; \
         fi; \
@@ -1497,7 +1517,9 @@ dogfood-loop: build
 # Stop the dogfood server and wipe its state (results dir is kept).
 [group('dogfood')]
 dogfood-clean:
-    @if [ -f .dogfood/serve.pid ]; then kill $(cat .dogfood/serve.pid) 2>/dev/null || true; fi
+    # the pid is verified against this checkout's bin/testorama (argv serve)
+    # before any signal (RULING R11)
+    @bash scripts/stop-recorded-pid.sh .dogfood/serve.pid "$(pwd)/bin/testorama" serve
     @rm -rf .dogfood
     @echo "dogfood: removed .dogfood/"
 
@@ -1553,7 +1575,13 @@ _journey-serve:
         sleep 0.25; \
     done; \
     echo "journey: server did not become ready — check .journey/serve.log" >&2; exit 1
-    @DEMO_BASE={{ journey_base }} DEMO_DB=.journey/testorama.db DEMO_DIR=.journey bash web/scripts/demo-seed.sh
+    # DEMO_FORCE=1 (design 6.5, RULING R9): .journey/ is THIS recipe's own
+    # scratch state (law L5: the fixture owns its resources), recreated by
+    # `just journey-clean` and grown by design ("data kept", below), so no
+    # owner data can be in it. The seed's guard is written for the
+    # OWNER'S .demo/ and would otherwise refuse the scratch seed once the
+    # scratch directory grew past the guard's sizes.
+    @DEMO_FORCE=1 DEMO_BASE={{ journey_base }} DEMO_DB=.journey/testorama.db DEMO_DIR=.journey bash web/scripts/demo-seed.sh
     @bash web/tests/journey/seed-journey.sh {{ journey_base }}
 
 # The journey suite (layer 1, hard gate): ~15 user journeys against the
@@ -1565,7 +1593,12 @@ journey: _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
     cd web && pnpm install --frozen-lockfile
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts
+    # scale.e2e.ts is NOT in this gate (RULING R6): its probe refuses by
+    # design on a busy box, which is a verdict about the box, not a
+    # product red. It runs alone, by hand on a quiet box: `just scale`.
+    # (The filter is a negative lookahead on the file's path: Playwright's
+    # positional filters are regular expressions.)
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)'
 
 # Stop the journey server (keeps .journey/ data — `just journey-clean`
 # wipes it; a fresh seed happens on the next `just journey`).
@@ -1573,21 +1606,28 @@ journey: _journey-serve
 _journey-stop:
     #!/usr/bin/env bash
     set -euo pipefail
-    pid=""
-    if [ -f .journey/serve.pid ]; then pid=$(cat .journey/serve.pid); fi
-    if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
-    sleep 0.3
+    # Every signal through scripts/stop-recorded-pid.sh: the pidfile's pid
+    # must be THIS worktree's .journey/testorama (argv serve), and a port
+    # still held afterwards is either ours under a stale pidfile (the
+    # holder checked the same way through --pid, then stopped) or a
+    # foreign process, which is NEVER killed (design 6.4, RULING R11;
+    # the old cmdline substring matched every worktree's server, since
+    # the server runs as ./.journey/testorama).
+    bash scripts/stop-recorded-pid.sh .journey/serve.pid "$(pwd)/.journey/testorama" serve
     holder=$(ss -tlnp 2>/dev/null | grep ':{{ journey_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1 || true)
     if [ -n "$holder" ]; then
-        if tr '\0' ' ' < "/proc/$holder/cmdline" 2>/dev/null | grep -q '.journey/testorama'; then
-            kill "$holder" 2>/dev/null || true; sleep 0.3
-            echo "journey: stopped stale server (pid $holder held port {{ journey_port }})"
-        else
-            echo "journey: port {{ journey_port }} is held by pid $holder — NOT our journey server; leaving it alone" >&2
+        echo "journey: port {{ journey_port }} is still held by pid $holder after the pidfile's verdict: checking the holder the same way"
+        bash scripts/stop-recorded-pid.sh --pid "$holder" "$(pwd)/.journey/testorama" serve
+        holder=$(ss -tlnp 2>/dev/null | grep ':{{ journey_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1 || true)
+        if [ -n "$holder" ]; then
+            echo "journey: port {{ journey_port }} is held by pid $holder, which is not our journey server (the line above says what it runs): leaving it alone" >&2
             exit 1
         fi
+        echo "journey: stopped the stale server that held port {{ journey_port }} (the pidfile did not name it)"
+    elif [ -f .journey/serve.pid ]; then
+        echo "journey: stop done as the pidfile's line above says (data kept, .journey/)"
     else
-        echo "journey: stopped server (pid ${pid:-none}) — data kept (.journey/)"
+        echo "journey: no server running (data kept, .journey/)"
     fi
     rm -f .journey/serve.pid
 
@@ -1595,6 +1635,56 @@ _journey-stop:
 journey-clean: _journey-stop
     @rm -rf .journey
     @echo "journey: removed .journey/"
+
+# THE SCALE FAMILY (openspec add-test-strategy, task 5.6; design 7.5,
+# RULINGS R6 and R7; spec journey-battery "The scale family states its
+# precondition"): the 10k proof of web/tests/journey/scale.e2e.ts runs
+# HERE, by hand on a quiet box, and never in the journey gate (the
+# `journey` recipe filters the file out). Three steps:
+#   1. THE FLOOR: the main thread's idle floor, measured on the scratch
+#      server's own page before anything is seeded or run
+#      (web/tests/journey/scale-floor.mjs: the probe's own number, the
+#      mean rAF delta of an idle page at 1x and at 4x, the probe's three
+#      attempts). Above the family's bound (22ms, the probe's refusal
+#      line) the scroll deltas cannot be sampled honestly: the recipe
+#      reports "not measurable on this box now" with the floors and the
+#      load, and exits 0, having failed nothing (a scheduled quiet run
+#      is deferred, design 18).
+#   2. THE SEED (RULING R7): the fixtures are seeded by the recipe before
+#      the tests, idempotently and gap-aware (seed-journey.sh --scale),
+#      with a progress line; no timed test waits on a compile. A second
+#      run finds nothing to do and says so.
+#   3. THE PROBE: the family alone, on the seeded scratch server. A
+#      measured breach fails naming the surface and the measurement.
+#      The probe's own refusal inside a test (a box that turned busy
+#      mid-run) is a skip that reports the floor it measured.
+
+# The scale family by hand on a quiet box: the idle floor first, the fixtures seeded, then the 10k probe alone.
+[group('verify')]
+scale: _journey-serve
+    #!/usr/bin/env bash
+    set -euo pipefail
+    (cd web && pnpm install --frozen-lockfile)
+    # 1/3 the floor. The script prints one line: <floor@1x> <floor@4x> <verdict>.
+    # A script failure (no browser, no scratch server, a project without
+    # runs) is a tooling or precondition error, not a verdict: the script
+    # says which on stderr, and it fails the recipe.
+    floors=$(cd web && TOR_JOURNEY_BASE={{ journey_base }} node tests/journey/scale-floor.mjs) \
+        || { echo "scale: the idle floor could not be measured: scale-floor.mjs's line above says why (no browser, no scratch server at {{ journey_base }}, or a project without runs)" >&2; exit 1; }
+    read -r floor1x floor4x verdict <<<"$floors"
+    echo "scale: idle floor ${floor1x}ms @1x, ${floor4x}ms @4x (the family's bound: 22ms, the probe's own refusal line; loadavg $(cut -d' ' -f1-3 /proc/loadavg) on $(nproc) cores)"
+    if [ "$verdict" != measurable ]; then
+        echo "scale: not measurable on this box now: the idle floor is above the bound, so the scroll probe could not sample an honest number. Failing nothing; run again on a quiet box."
+        exit 0
+    fi
+    # 2/3 the seed (idempotent; its progress lines are its own). A failed
+    # upload stops the recipe here, exit 1 naming the count and the kept
+    # directories: the fixture would be short, and the family must not
+    # measure a short list.
+    bash web/tests/journey/seed-journey.sh {{ journey_base }} --scale
+    # 3/3 the probe: the family alone
+    cd web
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts scale.e2e.ts
 
 ### audit ### — the frontend audit sweep (openspec: add-frontend-audit)
 #

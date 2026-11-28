@@ -1,12 +1,20 @@
 # NONSTANDARD_DEMO_GUARD: .demo sometimes carries OWNER data (uploads the
 # team imported). A seed/clean that would wipe it must be refused unless
 # DEMO_FORCE=1. Standard seed footprint: DB < 8MB, blobs < 64MB.
+# Each size is read as ONE number, the directory's total (du -sm):
+# `du -m <dir>` printed one line per subdirectory with the total LAST,
+# so `cut -f1` of it yielded several numbers and the comparison errored
+# ("integer expression expected"), which made the `if` false and the
+# guard pass silently, for the owner's .demo/ as much as for any other
+# directory; `head -1` of that listing would have compared a
+# SUBDIRECTORY's size instead (openspec add-test-strategy, design 6.5,
+# RULING R9). The message names the directory it measured.
 GUARD_DIR="${DEMO_DIR:-.demo}"
 if [ -d "$GUARD_DIR" ] && [ -z "$DEMO_FORCE" ]; then
-  DBSZ=$(du -m "$GUARD_DIR/testorama.db" 2>/dev/null | cut -f1); DBSZ=${DBSZ:-0}
-  BLOBSZ=$(du -m "$GUARD_DIR/data" 2>/dev/null | cut -f1); BLOBSZ=${BLOBSZ:-0}
+  DBSZ=$(du -sm "$GUARD_DIR/testorama.db" 2>/dev/null | cut -f1); DBSZ=${DBSZ:-0}
+  BLOBSZ=$(du -sm "$GUARD_DIR/data" 2>/dev/null | cut -f1); BLOBSZ=${BLOBSZ:-0}
   if [ "$DBSZ" -gt 8 ] || [ "$BLOBSZ" -gt 64 ]; then
-    echo "demo guard: .demo carries ${DBSZ}MB db + ${BLOBSZ}MB blobs (beyond the standard seed)."
+    echo "demo guard: $GUARD_DIR carries ${DBSZ}MB db + ${BLOBSZ}MB blobs (beyond the standard seed)."
     echo "This looks like real data. Set DEMO_FORCE=1 to wipe it anyway."
     exit 1
   fi
@@ -33,12 +41,11 @@ fi
 #   demo-seed.sh reset      stop the demo server, wipe .demo state,
 #                           restart it, seed from scratch
 #
-# Requires: the demo server (just demo-serve) + python3 (JSON, sqlite).
+# Requires: the demo server (just demo serve) + python3 (JSON, sqlite).
 set -euo pipefail
 
 BASE="${DEMO_BASE:-http://127.0.0.1:8080}"
 DB="${DEMO_DB:-.demo/testorama.db}"
-PIDFILE=".demo/serve.pid"
 PROJECT=demo
 
 say() { echo "seed: $*"; }
@@ -47,12 +54,19 @@ reset_mode=0
 [ "${1:-}" = "reset" ] && reset_mode=1
 
 if [ "$reset_mode" = 1 ]; then
-  if [ -f "$PIDFILE" ]; then
-    kill "$(cat "$PIDFILE")" 2>/dev/null || true
-    for _ in $(seq 1 40); do kill -0 "$(cat "$PIDFILE")" 2>/dev/null || break; sleep 0.25; done
-  fi
+  # Stop through the recipe, which ends the recorded server through
+  # scripts/stop-recorded-pid.sh (design 6.4 site 8: the pid must be
+  # $(pwd)/.demo/testorama with argv serve, or it is left alone and said
+  # so) and, when the pidfile is stale, checks the port's holder the
+  # same way. A bare kill of the pidfile's pid missed a server holding
+  # the port under a stale file: its database was then deleted under it
+  # and the restart could not bind.
+  just demo stop
   rm -f "$DB" "$DB-shm" "$DB-wal"
-  just demo-serve >/dev/null
+  # the dispatcher's name: `just demo-serve` has not existed since the
+  # recipe became `_demo-serve` (the reset mode died here on "Justfile
+  # does not contain recipe `demo-serve`")
+  just demo serve >/dev/null
 fi
 
 curl -sf "$BASE/healthz" >/dev/null || { echo "seed: demo server not reachable at $BASE — run: just demo-serve" >&2; exit 1; }

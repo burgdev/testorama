@@ -1,8 +1,19 @@
 /**
  * THE SCALE PROBE (openspec add-web-scale, task 5): the 10k proof on
- * the demo-data oracle — the examples-huge project (10,000 cases, the
+ * the demo-data oracle - the examples-huge project (10,000 cases, the
  * owner's own fixture shape: `go run ./examples/synthetic/gen
- * -results 10000`, seeded here on first run, idempotent after).
+ * -results 10000`).
+ *
+ * WHERE IT RUNS (openspec add-test-strategy, design 7.5, RULINGS R6 and
+ * R7): by hand on a quiet box, through `just scale`, never in the
+ * journey gate (the `journey` recipe filters this file out). The recipe
+ * measures the main thread's idle floor FIRST (scale-floor.mjs) and
+ * refuses the run, failing nothing, when the floor is above the
+ * family's bound; it seeds the fixtures (seed-journey.sh --scale:
+ * idempotent, gap-aware, before any timed test, so no test waits on a
+ * compiler); then it runs this file alone. A box that turns busy
+ * mid-run makes the probe SKIP with the floor it measured (the quiet
+ * precondition below): a verdict about the box, never a product red.
  *
  * What the owner asked (2026-11-22, verbatim): "Load on scroll. Show
  * actual numbers in the status, like on testrun. Is it not possible to
@@ -30,18 +41,9 @@
  *      shared dev box's throttled floor IS the 16.7ms budget, so the
  *      strict per-frame gate at 4x is unmeasurable noise there).
  */
-import { execFile, execFileSync } from 'node:child_process'
-import { rm } from 'node:fs/promises'
-import { join } from 'node:path'
-import { promisify } from 'node:util'
 import type { Page } from '@playwright/test'
 import { test, expect, appReady } from './helpers'
 
-const execFileP = promisify(execFile)
-
-const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
-/** the repo root (web/tests/journey → root) */
-const ROOT = join(import.meta.dirname, '..', '..', '..')
 const SCALE_PROJECT = 'examples-huge'
 const SCALE_TARGET = 10_000
 /** THE RUNS FIXTURE (the opus fix round): a SECOND project seeded with
@@ -53,150 +55,6 @@ const SCALE_TARGET = 10_000
  *  pages and ~70k px of table — a list that MUST window. */
 const SCALE_RUNS_PROJECT = 'examples-huge-runs'
 const SCALE_RUNS_TARGET = 2000
-/** per series run: one small stable-universe slice (-series keeps the
- *  same tests across -run indices; JSON-only keeps the seed quick) */
-const SERIES_RESULTS = 40
-/** the synthetic fixture's attachment budget: ~20MB keeps the one-shot
- *  upload quick while every result still carries its KB log + CSV */
-const SCALE_BUDGET_BYTES = 20 * 1024 * 1024
-
-/** seed the runs-list fixture: SCALE_RUNS_TARGET small series runs over
- *  one stable test universe, generated + uploaded through the same
- *  public CLI the 10k case fixture uses. GAP-AWARE idempotency: collect
- *  the refs that exist (paged through the list's own keyset plane) and
- *  seed exactly the missing ones — resume-from-newest alone skips holes
- *  an interrupted seed leaves below the high-water mark; each run's
- *  scratch dir is removed as its upload lands */
-async function seedSeriesRuns() {
-  const existing = new Set<string>()
-  let after: string | undefined
-  do {
-    const url = new URL(`/api/v1/projects/${SCALE_RUNS_PROJECT}/testruns`, BASE)
-    url.searchParams.set('limit', '1000')
-    url.searchParams.set('order', 'created:desc')
-    if (after) url.searchParams.set('after', after)
-    const res = await fetch(url)
-    if (!res.ok) break
-    const body = (await res.json()) as {
-      data?: { externalRef?: string }[]
-      links?: { next?: string }
-    }
-    for (const r of body.data ?? []) if (r.externalRef) existing.add(r.externalRef)
-    const next = body.links?.next
-    after = next
-      ? (new URLSearchParams(new URL(next, BASE).search).get('after') ?? undefined)
-      : undefined
-  } while (after && existing.size < SCALE_RUNS_TARGET * 2)
-  const missing: number[] = []
-  for (let n = 1; n <= SCALE_RUNS_TARGET; n++) {
-    if (!existing.has(`scale-series-${n}`)) missing.push(n)
-  }
-  if (!missing.length) return
-  const outDir = (n: number) => join(ROOT, '.journey', `scale-series-${n}`)
-  const run = (args: string[]) => execFileP(args[0]!, args.slice(1), { cwd: ROOT }).then(
-    () => undefined,
-  )
-  // THROUGHPUT (measured on the journey server): a single upload lands
-  // in ~250ms, but EIGHT in flight collapse to ~2.2s each — the sqlite
-  // writer serializes the batch transactions and contention loses 9×
-  // — so uploads run SEQUENTIAL (~6-8 min one-time), and only the LOCAL
-  // generation parallelizes (compile-cache-bound, not server-bound)
-  const genPool = async (job: (n: number) => Promise<void>) => {
-    let next = 0
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        for (;;) {
-          const n = missing[next++]
-          if (n === undefined) return
-          await job(n)
-        }
-      }),
-    )
-  }
-  await genPool((n) =>
-    // pi-lens-ignore: TS2345
-    run([
-      'go', 'run', './examples/synthetic/gen',
-      '-series', 'scale-series',
-      '-run', String(n),
-      '-results', String(SERIES_RESULTS),
-      '-seed', '7',
-      '-image-every', '0',
-      '-video-every', '0',
-      '-budget', String(1024 * 1024),
-      '-quiet', '-force',
-      '-out', outDir(n),
-    ]),
-  )
-  for (const n of missing) {
-    await run([
-      join('.journey', 'testorama'),
-      'upload',
-      '--api-url', BASE,
-      '--project', SCALE_RUNS_PROJECT,
-      '--testrun-ref', `scale-series-${n}`,
-      '--results-dir', outDir(n),
-    ])
-    await rm(outDir(n), { recursive: true, force: true })
-  }
-  // sweep any scratch dirs a previously interrupted seed left behind
-  for (let n = 1; n <= SCALE_RUNS_TARGET; n++) await rm(outDir(n), { recursive: true, force: true })
-}
-
-/** THE SEED (idempotent, ~1-3 min the first time): the case oracle
- *  (examples-huge at 10k) + the runs fixture (examples-huge-runs at
- *  2k series runs). Runs as the battery's first SERIAL test — the
- *  beforeAll hook is bound to the config's 30s, far under a cold
- *  seed, and a seed test carries its own honest timeout. */
-test('seed the 10k cases + the 2k runs fixtures', async () => {
-  test.setTimeout(900_000)
-  let casesSeeded = false
-  const res = await fetch(`${BASE}/api/v1/projects/${SCALE_PROJECT}/testcases?limit=1`)
-  if (res.ok) {
-    const body = (await res.json()) as { page?: { total?: number } }
-    casesSeeded = (body.page?.total ?? 0) >= SCALE_TARGET
-  }
-  if (!casesSeeded) {
-    // generate + upload (first run only; state lives in .journey/)
-    const out = join(ROOT, '.journey', 'scale-results')
-    execFileSync(
-      'go',
-      [
-        'run',
-        './examples/synthetic/gen',
-        '-results',
-        String(SCALE_TARGET),
-        '-seed',
-        '7',
-        '-budget',
-        String(SCALE_BUDGET_BYTES),
-        '-force',
-        '-out',
-        out,
-      ],
-      { cwd: ROOT, stdio: 'inherit' },
-    )
-    execFileSync(
-      'go',
-      [
-        'run',
-        './cmd/testorama',
-        'upload',
-        '--api-url',
-        BASE,
-        '--project',
-        SCALE_PROJECT,
-        '--testrun-ref',
-        'huge-10000-journey',
-        '--results-dir',
-        out,
-      ],
-      { cwd: ROOT, stdio: 'inherit' },
-    )
-  }
-  // the runs-list fixture (own project — the case oracle stays exact)
-  await seedSeriesRuns()
-})
 
 /** the walk's end state, gated on the REAL signal: the container's
  *  data-loaded reaches the match set's total. The walk note alone
@@ -251,8 +109,9 @@ async function scrollFrameStats(
       // REFUSAL TO MEASURE: when the floor itself is blown (a parallel
       // lane's suite is stealing CPU — measured 32.5ms against the usual
       // 16.4), the harness cannot sample frame deltas at all and every
-      // number after it lies; re-sample up to 3×, then fail honestly
-      // with a 'box too busy' error instead of a fake gate number
+      // number after it lies; re-sample up to 3×, then refuse honestly
+      // with a 'box too busy' error (the caller turns it into a skip that
+      // reports the floor: a verdict about the box, never a red)
       let idleMean = Number.POSITIVE_INFINITY
       for (let attempt = 0; attempt < 3; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 2000))
@@ -347,13 +206,24 @@ interface FrameStats {
 async function assertScrollBudget(page: Page, scrollerSel: string, label: string) {
   // one honest retry: a transient load spike fails the FIRST measurement
   // with the explicit 'box too busy' refusal — measured gates deserve a
-  // second chance after the spike, not a lucky rerun by hand
+  // second chance after the spike, not a lucky rerun by hand. THE QUIET
+  // PRECONDITION (R6's shape): a floor still above the bound after the
+  // retry is a verdict about the box, not about the surface, so the test
+  // SKIPS and reports the floor it measured (never a red; the recipe
+  // measured the floor first and refused the run on a busy box, and this
+  // covers a box that turned busy mid-run)
   const stats = async () => {
     for (let attempt = 1; ; attempt++) {
       try {
         return await scrollFrameStats(page, scrollerSel)
       } catch (err) {
-        if (attempt >= 2 || !String(err).includes('box too busy')) throw err
+        if (!String(err).includes('box too busy')) throw err
+        if (attempt >= 2) {
+          test.skip(
+            true,
+            `scale: not measurable on this box now (${label}): ${String(err).split('\n')[0]}`,
+          )
+        }
         await page.waitForTimeout(10_000)
       }
     }
@@ -569,7 +439,19 @@ test.describe.serial('the 10k scale proof (add-web-scale)', () => {
   })
 
   test('the flat runs list: fetch-all, windowed rows, 60fps @ 4x', async ({ page, clean }) => {
-    test.setTimeout(180_000)
+    // THE BUDGET (law L3, widened 2026-11-28 from 180 s): what it proves is
+    // the probe's own protocol at its measured quiet-box pace, not the
+    // product. Per sampling (scrollFrameStats): the floor, up to three
+    // samples 2 s apart (9 s), then four sweeps of at most 240 one-frame
+    // steps: 17 s at the measured 16.7 ms cadence (1x) and about 50 s at
+    // the measured 44 to 50 ms cadence (4x on the 2k list, p95 83). Each
+    // rung's one honest retry adds a sampling and a 10 s pause: 62 s at
+    // 1x plus 110 s at 4x, 172 s, plus the walk and the window checks
+    // (under 30 s): about 200 s at the worst case. Measured on a quiet
+    // box: this leg 168 s with one 1x retry, inside its old 180 s budget
+    // by 12 s; the cards leg over 180 s, timed out inside its 4x rung.
+    // 300 s is that worst case plus half again.
+    test.setTimeout(300_000)
     await page.goto(`/projects/${SCALE_RUNS_PROJECT}/testruns`)
     await appReady(page)
     // THE WALK settles: the subtitle carries the server total, then the
@@ -603,7 +485,11 @@ test.describe.serial('the 10k scale proof (add-web-scale)', () => {
   })
 
   test('the runs cards grid windows too (the same list, the grid shape)', async ({ page, clean }) => {
-    test.setTimeout(180_000)
+    // THE BUDGET: the runs-list leg's arithmetic above (the same protocol
+    // over the grid, the heavier frames); 300 s, its worst case plus half
+    // again. At the old 180 s this leg timed out inside its 4x rung on a
+    // quiet box (2026-11-28), a red about the clock, not the surface.
+    test.setTimeout(300_000)
     await page.goto(`/projects/${SCALE_RUNS_PROJECT}/testruns`)
     await appReady(page)
     const subtitle = page.locator('[data-testid="testruns-subtitle"]')

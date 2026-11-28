@@ -24,16 +24,163 @@
 # does not exist yet (create answers 200 instead of 201) — re-running
 # the journey recipe never duplicates.
 #
-# Usage: bash web/tests/journey/seed-journey.sh [BASE]
+# Usage: bash web/tests/journey/seed-journey.sh [BASE] [--scale]
 #   BASE defaults to http://127.0.0.1:8891 (the journey scratch server)
+#   --scale seeds ONLY the scale family's fixtures (the recipe `just
+#   scale` calls it so; the block below says what and how) and nothing
+#   else.
+#   SCALE_SERIES=<n>  test-only, with --scale: the series fixture is n
+#                     runs instead of 2,000 (the failed-upload oracle
+#                     drives the loop on three). Never for a family
+#                     run: the probe measures the 2,000-run list.
 set -euo pipefail
 
-BASE="${1:-${TOR_JOURNEY_BASE:-http://127.0.0.1:8891}}"
+BASE=""
+scale=0
+for arg in "$@"; do
+  case "$arg" in
+    --scale) scale=1 ;;
+    *) BASE="$arg" ;;
+  esac
+done
+BASE="${BASE:-${TOR_JOURNEY_BASE:-http://127.0.0.1:8891}}"
 PROJECT=demo
 
 say() { echo "journey-seed: $*"; }
 
 curl -sf "$BASE/healthz" >/dev/null || { echo "journey-seed: server not reachable at $BASE" >&2; exit 1; }
+
+# ── the scale fixtures (just scale; openspec add-test-strategy task 5.6, RULING R7) ─
+# The fixtures of web/tests/journey/scale.e2e.ts, seeded HERE by the
+# recipe before any timed test runs (a test that seeds waits on a
+# compiler inside its own clock: design 7.1, row 18):
+#   huge-10000-journey  examples-huge: ONE run of 10,000 cases
+#   scale-series-1..N   examples-huge-runs: 2,000 small series runs over
+#                       one stable test universe (40 results each)
+# Idempotent and gap-aware: the refs that exist are collected through
+# the list's own keyset plane and exactly the missing ones are made, so
+# an interrupted seed resumes below the high-water mark and a second
+# run has nothing to do (and says so). Progress: a line per hundred
+# runs. Throughput (measured on the journey server, 2026-11-28, a
+# quiet box): the first hundred uploads land at about one a second, and
+# the cost GROWS with the project's run count (the last hundred of the
+# two thousand took 292 s), so the one-time seed is about 45 min, not
+# the 6 to 8 the old in-test seed promised; uploads run SEQUENTIAL (eight
+# in flight collapse to ~2.2 s each: the sqlite writer serializes the
+# batch transactions) and only the local generation runs four at a
+# time. The scratch lives under .journey/ (the recipe's own,
+# wiped by `just journey-clean`); each run's directory is removed as its
+# upload lands, and ONLY then: a FAILED upload keeps its directory (the
+# leftover sweep never touches it), the seed exits 1 naming the count
+# and the directories kept, and the next run retries exactly those
+# refs. A short fixture must stop the recipe there: the family would
+# otherwise measure a list that is not the 2,000-run one and report it
+# as that. The uploads go through the scratch binary _journey-serve
+# built (.journey/testorama), so nothing here compiles the product.
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+SCALE_PROJECT=examples-huge
+SCALE_TARGET=10000
+SCALE_REF=huge-10000-journey
+SCALE_BUDGET=$((20 * 1024 * 1024))
+SCALE_RUNS_PROJECT=examples-huge-runs
+SCALE_RUNS_TARGET="${SCALE_SERIES:-2000}"
+SCALE_SERIES_RESULTS=40
+
+scale_seed() {
+  local bin="$ROOT/.journey/testorama" gen="$ROOT/.journey/scale-gen" t0=$SECONDS
+  local total n i=0 failed=()
+  [ -x "$bin" ] || { say "scale: $bin is missing (the recipe builds it: just _journey-serve)" >&2; exit 1; }
+  case "$SCALE_RUNS_TARGET" in ''|*[!0-9]*|0)
+    say "scale: SCALE_SERIES must be a positive number of series runs (got '$SCALE_RUNS_TARGET')" >&2; exit 1 ;;
+  esac
+  # 1. the case oracle: 10,000 cases in examples-huge (one run)
+  total=$({ curl -sf "$BASE/api/v1/projects/$SCALE_PROJECT/testcases?limit=1" \
+      | python3 -c 'import json,sys; print((json.load(sys.stdin).get("page") or {}).get("total") or 0)'; } 2>/dev/null) || total=0
+  case "$total" in ''|*[!0-9]*) total=0 ;; esac
+  if [ "$total" -ge "$SCALE_TARGET" ]; then
+    say "$SCALE_PROJECT: $total cases present (the $SCALE_TARGET-case run $SCALE_REF): nothing to do"
+  else
+    say "$SCALE_PROJECT: seeding the $SCALE_TARGET cases ($SCALE_REF): generating under .journey/scale-results"
+    go -C "$ROOT" build -o "$gen" ./examples/synthetic/gen
+    "$gen" -results "$SCALE_TARGET" -seed 7 -budget "$SCALE_BUDGET" -quiet -force -out "$ROOT/.journey/scale-results"
+    say "$SCALE_PROJECT: uploading the $SCALE_TARGET cases"
+    "$bin" upload --api-url "$BASE" --project "$SCALE_PROJECT" --testrun-ref "$SCALE_REF" \
+      --results-dir "$ROOT/.journey/scale-results" >/dev/null
+    say "$SCALE_PROJECT: $SCALE_TARGET cases seeded ($SCALE_REF) in $((SECONDS - t0))s"
+  fi
+  # 2. the runs fixture: exactly the missing series runs
+  local list; list=$(mktemp "${TMPDIR:-/tmp}/scale-seed.XXXXXX")
+  python3 - "$BASE" "$SCALE_RUNS_PROJECT" "$SCALE_RUNS_TARGET" >"$list" <<'PY'
+import json, sys, urllib.request
+from urllib.parse import urlparse, parse_qs
+base, project, target = sys.argv[1], sys.argv[2], int(sys.argv[3])
+existing, after = set(), None
+while True:
+    url = f"{base}/api/v1/projects/{project}/testruns?limit=1000&order=created:desc"
+    if after:
+        url += "&after=" + after
+    try:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            body = json.load(r)
+    except Exception:
+        break  # the project does not exist yet, or the list refused: nothing exists
+    for run in body.get("data") or []:
+        if run.get("externalRef"):
+            existing.add(run["externalRef"])
+    nxt = (body.get("links") or {}).get("next")
+    after = parse_qs(urlparse(nxt).query).get("after", [None])[0] if nxt else None
+    if not after or len(existing) >= target * 2:
+        break
+for n in range(1, target + 1):
+    if f"scale-series-{n}" not in existing:
+        print(n)
+PY
+  local missing=()
+  mapfile -t missing <"$list"
+  rm -f "$list"
+  if [ "${#missing[@]}" -eq 0 ]; then
+    say "$SCALE_RUNS_PROJECT: $SCALE_RUNS_TARGET runs present: nothing to do"
+    return
+  fi
+  say "$SCALE_RUNS_PROJECT: ${#missing[@]} of $SCALE_RUNS_TARGET runs to seed: generating four at a time under .journey/scale-series-<n>"
+  go -C "$ROOT" build -o "$gen" ./examples/synthetic/gen
+  printf '%s\n' "${missing[@]}" | xargs -P 4 -I{} "$gen" -series scale-series -run {} \
+    -results "$SCALE_SERIES_RESULTS" -seed 7 -image-every 0 -video-every 0 -budget 1048576 -quiet -force \
+    -out "$ROOT/.journey/scale-series-{}"
+  say "$SCALE_RUNS_PROJECT: uploading one by one (about 250 ms each)"
+  for n in "${missing[@]}"; do
+    if "$bin" upload --api-url "$BASE" --project "$SCALE_RUNS_PROJECT" --testrun-ref "scale-series-$n" \
+        --results-dir "$ROOT/.journey/scale-series-$n" >/dev/null; then
+      # the sweep of a directory whose upload landed: at once
+      rm -rf "$ROOT/.journey/scale-series-$n"
+    else
+      failed+=("$n")
+      say "scale-series-$n: upload FAILED (its directory is kept under .journey; the next run retries exactly this ref)"
+    fi
+    i=$((i + 1))
+    [ $((i % 100)) -eq 0 ] && say "$SCALE_RUNS_PROJECT: $i/${#missing[@]} uploads attempted, ${#failed[@]} failed ($((SECONDS - t0))s)"
+  done
+  if [ "${#failed[@]}" -gt 0 ]; then
+    # The recipe must stop HERE: the fixture is short, and the family
+    # would measure a list that is not the 2,000-run one. The leftover
+    # sweep below does not run: it matches every scale-series-*
+    # directory, a failed one's included, and the line above just
+    # promised the directory is kept.
+    local shown=("${failed[@]:0:20}") more=""
+    [ "${#failed[@]}" -gt 20 ] && more=" and $(( ${#failed[@]} - 20 )) more (each has its line above)"
+    say "$SCALE_RUNS_PROJECT: ${#failed[@]} of $i uploads FAILED in $((SECONDS - t0))s: the fixture is SHORT by ${#failed[@]} run(s); the directories are kept under .journey: ${shown[*]/#/scale-series-}$more. A re-run (just scale) seeds exactly these and nothing else." >&2
+    exit 1
+  fi
+  # the sweep: scratch dirs an interrupted seed left behind (an upload
+  # that landed, its removal not). Reached only with every upload landed.
+  find "$ROOT/.journey" -maxdepth 1 -type d -name 'scale-series-*' -exec rm -rf {} +
+  say "$SCALE_RUNS_PROJECT: seeded ${#missing[@]} runs in $((SECONDS - t0))s"
+}
+
+if [ "$scale" = 1 ]; then
+  scale_seed
+  exit 0
+fi
 
 # create_testrun <ref> <title> → echoes id; rc 0 if newly created
 create_testrun() {
