@@ -250,11 +250,15 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       returns within two seconds and no `sleep` of the group remains;
       and a `-race` run of the package reports no data race in a
       cleanup.
-- [ ] 4.1b THE SAME SHAPES BEYOND THE FIXTURE (design 6.1; zone E
-      widened; found by the lane that did task 4.1, sorted by its
-      review, and counted twice by the spot check: FOURTEEN SITES,
-      EIGHTEEN NAMED LINES, sixteen `Wait()` calls and two blocking
-      receives, at `a29ac034`). Each site is cited by the function it sits in and
+- [x] 4.1b THE SAME SHAPES BEYOND THE FIXTURE (LANDED b70c85ee; a
+      fallback review by mutation APPROVED it and corrected the count:
+      TWENTY named lines, sixteen `Wait()` calls and FOUR blocking
+      receives, three in cleanups and one in a test body of the fixture
+      itself, TestE2EWatchJournalRestart, so FIFTEEN sites were
+      converted: fourteen beyond the fixture and one in it) (design 6.1;
+      zone E widened; found by the lane that did task 4.1, sorted by its
+      review, and counted twice by the spot check: FOURTEEN SITES
+      beyond the fixture, at `a29ac034`). Each site is cited by the function it sits in and
       its shape; the lines are pinned to `a29ac034` and will drift.
       (a) THE DOUBLE-WAIT HAZARD, two cleanups in
       `cmd/testorama/testo_e2e_test.go`: a goroutine's `Wait()` beside
@@ -265,7 +269,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       `:590` to `:597`), and in `testo_e2e_test.go` the cleanups of
       `TestE2ETestoRunSecondSignalAbortsGrace` and
       `TestE2ETestoRunLiveFalseLane` (a bare receive from `done`, about
-      `:710` and `:767`): given the helper. (c) SIX SINGLE UNBOUNDED
+      `:710` and `:767`): given the helper. (c) SEVEN SINGLE UNBOUNDED
       WAITS of the server's old class, a terminate signal then one
       `Wait()` with no goroutine: `tus_e2e_test.go` about `:155`,
       `autodiscovery_e2e_test.go` about `:277`, `configfile_e2e_test.go`
@@ -295,13 +299,17 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       instead. The static oracle takes a LIST of files (it does since
       `9aab8b07`, holding the fixture alone; its comment's count follows
       this inventory). ORACLE (law L4): the static oracle names each of
-      the eighteen lines at HEAD's shape and none after; with a `Wait()`
+      the twenty lines at HEAD's shape and none after; with a `Wait()`
       planted in any one of them it names the line. ITS SECOND RULE
       WIDENS (law L4, the named mutant): inside a closure passed to
       `t.Cleanup`, a receive from a channel named `done` OR `exited` is
       allowed only as a non-blocking check, a select case with a
       default; the test bodies' selects with a timer case are bounded
-      and allowed; the named mutant is the tus cleanup's old shape
+      and allowed, and a bare receive, or a timer-less select, from
+      either channel in a test body is named too (under the one-wait
+      shape a bare receive is bounded by nothing if the one Wait does
+      not return: the dump's failure mode); the named mutant is the
+      tus cleanup's old shape
       planted after its conversion, a kill and then a bare receive from
       `exited`: the oracle names its line (recorded). The whole package
       under `-race` shows no data race. FOUR COMMENT-ONLY FOLD-INS from
