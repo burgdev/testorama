@@ -238,10 +238,15 @@ func isAlnum(c byte) bool {
 }
 
 // The scanner's own ground, needing no toolchain: it lists a bare marker
-// by line and nothing else. Beside the plugin reference's cases, one
-// rule of its own is pinned here: CommonMark's backslash escape. A marker
-// right after a backslash is the literal character to MDX and must not
-// be listed; an escaped backslash before one leaves it bare and listed.
+// by line and nothing else. Beside the plugin reference's cases, two
+// rules of its own are pinned here. CommonMark's backslash escape: a
+// marker right after a backslash is the literal character to MDX and must
+// not be listed; an escaped backslash before one leaves it bare and
+// listed. And that a code span CLOSES: a marker after a closed span is
+// bare and listed. The last line is that rule's: a toggle that never
+// closes (the mutant `inCode = true` for `inCode = !inCode`) scans
+// nothing past a line's first backtick, and every config row opens with
+// a backticked key, so without it the mutant survives the whole package.
 func TestBareMdxMarkersGround(t *testing.T) {
 	const page = "# title\n" +
 		"prose with a bare <slug> and {KEY}\n" +
@@ -249,8 +254,9 @@ func TestBareMdxMarkersGround(t *testing.T) {
 		"<!-- <commented> {commented} -->\n" +
 		"```text\n<fenced> {fenced}\n```\n" +
 		"an escaped \\<tag> and \\{braces\\} pass\n" +
-		"an escaped backslash \\\\ leaves <bare>\n"
-	if got, want := bareMdxMarkers(page), []int{2, 9}; !slices.Equal(got, want) {
+		"an escaped backslash \\\\ leaves <bare>\n" +
+		"a closed `code` span, then <bare> and {bare}\n"
+	if got, want := bareMdxMarkers(page), []int{2, 9, 10}; !slices.Equal(got, want) {
 		t.Fatalf("lines with a bare marker: got %v, want %v:\n%s", got, want, page)
 	}
 	// The escapable set is CommonMark's: every ASCII punctuation
