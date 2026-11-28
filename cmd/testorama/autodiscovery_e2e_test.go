@@ -8,13 +8,19 @@ package main
 // parses → serve accepts).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,8 +29,10 @@ import (
 	"github.com/burgdev/testorama/internal/commands"
 )
 
-// repoRoot resolves the worktree root (the e2e runs inside it — a real
-// git repo, which is exactly what project autodiscovery keys on).
+// repoRoot resolves the worktree root: the module the wrapped command
+// reaches (`go -C`) and the tree the test must leave as it found it
+// (snapshotRoot, below). The test never stands in it: its subject, the
+// discovery, resolves from a git repository, and the test brings its own.
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -37,54 +45,228 @@ func repoRoot(t *testing.T) string {
 	return strings.TrimSpace(string(out))
 }
 
+// --- the repository root's guard (openspec add-test-strategy, task 4.6) --
+//
+// The test's subject is the git-repo discovery, so it must stand in a git
+// repository; the repository root is NOT that place. Until task 4.6 the
+// test wrote its testorama.toml and the environment file at the root and
+// removed them in a cleanup a killed run never reaches (one such run
+// overwrote the owner's own file there), and the same cleanup removed the
+// root's build/. The guard is the test's LAST step: each path below is as it
+// was before the test acted.
+
+// rootGuardPaths are the paths under the repository root, relative to it,
+// that the test must leave alone: the config file (gitignored, so an owner
+// may keep one there), the environment file the old shape wrote beside it,
+// and build/ (the old cleanup removed it).
+var rootGuardPaths = []string{"testorama.toml", ".testo-e2e.env", "build"}
+
+// rootState is one guarded path as the test found it: absent, or a digest
+// of what it holds.
+type rootState struct {
+	absent bool
+	digest string
+}
+
+// snapshotRoot records every guarded path under root, by absolute path (a
+// failure names the path).
+func snapshotRoot(t *testing.T, root string) map[string]rootState {
+	t.Helper()
+	out := make(map[string]rootState, len(rootGuardPaths))
+	for _, rel := range rootGuardPaths {
+		p := filepath.Join(root, rel)
+		digest, absent, err := stateOf(p)
+		if err != nil {
+			t.Fatalf("repository root guard: %s: %v", p, err)
+		}
+		out[p] = rootState{absent: absent, digest: digest}
+	}
+	return out
+}
+
+// assertRootUnchanged is the test's LAST step: every guarded path is what
+// snapshotRoot recorded (absent still absent, or the same bytes). It fails
+// naming each path that is not, and how.
+func assertRootUnchanged(t *testing.T, before map[string]rootState) {
+	t.Helper()
+	paths := make([]string, 0, len(before))
+	for p := range before {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	var changed []string
+	for _, p := range paths {
+		digest, absent, err := stateOf(p)
+		if err != nil {
+			t.Fatalf("repository root guard: %s: %v", p, err)
+		}
+		b := before[p]
+		switch {
+		case b.absent && !absent:
+			changed = append(changed, p+": absent before the test, made by it")
+		case !b.absent && absent:
+			changed = append(changed, p+": there before the test, removed by it")
+		case !b.absent && b.digest != digest:
+			changed = append(changed, p+": there before the test, its content changed")
+		}
+	}
+	if len(changed) > 0 {
+		t.Fatalf("the test wrote under the repository root (openspec add-test-strategy, task 4.6):\n  %s",
+			strings.Join(changed, "\n  "))
+	}
+}
+
+// stateOf reports p's digest, or that it is absent.
+func stateOf(p string) (string, bool, error) {
+	if _, err := os.Lstat(p); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", true, nil
+		}
+		return "", false, err
+	}
+	d, err := digestPath(p)
+	if err != nil {
+		return "", false, err
+	}
+	return d, false, nil
+}
+
+// digestPath digests what p holds into one sha256: a file's bytes, a
+// symlink's target, or a directory's whole tree (every entry's path relative
+// to p, its mode and its bytes, in WalkDir's lexical order), so a file
+// added, removed or rewritten below it changes the digest.
+func digestPath(p string) (string, error) {
+	h := sha256.New()
+	err := filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(p, path)
+		if err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(h, "%s %v\n", rel, fi.Mode()) // hash.Hash never fails; the discard is errcheck's
+		switch {
+		case fi.Mode()&os.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(h, "-> %s\n", target)
+		case fi.Mode().IsRegular():
+			f, err := os.Open(path) //nolint:gosec // G304: the harness's own path, under the repository root the test resolved
+			if err != nil {
+				return err
+			}
+			if _, err := io.Copy(h, f); err != nil {
+				_ = f.Close()
+				return err
+			}
+			if err := f.Close(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// scratchGitRepo makes a scratch git repository named name under the test's
+// temp directory: a NAMED directory (a t.TempDir() path ends in a number, and
+// the repository's name is the project the discovery must find), `git
+// init`-ed so the git fallback resolves it from whatever process stands in
+// it. The test process does not chdir; t.TempDir's cleanup removes it.
+func scratchGitRepo(t *testing.T, name string) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	repo := filepath.Join(t.TempDir(), name)
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"git", "init", "-q"},
+		{"git", "config", "user.email", "t@example.com"},
+		{"git", "config", "user.name", "t"},
+	} {
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Dir = repo
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v: %s", args, err, out)
+		}
+	}
+	return repo
+}
+
 // TestE2ERunAutodiscovery (the flagship): the dogfood suite runs through
-// `testo run` with NO --project and NO --results-dir inside the repo —
+// `testo run` with NO --project and NO --results-dir inside a git repo:
 // the project comes from the git repo name (slugified), the results dir
 // is the hidden, nested .allure-results the adapter writes below the
 // [cli] discovery_root, and the [cli] env_file rides the testrun as
 // properties plus {VERSION} in the ref template.
+//
+// WHERE IT STANDS (task 4.6): in a scratch git repository of its own
+// (scratchGitRepo), never in the repository root, where it used to write
+// its two files and remove build/. The wrapped command reaches the module
+// by `go -C <repository root>`, so it compiles the repository while standing
+// in the scratch; the allure output is absolute, under the scratch
+// repository. The LAST step is the root's guard.
 func TestE2ERunAutodiscovery(t *testing.T) {
+	root := repoRoot(t)
+	before := snapshotRoot(t, root)
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
-	root := repoRoot(t)
-	expectedProject := commands.Slugify(filepath.Base(root))
-	wantDir := filepath.Join(root, "build", "e2e-autodiscovery", ".allure-results")
+	scratch := scratchGitRepo(t, "autodisc-scratch")
+	expectedProject := commands.Slugify(filepath.Base(scratch))
+	wantDir := filepath.Join(scratch, "build", "e2e-autodiscovery", ".allure-results")
 
-	// [cli] settings the repo commits: discovery rooted at build/, env
-	// file with a version key. NO project — the git fallback must win.
-	cfgPath := filepath.Join(root, "testorama.toml")
+	// [cli] settings the scratch repository holds: discovery rooted at
+	// build/, env file with a version key. NO project: the git fallback must
+	// win. Both files live under the temp directory, which t.TempDir's
+	// cleanup removes with the repository.
+	cfgPath := filepath.Join(scratch, "testorama.toml")
 	if err := os.WriteFile(cfgPath, []byte(
-		"# e2e: add-run-autodiscovery scratch config (removed by the test)\n[cli]\ndiscovery_root = \"build\"\nenv_file = \".testo-e2e.env\"\n"), 0o600); err != nil {
+		"# e2e: add-run-autodiscovery scratch config\n[cli]\ndiscovery_root = \"build\"\nenv_file = \".testo-e2e.env\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	envPath := filepath.Join(root, ".testo-e2e.env")
+	envPath := filepath.Join(scratch, ".testo-e2e.env")
 	if err := os.WriteFile(envPath, []byte("VERSION=1.2.3\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_ = os.Remove(cfgPath)
-		_ = os.Remove(envPath)
-		_ = os.RemoveAll(filepath.Join(root, "build"))
-	})
 
-	// Pre-warm the go test compile cache so the 60s discovery budget is
-	// spent on the suite, not on building the test binary.
-	prewarm := exec.Command("go", "test", "./internal/dogfood/", "-run", "TestDogfoodAdapter", "-count=1")
-	prewarm.Dir = root
+	// The module is reached by `go -C`, so the command compiles the
+	// repository while standing in the scratch. Pre-warm the go test
+	// compile cache so the 60s discovery budget is spent on the suite, not
+	// on building the test binary. Dogfood mode off for the pre-warm,
+	// whatever the shell holds: the compile is the same, and an inert run
+	// writes no result file into the module's tree.
+	prewarm := exec.Command("go", "-C", root, "test", "./internal/dogfood/", "-run", "TestDogfoodAdapter", "-count=1")
+	prewarm.Dir = scratch
+	prewarm.Env = append(os.Environ(), "TESTORAMA_DOGFOOD=0")
 	if out, err := prewarm.CombinedOutput(); err != nil {
 		t.Fatalf("pre-warm go test: %v: %s", err, out)
 	}
 
-	// The zero-config invocation: no -p, no -d. The wrapped command is
-	// the dogfood suite with allure output aimed at the hidden nested dir.
+	// The zero-config invocation: no -p, no -d, from inside the scratch
+	// repository. The wrapped command is the dogfood suite with allure
+	// output aimed, by an absolute path, at the hidden nested dir under the
+	// scratch repository's build/.
 	var out strings.Builder
 	cmd := exec.Command(bin, "run",
 		"-a", base, "-R", "e2e-auto-{VERSION}", "--format", "json", "--",
-		"go", "test", "./internal/dogfood/", "-run", "TestDogfoodAdapter", "-count=1")
-	cmd.Dir = root
+		"go", "-C", root, "test", "./internal/dogfood/", "-run", "TestDogfoodAdapter", "-count=1")
+	cmd.Dir = scratch
 	cmd.Env = append(cleanTestoramaEnv(),
 		"TESTORAMA_DOGFOOD=1",
-		"ALLURE_OUTPUT_PATH="+filepath.Join(root, "build", "e2e-autodiscovery"),
+		"ALLURE_OUTPUT_PATH="+filepath.Join(scratch, "build", "e2e-autodiscovery"),
 		"ALLURE_OUTPUT_FOLDER=.allure-results",
 	)
 	cmd.Stdout = &out
@@ -124,6 +306,10 @@ func TestE2ERunAutodiscovery(t *testing.T) {
 	if !e2eFilterMatchesRun(t, base, expectedProject, "ci.exit_code==0", final.ID) {
 		t.Fatal("ci.exit_code=0 did not land on the testrun (filter miss)")
 	}
+
+	// LAST (task 4.6's oracle): the repository root is as it was before the
+	// test acted.
+	assertRootUnchanged(t, before)
 }
 
 // cleanTestoramaEnv strips the resolution inputs from the environment so
@@ -293,25 +479,7 @@ func TestE2EInitRoundTrip(t *testing.T) {
 // fallback discovery resolves from cwd).
 func gitDirRepo(t *testing.T, name string) string {
 	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not available")
-	}
-	parent := t.TempDir()
-	repo := filepath.Join(parent, name)
-	if err := os.MkdirAll(repo, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{
-		{"git", "init", "-q"},
-		{"git", "config", "user.email", "t@example.com"},
-		{"git", "config", "user.name", "t"},
-	} {
-		cmd := exec.Command(args[0], args[1:]...)
-		cmd.Dir = repo
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%v: %v: %s", args, err, out)
-		}
-	}
+	repo := scratchGitRepo(t, name)
 	oldWD, _ := os.Getwd()
 	t.Cleanup(func() { _ = os.Chdir(oldWD) })
 	if err := os.Chdir(repo); err != nil {
