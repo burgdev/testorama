@@ -362,7 +362,11 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       with the hogs up (`internal/auth`, `internal/ingest`,
       `cmd/testorama-srv`; each on a test that had just started,
       so the package's total cost, not a hang; `internal/triage`'s
-      is 3.7's; their test files are zone S's). Each by 3.6's rule: a shape of section 5 if it is
+      is 3.7's; their test files are zone S's), and, by the pool fix
+      round's finding (2026-11-28), `TestMessageSearchOwnerShapeEvidence`
+      (`internal/query/fts_test.go`, a best-of-five bar under 100 ms with
+      no quiet precondition: 229 ms under `-race` on a loaded box, 143.8 ms
+      alone on HEAD), zone S's too. Each by 3.6's rule: a shape of section 5 if it is
       load-class (green at `-count=40` under the rig, its named
       mutant red); a manifest row ONLY if the package is green in
       the serial leg under the rig (the admission test, design

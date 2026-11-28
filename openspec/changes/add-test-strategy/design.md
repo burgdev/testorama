@@ -1043,7 +1043,8 @@ so the job is right the day the pull request is opened.
   test files of `internal/auth` and `internal/ingest` that 3.8's
   disposition names (test files only; the lane names each file in its
   record before it edits, and the master checks that no live lane
-  holds it).
+  holds it), and `internal/query/fts_test.go` (3.8's row by the pool fix
+  round's finding, 2026-11-28).
 - Zone E: `cmd/testorama/e2e_test.go`,
   `cmd/testorama/sandbox_worker_e2e_test.go`, and by task 4.1b the six
   more e2e files that carry the same shapes:
