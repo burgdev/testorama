@@ -351,3 +351,35 @@ optional go-sourcemap shrink as its own small change (with an oracle
 that the JS detectors still run). Until then the battery has this one
 deterministic red, besides the load-class ones.
 
+
+## The generation booking retries forever past about 72,000 projects
+
+The final re-check of the detector slice (opus, at `14c2da59`) accepted
+the activation event's wide branch with one edge recorded. When the
+deployment's boot active set names one of a detector's types, the
+enabling-orgs query visits every project and lets the effective policy
+decide, at 0.207 ms per project on SQLite. One booking attempt has 15 s
+(`pluginGenAttemptTTL`). At about 72,000 projects every attempt times
+out the same way, so the row is never booked and the event never sent:
+the comment's promise of never a wrong count holds, and the result is a
+liveness failure at that scale. Two ways forward, neither urgent at
+today's sizes: count outside the attempt budget, or count in pages with
+a resumable cursor. An oracle would seed enough projects to cross the
+budget and assert the booking lands.
+
+## Two equivalence survivors in the seam fix round have no oracle of their own
+
+The same re-check ran extra mutants on the fix round. Two survived as
+equivalent: the code catches the same fault another way, so no product
+defect, but the checks below have no oracle that fails when they are
+removed alone.
+
+- The seed chunk's own two refusals, `res.moved` and the pin compared
+  with the scan's pin. Downstream catches both: the cleared facts store
+  nothing, and the marker's tag goes stale and forces a re-seed.
+- The echo-against-group-key check in `pluginDetectGroup`. For identity
+  it is equivalent to the pin, which uses the echo. Its other effect,
+  refusing an answer whose config was validated against the old
+  generation's schema, is not pinned.
+
+Optional pins, each a small triage test with its named mutant.
