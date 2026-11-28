@@ -1064,6 +1064,14 @@ func TestSuperviseWindowRearmBetweenTheCountAndThePublishOfAFailedSpawnPublishes
 	go func() { started <- h.Start(context.Background()) }()
 
 	held := hold.waitHeld(t) // the re-armed loop's first spawn, before its attach
+	// THE HOLD'S TARGET, CHECKED: everything read below is also true of the
+	// first start, so the oracle is honest only if the re-arm had landed at
+	// the row before the hold caught a spawn. If the helper's skip ever
+	// drifts so that it holds the first start, this fails by name instead
+	// of passing for the wrong reason.
+	if eAtRow == 0 {
+		t.Fatalf("the hold took the first start, not the re-armed loop's spawn: the re-arm had not landed at the row (the hold helper's skip has drifted)")
+	}
 	waitLoops(t, base+1, "the stale loop ended")
 	st := h.Statuses()[0]
 	if p.getProc() == held {
