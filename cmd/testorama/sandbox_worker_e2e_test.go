@@ -26,6 +26,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,17 +48,31 @@ var staticBin struct {
 // TestMain removes the temp dirs the package's tests build their binaries
 // in — tens of MB left in TMPDIR on every run otherwise: this file's
 // static binary, and the e2e harness's own build (e2e_test.go
-// testoramaBin, which never removes it and has no TestMain of its own;
-// read from its package-level var, that file untouched).
+// testoramaBin, whose directory is recorded in e2eBuild.dir before its
+// build, so a FAILED build is removed too: at HEAD it was recorded only
+// as e2eBuild.bin, empty on that path, and the directory stayed).
 // (cmd/testorama-srv's sandbox_worker_test.go does the same for its
-// binary.) A binary killed mid-run cannot reach this.
+// binary.)
+//
+// The plugin TestMain's shape (internal/plugin/host_test.go): the exit
+// code is computed first and each directory removed before os.Exit (a
+// deferred RemoveAll never runs past os.Exit), whenever it is non-empty;
+// a failed removal is this run's own failure, not a warning, and fails
+// it. Every exit path OF THIS FUNCTION is covered; a SIGKILL (the
+// harness's test timeout) can run nothing, and that is the one exit no
+// code can clean up after.
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if staticBin.dir != "" {
-		_ = os.RemoveAll(staticBin.dir)
-	}
-	if e2eBuild.bin != "" {
-		_ = os.RemoveAll(filepath.Dir(e2eBuild.bin))
+	for _, dir := range []string{staticBin.dir, e2eBuild.dir} {
+		if dir == "" {
+			continue
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			fmt.Fprintf(os.Stderr, "e2e TestMain: removing %s: %v\n", dir, err)
+			if code == 0 {
+				code = 1 // a leak of this main's own directories is its failure, not a warning
+			}
+		}
 	}
 	os.Exit(code)
 }

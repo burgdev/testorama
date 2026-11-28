@@ -16,6 +16,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/burgdev/testorama/internal/commands"
+	"github.com/burgdev/testorama/internal/testutil/wait"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"net"
 	"net/http"
@@ -40,11 +44,17 @@ import (
 
 var e2eBuild struct {
 	once sync.Once
+	dir  string // the build's temp dir, recorded before the build: TestMain removes it on every exit path
 	bin  string
 	err  error
 }
 
-// testoramaBin builds the real binary once per test run.
+// testoramaBin builds the real binary once per test run. The directory is
+// recorded in e2eBuild.dir BEFORE the build (law L5: a fixture that creates
+// a directory records it before the first fallible step past its creation):
+// a failed build used to return with bin empty and the package TestMain
+// skipped the removal, so one testorama-e2e-bin-* directory stayed under
+// TMPDIR per failed run (openspec add-test-strategy, design 6.2).
 func testoramaBin(t *testing.T) string {
 	t.Helper()
 	e2eBuild.once.Do(func() {
@@ -53,6 +63,7 @@ func testoramaBin(t *testing.T) string {
 			e2eBuild.err = err
 			return
 		}
+		e2eBuild.dir = dir
 		bin := filepath.Join(dir, "testorama")
 		out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput()
 		if err != nil {
@@ -65,6 +76,126 @@ func testoramaBin(t *testing.T) string {
 		t.Fatalf("build binary: %v", e2eBuild.err)
 	}
 	return e2eBuild.bin
+}
+
+// --- the one-wait helper (openspec add-test-strategy, design 6.1, ruling R10) --
+
+// The cleanup bound's two factors, law L3's form (a bound is the quiet time
+// measured for its fact, times the multiple that covers a loaded box).
+const (
+	e2eCleanupQuiet    = 40 * time.Millisecond
+	e2eCleanupMultiple = 50
+)
+
+// e2eCleanupBound bounds the cleanup's return after it ends the process:
+// what it proves is that a killed group is reaped and the one Wait returns,
+// its copier goroutines with it (the pipe closes because every process of
+// the group died).
+//
+// quiet box: 1.0 to 31.1 ms over 42 record lines, mean 5.2 ms (the
+// package's whole -race run at a load of 1.7 to 2.9 on 20 cores,
+// 2026-11-28; 1 ms polls, so each kill itself is under its reading; the
+// server's teardown is the slow fact, a script's kill reads 1 to 2 ms).
+// Declared at 40 ms, above the worst reading, times 50: 2 s, the bound
+// the task names; the record lines' smallest margin on that box was 64x.
+// Polled every millisecond so the record line's number is the kill's and
+// not the poll's.
+var e2eCleanupBound = wait.Bound{
+	What:     "the killed group is reaped and the one Wait returns",
+	Quiet:    e2eCleanupQuiet,
+	Multiple: e2eCleanupMultiple,
+	Every:    time.Millisecond,
+}
+
+// e2eWaitDelay is Cmd.WaitDelay for every command the harness starts: the
+// bound on the one Wait's patience with a pipe still open after the exit
+// (design 6.1). DEFENCE IN DEPTH, not the remedy: the group SIGKILL closes
+// every pipe the group holds, so only a process OUTSIDE the group, one that
+// called setsid, can hold one past the kill, and no run has reached this
+// delay. Half the cleanup's bound (1 s), so a held pipe surfaces as the
+// one Wait's own ErrWaitDelay on the site's channel, and not as the
+// cleanup's bound failing. A non-wait bound: law L3's comment form.
+const e2eWaitDelay = e2eCleanupQuiet * e2eCleanupMultiple / 2
+
+// e2eProc is a process the e2e harness owns from Start to the end of its
+// cleanup: THE ONE-WAIT SHAPE (design 6.1; law L2: a process is waited on
+// once).
+//
+// THE REMEDY. Exactly one goroutine ever calls cmd.Wait(): the one that
+// start starts. A site receives exited, that call's result, and the cleanup
+// ends the process and then only OBSERVES the call's return (done) within
+// e2eCleanupBound. The hazard this replaces, at seven cleanup closures and
+// the server's: a cleanup beside the waiting goroutine that called Wait()
+// again. Two concurrent calls race os/exec's internals (a DATA RACE under
+// -race; the note serveRun carried from 2026-11-01: a DATA RACE plus a
+// 20-minute package hang under -race); both wait on the child, one reaps
+// it and the other reads ECHILD, and both then wait on the copier
+// goroutine's ONE result: the first to take it returns, the other never
+// does (the 2026-11-28 dump: the cleanup, eight minutes, the package taken
+// down by its timeout; the isolated-copy record of 2026-11-28: 10 of 10
+// runs left one of the two calls unreturned).
+//
+// DEFENCE IN DEPTH, not the remedy (the dump showed neither): the command
+// starts in its own process group and the cleanup ends the GROUP, so a
+// child of the script holding the output pipe dies with it; and
+// cmd.WaitDelay (e2eWaitDelay) bounds the one Wait's patience with a pipe
+// still open after the exit.
+type e2eProc struct {
+	cmd    *exec.Cmd
+	exited <-chan error  // the one Wait's result, for the site
+	pgid   int           // the group this helper created (the child is its leader); the cleanup kills by it and nothing else
+	done   chan struct{} // closed once the one Wait has RETURNED: os/exec's internals are at rest
+}
+
+// newE2EProc builds a command the harness will wait on once: in its own
+// process group, with WaitDelay set. The site configures cmd (Env, Stdout,
+// Stderr), calls start, and reads exited.
+func newE2EProc(name string, arg ...string) *e2eProc {
+	cmd := exec.Command(name, arg...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = e2eWaitDelay
+	return &e2eProc{cmd: cmd}
+}
+
+// start starts the process, starts the ONE waiting goroutine, and registers
+// the bounded cleanup.
+func (p *e2eProc) start(t *testing.T) {
+	t.Helper()
+	if err := p.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	p.pgid = p.cmd.Process.Pid // Setpgid: the child leads the new group, its pgid is its pid
+	exited := make(chan error, 1)
+	done := make(chan struct{})
+	p.exited, p.done = exited, done
+	go func() {
+		exited <- p.cmd.Wait() // THE one Wait: this file's only call (TestE2ECleanupWaitsOnce)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		select {
+		case <-done:
+			return // the process ended on the site's own path: nothing to end
+		default:
+		}
+		// DEFENCE IN DEPTH: end the whole group by the pgid this helper created,
+		// never the child alone (a sleep or curl of the script would survive it
+		// and hold the pipe). Only a group not yet reaped is signalled: once the
+		// one Wait returned, the pid is free and the kernel may hand it to
+		// another process. A group already gone answers ESRCH: not an error.
+		if err := syscall.Kill(-p.pgid, syscall.SIGKILL); err != nil && err != syscall.ESRCH {
+			t.Logf("e2e cleanup: killing group %d: %v", p.pgid, err)
+		}
+		// THE REMEDY: only OBSERVE the one Wait, never a second call.
+		wait.For(t, e2eCleanupBound, func() bool {
+			select {
+			case <-done:
+				return true
+			default:
+				return false
+			}
+		})
+	})
 }
 
 func freePort(t *testing.T) int {
@@ -106,8 +237,8 @@ func startE2EServerAddr(t *testing.T, addr string) string {
 	bin := testoramaBin(t)
 	tmp := t.TempDir()
 	base := "http://" + addr
-	cmd := exec.Command(bin, "serve", "--addr", addr)
-	cmd.Env = append(os.Environ(),
+	p := newE2EProc(bin, "serve", "--addr", addr)
+	p.cmd.Env = append(os.Environ(),
 		"TESTORAMA_AUTH=none",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
 		"TESTORAMA_STORAGE=fs://"+filepath.Join(tmp, "store"),
@@ -117,15 +248,11 @@ func startE2EServerAddr(t *testing.T, addr string) string {
 		"TESTORAMA_DISK_CAP=1",
 	)
 	var logs bytes.Buffer
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start server: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		_ = cmd.Wait()
-	})
+	p.cmd.Stdout = &logs
+	p.cmd.Stderr = &logs
+	// The server's cleanup is the helper's (design 6.1; at HEAD: SIGTERM and
+	// one unbounded Wait): the group is ended and the one Wait observed.
+	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop
@@ -334,28 +461,16 @@ func TestE2ECIUploadOnce(t *testing.T) {
 func TestE2ECIUploadLive(t *testing.T) {
 	base := startE2EServer(t)
 	dir := t.TempDir()
-	cmd := exec.Command("bash", "../../scripts/testo.sh", "watch", dir)
-	cmd.Env = append(os.Environ(),
+	p := newE2EProc("bash", "../../scripts/testo.sh", "watch", dir)
+	p.cmd.Env = append(os.Environ(),
 		"TESTORAMA_API_URL="+base,
 		"TESTORAMA_PROJECT=e2e-live",
 		"TESTORAMA_TESTRUN_REF=ci-live#1",
 		"POLL=1", "QUIET=1")
 	var logs syncBuf
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	t.Cleanup(func() {
-		select {
-		case <-exited: // already done
-		default:
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	})
-	go func() { exited <- cmd.Wait() }()
+	p.cmd.Stdout = &logs
+	p.cmd.Stderr = &logs
+	p.start(t)
 
 	// The watching banner prints only after the change marker exists — a
 	// fixture written before it would never count as "new" to the marker.
@@ -370,9 +485,9 @@ func TestE2ECIUploadLive(t *testing.T) {
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 2 },
 		20*time.Second)
 
-	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		// The kill is the contract test here: SIGTERM must be a death by signal
 		// (the EXIT trap runs, but the process still reports the signal, 143).
 		if !signalDeath(err) {
@@ -399,27 +514,15 @@ func TestE2EWatchLive(t *testing.T) {
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
 	dir := t.TempDir()
-	cmd := exec.Command(bin, "watch",
+	p := newE2EProc(bin, "watch",
 		"--api-url", base, "--project", "e2e-agent", "--testrun-ref", "agent-live#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
 		"--batch-wait", "800ms", "--heartbeat", "1s")
 	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	t.Cleanup(func() {
-		select {
-		case <-exited:
-		default:
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	})
-	go func() { exited <- cmd.Wait() }()
+	p.cmd.Stdout = &out
+	p.cmd.Stderr = &out
+	p.start(t)
 
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
 	l := e2eWaitTestRun(t, base, "e2e-agent", "agent-live#1",
@@ -435,9 +538,9 @@ func TestE2EWatchLive(t *testing.T) {
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 2 },
 		20*time.Second)
 
-	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		if err != nil {
 			t.Fatalf("watch exit: %v\noutput:\n%s", err, out.String())
 		}
@@ -519,31 +622,19 @@ func TestE2EWatchSIGTERMMidBatch(t *testing.T) {
 	t.Cleanup(stall.Close)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "watch", "--api-url", stall.URL, "--project", "e2e-sig",
+	p := newE2EProc(bin, "watch", "--api-url", stall.URL, "--project", "e2e-sig",
 		"--testrun-ref", ref, "--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms")
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	t.Cleanup(func() {
-		select {
-		case <-exited:
-		default:
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	})
+	p.cmd.Stdout, p.cmd.Stderr = out, out
+	p.start(t)
 
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
-	<-inflight                              // the batch upload is genuinely in flight…
-	_ = cmd.Process.Signal(syscall.SIGTERM) // …signal mid-request
+	<-inflight                                // the batch upload is genuinely in flight…
+	_ = p.cmd.Process.Signal(syscall.SIGTERM) // …signal mid-request
 	release()
 
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		if err != nil {
 			t.Fatalf("watch exit: %v\noutput:\n%s", err, out.String())
 		}
@@ -735,28 +826,16 @@ func TestE2ECIUploadWatchRetriesDeadServer(t *testing.T) {
 
 	// Phase 1 — server down: the watch loop parks the batch and retries
 	// per poll instead of dropping it.
-	cmd := exec.Command("bash", "../../scripts/testo.sh", "watch", dir)
-	cmd.Env = append(os.Environ(),
+	p := newE2EProc("bash", "../../scripts/testo.sh", "watch", dir)
+	p.cmd.Env = append(os.Environ(),
 		"TESTORAMA_API_URL="+deadURL,
 		"TESTORAMA_PROJECT=e2e-retry",
 		"TESTORAMA_TESTRUN_REF=ci-retry#1",
 		"POLL=1", "QUIET=1")
 	var logs syncBuf
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	t.Cleanup(func() {
-		select {
-		case <-exited:
-		default:
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	})
+	p.cmd.Stdout = &logs
+	p.cmd.Stderr = &logs
+	p.start(t)
 	waitOutput(t, &logs, "testo.sh: watching", 10*time.Second)
 	e2eWriteFixture(t, dir, "00-login-passed-result.json") // change while dead
 	// First failed attempt, then a SECOND one: the batch stays pending
@@ -769,9 +848,9 @@ func TestE2ECIUploadWatchRetriesDeadServer(t *testing.T) {
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
 
-	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		if !signalDeath(err) {
 			t.Fatalf("script exit: want death by signal (SIGTERM → 143), got %v\noutput:\n%s", err, logs.String())
 		}
@@ -868,55 +947,31 @@ func TestE2EWatchJournalRestart(t *testing.T) {
 
 	// Run 1: the batch fails permanently → parked in the journal on disk.
 	out1 := &syncBuf{}
-	cmd1 := exec.Command(bin, "watch", "--api-url", failing.URL, "--project", "e2e-jr",
+	p1 := newE2EProc(bin, "watch", "--api-url", failing.URL, "--project", "e2e-jr",
 		"--testrun-ref", ref, "--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms")
-	cmd1.Stdout, cmd1.Stderr = out1, out1
-	if err := cmd1.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited1 := make(chan error, 1)
-	go func() { exited1 <- cmd1.Wait() }()
-	t.Cleanup(func() {
-		select {
-		case <-exited1:
-		default:
-			_ = cmd1.Process.Kill()
-			_ = cmd1.Wait()
-		}
-	})
+	p1.cmd.Stdout, p1.cmd.Stderr = out1, out1
+	p1.start(t)
 	waitOutput(t, out1, `"event":"queue"`, 20*time.Second)
-	_ = cmd1.Process.Kill() // the runner died abruptly; the journal persists
-	<-exited1
+	_ = p1.cmd.Process.Kill() // the runner died abruptly; the journal persists
+	<-p1.exited
 
 	// Run 2: same ref, no new files — the journal must drain on eval ticks.
 	out2 := &syncBuf{}
-	cmd2 := exec.Command(bin, "watch", "--api-url", base, "--project", "e2e-jr",
+	p2 := newE2EProc(bin, "watch", "--api-url", base, "--project", "e2e-jr",
 		"--testrun-ref", ref, "--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms")
-	cmd2.Stdout, cmd2.Stderr = out2, out2
-	if err := cmd2.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited2 := make(chan error, 1)
-	go func() { exited2 <- cmd2.Wait() }()
-	t.Cleanup(func() {
-		select {
-		case <-exited2:
-		default:
-			_ = cmd2.Process.Kill()
-			_ = cmd2.Wait()
-		}
-	})
+	p2.cmd.Stdout, p2.cmd.Stderr = out2, out2
+	p2.start(t)
 
 	e2eWaitTestRun(t, base, "e2e-jr", ref,
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
 	waitOutput(t, out2, `"source":"journal"`, 5*time.Second)
 
-	_ = cmd2.Process.Signal(syscall.SIGTERM)
+	_ = p2.cmd.Process.Signal(syscall.SIGTERM)
 	select {
-	case err := <-exited2:
+	case err := <-p2.exited:
 		if err != nil {
 			t.Fatalf("watch run 2 exit: %v\noutput:\n%s", err, out2.String())
 		}
@@ -1117,28 +1172,16 @@ func TestActionInputsMapToScriptFlags(t *testing.T) {
 func TestE2ECIUploadWatchDuringContinuousWrites(t *testing.T) {
 	base := startE2EServer(t)
 	dir := t.TempDir()
-	cmd := exec.Command("bash", "../../scripts/testo.sh", "watch", dir)
-	cmd.Env = append(os.Environ(),
+	p := newE2EProc("bash", "../../scripts/testo.sh", "watch", dir)
+	p.cmd.Env = append(os.Environ(),
 		"TESTORAMA_API_URL="+base,
 		"TESTORAMA_PROJECT=e2e-hb",
 		"TESTORAMA_TESTRUN_REF=ci-hb#1",
 		"POLL=1", "QUIET=1")
 	var logs syncBuf
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	t.Cleanup(func() {
-		select {
-		case <-exited:
-		default:
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	})
+	p.cmd.Stdout = &logs
+	p.cmd.Stderr = &logs
+	p.start(t)
 	waitOutput(t, &logs, "testo.sh: watching", 10*time.Second)
 
 	// Continuous writes, then the result lands mid-churn.
@@ -1175,9 +1218,9 @@ func TestE2ECIUploadWatchDuringContinuousWrites(t *testing.T) {
 	waitOutputCount(t, &logs, "incremental upload", 2, 15*time.Second)
 
 	stop()
-	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
-	case err := <-exited:
+	case err := <-p.exited:
 		if !signalDeath(err) {
 			t.Fatalf("script exit: want death by signal (SIGTERM → 143), got %v\noutput:\n%s", err, logs.String())
 		}
@@ -1211,35 +1254,18 @@ func serveRun(t *testing.T, env map[string]string, args ...string) (*syncBuf, <-
 		}
 		base = append(base, kv)
 	}
-	cmd := exec.Command(bin, append([]string{"serve"}, args...)...)
-	cmd.Env = append(base,
+	p := newE2EProc(bin, append([]string{"serve"}, args...)...)
+	p.cmd.Env = append(base,
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
 		"TESTORAMA_STORAGE=fs://"+filepath.Join(tmp, "store"),
 		"TESTORAMA_DISK_CAP=1")
 	for k, v := range env {
-		cmd.Env = append(cmd.Env, k+"="+v)
+		p.cmd.Env = append(p.cmd.Env, k+"="+v)
 	}
 	out := &syncBuf{}
-	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	done := make(chan struct{})
-	go func() {
-		exited <- cmd.Wait()
-		close(done)
-	}()
-	// ONE Wait, ever: a second concurrent cmd.Wait() races os/exec
-	// internals and can deadlock in wait4 (observed as a DATA RACE plus a
-	// 20-minute package hang under -race). Cleanup kills and then only
-	// OBSERVES the single Wait via done — correct whether serve already
-	// exited on its own or not.
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		<-done
-	})
-	return out, exited
+	p.cmd.Stdout, p.cmd.Stderr = out, out
+	p.start(t) // the one-wait shape this helper is: the site reads p.exited
+	return out, p.exited
 }
 
 // serveBannerURL extracts the FULL bound URL from serve's boot banner
@@ -1356,4 +1382,171 @@ func portOfURL(base string) string {
 		return base[i+1:]
 	}
 	return ""
+}
+
+// --- the one-wait shape: its oracles (design 6.1; law L4) ------------------------
+
+// ORACLE (law L4) of the one-wait shape: every Wait() call in this file is
+// the helper's own. The remedy is structural (one goroutine calls
+// cmd.Wait(); a cleanup only observes its return), so the gate is
+// structural: the file is parsed, and every zero-argument call of a method
+// named Wait must stand inside e2eProc.start, which holds exactly one.
+// THE NAMED MUTANT, recorded in the change: a second Wait() beside the
+// waiting goroutine (a cleanup's own Wait(), HEAD's shape at the seven
+// closures) fails this naming the line; run against HEAD's file, where no
+// helper exists, it names all sixteen (each site's goroutine and its
+// cleanup's second call). The dynamic red is the isolated copy's scratch
+// test (the concurrent second Wait(): 10 of 10 runs left one of the two
+// calls unreturned). Scoped to this file, zone E: testo_e2e_test.go and
+// tus_e2e_test.go carry HEAD's shape at their own cleanups and are not
+// this task's.
+func TestE2ECleanupWaitsOnce(t *testing.T) {
+	const file = "e2e_test.go"
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var helper *ast.BlockStmt
+	for _, d := range f.Decls {
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil && fn.Name.Name == "start" {
+			helper = fn.Body
+		}
+	}
+	if helper == nil {
+		t.Errorf("%s: e2eProc.start not found: the one-wait helper moved or was renamed, and every Wait() below is unowned", file)
+	}
+	owned := func(pos token.Pos) bool {
+		return helper != nil && pos >= helper.Lbrace && pos <= helper.Rbrace
+	}
+	var outside []string
+	inside := 0
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 0 {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Wait" {
+			return true
+		}
+		if owned(sel.Pos()) {
+			inside++
+		} else {
+			outside = append(outside, fmt.Sprintf("%s:%d", file, fset.Position(sel.Pos()).Line))
+		}
+		return true
+	})
+	for _, at := range outside {
+		t.Errorf("%s: a Wait() outside e2eProc.start (law L2: a process is waited on once; a cleanup OBSERVES the helper's one Wait, it never calls its own)", at)
+	}
+	if inside != 1 {
+		t.Errorf("%s: e2eProc.start holds %d Wait() calls, want exactly one", file, inside)
+	}
+	t.Logf("%s: %d Wait() call(s) outside e2eProc.start, %d inside (want 0 and 1)", file, len(outside), inside)
+}
+
+// procState names a pid's state as /proc/<pid>/stat shows it: "gone" when
+// the pid is, "zombie" (Z) or "dead" (X) once it has exited and only its
+// reap is pending, else "live" with the letter itself (R, S, D, ...).
+func procState(pid int) string {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return "gone"
+	}
+	s := string(data)
+	// The comm field may hold spaces and parentheses: the state is the
+	// letter after the LAST closing one.
+	i := strings.LastIndexByte(s, ')')
+	if i < 0 || i+2 >= len(s) {
+		return "unreadable: " + s
+	}
+	switch s[i+2] {
+	case 'Z':
+		return "zombie"
+	case 'X':
+		return "dead"
+	}
+	return "live (" + s[i+2:i+3] + ")"
+}
+
+// procLive reports whether pid is a live process (neither gone, a zombie
+// nor dead), with the state procState named for the log.
+func procLive(pid int) (live bool, state string) {
+	state = procState(pid)
+	switch state {
+	case "gone", "zombie", "dead":
+		return false, state
+	}
+	return true, state
+}
+
+// ORACLE (law L4), the DEFENCE IN DEPTH of the one-wait helper (design
+// 6.1): a script that ignores the terminate signal and leaves a sleep
+// holding its output pipe; the cleanup returns within e2eCleanupBound and
+// no live process of the group remains. The sleep inherits the pipe, so
+// without the group kill the one Wait would sit on the copier's pending
+// read: the group ends, the pipe closes, the Wait returns. The test
+// records the sleep's pid from the script's own line, proves it alive and
+// in the group the helper created, shows the group living through a
+// SIGTERM, and ends with both alive. The helper's cleanup then ends the
+// group, and this test's check, registered BEFORE the helper's cleanup so
+// it runs AFTER it (cleanups are last in, first out), finds both pids gone.
+// The bound's record line (wait.For, in the cleanup) is the measured time:
+// it is where e2eCleanupBound's quiet time was measured. Processes are
+// signalled only by the pids recorded here, and only while in the group
+// the helper created.
+func TestE2ECleanupEndsTheGroupHoldingThePipe(t *testing.T) {
+	const script = `trap 'echo "e2e-holder: term ignored"' TERM
+( trap '' TERM; exec sleep 300 ) &
+echo "e2e-holder: sleep $!"
+while true; do wait; done
+`
+	var (
+		p        *e2eProc
+		sleepPID int // recorded from the script's own line
+	)
+	t.Cleanup(func() {
+		if sleepPID == 0 {
+			return // the script never announced its sleep: the test failed above; nothing to check
+		}
+		for _, pid := range []int{p.cmd.Process.Pid, sleepPID} {
+			live, state := procLive(pid)
+			if !live {
+				t.Logf("pid %d of group %d: %s", pid, p.pgid, state)
+				continue
+			}
+			if pgid, _ := syscall.Getpgid(pid); pgid == p.pgid {
+				_ = syscall.Kill(pid, syscall.SIGKILL) // the test's own leftover, by its recorded pid, in its own group
+			}
+			t.Errorf("pid %d (%s) of group %d survived the cleanup", pid, state, p.pgid)
+		}
+	})
+	p = newE2EProc("bash", "-c", script)
+	var out syncBuf
+	p.cmd.Stdout, p.cmd.Stderr = &out, &out
+	p.start(t)
+	waitOutput(t, &out, "e2e-holder: sleep ", 10*time.Second)
+	m := regexp.MustCompile(`e2e-holder: sleep (\d+)`).FindStringSubmatch(out.String())
+	if m == nil {
+		t.Fatalf("no sleep pid in the script's line:\n%s", out.String())
+	}
+	sleepPID, _ = strconv.Atoi(m[1])
+	if pgid, err := syscall.Getpgid(sleepPID); err != nil || pgid != p.pgid {
+		t.Fatalf("the sleep %d must be in the group %d the helper created (pgid %d, %v)", sleepPID, p.pgid, pgid, err)
+	}
+	if live, state := procLive(sleepPID); !live {
+		t.Fatalf("the sleep %d must be alive: %s", sleepPID, state)
+	}
+	// The script keeps its word: the group takes a SIGTERM and both live on.
+	_ = syscall.Kill(-p.pgid, syscall.SIGTERM)
+	waitOutput(t, &out, "e2e-holder: term ignored", 10*time.Second)
+	live, state := procLive(sleepPID)
+	if !live {
+		t.Fatalf("the sleep %d must ignore the terminate signal: %s", sleepPID, state)
+	}
+	t.Logf("recorded: the script %d leads group %d; the sleep %d holds the pipe and lived through the group's SIGTERM (%s)",
+		p.cmd.Process.Pid, p.pgid, sleepPID, state)
+	// The test ends with both alive: the helper's cleanup ends the group and
+	// observes the one Wait within e2eCleanupBound.
 }
