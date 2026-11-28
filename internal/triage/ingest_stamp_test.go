@@ -198,29 +198,10 @@ func TestStampPersistentFailureAcrossRuns(t *testing.T) {
 	}
 }
 
-// awaitRetriage waits for the defect's async re-triage pass (the
-// broadening kicks one — fix-defect-runs-parity): the assertions read
-// the CONVERGED world, never the goroutine's mid-flight state.
-func (e *stampEnv) awaitRetriage(t *testing.T, defectID string) *ReTriageStatus {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		st, err := e.tri.ReTriageStatusOf(context.Background(), "p1", defectID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st.State != ReTriageRunning {
-			if st.State == ReTriageFailed {
-				t.Fatalf("re-triage pass failed: %s", st.Error)
-			}
-			return st
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("re-triage pass did not finish in 5s")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
+// awaitRetriage, the wait for the defect's detached re-triage pass, is the
+// package function over *Service in matcher_test.go (add-test-strategy
+// 6.3): this file carried a second copy as a stampEnv method, with no
+// caller in the package.
 
 // TestStampPatternBroadenedMidStream — a second shape (same message,
 // different surviving trace) stays unstamped until the human broadens

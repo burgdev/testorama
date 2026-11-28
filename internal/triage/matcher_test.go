@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/testutil/wait"
 )
 
 // Match-confidence tiers + the ownership rule, driven through the
@@ -89,28 +90,86 @@ func (e *matchEnv) defectByTitle(t *testing.T, needle string) *Defect {
 	return &items[0]
 }
 
-// awaitRetriage waits for the defect's async re-triage pass to finish
-// (fix-defect-runs-parity): every save kicks one, and the world's
-// assertions must read the CONVERGED state, never race the goroutine.
+// retriageWaitBound bounds awaitRetriage (law L3, through the helper of
+// add-test-strategy task 3.0; design 17.1's example is this wait). What
+// it proves: the defect's pass, kicked before the call, has left
+// running, so every row it writes is in the database when the caller
+// reads next.
+//
+// quiet box: 2026-11-28, the shared box at a one-minute load of 2.8 to
+// 8, WITHOUT -race (just _fast; the Tier 1 sweep's mode, the one the
+// rig's oracle runs in). TestDefectCaseRuns' members pass left running
+// 1 to 35 ms after its confirm over three -count=200 runs (medians 11,
+// 13 and 17 ms; 5 to 10 ms over a -count=40), and the package's slowest
+// pass over its 38 awaits in one whole-package run took 22 ms. Declared
+// at 40 ms, above the worst reading, times 125: 5 s, the bound the two
+// copies carried as a literal with no measurement, so no caller's wait
+// is tighter than before. The record's smallest margin on that box was
+// 109x (the -count=200 runs) and 184x (the whole package). Under -race
+// (just testf) the same pass took 111 to 616 ms at a load of 7 (40
+// repetitions): an 8x margin at the worst reading, one margin<10x
+// record. The multiple is the knob if the rig's run finds the bound
+// tight (design 17.1: the record is evidence, never a verdict).
+var retriageWaitBound = wait.Bound{
+	What:     "the pass leaves running",
+	Quiet:    40 * time.Millisecond,
+	Multiple: 125,
+}
+
+// awaitRetriage waits for the defect's detached re-triage pass to leave
+// running (fix-defect-runs-parity; add-test-strategy 6.3): a confirm
+// kicks the members pass and a pattern save may kick the convergence
+// pass, and the world's assertions must read the CONVERGED state, never
+// the goroutine's mid-flight writes. THE PACKAGE'S ONE DEFINITION, over
+// the service: stampEnv and matchEnv are separate types with no shared
+// env, so the wait cannot be a method of both (it was a copy in each).
+// "p1" is the one project every caller's world seeds.
+//
+// THE FACT (law L1, a stable one): the pass publishes its state under
+// the service's re-triage lock, and it sets done only after its last
+// chunk's transaction committed and its summary rows landed
+// (retriage.go, runReTriage), so once the state is read off running,
+// every row the pass writes is in the database. The kick registers the
+// pass as running before the confirm returns (StartFingerprintReTriage,
+// under the same lock), so the wait never reads a stale pre-pass state.
+// A failed pass fails the test with the pass's own error.
+//
+// Every caller of the package runs this one wait; its callers outside
+// zone T (add-test-strategy design 10) reach it through the matchEnv
+// method below.
+func awaitRetriage(t *testing.T, s *Service, defectID string) *ReTriageStatus {
+	t.Helper()
+	var st *ReTriageStatus
+	var err error
+	wait.For(t, retriageWaitBound, func() bool {
+		st, err = s.ReTriageStatusOf(context.Background(), "p1", defectID)
+		return err != nil || st.State != ReTriageRunning
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.State == ReTriageFailed {
+		t.Fatalf("re-triage pass failed: %s", st.Error)
+	}
+	// The record the next declaration reads: the pass's own clock (the
+	// status's timestamps, so from the kick, in ms) and its counters.
+	t.Logf("re-triage: the pass %s: %d ms from its kick, %d results scanned, %d attached, %d moved",
+		st.State, st.FinishedAt-st.StartedAt, st.Scanned, st.Attached, st.Moved)
+	return st
+}
+
+// awaitRetriage is matchEnv's method form of the package function: the
+// same one wait, reached as a method. It exists for the callers outside
+// zone T of add-test-strategy (design 10: categories_test.go,
+// custom_patterns_test.go, detector_fixround_test.go, detector_test.go,
+// lifecycle_codereview_test.go, subject_runs_test.go and
+// suggestions_lifecycle_test.go; the two detector files are the detector
+// slice's while it is in flight), which still say e.awaitRetriage(t, id).
+// Converting each is awaitRetriage(t, e.svc, id), a hand-over to the
+// master (zone T's three files convert in this change).
 func (e *matchEnv) awaitRetriage(t *testing.T, defectID string) *ReTriageStatus {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		st, err := e.svc.ReTriageStatusOf(context.Background(), "p1", defectID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st.State != ReTriageRunning {
-			if st.State == ReTriageFailed {
-				t.Fatalf("re-triage pass failed: %s", st.Error)
-			}
-			return st
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("re-triage pass did not finish in 5s")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	return awaitRetriage(t, e.svc, defectID)
 }
 
 // TestMatchTiers: full tier attaches; message-only tier (same normalized
@@ -315,7 +374,7 @@ func TestOwnershipRuleOverrideSplitNoResurrection(t *testing.T) {
 	if _, err := e.svc.StartReTriage(ctx, "human", "p1", d.ID, "rerun"); err != nil {
 		t.Fatal(err)
 	}
-	st := e.awaitRetriage(t, d.ID)
+	st := awaitRetriage(t, e.svc, d.ID)
 	// THE WORLD, NOT THE COUNTER (fix-suggestion-lifecycle regression
 	// round): which pass ATTACHES r5 is a fair race — the confirm's
 	// members pass may still be draining when the broaden lands, and
@@ -528,7 +587,7 @@ func TestOverridePrecedenceOnOverlap(t *testing.T) {
 	if _, err := e.svc.StartReTriage(ctx, "human", "p1", d2.ID, "rerun"); err != nil {
 		t.Fatal(err)
 	}
-	st := e.awaitRetriage(t, d2.ID)
+	st := awaitRetriage(t, e.svc, d2.ID)
 	if st.Moved != 1 {
 		t.Fatalf("the pass must move the overlapping occurrence (moved=%d): %+v", st.Moved, st)
 	}
@@ -585,7 +644,7 @@ func TestSavePatternOverrideValidation(t *testing.T) {
 		if _, err := e.svc.SavePatternOverride(ctx, "human", "p1", d.ID, c[0], c[1], ""); err != nil {
 			t.Fatalf("override %v must be legal: %v", c, err)
 		}
-		e.awaitRetriage(t, d.ID)
+		awaitRetriage(t, e.svc, d.ID)
 	}
 }
 

@@ -235,6 +235,19 @@ func TestDefectCaseRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := e.defectByTitle(t, "boom alpha")
+	// THE PASS'S OWN COMPLETION (add-test-strategy 6.3; law L1: no oracle
+	// waits on a transient state). The confirm kicked the detached
+	// members pass (service.go: an attach-only replay over the project's
+	// failures of the confirmed shape), and cr1 below IS that shape: a
+	// pass still running would attach cr1 between the test's own result
+	// insert and its hand-placed occurrence, and the second insert of
+	// the pair fails on the match link's unique constraint (the ledger:
+	// one whole-package pass in ten). The wait reads the pass's state off
+	// running, which the pass publishes only after its last chunk
+	// committed (retriage.go, runReTriage); the fixture keeps matching,
+	// because the base resolution over matching occurrences is the
+	// test's intent (design 6.3's ruling).
+	awaitRetriage(t, e.svc, d.ID)
 
 	res("cc", "cr1", "l1", "failed", "boom alpha", "at Own.Code.first (code.ts:1)", 1100)           // match (base itself)
 	res("cc", "cr2", "l2", "passed", "", "", 2100)                                                  // no match
