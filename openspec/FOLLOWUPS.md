@@ -566,3 +566,19 @@ under `-race` today because no test reaches that path with both
 goroutines live; a failing health probe would. A sync buffer, or a copy
 taken under a mutex, closes it. The fixture's zone when it is next
 touched.
+
+## The autodiscovery end-to-end test writes into the repository and never cleans up
+
+`TestE2ERunAutodiscovery` (`cmd/testorama/autodiscovery_e2e_test.go`) roots
+its run at the repository's own `build/` directory, with a
+`testorama.toml` at the root beside it, so that the git fallback for the
+project name has a repository to find. It removes `build/` before the
+run and nothing removes it after, and `build/` is not ignored; a
+`testorama.toml` left behind by a crash would be a tracked name. Every
+run of the test in a real checkout therefore leaves an untracked
+directory in the tree: one appeared in the shared working tree on
+2026-11-28 at 14:11 and was removed by hand. The fixture zone of the
+test strategy is the place: the test should work in a copy it owns (a
+temp directory with a repository of its own), or at least register the
+removal with the test's cleanup. To become a task of that change at
+its next amendment.
