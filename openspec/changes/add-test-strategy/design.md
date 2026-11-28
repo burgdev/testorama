@@ -446,22 +446,25 @@ Oracle (L4), the named mutant: THE CONCURRENT SECOND `Wait()`. The
 test kills the command while its waiting goroutine waits, then calls
 `Wait()` again on a test-side bound (the deadlock cannot be asserted
 otherwise); at HEAD's shape the second call does not return inside the
-bound (red recorded), with the helper no site calls it. This mutant is
-deterministic in ONE respect: at the old shape ONE of the two calls
-never returns inside the bound (ten of ten runs on 2026-11-28, with two
-data races each). WHICH one is the scheduler's choice: three of the ten
-the cleanup's call, seven the waiting goroutine's. CORRECTED by the
-lane that implemented task 4.1, on the runtime of the day (Go 1.27):
-the mechanics differ from the lines quoted above; the deadlock needs
-both callers parked before the copying goroutine's one result is sent,
-and a second caller that arrives after that result was delivered
-returns at once. The quoted lines stay as the evidence of the original
+bound (red recorded), with the helper no site calls it. THIS MUTANT IS NOT
+DETERMINISTIC (corrected twice on 2026-11-28: by the lane that
+implemented task 4.1, then by its review, which read the runtime's
+source): the hang is a RACE between the second caller and the first's
+exit from the wait's internals. Both callers must enter that wait while
+its error channel is still non-nil; the copying goroutine's one send
+then goes to one of them and the other parks for good (at `exec.go:995`
+with no wait delay, at `:1015` one delay later); the caller that loses
+the reap reads "no child processes" at once and overwrites the process
+state with nil, which is the second data race. A late second caller
+returns at once. Reproduced ten of ten by the lane on its scratch test,
+five of ten and two of twelve by the review, the wait delay making it
+rarer; which call loses varied. This is recorded as evidence, not
+asserted as a test: the oracle is the static one, that no site calls
+`Wait()` twice. The quoted lines stay as the evidence of the original
 dump. With the helper a STATIC oracle reads the fixture's own source
-and fails on any `Wait()` outside the helper's one site. THE SAME SHAPE
-SITS OUTSIDE THIS ZONE, found by the same lane:
-`cmd/testorama/testo_e2e_test.go` (about `:95` to `:101` and `:601` to
-`:607`) and `cmd/testorama/tus_e2e_test.go` (about `:591`); task 4.1b
-converts them, and the static oracle's scope widens with them. A
+and fails on any `Wait()` outside the helper's one site. THE SAME SHAPES
+SIT OUTSIDE THIS ZONE, found by the same lane and sorted by its review;
+task 4.1b converts them, and the static oracle takes a list of files. A
 second, defence-in-depth oracle: a script that spawns
 a `sleep` inheriting its output and ignoring `SIGTERM`; the cleanup
 returns within the stated bound and no process of the group remains.
@@ -896,10 +899,15 @@ so the job is right the day the pull request is opened.
   `cmd/testorama-srv/sandbox_worker_test.go`. Test files only.
 - Zone Q: `internal/query/compare_test.go`. Test file only.
 - Zone E: `cmd/testorama/e2e_test.go`,
-  `cmd/testorama/sandbox_worker_e2e_test.go`,
-  `cmd/testorama/testo_e2e_test.go` and `cmd/testorama/tus_e2e_test.go`
-  (the last two by task 4.1b: the same wait shape, found by the lane
-  that did task 4.1). Test files only.
+  `cmd/testorama/sandbox_worker_e2e_test.go`, and by task 4.1b the six
+  more e2e files that carry the same shapes:
+  `cmd/testorama/testo_e2e_test.go` (the double wait),
+  `cmd/testorama/tus_e2e_test.go` (an unbounded observe and a single
+  unbounded wait), `cmd/testorama/autodiscovery_e2e_test.go`,
+  `cmd/testorama/configfile_e2e_test.go`,
+  `cmd/testorama/upload_url_e2e_test.go` and
+  `cmd/testorama/mcp_e2e_test.go` (a single unbounded wait each).
+  Test files only.
 - Zone T: `internal/triage/pattern_preview_test.go`,
   `internal/triage/ingest_stamp_test.go`,
   `internal/triage/matcher_test.go` (the helper becomes a package

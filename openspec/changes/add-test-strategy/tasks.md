@@ -245,15 +245,25 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       returns within two seconds and no `sleep` of the group remains;
       and a `-race` run of the package reports no data race in a
       cleanup.
-- [ ] 4.1b THE SAME SHAPE IN THREE MORE SITES (design 6.1; zone E
-      widened): `cmd/testorama/testo_e2e_test.go` (about `:95` to `:101`
-      and `:601` to `:607`) and `cmd/testorama/tus_e2e_test.go` (about
-      `:591`) carry a goroutine already waiting beside a second
-      `Wait()`. Convert them to the helper of task 4.1; the static
-      oracle's scope widens to the three files. ORACLE (law L4): the
-      static oracle names each of the three sites at HEAD's shape and
-      none after; with a `Wait()` planted in any one of them it names
-      the line; the whole package under `-race` shows no data race.
+- [ ] 4.1b THE SAME SHAPES BEYOND THE FIXTURE (design 6.1; zone E
+      widened; found by the lane that did task 4.1 and sorted by its
+      review), in three classes. (a) THE DOUBLE-WAIT HAZARD, two sites:
+      `cmd/testorama/testo_e2e_test.go` (about `:94` to `:102` and
+      `:600` to `:608`): a goroutine's `Wait()` beside the cleanup's
+      second `Wait()`; convert them to the helper of task 4.1. (b) AN
+      UNBOUNDED OBSERVE: `cmd/testorama/tus_e2e_test.go` (about `:590`
+      to `:597`): the cleanup kills and then observes the exit channel
+      with no stated bound; give it the helper. (c) SIX SINGLE UNBOUNDED
+      WAITS of the server's old class:
+      `tus_e2e_test.go` about `:155`, `autodiscovery_e2e_test.go` about
+      `:277`, `configfile_e2e_test.go` about `:158`, `:174` and `:212`,
+      `upload_url_e2e_test.go` about `:224`, `mcp_e2e_test.go` about
+      `:892`: each takes the helper for the bound, as the server's own
+      cleanup did in task 4.1. The static oracle takes a LIST of files,
+      not one. ORACLE (law L4): the static oracle names each of the
+      nine sites at HEAD's shape and none after; with a `Wait()`
+      planted in any one of them it names the line; the whole package
+      under `-race` shows no data race.
 - [ ] 4.2 The e2e build directory: recorded in the package variable
       before the build; the package `TestMain` removes it on every exit
       path; a failed removal fails the run (the plugin `TestMain` is
