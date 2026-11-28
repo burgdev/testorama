@@ -5,7 +5,10 @@ THE PIPELINE LAW (AGENTS.md rule 2): the spec exists and is reviewed
 implementer never commits; the master lands and re-checks the committed
 tree. Commands go through `just`.
 
-- [ ] 1. THE GENERATOR'S ESCAPING, and the oracle with it (zone:
+- [x] 1. THE GENERATOR'S ESCAPING, and the oracle with it (LANDED d1aebf6e, with
+      the fix round 74d63777, the type-column pin a6447cfd and the
+      scanner's ground pin 8c66a317; two reviews by mutation, one cut
+      short by a quota, found four items, all closed) (zone:
       `cmd/gendocs-cli`). `mdxProse` backslash-escapes `<`, `{` and `}`
       outside code spans, applied to every description and type the
       generator renders; the intro reworded, guarded by the scanner
@@ -29,7 +32,9 @@ tree. Commands go through `just`.
       installed the compile leg skips with its message and the scan
       still runs (recorded in a bare archive copy); the rendered page
       shows `<key>` and `{KEY}` as text under the site's compiler.
-- [ ] 2. A sonnet code review of the committed diff; the master lands
+- [x] 2. A code review of the committed diff (two fresh-context reviews by
+      mutation on the fallback reviewer while the Claude quota was out:
+      FIX-FIRST on one item, then APPROVED to archive); the master lands
       by strict pathspec; `just build`, `go vet`, the package under
       `-race`, gofmt, the vocabulary gate and
       `node scripts/docs-versions-check.mjs` on the committed tree;

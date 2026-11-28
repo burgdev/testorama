@@ -398,7 +398,10 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       a quiet box is printed and within its budget; the job's step
       order is checked by reading the file (the job cannot run: no
       pull request exists by the owner's choice, design 9.3).
-- [ ] 7.2 The compile oracle for the CLI and config references in
+- [x] 7.2 The compile oracle for the CLI and config references (LANDED
+      d1aebf6e with the fix of openspec change fix-config-reference-mdx,
+      whose oracle was red on this page at HEAD; the skip-versus-pass pin
+      74d63777; the scanner's ground pin 8c66a317) in
       `cmd/gendocs-cli` (the plugin reference's oracle is the detector
       protocol's and is not edited). ORACLE (law L4): a bare `<slug>`
       in a scratch copy reds the scan, and the compile where the
