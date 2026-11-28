@@ -1526,6 +1526,14 @@ func ref(name string) map[string]any {
 	return map[string]any{"$ref": "#/components/schemas/" + name}
 }
 
+// pluginCandidateFields is the exact field set of one plugins[] entry of
+// the candidates read (the client's PluginPolicyCandidate, design
+// section 6); every field is required on a 200.
+var pluginCandidateFields = []string{
+	"type", "pluginId", "detectorId", "name", "description", "role", "confidence", "strictness",
+	"warning", "generation", "state", "configKey", "nameable", "reason",
+}
+
 // --- hand-structured schemas ------------------------------------------------------
 
 func obj(desc string, props map[string]any, required ...string) map[string]any {
@@ -2458,11 +2466,42 @@ func buildSchemas() map[string]any {
 					}},
 			}),
 		}),
-		"DetectionPolicyCandidates": obj("The live detector rows a plane may name, the kill switch, the served plane", map[string]any{
+		"DetectionPolicyCandidates": obj("The live detector rows a plane may name, the kill switch, the served plane, the registered plugin types and the tier-0 note (the last two additive, openspec add-detector-plugin-protocol)", map[string]any{
 			"data":    arr(ref("PolicyCandidate")),
 			"plane":   str("project — the plane served (the only one this change answers)"),
 			"runtime": boo("the kill switch as this read saw it (triage.js_detectors): false = JS detectors are off on this server; ticked types still save, nothing runs until an operator turns them on"),
-		}),
+			// add-detector-plugin-protocol design section 6: every REGISTERED
+			// plugin type whatever its state (empty when the plugin plane is
+			// off); a type no loaded plugin declares is ABSENT and the client
+			// renders it unregistered itself. Metadata only.
+			"plugins": arr(ref("PluginPolicyCandidate")),
+			// design section 7: the customs kind, the tier-0 pass as a read-only view.
+			"tier0": ref("Tier0Descriptor"),
+		}, "data", "plane", "runtime", "plugins", "tier0"),
+		"PluginPolicyCandidate": obj("One registered plugin type as the candidates read lists it (openspec add-detector-plugin-protocol, design section 6). METADATA ONLY: never the plugin's directory, digest, environment, stderr or config schema text. `name`, `description` and `warning` are the plugin's own single-line text, rendered as text and never as markup", map[string]any{
+			"type":        str("plugin:<slug>, the name a policy spells"),
+			"pluginId":    str("the declaring plugin's id (dotted lowercase; a conflict loser's row carries the loser's own id)"),
+			"detectorId":  str("the detector's id inside the plugin; <pluginId>/<detectorId> is the producer id (the stored detector_id, the event's detectorId and displayId)"),
+			"name":        str("the plugin's display name for the detector (\"\" until the plugin has answered)"),
+			"description": str("the plugin's own single-line description"),
+			"role":        str("primary | suggest, declared when the plugin's manifest loads"),
+			"confidence":  str("high | medium; unknown until the plugin has answered"),
+			"strictness":  str("message | window | case+window | assertion (a display label only)"),
+			"warning":     str("untrusted text, at most 400 bytes, often empty: rendered wherever the type is enabled"),
+			"generation":  str("the described formula generation (\"\" until described)"),
+			"state":       str("running | starting | down | disabled | conflict | unavailable (design section 2.1's table): starting, down and unavailable are transient; disabled and conflict stay until someone acts"),
+			"configKey":   str("the derived policy key (p- plus 16 lowercase hex characters of sha256(\"<pluginId>/<detectorId>\")) the detector's config is stored under in detectors{}; the client never recomputes the hash"),
+			"nameable":    boo("always true at the project plane (the flag is the generic row law)"),
+			"reason":      str("\"\" while running; the state's honest note otherwise"),
+		}, pluginCandidateFields...),
+		"Tier0Descriptor": obj("The customs kind as the candidates read describes it (design section 7): the tier-0 custom-pattern pass as a READ-ONLY view in the plugin descriptor's shape. Never a policy type; it states that customs run before the policy and outrank it", map[string]any{
+			"id":              str("custom-patterns"),
+			"kind":            str("custom"),
+			"evaluation":      str("host: the server evaluates the kind itself, no process is called"),
+			"types":           arr(str("always empty: a custom pattern is never a policy type")),
+			"active":          num("the project's active custom patterns (from the existing custom patterns read)"),
+			"highestPriority": num("the highest priority among the active patterns (0 when none is active)"),
+		}, "id", "kind", "evaluation", "types", "active", "highestPriority"),
 		"PolicyCandidate": obj("One live JS detector row the plane may name — METADATA ONLY (never the code or the config schema text); the List wire shape minus configSchema and generations", map[string]any{
 			"id":        str("det_ + ULID (the full id — the title's)"),
 			"displayId": str("DET-<last7> — the ULID display law's reader form"),

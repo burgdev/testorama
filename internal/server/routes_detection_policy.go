@@ -132,6 +132,17 @@ func (s *Server) handleDetectionPolicyGet(w http.ResponseWriter, r *http.Request
 // regardless of the caller's authorship, each with nameable + the
 // grammar's reason and its generation handles, plus the kill switch as
 // this read saw it.
+//
+// ADDITIVELY (add-detector-plugin-protocol, design section 6, task 7):
+// `plugins` lists every REGISTERED plugin type, whatever its state
+// (triage's PluginCandidate rows from the plugin host's current
+// describe snapshot; empty when the plugin plane is off), and `tier0`
+// is the customs kind's descriptor (design section 7: the project's
+// active pattern count from the existing ListCustomPatterns read). Both
+// are METADATA ONLY and sit outside any authorship filter, like the js
+// rows (D5's ruling): a plugin type is instance metadata the project
+// plane may name, not tenant content. jsdetector.PolicyCandidate is not
+// edited; the plugin row is triage's own type.
 func (s *Server) handleDetectionPolicyCandidates(w http.ResponseWriter, r *http.Request) {
 	v := s.detectorVantage(r)
 	if v.OrgID == "" {
@@ -173,5 +184,20 @@ func (s *Server) handleDetectionPolicyCandidates(w http.ResponseWriter, r *http.
 	}
 	// THE SWITCH RIDES THE READ, as it rides the listing: the service's own
 	// read (RuntimeEnabled), the very one the writes' 409 gate on.
-	s.writeJSON(w, http.StatusOK, map[string]any{"data": rows, "plane": detectionPolicyPlane, "runtime": svc.RuntimeEnabled()})
+	resp := map[string]any{"data": rows, "plane": detectionPolicyPlane, "runtime": svc.RuntimeEnabled()}
+	// THE PLUGIN TYPES AND THE TIER-0 NOTE ride the same read (design
+	// sections 6 and 7). The triage service is always constructed with the
+	// server (the reads' 503 above is the detector PORT's unwired posture,
+	// never a missing domain); a nil on a hand-built server answers the
+	// empty array and no descriptor, never a default-looking row.
+	if s.tri != nil {
+		resp["plugins"] = s.tri.PluginCandidates()
+		tier0, terr := s.tri.CustomsKindDescriptor(r.Context(), v.ProjectID)
+		if terr != nil {
+			s.writeErr(w, asAPIErr(terr))
+			return
+		}
+		resp["tier0"] = tier0
+	}
+	s.writeJSON(w, http.StatusOK, resp)
 }

@@ -1293,6 +1293,13 @@ journey_base := "http://127.0.0.1:" + journey_port
 # target). Mirrors the demo recipe's shape (version ldflags, healthz
 # wait, auth=none loopback) but owns .journey/ state — the demo's
 # pidfile/port must never be shared with the gate.
+#
+# One DETECTOR PLUGIN rides the scratch server (openspec
+# add-detector-plugin-protocol, the journey of task 10): the test plugin
+# in detector mode under .journey/plugins, registered through a config
+# dir that holds plugins.yaml alone (TESTORAMA_CONFIG_DIR), so the
+# candidates read lists a plugin type and the instance-plane plugin
+# routes answer. Built from the current tree on every fresh start.
 [group('verify')]
 _journey-serve:
     @mkdir -p .journey
@@ -1302,8 +1309,13 @@ _journey-serve:
     else \
         go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
             -o .journey/testorama ./cmd/testorama; \
-        echo "journey: starting scratch server at {{ journey_base }} — auth=none (loopback only), sqlite+fs under .journey/, log .journey/serve.log"; \
+        mkdir -p .journey/conf .journey/plugins/testorama.journey.detector; \
+        go build -o .journey/plugins/testorama.journey.detector/testplugin ./internal/plugin/testplugin; \
+        printf '%s\n' 'id: testorama.journey.detector' 'name: Journey detector plugin' 'version: 1.0.0' 'api: ">=1.2.0 <2.0.0"' 'entrypoint: ./testplugin' 'capabilities: [provider:triage.detector]' 'detectors:' '  - id: failing-file' '    types:' '      - {name: plugin:failing-file, role: primary}' > .journey/plugins/testorama.journey.detector/plugin.yaml; \
+        printf '%s\n' 'enabled: true' 'dir: '"$(pwd)"'/.journey/plugins' 'defaults:' '  timeout: 2s' '  fail: fail-open' 'plugins:' '  - id: testorama.journey.detector' '    env:' '      TESTORAMA_TESTPLUGIN_DETECTOR_MODE: ok' '      TESTPLUGIN_DETECTOR_TYPE: failing-file' '      TESTPLUGIN_DETECTOR_ROLE: primary' > .journey/conf/plugins.yaml; \
+        echo "journey: starting scratch server at {{ journey_base }}: auth=none (loopback only), sqlite+fs under .journey/, log .journey/serve.log, one detector plugin (testorama.journey.detector)"; \
         (TESTORAMA_ADDR=127.0.0.1:{{ journey_port }} \
+        TESTORAMA_CONFIG_DIR=$(pwd)/.journey/conf \
         TESTORAMA_DB=sqlite://.journey/testorama.db \
         TESTORAMA_STORAGE=fs://.journey/data \
         TESTORAMA_AUTH=none \

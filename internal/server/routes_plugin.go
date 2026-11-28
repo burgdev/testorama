@@ -28,15 +28,19 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,9 +49,13 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/jsdetector"
 	"github.com/burgdev/testorama/internal/live"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/plugin"
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 // Pepper / heartbeat configuration (the config conventions: env wins,
@@ -99,6 +107,29 @@ type pluginPlane struct {
 	auditDone     chan struct{}
 	auditStopOnce sync.Once
 
+	// genCh carries the detector describes the host reports (its
+	// Options.OnDetectorDescribe hook: once per process spawn, on the
+	// plugin's supervise goroutine, which must not block) to the
+	// generation drainer, the one writer of the persisted last-described
+	// generation and of the audit row and the events a change fires
+	// (design section 9; recordPluginGeneration). genDone closes when
+	// that drainer drained and exited (on the same auditStop signal), so
+	// a describe racing the teardown is still booked before anything
+	// closes the database. planeDone closes when both drainers are gone.
+	genCh     chan plugin.DetectorDescribeEvent
+	genDone   chan struct{}
+	planeDone chan struct{}
+
+	// genFirst / genMax bound the generation booking's retry backoff
+	// (pluginGenRetryFirst / pluginGenRetryMax; a test shortens them),
+	// genSlice is the backoff's stop-signal slice (pluginGenStopSlice),
+	// book IS the booking (bookDetectorDescribe; a test substitutes a
+	// failing one). log is the drainer's logger.
+	genFirst, genMax time.Duration
+	genSlice         time.Duration
+	book             func(ctx context.Context, ev plugin.DetectorDescribeEvent) error
+	log              *slog.Logger
+
 	// rebuildMu serializes config-reload rebuilds (stop → start) so two
 	// reloads can never interleave two host generations.
 	rebuildMu sync.Mutex
@@ -110,8 +141,13 @@ type pluginRuntime struct {
 	disp     *plugin.TransformDispatcher
 	settings *config.PluginsSettings // the settings this generation built from
 	dir      string                  // configured plugin root (registration dir validation)
-	cancel   context.CancelFunc      // cancels heartbeat + the watcher
-	done     chan struct{}           // closed when the watcher finished teardown
+	// dirFP fingerprints the plugin root's discovered CONTENTS at this
+	// generation's load (pluginDirFingerprint): a plain reload rebuilds
+	// when the directory changed under the same settings (design 2.2's
+	// reload ruling).
+	dirFP  string
+	cancel context.CancelFunc // cancels heartbeat + the watcher
+	done   chan struct{}      // closed when the watcher finished teardown
 }
 
 // initPlugins constructs the plane: settings → pepper → host → dispatcher
@@ -125,6 +161,14 @@ func (s *Server) initPlugins() {
 		auditCh:   make(chan auth.AuditEntry, 256),
 		auditStop: make(chan struct{}),
 		auditDone: make(chan struct{}),
+		genCh:     make(chan plugin.DetectorDescribeEvent, 256),
+		genDone:   make(chan struct{}),
+		planeDone: make(chan struct{}),
+		genFirst:  pluginGenRetryFirst,
+		genMax:    pluginGenRetryMax,
+		genSlice:  pluginGenStopSlice,
+		book:      s.bookDetectorDescribe,
+		log:       s.log,
 		runCtx:    runCtx,
 	}
 	s.plugins = p
@@ -156,17 +200,39 @@ func (s *Server) initPlugins() {
 			}
 		}
 	}()
-	// A plane that never attaches a generation still settles: no emitter
-	// exists (lifecycle rows are runtime-bound; admin rows write
-	// synchronously), so once the lifecycle context dies the drainer owes
-	// nothing. A reload racing the shutdown could still attach a late
-	// generation — its rows would go unwritten at process death, never a
-	// panic; production (Background context) never cancels, so this path
-	// is test-lifecycle only.
+	// THE GENERATION DRAINER (add-detector-plugin-protocol, design section
+	// 9): every describe the host reports is compared against the persisted
+	// last-described generation; a change books the settings row, the audit
+	// row and the events in ONE write transaction, off the supervise
+	// goroutine. A failed booking is RETRIED with backoff until it lands
+	// (the booking is idempotent, and a describe after an upgrade and a
+	// restart comes once: giving up would lose the change). It settles on
+	// the same signal as the audit drainer, books what is still buffered
+	// with one bounded attempt each (drainBuffered), and only then exits
+	// (genDone).
+	go p.runGenerationDrainer()
+	go func() {
+		<-p.auditDone
+		<-p.genDone
+		close(p.planeDone)
+	}()
+	// A plane that is OFF when the lifecycle context dies still settles.
+	// With a runtime attached, its own watcher tears it down and stops the
+	// drainers (the watcher goroutine below startPluginRuntime). With
+	// NONE attached, nobody else will: that is a plane that never booted
+	// (no emitter ever existed), and equally a plane that a reload turned
+	// off or left off after a failed rebuild once one or more generations
+	// ran: their watchers exited at the rebuild swap, while the lifecycle
+	// context was still alive, so the drainers they did not stop would
+	// otherwise keep WaitPluginTeardown open forever. A reload racing the
+	// shutdown could still attach a late generation; its rows would go
+	// unwritten at process death, never a panic (the channel is never
+	// closed). Production (Background context) never cancels, so this
+	// path is test-lifecycle only.
 	go func() {
 		<-p.runCtx.Done()
 		p.mu.Lock()
-		idle := p.runtime == nil && !p.everRan
+		idle := p.runtime == nil
 		p.mu.Unlock()
 		if idle {
 			p.stopAuditDrainer()
@@ -200,7 +266,7 @@ func (s *Server) initPlugins() {
 		s.log.Info("plugins: token pepper generated and stored as settings row " +
 			pluginPepperSettingName + " (secret; tokens survive restarts; the value is never printed)")
 	}
-	if err := s.startPluginRuntime(ps); err != nil {
+	if err := s.startPluginRuntime(ps, nil); err != nil {
 		s.log.Error("plugins: host load failed; plugin subsystem stays off", "err", err.Error())
 		p.offReason = "host load failed: " + err.Error()
 		s.pluginsOffAlarm(p.offReason)
@@ -226,29 +292,38 @@ func (p *pluginPlane) stopAuditDrainer() {
 // WaitPluginTeardown returns a channel closed once the plugin plane has
 // fully settled after the server lifecycle context (Options.JobsCtx) is
 // cancelled: the last generation torn down (dispatcher drained, host
-// stopped, processes reaped) and every buffered lifecycle audit row
-// written. Tests use it to close the DB without racing the drainer;
-// production (Background context) never cancels, so the channel never
-// closes — teardown there happens at process exit. A nil plane (servers
-// built outside NewWithOptions) reports an already-settled channel.
+// stopped, processes reaped), every buffered lifecycle audit row
+// written and every reported detector describe booked. Tests use it to
+// close the DB without racing the drainers; production (Background
+// context) never cancels, so the channel never closes — teardown there
+// happens at process exit. A nil plane (servers built outside
+// NewWithOptions) reports an already-settled channel.
 func (s *Server) WaitPluginTeardown() <-chan struct{} {
 	if s.plugins == nil {
 		done := make(chan struct{})
 		close(done)
 		return done
 	}
-	return s.plugins.auditDone
+	return s.plugins.planeDone
 }
 
 // startPluginRuntime builds one generation and attaches it to the ingest
-// seam. Host start is ASYNC: plugins settle in the background (a broken
-// plugin would otherwise hold server boot hostage for its full breaker
-// ladder), and a late plugin simply joins on the next batch (D-S2a.2).
-// It REFUSES to run without a resolved token store: a generation whose
-// admin surface would 503 while processes spawn and transforms attach is
-// the half-on state — rebuildPlugins re-resolves the pepper before it
+// seam and to the triage service's plugin detectors. Host start is
+// ASYNC: plugins settle in the background (a broken plugin would
+// otherwise hold server boot hostage for its full breaker ladder), and a
+// late plugin simply joins on the next batch (D-S2a.2). It REFUSES to
+// run without a resolved token store: a generation whose admin surface
+// would 503 while processes spawn and transforms attach is the
+// half-on state — rebuildPlugins re-resolves the pepper before it
 // gets here, so this guard is defense in depth, not the fix.
-func (s *Server) startPluginRuntime(ps *config.PluginsSettings) error {
+//
+// prev is the PREVIOUS host generation on a config reload (nil at
+// boot): its detector ownership table is handed over BEFORE this
+// host's Load, so the reload's ownership diff writes
+// detector.plugin.owner_changed (design 2.2; the server builds a new
+// host per reload, and without the hand-over every load would be a
+// first sight).
+func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Host) error {
 	p := s.plugins
 	p.mu.Lock()
 	tokens := p.tokens
@@ -256,10 +331,27 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings) error {
 	if tokens == nil {
 		return errors.New("token store unresolved (pepper): refusing to start a half-on generation")
 	}
-	host := plugin.NewHost(config.OptionsFromSettings(ps), s.log, s.pluginAuditSink())
+	opts := config.OptionsFromSettings(ps)
+	// THE DESCRIBE SEAM (add-detector-plugin-protocol, design section 9):
+	// every validated describe, the first after a boot included, is
+	// compared against the persisted last-described generation.
+	opts.OnDetectorDescribe = p.describeObserved
+	host := plugin.NewHost(opts, s.log, s.pluginAuditSink())
+	host.InheritDetectorOwners(prev)
+	// The directory's contents as this generation discovers them: the
+	// fingerprint a later plain reload compares against (rebuildPlugins).
+	dirFP, err := pluginDirFingerprint(ps.Dir)
+	if err != nil {
+		return fmt.Errorf("plugin dir %s: %w", ps.Dir, err)
+	}
 	if err := host.Load(context.Background()); err != nil {
 		return err // broken manifest: load-fatal (D-S1.8)
 	}
+	// THE PRODUCTION SEAM (design section 3): one bridge hook per
+	// detector of every loaded plugin, whatever its state, so a type of
+	// a down or starting plugin is OWNED and never reads unregistered.
+	// THE SERVER'S CALL, at every host load.
+	s.attachPluginDetectors(host)
 	go func() {
 		// Per-plugin terminal refusals surface in the statuses (disabled),
 		// not in server boot; the settle wait is bounded by the host's own
@@ -271,7 +363,7 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings) error {
 	}()
 	disp := plugin.NewTransformDispatcher(host, plugin.TransformDispatcherOptions{}, s.log)
 	s.svc.AttachPluginTransforms(disp) // activation on; zero overhead was while nothing is running
-	rt := &pluginRuntime{host: host, disp: disp, settings: ps, dir: ps.Dir}
+	rt := &pluginRuntime{host: host, disp: disp, settings: ps, dir: ps.Dir, dirFP: dirFP}
 
 	// Lifecycle: the plane rides the server's background-loops context
 	// (JobsCtx — the same test-lifecycle role TriageCtx plays for the
@@ -340,6 +432,14 @@ func (s *Server) stopRuntime(rt *pluginRuntime) {
 		return
 	}
 	s.svc.AttachPluginTransforms(nil)
+	// The detector hooks are NOT unwired here: a rebuild's next generation
+	// replaces them with its own host right after (AttachFingerprintHooks
+	// swaps the plugin-hook entries), and in the window between the two a
+	// bridge hook still owning the type reads it through the stopped host
+	// as DOWN and transient (design 2.1's stopped row), never unregistered
+	// (which would be an immediate fallback). The nil unwire belongs where
+	// the plane ends up OFF with a host it must not keep (rebuildPlugins's
+	// two off exits: plugins disabled, and a failed rebuild).
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := rt.disp.Stop(ctx); err != nil {
@@ -359,10 +459,17 @@ func (s *Server) rebuildPlugins(next *config.PluginsSettings) {
 	p.mu.Lock()
 	rt := p.runtime
 	p.mu.Unlock()
-	if reflect.DeepEqual(currentPluginSettings(rt), next) {
+	// A reload is a no-op only when BOTH the effective plugins settings
+	// and the discovered plugin directory's contents are unchanged
+	// (design 2.2's reload ruling: a plugin directory that changed under
+	// the same settings rebuilds the host, so an owner that left the
+	// directory is seen on a plain reload).
+	if rt != nil && reflect.DeepEqual(currentPluginSettings(rt), next) && !s.pluginDirChanged(rt, next) {
 		return
 	}
+	var prevHost *plugin.Host
 	if rt != nil {
+		prevHost = rt.host
 		rt.cancel()
 		<-rt.done // previous generation fully reaped before the next spawns
 	}
@@ -371,6 +478,9 @@ func (s *Server) rebuildPlugins(next *config.PluginsSettings) {
 		p.runtime = nil
 		p.offReason = "plugins are not enabled (no plugins.yaml in the config dir, or enabled: false)"
 		p.mu.Unlock()
+		// off means unwired on the triage side too (the previous generation
+		// was stopped by its watcher; a nil host unwires its hooks)
+		s.attachPluginDetectors(nil) // the off exit 1 of 2
 		s.log.Info("plugins: subsystem off after config reload")
 		return
 	}
@@ -385,6 +495,10 @@ func (s *Server) rebuildPlugins(next *config.PluginsSettings) {
 	// processes spawning, transforms live, every admin route 503ing — is
 	// the half-on state, and must be impossible.
 	if err := s.ensurePluginTokens(); err != nil {
+		// No unwire is needed on this exit: a pepper that is still
+		// unavailable means no generation ever attached (a running
+		// generation implies a resolved token store, startPluginRuntime's
+		// guard), so the triage side holds no host here.
 		p.mu.Lock()
 		p.runtime = nil
 		p.offReason = "token pepper unavailable: " + err.Error()
@@ -393,11 +507,15 @@ func (s *Server) rebuildPlugins(next *config.PluginsSettings) {
 		s.pluginsOffAlarm(p.offReason)
 		return
 	}
-	if err := s.startPluginRuntime(next); err != nil {
+	if err := s.startPluginRuntime(next, prevHost); err != nil {
 		p.mu.Lock()
 		p.runtime = nil
 		p.offReason = "host load failed: " + err.Error()
 		p.mu.Unlock()
+		// The previous generation was stopped by its watcher and this
+		// one never loaded: a nil host unwires the stopped one's hooks,
+		// so its types read unregistered, not down.
+		s.attachPluginDetectors(nil) // the off exit 2 of 2
 		s.log.Error("plugins: rebuild failed after reload; subsystem off", "err", err.Error())
 		return
 	}
@@ -433,6 +551,70 @@ func (s *Server) ensurePluginTokens() error {
 		"pepper_source": string(source), "kept": "subsystem on"})
 	s.log.Info("plugins: token pepper resolved after reload; token plane up", "source", string(source))
 	return nil
+}
+
+// pluginDirFingerprint fingerprints a plugin root's DISCOVERED CONTENTS
+// with the host's own discovery rule (host.Load: one subdirectory per
+// plugin, a subdirectory without a manifest is not a plugin): the
+// sorted set of plugin directory names and each manifest's bytes. It is
+// cheap (a directory listing and one small read per plugin) and says
+// nothing about the processes; a changed fingerprint means the load
+// would discover something different than the running host did.
+func pluginDirFingerprint(root string) (string, error) {
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return "", err
+	}
+	names := make([]string, 0, len(ents))
+	for _, e := range ents {
+		if e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	h := sha256.New()
+	for _, n := range names {
+		manifest, err := os.ReadFile(filepath.Join(root, n, plugin.ManifestFile))
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue // not a plugin directory (the host skips it too)
+			}
+			return "", err
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00", n, len(manifest))
+		_, _ = h.Write(manifest)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// pluginDirChanged answers whether the plugin directory the settings
+// name differs in contents from the one the running host loaded. An
+// unreadable directory counts as changed: the rebuild then runs the
+// host's own loud load failure instead of serving a stale generation.
+// Only called for a runtime that is running and settings that stay on.
+func (s *Server) pluginDirChanged(rt *pluginRuntime, next *config.PluginsSettings) bool {
+	if next == nil || !next.Enabled || rt == nil {
+		return false
+	}
+	fp, err := pluginDirFingerprint(next.Dir)
+	if err != nil {
+		s.log.Warn("plugins: the plugin directory cannot be read on reload; rebuilding so the host reports it",
+			"dir", next.Dir, "err", err.Error())
+		return true
+	}
+	return fp != rt.dirFP
+}
+
+// PluginProducerRecords answers the per-org triage records held for one
+// plugin's producers (<pluginId>/<detectorId>): each org's health
+// outcome, consecutive-failure count and circuit. Read-only, for the
+// oracles of design section 3's two reset moments (a host load or reload,
+// an operator's enable); a server without the triage service answers nil.
+func (s *Server) PluginProducerRecords(pluginID string) []triage.PluginProducerRecord {
+	if s.tri == nil {
+		return nil
+	}
+	return s.tri.PluginProducerRecords(pluginID)
 }
 
 // currentPluginSettings returns the settings a runtime was built from.
@@ -940,6 +1122,8 @@ func (s *Server) handlePluginDisable(w http.ResponseWriter, r *http.Request) {
 		s.writePluginHostErr(w, id, err)
 		return
 	}
+	// No re-attach on a disable: the bridge reads the disabled state live
+	// through the host (attachPluginDetectors's comment).
 	s.audit.Record(r.Context(), auth.AuditEntry{Actor: p.Actor(), Action: "plugin.disable",
 		Target: "plugin:" + id, After: map[string]any{"state": "disabled"}, SourceIP: s.clientIP(r)})
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"id": id, "state": "disabled"}})
@@ -959,6 +1143,18 @@ func (s *Server) handlePluginEnable(w http.ResponseWriter, r *http.Request) {
 	if err := rt.host.EnablePlugin(id); err != nil {
 		s.writePluginHostErr(w, id, err)
 		return
+	}
+	// THE SECOND RESET MOMENT (design section 3, ruled at 2515dd4e): an
+	// operator's re-arm is a deliberate fresh start, as the host clears
+	// its own state. The producers' per-org triage records (health
+	// outcomes, consecutive-failure counts, open circuits) start over
+	// here, synchronously, once the host has accepted the enable and
+	// before this handler returns, so the record reads clean the moment
+	// it does. NEVER from the describe hook or any other spawn: a crash
+	// respawn must keep each org's count, or one org's poison would ride
+	// the host breaker to a disable for every tenant.
+	if s.tri != nil {
+		s.tri.ResetPluginProducer(id)
 	}
 	s.audit.Record(r.Context(), auth.AuditEntry{Actor: p.Actor(), Action: "plugin.enable",
 		Target: "plugin:" + id, After: map[string]any{"state": "re-armed"}, SourceIP: s.clientIP(r)})
@@ -1127,4 +1323,452 @@ func (s *Server) handlePluginTokenVerify(w http.ResponseWriter, r *http.Request)
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
 		"id": id.ID, "scopes": id.Scopes, "issued_at": id.IssuedAt.UTC().Format(time.RFC3339),
 	}})
+}
+
+// --- the detector protocol's production wiring (add-detector-plugin-protocol, task 6) ---
+//
+// THE SEAM (design section 3). The server calls the triage service's
+// AttachPluginDetectors at EVERY plugin host load, reload, enable and
+// disable (attachPluginDetectors); a nil host unwires. One bridge hook
+// per detector of every loaded plugin, whatever its state, so a type of
+// a plugin that is down or starting is OWNED and classifies through the
+// plugin_disabled or the transient arm, never unregistered.
+//
+// THE GENERATIONS (design section 9, round-2 SPOT 2). The host reports
+// every VALIDATED describe through Options.OnDetectorDescribe (once per
+// process spawn, the first after a boot included). Each producer's
+// last-described generation lives in a settings row; a differing value
+// is a change and books, in ONE write transaction, the settings row, the
+// audit row detector.plugin.generation_changed and one
+// detector.generation.activated outbox row per org whose projects
+// enable one of the detector's types (the JS Activate precedent), so
+// the event fires exactly once: neither lost nor duplicated. An absent
+// row is a first sight: it records the generation and fires nothing. The
+// same generation reappearing fires nothing. The event's displayId is
+// the PRODUCER ID itself (<pluginId>/<detectorId>): the display law
+// covers ULIDs and a plugin id is not one; its tier is the free field
+// "instance".
+
+// pluginGenRowPrefix keys the persisted last-described generation of
+// each plugin producer: the row name is the prefix plus the producer
+// id, the value the generation string (the detectionGenPrefix precedent
+// in the settings KV; a producer whose plugin is removed keeps an inert,
+// tiny row).
+const pluginGenRowPrefix = "triage.detection.plugingen:"
+
+// auditPluginGenerationChanged is the audit row a changed generation
+// writes (design section 9).
+const auditPluginGenerationChanged = "detector.plugin.generation_changed"
+
+// pluginGenerationTier is the activation event's tier for a plugin
+// producer: the plugin is operator-deployed instance wiring.
+const pluginGenerationTier = "instance"
+
+// pluginGenInsert / pluginGenFlip are the two settings writes of the
+// bookkeeping. The flip is a compare-and-set on the stored value: a
+// concurrent writer that moved the row first wins, and its transaction
+// is the one that fired.
+const (
+	pluginGenInsert = `INSERT INTO settings (name, value, secret, updated_at, updated_by)
+		VALUES (?, ?, 0, ?, ?)
+		ON CONFLICT(name) DO NOTHING`
+	pluginGenFlip = `UPDATE settings SET value = ?, updated_at = ?, updated_by = ?
+		WHERE name = ? AND value = ?`
+	// auditInsertTx is AuditWriter.Record's own row (internal/auth:
+	// InsertAudit), written INSIDE the transaction; the stamp is the
+	// default org, as Record stamps an instance-scope actor.
+	auditInsertTx = `INSERT INTO audit_log (id, org_id, actor, action, target, old_value, new_value, source_ip, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)`
+	// eventInsertTx is the org-scoped outbox row, the JS Activate
+	// precedent's insert (project "" and run "": the re-seed spans every
+	// project the enabling org names).
+	eventInsertTx = `INSERT INTO event_outbox (id, org_id, event_type, project_id, testrun_id, actor, payload, created_at)
+		VALUES (?, ?, ?, '', '', ?, ?, ?)`
+)
+
+// attachPluginDetectors is THE SERVER'S CALL (design section 3): the
+// triage service wires the host's describe snapshot and its bridge
+// hooks at every host load and reload, and unwires (a nil host) where
+// the plane ends up off. A nil typed pointer must arrive as nil here,
+// never as a non-nil interface holding one.
+//
+// THE ADMIN ENABLE AND DISABLE DO NOT RE-ATTACH, on purpose. The triage
+// side reads the host LIVE (the snapshot is rebuilt per read, liveness
+// per call), so with the same host pointer a re-attach can change only
+// one thing: the reset of a plugin producer's health records when its
+// spawn epoch moved since the previous attach. A disable moves no epoch
+// (nothing to reset). An enable moves it, but only when the re-armed
+// process SPAWNS, which happens asynchronously after EnablePlugin
+// returns (host.go sets the epoch inside the spawn): a re-attach here
+// would read the OLD epoch and reset nothing. That fresh-record reset
+// at a re-arm is delivered where the ruling of 2515dd4e puts it: an
+// explicit, synchronous ResetPluginProducer in handlePluginEnable (the
+// second reset moment), never an attach and never a spawn.
+func (s *Server) attachPluginDetectors(h *plugin.Host) {
+	if s.tri == nil {
+		return
+	}
+	if h == nil {
+		s.tri.AttachPluginDetectors(nil)
+		return
+	}
+	s.tri.AttachPluginDetectors(h)
+}
+
+// describeObserved is the host's Options.OnDetectorDescribe hook. It
+// runs on the plugin's supervise goroutine, which must not block, so it
+// hands the describe to the generation drainer (one buffered slot per
+// spawn; the buffer is never expected to fill, and a full one waits
+// rather than drops, since a lost describe would lose a change).
+func (p *pluginPlane) describeObserved(ev plugin.DetectorDescribeEvent) {
+	select {
+	case p.genCh <- ev:
+		return
+	default:
+	}
+	select {
+	case p.genCh <- ev:
+	case <-p.auditStop: // the plane is down: nothing books a describe after teardown
+	}
+}
+
+// Generation booking retries: the first retry waits a quarter of a second,
+// the wait doubles up to half a minute, the attempt itself is bounded, and
+// pluginGenStopSlice bounds how long a retry's backoff waits before it
+// looks at the stop signal again (so a teardown is seen within a slice,
+// and at once by an attempt still waiting on the database).
+const (
+	pluginGenRetryFirst = 250 * time.Millisecond
+	pluginGenRetryMax   = 30 * time.Second
+	pluginGenAttemptTTL = 15 * time.Second
+	pluginGenLastTryTTL = 5 * time.Second
+	pluginGenStopSlice  = 250 * time.Millisecond
+)
+
+// runGenerationDrainer is the generation drainer's loop: it books every
+// describe the host reports until the plane's teardown begins, then
+// books what is still buffered with one bounded attempt each, and exits
+// (closing genDone after the last of it). A CLOSED stop always wins over
+// buffered work: the loop looks at the stop signal without blocking
+// before it waits, so an event that sits in the buffer when the teardown
+// begins goes through drainBuffered's last attempt by construction rather
+// than through the select's random choice. The old select did not lose
+// the event either (an attempt whose context the stop had already
+// cancelled fell through to its own last attempt): the change makes the
+// path deterministic, it repairs no loss, and no oracle can tell the two
+// loops apart. An event that arrives after the drain's last read is lost,
+// which is accepted at teardown: the host and its supervise goroutines
+// are stopped by then, and booking is idempotent against the persisted
+// row, so the next spawn's describe re-reports it.
+func (p *pluginPlane) runGenerationDrainer() {
+	defer close(p.genDone)
+	for {
+		select {
+		case <-p.auditStop:
+			p.drainBuffered()
+			return
+		default:
+		}
+		select {
+		case ev := <-p.genCh:
+			p.bookWithRetry(p.auditStop, ev)
+		case <-p.auditStop:
+			p.drainBuffered()
+			return
+		}
+	}
+}
+
+// drainBuffered books every event still in the buffer at teardown, one
+// bounded attempt each (bookLastAttempt): a bump that was reported
+// before the plane went down must still fire.
+func (p *pluginPlane) drainBuffered() {
+	for {
+		select {
+		case ev := <-p.genCh:
+			p.bookLastAttempt(ev)
+		default:
+			return
+		}
+	}
+}
+
+// bookWithRetry books one spawn's describes and keeps retrying a failed
+// booking with backoff until it lands or the plane's teardown begins
+// (then one last bounded attempt). The booking is idempotent: a detector
+// that already booked is a no-op on the retry.
+func (p *pluginPlane) bookWithRetry(stop <-chan struct{}, ev plugin.DetectorDescribeEvent) {
+	wait := p.genFirst
+	for attempt := 1; ; attempt++ {
+		err := p.bookAttempt(stop, ev)
+		if err == nil {
+			return
+		}
+		if attempt == 1 || attempt%20 == 0 {
+			p.log.Error("plugins: detector generation bookkeeping failed; retrying with backoff until it lands",
+				"plugin", ev.PluginID, "attempt", attempt, "err", err.Error())
+		}
+		// The backoff, in short slices: a teardown is seen within one slice.
+		deadline := time.Now().Add(wait)
+		for {
+			left := time.Until(deadline)
+			if left <= 0 {
+				break
+			}
+			timer := time.NewTimer(min(left, p.genSlice))
+			select {
+			case <-timer.C:
+			case <-stop:
+				timer.Stop()
+				p.bookLastAttempt(ev)
+				return
+			}
+		}
+		wait = min(wait*2, p.genMax)
+	}
+}
+
+// bookAttempt runs one bounded booking. Its context dies with the stop
+// signal: an attempt still waiting on the database when the teardown
+// begins returns at once instead of running out its budget. The watcher
+// goroutine always exits with the attempt.
+func (p *pluginPlane) bookAttempt(stop <-chan struct{}, ev plugin.DetectorDescribeEvent) error {
+	ctx, cancel := context.WithTimeout(context.Background(), pluginGenAttemptTTL)
+	watch := make(chan struct{})
+	go func() {
+		defer close(watch)
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	err := p.book(ctx, ev)
+	cancel()
+	<-watch
+	return err
+}
+
+// bookLastAttempt is the one bounded attempt a teardown allows before
+// the plane is gone.
+func (p *pluginPlane) bookLastAttempt(ev plugin.DetectorDescribeEvent) {
+	ctx, cancel := context.WithTimeout(context.Background(), pluginGenLastTryTTL)
+	defer cancel()
+	if ferr := p.book(ctx, ev); ferr != nil {
+		p.log.Error("plugins: detector generation bookkeeping did not land before teardown (the next spawn reports the describe again)",
+			"plugin", ev.PluginID, "err", ferr.Error())
+	}
+}
+
+// bookDetectorDescribe books one spawn's describes: every detector's
+// generation against its persisted row. The answered error joins every
+// detector that failed (the ones that booked stay booked).
+func (s *Server) bookDetectorDescribe(ctx context.Context, ev plugin.DetectorDescribeEvent) error {
+	var errs []error
+	for _, det := range ev.Detectors {
+		if err := s.bookPluginGeneration(ctx, ev.PluginID, det); err != nil {
+			errs = append(errs, fmt.Errorf("detector %s (generation %s): %w", det.ID, det.Generation, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// bookPluginGeneration compares one producer's described generation
+// against its persisted row and books a change (design section 9):
+//
+//   - an absent row records the generation and fires nothing (a first
+//     sight is not a change);
+//   - the same value fires nothing;
+//   - a differing value is a change: the orgs whose projects enable one
+//     of the detector's types are read first, then ONE write transaction
+//     flips the row (a compare-and-set on the stored value), writes the
+//     audit row and lands one activation event per enabling org.
+func (s *Server) bookPluginGeneration(ctx context.Context, pluginID string, det plugin.DetectorDescriptor) error {
+	producer := pluginID + "/" + det.ID
+	row := pluginGenRowPrefix + producer
+	var stored string
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`SELECT value FROM settings WHERE name = ?`), row).Scan(&stored)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read %s: %w", row, err)
+	}
+	now := time.Now().UTC().UnixMilli()
+	if errors.Is(err, sql.ErrNoRows) {
+		if _, werr := s.db.Write.ExecContext(ctx, s.db.Rebind(pluginGenInsert), row, det.Generation, now, triage.ActorSystem); werr != nil {
+			return fmt.Errorf("record %s: %w", row, werr)
+		}
+		return nil
+	}
+	if stored == det.Generation {
+		return nil
+	}
+	types := make([]string, 0, len(det.Types))
+	for _, t := range det.Types {
+		types = append(types, t.Name)
+	}
+	orgs, gerr := s.pluginEnablingOrgs(ctx, types)
+	if gerr != nil {
+		return gerr
+	}
+	orgIDs := make([]string, 0, len(orgs))
+	for _, o := range orgs {
+		orgIDs = append(orgIDs, o.Org)
+	}
+	before, _ := json.Marshal(map[string]any{"generation": stored})
+	after, _ := json.Marshal(map[string]any{"generation": det.Generation, "detectorId": det.ID,
+		"producer": producer, "types": types, "orgs": orgIDs})
+	payloads := make(map[string][]byte, len(orgs))
+	for _, o := range orgs {
+		raw, merr := json.Marshal(jsdetector.EventPayload{
+			OrgID: o.Org, DetectorID: producer, DisplayID: producer,
+			Type: strings.Join(types, ", "), Tier: pluginGenerationTier, Slug: pluginID, Name: det.Name,
+			GenerationID: det.Generation, ActivatedBy: triage.ActorSystem, ReseedProjects: o.Projects,
+			Message: fmt.Sprintf("Plugin detector %s now describes generation %s (was %s): %d projects under this org re-seed",
+				producer, det.Generation, stored, o.Projects),
+		})
+		if merr != nil {
+			return merr
+		}
+		payloads[o.Org] = raw
+	}
+
+	// THE ONE WRITE TRANSACTION (the JS Activate precedent, design 9).
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, s.db.Rebind(pluginGenFlip), det.Generation, now, triage.ActorSystem, row, stored)
+	if err != nil {
+		return fmt.Errorf("flip %s: %w", row, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil // another writer moved the row first: its transaction fired
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(auditInsertTx), ids.New(), model.DefaultOrgID, triage.ActorSystem,
+		auditPluginGenerationChanged, "plugin:"+pluginID, string(before), string(after), now); err != nil {
+		return fmt.Errorf("audit %s: %w", auditPluginGenerationChanged, err)
+	}
+	seq := ids.NewEventSequencer()
+	for _, org := range orgIDs {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(eventInsertTx), seq.Next(), org, jsdetector.EventGenerationActivated,
+			triage.ActorSystem, string(payloads[org]), now); err != nil {
+			return fmt.Errorf("activation event %s for org %s: %w", producer, org, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.log.Info("plugin detector generation changed: the audit row is written and the enabling orgs' admins are told",
+		"producer", producer, "from", stored, "to", det.Generation, "orgs", len(orgIDs))
+	return nil
+}
+
+// pluginEnablingOrg is one org whose projects enable one of a
+// detector's types, with its enabling-project count (the event's
+// reseedProjects).
+type pluginEnablingOrg struct {
+	Org      string
+	Projects int
+}
+
+// pluginEnablingOrgs answers the orgs whose projects' EFFECTIVE policy
+// enables one of the types, oldest org id first. The jsReseedProjects
+// precedent's reach: the four STORED planes (project, space, org and
+// the instance row) pre-filter the candidates by the type's quoted
+// name, and the resolver's own answer (EffectiveFingerprintPolicy)
+// decides, so an ignored corrupt plane or a dropped type never counts.
+func (s *Server) pluginEnablingOrgs(ctx context.Context, types []string) ([]pluginEnablingOrg, error) {
+	patterns := make([]string, 0, len(types))
+	for _, t := range types {
+		patterns = append(patterns, `%"`+t+`"%`)
+	}
+	// The four planes of the precedent, spelled out.
+	var where []string
+	var all []any
+	add := func(exists string, keyArg any) {
+		ls := make([]string, 0, len(patterns))
+		for range patterns {
+			ls = append(ls, "v.value LIKE ?")
+		}
+		where = append(where, fmt.Sprintf(exists, strings.Join(ls, " OR ")))
+		all = append(all, keyArg)
+		for _, p := range patterns {
+			all = append(all, p)
+		}
+	}
+	add(`EXISTS (SELECT 1 FROM project_settings v WHERE v.project_id = p.id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
+	add(`EXISTS (SELECT 1 FROM space_settings v WHERE v.space_id = p.space_id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
+	add(`EXISTS (SELECT 1 FROM org_settings v WHERE v.org_id = p.org_id AND v.key = ? AND (%s))`, triage.ProjectFingerprintKey)
+	add(`EXISTS (SELECT 1 FROM settings v WHERE v.name = ? AND (%s))`, triage.GlobalFingerprintSetting)
+	q := `SELECT DISTINCT p.org_id, p.id FROM projects p WHERE ` + strings.Join(where, " OR ")
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), all...)
+	if err != nil {
+		return nil, fmt.Errorf("plugin detector enabling projects: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	candidates := map[string]map[string]bool{}
+	for rows.Next() {
+		var org, id string
+		if err := rows.Scan(&org, &id); err != nil {
+			return nil, err
+		}
+		if candidates[org] == nil {
+			candidates[org] = map[string]bool{}
+		}
+		candidates[org][id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	orgs := make([]string, 0, len(candidates))
+	for org := range candidates {
+		orgs = append(orgs, org)
+	}
+	sort.Strings(orgs)
+	out := make([]pluginEnablingOrg, 0, len(orgs))
+	for _, org := range orgs {
+		n := 0
+		ids := make([]string, 0, len(candidates[org]))
+		for id := range candidates[org] {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			eff, err := s.tri.EffectiveFingerprintPolicy(ctx, id)
+			if err != nil {
+				return nil, fmt.Errorf("plugin detector enabling projects: policy of %s: %w", id, err)
+			}
+			if enabledNamesAny(eff.Fields.Enabled.Effective, types) {
+				n++
+			}
+		}
+		if n > 0 {
+			out = append(out, pluginEnablingOrg{Org: org, Projects: n})
+		}
+	}
+	return out, nil
+}
+
+// enabledNamesAny reports whether the effective active set (the windows
+// and the async names, one list) names one of the types.
+func enabledNamesAny(v any, types []string) bool {
+	var names []string
+	switch set := v.(type) {
+	case []string:
+		names = set
+	case []any:
+		for _, x := range set {
+			if s, ok := x.(string); ok {
+				names = append(names, s)
+			}
+		}
+	}
+	for _, n := range names {
+		for _, t := range types {
+			if n == t {
+				return true
+			}
+		}
+	}
+	return false
 }

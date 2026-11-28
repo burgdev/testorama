@@ -3129,7 +3129,7 @@
         "type": "object"
       },
       "DetectionPolicyCandidates": {
-        "description": "The live detector rows a plane may name, the kill switch, the served plane",
+        "description": "The live detector rows a plane may name, the kill switch, the served plane, the registered plugin types and the tier-0 note (the last two additive, openspec add-detector-plugin-protocol)",
         "properties": {
           "data": {
             "items": {
@@ -3141,11 +3141,27 @@
             "description": "project — the plane served (the only one this change answers)",
             "type": "string"
           },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/PluginPolicyCandidate"
+            },
+            "type": "array"
+          },
           "runtime": {
             "description": "the kill switch as this read saw it (triage.js_detectors): false = JS detectors are off on this server; ticked types still save, nothing runs until an operator turns them on",
             "type": "boolean"
+          },
+          "tier0": {
+            "$ref": "#/components/schemas/Tier0Descriptor"
           }
         },
+        "required": [
+          "data",
+          "plane",
+          "runtime",
+          "plugins",
+          "tier0"
+        ],
         "type": "object"
       },
       "EffectiveResolution": {
@@ -7049,6 +7065,84 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "PluginPolicyCandidate": {
+        "description": "One registered plugin type as the candidates read lists it (openspec add-detector-plugin-protocol, design section 6). METADATA ONLY: never the plugin's directory, digest, environment, stderr or config schema text. `name`, `description` and `warning` are the plugin's own single-line text, rendered as text and never as markup",
+        "properties": {
+          "confidence": {
+            "description": "high | medium; unknown until the plugin has answered",
+            "type": "string"
+          },
+          "configKey": {
+            "description": "the derived policy key (p- plus 16 lowercase hex characters of sha256(\"\u003cpluginId\u003e/\u003cdetectorId\u003e\")) the detector's config is stored under in detectors{}; the client never recomputes the hash",
+            "type": "string"
+          },
+          "description": {
+            "description": "the plugin's own single-line description",
+            "type": "string"
+          },
+          "detectorId": {
+            "description": "the detector's id inside the plugin; \u003cpluginId\u003e/\u003cdetectorId\u003e is the producer id (the stored detector_id, the event's detectorId and displayId)",
+            "type": "string"
+          },
+          "generation": {
+            "description": "the described formula generation (\"\" until described)",
+            "type": "string"
+          },
+          "name": {
+            "description": "the plugin's display name for the detector (\"\" until the plugin has answered)",
+            "type": "string"
+          },
+          "nameable": {
+            "description": "always true at the project plane (the flag is the generic row law)",
+            "type": "boolean"
+          },
+          "pluginId": {
+            "description": "the declaring plugin's id (dotted lowercase; a conflict loser's row carries the loser's own id)",
+            "type": "string"
+          },
+          "reason": {
+            "description": "\"\" while running; the state's honest note otherwise",
+            "type": "string"
+          },
+          "role": {
+            "description": "primary | suggest, declared when the plugin's manifest loads",
+            "type": "string"
+          },
+          "state": {
+            "description": "running | starting | down | disabled | conflict | unavailable (design section 2.1's table): starting, down and unavailable are transient; disabled and conflict stay until someone acts",
+            "type": "string"
+          },
+          "strictness": {
+            "description": "message | window | case+window | assertion (a display label only)",
+            "type": "string"
+          },
+          "type": {
+            "description": "plugin:\u003cslug\u003e, the name a policy spells",
+            "type": "string"
+          },
+          "warning": {
+            "description": "untrusted text, at most 400 bytes, often empty: rendered wherever the type is enabled",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "pluginId",
+          "detectorId",
+          "name",
+          "description",
+          "role",
+          "confidence",
+          "strictness",
+          "warning",
+          "generation",
+          "state",
+          "configKey",
+          "nameable",
+          "reason"
+        ],
         "type": "object"
       },
       "PluginRegister": {
@@ -11310,6 +11404,49 @@
             "$ref": "#/components/schemas/PageInfo"
           }
         },
+        "type": "object"
+      },
+      "Tier0Descriptor": {
+        "description": "The customs kind as the candidates read describes it (design section 7): the tier-0 custom-pattern pass as a READ-ONLY view in the plugin descriptor's shape. Never a policy type; it states that customs run before the policy and outrank it",
+        "properties": {
+          "active": {
+            "description": "the project's active custom patterns (from the existing custom patterns read)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "evaluation": {
+            "description": "host: the server evaluates the kind itself, no process is called",
+            "type": "string"
+          },
+          "highestPriority": {
+            "description": "the highest priority among the active patterns (0 when none is active)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "custom-patterns",
+            "type": "string"
+          },
+          "kind": {
+            "description": "custom",
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "description": "always empty: a custom pattern is never a policy type",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "evaluation",
+          "types",
+          "active",
+          "highestPriority"
+        ],
         "type": "object"
       },
       "TimelineBatch": {
