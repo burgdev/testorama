@@ -59,9 +59,25 @@ package main
 //     still carry the names it is about. It SKIPS, naming what to
 //     install, where the toolchain is absent (an archive copy, a job
 //     without the docs site's dependencies) and never reads a missing
-//     package or an unreadable page as a verdict on the page: a skip is
-//     never a silent pass, and both halves of that split are pinned
-//     below;
+//     package or an unreadable page as a verdict on the page.
+//
+//     WHAT IS PINNED, and what is not (law L4). Pinned: the FUNCTION's
+//     verdict split, mdxCompile returning a skip that names what to
+//     install, never a page defect, for an absent toolchain, whole or
+//     one package at a time (TestGeneratedReferenceMDXSkipsWhenTheToolchainIsAbsent);
+//     and the LEG's skip-versus-pass, the leg's one decision
+//     (mdxLegVerdict) run as a subtest on each verdict with Skipped()
+//     read after t.Run returns (the same test: a bare return where the
+//     leg should skip fails it, naming the law). NOT pinned: the skip's
+//     TEXT. A skip's message cannot be read from inside the package
+//     (t.Skip() with no message skips just the same, and nothing here
+//     can tell the two apart), so the message is a convention, kept in
+//     mdxVerdict.skipReason and handed to t.Skip verbatim. And Tier 1
+//     without -v shows neither the skip nor its text: a package whose
+//     compile leg skipped prints `ok`, the same as one whose leg ran.
+//     That gap is the ledger's, the entry "A gate that prints only
+//     "ok" never shows that an oracle was skipped"
+//     (openspec/FOLLOWUPS.md: the recipes zone of the test strategy);
 //   - the mutant (law L4): a bare <slug> planted in a SCRATCH COPY of
 //     each page reds the scanner, and the compiler where the toolchain
 //     is, both naming the planted line.
@@ -148,6 +164,7 @@ func generateInto(t *testing.T) string {
 		t.Fatalf("the generator failed on the committed schema and the freshly built binary: %v", err)
 	}
 	for _, page := range generatedPages {
+		//nolint:gosec // the page the generator just wrote under the test's own root (t.TempDir), never a path from elsewhere
 		raw, err := os.ReadFile(filepath.Join(dir, page.content))
 		if err != nil {
 			t.Fatalf("the generator did not write %s: %v", page.content, err)
@@ -273,6 +290,7 @@ func TestGeneratedReferencesHaveNoBareMarkers(t *testing.T) {
 	dir := generateInto(t)
 	for _, page := range generatedPages {
 		t.Run(page.name, func(t *testing.T) {
+			//nolint:gosec // the page the generator just wrote under the test's own root (t.TempDir), never a path from elsewhere
 			raw, err := os.ReadFile(filepath.Join(dir, page.content))
 			if err != nil {
 				t.Fatalf("the generated page: %v", err)
@@ -429,6 +447,24 @@ func firstLine(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// mdxLegVerdict is the compile leg's ONE decision on a verdict: a skip
+// naming what to install when the toolchain is absent (never a verdict
+// on the page), the leg's failure when the page is at fault, nothing
+// when it compiled. Because the decision lives here alone, the oracle of
+// the leg itself (TestGeneratedReferenceMDXSkipsWhenTheToolchainIsAbsent)
+// can run it as a subtest and read Skipped after t.Run returns: a skip
+// is a skip, never a silent pass (law L4). A bare return in place of
+// the t.Skip would pass the leg quietly wherever the toolchain is absent.
+func mdxLegVerdict(t *testing.T, page string, v mdxVerdict) {
+	t.Helper()
+	if v.skipReason != "" {
+		t.Skip(v.skipReason)
+	}
+	if v.pageErr != "" {
+		t.Fatalf("%s does not compile as MDX (the page the docs site embeds; design 9.2): %s", page, v.pageErr)
+	}
+}
+
 // The real compiler: the docs site's @mdx-js/mdx compiles what the
 // generator emits now, with the loader's plugins, and the compiled page
 // carries the names it is about, or the leg fails with the parser's own
@@ -440,17 +476,12 @@ func TestGeneratedReferencesCompileAsMDX(t *testing.T) {
 	for _, page := range generatedPages {
 		t.Run(page.name, func(t *testing.T) {
 			path := filepath.Join(dir, page.content)
+			//nolint:gosec // the page the generator just wrote under the test's own root (t.TempDir), never a path from elsewhere
 			raw, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatalf("the generated page: %v", err)
 			}
-			v := mdxCompile(t.Context(), path, page.says(string(raw))...)
-			if v.skipReason != "" {
-				t.Skip(v.skipReason)
-			}
-			if v.pageErr != "" {
-				t.Fatalf("%s does not compile as MDX (the page the docs site embeds; design 9.2): %s", page.content, v.pageErr)
-			}
+			mdxLegVerdict(t, page.content, mdxCompile(t.Context(), path, page.says(string(raw))...))
 		})
 	}
 }
@@ -481,6 +512,7 @@ func TestGeneratedReferenceOracleRedsOnABareSlug(t *testing.T) {
 	for _, page := range generatedPages {
 		t.Run(page.name, func(t *testing.T) {
 			path := filepath.Join(dir, page.content)
+			//nolint:gosec // the page the generator just wrote under the test's own root (t.TempDir), never a path from elsewhere
 			raw, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatalf("the generated page: %v", err)
@@ -515,24 +547,30 @@ func TestGeneratedReferenceOracleRedsOnABareSlug(t *testing.T) {
 	}
 }
 
-// requireMDXToolchain is the knob oracles' gate: it runs the compiler leg
-// unmodified on a page every toolchain accepts and, when that run skips
-// for the toolchain, skips the oracle with the same reason. The knob
-// cases need the toolchain to tell one package's absence apart from the
-// compiler's (on a bare copy every knob case reads as "the compiler is
-// missing", and an oracle asserting otherwise turns the gate red for the
-// environment, the very class this row fixes). The page is the probe
-// itself, so the knob cases need neither the binary nor a generated page.
-func requireMDXToolchain(t *testing.T) string {
+// probePage writes the probe page under the test's temp dir and returns
+// its path: the page every toolchain accepts, for the knob cases.
+func probePage(t *testing.T) string {
 	t.Helper()
 	page := filepath.Join(t.TempDir(), "probe.md")
 	if err := os.WriteFile(page, []byte(mdxProbePage), 0o600); err != nil {
-		t.Fatalf("the knob page: %v", err)
+		t.Fatalf("the probe page: %v", err)
 	}
+	return page
+}
+
+// requireMDXToolchain is the knob oracles' gate: it runs the compiler leg
+// unmodified on the probe page and, when that run skips for the
+// toolchain, skips the oracle with the same reason. The knob cases need
+// the toolchain to tell one package's absence apart from the compiler's
+// (on a bare copy every knob case reads as "the compiler is missing",
+// and an oracle asserting otherwise turns the gate red for the
+// environment, the very class this row fixes). The page is the probe
+// itself, so the knob cases need neither the binary nor a generated page.
+func requireMDXToolchain(t *testing.T, page string) {
+	t.Helper()
 	if v := mdxCompile(t.Context(), page); v.skipReason != "" {
 		t.Skip("the compiler leg's selective behaviour needs its toolchain, absent here: " + v.skipReason)
 	}
-	return page
 }
 
 // The skip path's oracle, every package: with the toolchain forced absent
@@ -541,13 +579,43 @@ func requireMDXToolchain(t *testing.T) string {
 // defect (a plugin silently left out would fail the real page as
 // "Unexpected character `!`", for its header comment). The probe page is
 // pinned first, everywhere: it must carry an HTML comment and a table,
-// the two plugins' ground; that needs no toolchain. The knob cases run
-// only where the toolchain is.
+// the two plugins' ground; that needs no toolchain. The LEG's own
+// skip-versus-pass is pinned next, everywhere too: the knob decides the
+// verdict whatever is on disk, so a forced-absent verdict needs no
+// toolchain to force. The knob cases run only where the toolchain is.
 func TestGeneratedReferenceMDXSkipsWhenTheToolchainIsAbsent(t *testing.T) {
 	if !strings.Contains(mdxProbePage, "<!--") || !strings.Contains(mdxProbePage, "| --- |") {
 		t.Fatalf("the probe page must exercise both loader plugins (an HTML comment and a table): %q", mdxProbePage)
 	}
-	page := requireMDXToolchain(t)
+	page := probePage(t)
+
+	// The leg's decision, run as a subtest on each verdict (law L4).
+	// Skipped is read after t.Run returns: it is false for a pass, so a
+	// leg that returned quietly where it should skip (the mutant: t.Skip
+	// replaced by a bare return) fails here, naming the law, while the
+	// real leg, which the subtests never touch, still says skip.
+	leg := func(name string, v mdxVerdict) *testing.T {
+		var sub *testing.T
+		t.Run(name, func(s *testing.T) {
+			sub = s
+			mdxLegVerdict(s, page, v)
+		})
+		return sub
+	}
+	mdxCompilerAbsent.Store(true)
+	forced := mdxCompile(t.Context(), page)
+	mdxCompilerAbsent.Store(false)
+	if forced.pageErr != "" || forced.skipReason == "" {
+		t.Fatalf("the knob forced the toolchain absent and the compile did not skip: %+v", forced)
+	}
+	if s := leg("a skip verdict skips the leg, never a silent pass", forced); s == nil || !s.Skipped() {
+		t.Fatalf("law L4: the compile leg on a forced-absent verdict did not skip (Skipped() read after the subtest returned): mdxLegVerdict must reach t.Skip; a bare return there passes silently wherever the toolchain is absent")
+	}
+	if s := leg("a compiled verdict passes the leg, neither skipped nor failed", mdxVerdict{}); s == nil || s.Skipped() || s.Failed() {
+		t.Fatalf("law L4: the compile leg on a compiled verdict skipped or failed: an oracle that always skips judges nothing")
+	}
+
+	requireMDXToolchain(t, page)
 	mdxCompilerAbsent.Store(true)
 	v := mdxCompile(t.Context(), page)
 	mdxCompilerAbsent.Store(false)
@@ -570,7 +638,7 @@ func TestGeneratedReferenceMDXSkipsWhenTheToolchainIsAbsent(t *testing.T) {
 // the missing page skips for that, rightly; so the oracle runs only where
 // the unmodified run did not skip.
 func TestGeneratedReferenceMDXMissingPageFails(t *testing.T) {
-	requireMDXToolchain(t)
+	requireMDXToolchain(t, probePage(t))
 	v := mdxCompile(t.Context(), filepath.Join(t.TempDir(), "absent.md"))
 	if v.skipReason != "" || v.pageErr == "" || !strings.Contains(v.pageErr, "PAGE-UNREADABLE") {
 		t.Fatalf("a missing page fails the leg; it is not a toolchain matter: %+v", v)
