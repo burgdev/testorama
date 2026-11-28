@@ -467,3 +467,40 @@ times by hand in the server's tests. The server imports triage, so one
 exported constant would make the drift impossible; until then the
 end-to-end oracle `TestPluginDetectorSeedTriggerGenerationBumpReseedsWithoutAPolicyWrite`
 goes red if the two spellings part.
+
+## The read pool reopens its connections under a burst, and each opening takes the write lock
+
+A product finding of the detector slice's oracle round (2026-11-28),
+`db.openSQLite`. The read pool admits eight connections and keeps two
+idle (the `database/sql` default), so every burst of more than two
+readers closes and reopens connections. Each new connection parses the
+whole schema and runs the per-connection pragmas, and one of those
+begins a write transaction: under a burst, readers opening connections
+wait on the single writer and the writer on them, up to the busy
+timeout of thirty seconds. Native, each opening costs milliseconds;
+under the race detector the round measured stalls of thirty-one
+seconds, with every contended goroutine caught in the connection's
+opening. The round's fix is in the harness only (`0217114c`: the
+plugin detector tests open the pool before the server boots); the
+server still behaves this way. Suggested: retain as many idle
+connections as the pool admits, and move `auto_vacuum` out of the
+per-connection DSN so that opening a connection takes no write lock.
+
+## Two more server harnesses leak their servers
+
+The same round found the detector tests' boot helper leaking the
+loops that run on the server's own base context, and fixed it there
+(`stopDetServer`, `0217114c`). Two harnesses still leak the same way:
+`bootPluginEnv` in `internal/server/it_plugins_test.go` (seen live
+after `TestPluginsOffAnswers503`), and `restart` in the detectors
+file, which never closes the previous server between restarts. The
+detector tests' stop is the model.
+
+## Under load the policy resolver degrades without a word
+
+Under load the round saw the policy resolver log "project scope read
+failed, resolving without the org/space planes" on a busy database,
+and answer with a narrower policy than the project has. A busy read is
+transient; the answer it produced is not marked as partial. Whether a
+busy read should retry, park, or answer partial and say so is a
+ruling for the owner of the resolver.
