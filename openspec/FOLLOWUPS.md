@@ -1122,3 +1122,24 @@ that works: `just --set TMPDIR <scratch> <recipe>`. Harmless this time, but a
 probe meant for a scratch root can hold a live slot and wait on a live
 battery. Owed: one line in the docs page's slots section, in the justfile
 owner's next change.
+
+## Three faults of the master's landing scripts, one night (2026-11-29)
+
+1. AN INLINE AUDIT WITH A TRAILING OR-TRUE SWALLOWS ITS OWN FAILURE. The
+   archive commit of the lint gate (`8ed77d18`) carried the move alone: an
+   ad-hoc status filter was wrong, its `exit 1` sat before `|| true`, and
+   the commit ran with four files still in the tree (`76d7f769` completed
+   it). The staged set is checked by EQUALITY against the expected list in
+   a fail-closed script, never inline, never with a clause that can
+   swallow the stop.
+2. A COMMENT LINE BETWEEN A JUST ATTRIBUTE AND ITS RECIPE BREAKS EVERY
+   RECIPE. The same archive put the jq line under `[group('verify')]`
+   (`76d7f769` to `51ca641f`): just reads the detached attribute as
+   "Extraneous attribute" and no recipe runs. The first symptom showed in
+   that archive's own dry run and was misread as the check's form. After
+   any edit to a justfile comment or attribute: `just --list` and one dry
+   run, read for the word error, before the commit. Repaired `4b7ed8cf`.
+3. `grep -c` EXITS 1 WHEN IT FINDS NOTHING. Under fail-closed a count
+   built on it stops the script on success. Neutralize the exit inside the
+   counting subshell (`{ grep -c ... || true; } | awk ...`) and keep the
+   assertion on the count.
