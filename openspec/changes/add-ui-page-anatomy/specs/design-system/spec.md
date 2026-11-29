@@ -257,8 +257,9 @@ separators; no horizontal scroll): this tier switch is the List
 tables' only. A Workspace row (`as="li"`, the default) SHALL keep its
 host's line form at every tier and SHALL NOT switch. No host file
 SHALL set its rows' height by a rule of its own: L30's CSS arm
-forbids redeclaring `--tor-row-height` and declaring `.tor-row-on` outside `ui/`, anywhere in the reach (the arm is reach-wide; only the structural arm reads the row files),
-and the two-line height is the primitive's, carried
+forbids redeclaring `--tor-row-height` and declaring `.tor-row-on`
+outside `ui/`, anywhere in the reach (the arm is reach-wide; only the
+structural arm reads the row files), and the two-line height is the primitive's, carried
 as the chapter names (a floor of 36px, the Cases row's; a taller
 two-line row through a primitive-owned variant named in the chapter,
 the defect row's 52px and its 44px at 640 and below, the owner's ask

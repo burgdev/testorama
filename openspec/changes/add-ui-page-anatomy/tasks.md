@@ -91,7 +91,26 @@ closeout is the opus cross-surface pass (task 5).
       and in the compact more menu, ACCEPTED, a role-gated toggle is what
       a phone drops off a scrolling quick row; the overview title goes to
       lane E against the Allure pair, as the design says. A FRESH OPUS
-      RE-REVIEW OF THE FOLD is owed before task 1 opens.)
+      RE-REVIEW OF THE FOLD is owed before task 1 opens.
+
+      (THE THREE RE-REVIEWS, 2026-11-29, opus, each fresh: the sixth
+      CONFIRMED the master's three rulings and found three items with
+      their text (the client pass keyed on the term's field, since the
+      bar's rawGrammar maps a bare word to a real title chip before the
+      host sees it; the row rule narrowed to its gates, the defect row's
+      owner-ruled pixels onto a primitive-owned variant at 640 and below;
+      the report and compare lanes told to use the two-row header), folded
+      by the master at d69c47f4 and 6a1d1763; the seventh found two faults
+      in that fold with their text (the CSS arm reach-wide, never reading
+      row files; two mutants for the client pass in place of a duplicate),
+      folded at ffbd4dad; the eighth APPROVED at ffbd4dad: the four places
+      one letter, both mutants pinning their rules, the citations true to
+      the code, the MODIFIED blocks whole, 37 requirements, 111 scenarios,
+      seven deltas, the copy laws, validate strict, and the gate landing
+      green since the only declarations live outside the reach. Its two
+      notes folded with this record: the delta's long line wrapped, the
+      law table's summary brought to the arm's own letter. TASK 1 MAY
+      OPEN.)
 - [ ] 1. ZONE P (the primitives, alone first; design 6, row P). The
       master opens it after task 0's verdict. In order, each step its
       own commit by pathspec:
