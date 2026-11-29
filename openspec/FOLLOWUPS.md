@@ -940,3 +940,24 @@ tests' owner's change; (3) `TestLeaseRefreshDelaysTimeoutFinish`
 (`internal/live/lease_test.go:60`): `refreshed lease must delay the
 timeout finish, lifecycle = finished`, a timing red under load in the
 live package. Behind the open tasks.
+
+## The lint recipe falls through to vet on lint failure: twenty findings hidden from the lane gate
+
+The gates of add-test-strategy (2026-11-29, `$TMPDIR/ats-gates-check.log`):
+`justfile`'s `lint` recipe reads `command -v golangci-lint >/dev/null &&
+golangci-lint run ./... || go vet ./...`: the OR was written for "linter
+not installed", but it also catches a lint FAILURE (golangci-lint exits 1 on
+findings), so the recipe runs `go vet` and the leg is green. The gate's own
+log holds twenty findings it never counted: three `bodyclose`
+(`internal/commands/tus.go:359`, `:376`, `internal/commands/verbosity_test.go:422`)
+and seventeen `contextcheck` (`internal/auth/middleware.go:441`,
+`sessions.go:305`, `:309`, `:320`, `internal/commands/watch.go:464`, `:479`,
+`:498`, `internal/live/bridge.go:153`, `internal/offline/offline.go:213`,
+`internal/ops/oneshot.go:152`, `internal/query/tree_cache_test.go:109`, and
+the rest in that log's first forty lines). The same class as the final
+review's third finding (a gate leg that never ran). THE FIX, two steps: (1)
+the recipe: `if command -v golangci-lint >/dev/null; then golangci-lint run
+./...; else go vet ./...; fi`, so only a missing linter reaches vet; (2) the
+twenty findings, each judged (fix, or a scoped `//nolint` with its reason).
+Step (1) turns the lane gate red until step (2) lands, so they ship together,
+behind the open tasks.
