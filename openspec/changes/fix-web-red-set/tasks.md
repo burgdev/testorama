@@ -139,6 +139,17 @@ owns the box: the master says when the box is free.
       the change is ready; a SIXTH FRESH CONFIRMATION of the one
       sentence is owed before TASK 1 opens; lanes H and X (tasks 9
       and 10), which the sentence does not govern, open now.)
+
+      (THE SIXTH CONFIRMATION, 2026-11-29, opus, fresh: APPROVED at
+      60359553. Task 1's sentence, task 11's heading and design 6.1 say
+      one thing; the old alternative gone from the live text; the
+      citations hold (the anatomy's 1.3 is D1, 1.6 the zone map; task 9
+      is lane H); the MODIFIED block whole; 2 requirements, 25
+      scenarios, two deltas, 14 tasks, 1 ticked; the copy laws; validate
+      strict. THE SPEC IS CLOSED: a review of record and five fresh
+      re-reviews, the folds shrinking from five items to one sentence.
+      Task 1, lane U, opens by its own rule once P and H have landed;
+      lanes H and X opened at 60359553.)
 - [ ] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
       5, row U's first six files; the sweep's own SHELL LANE carries
       them, since the anatomy's P task carries no red specs; it lands
