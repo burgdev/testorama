@@ -94,11 +94,13 @@ The six rulings (each under the owner's delegation; the records
    (`openspec/changes/archive/2026-11-16-fix-defects-surfaces/proposal.md`).
    The words are the search: they narrow the defect titles on the
    server AND still run, on the client, over the suggestion and the
-   mute rows while the filter holds bare words only (a suggestion by
+   mute rows while every term of the filter is a `title~=` term, a bare
+   word's mapping or a typed one (a suggestion by
    its message, trace and case; a mute by its case and reason:
    `rowSearchText`, `registryRows.ts:302`), so a word never empties
    the registry of suggestions and mutes. The tokens are the filter: a
-   structured token (status, category, test case, test run) removes
+   term on another field (status, category, test case, test run)
+   removes
    those two kinds, as today, because they are not defects and cannot
    match the grammar. Folding the words into the filter without that
    pass would have hidden every suggestion and mute as soon as a word
