@@ -1,0 +1,184 @@
+# Tasks
+
+THE PIPELINE LAW (AGENTS.md rule 2): the spec exists and is reviewed
+(opus) BEFORE implementation; a fresh-context code review (sonnet: the
+advice's tier for step 1) follows the last implementation task;
+fix-first verdicts get a fix round. SECURITY-CRITICAL SURFACES: the
+slot block and the manifest's guards. Every task names its ZONE
+(design section 7) and its ORACLE (design section 6). Implementers
+never commit; the master lands by strict pathspec and re-checks the
+committed tree. Commands go through `just`. THE ORDER: `fix-lint-gate`
+lands FIRST; this change lands after it (both touch the justfile: one
+owner at a time); `fix-load-class-reds` runs in parallel with zones
+disjoint from the justfile and the manifest (the page is shared and
+sequenced, its paragraph third). A BEFORE red is recorded, never asserted: its log
+lands under `TMPDIR` with this change's prefix (`frb-`), never a bare
+`/tmp` name, and the first line of every evidence log carries the
+load (the battery's precedent). No product file and no test file is
+edited. The box does not go quiet on its own: the master schedules
+every measurement (tasks 2 and 5), and a reading taken outside the
+promise's conditions is repeated and the load named, never argued
+with.
+
+- [x] 0. THE OPUS SPEC REVIEW. The review rules on design sections 2
+      to 5 (R-S1 to R-S4: `RACE_P` and its measurement protocol, the
+      rule's arithmetic and its place before the slot, the manifest
+      against R17's rejection, the restated promise) and on the
+      modified requirements ("The load contract of a tier", "The heavy
+      race batteries take a machine-wide slot", "A focused run may
+      widen its own timeout; a gate may not"). ORACLE: the review
+      record; `npx --no-install openspec validate
+      fix-race-battery-shape --strict` ends `Change
+      'fix-race-battery-shape' is valid`. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, seven items and the pair's three, folded in one round; a fresh fallback re-review approved the fold and left two items, an unreadable confirmation line and a mutant count, which the master folded verbatim as that re-review wrote them and read once more. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-1.md and spec-rereview-gates-1.md.)
+- [ ] 1. THE BEFORE RED, recorded from the lane gate's log (zone:
+      none, a reading): `$TMPDIR/ats-gates-check.log`, the clone at
+      `1974fc75`, the load at its first line, `race-slot: took slot 1
+      of 2` at line 1029, six `panic: test timed out after 20m0s`
+      (lines 1045, 1275, 1394, 1697, 1954, 5864), the FAIL lines of
+      `internal/auth`, `internal/db`, `internal/ingest`,
+      `internal/ops`, `internal/query` and `internal/triage` at about
+      1200 s each, the two reds under load (`internal/live`,
+      `internal/script`), 52 `ok` lines, and the two error lines that
+      end it. ORACLE: the task's note carries each figure with its
+      line, and the shape of the sweep (no `-p`, one invocation, 20
+      wide, two slots) quoted from `justfile:417` to `:418` and
+      `:336`.
+- [ ] 2. THE MEASUREMENT, scheduled by the master on a quiet box
+      (zone: none, readings only; design 2, the protocol). TWO SERIES.
+      Series one, the default's (two slots): for each candidate of 2,
+      4 and 5, `RACE_P=P just _test-tier2` in a committed-tree clone,
+      to the sweep's end, (a) quiet and (b) with the second slot held
+      by a real second battery started first in another clone
+      (confirmed by the two take lines at the same sha: the holder's
+      `race-slot: took slot 1 of 2` in its own log and the measured
+      run's `race-slot: took slot 2 of 2`, the holder's sweep still
+      running at the measured run's take; the waiting line never
+      prints with one holder and two slots).
+      Series two (one slot): 6 and 8 at `RACE_SLOTS=1`, (a) only,
+      since two slots on 20 cores admit at most 5 and the recipe runs
+      nothing above it; reported for the owner's one-slot question,
+      never eligible as the default. Recorded per run: the sweep's
+      wall time, the packages cut at 20 m, the packages red. Then each
+      of the six packages ALONE at `-race`, quiet (`go test -race
+      -count=1 -timeout 60m ./internal/<pkg>`): the heavy rows'
+      readings. THE KNEE (design 2's definition, over series one only:
+      the smallest of 2, 4 and 5 within a tenth of the fastest of that
+      series in both (a) and (b), with no cut outside the prior's six)
+      is the default. ORACLE: the table of readings in the task's DONE
+      note, each with its log's name and first line; the knee named
+      with its readings; series two reported with its readings and
+      marked never the default; if 4 and 5 both cut a prior package in
+      (b), the note carries it to the owner as the advice's "what
+      would change my mind", never decided here.
+- [ ] 3. `RACE_P` AND THE RULE (zone A; design 2 and 3): the variable
+      `race_p` beside `race_slots` with the measured default and a
+      comment naming the readings; `-p "$race_p"` on the sweep of
+      `_test-tier2`, the sdk module's run, the sweep of `_test-full`
+      and its sdk run; the validation and the rule (integer product
+      against `nproc/2`, floored) before the slot block in both
+      recipes, exit 2 and nothing run on a refusal; the rule's line
+      printed right after the take line. ORACLE: O2, five readings per
+      recipe, each recorded with its log: `RACE_P=6` at two slots
+      refused with `12 > ncpu/2 = 10`, no slot file written (the slot
+      files' mtimes unchanged) and no test run; `RACE_P=5` admitted
+      with the rule's line after the take; an empty value, a letter, a
+      zero and a negative each refused as a usage error; a run with
+      `RACE_P` unset prints the measured default in the rule's line.
+- [ ] 4. THE MANIFEST, founded from the readings (zone B; design 4):
+      `scripts/test-heavy.txt` with its header (the law: the entry
+      shape, a single `<integer><unit>` with the unit `s`, `m` or `h`,
+      the reason's content, the admission reading, "only
+      shrinks", the owner `add-db-template-fixture`) and a row for
+      each package that task 2 measured cut at 20 m at the measured
+      `RACE_P` with the second slot held (the prior: triage 45m, auth
+      and ingest 25m, db, ops and query as measured; a package that
+      fits the sweep at `RACE_P` is not a row, and the note says so
+      for each of the six), each reason carrying the reading, the log,
+      the margin and the owner (the slot-held reading of task 5 is
+      added when it exists, design 4.4). THE HEAVY STEP in both
+      batteries (zone A): the guards before the slot (the serial
+      manifest's four plus the ceiling's shape: one regex,
+      `^[0-9]+(s|m|h)$`, one conversion to seconds against 1200), the
+      sweep's list dropping the entries by `grep -vxF` with the
+      MODULE-PREFIXED entries as the pattern file (`go list -m`,
+      `sed "s|^|$module/|"`, built after the guards, the serial
+      manifest's precedent at `justfile:250` and `:266`; with bare
+      entries `-x` matches nothing and every row runs twice, once cut
+      in the sweep, and no guard sees it), the sequential heavy step
+      after the sweep with its prints, the none line, Tier 2's
+      `-coverprofile="$TMPDIR/heavy-<package>.cover" -covermode=atomic`
+      per row (the path's slashes replaced by underscores; never the
+      server battery's `btmp`) and the merge's
+      `for f in "$TMPDIR"/heavy-*.cover; do [ -e "$f" ] || continue;
+      tail -n +2 "$f"; done` after the shards' loop (each heavy
+      profile's `mode: atomic` header skipped, as the shards'; an
+      unmatched glob skipped). ORACLE: O3, seven mutants in a scratch
+      copy of the manifest, each failing the battery before any test
+      runs and naming the entry (recorded): the serial manifest's
+      four, a ceiling not of the shape in its two refused shapes
+      `1h30m` and `20m0s`, and a ceiling of `20m`; the
+      module-prefixing's own proof, a scratch run with bare entries
+      as the pattern file shows a row twice in one battery (the
+      defect, recorded) and the prefixed file once;
+      O4, a row runs once (counted from a run's output: absent from
+      the sweep's list, one result line of its own); O5, the coverage
+      stays the total (the merged total read, and `go tool cover
+      -func` listing the heavy packages' functions); O6, the empty
+      manifest runs as before and prints the none line; the
+      vocabulary gate; `just --evaluate race_p` prints the measured
+      default.
+- [ ] 5. THE EVIDENCE RUNS (zone: none; design 6, O1), scheduled by
+      the master like task 2: at the measured default, `just
+      _test-tier2` in a committed-tree clone, once quiet and once with
+      the second slot held by a real second battery; each log under
+      `$TMPDIR` with the prefix `frb-`, its first line carrying the
+      load. ORACLE: over the sweep's part of each log `grep -c 'panic:
+      test timed out'` is 0 and every sweep package prints `ok`; each
+      heavy row finishes under its ceiling, and THIS SLOT-HELD READING
+      IS EACH CEILING'S READING OF RECORD (design 4.4; law L3: the
+      bound states what proves it): the slot-held time and its log's
+      name are written into each row's reason beside the alone reading
+      before the landing, and a row cut here is re-founded from the
+      slot-held reading with its margin while the founding is still
+      the lane's, never a higher ceiling after it lands; a red that is
+      not a cut is read as `fix-load-class-reds`'s and named with its
+      line; a server shard cut is a ledger item with its reading
+      (design 5: the
+      server battery keeps its own bound). OWED, if
+      the box is not quiet in the lane's window: written so in the
+      task, never silently, and the master re-schedules.
+- [ ] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`:
+      the tiers table's Tier 2 and Tier 3 rows (the sweep's bounds
+      gain `-p RACE_P`; the heavy packages' row), the slots section
+      gains the rule and its line, the load contract paragraph carries
+      the restated promise in the advice's words, and a section "The
+      heavy-package manifest" states the entry shape, the guards, the
+      admission reading, "only shrinks" and the owner;
+      `DEVELOPMENT.md`'s battery rows say the same in a clause. The
+      page and `DEVELOPMENT.md` are shared: this change's edits land
+      SECOND among the four changes in flight (after `fix-lint-gate`,
+      then `fix-load-class-reds`'s L3 paragraph, then
+      `quarantine-web-red-set`'s L7 paragraph; design 7), so the task
+      waits its turn if another holds the page.
+      ORACLE: `just docs build` is green with the page; every recipe
+      and script the page names exists (a grep against `just --list`
+      and `ls scripts`, zero misses); the vocabulary gate; no em-dash
+      on an added line (a grep over the diff, zero); sentence case.
+- [ ] 7. THE CODE REVIEW (sonnet, fresh context, by mutation: the
+      reviewer re-plants at least one manifest mutant (O3), the
+      rule's refusal (O2) and the coverage merge (O5), and reads the
+      slot block in both recipes against design 3). Fix-first verdicts
+      get a fix round. ORACLE: the review record; the lane gate `just
+      check` green on the lane's tree, its race battery finishing
+      with no non-heavy package cut, or its reds read as task 5 says.
+- [ ] 8. THE MASTER LANDS by strict pathspec (zones A to C) and
+      re-checks the committed tree: `just check committed-full`,
+      whose race suite is the first on this box to finish the sweep
+      without a non-heavy package cut, the heavy rows under their
+      ceilings. ORACLE: the battery's log, its first line carrying
+      the load, the rule's line after each take, the sweep's `ok`
+      lines counted (every non-server package not in the manifest),
+      each heavy row's `ok` line, and the legs after the battery
+      (vitest, builds, docs) running for the first time behind a
+      finished race battery on this box; the vocabulary gate on the
+      committed tree.
