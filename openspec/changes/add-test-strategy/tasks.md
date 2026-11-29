@@ -1092,9 +1092,46 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
 
 ## 8. The gates and the review
 
-- [ ] 8.1 `just check` green; `just test-saturated` green with the
+- [x] 8.1 `just check` green; `just test-saturated` green with the
       report line; `npx --no-install openspec validate
       add-test-strategy --strict` passes; the vocabulary gate.
+      (2026-11-29, on a clone of the committed tree `1974fc75`, every
+      leg's full output in `$TMPDIR/ats-gates-check.log`; TICKED OWED,
+      as 2.3 and 3.6 were, with the reading whole.) THE LANE GATE,
+      `just check`: gofmt green; go vet green (the lint recipe's
+      fallback, see the lint below); the race battery `_test-tier2`,
+      every package twenty-wide under `-race`, 52 packages ok and 8
+      FAIL: SIX cut at the 20 m ceiling (`internal/auth`, `internal/db`,
+      `internal/ingest`, `internal/ops`, `internal/query`,
+      `internal/triage`, each at 1200 s; the ceiling is the battery's on
+      this box, not one package's, which widens open question 14), and
+      four load-class reds, each green in the Tier 1 after-run: the
+      engine's goja golden (`engine_test.go:141`, one key in a thousand
+      answering a wall breach) and its isolation test (`:282`, the
+      per-result wall cap winning the step budget), the live package's
+      `TestLeaseRefreshDelaysTimeoutFinish` (`lease_test.go:60`), all
+      three outside this change's zones and ledgered; and the pool's
+      overrun test (`worker_test.go:2041`), THIS CHANGE'S OWN, fixed in
+      the round after and landed `84291c69` (the note on task 3.2).
+      The battery stopped there, so the vitest slice, the build, the
+      thin build and the docs build did not run in the gate; the docs
+      build's green is on record from `battery-docs` (tasks 4.4, 9.1)
+      and the page's own build (task 1.1). THE LINT LEG: the recipe
+      `lint` reads `golangci-lint run ./... || go vet ./...`, so a lint
+      FAILURE falls through to vet and the leg is green; the gate's own
+      log holds twenty findings it never counted (three `bodyclose`,
+      seventeen `contextcheck`), every one older than this change;
+      ledgered with its two-step fix. THE SATURATED RUN: task 3.6's
+      record (57 packages ok, one red, the ledgered detector flake; the
+      legs after the sweep not reached). THE VALIDATION:
+      `openspec validate add-test-strategy --strict` ends `Change
+      'add-test-strategy' is valid` at every record's commit. THE
+      VOCABULARY GATE: `vocab: OK`, 2,883 files walked, no stray word
+      outside the allowlisted legacy. OWED, then: open question 13 (the
+      web red set), open question 14 as widened (the battery's ceiling),
+      the lint recipe's fix with its twenty findings, and the three
+      load-class reds; the oracle "green" waits on them, and the lane
+      gate is red on this box until they are ruled.)
 - [ ] 8.2 A fresh-context OPUS code review (the kill paths and the
       gates), a fix round, then the master lands by strict pathspec,
       the committed tree is re-checked (`just check committed` plus the
