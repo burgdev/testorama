@@ -72,37 +72,42 @@
 # other.
 
 # internal/triage: cut at the sweep's 20 m in all eleven runs of the
-# 2026-11-29 measurement ($TMPDIR/rbsm-*.log), quiet and beside a second
-# battery alike, at 2, 4, 5, 6 and 8; 36 min alone at -race on a quiet
-# box (the test strategy's task 3.7), x1.25 = 45m. Owner:
+# 2026-11-29 measurement ($TMPDIR/rbsm/*.log), quiet and beside a second
+# battery alike, at 2, 4, 5, 6 and 8; 34.2 min alone at -race on a quiet
+# box (2050 s, the evidence leg, $TMPDIR/frb-quiet.log; the strategy's
+# task 3.7 had read 36.3), x1.25 = 42.75, so 45m carries 1.32. Owner:
 # add-db-template-fixture (a fresh migration per test is 56 percent of
 # its cost). Founded by fix-race-battery-shape task 4 (2026-11-29).
 internal/triage 45m
 # internal/auth: cut at the sweep's 20 m in ten of the eleven runs of
-# the 2026-11-29 measurement ($TMPDIR/rbsm-*.log; green only in the
-# quiet run at 2). Its alone -race time is owed to the template
-# fixture's lane; the ceiling is the sweep's 20 m x1.25 until that
-# reading. Owner: add-db-template-fixture. Founded by
-# fix-race-battery-shape task 4 (2026-11-29).
+# the 2026-11-29 measurement ($TMPDIR/rbsm/*.log; green only in the
+# quiet run at 2). 13.9 min alone at -race (833 s, the evidence leg,
+# $TMPDIR/frb-quiet.log); 1.25x is 17.4 min, under the guard's 20 m
+# floor, so the ceiling is the floor's 25 m (1.8x). Owner:
+# add-db-template-fixture. Founded by fix-race-battery-shape task 4
+# (2026-11-29).
 internal/auth 25m
 # internal/ingest: cut at the sweep's 20 m in all eleven runs of the
-# 2026-11-29 measurement ($TMPDIR/rbsm-*.log), at 2, 4, 5, 6 and 8.
-# Its alone -race time is owed to the template fixture's lane; the
-# ceiling is the sweep's 20 m x1.25 until that reading. Owner:
+# 2026-11-29 measurement ($TMPDIR/rbsm/*.log), at 2, 4, 5, 6 and 8.
+# 15.2 min alone at -race (913 s, the evidence leg,
+# $TMPDIR/frb-quiet.log); 1.25x is 19.0 min, under the guard's 20 m
+# floor, so the ceiling is the floor's 25 m (1.64x). Owner:
 # add-db-template-fixture. Founded by fix-race-battery-shape task 4
 # (2026-11-29).
 internal/ingest 25m
-# internal/ops: cut at the sweep's 20 m in all eleven runs of the
-# 2026-11-29 measurement ($TMPDIR/rbsm-*.log), at 2, 4, 5, 6 and 8.
-# Its alone -race time is owed to the template fixture's lane; the
-# ceiling is the sweep's 20 m x1.25 until that reading. Owner:
-# add-db-template-fixture. Founded by fix-race-battery-shape task 4
-# (2026-11-29).
+# internal/ops: cut at the sweep's 20 m in ten of the eleven runs of
+# the 2026-11-29 measurement ($TMPDIR/rbsm/*.log), at 4, 5, 6 and 8
+# and beside a holder at 2; in the quiet run at 2 it failed at 1085 s
+# on the storage view's budget test (the pin that fix-ops-budget-race-pin
+# pays). 12.7 min alone at -race (763 s, the evidence leg,
+# $TMPDIR/frb-quiet.log), that run red on the same test; 25m is 1.97x.
+# Owner: add-db-template-fixture. Founded by fix-race-battery-shape task
+# 4 (2026-11-29).
 internal/ops 25m
 # internal/query: cut at the sweep's 20 m in nine of the eleven runs of
-# the 2026-11-29 measurement ($TMPDIR/rbsm-*.log; green at 2, quiet and
-# beside a holder). Its alone -race time is owed to the template
-# fixture's lane; the ceiling is the sweep's 20 m x1.25 until that
-# reading. Owner: add-db-template-fixture. Founded by
+# the 2026-11-29 measurement ($TMPDIR/rbsm/*.log; green at 2, quiet and
+# beside a holder). No alone reading yet (the evidence leg stopped
+# before this row); the ceiling is the sweep's 20 m x1.25 placeholder
+# until the leg reaches it. Owner: add-db-template-fixture. Founded by
 # fix-race-battery-shape task 4 (2026-11-29).
 internal/query 25m

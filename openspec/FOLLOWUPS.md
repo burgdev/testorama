@@ -1110,3 +1110,15 @@ Q15 ruling) has no lawful focused run; the master read it by hand as a stated
 exception. Owed: a focused non-race recipe (the testf form with the detector
 off, named for what it is), in the justfile owner's change. Behind the open
 tasks.
+
+## The justfile's own TMPDIR export overrides the environment's: scratch probes must use --set TMPDIR
+
+Disclosed by the sonnet review of fix-race-battery-shape (2026-11-29): the
+justfile exports `TMPDIR :=` itself, so `TMPDIR=<scratch> just <recipe>` in the
+environment still takes the REAL race slot files under `~/.tmp-ci` (two runs
+held slot 1 for seconds and created the empty slot files 3 to 8); the master's
+own probes of the leading-zero rule fell into the same trap earlier. The form
+that works: `just --set TMPDIR <scratch> <recipe>`. Harmless this time, but a
+probe meant for a scratch root can hold a live slot and wait on a live
+battery. Owed: one line in the docs page's slots section, in the justfile
+owner's next change.
