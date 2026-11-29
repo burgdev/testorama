@@ -1517,3 +1517,126 @@ from the advice, not from nothing.
   must-disposition item before the next change touching that surface
   lands.
 - Until then `just scale` runs by hand, on a quiet box, when wanted.
+
+## 19. The archive notes (2026-11-29)
+
+### 19.1 The rulings, as finally ruled
+
+Each ruling of section 12 as it stands on the branch, with what review
+changed:
+
+- R1 The contract, correctness under saturation for Tier 1 and speed
+  for Tier 2: as ruled.
+- R2 The serial manifest starts empty and admits a row only when green
+  in the serial leg under the rig: as ruled; its first rows are COST
+  rows (`internal/auth`, `internal/ingest`, task 3.8, "cost, not a time
+  oracle"), and the serial leg's first real run under the rig is owed
+  (19.3).
+- R3 The quarantine is an in-file `test.fail()` with its marker: as
+  ruled; the checker `scripts/check-quarantine.sh` runs in Tier 2, the
+  web gates and the committed-tree battery (the final review's third
+  finding).
+- R4 A true red is quarantined with its reason and owner, never left:
+  as ruled.
+- R5 `TestDefectCaseRuns` waits on the pass's state: as ruled.
+- R6 The scale family leaves the journey gate for a recipe that states
+  its precondition: as ruled; the precondition became the quiet-fact law
+  (a probe of its own, independent of the path under test; the final
+  review's fourth finding).
+- R7 The scale seed leaves the timed test for the recipe: as ruled
+  (`SCALE_SERIES`, task 4.7).
+- R8 The docs build joins Tier 2: as ruled; `_ci` runs `_docs-build`.
+- R9 The journey recipe forces its own scratch seed and the guard reads
+  `du -sm`: as ruled, with the review's correction.
+- R10 The e2e cleanup waits once and ends its tree within a stated
+  bound: as ruled (the double `Wait()` was the hang).
+- R11 Every pidfile kill verifies the executable through one script: as
+  ruled (`scripts/stop-recorded-pid.sh`, eight sites).
+- R12 The docs build is serialized by a descriptor-held lock: as ruled,
+  amended by the final review's second finding: the battery's clone takes
+  its own lock at `<clone>/.git/leg.lock`, and its sweep removes only
+  unlocked clones, never a live leg.
+- R13 One test-only wait helper carries law L3 in its type: as ruled
+  (`wait.For`); the static pin (task 4.3b) proves its anchor, and the
+  hold point of open question 12 is the rest.
+- R14 The two heavy race batteries take a machine-wide slot: as ruled
+  (`race_slots`, ships at two; the oracle is written for one and two).
+- R15 The committed-tree battery is the last gate after every landing:
+  as ruled; it includes the docs leg (`battery-docs`). Its last reading
+  at this archive is RED, at the lint (19.2).
+- R16 No scheduled run yet, in the owner's words "no nightly run (yet)":
+  as ruled by the owner (section 18).
+- R17 `just testf` gains a positional timeout and Tier 2's ceiling stays
+  20 m: as ruled, with the GOFLAGS refusal in every spelling.
+
+### 19.2 The gates at the archive, every reading whole on its task
+
+- The saturated after-run (task 3.6, `$TMPDIR/ats-saturated-after2.log`):
+  57 packages ok, one red (the detector slice's ledgered gate flake), the
+  change's own packages green and faster; the legs after the sweep not
+  reached.
+- The lane gate (task 8.1, `$TMPDIR/ats-gates-check.log`): RED. The race
+  battery, twenty-wide under `-race`, cut six packages at the 20 m
+  ceiling (the battery's ceiling on this box, open question 14 as
+  widened) and reddened four tests under load (three outside this
+  change's zones, ledgered; the fourth this change's own, fixed
+  `84291c69`); the legs after the battery did not run; the lint recipe
+  fell through to vet and hid twenty findings (ledgered with its fix).
+- The committed-tree battery (task 8.2, `$TMPDIR/ats-battery-final.log`):
+  build green, vet green, LINT RED at those twenty findings, every one
+  older than this change; stopped there, no test run in it.
+- This change's own oracles are green on the record: every task's DONE
+  note carries its lines, and each landing had its review by mutation.
+
+### 19.3 Owed at the archive, none dropped
+
+- Open question 13, the web red set's home (249 tests in 47 files):
+  tasks 2.3, 3.6, 8.1.
+- Open question 14, the triage package's ceiling, widened by the lane
+  gate's run to the battery's (six packages cut at twenty minutes):
+  tasks 3.6, 8.1.
+- The serial leg's first real run under the rig: tasks 2.3, 3.6.
+- The lint recipe's fall-through to vet, with its twenty findings: the
+  ledger.
+- Three load-class reds outside the zones (the engine's goja golden and
+  its isolation test, the live package's lease test): the ledger.
+- Task 3.0: a fixture test of the walk leg on a build-ignored file,
+  owed on the next touch of zone H.
+- Task 4.6: a removed file reported as "content changed", owed at the
+  file's next touch.
+- The detector slice's load-sensitive gate flake, and the six quiet-only
+  pins that skip silently without `-v`: the ledger.
+
+### 19.4 The open questions, in the owner's wording
+
+The proposal's section "Open questions for the owner" carries each
+question whole; none is ruled by this archive. Still open: 12 (the hold
+point in `retriage.go`; the static pin is the answer until ruled), 13
+(the web red set: a change of its own, a zone here, or bulk quarantine),
+14 (the triage ceiling, widened to the battery's: a per-package ceiling,
+a ceiling or a parallelism for the battery, or the structural fixes), 15
+(the search bar under `-race`, 70 to 93 ms against 100 ms), and 16 (the
+`audit-pills` fixture: re-tune or retire it for `statusCountsRung.spec.ts`;
+in the ledger). With them the owner's other open calls: the slot count
+(one or two), the docs include, R9b (BLOCKED), the stub at the worktree's
+root, the old `/tmp` scratch copies, and whether the compare scan's serial
+form is owed a static pin.
+
+### 19.5 The owner's standing order, verbatim
+
+"Currently we are building the initial version, therefore it is okay
+to not have a PR for all changes. Commits are needed. When everything
+is good we merge into main. But first finish all open tasks and then
+we start with refactoring and bugfixes" (2026-11-28; the head of
+`openspec/FOLLOWUPS.md` carries it, with "no nightly run (yet)" and "Use
+glm 5.4"). This archive follows it: the change lands as commits on the
+branch with no pull request; its open tasks are finished, or owed on
+the owner's own questions and written so; every ledger item stands
+behind the open tasks of every change.
+
+### 19.6 The follow-up after the final review
+
+The lane gate's own finding on the pool's overrun test (the breaker's
+kill under load, admitted by the shape; `84291c69`, the note on task
+3.2), its fix round reviewed by mutation and approved. The ledger holds
+this change's residuals and product findings under dates.

@@ -1132,7 +1132,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       the lint recipe's fix with its twenty findings, and the three
       load-class reds; the oracle "green" waits on them, and the lane
       gate is red on this box until they are ruled.)
-- [ ] 8.2 A fresh-context OPUS code review (the kill paths and the
+- [x] 8.2 A fresh-context OPUS code review (the kill paths and the
       gates), a fix round, then the master lands by strict pathspec,
       the committed tree is re-checked (`just check committed` plus the
       battery's web gates and `just battery-docs`, this change's own
@@ -1141,6 +1141,32 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       the open questions still open, in the owner's wording, and the
       owner's standing order of 2026-11-28 (the process decision,
       verbatim; the head of `openspec/FOLLOWUPS.md` carries it).
+      (DONE 2026-11-29. THE OPUS FINAL REVIEW of the whole change, fresh
+      context, the kill paths and the gates: FIX-FIRST, four findings and
+      three residuals, each landed with its own review: F1, F2 and F3 in
+      `42aa0f89` (the clean recipes' `readlink -m` on a fresh checkout;
+      the battery's docs leg under its own lock with a sweep that removes
+      only unlocked clones; the quarantine checker in `_ci`, the page
+      corrected, twenty citations shifted), F4 in `bee7c6b5` (the
+      budget-law leg's probe of its own); the records `855ff93d` and
+      `1974fc75`; sonnet APPROVED. THE FOLLOW-UP AFTER IT: the lane gate's
+      own finding on the pool's overrun test, fixed `84291c69`, sonnet
+      APPROVED by its eight mutants. THE COMMITTED TREE RE-CHECKED: the
+      lane gate on a clone of `1974fc75` (task 8.1's record); the
+      committed-tree battery, `just check committed-full`, on a clone of
+      `84291c69` (`$TMPDIR/ats-battery-final.log`): build green, vet
+      green, LINT RED at twenty findings every one older than this
+      change (the honest leg; the lane gate's recipe hides the same
+      twenty; ledgered with its fix), stopped there, no test run in it;
+      `just battery-docs` green at `42aa0f89` and `bee7c6b5` (the docs
+      leg under its lock); the web gates' state is open question 13's.
+      THE ARCHIVE: the deltas synced into the main specs (`ci-release`
+      one requirement replaced and six added; `docs` one added;
+      `test-strategy`, `test-harness` and `journey-battery` born), the
+      directory moved to `openspec/changes/archive/2026-11-29-add-test-strategy`,
+      the notes in design.md section 19: the rulings as finally ruled, the
+      gates' readings, every owed clause, the open questions in the
+      owner's wording, the standing order verbatim.)
 
 The order: 2 before 3 (the rig is task 3's oracle); 5.1 before 5.2 to
 5.5 (isolation first); zone J (2, 4.4, 4.5, 5.6, 7.1) opens after
