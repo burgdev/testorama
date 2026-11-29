@@ -1,0 +1,156 @@
+# Tasks
+
+THE PIPELINE LAW (AGENTS.md rule 2): the spec exists and is reviewed
+(opus) BEFORE implementation; a fresh-context code review follows the
+last implementation task (sonnet, by mutation, the review tier the
+advice names); fix-first verdicts get a fix round. Implementers never
+commit; the master lands by strict pathspec and re-checks the committed
+tree. Commands go through `just`. Every task names its ZONE (design 7)
+and its ORACLE. A BEFORE red is recorded, never asserted: its log lands
+under `$TMPDIR` with this change's prefix (`flc-`), never a bare `/tmp`
+name. No product file is edited; every mutant is a scratch copy. The
+evidence run of every fix is the battery's load class (design 6): the
+lane gate's race battery on this box, or its reproduction: the
+package's `-race -run <the named test> -count=20` run beside the heavy
+manifest's six packages' `-race` runs (each a `-run` of one cheap
+test), inside a `race_slots` take or inside the gate's own battery,
+their pids recorded.
+
+- [x] 0. THE OPUS SPEC REVIEW: the four rulings (the two shape (a)
+      clocks, the lease law's deterministic drive, Q15's build) against
+      the advice's Q14 step 2 and Q15, the laws L1 to L4 and R6, and
+      the owner's delegation carried verbatim in the proposal; its
+      verdict folded into design.md. Review tier of the code review:
+      sonnet. ORACLE: the review record; `npx --no-install openspec
+      validate fix-load-class-reds --strict` passes. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, five items, folded in one round; a fresh fallback re-review APPROVED every item folded with its meaning intact. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-2.md and spec-rereview-gates-2.md.)
+
+- [ ] 1. THE GOLDEN'S CLOCKS, AND ITS SIBLING'S (zone E1,
+      `internal/script/engine_test.go`, `TestEngineMatchesSpikeGojaGolden`
+      and `TestShuffledSecondPassAgrees`): the per-result wall and the
+      match timeout set wide beside the job budget (`soakLimits()`'s
+      figures or wider, measured), each with its L3 comment (the
+      sweep's quiet time on this box, the battery's 29.33 s for the
+      whole test, the multiple, and that the clock proves nothing: the
+      oracle is the keys; for the sibling, the two passes' agreement,
+      with its own battery time recorded by the lane, none being in the
+      gate's log). The four assertions unchanged; the sibling's
+      agreement and `#1` assertions unchanged. READING:
+      before, `engine_test.go:141` and `:146` under the battery (the
+      gate's log, `ats-gates-check.log` at `1974fc75`; reproduced
+      where the lane can); after, 1,000 keys with no breach, twenty of
+      twenty under the load class. ORACLE (law L4): the PRODUCT mutant
+      (a scratch edit to the engine that alters one result's key bytes;
+      the lane names its edit) fails with `N of 1000 keys differ`,
+      recorded; the wall back at its default reads the before red under
+      the load class (recorded, or the gate's line cited); the SIBLING's
+      PRODUCT mutant (a scratch edit letting state survive a result,
+      one runtime reused across results) fails its stateful leg with
+      `state survived a result`, recorded, and the sibling's note says
+      it has NO before red (not red in the gate's log; widened by the
+      law's sentence); the Tier 1
+      after-run's green named (`ats-saturated-after2.log`); the package
+      green at `just testf` and in `just check`'s battery line.
+
+- [ ] 2. THE ISOLATION TEST'S WALL (zone E1, the same file,
+      `TestOneSlowResultIsolation`): `Limits{Steps: 50000, ResultWall:
+      30 * time.Second, JobBudget: 30 * time.Second}` (the step budget
+      is the oracle and stays), the batch's two-second runaway guard
+      kept with its margin stated or widened with the same comment, by
+      a recorded reading (quiet and under the load class). The
+      assertions unchanged: the batch bound, the stats (499 keys, one
+      breach, no script error, no missing key), `got[250]` a
+      `step_budget` breach, no healthy result failed. READING: before,
+      `engine_test.go:282 want breach step_budget, got result_wall`
+      under the battery (the gate's log); after, the `step_budget`
+      breach, twenty of twenty under the load class. ORACLE (law L4):
+      the UNCOUNTED-LOOP mutant (the step statement dropped from every
+      loop body, the case at `instrument.go:194`, in a scratch copy;
+      the test unmodified) fails first at the batch bound with `the
+      batch took 30.0xs: the spinner sank it`, and with that bound
+      lifted in the same copy reads the before red's own line `want
+      breach step_budget, got result_wall`; recorded; the
+      STOP-AT-THE-FIRST-BREACH mutant (a scratch edit making
+      `KeyBatch` return at the first error) fails the stats line; both
+      recorded; the package green in `just check`'s battery line.
+
+- [ ] 3. THE LEASE LAW'S DRIVE (zone L1, `internal/live/lease_test.go`,
+      `TestLeaseRefreshDelaysTimeoutFinish`): the creation backdated
+      two windows; three rounds of a lease refresh and one run of
+      `finishTimedOut`, each asserted live with no `testrun.finished`
+      event; the lapse by a backdated stamp and one more sweep,
+      asserted finished with `finish_reason = timeout` and exactly one
+      finish event; the window at the sibling test's 10 s with its L3
+      comment; no `time.Sleep` on the path of an assertion. The two
+      facts unchanged, the premise stronger (design 4). READING:
+      before, `lease_test.go:60 lifecycle = finished` under the
+      battery (the gate's log, the harness's `timeout=400ms` line at
+      07:04:19 beside it); after, live through every round and finished
+      by timeout after the lapse, twenty of twenty under the load
+      class. ORACLE (law L4): the LEASE-LEG mutant (the
+      `COALESCE(lease_refreshed_at, 0)` line dropped from both dialect
+      strings in a scratch copy) fails the first round with
+      `lifecycle = finished`, recorded; the finisher's source untouched
+      in the committed tree (a diff of zero lines); the package green
+      in `just check`'s battery line.
+
+- [ ] 4. THE SEARCH BAR'S BUILD (zone F1, `internal/query/fts_test.go`
+      plus the new `fts_race_test.go` (`//go:build race`) and
+      `fts_norace_test.go` (`//go:build !race`), one constant between
+      them): the non-race build asserts the 100 ms bar behind the
+      quiet precondition as today; the race build logs its reading
+      with the build's name and skips naming the reading, the build
+      and the detector's overhead; the exactness and size legs assert
+      in both builds; the comment at `fts_test.go:287` gains the
+      ruling in place of "the owner's call, not ruled here".
+      READING: the non-race QUIET reading recorded (the comment's
+      record says 1.1 to 1.5 ms; the lane's run confirms it); above
+      about 50 ms the reading is ROUTED to the search's owner as a
+      product fix and the task says so instead of widening anything.
+      ORACLE (law L4): the PLANTED-SLOW-SEARCH mutant (a scratch slowdown
+      in the query's FTS path, a PRODUCT edit; the test unmodified)
+      fails the bar in the non-race build on a quiet box and skips
+      under the detector (both recorded, the second the ruling's known
+      cost); the race build's skip line seen with `-v`; the package
+      green in Tier 1 and in `just check`'s battery line, or, where
+      the battery cuts the package at its ceiling, in the design 6
+      reproduction with the cut named.
+
+- [ ] 5. THE STRATEGY PAGE (zone D1, one paragraph in the L3 section of
+      `docs-site/docs/developers/test-strategy.md`, from design 5's
+      ruling and the strategy spec's modified requirement; AFTER
+      `fix-lint-gate` and `fix-race-battery-shape` have landed their
+      paragraphs in the same file, design 7's order): a product time
+      bar is asserted in the build that measures the product and
+      recorded under the detector, with its grandfather (the race-build
+      bars already in the tree are ledgered, not swept), with the search
+      bar as its precedent (file and line). ORACLE: the paragraph is in the page;
+      the strict docs build is green (`just _docs-build`, or the
+      gate's run); the vocabulary gate; no em-dash in the added lines;
+      the recipe and file names the paragraph cites exist (a grep,
+      zero misses).
+
+- [ ] 6. THE AFTER RUN AND THE CODE REVIEW. The after run: the three
+      packages green twenty of twenty under the load class, each
+      test's quiet and loaded times recorded in the task's DONE note;
+      `just check` on this box with its three packages' `ok` lines
+      read from a run that may still cut the six packages of open
+      question 14 (the sibling change's), the record saying so (where
+      the battery cuts the query package, its line is the design 6
+      reproduction's, the cut named). While the lint baseline is
+      unborn (`fix-lint-gate` not landed), the lint leg of that run is
+      read through `LINT_BASELINE=$TMPDIR/flc-baseline.txt`, never as
+      a red of this change's. A
+      fresh-context sonnet code review by mutation: each named mutant
+      planted and red on the committed tree, the two facts of the
+      lease test checked line by line against HEAD's with design 8's
+      narrowing named (the sweep finishes it, not the loop), the race
+      pair's constant read by the test and nowhere else; a fix round on a
+      fix-first verdict. The master lands by strict pathspec; `just
+      build`, `go vet`, gofmt, the vocabulary gate and
+      `node scripts/docs-versions-check.mjs` on the committed tree;
+      the ledger's entry "Three load-class reds in the lane gate's
+      race battery" reads answered with the landing sha, and open
+      question 15 of the archived change reads ruled (Q15, the
+      advice's), the record in `openspec/FOLLOWUPS.md`. ORACLE: the
+      review's verdict; the committed-tree battery's lines for the
+      three packages.
