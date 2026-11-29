@@ -989,3 +989,31 @@ lint debt (the honest recipe with a dated baseline, then four changes by
 risk class), the ledger's order, and the UI frame (`add-ui-page-anatomy`).
 NOT RULED, the owner's: R9b, plugin-supplied tier-0 rules, a trust boundary;
 the advice is the recommendation and the question stays BLOCKED.
+
+## The Claude quota ran out on 2026-11-29 (a weekly limit, resetting at 23:00 Europe/Zurich): reviews passed to the fallback, the opus confirmations owed
+
+At about 10:30 three opus lanes (two spec reviews of the gate changes,
+one UX advice) stopped on "You've hit your weekly limit" before reading
+a line. By the profiles' own rule the reviews passed to the GLM fallback
+reviewer and the design advice to the GLM design consultant, and the
+owner was told. OWED, on the record, once the quota returns: the opus
+spec reviews of `fix-lint-gate`, `fix-race-battery-shape`,
+`fix-load-class-reds` and `quarantine-web-red-set` (the briefs:
+`_work/briefs/spec-review-gates-1.md`, `spec-review-gates-2.md`); the opus
+UX advice on the six anatomy rulings (`_work/briefs/ux-rulings.md`); and
+the opus code reviews of whatever the fallback approved meanwhile, each
+named at its landing. The detector slice's precedent: the fallback
+completes the pass, the opus confirmation follows on the record.
+
+## The sweep's completeness check fails on 71 cells behind 18 triggers it never opens
+
+Run `ui-consistency-1` (2026-11-29): `audit: check FAIL`, routes pass,
+860 cells, none in error; the triggers check fails with 71 missing cells
+behind 13 styleguide keys (`sg-*`: TorInput's dialog, the nested popover,
+the dirty sheet, and the rest in the run's manifest) and 5 top bar keys
+(`project-switcher`, `dashboard-switcher`, `filter-help-dialog`,
+`filter-save-folder`, `filter-dialog`). The inventory in
+`scripts/screenshot-sweep.mjs` predates those triggers: each is either
+captured or listed skipped-with-reason, by the sweep's own law. The
+anatomy audit used the base, state and open cells that exist; the gap
+touches no finding of that audit. Behind the open tasks.
