@@ -697,6 +697,15 @@ master's).
   and `quarantine-web-red-set`; the task waits its turn if another
   holds the page), `DEVELOPMENT.md` (the battery rows).
 
+THE HAND-OFF OF `usage_perf_test.go` (2026-11-29): `fix-ops-budget-race-pin`
+owns that file until it lands (its build pair and the storage view's
+4 s guard made a record-and-skip under the detector, `:160` to `:178`);
+lane 3 takes it over at its start and re-reads its two citations here
+(`:94`, `:186`), shifted by the lines that change adds. The two new files of
+that change, `usage_perf_race_test.go` and `usage_perf_norace_test.go`, are
+lane 3's with the rest of the package's tests: they are never routed (they
+open no database).
+
 ## 11. The oracles (law L4: a gate is proven red under a named mutant)
 
 The BEFORE is recorded, never asserted: the lane gate's log (section

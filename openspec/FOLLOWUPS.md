@@ -1100,3 +1100,13 @@ one-slot run at 8. So it is not a row of the heavy manifest (which is founded
 on a package that does not fit alone); its cut beside a second battery is the
 template fixture's db lane to remove (`add-db-template-fixture`, lane 3),
 until then a known red of the held condition. Behind the open tasks.
+
+## No just recipe runs one focused test without the race detector
+
+Found by the opus review of fix-ops-budget-race-pin (2026-11-29): `just
+testf` forces `-race` and raw `go test` is forbidden in lanes, so a test
+whose non-race reading is the oracle (a product perf bar under the advice's
+Q15 ruling) has no lawful focused run; the master read it by hand as a stated
+exception. Owed: a focused non-race recipe (the testf form with the detector
+off, named for what it is), in the justfile owner's change. Behind the open
+tasks.
