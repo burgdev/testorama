@@ -30,27 +30,86 @@ test('run-open: selecting a run opens the two-panel report directly', async ({ p
   clean('run-open two-panel report')
 })
 
-test('overview: the report opens ON the overview; back returns to it (report-ux-refinements item 2)', async ({ page, clean }) => {
+test('overview: the report opens ON the overview; the honest back walks one level down per click to the runs list (report-ux-refinements item 2)', async ({ page, clean }) => {
+  // THE FACT THE LEVEL BENEATH A CLOSED SELECTION HANGS ON: the run's
+  // defects feed. It rides the [run, results] watcher after the boot
+  // (debounced, no tab visit needed), and its rows are the run's Defects
+  // tab; the tab's own law picks its FIRST row by itself
+  // (`TestRunReportView.vue`, `fetchDefects`: "an unpicked tab picks the
+  // FIRST row so the composition opens alive"), which sets
+  // `selectedDefectId` with no user action. The walk waits for the
+  // feed's RESPONSE (never the clock) and reads the run's row count off
+  // the wire, then follows the level the product derives from it.
+  const feed = page.waitForResponse(
+    (r) => r.url().includes('/defects?') && decodeURIComponent(r.url()).includes('filter=testrun=='),
+  )
   await page.locator('a.ref', { hasText: 'ci-nightly#1' }).click()
   await expect(page.getByTestId('testrun-report')).toBeVisible()
   // no selection: the OVERVIEW dashboard is the report's default pane
   // (the run-detail route is retired — the overview lives here)
   await expect(page.getByTestId('report-overview-pane')).toBeVisible()
   await expect(page.getByTestId('show-report')).toHaveCount(0) // embedded: we ARE the report
+  const defectRows = (((await (await feed).json()) as { page?: { total?: number } }).page?.total) ?? 0
 
-  // select a test, then `(< back)` closes the selection → overview
+  // THE HONEST BACK (`TestRunReportView.vue`: `onBackButton`, `backLabel`,
+  // `backTitle`, and the template's own comment at the button): one level
+  // down per click, NEVER disabled, and the bottom level is a
+  // DETERMINISTIC destination, the project's runs list (never
+  // router.back()). The line that stood here expected the button
+  // DISABLED with nothing selected: the honest-back ruling retired that
+  // (task 5.7).
+  const back = page.getByTestId('report-back-btn')
+  const title = async (): Promise<string> => (await back.getAttribute('title')) ?? ''
+  await expect(back).toBeEnabled()
+
+  // level: a test selection. `(< back)` closes it -> overview
   await selectResultByName(page, 'api/login')
   await expect(page.getByTestId('report-overview-pane')).toHaveCount(0)
-  await expect(page.getByTestId('report-back-btn')).toBeEnabled()
-  await page.getByTestId('report-back-btn').click()
+  await expect(back, 'a test selection names the overview one level up').toHaveAttribute('title', 'Back to the run overview')
+  await expect(back).toContainText('Overview')
+  await back.click()
   await expect(page.getByTestId('report-overview-pane')).toBeVisible()
   await expect(page).not.toHaveURL(/#/)
-  // nothing selected: back is honestly disabled, Overview still works
-  await expect(page.getByTestId('report-back-btn')).toBeDisabled()
+
+  // ONE LEVEL DOWN, AND NO FURTHER: the test closed, and the level
+  // beneath is the WORLD's to offer. With a defect occurrence in this
+  // run (a journey before this one confirmed one of the seed's
+  // suggestions: mobileDefectsComments does, ONCE) the tab's self-pick
+  // is a level and the button reads "Back to the defects list"; on a
+  // fresh seed the row list is empty and the bottom is right there,
+  // "Back to test runs". The suite's old red read the first, task 5.1's
+  // isolated run the second: the same law, two worlds. The walk follows
+  // what the world offers and pins the LADDER: each click pops exactly
+  // one tab-local pick and the report STAYS; a rewrite to "enabled"
+  // alone would have stayed silent on the level.
+  for (let pops = 0; pops < 3; pops++) {
+    const at = await title()
+    if (at === 'Back to test runs') break
+    expect(at, 'a tab-local pick names its list one level up').toMatch(/^Back to the (defects|attachments) list$/)
+    if (at === 'Back to the defects list') {
+      expect(defectRows, 'a tab-local defect level implies a defect row in the run (the feed the walk waited for)').toBeGreaterThan(0)
+    }
+    await back.click()
+    await expect(page.getByTestId('report-overview-pane'), 'one level down: the pick closed, the report stays').toBeVisible()
+  }
+  await expect(back, 'the bottom level names its destination').toHaveAttribute('title', 'Back to test runs')
+  await expect(back).toContainText('Test runs')
+  // nothing selected: back is honestly ENABLED, and names where it goes
+  await expect(back).toBeEnabled()
+  await expect(page).toHaveURL(/\/report/)
+
+  // Overview still works from a selection
   await selectResultByName(page, 'api/login')
   await page.getByTestId('report-overview-btn').click()
   await expect(page.getByTestId('report-overview-pane')).toBeVisible()
-  clean('report overview default + back')
+  await expect(back).toHaveAttribute('title', 'Back to test runs')
+
+  // THE BOTTOM CLICK: deterministic, the project's runs list
+  await back.click()
+  await expect(page).toHaveURL((u) => u.pathname.endsWith('/projects/demo/testruns'))
+  await expect(page.locator('a.ref', { hasText: 'ci-nightly#1' })).toBeVisible()
+  await expect(page.getByTestId('testrun-report')).toHaveCount(0)
+  clean('report overview default + the honest back ladder')
 })
 
 test('grouping tabs: switching suite → behaviors rebinds the tree', async ({ page, clean }) => {

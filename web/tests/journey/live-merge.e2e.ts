@@ -12,8 +12,10 @@
  *                      no wholesale rebuild, no remount)
  *   new nodes inherit  — a suite that appears MID-STREAM renders
  *                      collapsed, never auto-expanded by the merge
- *   counts tick        — every streamed leaf lands under its group,
- *                      and the run total climbs with the waves
+ *   counts tick        — every streamed leaf lands under its group
+ *                      after Show, and the run total climbs with the
+ *                      waves (the new-items law holds the tree while
+ *                      the pill holds the arrivals: the walk below)
  *
  * NOTE on scroll: the report column's (.rp-scroll) scroll offset was
  * observed to reset once per settle in headless Chromium EVEN WITH the
@@ -113,31 +115,75 @@ test('live merge: streaming batches merge the tree — collapsed stays collapsed
   )
 
   // ── the waves: stream batches while the tree renders ──
+  // THE NEW-ITEMS LAW binds this walk (task 5.7, the product's truth;
+  // the design system's §8.5 row 2 and its report ruling): a reader who
+  // is not at the top of a newest-first order never has rows shifted
+  // under them. This walk's order is the run's default, `start:asc`
+  // ("Run order"), so every arrival of a settle WAITS IN THE PILL
+  // (`report-new-results-pill`, TorNewItemsPill: `data-count` = the held
+  // rows) and the tree's live re-read is HELD with them
+  // (`TestRunReportView.vue`: `newestFirst: () => orderKey.value ===
+  // 'start:desc'`; `refreshLive` re-reads the tree only while
+  // `pendingCount === 0`). The pill IS the wire's fact: batch.ingested ->
+  // the debounced settle -> the true-up classified the rows. Show
+  // (`revealLiveRows`) merges the rows and re-reads the tree: THAT
+  // re-read is the merge this journey pins, never a rebuild.
   const waves: SeededResult[][] = [
     [result(SUITE_A, 'passed', t0 + 9000)],
     [result(SUITE_A, 'passed', t0 + 10000), result(SUITE_G, 'passed', t0 + 10500)], // Gamma is NEW
     [result(SUITE_A, 'failed', t0 + 11000)],
   ]
-  let landed = batch1.length
-  for (const batch of waves) {
-    await upload(page, runId, batch)
-    landed += batch.length
-    // the settle lands: every leaf streamed into the OPEN group is
-    // visible (leaves under Beta/the new suite are correctly HIDDEN —
-    // collapsed groups never expose their children)
-    for (const r of batch) {
-      if (r.labels[0]!.value !== SUITE_A) continue
-      await expect(page.locator(`[data-testid="tree-node-${r.name}"]`)).toBeVisible()
-    }
+  const pill = page.getByTestId('report-new-results-pill')
+  // the tree's live re-read is a WIRE fact: the sidebar's refresh fetches
+  // `/results/tree`. Counted from here, the hold reads as "no re-read
+  // since the wave landed" (a leaf that is merely not there YET would
+  // pass the DOM check and miss a tree that re-reads a moment later:
+  // the mutant m8-hold slipped through wave 1 that way before this count)
+  const treeReads: string[] = []
+  page.on('request', (req) => {
+    if (req.url().includes('/results/tree')) treeReads.push(req.url())
+  })
+  const mergeHeld = async (where: string): Promise<void> => {
     // MERGE, NOT REBUILD:
-    await expect(beta).toHaveAttribute('aria-expanded', 'false') // collapsed STAYS collapsed
-    await expect(alpha).toHaveAttribute('aria-expanded', 'true') // open stays open
+    await expect(beta, `${where}: collapsed STAYS collapsed`).toHaveAttribute('aria-expanded', 'false')
+    await expect(alpha, `${where}: open stays open`).toHaveAttribute('aria-expanded', 'true')
     // the pinned row is the SAME DOM node (counts ticked in place)
     const probe = await page.evaluate(
       ([sel]) => (document.querySelector(sel as string) as HTMLElement | null)?.dataset.mergeProbe,
       [`[data-testid="tree-node-${SUITE_A}"]`],
     )
-    expect(probe, 'the open group row never rebuilt (the probe attribute survived)').toBe('pinned')
+    expect(probe, `${where}: the open group row never rebuilt (the probe attribute survived)`).toBe('pinned')
+  }
+  let landed = batch1.length
+  for (const [wave, batch] of waves.entries()) {
+    const readsBefore = treeReads.length
+    await upload(page, runId, batch)
+    landed += batch.length
+    const where = `wave ${wave + 1}`
+    // the settle lands: the wave's rows wait in the pill, counted, and
+    // the run half of the same true-up ticked the total
+    await expect(pill, `${where}: the arrivals wait in the pill`).toHaveAttribute('data-count', String(batch.length))
+    await expect(page.getByTestId('status-total'), `${where}: the run total climbed`).toContainText(String(landed))
+    // the tree HOLDS with them: its re-read was not even asked for
+    expect(treeReads.length, `${where}: the tree's live re-read is held while the pill holds (no /results/tree request since the wave)`).toBe(readsBefore)
+    // so no streamed leaf is in the tree yet (leaves under Beta would be
+    // hidden anyway; Alpha's are the probe)
+    for (const r of batch) {
+      if (r.labels[0]!.value !== SUITE_A) continue
+      await expect(page.locator(`[data-testid="tree-node-${r.name}"]`), `${where}: the tree holds the arrival until Show`).toHaveCount(0)
+    }
+    await mergeHeld(`${where}, held`)
+    // SHOW: the reveal merges the rows and re-reads the tree
+    await pill.click()
+    await expect(pill, `${where}: Show drained the pill`).toHaveCount(0)
+    // every leaf streamed into the OPEN group is visible (leaves under
+    // Beta/the new suite are correctly HIDDEN — collapsed groups never
+    // expose their children)
+    for (const r of batch) {
+      if (r.labels[0]!.value !== SUITE_A) continue
+      await expect(page.locator(`[data-testid="tree-node-${r.name}"]`), `${where}: the streamed leaf under the open group`).toBeVisible()
+    }
+    await mergeHeld(`${where}, revealed`)
   }
 
   // the mid-stream suite rendered COLLAPSED — new nodes inherit the

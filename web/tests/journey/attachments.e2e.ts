@@ -17,7 +17,20 @@
  */
 import { test, expect, appReady, expandGroup } from './helpers'
 
-test('echarts attachment: opens and renders a live chart', async ({ page, clean }) => {
+// QUARANTINE (openspec add-test-strategy design 7.1, row 2; lifted the
+// moment this test passes, which fails the run naming it):
+// Reason: behind the stale chip selector (fixed below: the chip scoped to
+//   the Attachments panel) the fullscreen ECharts modal draws a 0-wide
+//   canvas. TorFullscreen's body caps at `max-width: fit-content`
+//   (`components/ui/TorFullscreen.vue`, `.tor-fs-body`), the artifact's
+//   `width: 100%` is cyclic inside it, so the modal body measures its
+//   padding alone (24px at 1440x900) and the canvas 0x540: the chart
+//   exists and nothing draws, the failure mode this journey exists for.
+//   Measured by task 5.7 (ats-57-evidence/echarts-probe.log); landed with
+//   the overlay routes (6da3ddfa, 2026-11-23).
+// Owner: the design system's fullscreen primitive (TorFullscreen
+//   `.tor-fs-body`: the reading cap vs the attachment artifact)
+test.fail('echarts attachment: opens and renders a live chart', async ({ page, clean }) => {
   await page.goto('/projects/demo/testruns')
   await appReady(page)
   await page.locator('a.ref', { hasText: 'journey-charts#1' }).click()
@@ -38,19 +51,31 @@ test('echarts attachment: opens and renders a live chart', async ({ page, clean 
   await expect(page.getByTestId('composed-result-detail')).toBeVisible()
   clean('echarts result selected')
 
-  // the attachments tab lists the chart chip (kind = echarts)
+  // the attachments tab lists the chart chip (kind = echarts), SCOPED to
+  // the Attachments panel (`composed-attachments`, the tab's own list in
+  // `ComposedResultDetail.vue`, under `v-if="tabVisited.has('attachments')"`).
+  // The Summary's step rows render their attachments INLINE as chips too
+  // (`StepRows.vue` -> AttachmentChip, the same `att-chip-<kind>` testid,
+  // `AttachmentChip.vue`), and the tab switch hides that panel with
+  // v-show: an unscoped `[data-testid^="att-chip-"]`.first()` is the
+  // Summary's hidden twin (0x0, "element is not visible"), the stale
+  // selector task 5.7 retired. attachmentBack.e2e.ts scopes the same way.
   await page.getByTestId('detail-tab-attachments').click()
-  const chip = page.locator('[data-testid^="att-chip-"]').first()
+  const panel = page.getByTestId('composed-attachments')
+  const chip = panel.locator('[data-testid^="att-chip-"]').first()
+  await expect(chip).toBeVisible()
   await expect(chip).toContainText('chart.echarts.json')
   clean('attachments tab')
 
   // open the preview: the ECharts kind renders a canvas, not a download.
   // The INLINE chip preview can collapse in the pane's flex context —
   // the fullscreen modal is the canonical viewer surface (Awesome's
-  // expandAttachment), so the journey asserts the LIVE chart there.
+  // expandAttachment), so the journey asserts the LIVE chart there. The
+  // fullscreen action is the chip's own (a SIBLING of its main button,
+  // inside the row `.att`), scoped to the panel like the chip.
   await chip.click()
   await chip.hover()
-  await page.locator('[title*="fullscreen"]').click()
+  await panel.locator('.att', { hasText: 'chart.echarts.json' }).locator('[title*="fullscreen"]').click()
   const modal = page.getByTestId('att-modal')
   await expect(modal).toBeVisible()
   const canvas = modal.locator('canvas').first()

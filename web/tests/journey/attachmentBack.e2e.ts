@@ -64,10 +64,31 @@ async function openHtmlDetail(page: Page) {
   await expect(page.locator('[data-testid="bottom-bar"]:visible')).toBeVisible()
   await page.locator('a.ref', { hasText: 'journey-html#2' }).click()
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
-  // the grouping pick is remembered server-side — start from Suites
-  // explicitly so the walk below is deterministic on every re-run
-  await page.getByTestId('tree-group-by').click()
-  await page.getByTestId('tree-group-suite').click()
+  // THE 390 SPELLING OF THE GROUPING CONTROL (task 5.7, the product's
+  // truth): at the compact tier the tree's head is FOLDED when the host
+  // asked for the fold (`ResultsTreeSidebar.vue`: `headFolded =
+  // foldHeadCompact && compactTier`, the head under
+  // `v-if="!hideGroupBy && !headFolded"`; the report host passes
+  // `:fold-head-compact="true"`), and the filter cluster carries Group as
+  // a compact labeled dropdown over the sidebar's exposed seam
+  // (`TestRunReportView.vue`: the trigger `data-testid="report-group"`,
+  // its options `group-<key>` as menuitemradio, `pickCompactGroup` ->
+  // `pickGroup`). The wide tier's `tree-group-by` trigger is NOT in the
+  // DOM at this width: the old lines here waited 30 s for it.
+  await expect(page.getByTestId('tree-group-by')).toHaveCount(0)
+  // start from Suites explicitly so the walk below is deterministic. On
+  // this server the pick is a PER-BROWSER preference: auth=none keeps no
+  // server prefs (`GET /api/v1/me/prefs` answers an empty list, task
+  // 5.1's evidence), the device bucket holds `grouping_last`
+  // (`lib/prefs/registry.ts`), and every journey runs in a fresh
+  // context, so the explicit pick is the belt to the project default's
+  // braces
+  await page.getByTestId('report-group').click()
+  await page.getByTestId('group-suite').click()
+  // the pick closed the menu: a fact, never the clock (the options leave
+  // the DOM when the popover's exit fade ends; report.e2e.ts's grouping
+  // journey names the measurement)
+  await expect(page.getByTestId('group-suite')).toHaveCount(0)
   const group = page.locator('[data-testid="tree-node-Journey / Html"]')
   await expect(group).toBeVisible()
   const state = await group.getAttribute('aria-expanded')

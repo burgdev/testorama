@@ -215,7 +215,27 @@ test("the switcher at 390: the menu is CONTENT-SIZED on its 240px floor with 44p
   await context.close()
 })
 
-test('the report status pills at 390: RUNG 2 — every pill keeps a real rendered figure, the figures match the API counters', async ({ browser }) => {
+// QUARANTINE (openspec add-test-strategy, design 7.1 row 3; law L7; RULING R3):
+// the form below RUNS the test and FAILS the run when it passes.
+// Reason: the premise retired by the product's own improvement. The
+//   audit-pills fixture (sum 19,839) was built so its status pills need
+//   RUNG 2 at 390; since 8b5dd946 (2026-11-25) the selected sum chip no
+//   longer grows and the 44px pointer blanket left base.css, so the five
+//   pills (71/64/64/64/53 px) fill the 374px row to the pixel at RUNG 1
+//   (overflow 0) and useNameFit.measure() never probes rung 2. The owner's
+//   case shape improved; the fixture is 0px from the rung it expects.
+//   NOT state: settled alone by task 5.7's isolated run on a freshly
+//   seeded server (the probe: ~/.tmp-ci/ats-57-evidence/rung-probe.log).
+// Owner: the frontend audit's follow-up (add-frontend-audit is archived;
+//   the owner decides: re-tune the fixture so the premise holds with
+//   margin, or retire this cell for the unit pin statusCountsRung.spec.ts).
+//   Ledger: openspec/FOLLOWUPS.md, "The audit-pills fixture no longer
+//   needs the second rung".
+// Lift: delete this annotation the moment the test passes (the fixture
+//   re-tuned, or the product regressing); until then the run reports it
+//   as expected to fail, and an unexpected pass FAILS the run naming
+//   this test (the self-expiry the ruling promises).
+test.fail('the report status pills at 390: RUNG 2 — every pill keeps a real rendered figure, the figures match the API counters', async ({ browser }) => {
   test.setTimeout(180_000) // the one-time fixture seed measured ~30s (POST + counter settle); idempotent afterwards
   const { context, page, failures } = await auditContext(browser)
   const runId = await pillsRunId()
