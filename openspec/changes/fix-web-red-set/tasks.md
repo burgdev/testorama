@@ -94,7 +94,18 @@ owns the box: the master says when the box is free.
       reviewer's count: 2 requirements, 25 scenarios, two deltas, 14
       tasks; the owner's grep reads 244 in 44 files, a plain grep 245
       through a comment. A FRESH OPUS RE-REVIEW OF THE FOLD is owed
-      before task 1 opens.)
+      before task 1 opens.
+
+      (THE RE-REVIEW, 2026-11-29, opus, fresh: the citations true to the
+      code, the MODIFIED block whole by diff against the quarantine's
+      delta, the counts matched, the copy laws, validate. FIX-FIRST on
+      five items, folded by the master: two survivors of the fold (A2
+      takes caseCollab after task 9; X's oracle reads one file), the
+      zone map P's while P is open and lane U's edit on P's landed map,
+      the report lane's cross-reference to task 8, and the re-run's
+      record given its place in task 1's oracle; with the reviewer's
+      note, that tasks 1 and 11 are one lane, said in both. A THIRD
+      FRESH RE-REVIEW is owed before task 1 opens.)
 - [ ] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
       5, row U's first six files; the sweep's own SHELL LANE carries
       them, since the anatomy's P task carries no red specs; it lands
@@ -124,8 +135,10 @@ owns the box: the master says when the box is free.
       P's landing record names with its mutant; the owner's grep for
       the six files reads 0 before any re-quarantine under the new
       owner is counted, and the slice's count for each file; the
-      slice's `Tests` and `Errors` lines; sonnet by mutation (the
-      fallback first, the confirmation owed).
+      slice's `Tests` and `Errors` lines; the six files' reading on a
+      tree carrying P's D1 (P's landing sha named), recorded before U
+      lands; sonnet by mutation (the fallback first, the confirmation
+      owed).
 
 - [ ] 2. ZONES A1 AND A1b (design 5; they land with the anatomy's wave
       2, after tasks 1, 9, 10 and 11). A1's spec files: the two
@@ -173,7 +186,7 @@ owns the box: the master says when the box is free.
 - [ ] 4. ZONE A2, Cases (design 5; the anatomy's wave 3). The spec
       file: `caseShellParity.spec.ts` (3, A 3: the divider's value and
       the bounds, read on the separator once A2 has migrated Cases).
-      A2 takes `caseCollab.spec.ts` after tasks 9 and 10. The product
+      A2 takes `caseCollab.spec.ts` after task 9. The product
       files are the anatomy's A2's. ORACLE: each of the 3 rows fixed
       with a mutant red at its line, deleted with the ruling cited, or
       re-quarantined as a product red under its owner; the
@@ -314,18 +327,22 @@ owns the box: the master says when the box is free.
       this landing (error 4 falls at H's) and reads 0 at the closeout; each error's mutant
       red (the error returns) recorded in a scratch copy; the slice's
       `Tests` line unchanged (no test fails, none newly passes); the
-      owner's grep unchanged (no annotation in the two files); sonnet
+      owner's grep unchanged (no annotation in the file); sonnet
       by mutation.
 
-- [ ] 11. LANE U, THE UNASSIGNED (the sweep's own; it lands in wave
-      1, beside the anatomy's P). ZONE: `docsLinks.spec.ts` (1, A 1:
+- [ ] 11. LANE U, THE UNASSIGNED (the sweep's own; THE SAME LANE AS
+      TASK 1, one lane with two tasks, design 5's one U row; it lands
+      in wave 1, beside the anatomy's P, and after P's D1: task 1).
+      ZONE: `docsLinks.spec.ts` (1, A 1:
       the eleven guides pages without a registry entry gain theirs in
       `web/src/docs-links.ts` (a product file no anatomy zone owns: it
       sits in the `OUT` bucket of `zones.md`, the design system's
       archived map that the anatomy's P updates, so the bucket is read
       first and the entry is recorded as the named exception in the
       anatomy's `zones.md`, by a spec update to the map, never a
-      silent edit; this lane's for that edit), each with the page's
+      silent edit; the map is P's while P is open, so this lane makes
+      that edit on P's landed map, lane U landing after P, task 1,
+      recorded), each with the page's
       route and title, or, if the registry's contract was retired by a
       ruling, the test is deleted with the ruling cited),
       `echartsCore.spec.ts` after H (task 9: the remainder, none

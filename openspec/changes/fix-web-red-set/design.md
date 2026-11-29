@@ -345,7 +345,7 @@ decision; then the fixture is re-tuned with margin, and the lane asks.
    owner). B ends errors 7 and 8, E ends 1 to 3 and 9, with their rows.
 3. IF E DROPS OUT (its pixel gate unmet, recorded in the anatomy's
    archive notes), its 16 files have no anatomy owner: the sweep opens
-   its own report lane for them (129 tests) with task 10's zone and
+   its own report lane for them (129 tests) with task 8's zone and
    oracle, and a product fault in the report's files becomes a product
    red under an entry the ledger opens (the report has no anatomy lane
    to fix it). The same rule for any zone lane the anatomy retires.
