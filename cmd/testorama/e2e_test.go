@@ -359,6 +359,95 @@ func e2eWaitTestRun(t *testing.T, base, project, ref string, cond func(e2eTestRu
 	return e2eTestRunItem{}
 }
 
+// e2eMarkerBound bounds the wait for testo.sh's marker stamp after an
+// upload's narration: what it proves is that the script's iteration ENDED
+// (its `touch` of the change marker, a fork and an exec, follows the echo
+// in the same command list). quiet box: 1 to 3 ms (coreutils touch);
+// declared at 40 ms, the cleanup bound's quiet figure for the same fork,
+// times 50: 2 s. Polled every millisecond.
+var e2eMarkerBound = wait.Bound{
+	What:     "testo.sh stamps its change marker after an upload's narration",
+	Quiet:    e2eCleanupQuiet,
+	Multiple: e2eCleanupMultiple,
+	Every:    time.Millisecond,
+}
+
+// e2eWaitMarkerTouched waits for testo.sh watch's change marker to be
+// stamped after `after` (task 3.8, the lost-update window) and returns the
+// stamp it saw (e2eWriteFixtureNewerThan writes the next fixture strictly
+// past it). The script
+// stamps its marker with `touch` at the END of an upload's command list
+// (`upload 1 && echo ... && touch "$MARKER"`), and its poll is `find
+// -newer "$MARKER"`: a result written while an upload is in flight, after
+// the zip and before the stamp, is OLDER than the marker, so the next poll
+// never sees it and it waits for a later change or the final upload. The
+// window is the product's (scripts/testo.sh: the stamp belongs before the
+// zip; routed to its owner with the before run's log, where the run sat at
+// one result for the whole 20 s wait under the rig). THIS test is about
+// two batches streaming, so the second fixture is written only once the
+// first iteration has ended: the narration waited for, then the stamp.
+// The marker is the script's `mktemp` (no suffix) under the script's own
+// TMPDIR; the upload's zip (`--suffix=.zip`) is the only other file there.
+func e2eWaitMarkerTouched(t *testing.T, scriptTmp string, after time.Time) time.Time {
+	t.Helper()
+	marker := ""
+	entries, err := os.ReadDir(scriptTmp)
+	if err != nil {
+		t.Fatalf("testo.sh's TMPDIR %s: %v", scriptTmp, err)
+	}
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".zip") {
+			marker = filepath.Join(scriptTmp, e.Name())
+		}
+	}
+	if marker == "" {
+		t.Fatalf("testo.sh's change marker (its mktemp) not found under %s", scriptTmp)
+	}
+	var stamp time.Time
+	wait.For(t, e2eMarkerBound, func() bool {
+		st, serr := os.Stat(marker)
+		if serr != nil || !st.ModTime().After(after) {
+			return false
+		}
+		stamp = st.ModTime()
+		return true
+	})
+	return stamp
+}
+
+// e2eWriteFixtureNewerThan writes one ingest fixture with its mtime set
+// strictly past `stamp` (task 3.8, the fix round's same-tick hole). The
+// script's poll is `find "$DIR" -type f -newer "$MARKER"`, and -newer is
+// STRICT: a file whose mtime EQUALS the marker's is not seen. The kernel
+// stamps both the script's `touch` and a new file from its coarse clock,
+// one tick wide (measured here: 999 us, CONFIG_HZ=1000, lagging the fine
+// clock by 0.2 to 1.2 ms), so a file written in the tick of the touch
+// carries the marker's own mtime and is never seen: the second batch
+// waits for a later change or the final upload. The marker wait returns
+// within a millisecond of the stamp (its poll), and the fixture written
+// at once lands in that tick or the next, a race with the tick. MEASURED:
+// the mechanism alone (touch, poll every millisecond, write at once;
+// 300 trials) reads EQUAL in 293 to 296. The review's mutant (a `sleep
+// 0.7` before the script's `touch`, so that the marker wait WAITS instead
+// of seeing a stamp long done) on this test as it was: red at the second
+// batch's wait in 3 of 10 quiet runs plain and 4 of 10 under -race (the
+// review saw 3 of 3), green with a 20 ms sleep after the marker wait:
+// the hole is the equality, not the stamp. Quiet runs without the mutant
+// hide it because waitOutput's 100 ms polls see the narration long after
+// the touch. With the mtime set, 10 of 10 green either way. One second
+// past the stamp, not a sleep: a sleep is a wall-clock wait (law L1), and
+// the script's NEXT stamp (a poll sleep and the quiet sleep after this
+// one) is later than this file, so no third upload reads it as new again.
+// The directory's own stamp is not compared (the find is -type f).
+func e2eWriteFixtureNewerThan(t *testing.T, dir, name string, stamp time.Time) {
+	t.Helper()
+	e2eWriteFixture(t, dir, name)
+	newer := stamp.Add(time.Second)
+	if err := os.Chtimes(filepath.Join(dir, name), newer, newer); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // e2eWriteFixture copies one ingest testdata file into dir.
 func e2eWriteFixture(t *testing.T, dir, name string) {
 	t.Helper()
@@ -478,8 +567,19 @@ func TestE2ECIUploadOnce(t *testing.T) {
 func TestE2ECIUploadLive(t *testing.T) {
 	base := startE2EServer(t)
 	dir := t.TempDir()
+	// the script's own TMPDIR: its change marker lands here, where the test
+	// can read its stamp (e2eWaitMarkerTouched); an inherited TMPDIR would
+	// do, but two definitions of one variable in an environment disagree
+	// between readers, so the inherited one is dropped
+	scriptTmp := t.TempDir()
+	env := make([]string, 0, len(os.Environ())+6)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "TMPDIR=") {
+			env = append(env, kv)
+		}
+	}
 	p := newE2EProc("bash", "../../scripts/testo.sh", "watch", dir)
-	p.cmd.Env = append(os.Environ(),
+	p.cmd.Env = append(env, "TMPDIR="+scriptTmp,
 		"TESTORAMA_API_URL="+base,
 		"TESTORAMA_PROJECT=e2e-live",
 		"TESTORAMA_TESTRUN_REF=ci-live#1",
@@ -493,14 +593,34 @@ func TestE2ECIUploadLive(t *testing.T) {
 	// fixture written before it would never count as "new" to the marker.
 	waitOutput(t, &logs, "testo.sh: watching", 10*time.Second)
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
+	// after the write and before any stamp: the first upload's stamp will be later
+	firstWritten := time.Now()
 	e2eWaitTestRun(t, base, "e2e-live", "ci-live#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
+	// The server's fact, then the script's iteration ended: its word for
+	// the batch (law L1: the stable fact that the echo ran) and the marker
+	// stamp that follows it (the lost-update window, e2eWaitMarkerTouched:
+	// a second result written before the stamp would wait for a later
+	// change). Only then the second batch.
+	waitOutput(t, &logs, "testo.sh: incremental upload", 10*time.Second)
+	stamp := e2eWaitMarkerTouched(t, scriptTmp, firstWritten)
 
-	e2eWriteFixture(t, dir, "01-checkout-failed-result.json")
+	// strictly newer than the stamp (e2eWriteFixtureNewerThan: `find
+	// -newer` is strict, and a file written in the touch's own tick carries
+	// the marker's mtime and is never seen)
+	e2eWriteFixtureNewerThan(t, dir, "01-checkout-failed-result.json", stamp)
 	e2eWaitTestRun(t, base, "e2e-live", "ci-live#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 2 },
 		20*time.Second)
+	// The second batch's narration too before the signal (the shape
+	// TestE2ECIUploadWatchRetriesDeadServer states in full: a SIGTERM that
+	// lands inside an upload runs the EXIT trap from the upload's own wait
+	// and neither echo reaches the pipe; the after run of 2026-11-28 under
+	// the rig read one incremental line and no final one). With both
+	// narrations in, the signal lands in a poll sleep and the trap's upload
+	// is the only one in flight.
+	waitOutputCount(t, &logs, "testo.sh: incremental upload", 2, 10*time.Second)
 
 	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
@@ -513,9 +633,10 @@ func TestE2ECIUploadLive(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("script did not exit within 30s of SIGTERM")
 	}
-	if !strings.Contains(logs.String(), "incremental upload") ||
-		!strings.Contains(logs.String(), "final upload") {
-		t.Fatalf("stdout must show the incremental batches and the EXIT-trap final upload:\n%s", logs.String())
+	// The two incremental narrations were waited for above; what the kill
+	// must still show is the EXIT trap's own upload.
+	if !strings.Contains(logs.String(), "testo.sh: final upload") {
+		t.Fatalf("stdout must show the EXIT-trap final upload after SIGTERM:\n%s", logs.String())
 	}
 	final := e2eWaitTestRun(t, base, "e2e-live", "ci-live#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
@@ -864,6 +985,18 @@ func TestE2ECIUploadWatchRetriesDeadServer(t *testing.T) {
 	e2eWaitTestRun(t, base, "e2e-retry", "ci-retry#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
+	// THE SERVER'S FACT, THEN THE SCRIPT'S OWN WORD FOR IT (law L1; the
+	// before run under the rig, a load of 25: three refused connects and
+	// neither upload line, while the run had gone live). The server commits
+	// the batch before it answers curl, so this poll can see the run live
+	// while the script is still inside its upload; a SIGTERM that lands
+	// there runs the EXIT trap at once, from the upload's own wait (bash
+	// runs an EXIT trap in the signal's context, the interrupted command
+	// list never resumes), and the loop's echo never runs. The narration
+	// is the stable fact that the iteration ENDED: waited for before the
+	// signal, the signal lands in the next poll's sleep, and the trap's
+	// own upload is the only one in flight.
+	waitOutput(t, &logs, "testo.sh: incremental upload", 10*time.Second)
 
 	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
@@ -874,9 +1007,11 @@ func TestE2ECIUploadWatchRetriesDeadServer(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("script did not exit within 30s of SIGTERM")
 	}
-	if !strings.Contains(logs.String(), "incremental upload") ||
-		!strings.Contains(logs.String(), "final upload") {
-		t.Fatalf("output must show the recovered incremental batch and the final upload:\n%s", logs.String())
+	// The recovered batch is proven twice over by now: the server's state
+	// above and the line waited for before the signal. What the kill must
+	// still show is the EXIT trap's own upload, narrated after it returned.
+	if !strings.Contains(logs.String(), "testo.sh: final upload") {
+		t.Fatalf("output must show the EXIT trap's final upload after SIGTERM:\n%s", logs.String())
 	}
 	final := e2eWaitTestRun(t, base, "e2e-retry", "ci-retry#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)

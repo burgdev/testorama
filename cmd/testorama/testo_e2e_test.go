@@ -20,12 +20,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/commands/full"
+	"github.com/burgdev/testorama/internal/testutil/wait"
 )
 
 const fixtureDir = "../../internal/ingest/testdata/allure2"
@@ -398,8 +400,32 @@ func TestE2ETestoMuteAndTriage(t *testing.T) {
 	}
 }
 
+// e2eAgeCell is the one cell of `testo test runs` that reads the wall
+// clock: the table's last column, rendered by fmtAgo from time.Now() at
+// each invocation (internal/commands/full/query.go, testo.go), in whole
+// seconds. A data row of the plain table, its age cell captured.
+var e2eAgeCell = regexp.MustCompile(`(?m)^(.+[[:space:]]+)([0-9]+[smhd]|\x{2014})[[:space:]]*$`)
+
+// maskAges replaces every data row's age cell with a placeholder and
+// counts the cells it replaced (openspec add-test-strategy, task 3.8:
+// shape (b), the invariant over the host's clock).
+func maskAges(out string) (string, int) {
+	return e2eAgeCell.ReplaceAllString(out, "$1<age>"), len(e2eAgeCell.FindAllString(out, -1))
+}
+
 // Output discipline: NO_COLOR output is byte-identical to piped output,
 // and piped output never contains ANSI escapes (task 3.1).
+//
+// THE ONE CELL THAT IS NOT INPUT (task 3.8): the age column is the wall
+// clock's reading at each invocation, so two invocations a moment apart
+// render two ages for the same run by construction. The before run's log
+// (the rig, a load of 25) read `0s` piped against `1s` under NO_COLOR,
+// every other cell equal. The equality is over everything
+// the CLI renders from its input, so the age cell is masked in BOTH
+// outputs and the two masked cell counts must agree: a table that lost
+// its age column in one mode, or gained a row, still differs. What a
+// mode may still do to the age itself is bounded by the escape check on
+// both outputs below.
 func TestE2ETestoNoColorEquality(t *testing.T) {
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
@@ -417,11 +443,22 @@ func TestE2ETestoNoColorEquality(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NO_COLOR run: %v\n%s", err, stderr)
 	}
-	if plain != noColor {
-		t.Fatalf("NO_COLOR output differs from piped output:\n--- piped ---\n%s\n--- NO_COLOR ---\n%s", plain, noColor)
+	plainMasked, plainAges := maskAges(plain)
+	noColorMasked, noColorAges := maskAges(noColor)
+	if plainAges < 1 {
+		t.Fatalf("the runs table shows no age cell to mask (the row shape changed?):\n%s", plain)
+	}
+	if plainAges != noColorAges {
+		t.Fatalf("NO_COLOR renders %d aged rows against %d piped:\n--- piped ---\n%s\n--- NO_COLOR ---\n%s", noColorAges, plainAges, plain, noColor)
+	}
+	if plainMasked != noColorMasked {
+		t.Fatalf("NO_COLOR output differs from piped output (the age cell masked in both):\n--- piped ---\n%s\n--- NO_COLOR ---\n%s", plain, noColor)
 	}
 	if strings.Contains(plain, "\x1b[") {
 		t.Fatalf("piped output contains ANSI escapes:\n%q", plain)
+	}
+	if strings.Contains(noColor, "\x1b[") {
+		t.Fatalf("NO_COLOR output contains ANSI escapes:\n%q", noColor)
 	}
 	// tables stay greppable: one row mentions the testrun ref and "failed"
 	if !strings.Contains(plain, "nc#1") || !strings.Contains(plain, "failed") {
@@ -571,6 +608,52 @@ func TestE2ETestoRunStreamsChildOutput(t *testing.T) {
 
 // SIGTERM mid-run: forwarded to the child, the tail flushes, the testrun
 // finishes with the signaled exit code (128+SIGTERM=143).
+//
+// THE COMMAND IS THE SLEEP (openspec add-test-strategy, task 3.8; the
+// after run of 2026-11-28 under the rig had this test red at its 30 s
+// bound, the flush landing 30 s after the signal). The fixture used to be
+// a shell with `sleep 30` in its foreground; a shell has no SIGTERM trap
+// and dies where it stands, and the sleep it leaves behind still holds
+// the wrapper's stdio pipes: the wrapper's Wait returns only when they
+// close, so its finish was gated on the orphan's whole lifetime (30 s
+// less the second or two before the signal) and the test's bound cleared
+// it on a quiet box by one to two seconds (three quiet runs at HEAD: 30.5
+// to 31.8 s in all). `exec` replaces the shell with the
+// sleep, so the forwarded signal reaches the command itself, the pipes
+// close with it, and the flush is what is measured. That the wrapper's
+// finish waits on a leftover grandchild at all is the CLI's finding
+// (routed to its owner with that run), not this test's oracle: the
+// contract here is the forwarded signal, the flushed tail and the
+// signaled code.
+//
+// THE BOUND IS TIMED FROM THE SIGNAL AND SITS FAR BELOW 30 S (the fix
+// round's finding: the test had no teeth). Its 30 s bound sat just above
+// the 30 s an orphaned sleep needs to release the wrapper's pipes, so
+// with the shell put back (`; sleep 30`, no `exec`) the test PASSED
+// after 32 s on a quiet box: it proved the orphan's lifetime, not the
+// finish. The finish is the forwarded signal's own now, bounded at 10 s
+// (e2eSigtermFinishBound), and that mutant is red naming the bound.
+
+// e2eSigtermFinishBound bounds `testo run`'s exit after its SIGTERM,
+// timed from the signal (law L3). What it proves: the forwarded signal
+// ENDED the command and the wrapper's Wait returned with it (the stdio
+// pipes closed with the command), the tail flushed and the exit code the
+// signal's. quiet box: 226.6 to 226.9 ms over three runs (the tail's
+// debounce of 150 ms and settle of 100 ms are the whole of it: the flush
+// lands about a quarter of a second after the signal), so declared at
+// 250 ms, above the worst reading, times 40: 10 s. Under the rig the
+// whole test read about 2.9 s per run in the lane's ten-run after record
+// (the first batch's wait included). What it must refuse: a regression
+// to a shell that leaves its sleep behind, where the orphan holds the
+// pipes for its whole life and the finish reads 28 to 33 s (the review's
+// mutant, the `exec` removed: red at this bound's line in 10 s, where
+// the 30 s bound passed it after 32). Polled every 10 ms.
+var e2eSigtermFinishBound = wait.Bound{
+	What:     "testo run exits after SIGTERM, the forwarded signal having ended its command",
+	Quiet:    250 * time.Millisecond,
+	Multiple: 40,
+}
+
 func TestE2ETestoRunSIGTERMGracefulFinish(t *testing.T) {
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
@@ -580,7 +663,7 @@ func TestE2ETestoRunSIGTERMGracefulFinish(t *testing.T) {
 		"--api-url", base, "--project", "e2e-sig", "--testrun-ref", "sig#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
-		"bash", bashScriptFile(t, fmt.Sprintf(`cp %s/00-login-passed-result.json %s/; sleep 30`, fixtureDir, dir)))
+		"bash", bashScriptFile(t, fmt.Sprintf(`cp %s/00-login-passed-result.json %s/; exec sleep 30`, fixtureDir, dir)))
 	p.cmd.Stdout, p.cmd.Stderr = out, out
 	p.start(t)
 
@@ -589,14 +672,18 @@ func TestE2ETestoRunSIGTERMGracefulFinish(t *testing.T) {
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
 	_ = p.cmd.Process.Signal(syscall.SIGTERM)
-	select {
-	case err := <-p.exited:
-		var ee *exec.ExitError
-		if !errors.As(err, &ee) || ee.ExitCode() != 143 {
-			t.Fatalf("testo run under SIGTERM: want 143, got %v\noutput:\n%s", err, out.String())
+	var exitErr error
+	wait.For(t, e2eSigtermFinishBound, func() bool {
+		select {
+		case exitErr = <-p.exited:
+			return true
+		default:
+			return false
 		}
-	case <-time.After(30 * time.Second):
-		t.Fatalf("testo run did not exit after SIGTERM\noutput:\n%s", out.String())
+	})
+	var ee *exec.ExitError
+	if !errors.As(exitErr, &ee) || ee.ExitCode() != 143 {
+		t.Fatalf("testo run under SIGTERM: want 143, got %v\noutput:\n%s", exitErr, out.String())
 	}
 	final := e2eWaitTestRun(t, base, "e2e-sig", "sig#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)

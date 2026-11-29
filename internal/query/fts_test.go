@@ -10,6 +10,9 @@ package query
 import (
 	"context"
 	"fmt"
+	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -277,11 +280,166 @@ func TestTreeFilterMessageContains(t *testing.T) {
 
 // --- the owner-shape evidence bar ----------------------------------------------------
 
+// ftsLatencyBar is the dispatch's bar for the exact-match search over the
+// owner-shape specimen: under 100 ms, best of five.
+const ftsLatencyBar = 100 * time.Millisecond
+
+// ftsQuietBusy is the QUIET LINE of the latency leg: the box's CPU busy
+// percent over one window (cpuBusy) at or under which the box is quiet and
+// a reading is the search's own. MEASURED on this box (20 cores): the
+// search 1.1 to 1.5 ms quiet without the race detector, 57 to 73 ms quiet
+// under -race in the lane's runs and 70 to 81 ms in the fix round's three
+// (the detector's fiftyfold), 3.9 to 6.6 ms under ten hogs without -race,
+// 9 to 28 ms alone under the saturated rig without -race, 5.8 to 35.3 ms
+// over the forty iterations of task 3.8's after run under it; and the
+// before run of the saturated gate (2026-11-28, one hog per core) red at
+// 229 ms under -race in the parallel sweep, 143.8 ms under -race alone on
+// HEAD: the figure was the box's and the detector's. The line is the
+// startup budget's (cmd/testorama-srv/startup_test.go): half the CPUs
+// busy. Above it the leg skips naming its readings (law L4); the bar
+// asserts wherever the box is quiet.
+//
+// THE MARGIN AT THE LINE, UNDER -RACE (the fix round's ask, measured on a
+// quiet box at a load under 1.3): the bar passes at 70 to 81 ms over three
+// runs (the review read 52 to 67 ms): 1.2 to 1.4x inside it, the detector's
+// reading and not the product's latency (1.1 to 1.5 ms plain). THE READING
+// UNDER -RACE WITH THREE HOGS (scripts/stress-run.sh 3: 15 percent of the
+// 20 cores, its report line cpu-busy=30% over the whole run, the build
+// included): 21 to 28 percent before the reads and 22 to 25 after, UNDER
+// the line, so the leg asserts there; and the search read 142 to 177 ms,
+// red 5 of 5 (the rig's own 143.8 ms is the same search under the same
+// detector). The reading's behaviour under -race: 1 to 6 percent on the
+// quiet box (the detector's own work is not in the window: the test
+// goroutine sleeps through it; one reading of 15 percent right after the
+// reads, the collector's), six to thirteen points above the hogs' own 15
+// with three hogs (the seeding's collector under the detector, this
+// binary's work), 95 to 99 under the rig (the lane's rig logs: 40 of 40
+// skips; the fix round's hogs started mid-test read 95). THE LINE STAYS
+// AT 50: it separates a three-hog box (asserts) from the rig (skips), as
+// the ask requires. WHAT THE MEASUREMENT NAMES: under -race a box with
+// about two to nine busy cores is under the line, asserts, and cannot
+// meet the bar, so the leg's protection under the detector is the BAR's
+// margin, not the line: a line under 21 would make the three-hog box skip
+// (against the ask) and would sit near a small runner's own reading (one
+// core of four is 25 percent). The owner's call, not ruled here: a
+// `//go:build race` bar for the leg (the detector's fiftyfold is the
+// measurement's).
+const ftsQuietBusy = 50.0
+
+// boxLoad is the kernel's own account of the box, information only.
+type boxLoad struct {
+	perCore  float64
+	runnable int
+	cores    int
+	ok       bool
+}
+
+// readBoxLoad reads /proc/loadavg (audited: a kernel pseudo-file; no test
+// input reaches the path): the one-minute load average over the core count
+// (the figure the rig's report line prints at both ends of a run) and the
+// runnable count at the instant, INFORMATION beside the busy reading in the
+// log and skip lines (never the decision: a load average per core counts
+// the test's own build against a small runner, and lags a rig by a
+// minute). ok is false where there is no /proc.
+func readBoxLoad() boxLoad {
+	raw, err := os.ReadFile("/proc/loadavg")
+	if err != nil {
+		return boxLoad{}
+	}
+	fields := strings.Fields(string(raw))
+	if len(fields) < 4 {
+		return boxLoad{}
+	}
+	load, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		return boxLoad{}
+	}
+	running, _, _ := strings.Cut(fields[3], "/")
+	runnable, err := strconv.Atoi(running)
+	if err != nil {
+		return boxLoad{}
+	}
+	return boxLoad{perCore: load / float64(runtime.NumCPU()), runnable: runnable, cores: runtime.NumCPU(), ok: true}
+}
+
+// String renders the kernel's figures for the log and the skip line.
+func (b boxLoad) String() string {
+	if !b.ok {
+		return "no /proc"
+	}
+	return fmt.Sprintf("load %.2f per core, %d of %d runnable", b.perCore, b.runnable, b.cores)
+}
+
+// quietWindow is the window cpuBusy measures: long enough to average a
+// scheduling period many times over, short enough to cost a fifth of a
+// second per test run.
+const quietWindow = 200 * time.Millisecond
+
+// cpuBusy reads the box's CPU busy percent over quietWindow from
+// /proc/stat's first line (user nice system idle iowait irq softirq steal:
+// everything but idle and iowait is busy), the figure the rig's report line
+// prints for a whole run (stress-run.sh's cpu-busy) taken here for the
+// instant before the leg. It reads the BOX and nothing else: every CPU's
+// time, so a two-core runner's own finished build and idle container do
+// not count against it, and a rig's twenty hogs read 99. ok is false where
+// there is no /proc/stat.
+func cpuBusy() (percent float64, ok bool) {
+	read := func() (busy, total float64, ok bool) {
+		raw, err := os.ReadFile("/proc/stat")
+		if err != nil {
+			return 0, 0, false
+		}
+		line, _, _ := strings.Cut(string(raw), "\n")
+		fields := strings.Fields(line)
+		if len(fields) < 5 || fields[0] != "cpu" {
+			return 0, 0, false
+		}
+		var vals []float64
+		for _, f := range fields[1:] {
+			v, verr := strconv.ParseFloat(f, 64)
+			if verr != nil {
+				return 0, 0, false
+			}
+			vals = append(vals, v)
+		}
+		sum := 0.0
+		for _, v := range vals {
+			sum += v
+		}
+		return sum - vals[3] - vals[4], sum, true
+	}
+	b0, t0, ok0 := read()
+	if !ok0 {
+		return 0, false
+	}
+	time.Sleep(quietWindow)
+	b1, t1, ok1 := read()
+	if !ok1 || t1 <= t0 {
+		return 0, false
+	}
+	return 100 * (b1 - b0) / (t1 - t0), true
+}
+
+// busyText renders the busy reading for the log line.
+func busyText(percent float64, ok bool) string {
+	if !ok {
+		return "CPUs: no /proc/stat"
+	}
+	return fmt.Sprintf("CPUs %.0f%% busy over %s", percent, quietWindow)
+}
+
 // TestMessageSearchOwnerShapeEvidence: 802 failed results over 145
 // distinct messages (the specimen's measured ratio) — the dispatch's
-// bar: exact matches in <100ms, dictionary measured in KBs.
+// bar: exact matches in <100ms, dictionary measured in KBs. The exactness
+// and the size are facts of the engine and assert everywhere; the latency
+// is a time oracle and takes the scale family's shape (openspec
+// add-test-strategy, task 3.8; design 7.5 and 17.3 (c), ruling R6): its
+// quiet precondition read before the leg, a skip under load that names
+// its reading, the bar asserted on a quiet box. SERIAL, by construction:
+// a latency read beside the package's parallel siblings is a read of
+// their load as much as of the search (the compare memory bound's
+// precedent, 5.3); its half second is not worth a race with the clock.
 func TestMessageSearchOwnerShapeEvidence(t *testing.T) {
-	t.Parallel()
 	const (
 		results  = 802
 		distinct = 145
@@ -330,7 +488,15 @@ func TestMessageSearchOwnerShapeEvidence(t *testing.T) {
 			len(gotIDs), len(wantIDs), firstDiff(gotIDs, wantIDs))
 	}
 
-	// LATENCY: best-of-5 under 100ms (the dispatch's bar).
+	// LATENCY: best-of-5 under 100ms (the dispatch's bar), measured
+	// wherever the box is, asserted only where it is quiet. THE BOX IS READ
+	// JUST BEFORE THE FIVE READS AND AGAIN AFTER THEM (the fix round's
+	// finding: the reading at the top of the test was 12 to 19 s stale
+	// under -race by the time the reads ran, so a rig starting mid-test
+	// gave a false red on a "quiet" reading). A reading on EITHER side of
+	// the leg over the line skips naming both (law L4).
+	busyBefore, okBefore := cpuBusy()
+	hostBefore := readBoxLoad()
 	best := time.Duration(1 << 62)
 	for i := 0; i < 5; i++ {
 		start := time.Now()
@@ -342,11 +508,20 @@ func TestMessageSearchOwnerShapeEvidence(t *testing.T) {
 			best = el
 		}
 	}
-	t.Logf("owner-shape evidence: %d results / %d distinct messages, %d exact matches in %s (best of 5; bar <100ms)",
-		results, distinct, len(wantIDs), best.Round(time.Microsecond))
-	if best >= 100*time.Millisecond {
-		t.Fatalf("message search took %s (best of 5); the bar is <100ms", best)
-	}
+	busyAfter, okAfter := cpuBusy()
+	hostAfter := readBoxLoad()
+	t.Logf("owner-shape evidence: %d results / %d distinct messages, %d exact matches in %s (best of 5; bar <%s); host before the reads: %s, %s; after them: %s, %s",
+		results, distinct, len(wantIDs), best.Round(time.Microsecond), ftsLatencyBar,
+		busyText(busyBefore, okBefore), hostBefore, busyText(busyAfter, okAfter), hostAfter)
+	t.Run("the latency bar on a quiet box", func(t *testing.T) {
+		if (okBefore && busyBefore > ftsQuietBusy) || (okAfter && busyAfter > ftsQuietBusy) {
+			t.Skipf("under load, not measurable here: the box's CPUs read %.0f%% busy over %s before the five reads and %.0f%% after them (the quiet line is %.0f%%), the kernel %s before and %s after; the search read %s (best of 5) against the bar of <%s; the bar was not asserted",
+				busyBefore, quietWindow, busyAfter, ftsQuietBusy, hostBefore, hostAfter, best.Round(time.Microsecond), ftsLatencyBar)
+		}
+		if best >= ftsLatencyBar {
+			t.Fatalf("message search took %s (best of 5); the bar is <%s", best, ftsLatencyBar)
+		}
+	})
 
 	// SIZE: the dictionary + FTS index measure in KBs (dbstat), against
 	// the raw duplication they replace.

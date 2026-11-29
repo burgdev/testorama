@@ -77,30 +77,48 @@ func overlayJSON(t *testing.T) string {
 	return ov
 }
 
+// The flavor binary's ONE build per test run (the exact shape `just
+// build srv` ships). The Once and its results are the package's: as the
+// function's own locals they were fresh at every call, so every call
+// built again (runSrv's every call, and each startup test: 32 builds per
+// `go test` of the package, 32N under `-count=N`; about 7 to 10 s each
+// under the rig, and the package's 10 m timeout fired in the saturated
+// runs of 2026-11-28), and every build left its 51 MB directory under
+// TMPDIR with no exit path removing it (194 on the lane box that day;
+// law L5). The directory is recorded before the build's first fallible
+// step and TestMain removes it on every exit path.
+var (
+	srvBuildOnce sync.Once
+	srvBuildBin  string
+	srvBuildDir  string
+	srvBuildErr  string
+)
+
 // buildSrv builds the real flavor binary once per test run (the exact
 // shape `just build srv` ships).
 func buildSrv(t *testing.T) string {
 	t.Helper()
-	var once sync.Once
-	var bin, errText string
-	once.Do(func() {
+	srvBuildOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "testo-server-bin-")
 		if err != nil {
-			errText = err.Error()
+			srvBuildErr = err.Error()
 			return
 		}
-		bin = filepath.Join(dir, "testo-server")
+		srvBuildDir = dir
+		bin := filepath.Join(dir, "testo-server")
 		out, err := exec.Command("go", "build", "-overlay", overlayJSON(t),
 			"-trimpath", "-tags", srvTags, "-ldflags", "-s -w",
 			"-o", bin, ".").CombinedOutput()
 		if err != nil {
-			errText = fmt.Sprintf("go build: %v: %s", err, out)
+			srvBuildErr = fmt.Sprintf("go build: %v: %s", err, out)
+			return
 		}
+		srvBuildBin = bin
 	})
-	if errText != "" {
-		t.Fatalf("build srv binary: %s", errText)
+	if srvBuildErr != "" {
+		t.Fatalf("build srv binary: %s", srvBuildErr)
 	}
-	return bin
+	return srvBuildBin
 }
 
 // runSrv executes the flavor binary with env, returning stdout/stderr/

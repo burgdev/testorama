@@ -35,3 +35,21 @@
 # shows the test red under the rig after the shapes of design section 5
 # were applied, and removed by the change that makes it hold.
 
+
+# internal/auth: COST, not a time oracle. Every test migrates a fresh SQLite
+# database (about 130 tests); under one hog per core each migration reads
+# seconds, and the parallel sweep cut the package at its 10 m timeout in both
+# saturated runs of 2026-11-28 ($TMPDIR/ats-saturated-before.log,
+# ats-saturated-after.log). Green ALONE under the rig, two runs: 412 s and
+# 362 s ($TMPDIR/ats-38-alone-internal_auth.log, cpu-busy=99% rc=0), 1.46x
+# and 1.66x inside the cut. Added by add-test-strategy task 3.8 (2026-11-29).
+# The real fix, a once-migrated template database copied per test, is
+# ledgered in openspec/FOLLOWUPS.md.
+internal/auth
+# internal/ingest: COST, not a time oracle. The same fixture (newBareService
+# migrates a fresh database per test); cut at 10 m in both saturated runs of
+# 2026-11-28. Green ALONE under the rig: 284 s
+# ($TMPDIR/ats-38-alone-internal_ingest.log, cpu-busy=99% rc=0), 2.1x inside
+# the cut. Added by add-test-strategy task 3.8 (2026-11-29). The same
+# ledgered fix applies.
+internal/ingest

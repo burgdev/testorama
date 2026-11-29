@@ -36,12 +36,16 @@ var (
 	srvBinDir  string
 )
 
-// TestMain removes the binary the sandbox tests build (nothing else in
-// the package's tests needs one).
+// TestMain removes the binaries the tests build: the sandbox's static one
+// and the flavor's (buildSrv; its directory was once left behind on
+// every build).
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if srvBinDir != "" {
 		_ = os.RemoveAll(srvBinDir)
+	}
+	if srvBuildDir != "" {
+		_ = os.RemoveAll(srvBuildDir)
 	}
 	os.Exit(code)
 }
