@@ -319,6 +319,32 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       not. Two comment corrections by the review: the runs sit on one
       goroutine, not pinned; the line is absolute, so a slow but idle
       runner skips forever (HEAD's leg had the same property).
+      (A FOLLOW-UP FROM THE LANE GATE, 2026-11-29, landed `84291c69`:
+      the gate's race battery, every package twenty-wide under `-race`,
+      reddened `TestPoolSlotOverrunIsNeverACancel` at
+      `map[key:1 killed:1 not_run:1997 slot_deadline:1]` with
+      `Cancelled:0`. Under that load the per-result wall cap did not end
+      the overrunning result inside the grace, and the job budget's kill
+      did: a breach of the killed kind, which unwraps to the budget
+      error and can never share a batch with a cancel, since the caller's
+      withdraw answers every open result with a cancel instead. THE
+      SHAPE ADMITS THAT KILL: at most one, keyed on the result's kind and
+      requiring the budget error, ending the run like a deadline; the
+      cancel count stays zero and the second deadline stays refused; the
+      strict shape is still asserted on a quiet box, no kill required.
+      The parent-wins test's two downstream counts follow the same
+      shape. The pool's kill count is bounded below by the killed results
+      seen and above by the breached jobs, the reviewer's nit: the grace
+      timer may fire after the last result was answered and before the
+      done frame lands, a kill with no result left to carry its kind.
+      Oracles: HEAD red 17 of 20 under load (19 packages' `-race` runs
+      beside and three hogs), green 20 of 20 after at a deeper load, 81
+      of 100 runs with a kill admitted; red by mutation: a cancelled
+      result, a nonzero cancel count, two deadlines, a non-breach
+      labelled killed, two killed, a kill after the end, a kill beside a
+      cancel, a killed result the pool never counted; quiet 6 of 6 and 6
+      of 6 under three hogs with no kill. Sonnet APPROVED, its own eight
+      mutants red, three rulings seconding the reading.)
 - [x] 3.3 `TestPoolMemoryLimitEndsTheAllocatingChild`: shape (c), the
       lawful job ordered or sized so the CPU limit cannot be what ends
       it. ORACLE: green at `-count=40` under the rig.
