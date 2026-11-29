@@ -105,7 +105,18 @@ owns the box: the master says when the box is free.
       the report lane's cross-reference to task 8, and the re-run's
       record given its place in task 1's oracle; with the reviewer's
       note, that tasks 1 and 11 are one lane, said in both. A THIRD
-      FRESH RE-REVIEW is owed before task 1 opens.)
+      FRESH RE-REVIEW is owed before task 1 opens.
+
+      (THE THIRD RE-REVIEW, 2026-11-29, opus, fresh: every folded item in
+      place, the old wording gone, each wave 1 lane's files listed with
+      no overlap in time, tasks 8 and 10 and design 6.3 in agreement,
+      the MODIFIED block whole by diff, the counts, the copy laws,
+      validate. FIX-FIRST on two items, both consequences of the rule
+      that U lands after P, folded by the master: design 6.1 now lands
+      U after P whole, its map entry on P's landed map; and U lands
+      after H as well, or a remainder found after its landing is a
+      product red under a ledger entry. A FOURTH FRESH RE-REVIEW is
+      owed before task 1 opens.)
 - [ ] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
       5, row U's first six files; the sweep's own SHELL LANE carries
       them, since the anatomy's P task carries no red specs; it lands
@@ -346,7 +357,8 @@ owns the box: the master says when the box is free.
       route and title, or, if the registry's contract was retired by a
       ruling, the test is deleted with the ruling cited),
       `echartsCore.spec.ts` after H (task 9: the remainder, none
-      expected), and Q16, the journey
+      expected; U lands after H as well as after P, or a remainder
+      found after U's landing is a product red under a ledger entry), and Q16, the journey
       `web/tests/journey/audit-cells.e2e.ts:238` (the report status
       pills at 390, the owner the frontend audit's follow-up, not this
       owner's count: its assertion becomes the real law, at 390 the
