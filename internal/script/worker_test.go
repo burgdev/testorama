@@ -1135,51 +1135,308 @@ func servedBy(b *Batch) string {
 	return "cold"
 }
 
+// budgetQuietBusy is the SECOND fact of the budget law's leg (below): the
+// box's CPU busy percent over one window (boxBusy) at or under which the
+// box's CPUs read quiet. The line is the two precedents' (the triage
+// ceiling's and the server's startup budget's: half the CPUs busy),
+// measured on this box (20 threads): 1 to 7 percent at its ordinary load
+// (the other lanes' bun and gopls sit on its E-cores), 20 percent under
+// the rig's three hogs (scripts/stress-run.sh 3), 95 to 99 under the
+// full rig. It is the second fact, not the first: the final review's red
+// runs read 2 to 4 and 24 to 31 percent busy while the path ran 2 to 8
+// times its quiet speed, so the CPUs' busy percent does not measure what
+// slows a single thread (THE PROBE's comment says what does). It stays
+// for the rig: twenty hogs read 99 percent whatever placement the
+// probe's one thread had. Above it the leg skips naming the box's
+// figures AND the path's (law L4: no silent pass).
+const budgetQuietBusy = 50.0
+
+// quietWindow is the window boxBusy measures (the precedents' figure):
+// long enough to average a scheduling period many times over, short
+// enough to cost a fifth of a second per reading.
+const quietWindow = 200 * time.Millisecond
+
+// boxBusy reads the box's CPU busy percent over quietWindow from
+// /proc/stat's first line (user nice system idle iowait irq softirq steal:
+// everything but idle and iowait is busy), the figure the rig's report
+// line prints for a whole run (stress-run.sh's cpu-busy) taken here for
+// the instant before the leg. It reads the BOX and nothing else: every
+// CPU's time, so a two-core runner's own finished build and idle
+// container do not count against it, and a rig's twenty hogs read 99.
+// ok is false where there is no /proc/stat.
+//
+// A THIRD COPY, by the final review's instruction (F4): the same shape
+// as internal/query/fts_test.go's cpuBusy, the second being
+// cmd/testorama-srv/startup_test.go's. LEDGERED AS A DUPLICATION: the
+// shared helper waits for zone H to open (task 3.8's ask, recorded in
+// the change's tasks); a lane does not open another zone to share it.
+func boxBusy() (percent float64, ok bool) {
+	read := func() (busy, total float64, ok bool) {
+		raw, err := os.ReadFile("/proc/stat")
+		if err != nil {
+			return 0, 0, false
+		}
+		line, _, _ := strings.Cut(string(raw), "\n")
+		fields := strings.Fields(line)
+		if len(fields) < 5 || fields[0] != "cpu" {
+			return 0, 0, false
+		}
+		var vals []float64
+		for _, f := range fields[1:] {
+			v, verr := strconv.ParseFloat(f, 64)
+			if verr != nil {
+				return 0, 0, false
+			}
+			vals = append(vals, v)
+		}
+		sum := 0.0
+		for _, v := range vals {
+			sum += v
+		}
+		return sum - vals[3] - vals[4], sum, true
+	}
+	b0, t0, ok0 := read()
+	if !ok0 {
+		return 0, false
+	}
+	time.Sleep(quietWindow)
+	b1, t1, ok1 := read()
+	if !ok1 || t1 <= t0 {
+		return 0, false
+	}
+	return 100 * (b1 - b0) / (t1 - t0), true
+}
+
+// busyText renders a busy reading for the log and skip lines.
+func busyText(percent float64, ok bool) string {
+	if !ok {
+		return "CPUs: no /proc/stat"
+	}
+	return fmt.Sprintf("CPUs %.0f%% busy over %s", percent, quietWindow)
+}
+
+// --- the budget law's probe -----------------------------------------------------
+
+// THE PROBE (the final review's F4, ruled by the re-check: a probe of its
+// own) is the budget law's quiet precondition, the FIRST fact of its leg
+// (below). It is a fixed pure-Go compute kernel of ONE thread, timed in
+// process: no allocation, no syscall, no file, and nothing of the
+// product's (it never touches KeyBatch or the pool), so a change in the
+// product cannot move its reading. That is what the path's own reading,
+// the cold job's slot time, could not prove: under the F4 mutant (a
+// millisecond a result in Engine.KeyBatch, engine.go:151) the path read
+// 2.17 ms a result and the leg SKIPPED, naming the product's slowdown
+// "the load". What it proves: the speed a single thread of this box gets
+// NOW, the child's shape (one thread, arithmetic over a small working
+// set), which the CPUs' busy percent does not measure: the path read 2
+// to 8 times its quiet speed on a box reading 2 to 31 percent busy (the
+// final review's red runs of 2026-11-29: 2,048 and 1,724 µs a result at
+// a one-minute load of 3). This box is a hybrid (an i7-1280P: 6 P-cores
+// with 2 threads each, 8 E-cores), so a thread's speed is also WHERE the
+// scheduler put it: on a P-core's hyperthread sibling, at a lower
+// frequency, on a flooded E-core.
+//
+//   - THE QUIET READING (law L3), measured on this box at a one-minute
+//     load of 0.46 to 0.54, 2026-11-29 ($TMPDIR/ats-f4-quiet.log: three
+//     passes in each build, 24 locked runs and 4 jobs each): the best of
+//     three reads 11.4 to 11.8 ms, under -race and without alike (the
+//     kernel touches only registers and its own stack array: the two
+//     builds read the same), the law's cold job 108 to 128 ms.
+//     The box's ORDINARY load (1.7 to 3.7: the other lanes' bun and
+//     gopls, on its E-cores) reads 11.4 to 13.2 ms over 52 readings
+//     ($TMPDIR/ats-f4-observe-a.log and -bo3-ordinary-a.log), the job
+//     106 to 125 ms: the load of a quiet box, so the leg asserts there
+//     (5 of 5 in each build, ats-f4-oracle-plain-fast.log and
+//     -race.log, the probe 11.4 to 12.1 ms). Declared at 12 ms, above
+//     every quiet reading.
+//   - THE LINE is one and a half times the quiet reading (18 ms), the
+//     precedent's factor (internal/triage's scanProbeQuiet, task 3.7).
+//     What chose it, measured. THE RIG'S THREE HOGS with the lanes away
+//     (cpu-busy 18 to 20 percent; $TMPDIR/ats-f4-bo3-rig3-a.log and the
+//     leg's own -count=5 there, ats-f4-oracle-rig3-fast.log and
+//     -race.log): the probe 14.8 to 17.7 ms (1.24 to 1.48x), the job 121
+//     to 159 ms (1.0 to 1.33x its quiet 120 ms: inside the law with 1.6x
+//     to spare), 5 of 5 asserting in each build, as a passing job
+//     should; a line at 1.3x would skip it. THE SAME RIG with a lane's
+//     load beside (cpu-busy 20 percent still, the load 1.3 to 1.8;
+//     $TMPDIR/ats-f4-final-rig3-race.log and -fast.log): the probe 31
+//     to 34 ms (2.6 to 2.8x), the path 488 to 918 µs a result (2.0 to
+//     3.8x its quiet 239: a job of 244 to 459 ms, past the law), the
+//     CPUs 16 to 17 percent busy, UNDER their line: the leg SKIPPED 7
+//     of 7 such readings with every figure, where the busy line alone
+//     let the job run and red (the final review's finding). The rig's
+//     load reads higher on the probe than on the job; the ordinary
+//     load's slowest job read the other way (a job at 1.25x beside a
+//     probe at 1.15x, the observation's worst), so the job's breach
+//     line (2.1x its quiet) is the probe's 1.93x at that worst ratio:
+//     at 1.5x the leg skips with 1.29x of slack before the law is in
+//     reach, at 1.75x with 1.10x, and at 2x not at all.
+//   - THE READING is the best of three runs. The first run after an idle
+//     window reads 13 to 25 ms on every reading taken (a thread woken on
+//     a core at its idle floor or on an E-core, pulled to a P-core
+//     inside the run), the next two 11 to 12: the best of three drops
+//     that ramp and one unlucky preemption. The three runs sit on one
+//     goroutine, not pinned (no LockOSThread: the runtime may move it),
+//     so the reading is one placement's at best, as the child's job is
+//     one placement's.
+//   - THE DRIFT: the probe read again after a breach, against its
+//     reading before the job: a quarter slower or more and the box
+//     changed under the leg, whatever the absolute readings say (the
+//     precedent's third fact). A quiet box drifts at most 1.16x (13.2 ms
+//     after 11.4, load 1.7); the mutant drifted at most 1.4 percent (11.33
+//     ms before the job, 11.49 after it, its four readings).
+//   - THE RESIDUAL, named: a child the scheduler keeps on a flooded
+//     E-core while the probe's thread holds a P-core is slowed where
+//     neither fact reads it, and the leg fails there, naming every
+//     figure, as the law's leg must when it cannot prove the box busy.
+//     The placements of 2026-11-29 (90 jobs at a load of 0.4 to 1.2,
+//     $TMPDIR/ats-f4-observe-child-a.log) recorded no slow child: 75 of
+//     the 90 ran on an E-core at their quiet speed (the core's type is
+//     not what slows a child; sharing it is), and the one job past 1.2x
+//     had its probe reading 1.15x. THE LINE IS ABSOLUTE, a second
+//     blindness named: a slow but idle runner, whose probe reads over
+//     18 ms at rest, skips forever and is never judged by the law (HEAD's
+//     leg had the same property with its 400 microsecond line); a box
+//     that cannot deliver the law is not measured against it.
+//
+// budgetProbeWords is the kernel's working set: 8,192 words (64 KiB), an
+// L1's width and an L2's floor (this box: L1d 32 to 48 KiB a core, L2 512
+// KiB on an E-core and 1.25 MiB on a P-core), so the kernel reads a core's
+// arithmetic and its nearest cache, not memory.
+const budgetProbeWords = 8192
+
+// budgetProbeRounds calibrates one run of the kernel to the quiet
+// reading: 8,192 words over 1,536 rounds, 12.6 million steps, about
+// 11.5 ms on a P-core of this box at its ordinary clock.
+const budgetProbeRounds = 1536
+
+// budgetProbeSum is what the kernel answers for the two figures above:
+// every reading is checked against it, so a kernel that computed
+// nothing, or was changed, cannot stand for a reading of the box.
+const budgetProbeSum = 0x515d186fc061e967
+
+// budgetProbeQuiet is the declared quiet reading of the probe (law L3:
+// the measurement, its date and its box are in the comment above).
+const budgetProbeQuiet = 12 * time.Millisecond
+
+// budgetProbeLine is where the probe reads busy: one and a half times
+// its quiet reading. At or past it the leg skips; under it the law
+// asserts.
+const budgetProbeLine = budgetProbeQuiet * 3 / 2
+
+// budgetProbeKernel is the probe's kernel: a dependent chain of integer
+// arithmetic (xor, add, shift, multiply) with a load and a store per
+// step over a stack array, nothing else. Its sum is a constant of its
+// two figures (budgetProbeSum); its time is the reading.
+func budgetProbeKernel() uint64 {
+	var buf [budgetProbeWords]uint64
+	a, b, c, d := uint64(0x9E3779B97F4A7C15), uint64(0xC2B2AE3D27D4EB4F), uint64(0x165667B19E3779F9), uint64(0x27D4EB2F165667C5)
+	for r := 0; r < budgetProbeRounds; r++ {
+		for i := 0; i < budgetProbeWords; i++ {
+			a ^= buf[i]
+			b += a<<3 | a>>61
+			c = b ^ (c >> 5)
+			d = (d + c) * 0x100000001B3
+			buf[i] = d ^ (a >> 17)
+		}
+	}
+	return a ^ b ^ c ^ d
+}
+
+// budgetProbe reads the box's single-thread speed: one run of the
+// kernel, timed, three times over, and answers the best. The sum of each
+// run is checked (budgetProbeSum): any other answer is fatal, since the
+// time would stand for nothing.
+func budgetProbe(t *testing.T) time.Duration {
+	t.Helper()
+	best := time.Duration(1 << 62)
+	for i := 0; i < 3; i++ {
+		start := time.Now()
+		sum := budgetProbeKernel()
+		d := time.Since(start)
+		if sum != budgetProbeSum {
+			t.Fatalf("the probe's kernel answered %#x, not %#x: its time stands for no reading of the box", sum, budgetProbeSum)
+		}
+		if d < best {
+			best = d
+		}
+	}
+	return best
+}
+
 // theBudgetLawOnAQuietBox is the budget law's leg (the default 250 ms per
 // 500-result batch, limits.go: DefaultJobBudget) behind its stated QUIET
 // PRECONDITION, the scale family's shape (design 7.5, ruling R6, and
 // 17.3 (c)): a time oracle keeps its assertion, skips under load while
 // reporting its measurement, and asserts on a quiet box, so it never
-// reds on a busy box and never passes silently. The precondition is the
-// test's own reading, `before`, a result's slot time under the stated
-// budget: at or under four fifths of the law's figure per result (400
-// µs), which leaves the leg's own job a fifth of the budget as its
-// margin. The reading is taken again when the leg's job breaches: a box
-// that read quiet before and after a breach is a box where the law
-// broke, and the leg fails naming the three readings; a box that got
-// busy under the leg skips naming them.
+// reds on a busy box and never passes silently.
+//
+// THE PRECONDITION IS INDEPENDENT OF THE PATH (the final review's F4):
+// the probe (budgetProbe: the box's single-thread speed, the FIRST fact,
+// read BEFORE the leg's job and AGAIN after a breach) and the box's CPU
+// busy percent (boxBusy, the SECOND fact). Neither is the path's own
+// reading: `before`, the cold job's slot time per result, is the
+// PRODUCT's number, and until the final review's fix round (2026-11-29)
+// it decided the skip, so a product slowdown read as "under load" and
+// skipped (the review's mutant, a millisecond a result in
+// Engine.KeyBatch: at HEAD's tree the leg FAILED, `358 of 500 results
+// ... the CPU-pool slot budget is spent`; on the landed tree it SKIPPED,
+// `the cold job read 2.171256ms a result`, and the package read ok).
+// The busy percent alone was the next fault (the re-check's finding: the
+// leg red three times in four at 6 to 31 percent busy, the path 2 to 8
+// times its quiet speed). Now `before` is the MEASUREMENT the skip
+// prints, with its own line (four fifths of the law a result) for the
+// margin it leaves the leg's job. The verdict: the probe past its line,
+// or the box past its busy line, BEFORE the job skips naming both
+// readings and the path's; the job under the law; a breach with the
+// probe under its line before AND after, the box under its line on both
+// sides and the drift under a quarter FAILS, naming the law and every
+// figure (a box quiet on every reading is a box where the law broke);
+// any of the three reading busy after a breach skips naming them (the
+// box changed under the leg). With no /proc/stat the busy fact reads
+// quiet; the probe needs no file.
 func theBudgetLawOnAQuietBox(t *testing.T, ref string, inputs []string, before time.Duration) {
 	t.Helper()
-	const quietLine = DefaultJobBudget * 4 / 5 / 500 // a result's share
-	if before > quietLine {
-		t.Skipf("under load, not measurable here: the cold job read %v a result in the slot, past the quiet line of %v (four fifths of the law's %v, a result's share)", before, quietLine, DefaultJobBudget)
+	const quietLine = DefaultJobBudget * 4 / 5 / 500 // a result's share: the reading's line, printed beside the measurement (four fifths of the law leaves the leg's job a fifth as its margin)
+	// the box, read BEFORE the job it guards: the busy window first, the
+	// probe last so its reading is the one nearest the job; the
+	// precondition is stated before the measurement, never chosen after
+	// it
+	busyBefore, okBefore := boxBusy()
+	probeBefore := budgetProbe(t)
+	if probeBefore >= budgetProbeLine {
+		t.Skipf("under load, not measurable here: the probe read %v before the leg (past its line of %v, one and a half times its quiet %v); the box read %s (the quiet line is %.0f%%); the cold job read %v a result in the slot (the reading's own line %v, four fifths of the law's %v a result): the law was not asserted", probeBefore, budgetProbeLine, budgetProbeQuiet, busyText(busyBefore, okBefore), budgetQuietBusy, before, quietLine, DefaultJobBudget)
+	}
+	if okBefore && busyBefore > budgetQuietBusy {
+		t.Skipf("under load, not measurable here: the box read %s before the leg (the quiet line is %.0f%%); the probe read %v (its line %v); the cold job read %v a result in the slot (the reading's own line %v, four fifths of the law's %v a result): the law was not asserted", busyText(busyBefore, okBefore), budgetQuietBusy, probeBefore, budgetProbeLine, before, quietLine, DefaultJobBudget)
 	}
 	law := newTestPool(t, 1, Limits{}) // the 250 ms law
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	b, err := runJob(t, ctx, law, ClassConsumer, ref, inputs[:500]...)
-	if err != nil {
-		// the reading again, on a pool whose clock cannot be what ended it
-		probe := newTestPool(t, 1, goldenJobLimits())
-		pb, perr := runJob(t, ctx, probe, ClassConsumer, ref, inputs[500:]...)
-		if perr != nil || pb.Slot/500 > quietLine {
-			t.Skipf("the box changed under the leg: its job read %v, and the probe after it %v in the slot (%v), past the quiet line of %v a result: not measurable on this box now", err, pb.Slot, perr, quietLine)
-		}
-		// a quiet box before and after: one more job, on the child that just served
-		first := err
-		b, err = runJob(t, ctx, law, ClassConsumer, ref, inputs[:500]...)
-		if err != nil {
-			t.Fatalf("on a quiet box (the reading before %v, the probe after %v, the quiet line %v): 500 results did not answer inside the default slot budget of %v: first %v, then %v", before, pb.Slot, quietLine, DefaultJobBudget, first, err)
-		}
-		// the log says what was observed (answered without a breach under
-		// the default budget), not a slot figure against the budget: the
-		// slot is more than the budget's window (the cold job's includes
-		// the spawn), so a reading of 253 ms beside a 250 ms law is lawful
-		t.Logf("the budget law on a quiet box: the first job breached (%v); the job after it answered without a breach, warm, in the slot %v (%.0f µs/result) under the default %v (the reading before %v)", first, b.Slot, float64(b.Slot.Microseconds())/500, DefaultJobBudget, before)
-	} else {
-		t.Logf("the budget law on a quiet box: 500 results answered without a breach, cold, in the slot %v (%.0f µs/result; the slot includes the spawn, the budget's own clock starts at the greeting) under the default %v (the reading before %v)", b.Slot, float64(b.Slot.Microseconds())/500, DefaultJobBudget, before)
+	// the box again, AFTER the job: the busy percent always (the log line
+	// carries it), the probe after a breach (the ruling's second reading)
+	busyAfter, okAfter := boxBusy()
+	if err == nil {
+		t.Logf("the budget law on a quiet box (the probe %v before the job, under its line of %v; the box %s before the job, %s after it): 500 results answered without a breach, cold, in the slot %v (%.0f µs/result; the slot includes the spawn, the budget's own clock starts at the greeting) under the default %v (the cold job before read %v a result): the law asserted", probeBefore, budgetProbeLine, busyText(busyBefore, okBefore), busyText(busyAfter, okAfter), b.Slot, float64(b.Slot.Microseconds())/500, DefaultJobBudget, before)
+		wantAccounting(t, law)
+		return
 	}
+	probeAfter := budgetProbe(t)
+	if probeAfter >= budgetProbeLine || (okAfter && busyAfter > budgetQuietBusy) || probeAfter*4 >= probeBefore*5 {
+		wantAccounting(t, law)
+		t.Skipf("the box changed under the leg: the probe read %v before the job and %v after it (busy past %v; a quarter slower is the drift), the box %s before the job and %s after it (the quiet line is %.0f%%); the job breached the default %v (%v); the cold job before read %v a result: not measurable on this box now, the law was not judged", probeBefore, probeAfter, budgetProbeLine, busyText(busyBefore, okBefore), busyText(busyAfter, okAfter), budgetQuietBusy, DefaultJobBudget, err, before)
+	}
+	// A QUIET BOX, AND THE LAW BROKE: the path's reading once more on a
+	// pool whose clock cannot be what ended it (the probe job), so the
+	// failure names what the path cost after the breach; then the
+	// verdict, never a skip
+	first := err
+	probe := newTestPool(t, 1, goldenJobLimits())
+	pb, perr := runJob(t, ctx, probe, ClassConsumer, ref, inputs[500:]...)
 	wantAccounting(t, law)
+	wantAccounting(t, probe)
+	t.Fatalf("on a quiet box (the probe %v before the job, %v after it, under the line of %v; the box %s before the job, %s after it, the quiet line %.0f%%): the budget LAW, 500 results inside the default slot budget of %v, broke: the cold job before read %v a result (the reading's line %v, four fifths of the law), the job under the law breached (%v), and the path after it, on a pool whose clock cannot be what ended it, read %v in the slot for 500 (%v)", probeBefore, probeAfter, budgetProbeLine, busyText(busyBefore, okBefore), busyText(busyAfter, okAfter), budgetQuietBusy, DefaultJobBudget, before, quietLine, first, pb.Slot, perr)
 }
 
 // THE KILL: a native call the interrupt cannot reach is SIGKILLed
