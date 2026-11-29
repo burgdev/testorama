@@ -10,6 +10,7 @@ versioned; the audit recipe is for contributors to the web UI.
 | Teach Testorama a format, transform results, extend ingest | a plugin: any language, a process, stdio JSON-RPC | [Write a plugin](write-a-plugin.md) |
 | Give an LLM agent your test results | the MCP endpoint (hosted or stdio), 12 tools + a failure-analysis prompt | [Connect LLM agents](mcp.md) |
 | Hunt look-and-feel regressions across the whole UI matrix | the frontend audit sweep (on demand, never a gate) | [Run the frontend audit](frontend-audit.md) |
+| Run the gates, read their lines, or fix a flaky test | the test strategy: the tiers, the seven laws, the rig, the slots, the batteries | [Read the test strategy](test-strategy.md) |
 
 ## The surfaces
 
