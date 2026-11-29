@@ -1237,13 +1237,16 @@ the rig are additive files and recipe lines.
 
 The proposal's list, "Open questions for the owner", was the source;
 the review ruled most of it, and the owner ruled the rest on 2026-11-28
-(the proposal's section of that date). Two are open: 12, the hold
+(the proposal's section of that date). Three are open: 12, the hold
 point in the re-triage pass (design 6.3), put to the owner at this
 amendment's review, where the static pin of task 4.3b is the answer
 until it is ruled; and 13, the web red set's home (249 red tests
 in 47 files at `95338a07`, `ats-w-specs-evidence/suite-after.log`,
 outside this change's tasks), for which task 2.3's
-second oracle stays OWED.
+second oracle stays OWED; and 14, the triage package's ceiling
+(36.3 min under `-race` on a quiet box, about 7x slower under the
+rig; task 3.7's table), for which `_test-full` cuts the package at
+20 m until the owner rules.
 
 ## 16. The review's FIX-FIRST verdict: where each item landed
 

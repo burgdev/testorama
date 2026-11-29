@@ -408,6 +408,26 @@ e2e_test.go:1233` (section 4).
     ruled, task 2.3's clause "`just test` is green" is OWED, not met,
     and the record says so; the change does not archive with the set
     undispositioned.
+14. (2026-11-29, task 3.7's table, its review.) THE TRIAGE
+    PACKAGE'S CEILING. `internal/triage` under `-race` reads 36.3
+    minutes on a QUIET box (366 tests, all green); under the rig
+    51 of 366 finish in `_test-full`'s 20 m, about 7x slower. The
+    cost is the fixture: a fresh database migration per test, 4.6
+    to 5.8 s each, 56 percent of the package; the two files task
+    3.7 owns hold a tenth. The task's oracle (inside 20 m under the
+    rig) is not reachable from the test files. OPEN, THE OWNER'S,
+    three ways and not exclusive: (a) a wider ceiling for this
+    package under the rig; (b) `_test-full` outside the saturation
+    promise, as R1 already rules for Tier 2, with the last gate on
+    a quieter box; (c) the two structural fixes, each a zone of
+    its own: a once-migrated fixture template copied per test
+    (about 14 min saved, which leaves about 22 min quiet, still
+    over the ceiling), and a composite index for the seed pass's
+    chunk scan (the seed pass's owner). The master's reading: the
+    template is the real fix, the ceiling the honest interim, and
+    under the rig only (a) or (b) closes it at all. Until it is
+    ruled, `_test-full` cuts this package at 20 m under the rig
+    and on a quiet box alike, and the record says so.
 
 ## The owner's decisions of 2026-11-28, and the advisor's advice
 

@@ -322,7 +322,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       only removes the gate's own parallel sweep. A row is admitted only
       when the test is green in the serial leg under the rig; a test
       red there is a budget defect to fix, or the task is not done.
-- [ ] 3.7 THE SEED TESTS UNDER LOAD (design 13, the last gate's risk).
+- [x] 3.7 THE SEED TESTS UNDER LOAD (design 13, the last gate's risk).
       Two facts, measured on 2026-11-28. (a) The plugin and seed tests
       of `internal/triage` each take 20 to 45 s under `-race` on a
       loaded box (a load of 14 to 30), 62 of them together 906 s at a
@@ -360,6 +360,34 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       owner accepts that `_test-full` is outside the saturation
       promise, as R1 already rules for Tier 2, and the last gate runs
       on a quieter box.
+      (DONE `2b3ebb8e`; sonnet APPROVED by mutation. THE ORACLE IS NOT
+      MET, and the question is put as the task wrote it would be: OPEN
+      QUESTION 14 in the proposal, with the table. (b) The pin stays
+      behind a quiet precondition of THREE facts read before each leg
+      and after a breach (the host's load under a quarter of its
+      cores; a probe of 1,000 point reads through the same driver under
+      1.5x its quiet; the probe's drift from the test's first reading,
+      a quarter slower meaning the box changed, the fact a load
+      arriving mid-test taught), the quiet line at a quarter of the pin
+      (red at 3.77 s, green at 3.54 s); under the rig the test skips
+      with both legs' measurements, at HEAD it failed at 15.4 s; the
+      named mutant (the scan walked twice) PASSED at HEAD and is red on
+      the plugin world's two legs now. (a) The table: the zone's ten
+      tests 261.6 s to 220.2 s quiet, 1640 s to 1321 s under the rig;
+      one bound test spells one window (its five assertions each red
+      under a bound mutant); five idle checks force the rescan (a seed
+      job that triggers twice left HEAD's tests green; red in both
+      branches now; T3's rescan recorded UNPROVEN on its own, both
+      mutants already redding it earlier). THE PACKAGE: 36.3 min under
+      `-race` on a QUIET box, 366 tests green; under the rig 51 of 366
+      finish in 20 m, about 7x slower; the fixture, a fresh migration
+      per test at 4.6 to 5.8 s, is 56 percent (210 tests in the 5 to
+      6.5 s cluster). ROUTED: the once-migrated fixture template (about
+      14 min, a zone of its own) and a composite index for the seed
+      pass's chunk scan (`seed_job.go:651`, a temp B-tree per 500-row
+      chunk), both in the ledger. The reviewer's two figures for the
+      owner: the template alone leaves about 22 min quiet, still over
+      the ceiling; under the rig no structural fix reaches it.)
 - [ ] 3.8 THE BEFORE RUN'S OTHER REDS (law L7: no red without a
       disposition; found by the rig lane's before run and named by
       its review; `$TMPDIR/ats-saturated-before.log`, its report

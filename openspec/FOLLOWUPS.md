@@ -738,3 +738,37 @@ and a lock around the seconds-long generator phase alone would not
 cover Docusaurus's own `.docusaurus` writes during the serve; the
 generators write the same bytes either way. A residual, ledgered
 with that reason; behind the open tasks.
+
+## The triage package's fixture: a fresh migration per test, 56 percent of its cost
+
+Task 3.7's table (2026-11-29, `2b3ebb8e`): `d.Migrate` on a fresh file
+database costs 4.6 to 5.8 s under `-race` per fixture
+(`internal/triage/consumer_test.go:31` into `internal/db/db.go:258`,
+63 migrations, 946 statements); 210 of the package's 366 tests sit in
+the 5 to 6.5 s cluster, about 20.6 of its 35.7 minutes. A
+once-migrated template copied per test binary would cut about 14
+minutes, leaving about 22 on a quiet box, still over `_test-full`'s
+20 m; under the rig the package reads about 7x its quiet time, so
+no structural fix reaches the ceiling there. The fixture is outside
+every zone of the test-strategy change: a change of its own, or part
+of the owner's answer to open question 14.
+
+## The seed pass's chunk scan sorts the whole window per chunk
+
+From the same table: the seed pass's plan at `internal/triage/seed_job.go:651`
+reads `SEARCH r USING INDEX ix_results_project` plus a temp B-tree
+for the order: every 500-row chunk walks and sorts the project's
+whole window, 0.52 s a chunk quiet, 20 chunks per type, 29 percent
+of the cap subtest's samples (15 percent more is `storeWindowFacts`'
+20,000 single-row inserts at `:860`). A composite index would make
+each chunk visit its own rows. The seed pass's owner; behind the
+open tasks.
+
+## Two small notes from the seed tests' review
+
+`TestPluginSeedTriggerT3`'s forced rescan is recorded UNPROVEN on its
+own (both mutants already red the test earlier, at `:525`); it costs
+nothing and closes the same class of hole. And `boxReading.String`
+prints "(busy past 450ms)" on every reading, quiet ones included
+(`internal/triage/plugindetector_trigger_test.go`): a wording to fix
+at the file's next touch.
