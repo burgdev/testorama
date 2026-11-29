@@ -433,7 +433,16 @@ e2e_test.go:1233` (section 4).
     tiers, and under the rig only (a) or (b) closes it at all. Until it
     is ruled, `just check` and `_test-full` cut this package at 20 m on
     a quiet box and under the rig alike, `just test-saturated` at 10 m,
-    and the record says so.
+    and the record says so. (WIDENED AGAIN by the lane gate's own run,
+    2026-11-29, `$TMPDIR/ats-gates-check.log`: the race battery runs
+    every package twenty-wide at `-race`, and on this box it cut SIX
+    packages at the 20 m ceiling, not one: `internal/auth`, `internal/db`,
+    `internal/ingest`, `internal/ops`, `internal/query`, `internal/triage`;
+    52 packages green. So the lane gate, every lane's own gate, cannot go
+    green on this box at its parallelism whatever the triage fixture
+    gets. Option (a) is therefore a ceiling for the battery or a
+    parallelism for it (`RACE_-p`), not a per-package figure; the
+    structural fixes still stand on their own.)
 15. (2026-11-29, task 3.8 and its review.) THE SEARCH BAR UNDER THE
     RACE DETECTOR. `TestMessageSearchOwnerShapeEvidence` pins a search
     under 100 ms; on a quiet box under `-race` it reads 70 to 93 ms,

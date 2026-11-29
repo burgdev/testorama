@@ -907,3 +907,36 @@ The line is absolute: a slow but idle runner, whose probe reads over
 18 ms at rest, skips forever and is never judged by the law (HEAD's
 leg had the same property with its 400 microsecond line). Behind the
 open tasks.
+
+## The lane gate's race battery cannot finish on this box: six packages cut at twenty minutes
+
+The gates of add-test-strategy (2026-11-29, `$TMPDIR/ats-gates-check.log`,
+the committed tree at `1974fc75`): `just check`'s `_test-tier2` runs every
+package at `-race` with coverage, twenty-wide on twenty cores, and cut
+SIX packages at its 20 m ceiling: `internal/auth`, `internal/db`,
+`internal/ingest`, `internal/ops`, `internal/query`, `internal/triage`
+(each at 1200 s), with 52 packages green; the battery stopped there, so
+the vitest slice, the build and the docs build never ran in the gate.
+The ceiling is the battery's, not one package's: the triage fixture
+(open question 14) is one contributor among six. The owner's options
+restated in question 14: a ceiling for the battery, a parallelism for
+it, or the structural fixes. Behind the open tasks.
+
+## Three load-class reds in the lane gate's race battery, outside the test strategy's zones
+
+From the same run (2026-11-29), each red only under the battery's
+twenty-wide `-race` load and green in the saturated Tier 1 after-run:
+(1) `TestEngineMatchesSpikeGojaGolden` (`internal/script/engine_test.go:141`,
+`:146`): 1 of 1,000 keys differs from the spike's goja golden, a result
+answering a wall-breach key where the golden has the real one; (2)
+`TestOneSlowResultIsolation` (`engine_test.go:282`): `want breach
+step_budget, got result_wall (the per-result wall cap is spent)`: under
+`-race` at load the 20,000-step spinner meets the default 100 ms
+per-result wall before its step budget. The engine's oracles assume
+the step budget ends a spinner before the wall, which holds quiet and
+not under the detector at load: the tests need the house shapes (a
+wider wall for the oracle, or a quiet precondition), in the engine
+tests' owner's change; (3) `TestLeaseRefreshDelaysTimeoutFinish`
+(`internal/live/lease_test.go:60`): `refreshed lease must delay the
+timeout finish, lifecycle = finished`, a timing red under load in the
+live package. Behind the open tasks.
