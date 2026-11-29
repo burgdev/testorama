@@ -27,7 +27,7 @@ its paragraph in it.
       review: sonnet. ORACLE: the review record; `npx --no-install
       openspec validate quarantine-web-red-set --strict` passes. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, four items, the larger being the twenty-two unhandled errors, ten of them from passing tests, folded in one round; a fresh fallback re-review APPROVED every item folded with its meaning intact. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-2.md and spec-rereview-gates-2.md.)
 
-- [ ] 1. THE HEAD RUN, AND THE LIST DATED (zone W1, read-only in this
+- [x] 1. THE HEAD RUN, AND THE LIST DATED (zone W1, read-only in this
       task): a `git archive` clone of HEAD under `$TMPDIR`, the web
       dependencies installed offline, `just _web-vitest` over the
       WHOLE slice in one run, the log `$TMPDIR/qwr-vitest-head.log`
@@ -48,7 +48,7 @@ its paragraph in it.
       appendix's HEAD column summing to the red rows; every row of the
       amended list red in that one log.
 
-- [ ] 2. THE ANNOTATIONS (zone W1: each enumerated spec file, only the
+- [x] 2. THE ANNOTATIONS (zone W1: each enumerated spec file, only the
       enumerated tests' declaration line and the marker comment above
       it): `it.fails` (or `test.fails` where the file spells the call
       `test`) with the block of design 2: QUARANTINE, the appendix's
@@ -71,7 +71,7 @@ its paragraph in it.
       enumerated tests' lines (a `git diff` stat per file against the
       list).
 
-- [ ] 3. THE SLICE'S VERDICT (zone W1): the after run, the whole slice
+- [x] 3. THE SLICE'S VERDICT (zone W1): the after run, the whole slice
       at HEAD with the annotations, `just _web-vitest`, its log
       `$TMPDIR/qwr-vitest-after.log`. BEFORE red, recorded never
       asserted: the evidence run's own lines, `Tests 249 failed`,
@@ -95,7 +95,7 @@ its paragraph in it.
       web leg only where its exit is 0, the record saying which it
       reached.
 
-- [ ] 4. THE BOUNDS' ORACLES (law L4, zone W1, scratch copies only):
+- [x] 4. THE BOUNDS' ORACLES (law L4, zone W1, scratch copies only):
       (a) THE MISSING MARKER: an annotation without its `Owner:` line
       in a scratch copy fails the checker naming the file and line
       (recorded); (b) THE UNEXPECTED PASS: a quarantined test made to
@@ -117,8 +117,13 @@ its paragraph in it.
       build is green (`just _docs-build`, or the gate's run); the
       vocabulary gate; no em-dash in the added lines; the file and
       script names the paragraph cites exist (a grep, zero misses).
-
-- [ ] 6. THE CODE REVIEW AND THE LANDING. A fresh-context sonnet code
+ (OWED, not landed with the code: the page's order is lint
+      (landed `91c6928c`), race battery, load-class, then this
+      paragraph FOURTH; it lands when the page's turn comes. The text
+      is design 7 VERBATIM with one change, the precedent: "244 tests,
+      45 files, the reading at `197c6946`, 2026-11-29"; the short form
+      the implementer drafted dropped bound 2's rule and is not used.)
+- [x] 6. THE CODE REVIEW AND THE LANDING. A fresh-context sonnet code
       review by mutation (task 4's four mutants replanted by the
       reviewer, at least two of them): the diff touches only the
       enumerated lines, the `it.each` split and the teardown edits of
@@ -140,7 +145,33 @@ its paragraph in it.
       the committed tree's slice exit code, its `Tests` and `Errors`
       lines, and the owner's grep (the checker's count information
       only).
-
+ (DONE 2026-11-29. THE CODE REVIEW on the fallback (the Claude
+      weekly quota being out), by mutation in a clone: the count and
+      the form hold on every point (the owner's grep 245, every
+      annotation the five-line block above its declaration, every
+      Reason line the test's own first error line, 0 assertion lines
+      among the 259 removed); five mutants: an Owner line deleted, a
+      skip under the marker, an assertion set to its value, a new
+      failing assertion under an annotation (the stated cost, the run
+      green), an annotation outside the list (the checker blind, bound
+      1's per-file oracle red); FIX-FIRST on five items, folded by the
+      master: row 107 LIFTED by the self-expiring law (it passed in
+      three after-state readings; a toast read at an instant), the
+      count lands at 244; the reds outside the list ledgered by cause
+      (below); zone W1 amended for the vitest import line; the
+      paragraph's form ruled (design 7 verbatim); the record's numbers
+      corrected (58 Reason lines shortened, not 8; the second reading's
+      Errors 10). THE MASTER'S OWN RUN on a pristine copy with the lift
+      (`$TMPDIR/mvg-qwr-verify.log`): `Test Files 266 passed (266)`,
+      `Tests 3560 passed | 244 expected fail | 1 skipped (3805)`,
+      `Errors 9 errors`, exit 1: no test fails; the nine errors are
+      the ledgered nine; the checker `OK, 247 expected-failure
+      annotation(s)`; eslint 0 errors. LANDED `bb82dc29` through the
+      index (lanes live), 46 paths audited, blobs compared. THE
+      OWED CLAUSE of the test strategy ("`just test` is green with the
+      empty manifest") STAYS OWED: the slice exits 1 on the nine
+      errors until the sweep ends them. THE SONNET REVIEW IS OWED on
+      the record.)
 - [ ] 7. THE NEXT CHANGE OPENED (the master's record, no file in this
       zone): `openspec/changes/fix-web-red-set/` starts from the
       proposal's Follow-ups: the lanes A and B with the appendix's per

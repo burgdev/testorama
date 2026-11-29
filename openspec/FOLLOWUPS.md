@@ -1025,3 +1025,31 @@ the dirty sheet, and the rest in the run's manifest) and 5 top bar keys
 captured or listed skipped-with-reason, by the sweep's own law. The
 anatomy audit used the base, state and open cells that exist; the gap
 touches no finding of that audit. Behind the open tasks.
+
+## The web red set is quarantined (244 tests under fix-web-red-set); what the sweep owes, by cause
+
+Landed `bb82dc29` (2026-11-29): 244 tests in 45 files under the Owner
+`fix-web-red-set`, each with its first error line as the Reason; the
+checker counts 247 with the three journeys' own. The slice fails no test
+(266 files, 3560 tests pass, 244 expected failures) and exits 1 on NINE
+UNHANDLED ERRORS, each thrown inside its own test before any teardown can
+run (`qwr-exp3` to `qwr-exp6`): `testRunReport.spec.ts` rows 235, 241, 242
+(`originalHandler is not a function`: naive-ui's merged listeners);
+`caseCollab.spec.ts` row 67 (`No "ApiError" export ... mock`, thrown by
+`CaseDescriptionCard.vue:79`'s immediate watch); `defectsRunsPolish` row
+97 and `defectsRunsParity` row 96 (`reading 'query'`,
+`useOverlayRoute.ts:62` in `TracebackView`'s setup); `scrollLaw` row 230
+(`Missing required param "spaceId"`, a `RouterLink` resolve in a child's
+setup). THE SWEEP'S FIRST CLUSTER, flakes that no quarantine may hold: a
+toast read at an instant (rows 67, 105, 106, 107 and five outside the
+list: `defectsWorkflows` `:849`, `:892`; `detectionPolicyForm` `:353`,
+`:371`; `defectsPattern` `:545`) and a call count after a fixed 1700 ms
+sleep (row 221): each must wait on a stable fact, the journey battery's
+requirement of that name. LOAD-CLASS reds, never this owner's: 20 s
+timeouts in `lastRunsStrip` `:268`, `runTotals` `:224`, `nav/useZen`
+`:46`, and one `spaceRouting` `EnvironmentTeardownError` (a Vite style
+transform), all in readings that ended at a load of 45. The next change
+is `fix-web-red-set` (the advice's Q13 step 2: two lanes by cause
+cluster, each test fixed with a mutant, deleted with a reason, or
+re-quarantined as a product red under its own owner; the 22 unassigned
+files routed by view zone; Q16 folded in). Behind the open tasks.
