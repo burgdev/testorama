@@ -345,7 +345,9 @@ follows the two existing manifests:
 
 - One package path per line; a line that names no directory fails the
   tier; a comment above each entry states the load sensitivity the
-  package cannot shed (the oracle is a time) and cites the saturated
+  package cannot shed (the oracle is a time; or, by task 3.8's two rows of
+  2026-11-29, a COST the package cannot shed, every test migrating a fresh
+  database, which the row's reason says in so many words) and cites the saturated
   run that showed it.
 - The manifest starts EMPTY. A row is added only by a change that
   shows the test red under the rig after the shapes of section 5 were
@@ -1237,7 +1239,7 @@ the rig are additive files and recipe lines.
 
 The proposal's list, "Open questions for the owner", was the source;
 the review ruled most of it, and the owner ruled the rest on 2026-11-28
-(the proposal's section of that date). Three are open: 12, the hold
+(the proposal's section of that date). Four are open: 12, the hold
 point in the re-triage pass (design 6.3), put to the owner at this
 amendment's review, where the static pin of task 4.3b is the answer
 until it is ruled; and 13, the web red set's home (249 red tests
@@ -1246,7 +1248,9 @@ outside this change's tasks), for which task 2.3's
 second oracle stays OWED; and 14, the triage package's ceiling
 (36.3 min under `-race` on a quiet box, about 7x slower under the
 rig; task 3.7's table), for which `_test-full` cuts the package at
-20 m until the owner rules.
+20 m until the owner rules; and 15, the search bar's margin under the
+race detector (70 to 93 ms against 100 ms on a quiet-looking box), a
+`//go:build race` bar or a wider one being the owner's call.
 
 ## 16. The review's FIX-FIRST verdict: where each item landed
 

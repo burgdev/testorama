@@ -388,7 +388,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       chunk), both in the ledger. The reviewer's two figures for the
       owner: the template alone leaves about 22 min quiet, still over
       the ceiling; under the rig no structural fix reaches it.)
-- [ ] 3.8 THE BEFORE RUN'S OTHER REDS (law L7: no red without a
+- [x] 3.8 THE BEFORE RUN'S OTHER REDS (law L7: no red without a
       disposition; found by the rig lane's before run and named by
       its review; `$TMPDIR/ats-saturated-before.log`, its report
       line the proof it ran under the rig): `TestSrvStartupBudget`
@@ -421,6 +421,47 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       ORACLE (law L4): the after run of 3.6 names none of them
       red, or names its disposition; each fix's mutant red on the
       test as it was (recorded).
+      (DONE `77a0f308`; two sonnet rounds by mutation, the first FIX-FIRST
+      on two items. Row 1, the server's start: the 500 ms law behind a
+      quiet precondition read from the CPU's busy percent over 200 ms of
+      `/proc/stat` (the load average, which lags a rig by a minute, and
+      a contention probe were rejected on measurement); quiet asserting
+      at 38 to 61 ms; 40 PASS and 40 SKIP with readings under the rig;
+      the mutant red quiet. Row 4, the search: the 100 ms bar behind the
+      same reading, the test serial; 40 SKIP under the rig; the mutant
+      red quiet. Rows 2 and 5, the upload journeys: two product
+      mechanisms measured by hand, a SIGTERM mid-upload running the EXIT
+      trap from the upload's own wait so the loop's narration never
+      runs, and a marker stamped AFTER the upload so a result written
+      during it is never seen; the tests wait on the narration and the
+      stamp, the second fixture set a second past the stamp (`find
+      -newer` is strict; the fix's own same-tick hole was the review's
+      second item, red 8 of 8 equal to the stamp, green 8 of 8 a second
+      past). Row 3, the age column: masked in both renderings, the
+      masked counts agreeing. Row 6, the graceful finish: the orphaned
+      `sleep 30` held the wrapper's pipes for 30 s on a quiet box; the
+      command is the sleep, the finish timed by `wait.For` from the
+      signal (quiet 250 ms x 40 = 10 s, margin 44x); the first review
+      found the first fix toothless (the `exec` removed still PASSED at
+      32 s under a 30 s bound); now red at 13 s, and red still with the
+      bound's quiet time raised to 2 s (the re-check's proof the 10 s is
+      what bites). Row 7: the three packages measured ALONE under the
+      rig: auth 412 s and 362 s (two samples), ingest 284 s, the server
+      package 331 s; the server package's cost was a helper holding its
+      build-once as a LOCAL (32 builds per run, each leaving 51 MB that
+      no exit path removed; 208 leaked directories swept by hand), fixed
+      as the package's once with TestMain removing the directory: 102 s
+      alone under the rig, one build, nothing left (the review's
+      strace). THE MANIFEST'S FIRST ROWS: `internal/auth` and
+      `internal/ingest`, admitted by 4.3's test (green alone under the
+      rig, logs cited), their reasons saying COST, not a time oracle.
+      ROUTED to the ledger: the stamp after the upload and the strict
+      `-newer`; the trap's narration lost under a mid-upload SIGTERM;
+      the wrapper's `child.Wait()` with no `WaitDelay`, held by any
+      orphaned grandchild's pipes. THE ASKS: the quiet line stays at 50;
+      under `-race` the search bar reads 70 to 93 ms against 100 (open
+      question 15); the duplicated `cpuBusy` helpers across two packages
+      (a shared helper when zone H opens).)
 
 ## 4. The fixture debts (zones E, T and J)
 

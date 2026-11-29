@@ -428,6 +428,16 @@ e2e_test.go:1233` (section 4).
     under the rig only (a) or (b) closes it at all. Until it is
     ruled, `_test-full` cuts this package at 20 m under the rig
     and on a quiet box alike, and the record says so.
+15. (2026-11-29, task 3.8 and its review.) THE SEARCH BAR UNDER THE
+    RACE DETECTOR. `TestMessageSearchOwnerShapeEvidence` pins a search
+    under 100 ms; on a quiet box under `-race` it reads 70 to 93 ms,
+    1.1x to 1.4x inside the bar, and a box that reads only 10 percent
+    busy has shown 93. The quiet line stays at 50 percent (it
+    separates three hogs, which assert, from the rig, which skips).
+    OPEN, THE OWNER'S: a bar under a `//go:build race` tag, or a
+    wider one for the detector's leg, or the bar as it is with its
+    margin known thin. Until it is ruled the bar stands at 100 and
+    the record says its margin.
 
 ## The owner's decisions of 2026-11-28, and the advisor's advice
 

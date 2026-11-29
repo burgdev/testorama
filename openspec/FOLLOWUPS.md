@@ -772,3 +772,53 @@ nothing and closes the same class of hole. And `boxReading.String`
 prints "(busy past 450ms)" on every reading, quiet ones included
 (`internal/triage/plugindetector_trigger_test.go`): a wording to fix
 at the file's next touch.
+
+## The upload script stamps its marker after the upload, and compares strictly newer
+
+Task 3.8's hand measurements (2026-11-29, `77a0f308`), confirmed by its
+review: `scripts/testo.sh` touches its marker AFTER an upload returns
+(`:72` to `:73`) and polls `find -newer`, which is strictly newer; a
+result written during an upload, or in the same clock tick as the
+stamp, is missed by the live polls. The EXIT trap's final upload
+re-sends the whole directory, so the final state is not lost, only
+the live view; a `kill -9` would lose it. The stamp belongs before
+the zip. The script's owner; behind the open tasks.
+
+## The upload script's narration is lost under a mid-upload SIGTERM
+
+From the same measurements: a SIGTERM that lands while the script is
+inside an upload runs the EXIT trap from the upload's own wait, so the
+loop's narration never runs (bash runs the trap in the signal's
+context), and the trap's own echo prints into the interrupted
+command's redirect. The data lands; only the narration is lost. The
+script's owner.
+
+## The command wrapper waits on any orphaned grandchild's pipes
+
+From the same task: `child.Wait()` in `internal/commands/run.go:306`,
+with the tail-writer's stdio, returns only at the pipe's EOF, which
+any orphaned grandchild holds: a shell that died where it stood on a
+forwarded SIGTERM left a `sleep 30` holding the pipes, and the
+wrapper waited thirty seconds on a quiet box. There is no `WaitDelay`
+anywhere in non-test code; the finding is its absence (a `WaitDelay`,
+or ending the process group, would bound it). The CLI's owner.
+
+## The auth and ingest packages' fixture: a fresh migration per test
+
+Task 3.8's row 7 (2026-11-29, `77a0f308`): the two packages are green
+alone under the rig (412 and 362 s, 284 s) and the parallel sweep cuts
+them at its 10 m timeout because every test migrates a fresh SQLite
+database. They are the serial manifest's first rows, their reasons
+saying cost; the real fix is the once-migrated template database
+copied per test, the same fix as the triage package's (the entry
+above it). Behind the open tasks, or part of the owner's answer to
+open question 14.
+
+## Two time oracles assert only on a quiet box, and no quiet run is scheduled
+
+Task 3.8's review (2026-11-29): the server's start under 500 ms and the
+search under 100 ms now sit behind a quiet precondition; the lane's
+own parallel sweep will often read above the line and skip them, and
+the nightly quiet run is deferred by the owner's "no nightly run
+(yet)" (design 18.2), so nothing guarantees the two pins run. A
+ledger line until the owner lifts the deferral.
