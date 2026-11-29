@@ -219,7 +219,8 @@ reads the forms and runs in `just check` (`_ci`), in the web gates
 ## Open questions
 
 None. The 30 percent trigger is not met at the spec's writing (the
-clusters read at most about 12 percent product reds, design 9); its
+clusters read at most about 18 percent product reds on that count,
+design 9: 24 to 45 of 244); its
 rule is a requirement, and the count is taken at every landing: every
 row whose end found the product wrong (FIXED as a product fault in a
 zone and RE-QUARANTINED together), running across the landings.

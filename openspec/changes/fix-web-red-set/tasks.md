@@ -33,7 +33,7 @@ lane works in its own clone, never in the shared checkout. No lane
 runs a test, a lint, a sweep, a build or a demo while a measurement
 owns the box: the master says when the box is free.
 
-- [ ] 0. THE SPEC REVIEW (no zone; this change's four files): the
+- [x] 0. THE SPEC REVIEW (no zone; this change's four files): the
       fallback's verdict first, then the opus review when the weekly
       quota returns. Read against the record: the clusters and their
       counts against `qwr-sidecar.json` and the owner's grep (244 in
@@ -63,6 +63,17 @@ owns the box: the master says when the box is free.
       the em dash over `openspec/changes/fix-web-red-set/` find
       nothing.
 
+      (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota being
+      out, a GLM reviewer took the brief; FIX-FIRST, seven items, all
+      spec text, folded in one round (the second mutant that proves the
+      WAIT; the trigger's count over both ends; the anatomy's wait
+      written into its own task 2; the re-quarantine's owner an open
+      lane or a ledger entry; the record's numbers, 244 in 44 files,
+      row 107 annotated and lifted; the scope statement; the form; the
+      archive order); a fresh re-review found every item folded and one
+      number left, folded by the master in the commit after the spec's.
+      THE OPUS REVIEW IS OWED on the record against
+      _work/briefs/spec-review-web-red-sweep.md.)
 - [ ] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
       5, row U's first six files; the sweep's own SHELL LANE carries
       them, since the anatomy's P task carries no red specs; it lands
