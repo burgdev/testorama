@@ -169,11 +169,18 @@ func TestSeedJobTriggersOnEnableAndIsIdempotent(t *testing.T) {
 		t.Fatal("the seeded facts must be computed under the inline detector config (the key salted, the host hash namespaced)")
 	}
 
-	// IDEMPOTENT: a re-discovery finds nothing pending (the marker
-	// carries the config hash), a re-run seeds nothing new
-	e.seedDiscoverOnly(t)
+	// IDEMPOTENT: a RE-discovery finds nothing pending (the marker
+	// carries the config hash), a re-run seeds nothing new. The rescan
+	// is FORCED (seedRescan: the sweep's first tick after a restart, or
+	// any planes move), because an idle discovery with an unmoved hash
+	// does not rescan at all (seedDiscover's unchangedIdle): through
+	// seedDiscoverOnly this check read an empty queue without the scan
+	// ever running, and a job that re-triggers a completed unit (the
+	// named mutant: the marker's currency ignored in seedScanProjects)
+	// stayed green. Through the forced rescan it is red.
+	e.seedRescan(t)
 	if e.svc.seedHasPending() {
-		t.Fatal("a completed marker must leave nothing pending")
+		t.Fatal("a completed marker must leave nothing pending at a re-discovery")
 	}
 
 	// THE GENERATION ACTIVATION: an identity knob change re-triggers
@@ -293,10 +300,12 @@ func TestSeedJobResumable(t *testing.T) {
 	if got := e.countFacts(t, "case_top"); got != 5 {
 		t.Fatalf("the resumable pass must complete to 5, got %d", got)
 	}
-	// a fresh discovery after completion: nothing pending
-	e.seedDiscoverOnly(t)
+	// a fresh discovery after completion: nothing pending. The rescan is
+	// FORCED (seedRescan), for the reason the idempotence test names: an
+	// idle discovery with an unmoved hash does not rescan at all.
+	e.seedRescan(t)
 	if e.svc.seedHasPending() {
-		t.Fatal("the completion marker must answer idle")
+		t.Fatal("the completion marker must answer idle at a re-discovery")
 	}
 }
 
@@ -407,12 +416,20 @@ func TestSeedJobBoundCountsScannedNotSeeded(t *testing.T) {
 	e := newSeedEnv(t)
 	calls := 0
 	registerFakes(e.svc, &nullProducer{calls: &calls})
-	e.setPolicy(t, "p1", `{"enabled":["js:g.null"]}`)
+	// ONE window is spelled beside the null type, not the default pair
+	// the windows-less spelling inherits (the empty-means-the-default
+	// law, dpolicy_test.go's): the queue carries that window's
+	// first-time marker ahead of the null unit either way, and the
+	// window's pass is this test's incident, not its subject. Under
+	// -race one window's pass over these rows (20 chunk scans, 10,000
+	// single-row fact inserts) read 31 s on a quiet box (2026-11-29,
+	// a one-minute load of 2 to 7; task 3.7's record), and the second
+	// default window's pass answered no assertion of this test's.
+	e.setPolicy(t, "p1", `{"enabled":["case_top","js:g.null"]}`)
 	e.seedMany(t, SeedMaxResults+300) // 10300 in-window failures, none seedable
 
-	// drain: the windows-less enabled spelling inherits the DEFAULT
-	// windows (the empty-means-the-default law), so the queue carries
-	// the default windows' first-time markers ahead of the null unit
+	// drain: the window's unit seeds first, then the null unit runs its
+	// whole bounded pass (nothing seeds) and completes
 	e.seedDrain(t)
 
 	if calls > SeedMaxResults/SeedChunk {

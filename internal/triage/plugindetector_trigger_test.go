@@ -41,7 +41,10 @@ package triage
 //
 // Plus the scan's measured cost (TestSeedScanCostPerThousandProjects):
 // the leg's churn is one discovery scan per hash move, so the scan's
-// price decides whether a debounce is owed.
+// price decides whether a debounce is owed. The price is a budget oracle
+// behind a quiet precondition (ruling R6's shape, the budget's comment
+// at the file's end): under load the test skips with its reading, on a
+// quiet box it asserts the pin, and its cost line always prints.
 
 import (
 	"context"
@@ -50,6 +53,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -329,9 +334,14 @@ func TestPluginSeedTriggerGenerationBumpIsDiscoveredByTheNextTick(t *testing.T) 
 	if n := e.count(t, `SELECT COUNT(*) FROM result_fingerprints WHERE fp_type = '`+trDetType+`' AND detector_id = '`+trDetProducer+`' AND fp_gen = 'p1.g0'`); n != 3 {
 		t.Fatalf("the generation-1 facts stay frozen beside the new ones: %d rows, want 3", n)
 	}
-	e.seedDiscoverOnly(t)
+	// the rescan is FORCED (seedRescan: the sweep's first tick after a
+	// restart, or any planes move): an idle discovery with an unmoved
+	// hash does not rescan at all (seedDiscover's unchangedIdle), so
+	// through seedDiscoverOnly this read an empty queue without the scan
+	// ever running
+	e.seedRescan(t)
 	if e.svc.seedHasPending() {
-		t.Fatalf("under the new marker the unit reads current: queue %s", e.trigQueueNames())
+		t.Fatalf("under the new marker the unit reads current at a re-discovery: queue %s", e.trigQueueNames())
 	}
 }
 
@@ -404,9 +414,9 @@ func TestPluginSeedTriggerOwnershipChangeIsDiscoveredByTheNextTick(t *testing.T)
 	if n := e.count(t, `SELECT COUNT(*) FROM result_fingerprints WHERE fp_type = '`+trDetType+`' AND detector_id = '`+trDetProducer+`'`); n != 3 {
 		t.Fatalf("the removed owner's frozen facts stay as they were (never rewritten, never matched under B): %d rows, want 3", n)
 	}
-	e.seedDiscoverOnly(t)
+	e.seedRescan(t) // forced, as T1's
 	if e.svc.seedHasPending() {
-		t.Fatalf("under the new owner's marker the unit reads current: queue %s", e.trigQueueNames())
+		t.Fatalf("under the new owner's marker the unit reads current at a re-discovery: queue %s", e.trigQueueNames())
 	}
 }
 
@@ -527,9 +537,9 @@ func TestPluginSeedTriggerRespawnGapKeepsTheDrainingQueue(t *testing.T) {
 	}
 	// the last one follows; then the queue is empty and every unit is current
 	e.seedTick(t)
-	e.seedDiscoverOnly(t)
+	e.seedRescan(t) // forced, as T1's
 	if e.svc.seedHasPending() {
-		t.Fatalf("every unit seeded: queue %s", e.trigQueueNames())
+		t.Fatalf("every unit seeded, every marker current at a re-discovery: queue %s", e.trigQueueNames())
 	}
 	for _, p := range projects {
 		if leg := e.trigMarkerLeg(t, p, trDetType); leg != trDetProducer+"@p1.g0" {
@@ -569,23 +579,236 @@ func sameKeys(a, b map[string]bool) bool {
 
 // --- the churn's price: one discovery scan, measured -----------------------------
 
+// THE SCAN'S BUDGET (law L3's form, as warmJobQuiet's in internal/script:
+// a declared quiet reading with its date and its box, and what each
+// bound proves; open question 10's shape, ruled per test).
+//
+// quiet box: 2026-11-29, the shared box at a one-minute load of 1.2 to
+// 2.2, under -race, in the whole package's run
+// ($TMPDIR/ats-37-quiet-before.log): the stock world's scan over 1,000
+// projects read 1.15 s at best (mean 1.17 s), the plugin world's 2.86 s
+// at best (mean 2.90 s); the probe 167 to 272 ms over every quiet run.
+// A loaded box
+// (2026-11-28, a load of 30): the plugin world's scan read 15.88 s,
+// 5.5x the quiet reading, past the tick. The rig, one hog per core
+// (scripts/stress-run.sh, 2026-11-29): the stock world's scan read
+// 3.4 s at best, the plugin world's 8.3 s at best in the package's
+// zone run ($TMPDIR/ats-37-rigf-after.log) and 18.4 s at best focused
+// ($TMPDIR/ats-37-rig-cost-after.log), past the tick; the probe 657 ms
+// to 1.9 s, the load 16 to 23: every reading of the box said busy, and
+// the test skipped with its line. At HEAD the same test failed there
+// at 15.40 s ($TMPDIR/ats-37-rigf-before.log).
+//
+//   - THE PIN is the sweep tick (defaultSweep, settings.go: 15 s). It
+//     proves the leg owes no debounce: a scan that outran the tick
+//     would starve the tick's own units. It is 5.2x the plugin world's
+//     quiet reading.
+//   - THE QUIET LINE is a quarter of the pin (3.75 s), and what a
+//     QUIET box asserts: the scan costs what it cost on the quiet box
+//     within a quarter (six quiet runs read 2.39 to 3.03 s at best,
+//     1.24x to 1.57x under the line). The room between it and the pin
+//     is what a loaded box uses (the 15.88 s reading sits in it), so
+//     on a quiet box a reading past the line is the scan, not the box.
+//     THE NAMED MUTANT lands here: the leg's cost doubled, in a
+//     scratch edit of seed_job.go (the walk twice), read 4.66 to 6.11 s
+//     at best on a quiet box, on both legs, and is red
+//     ($TMPDIR/ats-37-mut-M1-after3.log); through HEAD's pin alone
+//     (15 s, 5.2x the quiet reading) the same mutant passed
+//     ($TMPDIR/ats-37-mut-M1-head.log, 4.84 s).
+//   - THE QUIET PRECONDITION (ruling R6's shape; law L4 is kept: the
+//     test never passes silently and never reds on a busy box) is three
+//     facts of the box, read before each leg and again after a breach:
+//     the host's one-minute load under a quarter of its cores (a host
+//     without /proc/loadavg reads quiet), and the probe, 1,000 point
+//     reads through the same driver on the same file (the scan's own
+//     stuff, none of its code: a change in the scan cannot move it),
+//     under one and a half times scanProbeQuiet; and THE DRIFT, the
+//     probe after a leg against the test's FIRST reading of it (the
+//     run's own calibration: no figure of another day): a quarter or
+//     more slower, and the box changed under the leg, whatever the
+//     absolute readings say. (The gate run of 2026-11-29 taught the
+//     third fact: the probe read 215 ms before the legs and 358 to
+//     390 ms after them, under the absolute lines, the load 4.2 to
+//     4.7 under its line, and the plugin world read 4.81 s and 4.86 s
+//     on a box no slower by birth than the quiet one; a quiet run
+//     drifts at most 1.10x, the two load arrivals read 1.43x and
+//     1.66x.) A reading past the quiet line on a box any fact calls
+//     busy SKIPS with the measurement. A box quiet before and after a
+//     breach gets THE LEG ONCE MORE (the precedent's one more job):
+//     under the line again, the first leg was a burst the readings
+//     missed and the pin holds; over it again on a box still quiet,
+//     the scan outran its margin and the test fails naming every
+//     reading.
+//
+// scanProbeQuiet is above every quiet reading of the probe (167 to
+// 272 ms over the runs of 2026-11-29, on a box at a one-minute load of
+// 0.8 to 4.5).
+const scanProbeQuiet = 300 * time.Millisecond
+
+// scanQuietLine is the line a quiet box asserts: a quarter of the pin
+// (3.75 s). What it proves, and the readings it is a multiple of, are
+// the budget's second bullet above.
+const scanQuietLine = defaultSweep / 4
+
+// hostLoad reads the host's one-minute load average where /proc is
+// ("" elsewhere): the box's own account of its run queue, the figure
+// the lanes and the rig's report line go by.
+func hostLoad() string {
+	raw, err := os.ReadFile("/proc/loadavg")
+	if err != nil {
+		return ""
+	}
+	f := strings.Fields(string(raw))
+	if len(f) == 0 {
+		return ""
+	}
+	return f[0]
+}
+
+// loadReadsQuiet is the first half of the quiet precondition: the load
+// under a quarter of the cores (5 on the 20-core shared box), and never
+// under 2, since the test's own run reads 1.2 to 2.5 on a quiet box. A
+// host without /proc/loadavg, or a figure that does not parse, reads
+// quiet: the probe is its other half.
+func loadReadsQuiet(load string) bool {
+	if load == "" {
+		return true
+	}
+	v, err := strconv.ParseFloat(load, 64)
+	if err != nil {
+		return true
+	}
+	line := float64(runtime.NumCPU()) / 4
+	if line < 2 {
+		line = 2
+	}
+	return v < line
+}
+
+// scanProbe times 1,000 point reads of the settings table by name
+// through the env's own read pool: the driver's speed on this file
+// under the race detector, with none of the scan's code in the way.
+// Every read must answer "no such row" (the keys are absent): any other
+// error is the fixture's, not the box's, and is fatal.
+func (e *seedEnv) scanProbe(t *testing.T, ctx context.Context) time.Duration {
+	t.Helper()
+	start := time.Now()
+	for i := 0; i < 1000; i++ {
+		// the absent key, BOUND (the statement is a constant with one
+		// placeholder: nothing is ever interpolated into it)
+		key := fmt.Sprintf("scan-probe:%d", i)
+		var v string
+		err := e.d.Read.QueryRowContext(ctx, e.d.Rebind(`SELECT value FROM settings WHERE name = ?`), key).Scan(&v)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("the probe's point read %d: %v", i, err)
+		}
+	}
+	return time.Since(start)
+}
+
+// boxReading is the quiet precondition read at one moment.
+type boxReading struct {
+	load      string
+	loadQuiet bool
+	probe     time.Duration
+}
+
+// quiet answers whether both absolute facts read quiet (the probe under
+// one and a half times its declared quiet reading).
+func (r boxReading) quiet() bool { return r.loadQuiet && r.probe < scanProbeQuiet*3/2 }
+
+// changedSince answers whether the box changed since the test's first
+// reading: the probe a quarter slower or more. What it proves: the
+// speed the legs ran at is not the speed the box had when the test
+// calibrated itself, so the quiet line cannot be asserted on it. Quiet
+// runs drift at most 1.10x; a load arriving under the legs reads
+// 1.43x and more.
+func (r boxReading) changedSince(first boxReading) bool { return r.probe*4 >= first.probe*5 }
+
+func (r boxReading) String() string {
+	load := r.load
+	if load == "" {
+		load = "none (no /proc/loadavg)"
+	}
+	state := "quiet"
+	if !r.loadQuiet {
+		state = "busy"
+	}
+	return fmt.Sprintf("load %s (%s against a quarter of the cores), the probe %s (busy past %s)", load, state, r.probe.Round(time.Millisecond), scanProbeQuiet*3/2)
+}
+
+// scanSample is one world's measurement: the best and the mean of its
+// timed scans, and the units the scan queued.
+type scanSample struct {
+	best, mean time.Duration
+	units      int
+}
+
+// pinVerdict is the pin's decision for one world: empty when the pin
+// holds; otherwise the skip's or the failure's message, naming the
+// readings (the caller applies it after the cost line has printed).
+type pinVerdict struct {
+	skip bool
+	msg  string
+}
+
+// scanPinVerdict is the pin's leg behind the quiet precondition (R6's
+// shape, as theBudgetLawOnAQuietBox's in internal/script). A reading
+// under the quiet line holds on any box and says so. Over it, the box
+// is read again: either fact saying busy, before the leg or after it,
+// is a box the line cannot be asserted on, and the verdict is a SKIP
+// naming the readings. A box quiet before and after gets THE LEG ONCE
+// MORE (the precedent's one more job): a second leg under the line was
+// a burst the box's readings missed between them, and the pin holds by
+// it, both legs on the record; a second leg over it on a box still
+// quiet is a box where the scan outran its margin, and the verdict is
+// the failure. `again` runs the world's second leg and reads the box
+// after it; the caller runs this verdict while the world still exists.
+func scanPinVerdict(t *testing.T, world string, s scanSample, before, after, first boxReading, again func() (scanSample, boxReading)) pinVerdict {
+	t.Helper()
+	tick := "still inside the tick"
+	if s.best >= defaultSweep {
+		tick = "PAST the tick: the leg owes a debounce"
+	}
+	if s.best < scanQuietLine {
+		t.Logf("the pin holds for the %s world: %s at best (mean %s) over 1,000 projects, under the quiet line of %s (a quarter of the sweep tick %s); the box read %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, defaultSweep, before, after)
+		return pinVerdict{}
+	}
+	if !before.quiet() || !after.quiet() {
+		return pinVerdict{skip: true, msg: fmt.Sprintf("under load, not asserted here: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), past the quiet line of %s (a quarter of the sweep tick %s; %s); the box read %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, defaultSweep, tick, before, after)}
+	}
+	if after.changedSince(first) {
+		return pinVerdict{skip: true, msg: fmt.Sprintf("the box changed under the leg, not asserted here: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), past the quiet line of %s (a quarter of the sweep tick %s; %s); the probe read %s at the test's first reading and %s after the leg (a quarter slower or more), the box %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, defaultSweep, tick, first.probe.Round(time.Millisecond), after.probe.Round(time.Millisecond), before, after)}
+	}
+	second, last := again()
+	if second.best < scanQuietLine {
+		t.Logf("the %s world's first leg read %s at best, past the quiet line of %s (a quarter of the sweep tick); the leg once more, on a box quiet before and after, read %s at best (mean %s), under it: a burst the box's readings missed, not the scan. The pin holds by the second leg; both legs are on the record (the box read %s after it)", world, s.best, scanQuietLine, second.best, second.mean, last)
+		return pinVerdict{}
+	}
+	if !last.quiet() || last.changedSince(first) {
+		return pinVerdict{skip: true, msg: fmt.Sprintf("the box changed under the second leg, not asserted here: the %s world's discovery scan read %s at best, then %s at best over 1,000 projects, past the quiet line of %s (a quarter of the sweep tick %s); the box read %s before the first leg, %s after it and %s after the second (the probe %s at the test's first reading)", world, s.best, second.best, scanQuietLine, defaultSweep, before, after, last, first.probe.Round(time.Millisecond))}
+	}
+	return pinVerdict{msg: fmt.Sprintf("on a quiet box, twice: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), then %s at best (mean %s), past the quiet line of %s (a quarter of the sweep tick %s; %s): the scan ate the margin a loaded box needs (2026-11-28: 15.88 s at a load of 30); the box read %s before the first leg, %s after it and %s after the second", world, s.best, s.mean, second.best, second.mean, scanQuietLine, defaultSweep, tick, before, after, last)}
+}
+
 // TestSeedScanCostPerThousandProjects measures ONE seedScanProjects scan
-// over 1,000 projects on SQLite — the price of every hash move the plugin
-// leg can cause (a respawn costs up to two: the gap and the return) —
-// and pins it under the sweep tick's budget (defaultSweep, settings.go:
-// the cadence the sweep loop drives seedSweepTick at; a scan that
-// outran it would starve the tick's own units and owe the leg a debounce,
-// which the design adds none of). Two worlds, both at steady state (every
-// marker current, so the scan reads and compares — the shape of a rescan
-// after a plugin change): the STOCK world (1,000 projects with no stored
-// policy: the default windows, two units each) and the PLUGIN world (the
-// same 1,000 projects enabling the test plugin's type, a running and
-// described plugin: three units each, one of them the plugin identity
-// read). Each is scanned once warm (the page cache, the prepared
-// statements) and then three times timed; the report names the
-// minimum and the mean, per 1,000 projects, and lands in the file
-// TESTORAMA_SEED_SCAN_REPORT names when the variable is set (go test
-// shows a passing test's log only under -v).
+// over 1,000 projects on SQLite: the price of every hash move the plugin
+// leg can cause (a respawn costs up to two: the gap and the return).
+// Two worlds, both at steady state (every marker current, so the scan
+// reads and compares: the shape of a rescan after a plugin change): the
+// STOCK world (1,000 projects with no stored policy: the default
+// windows, no unit each) and the PLUGIN world (the same 1,000 projects
+// enabling the test plugin's type, a running and described plugin:
+// three units each, one of them the plugin identity read). Each is
+// scanned once warm (the page cache, the schema cache) and then three
+// times timed; the report names the minimum and the mean, per 1,000
+// projects, and lands in the file TESTORAMA_SEED_SCAN_REPORT names when
+// the variable is set (go test shows a passing test's log only under
+// -v). THE COST LINE ALWAYS PRINTS (law L4). Each world's best reading
+// then meets the pin behind the quiet precondition (the budget's
+// comment above): under the quiet line it holds; over it, a busy box
+// skips with the measurement, and a quiet box runs the leg once more
+// and fails only when it is over the line again.
 func TestSeedScanCostPerThousandProjects(t *testing.T) {
 	e := newSeedEnv(t)
 	ctx := context.Background()
@@ -622,14 +845,12 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 		}
 		return time.Since(start), len(pending)
 	}
-	type sample struct {
-		best, mean time.Duration
-		units      int
-	}
-	measure := func(what string) sample {
+	// measure scans one world once warm and three times timed, and
+	// asserts nothing: the pin's leg is scanPinVerdict's, below.
+	measure := func(what string) scanSample {
 		t.Helper()
 		scan() // warm
-		var s sample
+		var s scanSample
 		const runs = 3
 		for i := 0; i < runs; i++ {
 			d, units := scan()
@@ -638,19 +859,36 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 			}
 			s.mean += d
 			s.units = units
-			if d >= defaultSweep {
-				t.Fatalf("%s: one discovery scan over 1,000 projects took %s — past the sweep tick's budget %s; the plugin leg owes a debounce", what, d, defaultSweep)
-			}
 		}
 		s.mean /= runs
+		t.Logf("%s: one discovery scan over %d projects, warm, the best of %d %s (mean %s)", what, n, runs, s.best, s.mean)
 		return s
+	}
+	// the box, read: the load and the probe
+	readBox := func() boxReading {
+		t.Helper()
+		r := boxReading{load: hostLoad()}
+		r.loadQuiet = loadReadsQuiet(r.load)
+		r.probe = e.scanProbe(t, ctx)
+		t.Logf("the box: %s", r)
+		return r
 	}
 
 	// THE STOCK WORLD: no stored policy, the default windows
+	before := readBox()
 	stock := measure("the stock world")
 	if stock.units != 0 {
 		t.Fatalf("harness: a stock project owns no unit (its facts seed at ingest): %d pending over 1,000 projects", stock.units)
 	}
+	middle := readBox()
+	// the stock world's verdict runs NOW, while every project is still
+	// stock (the plugin fixture below gives them all a policy): a breach
+	// on a box quiet before and after gets its second leg here; the
+	// verdict itself is applied after the cost line
+	stockVerdict := scanPinVerdict(t, "stock", stock, before, middle, before, func() (scanSample, boxReading) {
+		s := measure("the stock world, again")
+		return s, readBox()
+	})
 
 	// THE PLUGIN WORLD: every project enables the type, the plugin runs
 	// and describes, and every marker is current (written the way the
@@ -682,19 +920,38 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 	})
 	// the markers, through the service's own wanted values (the pass's
 	// shape; a first discovery would otherwise queue 3,000 units and seed
-	// them through the plugin — not this test's business)
+	// them through the plugin, not this test's business). Every project
+	// here spells one policy and sits under no plane, so the pass's
+	// wanted values are ONE SET: read for the first project, in the
+	// pass's shape, and written for all one thousand. What proves the
+	// set right for each of them is the scan itself: a marker that is
+	// not what the pass would want for its project queues that unit, and
+	// the harness check below reads the queue.
+	type wanted struct {
+		hash string
+		gen  string
+	}
+	want := map[string]wanted{}
+	{
+		id := ids[0]
+		cfg := e.svc.fpCfgFor(ctx, e.d.Read, id)
+		for _, fpType := range []string{FPTypeTop, FPTypeBottom, trDetType} {
+			hash, _ := e.svc.seedWantedConfig(ctx, id, fpType, cfg)
+			w := wanted{hash: hash}
+			if fpType == trDetType {
+				w.gen = e.svc.seedPluginWantGen(ctx, id, fpType)
+				if w.gen != trDetProducer+"@p1.g0" {
+					t.Fatalf("harness: the wanted tag names the producer ahead of the generation: %q", w.gen)
+				}
+			}
+			want[fpType] = w
+		}
+	}
 	writeMarkers(t, func(exec func(q string, args ...any) error) {
 		for _, id := range ids {
-			cfg := e.svc.fpCfgFor(ctx, e.d.Read, id)
 			for _, fpType := range []string{FPTypeTop, FPTypeBottom, trDetType} {
-				hash, _ := e.svc.seedWantedConfig(ctx, id, fpType, cfg)
-				m := seedMarker{ConfigHash: hash, CompletedAt: nowMillis()}
-				if fpType == trDetType {
-					m.FPGen = e.svc.seedPluginWantGen(ctx, id, fpType)
-					if m.FPGen != trDetProducer+"@p1.g0" {
-						t.Fatalf("harness: %s's wanted tag names the producer ahead of the generation: %q", id, m.FPGen)
-					}
-				}
+				w := want[fpType]
+				m := seedMarker{ConfigHash: w.hash, CompletedAt: nowMillis(), FPGen: w.gen}
 				raw, err := json.Marshal(m)
 				if err != nil {
 					t.Fatal(err)
@@ -711,11 +968,18 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 		t.Fatalf("harness: every plugin-world marker is current: %d pending over 1,000 projects", pluginWorld.units)
 	}
 
+	// THE COST LINE, always (law L4): the report names both worlds, the
+	// tick, the quiet line, and the box the readings were taken on
+	load := hostLoad()
+	if load == "" {
+		load = "none (no /proc/loadavg)"
+	}
 	lines := []string{
 		fmt.Sprintf("seedScanProjects over %d projects, SQLite (t.TempDir file db), steady state (no pending unit), warm:", n),
-		fmt.Sprintf("  stock world  (no stored policy; 2 units/project):        min %8s   mean %8s   per 1,000 projects", stock.best, stock.mean),
+		fmt.Sprintf("  stock world  (no stored policy; no unit):                 min %8s   mean %8s   per 1,000 projects", stock.best, stock.mean),
 		fmt.Sprintf("  plugin world (the type enabled, described; 3 units/project): min %8s   mean %8s   per 1,000 projects", pluginWorld.best, pluginWorld.mean),
-		fmt.Sprintf("  sweep tick cadence (defaultSweep, settings.go): %s", defaultSweep),
+		fmt.Sprintf("  sweep tick cadence (defaultSweep, settings.go): %s; the quiet line a quiet box asserts (a quarter of it): %s", defaultSweep, scanQuietLine),
+		fmt.Sprintf("  host load (1 min): %s; the probe: %s before, %s between the legs", load, before.probe.Round(time.Millisecond), middle.probe.Round(time.Millisecond)),
 	}
 	report := strings.Join(lines, "\n")
 	t.Log(report)
@@ -723,5 +987,32 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 		if err := os.WriteFile(path, []byte(report+"\n"), 0o600); err != nil {
 			t.Fatalf("write the scan report: %v", err)
 		}
+	}
+
+	// THE PIN: the plugin world's verdict after the cost line; then both
+	// verdicts apply together, so one line carries both worlds' readings.
+	// A failure (a quiet box, twice) outranks a skip: a box that read
+	// busy under one leg and quiet under the other is judged by the
+	// quiet leg.
+	pluginVerdict := scanPinVerdict(t, "plugin", pluginWorld, middle, readBox(), before, func() (scanSample, boxReading) {
+		s := measure("the plugin world, again")
+		return s, readBox()
+	})
+	var skips, fails []string
+	for _, v := range []pinVerdict{stockVerdict, pluginVerdict} {
+		if v.msg == "" {
+			continue
+		}
+		if v.skip {
+			skips = append(skips, v.msg)
+		} else {
+			fails = append(fails, v.msg)
+		}
+	}
+	switch {
+	case len(fails) > 0:
+		t.Fatalf("%s", strings.Join(fails, "; and "))
+	case len(skips) > 0:
+		t.Skipf("%s", strings.Join(skips, "; and "))
 	}
 }
