@@ -935,11 +935,15 @@ _docs-screenshots-ensure:
 # Tier-2 race battery (everything at -race with coverage; the slowest
 # wall-clock IT families carved out — the tier's valve) + web vitest +
 # build + thin + the strict docs build (design 9.1 of add-test-strategy:
-# the gate a lane runs must compile what the generators emit now). CI's
-# PR gate (ci.yaml maps PRs here).
+# the gate a lane runs must compile what the generators emit now) + the
+# two cheap checks after it: the skill links, and the quarantine checker
+# (design 7.4 and the journey-battery spec, which place it in Tier 2;
+# the final review's F3 found it in `_web-test` alone, 0.15 s). CI's PR
+# gate (ci.yaml maps PRs here).
 [group('verify')]
 _ci: fmt lint _test-tier2 _web-vitest build _build-thin _docs-build
     @bash scripts/check-skill-links.sh
+    @bash scripts/check-quarantine.sh
 
 # Web vitest only — the Tier-1/2 web slice (the FULL web gates stay in
 # _web-test / Tier 3).
@@ -1849,13 +1853,59 @@ visual what="": _journey-serve
 # wrong reason); then `git status --porcelain` in the clone: the
 # generators rewrite the tracked reference pages, so a page the landing
 # forgot to regenerate shows as drift and the leg fails naming the file.
+# THE LEG HOLDS ITS CLONE (law L5, the final review's F2): a descriptor
+# on <clone>/.git/leg.lock, flocked for the leg's whole life, its pid
+# written into it, so the sweep below (_battery-docs-sweep) can tell a
+# DEAD leg's clone from a LIVE one's by a fact and not by the clock.
 # The clone is removed on every exit path (a trap: a gate leaves no state
 # behind). Cost: about three minutes on a quiet box (the advisor's
 # estimate); the leg prints its measured wall time.
 # Usage: just battery-docs [SHA] (default HEAD): the committed tree's
 # docs build in a local clone, dependencies offline, then the drift check.
+#
+# THE SWEEP the leg opens with: a clone under $TMPDIR named
+# battery-docs.* is removed only when TWO facts agree, its age over two
+# hours (a dead leg's clone reaches it; a live one's is minutes old, the
+# leg prints its wall time) AND its lock taking `flock -n` (no process
+# holds it: the leg that made it is gone). The lock is the ownership
+# fact; the age, a second condition. A live leg blocked over two hours
+# (on the docs build's own lock, behind a hung holder) keeps its clone:
+# the sweep leaves a locked directory WHATEVER its age and says so with
+# the pid in its lock; a fresh one is left by its age and said too; a
+# clone with no lock file was never locked by a leg (made before the
+# lock, or by hand): unlocked, removable. Every decision is printed.
+# No recipe or script ever removes a lock file (the inode is the lock:
+# the race slot's rule, design 17.2).
 [group('verify')]
-battery-docs SHA="":
+_battery-docs-sweep:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    for old in $(find "$TMPDIR" -maxdepth 1 -type d -name 'battery-docs.*' 2>/dev/null | sort); do
+        lock="$old/.git/leg.lock"
+        held=0 # the lock takes: no process holds it (or no lock file: no leg ever locked this clone)
+        if [ -e "$lock" ]; then
+            flock -n "$lock" -c true 2>/dev/null || held=$?
+        fi
+        if [ "$held" -eq 1 ]; then
+            holder=$(head -n1 "$lock" 2>/dev/null | tr -d '[:blank:]')
+            echo "battery-docs: left $old: its lock is held (pid ${holder:-not yet written}): a live leg, never swept whatever its age"
+            continue
+        fi
+        if [ "$held" -ne 0 ]; then
+            echo "battery-docs: left $old: its lock could not be read (flock exit $held): nothing done"
+            continue
+        fi
+        mtime=$(stat -c %Y "$old" 2>/dev/null) || continue # gone meanwhile: nothing left to decide
+        if [ $(( $(date +%s) - mtime )) -le $((120 * 60)) ]; then
+            echo "battery-docs: left $old: under two hours old (the sweep's age; a live leg's clone is minutes old), and no leg holds its lock"
+            continue
+        fi
+        rm -rf "$old" && echo "battery-docs: removed the stale clone $old (over two hours old, unlocked: no leg holds it)"
+    done
+
+[group('verify')]
+battery-docs SHA="": _battery-docs-sweep
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "$TMPDIR"
@@ -1866,17 +1916,25 @@ battery-docs SHA="":
         exit 2
     fi
     # A KILLed leg cannot run its trap and leaves its clone behind (its
-    # review's finding), and no later run would name it. Clones over two
-    # hours old are swept here, each removal printed: a live leg's clone
-    # is minutes old, never swept.
-    for old in $(find "$TMPDIR" -maxdepth 1 -type d -name 'battery-docs.*' -mmin +120 2>/dev/null); do
-        rm -rf "$old" && echo "battery-docs: removed the stale clone $old (over two hours old)"
-    done
+    # review's finding). The sweep above (a dependency of this recipe)
+    # removes such a clone once it is over two hours old AND unlocked.
     d="$(mktemp -d "$TMPDIR/battery-docs.XXXXXX")"
     trap 'rm -rf "$d"' EXIT
     started=$SECONDS
     echo "battery-docs: $full (a local clone under $d, removed on exit)"
     git clone --local --quiet --no-checkout . "$d"
+    # THE LEG'S LOCK, held to the end: under .git, where the drift check's
+    # `git status --porcelain` never lists it. Opened AFTER the clone (git
+    # refuses a directory that is not empty; the seconds between mktemp
+    # and this line are covered by the sweep's age condition, a clone is
+    # swept only over two hours old), on a descriptor opened without
+    # truncation, the leg's pid written into the file for the sweep's
+    # line. The descriptor is inherited by the leg's children on purpose:
+    # a child of the build that outlives the leg keeps the lock, and its
+    # clone is kept with it (the safe direction; the race slot's rule).
+    exec 9<>"$d/.git/leg.lock"
+    flock -n 9 || { echo "battery-docs: $d: its lock is held by another process, which a directory mktemp just made cannot be: nothing done, the directory left" >&2; exit 1; }
+    echo $$ >&9
     git -C "$d" checkout --quiet --detach "$full"
     if ! (cd "$d/web" && pnpm install --offline --frozen-lockfile); then
         echo "battery-docs: the web install failed (pnpm install --offline --frozen-lockfile in web/ of the clone: a package outside the machine's store; no network fallback by design)" >&2

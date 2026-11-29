@@ -10,8 +10,9 @@
 #
 # THE CONTRACT OF A ROW:
 # - a comment DIRECTLY ABOVE the entry (no blank line between) states
-#   the load sensitivity the package cannot shed (its oracle is a time)
-#   and cites the saturated run that showed it: `just test-saturated`,
+#   the load sensitivity the package cannot shed (its oracle is a time,
+#   or a cost the package cannot shed, each row saying which) and cites
+#   the saturated run that showed it: `just test-saturated`,
 #   its log under $TMPDIR;
 # - the path names a directory of the module that the parallel sweep
 #   runs (an entry naming no directory, or no sweep package, fails the
@@ -31,9 +32,10 @@
 #   row would run twice.
 #
 # No test is skipped by the manifest: a named package runs in full.
-# The manifest starts EMPTY. A row is added only by the change that
-# shows the test red under the rig after the shapes of design section 5
-# were applied, and removed by the change that makes it hold.
+# The manifest STARTED EMPTY; its rows name which of the two each is. A
+# row is added only by the change that shows the test red under the rig
+# after the shapes of design section 5 were applied, and removed by the
+# change that makes it hold.
 
 
 # internal/auth: COST, not a time oracle. Every test migrates a fresh SQLite

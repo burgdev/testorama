@@ -11,9 +11,24 @@
 #                   file (a port-holder branch, which reads the pid from
 #                   `ss`); the same check and the same stop
 #   <expected-exe>  the executable that site starts, made absolute with
-#                   readlink -f here: a server site passes its own
+#                   readlink -m here: a server site passes its own
 #                   binary, $(pwd)/<dir>/testorama; the SSE capture
-#                   passes "$(readlink -f "$(command -v curl)")"
+#                   passes "$(readlink -f "$(command -v curl)")" (curl is
+#                   installed, so -f is exact there)
+#
+# WHY -m AND NOT -f FOR THE EXPECTATION: `readlink -f` needs every
+# component but the last to EXIST, and a fresh checkout has none of
+# `.journey/`, `.demo/` or `bin/` until its recipe has run, so -f failed
+# there, the script printed its usage and exited 2, and `just
+# journey-clean`, `just dogfood-clean` and `just demo clean` all exited 2
+# on a fresh clone (the final review's F1, a regression of c02d500f; at
+# 54d967f0 the recipes exited 0). `readlink -m` only canonicalises: it
+# needs no existing component, and its result is exactly what
+# /proc/<pid>/exe would name the day the binary stands there (the same
+# absolute, symlink-resolved path), so the comparison at the heart of the
+# check is unchanged; a path that does not exist simply matches no live
+# executable, and the pidfile of a site that never ran is absent anyway
+# (the no-such-file line).
 #   <argv-marker>   optional: a string that must appear in the pid's
 #                   command line (/proc/<pid>/cmdline) once the
 #                   executable matched: the watcher is the demo binary
@@ -104,14 +119,14 @@ if [ "${1:-}" = "--pid" ]; then
 	subject="pid $2 (no pidfile: a port holder)"
 	who=it
 	pid=$2
-	expected=$(readlink -f -- "$3") || usage
+	expected=$(readlink -m -- "$3") || usage
 	marker=${4:-}
 else
 	[ $# -ge 2 ] && [ $# -le 3 ] || usage
 	subject="$1"
 	who=""
 	pidfile=$1
-	expected=$(readlink -f -- "$2") || usage
+	expected=$(readlink -m -- "$2") || usage
 	marker=${3:-}
 fi
 
