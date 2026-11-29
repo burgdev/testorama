@@ -701,7 +701,7 @@ THE HAND-OFF OF `usage_perf_test.go` (2026-11-29): `fix-ops-budget-race-pin`
 owns that file until it lands (its build pair and the storage view's
 4 s guard made a record-and-skip under the detector, `:160` to `:197`);
 lane 3 takes it over at its start and re-reads its two citations here
-(`:94`, `:186`), shifted by the lines that change adds. The two new files of
+(`:101`, `:206`, the lines after the pin's change landed). The two new files of
 that change, `usage_perf_race_test.go` and `usage_perf_norace_test.go`, are
 lane 3's with the rest of the package's tests: they are never routed (they
 open no database).

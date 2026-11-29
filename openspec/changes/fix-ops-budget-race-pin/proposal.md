@@ -76,9 +76,9 @@ that cannot complete, so it is finished first.
 `internal/ops/usage_perf_test.go`, `internal/ops/usage_perf_race_test.go`
 (new), `internal/ops/usage_perf_norace_test.go` (new). `usage_perf_test.go`
 is in the template fixture's lane 3 zone (add-db-template-fixture, design
-10, ZONE O: its `:94` and `:186`). That lane is spec'd, not running. This
+10, ZONE O: its `:101` and `:206`). That lane is spec'd, not running. This
 change owns the file until it lands, then hands it to lane 3; the hunks
-are disjoint (this change touches `:160` to `:178`), lane 3's citations
+are disjoint (this change touches `:160` to `:197`), lane 3's citations
 shift by the lines added here, and the master re-reads them at the
 hand-off (recorded in the fixture's design 10).
 
