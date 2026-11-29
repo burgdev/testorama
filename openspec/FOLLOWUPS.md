@@ -948,23 +948,30 @@ tests' owner's change; (3) `TestLeaseRefreshDelaysTimeoutFinish`
 timeout finish, lifecycle = finished`, a timing red under load in the
 live package. Behind the open tasks.
 
-## The lint recipe falls through to vet on lint failure: twenty findings hidden from the lane gate
+## The lint recipe falls through to vet on lint failure: three hundred findings and more hidden from the lane gate
 
 The gates of add-test-strategy (2026-11-29, `$TMPDIR/ats-gates-check.log`):
 `justfile`'s `lint` recipe reads `command -v golangci-lint >/dev/null &&
 golangci-lint run ./... || go vet ./...`: the OR was written for "linter
 not installed", but it also catches a lint FAILURE (golangci-lint exits 1 on
-findings), so the recipe runs `go vet` and the leg is green. The gate's own
-log holds twenty findings it never counted: three `bodyclose`
-(`internal/commands/tus.go:359`, `:376`, `internal/commands/verbosity_test.go:422`)
-and seventeen `contextcheck` (`internal/auth/middleware.go:441`,
-`sessions.go:305`, `:309`, `:320`, `internal/commands/watch.go:464`, `:479`,
-`:498`, `internal/live/bridge.go:153`, `internal/offline/offline.go:213`,
-`internal/ops/oneshot.go:152`, `internal/query/tree_cache_test.go:109`, and
-the rest in that log's first forty lines). The same class as the final
-review's third finding (a gate leg that never ran). THE FIX, two steps: (1)
-the recipe: `if command -v golangci-lint >/dev/null; then golangci-lint run
-./...; else go vet ./...; fi`, so only a missing linter reaches vet; (2) the
-twenty findings, each judged (fix, or a scoped `//nolint` with its reason).
-Step (1) turns the lane gate red until step (2) lands, so they ship together,
-behind the open tasks.
+findings), so the recipe runs `go vet` and the leg is green. The same class
+as the final review's third finding (a gate leg that never ran).
+CORRECTED the same day: the first reading of the log counted its first
+sixty lines and said twenty. The whole block holds 332 printed findings and
+MORE, since five linters are capped at the linter's default of 50 apiece:
+`unused` 50+, `staticcheck` 50+, `gosec` 50+, `errcheck` 50+,
+`contextcheck` 50+, `noctx` 30, `ineffassign` 23, `errorlint` 13,
+`nolintlint` 5, `sqlclosecheck` 3, `rowserrcheck` 3, `bodyclose` 3, `govet`
+2; by area `internal/server` 80, `cmd/testorama` 46, `internal/query` 32,
+`examples/synthetic` 25, `internal/commands` 23, `internal/triage` 20,
+`internal/importfmt` 18, `internal/snapshot` 15; 159 in product code and 173
+in tests. The strict set was enabled on 2026-11-06 (`.golangci.yml`,
+"Security gates SG-1"), and the recipe has hidden its findings since; the
+honest committed-tree battery has been red at the lint since. THE FIX, two
+steps: (1) the recipe: `if command -v golangci-lint >/dev/null; then
+golangci-lint run ./...; else go vet ./...; fi`, so only a missing linter
+reaches vet; (2) the debt, each finding judged (a fix, or a scoped
+`//nolint` with its reason), split by linter class and zone so that lanes do
+not meet in a file. Step (1) alone turns every lane's gate red at once with
+330+ findings, so the order of the two steps is the advisor's question; both
+are the first item of the ledger's phase, the gates' own defects.

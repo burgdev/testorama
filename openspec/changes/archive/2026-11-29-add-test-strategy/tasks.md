@@ -1119,9 +1119,11 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       and the page's own build (task 1.1). THE LINT LEG: the recipe
       `lint` reads `golangci-lint run ./... || go vet ./...`, so a lint
       FAILURE falls through to vet and the leg is green; the gate's own
-      log holds twenty findings it never counted (three `bodyclose`,
-      seventeen `contextcheck`), every one older than this change;
-      ledgered with its two-step fix. THE SATURATED RUN: task 3.6's
+      log holds the lint block it never counted, 332 findings printed and
+      more (CORRECTED the same day: the first reading counted the log's
+      first sixty lines and said twenty; five linters are capped at 50),
+      every one older than this change; ledgered with its fix. THE
+      SATURATED RUN: task 3.6's
       record (57 packages ok, one red, the ledgered detector flake; the
       legs after the sweep not reached). THE VALIDATION:
       `openspec validate add-test-strategy --strict` ends `Change
@@ -1129,7 +1131,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       VOCABULARY GATE: `vocab: OK`, 2,883 files walked, no stray word
       outside the allowlisted legacy. OWED, then: open question 13 (the
       web red set), open question 14 as widened (the battery's ceiling),
-      the lint recipe's fix with its twenty findings, and the three
+      the lint recipe's fix with its 332 findings and more, and the three
       load-class reds; the oracle "green" waits on them, and the lane
       gate is red on this box until they are ruled.)
 - [x] 8.2 A fresh-context OPUS code review (the kill paths and the
@@ -1155,9 +1157,9 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       lane gate on a clone of `1974fc75` (task 8.1's record); the
       committed-tree battery, `just check committed-full`, on a clone of
       `84291c69` (`$TMPDIR/ats-battery-final.log`): build green, vet
-      green, LINT RED at twenty findings every one older than this
-      change (the honest leg; the lane gate's recipe hides the same
-      twenty; ledgered with its fix), stopped there, no test run in it;
+      green, LINT RED at 332 findings printed and more, every one older
+      than this change (the honest leg; the lane gate's recipe hides the
+      same block; ledgered with its fix), stopped there, no test ran in it;
       `just battery-docs` green at `42aa0f89` and `bee7c6b5` (the docs
       leg under its lock); the web gates' state is open question 13's.
       THE ARCHIVE: the deltas synced into the main specs (`ci-release`

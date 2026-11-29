@@ -1581,10 +1581,11 @@ changed:
   widened) and reddened four tests under load (three outside this
   change's zones, ledgered; the fourth this change's own, fixed
   `84291c69`); the legs after the battery did not run; the lint recipe
-  fell through to vet and hid twenty findings (ledgered with its fix).
+  fell through to vet and hid the lint block, 332 findings printed and
+  more (ledgered with its fix; the count corrected the same day).
 - The committed-tree battery (task 8.2, `$TMPDIR/ats-battery-final.log`):
-  build green, vet green, LINT RED at those twenty findings, every one
-  older than this change; stopped there, no test run in it.
+  build green, vet green, LINT RED at that block, every one older than
+  this change; stopped there, no test run in it.
 - This change's own oracles are green on the record: every task's DONE
   note carries its lines, and each landing had its review by mutation.
 
@@ -1596,8 +1597,8 @@ changed:
   gate's run to the battery's (six packages cut at twenty minutes):
   tasks 3.6, 8.1.
 - The serial leg's first real run under the rig: tasks 2.3, 3.6.
-- The lint recipe's fall-through to vet, with its twenty findings: the
-  ledger.
+- The lint recipe's fall-through to vet, with its 332 findings and more:
+  the ledger, the first item of the gates' own defects.
 - Three load-class reds outside the zones (the engine's goja golden and
   its isolation test, the live package's lease test): the ledger.
 - Task 3.0: a fixture test of the walk leg on a build-ignored file,
