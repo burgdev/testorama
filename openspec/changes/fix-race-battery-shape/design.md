@@ -269,7 +269,10 @@ internal/triage 45m
   full import path: `grep -vxF` with THE MODULE-PREFIXED ENTRIES as
   the pattern file, built after the guards (`module=$(go list -m)`;
   `printf '%s\n' "$heavy" | sed "s|^|$module/|"`, the serial
-  manifest's two lines, `justfile:250` and `:266`). The prefixing is
+  manifest's two lines, `justfile:250` and `:266`; THE PATHS ALONE,
+  the ceiling stripped before the prefixing, since a pattern of
+  `<prefixed path> <ceiling>` never matches `-x`: the code review's
+  ruling). The prefixing is
   the step the design owes: the entries are the path without the
   module prefix (`internal/triage`, section 4.2) while `go list ./...`
   prints `github.com/burgdev/testorama/internal/triage`, so with bare
@@ -291,14 +294,18 @@ internal/triage 45m
   `-coverprofile="$TMPDIR/heavy-<package>.cover" -covermode=atomic`,
   `<package>` the package path with its slashes replaced by
   underscores (`heavy-internal_triage.cover`, the battery logs' own
-  naming: a slash would make a directory the merge's glob cannot
-  cross). NOT the server battery's `btmp` (`TESTORAMA_BATTERY_TMPDIR`,
+  naming: a slash would make a directory). NOT the server battery's `btmp` (`TESTORAMA_BATTERY_TMPDIR`,
   `justfile:428`): that directory is the shards' and is read after
-  the heavy step. The merge step (`justfile:429` to `:430`) adds
-  `for f in "$TMPDIR"/heavy-*.cover; do [ -e "$f" ] || continue; tail
-  -n +2 "$f"; done` after the shards' loop, skipping each heavy
-  profile's `mode: atomic` header as it does for the shards, and
-  skipping an unmatched glob when the manifest is empty (O6), so the
+  the heavy step. The merge step (`justfile:429` to `:430`) adds,
+  after the shards' loop, a loop OVER THE ROWS THIS RUN HELD
+  (`while read -r pkg _; do f="$TMPDIR/heavy-${pkg//\//_}.cover";
+  [ -e "$f" ] || continue; tail -n +2 "$f"; done <<<"$heavy"`),
+  NEVER A GLOB over `$TMPDIR` (RULING, the code review's item: that
+  root is shared by every worktree of the machine and nothing removes
+  an old profile, so a removed row's stale file would stay in the
+  total forever, silently), skipping each profile's `mode: atomic`
+  header as it does for the shards, and a missing profile when the
+  manifest is empty (O6), so the
   printed total stays the total of every package (the
   "Coverage in Tier 2" law; a row dropped from the sweep must not drop
   from the total). O5 is the proof. `_test-full` has no coverage and

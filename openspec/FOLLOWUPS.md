@@ -1064,3 +1064,16 @@ budget is now a corpus budget with a 2 s match timeout, so that proof ended
 remains is the on-demand `BenchmarkKeyReference` (default `Limits{}`, failing
 on any error). Owed: a gate for the production timeout, in the engine tests'
 owner's change. Behind the open tasks.
+
+## Two concurrent race batteries write their profiles under one shared temporary root
+
+Found by the code review of fix-race-battery-shape (2026-11-29): the
+batteries' coverage profiles (`cover-rest.out`, the shards', the heavy rows')
+live under `$TMPDIR`, one directory for every worktree of the machine, so
+two batteries holding the two slots at once overwrite each other's files;
+the total printed by whichever merges last is then neither run's. The
+design chose `$TMPDIR` for the heavy rows' profiles, and the stale-file half
+of the class is closed by this change (the merge reads the rows the run
+held, never a glob); the concurrent half is `cover-rest.out`'s pre-existing
+class and stays. Answered, if ever wanted, by a per-run profile directory
+under `$TMPDIR`. Behind the open tasks.
