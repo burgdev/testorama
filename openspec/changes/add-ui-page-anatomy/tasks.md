@@ -283,7 +283,12 @@ cross-surface pass (task 5).
    D9 is F's (task 4.F): P touches neither.
 
 - [ ] 2. ZONES A1, A1b AND B (beside each other; design 6). All three
-      wait for P's landing and for `quarantine-web-red-set`.
+      wait for P's landing, for `quarantine-web-red-set`, and for the
+      landing of `fix-web-red-set`'s lanes H, X and U (its tasks 1, 9,
+      10 and 11: `defectsWorkflows.spec.ts`, `defectsPattern.spec.ts`,
+      `defectsRoute.spec.ts`, `caseCollab.spec.ts`). The closeout (task
+      6) reads the count under this change's own owner too, zero or
+      ledgered.
    **2.A1, Test runs (the List master).** `TestRunsView.vue` onto
       `TorPageHeader` (the count through `count`, the toolbar into
       `actions`, the "No test runs yet" title, "Show hidden" as an
