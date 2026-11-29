@@ -902,6 +902,8 @@ _check-committed:
 # not parse.
 # Lint: golangci-lint against the baseline (go vet, the reduced leg, when the linter is absent)
 [group('verify')]
+# Needs jq: the baseline script reads the linter's JSON with it.
+
 lint:
     #!/usr/bin/env bash
     set -euo pipefail

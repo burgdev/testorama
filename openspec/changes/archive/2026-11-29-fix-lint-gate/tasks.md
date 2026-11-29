@@ -175,7 +175,7 @@ quoted only inside backticks, and is better described.
       owed (read so, never silently), and its race leg's reds read as
       `fix-race-battery-shape`'s BEFORE red (the six cuts at 20 m and
       the two reds under load, named with their lines in the task
-      note), never silently.
+      note), never silently. (THE SONNET REVIEW OF RECORD, 2026-11-29, after the quota returned: by mutation in a clone at b90a1794, every oracle as the spec says: green at 2487 in 193 with the keys summing to 2487; M1 red naming the new key; M2 red "counted 2, recorded 1"; M3 red "fell without the file being lowered"; M6 a dashed directive refused with nothing linted; M7 the reduced leg printing itself; M9 five linters on one line all counted; M10 exit 2; write refusing a rise, lowering counts, dropping stale keys, its Born and Regenerated lines, the birth; the pin reading the committed file with the variable exported to a nonexistent path, the battery stopped by its pid tree; the root probe reading its own tree from an extract inside the clone; the 33 directives with their code identical and reasons intact; the config rulings carried; both spec records present. FIX-FIRST on ONE item: the page's citations stale by the battery's landing, already folded by the master at c61bdac1 before this review's clone was made. Rulings: jq lawful, with one optional line that just lint needs it, added; the dead forbidigo rule recorded; the thirty unused-by-ruling directives left for fix-lint-mechanical.)
 - [x] 9. THE MASTER LANDS AND THE BASELINE IS BORN (zones A to E by
       strict pathspec; then zone C's file, the master alone). The code
       lands; on the committed tree the master runs `bash
