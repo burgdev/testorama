@@ -27,6 +27,9 @@ SHALL keep its behaviour.
 - **WHEN** the registry is read with `filter=title~=card` and again
   with `q=card`
 - **THEN** both responses list the same defect ids in the same order
+  (the two SERVER reads of the defect feed: the suggestion and the
+  mute rows are the client's pass, the web-ui-defects delta's scenario
+  "Bare words keep the suggestions and the mutes")
 
 #### Scenario: A title term composes with the structured terms
 

@@ -69,7 +69,8 @@ own anatomy).
 - **WHEN** the report renders (bare or under the shell)
 - **THEN** the left pane's run title is the page h1, and the overview's
   own title is a kept parity site: not swapped by lane E and never a
-  law finding
+  law finding; its parity is lane E's to check against the awesome
+  pair and to write up (design 9's ruling, task 4.E)
 
 ### Requirement: The Workspace right pane is a sheet below 1024, never a stack
 
@@ -147,10 +148,33 @@ secondary text color with `.tor-nums`.
 at `--tor-text-md`/600 on both levels: level 1 renders the page h1,
 level 2 an h2 of the same size, never larger. It SHALL take props
 `title`, `level`, `count`, `back` (`{ label, to }`, a `RouterLink`
-reading "‹ label") and `live` (the one `TorLiveDot`), and a slot
-`actions` holding at most one `TorToolbarMore`. The Settings family's
-topic headings SHALL use level 2 (an h2 above the `TorSection`
+reading "‹ label") and `live` (the one `TorLiveDot`), a slot `nav` and
+a slot `actions` holding at most one `TorToolbarMore`. At level 1 it
+SHALL render TWO rows, the master's form: the top row (`back` and `nav`
+at the left, a spacer, the `TorLiveDot` and `actions` at the right)
+and the title row beneath (the h1 with its count); an empty `nav`
+SHALL render nothing, so a pane with no back link and no verb leads
+with nothing. At level 2 it SHALL render the one title row. Cases'
+"Flat" control is the Group by control, so it SHALL leave the pane
+head for the `TorFilterBar`'s `quick` slot at every tier (reading
+"Group by: Flat" or "Group by: By package"), and its "Show hidden"
+toggle SHALL stay on the top row in `actions` (at the wide tiers
+beside the live dot; the one item of the top row's `TorToolbarMore` at
+the compact tier). Defects SHALL adopt the two rows (task 2.B): its
+live dot, expand and more controls on the top row, which leads with
+nothing, and the h1 with its count on the title row. The Settings
+family's topic headings SHALL use level 2 (an h2 above the `TorSection`
 sub-sections).
+
+#### Scenario: The two rows across the Workspaces
+
+- **WHEN** the report, Cases and Defects render their level-1 headers
+  side by side after their lanes
+- **THEN** each h1 sits at the same y under a top row holding the live
+  dot and the controls; Cases' Group by control reads in its
+  `TorFilterBar`'s `quick` slot and its "Show hidden" toggle on the
+  top row; Defects' top row leads with nothing and its count sits with
+  the h1
 
 #### Scenario: The back slot
 
@@ -219,32 +243,54 @@ geometry.
 ### Requirement: TorListRow
 
 `ui/TorListRow.vue` SHALL be a slot container (`status`, `id`,
-`title`, `meta`, `counts`, `actions`) with no fixed order: the host
-decides the order. It SHALL take props `selected` (the shared
-`.tor-row-on` band and the 2px inset accent in `--tor-row-accent`),
-`href` (the row is the link; ids inside are `action="none"`),
-`dense`, and `as` (`li` by default; `tr` renders the slots as `td`
-cells). From 1024 it SHALL read `--tor-row-height`; below 1024 it
-SHALL render the two-line form (status, title and meta on the first
-line; counts and chips on the second; hairline separators; no
-horizontal scroll). Its `meta` and `id` slots SHALL read
-`--tor-text-min`. It SHALL state its two heights in its chapter (the
-one-line `--tor-row-height` and the two-line form's height) so a
+`title`, `meta`, `counts`, `actions`) with no fixed order and no fixed
+line form: the host decides the order AND assigns each slot to a line
+(one line or two, at every tier; the chapter names the binding). It
+SHALL take props `selected` (the shared `.tor-row-on` band and the 2px
+inset accent in `--tor-row-accent`), `href` (the row is the link; ids
+inside are `action="none"`), `dense`, and `as` (`li` by default; `tr`
+renders the slots as `td` cells). A List table's `as="tr"` row SHALL
+read `--tor-row-height` on one line at 1024 and up, and below 1024 the
+List table's body SHALL render as the two-line form (status, title and
+meta on the first line; counts and chips on the second; hairline
+separators; no horizontal scroll): this tier switch is the List
+tables' only. A Workspace row (`as="li"`, the default) SHALL keep its
+host's line form at every tier and SHALL NOT switch. No file outside
+`ui/TorListRow.vue` SHALL set a row's height: the two-line height is
+the primitive's, carried as the chapter names (a floor of 36px, the
+Cases row's, and a taller two-line row by the primitive's own size,
+never a rule in the host file). Its `meta` and `id` slots SHALL read
+`--tor-text-min`. It SHALL state BOTH heights in its chapter so a
 virtualized host passes the tier's value as `useVirtualList`'s
-`estimate`.
+`estimate`: the one-line height (`--tor-row-height`: 34px at the root,
+32px inside `.tor-type-v1`) and the two-line heights read from the
+Workspace rows today (the Cases row, `min-height` 36px with a measured
+pitch of 38px; the defect row, 52px at 1024 and up and 44px at the
+compact tier).
 
 #### Scenario: A defect row keeps its order
 
-- **WHEN** `RegistryRow.vue` renders on `TorListRow`
+- **WHEN** `RegistryRow.vue` renders on `TorListRow` at 1440 and again
+  at 390
 - **THEN** the row reads the id chip first, then the state word, count
-  and age, with the title on the second line, as its recorded ruling
+  and age, with the title on the second line, as its recorded ruling,
+  on two lines at both widths (its line form is its host's)
 
 #### Scenario: The narrow form
 
 - **WHEN** a List body renders at 820 after its lane
-- **THEN** each row reads status, title and meta on one line and the
-  counts on the next, with a hairline between rows and no horizontal
-  scrollbar on the table's container
+- **THEN** the table has become two-line rows: each reads status, title
+  and meta on the first line and the counts on the next, with a
+  hairline between rows and no horizontal scrollbar on the table's
+  container; the same table at 1440 reads one line at `--tor-row-height`
+
+#### Scenario: A Workspace row never switches
+
+- **WHEN** the Cases list and the registry render at 1440, 820 and 390
+  after their lanes
+- **THEN** their rows read two lines at every width (the name over the
+  `fn:` line; the id line over the title), and no tier changes their
+  line form
 
 #### Scenario: A table keeps its rows
 
@@ -707,8 +753,9 @@ same title row (a second page menu).
 
 #### Scenario: The board after its lane
 
-- **WHEN** the board renders its `TorPageHeader` with Edit in the
-  actions slot and no `TorToolbarMore`
+- **WHEN** the board renders its `TorPageHeader` with the title, the
+  meta and the count, no `actions` slot (the one Edit is the strip's)
+  and no `TorToolbarMore`
 - **THEN** L33 passes, and the active tab's own menu (inside the
   strip) is not flagged
 

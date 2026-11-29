@@ -32,9 +32,9 @@ never a refresh without its diffs). The implementation model is the
 ux-designer model (glm-5.4 with vision) with the before sheets open
 beside the after (design 8); the code review is by mutation (sonnet;
 opus for P and for C's third step); the UI review reads the before and
-after sheets (the fallback with vision first while the quota is out;
-the opus UI review owed on the record); the closeout is the opus
-cross-surface pass (task 5).
+after sheets, by opus BEFORE the lane lands (the fallback with vision
+may pre-read, and no lane lands with its opus UI review owed); the
+closeout is the opus cross-surface pass (task 5).
 
 - [x] 0. THE SPEC REVIEW (no zone; this change's four files): the
       fallback's verdict first (the design consultant's model with
@@ -71,6 +71,27 @@ cross-surface pass (task 5).
       consultant's mouth, the save model BLOCKED for the owner's. THE
       OPUS REVIEW IS OWED on the record against the same briefs
       (_work/briefs/spec-review-ui-anatomy.md and its four re-reviews).)
+
+      (THE OPUS REVIEW OF RECORD, 2026-11-29, after the quota returned at
+      23:00: CONFIRMED all six rulings, the dark and 820 re-check PAID;
+      FIX-FIRST on six items, folded in round five by a GLM lane: (1) R-U3
+      keeps the client text pass over suggestion and mute rows, with the
+      owner's words of 2026-11-16 verbatim; (2) the Board's Edit stays in
+      the strip, out of the header; (3) TorListRow's line form is the
+      host's choice, the tier switch List tables' only; (4) TorPaneHeader's
+      two-row form, a nav slot, Defects adopts it; (5) the glance's seventh
+      question scoped to the list-selection panes, an eighth on the status
+      word, both roles' cells; (6) an opus UI review before each lane lands,
+      a fallback pre-read allowed; the nit, ONE shell SHALL render. THE
+      MASTER'S RULINGS on the lane's three points: the client pass reads
+      each bare word as its own term, ACCEPTED, since the owner's both
+      means the bar's words mean one thing over titles, suggestions and
+      mutes alike, and the whole-string phrase was the first build's
+      accident, not a ruling; Show hidden stays on the pane head's top row
+      and in the compact more menu, ACCEPTED, a role-gated toggle is what
+      a phone drops off a scrolling quick row; the overview title goes to
+      lane E against the Allure pair, as the design says. A FRESH OPUS
+      RE-REVIEW OF THE FOLD is owed before task 1 opens.)
 - [ ] 1. ZONE P (the primitives, alone first; design 6, row P). The
       master opens it after task 0's verdict. In order, each step its
       own commit by pathspec:
@@ -96,7 +117,7 @@ cross-surface pass (task 5).
       are the evidence). ORACLE:
       the styleguide cells of the six primitives in both themes at
       390 and 1440, both tiers of the glance (the fallback with
-      vision, then opus); `designSystemLaw.spec.ts` green (L9, L13,
+      vision may pre-read; opus reads before the lane lands); `designSystemLaw.spec.ts` green (L9, L13,
       L14, L5); `bash scripts/token-lint.sh` green; the component
       tests green with a mutant each (a prop removed, the count
       mispluralized, a second `TorFilter` in the bar, a hand row
@@ -275,7 +296,7 @@ cross-surface pass (task 5).
    it does not); the manifest checks of design 7. Review tiers:
    opus code review (steps 2 and 6), sonnet by mutation (the rest);
    the UI review on the styleguide cells and `list-1` (the fallback
-   with vision first; opus owed). Visual baselines: the styleguide
+   with vision may pre-read; opus reads before the lane lands). Visual baselines: the styleguide
    suite's twenty-four new baselines; the key views unchanged in P (the
    `runs` baseline changes: the filter moved; its diff images in the
    report, then `just visual update`). NOT IN P: the stray "0" at
@@ -337,7 +358,8 @@ cross-surface pass (task 5).
       mounted row count stays near the viewport's: a component test
       on the table); the visual baselines `runs-*` changed with their
       diffs, then refreshed. Sonnet by mutation; the UI review on the
-      pairs (fallback first, opus owed).
+      pairs by opus before the lane lands (the fallback with vision may
+      pre-read).
    **2.A1b, Milestones.** `MilestonesView.vue` onto `TorPageHeader`
       (D9: the count "2 milestones" from the prop, the description
       into the one-line `description` slot, the tabs under the
@@ -367,8 +389,9 @@ cross-surface pass (task 5).
       both themes: the title at the same y as Test runs', the count
       under it, no sideways scroll, the two-line rows; the visual
       baselines `milestones-*` changed with their diffs, then
-      refreshed. Sonnet by mutation; the UI review on the pairs
-      (fallback first, opus owed).
+      refreshed. Sonnet by mutation; the UI review on the pairs by
+      opus before the lane lands (the fallback with vision may
+      pre-read).
    **2.B, Defects.** FIRST the Go sub-zone, in the files design 6
       names (`fields.go`, `compile.go`, `triage/defects.go`, and the
       tests by name `internal/query/defects_test.go` and
@@ -404,9 +427,27 @@ cross-surface pass (task 5).
       (the field removed: red). THEN the UI: the one `TorFilter` in a `TorFilterBar`
       (`RegistryLane.vue:882`'s bar gone), the quick row and the
       status capsules (`TorStatusCounts`) in the bar's slots (D3),
-      the registry's count line "4 defects · 2 open · 2 suggested"
-      through `TorPaneHeader`'s `count`/`meta`, `RegistryRow.vue` onto
-      `TorListRow` with the owner's id-first order (D5), the
+      THE CLIENT TEXT PASS (the opus review of record, item 1):
+      `DefectsView.vue:295` to `:297`'s `filterRows` today removes
+      every suggestion and mute row under any non-empty filter; it
+      SHALL remove those kinds only when the filter holds a structured
+      token, and while the filter holds bare words only the
+      `rowSearchText` pass (`:283` to `:287`, `registryRows.ts:302`)
+      SHALL run over them with the bar's words, each word its own
+      term, so the owner's "We need both, search and filter" holds in
+      one bar (the words find suggestions by message, trace and case,
+      mutes by case and reason: the web-ui-defects delta's scenario
+      "Bare words keep the suggestions and the mutes"); the one bar's
+      placeholder keeps today's promise (`RegistryLane.vue:866`:
+      titles, messages, test cases; design 5),
+      the registry's pane head onto the TWO-ROW `TorPaneHeader` level 1
+      (the opus review of record, item 4: `RegistryLane.vue:748`'s
+      one-row `rl-headrow` becomes the top row, the live dot, zen,
+      help and the one `TorToolbarMore`, leading with nothing, over
+      the title row; design 2), its count line "4 defects · 2 open · 2
+      suggested" through the header's `count`/`meta`, `RegistryRow.vue` onto
+      `TorListRow` with the owner's id-first order (D5; two lines at
+      every tier, the host's line form: design 2), the
       narrow-tier sheet (R-U1: `DefectsView.vue:133` to `:138`'s
       narrow stack replaced by the compact sheet posture below 1024;
       the m10 scroll-into-view retired), one `TorEmptyState` and no
@@ -435,27 +476,40 @@ cross-surface pass (task 5).
       prose empty paragraph kept in `RegistryLane.vue`, a named row
       file, or as `LinksTab.vue`'s `links-empty` root's only child);
       the
-      Go tests above; the vitest slice (`defects*.spec.ts`); the
+      Go tests above; the vitest slice (`defects*.spec.ts`), among it a
+      component test of the client pass (bare words only: a suggestion
+      matching by message and a mute by reason stay in `rows`; a
+      structured token added: both leave; the old any-filter removal
+      replanted: red); the
       zone's journeys (`ds-defects-*.e2e.ts`, the sheet journey at
       390 and 820); the cells `list-2` (L), `detail-2` (L) at 1440,
-      820 and 390 both themes, `state-registry-empty-empty-light-390`, and
+      820 and 390 both themes (the h1 at the report's and Cases' y:
+      glance question 1), `state-registry-empty-empty-light-390`, and
       `list-2-light-390` L: the detail is the sheet, never the stack
       (the sheet's own cell in the `open` phase); the visual baseline
       `defects-*` changed with its diffs, then refreshed. Sonnet by
-      mutation for the Go and the UI; the UI review on the pairs
-      (fallback first, opus owed).
+      mutation for the Go and the UI; the UI review on the pairs by
+      opus before the lane lands (the fallback with vision may
+      pre-read).
 
 - [ ] 3. ZONES A2 AND C (beside each other; design 6). Both wait for
       wave 2's landing.
    **3.A2, Cases and the Detail master.** `CasesView.vue`'s pane head
-      onto `TorPaneHeader` level 1 and its filter bar onto
+      onto the two-row `TorPaneHeader` level 1 (the Overview verb in
+      `nav`, the live dot and the "Show hidden" toggle in `actions` on
+      the top row, the "Flat ▾" grouping select (`:913` to `:975`)
+      onto the filter bar's `quick` slot as "Group by: Flat" or "Group
+      by: By package", the h1 and its count on the title row: design
+      2, the opus review of record's item 4) and its filter bar onto
       `TorFilterBar` (already one `TorFilter`: `CasesView.vue:1025`);
       `CaseOverview.vue`'s h2 onto `TorPaneHeader` level 2 (D2: the
       repeated "Test cases" title and count gone; the heading never
       larger than the h1); the list rows onto `TorListRow` (D5, the
       classless `<li>` of the flat window at `:1199` and of the tree
       window at `:1285`; the
-      case order kept: status, index, title, meta); `CaseDetailView.vue`
+      case order kept: status, index, title, meta; the name over the
+      `fn:` line at every tier, the host's two-line assignment: design
+      2); `CaseDetailView.vue`
       onto `TorDetailHeader` (D6: `kind="case"` and the id, the
       `fn:` hash or full name moving to the meta line as a fact; the
       chip inline; D13's grammar), its sections onto `TorSection`
@@ -489,8 +543,9 @@ cross-surface pass (task 5).
    literals of `CaseDetailView.vue` (the comment lines removed)
    finds nothing; the visual
    baseline `cases-*` changed with its diffs, then refreshed. Sonnet
-   by mutation; the UI review on the pairs (fallback first, opus
-   owed). A `MetricHistoryPanel.vue` change is routed to C.
+   by mutation; the UI review on the pairs by opus before the
+   lane lands (the fallback with vision may pre-read). A
+   `MetricHistoryPanel.vue` change is routed to C.
    **3.C, the Board and the Lists of the dashboards section.** The
    Board's three steps IN ORDER (`DashboardBoardView.vue`): (1) the
    title-row menu deleted (its two verbs, `:279` to `:289`, are a
@@ -561,11 +616,12 @@ cross-surface pass (task 5).
    picker, the count "0 dashboards", no hand title) at
    1440, 820 and 390 both themes: the title the first content row
    under the strip at every width, one menu, the count in the header
-   once, the 390 title no longer truncated; the visual baselines
+   once, no button in the header (the one Edit is the strip's: the
+   opus review of record, item 2), the 390 title no longer truncated; the visual baselines
    `board-*` and `projects-overview-*` changed with their diffs, then
    refreshed. Opus review for step 3 (a reversed ruling), sonnet by
-   mutation for the rest; the UI review on the pairs (fallback first,
-   opus owed).
+   mutation for the rest; the UI review on the pairs by opus before
+   the lane lands (the fallback with vision may pre-read).
 
 - [ ] 4. ZONES D, F AND E (design 6; file-disjoint, E thin and
       gated; the master may run D beside F, then E alone). All wait
@@ -605,7 +661,8 @@ cross-surface pass (task 5).
       the back link leading, the chips lowercase; the baselines of
       the compare key views unchanged (none in the six) or refreshed
       with diffs if the suite grows one. Sonnet by mutation; the UI
-      review on the pairs (fallback first, opus owed).
+      review on the pairs by opus before the lane lands (the fallback
+      with vision may pre-read).
    **4.F, the Settings family's headers and Storage's and Space's
    bodies.** `SettingsView.vue` and `PreferencesView.vue` onto
       `TorPageHeader` with the page name as the h1 (D11's header
@@ -670,7 +727,8 @@ cross-surface pass (task 5).
    `<!-- -->` of the templates, the `/* */` of the styles; the
    whole-file count is about 10 and 6 today, all but the copy in
    comments) finds nothing. Sonnet by
-   mutation; the UI review on the pairs (fallback first, opus owed).
+   mutation; the UI review on the pairs by opus before the lane lands
+   (the fallback with vision may pre-read).
    **4.E, the report, thin and gated.** FOUR swaps only:
    `TestRunReportView.vue`'s pane head onto `TorPaneHeader` level 1
       (the crumb row, the live dot, ⤢ and ⋮ in `actions`); its filter
@@ -681,7 +739,19 @@ cross-surface pass (task 5).
       id, the full id in `title`; the run's name stays the title);
       the verdict pill lowercase (R-U4: `RunOverviewView.vue:436`'s
       `capitalize` removed, the `.ov-verdict` reading "failed";
-      `ResultDefectsTab.vue:615`'s `.rdt-chip` likewise). THE GATE:
+      `ResultDefectsTab.vue:615`'s `.rdt-chip` likewise). THE PARITY
+      CHECK (design 9's ruling, before the first swap): the overview
+      title (`RunOverviewView.vue`'s `.ov-title`, an h2 at xl: on
+      `detail-1-light-1440` L the right pane's "Error panel showcase",
+      larger than the md h1 and repeating it) is read against
+      `.parity/awesome-light.png` and `.parity/awesome-dark.png`. If
+      awesome carries such a title, E writes that the keep is parity;
+      if it does not (the spec's reading of the light oracle: ONE
+      title, the run's name over a single column, and no overview
+      pane), E writes in its report that the title is OUR addition, as
+      the verdict pill was, kept under the pixel gate in this change
+      and recorded as a ruling. Either way it is not swapped: the four
+      swaps stand. THE GATE:
       the after cells pixel-equal to the before at 1440, 820 and 390
       in both themes (`maxDiffPixelRatio` 0.001, the visual suite's
       threshold, on the report's cells and the Allure parity pair
@@ -707,9 +777,9 @@ cross-surface pass (task 5).
       them are tasks); the vitest slice (`testRunReport*.spec.ts`, the zone's
       red specs); the journeys (`ds-report-*.e2e.ts`); the visual
       baseline `report-*` changed with its diffs, then refreshed.
-      Sonnet by mutation; the UI review on the pairs by OPUS (the
-      parity surface: owed before the lane lands, the fallback with
-      vision may pre-read).
+      Sonnet by mutation; the UI review on the pairs by OPUS before the
+      lane lands (the parity surface; the fallback with vision may
+      pre-read).
 
 - [ ] 5. THE CROSS-SURFACE PASS AND THE LAWS' CLOSEOUT (no zone of
       its own; the master, with opus): after every lane has landed,
@@ -728,21 +798,26 @@ cross-surface pass (task 5).
       against a fresh demo instance on an unused `DEMO_PORT`, the
       same matrix as `ui-consistency-1`) and all thirteen sheets
       regenerated (`just audit-sheets ui-anatomy-1`); opus reads them
-      and answers the seven glance questions PER ROW in writing
-      (design 7; question 5 "same slots, same height law"), with the
+      and answers the EIGHT glance questions PER ROW in writing
+      (design 7: question 5 "same slots, same height law"; question 7
+      on the list-selection rows only, the report's overview title a
+      kept parity site by design 9's ruling, which lane E checked
+      against the awesome pair; question 8 the status word's case and
+      the copy, read by eye on the sheets because L36's scan is CSS
+      only; the admin-only actions read on both roles' cells), with the
       manifest checks per cell against its `ui-consistency-1` twin
       (`minFontPx` not below the before, `smallInteractive` no new
       box, axe contrast no new failure, `scrollGate` where the before
       passed); a "no" is a fix round for the owning zone, never a
       waiver; the sweep's own trigger-completeness check is reported
       honestly (its 31 failures at the before are the harness's,
-      ledgered). ORACLE: the record of the seven answers per row
+      ledgered). ORACLE: the record of the eight answers per row
       (thirteen groups, both themes, three widths); the gate green
       with the assertion on and every known list empty; the sheet
       files under `.review/sheets-ui-anatomy-1/` named in the
-      archive notes; the opus UI reviews of every lane on the record
-      (none left owed). This pass is the gate the change archives
-      behind.
+      archive notes; the opus UI reviews of every lane on the record,
+      each read before its lane landed (none owed). This pass is the
+      gate the change archives behind.
 
 - [ ] 6. THE COMMITTED-TREE RE-CHECK (the master, after the last
       landing): from a `git archive` of HEAD in a clean clone:

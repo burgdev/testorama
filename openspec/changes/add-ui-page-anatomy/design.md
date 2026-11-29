@@ -30,6 +30,8 @@ once:
 | D11 | headers plus the row grammar and the save model | F does the headers and, by the spec review's ruling, Storage's and Space's bodies (design 1); the row-grammar re-skin and the save model are cut (the save model deferred with the CONSULTANT's words: the owner has not ruled, and it returns BLOCKED for the owner's wording, design 10) |
 | D9 | Milestones, Storage, Space | kept for all three |
 | the laws | L21 to L30 | plus one for ruling 4 (the status word) |
+| the defect filter's words | the rulings fold the bare words into `title~=`, which under today's `filterRows` (`DefectsView.vue:295` to `:297`) removes every suggestion and mute row under any non-empty filter | the words keep the client text pass over suggestions and mutes; only a structured token removes those kinds (the opus review of record, item 1: design 5's placeholder row, the web-ui-defects delta, task 2.B). Each word is its own term on the client too: the old pass matched the whole string as one phrase (`DefectsView.vue:285`), and one bar means one law for its words |
+| the compare shell's letter | the main spec reads "ONE shell SHALL renders" (`openspec/specs/web-ui-compare/spec.md:222`) | the delta's MODIFIED block carries "ONE shell SHALL render", which the archive writes over the main spec (the review's nit) |
 
 **The laws' numbers.** The records number the new laws L21 to L31.
 L21 to L25 are TAKEN in `web/tests/designLaw/laws.ts` (L21 the
@@ -94,9 +96,13 @@ membership for the body laws" because an exemption per view is one
 more list to keep honest, and the sticky table at 390 is the very
 drift R-U6 retires.
 
-**Workspace (split).** Left pane: `TorPaneHeader` level 1 (the page
-h1 at `--tor-text-md`/600; the live dot, ⤢ and ⋮ in its actions) →
-`TorFilterBar` → the `TorListRow` tree or list. `TorSplitDivider`.
+**Workspace (split).** Left pane: `TorPaneHeader` level 1 in TWO
+rows (the top row: the back link or the Overview verb, the live dot,
+⤢ and ⋮ in `actions`; the title row beneath: the page h1 at
+`--tor-text-md`/600 with its count) → `TorFilterBar` (Cases' Group by
+control rides `quick` and its "Show hidden" toggle the top row:
+design 2) → the `TorListRow` tree or list (two-line at every tier,
+the host's line form: design 2). `TorSplitDivider`.
 Right pane: `TorPaneHeader` level 2 (an h2 at the same rule, never
 larger than level 1, never repeating the left pane's title or count)
 → the detail. Below 1024 the right pane is a `TorSheet`; it never
@@ -122,9 +128,14 @@ detail (in the registry's right pane), case metrics.
 everything, as any navigation sits above content: a per-board h1
 above a persistent strip would duplicate the active tab's label.
 Then `TorPageHeader` (the board's name; "Shared with project" as the
-meta; "n widgets · updated …" as the count/meta; Edit as the primary;
-NO `TorToolbarMore` of its own: the strip's active-tab menu covers
-every verb the title-row menu had) → `TorFilterBar` (the
+meta; "n widgets · updated …" as the count/meta; NOTHING ELSE: the
+header carries the title, the meta and the count only, with no
+`actions` slot, because the ONE primary Edit stays the strip's (the
+delta's scenario "One Edit button, in the strip", the consultant's
+"Keep "More" and Edit where it is", task 3.C; the opus review of
+record, item 2); NO `TorToolbarMore` of its own: the strip's
+active-tab menu covers every verb the title-row menu had) →
+`TorFilterBar` (the
 `DashboardFilterBar`, which carries the view's `TorFilter`, inside it
 as the search row; Group by in the `quick` slot) → the widget grid
 (one card frame, radius 10). Master: the board (the only one). The
@@ -194,7 +205,8 @@ topic heading at level 2, design 1).
 | | |
 |---|---|
 | props | `title: string`; `level: 1 \| 2` (1 the left pane, the page h1; 2 the right pane, an h2); `count?: { n, noun }` (level 2 never repeats level 1's count); `back?: { label: string; to: RouteLocationRaw }` (a `RouterLink` reading "‹ label", the compare modes' "‹ Run report"); `live?: boolean` (the one `TorLiveDot`) |
-| slots | `actions` (⤢, the mode tabs, the base trigger, Swap, the presentation switch, ⋮: at most one `TorToolbarMore`, L33) |
+| slots | `nav` (the top row's LEFT, after the `back` link: the surface's own verb, a button and not a route; the report's and Cases' Overview button, `TestRunReportView.vue:3292`, `CasesView.vue:891`); `actions` (the top row's RIGHT, after the live dot: ⤢ or zen, the help trigger, the mode tabs, the base trigger, Swap, the presentation switch, the Show hidden toggle, then at most one `TorToolbarMore`, L33) |
+| rows | AT LEVEL 1 THE HEADER IS TWO ROWS, the master's (`TestRunReportView.vue:3265`'s `rp-headrow` over `:3414`'s `rp-titleblock`; Cases' `CasesView.vue:884`'s `headrow` over its `titleblock` at `:1000`): the TOP row holds `back` and `nav` at the left, a spacer, the one `TorLiveDot` and `actions` at the right; the TITLE row beneath holds the h1 with its `count` and meta. An empty `nav` renders nothing. At level 2 the header is the one title row (an empty top row renders nothing). WHERE CASES' TWO CONTROLS GO: "Flat" is the Group by control (Flat, By package), so it LEAVES the pane head for the `TorFilterBar`'s `quick` slot at every tier, reading "Group by: Flat" or "Group by: By package" (design 5; the Board's Group by sits there too, design 1); "Show hidden" is the toggle (design 5: sentence case, one `aria-pressed` shape), so it stays on the TOP row in `actions` beside the live dot at the wide tiers (today's `CasesView.vue:977`) and is the one item of the top row's `TorToolbarMore` at the compact tier (today's `toolbarMore`, `:767`). Chosen over the `quick` slot for the toggle because the List master keeps its own "Show hidden" in the header's toolbar (task 2.A1) and a role-gated toggle at the end of a sideways-scrolling quick row would be the one control a phone hides. DEFECTS ADOPTS THE TWO ROWS (task 2.B): `RegistryLane.vue:748`'s one-row `rl-headrow` (h1, spacer, live dot, zen, help, ⋯) becomes the top row (the live dot, zen, help and the one `TorToolbarMore`, leading with nothing: Defects has no back link and no Overview verb today and gains none) over the title row ("Defects", the count "4 defects · 2 open · 2 suggested"), so the h1 sits at the master's y and glance question 1 passes across the three Workspaces. The compare modes fill the same two rows (the back link and `actions` on the top row, the h1 and its count on the title row; the opus review of record, item 4) |
 | owns | `--tor-text-md`/600/1.3 (the fix-one-shell D3 ruling) on both levels; the level-2 rule is the same size, never larger |
 
 **`TorDetailHeader`** (Detail).
@@ -213,13 +225,14 @@ topic heading at level 2, design 1).
 | owns | the search row at `--tor-control-h` 32 with `--tor-filter-gap`; the order search → quick → status (the report's `rp-controls` order); an empty slot renders no row; below 1024 the rows wrap per the filter geometry (`--tor-filter-line`) |
 | renders | a `<div role="search">` around the search row; the quick and status rows as siblings under it |
 
-**`TorListRow`** (List, Workspace; a slot container, no fixed order).
+**`TorListRow`** (List, Workspace; a slot container, no fixed order,
+no fixed line form).
 
 | | |
 |---|---|
-| slots | `status`, `id`, `title`, `meta`, `counts`, `actions`: the HOST decides the order (the defect row puts `id` first and `title` on line 2; the case row puts `status`, the index, `title`, then `meta`) |
-| props | `selected?: boolean` (the shared `.tor-row-on` band and the 2px inset accent in `--tor-row-accent`: the test-selection law); `href?: RouteLocationRaw` (the row is the link; ids inside are `action="none"`); `dense?: boolean`; `as: 'li' \| 'tr' = 'li'` (`as="tr"` renders the slots as `td` cells, so a table keeps its `<tr>` semantics while the cells are the same slots: L30) |
-| owns | `--tor-row-height` at 1024 and up (dense reads the compact height token, if the ladder has one; else the same height with one line); below 1024 the two-line form: status, title and meta on the first line, counts and chips on the second, hairline separators (`--color-border-subtle`), no horizontal scroll; the meta and id slots read `--tor-text-min` (the content floor). Its TWO HEIGHTS are stated in the chapter (the one-line `--tor-row-height`, and the two-line form's height), so a virtualized host passes the tier's value as `useVirtualList`'s `estimate` and the measured rows replace it: Test runs' table keeps its window below 1024 (the same `useVirtualList` drives a `<ul>` of two-line rows from a second call with the narrow tier's `estimate`, the tier's body mounted alone so the two measurement caches never mix; `lib/virtualList.ts` is untouched; 2.A1). Ruled against "below 1024 the list is not virtualized" because the fetch-all window is `add-web-scale`'s reason and a phone has the smallest DOM budget |
+| slots | `status`, `id`, `title`, `meta`, `counts`, `actions`: the HOST decides the order AND the line form, assigning each slot to line 1 or line 2 (the chapter names the binding: a `line` mark on the slot's content, fixed by P and shown in the styleguide); a row of one line or of two is the host's choice at every tier. The Workspace rows are two-line at every tier by their own assignment: the defect row puts `id` first and `title` on line 2; the case row puts `status`, the index and `title` on line 1 and `meta` (the `fn:` line) with the counts on line 2 |
+| props | `selected?: boolean` (the shared `.tor-row-on` band and the 2px inset accent in `--tor-row-accent`: the test-selection law); `href?: RouteLocationRaw` (the row is the link; ids inside are `action="none"`); `dense?: boolean`; `as: 'li' \| 'tr' = 'li'` (`as="tr"` renders the slots as `td` cells, so a table keeps its `<tr>` semantics while the cells are the same slots: L30; it is the List tables' one-line row at 1024 and up, and below 1024 a List table's body becomes the two-line `as="li"` form: the tier switch below) |
+| owns | BOTH HEIGHTS, stated in the chapter: (1) the ONE-LINE height, `--tor-row-height`, for `as="tr"` in a List table at 1024 and up: 34px at the root (`tokens.css:125`; 32px inside `.tor-type-v1`, the report's pre-bump scale, `:460`; dense reads the compact height token, if the ladder has one, else the same height), with Test runs' table passing 35 today, the token plus the hairline (`TestRunTable.vue:191`); (2) the TWO-LINE heights: the primitive's own two-line form is the Cases row's geometry, `min-height` 36px with a measured pitch of 38px (`CasesView.vue:1910`, `:402`, `:406`'s `estimate`), so Test runs' and Milestones' narrow tier are "the same two-line rows Test cases uses" (confirmation 6); a Workspace host whose two lines are taller is taller by the primitive's own size and never by a rule of its own (L30's CSS arm): the defect row reads 52px at 1024 and up and 44px at the compact tier today (`RegistryRow.vue:577`, `:882`), its id-chip line over its title line. THE TIER SWITCH IS THE LIST TABLES' ONLY: below 1024 a List table's body renders as the two-line form (status, title and meta on the first line, counts and chips on the second; hairline separators, `--color-border-subtle`; no horizontal scroll), and a Workspace row never switches, its line form being its host's. The meta and id slots read `--tor-text-min` (the content floor). Both are stated so a virtualized host passes the tier's value as `useVirtualList`'s `estimate` and the measured rows replace it: Test runs' table keeps its window below 1024 (the same `useVirtualList` drives a `<ul>` of two-line rows from a second call with the narrow tier's `estimate`, the tier's body mounted alone so the two measurement caches never mix; `lib/virtualList.ts` is untouched; 2.A1). Ruled against "below 1024 the list is not virtualized" because the fetch-all window is `add-web-scale`'s reason and a phone has the smallest DOM budget |
 | renders | hover = background only, no zebra; a11y: the row's accessible name separates its parts (the registry's treeitem law) |
 
 **`TorSection`** (Detail; Settings: the sub-sections inside a topic).
@@ -390,6 +403,7 @@ of `TestRunReportView.vue`.
 | back | "← Back to the run report", "‹ Projects", "‹ Defects", none | "‹ <Parent page name>": the plural for an entity list ("‹ Test runs", "‹ Test cases"), the page's own name otherwise ("‹ Run report") |
 | more menu | "⋮", "More ▾ 1" | "⋮" (`TorToolbarMore`); the tabs law's "More" trigger stays on the strip (it always exists) |
 | compare title | "Compare", "Compare · history", "Compare results" | "Compare"; the mode is a tab |
+| the Defects bar's placeholder | "Search defects, messages, test cases…" (the text bar, `RegistryLane.vue:866`) and "Filter defects: status, category, test c…" (the structured bar, `:888`) | ONE placeholder, in the Cases form ("Search cases: words, milestone:v1.2, owner:u-alice"), that keeps today's promise: the words match titles, messages and test cases, the tokens the defect fields; never titles alone (the opus review of record, item 1) |
 | status word case | "Failed" (the report chip, the count capsules) against "failed"/"passed" elsewhere | L36: Allure's word in the count capsules, the stat labels and the report's result-status line; the lowercase palette word everywhere else, owned by `TorStatusChip` (it maps whatever it receives to the palette's word) |
 | the em dash | five copy strings carry an em dash: `CaseDetailView`'s "Unhide lives in the ⋮ menu" note (`:523`), three in `StorageView` (the subtitle "rollup, every figure" at `:147`, the refresh error template `:129`, the `:title` of the as-of stamp at `:157`; the last two the audit missed, the spec review found them) and the Preferences topic sentence "Theme, density and motion, how Testorama looks to you" (`:43`, the dash shown as a comma here) | a colon or a full stop (DESIGN.md's copy law, L6); the oracle is a grep over the `<template>` blocks and the string literals with the comment lines removed (4.F) |
 
@@ -497,8 +511,9 @@ change (the design skill's pair evidence); here every lane changes
 | E | `report`, `report-compare` | detail-1 (L) and the Allure parity pair (`just parity-capture`), the after pixel-equal to the before at 1440, 820 and 390 in both themes |
 
 **The glance test** (the final review's, per sheet row; each yes/no,
-all must be yes; the audit's seven with question 5 reworded by the
-rulings):
+all must be yes, and a question a row is not asked is not a no; the
+audit's seven with question 5 reworded by the rulings and question 7
+scoped by the opus review of record, plus the eighth it added):
 
 1. Does the title sit at the same y on every surface of the archetype
    (±4px)?
@@ -506,9 +521,24 @@ rulings):
 3. Are the actions at the right, with exactly one ⋮?
 4. Is the filter the first row under the header, with one search field?
 5. Do the rows wear the same slots and the same height law? (The
-   order inside the slots is each surface's recorded ruling.)
+   order inside the slots and the line form are each surface's
+   recorded ruling.)
 6. At 390: two-line rows or a sheet, with no sideways-scrolled table?
-7. In a split: is the right pane title no larger than the left?
+7. In a list-selection split (the Cases and Defects overviews): is the
+   right pane title no larger than the left? (Not asked of the report's
+   row: its overview title is a kept parity site, design 9.)
+8. Is the status word in its anatomy's case (Allure's capitalized
+   word in the count capsules and the stat labels; the lowercase
+   palette word on every other chip, pill and row; a quick filter a
+   sentence-case button label), and does the copy read "test runs" and
+   "test cases" in two words, in sentence case, with no em dash? Read
+   by eye on the sheets: L36's scan is CSS only and no law reads a
+   JavaScript string. (The kept parity sites are excepted: design 9.)
+
+The role cells: a maintenance verb the role hides (Cases' "Show hidden"
+is the server's role-gated view; the project verbs on the Lists) is
+read on BOTH roles' cells (the sweep's `role` phase shoots admin and
+non-admin), never on the admin's alone.
 
 Plus the manifest checks per after cell against its before cell:
 `minFontPx` not below the before reading (and ≥12 outside
@@ -534,14 +564,22 @@ evidence. Never a refresh without its diff images; never in CI.
   add-dashboard-refactoring section 4.1: a ruling recorded with the
   why).
 - **The UI review:** on the before and after sheets of the lane's
-  groups (design 7). While the opus weekly quota is out, the fallback
-  with vision reads the pairs first (glm-5.4 with vision) and sonnet
-  re-checks the cells after each fix; the opus UI review is OWED on
-  the record for every lane and runs when the quota returns, before
-  the change archives.
+  groups (design 7), by OPUS, BEFORE the lane lands (AGENTS.md rule 2:
+  UX work gets the opus UI review, and the quota is back). The fallback
+  with vision may PRE-READ the pairs while the lane works (glm-5.4 with
+  vision) and sonnet may re-check the cells after each fix; neither
+  stands in for the opus verdict, and no lane lands with its opus UI
+  review owed. PAID on the record: the audit's owed opus re-check of
+  the dark sheets and the 820 cells, read by the opus spec review of
+  2026-11-29 (`list-1-dark-1440`, `list-1-light-390`,
+  `list-2-light-1440`, `detail-1-light-1440`, `board-1-dark-390`,
+  `settings-1-dark-820`): the same placement and type as light, no
+  token drift, P a primitives change.
 - **The closeout:** opus reads the regenerated sheets of all thirteen
-  groups (the committed tree's full sweep) and answers the seven
-  glance questions per row in writing; a "no" is a fix round for the
+  groups (the committed tree's full sweep) and answers the eight
+  glance questions per row in writing (question 7 on the
+  list-selection rows, question 8 by eye, the admin-only actions on
+  both roles' cells: design 7); a "no" is a fix round for the
   owning zone, not a waiver. This pass is the gate the change
   archives behind.
 - **Fix-first verdicts** get a fix round; implementers never commit;
@@ -560,10 +598,22 @@ evidence. Never a refresh without its diff images; never in CI.
   reads them. Two more kept sites of the right-pane law (the spec
   review, item 10c): `report/compare/PairHeader.vue` (the pair's own
   header, not a `TorPaneHeader` level 2; D does not touch it, it
-  swaps only `:52`'s capitalizing) and the report's overview title
-  (`RunOverviewView.vue`'s `.ov-title`, an h2 at xl, parity). The
-  right-pane law covers the list-selection panes (the Cases and
-  Defects overviews) only.
+  swaps only `:52`'s capitalizing) and the report's overview title,
+  a PARITY RULING (the opus review of record, item 5):
+  `RunOverviewView.vue`'s `.ov-title` is an h2 at xl that on
+  `detail-1-light-1440` (L) reads "Error panel showcase", larger than
+  the md h1 and repeating it; the requirement scopes the right-pane
+  law to the list-selection panes (the Cases and Defects overviews)
+  so the two never contradict, and glance question 7 is asked of
+  those rows only. The keep is a CLAIM of parity, and lane E SHALL
+  check it against the awesome pair (`.parity/awesome-light.png`,
+  `.parity/awesome-dark.png`, task 4.E) and write which it is: the
+  spec's own reading of the light oracle is ONE title (the run's name
+  over a single column) and no overview pane, so the title is most
+  likely OUR addition, as the verdict pill was (R-U4's site). An
+  addition is recorded as a ruling (kept under E's pixel gate in this
+  change; its size is a later change's, with E's finding), never as
+  parity and never as silent drift (AGENTS.md rule 6).
 - **`CompareFilterBar`** (`components/defects/compare/CompareFilterBar.vue`,
   B's directory by the glob, imported by `TestRunCompareView`): it
   filters pairs by transition class, not a `TorFilter` grammar; D
@@ -649,7 +699,9 @@ evidence. Never a refresh without its diff images; never in CI.
   reason, recorded in the archive notes (never silently), and the
   tree, the status letters, `.tor-type-v1` and `ComposedResultDetail`
   are not touched either way.
-- **Token drift in dark or 820.** The consultant found none; if a
+- **Token drift in dark or 820.** The consultant found none, and the
+  opus review of record read the dark sheets and the 820 cells and
+  found none either; if a
   lane's after sheets show spacing or control-height drift the audit
   did not see, P is re-opened as a token-law change first and the
   structure laws second (the audit's "what would change my mind").

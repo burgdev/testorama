@@ -4,7 +4,7 @@
 
 ### Requirement: The unified compare shell
 
-ONE shell SHALL renders the three compare modes (history, matrix, defect)
+ONE shell SHALL render the three compare modes (history, matrix, defect)
 at `/projects/:p/compare/:mode` (the mode is a PATH segment: it
 changes the entity). Row 1 is a `TorPaneHeader` level 1 (openspec
 add-ui-page-anatomy, D10): the back slot ("‹ Run report", a

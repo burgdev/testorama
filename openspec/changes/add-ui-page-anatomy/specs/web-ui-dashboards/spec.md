@@ -13,8 +13,10 @@ bar SHALL follow the Board anatomy (openspec add-ui-page-anatomy, D8 and
 the rulings on the Board): the tab strip stays above everything (it is
 the section's navigation and stays mounted across board switches), then
 the `TorPageHeader` (the board's name, "Shared with project" as the meta,
-"n widgets · updated …" as the count/meta, Edit as the primary action,
-and no `TorToolbarMore` of its own: the title-row menu is deleted
+and "n widgets · updated …" as the count/meta: the header carries the
+title, the meta and the count ONLY, with no `actions` slot; the one
+primary Edit action stays the tab strip's, never the header's; and no
+`TorToolbarMore` of its own: the title-row menu is deleted
 because its two verbs are a strict subset of the active tab's menu),
 then the filter bar (the `DashboardFilterBar`, whose `TorFilter` sits
 inside a `TorFilterBar` in both view and edit mode; the edit surface's

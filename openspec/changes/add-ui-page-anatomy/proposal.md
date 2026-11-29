@@ -11,8 +11,10 @@ the audit and the rulings below were taken under it: the opus UX
 auditor's parity matrix (`openspec/advice/2026-11-29-ux-audit.md`), the
 design consultant's six rulings and the lane order
 (`openspec/advice/2026-11-29-ux-rulings.md`, written by the GLM fallback
-standing in while the opus weekly quota was out; the opus confirmation
-is owed on the record), and the opus advisor's frame
+standing in while the opus weekly quota was out; confirmed on the record
+by the opus spec review of 2026-11-29, which read the six rulings and
+confirmed them, ruling 3 in direction with its item 1 folded here), and
+the opus advisor's frame
 (`openspec/advice/2026-11-29-open-questions.md`, its section "UI: making
 'the same' reviewable").
 
@@ -63,9 +65,12 @@ The six rulings (each under the owner's delegation; the records
    Dashboards-manage, the dashboards landing when a project has no
    board, Storage and Space are Lists. The report, Cases,
    Defects and every compare mode are Workspaces whose page h1 is a
-   `TorPaneHeader` level 1, whose right pane title never exceeds the
-   h1 or repeats its title or count, and whose right pane is a
-   `TorSheet` below 1024, never stacked. Members of one archetype use
+   `TorPaneHeader` level 1, whose right pane title, in the
+   list-selection panes (Cases, Defects), never exceeds the h1 or
+   repeats its title or count (the report's overview title and the
+   compare modes' pair header are kept sites: design 9), and whose
+   right pane is a `TorSheet` below 1024, never stacked. Members of one
+   archetype use
    the same header, filter-bar, row-slot and count primitives; each
    surface's row order stays its recorded ruling (the defect row's
    id-first order is the owner's, `RegistryRow.vue` "OWNER RULING 2").
@@ -74,16 +79,31 @@ The six rulings (each under the owner's delegation; the records
    `meta.filterable` is retired. The removal and the Test runs
    `TorFilterBar` mount land in ONE commit (lane P), so no commit shows
    two filters or none.
-3. **R-U3, one filter for Defects (ruling 3).** One `TorFilter` (words
-   and structured tokens) in the Defects `TorFilterBar`. The defect
-   filter grammar accepts free words as `title~=` terms with today's
-   `?q=` behaviour (the same predicate per dialect, `title LIKE
-   '%word%'`): a `title` text field in `defectFields`
-   (`internal/query/fields.go`, a new `kText` kind compiled in
-   `internal/query/compile.go`: `~=`, one term, never `ILIKE`) plus a
-   `rawGrammar` on the host, the report's own hook (each bare word its
-   own term, joined with `and`). The text-mode bar is removed, and Defects joins
-   the one-filter law in the same lane.
+3. **R-U3, one filter for Defects (ruling 3, with the opus review of
+   record's item 1).** One `TorFilter` (words and structured tokens)
+   in the Defects `TorFilterBar`. The defect filter grammar accepts
+   free words as `title~=` terms with today's `?q=` behaviour (the
+   same predicate per dialect, `title LIKE '%word%'`): a `title` text
+   field in `defectFields` (`internal/query/fields.go`, a new `kText`
+   kind compiled in `internal/query/compile.go`: `~=`, one term, never
+   `ILIKE`) plus a `rawGrammar` on the host, the report's own hook
+   (each bare word its own term, joined with `and`). The text-mode bar
+   is removed, and Defects joins the one-filter law in the same lane.
+   ONE BAR KEEPS BOTH, as the owner asked on 2026-11-16: "We need
+   both, search and filter, e.g. only defects from one test run"
+   (`openspec/changes/archive/2026-11-16-fix-defects-surfaces/proposal.md`).
+   The words are the search: they narrow the defect titles on the
+   server AND still run, on the client, over the suggestion and the
+   mute rows while the filter holds bare words only (a suggestion by
+   its message, trace and case; a mute by its case and reason:
+   `rowSearchText`, `registryRows.ts:302`), so a word never empties
+   the registry of suggestions and mutes. The tokens are the filter: a
+   structured token (status, category, test case, test run) removes
+   those two kinds, as today, because they are not defects and cannot
+   match the grammar. Folding the words into the filter without that
+   pass would have hidden every suggestion and mute as soon as a word
+   was typed (`DefectsView.vue:295` to `:297` today), and confirmation
+   3 would have been false.
 4. **R-U4, the status word's case (ruling 4).** The word follows its
    anatomy: a counts row or stats label (`TorStatusCounts`,
    `TorStatusCount`) and the report's result-status line use Allure's
@@ -109,9 +129,12 @@ The six rulings (each under the owner's delegation; the records
 The six primitives (zone P, T2 under `web/src/components/ui/`), each
 with its `/_styleguide` section and its chapter (L9):
 `TorPageHeader`, `TorPaneHeader`, `TorDetailHeader`, `TorFilterBar`,
-`TorListRow`, `TorSection`. Their contracts are design 2; `TorListRow`
-is a slot container with no fixed order, and below 1024 it is the
-two-line row (a virtualized table keeps its window: design 2).
+`TorListRow`, `TorSection`. Their contracts are design 2; `TorPaneHeader`
+level 1 is two rows (the top row, then the h1 row: design 2);
+`TorListRow` is a slot container with no fixed order and no fixed line
+form (the host assigns the slots to its lines), and below 1024 a List
+table's body becomes its two-line form (a virtualized table keeps its
+window: design 2).
 
 The laws, **L26 to L36** in `web/tests/designLaw/laws.ts` (the records
 number them L21 to L31; L21 to L25 are taken by the muted-on-fill law,
@@ -302,8 +325,11 @@ by the evidence law):
   `list-2-dark-1440`, `list-1-light-820`, the native cells for cases,
   testruns at 390 and 820, milestones at 390, board, report) and found
   the same placement and type as light, so P stays a primitives change
-  and not a token change (rulings, R1). Recorded there; owed on the
-  record: the opus re-check.
+  and not a token change (rulings, R1). Recorded there; PAID on the
+  record: the opus spec review of 2026-11-29 read the dark sheets and
+  the 820 cells (`list-1-dark-1440`, `board-1-dark-390` and
+  `settings-1-dark-820` among them) and found the same placement and
+  type as light: no token drift, and P stays a primitives change.
 
 Every lane shoots its after from a filtered sweep in its own clone
 (design 7), light and dark, 390, 820 and 1440, both roles, and
@@ -323,8 +349,10 @@ owner as a confirmation, not a blocker, in the consultant's sentences:
 2. "Test runs' filter moves from the app's top bar into the page, like
    Test cases and Defects; the top bar goes back to one row on
    phones."
-3. "Defects get one search-and-filter bar like the others; free words
-   match titles exactly as the old search did."
+3. "Defects get one search-and-filter bar like the others, so you still
+   have both search and filter, as you asked on 16 Nov; free words match
+   defect titles as before and still find suggestions and mutes by
+   message and test case."
 4. "The counters keep Allure's 'Failed 4'; our own chips read 'failed'
    everywhere, including both title chips of the report."
 5. "The Projects page's internal route name is `dashboard` for
