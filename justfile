@@ -900,10 +900,9 @@ _check-committed:
 # The shebang form: this justfile has no `set shell`, so a recipe
 # without a shebang runs line by line, and the multi-line `if` would
 # not parse.
-# Lint: golangci-lint against the baseline (go vet, the reduced leg, when the linter is absent)
-[group('verify')]
+# Lint: golangci-lint against the baseline (go vet, the reduced leg, when the linter is absent).
 # Needs jq: the baseline script reads the linter's JSON with it.
-
+[group('verify')]
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
