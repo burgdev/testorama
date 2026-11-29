@@ -18,7 +18,7 @@ How it was taken, the same day:
 - Q16 (the audit-pills fixture): advised the journey assert the real law (no overflow at 390, the first rung that fits) instead of a rung number. Taken.
 - The slot count: advised TWO, conditional on the coupling rule. Taken.
 - R9b (plugin-supplied tier-0 rules): advised propose-only with a per-project, per-plugin auto-merge opt-in and five guards. NOT RULED HERE: the advisor itself names it a trust-boundary call, so it stays BLOCKED for the owner, with this advice as the recommendation.
-- LINT: advised the honest recipe now with a dated baseline that only goes down, the void directives fixed, then four debt changes by risk class. Taken; the spec `fix-lint-gate` is being written. (The advisor counted 31 void directives; the master's count the same day is 95 lines.)
+- LINT: advised the honest recipe now with a dated baseline that only goes down, the void directives fixed, then four debt changes by risk class. Taken; the spec `fix-lint-gate` is being written. (The advisor counted 31 void directives. A first count by the master said 95, from a grep that also walked ignored build copies; the tracked tree holds 33: 31 with the dash and 2 with a bare reason, in eight end-to-end test files of the command.)
 - The ledger's order: taken as the working order (the gates' own defects first, then the owner's UI order in parallel, then product bugs, then hygiene); its stale entries to be closed one by one against HEAD, each with its closing sha.
 - UI: taken as the frame of the change `add-ui-page-anatomy` (three archetypes from `ui/` primitives, new laws scoped to migrated views, the zone order P, then A beside B, C beside D, E beside F), with the audit of the fresh sweep `ui-consistency-1` as its evidence.
 
