@@ -889,3 +889,21 @@ entry named; the unexpected pass fails the run, so the quarantine
 lifts itself when the primitive is fixed. A follow-up change to open
 for TorFullscreen's reading cap against attachment artifacts; under
 the annotation the scoped chip assertion is masked until the lift.
+
+## The budget-law leg's probe: two blind spots, named
+
+Task 3.2's final fix (`bee7c6b5`, its review by mutation): the pool's
+budget-law leg reads the box quiet through a probe of its own (a
+dependent chain of integer arithmetic off the product path, quiet
+12 ms here, the line 18 ms). Two blind spots, ruled a ledger line
+rather than a probe per core (per-core probing needs affinity control
+and would add skips on every shared box). (1) A child the scheduler
+keeps on a flooded efficiency core while the probe's goroutine holds
+a performance core is slowed where neither fact reads it; the leg
+FAILS there, naming every figure, as it must when it cannot prove
+the box busy; 90 jobs at a load of 0.4 to 1.2 recorded no such child
+(75 of the 90 ran on an efficiency core at their quiet speed). (2)
+The line is absolute: a slow but idle runner, whose probe reads over
+18 ms at rest, skips forever and is never judged by the law (HEAD's
+leg had the same property with its 400 microsecond line). Behind the
+open tasks.

@@ -298,6 +298,27 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       approved; the overrun shape approved, parent-wins with the bound.
       The warm-path mutant reds all four on the invariant's line; the
       retire-every-child mutant skips all three soaks with a reading.)
+      THE FINAL REVIEW'S F4 (ruled by its re-check, fixed in
+      `bee7c6b5`, sonnet APPROVED by mutation): the budget-law leg's
+      quiet precondition was first the path under test (a product
+      slowdown read as load and SKIPPED, where at HEAD it failed),
+      then the CPU's busy percent (the mutant failed, but the leg went
+      red on an ordinary shared box three times in four, with and
+      without `-race`: the speed per thread drops two to four times
+      at 15 to 30 percent busy, which the busy percent cannot see);
+      now a PROBE OF ITS OWN, a dependent chain of integer arithmetic
+      over a 64 KiB stack array that never touches the product's path,
+      best of three, quiet 12 ms on this box and the line 18 ms (1.5x,
+      by the worst probe-to-job ratio seen, with 1.29x of slack), the
+      busy line kept as the second fact; the product mutant FAILS on a
+      probe-quiet box in both builds, a forced slow probe skips with
+      every figure, the finding's loaded state skips 7 of 7 (the probe
+      31 to 34 ms), the leg asserts 20 of 20 at ordinary load and 13 of
+      20 under the rig with 0 red in 40; a probe made to touch the
+      product path reproduced the old fault 3 of 3, the proof it may
+      not. Two comment corrections by the review: the runs sit on one
+      goroutine, not pinned; the line is absolute, so a slow but idle
+      runner skips forever (HEAD's leg had the same property).
 - [x] 3.3 `TestPoolMemoryLimitEndsTheAllocatingChild`: shape (c), the
       lawful job ordered or sized so the CPU limit cannot be what ends
       it. ORACLE: green at `-count=40` under the rig.
