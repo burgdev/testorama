@@ -74,10 +74,35 @@ owns the box: the master says when the box is free.
       number left, folded by the master in the commit after the spec's.
       THE OPUS REVIEW IS OWED on the record against
       _work/briefs/spec-review-web-red-sweep.md.)
+
+      (THE OPUS REVIEW OF RECORD, 2026-11-29, after the quota returned:
+      every ruling CONFIRMED (the fallback's approval and its seven
+      folded items; the waves; the OWED clause of task 8; the closeout of
+      task 12 requiring Errors 0, none of the nine carried; both deltas,
+      the MODIFIED block whole by diff against the quarantine's own
+      delta, lawful through task 13's order; the copy laws; the
+      stable-fact contract; the 30 percent trigger). FIX-FIRST on five
+      items, all text, folded by the master: (1) `caseCollab.spec.ts`
+      had two open lanes in wave 1, ruled to H, X keeping
+      `defectsRoute.spec.ts` alone and its oracle falling by two; (2)
+      the cause of errors 5 and 6: both stacks end in the getter
+      `CasesView.vue:699` registered, the second reached from
+      `DefectsView.vue:1120`'s subscribe, which passes no key; (3) error
+      9's line: the legacy push is at `:148`; (4) lane U's six shell
+      files re-run on a tree carrying P's D1 before U lands; (5) Q16's
+      title rewritten to the law, no rung named, no em dash. The
+      reviewer's count: 2 requirements, 25 scenarios, two deltas, 14
+      tasks; the owner's grep reads 244 in 44 files, a plain grep 245
+      through a comment. A FRESH OPUS RE-REVIEW OF THE FOLD is owed
+      before task 1 opens.)
 - [ ] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
       5, row U's first six files; the sweep's own SHELL LANE carries
       them, since the anatomy's P task carries no red specs; it lands
-      in wave 1, beside the anatomy's P). The spec files under
+      in wave 1, beside the anatomy's P; its six files are re-run on a
+      tree that carries P's D1 (the anatomy's task 1.3: the topbar
+      `TorFilter` removed, `filterable` retired) before U lands: U lands
+      after P, or is rebased onto P's landing with the six files
+      re-run, recorded). The spec files under
       `web/tests/`: `appLanding.spec.ts` (6, A 6: the landing's route
       names moved; the spec's router pushes are brought to `routes.ts`'s
       current names, the lines cited), `navRailRound3.spec.ts` (2, A
@@ -269,25 +294,24 @@ owns the box: the master says when the box is free.
       recorded) and green in the after-state readings under load
       (evidence, recorded); the owner's grep falls by the rows lifted
       and never rises; the slice's count per file; the whole slice's
-      `Tests` and `Errors` lines (errors 4 is X's, task 10, in the
-      same file `caseCollab.spec.ts`: X's line lands first, or H
-      carries both, one lane editing the file at a time); the review
+      `Tests` and `Errors` lines (error 4 is H's too, in the same file
+      `caseCollab.spec.ts`: the `@/api/client` mock exports `ApiError`
+      through `importOriginal`; the mutant, the spread removed,
+      returns the error; H is the file's one owner in wave 1); the
+      review
       checks the setup file against design 2's refusal; sonnet by
       mutation, per cluster.
 
 - [ ] 10. LANE X, THE NINE ERRORS (the sweep's own; it lands in wave
-      1, beside the anatomy's P). ZONE: the two spec files outside
-      the annotated 44, `defectsRoute.spec.ts` (errors 5 and 6: the
-      `@/api/client` mock exports `storedKey`; the mutant, the export
-      removed, returns the two) and `caseCollab.spec.ts` (error 4: the
-      mock exports `ApiError` through `importOriginal`; the mutant,
-      the spread removed, returns the error; the file is H's too in
-      task 9: one lane at a time, X's line first); B and A2 take the
-      files at the landing. The six errors inside the zone files are
+      1, beside the anatomy's P). ZONE:
+      `defectsRoute.spec.ts`, a spec file outside the annotated 44
+      (errors 5 and 6: the `@/api/client` mock exports `storedKey`; the
+      mutant, the export removed, returns the two); error 4 is H's
+      (task 9); B takes the file at the landing. The six errors inside the zone files are
       designed here (design 3) and ended by their zone lanes with
       their rows (task 8: errors 1 to 3 and 9; task 3: errors 7 and
-      8). ORACLE: the whole slice's `Errors` line falls by three at
-      this landing and reads 0 at the closeout; each error's mutant
+      8). ORACLE: the whole slice's `Errors` line falls by two at
+      this landing (error 4 falls at H's) and reads 0 at the closeout; each error's mutant
       red (the error returns) recorded in a scratch copy; the slice's
       `Tests` line unchanged (no test fails, none newly passes); the
       owner's grep unchanged (no annotation in the two files); sonnet
@@ -310,7 +334,10 @@ owns the box: the master says when the box is free.
       pills at 390, the owner the frontend audit's follow-up, not this
       owner's count: its assertion becomes the real law, at 390 the
       row does not overflow and the chosen rung is the FIRST that
-      fits; the quarantine lifted in the same edit; `statusCountsRung.spec.ts`
+      fits; the quarantine lifted in the same edit; the test's title
+      rewritten to the law, with no rung named and no em dash ("the
+      report status pills at 390: every pill keeps a real rendered
+      figure on the first rung that fits"); `statusCountsRung.spec.ts`
       stays; the mutant a forced rung 0, the cell red; if the owner
       wants the rung-2 rendering pinned, the fixture is re-tuned with
       margin and the lane asks). ORACLE: the 1 annotated row fixed

@@ -139,7 +139,8 @@ zones and the order with the UI lanes is re-planned.
    route read in a mount with no router (rows 97, 96); the space-scoped
    route the spec's URL lacks (row 230). The errors inside the zone
    files are ended by the zone lane that lifts the row (E four, B
-   two); the two files outside the list are the sweep's own lane X.
+   two); of the two files outside the list, lane X takes
+   `defectsRoute.spec.ts` and lane H takes `caseCollab.spec.ts`.
    The oracle of the cluster is the slice's `Errors` line: 0.
 4. THE FILES NO ANATOMY ZONE OWNS (the sweep's own lane U): the shell's
    and `ui/`'s own specs (`appLanding.spec.ts` 6, `navRailRound3.spec.ts`
@@ -170,7 +171,7 @@ zones and the order with the UI lanes is re-planned.
    tests; C 9 files, 33 tests; D the two pair-view specs after H
    (none expected to remain); F none; E 16 files, 129 tests; H the 47
    P rows in three files (two of them D's by their product files, one
-   no zone's); X the two files outside the list. The anatomy's lanes
+   no zone's); X `defectsRoute.spec.ts`; H `caseCollab.spec.ts`. The anatomy's lanes
    lift their zones' quarantines as they migrate, in the anatomy's
    order (P alone; A1 beside A1b beside B; A2 beside C; D beside F
    beside E); the sweep's own lanes land first, beside P, and release

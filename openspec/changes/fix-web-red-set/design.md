@@ -165,13 +165,14 @@ slice's run (the errors are counted per run, not per file).
 | # | The error | File, row | The cause | The fix | The mutant | Who |
 |---|---|---|---|---|---|---|
 | 1 to 3 | `TypeError: originalHandler is not a function` at naive-ui 2.45.3 `popover/src/Popover.js:49` (`appendEvents`) | `testRunReport.spec.ts`, rows 235, 241, 242 | The trigger element of the tags menu (`TestRunReportView.vue:3594` `v-bind="tp"`, `:3599` `@click="toggleTagMenu"`) and of the suggestion menu (the same shape) carries TWO click sources; Vue merges them into an array, and naive-ui's merged listener calls the array as a function. The product is suspected: where the popover is nested the click throws before either handler runs, so the menu may be dead on click in the product, not only in jsdom. | The lane settles it by a reading first: a scratch copy of the view with the `@click` removed (the open state driven through `v-model:open`), the three tests run. If they pass and the errors are gone, the product fix is that edit, a product edit in E's zone. If the errors stay, the nesting is the spec's mount's, and the mount is fixed. | The duplicate click source restored in a scratch copy: the three errors return and the rows red at their lines. | E (the report's zone). If E has dropped out, the sweep's report lane (design 6). |
-| 4 | `Error: [vitest] No "ApiError" export is defined on the "@/api/client" mock` | `caseCollab.spec.ts`, row 67 (lifted; the test passes, the rejection stays) | `CaseDescriptionCard.vue:79`'s immediate watch runs `err instanceof ApiError`; the spec's `vi.mock('@/api/client')` factory returns no `ApiError`, so the catch throws and the watch's promise rejects. | The mock is built with `importOriginal` so `ApiError` is the real class (`vi.mock('@/api/client', async (importOriginal) => ({ ...(await importOriginal<object>()), ... }))`), the mocked functions kept. | The spread removed in a scratch copy: the error returns (`Errors` +1). | X, with H (the file's toast read is H's; one lane edits the file, X's line first). A2 takes the file after. |
-| 5, 6 | `Error: [vitest] No "storedKey" export is defined on the "@/api/client" mock` (twice) | `defectsRoute.spec.ts` (a file outside the list; the test "leaving the defects route sends the pending T1 action exactly once" passes) | `CasesView.vue:699` and `DefectsView.vue:1120` subscribe the live store with `{ apiKey: () => storedKey(...) }`; the spec's mock returns no `storedKey`. | The mock exports `storedKey` (the real one through `importOriginal`, or a stub returning the key the spec's world uses). | The export removed in a scratch copy: two errors return. | X. B takes the file after. |
+| 4 | `Error: [vitest] No "ApiError" export is defined on the "@/api/client" mock` | `caseCollab.spec.ts`, row 67 (lifted; the test passes, the rejection stays) | `CaseDescriptionCard.vue:79`'s immediate watch runs `err instanceof ApiError`; the spec's `vi.mock('@/api/client')` factory returns no `ApiError`, so the catch throws and the watch's promise rejects. | The mock is built with `importOriginal` so `ApiError` is the real class (`vi.mock('@/api/client', async (importOriginal) => ({ ...(await importOriginal<object>()), ... }))`), the mocked functions kept. | The spread removed in a scratch copy: the error returns (`Errors` +1). | H (the file's toast read at `:485` is H's too, so H carries both edits and the file has one owner in wave 1). A2 takes the file after. |
+| 5, 6 | `Error: [vitest] No "storedKey" export is defined on the "@/api/client" mock` (twice) | `defectsRoute.spec.ts` (a file outside the list; the test "leaving the defects route sends the pending T1 action exactly once" passes) | `CasesView.vue:699` subscribes the live store with `{ apiKey: () => storedKey() }` and the store keeps that getter. Both errors are calls to it (`CasesView.vue:699:75`): one from the view's own subscribe, and one from `DefectsView.vue:1120`'s `liveStore.subscribe(...)`, which passes no key and reconnects through the kept getter (`live.ts:216`, `:359`; `slice.log:131`, `:165`). The spec's mock returns no `storedKey`. | The mock exports `storedKey` (the real one through `importOriginal`, or a stub returning the key the spec's world uses). | The export removed in a scratch copy: two errors return. | X. B takes the file after. |
 | 7, 8 | `TypeError: Cannot read properties of undefined (reading 'query')` at `useOverlayRoute.ts:62` | `defectsRunsPolish.spec.ts` row 97; `defectsRunsParity.spec.ts` row 96 | `TracebackView.vue:67` calls `useOverlayRoute()` in setup; it reads `route.query.fs` in a computed evaluated at once, and `useRoute()` is undefined in a mount with no router. | The mount installs a memory router with the route the component reads (the spec's `mount` gains `global.plugins`), or mocks `vue-router`'s `useRoute` with `{ query: {} }`. The product is untouched: a composable that reads the route is lawful under a router the app always installs. | The router removed from the mount in a scratch copy: the two errors return. | B. |
-| 9 | `Error: Missing required param "spaceId"` in `useLink`'s computed | `scrollLaw.spec.ts` row 230 | The spec's memory router (`:145` to `:147`) pushes the legacy path (`/projects/<project>/...`); the routes are space-scoped since the spaces work (`routes.ts:120` onward), and a child's `RouterLink` resolves a route that needs `spaceId`. | The spec's URL is brought to the product's truth: the space-scoped path (`/spaces/<spaceId>/projects/<project>/testruns/<id>`), the route line cited. | The legacy path restored in a scratch copy: the error returns. | E. |
+| 9 | `Error: Missing required param "spaceId"` in `useLink`'s computed | `scrollLaw.spec.ts` row 230 | The spec's memory router (built at `:145` to `:147`) is pushed the legacy path at `:148` (`/projects/demo/testruns/l1/report`); the routes are space-scoped since the spaces work (`routes.ts:120` onward), and a child's `RouterLink` resolves a route that needs `spaceId`. | The spec's URL is brought to the product's truth: the space-scoped path (`/spaces/<spaceId>/projects/<project>/testruns/<id>`), the route line cited. | The legacy path restored in a scratch copy: the error returns. | E. |
 
-THE ORDER: X lands its two files before wave 2 opens (B takes
-`defectsRoute.spec.ts` after; A2 takes `caseCollab.spec.ts` after
+THE ORDER: X lands `defectsRoute.spec.ts` and H lands
+`caseCollab.spec.ts` before wave 2 opens (B takes
+`defectsRoute.spec.ts` after; A2 takes `caseCollab.spec.ts` in
 wave 3); E and B end the six inside their files as they lift their
 rows (E: 235, 241, 242, 230; B: 97, 96). The closeout reads the whole
 slice's `Errors` line: 0.
@@ -254,7 +255,7 @@ THE SWEEP'S OWN LANES touch zone files only for: the P rows (H, in
 D's two pair-view specs and the unowned `echartsCore.spec.ts`), the
 flake sites (H: row 84's body in C's `dashboardsUxOverhaul.spec.ts`,
 the three sleeps in E's `reportV3List.spec.ts`), and the mock exports
-(X: A2's `caseCollab.spec.ts`, B's `defectsRoute.spec.ts`). Each edit
+(H: A2's `caseCollab.spec.ts`; X: B's `defectsRoute.spec.ts`). Each edit
 is the named lines only, by strict pathspec, and the zone lane reads
 H's and X's record before it opens on the file.
 
@@ -264,8 +265,8 @@ THE TABLE (every annotated file once; the count is the grep at
 | Owner | Spec files under `web/tests/` | Tests |
 |---|---|---|
 | U, the sweep's unassigned (P's zone; the anatomy's P lane carries no red specs by its task) | `appLanding.spec.ts` 6 [A 6]; `navRailRound3.spec.ts` 2 [A 2]; `shellNavOverhaul.spec.ts` 1 [A 1]; `sidebarChrome.spec.ts` 2 [A 1, S2 1]; `spaceMarkLetter.spec.ts` 1 [A 1]; `runTotals.spec.ts` 1 [A 1: the straddler over `ui/TorCounterBar`, which it mounts alone, so U's]; `docsLinks.spec.ts` 1 [A 1]; `echartsCore.spec.ts` after H; the journey `audit-cells.e2e.ts:238` (Q16, another owner's annotation) | 14 |
-| H, the sweep's helpers (the P cluster; the flake sites) | the P rows: `attachmentCompareViews.spec.ts` 28 [P 28], `attachmentPairing.spec.ts` 18 [P 18], `echartsCore.spec.ts` 1 [P 1]; the flake sites of design 2 (row 84's body; `reportV3List.spec.ts`'s sleeps; the five outside the list) | 47, lifted expected |
-| X, the sweep's errors | `defectsRoute.spec.ts` (2 errors, no annotation); `caseCollab.spec.ts` with H (1 error, no annotation) | 0 |
+| H, the sweep's helpers (the P cluster; the flake sites) | the P rows: `attachmentCompareViews.spec.ts` 28 [P 28], `attachmentPairing.spec.ts` 18 [P 18], `echartsCore.spec.ts` 1 [P 1]; the flake sites of design 2 (row 84's body; `reportV3List.spec.ts`'s sleeps; the five outside the list); `caseCollab.spec.ts` error 4 (no annotation) | 47, lifted expected |
+| X, the sweep's errors | `defectsRoute.spec.ts` (2 errors, no annotation) | 0 |
 | A1 | `listsScrollTables.spec.ts` 4 [A 1, S2 1, T 2]; `intentTokenMigration.spec.ts` 1 [A 1]: the anatomy's two straddlers, A1's by its name | 5 |
 | A1b | none | 0 |
 | B | `defectCompareGroups.spec.ts` 2 [A 1, S1 1] (the base selector is B's `defects/compare`; `CompareModeView` is D's: D routes); `defectsFloorsFx.spec.ts` 2 [A 2] (a scan over B's files; row 94 names `report/compare/BaseTrigger.vue`, D's file: a product edit there is D's or a product red); `defectsRunsParity.spec.ts` 1 [M 1]; `defectsRunsPolish.spec.ts` 2 [A 1, M 1]; `defectsShellRedesign.spec.ts` 1 [A 1]; `defectsSuggestionLifecycle.spec.ts` 5 [T 5] | 13 |
@@ -307,7 +308,10 @@ product-wrong ends; Q16 is U's (no anatomy zone owns the journey
 file).
 
 Q16 (`audit-cells.e2e.ts:238`, the report status pills at 390) is U's:
-no anatomy zone owns the file. Its assertion becomes the real law: at
+no anatomy zone owns the file. The test's title is rewritten to the
+law, with no rung named and no em dash ("the report status pills at
+390: every pill keeps a real rendered figure on the first rung that
+fits"). Its assertion becomes the real law: at
 390 the row does not overflow (every pill keeps a real rendered
 figure, the figures match the API counters) and the chosen rung is the
 FIRST that fits (the rung the row landed on fits, and the rung below
@@ -325,8 +329,10 @@ decision; then the fixture is re-tuned with margin, and the lane asks.
    U land. H writes the helper and the Pinia shape, lifts the 47 P
    rows (each a mutant: the shape's line removed in a scratch copy of
    the file, the rows red again with the Pinia line), converts the
-   flake sites. X ends the three errors outside the list. U
-   dispositions its 14 rows and Q16. Each landing: the owner's grep
+   flake sites. X ends errors 5 and 6, and H ends error 4: the three
+   errors outside the list. U dispositions its 14 rows and Q16; U's
+   six shell files are re-run on a tree carrying P's D1 before U
+   lands (task 1). Each landing: the owner's grep
    before and after, the slice's `Tests` and `Errors` lines.
 2. THE ANATOMY'S WAVES, in its order: A1 beside A1b beside B; A2
    beside C; D beside F beside E. Each zone lane, in the landing that
