@@ -259,8 +259,8 @@ edited by any task.
       `TESTORAMA_SPECIMEN_COPY`). Query, ROUTED: five roots and three
       inline sites, no exception; never its three `*_postgres_test.go`
       files and `fts_dialect_test.go`'s Postgres test. Ops, ROUTED:
-      three roots and seven inline sites (`usage_perf_test.go:94`,
-      `:186`; `usage_rollup_test.go:33`, `:55`, `:129`, `:182`;
+      three roots and seven inline sites (`usage_perf_test.go:101`,
+      `:206`; `usage_rollup_test.go:33`, `:55`, `:129`, `:182`;
       `usage_wire_contract_test.go:73`); NEVER, NO-SCHEMA:
       `oneshot_test.go:25` (`sqlitePassDB`: the pass that migrates is
       its subject); BASELINE-COPY: `usage_rollup_test.go:255`

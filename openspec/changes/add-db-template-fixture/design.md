@@ -76,7 +76,7 @@ counted as not reaching one; the numbers are a floor):
 | ingest | 41 | 191 | 0 | `newBareService` `service_test.go:27`; `newTransformService` `transform_tx_test.go:26`; `metricsService` `metrics_commit_test.go:30`; `ingestWorld` `profile_harness_test.go:276`; `busyRetryDBs` `busy_retry_test.go:61` | `busy_attachment_test.go:51`; `busy_retry_test.go:176`; `transform_tx_test.go:79`; `commit_probe_test.go:133` (env-gated); `owner_shape_seed_test.go:97` (env-gated) | 151 |
 | db | 19 | 64 | 0 | `newAnalyticsTestDB` `analytics_test.go:19`; `newMilestoneTestDB` `milestones_test.go:18`; `busyTestDB` `busy_test.go:79` (all three the production path); `runTenancySchemaGates` `orgs_stamp_test.go:328` (migrates the file its caller opened; its Postgres caller at `:518` shares it); `newMigratedDB` `upgrade_00059_test.go:90` (goose direct, for walks) | `db_test.go:71` (`TestFinishJobOwnerGuard`); `backfill_messages_test.go:29`, `:118`; `storage_v2_test.go:43`, `:121`, `:200`, `:273`; `TestDefectsAttachCostSQLite` `defects_attach_cost_test.go:311`; `TestSQLiteBINARYOrderingForIDs` `orgs_stamp_test.go:463`, `TestTenancySchemaGatesSQLite` `:505` (through `runTenancySchemaGates`), `TestDefaultOrgIDMatchesMigrationLiteral` `:575`; and the exception files (below) | 46 |
 | query | 42 | 213 | 178 | `newReqTestService` `requirements_test.go:17`; `newMstTestService` `milestones_test.go:21`; `newCountingService` `querycount_test.go:184`; `bootPropStack` `props_num_test.go:33`; `bootWritePathStack` `tree_cache_writepaths_test.go:28` | `failures_census_plan_test.go:136`; `readpaths_baseline_test.go:331`; `tree_cache_quota_test.go:44` | 154 |
-| ops | 20 | 118 | 0 | `newAnalyticsJobDB` `analytics_test.go:21`; `openOpsDB` `jobs_test.go:22`; `busyPair` `jobs_busy_test.go:26` | `usage_perf_test.go:94`, `:186`; `usage_rollup_test.go:33`, `:55`, `:129`, `:182`; `usage_wire_contract_test.go:73` | 99 |
+| ops | 20 | 118 | 0 | `newAnalyticsJobDB` `analytics_test.go:21`; `openOpsDB` `jobs_test.go:22`; `busyPair` `jobs_busy_test.go:26` | `usage_perf_test.go:101`, `:206`; `usage_rollup_test.go:33`, `:55`, `:129`, `:182`; `usage_wire_contract_test.go:73` | 99 |
 
 The derived helpers, for the zone maps: triage's `newMatchEnv`
 (`matcher_test.go:26`) and `newKnobsEnv` (`matcher_knobs_test.go:22`)
@@ -677,8 +677,8 @@ master's).
 - ZONE O, ops, lane 3 (task 5), admitted by its reading. ROUTED, three
   roots and seven tests, ten sites: `analytics_test.go`
   (`newAnalyticsJobDB`), `jobs_test.go` (`openOpsDB`),
-  `jobs_busy_test.go` (`busyPair`), `usage_perf_test.go` (`:94`,
-  `:186`), `usage_rollup_test.go` (`:33`, `:55`, `:129`, `:182`),
+  `jobs_busy_test.go` (`busyPair`), `usage_perf_test.go` (`:101`,
+  `:206`), `usage_rollup_test.go` (`:33`, `:55`, `:129`, `:182`),
   `usage_wire_contract_test.go` (`:73`), a `dbtemplate_main_test.go`
   (`TestMain`). NOT ROUTED: `oneshot_test.go:25` (`sqlitePassDB`, a
   NO-SCHEMA test: the one-shot pass that migrates is its subject) and
@@ -699,7 +699,7 @@ master's).
 
 THE HAND-OFF OF `usage_perf_test.go` (2026-11-29): `fix-ops-budget-race-pin`
 owns that file until it lands (its build pair and the storage view's
-4 s guard made a record-and-skip under the detector, `:160` to `:178`);
+4 s guard made a record-and-skip under the detector, `:160` to `:197`);
 lane 3 takes it over at its start and re-reads its two citations here
 (`:94`, `:186`), shifted by the lines that change adds. The two new files of
 that change, `usage_perf_race_test.go` and `usage_perf_norace_test.go`, are

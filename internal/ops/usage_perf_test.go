@@ -6,8 +6,10 @@ package ops
 //     opens with must answer in a budget derived from the owner's real
 //     shape (~300k live attachment refs). The pin seeds 40k refs (1/7.5
 //     of the owner shape) directly — no ingest, seconds not minutes —
-//     and asserts the full read path under a budget that scales
-//     linearly to <500ms at 300k (the view's interactive law).
+//     and asserts the full read path in the build that measures the
+//     product (the non-race build) under a budget that scales linearly
+//     to <500ms at 300k (the view's interactive law); under the race
+//     detector the reading is recorded and the guard skipped by name.
 //   - The zero-pinned fast path: PinnedUsageAll answers without
 //     touching attachments when no run is pinned (the 99% shape — the
 //     owner's DB pays a full hash-index scan for an all-zero answer).
@@ -82,10 +84,15 @@ func seedUsageShape(t *testing.T, d *db.DB, nRefs int) {
 }
 
 // TestStorageViewReadPathBudget is the perf law: every query the
-// storage view opens with, in sequence, under a budget. 40k refs is
-// 1/7.5 of the owner's measured 300,991 — the read path is
-// index-ordered scans (linear), so 62ms here pins ~500ms at the owner
-// shape (headroom for the blobs PK dives).
+// storage view opens with, in sequence, under a budget, asserted in the
+// build that measures the product. 40k refs is 1/7.5 of the owner's
+// measured 300,991, and the read path is index-ordered scans (linear).
+// The quiet readings of 2026-11-29: about 78ms here in the non-race
+// build, 56 times that under the race detector, whose instrumentation
+// on this SQLite-heavy path is the whole difference. The 4s guard is
+// the non-race build's claim (storageViewBudgetAsserted, the race pair;
+// openspec fix-ops-budget-race-pin): asserted there, recorded and
+// skipped by name under the detector.
 func TestStorageViewReadPathBudget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("perf pin: full shape seed")
@@ -165,17 +172,30 @@ func TestStorageViewReadPathBudget(t *testing.T) {
 		t.Fatalf("zero-pinned pass took %s (budget 100ms — the EXISTS gate must not scan attachments at %d refs)",
 			pinnedElapsed, nRefs)
 	}
-	// (2) the whole read path stays under 4s at 40k refs even on a
-	//     contended box (~1.7s cold / ~0.5s warm on a quiet one) — a
-	//     catastrophic-regression guard; the precise pins are the gate
+	// (2) the whole read path stays under 4s at 40k refs in the non-race
+	//     build, even on a contended box: a catastrophic-regression guard
+	//     (about 78ms at 40,000 references on a quiet box in that build,
+	//     56 times that under the race detector, which measures its own
+	//     overhead and not the product); the precise pins are the gate
 	//     timing above and the index presence below. Full-shape
-	//     instrument: TESTORAMA_OWNER_SHAPE seeder + _work evidence.
+	//     instrument: TESTORAMA_OWNER_SHAPE seeder + _work evidence. The
+	//     guard asserts in the non-race build only
+	//     (storageViewBudgetAsserted, the race pair): under the detector
+	//     the reading is recorded and the guard skipped by name.
 	const budget = 4 * time.Second
+	build := "non-race build, the one that measures the product"
+	if !storageViewBudgetAsserted {
+		build = "race build, the detector's reading"
+	}
+	t.Logf("read path at %d refs (%s): %s; zero-pinned gate %s (budget 100ms)", nRefs, build, elapsed, pinnedElapsed)
+	if !storageViewBudgetAsserted {
+		t.Skipf("race build: the read path at %d refs read %s against the %s budget; the zero-pinned gate read %s; recorded and not asserted (a race build measures the detector's overhead, not the product); the guard asserts in the non-race build, Tier 1",
+			nRefs, elapsed, budget, pinnedElapsed)
+	}
 	if elapsed > budget {
 		t.Fatalf("storage-view read path at %d refs took %s (budget %s)",
 			nRefs, elapsed, budget)
 	}
-	t.Logf("read path at %d refs: %s (pinned gate %s)", nRefs, elapsed, pinnedElapsed)
 }
 
 // TestPinnedUsageAllZeroPinned: no pinned runs anywhere → both unions

@@ -5,14 +5,17 @@ THE PIPELINE LAW (AGENTS.md rule 2): the spec exists and is reviewed
 implementer never commits; the master lands and re-checks the committed
 tree. Commands go through `just`.
 
-- [ ] 0. THE OPUS SPEC REVIEW of this change (the quota returned at
+- [x] 0. THE OPUS SPEC REVIEW of this change (the quota returned at
       23:00 Europe/Zurich on 2026-11-29): the reading, the shape (the
       search bar's landed precedent), the oracles and the one ADDED
       requirement in test-harness (its own name, no letter of another
       change modified).
       ORACLE: the review record; `npx --no-install openspec validate
       fix-ops-budget-race-pin --strict` passes.
-- [ ] 1. THE PAIR AND THE TEST (zone: `internal/ops/usage_perf_test.go`,
+
+      (DONE 2026-11-29, opus, after the quota returned at 23:00: FIX-FIRST on nine items, folded at b90a1794; the design's rulings carried (M2 the gate's budget to 0; M3's non-race leg the guard's teeth; O3 and M3's non-race leg the master's stated exception; the hand-off of usage_perf_test.go recorded in the fixture's design 10).)
+
+- [x] 1. THE PAIR AND THE TEST (zone: `internal/ops/usage_perf_test.go`,
       `internal/ops/usage_perf_race_test.go`, `internal/ops/usage_perf_norace_test.go`;
       design 2). ORACLE: O1 before (the master's, recorded in design 1), O2
       after under the race build (its skip text naming the read path's
@@ -25,10 +28,16 @@ tree. Commands go through `just`.
       with `-tags race`; `just testf '.' ./internal/ops -count=1` green
       under the race build (the package alone, quiet, inside a slot take);
       the vocabulary gate; no em-dash.
-- [ ] 2. THE CODE REVIEW (sonnet, fresh context, by mutation in a clone:
+
+      (DONE 2026-11-29 by a GLM lane, in the worktree: the pair built (race false, non-race true); the header and the guard's comment corrected; the build's name from the constant; the log line before anything that can end the test; the skip in design 2's words after the gate and before the guard; the trailing log moved, not kept, since design 2 names none and both would log twice in the non-race build. O2 under race: the log line (the read path 5.31 s, the gate 561 micros), then the skip, SKIP after 292 s, PASS; the gate's race reading 561 micros, 89 times under the 50 ms rule, NO FIX ROUND; the package alone under race green in 1042 s; M1 red at the guard under race (4.50 s against 4 s); M2 red at the gate; M3 held under race. THE MASTER'S READINGS, the stated exception, the log $HOME/.tmp-ci/opin-o3.log: O3, the non-race build, PASS in 4.06 s, the read path 76.98 ms at 40k refs, the gate 82 micros; M3's non-race leg RED at the guard, 92.97 ms against the 0 s budget; the lane's clone restored. The file's top block folded by the master, its every-build claim retired. A lane finding: the justfile red at HEAD for about twenty minutes from the master's archive commit, ledgered at 7800f35a.)
+
+- [x] 2. THE CODE REVIEW (sonnet, fresh context, by mutation in a clone:
       M1, M2 and M3 re-planted (M3's non-race leg the master's); the
       skip's text and the log line read; the non-race build's assertion
       read). ORACLE: the review's verdict.
+
+      (THE SONNET REVIEW OF RECORD, 2026-11-29, by mutation in a clone at 7800f35a plus the patch: APPROVED, no fix-first item. O2 the log then the skip in design 2's words, SKIP, PASS (the read path 4.81 s, the gate 511 micros); O3 the non-race build PASS in 5.1 s, 84.0 ms, the gate 59 micros; M1 red at :196 (4.60 s); M2 red at :172 under race and red in the non-race build; M3 held under race and RED in the non-race build at :196 (92.3 ms against 0 s): the guard has teeth where it asserts; M4, the skip moved above the gate, SILENT under race (ledgered); M5, the constant renamed in the race half, go vet with the race tag red and the non-race build compiling; the order in the file read; the pair one form with the fts pair; gofmt and vet clean in three builds; the copy laws; just lint green at 2487 in 193. RULINGS A TO D ACCEPTED: the trailing log moved; the top block folded; the gate at 100 ms in both builds, 0.5 to 0.7 ms under the detector across four runs, no race budget owed; the Tier 1 sentence true of just test, whose sweep and server run plain. Stale citations folded by the master with this landing: M2 :172, M3 :196, the pre-edit lines marked, the fixture's two opens :101 and :206 and its hunk :160 to :197. The reviewer's logs kept under /tmp/rvkeep/.)
+
 - [ ] 3. THE MASTER LANDS by strict pathspec, re-checks the committed
       tree (the ops package under the race build, alone), records the
       before and after readings on this task, and resumes the battery's

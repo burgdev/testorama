@@ -2,7 +2,7 @@
 
 ## 1. The reading
 
-`$TMPDIR/frb-quiet.log`: `usage_perf_test.go:175: storage-view read path
+`$TMPDIR/frb-quiet.log` (the pre-edit file's lines in this section's readings): `usage_perf_test.go:175: storage-view read path
 at 40000 refs took 4.358943246s (budget 4s)`, alone, quiet, `-race`. The
 zero-pinned gate at `:165` passed in the same run, but ITS RACE READING
 WAS NEVER SEEN: the only `t.Logf` (`:178`) comes after the guard, so it
@@ -29,12 +29,12 @@ gate asserted in both, unchanged. The package's other tests untouched.
 
 ## 4. The oracles (law L4)
 
-- O1 BEFORE, the master: `just testf '^TestStorageViewReadPathBudget$' './internal/ops -count=1 -v'` with the race build (testf runs `-race`): the red at `:175` with its reading, or, if the reading is under 4 s this time, the pin's margin is under ten percent in the race build and the record says so; either way the skip is lawful by the clause.
+- O1 BEFORE, the master: `just testf '^TestStorageViewReadPathBudget$' './internal/ops -count=1 -v'` with the race build (testf runs `-race`): the red at `:175` (the pre-edit file) with its reading, or, if the reading is under 4 s this time, the pin's margin is under ten percent in the race build and the record says so; either way the skip is lawful by the clause.
 - O2 AFTER, race build: `--- SKIP: TestStorageViewReadPathBudget` naming the reading, the budget and the reason; the 100 ms gate's `t.Logf` line present.
 - O3 AFTER, non-race build (`GOFLAGS=` unset, `go test -count=1 -run '^TestStorageViewReadPathBudget$' -v ./internal/ops/`): the guard asserted, the test PASS.
 - M1 the mutant: `storageViewBudgetAsserted = true` in the race half: the race run reads the guard asserted; red at the evidence leg's reading (4.38 s at O1), or, with a reading under 4 s, the mutant is indistinguishable in that run and the record says the reading; the mutant is still planted and reported.
-- M2: the 100 ms gate's budget set to `0` (`pinnedElapsed > 0`), never to 1 ms (the non-race EXISTS early-out answers in 67 microseconds and a 1 ms mutant would survive there): red at `:165` in both builds.
-- M3: the 4 s budget set to `0` in a scratch copy: the non-race run goes red at `:175` (the guard keeps its teeth where it asserts), the race run still skips (the guard is not asserted there).
+- M2: the 100 ms gate's budget set to `0` (`pinnedElapsed > 0`), never to 1 ms (the non-race EXISTS early-out answers in 67 microseconds and a 1 ms mutant would survive there): red at `:172` in both builds.
+- M3: the 4 s budget set to `0` in a scratch copy: the non-race run goes red at `:196` (the guard keeps its teeth where it asserts), the race run still skips (the guard is not asserted there).
 - O3 and M3's non-race leg are THE MASTER'S READINGS, a stated exception: raw `go test` is forbidden in lanes and `just testf` forces `-race`, and no `just` recipe runs one test without the detector (a recipe gap, ledgered). The implementer's non-race green comes from `just test` (Tier 1, non-race, no `-short`, so the guard asserts).
 
 ## 5. The review

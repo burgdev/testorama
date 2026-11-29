@@ -7,7 +7,7 @@ the quiet run on the landed tree `44524608`, `$TMPDIR/frb-quiet.log`) read
 the heavy rows alone for the first time: triage in 34.2 minutes under its
 45, auth in 13.9 under its 25, ingest in 15.2 under its 25, and then
 `internal/ops` RED at 762.9 s on one test,
-`TestStorageViewReadPathBudget` (`usage_perf_test.go:175`): the storage
+`TestStorageViewReadPathBudget` (`usage_perf_test.go:175`, the pre-edit file): the storage
 view's read path at 40,000 references took 4.36 s against a budget of 4 s.
 Alone, on a quiet box (load 1.3), under `-race`. The master read the same
 test once more before the fix, alone and quiet: 4.38 s under the detector,

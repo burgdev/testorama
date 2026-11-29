@@ -1143,3 +1143,16 @@ owner's next change.
    built on it stops the script on success. Neutralize the exit inside the
    counting subshell (`{ grep -c ... || true; } | awk ...`) and keep the
    assertion on the count.
+
+## A silent mutant in the storage view's budget pin (fix-ops-budget-race-pin)
+
+The sonnet review of record (2026-11-29) found one mutant nothing in the
+tree catches: under the race detector the skip moved ABOVE the zero-pinned
+gate, with the gate's budget set to 0, still skips and passes, because the
+gate's real reading (about 0.5 ms under the detector) passes whether or
+not it runs. The Q15 ruling accepts the gate's place in the pair's shape
+(the gate is a shape assertion whose symptom is time, and the non-race
+build asserts it with teeth: the same mutant goes red there). Owed to
+the harness, if ever wanted: a test that reads the file's order (the log,
+the skip, the gate, the guard) as text, as the design-law tests read a
+view's source.
