@@ -229,24 +229,29 @@ func shape(b *Batch) string {
 	return fmt.Sprintf("%+v", b.Stats)
 }
 
+// kindOf names one result's outcome the way kinds tallies it.
+func kindOf(r Result) Kind {
+	var breach *Breach
+	var script *ScriptError
+	switch {
+	case r.Err == nil:
+		return "key"
+	case errors.As(r.Err, &breach):
+		return breach.Kind
+	case errors.As(r.Err, &script):
+		return script.Kind
+	case errors.Is(r.Err, ErrCancelled):
+		return KindCancelled
+	default:
+		return Kind("unknown:" + fmt.Sprintf("%T", r.Err))
+	}
+}
+
 // kinds tallies a batch's outcomes by kind.
 func kinds(b *Batch) map[Kind]int {
 	out := map[Kind]int{}
 	for _, r := range b.Results {
-		var breach *Breach
-		var script *ScriptError
-		switch {
-		case r.Err == nil:
-			out["key"]++
-		case errors.As(r.Err, &breach):
-			out[breach.Kind]++
-		case errors.As(r.Err, &script):
-			out[script.Kind]++
-		case errors.Is(r.Err, ErrCancelled):
-			out[KindCancelled]++
-		default:
-			out[Kind("unknown:"+fmt.Sprintf("%T", r.Err))]++
-		}
+		out[kindOf(r)]++
 	}
 	return out
 }
@@ -284,34 +289,62 @@ func wantAccounting(t *testing.T, p *Pool) {
 // wantOverrunShape checks a slot overrun's batch against THE BREAKER'S
 // LAW (HIGH-2), the shape TestPoolSlotOverrunIsNeverACancel and
 // TestPoolParentWinsTheDeadlineRace both pin: every result answered
-// with a key, a wall breach or a slot-budget breach, never a cancel; at
-// most ONE slot_deadline breach (the result in flight when the parent's
-// clock fired; none when it fired in the gap between two results); and
-// once the deadline is seen, as its breach or as the first result that
-// never started, no key and no wall breach follows. A result cut by the
-// PER-RESULT wall cap is lawful anywhere before the deadline (the
-// default is a 100 ms clock: the saturated tier's sweep of 2026-11-28
-// read one among 2000, $TMPDIR/ats-saturated-before.log) and is a
-// breach like the deadline's. The kinds are answered for the log.
+// with a key, a wall breach, a slot-budget breach or the job budget's
+// kill, never a cancel; at most ONE slot_deadline breach (the result in
+// flight when the parent's clock fired; none when it fired in the gap
+// between two results); and once the deadline is seen, as its breach or
+// as the first result that never started, no key and no wall breach
+// follows. A result cut by the PER-RESULT wall cap is lawful anywhere
+// before the deadline (the default is a 100 ms clock: the saturated
+// tier's sweep of 2026-11-28 read one among 2000,
+// $TMPDIR/ats-saturated-before.log) and is a breach like the deadline's.
+//
+// So is at most ONE `killed` result, THE SAME LAW'S OTHER HAND (the lane
+// gate's race battery read it at twenty-wide, 2026-11-29,
+// $TMPDIR/ats-gates-check.log: `map[key:1 killed:1 not_run:1997
+// slot_deadline:1]`). Past the slot deadline the child answers the rest
+// of the job one not_run frame at a time; a parent that has not drained
+// them within the kill grace (Limits.KillGrace, 750 ms by default; under
+// the battery's load reproduced, the warm slots that survived it spent
+// up to 710 ms of them draining) is ended by the JOB BUDGET's own
+// kill, and pool.go closeBatch gives the first result left unanswered
+// the `killed` breach. It is the breaker's end, never a
+// cancel: a *Breach that unwraps to ErrDetectorBudget (a caller's
+// withdraw answers every unanswered result a cancel instead, so a
+// killed kind and a cancel never share a batch). It sits where the drain
+// stopped, right after the deadline's breach or after any not_run frames
+// that landed, and like the deadline it ends the run: no key and no
+// wall breach follows it. Admitted, never required: a quiet box drains
+// in time and reads the strict shape. The kinds are answered for the log.
 func wantOverrunShape(t *testing.T, b *Batch) map[Kind]int {
 	t.Helper()
 	k := kinds(b)
-	if b.Stats.Cancelled != 0 || k[KindDeadline] > 1 ||
-		k[KindDeadline]+k[KindNotRun]+k[KindWall]+k["key"] != len(b.Results) {
-		t.Fatalf("keys and wall-capped results, then at most ONE deadline breach, then not_run: %v (%+v)", k, b.Stats)
+	if b.Stats.Cancelled != 0 || k[KindDeadline] > 1 || k[KindKilled] > 1 ||
+		k[KindDeadline]+k[KindKilled]+k[KindNotRun]+k[KindWall]+k["key"] != len(b.Results) {
+		t.Fatalf("keys and wall-capped results, then at most ONE deadline breach, then at most ONE killed result, then not_run: %v (%+v)", k, b.Stats)
 	}
 	ended := false
 	for i, r := range b.Results {
-		var breach *Breach
-		switch {
-		case r.Err == nil:
+		switch kindOf(r) {
+		case "key":
 			if ended {
 				t.Fatalf("result %d: a key after the slot deadline was spent %v", i, k)
 			}
-		case errors.As(r.Err, &breach) && breach.Kind == KindWall:
+		case KindWall:
 			if ended {
 				t.Fatalf("result %d: a result ran after the slot deadline was spent %v", i, k)
 			}
+		case KindKilled:
+			// the job budget's kill under load is the breaker's, never a
+			// cancel: whatever its type, the result must unwrap to
+			// ErrDetectorBudget (a *Breach; a non-breach labelled killed is
+			// no breaker's end), and the drain stopped here, so nothing but
+			// not_run may follow it (lawful after `ended` too: the kill can
+			// land mid-drain)
+			if !errors.Is(r.Err, ErrDetectorBudget) {
+				t.Fatalf("result %d: a killed result that is not the breaker's breach: %v", i, r.Err)
+			}
+			ended = true
 		default: // slot_deadline, or the first result that never started
 			ended = true
 		}
@@ -2015,6 +2048,21 @@ func TestPoolRetiresAWarmChildAtItsCPUAllowance(t *testing.T) {
 // or the child's — the overrun is the breaker's: a breach that unwraps
 // to ErrDetectorBudget, never a cancel. One run in five used to answer
 // CANCELLED:407 ok:93.
+//
+// THE KILL IS THE SAME LAW'S OTHER HAND (the lane gate's race battery,
+// twenty-wide on twenty cores, 2026-11-29: `map[key:1 killed:1
+// not_run:1997 slot_deadline:1]` at wantOverrunShape, where the strict
+// shape summed without it; under the battery's load reproduced, 17 of
+// 20 runs, $TMPDIR/ats-ovr-head-load4.log). Past the deadline the child
+// answers the rest one not_run frame at a time, and a parent drained too
+// slowly under that load is killed by the job budget: the first result
+// left unanswered reads the `killed` breach, which unwraps to
+// ErrDetectorBudget and is never a cancel. That end is lawful on ANY
+// box, so the shape admits it (wantOverrunShape) and this stays an
+// oracle everywhere instead of skipping under the very load that shows
+// it; a kill is admitted, never required (a quiet box reads none). The
+// pool's kill tally is exactly the killed results seen: the worker
+// never died on its own.
 func TestPoolSlotOverrunIsNeverACancel(t *testing.T) {
 	p := newTestPool(t, 1, Limits{}) // the 250ms law
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -2024,6 +2072,7 @@ func TestPoolSlotOverrunIsNeverACancel(t *testing.T) {
 	// on a quiet, fast host; an oracle must not depend on the host's speed.
 	inputs := probeInputs(MaxBatchSize)
 	heavy := fmt.Sprintf(workCode, 20000) // ~1.7ms a result quiet
+	var killed uint64                     // the runs' killed results, as the pool counts them
 	for run := 0; run < 5; run++ {
 		b, err := runJob(t, ctx, p, ClassConsumer, heavy, inputs...)
 		if b == nil {
@@ -2037,13 +2086,19 @@ func TestPoolSlotOverrunIsNeverACancel(t *testing.T) {
 		}
 		// the shape is the breaker's law (wantOverrunShape): keys and
 		// wall-capped results, then ONE result cut by the deadline (or, if
-		// the clock fired between results, not started), then not_run
+		// the clock fired between results, not started), then at most ONE
+		// result the job budget's kill ended, then not_run
 		k := wantOverrunShape(t, b)
-		t.Logf("run %d: ok %d, wall %d, deadline %d, not run %d, cancelled %d; warm %v, slot %v, cpu %v", run,
-			b.Stats.OK, k[KindWall], k[KindDeadline], k[KindNotRun], b.Stats.Cancelled, b.Warm, b.Slot.Round(time.Millisecond), b.CPU.Round(time.Millisecond))
+		killed += uint64(k[KindKilled]) //nolint:gosec // G115: a killed-result count the shape pinned at one
+		t.Logf("run %d: ok %d, wall %d, deadline %d, killed %d, not run %d, cancelled %d; warm %v, slot %v, cpu %v", run,
+			b.Stats.OK, k[KindWall], k[KindDeadline], k[KindKilled], k[KindNotRun], b.Stats.Cancelled, b.Warm, b.Slot.Round(time.Millisecond), b.CPU.Round(time.Millisecond))
 	}
-	if s := p.Stats(); s.BreachJobs != 5 || s.Deaths != 0 || s.Kills != 0 {
-		t.Errorf("stats: %+v (the worker is not to blame)", s)
+	// Kills: at least the killed results seen, at most the breached jobs. A
+	// kill counted with no result left to carry its kind is lawful (the
+	// reviewer's nit): the grace timer can fire after the last result was
+	// answered and before the done frame lands.
+	if s := p.Stats(); s.BreachJobs != 5 || s.Deaths != 0 || s.Kills < killed || s.Kills > 5 {
+		t.Errorf("stats: %+v (five jobs breached, the worker never dead on its own, one kill per killed result and no more; %d seen)", s, killed)
 	}
 }
 
@@ -2078,7 +2133,9 @@ func TestPoolParentWinsTheDeadlineRace(t *testing.T) {
 			k := wantOverrunShape(t, b)
 			if c.hold > c.budget {
 				// nothing ran: the child started on an already-spent slot
-				if k[KindNotRun] != c.inputs {
+				// (a killed result here never started either: the drain was
+				// cut before that answer landed; the shape admits the kill)
+				if k[KindNotRun]+k[KindKilled] != c.inputs {
 					t.Fatalf("every result never started: %v", k)
 				}
 			}
@@ -2105,8 +2162,10 @@ func TestPoolParentWinsTheDeadlineRace(t *testing.T) {
 			if b.Slot < c.budget {
 				t.Errorf("the slot ended at %v, before its own budget %v: not the parent's deadline that ended it", b.Slot, c.budget)
 			}
-			if s := p.Stats(); s.BreachJobs != 1 || s.Deaths != 0 || s.Kills != 0 {
-				t.Errorf("stats: %+v (the worker answered the cancel: not its death)", s)
+			// Kills within the same bound as the overrun test's (a kill with no
+			// result to carry its kind is lawful).
+			if s := p.Stats(); s.BreachJobs != 1 || s.Deaths != 0 || s.Kills < uint64(k[KindKilled]) || s.Kills > 1 { //nolint:gosec // G115: a killed-result count the shape pinned at one
+				t.Errorf("stats: %+v (the worker answered the cancel: not its death; one kill per killed result)", s)
 			}
 			t.Logf("held %v under a %v budget: %v; in the slot %v", c.hold, c.budget, k, b.Slot.Round(time.Millisecond))
 		})
