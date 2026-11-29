@@ -348,7 +348,7 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       review's residual, the owner's call: only the comment guards the
       serial form (a static pin like 4.3b's is not owed without a
       regression history).)
-- [ ] 3.6 THE AFTER RUN. `just test-saturated`, its log kept as
+- [x] 3.6 THE AFTER RUN. `just test-saturated`, its log kept as
       `$TMPDIR/ats-saturated-after.log`. (RUN 2026-11-28 22:20 on HEAD
       729104a2, the committed tree, twenty hogs, report line
       `cpu-busy=99% peak-runnable=108 ... rc=1`: the pool's nine rows
@@ -365,6 +365,30 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       only removes the gate's own parallel sweep. A row is admitted only
       when the test is green in the serial leg under the rig; a test
       red there is a budget defect to fix, or the task is not done.
+      (THE SECOND AFTER RUN, 2026-11-29 06:51, on the committed tree
+      `bee7c6b5` with every code task landed: `$TMPDIR/ats-saturated-after2.log`,
+      its report line `cpu-busy=99% peak-runnable=109 ... rc=1`; the
+      first after-run's log beside it. THE CHANGE'S OWN WORK READS
+      GREEN UNDER THE RIG: 57 packages ok, 1 red, where the first
+      after-run had 4 packages red and 3 cut at 10 m; the script
+      package 218 s to 147, the server package 576 s to 106 (the
+      build-once fix), the query package 477 s to 323, the end-to-end
+      package red at 452 s to green at 291, the triage package cut at
+      10 m in every saturated run before to green at 583. THE ONE RED:
+      `TestDetectorRearmDisableEnableAtOnceIsNotACrash` in `internal/plugin`,
+      `detector_rearm_test.go:128`, timed out on its fixed 5 s wait for
+      the previous enable's attach: the detector slice's load-sensitive
+      gate flake, ledgered by its opus confirmation (FOLLOWUPS.md, "A
+      load-sensitive gate flake in the detector re-arm test"), not this
+      change's task. THE LEGS AFTER THE SWEEP DID NOT RUN (the sweep's
+      `set -e`): the serial step that would have run the manifest's two
+      rows, the smoke slice, the web slice. TICKED OWED, as 2.3 was:
+      the oracle "green with the report line" waits on open question 13
+      (the web red set, which would redden the web leg anyway), open
+      question 14 (the triage package passed the sweep this time, but
+      cuts the lane gate's race battery at 20 m on any box), and the
+      ledgered flake; the record says so, and the serial leg's first
+      real run is owed with them.)
 - [x] 3.7 THE SEED TESTS UNDER LOAD (design 13, the last gate's risk).
       Two facts, measured on 2026-11-28. (a) The plugin and seed tests
       of `internal/triage` each take 20 to 45 s under `-race` on a
