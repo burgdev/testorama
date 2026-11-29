@@ -126,14 +126,28 @@ owns the box: the master says when the box is free.
       1, task 11's heading and design 6.1; a dropped closing parenthesis
       in the second record restored. A FIFTH FRESH RE-REVIEW, scoped to
       the three sentences, is owed before task 1 opens.)
+
+      (THE FIFTH RE-REVIEW, 2026-11-29, opus, fresh: task 11's heading
+      and design 6.1 read the same, the clauses, the parenthesis, the
+      MODIFIED block, the counts, the copy laws, validate. FIX-FIRST on
+      ONE sentence, task 1's, and the fault was in the text the fourth
+      re-review supplied: after H pointed at task 11, the lane's own
+      task, and an old alternative stood that let U land early. Folded
+      by the master in the reviewer's words: after P whole (its map
+      step, the anatomy's task 1.6) and after H (task 9), rebased onto
+      both landings. The reviewer stated that with this sentence fixed
+      the change is ready; a SIXTH FRESH CONFIRMATION of the one
+      sentence is owed before TASK 1 opens; lanes H and X (tasks 9
+      and 10), which the sentence does not govern, open now.)
 - [ ] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
       5, row U's first six files; the sweep's own SHELL LANE carries
       them, since the anatomy's P task carries no red specs; it lands
       in wave 1, beside the anatomy's P; its six files are re-run on a
       tree that carries P's D1 (the anatomy's task 1.3: the topbar
       `TorFilter` removed, `filterable` retired) before U lands: U lands
-      after P whole (its map step 1.6) and after H (task 11), or is
-      rebased onto P's landing with the six files re-run, recorded). The spec files under
+      after P whole (its map step, the anatomy's task 1.6) and after
+      H (task 9), rebased onto both landings with the six files
+      re-run, recorded). The spec files under
       `web/tests/`: `appLanding.spec.ts` (6, A 6: the landing's route
       names moved; the spec's router pushes are brought to `routes.ts`'s
       current names, the lines cited), `navRailRound3.spec.ts` (2, A
