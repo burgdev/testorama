@@ -255,18 +255,22 @@ List table's body SHALL render as the two-line form (status, title and
 meta on the first line; counts and chips on the second; hairline
 separators; no horizontal scroll): this tier switch is the List
 tables' only. A Workspace row (`as="li"`, the default) SHALL keep its
-host's line form at every tier and SHALL NOT switch. No file outside
-`ui/TorListRow.vue` SHALL set a row's height: the two-line height is
-the primitive's, carried as the chapter names (a floor of 36px, the
-Cases row's, and a taller two-line row by the primitive's own size,
-never a rule in the host file). Its `meta` and `id` slots SHALL read
+host's line form at every tier and SHALL NOT switch. No host file
+SHALL set its rows' height by a rule of its own: L30's CSS arm
+forbids redeclaring `--tor-row-height` and `.tor-row-on` in the row
+files it lists, and the two-line height is the primitive's, carried
+as the chapter names (a floor of 36px, the Cases row's; a taller
+two-line row through a primitive-owned variant named in the chapter,
+the defect row's 52px and its 44px at 640 and below, the owner's ask
+9, `RegistryRow.vue:577`, `:880`, never a `min-height` in the host
+file, task 2.B's grep its gate). Its `meta` and `id` slots SHALL read
 `--tor-text-min`. It SHALL state BOTH heights in its chapter so a
 virtualized host passes the tier's value as `useVirtualList`'s
 `estimate`: the one-line height (`--tor-row-height`: 34px at the root,
 32px inside `.tor-type-v1`) and the two-line heights read from the
 Workspace rows today (the Cases row, `min-height` 36px with a measured
-pitch of 38px; the defect row, 52px at 1024 and up and 44px at the
-compact tier).
+pitch of 38px; the defect row, 52px above 640 and 44px at 640
+and below).
 
 #### Scenario: A defect row keeps its order
 

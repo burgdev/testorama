@@ -16,8 +16,10 @@ old `?q=` search did (each bare word its own `title~=` term, joined
 with `and`; each `title LIKE '%word%'` on the server under the same
 predicate `?q=` applies per dialect: the host's `rawGrammar` maps each
 bare word to its own term, as the report's hook does, never to a
-phrase), and while the filter holds BARE WORDS ONLY the client text
-pass SHALL stay over the suggestion and the mute rows (today's
+phrase), and while every term of the filter is a `title~=` term (a
+bare word's mapping or a typed `title~=`) the client text pass SHALL
+stay over the suggestion and the mute rows, each term's value its own
+word (today's
 `rowSearchText`, `registryRows.ts:302`, as `DefectsView.vue:283` to
 `:287` runs it): a suggestion by its message, its trace and its case, a
 mute by its case and its reason, each word its own term joined with
@@ -25,9 +27,11 @@ mute by its case and its reason, each word its own term joined with
 the filter: structured tokens SHALL keep the closed defect grammar
 (status, category, testcase, testrun and the new title field),
 including a test-run dimension listing only one run's defects, and a
-structured token SHALL remove the suggestion and the mute rows (they
-are not defects and cannot match the grammar), with no client text
-pass left to run. The bar's one placeholder SHALL name what the words
+term on any field other than `title` SHALL remove the suggestion and
+the mute rows (they are not defects and cannot match the grammar),
+with no client text pass left to run. The host reads the committed
+terms' fields and never the raw text, which the bar's `rawGrammar`
+(`TorFilter.vue:1083`) has already turned into `title~=` chips. The bar's one placeholder SHALL name what the words
 match (titles, messages and test cases) and SHALL NOT promise titles
 alone. `?q=` SHALL keep its behaviour on the wire.
 
@@ -50,8 +54,8 @@ alone. `?q=` SHALL keep its behaviour on the wire.
   suggestion's message contains "card" and a mute's reason contains
   "card"
 - **THEN** the list shows the defects whose title contains "card"
-  beside that suggestion and that mute, and when a structured token
-  (the status, open) is added to the bar the suggestion and the mute
+  beside that suggestion and that mute, and when a term on another
+  field (the status, open) is added to the bar the suggestion and the mute
   leave the list and only the open defects whose title contains "card"
   remain
 

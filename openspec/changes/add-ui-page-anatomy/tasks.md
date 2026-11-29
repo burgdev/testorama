@@ -430,11 +430,14 @@ closeout is the opus cross-surface pass (task 5).
       THE CLIENT TEXT PASS (the opus review of record, item 1):
       `DefectsView.vue:295` to `:297`'s `filterRows` today removes
       every suggestion and mute row under any non-empty filter; it
-      SHALL remove those kinds only when the filter holds a structured
-      token, and while the filter holds bare words only the
-      `rowSearchText` pass (`:283` to `:287`, `registryRows.ts:302`)
-      SHALL run over them with the bar's words, each word its own
-      term, so the owner's "We need both, search and filter" holds in
+      SHALL remove those kinds only when the filter holds a term on a
+      field other than `title`, and while every term of the filter is a
+      `title~=` term (a bare word's mapping through `rawGrammar`,
+      `TorFilter.vue:1083`, or a typed `title~=`; the raw text is gone
+      after the commit, so the pass reads the committed chips' values)
+      the `rowSearchText` pass (`:283` to `:287`, `registryRows.ts:302`)
+      SHALL run over them, each term's value its own term, so the
+      owner's "We need both, search and filter" holds in
       one bar (the words find suggestions by message, trace and case,
       mutes by case and reason: the web-ui-defects delta's scenario
       "Bare words keep the suggestions and the mutes"); the one bar's
@@ -447,7 +450,11 @@ closeout is the opus cross-surface pass (task 5).
       the title row; design 2), its count line "4 defects · 2 open · 2
       suggested" through the header's `count`/`meta`, `RegistryRow.vue` onto
       `TorListRow` with the owner's id-first order (D5; two lines at
-      every tier, the host's line form: design 2), the
+      every tier, the host's line form: design 2), its two
+      `min-height` rules (`RegistryRow.vue:577`, 52px; `:880`, 44px at
+      640 and below, the owner's ask 9) moved onto the primitive's
+      two-line variant that the chapter names (a grep of `min-height`
+      in `RegistryRow.vue`'s `.row` finds nothing: the oracle), the
       narrow-tier sheet (R-U1: `DefectsView.vue:133` to `:138`'s
       narrow stack replaced by the compact sheet posture below 1024;
       the m10 scroll-into-view retired), one `TorEmptyState` and no
@@ -477,10 +484,11 @@ closeout is the opus cross-surface pass (task 5).
       file, or as `LinksTab.vue`'s `links-empty` root's only child);
       the
       Go tests above; the vitest slice (`defects*.spec.ts`), among it a
-      component test of the client pass (bare words only: a suggestion
-      matching by message and a mute by reason stay in `rows`; a
-      structured token added: both leave; the old any-filter removal
-      replanted: red); the
+      component test of the client pass (`title~=` terms only, from
+      bare words and typed alike: a suggestion matching by message and
+      a mute by reason stay in `rows`; a term on another field added:
+      both leave; the old any-filter removal replanted: red; the
+      predicate keyed on a non-empty filter: red); the
       zone's journeys (`ds-defects-*.e2e.ts`, the sheet journey at
       390 and 820); the cells `list-2` (L), `detail-2` (L) at 1440,
       820 and 390 both themes (the h1 at the report's and Cases' y:
@@ -627,10 +635,12 @@ closeout is the opus cross-surface pass (task 5).
       gated; the master may run D beside F, then E alone). All wait
       for wave 3's landing.
    **4.D, the compare modes.** `CompareShell.vue` (`components/report/compare/`,
-      D's by the carve-out) onto `TorPaneHeader` level 1 (D10: the
-      back slot "‹ Run report", the title "Compare" never "Compare ·
-      history", the `ModeSwitch` as tabs, the base trigger, Swap and
-      the presentation switch in `actions`); `CompareFilterBar` kept
+      D's by the carve-out) onto the two-row `TorPaneHeader`
+      level 1 (the back link and `actions` on the top row, the h1
+      "Compare" on the title row: design 2; D10: the back slot "‹ Run
+      report", the title "Compare" never "Compare · history", the
+      `ModeSwitch` as tabs, the base trigger, Swap and the
+      presentation switch in `actions`); `CompareFilterBar` kept
       (not a `TorFilter` grammar); `CompareResultsView.vue:234`'s
       `capStatus` and `PairHeader.vue:52`'s capitalizing retired
       (L36: the compare chips read lowercase); `TestRunCompareView.vue`'s
@@ -731,7 +741,10 @@ closeout is the opus cross-surface pass (task 5).
    (the fallback with vision may pre-read).
    **4.E, the report, thin and gated.** FOUR swaps only:
    `TestRunReportView.vue`'s pane head onto `TorPaneHeader` level 1
-      (the crumb row, the live dot, ⤢ and ⋮ in `actions`); its filter
+      in its two rows (the top row: the crumb row and the Overview
+      verb in `nav`, the live dot, ⤢ and ⋮ in `actions`; the title
+      row: the run's h1 and its meta; design 2), the `rp-headrow` over
+      `rp-titleblock` pixel-equal; its filter
       bar onto `TorFilterBar` (the one `TorFilter` with its
       `searchGrammar` hook in the `search` slot; the quick row and
       the Σ counts in theirs); the run's id through `TorEntityId` in the
