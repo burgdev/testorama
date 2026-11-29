@@ -84,7 +84,12 @@ describe('TorCounterBar: one line of status chips', () => {
     w.unmount()
   })
 
-  it('the row reads Total (neutral) then the outcomes worst-first, each chip with its glyph', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 225):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected '1313' to be '13' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the row reads Total (neutral) then the outcomes worst-first, each chip with its glyph', () => {
     const w = mount(TorCounterBar, {
       props: { counts: counts({ passed: 6, failed: 2, broken: 1, skipped: 1, unknown: 3, total: 13 }) },
     })

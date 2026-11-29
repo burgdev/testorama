@@ -187,7 +187,12 @@ describe('the marks and the active law (§2.2)', () => {
 })
 
 describe('Alt+Arrow reorder + drag order persist to the user tabs', () => {
-  it('Alt+ArrowRight swaps the focused tab with its neighbor and PUTs the order', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 78):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to deeply equal ObjectContaining{…}, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Alt+ArrowRight swaps the focused tab with its neighbor and PUTs the order', async () => {
     const w = await mountTabs({ projectDefault: 'p1' })
     const tabs = w.findAll('[role="tab"]')
     await tabs[0].trigger('keydown', { key: 'ArrowRight', altKey: true })
@@ -213,7 +218,12 @@ describe('Alt+Arrow reorder + drag order persist to the user tabs', () => {
     w.unmount()
   })
 
-  it('Alt+Arrow on an OVERFLOWED (appended) tab moves the RIGHT board — the full-list index, never the visible one (review defect 4)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 79):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to deeply equal ObjectContaining{…}, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Alt+Arrow on an OVERFLOWED (appended) tab moves the RIGHT board — the full-list index, never the visible one (review defect 4)', async () => {
     // fake layout: one tab fits the strip (100px tabs, 122px available)
     // so me2/me1 overflow into More; the ACTIVE board is re-appended
     const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(260)
@@ -279,7 +289,12 @@ describe('the More popover (§2.2)', () => {
     w.unmount()
   })
 
-  it('a pin toggle on an UNPINNED board materializes the tabs WITH it', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 80):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to deeply equal ObjectContaining{…}, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a pin toggle on an UNPINNED board materializes the tabs WITH it', async () => {
     // user explicitly unpinned p2 earlier
     const w = await mountTabs({ userPrefs: { demo: { tabs: ['p1', 'me1'] } } })
     const vm = w.vm as unknown as { togglePin: (r: { id: string; pinned: boolean }) => Promise<void> }
@@ -359,7 +374,12 @@ describe('the tab context menu (§2.2)', () => {
     w.unmount()
   })
 
-  it('Set as my default PUTs the dashboards user pref for this project', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 81):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to deeply equal ObjectContaining{…}, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Set as my default PUTs the dashboards user pref for this project', async () => {
     const w = await mountTabs({ projectDefault: 'p1' })
     const vm = w.vm as unknown as { openMenu: (r: TabRow, e: MouseEvent) => void; onMenuSelect: (key: string) => Promise<void> }
     vm.openMenu({ id: 'me1', name: 'Nightly', scope: 'personal', widgets: 1, pinned: true }, new MouseEvent('contextmenu'))

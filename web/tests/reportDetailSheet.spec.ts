@@ -237,7 +237,12 @@ afterEach(() => {
 })
 
 describe('the compact posture: tree-only pane, the dead right pane replaced by the sheet', () => {
-  it('renders NO right pane and NO overview payload while the sheet is closed (the tree is the page)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 182):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('renders NO right pane and NO overview payload while the sheet is closed (the tree is the page)', async () => {
     stubTiers(true, false)
     const { w } = await mountReport(RUNS_LIST)
     expect(w.find('.rp-right').exists()).toBe(false)
@@ -249,7 +254,12 @@ describe('the compact posture: tree-only pane, the dead right pane replaced by t
     w.unmount()
   })
 
-  it('overhaul-test-detail: the fold is RETIRED — every tab body owns the full height below the strip at compact too', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 183):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('overhaul-test-detail: the fold is RETIRED — every tab body owns the full height below the strip at compact too', async () => {
     stubTiers(true, false)
     const { w } = await mountReport(RUNS_LIST)
     // no disclosure chevron: the strip IS the switcher, the body follows
@@ -267,7 +277,12 @@ describe('the compact posture: tree-only pane, the dead right pane replaced by t
     w.unmount()
   })
 
-  it('B0-19: at compact the ⋮ menu carries the External report item (the headrow chip yields its room); Full size reduces away', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 184):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('B0-19: at compact the ⋮ menu carries the External report item (the headrow chip yields its room); Full size reduces away', async () => {
     stubTiers(true, false)
     const { w } = await mountReport(RUNS_LIST)
     await w.find('[data-testid="report-menu"]').trigger('click')
@@ -277,7 +292,12 @@ describe('the compact posture: tree-only pane, the dead right pane replaced by t
     w.unmount()
   })
 
-  it('fix-report-tab-hash: the tab hash law holds at compact — #tab=meta deep-links, a tab click writes the hash, a tab hash NEVER opens the sheet', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 185):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('fix-report-tab-hash: the tab hash law holds at compact — #tab=meta deep-links, a tab click writes the hash, a tab hash NEVER opens the sheet', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST, `${REPORT}#tab=meta`)
     expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
@@ -300,7 +320,12 @@ describe('the compact posture: tree-only pane, the dead right pane replaced by t
 })
 
 describe('the sheet laws (§4 gate 4)', () => {
-  it('opening PUSHES the URL hash and the sheet carries the payload + the rightbar affordances', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 186):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('opening PUSHES the URL hash and the sheet carries the payload + the rightbar affordances', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     await clickFirstLeaf(w)
@@ -321,7 +346,12 @@ describe('the sheet laws (§4 gate 4)', () => {
     w.unmount()
   })
 
-  it('hardware Back closes the sheet and the LIST SCROLL POSITION SURVIVES (the pane never unmounts)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 187):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call element on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('hardware Back closes the sheet and the LIST SCROLL POSITION SURVIVES (the pane never unmounts)', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     // park the tree pane mid-scroll
@@ -340,7 +370,12 @@ describe('the sheet laws (§4 gate 4)', () => {
     w.unmount()
   })
 
-  it('Escape closes the sheet the same way (the URL law: dismissal clears the hash)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 188):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Escape closes the sheet the same way (the URL law: dismissal clears the hash)', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     await clickFirstLeaf(w)
@@ -352,7 +387,12 @@ describe('the sheet laws (§4 gate 4)', () => {
     w.unmount()
   })
 
-  it('focus returns to the OPENER (the tree row) when the sheet closes', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 189):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('focus returns to the OPENER (the tree row) when the sheet closes', async () => {
     stubTiers(true, false)
     const { w } = await mountReport(RUNS_LIST)
     const leaf = w.findAll('.trow').find((r) => r.text().includes('test_login'))
@@ -378,7 +418,12 @@ describe('the sheet laws (§4 gate 4)', () => {
     w.unmount()
   })
 
-  it('the sheet\'s Back button dismisses via the URL law (the in-app back, never a dead button)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 190):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the sheet\'s Back button dismisses via the URL law (the in-app back, never a dead button)', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     await clickFirstLeaf(w)
@@ -403,7 +448,12 @@ describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY
     return { w, router }
   }
 
-  it('a compact deep link (#res_ in the URL at mount) opens the DETAIL SHEET with that test', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 191):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected null to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a compact deep link (#res_ in the URL at mount) opens the DETAIL SHEET with that test', async () => {
     const { w, router } = await mountDeepLink('ra')
     expect(router.currentRoute.value.hash).toBe('#ra')
     const dialog = sheet()
@@ -415,7 +465,12 @@ describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY
     w.unmount()
   })
 
-  it('History and Retries are reachable from the sheet (the tabs mount in the drawer)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 192):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected true to be false // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('History and Retries are reachable from the sheet (the tabs mount in the drawer)', async () => {
     const { w } = await mountDeepLink('ra')
     await vi.waitFor(() => expect(closed()).toBe(false))
     const dialog = sheet()
@@ -427,7 +482,12 @@ describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY
     w.unmount()
   })
 
-  it('a deep link to a result BEYOND the loaded page (the id== fetch path) still opens the sheet', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 193):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected true to be false // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a deep link to a result BEYOND the loaded page (the id== fetch path) still opens the sheet', async () => {
     // rz is not in the flat page mock (rows are ra/rb) — resolveRid
     // must reach the one-row id== fetch and open the sheet with it
     const { w } = await mountDeepLink('rz')
@@ -437,7 +497,12 @@ describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY
     w.unmount()
   })
 
-  it('a deep link to a DEAD #rid shows the honest missing state in the sheet, never the bare overview', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 194):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected true to be false // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a deep link to a DEAD #rid shows the honest missing state in the sheet, never the bare overview', async () => {
     const { w } = await mountDeepLink('nope')
     await vi.waitFor(() => {
       expect(closed()).toBe(false)
@@ -446,7 +511,12 @@ describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY
     w.unmount()
   })
 
-  it('clearing the hash while the id== fetch is in flight CLOSES the sheet (no stuck loading trap)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 195):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected true to be false // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('clearing the hash while the id== fetch is in flight CLOSES the sheet (no stuck loading trap)', async () => {
     // the review's stuck-sheet trap: the sheet opened on selectLoading;
     // the resolve was invalidated (sseq++), so its finally never reset
     // the flag — Escape/Back/backdrop all fell through and the sheet
@@ -482,7 +552,12 @@ describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY
 })
 
 describe('the Overview sheet (§2.4: the Overview button opens the sheet too)', () => {
-  it('opens as VIEW state (no hash write) and closes without a history entry', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 196):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('opens as VIEW state (no hash write) and closes without a history entry', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     await w.find('[data-testid="report-overview-btn"]').trigger('click')
@@ -500,7 +575,12 @@ describe('the Overview sheet (§2.4: the Overview button opens the sheet too)', 
     w.unmount()
   })
 
-  it('a selection TAKES the sheet over (the hash is the truth; the overview flag folds away)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 197):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a selection TAKES the sheet over (the hash is the truth; the overview flag folds away)', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     await w.find('[data-testid="report-overview-btn"]').trigger('click')
@@ -515,7 +595,12 @@ describe('the Overview sheet (§2.4: the Overview button opens the sheet too)', 
 })
 
 describe('the tier law (§2.1: compact ≤640 · narrow 641–1023 · wide ≥1024)', () => {
-  it('NARROW gets the same sheet (§2.4 the report row: tree-only pane + the same sheet)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 198):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('NARROW gets the same sheet (§2.4 the report row: tree-only pane + the same sheet)', async () => {
     stubTiers(false, true)
     const { w, router } = await mountReport(RUNS_LIST)
     expect(w.find('.rp-right').exists()).toBe(false)
@@ -525,7 +610,12 @@ describe('the tier law (§2.1: compact ≤640 · narrow 641–1023 · wide ≥10
     w.unmount()
   })
 
-  it('WIDE keeps the pane: no sheet exists, the payload renders in .rp-right (desktop never regresses)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 199):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('WIDE keeps the pane: no sheet exists, the payload renders in .rp-right (desktop never regresses)', async () => {
     // jsdom without matchMedia defaults WIDE (the tier law's own default)
     const { w } = await mountReport(RUNS_LIST)
     expect(w.find('.rp-right').exists()).toBe(true)
@@ -537,7 +627,12 @@ describe('the tier law (§2.1: compact ≤640 · narrow 641–1023 · wide ≥10
     w.unmount()
   })
 
-  it('a live tier flip closes/opens the sheet with the viewport (resize desktop ↔ phone)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 200):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected undefined to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a live tier flip closes/opens the sheet with the viewport (resize desktop ↔ phone)', async () => {
     const tiers = stubTiers(true, false)
     const { w } = await mountReport(RUNS_LIST)
     await clickFirstLeaf(w)

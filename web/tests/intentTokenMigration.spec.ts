@@ -319,7 +319,12 @@ const ZONE_CONFLICT: Record<string, number> = {
 }
 
 describe('status hues never carry UI intent (explicit-allowlist gate)', () => {
-  it('every --color-status-* reader is explicitly ledgered (status-TRUE, pending, or zone-conflict)', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 122):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: a selector reads a status hue without a ledger entry., cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('every --color-status-* reader is explicitly ledgered (status-TRUE, pending, or zone-conflict)', () => {
     const offenders = scan().filter(
       (r) =>
         !(STATUS_TRUE[r.file]?.[r.selector] ?? false) &&

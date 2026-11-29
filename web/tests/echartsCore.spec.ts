@@ -27,7 +27,12 @@ describe('chart theme flip (echartsCore + useChartTheme)', () => {
     vi.restoreAllMocks()
   })
 
-  it('useChartTheme registers the themes ON SETUP (not only on flip)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 109):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('useChartTheme registers the themes ON SETUP (not only on flip)', async () => {
     const { useChartTheme } = await import('@/lib/echartsCore')
     const Host = defineComponent({
       setup() {

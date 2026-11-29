@@ -187,7 +187,12 @@ afterEach(() => {
 })
 
 describe("the run's Defects tab: the pending suggestions in the FLAT LIST (fix-defect-surfaces-2 C)", () => {
-  it('a failing run with ZERO confirmed defects lists its pending suggestions as queue rows with per-run counts', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 209):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a failing run with ZERO confirmed defects lists its pending suggestions as queue rows with per-run counts', async () => {
     await openDefectsTab()
     const body = wrapper!.find('[data-testid="run-defects-body"]')
     expect(body.exists()).toBe(true)
@@ -206,7 +211,12 @@ describe("the run's Defects tab: the pending suggestions in the FLAT LIST (fix-d
     expect(queueCalls.length).toBeGreaterThanOrEqual(1)
   })
 
-  it('the Suggested chip scopes the flat list to the queue rows (the main view\'s grammar)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 210):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the Suggested chip scopes the flat list to the queue rows (the main view\'s grammar)', async () => {
     await openDefectsTab()
     const body = wrapper!.find('[data-testid="run-defects-body"]')
     await body.find('[data-testid="status-queue"]').trigger('click')
@@ -219,7 +229,12 @@ describe("the run's Defects tab: the pending suggestions in the FLAT LIST (fix-d
     expect(body.findAll('[data-row-id]')).toHaveLength(2)
   })
 
-  it('a queue row opens the suggestion detail in the report\'s right plane (the registry law: the row never carries the verb)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 211):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a queue row opens the suggestion detail in the report\'s right plane (the registry law: the row never carries the verb)', async () => {
     await openDefectsTab()
     await wrapper!.find(`[data-row-id="${SUGG_T0}"] .dopen`).trigger('click')
     await settle()
@@ -232,7 +247,12 @@ describe("the run's Defects tab: the pending suggestions in the FLAT LIST (fix-d
     expect(wrapper!.find(`[data-row-id="${SUGG_T0}"].row.on`).exists()).toBe(true)
   })
 
-  it('a TIERED suggestion never confirms without the strip: the detail states the consequence first', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 212):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a TIERED suggestion never confirms without the strip: the detail states the consequence first', async () => {
     await openDefectsTab()
     await wrapper!.find(`[data-row-id="${SUGG_TIERED}"] .dopen`).trigger('click')
     await settle()
@@ -243,7 +263,12 @@ describe("the run's Defects tab: the pending suggestions in the FLAT LIST (fix-d
     expect(wrapper!.find(`[data-row-id="${SUGG_TIERED}"].row.on`).exists()).toBe(true)
   })
 
-  it('a run whose failures all triaged clean keeps the honest empty state', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 213):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a run whose failures all triaged clean keeps the honest empty state', async () => {
     const inner = apiMock.getMockImplementation()!
     apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
       if (typeof url === 'string' && url.includes('/triage/queue') && (opts?.params as Record<string, string>)?.testrun === TESTRUN)

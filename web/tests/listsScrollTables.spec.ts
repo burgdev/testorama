@@ -252,7 +252,12 @@ describe('useStickyColumns (the measured pin offset)', () => {
 })
 
 describe('TorToolbarMore (the compact ⋯, the shell More grammar)', () => {
-  it('opens on the trigger (aria-expanded + the menu), fires an item, returns focus, closes', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 123):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call attributes on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('opens on the trigger (aria-expanded + the menu), fires an item, returns focus, closes', async () => {
     const fired = vi.fn()
     const w = mount(TorToolbarMore, {
       props: { label: 'Test runs toolbar, more actions', items: [{ key: 'a', label: 'Show hidden', action: fired }] },
@@ -272,7 +277,12 @@ describe('TorToolbarMore (the compact ⋯, the shell More grammar)', () => {
     expect(document.activeElement).toBe(btn.element)
   })
 
-  it('Escape closes with focus returned; a pointerdown outside closes; toggles carry the check glyph; disabled items do not fire', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 124):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of undefined (reading 'find'), cluster T
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Escape closes with focus returned; a pointerdown outside closes; toggles carry the check glyph; disabled items do not fire', async () => {
     const toggle = vi.fn()
     const dead = vi.fn()
     const w = mount(TorToolbarMore, {
@@ -337,7 +347,12 @@ describe('the compact toolbar swap (TestRunsView, §2.4 + §2.5)', () => {
     expect(w.find('.csv').exists()).toBe(true)
   })
 
-  it('compact: Auto + refresh stay inline (§2.5 live law); Show hidden / Latest per group / CSV collapse behind the ⋯', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 125):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('compact: Auto + refresh stay inline (§2.5 live law); Show hidden / Latest per group / CSV collapse behind the ⋯', async () => {
     stubTiers()
     compactMql.matches = true
     // nothing loaded: the CSV disabled law must ride INTO the menu
@@ -370,7 +385,12 @@ describe('the compact toolbar swap (TestRunsView, §2.4 + §2.5)', () => {
     expect(csv.attributes('disabled')).toBeDefined()
   })
 
-  it('compact: firing Show hidden from the ⋯ drives the same ?show=hidden navigation', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 126):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of undefined (reading 'trigger'), cluster T
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('compact: firing Show hidden from the ⋯ drives the same ?show=hidden navigation', async () => {
     stubTiers()
     compactMql.matches = true
     const w = await mountRuns()

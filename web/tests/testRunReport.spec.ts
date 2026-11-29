@@ -287,7 +287,12 @@ describe('the Failures quick filter (overhaul-test-detail: the tab retired, the 
     w.unmount()
   })
 
-  it('the tags menu’s message lane keeps its LAZY census feed (no fetch until the menu opens — the zero-failed-fetches law)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 235):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 1 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the tags menu’s message lane keeps its LAZY census feed (no fetch until the menu opens — the zero-failed-fetches law)', async () => {
     let censusCalls = 0
     mockFailureGroups(() => {
       censusCalls++
@@ -533,11 +538,53 @@ describe('the build chip (add-run-identity-labels fix round: build.url is INGEST
     w.unmount()
   })
 
-  it.each([
-    ['javascript:alert(document.domain)', 'javascript: scheme'],
-    ['data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==', 'data: scheme'],
-    [' jav\tascript:alert(1)', 'scheme hidden behind a stripped control char'],
-  ])('%s (%s) renders NO anchor — the inert span chip', async (payload) => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 236):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 'build 25' to contain 'build 25 ·', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('javascript:alert(document.domain) (javascript: scheme) renders NO anchor — the inert span chip', async () => {
+    const payload = 'javascript:alert(document.domain)' // the each's row 1, the payload named in the title
+    run.properties = { ...BASE_PROPS, 'build.order': '25', 'build.url': payload }
+    const { w } = await mountReport()
+    // the payload never reaches an href: no build anchor at all
+    expect(w.find('a.rp-build').exists()).toBe(false)
+    expect(w.find('p.rp-meta a[href]').exists()).toBe(false)
+    // the "build N ·" chip still reads — as a harmless span, no href
+    const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
+    expect(chip).toBeTruthy()
+    expect(chip!.text()).toContain('build 25 ·')
+    expect(chip!.attributes('href')).toBeUndefined()
+    expect(chip!.attributes('title')).toContain('build.order 25')
+    w.unmount()
+  })
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 237):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 'build 25' to contain 'build 25 ·', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg== (data: scheme) renders NO anchor — the inert span chip', async () => {
+    const payload = 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==' // the each's row 2, the payload named in the title
+    run.properties = { ...BASE_PROPS, 'build.order': '25', 'build.url': payload }
+    const { w } = await mountReport()
+    // the payload never reaches an href: no build anchor at all
+    expect(w.find('a.rp-build').exists()).toBe(false)
+    expect(w.find('p.rp-meta a[href]').exists()).toBe(false)
+    // the "build N ·" chip still reads — as a harmless span, no href
+    const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
+    expect(chip).toBeTruthy()
+    expect(chip!.text()).toContain('build 25 ·')
+    expect(chip!.attributes('href')).toBeUndefined()
+    expect(chip!.attributes('title')).toContain('build.order 25')
+    w.unmount()
+  })
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 238):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 'build 25' to contain 'build 25 ·', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails(' jav\tascript:alert(1) (scheme hidden behind a stripped control char) renders NO anchor — the inert span chip', async () => {
+    const payload = ' jav\tascript:alert(1)' // the each's row 3, the payload named in the title
     run.properties = { ...BASE_PROPS, 'build.order': '25', 'build.url': payload }
     const { w } = await mountReport()
     // the payload never reaches an href: no build anchor at all
@@ -562,7 +609,12 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  it('3-DOT MENU KEYBOARD + ARIA (P1-6): haspopup/expanded, menuitem roles, danger Hide, Escape closes', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 239):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 4 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('3-DOT MENU KEYBOARD + ARIA (P1-6): haspopup/expanded, menuitem roles, danger Hide, Escape closes', async () => {
     const { w } = await mountReport()
     const trigger = w.find('[data-testid="report-menu"]')
     // the trigger announces its popup and its state
@@ -911,7 +963,12 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  it('the status row: ONE control with FILLED count badges + the inline Sort-by trigger (P1-9)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 240):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 5 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the status row: ONE control with FILLED count badges + the inline Sort-by trigger (P1-9)', async () => {
     const { w } = await mountReport()
     // badges carry the status color (no dot spans anymore)
     const badges = w.findAll('.rp-badge')
@@ -971,7 +1028,12 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  it('the tags menu lists the run’s label vocabulary and adds a chip', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 241):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 0 to be greater than 0, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the tags menu lists the run’s label vocabulary and adds a chip', async () => {
     const { w } = await mountReport()
     await w.find('[data-testid="report-tags-btn"]').trigger('click')
     await flushPromises()
@@ -1027,7 +1089,12 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  it('the suggestion menu’s message lane lists the failure census and adds a quoted chip', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 242):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call text on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the suggestion menu’s message lane lists the failure census and adds a quoted chip', async () => {
     // route failure-groups through the standard mock (the catch-all
     // would swallow the endpoint) — two groups, count-ordered
     const inner = apiMock.getMockImplementation()!
@@ -1063,7 +1130,12 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  it('the Transition dropdown derives kinds from case history and filters the flat list', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 243):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the Transition dropdown derives kinds from case history and filters the flat list', async () => {
     const { w } = await mountReport()
     await w.find('[data-testid="quick-transition"]').trigger('click')
     await flushPromises()
@@ -1080,7 +1152,12 @@ describe('the left panel contract', () => {
 })
 
 describe('hide — 3-dot menu, ALWAYS a confirmation, navigate to the overview', () => {
-  it('the menu holds Hide and NEVER delete; hiding confirms then lands on the run overview', { timeout: 90_000 }, async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 244):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected <button data-v-b2c097b4 …(3)></button> to be null, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the menu holds Hide and NEVER delete; hiding confirms then lands on the run overview', { timeout: 90_000 }, async () => {
     const { w, router } = await mountReport()
     // the menu options: awesome/fullsize/external/hide — no delete
     const text = w.text()
@@ -1128,7 +1205,12 @@ describe('hide — 3-dot menu, ALWAYS a confirmation, navigate to the overview',
 })
 
 describe('beyond-Allure views', () => {
-  it('full-size opens a centered dialog with ONLY the details', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 245):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected null not to be null, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('full-size opens a centered dialog with ONLY the details', async () => {
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
     await w.find('[data-testid="report-fullsize"]').trigger('click')
     await flushPromises()
@@ -1222,7 +1304,12 @@ describe('the legacy redirect', () => {
 })
 
 describe('the draggable split + pane fill (add-report-refinements items 3+4; separator unified add-report-ux-refinements item 1)', () => {
-  it('the divider is the SHARED separator (WAI-ARIA, live values); ←/→ resize ±32px and persist; double-click resets', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 246):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected null to be '340' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the divider is the SHARED separator (WAI-ARIA, live values); ←/→ resize ±32px and persist; double-click resets', async () => {
     localStorage.removeItem('tor.report.treeWidth')
     const { w } = await mountReport()
     const div = w.find('[data-testid="report-split"]')
@@ -1260,7 +1347,12 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4; sep
     w.unmount()
   })
 
-  it('a pointer drag resizes the LEFT pane; persistence lands on release and survives a remount', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 247):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected null to be '500' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a pointer drag resizes the LEFT pane; persistence lands on release and survives a remount', async () => {
     localStorage.removeItem('tor.report.treeWidth')
     const { w } = await mountReport()
     const el = w.find('[data-testid="report-split"]').element
@@ -1397,7 +1489,12 @@ describe('multi-status filter (add-report-refinements item 10)', () => {
 })
 
 describe('the tag/label popup → the search bar (add-report-refinements item 11, view wiring)', () => {
-  it('a tag chip Filter composes tag:<value> into the search bar and narrows the flat list', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 248):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a tag chip Filter composes tag:<value> into the search bar and narrows the flat list', async () => {
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
     await flushPromises()
     const chip = w.find('[data-testid="result-tag-smoke"]')

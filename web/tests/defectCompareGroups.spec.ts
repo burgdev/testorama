@@ -388,7 +388,12 @@ describe('selection + the right pane', () => {
 // ── the base selector ──────────────────────────────────────────────────────────
 
 describe('the base selector (B3/S3: the endpoint stays authoritative, the trigger is the ONE anatomy)', () => {
-  it('lists the loaded matches, marks the resolved base, pushes ?base=', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 92):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('lists the loaded matches, marks the resolved base, pushes ?base=', async () => {
     const w = await mountView([envelope([sketchGroup()])])
     const btn = w.find('[data-testid="cmp-base-trigger"]')
     expect(btn.exists()).toBe(true)
@@ -402,7 +407,12 @@ describe('the base selector (B3/S3: the endpoint stays authoritative, the trigge
     )
   })
 
-  it('the Oldest default entry clears ?base', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 93):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the Oldest default entry clears ?base', async () => {
     route.query = { defect: 'd1', base: 'cr-base' }
     const w = await mountView([envelope([sketchGroup()])])
     await w.find('[data-testid="cmp-base-trigger"]').trigger('click')

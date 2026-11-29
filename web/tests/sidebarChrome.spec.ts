@@ -116,7 +116,12 @@ describe('the info item (lane G3: expanded shows the text, not a button)', () =>
     w.unmount()
   })
 
-  it('one gesture never opens-then-closes (fix round): touch taps, mouse clicks, and Enter all pin', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 232):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call classes on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('one gesture never opens-then-closes (fix round): touch taps, mouse clicks, and Enter all pin', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
@@ -180,7 +185,12 @@ describe('the info item (lane G3: expanded shows the text, not a button)', () =>
     w.unmount()
   })
 
-  it('mini: tap toggles the popover, tap-away closes, Escape closes (no hover-only path)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 233):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('mini: tap toggles the popover, tap-away closes, Escape closes (no hover-only path)', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()

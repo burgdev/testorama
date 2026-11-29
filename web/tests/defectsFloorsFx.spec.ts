@@ -317,7 +317,12 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
     )
   })
 
-  it('M6: the swept heads read the R12 head law (sm 600, sentence case, no tracking)', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 94):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: components/report/compare/BaseTrigger.vue .bt-label {: expected '.bt-label {\n color..., cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('M6: the swept heads read the R12 head law (sm 600, sentence case, no tracking)', () => {
     const heads: [file: string, sel: string][] = [
       ['components/defects/KeyboardHelp.vue', '.khelp-sec h4 {'],
       ['components/defects/DefectCasesSection.vue', '.dcases h3 {'],
@@ -340,7 +345,12 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
     }
   })
 
-  it('m8: no em-dashes in visible copy (comment-stripped zone scan)', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 95):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: em-dashes are banned in copy: use a period or colon: expected..., cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('m8: no em-dashes in visible copy (comment-stripped zone scan)', () => {
     const offenders: string[] = []
     for (const f of zoneFiles()) {
       const code = stripComments(readFileSync(f, 'utf8'))

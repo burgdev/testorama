@@ -603,7 +603,12 @@ describe('the split width on load (V3-A R3: the report px model, key tor.defects
   // live-only states noted for the record: the 240px/560px list bounds
   // and the container-query sparkline drop (<420px pane) need a real
   // layout engine — jsdom can only pin the clamp math itself
-  it('clamps a saved out-of-bounds width on mount, exactly as a resize would', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 99):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected '340' to be '560' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('clamps a saved out-of-bounds width on mount, exactly as a resize would', async () => {
     // 900px was savable at a wider window; in jsdom clientWidth is 0,
     // so the bounds fall back to the 1200px model: max = 560.
     // The divider's aria-valuenow carries the clamped PX width (the

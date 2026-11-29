@@ -391,7 +391,7 @@ each row.
 | 104 | `defectsSuggestionLifecycle.spec.ts` | SignatureTab claimed shapes (the fingerprint registry) > removes a claim through the two-step verb and reports the split | T |
 | 105 | `defectsWorkflows.spec.ts` | the T2 strips (exact §1.3 copy, the V3 words) > #1 confirm-as-new: T2 over one occurrence, T0 at one | A |
 | 106 | `defectsWorkflows.spec.ts` | the T2 strips (exact §1.3 copy, the V3 words) > #2 merge: the old callout became the strip; the toast offers Broaden pattern | A |
-| 107 | `detectionPolicyForm.spec.ts` | the older spelling > read-only in product words until the dialog's confirm PUTs the server's recipe | A |
+| 107 | `detectionPolicyForm.spec.ts` | the older spelling > read-only in product words until the dialog's confirm PUTs the server's recipe | A (LIFTED AT NO SHA: a load-dependent toast read, red in 1 of 5 readings and green in 3 after-state readings of identical code; ledgered to the sweep as a flake that must wait on a stable fact, L1) |
 | 108 | `docsLinks.spec.ts` | docs link registry (redo-docs task 13) > one registry entry per guides page (the deep-link contract) | A |
 | 109 | `echartsCore.spec.ts` | chart theme flip (echartsCore + useChartTheme) > useChartTheme registers the themes ON SETUP (not only on flip) | P |
 | 110 | `groupingSettings.spec.ts` | the sidebar tabs come from the tree API (one source) > default: exactly one tab, Suites, no phantom tabs (no Flat unless offered) | A |

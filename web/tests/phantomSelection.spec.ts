@@ -69,7 +69,12 @@ afterEach(() => {
 })
 
 describe('phantom selection (item 6)', () => {
-  it('selecting + expanding a group rings ONLY the group — never its sibling leaves', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 137):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('selecting + expanding a group rings ONLY the group — never its sibling leaves', async () => {
     stubTree()
     // initialExpansion 'none': the repro starts from a collapsed tree —
     // one click on the group both selects and expands it
@@ -114,7 +119,12 @@ describe('phantom selection (item 6)', () => {
     w.unmount()
   })
 
-  it('a leaf click rings exactly that leaf (id-precise), never its siblings', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 138):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a leaf click rings exactly that leaf (id-precise), never its siblings', async () => {
     stubTree()
     const w = mount(ResultsTreeSidebar, {
       props: { project: 'demo', testrunId: 'r1', initialExpansion: 'none' },

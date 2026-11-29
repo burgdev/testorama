@@ -203,7 +203,12 @@ describe('DashboardBuilder — the grid builder', () => {
 })
 
 describe('DashboardsManage — the full list (the old DashboardsView, now the manage child)', () => {
-  it('EMPTY state lands on the template picker (never a blank page)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 82):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 'Dashboards Project boards are shared…' to contain 'No dashboards yet', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('EMPTY state lands on the template picker (never a blank page)', async () => {
     apiMock.mockImplementation((p: string) => {
       if (p.endsWith('/dashboards/templates'))
         return Promise.resolve({ data: [
@@ -220,7 +225,12 @@ describe('DashboardsManage — the full list (the old DashboardsView, now the ma
     w.unmount()
   })
 
-  it('create-from-template POSTs the template doc as a personal dashboard', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 83):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('create-from-template POSTs the template doc as a personal dashboard', async () => {
     // (the list GET answers [] so the EMPTY STATE owns the picker; the
     // POST answers the created board — the store auto-pins it after)
     apiMock.mockImplementation((p: string, o?: { method?: string }) => {

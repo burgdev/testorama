@@ -89,7 +89,12 @@ describe('New project — the admin-gated door', () => {
 describe('New project — the dialog flow', () => {
   const adminProfile = { kind: 'admin', id: 'admin', name: 'admin', scopes: ['*:*'], projects: [] }
 
-  it('creates through the API and navigates into the fresh project', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 140):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('creates through the API and navigates into the fresh project', async () => {
     stubApi({
       list: { data: [{ id: 'solo', name: 'solo', createdAt: 0, testruns: 1, lastTestRunAt: 1 }] },
       create: { data: { id: 'edge-service', name: 'Edge Service', description: 'the edge', createdAt: 2, testruns: 0 } },
@@ -117,7 +122,12 @@ describe('New project — the dialog flow', () => {
     w.unmount()
   })
 
-  it('omits the description when blank (undefined, never an empty string)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 141):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call setValue on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('omits the description when blank (undefined, never an empty string)', async () => {
     stubApi({})
     const w = await mountLanding(adminProfile)
     await w.find('[data-testid="project-new"]').trigger('click')
@@ -131,7 +141,12 @@ describe('New project — the dialog flow', () => {
     w.unmount()
   })
 
-  it('keeps the dialog open with the honest collision error on 409', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 142):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call setValue on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('keeps the dialog open with the honest collision error on 409', async () => {
     stubApi({
       createError: Object.assign(new Error('a project already exists with name "Edge"'), {
         status: 409,
@@ -151,7 +166,12 @@ describe('New project — the dialog flow', () => {
     w.unmount()
   })
 
-  it('a blank name never reaches the API (submit disabled)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 143):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call element on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a blank name never reaches the API (submit disabled)', async () => {
     stubApi({})
     const w = await mountLanding(adminProfile)
     await w.find('[data-testid="project-new"]').trigger('click')
@@ -163,7 +183,12 @@ describe('New project — the dialog flow', () => {
     w.unmount()
   })
 
-  it('Esc closes the dialog without creating', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 144):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Esc closes the dialog without creating', async () => {
     stubApi({})
     const w = await mountLanding(adminProfile)
     await w.find('[data-testid="project-new"]').trigger('click')

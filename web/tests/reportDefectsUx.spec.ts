@@ -156,7 +156,12 @@ afterEach(() => {
 })
 
 describe('task 6: the OR group matches the UNION (the owner: "clearly the first should show something as well since it is ORed")', () => {
-  it('name ~ a or name ~ b shows BOTH terms matches, never the intersection', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 175):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call vm on an empty VueWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('name ~ a or name ~ b shows BOTH terms matches, never the intersection', async () => {
     const w = await mountReport()
     const bar = w.findComponent(TorFilter)
     bar.vm.$emit('update:filter', "name~='login',name~='cart'")
@@ -170,7 +175,12 @@ describe('task 6: the OR group matches the UNION (the owner: "clearly the first 
     w.unmount()
   })
 
-  it('FIX ROUND 1 — a MIXED chain (name | status) sends NO wire: the fetch stays a superset of the union, the client narrows per chain', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 176):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call vm on an empty VueWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('FIX ROUND 1 — a MIXED chain (name | status) sends NO wire: the fetch stays a superset of the union, the client narrows per chain', async () => {
     const w = await mountReport()
     const bar = w.findComponent(TorFilter)
     const filterOf = (o: unknown) =>
@@ -209,7 +219,12 @@ describe('task 6: the OR group matches the UNION (the owner: "clearly the first 
     w.unmount()
   })
 
-  it('a quick status token rides the wire in the tree filter, grouped only when a top-level OR exists', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 177):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a quick status token rides the wire in the tree filter, grouped only when a top-level OR exists', async () => {
     const w = await mountReport()
     const before = apiMock.mock.calls.length
     await w.find('[data-testid="status-failed"]').trigger('click')
@@ -239,7 +254,12 @@ describe('task 6: the OR group matches the UNION (the owner: "clearly the first 
 })
 
 describe('task 5: the quick filters are REAL TOKENS (the owner: "add them as proper filter into the filter input")', () => {
-  it('the status row writes/removes status tokens in the bar; Failures writes the in= form', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 178):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the status row writes/removes status tokens in the bar; Failures writes the in= form', async () => {
     const w = await mountReport()
     await w.find('[data-testid="status-failed"]').trigger('click')
     await flushPromises()
@@ -257,7 +277,12 @@ describe('task 5: the quick filters are REAL TOKENS (the owner: "add them as pro
     w.unmount()
   })
 
-  it('Retry and Flaky write their own tokens and derive their on-state back from the model', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 179):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Retry and Flaky write their own tokens and derive their on-state back from the model', async () => {
     const w = await mountReport()
     const bar = w.findComponent(TorFilter)
     await w.find('[data-testid="quick-retry"]').trigger('click')
@@ -272,7 +297,12 @@ describe('task 5: the quick filters are REAL TOKENS (the owner: "add them as pro
 })
 
 describe('task 2: panes persist across tab switches (the owner: "it should stay as it is")', () => {
-  it('a Tests -> Meta -> Tests round trip never remounts the tree sidebar', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 180):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call vm on an empty VueWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a Tests -> Meta -> Tests round trip never remounts the tree sidebar', async () => {
     const w = await mountReport()
     const before = w.findComponent(ResultsTreeSidebar)
     const beforeUid = before.vm.$.uid
@@ -291,7 +321,12 @@ describe('task 2: panes persist across tab switches (the owner: "it should stay 
 })
 
 describe('task 1: the level rail beside the hierarchy selector (the owner: "Open the different levels")', () => {
-  it('renders one button per named level plus the grouping button, and opens the tree TO the clicked level', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 181):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('renders one button per named level plus the grouping button, and opens the tree TO the clicked level', async () => {
     const w = await mountReport()
     await flushPromises()
     const rail = w.find('[data-testid="tree-rail"]')

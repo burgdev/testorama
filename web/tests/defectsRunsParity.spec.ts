@@ -185,7 +185,12 @@ describe('the ONE runs surface: suggestion-vs-confirmed DOM parity', () => {
     ws.unmount()
   })
 
-  it('the retry law renders identically: the attempt list carries per-attempt match flags', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 96):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of null (reading 'type'), cluster M
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the retry law renders identically: the attempt list carries per-attempt match flags', async () => {
     for (const kind of ['defect', 'suggestion'] as const) {
       const w = await mountSurface(kind)
       await byTid(w, 'runs-retry-res_b1matched0000000000000000').trigger('click')

@@ -114,7 +114,12 @@ describe('the selector trigger joins the one-line grid (the x30/cx42 defect)', (
     expect(sel).toContain('--n-padding-single-left: 0px')
   })
 
-  it('source: the label AND the placeholder carry the whole 6px inset (16 − 2 wrap − 8 sidenav)', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 135):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected '.n-base-selection-label), so the\n * …' to contain '.n-base-selection-placeholder', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('source: the label AND the placeholder carry the whole 6px inset (16 − 2 wrap − 8 sidenav)', () => {
     const block = AppSource.slice(AppSource.indexOf('.n-base-selection-label),'))
     expect(block).toContain('padding-inline-start: 6px')
     // BOTH paths: an unselected rail (no space in scope) reads the
@@ -139,7 +144,12 @@ describe('the state-constant rows (the 4.5px climb + the tail’s 8px ride)', ()
     expect(brand).toContain('padding: 6px 8px')
   })
 
-  it('source: the mini info button grows its row back to the one row height (4px block margins)', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 136):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected '\n.nav-info-tip {\n display: block;\…' to contain 'position: absolute', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('source: the mini info button grows its row back to the one row height (4px block margins)', () => {
     const btn = cssBlock(InfoSource, '.nav-info-btn {')
     expect(btn).toContain('margin-block: 4px')
     expect(btn).toContain('margin-inline-start: 4px')

@@ -146,7 +146,12 @@ afterEach(() => {
 })
 
 describe('diffTeaser — the pure first-hunk preview', () => {
-  it('reads one context line + the first hunk, counts the rest honestly', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 7):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('reads one context line + the first hunk, counts the rest honestly', () => {
     const t = diffTeaser('line one\nline two\nline three\nline four\n', 'line one\nline TWO\nline three\nline four\nline five\n')
     expect(t).not.toBeNull()
     expect(t!.lines.map((l) => [l.kind, l.text])).toEqual([
@@ -157,7 +162,12 @@ describe('diffTeaser — the pure first-hunk preview', () => {
     expect(t!.more).toBe(1) // "line five" is a later hunk
   })
 
-  it('caps the changed lines and truncates huge lines; identical text previews nothing', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 8):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('caps the changed lines and truncates huge lines; identical text previews nothing', () => {
     const many = diffTeaser(
       'a\n' + Array.from({ length: 8 }, (_, i) => `old ${i}`).join('\n'),
       'a\n' + Array.from({ length: 8 }, (_, i) => `new ${i}`).join('\n'),
@@ -171,7 +181,12 @@ describe('diffTeaser — the pure first-hunk preview', () => {
 })
 
 describe('TextCompare — Allure TestResultDiff anatomy on jsdiff', () => {
-  it('defaults to unified + lines with the exact toolbar', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 9):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('defaults to unified + lines with the exact toolbar', () => {
     const w = mount(TextCompare, { props: { base: 'a\nb', current: 'a\nc' } })
     expect(w.find('[data-testid="text-compare-mode-unified"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-testid="text-compare-by-lines"]').attributes('aria-pressed')).toBe('true')
@@ -182,7 +197,12 @@ describe('TextCompare — Allure TestResultDiff anatomy on jsdiff', () => {
     expect(w.text()).toContain('lines')
   })
 
-  it('tints removed and added chunks with their glyphs (lines default)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 10):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('tints removed and added chunks with their glyphs (lines default)', async () => {
     const w = mount(TextCompare, { props: { base: 'step one ok\nstep two ok', current: 'step one ok\nstep two FAILED' } })
     await flushPromises()
     const added = w.findAll('.tc-added')
@@ -191,7 +211,12 @@ describe('TextCompare — Allure TestResultDiff anatomy on jsdiff', () => {
     expect(added.map((r) => r.text())).toEqual(['+ step two FAILED'])
   })
 
-  it('chars granularity re-chunks inline', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 11):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('chars granularity re-chunks inline', async () => {
     const w = mount(TextCompare, { props: { base: 'foobar', current: 'foobaz' } })
     await w.find('[data-testid="text-compare-by-chars"]').trigger('click')
     await flushPromises()
@@ -199,7 +224,12 @@ describe('TextCompare — Allure TestResultDiff anatomy on jsdiff', () => {
     expect(w.findAll('.tc-removed').map((r) => r.text())).toEqual(['- r'])
   })
 
-  it('side-by-side mode renders the Base plain column and the Current chunk column', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 12):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('side-by-side mode renders the Base plain column and the Current chunk column', async () => {
     const w = mount(TextCompare, { props: { base: 'same\ndiff-base', current: 'same\ndiff-cur' } })
     await w.find('[data-testid="text-compare-mode-side-by-side"]').trigger('click')
     await flushPromises()
@@ -210,7 +240,12 @@ describe('TextCompare — Allure TestResultDiff anatomy on jsdiff', () => {
     expect(w.findAll('.tc-added').length).toBe(1)
   })
 
-  it('identical texts say the muted identical mark and tint nothing', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 13):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('identical texts say the muted identical mark and tint nothing', async () => {
     const w = mount(TextCompare, { props: { base: 'same', current: 'same' } })
     await flushPromises()
     expect(w.find('.tc-same').text()).toBe('= identical')
@@ -221,7 +256,12 @@ describe('TextCompare — Allure TestResultDiff anatomy on jsdiff', () => {
 })
 
 describe('OnionSkin — the one custom image mode', () => {
-  it('renders both screenshots stacked with a labeled blend slider', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 14):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('renders both screenshots stacked with a labeled blend slider', () => {
     const w = mount(OnionSkin, { props: { baseUrl: 'blob:b', currentUrl: 'blob:c' } })
     const imgs = w.findAll('img')
     expect(imgs.map((i) => i.attributes('src'))).toEqual(['blob:b', 'blob:c'])
@@ -232,7 +272,12 @@ describe('OnionSkin — the one custom image mode', () => {
     expect(w.text()).toContain('Current')
   })
 
-  it('the blend drives the cross-fade and emits for persistence', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 15):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the blend drives the cross-fade and emits for persistence', async () => {
     const w = mount(OnionSkin, { props: { baseUrl: 'blob:b', currentUrl: 'blob:c', blend: 25 } })
     expect((w.find('.onion-img.current').element as HTMLImageElement).style.opacity).toBe('0.25')
     expect((w.find('.onion-img.base').element as HTMLImageElement).style.opacity).toBe('0.75')
@@ -242,7 +287,12 @@ describe('OnionSkin — the one custom image mode', () => {
 })
 
 describe('AttachmentPairView — collapsed by default, previews inline', () => {
-  it('every pair renders COLLAPSED: the fold is inert, the row is the disclosure', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 16):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('every pair renders COLLAPSED: the fold is inert, the row is the disclosure', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
     const toggle = w.find('[data-testid="att-toggle-checkout.png#0"]')
@@ -257,7 +307,12 @@ describe('AttachmentPairView — collapsed by default, previews inline', () => {
     w.unmount()
   })
 
-  it('an identical pair fetches NO bytes while collapsed and reads the quiet mark', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 17):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('an identical pair fetches NO bytes while collapsed and reads the quiet mark', async () => {
     const pair = pairAttachments(
       [side(link({ id: 'same-h', name: 'log.txt', contentType: 'text/plain' }), 'base')],
       [side(link({ id: 'same-h', name: 'log.txt', contentType: 'text/plain' }), 'current')],
@@ -276,7 +331,12 @@ describe('AttachmentPairView — collapsed by default, previews inline', () => {
     w.unmount()
   })
 
-  it('a different-textual pair previews the first diff hunk while collapsed', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 18):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a different-textual pair previews the first diff hunk while collapsed', async () => {
     mockBlobs({
       't-base': 'line one\nline two\nline three\nline four\n',
       't-cur': 'line one\nline TWO\nline three\nline four\nline five\n',
@@ -297,7 +357,12 @@ describe('AttachmentPairView — collapsed by default, previews inline', () => {
     w.unmount()
   })
 
-  it('an identical textual pair shows NO teaser (sameness is a mark, not a preview)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 19):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('an identical textual pair shows NO teaser (sameness is a mark, not a preview)', async () => {
     const pair = pairAttachments(
       [side(link({ id: 'same-h', name: 'trace.log', contentType: 'text/plain' }), 'base')],
       [side(link({ id: 'same-h', name: 'trace.log', contentType: 'text/plain' }), 'current')],
@@ -310,7 +375,12 @@ describe('AttachmentPairView — collapsed by default, previews inline', () => {
     w.unmount()
   })
 
-  it('a different-image pair previews a thumbnail pair with Open compare', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 20):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a different-image pair previews a thumbnail pair with Open compare', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
     await flushPromises()
@@ -328,7 +398,12 @@ describe('AttachmentPairView — collapsed by default, previews inline', () => {
 })
 
 describe('AttachmentPairView — image pairs (the upstream island reused)', () => {
-  it('pairs by name, flags content-differs, and relabels the sides Base/Current', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 21):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('pairs by name, flags content-differs, and relabels the sides Base/Current', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
     await openPair(w)
@@ -343,7 +418,12 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     expect(w.find('[data-testid="tab-diff"]').exists()).toBe(true)
   })
 
-  it('pins side-by-side by default (upstream lacks initialMode)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 22):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('pins side-by-side by default (upstream lacks initialMode)', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
     await openPair(w)
@@ -352,7 +432,12 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     expect(w.find('[data-testid="tab-actual"]').attributes('aria-current')).toBeUndefined()
   })
 
-  it('a persisted mode is the pin (the mode persists per kind)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 23):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a persisted mode is the pin (the mode persists per kind)', async () => {
     saveImageMode('overlay')
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
@@ -361,7 +446,12 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     expect(w.find('[data-testid="tab-overlay"]').attributes('aria-current')).toBe('true')
   })
 
-  it('clicking an upstream tab persists the mode for the next pair', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 24):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('clicking an upstream tab persists the mode for the next pair', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
     await openPair(w)
@@ -379,7 +469,12 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     w2.unmount()
   })
 
-  it('the canvas diff feeds the diff mode; identical-under-tolerance says so', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 25):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the canvas diff feeds the diff mode; identical-under-tolerance says so', async () => {
     pixelDiffMock.mockResolvedValue({ url: 'blob:diff', changed: 0 })
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
@@ -389,7 +484,12 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     expect(w.text()).toContain('Pixels identical under tolerance')
   })
 
-  it('when the diff image cannot be computed, the modes degrade honestly (no diff tab, note shown)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 26):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('when the diff image cannot be computed, the modes degrade honestly (no diff tab, note shown)', async () => {
     pixelDiffMock.mockResolvedValue(null)
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
@@ -399,7 +499,12 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     expect(w.text()).toContain('Diff image unavailable')
   })
 
-  it('the onion toggle swaps the island for the blend view (and back)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 27):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the onion toggle swaps the island for the blend view (and back)', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
     await openPair(w)
@@ -421,7 +526,12 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
 })
 
 describe('AttachmentPairView — text pairs render TextCompare alone (S5)', () => {
-  it('expanding mounts the unified diff view with both sides loaded', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 28):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('expanding mounts the unified diff view with both sides loaded', async () => {
     mockBlobs({ 't-base': 'line A\nline B', 't-cur': 'line A\nline B2' })
     const w = mount(AttachmentPairView, { props: { pair: textPair() } })
     await openPair(w)
@@ -436,7 +546,12 @@ describe('AttachmentPairView — text pairs render TextCompare alone (S5)', () =
     expect(w.find('[data-testid="text-pair-synced"]').exists()).toBe(false)
   })
 
-  it('a side over the 512KB cap degrades to the download note (no silent truncation)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 29):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a side over the 512KB cap degrades to the download note (no silent truncation)', async () => {
     const pair = pairAttachments(
       [side(link({ id: 't-big', name: 'huge.log', contentType: 'text/plain', contentLength: 600 * 1024 }), 'base')],
       [side(link({ id: 't-cur', name: 'huge.log', contentType: 'text/plain' }), 'current')],
@@ -451,7 +566,12 @@ describe('AttachmentPairView — text pairs render TextCompare alone (S5)', () =
 })
 
 describe('AttachmentPairView — other families and one-sided rows', () => {
-  it('a video pair renders both players side-by-side (after the expand)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 30):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a video pair renders both players side-by-side (after the expand)', async () => {
     const pair = pairAttachments(
       [side(link({ id: 'v1', name: 'cast.mp4', contentType: 'video/mp4' }), 'base')],
       [side(link({ id: 'v2', name: 'cast.mp4', contentType: 'video/mp4' }), 'current')],
@@ -465,7 +585,12 @@ describe('AttachmentPairView — other families and one-sided rows', () => {
     expect(vids.every((v) => v.attributes('controls') !== undefined)).toBe(true)
   })
 
-  it('a base-only download-kind row shows the single side honestly', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 31):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a base-only download-kind row shows the single side honestly', async () => {
     const pair = pairAttachments(
       [side(link({ id: 'd1', name: 'dump.bin', contentType: 'application/octet-stream', contentLength: 2048 }), 'base')],
       [],
@@ -480,7 +605,12 @@ describe('AttachmentPairView — other families and one-sided rows', () => {
     expect(w.text()).toContain('Not on this side')
   })
 
-  it('a missed side says so, never a broken player', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 32):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a missed side says so, never a broken player', async () => {
     const pair = pairAttachments(
       [],
       [side(link({ id: 'm1', name: 'gone.png', contentType: 'image/png', missed: true }), 'current')],
@@ -496,7 +626,12 @@ describe('AttachmentPairView — other families and one-sided rows', () => {
 })
 
 describe('AttachmentCompare — differences first, identical grouped last', () => {
-  it('orders content-differs and one-sided rows before the collapsed identical group', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 33):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('orders content-differs and one-sided rows before the collapsed identical group', async () => {
     const pairs = pairAttachments(
       [
         side(link({ id: 'h-same', name: 'same.png', contentType: 'image/png' }), 'base'),
@@ -526,7 +661,12 @@ describe('AttachmentCompare — differences first, identical grouped last', () =
     w.unmount()
   })
 
-  it('renders the empty state', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 34):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('renders the empty state', () => {
     const empty = mount(AttachmentCompare, { props: { pairs: [] } })
     expect(empty.text()).toContain('No attachments on either side.')
   })

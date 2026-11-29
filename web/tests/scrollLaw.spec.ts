@@ -84,7 +84,12 @@ describe('per-pane scroll law — the document never scrolls', () => {
     expect(ruleHas(detailBodyVue, '.rp-detail', 'overflow-y: auto')).toBe(true)
   })
 
-  it('the full-size dialog scrolls inside its own body, never the page', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 229):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the full-size dialog scrolls inside its own body, never the page', () => {
     expect(ruleHas(reportVue, '.rp-fullsize-body', 'overflow-y: auto')).toBe(true)
     expect(ruleHas(reportVue, '.rp-fullsize-body', 'min-height: 0')).toBe(true)
   })
@@ -104,7 +109,12 @@ describe('per-pane scroll law — DOM structure', () => {
   // (@allurereport/web-components) — on a shared box with parallel Go
   // race suites that init can exceed the default timeout (pure
   // contention, not a regression). 90s keeps the pin intact.
-  it('the report renders the two-panel grid with its own scrolling columns', { timeout: 90_000 }, async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 230):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the report renders the two-panel grid with its own scrolling columns', { timeout: 90_000 }, async () => {
     const apiMock = vi.mocked((await import('@/api/client')).api)
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {

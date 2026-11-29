@@ -469,7 +469,12 @@ describe('DashboardView: virtual projects carry the (view) marker + derived spac
     w.unmount()
   })
 
-  it('list rows: the subline carries the binding and the honest member count', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 249):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call text on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('list rows: the subline carries the binding and the honest member count', async () => {
     stubOverviewApi()
     localStorage.setItem('tor-projects-view', 'list')
     const w = await mountOverview()

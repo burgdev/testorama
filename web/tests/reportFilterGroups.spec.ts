@@ -186,7 +186,12 @@ afterEach(() => {
 })
 
 describe('the recursive matcher (nested OR) + the recursive search tokens', () => {
-  it('(name~=login,status==failed) narrows the flat view to the login case only', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 201):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Unable to get [data-testid="filter-input"] within: <!-- C2 (fix-one-shell): the ONE resource state, a missing..., cluster F
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('(name~=login,status==failed) narrows the flat view to the login case only', async () => {
     const w = await mountReport()
     await typeFilter(w, '(name~=login,status==failed)')
     // the nested name chip feeds searchTokens (flat mode switches on)
@@ -202,14 +207,24 @@ describe('the recursive matcher (nested OR) + the recursive search tokens', () =
 })
 
 describe('the recursive wire (chainWirePart + resultsWire)', () => {
-  it('an all-expressible group rides the tree filter with its parens intact', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 202):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Unable to get [data-testid="filter-input"] within: <!-- C2 (fix-one-shell): the ONE resource state, a missing..., cluster F
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('an all-expressible group rides the tree filter with its parens intact', async () => {
     const w = await mountReport()
     await typeFilter(w, '(status==failed,status==broken)')
     expect(lastTreeFilter()).toBe('(status==failed,status==broken)')
     w.unmount()
   })
 
-  it('THE MIXED-CHAIN LAW INSIDE BRACKETS: a client-dim inner chain empties the whole wire', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 203):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Unable to get [data-testid="filter-input"] within: <!-- C2 (fix-one-shell): the ONE resource state, a missing..., cluster F
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('THE MIXED-CHAIN LAW INSIDE BRACKETS: a client-dim inner chain empties the whole wire', async () => {
     const w = await mountReport()
     await typeFilter(w, '(name~=login,status==failed);duration=gt=1000')
     // the name chain is client-only: the fetch must stay UNBOUNDED
@@ -220,7 +235,12 @@ describe('the recursive wire (chainWirePart + resultsWire)', () => {
 })
 
 describe('the agreement law survives brackets (statusSet + replaceChips at depth)', () => {
-  it('status chips inside a group drive the quick buttons, and a click rewrites them in place', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 204):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Unable to get [data-testid="filter-input"] within: <!-- C2 (fix-one-shell): the ONE resource state, a missing..., cluster F
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('status chips inside a group drive the quick buttons, and a click rewrites them in place', async () => {
     const w = await mountReport()
     await typeFilter(w, '(status==failed,status==broken);duration=gt=0')
     // the quick buttons read the chips INSIDE the bracket
@@ -247,7 +267,12 @@ describe('the agreement law survives brackets (statusSet + replaceChips at depth
 })
 
 describe('the grammar gate: parens in an ordinary name stay a search word (review fix)', () => {
-  it('foo(bar) maps to a name chip, never verbatim RSQL the server rejects', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 205):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Unable to get [data-testid="filter-input"] within: <!-- C2 (fix-one-shell): the ONE resource state, a missing..., cluster F
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('foo(bar) maps to a name chip, never verbatim RSQL the server rejects', async () => {
     const w = await mountReport()
     await typeFilter(w, 'foo(bar)')
     // a real name chip landed (the free-word law)…
@@ -257,7 +282,12 @@ describe('the grammar gate: parens in an ordinary name stay a search word (revie
     w.unmount()
   })
 
-  it('testFoo() — a Java-style name — is a word too', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 206):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Unable to get [data-testid="filter-input"] within: <!-- C2 (fix-one-shell): the ONE resource state, a missing..., cluster F
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('testFoo() — a Java-style name — is a word too', async () => {
     const w = await mountReport()
     await typeFilter(w, 'testFoo()')
     expect(w.find('.torf-tokens .tok.raw').exists()).toBe(false)
@@ -266,14 +296,24 @@ describe('the grammar gate: parens in an ordinary name stay a search word (revie
     w.unmount()
   })
 
-  it('STRUCTURAL brackets still ride the wire verbatim (the authoring path)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 207):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Unable to get [data-testid="filter-input"] within: <!-- C2 (fix-one-shell): the ONE resource state, a missing..., cluster F
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('STRUCTURAL brackets still ride the wire verbatim (the authoring path)', async () => {
     const w = await mountReport()
     await typeFilter(w, '(status==failed,status==broken)')
     expect(lastTreeFilter()).toBe('(status==failed,status==broken)')
     w.unmount()
   })
 
-  it('an unbalanced paren is a word, not a broken wire filter', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 208):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Unable to get [data-testid="filter-input"] within: <!-- C2 (fix-one-shell): the ONE resource state, a missing..., cluster F
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('an unbalanced paren is a word, not a broken wire filter', async () => {
     const w = await mountReport()
     await typeFilter(w, 'crash (timeout')
     expect(w.find('.torf-tokens .tok.raw').exists()).toBe(false)

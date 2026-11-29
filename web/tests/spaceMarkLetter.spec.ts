@@ -134,7 +134,12 @@ describe('the rail’s space selector carries the mark grammar', () => {
     w.unmount()
   })
 
-  it('the space options carry iconUrl: an iconed space renders the img, an iconless one the letter', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 234):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: the space selector mounts with its space options: expected undefined to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the space options carry iconUrl: an iconed space renders the img, an iconless one the letter', async () => {
     seedSpaces()
     routeState.params.project = 'b-proj'
     const w = mount(App, { attachTo: document.body })

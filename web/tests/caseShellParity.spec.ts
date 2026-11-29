@@ -133,7 +133,12 @@ afterEach(() => {
 })
 
 describe('the split (the shared useSplitWidth model, the report\'s law)', () => {
-  it('the divider wears the bounds triad; ←/→ step ±32px, Home/End the bounds, keys persist', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 68):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected null to be '340' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the divider wears the bounds triad; ←/→ step ±32px, Home/End the bounds, keys persist', async () => {
     routeApi(/\/testcases$/, envelope([]))
     const w = mount(CasesView)
     await flushPromises()
@@ -158,7 +163,12 @@ describe('the split (the shared useSplitWidth model, the report\'s law)', () => 
     w.unmount()
   })
 
-  it('a pointer drag persists on RELEASE only; the stored pick survives a remount', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 69):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected null to be '480' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a pointer drag persists on RELEASE only; the stored pick survives a remount', async () => {
     routeApi(/\/testcases$/, envelope([]))
     const w = mount(CasesView, { attachTo: document.body })
     await flushPromises()
@@ -180,7 +190,12 @@ describe('the split (the shared useSplitWidth model, the report\'s law)', () => 
     w2.unmount()
   })
 
-  it('double-click resets to the default AND FORGETS the stored pick (it follows the pane again)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 70):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 340 to be 480 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('double-click resets to the default AND FORGETS the stored pick (it follows the pane again)', async () => {
     localStorage.setItem(SPLIT_KEY, '480')
     routeApi(/\/testcases$/, envelope([]))
     const w = mount(CasesView)

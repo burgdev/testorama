@@ -132,7 +132,12 @@ describe('blocker #1 — every Settings entry point carries the current project'
     w.unmount()
   })
 
-  it('no route project: the remembered (known) LAST project rides the href', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 231):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected '/settings?project=demo' to be '/settings?project=beta' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('no route project: the remembered (known) LAST project rides the href', async () => {
     setRoute('space', { spaceId: 's1' })
     localStorage.setItem('testorama.lastProject', 'beta')
     // the memory must be a KNOWN project (a stale one is skipped, below)

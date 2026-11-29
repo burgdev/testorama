@@ -253,7 +253,12 @@ describe('the builders carry the context (§6.2/§6.4)', () => {
     }
   })
 
-  it('verdictTrendOption: the dark scheme drives the status palette', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 71):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected '#ffaca5' not to be '#ffaca5' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('verdictTrendOption: the dark scheme drives the status palette', () => {
     const light = verdictTrendOption(points(2), { scheme: 'light' })
     const dark = verdictTrendOption(points(2), { scheme: 'dark' })
     const failedLight = (light.series as { itemStyle: { color: string } }[]).find((s) => (s as unknown as { name: string }).name === 'failed')

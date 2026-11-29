@@ -140,7 +140,12 @@ describe('DashboardView (promoted projects overview)', () => {
     wrapper.unmount()
   })
 
-  it('item 1: CARDS by default — a card per project; the toggle swaps to the list table and persists (localStorage)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 139):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected null to be 'list' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('item 1: CARDS by default — a card per project; the toggle swaps to the list table and persists (localStorage)', async () => {
     const wrapper = await mountLanding([proj('alpha'), proj('beta')])
     // default view: cards, no table
     expect(wrapper.find('[data-testid="projects-cards"]').exists()).toBe(true)

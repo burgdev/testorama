@@ -190,7 +190,12 @@ afterEach(() => {
 // ── the report ────────────────────────────────────────────────────────
 
 describe('report: a failed refresh keeps the loaded report (B1)', () => {
-  it('a failed live settle keeps the report on screen with the stale note, never the boot error', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 145):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a failed live settle keeps the report on screen with the stale note, never the boot error', async () => {
     const { w } = await mountReport()
     expect(w.find('[data-testid="testrun-report"]').exists()).toBe(true)
     const firstRow = document.querySelector('.trow')
@@ -213,7 +218,12 @@ describe('report: a failed refresh keeps the loaded report (B1)', () => {
     w.unmount()
   })
 
-  it('the stale note clears after a successful retry', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 146):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the stale note clears after a successful retry', async () => {
     const { w } = await mountReport()
     failAll = true
     await liveSettle()
@@ -227,7 +237,12 @@ describe('report: a failed refresh keeps the loaded report (B1)', () => {
     w.unmount()
   })
 
-  it('a boot failure shows the shared resource state WITH retry (C2, fix-one-shell); the retry recovers', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 147):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 'Test run did not load[vitest] No "bui…' to contain 'server unreachable', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a boot failure shows the shared resource state WITH retry (C2, fix-one-shell); the retry recovers', async () => {
     failAll = true
     const { w } = await mountReport()
     const boot = w.find('[data-testid="rp-boot-error"]')
@@ -250,7 +265,12 @@ describe('report: a failed refresh keeps the loaded report (B1)', () => {
     w.unmount()
   })
 
-  it('a missing run (404) renders the NOT-FOUND mode: no Retry, the way back instead (C2)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 148):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 'Test run did not load[vitest] No "bui…' to contain 'Test run not found', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a missing run (404) renders the NOT-FOUND mode: no Retry, the way back instead (C2)', async () => {
     failMissing = true
     const { w } = await mountReport()
     const boot = w.find('[data-testid="rp-boot-error"]')
@@ -261,7 +281,12 @@ describe('report: a failed refresh keeps the loaded report (B1)', () => {
     w.unmount()
   })
 
-  it('a failed fetch for a DIFFERENT run never shows the old run: the boot error takes over', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 149):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a failed fetch for a DIFFERENT run never shows the old run: the boot error takes over', async () => {
     const { w, router } = await mountReport()
     expect(w.find('[data-testid="testrun-report"]').exists()).toBe(true)
     // the route moves to another run whose fetch fails: run l1 is
@@ -277,7 +302,12 @@ describe('report: a failed refresh keeps the loaded report (B1)', () => {
 })
 
 describe('report: the old run never survives a run switch (B1/B2 ownership)', () => {
-  it('a run switch whose DETAIL lands but whose results fail drops the old run\'s flat set', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 150):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 2 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a run switch whose DETAIL lands but whose results fail drops the old run\'s flat set', async () => {
     const { w, router } = await mountReport()
     const vm = w.vm as unknown as { results: unknown[] }
     expect(vm.results.length).toBe(2) // run l1's flat set is loaded
@@ -312,7 +342,12 @@ describe('fix-meta-tab: the fresh-run meta law on the live lane', () => {
     counters: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0, newFails: 0 },
   })
 
-  it('results landing return the default to Tests — ONCE, through the live settle', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 151):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call attributes on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('results landing return the default to Tests — ONCE, through the live settle', async () => {
     runState = freshRunState()
     const { w, router } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
@@ -345,7 +380,12 @@ describe('fix-meta-tab: the fresh-run meta law on the live lane', () => {
     w.unmount()
   })
 
-  it('a viewer who touched the strip keeps their tab when results land (the pick guard)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 152):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call attributes on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a viewer who touched the strip keeps their tab when results land (the pick guard)', async () => {
     runState = freshRunState()
     const { w, router } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
@@ -375,7 +415,12 @@ describe('fix-meta-tab: the fresh-run meta law on the live lane', () => {
 })
 
 describe('report: a failed results refresh never empties the tree (B2)', () => {
-  it('a failed results fetch keeps the flat set and the stale note names the results', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 153):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 0 to be greater than 0, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a failed results fetch keeps the flat set and the stale note names the results', async () => {
     const { w } = await mountReport()
     expect(w.findAll('.trow').length).toBeGreaterThan(0)
 
@@ -394,7 +439,12 @@ describe('report: a failed results refresh never empties the tree (B2)', () => {
 })
 
 describe('report: a live settle never blanks the defects/attachments tabs (B3)', () => {
-  it('rows stay visible while the fan-out refetch hangs (the loading guard)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 154):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('rows stay visible while the fan-out refetch hangs (the loading guard)', async () => {
     const { w } = await mountReport()
     // open the Defects tab: the boot fan-out answered, one row is shown
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')

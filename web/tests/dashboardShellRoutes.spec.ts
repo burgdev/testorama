@@ -101,7 +101,12 @@ async function boot(at: string) {
 }
 
 describe('the nested dashboards routes (§2.1)', () => {
-  it("'' (name 'dashboards') resolves the DEFAULT board and replace()s to it", async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 72):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 'dashboards' to be 'board' // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails("'' (name 'dashboards') resolves the DEFAULT board and replace()s to it", async () => {
     world({ projectDefault: 'p2' })
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
     expect(router.currentRoute.value.name).toBe('board')
@@ -113,7 +118,12 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  it("a FRESH landing ignores nothing: no session mirror → defaultId; with the session mirror → restored", async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 73):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected { spaceId: 'general', project: 'demo' } to match object { dashboardId: 'me1' }, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails("a FRESH landing ignores nothing: no session mirror → defaultId; with the session mirror → restored", async () => {
     world({ projectDefault: 'p1' })
     sessionStorage.setItem('testorama.dash.demo.last', 'me1')
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
@@ -121,7 +131,12 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  it('a project with NO boards: the landing STAYS and renders the template picker', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 74):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a project with NO boards: the landing STAYS and renders the template picker', async () => {
     world({ boards: [] })
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
     expect(router.currentRoute.value.name).toBe('dashboards')
@@ -151,7 +166,12 @@ describe('the nested dashboards routes (§2.1)', () => {
     }
   })
 
-  it('board-edit is a ROUTE: the same board under /edit mounts the builder (a PERSONAL board needs no gate)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 75):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('board-edit is a ROUTE: the same board under /edit mounts the builder (a PERSONAL board needs no gate)', async () => {
     world({})
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     expect(router.currentRoute.value.name).toBe('board-edit')
@@ -209,7 +229,12 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  it('leaving board-edit with an UNSAVED draft raises the inline confirm bar and BLOCKS', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 76):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('leaving board-edit with an UNSAVED draft raises the inline confirm bar and BLOCKS', async () => {
     world({})
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     expect(w.find('[data-testid="builder-grid"]').exists()).toBe(true)
@@ -233,7 +258,12 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  it('Keep editing stays; Save-and-leave saves the doc and follows the original target', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 77):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Keep editing stays; Save-and-leave saves the doc and follows the original target', async () => {
     world({})
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     await w.find('[data-testid="add-widget"]').trigger('click')

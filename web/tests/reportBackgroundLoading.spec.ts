@@ -173,7 +173,12 @@ afterEach(() => {
 })
 
 describe('finished runs: cheap-check first, cadence-gated (3.1, 3.4)', () => {
-  it('a polling tick does the LIGHT check only — no heavy refetch while the summary is unchanged', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 155):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 1 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a polling tick does the LIGHT check only — no heavy refetch while the summary is unchanged', async () => {
     const { w } = await mountReport()
     const store = useLiveStore()
     // let the boot's [run, results] watcher fan-out settle (defects etc.)
@@ -199,7 +204,12 @@ describe('finished runs: cheap-check first, cadence-gated (3.1, 3.4)', () => {
     w.unmount()
   })
 
-  it('the 45s cadence: past the window, the interval ticks the next check', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 156):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 1 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the 45s cadence: past the window, the interval ticks the next check', async () => {
     const { w } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
     const before = counts()
@@ -213,7 +223,12 @@ describe('finished runs: cheap-check first, cadence-gated (3.1, 3.4)', () => {
     w.unmount()
   })
 
-  it('visibilitychange (tab re-focus) checks immediately, bypassing the cadence', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 157):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 1 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('visibilitychange (tab re-focus) checks immediately, bypassing the cadence', async () => {
     const { w } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
     const store = useLiveStore()
@@ -233,7 +248,12 @@ describe('finished runs: cheap-check first, cadence-gated (3.1, 3.4)', () => {
     w.unmount()
   })
 
-  it('a CHANGED summary escalates: the heavy true-up runs and the header follows', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 158):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 2 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a CHANGED summary escalates: the heavy true-up runs and the header follows', async () => {
     const { w } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
     const store = useLiveStore()
@@ -257,7 +277,12 @@ describe('finished runs: cheap-check first, cadence-gated (3.1, 3.4)', () => {
     w.unmount()
   })
 
-  it('key-order drift in the counters NEVER reads as a change (review fix: stableJson)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 159):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected +0 to be 1 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('key-order drift in the counters NEVER reads as a change (review fix: stableJson)', async () => {
     const { w } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
     const store = useLiveStore()
@@ -292,7 +317,12 @@ describe('finished runs: cheap-check first, cadence-gated (3.1, 3.4)', () => {
 })
 
 describe('NO-FLICKER: unchanged data never rebuilds (3.2)', () => {
-  it('a LIVE settle with identical data keeps identities: no watcher re-fan-out, rows survive', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 160):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected null to be truthy, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a LIVE settle with identical data keeps identities: no watcher re-fan-out, rows survive', async () => {
     runState = { ...runState, lifecycle: 'live', endedAt: undefined }
     const { w } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)

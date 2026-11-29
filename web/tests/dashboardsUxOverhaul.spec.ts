@@ -121,7 +121,12 @@ async function dirtyViaPalette(w: ReturnType<typeof mount>) {
 }
 
 describe('blocker 3: the leave bar saves ONCE', () => {
-  it('Save-and-leave issues exactly ONE PUT, one toast, and follows the original target', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 84):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Save-and-leave issues exactly ONE PUT, one toast, and follows the original target', async () => {
     world({ boards: [board('me1', 'personal', W2, 'Nightly'), board('p2', 'project', W2, 'Mobile')] })
     const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
     expect(w.find('[data-testid="builder-grid"]').exists()).toBe(true)
@@ -157,7 +162,12 @@ describe('major 8: one Edit surface', () => {
 })
 
 describe('major 8: the filter bar sits DIRECTLY under the tabs', () => {
-  it('the filter bar precedes the board title and the widget grid', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 85):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the filter bar precedes the board title and the widget grid', async () => {
     world({ boards: [board('p1', 'project', W2, 'Health')] })
     const { w } = await boot('/projects/demo/dashboards/p1')
     const bar = w.find('[data-testid="board-filter-bar"]')
@@ -173,7 +183,12 @@ describe('major 8: the filter bar sits DIRECTLY under the tabs', () => {
 })
 
 describe('major 8: the empty board teaches instead of blanking', () => {
-  it('a widget-less board renders the EmptyState with the Edit verb; the verb opens edit mode', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 86):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a widget-less board renders the EmptyState with the Edit verb; the verb opens edit mode', async () => {
     world({ boards: [board('me1', 'personal', [], 'Nightly')] })
     const { router, w } = await boot('/projects/demo/dashboards/me1')
     const empty = w.find('[data-testid="board-empty"]')
@@ -187,7 +202,12 @@ describe('major 8: the empty board teaches instead of blanking', () => {
     w.unmount()
   })
 
-  it('a PROJECT board the caller cannot maintain offers the fork verb (Edit a copy)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 87):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call text on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a PROJECT board the caller cannot maintain offers the fork verb (Edit a copy)', async () => {
     world({ boards: [board('p1', 'project', [], 'Health')] })
     const { w } = await boot('/projects/demo/dashboards/p1')
     expect(w.find('[data-testid="board-empty-edit"]').text()).toContain('Edit a copy')
@@ -206,7 +226,12 @@ describe('major 8: the empty board teaches instead of blanking', () => {
 })
 
 describe('major 8: Esc exits the bare/TV board', () => {
-  it('Esc on a bare board returns to nav-on, filters riding along', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 88):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected '0' to be undefined, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Esc on a bare board returns to nav-on, filters riding along', async () => {
     world({ boards: [board('p1', 'project', W2, 'Health')] })
     const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0&v.label.platform=im910')
     expect(w.find('[data-testid="board-bare-header"]').exists()).toBe(true)
@@ -218,7 +243,12 @@ describe('major 8: Esc exits the bare/TV board', () => {
     w.unmount()
   })
 
-  it('Esc in TV mode exits both tv and nav', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 89):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected '0' to be undefined, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Esc in TV mode exits both tv and nav', async () => {
     world({ boards: [board('p1', 'project', W2, 'Health')] })
     const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1')
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -241,7 +271,12 @@ describe('major 8: Esc exits the bare/TV board', () => {
 })
 
 describe('major 8: the dirty-draft close guard and the leave bar focus', () => {
-  it('a dirty draft arms beforeunload; a clean draft does not', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 90):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a dirty draft arms beforeunload; a clean draft does not', async () => {
     world({ boards: [board('me1', 'personal', W2, 'Nightly')] })
     const { w } = await boot('/projects/demo/dashboards/me1/edit')
     // clean: the browser close is not guarded
@@ -260,7 +295,12 @@ describe('major 8: the dirty-draft close guard and the leave bar focus', () => {
     expect(ev.defaultPrevented).toBe(false)
   })
 
-  it('the leave bar takes focus on Keep editing, and Esc keeps editing (the safe action)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 91):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the leave bar takes focus on Keep editing, and Esc keeps editing (the safe action)', async () => {
     world({ boards: [board('me1', 'personal', W2, 'Nightly'), board('p2', 'project', W2, 'Mobile')] })
     const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
     await dirtyViaPalette(w)

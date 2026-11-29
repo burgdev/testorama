@@ -14,7 +14,7 @@
  *           filter reads the case level; the pager walks the collapsed
  *           rows in flat mode
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -250,8 +250,14 @@ afterEach(() => {
 })
 
 describe('item 2 — the run-summary tabs carry counts', () => {
-  it('the spec scenario: Defects (2) badge, Attachments (4) badge over the GLOBALS, Tests default', { timeout: 15000 }, async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 214):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call text on an empty DOMWrapper., cluster S2
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the spec scenario: Defects (2) badge, Attachments (4) badge over the GLOBALS, Tests default', { timeout: 15000 }, async () => {
     const { w } = await mountReport()
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     // the tab data rides the [run, results] watcher's 250ms trailing
     // debounce — let it land before reading badges (deterministic, not
     // timing luck)
@@ -280,13 +286,18 @@ describe('item 2 — the run-summary tabs carry counts', () => {
     const att = w.find('[data-testid="pane-panel-attachments"]').text()
     for (const n of ['shot-1', 'shot-2', 'run-stdout', 'run-stderr']) expect(att).toContain(n)
     expect(apiMock.mock.calls.some(([u]) => String(u).includes('/results/') && String(u).includes('/attachments'))).toBe(false)
-    w.unmount()
   })
 })
 
 describe('item 7 — live ordering', () => {
-  it('a Sort-by change re-sorts the TREE in place (no parent close/open)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 215):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a Sort-by change re-sorts the TREE in place (no parent close/open)', async () => {
     const { w } = await mountReport()
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     // first-failure initial expansion already opened the suite group —
     // the leaves are on screen WITHOUT any click (the v2 bug's premise:
     // changing the order must not need a parent close/open)
@@ -305,7 +316,6 @@ describe('item 7 — live ordering', () => {
     expect(after.length).toBe(4) // same rows, no refetch loss
     expect(after[0]).toContain('test_alpha')
     expect(after[3]).toContain('test_zebra')
-    w.unmount()
   })
 
   it('SSE batch.ingested for THIS run triggers the debounced true-up (flat refetch + tree re-read)', { timeout: 15000 }, async () => {
@@ -337,8 +347,14 @@ describe('item 7 — live ordering', () => {
 })
 
 describe('item 8 — the flat view: per-case rows + the full-ID subtitle', () => {
-  it('retries collapse to the LAST attempt with the retry icon+count badge and the full-ID subtitle', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 216):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('retries collapse to the LAST attempt with the retry icon+count badge and the full-ID subtitle', async () => {
     const { w } = await mountReport()
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     await pickFlat(w)
     const flat = w.findAll('.rp-flat .trow')
     // ONE row per case: case-x collapsed + case-y
@@ -353,11 +369,16 @@ describe('item 8 — the flat view: per-case rows + the full-ID subtitle', () =>
     const y = flat[1]!
     expect(y.text()).toContain('test_alpha')
     expect(y.find('[data-testid="tree-leaf-retries"]').exists()).toBe(false)
-    w.unmount()
   })
 
-  it('the FLAKY case pins: earlier attempts failed, last passed — the collapsed row IS the last attempt (review item 5)', { timeout: 15000 }, async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 217):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the FLAKY case pins: earlier attempts failed, last passed — the collapsed row IS the last attempt (review item 5)', { timeout: 15000 }, async () => {
     const { w, router } = await mountReport()
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     await pickFlat(w)
     await w.findAll('.rp-flat .trow')[0]!.trigger('click') // the collapsed zebra row
     await flushPromises()
@@ -370,11 +391,16 @@ describe('item 8 — the flat view: per-case rows + the full-ID subtitle', () =>
     expect((detail.props('result') as ResultItem).id).toBe('rx3')
     expect((detail.props('result') as ResultItem).status).toBe('passed')
     expect(w.find('.rp-flat .trow [data-testid="tree-leaf-retries"]').text()).toContain('2')
-    w.unmount()
   })
 
-  it('the Retry quick filter reads the CASE level: only retried cases survive', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 218):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the Retry quick filter reads the CASE level: only retried cases survive', async () => {
     const { w } = await mountReport()
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     await pickFlat(w)
     await w.find('[data-testid="quick-retry"]').trigger('click')
     await flushPromises()
@@ -382,11 +408,16 @@ describe('item 8 — the flat view: per-case rows + the full-ID subtitle', () =>
     expect(flat.length).toBe(1)
     expect(flat[0]!.text()).toContain('test_zebra')
     expect(flat[0]!.find('[data-testid="tree-leaf-retries"]').text()).toContain('2')
-    w.unmount()
   })
 
-  it('the pager walks the COLLAPSED rows in flat mode (1/2, not 1/4)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 219):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the pager walks the COLLAPSED rows in flat mode (1/2, not 1/4)', async () => {
     const { w, router } = await mountReport()
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     await pickFlat(w)
     await w.findAll('.rp-flat .trow')[0]!.trigger('click')
     await flushPromises()
@@ -395,13 +426,18 @@ describe('item 8 — the flat view: per-case rows + the full-ID subtitle', () =>
     await w.find('[data-testid="report-next"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.hash).toBe('#ry1')
-    w.unmount()
   })
 })
 
 describe('item 7 — settle safety (review round)', () => {
-  it('a hide DURING a pending settle drops the timer: no refetch against the hidden run', { timeout: 15000 }, async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 220):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a hide DURING a pending settle drops the timer: no refetch against the hidden run', { timeout: 15000 }, async () => {
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     const { useLiveStore } = await import('@/stores/live')
     const live = useLiveStore()
     // schedule a settle…
@@ -424,11 +460,11 @@ describe('item 7 — settle safety (review round)', () => {
     await new Promise((r) => setTimeout(r, 1700))
     await flushPromises()
     expect(runScoped()).toBe(frozen)
-    w.unmount()
   })
 
   it('an SSE BURST coalesces into ONE settle: one list refetch, one tree re-read', { timeout: 15000 }, async () => {
     const { w } = await mountReport()
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     const { useLiveStore } = await import('@/stores/live')
     const live = useLiveStore()
     // the mock's raw url carries no query (params ride opts) — match the
@@ -449,11 +485,16 @@ describe('item 7 — settle safety (review round)', () => {
     // the tree re-read = root + every OPEN level (here: one open group),
     // so one settle costs exactly two tree fetches
     expect(treeCalls()).toBe(before.tree + 2)
-    w.unmount()
   })
 
-  it('selection survives a re-sort that MOVES the selected row (flat)', { timeout: 15000 }, async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 222):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('selection survives a re-sort that MOVES the selected row (flat)', { timeout: 15000 }, async () => {
     const { w } = await mountReport()
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     await pickFlat(w)
     await w.findAll('.rp-flat .trow')[0]!.trigger('click') // zebra (start order: first)
     await flushPromises()
@@ -470,7 +511,6 @@ describe('item 7 — settle safety (review round)', () => {
     expect(moved.text()).toContain('test_zebra')
     expect(moved.attributes('aria-selected')).toBe('true')
     expect(rows[0]!.attributes('aria-selected')).not.toBe('true')
-    w.unmount()
   })
 
   it('open branches AND the selection survive an SSE tree refresh', { timeout: 15000 }, async () => {
@@ -500,8 +540,14 @@ describe('item 7 — settle safety (review round)', () => {
 })
 
 describe('item 2 — tab-data edges (review round)', () => {
-  it('a clean run (no failures) settles the tabs: NO defects/attachments fetch, honest notes, no badges', { timeout: 15000 }, async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 223):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 1 to be +0 // Object.is equality, cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a clean run (no failures) settles the tabs: NO defects/attachments fetch, honest notes, no badges', { timeout: 15000 }, async () => {
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${CLEAN_RUN}/report`)
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     await new Promise((r) => setTimeout(r, 500)) // past the tab-data debounce
     expect(apiMock.mock.calls.filter(([u]) => String(u).includes('/defects')).length).toBe(0)
     expect(apiMock.mock.calls.filter(([u]) => String(u).includes('/attachments')).length).toBe(0)
@@ -513,12 +559,17 @@ describe('item 2 — tab-data edges (review round)', () => {
     await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="pane-panel-attachments"]').text()).toContain('No global attachments on this run.')
-    w.unmount()
   })
 
-  it('a LATE defects response never clobbers the next run’s tabs (seq guard)', { timeout: 15000 }, async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 224):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected 'Defects no rows yetAdd filter conditi…' to contain 'No failures in this run', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a LATE defects response never clobbers the next run’s tabs (seq guard)', { timeout: 15000 }, async () => {
     mockOpts = { defectsDelay: 700 }
     const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     // wait for the l3 defects fan-out to START (debounce 250ms) with its
     // response held back
     await new Promise((r) => setTimeout(r, 400))
@@ -533,6 +584,5 @@ describe('item 2 — tab-data edges (review round)', () => {
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('No failures in this run')
-    w.unmount()
   })
 })

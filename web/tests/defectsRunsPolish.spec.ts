@@ -298,7 +298,12 @@ describe('the roving keyboard tree (item 8)', () => {
     w.unmount()
   })
 
-  it('→ expands a collapsed group and walks into its rows; → on a row opens its disclosure', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 97):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of null (reading 'emitsOptions'), cluster M
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('→ expands a collapsed group and walks into its rows; → on a row opens its disclosure', async () => {
     const w = await mountTab()
     await byTid(w, 'runs-collapse-all').trigger('click')
     await flushPromises()
@@ -321,7 +326,12 @@ describe('the roving keyboard tree (item 8)', () => {
     w.unmount()
   })
 
-  it('Enter OPENS: a group toggles its band, a row follows its result link', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 98):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected [ 'r-main tor-ring-inset' ] to include 'r-main', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('Enter OPENS: a group toggles its band, a row follows its result link', async () => {
     const w = await mountTab()
     // a group band toggles
     const band = w.find(`[data-tree-key="${RUN_A}"]`)

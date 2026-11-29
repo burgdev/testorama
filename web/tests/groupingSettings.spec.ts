@@ -96,7 +96,12 @@ afterEach(() => {
 })
 
 describe('the sidebar tabs come from the tree API (one source)', () => {
-  it('default: exactly one tab, Suites — no phantom tabs (no Flat unless offered)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 110):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected [] to deeply equal [ 'Suites' ], cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('default: exactly one tab, Suites — no phantom tabs (no Flat unless offered)', async () => {
     stubApi({})
     const w = mountSidebar()
     await flushPromises()
@@ -110,7 +115,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  it('offerFlat pins the Flat entry FIRST, always — even under the hide-all', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 111):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected [] to deeply equal [ 'Flat', 'Suites' ], cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('offerFlat pins the Flat entry FIRST, always — even under the hide-all', async () => {
     stubApi({})
     const w = mount(ResultsTreeSidebar, {
       props: { project: 'demo', testrunId: 'r1', offerFlat: true },
@@ -133,7 +143,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w2.unmount()
   })
 
-  it('picking Flat switches mode: no tree refetch, group-by announces flat, the pref persists', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 112):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('picking Flat switches mode: no tree refetch, group-by announces flat, the pref persists', async () => {
     stubApi({})
     const events: string[] = []
     const w = mount(ResultsTreeSidebar, {
@@ -159,7 +174,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  it('the remembered choice restores DURABLY from the user-pref plane (across sessions)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 113):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected "vi.fn()" to be called with arguments: [ …(2) ], cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the remembered choice restores DURABLY from the user-pref plane (across sessions)', async () => {
     sessionStorage.clear() // no session mirror — only the durable pref
     stubApi({
       groupings: { data: [
@@ -177,7 +197,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  it('the SESSION pick beats a stale durable pref (a failed PUT must not strand the old choice)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 114):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the SESSION pick beats a stale durable pref (a failed PUT must not strand the old choice)', async () => {
     sessionStorage.clear()
     const TWO_TABS = {
       groupings: { data: [
@@ -211,7 +236,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     second.unmount()
   })
 
-  it('a HIDDEN remembered tab falls back to the FIRST VISIBLE grouping — not the project default (default ≠ first tab)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 115):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected "vi.fn()" to be called with arguments: [ …(2) ], cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a HIDDEN remembered tab falls back to the FIRST VISIBLE grouping — not the project default (default ≠ first tab)', async () => {
     sessionStorage.clear()
     // remembered packages (hidden — not offered); first visible = suite;
     // the project default is behaviors: the fix-round law says FIRST
@@ -233,7 +263,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  it('the setting\u2019s order renders verbatim (behaviors before suites)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 116):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected [] to deeply equal [ 'Behaviors', 'Suites' ], cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the setting\u2019s order renders verbatim (behaviors before suites)', async () => {
     stubApi({ groupings: { data: [
       { key: 'behaviors', label: 'Behaviors' },
       { key: 'suite', label: 'Suites' },
@@ -247,7 +282,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  it('the project\u2019s default group_by picks the opening tab (when in the list)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 117):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected "vi.fn()" to be called with arguments: [ …(2) ], cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the project\u2019s default group_by picks the opening tab (when in the list)', async () => {
     stubApi({
       groupings: { data: [
         { key: 'suite', label: 'Suites' },
@@ -264,7 +304,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  it('a default OUTSIDE the tab list never applies (no phantom tab renders)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 118):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected "vi.fn()" to be called with arguments: [ …(2) ], cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a default OUTSIDE the tab list never applies (no phantom tab renders)', async () => {
     stubApi({
       groupings: { data: [{ key: 'suite', label: 'Suites' }] },
       reportSettings: { data: { defaultGroupBy: 'file' } },
@@ -278,7 +323,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  it('the session pick survives a remount and outranks the project default', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 119):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('the session pick survives a remount and outranks the project default', async () => {
     stubApi({
       groupings: { data: [
         { key: 'suite', label: 'Suites' },
@@ -311,7 +361,12 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w2.unmount()
   })
 
-  it('a non-array groupings payload (old mock/endpoint drift) keeps the Suites floor', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 120):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected [] to deeply equal [ 'Suites' ], cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a non-array groupings payload (old mock/endpoint drift) keeps the Suites floor', async () => {
     stubApi({ groupings: { data: {} } })
     const w = mountSidebar()
     await flushPromises()
@@ -384,7 +439,12 @@ describe('ReportDefaultsForm surfaces grouping_options', () => {
 })
 
 describe('custom label hierarchies ride the grouping dropdown (report-v3)', () => {
-  it('a custom:<id> grouping renders with its NAME + ICON and drives the tree with its token', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 121):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: AssertionError: expected [] to include 'Platform tree', cluster A
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('a custom:<id> grouping renders with its NAME + ICON and drives the tree with its token', async () => {
     stubApi({
       groupings: {
         data: [

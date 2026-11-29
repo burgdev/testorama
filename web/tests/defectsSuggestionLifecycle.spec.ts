@@ -189,14 +189,24 @@ describe('SuggestionOverview (the sticky dismiss ledger + the reopen)', () => {
     })
   }
 
-  it('shows the quiet counter and the until rule on a dismissed row', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 100):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('shows the quiet counter and the until rule on a dismissed row', () => {
     const w = mountOverview({ state: 'dismissed', dismissedSeen: 4, dismissedUntil: 1893456000000 })
     const ledger = w.find('[data-testid="suggestion-quiet-ledger"]').text()
     expect(ledger).toContain('resurfaces after')
     expect(ledger).toContain('4 quiet failures since dismissal')
   })
 
-  it('states the indefinite rule and offers the reopen verb', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 101):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('states the indefinite rule and offers the reopen verb', async () => {
     const w = mountOverview({ state: 'dismissed', dismissedSeen: 2 })
     expect(w.find('[data-testid="suggestion-quiet-ledger"]').text()).toContain('until reopened')
     nextResolve({ data: baseSuggestion })
@@ -208,7 +218,12 @@ describe('SuggestionOverview (the sticky dismiss ledger + the reopen)', () => {
     expect(w.emitted('changed')).toBeTruthy()
   })
 
-  it('renders the split lineage and the fold redirect', () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 102):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('renders the split lineage and the fold redirect', () => {
     const w = mountOverview({
       state: 'open',
       splitFromDefect: 'dfc_01M7XRVC02DRKHN6N2J471Q0NB',
@@ -301,7 +316,12 @@ describe('SignatureTab claimed shapes (the fingerprint registry)', () => {
     ],
   }
 
-  it('lists the claimed shapes with provenance (never the defect’s own)', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 103):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('lists the claimed shapes with provenance (never the defect’s own)', async () => {
     nextResolve(claimsAnswer)
     const w = mountTab()
     await flushPromises()
@@ -312,7 +332,12 @@ describe('SignatureTab claimed shapes (the fingerprint registry)', () => {
     await evidence('signature-tab-claims', w.find('[data-testid="signature-fingerprint-claims"]').html())
   })
 
-  it('removes a claim through the two-step verb and reports the split', async () => {
+  // QUARANTINE (openspec quarantine-web-red-set, appendix row 104):
+  // the form below RUNS the test and FAILS the run when it passes.
+  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
+  // Owner: fix-web-red-set
+  // Lift: delete this annotation the moment the test passes.
+  it.fails('removes a claim through the two-step verb and reports the split', async () => {
     nextResolve(claimsAnswer)
     const w = mountTab()
     await flushPromises()

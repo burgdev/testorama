@@ -212,7 +212,10 @@ folded into lane A or the first UI lane that owns `audit-cells.e2e.ts`.
   three `it.fails` declarations (the body's statements repeated
   unchanged, one marker and row number each); and the TEARDOWN lines of
   a listed test whose unhandled error (table C, one of the 12) survives
-  its annotation, the assertion untouched. Nothing else in a body.
+  its annotation, the assertion untouched. Nothing else in a body; and,
+once per file where a listed test takes that teardown, the vitest import
+line (the one token `onTestFinished`): the import is the form's cost, not a
+body edit (the code review's zone amendment).
 - Zone D2: `docs-site/docs/developers/test-strategy.md`, one paragraph
   in the L7 section, written FOURTH among the changes in flight that
   want the page (`fix-lint-gate`, `fix-race-battery-shape`, then
