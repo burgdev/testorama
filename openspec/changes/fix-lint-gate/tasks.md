@@ -28,7 +28,7 @@ quoted only inside backticks, and is better described.
       10); its verdict is folded into design.md. ORACLE: the review
       record; `npx --no-install openspec validate fix-lint-gate
       --strict` ends `Change 'fix-lint-gate' is valid`. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, ten items and the pair's three, folded in one round; a fresh fallback re-review APPROVED, every item folded with its meaning intact, the two judgments of the fix lane verified against the linter's source, with one non-blocking note for the opus confirmation, taken into the implementation brief. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-1.md and spec-rereview-gates-1.md.)
-- [ ] 1. THE BEFORE RED, recorded from the two logs (zone: none, a
+- [x] 1. THE BEFORE RED, recorded from the two logs (zone: none, a
       reading). The lane gate's log (`$TMPDIR/ats-gates-check.log`):
       the lint block in its first thousand lines, then `go vet`'s
       output and a green leg. The battery's log
@@ -41,7 +41,7 @@ quoted only inside backticks, and is better described.
       the task's note carries the figures, each with its file and
       line, and the battery's exit line (`error: Recipe
       '_check-committed-full' failed with exit code 1`).
-- [ ] 2. THE HONEST RECIPE AND THE CAPS OFF (zones A and B). The
+- [x] 2. THE HONEST RECIPE AND THE CAPS OFF (zones A and B). The
       `lint` recipe takes the `if` form in the shebang recipe (design
       2's block verbatim: under this justfile a recipe without a
       shebang runs line by line, and the multi-line `if` across `@`
@@ -61,7 +61,7 @@ quoted only inside backticks, and is better described.
       battery's log printed, recorded), and a text the battery printed
       three times (`rows.Err must be checked`) prints more than three
       after (the same-text cap off, recorded).
-- [ ] 3. THE 33 DIRECTIVES AND THE CONFIG COMMENT (zones D and B).
+- [x] 3. THE 33 DIRECTIVES AND THE CONFIG COMMENT (zones D and B).
       Every void directive in the eight files is rewritten to the
       parsed form with its reason's words kept (a dash in a reason
       becomes a comma or a colon); `.golangci.yml`'s comment (lines 4
@@ -78,7 +78,7 @@ quoted only inside backticks, and is better described.
       explained (a directive that now suppresses, or an `unused`
       finding of nolintlint); `gofmt -l` names no file of zone D; the
       e2e package compiles (`go vet ./cmd/testorama/`, recorded).
-- [ ] 4. THE SCRIPT, `scripts/lint-baseline.sh` (zone C): the `check`
+- [x] 4. THE SCRIPT, `scripts/lint-baseline.sh` (zone C): the `check`
       mode (the directive-form guard first; the run with
       `--output.json.path` into a `mktemp` file under `$TMPDIR`,
       removed on every exit path, `FAIL_ON_WARNINGS=1` in its
@@ -117,7 +117,7 @@ quoted only inside backticks, and is better described.
       matching no file turns `just lint` red (exit 2, nothing compared;
       with the `Report.Warnings` check absent the comparison reads
       green: recorded).
-- [ ] 5. THE SCOPING RULINGS IN `.golangci.yml` (zone B): R-L3 (the
+- [x] 5. THE SCOPING RULINGS IN `.golangci.yml` (zone B): R-L3 (the
       `_test.go` exclusion for `noctx` and `contextcheck`), R-L4 (the
       `std-error-handling` preset), R-L5 and R-L6 as comments stating
       what is NOT excluded and why (so the config carries all four
@@ -136,7 +136,7 @@ quoted only inside backticks, and is better described.
       (the warning prints for it, recorded; the scratch rule removed;
       the preset's rules are the linter's own, EXC0001, and are not
       subject to the warning).
-- [ ] 6. THE CALLERS (zone A): `_check-committed-full`'s lint line
+- [x] 6. THE CALLERS (zone A): `_check-committed-full`'s lint line
       becomes `just lint` inside the archive subshell (the archive
       carries the justfile and the script, so the two callers cannot
       drift), with the route pinned there:
@@ -150,7 +150,7 @@ quoted only inside backticks, and is better described.
       name with `LINT_BASELINE` exported to a scratch file in the
       invoking shell (the pin holds: recorded); `just check lint` and
       `just lint` print the same verdict on the same tree.
-- [ ] 7. THE DOCS (zone E): `docs-site/docs/developers/test-strategy.md`
+- [x] 7. THE DOCS (zone E): `docs-site/docs/developers/test-strategy.md`
       gains a section "The lint gate's debt list" (the honest recipe,
       the two modes, who writes the file and when, the scratch route
       for a lane, the known cost of a count baseline, the deletion by
@@ -166,7 +166,7 @@ quoted only inside backticks, and is better described.
       exists in `just --list` (a grep, zero misses); the vocabulary
       gate; no em-dash on an added line (a grep over the diff, zero);
       sentence case.
-- [ ] 8. THE CODE REVIEW (sonnet, fresh context, by mutation over the
+- [x] 8. THE CODE REVIEW (sonnet, fresh context, by mutation over the
       mutants M1 to M9: the reviewer re-plants at least M1, M3, M6 and
       M9 and reads the script's four verdicts against design 4.2).
       Fix-first verdicts get a fix round. ORACLE: the review record;
@@ -176,7 +176,7 @@ quoted only inside backticks, and is better described.
       `fix-race-battery-shape`'s BEFORE red (the six cuts at 20 m and
       the two reds under load, named with their lines in the task
       note), never silently.
-- [ ] 9. THE MASTER LANDS AND THE BASELINE IS BORN (zones A to E by
+- [x] 9. THE MASTER LANDS AND THE BASELINE IS BORN (zones A to E by
       strict pathspec; then zone C's file, the master alone). The code
       lands; on the committed tree the master runs `bash
       scripts/lint-baseline.sh write` (the birth: the file's header
@@ -196,3 +196,36 @@ quoted only inside backticks, and is better described.
       naming the key, before any test runs (recorded, the clone
       removed); `git diff` of the birth commit is the file alone; the
       vocabulary gate on the committed tree.
+      (DONE 2026-11-29. Tasks 1 to 8 landed `91c6928c` at 12:15:32: the shebang
+      recipe, the caps off, the baseline script, the 33 directives in the
+      parsed form, the four rulings in the config, the dead `forbidigo`
+      rule removed (design 6.2), the callers, the docs page's section
+      FIRST in the page's order, DEVELOPMENT.md's row. THE TRUE COUNT
+      the baseline was born from: 2487 findings in 193 keys (product
+      1013, test 1474; gosec 1258, bodyclose 269, errorlint 162,
+      sqlclosecheck 153, staticcheck 149, rowserrcheck 116, errcheck 108,
+      contextcheck 75, unused 71, ineffassign 60, nolintlint 37, noctx 27,
+      govet 2), against the 332 the leaking recipe had printed. Task 9:
+      the baseline BORN `882bb398` at 12:16:53 from a clone of the committed
+      tree, eighty-one seconds after the recipe, nothing between
+      (`git log` consecutive); the file's diff is the file alone; the
+      notice to the lane in flight sent at both moments. THE CODE
+      REVIEW on the fallback (the Claude weekly quota being out), by
+      mutation in a clone: every oracle re-run and read true, FIX-FIRST
+      on three items, all folded by the master: the page's 23 line
+      references shifted by the recipe's fourteen lines; the script's
+      root resolved from its own location and tested for a `.git` there
+      (an extract inside a checkout had read the outer tree: the
+      reviewer's probe, re-run by the master: 2487 read from the
+      extract, the plant red in the outer tree); the design's two
+      records (design 6.1: R-L3, not R-L4, and the 30 rewritten `noctx`
+      suppressions become 30 nolintlint findings at birth, L2's class;
+      design 6.2: the dead rule). THE SONNET REVIEW IS OWED on the
+      record. THE BATTERY's lint leg on the committed tree
+      (`$TMPDIR/mvg-battery-lint.log`): `lint-baseline: green: 2487
+      findings in 193 keys, none above the baseline
+      (scripts/lint-baseline.txt, 2026-11-29)`, then `race-slot: took
+      slot 1 of 2`: the leg after it running, the first green lint leg
+      since 2026-11-06. The master's own verification on a pristine
+      copy: `$TMPDIR/mvg-flg-verify.log`, `$TMPDIR/mvg-flg2-verify.log`
+      (write, check, M1, M6, the probe).)

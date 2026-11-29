@@ -950,6 +950,14 @@ live package. Behind the open tasks.
 
 ## The lint recipe falls through to vet on lint failure: three hundred findings and more hidden from the lane gate
 
+RESOLVED at `91c6928c` and `882bb398` (2026-11-29): the recipe is a shebang that
+fails on findings, the caps are off, the baseline `scripts/lint-baseline.txt`
+is a dated debt list born at 2487 findings in 193 keys that only goes down,
+regenerated downward by the master alone; the 33 void suppressions are
+written in the parsed form. The debt itself is the four changes the advice
+names (fix-lint-mechanical, -resources, -context, -gosec); the first of them
+deletes the 30 test-file `noctx` suppressions that R-L3 made unused.
+
 The gates of add-test-strategy (2026-11-29, `$TMPDIR/ats-gates-check.log`):
 `justfile`'s `lint` recipe reads `command -v golangci-lint >/dev/null &&
 golangci-lint run ./... || go vet ./...`: the OR was written for "linter
