@@ -1,0 +1,762 @@
+# Tasks
+
+THE PIPELINE LAW (AGENTS.md rule 2): "Spec, review, apply, check,
+commit, review, check, commit": the spec exists and is reviewed
+(opus) BEFORE implementation; a fresh-context code review follows the
+last implementation task (sonnet, or opus by complexity); UX work
+additionally gets the opus UI review; fix-first verdicts get a fix
+round; implementers never commit: the master lands by strict pathspec,
+then the committed tree is re-checked. Skipping a review step is a
+violation, not an optimization. Commands go through `just`. Every task
+names its ZONE (design 6) and its ORACLE. The red set: the lanes
+start after `quarantine-web-red-set` has landed, and each UI lane
+carries its zone's red specs (by cluster, cause-first, a mutant per
+fix, the quarantine lifted per test as it is fixed), so no spec file
+has two owners. No two open lanes share a file. Each lane works in
+its own clone and shoots its sweep there, against its own demo
+instance on an unused `DEMO_PORT` (never a demo recipe from the
+worktree, never the live demo on 8670 for a write); its run directory
+and sheets stay under the clone's `.review/` (gitignored, the evidence
+law) and the lane's report names their absolute paths. The gates every
+lane runs and records: `bash scripts/token-lint.sh`, `bash
+scripts/check-vocabulary.sh`, `just _web-test` (which carries the
+quarantine gate, `vue-tsc -b`, vitest and eslint), the zone's vitest
+slice and journeys, `web/tests/designSystemLaw.spec.ts` with its
+fixtures (red first where a law is the subject: a planted violation in
+a SCRATCH COPY must fail the gate, recorded, before the law or the
+migration is accepted), `just check-design-zones`, and the visual
+suite `just visual` on an unused `JOURNEY_PORT` (the diff images under
+`_work/visual-artifacts/` ride with the report; then `just visual
+update`; the refreshed baselines land by pathspec with that evidence,
+never a refresh without its diffs). The implementation model is the
+ux-designer model (glm-5.4 with vision) with the before sheets open
+beside the after (design 8); the code review is by mutation (sonnet;
+opus for P and for C's third step); the UI review reads the before and
+after sheets (the fallback with vision first while the quota is out;
+the opus UI review owed on the record); the closeout is the opus
+cross-surface pass (task 5).
+
+- [x] 0. THE SPEC REVIEW (no zone; this change's four files): the
+      fallback's verdict first (the design consultant's model with
+      vision, fresh context), then the opus spec review when the
+      weekly quota returns (it ran out at about 10:30 on 2026-11-29
+      and resets at 23:00 Europe/Zurich): the six rulings against
+      their records, the anatomy against the sheets, the laws'
+      numbers (L26 to L36, design 0) against `laws.ts`, the zone map
+      against the tree (`just check-design-zones` on P's map once
+      written), the delta requirements against the main specs' letters
+      (one requirement, one thing), the copy laws over every line.
+      Its verdict is folded into design.md; a fix-first verdict gets
+      a fix round before task 1 opens. Review tier of the code
+      reviews: sonnet by mutation, opus for P and C3. ORACLE: the
+      review record; `npx --no-install openspec validate
+      add-ui-page-anatomy --strict` ends `Change 'add-ui-page-anatomy'
+      is valid`; `bash scripts/check-vocabulary.sh` and a direct grep
+      of the em dash over `openspec/changes/add-ui-page-anatomy/` find
+      nothing.
+
+      (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out
+      at about 10:30, so GLM reviewers with eyes took the brief; FIVE
+      passes, four fix rounds: ten items, eight, four, two, then APPROVED
+      by counts the reviewer made itself (39 uppercase rules in reach,
+      none unlicensed; 31 empty-state paragraphs, every one a named task
+      or outside both arms; 13 row tags, all covered; 21 title rules,
+      each with its lane). What the rounds built: the Go sub-zone with
+      its compiler arm; the law mechanism wired beside the ratchet's
+      loop, scoped to migrated views, its growth check on the branch the
+      lanes land on; every scan's selector and receiver named against
+      the tree; the parity surfaces kept out of the reach; eight lanes
+      with the Test runs table's virtual window stated; the zero-board
+      landing ruled a page; the consultant's words put back in the
+      consultant's mouth, the save model BLOCKED for the owner's. THE
+      OPUS REVIEW IS OWED on the record against the same briefs
+      (_work/briefs/spec-review-ui-anatomy.md and its four re-reviews).)
+- [ ] 1. ZONE P (the primitives, alone first; design 6, row P). The
+      master opens it after task 0's verdict. In order, each step its
+      own commit by pathspec:
+   1. THE SIX PRIMITIVES: `TorPageHeader`, `TorPaneHeader`,
+      `TorDetailHeader`, `TorFilterBar`, `TorListRow`, `TorSection`
+      under `web/src/components/ui/` with the contracts of design 2
+      (L5 imports only; tokens only; the global focus ring; motion
+      tokens; 640 and 1023 only) and `web/src/lib/plural.ts`
+      (`pluralize(n, noun)`, the one helper `TorPageHeader`'s `count`
+      reads: `ui/` may import only `@/lib/*`, and no helper exists
+      today), their six `/_styleguide` sections
+      (`web/src/views/styleguide/sections/<Name>.vue`, collected by
+      the glob, fixtures only), their six chapters
+      (`web/styleguide/<Name>.md`) and the six rows in
+      `web/STYLEGUIDE.md`'s table (L9: a primitive without either
+      entry fails the gate), the "Page anatomy" paragraph among the
+      patterns, the gate paragraph's L26 to L36, and their component
+      tests under `web/tests/ui/`. The sections join the visual suite
+      (`web/tests/visual/styleguide.vis.ts`: its `SECTIONS` list, the
+      deterministic registry, gains the six names): twenty-four new
+      baselines (six sections, both themes, desktop and 390), the
+      first baselines of new files (no diff owed; the shots themselves
+      are the evidence). ORACLE:
+      the styleguide cells of the six primitives in both themes at
+      390 and 1440, both tiers of the glance (the fallback with
+      vision, then opus); `designSystemLaw.spec.ts` green (L9, L13,
+      L14, L5); `bash scripts/token-lint.sh` green; the component
+      tests green with a mutant each (a prop removed, the count
+      mispluralized, a second `TorFilter` in the bar, a hand row
+      class: each turns its test red).
+   2. THE LAWS L26 TO L36 with `web/tests/designLaw/migratedViews.ts`
+      (`MIGRATED_VIEWS`, each entry `{ path, rows }`, `ANATOMY_EXEMPT` with
+      every reason of design 9, `KEPT_FILES` with every reason of
+      design 3), `missingSince(baseText, workingText)` exported from
+      `scan.ts` (the growth check's pure comparison), the scans in
+      `scan.ts` in the shapes of design 3's table, the ids in
+      `laws.ts` as `ANATOMY_LAW_IDS` beside `LAW_IDS` (`LAW_IDS`
+      stays L1 to L25: the ratchet loop at `designSystemLaw.spec.ts:337`
+      never iterates the anatomy laws, and SEED writes nothing for
+      them), the anatomy block (a separate `describe`: the reach
+      corpus `reachOf(MIGRATED_VIEWS, zones.md)` minus `KEPT_FILES`;
+      zero violations per law; `waivedCountOf(law, reach) === 0`: no
+      waivers), the growth check (the base `@{u}` when set, else the
+      constant `origin/design-testorama-allure-architecture` with its
+      reason beside it: `main` sits at the Initial commit, where the
+      list does not exist; the base text read by one `git show
+      <base>:<path>` through its own injectable reader;
+      `missingSince(baseText, workingText)` the pure comparison; a
+      skip printed, never green, where the base cannot be read or the
+      list is absent at it; a path of the base list missing from the
+      working tree fails naming it), the closeout block (no
+      known entry for L26 to L36; the list-equals-page-views
+      assertion printing the missing views, its set derived from
+      `routes.ts`'s imports outside `views/`), the fixture tests
+      (`designSystemLaw.fixtures.spec.ts`, two-sided per law, proven
+      in node first; the fixtures pin each law's licensed set and its
+      reach: L27's `.focus-title` by file, L28's two edit-surface
+      pickers, L30's `rows` scoping (a hand row in a named file fails,
+      the same element in an unnamed file of the zone passes), L32's
+      uppercase set by form and by file (by form: SIZE and TRACKING,
+      never the text colour, a secondary label and a rule declaring
+      no colour both passing; by file: the four compare label files,
+      the two `.origin-chip` files and the report's view file), L35's
+      two prongs (a `<p>` in a named row file fails, the same `<p>` in
+      an unnamed file beside its siblings passes), L36's two parity
+      files and the licensed plane chip),
+      `missingSince`'s unit tests with injected lists, and
+      `web/tests/ui/torStatusChip.spec.ts` (the chip maps
+      a capitalized input to the palette's lowercase word: L36's one
+      component test). `MIGRATED_VIEWS` after this step holds only P's
+      own migrated views or is empty: `web/src/views/NotFoundView.vue`
+      (it renders `TorResourceState` alone and changes no pixel) is
+      the one entry; nothing else is migrated in P. ORACLE, RED
+      FIRST: for each law a planted violation in a scratch copy of a
+      listed view's reach (a second header at level 1 in the view or
+      in its zone's components, a `.title` or `.ov-title` rule at
+      xl/600, a loose `TorFilter`, two filters in a bar, a hand `<li
+      v-for>` inside a `<ul>` or a classless `<tr v-for>` inside a
+      `<tbody>` in a file the scratch entry's `rows` names, a
+      `TorDetailHeader` without `id`, an uppercase
+      heading outside the licensed set, a sibling `TorToolbarMore`, a
+      `.subtitle` count RULE in the view's style block, a prose empty
+      `<p>` in a named row file or as a pane root's only child, two
+      `TorEmptyState` in one pane root, a `capitalize` anywhere in the
+      reach) fails the
+      gate naming the file and the law, and the look-alikes pass
+      (Preferences' `h2` at md/600, a `th` uppercase, a `.tab-count`
+      badge, `DualReport.vue`'s two panes, `MetricHistoryPanel.vue`'s two
+      states under ONE root in exclusive branches (`:336` on the root's
+      own chain, `:435` in its `v-else`: counted once, a planted second
+      in the same branch fails), `ChangeList.vue:176`'s empty paragraph
+      beside the `<section v-for>` that renders nothing when empty (two
+      child elements in the source: no sole content), `TreeNodeRow.vue`,
+      `DashboardRuntime.vue`'s `.focus-title`, the same hand `<li
+      v-for>` in a file the entry's `rows` does not name, the four
+      compare label files' uppercase, the two `.origin-chip` files'
+      uppercase, `ImportPreviewDialog.vue`'s `.plane-chip`,
+      `UnassignedRunsLane.vue`'s "No unassigned runs" paragraph beside
+      the lane's siblings and `TestRunReportView.vue`'s eight `.rp-none`
+      notes, the two cap notes among them); `waivedCountOf` above zero fails (a
+      `design-law-ok L28` comment alone turns it red); the growth
+      check at P's own base prints skipped (the list is absent there),
+      never green, and its unit tests with injected lists name a
+      removed path and pass a grown, an equal and a renamed list;
+      the unmodified tree green; the list-equals assertion prints
+      the missing views (every `web/src/views/*.vue` file and
+      `BoardWidgetView.vue` as `routes.ts` imports it, minus the
+      exempt, minus NotFoundView) and does not fail until task 5
+      turns it on. Opus review (the grammars, the reach and the kept
+      files, the growth check, the closeout mechanics).
+   3. D1, ATOMICALLY: `web/src/App.vue`'s topbar `TorFilter` block
+      (`:1250` to `:1262`) and its `filterable` branch removed, the
+      route meta key `filterable` retired (`web/src/router/routes.ts`
+      `:205`, the `testruns` record keeps `filterContext`), and
+      `web/src/views/TestRunsView.vue` mounts `TorFilterBar` with its
+      `TorFilter` bound to `route.query.filter` and `?saved=` through
+      the view's `patchQuery` (`:70`, `:86`: the mount plus the four
+      bindings), the bar placed as the first row under the view's
+      header, nothing else in the file (A1 owns the rest): ONE commit,
+      so no commit shows two filters or none. ORACLE: the `testruns`
+      cells at 390, 820 and 1440 in both themes (the top bar back to
+      one row at 390; the bar no longer squeezed at 820; the filter
+      the first row under the header at 1440); the deep link
+      `?filter=` restores the chips in the page (a journey step); the
+      vitest slice for the filter binding; a grep over `App.vue`
+      finds no `TorFilter` element and no `filterable` read. Sonnet
+      review by mutation (the binding removed: the journey red).
+   4. THE ROUTE COMMENT: `web/src/router/routes.ts:92` gains the
+      comment stating the route is the Projects overview (R-U5); no
+      rename. ORACLE: the comment is present; the URL tests unchanged
+      and green.
+   5. THE FULLSCREEN FOLD (`fix-fullscreen-echarts`, the advisor's
+      fold): `web/src/components/ui/TorFullscreen.vue:334`,
+      `.tor-fs-body { max-width: fit-content }`, opened so an ECharts
+      attachment's `width: 100%` is no longer cyclic inside it (the
+      modal body measured 24px wide, the canvas 0 by 540 at
+      1440x900): the reading cap holds for prose and leaves artifact
+      bodies their own width. ORACLE: `web/tests/journey/attachments.e2e.ts:33`'s
+      quarantine lifts itself (the unexpected pass fails the run, the
+      annotation and its block removed in the same commit); the
+      before and after shot of the ECharts attachment's fullscreen
+      (`web/tests/visual/` or a journey shot, both themes); the
+      component test with its mutant (the cap restored: the test
+      red). Sonnet review.
+   6. THE ZONE MAP AND THE WAVE CHECK:
+      `openspec/changes/archive/2026-11-24-add-design-system/zones.md`
+      gains the anatomy lanes' blocks (design 6's table as `zone`
+      fences: P, A1, A1b, B, A2, C, D, F, E) with the corrections
+      named (`StorageView.vue` to F, `SpaceView.vue` to F, the root
+      `TestRunTable.vue` and `TestRunCard.vue` to A1,
+      `MilestonesView.vue` and `milestones/**` to A1b, `Metric*.vue`
+      to C, `Case*.vue` to A2, `components/report/compare/**` to D,
+      the shell views to P) and the phase table of this change (P;
+      A1, A1b and B; A2 and C; D, F and E; the closeout).
+      `scripts/check-design-zones.sh` gains a `--wave <zones>` mode
+      (intersect the named zones' globs, fail on a shared file): its
+      header says today that multi-bucket matches are legal (rule 4,
+      sequential commits) and it has no phase check, so the wave
+      rule of `zones.md` ("lanes of one wave share no file") is
+      unchecked; the mode is added beside the orphan rule, which
+      stays. The mode intersects `web/src` globs only, so it cannot
+      see a spec under `web/tests/` that names two lanes' files: the
+      straddlers are assigned by name in the map (design 6: three to
+      A1 in wave 2, `auditFixCluster2.spec.ts` to F in wave 4) and the
+      master reads those four by eye at each wave's opening. Chosen
+      over naming the read-only intersection as the
+      oracle because the check then runs in every lane's gate
+      (`just check-design-zones --wave <its wave>`) and catches a
+      shared file when it is created. ORACLE: `just
+      check-design-zones` green (every `web/src` file in at least
+      one bucket); `--wave A1,A1b,B`, `--wave A2,C` and `--wave
+      D,F,E` green (no shared file: `TestRunsView.vue` is in P and
+      A1, sequential by design, and no wave names P); a planted
+      second zone name on one file of A1b in a scratch copy of the
+      map turns `--wave A1,A1b,B` red naming the file. Opus review
+      (with step 2).
+   7. DOCS: root `DESIGN.md` gains the "Page anatomy" section
+      (design 1 verbatim: the four archetypes, the Settings family,
+      the primitives in order, the member table; no token value
+      retyped), and its Components paragraph names the anatomy's
+      laws. ORACLE: the section reads whole; `grep -c "Page anatomy"
+      DESIGN.md` is one or more; no em dash in the added lines.
+   8. THE SHEETS SCRIPT: `_work/ui-sheets.mjs` is carried into
+      `scripts/ui-sheets.mjs` (its thirteen groups as constants, the
+      two cells the audit asked for the sweeps to add named in its
+      header comment) with a `just audit-sheets <run-id>` recipe in
+      the `audit` group, so every later lane's clone regenerates the
+      cross-surface sheets from its own run. ORACLE: `just
+      audit-sheets ui-consistency-1` reproduces the thirteen groups
+      from the before run byte-for-byte in layout (the same cell
+      mapping; a diff of the manifests, not of the PNG bytes).
+   P's sweep: `DEMO_PORT=<unused> just demo` in the clone, `just
+   demo rebuild` after the code, then `just audit-frontend --run
+   p-after --filter styleguide --phases base` and `--filter testruns
+   --phases base,open,role`, and every route base-only as a smoke
+   check (`--phases base`); `just audit-sheets p-after`. ORACLE: the
+   six primitives' styleguide cells in both themes at 390 and 1440;
+   `list-1` at 390 and 820 (the Test runs cell only: the top bar one
+   row, the filter in the page); every other base cell pixel-equal to
+   its `ui-consistency-1` twin (the master compares the manifests'
+   `panelSig` where the sweep records it, and the cells by eye where
+   it does not); the manifest checks of design 7. Review tiers:
+   opus code review (steps 2 and 6), sonnet by mutation (the rest);
+   the UI review on the styleguide cells and `list-1` (the fallback
+   with vision first; opus owed). Visual baselines: the styleguide
+   suite's twenty-four new baselines; the key views unchanged in P (the
+   `runs` baseline changes: the filter moved; its diff images in the
+   report, then `just visual update`). NOT IN P: the stray "0" at
+   `ResultDefectLinks.vue:373` is B's (task 2.B), and `SpaceView.vue`'s
+   D9 is F's (task 4.F): P touches neither.
+
+- [ ] 2. ZONES A1, A1b AND B (beside each other; design 6). All three
+      wait for P's landing and for `quarantine-web-red-set`.
+   **2.A1, Test runs (the List master).** `TestRunsView.vue` onto
+      `TorPageHeader` (the count through `count`, the toolbar into
+      `actions`, the "No test runs yet" title, "Show hidden" as an
+      `aria-pressed` toggle); `TestRunTable.vue` rows onto
+      `TorListRow as="tr"` (D5: the window rows at `:439` and the
+      group rows at `:394`, dense, the group as the title) and, below
+      1024, onto the two-line
+      `TorListRow` form (D4, R-U6); `runs/TestRunGroupedList.vue`'s
+      rows (`:254`) onto `TorListRow as="tr"` likewise. THE VIRTUAL WINDOW STAYS (design
+      2): `TestRunTable.vue` is a virtualized semantic `<table>`
+      (`useVirtualList` at `:188`, `estimate: 35`, spacer `<tbody>`s
+      at `:393` to `:435`); below 1024 the same window drives a `<ul>`
+      of `TorListRow` two-line rows at the narrow tier's height: a
+      second `useVirtualList` call with the tier's `estimate` (the
+      two-line height `TorListRow`'s chapter states), the tier's body
+      mounted alone (`v-if` on the tier) so the two measurement
+      caches never mix; never un-virtualized (the fetch-all window
+      is `add-web-scale`'s reason, and a phone has the smallest DOM
+      budget); `lib/virtualList.ts` untouched. The pinned identity
+      column and the edge fade retired, `useStickyColumns.ts`
+      deleted (only `TestRunTable.vue` reads it); `TestRunCard.vue`
+      untouched (the Cards view from 1024); the copy rulings of
+      design 5 in the view; the zone's red specs fixed (or
+      re-quarantined under a PRODUCT owner with the reason), each
+      with its mutant; `TestRunsView.vue` added to `MIGRATED_VIEWS`
+      with `rows` naming `components/TestRunTable.vue` and
+      `components/runs/TestRunGroupedList.vue`. ORACLE, THE REAL-BASE
+      GROWTH CHECK FIRST (the first lane whose base holds the list:
+      `@{u}` carries P's `migratedViews.ts`): green on the clone, and
+      a path removed from the working copy's `MIGRATED_VIEWS` turns it
+      red naming the path (a skip here is a defect, never a pass);
+      then the L26 to L36 scans over the zone (a planted hand `.title`
+      rule or `.subtitle` rule in `TestRunsView.vue`, or a classless
+      `<tr v-for>` in `TestRunTable.vue` or
+      `components/runs/TestRunGroupedList.vue`, in a scratch copy red
+      first); the three straddling specs are A1's
+      (`scrollFadeOverlay.spec.ts`, `listsScrollTables.spec.ts`,
+      `intentTokenMigration.spec.ts`: A1b and D route their requests
+      in them to A1); the vitest slice (`testRuns*.spec.ts`,
+      the table specs); the journeys of the zone; the cells `list-1`
+      (L) at 1440, 820 and 390, both themes: the title at the same y
+      as Projects' (`list-3` L), the count under it, one ⋮, no
+      sideways scroll at 390 and 820 (`scrollWidth` equal to
+      `clientWidth` on the body's container, a journey step), the
+      two-line rows, and the window still virtualized at 390 (the
+      mounted row count stays near the viewport's: a component test
+      on the table); the visual baselines `runs-*` changed with their
+      diffs, then refreshed. Sonnet by mutation; the UI review on the
+      pairs (fallback first, opus owed).
+   **2.A1b, Milestones.** `MilestonesView.vue` onto `TorPageHeader`
+      (D9: the count "2 milestones" from the prop, the description
+      into the one-line `description` slot, the tabs under the
+      header, "Show archived", "New milestone" in `actions`);
+      `MilestonesTable.vue` rows onto `TorListRow as="tr"` (D5: the
+      milestone rows and the nested case rows at `:691`, dense) and,
+      below 1024, onto the two-line form (D4, R-U6; a plain table,
+      not virtualized: no window to keep); its pinned identity column
+      and edge fade retired; the copy rulings of design 5 in the
+      view; the page's prose empty state (`MilestonesView.vue:318`,
+      "No milestones yet" and its explanation) and the unassigned
+      lane's (`milestones/UnassignedRunsLane.vue:80`) onto
+      `TorEmptyState` (the List's state ladder; L35 passes both today,
+      so they are the lane's task, design 3); the zone's red specs
+      fixed (or re-quarantined under a
+      PRODUCT owner with the reason), each with its mutant;
+      `MilestonesView.vue` added to `MIGRATED_VIEWS` with `rows`
+      naming `components/milestones/MilestonesTable.vue`. ORACLE: the
+      L26 to L36 scans over the zone (a planted `.title` rule in
+      `MilestonesView.vue`, or a hand `<tr v-for>` in
+      `MilestonesTable.vue`, in a scratch copy red first;
+      `MilestoneCombobox.vue`'s `<li v-for>` options pass: not a row
+      file; the three straddling specs are A1's, A1b routes its
+      requests in them to A1); the vitest slice (`milestones*.spec.ts`,
+      the table spec); the journeys of the zone; the cells `list-2`
+      (R), `base-milestones-light-390` and `base-milestones-light-820`,
+      both themes: the title at the same y as Test runs', the count
+      under it, no sideways scroll, the two-line rows; the visual
+      baselines `milestones-*` changed with their diffs, then
+      refreshed. Sonnet by mutation; the UI review on the pairs
+      (fallback first, opus owed).
+   **2.B, Defects.** FIRST the Go sub-zone, in the files design 6
+      names (`fields.go`, `compile.go`, `triage/defects.go`, and the
+      tests by name `internal/query/defects_test.go` and
+      `internal/triage/defects_test.go`; disjoint from
+      `fix-load-class-reds`' three `fts_*` files): `title` in
+      `defectFields` (`internal/query/fields.go`) as a NEW `kText`
+      kind, because no plain-column contains arm exists today
+      (`kString` goes `compileColCmp` to `stringPred`, which has no
+      `~=` case: `title~=card` answers 400 "unsupported operator";
+      the only `~=` arms are `kFTS`, a dictionary, and `kSub`, which
+      takes `==` and lower-cases its term), with a case in
+      `compileCmp` (`internal/query/compile.go:109`) and a
+      `compileTextCmp`: `~=` only, one term, `defects.title LIKE ?
+      ESCAPE '\'` with the existing `escapeLike`, the SAME predicate
+      `?q=` applies per dialect (`title LIKE ?` in
+      `internal/triage/defects.go:155`: case-insensitive on SQLite,
+      case-sensitive on Postgres, exactly as `?q=` is today; never
+      `ILIKE`, which would diverge from `?q=`; the term's own `%`
+      and `_` are literal under the filter where `?q=` would read
+      them as wildcards: the two agree on every plain word); the
+      host's `rawGrammar` on the registry's one `TorFilter` (the
+      report's `searchGrammar` hook, `TestRunReportView.vue:1108`:
+      each bare word its own `title~=word` term, joined with `and`, so `card
+      form` narrows to the titles containing both words in any
+      position, never the phrase); the text-mode bar
+      (`RegistryLane.vue:861`) removed; `?q=` kept
+      (`internal/triage/defects.go:154` to `:156` unchanged); no
+      handler change. Its own test first: `just testf
+      'TestDefect.*Title' ./internal/query` and `./internal/triage`
+      (the two reads `filter=title~=card` and `q=card` list the same
+      ids in the same order; `title~=card,status==known` composes;
+      `tittle~=card` (a near-miss key) and `title==card` answer 400), with a mutant
+      (the field removed: red). THEN the UI: the one `TorFilter` in a `TorFilterBar`
+      (`RegistryLane.vue:882`'s bar gone), the quick row and the
+      status capsules (`TorStatusCounts`) in the bar's slots (D3),
+      the registry's count line "4 defects · 2 open · 2 suggested"
+      through `TorPaneHeader`'s `count`/`meta`, `RegistryRow.vue` onto
+      `TorListRow` with the owner's id-first order (D5), the
+      narrow-tier sheet (R-U1: `DefectsView.vue:133` to `:138`'s
+      narrow stack replaced by the compact sheet posture below 1024;
+      the m10 scroll-into-view retired), one `TorEmptyState` and no
+      prose empty paragraph (D12: `RegistryLane.vue:1462`'s
+      `lane-empty` paragraph onto the state; `:1378`'s "loading linked
+      cases" line, a `<p class="lane-empty">` without `aria-busy`,
+      given the loading grammar (`aria-busy`, as
+      `DefectComparePicker.vue:197` does) or a `TorSkeleton`; and
+      `defects/tabs/LinksTab.vue:432`'s "No links yet" paragraph, the
+      `links-empty` root's only child, onto `TorEmptyState` with its
+      `data-testid` kept: L35's two prongs, design 3), the stray "0" at
+      `ResultDefectLinks.vue:373` through `TorSection`'s `count` (D14;
+      the file is B's and shared: A2 and E route requests to B), the
+      defect header onto `TorDetailHeader` level 2 with `kind="defect"`
+      (D6) and the Overview's headings onto `TorSection` (D7); the
+      zone's red specs fixed (or re-quarantined under a PRODUCT
+      owner with the reason), each with its mutant;
+      `DefectsView.vue` added to `MIGRATED_VIEWS` with `rows` naming
+      `components/defects/RegistryLane.vue`. ORACLE: red first
+      for L27 (a scratch copy of `RegistryLane.vue` keeping its
+      `.rl-title` pane-head rule at md/600, `:1773`: retired by the
+      `TorPaneHeader` swap; the lane's own rows are `RegistryRow`
+      components, so the rule is the lane's one L27 finding), L29, L30
+      and L35 (a scratch copy with two `TorFilter`s in the
+      bar, with a hand row root in `RegistryLane.vue`, and with the
+      prose empty paragraph kept in `RegistryLane.vue`, a named row
+      file, or as `LinksTab.vue`'s `links-empty` root's only child);
+      the
+      Go tests above; the vitest slice (`defects*.spec.ts`); the
+      zone's journeys (`ds-defects-*.e2e.ts`, the sheet journey at
+      390 and 820); the cells `list-2` (L), `detail-2` (L) at 1440,
+      820 and 390 both themes, `state-registry-empty-empty-light-390`, and
+      `list-2-light-390` L: the detail is the sheet, never the stack
+      (the sheet's own cell in the `open` phase); the visual baseline
+      `defects-*` changed with its diffs, then refreshed. Sonnet by
+      mutation for the Go and the UI; the UI review on the pairs
+      (fallback first, opus owed).
+
+- [ ] 3. ZONES A2 AND C (beside each other; design 6). Both wait for
+      wave 2's landing.
+   **3.A2, Cases and the Detail master.** `CasesView.vue`'s pane head
+      onto `TorPaneHeader` level 1 and its filter bar onto
+      `TorFilterBar` (already one `TorFilter`: `CasesView.vue:1025`);
+      `CaseOverview.vue`'s h2 onto `TorPaneHeader` level 2 (D2: the
+      repeated "Test cases" title and count gone; the heading never
+      larger than the h1); the list rows onto `TorListRow` (D5, the
+      classless `<li>` of the flat window at `:1199` and of the tree
+      window at `:1285`; the
+      case order kept: status, index, title, meta); `CaseDetailView.vue`
+      onto `TorDetailHeader` (D6: `kind="case"` and the id, the
+      `fn:` hash or full name moving to the meta line as a fact; the
+      chip inline; D13's grammar), its sections onto `TorSection`
+      (D7: the uppercase eyebrow cards become sentence-case sections,
+      `card` only where the section is a unit, each with its why in
+      the report), the back link "‹ Test cases" (D13), the meta line
+      through `TorMetaLine`, the em dash in the "Unhide" note (`:525`
+      approx.) replaced; `CaseMetricsView.vue` onto
+      `TorDetailHeader` with the back "‹ Test case" (D13: the kicker
+      "CASE METRICS" and the `.cm-title` class retired); the zone's
+      red specs fixed (or re-quarantined under a PRODUCT owner with
+      the reason), each with its mutant; the three views added to
+      `MIGRATED_VIEWS` (`CasesView.vue` with `rows` naming itself; the
+      two Detail views name none); `cases/CaseLinksTab.vue:343`'s
+      "No links yet" paragraph (the `case-links-empty` root's only
+      child) onto `TorEmptyState` with its `data-testid` kept (L35's
+      sole-content prong, design 3); `cases/CaseMembersPanel.vue:311`'s
+      `.owner-label` onto the licensed `.tor-eyebrow` (design 3, L32:
+      no hand copy of the muted form left in A2's reach). ORACLE: red first for L27
+   (the `CaseOverview.vue:238` h2 rule at `-xl` in a scratch copy),
+   L30 (a hand `<li v-for class="crow">` in a scratch copy of
+   `CasesView.vue`) and
+   L31 (a `TorDetailHeader` without `id`); the vitest slice
+   (`case*.spec.ts`, `caseShellParity.spec.ts`, `caseMasterDetail.spec.ts`);
+   the zone's journeys (`ds-runs-*.e2e.ts`'s cases half); the cells
+   `list-1` (R), `detail-1` (R), `board-2` (L) at 1440, 820 and 390
+   both themes: the right pane's heading at or below the left's size,
+   `CASE-887F608` in the header with the full id in `title`, no
+   uppercase section heading, the glance question 7 yes; a grep for
+   the em dash (U+2014) over the `<template>` block and the string
+   literals of `CaseDetailView.vue` (the comment lines removed)
+   finds nothing; the visual
+   baseline `cases-*` changed with its diffs, then refreshed. Sonnet
+   by mutation; the UI review on the pairs (fallback first, opus
+   owed). A `MetricHistoryPanel.vue` change is routed to C.
+   **3.C, the Board and the Lists of the dashboards section.** The
+   Board's three steps IN ORDER (`DashboardBoardView.vue`): (1) the
+   title-row menu deleted (its two verbs, `:279` to `:289`, are a
+   strict subset of the active tab's menu, `DashboardTabs.vue:428`
+   to `:447`; L33); (2) "n widgets · updated" moved from the footer
+   into `TorPageHeader`'s count/meta (L34), the header under the
+   strip as the first content row; (3) the filter bar moved under
+   the header: `DashboardFilterBar` carries a `TorFilter` (`:429`),
+   so it sits INSIDE a `TorFilterBar` as the search row (the wrapper
+   in the component's own template: view mode under the header,
+   edit mode under the edit bar, as the dashboards spec says); the
+   edit surface's own pickers (`DashboardSettingsPanel.vue:151`,
+   `WidgetConfigPanel.vue:186`) are L28's licensed sites and are not
+   wrapped (design 9); this reverses add-dashboard-refactoring 4.1
+   with the why in the
+   report (the 390 cell: the title was the third row and truncated);
+   if lane C runs long, step 3 is the first thing the master moves
+   to a follow-up task inside this change, never dropped (the change
+   does not archive with it undone). "More ▾" and Edit stay where
+   they are. `DashboardView.vue` (the Projects list, route `dashboard`)
+   and `DashboardsManage.vue` onto the List anatomy (`TorPageHeader`
+   with the count "4 projects" and "New project" in `actions`, the
+   rows onto `TorListRow` (the Projects table's `<tr>` at
+   `DashboardView.vue:606` and the cards' `<li class="pcard">` at
+   `:429`; `DashboardsManage.vue:204`'s and `:284`'s `<li class="row">`),
+   the cards as the Cards form from 1024;
+   `DashboardsManage.vue:173`'s hand empty section onto `TorEmptyState`
+   ("No dashboards yet", the hint as its `hint`) with the template
+   picker as its body: L35's file prong, design 3);
+   `DashboardsLanding.vue` (route `dashboards`: a page when the
+   project has no board, design 9; the master's ruling on the third
+   review's item 3) onto the List anatomy: `TorPageHeader` with the
+   title "Dashboards" and the count "0 dashboards" through `count`,
+   the template picker as the body under one `TorEmptyState` ("No
+   dashboards yet", today's hint as its `hint`, the "or" line with
+   `DashboardNewPopover` after it), the loading and error branches
+   keeping their lines, the `h1.empty-title` hand page-title rule
+   (`:160`, the eleventh copy) retired;
+   `MetricHistoryPanel.vue` (with `MetricPlot.vue` and
+   `MetricSparkline.vue`) onto the section grammar where it renders a
+   heading (its `.plot-title` h3, `:533`, onto `TorSection`: L27 names
+   it, design 3); `analytics/LastRunsStrip.vue:308`'s `.title` onto
+   the licensed `.tor-eyebrow` (design 3, L32);
+   `DashboardRuntime.vue`'s `.focus-title` stays (L27's licensed
+   non-page title); the zone's red specs fixed (or re-quarantined under a
+   PRODUCT owner with the reason), each with its mutant;
+   `DashboardBoardView.vue`, `DashboardView.vue`,
+   `DashboardsManage.vue` and `DashboardsLanding.vue` added to
+   `MIGRATED_VIEWS` (the two Lists with `rows` naming their own view
+   file; the landing (`rows: []`: it renders no rows) and the board
+   name none); the sweep adds `board-widget` (not shot before),
+   `board-edit` and the landing with no board (a state cell not shot
+   before, recorded). ORACLE: red
+   first for L27 (a scratch copy of `MetricHistoryPanel.vue` keeping
+   its `.plot-title` h3 at md/600, and of `DashboardsLanding.vue`
+   keeping `h1.empty-title` at xl/600; `DashboardRuntime.vue`'s
+   `.focus-title` passes by file), L30 (a hand `<li v-for class="pcard">` in a scratch copy
+   of `DashboardView.vue`; `DashboardTabs.vue`'s own `<li>`s and
+   `DashboardFilterBar.vue`'s options pass: not row files), L33 (a
+   sibling `TorToolbarMore` in a scratch copy) and L34 (a
+   `.page-count` rule planted in `DashboardBoardView.vue`'s style
+   block: the grammar reads style blocks); the vitest slice
+   (`dashboard*.spec.ts`, `dashboards*.spec.ts`); the zone's journeys
+   (`ds-shell-*.e2e.ts`'s dashboards half, `boardFullscreen.spec.ts`
+   green); the cells `board-1`, `list-3`, `detail-3` (L), `shell-1`
+   (the landing with a board and project-home still pixel-identical
+   to `board-1`) and the landing with no board (the header over the
+   picker, the count "0 dashboards", no hand title) at
+   1440, 820 and 390 both themes: the title the first content row
+   under the strip at every width, one menu, the count in the header
+   once, the 390 title no longer truncated; the visual baselines
+   `board-*` and `projects-overview-*` changed with their diffs, then
+   refreshed. Opus review for step 3 (a reversed ruling), sonnet by
+   mutation for the rest; the UI review on the pairs (fallback first,
+   opus owed).
+
+- [ ] 4. ZONES D, F AND E (design 6; file-disjoint, E thin and
+      gated; the master may run D beside F, then E alone). All wait
+      for wave 3's landing.
+   **4.D, the compare modes.** `CompareShell.vue` (`components/report/compare/`,
+      D's by the carve-out) onto `TorPaneHeader` level 1 (D10: the
+      back slot "‹ Run report", the title "Compare" never "Compare ·
+      history", the `ModeSwitch` as tabs, the base trigger, Swap and
+      the presentation switch in `actions`); `CompareFilterBar` kept
+      (not a `TorFilter` grammar); `CompareResultsView.vue:234`'s
+      `capStatus` and `PairHeader.vue:52`'s capitalizing retired
+      (L36: the compare chips read lowercase); `TestRunCompareView.vue`'s
+      title row onto the header (the title "Compare", the BASE and
+      CURRENT triggers and the Diff | Side by side switch in
+      `actions`); `CompareResultsView.vue` (the front door's page
+      body: the h1 "Compare", its mode "Results" as the tab, the back
+      link in the back slot) onto the header; the zone's red specs
+      fixed (or re-quarantined under a PRODUCT owner with the
+      reason), each with its mutant; `CompareModeView.vue:2077`'s
+      `.cmv-pdelta-title` onto the licensed `.tor-eyebrow` (design 3,
+      L32); `CompareModeView.vue`,
+      `TestRunCompareView.vue` and `CompareResultsView.vue` added to
+      `MIGRATED_VIEWS` with `rows: []` (the compare rail is not among
+      the nine row files), `CompareEntryView.vue` to `ANATOMY_EXEMPT` with
+      its reason (the front door); D routes its requests in
+      `intentTokenMigration.spec.ts` (A1's) and `auditFixCluster2.spec.ts`
+      (F's) to their owners. ORACLE: red first for L27 (a scratch
+      copy of `CompareShell.vue` keeping its `.csh-title` at md/600,
+      `:358`, and of `TestRunCompareView.vue` its `.cv-title`,
+      `:1159`: both retired by the `TorPaneHeader` swap) and for L36 (a
+      `text-transform: capitalize` rule planted in a scratch copy of
+      `CompareModeView.vue`: the grammar reads CSS, so `capStatus`'s
+      retirement is the task, not the oracle); the vitest slice (`compare*.spec.ts`); the
+      journeys of the zone; the cells `detail-2` (R), `list-4` (R),
+      `board-2` (R) and the `compare-entry`/`compare-mode` cells at
+      1440, 820 and 390 both themes: the h1 "Compare" in every mode,
+      the back link leading, the chips lowercase; the baselines of
+      the compare key views unchanged (none in the six) or refreshed
+      with diffs if the suite grows one. Sonnet by mutation; the UI
+      review on the pairs (fallback first, opus owed).
+   **4.F, the Settings family's headers and Storage's and Space's
+   bodies.** `SettingsView.vue` and `PreferencesView.vue` onto
+      `TorPageHeader` with the page name as the h1 (D11's header
+      half); each topic's heading a `TorPaneHeader` level 2 (an h2 at
+      md/600: today `PreferencesView.vue:130`'s `.topic-header h1`
+      and `GlobalSettingsSection.vue:120`'s h2, visibly above the
+      row-group labels, which a `TorSection` h3 at sm/600 would
+      equal); the sub-sections `TorSection` (Settings' h3s as they
+      are; Preferences' row-group `h2`s, `preferences/{Appearance,ConnectionData,Defaults}Section.vue:119`,
+      by a heading swap only: the rows keep their grammar); the row
+      grammar and the save model untouched; `StorageView.vue` onto
+      `TorPageHeader` (D9: the three-line description into the
+      one-line `description` slot, "Refresh" in `actions`, the
+      uppercase KPI eyebrows onto `TorSection` or the licensed
+      `.tor-eyebrow` where they are labels) and its per-project table
+      onto `TorListRow as="tr"` with the two-line form below 1024
+      (design 1's ruling: the sticky first column `.pin` and the
+      scroll fade retired, R-U6); `SpaceView.vue` onto
+      `TorPageHeader` with the count (D9: "4 projects" from the prop,
+      the rest of the line as `meta`) and its member list (`<li
+      v-for class="member">`) onto `TorListRow` (design 1), its
+      per-verdict roll-up (`<li v-for class="roll">` in
+      `<ul class="agg-rollup">`, `:201`: counters, not rows) off the
+      `<ul>`/`<li>` grammar (a `<dl>`, or `TorStatusCounts`), since
+      `SpaceView.vue` is a rows file and L30 reads it (design 3); the
+      four
+      em dashes of the two files replaced (`StorageView.vue:129`
+      the refresh error template, `:147` the subtitle, `:157` the
+      `:title`; `PreferencesView.vue:43` the topic sentence; the
+      fifth, `CaseDetailView.vue`'s note, is A2's); the zone's red
+      specs fixed (or re-quarantined under a PRODUCT owner with the
+      reason), each with its mutant; `PreferencesView.vue:178`'s
+      `.rail-eyebrow` onto the licensed `.tor-eyebrow` (the rail does
+      not use it today) and its `.rail-title` (`:169`, the rail's copy
+      of the page name) retired, the h1 naming the page (design 3,
+      L27 and L32); `settings/ImportPreviewDialog.vue`'s `.plane-chip`
+      stays (L36's licensed non-status site);
+      `web/tests/auditFixCluster2.spec.ts`
+      is F's (it names D's files 6 times and F's 13: D routes its
+      requests in it to F); the four views added to
+      `MIGRATED_VIEWS` (`StorageView.vue` and `SpaceView.vue` with
+      `rows` naming themselves; Settings and Preferences name none).
+      ORACLE: red first for L27 (a `.title` rule in
+      a scratch copy), L30 (the classless `<tr v-for>` in a
+      scratch copy of `StorageView.vue` and the `<li v-for
+      class="member">` in `SpaceView.vue`, the roll-up's `<li v-for>`
+      too until it leaves the `<ul>`; `settings/SpacesSection.vue`'s
+      member list passes: not a row file) and L32 (an uppercase rule
+      outside the licensed set in a scratch copy of
+      `PreferencesView.vue`); the vitest slice
+      (`settings*.spec.ts`, `preferences*.spec.ts`, `storage*.spec.ts`,
+   `space*.spec.ts`);
+   the journeys of the zone (`settings-*.e2e.ts`); the cells
+   `settings-1`, `settings-2`, `list-4` (L), `shell-2` (R) at 1440,
+   820 and 390 both themes: both Settings-family titles at the same
+   y and reading the page name, the topic headings at the same y
+   and visibly above the row-group labels, Storage's rows two-line
+   at 390 with no sideways scroll; a grep for the em dash (U+2014)
+   over the `<template>` blocks and the string literals of
+   `StorageView.vue` and `PreferencesView.vue` (the comment lines
+   removed: the `//` and `*` lines of the script blocks, the
+   `<!-- -->` of the templates, the `/* */` of the styles; the
+   whole-file count is about 10 and 6 today, all but the copy in
+   comments) finds nothing. Sonnet by
+   mutation; the UI review on the pairs (fallback first, opus owed).
+   **4.E, the report, thin and gated.** FOUR swaps only:
+   `TestRunReportView.vue`'s pane head onto `TorPaneHeader` level 1
+      (the crumb row, the live dot, ⤢ and ⋮ in `actions`); its filter
+      bar onto `TorFilterBar` (the one `TorFilter` with its
+      `searchGrammar` hook in the `search` slot; the quick row and
+      the Σ counts in theirs); the run's id through `TorEntityId` in the
+      meta line (rule 7: `RUN-` plus the last 7 characters of the run
+      id, the full id in `title`; the run's name stays the title);
+      the verdict pill lowercase (R-U4: `RunOverviewView.vue:436`'s
+      `capitalize` removed, the `.ov-verdict` reading "failed";
+      `ResultDefectsTab.vue:615`'s `.rdt-chip` likewise). THE GATE:
+      the after cells pixel-equal to the before at 1440, 820 and 390
+      in both themes (`maxDiffPixelRatio` 0.001, the visual suite's
+      threshold, on the report's cells and the Allure parity pair
+      from `just parity-capture`), except the four swapped regions
+      the lane names and masks (the pane head, the filter bar, the
+      meta line's id, the pill's word). If the gate cannot be met, E
+      DROPS OUT: the report stays the reference the primitives were
+      cut from, `TestRunReportView.vue` joins `ANATOMY_EXEMPT` with
+      that reason, recorded in the archive notes, and nothing in
+      `report/**` is touched (the tree, the status letters,
+      `.tor-type-v1`, `ComposedResultDetail` are not touched either
+      way). If it lands, `TestRunReportView.vue` joins
+      `MIGRATED_VIEWS`. ORACLE: the pixel gate's diff images (both
+      themes, three widths) in the report; the parity pair unchanged
+      (`just parity-capture`, the critic round of the allure-parity
+      skill); red first for L27 (a scratch copy of
+      `TestRunReportView.vue` keeping its `.rp-title` at md/600,
+      `:5249`: retired by the first swap) and for L36 (a `text-transform: capitalize` rule
+      planted in a scratch copy of `TestRunReportView.vue`:
+      `RunOverviewView.vue` is a kept file, outside the reach, so a
+      planted `.ov-verdict` rule there is not flagged by design; the
+      report's internals are `KEPT_FILES`, design 3, and E's swaps in
+      them are tasks); the vitest slice (`testRunReport*.spec.ts`, the zone's
+      red specs); the journeys (`ds-report-*.e2e.ts`); the visual
+      baseline `report-*` changed with its diffs, then refreshed.
+      Sonnet by mutation; the UI review on the pairs by OPUS (the
+      parity surface: owed before the lane lands, the fallback with
+      vision may pre-read).
+
+- [ ] 5. THE CROSS-SURFACE PASS AND THE LAWS' CLOSEOUT (no zone of
+      its own; the master, with opus): after every lane has landed,
+      `MIGRATED_VIEWS` plus `ANATOMY_EXEMPT` equals the set of page
+      views (every `web/src/views/*.vue` file plus every routed
+      component outside `views/`, DERIVED from `routes.ts`'s imports
+      matching `@/(?!views)`: today `components/dashboards/BoardWidgetView.vue`,
+      never hard-coded, so a new routed non-view cannot escape both
+      lists); the gate's assertion turned ON:
+      `designSystemLaw.spec.ts` fails while a view is missing; the
+      growth check green against the real base (`@{u}`), never
+      skipped; D9 for Space is assigned ONCE
+      (lane F, design 6; P does not touch `SpaceView.vue`); the
+      committed tree's full sweep (`just audit-frontend --run
+      ui-anatomy-1 --phases base,styleguide,open,hover,state,role,focus`
+      against a fresh demo instance on an unused `DEMO_PORT`, the
+      same matrix as `ui-consistency-1`) and all thirteen sheets
+      regenerated (`just audit-sheets ui-anatomy-1`); opus reads them
+      and answers the seven glance questions PER ROW in writing
+      (design 7; question 5 "same slots, same height law"), with the
+      manifest checks per cell against its `ui-consistency-1` twin
+      (`minFontPx` not below the before, `smallInteractive` no new
+      box, axe contrast no new failure, `scrollGate` where the before
+      passed); a "no" is a fix round for the owning zone, never a
+      waiver; the sweep's own trigger-completeness check is reported
+      honestly (its 31 failures at the before are the harness's,
+      ledgered). ORACLE: the record of the seven answers per row
+      (thirteen groups, both themes, three widths); the gate green
+      with the assertion on and every known list empty; the sheet
+      files under `.review/sheets-ui-anatomy-1/` named in the
+      archive notes; the opus UI reviews of every lane on the record
+      (none left owed). This pass is the gate the change archives
+      behind.
+
+- [ ] 6. THE COMMITTED-TREE RE-CHECK (the master, after the last
+      landing): from a `git archive` of HEAD in a clean clone:
+      `just _web-test` (the token lint, the vocabulary and quarantine
+      gates, `vue-tsc -b`, vitest, eslint) with the
+      `designSystemLaw.spec.ts` closeout block green;
+      `just check-design-zones`; `just check web` (the lane gate's
+      web leg); the visual suite `just visual` green against the
+      committed baselines (a fresh journey server on an unused
+      `JOURNEY_PORT`, `just journey-clean` first so no stale binary
+      is shot); the docs build (`just _docs-build`) ONLY if a
+      docs-site page was touched (DESIGN.md is not rendered there:
+      checked, it is only named in `developers/frontend-audit.md`;
+      no page is owed by this change); the sweep smoke of every
+      route (`just audit-frontend --run ui-anatomy-committed
+      --phases base`, every base cell present, 0 errored, the
+      manifest checks against `ui-consistency-1`); the quarantine
+      count under `fix-web-red-set` read before and after (each
+      lane's lifts recorded; the count only fell). ORACLE: the logs
+      under `$TMPDIR` with this change's prefix (`upa-`); the
+      committed sweep's manifest; the record of what each lane's
+      red-spec work reached, in the archive notes.
