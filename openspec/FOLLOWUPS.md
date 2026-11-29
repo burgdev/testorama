@@ -1077,3 +1077,26 @@ of the class is closed by this change (the merge reads the rows the run
 held, never a glob); the concurrent half is `cover-rest.out`'s pre-existing
 class and stays. Answered, if ever wanted, by a per-run profile directory
 under `$TMPDIR`. Behind the open tasks.
+
+## The live package goes red beside a second battery: TestClaimRespectsLateRefresh
+
+Found by the race battery's measurement (2026-11-29, `$TMPDIR/rbsm-s1b-p4-measured.log`
+and `s1b-p5-measured.log`): beside a real second battery, at a parallelism of 4
+and of 5 alike, `TestClaimRespectsLateRefresh` fails at its eighth minute
+(`lease_test.go:239: stale run must finish, lifecycle = live`); in every quiet
+run, at 2, 4 and 5, and in the one-slot runs at 6 and 8, it passes. A stale
+run must finish, and under a neighbour's load the finisher's sweep did not
+reach it inside the test's wait: a load-class red of the kind
+`fix-load-class-reds` fixed for its five (the lease test it rewrote is this
+one's sibling in the same file), to be fixed the same way (a wait on a stable
+fact or a driven sweep, never a wider timer). Behind the open tasks.
+
+## The db package fits the sweep alone and is cut beside a second battery
+
+From the same measurement: `internal/db` finished inside the sweep's 20 m in
+every quiet two-slot run (at 2, 4 and 5) and was cut at 1200 s beside a
+second battery (at 4 and 5, and in the measured run at 2) and in the
+one-slot run at 8. So it is not a row of the heavy manifest (which is founded
+on a package that does not fit alone); its cut beside a second battery is the
+template fixture's db lane to remove (`add-db-template-fixture`, lane 3),
+until then a known red of the held condition. Behind the open tasks.

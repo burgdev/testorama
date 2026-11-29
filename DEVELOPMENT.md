@@ -60,17 +60,18 @@ Layered gates, each seeing what the others cannot:
 | Layer | Command | What it catches |
 | --- | --- | --- |
 | Journey suite | `just journey` | Playwright reachability of every section on a seeded scratch server (port 8891, `.journey/`), zero failed fetches on every page |
-| Catchup battery | `just check committed-full` | build + vet + lint (golangci-lint compared with the dated debt list, `scripts/lint-baseline.txt`, through `scripts/lint-baseline.sh check`) + race suite + web gates + token lint on a clean `git archive` of HEAD, then the docs leg (`just battery-docs`: the whole docs build in a local clone at the sha, offline installs, a drift check) |
+| Catchup battery | `just check committed-full` | build + vet + lint (golangci-lint compared with the dated debt list, `scripts/lint-baseline.txt`, through `scripts/lint-baseline.sh check`) + race suite (its sweep at `go test -p RACE_P`, bounded by the slot rule `RACE_P x RACE_SLOTS <= ncpu/2`; the packages of `scripts/test-heavy.txt` alone under their ceilings) + web gates + token lint on a clean `git archive` of HEAD, then the docs leg (`just battery-docs`: the whole docs build in a local clone at the sha, offline installs, a drift check) |
 | Token lint | `just check web` | every `var(--tor-*)` used in `web/` is defined in `tokens.css`/`brand.css` |
 | Build badge | `just web build` stamp | stale embedded dist served as fresh (sidenav footer + Settings → About) |
 | Parity pairs | `just parity-capture` | OUR report vs the vendored AWESOME report, same seeded run (review evidence, not a gate) |
-| Saturated run | `just test-saturated` | Tier 1 under one busy loop per core for the whole run; a test red only there is a load-class defect of the test (the rig runs on the shared box only) |
+| Saturated run | `just test-saturated` | Tier 1 under one busy loop per core for the whole run; a test red only there is a load-class defect of the test (the rig runs on the shared box only). Tier 2 and Tier 3 instead promise green on a quiet box with a race slot held at `RACE_P`, and make no promise under the rig |
 
 The [test strategy](https://burgdev.github.io/testorama/developers/test-strategy/)
 is the law these gates are written by: the tiers and what each may
 depend on, the seven laws of a test, the load contract and the rig's
 report line, the serial manifest, the one wait helper, the two race
-slots, the focused run's timeout, and the last gate. Read it before
+slots and their `-p` rule, the heavy-package manifest, the focused
+run's timeout, and the last gate. Read it before
 adding a timing bound, a wait or a kill.
 
 First journey run on a machine: `cd web && pnpm exec playwright install

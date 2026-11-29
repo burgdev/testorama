@@ -1,0 +1,108 @@
+# scripts/test-heavy.txt: the heavy race packages (openspec
+# fix-race-battery-shape, design 4, RULING R-S3).
+#
+# One Go package a line: `<package path> <ceiling>`. The path is the
+# package's directory from the repo root, exactly as `go list ./...`
+# prints it without the module prefix (internal/triage, never a
+# substring of it). The ceiling is a single `<integer><unit>`, the unit
+# s, m or h, a shape `go test -timeout` takes unchanged; a compound Go
+# duration such as 1h30m or 20m0s is refused, since two guards cannot
+# compare two shapes in one unit. The ceiling is ABOVE the race
+# batteries' sweep ceiling of 20 m (1200 s): a package that fits the
+# sweep is not heavy, and a ceiling at or under 1200 s fails the battery.
+#
+# Each named package runs ALONE, after the parallel sweep of the race
+# batteries (_test-tier2 and _test-full), in this order, as
+# `go test -race -count=1 -timeout <ceiling>`, inside the slot the
+# battery holds. The sweep drops every package named here by an exact
+# match on the whole import path (the module-prefixed path), so a row
+# runs once and a subpackage stays in the sweep. Tier 2 gives each row
+# its own cover profile and merges it into the total.
+#
+# THE CONTRACT OF A ROW:
+# - a comment DIRECTLY ABOVE the entry (no blank line between) carries
+#   the measured reading alone at -race on a quiet box, the log under
+#   $TMPDIR that showed it, the margin the ceiling adds, the slot-held
+#   reading that PROVES the ceiling (the evidence run beside a running
+#   second battery; law L3: a bound states its margin and what proves
+#   it) and the owner change;
+# - the path names a directory of the module that the parallel sweep
+#   runs (an entry naming no directory, or no sweep package such as
+#   internal/server, which has its own slice, or the sdk module, which
+#   is another module, fails the battery: the sweep could not drop it
+#   and the row would run beside another leg);
+# - an entry without its reason, an entry named twice, a ceiling not of
+#   the shape and a ceiling at or under 1200 s fail the battery before
+#   any test runs, naming the entry (a ceiling names the ceiling).
+#
+# The shape of a row, as a comment here (an example, never an entry):
+#   # internal/triage: reading 36 min alone at -race on a quiet box
+#   # ($TMPDIR/<the log>), x1.25 = 45m; proven by the slot-held run
+#   # ($TMPDIR/<the log>). Owner: add-db-template-fixture (a fresh
+#   # migration per test is 56 percent of its cost). Founded by
+#   # fix-race-battery-shape task 4 (the date).
+#   internal/triage 45m
+#
+# TWO DEFINITIONS, for the guards the batteries run on this file (the
+# serial manifest's, verbatim):
+# - the HEADER is the comment block at the top of this file. It ends at
+#   the file's first blank line, and it is never a reason;
+# - the REASON of an entry is the block of comment lines directly above
+#   it, with no blank line between. The guard checks that a reason is
+#   there; its content is enforced in review. An entry is compared
+#   without its trailing blanks and carriage return.
+#
+# THE LIST ONLY SHRINKS. A row is founded only by a reading, at the
+# founding (openspec fix-race-battery-shape task 4, from task 2's
+# measurements: the package cut at 20 m at the measured RACE_P on a
+# quiet box with the second slot held), and is removed by the change
+# that makes the package finish under 20 m at RACE_P on a quiet box with
+# the slot held. A ceiling is never raised, and a row is never added
+# after the founding: a new cut is a budget defect under the load
+# contract (the strategy page), dispositioned in the change that finds
+# it, never a row. No script can see history in a `git archive`, so the
+# review enforces this: a raised ceiling or a new row is a fix verdict.
+# The owner of the list is add-db-template-fixture, the once-migrated
+# template database copied per test, which empties it.
+#
+# The same package may sit in scripts/test-serial.txt too (auth and
+# ingest do), for the same reason in two tiers: Tier 1's sweep is
+# without -race and its ceiling 10 m; the race batteries' sweep is at
+# -race and 20 m. The two files are independent and neither reads the
+# other.
+
+# internal/triage: cut at the sweep's 20 m in all eleven runs of the
+# 2026-11-29 measurement ($TMPDIR/rbsm-*.log), quiet and beside a second
+# battery alike, at 2, 4, 5, 6 and 8; 36 min alone at -race on a quiet
+# box (the test strategy's task 3.7), x1.25 = 45m. Owner:
+# add-db-template-fixture (a fresh migration per test is 56 percent of
+# its cost). Founded by fix-race-battery-shape task 4 (2026-11-29).
+internal/triage 45m
+# internal/auth: cut at the sweep's 20 m in ten of the eleven runs of
+# the 2026-11-29 measurement ($TMPDIR/rbsm-*.log; green only in the
+# quiet run at 2). Its alone -race time is owed to the template
+# fixture's lane; the ceiling is the sweep's 20 m x1.25 until that
+# reading. Owner: add-db-template-fixture. Founded by
+# fix-race-battery-shape task 4 (2026-11-29).
+internal/auth 25m
+# internal/ingest: cut at the sweep's 20 m in all eleven runs of the
+# 2026-11-29 measurement ($TMPDIR/rbsm-*.log), at 2, 4, 5, 6 and 8.
+# Its alone -race time is owed to the template fixture's lane; the
+# ceiling is the sweep's 20 m x1.25 until that reading. Owner:
+# add-db-template-fixture. Founded by fix-race-battery-shape task 4
+# (2026-11-29).
+internal/ingest 25m
+# internal/ops: cut at the sweep's 20 m in all eleven runs of the
+# 2026-11-29 measurement ($TMPDIR/rbsm-*.log), at 2, 4, 5, 6 and 8.
+# Its alone -race time is owed to the template fixture's lane; the
+# ceiling is the sweep's 20 m x1.25 until that reading. Owner:
+# add-db-template-fixture. Founded by fix-race-battery-shape task 4
+# (2026-11-29).
+internal/ops 25m
+# internal/query: cut at the sweep's 20 m in nine of the eleven runs of
+# the 2026-11-29 measurement ($TMPDIR/rbsm-*.log; green at 2, quiet and
+# beside a holder). Its alone -race time is owed to the template
+# fixture's lane; the ceiling is the sweep's 20 m x1.25 until that
+# reading. Owner: add-db-template-fixture. Founded by
+# fix-race-battery-shape task 4 (2026-11-29).
+internal/query 25m

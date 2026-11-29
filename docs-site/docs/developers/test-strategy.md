@@ -23,21 +23,21 @@ smoke-fast loop.
 | Gate | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
 | Tier 1, `just test` | the Go sweep of every non-server package (unit and integration, no race), then the serial manifest's packages one at a time, then the server package's unit tests with the smoke manifest, then web vitest (`justfile:234`) | `go test -count=1 -timeout 10m` per package; vitest 20 s per test and hook (`web/vitest.config.ts:17`) | the lane's inner loop, by hand; under 5 minutes on a quiet box; takes no slot |
-| Tier 2, `just check` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the race battery (every non-server package at `-race` with coverage, the sdk module, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check and the quarantine check (`justfile:958`) | `-race -count=1 -timeout 20m` for the non-server packages, `-timeout 10m` for the sdk module, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); 15 to 20 minutes on a quiet box; takes a race slot |
-| Tier 3, `just release` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the builds, the full race suite with every server IT, the e2e package, the journeys, the dogfood loop, the full web gates, the docs build (`justfile:987`) | the race suite as Tier 2; the e2e package `-timeout 5m` (`justfile:742`); each journey 30 s (`web/tests/journey/playwright.config.ts:30`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml:80`); hours; takes a race slot |
+| Tier 2, `just check` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the race battery (every non-server package at `-race` with coverage, the sdk module, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check and the quarantine check (`justfile:1156`) | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `-timeout 10m` for the sdk module, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
+| Tier 3, `just release` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build (`justfile:1185`) | the race suite as Tier 2; the e2e package `-timeout 5m` (`justfile:940`); each journey 30 s (`web/tests/journey/playwright.config.ts:30`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml:80`); hours; takes a race slot |
 
 Beside the ladder sit the batteries and the lane's own runs:
 
 | Recipe | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
 | `just test-saturated` | Tier 1 under the rig: one busy loop per core for the whole run (`justfile:323`) | Tier 1's; only the per-package timeout is promised | the shared box only, by hand and when a change lands a load-class fix; takes no slot |
-| `just check committed-full` | the committed tree at HEAD: build, vet, lint (`scripts/lint-baseline.sh check`, the committed file's route pinned), the full race suite, the web gates, the token lint, the vocabulary gate, the quarantine gate, then the docs leg (`justfile:1982`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
-| `just battery-docs [SHA]` | the docs leg: a local clone at the sha, offline installs, the whole docs build, then a drift check (`justfile:1922`) | three to four minutes | inside the committed-tree battery, and by hand after a landing that touches no Go |
-| `just testf '<focus>' <pkg> [timeout]` | the focused run: one package's tests matching a pattern, at `-race` (`justfile:644`) | the third argument, default 20 m | the lane's inner loop; takes no slot |
-| `just check fast` | cached `go test` on the packages named, no forced race (`justfile:656`) | `go test`'s default | the lane's inner loop; honours `GOFLAGS` |
+| `just check committed-full` | the committed tree at HEAD: build, vet, lint (`scripts/lint-baseline.sh check`, the committed file's route pinned), the full race suite, the web gates, the token lint, the vocabulary gate, the quarantine gate, then the docs leg (`justfile:2180`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
+| `just battery-docs [SHA]` | the docs leg: a local clone at the sha, offline installs, the whole docs build, then a drift check (`justfile:2120`) | three to four minutes | inside the committed-tree battery, and by hand after a landing that touches no Go |
+| `just testf '<focus>' <pkg> [timeout]` | the focused run: one package's tests matching a pattern, at `-race` (`justfile:842`) | the third argument, default 20 m | the lane's inner loop; takes no slot |
+| `just check fast` | cached `go test` on the packages named, no forced race (`justfile:854`) | `go test`'s default | the lane's inner loop; honours `GOFLAGS` |
 
 Every recipe prints its own prefix, so a log reads by its lines:
-`test(T1):`, `test(T2):` and `release(T3):` for the tiers' steps,
+`test(T1):`, `test(T2):`, `test(T3):` and `release(T3):` for the tiers' steps,
 `stress:` for the rig (its report line last), `race-slot:` for the
 slots, `docs build:` for the docs lock, `battery-docs:` for the docs
 leg, `scale:` for the scale family, and `committed tree OK` as the
@@ -60,9 +60,9 @@ recipe creates and destroys the resource inside the run.
 | Unit (Go) | `go test`, in process | the package's own code, memory, `t.TempDir()` | the network, child processes, the wall clock, other tests' order | any parallelism |
 | Integration (Go) | `go test`, the server battery, `t.TempDir()` | a SQLite file it owns (the per-process baseline copy), an `httptest` listener on an ephemeral port, a process it spawned, a container it started | a shared server, a fixed port, the demo's 8670 or `.demo/`, a sibling's state | `t.Parallel()` only when state is owned |
 | Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20 s test and hook timeouts (`web/vitest.config.ts:17`) |
-| Journey (Playwright) | `just journey`, one seeded scratch server (`justfile:1678`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`web/tests/journey/playwright.config.ts:28`) |
-| Visual (Playwright) | `just visual`, the same scratch server (`justfile:1839`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`web/tests/visual/playwright.config.ts:40`); baselines refreshed by hand |
-| On demand | `just audit-frontend`, `just parity-capture`, the scale family (`justfile:1796`) | a seeded demo, a quiet main thread where the probe says so | nothing waits on them | never a gate |
+| Journey (Playwright) | `just journey`, one seeded scratch server (`justfile:1876`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`web/tests/journey/playwright.config.ts:28`) |
+| Visual (Playwright) | `just visual`, the same scratch server (`justfile:2037`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`web/tests/visual/playwright.config.ts:40`); baselines refreshed by hand |
+| On demand | `just audit-frontend`, `just parity-capture`, the scale family (`justfile:1994`) | a seeded demo, a quiet main thread where the probe says so | nothing waits on them | never a gate |
 
 An integration test boots its own world: when it needs a server, a
 database or storage, it starts them itself on an ephemeral port under
@@ -226,17 +226,41 @@ name the day it passes.
 
 ## The load contract
 
-A tier promises two different things and says which is which.
+A tier makes two kinds of promise, correctness and speed, and says the
+conditions its correctness promise names.
 
 Correctness on a saturated box, for Tier 1. Every test in Tier 1
 passes while one busy loop per core runs for the whole run. A test
 that fails only there is a load-class defect of the test, never "the
-box was busy". Tier 2 is not in the promise yet: `just test-saturated`
-runs Tier 1 only, and Tier 2 joins when it has a rig run of its own
-(a `check-saturated` recipe, a later change's work).
+box was busy".
 
-Speed on a quiet box. Tier 1's under 5 minutes and Tier 2's 15 to 20
-minutes hold when the box is quiet. On a saturated box only the
+Correctness on this box with a slot held, for Tier 2 and Tier 3. The
+promise, in the advice's words (openspec fix-race-battery-shape,
+design 5): "Tier 1 is green under the rig (R1). Tier 2 and Tier 3
+promise green on this box with a slot held, at `RACE_P`, alongside at
+most `race_slots` batteries plus any Tier-1 lanes. They make no
+promise under the rig." The Tier-2 rig run stays owed (`just
+test-saturated` runs Tier 1 only; a `check-saturated` recipe is a
+later change's work), and until it exists this is what the two tiers
+promise. What it means for a red: a package not named in the
+heavy-package manifest that is cut at the sweep's 20 m in a battery
+that held a slot, at `RACE_P`, with no load on the box other than the
+slotted batteries and Tier-1 lanes, is a budget defect to disposition
+in the change that finds it: never "the box was busy", never a row in
+the manifest and never a wider sweep. A run taken outside these
+conditions (a lane's private soak, a rig, a build) is not evidence of
+anything: it is repeated under the promise's conditions, and the load
+is named in the note. The server battery keeps its own bound
+(`SERVER_SHARDS x SERVER_SHARD_PARALLEL`), which `RACE_P` does not
+bound; the promise covers it on one evidence only, that no shard was
+among the six cut on 2026-11-29, and a shard cut in an evidence run is
+a ledger item with its reading, never a silent red.
+
+Speed on a quiet box. Tier 1's under 5 minutes and the Tier 2 sweep's
+15 to 20 minutes hold when the box is quiet; a heavy package's ceiling
+(`scripts/test-heavy.txt`) is that package's honest number until its
+owner change empties the row, and the tier's target is not read as
+covering it. On a saturated box only the
 per-package timeouts are promised, and one that fires is a failed
 budget to disposition.
 
@@ -329,7 +353,83 @@ empty manifest is told from a broken one, and otherwise
 the tier naming
 the entry when it names no directory, has no reason, is named twice,
 or names a package the sweep does not run (`internal/server`, which
-has its own slice). Tier 2 does not read the manifest.
+has its own slice). Tier 2 does not read the manifest: the race
+batteries have their own, the next section.
+
+## The heavy-package manifest
+
+`scripts/test-heavy.txt` (`scripts/test-heavy.txt:1`) names the Go
+packages whose cost is a known fixture, so that each runs alone after
+the race batteries' sweep instead of being cut in it (openspec
+fix-race-battery-shape, design 4). It is a dated debt list with an
+owner change, not a wider sweep: the sweep's ceiling stays
+`-timeout 20m`, and a cut there is still a budget defect. Its header
+is the contract:
+
+- One entry a line, `<package path> <ceiling>`: the path from the repo
+  root, exactly as `go list ./...` prints it without the module
+  prefix, and a ceiling of the shape `<integer><unit>` with the unit
+  `s`, `m` or `h` (a shape `go test -timeout` takes unchanged; a
+  compound Go duration such as `1h30m` or `20m0s` is refused), above
+  the sweep's 20 m. A package that fits the sweep is not heavy.
+- A comment directly above each entry, with no blank line between,
+  carries the measured reading alone at `-race` on a quiet box, the
+  log under `$TMPDIR` that showed it, the margin the ceiling adds, the
+  slot-held reading that proves the ceiling and the owner change. The
+  file's header is never a reason; a bare `#` is not one.
+- The guards fail the battery before any test runs, naming the entry
+  (a ceiling names the ceiling): an entry naming no directory, an
+  entry without its reason, an entry the sweep does not run
+  (`internal/server`, which has its own slice, or the sdk module), a
+  duplicate entry, a ceiling not of that shape, and a ceiling at or
+  under 1200 s.
+
+Both batteries drop every named package from the sweep by an anchored
+exact match on the whole import path (the module-prefixed path, as the
+serial manifest's match), so a row runs once and its subpackages stay
+in the sweep, then run each one alone after the sweep, in the file's
+order, as `go test -race -count=1 -timeout <ceiling> <module>/<package>`,
+inside the slot the battery holds. No `-p 1` and no `-parallel 1`, for
+the serial manifest's reasons. Tier 2 writes each row's cover profile
+to `$TMPDIR/heavy-<package>.cover` (the path's slashes as underscores)
+and merges it into the total after the shards', so a row dropped from
+the sweep never drops from the coverage. The sweep's first line says
+how many packages are held, and the step prints one line per row
+(the numbers are that run's, not the default's):
+
+```text
+test(T2): non-server packages at -race + coverage (p 5; 2 heavy package(s) held for the heavy step)
+test(T2): heavy packages: 2, one at a time
+test(T2): heavy: internal/triage at -race, ceiling 45m
+```
+
+Then the package's own `ok` or `FAIL` line, alone. An empty manifest
+prints `test(T2): heavy packages: none`, so it is told from a broken
+one. In `_test-tier2` the order is the sweep, the sdk module, the heavy
+step, the server battery, the merge; in `_test-full` the server
+battery, the sweep, the heavy step, the sdk module. The heavy step
+always follows the sweep, so a red sweep fails fast before the long
+rows. Tier 3 prints the same lines under `test(T3):`.
+
+The list only shrinks. A row is founded only by a reading: the
+package cut at 20 m at the measured `RACE_P` on a quiet box with the
+second slot held (the change's task 2), with each reason carrying the
+reading, the log, the margin and the owner. A row is removed by the
+change that makes the package finish under 20 m at `RACE_P` on a quiet
+box with the slot held; a ceiling is never raised, and a row is never
+added after the founding, since a new cut is a budget defect under the
+load contract (two sections up), never a row. The list's owner is
+`add-db-template-fixture`, the once-migrated template database copied
+per test, which empties it; the review enforces the shrink, because no
+script can see history in a `git archive`. Why a manifest and not a
+wider sweep: the serial manifest's answer, a timeout hides a budget
+that disagrees with the box; here the manifest names each dated debt
+with its reading, its proof and its owner, so the debt is visible
+until it is paid. The same package may sit in both manifests
+(`internal/auth` and `internal/ingest` do), for the same reason in two
+tiers: Tier 1's sweep is without `-race` and its ceiling 10 m, the
+race batteries' sweep is at `-race` and 20 m; the two files are
+independent and neither reads the other.
 
 The admission test for a row is green in the serial leg under the
 rig. Under `just test-saturated` the hogs run through the serial leg
@@ -392,11 +492,50 @@ their quiet readings in the comments above them.
 
 The two heavy race batteries, `_test-tier2` and `_test-full`, each
 take a machine-wide slot before any of their work runs
-(`justfile:346`, `justfile:445`). Two race suites beside each other
+(`justfile:368`, `justfile:581`). Two race suites beside each other
 turned a five-minute suite into a fifteen-minute crawl, and the box's
 load reached 31 on 20 cores; the slots remove that one contention.
-The count is one variable, `RACE_SLOTS` (`justfile:336`), and the
-recipes ship with two slots until the owner rules otherwise.
+The count is one variable, `RACE_SLOTS` (`justfile:340`), and the
+recipes ship with two slots until the owner rules otherwise. The count
+stays two, conditional on the rule below: the lane gate of 2026-11-29
+cut six packages at 20 m in one sweep, and the cause was the
+unbounded `-p`, not the second slot (openspec fix-race-battery-shape,
+design 2).
+
+The batteries' parallelism is one variable too, `RACE_P`
+(`justfile:358`), passed to `go test` as `-p` for the sweep and the
+sdk module's run in both batteries. It bounds how many race binaries
+build and run at once, the multiplier behind those six cuts: the sweep
+ran at the default, GOMAXPROCS, up to 20 race binaries in each of two
+slots, every binary fanning out inside through `t.Parallel`.
+`-parallel` is not touched, since a smaller one would starve
+`t.Parallel` inside a package and hide an in-package race. A rule ties
+the parallelism to the slot count before the slot is taken,
+`RACE_P x race_slots <= ncpu/2` (integer arithmetic, the division
+floored): half the cores and not all, because a race binary's own
+`t.Parallel` fans out and Tier-1 lanes share the box by law. A product
+above the bound refuses with exit 2 and runs nothing, before any slot
+file is opened; an empty, non-numeric, zero or negative `RACE_P` is
+refused the same way, like an invalid slot count. The rule's line
+prints right after the take line in every log, the proof that it was
+applied. The refusal, then the rule's line, from runs on this box:
+
+```text
+race-slot: RACE_P 6 x 2 slot(s) = 12 > ncpu/2 = 10 (ncpu 20): lower RACE_P or RACE_SLOTS
+```
+
+```text
+race-slot: RACE_P 5 x 2 slot(s) = 10 <= ncpu/2 = 10 (ncpu 20)
+```
+
+On this box (20 cores) two slots admit `RACE_P` up to 5 and one slot
+up to 10. The default is the measured knee, chosen on a quiet box over
+the candidates 2, 4 and 5, quiet and with the second slot held (the
+change's task 2), and written into the variable with its readings: the
+sweep took 83, 52 and 44 minutes quiet and 100, 69 and 57 beside a
+second battery (2026-11-29), so the knee is 5, the only candidate within
+a tenth of the fastest in both series; a run with `RACE_P` set above the
+rule is refused.
 
 A slot is an exclusive `flock` on `$TMPDIR/testorama-race-slot.<n>`,
 one directory for every worktree of the machine, held on a descriptor
@@ -426,7 +565,7 @@ focused run is never queued behind a gate.
 
 ## The focused run's timeout
 
-`just testf '<focus>' <pkg> [timeout]` (`justfile:644`) is the lane's
+`just testf '<focus>' <pkg> [timeout]` (`justfile:842`) is the lane's
 inner loop: `go test -race -count=1 -run '<focus>' -timeout <timeout> <pkg>`.
 The third argument is positional (just 1.40 takes recipe arguments by
 position only) and defaults to `20m`. A lane may widen its own focused
@@ -444,7 +583,7 @@ the three flags, and names the package argument as the route for a
 repeat count: `just testf '^TestX' './internal/x -count=3'`. It does
 not honour `GOFLAGS` instead, since that would mean dropping
 `-count=1` and re-admitming the test cache, the worse trap.
-`just check fast` (`justfile:656`) keeps honouring `GOFLAGS`; it sets
+`just check fast` (`justfile:854`) keeps honouring `GOFLAGS`; it sets
 none of these flags.
 
 ## The pidfile script
@@ -453,12 +592,12 @@ Every kill from a pidfile goes through one script,
 `scripts/stop-recorded-pid.sh <pidfile> <expected-exe> [<argv-marker>]`
 (and `scripts/stop-recorded-pid.sh --pid <pid> <expected-exe> [<argv-marker>]`
 for a pid the caller holds without a file, the port-holder branches).
-Eight sites call it: `_demo-live` twice (`justfile:1118`,
-`justfile:1163`), the SSE stop (`justfile:1192`), `_demo-stop`
-(`justfile:1210`, its port-holder branch at `justfile:1214`),
-`_demo-clean` (`justfile:1244`), `dogfood-clean` (`justfile:1608`),
-`_journey-stop` (`justfile:1702`, its port-holder branch at
-`justfile:1706`) and the demo seed's reset mode
+Eight sites call it: `_demo-live` twice (`justfile:1316`,
+`justfile:1361`), the SSE stop (`justfile:1390`), `_demo-stop`
+(`justfile:1408`, its port-holder branch at `justfile:1412`),
+`_demo-clean` (`justfile:1442`), `dogfood-clean` (`justfile:1806`),
+`_journey-stop` (`justfile:1900`, its port-holder branch at
+`justfile:1904`) and the demo seed's reset mode
 (`web/scripts/demo-seed.sh:58`). Each names its own expectation: a
 server site its own binary (`$(pwd)/.demo/testorama`,
 `$(pwd)/bin/testorama`, `$(pwd)/.journey/testorama`), the watcher the
@@ -484,8 +623,8 @@ port-holder check where one has a verdict.
 ## The scale family's quiet precondition
 
 The 10k scroll proof of `web/tests/journey/scale.e2e.ts` runs by hand
-on a quiet box through `just scale` (`justfile:1750`), never in the
-journey gate, which filters the file out (`justfile:1687`): the
+on a quiet box through `just scale` (`justfile:1948`), never in the
+journey gate, which filters the file out (`justfile:1885`): the
 probe refuses by design on a busy box, which is a verdict about the
 box, not a product red. The recipe runs three steps:
 
@@ -570,7 +709,7 @@ file, and `just lint` returns to the plain `golangci-lint run ./...`.
 
 After every landing the committed tree at the landed sha is checked
 on a pristine copy of the commit, `just check committed-full`
-(`justfile:1982`): a `git archive` of HEAD runs build, vet, lint (the
+(`justfile:2180`): a `git archive` of HEAD runs build, vet, lint (the
 baseline script's `check` against the committed debt list, its route
 pinned: the section above), the
 full race suite (`_test-full`, which takes a slot), the web gates,
@@ -579,7 +718,7 @@ last line is `committed tree OK`. The working tree is never used
 (lanes share it, and it holds their uncommitted files).
 
 The battery's docs leg is the last gate, `just battery-docs [SHA]`
-(`justfile:1922`), invoked by the battery outside its archive subshell
+(`justfile:2120`), invoked by the battery outside its archive subshell
 (an archive has no `.git`) with the same sha, and run by hand after a
 landing that touches no Go. It makes a `git clone --local` of the
 repository under `$TMPDIR`, checked out at the named sha (the default
@@ -608,11 +747,11 @@ working tree had. A Tier 2 green in the working tree does not prove
 the commit builds.
 
 The docs build in the lane gate: `just check` runs the strict docs
-build last (`justfile:958`), and the build regenerates tracked
+build last (`justfile:1156`), and the build regenerates tracked
 reference files by design, so the gate compiles what the generators
 emit now. The build takes an exclusive lock on
 `$TMPDIR/testorama-docs-build.lock` before its first step
-(`justfile:887`), whichever recipe or lane invoked it, a by-hand
+(`justfile:1085`), whichever recipe or lane invoked it, a by-hand
 `just docs build` included, since the lanes share the working tree
 and the build writes the same files. A second build waits and prints
 `docs build: waiting for the lock (holder <pid>; ...)`, then runs.

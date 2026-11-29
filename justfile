@@ -332,8 +332,33 @@ test-saturated:
 # with TWO slots until the owner rules otherwise (the one measurement
 # says two heavy race suites beside each other already thrash: five
 # minutes became fifteen; a case for one, put to the owner as a
-# question). The slot block itself, with its law, is in _test-tier2.
+# question). The count stays two, CONDITIONAL on the rule the recipes
+# check before the slot (openspec fix-race-battery-shape, design 3:
+# RACE_P x race_slots <= ncpu/2): the failure of 2026-11-29, six
+# packages cut at 20 m in one sweep, was the unbounded -p, not the
+# second slot. The slot block itself, with its law, is in _test-tier2.
 race_slots := env_var_or_default("RACE_SLOTS", "2")
+
+# THE BATTERIES' PARALLELISM (openspec fix-race-battery-shape, design 2,
+# RULING R-S1): the -p of the race batteries' sweeps (_test-tier2 and
+# _test-full, and the sdk module's run in each), ONE variable like the
+# slot count, env-overridable and printed by every run, so an override
+# is auditable. It bounds how many race binaries build and run at once,
+# the multiplier behind the six cuts of 2026-11-29: the sweep ran at
+# go test's default -p, GOMAXPROCS (20 here), in each of two slots,
+# every binary fanning out inside through t.Parallel. -parallel is NOT
+# touched: a smaller one would starve t.Parallel inside a package and
+# hide an in-package race (the serial manifest's reasoning, R2). The
+# default is chosen by measurement on a quiet box, the two-slot
+# candidates 2, 4 and 5 quiet and with the second slot held (task 2 of
+# the change, scheduled by the master); the knee is written here with
+# its readings. THE READING of 2026-11-29 (eleven runs, their logs under
+# $TMPDIR/rbsm-*.log): the sweep's wall at 2, 4 and 5 was 83, 52 and 44
+# minutes quiet and 100, 69 and 57 beside a second battery; the knee is 5,
+# the only candidate within a tenth of the fastest in both series (design
+# 2). A run with RACE_P set above the rule is refused; the default is
+# never an unmeasured parallelism.
+race_p := env_var_or_default("RACE_P", "5")
 
 # TIER 2's Go battery (openspec add-ci-speed): everything at -race with
 # coverage (owner ruling: "Do we have coverage measurements?" — wired)
@@ -366,6 +391,94 @@ _test-tier2:
     slots="{{ race_slots }}"
     case "$slots" in ''|*[!0-9]*) echo "race-slot: RACE_SLOTS must be a positive integer (got '$slots')" >&2; exit 2 ;; esac
     [ "$slots" -ge 1 ] || { echo "race-slot: RACE_SLOTS must be >= 1" >&2; exit 2; }
+    # Base ten: a leading zero (08) would read as an invalid octal in the
+    # arithmetic below, the error swallowed as false (the code review's item).
+    slots=$((10#$slots))
+
+    # THE RULE (openspec fix-race-battery-shape, design 3, RULING
+    # R-S2): RACE_P x race_slots <= ncpu/2, integer arithmetic, the
+    # division floored, CHECKED BEFORE THE SLOT IS TAKEN, with the slot
+    # count's own validation: a refused run opens no slot file, so it
+    # never holds a slot and never waits. An empty, non-numeric, zero or
+    # negative RACE_P is a usage error, refused the same way (exit 2).
+    # Why half the cores and not all: a race binary's own t.Parallel
+    # fans out at GOMAXPROCS, so the box saturates well before ncpu
+    # binaries; Tier-1 lanes take no slot and share the box by law (L6);
+    # the server battery runs inside the same slot. Why a rule and not
+    # a fixed -p: the slot count is one variable the owner may change,
+    # and the rule ties the two, so a change of slots cannot
+    # oversubscribe the box silently. The rule's line prints right after
+    # the take line: the proof, in every log, that it was applied.
+    p="{{ race_p }}"
+    case "$p" in ''|*[!0-9]*) echo "race-slot: RACE_P must be a positive integer (got '$p')" >&2; exit 2 ;; esac
+    [ "$p" -ge 1 ] || { echo "race-slot: RACE_P must be >= 1" >&2; exit 2; }
+    p=$((10#$p))
+    ncpu=$(nproc)
+    half=$((ncpu / 2))
+    if [ $((p * slots)) -gt "$half" ]; then
+        echo "race-slot: RACE_P $p x $slots slot(s) = $((p * slots)) > ncpu/2 = $half (ncpu $ncpu): lower RACE_P or RACE_SLOTS" >&2
+        exit 2
+    fi
+
+    # THE HEAVY-PACKAGE MANIFEST (openspec fix-race-battery-shape, design
+    # 4, RULING R-S3): scripts/test-heavy.txt names the packages whose
+    # cost is a known fixture, a dated debt with its owner change; each
+    # runs ALONE after the sweep, in its own go test under its own
+    # ceiling, never in a wider sweep. The guards run before the slot,
+    # like the serial manifest's in Tier 1, so a broken manifest fails
+    # the battery before any test runs and before a slot is held: an
+    # entry not of the shape <package path> <ceiling>; an entry without
+    # its reason directly above it (the file's header, everything before
+    # its first blank line, is never a reason, and a bare # is not one);
+    # an entry named twice (the path is compared: a row would run twice,
+    # with or without a second ceiling); a ceiling not a single
+    # <integer><unit> with the unit s, m or h (a compound Go duration
+    # such as 1h30m or 20m0s is refused: valid for go test, but a second
+    # shape for a review to parse, and one the conversion cannot read);
+    # a ceiling at or under the sweep's 20 m, 1200 s (such a package is
+    # not heavy: the row is removed, not kept); an entry naming no
+    # directory; an entry the sweep does not run (internal/server, which
+    # has its own slice; the sdk module, which is another module), since
+    # the sweep could not drop it and the row would run beside another
+    # leg. Each names the entry, and a ceiling names the ceiling.
+    heavy=$(awk '
+        BEGIN { header = 1 }
+        /^#/ { if (!header) reason = ($0 !~ /^#[[:space:]]*$/); next }
+        /^[[:space:]]*$/ { header = 0; reason = 0; next }
+        { entry = $0; gsub(/[ \t\r]+$/, "", entry)
+          if (split(entry, f, /[[:space:]]+/) != 2) { printf "test(T2): scripts/test-heavy.txt: entry \"%s\" is not <package path> <ceiling>\n", entry > "/dev/stderr"; bad = 1; header = 0; reason = 0; next }
+          if (!reason) { printf "test(T2): scripts/test-heavy.txt: entry \"%s\" has no reason directly above it\n", entry > "/dev/stderr"; bad = 1 }
+          if (f[1] in seen) { printf "test(T2): scripts/test-heavy.txt: entry \"%s\" is named twice (a row would run twice; entries compare without their trailing blanks and carriage return)\n", entry > "/dev/stderr"; bad = 1 }
+          seen[f[1]] = 1
+          if (f[2] !~ /^[0-9]+(s|m|h)$/) { printf "test(T2): scripts/test-heavy.txt: entry \"%s\": ceiling \"%s\" is not a single <integer><unit> with the unit s, m or h\n", entry, f[2] > "/dev/stderr"; bad = 1 }
+          else { n = f[2]; sub(/[smh]$/, "", n); u = substr(f[2], length(f[2]), 1)
+                 secs = n * (u == "s" ? 1 : (u == "m" ? 60 : 3600))
+                 if (secs <= 1200) { printf "test(T2): scripts/test-heavy.txt: entry \"%s\": ceiling \"%s\" is %d s, at or under the sweep ceiling, 20 m (1200 s): the row is removed, not kept\n", entry, f[2], secs > "/dev/stderr"; bad = 1 } }
+          header = 0; reason = 0; print f[1], f[2] }
+        END { exit bad }' scripts/test-heavy.txt)
+    module=$(go list -m)
+    all=$(go list ./... | grep -v '/internal/server$')
+    heavy_n=0
+    if [ -n "$heavy" ]; then
+        while read -r pkg _; do
+            [ -d "$pkg" ] || { echo "test(T2): scripts/test-heavy.txt: entry '$pkg' names no directory" >&2; exit 1; }
+        done <<<"$heavy"
+        # The pattern file carries the MODULE-PREFIXED paths alone (the
+        # entries are the path from the repo root while go list ./...
+        # prints the import path, and a ceiling in the pattern would
+        # never match): with bare entries -x matches nothing, every row
+        # runs twice, once cut in the sweep, and no guard sees it (the
+        # sweep-membership guard checks presence, not the drop). An
+        # unanchored grep -v on internal/query would drop its
+        # subpackages too; -x drops the package alone.
+        paths=$(printf '%s\n' "$heavy" | awk '{print $1}')
+        full=$(printf '%s\n' "$paths" | sed "s|^|$module/|")
+        while IFS= read -r f; do
+            grep -qxF "$f" <<<"$all" || { echo "test(T2): scripts/test-heavy.txt: entry '${f#$module/}' is not a package of the parallel sweep" >&2; exit 1; }
+        done <<<"$full"
+        all=$(printf '%s\n' "$all" | grep -vxF "$full")
+        heavy_n=$(printf '%s\n' "$full" | wc -l)
+    fi
     slot_fds=()
     for ((n = 1; n <= slots; n++)); do
         exec {fd}<>"$TMPDIR/testorama-race-slot.$n"
@@ -412,12 +525,36 @@ _test-tier2:
     done
     for fd in "${slot_fds[@]}"; do [ "$fd" -eq "$held" ] || exec {fd}>&-; done
     echo "race-slot: took slot $n of $slots (holder pid $$; $TMPDIR/testorama-race-slot.$n)"
+    # The rule's line, right after the take: the proof, in every log,
+    # that the bound was applied.
+    echo "race-slot: RACE_P $p x $slots slot(s) = $((p * slots)) <= ncpu/2 = $half (ncpu $ncpu)"
 
-    echo "test(T2): non-server packages at -race + coverage"
-    go test $(go list ./... | grep -v '/internal/server$' | tr '\n' ' ') \
+    echo "test(T2): non-server packages at -race + coverage (p $p$( [ "$heavy_n" -gt 0 ] && echo "; $heavy_n heavy package(s) held for the heavy step"))"
+    go test $(printf '%s\n' "$all" | tr '\n' ' ') -p "$p" \
         -race -count=1 -coverprofile="$TMPDIR/cover-rest.out" -covermode=atomic -timeout 20m
     echo "test(T2): sdk module at -race"
-    (cd sdk/go && go test -race -count=1 -timeout 10m ./...)
+    (cd sdk/go && go test -race -count=1 -p "$p" -timeout 10m ./...)
+    # THE HEAVY STEP (design 4.3): each row ALONE, in the manifest's
+    # order, after the sweep (a red sweep fails fast before the long
+    # rows), inside the slot the battery holds: go test -race -count=1
+    # -timeout <ceiling> per package, its own line before it and its own
+    # result line after. No -p 1 (a no-op for one package) and no
+    # -parallel 1 (an in-package race is not a manifest row's to hide).
+    # Tier 2 gives each row a cover profile under $TMPDIR, the path's
+    # slashes as underscores (a slash would make a directory the merge's
+    # glob cannot cross), never the server battery's btmp, which is the
+    # shards' and is read after this step. The none line tells an empty
+    # manifest from a broken one.
+    if [ -n "$heavy" ]; then
+        echo "test(T2): heavy packages: $heavy_n, one at a time"
+        while read -r pkg ceiling; do
+            echo "test(T2): heavy: $pkg at -race, ceiling $ceiling"
+            go test -race -count=1 -timeout "$ceiling" \
+                -coverprofile="$TMPDIR/heavy-${pkg//\//_}.cover" -covermode=atomic "$module/$pkg"
+        done <<<"$heavy"
+    else
+        echo "test(T2): heavy packages: none"
+    fi
     echo "test(T2): server battery at -race (slow families carved out) + coverage"
     TESTORAMA_SKIP_SLOW=1 just test-server
     # merge: rest + every shard profile (concatenated, one mode header).
@@ -426,8 +563,16 @@ _test-tier2:
     # silently miss every shard when the battery moved off the /home law
     # (the disk-cap valve).
     btmp="${TESTORAMA_BATTERY_TMPDIR:-$TMPDIR}"
+    # The heavy rows' profiles join the total after the shards' (design
+    # 4.3): each heavy row's profile under $TMPDIR, taken BY THE ROWS THIS
+    # RUN HELD (never a glob over $TMPDIR: a removed row's stale profile
+    # would stay in the total forever, the code review's item), its mode
+    # header skipped as the shards', a missing profile skipped when the
+    # manifest is empty, so a row dropped from the sweep never drops
+    # from the total.
     { head -1 "$TMPDIR/cover-rest.out"; tail -n +2 "$TMPDIR/cover-rest.out"; \
-      for f in "$btmp"/server-shard-*.cover; do tail -n +2 "$f"; done; } > "$TMPDIR/cover-total.out"
+      for f in "$btmp"/server-shard-*.cover; do tail -n +2 "$f"; done; \
+      while read -r pkg _; do f="$TMPDIR/heavy-${pkg//\//_}.cover"; [ -e "$f" ] || continue; tail -n +2 "$f"; done <<<"$heavy"; } > "$TMPDIR/cover-total.out"
     pct=$(go tool cover -func="$TMPDIR/cover-total.out" | tail -1 | awk '{print $3}')
     echo "test(T2): coverage: $pct total — profile: $TMPDIR/cover-total.out"
 
@@ -452,6 +597,55 @@ _test-full:
     slots="{{ race_slots }}"
     case "$slots" in ''|*[!0-9]*) echo "race-slot: RACE_SLOTS must be a positive integer (got '$slots')" >&2; exit 2 ;; esac
     [ "$slots" -ge 1 ] || { echo "race-slot: RACE_SLOTS must be >= 1" >&2; exit 2; }
+    # Base ten: a leading zero (08) would read as an invalid octal in the
+    # arithmetic below, the error swallowed as false (the code review's item).
+    slots=$((10#$slots))
+
+    # THE RULE and THE HEAVY-PACKAGE MANIFEST's guards: the same blocks
+    # as _test-tier2 (their law is written there), inline because the
+    # recipes share no state. Checked before the slot is taken, so a
+    # refused run or a broken manifest opens no slot file and runs
+    # nothing. The prefixes are Tier 3's.
+    p="{{ race_p }}"
+    case "$p" in ''|*[!0-9]*) echo "race-slot: RACE_P must be a positive integer (got '$p')" >&2; exit 2 ;; esac
+    [ "$p" -ge 1 ] || { echo "race-slot: RACE_P must be >= 1" >&2; exit 2; }
+    p=$((10#$p))
+    ncpu=$(nproc)
+    half=$((ncpu / 2))
+    if [ $((p * slots)) -gt "$half" ]; then
+        echo "race-slot: RACE_P $p x $slots slot(s) = $((p * slots)) > ncpu/2 = $half (ncpu $ncpu): lower RACE_P or RACE_SLOTS" >&2
+        exit 2
+    fi
+    heavy=$(awk '
+        BEGIN { header = 1 }
+        /^#/ { if (!header) reason = ($0 !~ /^#[[:space:]]*$/); next }
+        /^[[:space:]]*$/ { header = 0; reason = 0; next }
+        { entry = $0; gsub(/[ \t\r]+$/, "", entry)
+          if (split(entry, f, /[[:space:]]+/) != 2) { printf "test(T3): scripts/test-heavy.txt: entry \"%s\" is not <package path> <ceiling>\n", entry > "/dev/stderr"; bad = 1; header = 0; reason = 0; next }
+          if (!reason) { printf "test(T3): scripts/test-heavy.txt: entry \"%s\" has no reason directly above it\n", entry > "/dev/stderr"; bad = 1 }
+          if (f[1] in seen) { printf "test(T3): scripts/test-heavy.txt: entry \"%s\" is named twice (a row would run twice; entries compare without their trailing blanks and carriage return)\n", entry > "/dev/stderr"; bad = 1 }
+          seen[f[1]] = 1
+          if (f[2] !~ /^[0-9]+(s|m|h)$/) { printf "test(T3): scripts/test-heavy.txt: entry \"%s\": ceiling \"%s\" is not a single <integer><unit> with the unit s, m or h\n", entry, f[2] > "/dev/stderr"; bad = 1 }
+          else { n = f[2]; sub(/[smh]$/, "", n); u = substr(f[2], length(f[2]), 1)
+                 secs = n * (u == "s" ? 1 : (u == "m" ? 60 : 3600))
+                 if (secs <= 1200) { printf "test(T3): scripts/test-heavy.txt: entry \"%s\": ceiling \"%s\" is %d s, at or under the sweep ceiling, 20 m (1200 s): the row is removed, not kept\n", entry, f[2], secs > "/dev/stderr"; bad = 1 } }
+          header = 0; reason = 0; print f[1], f[2] }
+        END { exit bad }' scripts/test-heavy.txt)
+    module=$(go list -m)
+    all=$(go list ./... | grep -v '/internal/server$')
+    heavy_n=0
+    if [ -n "$heavy" ]; then
+        while read -r pkg _; do
+            [ -d "$pkg" ] || { echo "test(T3): scripts/test-heavy.txt: entry '$pkg' names no directory" >&2; exit 1; }
+        done <<<"$heavy"
+        paths=$(printf '%s\n' "$heavy" | awk '{print $1}')
+        full=$(printf '%s\n' "$paths" | sed "s|^|$module/|")
+        while IFS= read -r f; do
+            grep -qxF "$f" <<<"$all" || { echo "test(T3): scripts/test-heavy.txt: entry '${f#$module/}' is not a package of the parallel sweep" >&2; exit 1; }
+        done <<<"$full"
+        all=$(printf '%s\n' "$all" | grep -vxF "$full")
+        heavy_n=$(printf '%s\n' "$full" | wc -l)
+    fi
     slot_fds=()
     for ((n = 1; n <= slots; n++)); do
         exec {fd}<>"$TMPDIR/testorama-race-slot.$n"
@@ -491,10 +685,27 @@ _test-full:
     done
     for fd in "${slot_fds[@]}"; do [ "$fd" -eq "$held" ] || exec {fd}>&-; done
     echo "race-slot: took slot $n of $slots (holder pid $$; $TMPDIR/testorama-race-slot.$n)"
+    # The rule's line, right after the take (design 3).
+    echo "race-slot: RACE_P $p x $slots slot(s) = $((p * slots)) <= ncpu/2 = $half (ncpu $ncpu)"
 
+    # THE ORDER (design 4.3): the server battery, the sweep, the heavy
+    # step, the sdk module. The heavy step runs after the sweep, so a
+    # red sweep fails fast before the long rows; each row ALONE, no
+    # -p 1 and no -parallel 1 (the serial manifest's reasoning). Tier 3
+    # has no coverage, so a row runs without a profile.
     just test-server
-    go test $(go list ./... | grep -v '/internal/server$' | tr '\n' ' ') -race -count=1 -timeout 20m
-    (cd sdk/go && go test -race -count=1 -timeout 10m ./...)
+    echo "test(T3): non-server packages at -race (p $p$( [ "$heavy_n" -gt 0 ] && echo "; $heavy_n heavy package(s) held for the heavy step"))"
+    go test $(printf '%s\n' "$all" | tr '\n' ' ') -p "$p" -race -count=1 -timeout 20m
+    if [ -n "$heavy" ]; then
+        echo "test(T3): heavy packages: $heavy_n, one at a time"
+        while read -r pkg ceiling; do
+            echo "test(T3): heavy: $pkg at -race, ceiling $ceiling"
+            go test -race -count=1 -timeout "$ceiling" "$module/$pkg"
+        done <<<"$heavy"
+    else
+        echo "test(T3): heavy packages: none"
+    fi
+    (cd sdk/go && go test -race -count=1 -p "$p" -timeout 10m ./...)
 
 # Server IT battery (openspec add-ci-speed): the internal/server suite
 # split into parallel-safe groups. The package's ITs boot their own

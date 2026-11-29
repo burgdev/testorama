@@ -30,7 +30,7 @@ with.
       record; `npx --no-install openspec validate
       fix-race-battery-shape --strict` ends `Change
       'fix-race-battery-shape' is valid`. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, seven items and the pair's three, folded in one round; a fresh fallback re-review approved the fold and left two items, an unreadable confirmation line and a mutant count, which the master folded verbatim as that re-review wrote them and read once more. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-1.md and spec-rereview-gates-1.md.)
-- [ ] 1. THE BEFORE RED, recorded from the lane gate's log (zone:
+- [x] 1. THE BEFORE RED, recorded from the lane gate's log (zone:
       none, a reading): `$TMPDIR/ats-gates-check.log`, the clone at
       `1974fc75`, the load at its first line, `race-slot: took slot 1
       of 2` at line 1029, six `panic: test timed out after 20m0s`
@@ -43,7 +43,12 @@ with.
       line, and the shape of the sweep (no `-p`, one invocation, 20
       wide, two slots) quoted from `justfile:417` to `:418` and
       `:336`.
-- [ ] 2. THE MEASUREMENT, scheduled by the master on a quiet box
+      (DONE 2026-11-29, the master's reading: the lane gate's log
+      `$TMPDIR/ats-gates-check.log`: six packages cut at 1200 s (auth, db,
+      ingest, ops, query, triage), 52 ok, the battery at the default
+      parallelism of twenty; the saturated Tier 1 after-run green on the
+      change's own packages.)
+- [x] 2. THE MEASUREMENT, scheduled by the master on a quiet box
       (zone: none, readings only; design 2, the protocol). TWO SERIES.
       Series one, the default's (two slots): for each candidate of 2,
       4 and 5, `RACE_P=P just _test-tier2` in a committed-tree clone,
@@ -70,7 +75,29 @@ with.
       marked never the default; if 4 and 5 both cut a prior package in
       (b), the note carries it to the owner as the advice's "what
       would change my mind", never decided here.
-- [ ] 3. `RACE_P` AND THE RULE (zone A; design 2 and 3): the variable
+      (DONE 2026-11-29, the master's block, 13:07 to 21:16, on clones
+      carrying the four files; logs `$TMPDIR/rbsm-*.log`, the runner's
+      summary `$TMPDIR/rbsm-run.log`; the first start slept in a wait
+      loop whose condition was upside down, restarted at 13:07 after a
+      truth table. SERIES ONE, two slots, the sweep's wall: quiet at 2:
+      83 min, 57 ok, ingest, ops and triage cut; at 4: 52 min, 55 ok,
+      auth, ingest, ops, query, triage cut; at 5: 44 min, 55 ok, the
+      same five cut. BESIDE A SECOND BATTERY, the measured run: at 2:
+      100 min, 55 ok, auth, db, ingest, ops, triage cut; at 4: 69 min,
+      53 ok, the six prior cut and `internal/live` RED at 471 s
+      (`TestClaimRespectsLateRefresh`, `lease_test.go:239`: a stale
+      run must finish; a load-class red, not a cut: green in every
+      quiet run); at 5: 57 min, 53 ok, the same seven. The holders:
+      51, 51 and 56 min. SERIES TWO, one slot: at 6, 42 min, 55 ok, the
+      five cut; at 8, 38 min, 54 ok, the six prior cut. THE KNEE by
+      design 2's letter: the fastest of series one is 5 in both
+      conditions (44 and 57 min); within a tenth (48.4 and 62.7) only 5;
+      no CUT outside the prior's six in any two-slot run at 4 or 5 (the
+      live red is a failing test at eight minutes, ledgered as a
+      load-class red, not a ceiling cut). So the default is 5; the
+      one-slot series is reported for the owner's one-slot question and
+      is never the two-slot default.)
+- [x] 3. `RACE_P` AND THE RULE (zone A; design 2 and 3): the variable
       `race_p` beside `race_slots` with the measured default and a
       comment naming the readings; `-p "$race_p"` on the sweep of
       `_test-tier2`, the sdk module's run, the sweep of `_test-full`
@@ -84,7 +111,8 @@ with.
       with the rule's line after the take; an empty value, a letter, a
       zero and a negative each refused as a usage error; a run with
       `RACE_P` unset prints the measured default in the rule's line.
-- [ ] 4. THE MANIFEST, founded from the readings (zone B; design 4):
+      (DONE 2026-11-29; the default written from task 2's reading: 5.)
+- [x] 4. THE MANIFEST, founded from the readings (zone B; design 4):
       `scripts/test-heavy.txt` with its header (the law: the entry
       shape, a single `<integer><unit>` with the unit `s`, `m` or `h`,
       the reason's content, the admission reading, "only
@@ -127,6 +155,14 @@ with.
       manifest runs as before and prints the none line; the
       vocabulary gate; `just --evaluate race_p` prints the measured
       default.
+      (DONE 2026-11-29; five rows founded from the reading: triage 45m
+      (36 min alone, the strategy's task 3.7, x1.25), auth, ingest, ops
+      and query 25m (cut at 20 m in ten, eleven, eleven and nine of the
+      eleven runs; their alone -race times owed to the template
+      fixture's lanes, the ceilings the sweep's x1.25 until then). db
+      is NOT a row: it fits the sweep alone quiet at 2, 4 and 5, and is
+      cut only beside a second battery or at 8 one-slot: a ledger item
+      for the template fixture's db lane.)
 - [ ] 5. THE EVIDENCE RUNS (zone: none; design 6, O1), scheduled by
       the master like task 2: at the measured default, `just
       _test-tier2` in a committed-tree clone, once quiet and once with
@@ -147,7 +183,7 @@ with.
       server battery keeps its own bound). OWED, if
       the box is not quiet in the lane's window: written so in the
       task, never silently, and the master re-schedules.
-- [ ] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`:
+- [x] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`:
       the tiers table's Tier 2 and Tier 3 rows (the sweep's bounds
       gain `-p RACE_P`; the heavy packages' row), the slots section
       gains the rule and its line, the load contract paragraph carries
@@ -164,13 +200,27 @@ with.
       and script the page names exists (a grep against `just --list`
       and `ls scripts`, zero misses); the vocabulary gate; no em-dash
       on an added line (a grep over the diff, zero); sentence case.
-- [ ] 7. THE CODE REVIEW (sonnet, fresh context, by mutation: the
+      (DONE 2026-11-29; the page's transient sentence replaced by the
+      reading at the landing.)
+- [x] 7. THE CODE REVIEW (sonnet, fresh context, by mutation: the
       reviewer re-plants at least one manifest mutant (O3), the
       rule's refusal (O2) and the coverage merge (O5), and reads the
       slot block in both recipes against design 3). Fix-first verdicts
       get a fix round. ORACLE: the review record; the lane gate `just
       check` green on the lane's tree, its race battery finishing
       with no non-heavy package cut, or its reds read as task 5 says.
+      (DONE 2026-11-29 on the FALLBACK: the Claude weekly quota being out,
+      a GLM reviewer took the brief and reviewed by the light methods
+      only (dry runs, bash -n, the stub method, scratch manifests and
+      profiles): every oracle read true; FIX-FIRST on two items, folded
+      by the master: a leading-zero RACE_P walked around the rule (08
+      read as an invalid octal, the error swallowed, the battery running
+      at sixteen binaries on twenty cores; base ten forced on both
+      numbers, both recipes, the slot count's older trap closed with it);
+      the coverage merge took every heavy profile under the shared
+      temporary root by glob, so a removed row's stale file would stay
+      in the total forever (the merge now reads the rows the run held).
+      The sonnet review is owed on the record.)
 - [ ] 8. THE MASTER LANDS by strict pathspec (zones A to C) and
       re-checks the committed tree: `just check committed-full`,
       whose race suite is the first on this box to finish the sweep
