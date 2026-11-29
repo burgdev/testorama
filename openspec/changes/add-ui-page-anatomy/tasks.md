@@ -488,7 +488,10 @@ closeout is the opus cross-surface pass (task 5).
       bare words and typed alike: a suggestion matching by message and
       a mute by reason stay in `rows`; a term on another field added:
       both leave; the old any-filter removal replanted: red; the
-      predicate keyed on a non-empty filter: red); the
+      predicate keeping the pass while ANY term is a `title~=` term
+      (`card` plus `status==open` keeps them): red; the terms' values
+      joined as one phrase (`card form` drops a suggestion whose message
+      holds "form" before "card"): red); the
       zone's journeys (`ds-defects-*.e2e.ts`, the sheet journey at
       390 and 820); the cells `list-2` (L), `detail-2` (L) at 1440,
       820 and 390 both themes (the h1 at the report's and Cases' y:

@@ -257,8 +257,8 @@ separators; no horizontal scroll): this tier switch is the List
 tables' only. A Workspace row (`as="li"`, the default) SHALL keep its
 host's line form at every tier and SHALL NOT switch. No host file
 SHALL set its rows' height by a rule of its own: L30's CSS arm
-forbids redeclaring `--tor-row-height` and `.tor-row-on` in the row
-files it lists, and the two-line height is the primitive's, carried
+forbids redeclaring `--tor-row-height` and declaring `.tor-row-on` outside `ui/`, anywhere in the reach (the arm is reach-wide; only the structural arm reads the row files),
+and the two-line height is the primitive's, carried
 as the chapter names (a floor of 36px, the Cases row's; a taller
 two-line row through a primitive-owned variant named in the chapter,
 the defect row's 52px and its 44px at 640 and below, the owner's ask
@@ -635,7 +635,7 @@ files SHALL be the ones the entries name: `TestRunTable.vue` and
 them today (the group rows and the nested case rows among them) are
 the design's inventory, each under a named task (design 3, row L30). A `<thead>`'s `<tr>` and the
 virtual window's spacer `<tbody>`s are not rows. No file outside
-`ui/TorListRow.vue` in the reach SHALL redeclare `--tor-row-height` or
+`ui/` in the reach SHALL redeclare `--tor-row-height` or
 declare `.tor-row-on` (the CSS arm stays reach-wide).
 `report/TreeNodeRow.vue` is the exempt parity oracle (a kept file).
 
