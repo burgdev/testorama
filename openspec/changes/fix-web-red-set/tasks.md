@@ -105,7 +105,7 @@ owns the box: the master says when the box is free.
       the report lane's cross-reference to task 8, and the re-run's
       record given its place in task 1's oracle; with the reviewer's
       note, that tasks 1 and 11 are one lane, said in both. A THIRD
-      FRESH RE-REVIEW is owed before task 1 opens.
+      FRESH RE-REVIEW is owed before task 1 opens.)
 
       (THE THIRD RE-REVIEW, 2026-11-29, opus, fresh: every folded item in
       place, the old wording gone, each wave 1 lane's files listed with
@@ -117,14 +117,23 @@ owns the box: the master says when the box is free.
       after H as well, or a remainder found after its landing is a
       product red under a ledger entry. A FOURTH FRESH RE-REVIEW is
       owed before task 1 opens.)
+
+      (THE FOURTH RE-REVIEW, 2026-11-29, opus, fresh: every earlier item
+      in place, the hand-offs H then U and P then U read, the MODIFIED
+      block whole, the counts, the copy laws, validate. FIX-FIRST on two
+      items and a nit, folded by the master: the one rule, U lands after
+      P whole (its map step) and after H, now in the same words in task
+      1, task 11's heading and design 6.1; a dropped closing parenthesis
+      in the second record restored. A FIFTH FRESH RE-REVIEW, scoped to
+      the three sentences, is owed before task 1 opens.)
 - [ ] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
       5, row U's first six files; the sweep's own SHELL LANE carries
       them, since the anatomy's P task carries no red specs; it lands
       in wave 1, beside the anatomy's P; its six files are re-run on a
       tree that carries P's D1 (the anatomy's task 1.3: the topbar
       `TorFilter` removed, `filterable` retired) before U lands: U lands
-      after P, or is rebased onto P's landing with the six files
-      re-run, recorded). The spec files under
+      after P whole (its map step 1.6) and after H (task 11), or is
+      rebased onto P's landing with the six files re-run, recorded). The spec files under
       `web/tests/`: `appLanding.spec.ts` (6, A 6: the landing's route
       names moved; the spec's router pushes are brought to `routes.ts`'s
       current names, the lines cited), `navRailRound3.spec.ts` (2, A
@@ -343,7 +352,8 @@ owns the box: the master says when the box is free.
 
 - [ ] 11. LANE U, THE UNASSIGNED (the sweep's own; THE SAME LANE AS
       TASK 1, one lane with two tasks, design 5's one U row; it lands
-      in wave 1, beside the anatomy's P, and after P's D1: task 1).
+      in wave 1, beside the anatomy's P, after P whole (its map step,
+      the anatomy's task 1.6) and after H: tasks 1 and 9).
       ZONE: `docsLinks.spec.ts` (1, A 1:
       the eleven guides pages without a registry entry gain theirs in
       `web/src/docs-links.ts` (a product file no anatomy zone owns: it

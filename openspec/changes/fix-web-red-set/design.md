@@ -330,9 +330,10 @@ decision; then the fixture is re-tuned with margin, and the lane asks.
    rows (each a mutant: the shape's line removed in a scratch copy of
    the file, the rows red again with the Pinia line), converts the
    flake sites. X ends errors 5 and 6, and H ends error 4: the three
-   errors outside the list. U dispositions its 14 rows and Q16, and lands after P
-   (tasks 1 and 11): its six shell files re-run on a tree carrying P's
-   D1, its `zones.md` entry made on P's landed map. Each landing: the owner's grep
+   errors outside the list. U dispositions its 14 rows and Q16, and lands after P whole
+   (its map step, the anatomy's task 1.6) and after H (tasks 1, 9 and
+   11): its six shell files re-run on a tree carrying P's D1, its
+   `zones.md` entry made on P's landed map. Each landing: the owner's grep
    before and after, the slice's `Tests` and `Errors` lines.
 2. THE ANATOMY'S WAVES, in its order: A1 beside A1b beside B; A2
    beside C; D beside F beside E. Each zone lane, in the landing that
