@@ -975,3 +975,17 @@ reaches vet; (2) the debt, each finding judged (a fix, or a scoped
 not meet in a file. Step (1) alone turns every lane's gate red at once with
 330+ findings, so the order of the two steps is the advisor's question; both
 are the first item of the ledger's phase, the gates' own defects.
+
+## The test strategy's open questions were advised on 2026-11-29, under the owner's delegation
+
+The owner: "use opus advisor if u have questions". The opus advisor's
+answer, whole and verbatim, is `openspec/advice/2026-11-29-open-questions.md`,
+with a preface saying what was taken from each section. Taken: Q12 (a
+change of its own, after the template fixture), Q13 (quarantine first, then
+fixes by cause), Q14 (`RACE_P` with the coupling rule, a heavy manifest that
+only shrinks, then the template fixture), Q15 (the bar asserted only without
+`-race`), Q16 (the journey asserts the real law), the slot count (two), the
+lint debt (the honest recipe with a dated baseline, then four changes by
+risk class), the ledger's order, and the UI frame (`add-ui-page-anatomy`).
+NOT RULED, the owner's: R9b, plugin-supplied tier-0 rules, a trust boundary;
+the advice is the recommendation and the question stays BLOCKED.
