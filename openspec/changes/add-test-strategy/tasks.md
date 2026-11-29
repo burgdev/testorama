@@ -26,7 +26,7 @@ with its evidence.
 
 ## 1. The strategy document (zone D; written LAST, see the order paragraph)
 
-- [ ] 1.1 AFTER 2.2, 5.6 AND 7.1 HAVE LANDED (its oracle names `just
+- [x] 1.1 AFTER 2.2, 5.6 AND 7.1 HAVE LANDED (its oracle names `just
       test-saturated`, `just scale` and the docs build, which exist
       only after them). Write `docs-site/docs/developers/test-strategy.md` from
       design sections 2 and 3: the tiers table, the seven laws, each
@@ -39,6 +39,28 @@ with its evidence.
       build is green with the page; every recipe the page names exists
       in the justfile (a grep, zero misses, including `test-saturated`
       and `scale`); the vocabulary gate; no em-dash in the page.
+      (DONE `c457ca0d`: `docs-site/docs/developers/test-strategy.md`, 575
+      lines, twelve sections from design 2 and 3 with the DONE notes'
+      precedents; 20 recipe names grepped against `just --list`, zero
+      misses; 64 `path:line` citations read from HEAD, zero misses; the
+      examples real lines from the change's logs, the helper's block the
+      tree's own declaration (40 ms x 125, not the design's example);
+      the Developers sidebar, the index's "You want to" table, and
+      DEVELOPMENT.md's battery section link it; the strict docs build
+      green with the page (151 s warm in the master's clone). Sonnet's
+      review read fifty citations for whether each line carried its
+      claim and held the seven laws against the design with nothing
+      weakened: FIX-FIRST on one claim, that the quarantine checker
+      runs in Tier 2 (it runs in the web gates: `just check web`,
+      Tier 3's `_web-test`, the committed-tree battery; Tier 2's `_ci`
+      runs the vitest slice alone), corrected; two nits corrected (the
+      battery-docs example's sha said to be a review's scratch commit;
+      the vocabulary gate refuses a walk of fewer than ten files, not
+      an empty list); the index row added. A NOTE FOR EVERY DOCS LANE:
+      an archive copy cannot build this site (Docusaurus's
+      `showLastUpdateTime` runs git per page and exits 128 without a
+      repository), so a docs lane verifies in a `git clone --local`,
+      the battery's own shape, design 9.3's reason confirmed.)
 
 ## 2. The rig, the contract and the manifest (zone J)
 
