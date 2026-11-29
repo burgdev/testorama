@@ -682,11 +682,25 @@ _check-committed:
     (cd "$d" && go build ./... && go vet ./internal/... ./cmd/...)
     echo "committed tree OK"
 
-# Lint (golangci-lint if installed, otherwise go vet)
+# Lint: golangci-lint through the baseline script when the linter is
+# installed, `go vet` (the reduced leg, printed as such) only when it
+# is not; a finding fails the recipe, and the script compares the
+# findings with the dated debt list (openspec fix-lint-gate, design 2).
+# The shebang form: this justfile has no `set shell`, so a recipe
+# without a shebang runs line by line, and the multi-line `if` would
+# not parse.
+# Lint: golangci-lint against the baseline (go vet, the reduced leg, when the linter is absent)
 [group('verify')]
 lint:
-    @mkdir -p "$TMPDIR"
-    @command -v golangci-lint >/dev/null && golangci-lint run ./... || go vet ./...
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    if command -v golangci-lint >/dev/null; then
+        bash scripts/lint-baseline.sh check
+    else
+        echo "lint: golangci-lint is not installed, running go vet (the reduced leg)"
+        go vet ./...
+    fi
 
 # The design-system zone map check (fix-followup-misc task 2; zones.md
 # rule 6 named the script): every git-tracked web/src file must sit in
@@ -1977,7 +1991,11 @@ _check-committed-full:
       cd "$d"
       go build ./...
       go vet ./internal/... ./cmd/...
-      if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else go vet ./...; fi
+      # The lint leg through the recipe and the baseline script (openspec
+      # fix-lint-gate, design 4.1), the committed file's route PINNED:
+      # a LINT_BASELINE the invoking shell exported for a lane run never
+      # reaches the battery.
+      LINT_BASELINE=scripts/lint-baseline.txt just lint
       # Full race suite via the split battery (openspec add-ci-speed):
       # the server package through the parallel shards, the rest as one
       # invocation — same coverage as the old `go test ./...`, in a

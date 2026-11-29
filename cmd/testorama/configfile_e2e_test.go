@@ -101,7 +101,7 @@ func waitHealthy(t *testing.T, base string, logs fmt.Stringer) {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop
+		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx // probe loop
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()

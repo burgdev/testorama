@@ -329,7 +329,7 @@ func cleanTestoramaEnv() []string {
 // (where `testo properties` reads) carries a key.
 func e2eAssertProjectHasKey(t *testing.T, base, project, key string) {
 	t.Helper()
-	resp, err := http.Get(base + "/api/v1/projects/" + project + "/properties") //nolint:noctx — e2e probe
+	resp, err := http.Get(base + "/api/v1/projects/" + project + "/properties") //nolint:noctx // e2e probe
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func e2eAssertProjectHasKey(t *testing.T, base, project, key string) {
 func e2eFilterMatchesRun(t *testing.T, base, project, filter, runID string) bool {
 	t.Helper()
 	u := base + "/api/v1/projects/" + project + "/testruns?limit=50&filter=" + url.QueryEscape(filter)
-	resp, err := http.Get(u) //nolint:noctx — e2e probe
+	resp, err := http.Get(u) //nolint:noctx // e2e probe
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +426,7 @@ func TestE2EInitRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 
 	// init writes the starter config into the working directory.
-	initRun := exec.Command(bin, "init") //nolint:noctx — e2e
+	initRun := exec.Command(bin, "init") //nolint:noctx // e2e
 	initRun.Dir = dir
 	if out, err := initRun.CombinedOutput(); err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
@@ -437,7 +437,7 @@ func TestE2EInitRoundTrip(t *testing.T) {
 	}
 
 	// Validate parses: config export reads the file through the loader.
-	if out, err := exec.Command(bin, "--config", cfgPath, "config", "export", "--format", "toml").CombinedOutput(); err != nil { //nolint:noctx — e2e
+	if out, err := exec.Command(bin, "--config", cfgPath, "config", "export", "--format", "toml").CombinedOutput(); err != nil { //nolint:noctx // e2e
 		t.Fatalf("config export must parse the starter file: %v\n%s", err, out)
 	}
 
@@ -461,7 +461,7 @@ func TestE2EInitRoundTrip(t *testing.T) {
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop
+		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx // probe loop
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()

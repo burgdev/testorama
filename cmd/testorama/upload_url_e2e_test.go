@@ -84,7 +84,7 @@ func TestE2EUploadURLIncludeReport(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	var zr *zip.Reader
 	for time.Now().Before(deadline) {
-		resp, gerr := http.Get(base + "/testruns/" + url.PathEscape(res.TestRunID) + "/report/") //nolint:noctx — e2e probe
+		resp, gerr := http.Get(base + "/testruns/" + url.PathEscape(res.TestRunID) + "/report/") //nolint:noctx // e2e probe
 		if gerr == nil {
 			raw, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
@@ -178,7 +178,7 @@ func seedRun(t *testing.T, base, project, ref string) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req) //nolint:noctx — one-shot seed
+	resp, err := http.DefaultClient.Do(req) //nolint:noctx // one-shot seed
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func startE2EServerWithImports(t *testing.T) string {
 	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop
+		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx // probe loop
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()

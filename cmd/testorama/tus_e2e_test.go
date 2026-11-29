@@ -41,7 +41,7 @@ func tusVideoFixture(t *testing.T, dir, videoName string, size int64) {
 		videoName)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rng := rand.New(rand.NewSource(42)) //nolint:gosec — fixture bytes, not crypto
+	rng := rand.New(rand.NewSource(42)) //nolint:gosec // fixture bytes, not crypto
 	buf := make([]byte, 1<<20)
 	f, err := os.Create(filepath.Join(dir, videoName))
 	if err != nil {
@@ -152,7 +152,7 @@ func startE2EServerEnvStorage(t *testing.T, extraEnv ...string) (base, storage s
 	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop
+		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx // probe loop
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()
@@ -178,7 +178,7 @@ func startE2EServerStorage(t *testing.T) (base, storage string) {
 // failure) — the mid-flight liveness asserts use it.
 func e2ePeekTestRun(t *testing.T, base, project, ref string) (e2eTestRunItem, bool) {
 	t.Helper()
-	resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50") //nolint:noctx — e2e poll
+	resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50") //nolint:noctx // e2e poll
 	if err != nil {
 		return e2eTestRunItem{}, false
 	}
@@ -244,7 +244,7 @@ func throttleTUSProxy(t *testing.T, base string, step int, pause time.Duration) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: proxy} //nolint:gosec — test harness, loopback only
+	srv := &http.Server{Handler: proxy} //nolint:gosec // test harness, loopback only
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return "http://" + ln.Addr().String(), &count

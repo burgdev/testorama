@@ -579,7 +579,7 @@ func TestE2EMCPMetricSeries(t *testing.T) {
 
 	// Metric extraction is off by default — flip it for the project.
 	req, _ := http.NewRequest(http.MethodPut,
-		base+"/api/v1/projects/e2e-met/metrics/settings", //nolint:noctx — e2e seed
+		base+"/api/v1/projects/e2e-met/metrics/settings", //nolint:noctx // e2e seed
 		strings.NewReader(`{"mode":"auto","dims":[{"key":"device","class":"identity"}]}`))
 	req.Header.Set("Content-Type", "application/json")
 	respH, err := http.DefaultClient.Do(req)
@@ -679,7 +679,7 @@ func TestE2EMCPScopeEnforcement(t *testing.T) {
 	seedWithKey := func(project, key string) {
 		dir := t.TempDir()
 		out := &syncBuf{}
-		cmd := exec.Command(bin, "run", //nolint:gosec — test-controlled fixture script
+		cmd := exec.Command(bin, "run", //nolint:gosec // test-controlled fixture script
 			"--api-url", base, "--api-key", key, "--project", project, "--testrun-ref", "s#1",
 			"--results-dir", dir, "--format", "json",
 			"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--batch-wait", "800ms",
@@ -695,7 +695,7 @@ func TestE2EMCPScopeEnforcement(t *testing.T) {
 	// Mint the two principals whose matrix the test pins.
 	mintKey := func(name, role string) string {
 		body := fmt.Sprintf(`{"name":%q,"projects":["e2e-scope"],"role":%q}`, name, role)
-		req, _ := http.NewRequest(http.MethodPost, //nolint:noctx — e2e mint
+		req, _ := http.NewRequest(http.MethodPost, //nolint:noctx // e2e mint
 			base+"/api/v1/admin/keys", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+admin)
@@ -849,7 +849,7 @@ func apiGetJSON(t *testing.T, base, path string, out any) {
 // apiGetJSONAuth is apiGetJSON with an optional bearer token.
 func apiGetJSONAuth(t *testing.T, base, path, token string, out any) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, base+path, nil) //nolint:noctx — e2e probe
+	req, err := http.NewRequest(http.MethodGet, base+path, nil) //nolint:noctx // e2e probe
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -894,7 +894,7 @@ func startE2EServerAuthKeys(t *testing.T) string {
 	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/health", nil) //nolint:noctx — probe
+		req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/health", nil) //nolint:noctx // probe
 		req.Header.Set("Authorization", "Bearer tor_admin_mcp_e2e")
 		if resp, err := http.DefaultClient.Do(req); err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)

@@ -56,7 +56,7 @@ func TestE2EFailingCommandReachesErrorDSN(t *testing.T) {
 	}
 	dsn := "http://publickey@" + stub.Listener.Addr().String() + "/1"
 
-	cmd := exec.Command(bin, "init") //nolint:noctx (e2e)
+	cmd := exec.Command(bin, "init") //nolint:noctx // e2e
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "TESTORAMA_ERRORS_DSN="+dsn)
 	out, err := cmd.CombinedOutput()
@@ -114,7 +114,7 @@ func TestE2ECleanExitNoErrorEvents(t *testing.T) {
 	bin := testoramaBin(t)
 
 	// `testo init --print` succeeds and needs no server.
-	cmd := exec.Command(bin, "init", "--print") //nolint:noctx (e2e)
+	cmd := exec.Command(bin, "init", "--print") //nolint:noctx // e2e
 	cmd.Env = append(os.Environ(), "TESTORAMA_ERRORS_DSN=http://publickey@"+stub.Listener.Addr().String()+"/1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("init --print failed: %v\n%s", err, out)

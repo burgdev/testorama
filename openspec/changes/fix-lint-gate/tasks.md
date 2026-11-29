@@ -113,12 +113,17 @@ quoted only inside backticks, and is better described.
       and nothing compared; M9, a scratch line carrying one `unused`
       finding and one `errcheck` finding moves both linters' counts by
       one (`uniq-by-line` off; with the flag at its default one of the
-      two never prints, recorded).
+      two never prints, recorded); M10, a config-own exclusion rule
+      matching no file turns `just lint` red (exit 2, nothing compared;
+      with the `Report.Warnings` check absent the comparison reads
+      green: recorded).
 - [ ] 5. THE SCOPING RULINGS IN `.golangci.yml` (zone B): R-L3 (the
       `_test.go` exclusion for `noctx` and `contextcheck`), R-L4 (the
       `std-error-handling` preset), R-L5 and R-L6 as comments stating
       what is NOT excluded and why (so the config carries all four
-      rulings: two rules, two refusals), and
+      rulings: two rules, two refusals), the dead rule
+      `cmd/testorama/main.go` to `forbidigo` removed (design 6.2: it
+      excluded nothing and is M10's class under the warning), and
       `linters.exclusions.warn-unused: true` (design 3). ORACLE: the
       per-linter count before and after each of
       R-L3 and R-L4 is recorded (the honest reading of what each

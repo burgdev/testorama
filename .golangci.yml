@@ -2,9 +2,16 @@ version: "2"
 linters:
   default: standard
   # add-security-gates SG-1 (openspec: add-security-gates, design D4):
-  # security-relevant linters on top of the standard set. Suppressions
-  # must be inline `//nolint:<linter> — reason` (nolintlint enforces
-  # explanation + specificity); no path-wide excludes.
+  # security-relevant linters on top of the standard set. A suppression
+  # is inline, on the offending line, in the parsed form
+  # `//nolint:<linter> // <reason>`: the linter list ends at the first
+  # `//`, so a reason written after a dash or a space is read as linter
+  # names and suppresses nothing (nolintlint enforces explanation and
+  # specificity; scripts/lint-baseline.sh refuses the void form before
+  # the linter runs). No path-wide exclude is added except the four
+  # rulings of openspec fix-lint-gate, design 7: R-L3 and R-L4 are the
+  # two rules under `exclusions` below, R-L5 and R-L6 the two refusals
+  # recorded there as comments.
   enable:
     - gosec # CWE-classified security issues (G101…G602)
     - bodyclose # response bodies must be closed
@@ -19,6 +26,43 @@ linters:
       require-explanation: true
       require-specific: true
   exclusions:
+    # fix-lint-gate, design 3: a rule of this config's own that excludes
+    # nothing is named by the linter (a `Skipped 0 issues by rules`
+    # warning) instead of dying in silence, and the baseline script
+    # turns that warning red. The preset's rules are the linter's own
+    # and are not subject to it.
+    warn-unused: true
+    # R-L4 (fix-lint-gate, design 7): errcheck runs with golangci v2's
+    # `std-error-handling` exclusion preset (golangci's v1 default,
+    # EXC0001): an unchecked Close, Flush, the print family, os.Remove,
+    # os.Setenv and their like are not reported, in product code too.
+    # The known cost: an unchecked Close on a written file is a real
+    # defect class the preset does not see; fix-lint-resources judges
+    # each site it meets.
+    presets:
+      - std-error-handling
     rules:
-      - path: cmd/testorama/main.go
-        linters: [forbidigo]
+      # R-L3 (fix-lint-gate, design 7): noctx and contextcheck are out
+      # of the gate in test files. They are hygiene linters, not
+      # security linters: a test's request without a context ends with
+      # the binary. A product file's finding stays red, and
+      # fix-lint-context pays those.
+      - path: _test\.go$
+        linters: [noctx, contextcheck]
+      # R-L5 (fix-lint-gate, design 7, a recorded refusal): gosec,
+      # bodyclose, sqlclosecheck and rowserrcheck stay on test files: a
+      # leak in a test hides a real leak signal.
+      # R-L6 (fix-lint-gate, design 7, a recorded refusal): no gosec
+      # exclusion for test files in fix-lint-gate. G101 (fixture
+      # credentials) and G304 (test file paths) are ruled only after
+      # the uncapped count by rule is read, and only if they dominate;
+      # that reading is fix-lint-gosec's.
+
+issues:
+  # fix-lint-gate, design 3: the caps are off, so the true count prints
+  # and the baseline can be true. `uniq-by-line` is off: two findings on
+  # one line are both counted (a lane that adds a noctx on a line that
+  # already carries an errcheck does not read green).
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

@@ -198,7 +198,11 @@ JSON's `Report.Warnings` carries it.
    environment carries `FAIL_ON_WARNINGS=1`, so on a tree with no
    findings a warning (a dead exclusion rule under `warn-unused`, an
    unknown linter in a directive) is exit 2 instead of a silent green.
-   The linter's text output stays on stdout (every finding, the caps
+   The script ALSO fails on any entry of the linter's `Report.Warnings`
+   in the JSON output (a dead exclusion rule, or an unknown linter name
+   in a directive, is red, not printed): on a tree with findings the exit
+   stays 1 and only the JSON carries them (the re-review's note, taken;
+   its mutant: section 8, M10). The linter's text output stays on stdout (every finding, the caps
    off), then the verdict. Exit 0: no findings (probed: "0 issues"). Exit 1: findings
    (probed: an unexported unused function; the comparison decides).
    Any other exit, 2 (a warning in the configuration) or 3 and above
@@ -338,8 +342,11 @@ change's zone; their other findings are the debt classes').
 WHAT MOVES. A directive that now suppresses lowers its linter's count
 (the 3 `gosec` ones: gosec stays on tests, section 7); one that
 suppresses nothing becomes an `unused` finding of nolintlint (L2's
-class). The 28 `noctx` ones become moot under R-L4 (noctx is out of
-the gate in `_test.go` files), and their rewrite is still owed: a void
+class). The 28 `noctx` ones (30 with the two that never suppressed)
+suppress nothing under R-L3 (noctx is out of the gate in `_test.go`
+files) and so become nolintlint `unused` findings, 30 more at birth
+(nolintlint 7 to 37), L2's class, which deletes them; their rewrite is
+still owed: a void
 directive is a lie on its line, and the guard (6.3) refuses it. The
 per-linter count before and after the rewrite is recorded in the task.
 
@@ -349,7 +356,12 @@ per-linter count before and after the rewrite is recorded in the task.
 the parsed form (`//nolint:<linter> // <reason>`: the linter list ends
 at the first `//`, a reason never follows a dash or a space), nolintlint
 enforces explanation and specificity, and no path-wide exclude is
-added except the four rulings of section 7.
+added except the four rulings of section 7. A FIFTH EDIT IN ZONE B,
+found at implementation: the rule `cmd/testorama/main.go` to
+`forbidigo` (from `497a4f23`, the security gates' first change) excluded
+nothing, since `forbidigo` was never enabled in any committed config;
+under `warn-unused: true` it is M10's dead rule and would redden the
+gate at birth. It is removed.
 
 ### 6.3 The directive-form guard (zone C, in the script)
 
@@ -461,6 +473,12 @@ the leg with the block in its first thousand lines.
   linters' counts by one in the script's grouping; with the flag at
   its default one of the two is never printed and its count never
   moves.
+- M10 THE LINTER'S WARNING (the re-review's note): a config-own exclusion
+  rule matching no file, under `warn-unused: true`, on a tree WITH
+  findings: the linter exits 1 and prints the warning, so the comparison
+  alone reads green. The script reads `Report.Warnings` from the JSON
+  and fails with exit 2, nothing compared. BEFORE: green (probed: the
+  warning printed, the counts equal).
 
 ## 9. The zones (one owner per file while this change is in flight)
 

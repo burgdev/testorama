@@ -60,7 +60,7 @@ Layered gates, each seeing what the others cannot:
 | Layer | Command | What it catches |
 | --- | --- | --- |
 | Journey suite | `just journey` | Playwright reachability of every section on a seeded scratch server (port 8891, `.journey/`), zero failed fetches on every page |
-| Catchup battery | `just check committed-full` | build + vet + lint + race suite + web gates + token lint on a clean `git archive` of HEAD, then the docs leg (`just battery-docs`: the whole docs build in a local clone at the sha, offline installs, a drift check) |
+| Catchup battery | `just check committed-full` | build + vet + lint (golangci-lint compared with the dated debt list, `scripts/lint-baseline.txt`, through `scripts/lint-baseline.sh check`) + race suite + web gates + token lint on a clean `git archive` of HEAD, then the docs leg (`just battery-docs`: the whole docs build in a local clone at the sha, offline installs, a drift check) |
 | Token lint | `just check web` | every `var(--tor-*)` used in `web/` is defined in `tokens.css`/`brand.css` |
 | Build badge | `just web build` stamp | stale embedded dist served as fresh (sidenav footer + Settings → About) |
 | Parity pairs | `just parity-capture` | OUR report vs the vendored AWESOME report, same seeded run (review evidence, not a gate) |
