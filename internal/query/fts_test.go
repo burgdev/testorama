@@ -321,9 +321,27 @@ const ftsLatencyBar = 100 * time.Millisecond
 // meet the bar, so the leg's protection under the detector is the BAR's
 // margin, not the line: a line under 21 would make the three-hog box skip
 // (against the ask) and would sit near a small runner's own reading (one
-// core of four is 25 percent). The owner's call, not ruled here: a
-// `//go:build race` bar for the leg (the detector's fiftyfold is the
-// measurement's).
+// core of four is 25 percent). RULED (openspec fix-load-class-reds, design
+// 5; the advice's Q15, 2026-11-29): the 100 ms bar is a PRODUCT claim,
+// asserted in the build that measures the product, the non-race build
+// (Tier 1), behind this quiet line as before. Under the detector the leg
+// reads the build's identity from the `//go:build race` pair
+// (fts_race_test.go and fts_norace_test.go, one constant,
+// ftsLatencyBarAsserted), logs its five reads with the build's name and
+// skips naming the reading and the reason; it never asserts the bar
+// there, because a bar widened for the detector would be an arbitrary
+// number, and the detector's reading under the line (70 to 93 ms above)
+// is the detector's, not the product's latency. THE KNOWN COST, recorded:
+// under the detector the leg is blind to a breach (a planted slow search
+// skips there instead of reddening); the build that gates the latency is
+// Tier 1, where every lane runs daily and where the mutant is proven. WHAT
+// WOULD CHANGE THE RULING: a non-race QUIET reading above about 50 ms,
+// half the bar, makes the margin the product's problem: the reading is
+// routed to the search's owner with its evidence and a product fix is
+// owed, and no bar is widened for it. The race-build bars already in the
+// tree (importfmt's perf smoke, the srv startup budget, the soaks) are
+// ledgered, not swept: the law binds bars added or widened from that
+// change on.
 const ftsQuietBusy = 50.0
 
 // boxLoad is the kernel's own account of the box, information only.
@@ -435,7 +453,12 @@ func busyText(percent float64, ok bool) string {
 // is a time oracle and takes the scale family's shape (openspec
 // add-test-strategy, task 3.8; design 7.5 and 17.3 (c), ruling R6): its
 // quiet precondition read before the leg, a skip under load that names
-// its reading, the bar asserted on a quiet box. SERIAL, by construction:
+// its reading, the bar asserted on a quiet box. The bar is a PRODUCT
+// claim, so it asserts in the build that measures the product only, the
+// non-race build (ftsLatencyBarAsserted, the race pair; ftsQuietBusy's
+// comment carries the ruling): under the detector the leg records its
+// reading and skips, never asserting and never passing on it silently.
+// SERIAL, by construction:
 // a latency read beside the package's parallel siblings is a read of
 // their load as much as of the search (the compare memory bound's
 // precedent, 5.3); its half second is not worth a race with the clock.
@@ -510,10 +533,18 @@ func TestMessageSearchOwnerShapeEvidence(t *testing.T) {
 	}
 	busyAfter, okAfter := cpuBusy()
 	hostAfter := readBoxLoad()
-	t.Logf("owner-shape evidence: %d results / %d distinct messages, %d exact matches in %s (best of 5; bar <%s); host before the reads: %s, %s; after them: %s, %s",
-		results, distinct, len(wantIDs), best.Round(time.Microsecond), ftsLatencyBar,
+	build := "non-race build, the one that measures the product"
+	if !ftsLatencyBarAsserted {
+		build = "race build, the detector's reading"
+	}
+	t.Logf("owner-shape evidence (%s): %d results / %d distinct messages, %d exact matches in %s (best of 5; bar <%s); host before the reads: %s, %s; after them: %s, %s",
+		build, results, distinct, len(wantIDs), best.Round(time.Microsecond), ftsLatencyBar,
 		busyText(busyBefore, okBefore), hostBefore, busyText(busyAfter, okAfter), hostAfter)
 	t.Run("the latency bar on a quiet box", func(t *testing.T) {
+		if !ftsLatencyBarAsserted {
+			t.Skipf("race build: the search read %s (best of 5) against the bar of <%s, recorded and NOT asserted; the bar is a product claim and this build measures the race detector's overhead, not the product (the detector's fiftyfold on this search, ftsQuietBusy's comment); the box %s before the reads and %s after; the bar asserts in the non-race build, Tier 1",
+				best.Round(time.Microsecond), ftsLatencyBar, busyText(busyBefore, okBefore), busyText(busyAfter, okAfter))
+		}
 		if (okBefore && busyBefore > ftsQuietBusy) || (okAfter && busyAfter > ftsQuietBusy) {
 			t.Skipf("under load, not measurable here: the box's CPUs read %.0f%% busy over %s before the five reads and %.0f%% after them (the quiet line is %.0f%%), the kernel %s before and %s after; the search read %s (best of 5) against the bar of <%s; the bar was not asserted",
 				busyBefore, quietWindow, busyAfter, ftsQuietBusy, hostBefore, hostAfter, best.Round(time.Microsecond), ftsLatencyBar)

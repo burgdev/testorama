@@ -118,6 +118,43 @@ func eachWithin(t *testing.T, l Limits, cases map[string]string, check func(t *t
 
 // --- THE CROSS-ENGINE ORACLE ---
 
+// corpusLimits is the budget set of the two corpus oracles, the golden
+// and the shuffled second pass: the 1,000-result sweep's job budget (a
+// slot budget bounds one job, the pool's 500-result batch; the
+// in-process sweep gets a wider one) with the two WALL clocks beside it,
+// wide (law L3). The oracle of each is the keys: the golden's against
+// the spike's goja arm, byte for byte; the sibling's the two passes'
+// agreement. No clock is an oracle, and a clock that is not one must
+// never be the thing that ends a result.
+//
+// THE READING BEFORE (the lane gate's race battery, 2026-11-29,
+// $TMPDIR/ats-gates-check.log at 1974fc75): the wall and the match
+// timeout at their defaults, 100 ms and 20 ms, and one result of the
+// 1,000 (result 169) crossed the wall under the detector at the battery's
+// load: an empty key with `result_wall`, then `1 of 1000 keys differ`;
+// the whole test took 29.33 s there. The same shape reached the pool's
+// soak once through the match timeout, a lawful pattern of the reference
+// script refused mid-match (soakLimits' comment, worker_test.go). The
+// sibling was NOT red in that log: it takes the two wide clocks by the
+// law's own sentence (its exposure is the golden's doubled, the corpus
+// twice), not by a red of its own.
+//
+// THE FIGURES are soakLimits(): the wall at 10 s, the match timeout at
+// 2 s. MEASURED on this box (2026-11-29, the lane's quiet runs at a
+// one-minute load under 8), the detector's build: the golden's whole
+// sweep 9.4 to 11.6 s, the same in ms a result at the mean; the sibling's
+// two passes 16.7 to 27.3 s; without the detector the golden's sweep
+// 0.72 to 0.97 s. The battery's 29.33 s is 2.5 to 3.1x the quiet sweep,
+// the same fold on a result's mean (29 ms there), and its one crossing
+// of the 100 ms default is the only reading past it. The wall is 340x
+// the battery's mean result and 860 to 1,060x the quiet one; the match
+// timeout is 100x its default, which a lawful match clears in
+// microseconds quiet and crossed once at 20 ms under the detector at
+// load. What the two clocks prove: nothing.
+// TestRegexTimeoutOracle pins the default match timeout with its own
+// Limits; a key is the oracle here.
+var corpusLimits = Limits{JobBudget: 2 * time.Minute, ResultWall: 10 * time.Second, MatchTimeout: 2 * time.Second}
+
 // The production pipeline (instrumentation, purity layers, budgets)
 // answers byte-for-byte the keys the spike's in-process goja arm
 // recorded over the same 1000 results.
@@ -126,13 +163,15 @@ func TestEngineMatchesSpikeGojaGolden(t *testing.T) {
 	if len(inputs) != 1000 {
 		t.Fatalf("golden holds %d results, want 1000", len(inputs))
 	}
-	// a slot budget bounds one job (the pool's ≤500-result batch); the
-	// in-process 1000-result sweep gets a wider one
-	e := mustEngine(t, referenceJS(t), Limits{JobBudget: 2 * time.Minute})
+	// the oracle is the keys; the clocks beside the job budget are wide
+	// (corpusLimits' comment carries the reading and the multiple)
+	e := mustEngine(t, referenceJS(t), corpusLimits)
 	if in := e.Instrumentation(); in.Loops < 5 || in.Functions < 5 {
 		t.Fatalf("the reference script's loops and functions were not instrumented: %+v", in)
 	}
+	start := time.Now()
 	got := runAll(t, e, inputs...)
+	t.Logf("the sweep took %v for %d results (%s a result at the mean)", time.Since(start).Round(time.Millisecond), len(inputs), (time.Since(start) / time.Duration(len(inputs))).Round(time.Microsecond))
 	mismatch := 0
 	for i := range inputs {
 		if got[i].Err != nil || got[i].Key != keys[i] {
@@ -162,7 +201,9 @@ func TestEngineMatchesSpikeGojaGolden(t *testing.T) {
 // survives a result.
 func TestShuffledSecondPassAgrees(t *testing.T) {
 	inputs, _ := readGolden(t)
-	e := mustEngine(t, referenceJS(t), Limits{JobBudget: 2 * time.Minute})
+	// the oracle is the two passes' agreement: the corpus runs twice, so
+	// the clocks take the golden's wide figures (corpusLimits' comment)
+	e := mustEngine(t, referenceJS(t), corpusLimits)
 	first := runAll(t, e, inputs...)
 
 	order := make([]int, len(inputs))
@@ -190,7 +231,9 @@ func TestShuffledSecondPassAgrees(t *testing.T) {
 
 	// the batch-position leak is dead by construction: the counter is a
 	// closure over a runtime that does not survive the result
-	stateful := mustEngine(t, `var n = 0; function key(r) { n++; return r.length + '#' + n; }`, Limits{JobBudget: time.Minute})
+	// the same wide clocks: the suffix is the oracle, and a wall breach on
+	// one of the 1,000 reads would read as surviving state
+	stateful := mustEngine(t, `var n = 0; function key(r) { n++; return r.length + '#' + n; }`, corpusLimits)
 	for i, r := range runAll(t, stateful, inputs...) {
 		if r.Err != nil || !strings.HasSuffix(r.Key, "#1") {
 			t.Fatalf("result %d: %q (%v) — state survived a result", i, r.Key, r.Err)
@@ -266,16 +309,46 @@ func TestOneSlowResultIsolation(t *testing.T) {
 		inputs[i] = fmt.Sprintf(`{"status":"failed","message":"case %d","trace":"at t (a.test:1:1)"}`, i)
 	}
 	inputs[250] = `{"status":"failed","message":"SPIN"}`
-	// the slot budget is widened past any host's speed: under the race
-	// detector on a loaded machine 500 fresh runtimes can outrun the
-	// default 250ms — the oracle is the classification below, not the clock
-	e := mustEngine(t, `function key(r) { if (r.indexOf('SPIN') >= 0) { for (;;) {} } return 'k:' + r.length; }`, Limits{Steps: 50000, JobBudget: 30 * time.Second})
+	// THE WALL takes stepOracleLimits' figure, 30 s, beside the 50,000-step
+	// budget that is the oracle (law L3). A step costs 50 to 100 ns quiet
+	// and about 5 µs under the detector on a loaded host (stepOracleLimits'
+	// comment): the spinner's 50,000 steps cost 2.5 to 5 ms quiet and
+	// about 250 ms there, so at the DEFAULT 100 ms wall the detector at
+	// the battery's load made the wall win the race: `want breach
+	// step_budget, got result_wall` (the lane gate's race battery,
+	// 2026-11-29, $TMPDIR/ats-gates-check.log at 1974fc75,
+	// engine_test.go's former line 282; the whole test took 1.52 s there).
+	// The wall is 120x the spinner's loaded cost. What the wall proves:
+	// nothing; the step budget alone must end the spinner. The slot budget
+	// is widened past any host's speed: under the race detector on a loaded
+	// machine 500 fresh runtimes can outrun the default 250ms; it sits at
+	// TWICE the wall so that a runaway reads the wall, never the slot: the
+	// slot's deadline is taken at the batch's entry and the spinner's wall
+	// is armed when its result starts, so at an equal 30 s the slot fell
+	// first and the every-loop mutant read `slot_deadline` with 250
+	// breaches (the lane's run, 2026-11-29) where the before red's own line
+	// is `result_wall`. The oracle is the classification below, not either
+	// clock.
+	e := mustEngine(t, `function key(r) { if (r.indexOf('SPIN') >= 0) { for (;;) {} } return 'k:' + r.length; }`, Limits{Steps: 50000, ResultWall: 30 * time.Second, JobBudget: 60 * time.Second})
+	// THE BATCH BOUND is the runaway guard, not the oracle (law L3): under
+	// the every-loop mutant (instrument.go's loop case dropped: no step is
+	// counted) the spinner runs to the wall and the batch takes its 30 s,
+	// and this line is where the test fails first (`the batch took
+	// 30.0xs: the spinner sank it`). MEASURED (2026-11-29, the lane's quiet
+	// runs at a one-minute load under 8): the batch takes 553 to 729 ms
+	// under the detector (68 to 103 ms without it); the whole test took
+	// 1.52 s in the battery at the default wall, and at 2 s the bound left
+	// 1.3x that reading, so it sits at 10 s: 6.6x the battery's reading
+	// and 14 to 18x the quiet batch, under the wall so the mutant still
+	// fails here first.
 	start := time.Now()
 	got := make([]Result, len(inputs))
 	stats := e.KeyBatch(context.Background(), inputs, func(i int, r Result) { got[i] = r })
-	if d := time.Since(start); d > 2*time.Second {
+	d := time.Since(start)
+	if d > 10*time.Second {
 		t.Fatalf("the batch took %v: the spinner sank it", d)
 	}
+	t.Logf("the batch took %v for %d results, one of them the spinner", d.Round(time.Millisecond), len(inputs))
 	if stats.OK != 499 || stats.Breaches != 1 || stats.ScriptErrors != 0 || stats.NoKey != 0 {
 		t.Errorf("stats %+v: want 499 keys and exactly one breach", stats)
 	}
@@ -474,8 +547,9 @@ func TestRegexTimeoutOracle(t *testing.T) {
 		t.Run(name, func(t *testing.T) { wantKind(t, r, KindRegexTimeout, true) })
 	}
 	// a lawful match over the input cap is microseconds (the reference
-	// script's 28 patterns run under the same timeout: the golden test
-	// above is that proof)
+	// script's 28 patterns ran under this timeout in the golden test until
+	// its clocks were set wide for the race battery, corpusLimits' comment;
+	// this test is the one that pins the default)
 	r := one(t, `return /node_modules|site-packages/.test(r) ? 'vendor' : 'own';`, lim)
 	if r.Err != nil {
 		t.Fatalf("a lawful pattern timed out: %v", r.Err)
