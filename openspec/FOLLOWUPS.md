@@ -1156,3 +1156,25 @@ build asserts it with teeth: the same mutant goes red there). Owed to
 the harness, if ever wanted: a test that reads the file's order (the log,
 the skip, the gate, the guard) as text, as the design-law tests read a
 view's source.
+
+## The focused recipe's default ceiling is under the ops row's alone reading
+
+`just testf` runs with `TIMEOUT="20m"` by default, and the heavy manifest
+(`scripts/test-heavy.txt`) is read by the battery recipes only. The ops
+package alone under race reads 17.4 min (1042 s, 2026-11-29), 1.15 times
+under that ceiling; beside the three web lanes of 2026-11-29 00:10 it was
+cut at 1200.2 s. A focused run on a heavy row should take the row's
+ceiling, or the recipe should refuse a heavy row without an explicit
+TIMEOUT. Owner: the battery's follow-up, with fix-race-battery-shape's
+ledger of one-slot series.
+
+## TestRunOneShotPassSQLite red beside web lanes (ops, under race)
+
+On the committed tree 9c53e3d2, in the committed-tree check that was not
+alone (see above): `--- FAIL: TestRunOneShotPassSQLite (30.08s)` while
+three web lanes' vitest workers held the box. The same package passed
+alone under race at 1042 s the same night. Load class, not yet read
+alone-red; the fix-load-class-reds corpus limits do not cover it. Owed: a
+reading on a quiet box; if it is a timing pin, the Q15 ruling's shape (the
+non-race build asserts, the race build records and skips by name) or a
+corpus limit.

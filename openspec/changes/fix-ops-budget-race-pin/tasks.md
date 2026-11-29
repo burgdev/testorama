@@ -48,3 +48,16 @@ tree. Commands go through `just`.
       writing); the evidence leg's log carries the query row and the
       server battery; the hand-off to the template fixture's lane 3
       recorded in its design 10.
+
+      (LANDED 2026-11-29 at 2058c413, its citations finished at 9c53e3d2:
+      nine paths by equality, the code whole. THE FIRST COMMITTED-TREE
+      CHECK, the log $HOME/.tmp-ci/opin-committed.log: just lint green
+      against the baseline; the ops row under race NOT ALONE, the master's
+      fault: three web lanes' unit suites held the box at a load of 17 to
+      25, the package was cut at the focused recipe's 20 m ceiling
+      (1200.2 s) with one red, TestRunOneShotPassSQLite at 30.08 s, and
+      the pin's skip line never came up before the cut. The oracle says
+      alone; the check is OWED AGAIN on a quiet box with the recipe's
+      timeout widened past the row's 17.4 m alone reading. Two ledger
+      lines follow: a focused recipe's default ceiling against a heavy
+      row, and this test's red beside web lanes.)
