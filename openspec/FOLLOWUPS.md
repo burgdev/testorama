@@ -814,11 +814,42 @@ copied per test, the same fix as the triage package's (the entry
 above it). Behind the open tasks, or part of the owner's answer to
 open question 14.
 
-## Two time oracles assert only on a quiet box, and no quiet run is scheduled
+## Six pins assert only on a quiet box, skip silently without -v, and no quiet run is scheduled
 
-Task 3.8's review (2026-11-29): the server's start under 500 ms and the
-search under 100 ms now sit behind a quiet precondition; the lane's
-own parallel sweep will often read above the line and skip them, and
-the nightly quiet run is deferred by the owner's "no nightly run
-(yet)" (design 18.2), so nothing guarantees the two pins run. A
-ledger line until the owner lifts the deferral.
+Task 3.8's review named two; the final review (2026-11-29) counted six,
+and a doctrine gap the change accepted under the owner's "no nightly
+run (yet)" (design 18.2): the pool's budget-law leg
+(`internal/script/worker_test.go`, the 500-results-in-250 ms law behind
+a quiet precondition, made independent of the path under test by the
+final fix round); the two soaks' creep oracle (`internal/script`, a
+sample guard that skips when no life ran warm); the server package's
+warm soak (`cmd/testorama-srv/sandbox_worker_test.go`, the same guard);
+the server's start under 500 ms (`startup_test.go`); the search under
+100 ms (`internal/query/fts_test.go`); and the seed scan under the
+sweep tick (`internal/triage/plugindetector_trigger_test.go`). Each
+skips WITH its reading under load and asserts on a quiet box, as R6
+asks; but `go test` without `-v` prints no SKIP, so in every tier
+these pins skip silently, and "never passes silently" holds only in
+the verbose logs. No recipe surfaces a skip count. The box does not
+go quiet on its own (design 18.1: load 10 to 31 from 02:00 to
+08:30), so this is a real "may never assert" risk. A ledger line
+until the owner lifts the deferral, or a recipe prints the skips.
+
+## Two serve recipes trust an unverified pidfile when they say "already running"
+
+The final review's residual (2026-11-29), pre-existing: `_demo-serve`
+and `_journey-serve` in the justfile decide that the server is already
+running from `kill -0` on whatever pid the pidfile names, unverified.
+That is the stale-pid class law L2 cites: a reused pid can make the
+recipe reuse a stranger's server on the fixed port. The pidfile script
+could gain a check-only mode (the exe comparison without the signal)
+for these two sites. Behind the open tasks.
+
+## The rig's KILL path checks only that the leader pid is alive
+
+The final review's nit (2026-11-29): `scripts/stress-run.sh`, after its
+bound, kills the command's group by its recorded leader pid after
+checking that the leader is alive, not that its parent or group is
+still the rig's; a pid reused in the under-five-second window would be
+a stranger. The hog loop's parent check has the same shape and is the
+model. Behind the open tasks.

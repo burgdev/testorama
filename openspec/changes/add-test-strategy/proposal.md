@@ -408,26 +408,32 @@ e2e_test.go:1233` (section 4).
     ruled, task 2.3's clause "`just test` is green" is OWED, not met,
     and the record says so; the change does not archive with the set
     undispositioned.
-14. (2026-11-29, task 3.7's table, its review.) THE TRIAGE
-    PACKAGE'S CEILING. `internal/triage` under `-race` reads 36.3
-    minutes on a QUIET box (366 tests, all green); under the rig
-    51 of 366 finish in `_test-full`'s 20 m, about 7x slower. The
-    cost is the fixture: a fresh database migration per test, 4.6
-    to 5.8 s each, 56 percent of the package; the two files task
-    3.7 owns hold a tenth. The task's oracle (inside 20 m under the
-    rig) is not reachable from the test files. OPEN, THE OWNER'S,
-    three ways and not exclusive: (a) a wider ceiling for this
-    package under the rig; (b) `_test-full` outside the saturation
-    promise, as R1 already rules for Tier 2, with the last gate on
-    a quieter box; (c) the two structural fixes, each a zone of
-    its own: a once-migrated fixture template copied per test
-    (about 14 min saved, which leaves about 22 min quiet, still
-    over the ceiling), and a composite index for the seed pass's
+14. (2026-11-29, task 3.7's table, its review; RESTATED by the final
+    review, which found the question mis-scoped.) THE TRIAGE PACKAGE'S
+    CEILING, IN BOTH TIERS. `internal/triage` under `-race` reads 36.3
+    minutes on a QUIET box (366 tests, all green; the lane's log reads
+    `wall=2177s` at load 1.6). `_test-tier2` runs that package at
+    `-race -timeout 20m`: so THE LANE GATE, `just check`, CUTS THIS
+    PACKAGE ON ANY BOX, not only `_test-full` under the rig, where 51 of
+    366 finish in 20 m, about 7x slower; and Tier 1 under the rig cuts
+    it at its 10 m sweep timeout too (the after-run). The cost is the
+    fixture: a fresh database migration per test, 4.6 to 5.8 s each, 56
+    percent of the package; the two files task 3.7 owns hold a tenth.
+    OPEN, THE OWNER'S, three ways and not exclusive: (a) a WIDER
+    PER-PACKAGE CEILING for `internal/triage`: in `_test-tier2` (about
+    40 m today, about 25 m once the template fix lands) and in
+    `_test-full` under the rig (hours without the fix); (b) the package,
+    or `_test-full`, outside the saturation promise, as R1 already rules
+    for Tier 2, with the last gate on a quieter box; (c) the two
+    structural fixes, each a zone of its own: a once-migrated fixture
+    template copied per test (about 14 min saved, which leaves about 22
+    min quiet, still over 20 m) and a composite index for the seed pass's
     chunk scan (the seed pass's owner). The master's reading: the
-    template is the real fix, the ceiling the honest interim, and
-    under the rig only (a) or (b) closes it at all. Until it is
-    ruled, `_test-full` cuts this package at 20 m under the rig
-    and on a quiet box alike, and the record says so.
+    template is the real fix, the ceiling the honest interim in both
+    tiers, and under the rig only (a) or (b) closes it at all. Until it
+    is ruled, `just check` and `_test-full` cut this package at 20 m on
+    a quiet box and under the rig alike, `just test-saturated` at 10 m,
+    and the record says so.
 15. (2026-11-29, task 3.8 and its review.) THE SEARCH BAR UNDER THE
     RACE DETECTOR. `TestMessageSearchOwnerShapeEvidence` pins a search
     under 100 ms; on a quiet box under `-race` it reads 70 to 93 ms,

@@ -979,10 +979,12 @@ a pristine copy of HEAD, kept docs out (`justfile:1453`) for two
 reasons: the network install, and `showLastUpdateTime: true`
 (`docs-site/docusaurus.config.ts:111`), which needs history an archive
 lacks. RULED BY THE OWNER (2026-11-28): the battery gains a docs leg,
-and it is the LAST GATE. The owner's process decision, verbatim:
+and it is the LAST GATE. The owner's process decision, verbatim and
+whole (the final review found it truncated here):
 "Currently we are building the initial version, therefore it is okay
 to not have a PR for all changes. Commits are needed. When everything
-is good we merge into main." So no pull request exists and CI is
+is good we merge into main. But first finish all open tasks and then
+we start with refactoring and bugfixes" So no pull request exists and CI is
 dormant by choice; nothing checks a committed tree except this
 battery, and a pathspec landing can leave the committed tree without
 a regenerated file the working tree had. A Tier 2 green in the working
@@ -1248,7 +1250,10 @@ outside this change's tasks), for which task 2.3's
 second oracle stays OWED; and 14, the triage package's ceiling
 (36.3 min under `-race` on a quiet box, about 7x slower under the
 rig; task 3.7's table), for which `_test-full` cuts the package at
-20 m until the owner rules; and 15, the search bar's margin under the
+20 m until the owner rules (RESTATED by the final review: the package
+reads 36.3 min under `-race` on a quiet box, so the LANE GATE cuts it
+at 20 m on any box, the full battery under the rig, and Tier 1 under
+the rig at 10 m); and 15, the search bar's margin under the
 race detector (70 to 93 ms against 100 ms on a quiet-looking box), a
 `//go:build race` bar or a wider one being the owner's call.
 
