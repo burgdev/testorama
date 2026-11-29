@@ -866,13 +866,47 @@ limit) keeps law L3's comment form, and a time oracle stays per test.
       new one is ready at 20 s; never answering fails at 60 s naming
       the bound; dead at once in 0 s; a `/healthz` answering 500 is not
       ready (`curl -sf`) and fails at the bound.)
-- [ ] 5.7 The rows left by isolation (1, 2, 3, 8 and 16: 1 and 16 stay
+- [x] 5.7 The rows left by isolation (1, 2, 3, 8 and 16: 1 and 16 stay
       "not settled" until isolation explains them, 16 in particular the
       defect selection behind "Back to the defects list"): fix, quarantine or route, by
       the isolated error. ORACLE: no row of the table without a
       disposition; a routed row carries its evidence to its owner (a
       ledger entry in the owning change, or the follow-up note the
       owner names).
+      (DONE `929d2751`; sonnet APPROVED by mutation, no fix round. Row 1
+      (`attachmentBack`): a stale spec, the group-by control at 390 is
+      the compact dropdown and the head folds when the host asked
+      (`ResultsTreeSidebar.vue:245`, `:1204`); mutant red `:78`. Row 8
+      (`live-merge`): stale by the design system's §8.5 row 2 and §8.6,
+      arrivals wait in the new-results pill and Show merges
+      (`TestRunReportView.vue:2753`, `:2759`, `:2788`); per wave a WIRE
+      fact (no tree read since the wave); mutant red `:168`. Row 16
+      (`report`): the Back button is never disabled (`:3274`), one level
+      per click, the bottom to the runs list; the defect selection is
+      STATE (a confirmed suggestion in another journey turns the label:
+      `fetchDefects` `:1868`), so the walk reads the row count off the
+      wire and follows the level the world offers; mutant red `:71`; the
+      review: not weaker (HEAD asserted a state the product never had),
+      with two costs named (the middle rung exercised only in the
+      suite's world; a broken self-pick would pass) and an optional
+      hardening (seeding the occurrence in the journey). Row 2
+      (`attachments`): the stale selector fixed and scoped to the panel,
+      and behind it a TRUE RED, the modal's canvas 0 wide:
+      `TorFullscreen.vue:334`'s `max-width: fit-content` collapses an
+      artifact's percentage width (landed `6da3ddfa`); QUARANTINED
+      (`:33`), the unexpected pass FAILS the run; NOTE: under an
+      expected-failure annotation the scoped assertion is MASKED (the
+      panel-testid mutant is green until the lift). Row 3
+      (`audit-cells`): the fixture's pills fill the 374px row to the pixel
+      at rung 1 since `8b5dd946`, so `useNameFit.measure()` never probes
+      rung 2: ROUTED (the ledger entry, who answers named) AND, by the
+      review's recommendation, quarantined (`:238`) so the release gate
+      does not stand red while the owner rules; it self-expires when the
+      fixture is re-tuned. The suite: 71 tests, 70 passed, 1 red before
+      the quarantine, two expected failures counted as passes; with row 3
+      quarantined every row reads green or expected. The review's note
+      on owners: a component is not a change; both quarantines' owners
+      are follow-up changes to open, named in the ledger.)
 
 ## 6. The web specs red at HEAD (zone W)
 

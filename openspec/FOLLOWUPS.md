@@ -853,3 +853,39 @@ checking that the leader is alive, not that its parent or group is
 still the rig's; a pid reused in the under-five-second window would be
 a stranger. The hog loop's parent check has the same shape and is the
 model. Behind the open tasks.
+
+## The audit-pills fixture no longer needs the second rung: a question for the owner
+
+Task 5.7's row 3 (2026-11-29, `929d2751`), routed with its evidence. The
+journey `audit-cells.e2e.ts` (the report status pills at 390) expects
+RUNG 2 for the `audit-pills` fixture (sum 19,839). Measured on the
+suite's own seed: the row is 374 px; rung 0 overflows by 201 px; rung 1
+overflows by 0 (the five pills 71/64/64/64/53 px fill the row
+exactly), so `useNameFit.measure()` (`useNameFit.ts:50` to `:60`,
+the first rung whose overflow is at most 1) stops at rung 1. The
+ladder's files are unchanged since 2026-11-23; what retired the
+premise is `8b5dd946` (2026-11-25, fix-mobile-report-regressions): the
+selected sum chip no longer grows (`TorStatusCount.vue:53`) and the
+44 px pointer blanket left `base.css`. The product improved; the
+fixture is 0 px from the rung it expects. The journey is quarantined
+with this entry named, self-expiring when the fixture is re-tuned.
+WHO ANSWERS: `add-frontend-audit` is archived (2026-11-27), so the
+owner decides between re-tuning the fixture so the premise holds
+with margin (a sixth status or a six-digit figure; the 20k batch cap
+binds) and retiring the journey cell in favour of the unit pin
+`statusCountsRung.spec.ts`. Until then the quarantine stands.
+
+## The fullscreen primitive collapses an ECharts artifact to zero width
+
+Task 5.7's row 2 (2026-11-29, `929d2751`), a PRODUCT RED found by a
+journey and quarantined, not fixed here. `TorFullscreen.vue:334`,
+`.tor-fs-body { max-width: fit-content }` (landed `6da3ddfa`,
+2026-11-23): an ECharts attachment's `width: 100%` is cyclic inside
+it, so the fullscreen modal's body is 24 px wide (its padding) and
+the canvas 0 by 540 (measured at 1440x900, both ways in; the inline
+preview is fine at 760 by 300; an html artifact's modal is 358 px).
+The journey `attachments.e2e.ts` is quarantined (`:33`) with this
+entry named; the unexpected pass fails the run, so the quarantine
+lifts itself when the primitive is fixed. A follow-up change to open
+for TorFullscreen's reading cap against attachment artifacts; under
+the annotation the scoped chip assertion is masked until the lift.
