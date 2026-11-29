@@ -1053,3 +1053,14 @@ is `fix-web-red-set` (the advice's Q13 step 2: two lanes by cause
 cluster, each test fixed with a mutant, deleted with a reason, or
 re-quarantined as a product red under its own owner; the 22 unassigned
 files routed by view zone; Q16 folded in). Behind the open tasks.
+
+## The reference script's 28 patterns have no gate under the production match timeout
+
+Found by the code review of fix-load-class-reds (2026-11-29): the goja
+golden ran the reference script under the default 20 ms match timeout, an
+incidental always-on proof that the 28 patterns finish in time; the golden's
+budget is now a corpus budget with a 2 s match timeout, so that proof ended
+(the `TestRegexTimeoutOracle` comment that cited it was corrected). What
+remains is the on-demand `BenchmarkKeyReference` (default `Limits{}`, failing
+on any error). Owed: a gate for the production timeout, in the engine tests'
+owner's change. Behind the open tasks.

@@ -24,7 +24,7 @@ their pids recorded.
       sonnet. ORACLE: the review record; `npx --no-install openspec
       validate fix-load-class-reds --strict` passes. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, five items, folded in one round; a fresh fallback re-review APPROVED every item folded with its meaning intact. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-2.md and spec-rereview-gates-2.md.)
 
-- [ ] 1. THE GOLDEN'S CLOCKS, AND ITS SIBLING'S (zone E1,
+- [x] 1. THE GOLDEN'S CLOCKS, AND ITS SIBLING'S (zone E1,
       `internal/script/engine_test.go`, `TestEngineMatchesSpikeGojaGolden`
       and `TestShuffledSecondPassAgrees`): the per-result wall and the
       match timeout set wide beside the job budget (`soakLimits()`'s
@@ -51,7 +51,7 @@ their pids recorded.
       after-run's green named (`ats-saturated-after2.log`); the package
       green at `just testf` and in `just check`'s battery line.
 
-- [ ] 2. THE ISOLATION TEST'S WALL (zone E1, the same file,
+- [x] 2. THE ISOLATION TEST'S WALL (zone E1, the same file,
       `TestOneSlowResultIsolation`): `Limits{Steps: 50000, ResultWall:
       30 * time.Second, JobBudget: 30 * time.Second}` (the step budget
       is the oracle and stays), the batch's two-second runaway guard
@@ -73,7 +73,7 @@ their pids recorded.
       `KeyBatch` return at the first error) fails the stats line; both
       recorded; the package green in `just check`'s battery line.
 
-- [ ] 3. THE LEASE LAW'S DRIVE (zone L1, `internal/live/lease_test.go`,
+- [x] 3. THE LEASE LAW'S DRIVE (zone L1, `internal/live/lease_test.go`,
       `TestLeaseRefreshDelaysTimeoutFinish`): the creation backdated
       two windows; three rounds of a lease refresh and one run of
       `finishTimedOut`, each asserted live with no `testrun.finished`
@@ -93,7 +93,7 @@ their pids recorded.
       in the committed tree (a diff of zero lines); the package green
       in `just check`'s battery line.
 
-- [ ] 4. THE SEARCH BAR'S BUILD (zone F1, `internal/query/fts_test.go`
+- [x] 4. THE SEARCH BAR'S BUILD (zone F1, `internal/query/fts_test.go`
       plus the new `fts_race_test.go` (`//go:build race`) and
       `fts_norace_test.go` (`//go:build !race`), one constant between
       them): the non-race build asserts the 100 ms bar behind the
@@ -128,8 +128,27 @@ their pids recorded.
       gate's run); the vocabulary gate; no em-dash in the added lines;
       the recipe and file names the paragraph cites exist (a grep,
       zero misses).
-
-- [ ] 6. THE AFTER RUN AND THE CODE REVIEW. The after run: the three
+ (OWED to the page's order: THIRD, after the race battery's paragraph
+      lands. The text to land, the implementer's, checked by the master
+      against design 5:) A product time bar, a latency the product
+      claims, is asserted in the build that measures the product: the
+      non-race build (`just test`, Tier 1). A race build measures the
+      detector's overhead, so a bar widened for it is an arbitrary
+      number; under the detector the test records its reading with the
+      build's name and skips, never passing on the unasserted bar. A
+      non-race quiet reading above half the bar is the product's
+      problem and goes to its owner as a product fix, never into a
+      wider bar. The clause binds bars added or widened from this
+      change on; the race-build bars already in the tree (importfmt's
+      perf smoke, the srv startup budget, the soaks) are ledgered, not
+      swept. Precedent: `TestMessageSearchOwnerShapeEvidence`
+      (`internal/query/fts_test.go`) reads its build from the race pair
+      (`fts_race_test.go`, `fts_norace_test.go`) and asserts its 100 ms
+      bar only where the detector is off. DEVELOPMENT.md gains the
+      sentence: read the page before adding a timing bound, a wait, a
+      kill or a product time bar: the bar asserts in the non-race build
+      and is only recorded under the race detector (L3).
+- [x] 6. THE AFTER RUN AND THE CODE REVIEW. The after run: the three
       packages green twenty of twenty under the load class, each
       test's quiet and loaded times recorded in the task's DONE note;
       `just check` on this box with its three packages' `ok` lines
@@ -154,3 +173,23 @@ their pids recorded.
       advice's), the record in `openspec/FOLLOWUPS.md`. ORACLE: the
       review's verdict; the committed-tree battery's lines for the
       three packages.
+ (DONE 2026-11-29. THE CODE REVIEW on the fallback (the Claude weekly
+      quota being out), by mutation in a clone: never weaker, test by
+      test; every mutant red on the design's line (M3 at `:349` first,
+      M3b at `:355`, M4 at `:353`, M5 at `:115`, M6 in both builds, M1);
+      the deviations ruled: the 60 s job budget ACCEPT (the slot's
+      deadline at the batch's entry, the wall armed per result), the
+      10 s bound NOT WEAKER (a runaway guard; the reviewer's own run
+      under load read the old bound within 8 percent of its red), the
+      comment fix ACCEPT (a ledger residual: the reference script's 28
+      patterns under the production 20 ms now have no gate but the
+      on-demand `BenchmarkKeyReference`), the stateful leg and M1's
+      placement ACCEPT. FIX-FIRST on ONE item: the lease test's startup
+      gap (between the backdate and the first lease write the run was
+      stale on every leg, and the harness's 50 ms background finisher
+      could finish it there under load); folded by the master as the
+      reviewer wrote it (the lease FIRST, then the backdate); verified:
+      non-race 3 of 3 in 0.54 s, race 2 of 2 at 4.8 s, M5 re-planted
+      red at `:119` (`$TMPDIR/mvg-lease-verify.log`). LANDED `a7cc5a14`
+      through the index, 5 paths, blobs compared. THE SONNET REVIEW IS
+      OWED on the record.)
