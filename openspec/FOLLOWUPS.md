@@ -738,15 +738,6 @@ and a lock around the seconds-long generator phase alone would not
 cover Docusaurus's own `.docusaurus` writes during the serve; the
 generators write the same bytes either way. A residual, ledgered
 with that reason; behind the open tasks.
-
-SEEN AGAIN (2026-11-29 10:10, the board's sweep after the test strategy's
-archive): a lane's demo recipe had started `./.demo/testorama serve
---insecure` at 05:27 in its clone `mv-fin` on `DEMO_PORT=18699`; the
-clone was removed under it and the server stayed, parent init, holding
-the port for 2 h 42 min. Ended by `scripts/stop-recorded-pid.sh --pid
-571730 <clone>/.demo/testorama serve`, the executable verified against
-the deleted path, TERM, gone in 0.1 s. The recipe's kill is the item.
-
 ## The triage package's fixture: a fresh migration per test, 56 percent of its cost
 
 Task 3.7's table (2026-11-29, `2b3ebb8e`): `d.Migrate` on a fresh file
@@ -852,6 +843,14 @@ That is the stale-pid class law L2 cites: a reused pid can make the
 recipe reuse a stranger's server on the fixed port. The pidfile script
 could gain a check-only mode (the exe comparison without the signal)
 for these two sites. Behind the open tasks.
+
+SEEN AGAIN (2026-11-29 10:10, the board's sweep after the test strategy's
+archive): a lane's demo recipe had started `./.demo/testorama serve
+--insecure` at 05:27 in its clone `mv-fin` on `DEMO_PORT=18699`; the
+clone was removed under it and the server stayed, parent init, holding
+the port for 2 h 42 min. Ended by `scripts/stop-recorded-pid.sh --pid
+571730 <clone>/.demo/testorama serve`, the executable verified against
+the deleted path, TERM, gone in 0.1 s. The recipe's kill is the item.
 
 ## The rig's KILL path checks only that the leader pid is alive
 
