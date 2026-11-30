@@ -1656,3 +1656,38 @@ has no instance-plane row at read time, or the view reads the wrong
 one. Nothing touched the writers since 11-20; since when it was last
 green is the fix lane's bisect. A product red in the usage view's zone;
 BLOCKED on GLM's return (17:30) for the lane, its spec first.
+
+## Finished test envs keep their planes alive for the shard's life: the plugin plane by design, the tus pool where Close never ran (2026-11-30)
+
+Read in the 40 m cut-dumps (`$HOME/.tmp-ci/dumpread.py` on
+`server-shard-1.log`) and confirmed against the single shard's stream:
+a test's env boots after its resume (0 of 119 parallel tests booted
+before the pause), so with seven tests running at the cut the 38 plugin
+drainers and 80 tus pool consumers belonged to FINISHED envs. TWO
+CAUSES, both in the server's lifecycle zone:
+
+- THE PLUGIN PLANE, by design: `initPlugins`' three goroutines and the
+  generation drainer (`routes_plugin.go:180`, `:183`, `:213` to `:215`,
+  `:232` to `:233`) end only when `Options.JobsCtx` is cancelled
+  (`WaitPluginTeardown`'s comment: "production (Background context)
+  never cancels"); `Server.Close` (`server.go:648`) never touches the
+  plane, and every test env passes Background. 38 envs' planes at the
+  cut, one per finished env.
+- THE TUS POOL, where Close never ran: the dispatcher selects on
+  `baseCtx` (`tus.go:597`), which `Close` cancels, and `Close` waits
+  `tusCloseWait` for the drain with a "did not drain" warning the
+  single shard never printed; so a live pool means its env's
+  `srv.Close()` was never called. 20 envs' pools at the cut. The class:
+  inline `httptest.NewServer(srv.Handler())` sites whose cleanup closes
+  the test server and the DB but not the server (71 sites across the
+  test files, 11 `srv.Close()` calls; by heuristic at least a dozen
+  files, `it_auth_test.go` with four sites among them).
+
+Cost: idle goroutines (a select or a channel receive), no CPU; but each
+holds its env (the server, its planes, the plugin plane's buffers) for
+the binary's life, and the single shard's RSS stayed flat at about
+150 MB to the serial phase's end, so the memory is the parallel phase's
+to show. The fix is one owner's: the plane's teardown on `Close` (or a
+test-only `JobsCtx` the env helpers cancel), and one shared env helper
+for the inline sites. BLOCKED on GLM's return (17:30) for the lane,
+its spec first; the server's lifecycle zone.
