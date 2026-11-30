@@ -896,29 +896,56 @@ func TestOrgsUsageViewOrgBound(t *testing.T) {
 		t.Fatalf("org view cards = %v — org B's project must be the only card (org A's tena-a must be absent)", ids)
 	}
 
-	// ORG VIEW, instance plane: unchanged — every project, the instance
-	// union, org_id null. The expected union is read from the ledger
-	// itself (the boot bundle seeds its own blobs — the constant is not
-	// stable, the DELTA between the two views is the assertion).
+	// ORG VIEW, instance plane: unchanged — every project, org_id null,
+	// and the ROLLUP's figures. The law here is the archived requirement
+	// "Usage snapshots and the storage analytics read": the instance
+	// plane reads the latest bucket, never the ledger live, and the
+	// ledger's changes appear only after the next pass or a manual
+	// refresh. So this leg FORCES the rollup state first — the refresh
+	// verb after its seeds — and asserts on the verb's OWN response and
+	// on the read after it, each against the ledger's union read after
+	// the refresh (the boot bundle seeds its own blobs — the constant is
+	// not stable, the figure against the ledger IS the assertion). It
+	// never reads a state that depends on whether a boot pass of the job
+	// registry (analytics-rollup, +5 s after the registry starts) wrote a
+	// bucket before the seeds: that read raced the pass and answered its
+	// pre-seed figure (fix-usage-view-instance-plane; one residual
+	// window stays, named in the change: a pass that reads the ledger
+	// before the seeds and overwrites the org row after the refresh).
+	before := time.Now().UnixMilli() // the wall clock, immediately before the refresh
+	st, body = e.admin("POST", "/api/v1/admin/usage/refresh?scope=org", nil)
+	if st != http.StatusOK {
+		t.Fatalf("operator usage refresh: %d %v", st, body)
+	}
 	var instanceUnion int64
 	if err := e.dbh.Read.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(size), 0) FROM blobs WHERE refcount > 0`).Scan(&instanceUnion); err != nil {
 		t.Fatal(err)
 	}
+	if instanceUnion <= 4000 {
+		t.Fatalf("ledger union = %d — the seeded blobs (1000+4000) must be live", instanceUnion)
+	}
+	data, _ = body["data"].(map[string]any)
+	assertInstancePlane := func(label string) {
+		t.Helper()
+		if data["org_id"] != nil {
+			t.Fatalf("%s org_id = %v, want null (instance plane unchanged)", label, data["org_id"])
+		}
+		asOf, _ := data["as_of"].(float64)
+		if int64(asOf) < before {
+			t.Fatalf("%s as_of = %d, want not earlier than %d (the wall clock immediately before the refresh): the refresh must stamp its own pass, never a boot pass's bucket nor the live fallback's 0", label, int64(asOf), before)
+		}
+		if blob := data["blob_bytes"].(float64); int64(blob) != instanceUnion {
+			t.Fatalf("%s blob_bytes = %v, want the ledger union %d (the refresh writes the org-total row from the ledger's live union at its pass)", label, blob, instanceUnion)
+		}
+	}
+	assertInstancePlane("operator usage refresh")
 	st, body = e.admin("GET", "/api/v1/admin/usage?scope=org", nil)
 	if st != http.StatusOK {
 		t.Fatalf("operator usage view: %d %v", st, body)
 	}
 	data, _ = body["data"].(map[string]any)
-	if data["org_id"] != nil {
-		t.Fatalf("operator org_id = %v, want null (instance plane unchanged)", data["org_id"])
-	}
-	if blob := data["blob_bytes"].(float64); int64(blob) != instanceUnion {
-		t.Fatalf("operator blob_bytes = %v, want the ledger union %d", blob, instanceUnion)
-	}
-	if instanceUnion <= 4000 {
-		t.Fatalf("ledger union = %d — the seeded blobs (1000+4000) must be live", instanceUnion)
-	}
+	assertInstancePlane("operator usage view")
 	cards, _ = data["projects"].([]any)
 	seen := map[string]bool{}
 	for _, c := range cards {
