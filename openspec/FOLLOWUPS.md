@@ -1722,3 +1722,75 @@ seven cores). If it fits 20 m, the recipe's env budget is re-sized by
 the CPU under race, from 24 to 14; if not, the timeout is the lever
 left, and that is the owner's (the 20 m keeps CI's failure semantics).
 The reading of 7 x 2 follows.
+
+### The 7 x 2 candidate and the diagnostic that named the cause (2026-11-30): the box is a 28 W laptop CPU whose clocks collapse under the battery's load; no shard shape fits 20 m here
+
+7 x 2 (`$HOME/.tmp-ci/frb-shape.sh 7 2`, 12:27, the box quiet): ALL SEVEN
+SHARDS cut at 1201 s, eleven reds (the lease pair, the heartbeat,
+TestCompareAdversarialIT, the rest the order-and-time class), the load
+11 to 17 on 20 logical CPUs; the tests each shard had finished at the
+cut varied 2.5x between shards (21 to 70 unfinished). So the split is
+not the lever at any count tried (4 x 6, 8 x 3, 7 x 2), and the CPU
+arithmetic (24 envs on "20 cores") was never the truth. THE DIAGNOSTIC
+(`$HOME/.tmp-ci/frb-diag.sh 7 2`, 12:49:12, -json per shard and a 5 s
+sampler; `$HOME/.tmp-ci/frb-diag-7x2/`): CPU 42 percent used and 56
+idle through the serial phase, 63 and 34 through the parallel one,
+iowait 0, disk blocks 0, no testcontainer (docker's 7 are the user's
+own); and the SAME tests 1.8x to 4.5x their alone cost from the first
+minute (TestBlobForeignOrgIs404 32.4 s for 17.8; TestLoginOwnAccount
+142.5 for 43.3; TestModeNoneLoopbackStillWorks 20.1 for 4.4), 4.1x to
+4.8x by the tenth minute (TestPluginsPepperConcurrentFirstBoot 29.2
+for 6.1). THE PROBE: that same 17.8 s test run alone under the
+diagnostic's load, pinned to an idle P-core (cpu 4): 109.5 s; pinned to
+an E-core (cpu 12): 90.9 s; both at 600 to 1000 MHz.
+
+THE BOX (`lscpu`, `/sys`): a 12th Gen Intel Core i7-1280P, a laptop
+CPU: 6 P-cores (cpus 0 to 11, two threads each, 4.7 to 4.8 GHz) and 8
+E-cores (cpus 12 to 19, one thread, 3.6 GHz), 20 logical CPUs, the
+base power 28 W; on AC; the RAPL limit 64 W long-term; the platform
+profile `balanced` (its choices low-power, balanced, performance);
+intel_pstate active, the governor powersave, the EPP
+balance_performance. Under the battery's 7 to 14 busy threads every
+CPU sat at 600 to 1100 MHz (`/proc/cpuinfo`), the package at 71 C (not
+thermal), `package_throttle_count` 8.1 million and a P-core's
+`core_throttle_count` 3.3 million since boot: the firmware's sustained
+budget under the balanced profile, not the core count, sets the
+battery's wall. The single shard (1 to 6 threads) kept its clocks (its
+per-test costs matched in both phases) and ran 906 s; the kernel also
+placed the seven single-threaded shard processes badly (two on cpu 5,
+two on one P-core's siblings, two on E-cores, ten logical CPUs idle),
+which the throttle made moot: the P-core probe was as slow as the
+E-core one.
+
+THE CONSEQUENCES. (1) The recipe's env-budget law ("SERVER_SHARDS x
+SERVER_SHARD_PARALLEL ≈ the box's env budget, 4 x 6 on 20 cores") is
+void on this box, and the 11-29 reading the ledger carried (the
+battery green in 20 m) is unverified. (2) The total work is fixed at
+full clock (shard 1: 3229 core-seconds for 176 tests, about 12,900 for
+the carve), so at the budget the box carries (about 8 full-clock
+threads) the carve's floor is about 24 m and no 20 m shape exists
+here without one of: the platform profile set to performance (the
+owner's machine setting; needs root; one 4 x 6 run on the quiet box
+then proves or refutes it), a smaller bcrypt cost in the tests
+(`PasswordBcryptCost` 12 at about 4.8 s a hash under race, one hash per
+env boot and one per login attempt: a test-only cost hook is the
+repo's lever, a spec of its own), the template database
+(`add-db-template-fixture`, the 4.4 s migrate per env), or the
+timeout (the owner's: the 20 m keeps CI's failure semantics). (3) THE
+SLOT-HELD LEG (fix-race-battery-shape task 5) is HELD on the owner's
+profile ruling: two batteries side by side are above this box's
+budget by construction (the 11-29 measurement already read them 1.3x
+slower beside a holder), so the heavy rows' ceilings cannot be proven
+here as the box stands; written so in the task, never silently; the
+master re-schedules it after the ruling. (4) The slots rule's
+arithmetic (RACE_P x slots <= ncpu/2) counts logical CPUs the box does
+not have at full clock; it stays the owner's question ("the slot count
+at two").
+
+BLOCKED, for the owner, in one question: should the box's platform
+profile be set to performance (the firmware's sustained budget, the
+speed of every battery and every lane on it), and if not, which lever
+does the battery take: the test bcrypt cost (a spec), the timeout, or
+a smaller battery? Until the ruling, the server battery's shape stays
+4 x 6 at 20 m, cutting on this box; its cuts are ledger items, never
+product reds.
