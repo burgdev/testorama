@@ -1438,3 +1438,23 @@ on the fallback's green; the confirmation closes its record); the opus
 confirmation of the lint folds' third round; the lint debt's sonnet-tier
 confirmations (mechanical, resources); the quarantine's opus spec review,
 if its long run has not returned.
+
+## Lane U's notes, for the owners they name (fix-web-red-set, 2026-11-30)
+
+- `web/tests/navRailRound3.spec.ts:154`: the TorPopover source scan pins
+  the attribute ORDER (trigger, kind, placement, the slot); a
+  behaviour-neutral reorder in `NavInfoItem.vue` would redden it. The
+  scan's nature; the nav's owner.
+- `web/tests/navRailRound3.spec.ts:127`: `toContain('.n-base-selection-placeholder')`
+  cannot see a prefix-preserving rename; the optional hardening is the
+  closing paren in the pattern. The repo's `cssBlock` is substring-based
+  everywhere.
+- `web/tests/sidebarChrome.spec.ts` on the fake clock (`shouldAdvanceTime:
+  true`, H's shape): the "not yet" reads can false-RED under 300 ms of
+  starvation, never false-green. The safer direction.
+- Q16's probe (`audit-cells.e2e.ts`) mirrors `useNameFit.measure`'s
+  private shape (`data-rung`, the 1px tolerance, the synchronous
+  write-read-restore): a changed attribute or tolerance in the engine is
+  not followed automatically, but the cell fails LOUD. `PILLS_REF` keeps
+  `audit-pills-rung2#1`: a rename would re-seed the batch on every
+  scratch server; rename it when the fixture is next re-tuned.

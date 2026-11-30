@@ -150,7 +150,7 @@ owns the box: the master says when the box is free.
       re-reviews, the folds shrinking from five items to one sentence.
       Task 1, lane U, opens by its own rule once P and H have landed;
       lanes H and X opened at 60359553.)
-- [ ] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
+- [x] 1. LANE U (P's zone), the shell's and `ui/`'s own specs (design
       5, row U's first six files; the sweep's own SHELL LANE carries
       them, since the anatomy's P task carries no red specs; it lands
       in wave 1, beside the anatomy's P; its six files are re-run on a
@@ -187,6 +187,7 @@ owns the box: the master says when the box is free.
       lands; sonnet by mutation (the fallback first, the confirmation
       owed).
 
+      (LANE U DONE 2026-11-30 at c467dc51 by a GLM lane in its clone on the landed P and H: the thirteen shell rows fixed as STALE SPECS with their mutants red at their lines, the annotations lifted, no product red and no re-quarantine. THE TASK'S CAUSE FOR THE APP LANDING WAS WRONG, corrected by the lane's reading, which the review confirmed: the route names never moved (routes.ts:96, :161); the six rows were the resolver's start_page through the prefs store (AppLanding.vue:47, since 01082288), the per-browser memory through prefs.lastProject (:53), and the auth probe (prefs.ts:391) that App.vue:695 kicks and the old spec never did. The rail's two: an unanchored indexOf matching a theme comment (App.vue:609) and the tip as TorPopover's slot since S6b. The href: the memory in the prefs store (App.vue:268). The sidebar's two: the popover engine's facts on the fake clock through pastOwnTimer. The space options: the nav_collapsed device pref. The run totals: the pill's two figures (22769b05). THE FALLBACK CODE REVIEW OF RECORD (GLM, Claude's five-hour limit being spent; the sonnet confirmation OWED at 09:00): APPROVED on the fallback, no fix-first item; twelve mutants re-planted, eleven killed at their lines, one held by its nature (a prefix-preserving class rename a substring scan cannot see); the before map re-read independently, thirteen red each with its Reason line as its first error; the owner's grep 199 to 185, never rose. The master's verification on a pristine copy: the eight files 58 passed, vue-tsc and eslint clean, the whole slice 276 files passed with the red set's six errors.)
 - [ ] 2. ZONES A1 AND A1b (design 5; they land with the anatomy's wave
       2, after tasks 1, 9, 10 and 11). A1's spec files: the two
       straddlers the anatomy names A1's, `listsScrollTables.spec.ts`
@@ -422,7 +423,7 @@ owns the box: the master says when the box is free.
       Two harness gaps ledgered: the web gate chains lint after a run
       that exits on any unhandled error; no recipe takes a file filter.)
 
-- [ ] 11. LANE U, THE UNASSIGNED (the sweep's own; THE SAME LANE AS
+- [x] 11. LANE U, THE UNASSIGNED (the sweep's own; THE SAME LANE AS
       TASK 1, one lane with two tasks, design 5's one U row; it lands
       in wave 1, beside the anatomy's P, after P whole (its map step,
       the anatomy's task 1.6) and after H: tasks 1 and 9).
@@ -459,6 +460,7 @@ owns the box: the master says when the box is free.
       the forced rung 0 (recorded); the slice's count per file; sonnet
       by mutation.
 
+      (LANE U DONE 2026-11-30 at c467dc51, the same lane: docsLinks.spec.ts's row fixed by FOUR registry entries (metrics, quality gates, spaces, web navigation), not eleven: the registry held eleven of fifteen guides pages, the task's count the spec's unmeasured one; keyed by subject under a one-sentence extension of the registry's law; the named exception on P's landed zones.md (the file stays OUT). RULED by the master on the review's reading: NOT a product red, the task's own letter routing it. echartsCore.spec.ts: no remainder (H lifted its row; three tests green). Q16 (audit-cells.e2e.ts): the law as written (the row does not overflow, expect.poll at most 1; the rung among the host's allowed 0, 1, 2; the FIRST that fits, the rung below overflowing by more than 1; every pill exactly one rendered figure reading the API counter), its quarantine lifted in the same edit, the title rewritten to the law with no rung named and no em dash; the forced-rung-0 mutant red at :249 by 201 pixels, restored and green; the shots at 390 both themes before, after and under the mutant under the lane's scratch. The fallback review: six passed with the 44px cell still expected-fail, the rung probe reading landed rung 1 with overflow {0: 201, 1: 0, 2: 0}. THE FIRST WAVE OF THE SWEEP IS COMPLETE: X, H and U landed; the owner's count 244 to 185.)
 - [ ] 12. THE CLOSEOUT (the master's record, no lane; after every task
       above is ticked). (a) THE OWNER'S GREP: `grep -rn "Owner:
       fix-web-red-set" web/tests | wc -l` reads 0 on the committed
