@@ -43,7 +43,16 @@ their pids recorded.
       isolation test grouped under corpusLimits where it has its own
       Limits) and read the truth from the files. Counts: 4 requirements,
       17 scenarios, two deltas, 7 tasks, 6 ticked. A FRESH RE-REVIEW OF
-      THE FOLD is owed.)
+      THE FOLD is owed.
+
+      (THE RE-REVIEW, 2026-11-29, opus, fresh: every item read in place
+      except two: the ledger's RESOLVED line stood six times, the fold's
+      ledger step repeating itself on each re-run of the script (one
+      copy now, by construction); and one live passage of the design
+      kept the old batch bound with lines that moved (now 10 s at
+      `engine_test.go:348` to `:350`, the spinner at `:332`). The block
+      whole, the counts, the copy laws, validate. A FOURTH SHORT
+      RE-REVIEW of the three fixes is owed.)
 - [x] 1. THE GOLDEN'S CLOCKS, AND ITS SIBLING'S (zone E1,
       `internal/script/engine_test.go`, `TestEngineMatchesSpikeGojaGolden`
       and `TestShuffledSecondPassAgrees`): the per-result wall and the

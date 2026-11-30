@@ -934,21 +934,6 @@ it, or the structural fixes. Behind the open tasks.
 RESOLVED at `a7cc5a14` (2026-11-29): fix-load-class-reds; the sonnet code
 review is owed on the record.
 
-RESOLVED at `a7cc5a14` (2026-11-29): fix-load-class-reds; the sonnet code
-review is owed on the record.
-
-RESOLVED at `a7cc5a14` (2026-11-29): fix-load-class-reds; the sonnet code
-review is owed on the record.
-
-RESOLVED at `a7cc5a14` (2026-11-29): fix-load-class-reds; the sonnet code
-review is owed on the record.
-
-RESOLVED at `a7cc5a14` (2026-11-29): fix-load-class-reds; the sonnet code
-review is owed on the record.
-
-RESOLVED at `a7cc5a14` (2026-11-29): fix-load-class-reds; the sonnet code
-review is owed on the record.
-
 From the same run (2026-11-29), each red only under the battery's
 twenty-wide `-race` load and green in the saturated Tier 1 after-run:
 (1) `TestEngineMatchesSpikeGojaGolden` (`internal/script/engine_test.go:141`,

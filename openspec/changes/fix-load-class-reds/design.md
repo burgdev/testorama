@@ -137,11 +137,11 @@ loop body (the instrumentation's one case for for, for-in, for-of,
 while and do-while together, `instrument.go:194`) in a scratch copy of
 the instrumentation, THE TEST UNMODIFIED. A removal from `while`
 bodies alone is vacuous and is not the oracle's: the spinner is
-`for (;;) {}` (`engine_test.go:268`) and `reference.js` holds zero
+`for (;;) {}` (`engine_test.go:332`) and `reference.js` holds zero
 `while` and six `for`, so both tests stay green under it. Under the
 every-loop mutant no step is counted and the spinner runs until a clock
 ends it; the widened 30 s wall lets it run, so the test fails FIRST at
-its two-second batch bound (`engine_test.go:276` to `:278`), reading
+its 10 s batch bound (`engine_test.go:348` to `:350`), reading
 `the batch took 30.0xs: the spinner sank it` (recorded); with that
 bound lifted in the same scratch copy, the kind line reads the before
 red's own line, `want breach step_budget, got result_wall` (recorded).

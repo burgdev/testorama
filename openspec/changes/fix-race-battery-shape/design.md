@@ -347,7 +347,7 @@ internal/triage 45m
   with its log, is the ceiling's READING OF RECORD, written into the
   row's reason beside the alone one. Before the founding lands, a row
   cut there is re-founded from the slot-held reading with its margin
-  (the founding is this change's, still uncommitted until task 8, the
+  (the founding is this change's until task 8, the
   landing of record: the founding's commit `44524608` came before this
   leg, and "never a row after the founding" binds later changes); after
   it lands, a
