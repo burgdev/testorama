@@ -188,6 +188,32 @@ owns the box: the master says when the box is free.
       owed).
 
       (LANE U DONE 2026-11-30 at c467dc51 by a GLM lane in its clone on the landed P and H: the thirteen shell rows fixed as STALE SPECS with their mutants red at their lines, the annotations lifted, no product red and no re-quarantine. THE TASK'S CAUSE FOR THE APP LANDING WAS WRONG, corrected by the lane's reading, which the review confirmed: the route names never moved (routes.ts:96, :161); the six rows were the resolver's start_page through the prefs store (AppLanding.vue:47, since 01082288), the per-browser memory through prefs.lastProject (:53), and the auth probe (prefs.ts:391) that App.vue:695 kicks and the old spec never did. The rail's two: an unanchored indexOf matching a theme comment (App.vue:609) and the tip as TorPopover's slot since S6b. The href: the memory in the prefs store (App.vue:268). The sidebar's two: the popover engine's facts on the fake clock through pastOwnTimer. The space options: the nav_collapsed device pref. The run totals: the pill's two figures (22769b05). THE FALLBACK CODE REVIEW OF RECORD (GLM, Claude's five-hour limit being spent; the sonnet confirmation OWED at 09:00): APPROVED on the fallback, no fix-first item; twelve mutants re-planted, eleven killed at their lines, one held by its nature (a prefix-preserving class rename a substring scan cannot see); the before map re-read independently, thirteen red each with its Reason line as its first error; the owner's grep 199 to 185, never rose. The master's verification on a pristine copy: the eight files 58 passed, vue-tsc and eslint clean, the whole slice 276 files passed with the red set's six errors.)
+      (THE SONNET CONFIRMATION OF RECORD, 2026-11-30 at 13:10, a
+      CONTINUATION: the first confirmation lane died mid-build at about
+      11:34 with its clone at 22c527c9 and no web dist; the second
+      resumed from that clone, built the dist first, and read every
+      oracle true: APPROVED, no fix-first item, the fallback's verdict
+      confirmed. The eight files 58 passed; the owner's grep 185; the
+      checker 186; the whole slice 276 files, 3751 passed, 185 expected
+      fail, 2 skipped, the red set's six errors and no stray failure.
+      FOUR MUTANTS re-planted, each killed at its line: AppLanding.vue:47
+      at appLanding.spec.ts:96; App.vue:1558 (a REAL rename, placeholder
+      to hint; a prefix-preserving one, placeholderX, survived, the one
+      the fallback held by nature) at navRailRound3:127; the metrics
+      registry entry at docsLinks:80; TorStatusCount.vue:118 at
+      runTotals:118. Q16 on JOURNEY_PORT 18785: six passed with the 44px
+      cell expected-fail; the forced first rung (useNameFit.ts:56) red
+      at :249 by 201 pixels; an EXTRA mutant, rung 1 skipped, red at
+      :270 (the FIRST that fits), the half the brief's mutant does not
+      reach. The gates green: token lint, vocabulary, design zones (422
+      files), vue-tsc, eslint on the nine files. The rulings: the
+      registry edit, the landing's cause, the sidebar fake clock (on the
+      fallback's reading, no sidebar mutant planted), the Q16 law as
+      written, the probe's coupling to data-rung noted for a later
+      cleanup, PILLS_REF's stale name kept at the re-seed's cost. Three
+      journey servers stopped by pid, nothing on 18785, the scratch
+      clone removed. THE RECORD IS CLOSED; the logs under
+      $HOME/.tmp-ci/rvu2-*.)
 - [ ] 2. ZONES A1 AND A1b (design 5; they land with the anatomy's wave
       2, after tasks 1, 9, 10 and 11). A1's spec files: the two
       straddlers the anatomy names A1's, `listsScrollTables.spec.ts`

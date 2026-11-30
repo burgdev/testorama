@@ -1794,3 +1794,16 @@ does the battery take: the test bcrypt cost (a spec), the timeout, or
 a smaller battery? Until the ruling, the server battery's shape stays
 4 x 6 at 20 m, cutting on this box; its cuts are ledger items, never
 product reds.
+
+## Lane U's sonnet confirmation of record, closed (2026-11-30, 13:10)
+
+The continuation lane (70f9f65d, sonnet, auto mode) resumed the dead
+lane's clone at 22c527c9, built the dist the first never finished, and
+read every oracle of `_work/briefs/code-review-wrs-U.md` true: APPROVED,
+no fix-first item, the fallback's verdict confirmed; four mutants killed
+at their lines (the rail's by a REAL rename; a prefix-preserving one
+survived, as the fallback held by nature); Q16 six passed with the
+forced rung red at :249 by 201 pixels and an extra skip-rung mutant red
+at :270; the gates green; three journey servers stopped by pid, the
+scratch removed. The record stands in fix-web-red-set task 1's note.
+The handover's owed item is paid.
