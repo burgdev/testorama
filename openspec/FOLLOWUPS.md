@@ -2083,3 +2083,67 @@ RUNNING: A1's fix round (2ac2f7c8), B's code review on the fallback
 in order: the sonnet confirmation of B's review; the opus confirmation
 of the env planes'; A1b's re-reviews (opus UI, sonnet code); then A1's
 and B's fix rounds' re-reviews as their rounds land.
+
+## A1's fix round done, B's fallback verdict, and the popover engine's two findings (2026-11-30, 21:00)
+
+LANE A1 FIX ROUND (GLM; the record `_work/briefs/impl-anatomy-a1.fix1.md`
+and `-fix1-full.md`; clone `fd24c119` on `eff4055e`, 10 files, all in
+A1's zone): every item of both reviews with its pin; TWELVE mutants red
+at their lines. The narrow rows two lines by the recipe
+[[status,id,meta],[title,counts]], the human title at line 2's leading
+edge, the rate never orphaned; THE MEASURED PITCH 41.89 against Cases'
+38 (3.89 over: the chip's line against a text line), the DEFAULT
+variant kept with the estimate 42 pinned at source, no host height; at
+390 two of sixteen rows are three lines by the row's own design. THE
+MASTER'S RULING: the default variant stands and the 3.89 px delta is
+recorded in the anatomy's design 5 at landing as the List chapter's
+second measured pitch; the tall variant (52 / 44) not ruled, 52 px rows
+reading taller than Cases. The status part fixed-size by the palette's
+widest word laid invisibly in its cell (refs at one x: 164 at 820, 104
+at 390); the narrow sort strip replaced by ONE control at the control
+height (32 measured) opening a TorPopover menu with SIX keys (the five
+plus Created, the default order `created:desc` having been unnamed and
+unreachable before): a ruling to record in the spec at landing; "Test
+run" in the three places with the two baselines refreshed a second
+time (227 / 236 px, under the suite's threshold, the diffs from a
+strict pass); the count absent until the first load resolves; the
+grouped narrow rows open like the flat table (Enter, Space, click),
+pinned; forty shots including the grouped list and the role cells; the
+P2s; the scale journey's two locators on the count line; the aria-sort
+off the button. Every gate green on the combined tree (fd24c119 plus
+A1b's patch: the law suite 94 passed, the zone slice 348 passed with
+the one E red, vue-tsc, eslint whole-web 0, the token lint, the
+vocabulary, the zones); the journeys 14 / 14 and 35 / 35; the visual 2
+/ 2. ITS RE-REVIEWS (opus UI, sonnet code) are owed at 23:20.
+
+B'S CODE REVIEW ON THE FALLBACK (GLM, fresh; the record
+`_work/briefs/code-review-anatomy-b.round1.md`): FIX-FIRST on two
+one-line items, every oracle and mutant otherwise green. (1) The one
+bar's placeholder advertises `status:open, testrun:…`, which B's own
+rawGrammar hook turns into a TITLE search for the literal (a silent
+zero rows, no error; and `open` is not in the defects status vocab
+`new | known | fixed | verified | invalid`): the placeholder replaced
+by words then `status==known, category==product`. (2)
+defectsTitlePass.spec.ts:17 to :19's mutant map false: the any-filter
+removal dies at tests 1 and 5, the ANY mutant at 2; the map replaced;
+the nit `status==open` to `known` at five lines. RULED: the two
+baselines' refresh stands, and the diff is NOT the anatomy alone: the
+defects-* baseline was last refreshed at `dcdd7d9c` (11-22) and NINE
+landings changed RegistryLane.vue since without refreshing it
+(81d494f2, 87b7833f, 21f196f4, 8b5dd946, the icon system's two, ...),
+so the refresh absorbs their drift too: B's record must say so. THE
+SONNET CONFIRMATION of this review is owed at 23:20. B'S FIX ROUND
+dispatched with both reviews and the widening (8241b820).
+
+THE POPOVER ENGINE'S TWO FINDINGS, one owner (P, the primitives):
+- TorPopover emits `update:open(false)` at the END of its exit fade, so
+  a fading row's deferred close clears a newly opened menu 120 ms after
+  it opened (deterministic in the browser; A1b's fix round found it and
+  guarded its host: a close honored only from the open row, pinned in
+  its spec at :1117 and in its journey).
+- TorPopover's retake path never emits `update:open` true: a v-model
+  host that closed its menu itself ends with the panel hidden and the
+  layer alive after a trigger click inside the 120 ms exit (A1's fix
+  round, its report's finding 4).
+Both are the engine's emit semantics around the exit fade; a spec of
+P's, routed, never side-fixed.
