@@ -18,6 +18,10 @@ prose there never overrides these lists.
    | E | S4 · S5 · S6 · S6b (each also waits for its named in-flight lane, DESIGN.md §9) |
    | F | S7 (alone: no other web lane, `add-web-scale` committed or paused) |
 
+   The anatomy lanes (`add-ui-page-anatomy`) open by their own waves,
+   the last section of this file; the phase-E buckets stay in force under
+   them.
+
 2. **Disjoint within a phase.** The glob sets of the slices open in one
    phase (and `add-web-scale`'s `SCALE` set) share no file.
 3. **Exactly one owner in the migration phase.** Every git-tracked
@@ -42,6 +46,12 @@ prose there never overrides these lists.
    slice's set (run by the orchestrator before each commit, with the
    lane's slice as the argument). It runs in S0 against the current
    tree and again at the start of every phase, because files appear.
+   Since `add-ui-page-anatomy` (task 1.6) the same script carries the
+   WAVE mode, `--wave <zones>`: the named zones' globs are intersected
+   over the same `web/src` files and a file two or more of them name
+   fails the run, listed with its zones (the wave rule of the anatomy
+   section, the last one below). Rule 4's multi-bucket matches stay
+   legal outside a wave.
 
 ## Phase A to D: the foundation slices
 
@@ -481,3 +491,268 @@ still points at it** (round-3 review): if `add-web-scale` ends
 owner-paused, `TreeNodeRow.vue` stays `SCALE`'s for good and still
 imports the old path, so S7 (which owns `web/**`) rewires the
 stragglers itself and only then deletes the shim.
+
+## The anatomy lanes (add-ui-page-anatomy: who owns which file when)
+
+The lanes of the page anatomy (`openspec/changes/add-ui-page-anatomy/`,
+its design 6) take their zones HERE: nine blocks, appended after the
+phase-E buckets above and after phase F. The rules of this file apply to
+them unchanged: lanes of one wave share no file; the master lands by
+strict pathspec; a lane that needs a file outside its zone routes the
+request to its owner and waits. The blocks only ADD ownership for the
+anatomy's life: no file leaves its phase-E bucket (the orphan rule reads
+the union of every block), and rule 4's sequential hand-over is why a
+file may sit in a phase-E bucket and in an anatomy block
+(`TestRunsView.vue`: S5, then P for one commit, then A1).
+
+WHY APPENDED, IN THIS ORDER (add-ui-page-anatomy task 1.2, ruling F6):
+the anatomy gate's `reachOf` (`web/tests/designLaw/scan.ts`) resolves a
+listed view to the LAST block naming it, so an anatomy block placed
+before a phase-E bucket would resolve to the phase-E bucket and make a
+lane's reach a neighbour's; among the anatomy blocks the later block is
+the current owner (`TestRunsView.vue` is P's for one commit and A1's
+after, so A1's block follows P's). The blocks are written one path per
+line: the glob grammar (rule 5) has no braces. Paths outside `web/src`
+(the lanes' specs, docs and B's Go sub-zone) are named for the record:
+both of the script's modes read `web/src` only.
+
+### The waves of this change (its phase table)
+
+| Wave | Open lanes |
+|---|---|
+| 1 | P (alone first: every lane consumes its primitives) |
+| 2 | A1, A1b and B (beside each other) |
+| 3 | A2 and C |
+| 4 | D, F and E (file-disjoint; the master may run D beside F, then E alone) |
+| the closeout | the cross-surface pass (task 5; no zone of its own) |
+
+THE WAVE RULE: lanes of one wave share no `web/src` file.
+`scripts/check-design-zones.sh --wave <zones>` (task 1.6) intersects the
+named zones' globs and fails on a shared file, naming the file and its
+zones; every lane runs it with its own wave in its gate (`just
+check-design-zones --wave <its wave>`). The mode reads `web/src` globs
+only, so a spec under `web/tests/` that names two lanes' files is
+invisible to it: each straddler has ONE owner, named in the notes below,
+and the master reads those by eye at each wave's opening. No wave names
+P, so `TestRunsView.vue` (P and A1) never reads as shared: sequential by
+design.
+
+```zone P
+web/src/components/ui/TorPageHeader.vue
+web/src/components/ui/TorPaneHeader.vue
+web/src/components/ui/TorDetailHeader.vue
+web/src/components/ui/TorFilterBar.vue
+web/src/components/ui/TorListRow.vue
+web/src/components/ui/TorSection.vue
+web/src/views/styleguide/sections/TorPageHeader.vue
+web/src/views/styleguide/sections/TorPaneHeader.vue
+web/src/views/styleguide/sections/TorDetailHeader.vue
+web/src/views/styleguide/sections/TorFilterBar.vue
+web/src/views/styleguide/sections/TorListRow.vue
+web/src/views/styleguide/sections/TorSection.vue
+web/styleguide/TorPageHeader.md
+web/styleguide/TorPaneHeader.md
+web/styleguide/TorDetailHeader.md
+web/styleguide/TorFilterBar.md
+web/styleguide/TorListRow.md
+web/styleguide/TorSection.md
+web/STYLEGUIDE.md
+web/tests/designLaw/laws.ts
+web/tests/designLaw/scan.ts
+web/tests/designLaw/migratedViews.ts
+web/tests/designSystemLaw.spec.ts
+web/tests/designSystemLaw.fixtures.spec.ts
+web/tests/ui/torPageHeader.spec.ts
+web/tests/ui/torPaneHeader.spec.ts
+web/tests/ui/torDetailHeader.spec.ts
+web/tests/ui/torFilterBar.spec.ts
+web/tests/ui/torListRow.spec.ts
+web/tests/ui/torSection.spec.ts
+web/tests/ui/torStatusChip.spec.ts
+web/tests/ui/torFullscreen.spec.ts
+web/src/lib/plural.ts
+web/tests/visual/styleguide.vis.ts
+DESIGN.md
+web/src/App.vue
+web/src/router/routes.ts
+web/src/views/TestRunsView.vue
+web/src/components/ui/TorFullscreen.vue
+web/tests/journey/attachments.e2e.ts
+openspec/changes/archive/2026-11-24-add-design-system/zones.md
+scripts/check-design-zones.sh
+scripts/ui-sheets.mjs
+justfile
+web/src/views/AppLanding.vue
+web/src/views/LoginView.vue
+web/src/views/NotFoundView.vue
+web/src/views/ProjectHomeRedirect.vue
+web/src/views/ProjectSpaceRedirect.vue
+web/src/views/BareAttachmentView.vue
+web/src/views/ReportExternalView.vue
+```
+
+P (the primitives, alone first) owns the six primitives, their sections,
+chapters and tests, the laws' files, the helper, the sheets script and
+this map. `App.vue` and `routes.ts` are P's for the topbar filter's
+removal and the route comment only; `TestRunsView.vue` is P's for ONE
+commit (the `TorFilterBar` mount with its four bindings) and passes to
+A1, whose block follows; `TorFullscreen.vue` for the fullscreen fold and
+`attachments.e2e.ts` for the quarantine it lifts (`torFullscreen.spec.ts`
+is that fold's component test). The seven shell views are P's as the
+shell owner, no work unless named: six are exempt views of the anatomy
+(`ANATOMY_EXEMPT`, each with its reason) and `NotFoundView.vue` is the
+first entry of `MIGRATED_VIEWS` (its reach is the view alone). P's `ui/` files are never in a
+view's reach (`reachOf` excepts `ui/`: the primitives are the law's
+source).
+
+```zone A1
+web/src/views/TestRunsView.vue
+web/src/components/TestRunTable.vue
+web/src/components/TestRunCard.vue
+web/src/components/runs/**
+web/src/composables/useStickyColumns.ts
+web/tests/scrollFadeOverlay.spec.ts
+web/tests/listsScrollTables.spec.ts
+web/tests/intentTokenMigration.spec.ts
+web/tests/runsFilterBar.spec.ts
+web/tests/journey/ds-runs-filter.e2e.ts
+```
+
+A1 (Test runs, the List master) owns the root `TestRunTable.vue` and
+`TestRunCard.vue` (outside the `runs/` glob) and `runs/**`. The three
+STRADDLERS are A1's by name: each names A1's and A1b's files, and both
+lanes retire the pin and the fade in them (`intentTokenMigration.spec.ts`
+names D's files too); A1b and D route their requests in them to A1. P's
+step 3 handed A1 the filter's two specs with the view (`runsFilterBar.spec.ts`
+and `ds-runs-filter.e2e.ts`). `useStickyColumns.ts` is removed when no
+table keeps it. The rest of A1's specs are its own by their names
+(`testRuns*.spec.ts`, the table specs).
+
+```zone A1b
+web/src/views/MilestonesView.vue
+web/src/components/milestones/**
+```
+
+A1b (Milestones) owns the view and `milestones/**`; its specs under
+`web/tests/` (`milestones*.spec.ts`, the table spec) minus the three
+straddlers A1 names, in which A1b routes its requests to A1.
+
+```zone B
+web/src/views/DefectsView.vue
+web/src/components/defects/**
+web/src/composables/useDefectsRoute.ts
+web/src/composables/useRegistryBulk.ts
+internal/query/fields.go
+internal/query/compile.go
+internal/triage/defects.go
+internal/query/defects_test.go
+internal/triage/defects_test.go
+```
+
+B (Defects) owns the view, `defects/**` (including `compare/**` and
+`ResultDefectLinks.vue`, which is B's and shared: A2 and E route requests
+to B) and its two composables. The Go sub-zone is B's FIRST, in the five
+files named (`fix-load-class-reds` holds the three `fts_*` files only,
+so the two sets are disjoint); no `web/src` file of B's sits in the
+checker's wave unless named above.
+
+```zone A2
+web/src/views/CasesView.vue
+web/src/views/CaseDetailView.vue
+web/src/views/CaseMetricsView.vue
+web/src/components/case/**
+web/src/components/cases/**
+```
+
+A2 (Cases and the Detail master) owns all three `Case*.vue` views (so
+`CasesView` embeds `CaseDetailView` through its `embedded` prop inside
+one zone) and the two case directories. A `MetricHistoryPanel.vue`
+change is routed to C.
+
+```zone C
+web/src/views/DashboardView.vue
+web/src/views/DashboardBoardView.vue
+web/src/views/DashboardsManage.vue
+web/src/views/DashboardsLanding.vue
+web/src/components/dashboards/**
+web/src/components/analytics/**
+web/src/components/MetricHistoryPanel.vue
+web/src/components/MetricPlot.vue
+web/src/components/MetricSparkline.vue
+```
+
+C (the Board and the Lists of the dashboards section) owns the four
+views (including `BoardWidgetView.vue`, the routed embed, under
+`dashboards/**`) and the root `Metric*` family with its panel: A2, B, E
+and F import the panel and route requests to C.
+
+```zone D
+web/src/views/CompareModeView.vue
+web/src/views/CompareEntryView.vue
+web/src/views/TestRunCompareView.vue
+web/src/views/CompareResultsView.vue
+web/src/components/report/compare/**
+```
+
+D (the compare modes) owns the four views (`CompareResultsView.vue` has
+no route of its own: the front door renders it as its page body;
+`CompareEntryView.vue` is the exempt door, D touches it only if the door's
+own status line needs the copy) and `components/report/compare/**`,
+carved out of `report/` because `CompareShell` and the pair components
+serve D's views, not the report's. D has no spec of its own among the
+straddlers: `intentTokenMigration.spec.ts` is A1's and
+`auditFixCluster2.spec.ts` is F's; D routes its requests in them to
+their owners.
+
+```zone F
+web/src/views/SettingsView.vue
+web/src/views/PreferencesView.vue
+web/src/views/StorageView.vue
+web/src/views/SpaceView.vue
+web/src/components/settings/**
+web/src/components/preferences/**
+web/tests/auditFixCluster2.spec.ts
+```
+
+F (the Settings family's headers and Storage's and Space's bodies) owns
+the four views and the two directories; `StorageView.vue` was in the
+dashboards bucket and `SpaceView.vue` is P's by the audit, and both move
+to F here for D9, once. `auditFixCluster2.spec.ts` is the wave's
+straddler (it names D's files 6 times and F's 13): F owns it, D routes
+its requests in it to F.
+
+```zone E
+web/src/views/TestRunReportView.vue
+web/src/components/report/**
+!web/src/components/report/compare/**
+```
+
+E (the report, thin and gated) owns the report's view and `report/**`
+minus `compare/**` (D's, the block above), so `RunOverviewView.vue` and
+`ResultDefectsTab.vue` are E's: kept files whose two capitalize sites E
+retires as named tasks. A lane that imports a report component routes
+the request to E.
+
+### Corrections against the phase-E buckets, with the reason
+
+| File | Phase-E bucket | Anatomy zone | The reason |
+|---|---|---|---|
+| `components/TestRunTable.vue`, `components/TestRunCard.vue` (the root) | S5 (`TestRunCard.vue`, `TestRunTable.vue` named) | A1 | outside the `runs/` glob; this map gives them an anatomy zone |
+| `components/Metric*.vue` (the root family) | S5 (`Metric*.vue`) | C | the panel is the dashboards section's; A2, B, E and F import it and route to C |
+| `views/MilestonesView.vue`, `components/milestones/**` | S5 | A1b | A1 is split into Test runs (A1) and Milestones (A1b): the virtualized table is a rebuild of its own (design 2), and Milestones is a plain table; the two lanes are file-disjoint |
+| `views/Case*.vue` (all three) | S5 (`Case*.vue`) | A2 | `CasesView` embeds `CaseDetailView`, so all `Case*.vue` sit in one zone |
+| `components/report/compare/**` | S6 (`report/**`) | D | `CompareShell` and the pair components serve D's views, not the report's; the `CompareFilterBar` stays in `components/defects/compare/` (B's directory, edited by no lane, a kept file: design 3) |
+| `views/DashboardView.vue` (route `dashboard`), `views/DashboardsManage.vue`, `views/DashboardsLanding.vue` | S6b (`Dashboard*.vue`) | C | the Projects list, the manage page and the landing (a page when the project has no board: design 9) are Lists, C's against the List anatomy |
+| `views/StorageView.vue` | S6b | F | leaves the dashboards bucket for F |
+| `views/SpaceView.vue` | S6b | F | assigned to F once (D9 for Storage and Space is one fix) |
+| `views/{AppLanding,LoginView,NotFoundView,ProjectHomeRedirect,ProjectSpaceRedirect,BareAttachmentView,ReportExternalView}.vue` | S6b, S6 | P | the shell views stay P's as the shell owner (six exempt, `NotFoundView.vue` the first migrated view) |
+| `views/CompareEntryView.vue` | S6 (`Compare*View.vue`) | D | the exempt compare door is D's |
+
+Shared files by the rules: `web/tests/designLaw/migratedViews.ts` (a lane
+adds its views, each with its `rows`: one small diff per lane, landed in
+order); a spec under `web/tests/` that names two lanes' files has ONE
+owner, named in the notes above (the `--wave` check intersects `web/src`
+globs and cannot see these); `web/tests/visual/__screenshots__/` (each
+lane refreshes its own baselines by pathspec); this file (P writes it
+once; a later correction is a spec update, never a silent edit);
+`web/STYLEGUIDE.md` (P only; the lanes add no chapter).

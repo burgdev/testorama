@@ -23,17 +23,59 @@
 # hand-over: a foundation slice's files also sit in DONE after it
 # commits) — this check does NOT fail on them.
 #
-# Usage:  scripts/check-design-zones.sh [path/to/zones.md]
-#         (or: just check-design-zones)   — ZONES_MD env works too.
-# Exit:   0 = every web/src file is zoned; 1 = orphans (or a broken
-#         setup — a missing map or a zero-bucket parse FAILS, never
+# THE WAVE RULE (add-ui-page-anatomy task 1.6; the map's anatomy section:
+# "lanes of one wave share no file"): `--wave A,B,C` intersects the
+# named zones' globs over the same tracked web/src files and fails on a
+# file that two or more of them name, listing the file and its zones.
+# The mode reads web/src globs only, so a spec under web/tests/ that
+# names two lanes' files is invisible to it: those straddlers are
+# assigned BY NAME in the map, and the master reads them by eye at each
+# wave's opening. The orphan rule runs in every mode (a wave check
+# never replaces it).
+#
+# Usage:  scripts/check-design-zones.sh [--wave <zone,zone,...>] [path/to/zones.md]
+#         (or: just check-design-zones [--wave A1,A1b,B]; the ZONES_MD env
+#         works too)
+# Exit:   0 = every web/src file is zoned (and, under --wave, no file is
+#         shared inside the wave); 1 = orphans or a shared file (or a
+#         broken setup: a missing map or a zero-bucket parse FAILS, never
 #         reads clean: an honest error is not a green run).
 set -euo pipefail
 
 DEFAULT_ZONES_MD="openspec/changes/archive/2026-11-24-add-design-system/zones.md"
-ZONES_MD="${1:-${ZONES_MD:-$DEFAULT_ZONES_MD}}"
 
 fail() { echo "check-design-zones: $*" >&2; exit 1; }
+
+# ── the arguments ────────────────────────────────────────────────────
+# `--wave <zones>` (or --wave=<zones>) selects the wave mode; the one
+# positional is the map; `--` ends the options.
+WAVE=""
+MAP_ARG=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --wave)
+            [ $# -ge 2 ] || fail "--wave needs its zones (--wave A1,A1b,B)"
+            WAVE="$2"
+            shift 2
+            ;;
+        --wave=*)
+            WAVE="${1#--wave=}"
+            shift
+            ;;
+        --)
+            shift
+            ;;
+        -*)
+            fail "unknown option: $1 (usage: check-design-zones.sh [--wave <zone,zone,...>] [path/to/zones.md])"
+            ;;
+        *)
+            [ -z "$MAP_ARG" ] || fail "one map path only (got $MAP_ARG and $1)"
+            MAP_ARG="$1"
+            shift
+            ;;
+    esac
+done
+ZONES_MD="${MAP_ARG:-${ZONES_MD:-$DEFAULT_ZONES_MD}}"
 
 [ -f "$ZONES_MD" ] || fail "zone map not found: $ZONES_MD (pass a path: scripts/check-design-zones.sh <zones.md>)"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "not a git work tree — the check walks git-tracked web/src files"
@@ -127,15 +169,18 @@ mapfile -t FILES < <(git ls-files -- web/src | sort -u)
 printf '%s\n' "${FILES[@]}" >"$TMP/files"
 
 # ── owned = union over buckets of (positive matches − own negations) ─
+# Each bucket's own set is kept too (own.<bucket>): the wave rule
+# intersects named zones, the orphan rule their union.
 : >"$TMP/owned"
 for bucket in "${!BUCKETS[@]}"; do
     pos="$TMP/pos.$bucket"; neg="$TMP/neg.$bucket"
     [ -s "$pos" ] || continue
     if [ -s "$neg" ]; then
-        grep -E -f "$pos" "$TMP/files" | grep -E -v -f "$neg" >>"$TMP/owned" || true
+        grep -E -f "$pos" "$TMP/files" | grep -E -v -f "$neg" >"$TMP/own.$bucket" || true
     else
-        grep -E -f "$pos" "$TMP/files" >>"$TMP/owned" || true
+        grep -E -f "$pos" "$TMP/files" >"$TMP/own.$bucket" || true
     fi
+    cat "$TMP/own.$bucket" >>"$TMP/owned"
 done
 sort -u "$TMP/owned" -o "$TMP/owned"
 
@@ -155,3 +200,35 @@ if [ "${#ORPHANS[@]}" -gt 0 ]; then
 fi
 
 echo "check-design-zones: ${#FILES[@]} web/src file(s) all zoned across ${#BUCKETS[@]} buckets of $ZONES_MD"
+
+# ── the wave rule (--wave <zones>): lanes of one wave share no file ───
+# Every named zone must be a block of the map (a typo is an honest
+# error, never a clean run); a file in two or more of their own sets is
+# the violation, listed with the zones that hold it.
+if [ -n "$WAVE" ]; then
+    IFS=',' read -r -a WAVE_ZONES <<<"$WAVE"
+    [ "${#WAVE_ZONES[@]}" -gt 0 ] || fail "--wave names no zone (--wave A1,A1b,B)"
+    : >"$TMP/wave.all"
+    for z in "${WAVE_ZONES[@]}"; do
+        [ -n "$z" ] || fail "--wave holds an empty zone name (write A1,A1b,B)"
+        [ -n "${BUCKETS[$z]:-}" ] || fail "--wave: no zone block named '$z' in $ZONES_MD (its blocks: ${!BUCKETS[*]})"
+        if [ -s "$TMP/own.$z" ]; then cat "$TMP/own.$z" >>"$TMP/wave.all"; fi
+    done
+    mapfile -t SHARED < <(sort "$TMP/wave.all" | uniq -d)
+    if [ "${#SHARED[@]}" -gt 0 ]; then
+        echo "check-design-zones: ${#SHARED[@]} web/src file(s) shared by the zones of wave '$WAVE': lanes of one wave share no file" >&2
+        for f in "${SHARED[@]}"; do
+            holders=""
+            for z in "${WAVE_ZONES[@]}"; do
+                if [ -s "$TMP/own.$z" ] && grep -qxF -- "$f" "$TMP/own.$z"; then holders="$holders $z"; fi
+            done
+            echo "  $f  (zones:$holders )" >&2
+        done
+        echo "  zone map: $ZONES_MD" >&2
+        echo "  the wave rule (the map's anatomy section): a file two lanes of one wave both name has ONE owner, or the lanes run in sequence; it moves to one zone of the wave by a spec update to the map, never an ignore list here." >&2
+        exit 1
+    fi
+    total=0
+    if [ -s "$TMP/wave.all" ]; then total=$(sort -u "$TMP/wave.all" | wc -l); fi
+    echo "check-design-zones: wave '$WAVE': no file shared ($total web/src file(s) across its ${#WAVE_ZONES[@]} zone(s))"
+fi

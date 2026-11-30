@@ -919,6 +919,9 @@ lint:
 # a zone bucket of the archived add-design-system map — an unowned file
 # is an orphan ("no file silently ownerless") and fails the run with
 # the map's path. Args pass through (a custom map: just check-design-zones path/to/zones.md).
+# With --wave <zones> (add-ui-page-anatomy task 1.6) the same run also
+# intersects the named zones' globs and fails on a file two of them
+# share, naming it: just check-design-zones --wave A1,A1b,B.
 [group('verify')]
 check-design-zones *args:
     @bash scripts/check-design-zones.sh {{ args }}
