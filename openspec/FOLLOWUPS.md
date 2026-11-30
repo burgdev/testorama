@@ -2002,3 +2002,19 @@ model: A1b ec8ddf39 (with the ledger's finding 4, listsMobile's
 milestones block), A1 2ac2f7c8. B's follows its code review, with the
 master-assigned widening (the `title` field in filterContexts.ts, one
 entry, its mutant red).
+
+## The fourth quota outage of the day: Claude's five-hour limit at about 19:45, resets 23:20 (2026-11-30)
+
+B's code review (sonnet, 58ff6678) died on arrival on Claude's
+five-hour limit; every other Claude verdict of the evening had landed
+(A1b's and A1's code reviews, the usage view's, the three opus UI
+reviews). The review passed to the FALLBACK (GLM, fresh context,
+93e32478) under the review-fallback profile, its first line saying so;
+THE SONNET CONFIRMATION OF B'S CODE REVIEW IS OWED at 23:20 against
+the same brief. Nothing else of Claude's is owed tonight: the fix
+rounds' re-reviews (A1b, A1, B) fall after 23:20 by their nature, and
+each takes its opus UI re-review then. The lane gate of the usage
+view's landing, running beside four lanes, reads the box's known cuts
+(internal/db at 1200 s under the load) with 37 ok so far; its result
+is ledgered when it ends, a reading of the box under load, not of the
+change.
