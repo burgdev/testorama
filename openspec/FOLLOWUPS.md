@@ -1835,3 +1835,42 @@ Claude lanes'), the usage view 4414efce, the env planes 40514888. A1
 committed its dead lane's work in place as 68101c03 within its first
 minute and was diffing against the branch; the usage view lane was
 into its bisect at once. No limit error on any first turn.)
+
+## Lane A1b's continuation done (2026-11-30, 17:50): the rulings, and three findings for their owners
+
+Clone `/home/tobias/.tmp-ci/lane-a1b` at `31065d40` (the dead lane's
+seven files committed in place as 74451174 and rebased clean, plus the
+continuation's one fix), the patch `A1b.patch` (7 files, +1742 / -772),
+the report `_work/briefs/impl-anatomy-a1b.report.md`. Every gate green
+on the rebased tree; its four journeys pass; 13 law mutants red at
+their lines; the owner's grep 185 to 185 (A1b carries no red row). THE
+MASTER'S RULINGS: finding 1 ACCEPTED (the row menu's hand-rolled
+`.pop.menu` was a second surface floating 30 px below TorPopover's
+collapsed panel; the content now in TorToolbarMore's grammar, the
+primitive owning the surface, two pins and three mutants); finding 4
+(`listsMobile.e2e.ts:162` asserts the milestones scroller the law
+retired) rides A1b's fix round after the reviews; finding 5 (the three
+straddlers `listsScrollTables.spec.ts:173`, `:208`, `scrollFadeOverlay.spec.ts:27`)
+sent to A1 as its zone's rows. Reviews dispatched: sonnet for the code
+(ce7d8851), opus for the UI (7cd1d333). FOR THEIR OWNERS, deferred with
+the lane's wording:
+
+- The Unassigned lane's own table below 1024 (`UnassignedRunsLane.vue`,
+  `<table class="tbl">`): at 390 it clips the Created and Assign columns,
+  the assign verb off-screen. 2.A1b's letter names only the lane's empty
+  state and `migratedViews.ts` does not name it a rows file, but it sits
+  in a List body under R-U6. Pre-existing; a task of its own or a
+  widening of 2.A1b. The anatomy's owner.
+- The two-digit year in the dates column (`MilestonesTable.vue`
+  `dateLine()`: `absTime(m.startsAt).slice(0, 10)` gives "Nov 16, 20"):
+  pre-existing on the before cell, outside the anatomy's letter. The
+  milestones surface's owner.
+- The sweep cannot open the row menu: its inventory keys
+  `milestone-menu-${name}` and `milestone-trigger` stay "missing" in the
+  before and the after though `triggersSeen` lists both; no run has an
+  `open-milestone-menu-*` cell and the role phase shoots no milestones
+  cell. The audit's owner.
+- The page description (130 characters) is clamped by
+  `TorPageHeader.vue:241` to one line of 72ch at every width, its second
+  sentence behind the help trigger: the copy or the clamp, the opus UI
+  review's ruling (finding 2).
