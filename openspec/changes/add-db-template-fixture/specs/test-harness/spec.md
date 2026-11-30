@@ -29,8 +29,9 @@ never the first asking test's, and the copy SHALL be refused when the
 file it would write exists: the ask SHALL fail naming the path and
 SHALL write nothing over it. A package routed to the template SHALL
 open no fresh migration in its tests, except a migration-path test, a
-no-schema test or a baseline-copy test, each named in its lane's
-zone.
+no-schema test, a baseline-copy test or an internal test of the
+package the helper imports (a `package db` file, which Go refuses to
+wire to the helper), each named in its lane's zone.
 
 #### Scenario: The first test asks
 
@@ -113,7 +114,9 @@ zone.
 
 - **WHEN** a test of a routed package opens a fresh file and migrates
   it, and the test is not named in its lane's zone as a migration-path
-  test, a no-schema test or a baseline-copy test
+  test, a no-schema test, a baseline-copy test or an internal test of
+  the package the helper imports (a `package db` file, which Go
+  refuses to wire to the helper)
 - **THEN** the review returns a fix verdict naming the test
 
 ### Requirement: A database fixture's template is removed on every exit path

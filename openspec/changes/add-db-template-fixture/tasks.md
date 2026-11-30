@@ -14,15 +14,16 @@ lanes 1 and 2 run together (tasks 2 and 4); lane 3 (task 5) starts
 when one of them has landed, and its readings come before its
 routing; task 3, THE READING THAT DECIDES, is BLOCKED on task 2's
 after and leaving readings and edits nothing; the docs (task 6) wait
-their turn, FIFTH in the page's order; the manifest
+their turn, FOURTH in the page's order; the manifest
 (`scripts/test-heavy.txt`) is the master's at each landing (design 9):
 a lane records its leaving reading and touches no manifest. THE ORDER
 AGAINST THE SIBLING (`fix-race-battery-shape`, the justfile's owner;
-design 10): steps (a) to (c) of each lane may run before it lands;
-step (d), the leaving reading, and the master's manifest edits wait
-for it; a package the sibling did not found a row for has no leaving
-reading, and its after reading closes its task. A reading wants a
-quiet box: a leaving reading holds both slots, so no vitest lane and
+design 10): steps (a) to (c) of each lane may run before it landed (it has);
+step (d), the leaving reading, and the master's manifest edits
+waited for it; it has landed, so (d) is open; a package the sibling
+did not found a row for has no leaving reading, and its after
+reading closes its task. A reading wants a quiet box: a leaving
+reading holds both slots, so no vitest lane and
 no Playwright lane runs beside any reading; and a lint lane (the lint
 debt's zones Z4, Z5 and Z7 cover these packages' tests) takes none of
 this change's named files while its lane is open. A BEFORE red is
@@ -76,6 +77,29 @@ edited by any task.
       the SQLite callers reach a copy with none, task 7's oracle the
       tie-breaker. THE OPUS REVIEW IS OWED on the record against
       _work/briefs/spec-review-db-template.md.)
+
+      (THE FALLBACK REVIEW OF RECORD, 2026-11-30, Claude's five-hour limit
+      being spent until 04:00: the fallback's approval and its eight folds
+      CONFIRMED; the fixture's contract, the lane order and the zone map,
+      the usage_perf citations, the delta and the copy laws CONFIRMED
+      (56 citations checked, 89 migration sites mapped). FIX-FIRST on
+      three items, folded by a GLM round and the master: (1) THE IMPORT
+      CYCLE IN TEST, a mechanism no earlier round saw: Go refuses an
+      internal test file's import of a package that imports the package
+      under test, and the helper imports internal/db by R-T3, so the
+      seven package db files cannot reach the template; a fourth
+      exception class, zone D routed down to its two package db_test
+      files (one helper, four tests), the delta's clause widened, the
+      bar's share counted over the routable tests, the risk listed;
+      (2) the dated facts the sibling's landing made false, re-dated
+      (five rows, RACE_P 5, the evidence leg's readings), and the
+      master's fold of the round's leftovers: the callers as the code
+      has them, busy_test.go named internal-test where section 6
+      counted it routed, the green run's 60 m restored, the page's
+      order FOURTH with the quarantine's paragraph landed; (3) one cite
+      re-pointed at its heading (test-strategy.md:638 at HEAD). The opus
+      confirmation is OWED on the record at 04:00; a fresh fallback
+      re-review of the round is owed first.)
 - [ ] 1. THE HELPER (zone H, `internal/testutil/dbtemplate/` only;
       design 2 to 7): the package with `Copy(t, dir, name) string` and
       `Remove() error`; under `sync.Once`, in this order: the sweep of
@@ -201,8 +225,9 @@ edited by any task.
 - [ ] 4. LANE 2, AUTH AND INGEST (zones A and I; design 10; runs
       beside lane 1, two at a time): per package, (a) THE BEFORE
       READING (the alone command under 60 m, the sibling lane's
-      ceiling, never 30 m: no alone `-race` reading exists for either
-      package; the slot; the probe lines; the 3.7 method; no bar: the
+      ceiling, never 30 m: the sibling's evidence leg read both (13.9
+      and 15.2 min); this change's before reading is the ceiling's
+      basis; the slot; the probe lines; the 3.7 method; no bar: the
       serial manifest names the fixture as their cost); (b) THE
       ROUTING: auth's `testDB` (`store_test.go:14`) and a new
       `dbtemplate_main_test.go` carrying the `TestMain` of the
@@ -228,26 +253,31 @@ edited by any task.
       THE ROWS, as task 2 says, per package.
 - [ ] 5. LANE 3, DB, QUERY AND OPS (zones D, Q and O; design 8 and 10;
       starts when task 2 or task 4 has landed): (a) THE THREE BEFORE
-      READINGS first, each the alone command under 60 m (no alone
-      `-race` reading exists for them; never 30 m) in a hand-taken
-      slot, quiet by the probe lines, the 3.7 method; THE BAR (a tenth of the package's quiet
+      READINGS first, each the alone command under 60 m (the sibling's
+      evidence leg read ops 12.7 min alone, db's quiet sweep 876 s and
+      no query reading; this change's before readings are the ceilings'
+      basis; never 30 m) in a hand-taken slot, quiet by the probe
+      lines, the 3.7 method; THE BAR (a tenth of the package's quiet
       wall time, stated before the readings) decides per package:
       ROUTED at a tenth or more, RECORDED AND NOT ROUTED below it, the
       table in the note and, if the package is cut at 20 m, carried to
       the owner as the advice's "what would change my mind" (its cost
       is its own fixture's, a change of its own). (b) THE ROUTING of
       each admitted package, its exceptions untouched and named by
-      class (design 10). Db, ROUTED: `newAnalyticsTestDB`,
-      `newMilestoneTestDB`, `busyTestDB` (`busy_test.go:79`),
-      `runTenancySchemaGates` (`orgs_stamp_test.go:328`, its `Migrate`
-      kept for the Postgres caller at `:518`) with its SQLite callers
-      `TestSQLiteBINARYOrderingForIDs` (`:463`),
-      `TestTenancySchemaGatesSQLite` (`:505`) and
-      `TestDefaultOrgIDMatchesMigrationLiteral` (`:575`),
-      `TestFinishJobOwnerGuard` (`db_test.go:71`),
-      `backfill_messages_test.go`, `storage_v2_test.go`,
+      class (design 10). Db, ROUTED, its `package db_test` files
+      alone: `runTenancySchemaGates` (`orgs_stamp_test.go:328`, its
+      `Migrate` kept for the Postgres caller at `:518`) with the SQLite
+      test that calls it, `TestTenancySchemaGatesSQLite` (`:505`), and
+      the two that migrate inline beside it,
+      `TestSQLiteBINARYOrderingForIDs` (`:463`) and
+      `TestDefaultOrgIDMatchesMigrationLiteral` (`:575`), and
       `TestDefectsAttachCostSQLite` (`defects_attach_cost_test.go:311`);
-      NEVER, MIGRATION-PATH: `db_test.go:13` (`TestMigrateSQLite`),
+      NEVER, INTERNAL-TEST (the helper imports `internal/db`:
+      `import cycle not allowed in test`): `newAnalyticsTestDB`,
+      `newMilestoneTestDB`, `busyTestDB` (`busy_test.go:79`),
+      `TestFinishJobOwnerGuard` (`db_test.go:71`),
+      `backfill_messages_test.go`, `storage_v2_test.go`;
+      MIGRATION-PATH: `db_test.go:13` (`TestMigrateSQLite`),
       `upgrade_00025_test.go:31` (`TestRequirementSourcesFreshInstall00025`),
       `migrate_specimen_test.go:14` (`TestMigrateSpecimenCopy`),
       `orgs_stamp_test.go:637` (`TestMigrationUpDownUpCycle`), the
@@ -285,9 +315,9 @@ edited by any task.
       the digest, the copy, the removal through `TestMain`), the
       readings that let a row leave, and the readings of this
       change's rows with their logs; this change's own paragraph lands
-      FIFTH among the changes in flight (after `fix-lint-gate`,
-      `fix-race-battery-shape`, `fix-load-class-reds` and
-      `quarantine-web-red-set`), so the task waits its turn if another
+      FOURTH among the changes in flight (after `fix-lint-gate`,
+      `fix-race-battery-shape` and `fix-load-class-reds`; the
+      quarantine's paragraph is on the page), so the task waits its turn if another
       holds the page; `DEVELOPMENT.md`'s battery rows say the same in
       a clause (the race suite's sweep gains nothing new to run; the
       heavy packages named are fewer or none). ORACLE: `just docs build`

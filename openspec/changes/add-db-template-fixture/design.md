@@ -6,7 +6,7 @@ Q14 (step 3 and its "what would change my mind"), written for the
 owner's delegation "Keep finishing all open tasks, use opus advisor if
 u have questions." (verbatim). The standing order at the head of
 `openspec/FOLLOWUPS.md` governs the landing. This is the advice's step
-3: `fix-race-battery-shape` (step 1, in flight) bounds the battery and
+3: `fix-race-battery-shape` (step 1, landed) bounds the battery and
 founds the manifest this change owns and empties; `fix-load-class-reds`
 (step 2, in flight) fixes the reds under load; the composite index for
 the seed scan (step 4) is a change of its own. This change touches no
@@ -98,9 +98,15 @@ Ingest's `newHideEnv` (`hide_test.go:35`) and `blobPlaneLanded`
 `newTestRefresher` (`usage_refresh_test.go:118`) reach `openOpsDB`.
 A derived helper needs no edit: it follows its root.
 
-THE EXCEPTIONS, which are not this fixture's to route: three classes,
+THE EXCEPTIONS, which are not this fixture's to route: four classes,
 each named in its lane's zone (section 10), and a lane routes none of
-them. A MIGRATION-PATH test's SUBJECT is the migration path itself: it
+them. AN INTERNAL TEST OF `internal/db`: Go refuses an internal test
+file's import of a package that imports the package under test
+(`import cycle not allowed in test`), and the helper imports
+`internal/db` by R-T3, so a `package db` file cannot reach the
+template and keeps its fresh migration; the class is `internal/db`'s
+alone, no product file of it importing any other lane package.
+A MIGRATION-PATH test's SUBJECT is the migration path itself: it
 needs the path, not a copy of its result. A NO-SCHEMA test opens a file
 to test the pool or the one-shot pass, and migrates nothing, or
 migrates as its subject. A BASELINE-COPY test opens a copy of an
@@ -167,11 +173,10 @@ change that makes it hold shows it green in the parallel sweep under
 the rig.
 
 `scripts/test-heavy.txt` (the race batteries; the sibling's ruling
-R-S3) is, at this writing, its header alone: the sibling's task 4
-founds its rows from its task 2's readings (a package cut at 20 m at
-the measured `RACE_P` on a quiet box with the second slot held; the
-prior: triage 45m, auth and ingest 25m, db, ops and query as
-measured). Its law, in its header: the list only shrinks; "a row is
+R-S3) carries the five rows the sibling's task 4 founded (triage 45m,
+auth 25m, ingest 25m, ops 25m, query 25m; db is not a row, the
+sibling's design 4.4), each with its reading and its owner. Its law,
+in its header: the list only shrinks; "a row is
 removed by the change that makes the package finish under 20 m at
 RACE_P on a quiet box with the slot held"; "The owner of the list is
 add-db-template-fixture, the once-migrated template database copied
@@ -183,9 +188,10 @@ fail the battery before any test runs.
 The test strategy's 3.7 reading is this change's BEFORE for triage:
 36.3 minutes under `-race` on a quiet box, 366 tests green; under the
 rig 51 of 366 finish in 20 m; the fixture at 4.6 to 5.8 s per test is
-56 percent (210 tests in the 5 to 6.5 s cluster). For the other five
-packages no alone reading exists yet: their before readings are this
-change's tasks (section 8).
+56 percent (210 tests in the 5 to 6.5 s cluster). For query no
+alone reading exists yet, and auth, ingest and ops were read by the
+sibling's evidence leg (section 8); their before readings are this
+change's tasks.
 
 ## 2. The mechanism: the template's lifecycle per binary (RULING R-T1)
 
@@ -380,8 +386,9 @@ helper in any product file.
 - A TEST THAT OPENS A SECOND CONNECTION ON THE FILE (the ingest
   foreign-writer shape, `busy_attachment_test.go:59`,
   `busy_retry_test.go`, the ops `busyPair`; the db `busy_test.go`'s
-  foreign writer) opens it on the copy's path, as it opened it on its
-  fresh file's: `Copy` returns the path, the test owns it.
+  foreign writer is `package db`, INTERNAL-TEST and never routed, design
+  10) opens it on the copy's path, as it opened it on its fresh file's:
+  `Copy` returns the path, the test owns it.
 - A TEST THAT NEEDS THE PATH WITHOUT A NAME OF ITS OWN passes any
   name; the helper does not care. The copy's `-wal` and `-shm` files
   are created beside it by the first open (the copy's header says
@@ -471,10 +478,10 @@ BEFORE the run and its last line the same AFTER it, the kernel's load
 average beside each as information. THE QUIET FACT IS THE PROBE, NOT
 THE LOAD AVERAGE (R6 as finally ruled: a measurement that needs a quiet
 box states its precondition as a probe's refusal, the strategy page's
-section on the scale family, `docs-site/docs/developers/test-strategy.md:621`).
-The load average lags a rig by a minute, the ruling the strategy's
-task 3.8 recorded when it chose the probe independent of the path
-under test, read before the leg and again after it
+section 'The scale family's quiet precondition' (`test-strategy.md:638`
+at HEAD). The load average lags a rig by a minute, the ruling the
+strategy's task 3.8 recorded when it chose the probe independent of the
+path under test, read before the leg and again after it
 (`openspec/changes/archive/2026-11-29-add-test-strategy/tasks.md:520`).
 The house's probe is `cpuBusy()` of `cmd/testorama-srv/startup_test.go:163`
 over `quietWindow`, 200 ms (`:153`), the form the rig's report line
@@ -496,12 +503,14 @@ triage's before reading runs under 60 m, 1.65x its measured 36.3 min
 (3.7's reading); its after reading and its suite's green run under
 45 m, the manifest's own margin for the package (36 min times 1.25,
 `scripts/test-heavy.txt`'s example row), which the expected 22 min
-sits under at about half. Auth, ingest, db, query and ops have NO
-alone `-race` reading: every reading of theirs, before and after, and
-the suite's green run, take the sibling lane's 60 m, never 30 m (a
-ceiling with no measured quiet time behind it is a multiple of
-nothing); once a package's before reading exists, its after reading's
-ceiling is 1.25x that reading, written in the task's note.
+sits under at about half. The sibling's evidence leg read auth 13.9
+min, ingest 15.2 min and ops 12.7 min alone, db's quiet sweep 876 s
+and no query reading (`$TMPDIR/frb-quiet.log`, the manifest's rows);
+this change's own before reading, with its probe lines, stays the
+basis of each after reading's ceiling, 1.25x once written in the note,
+60 m until then: the suite's green run takes 60 m until the note is
+written, never 30 m, a ceiling that is a multiple of nothing being no
+margin.
 
 THE LEAVING READING (per package, once): the manifest's own letter
 for a row's removal: the package finishing under 20 m at `RACE_P` on a
@@ -519,11 +528,11 @@ HOLDS BOTH SLOTS, the battery's and its holder's, and its log carries
 the same probe lines before and after: so no vitest lane, no
 Playwright lane and no other reading runs beside it (a leaving
 reading beside a web lane is a saturated box, not the promise's), and
-the alone readings want the quiet box for the same reason. IT WAITS
-FOR THE SIBLING: it needs the measured `RACE_P` (the justfile still
-reads `<the measured default>`, `justfile:358`), the heavy step and the
-founded rows (`scripts/test-heavy.txt` is untracked at this writing,
-its header alone). A package the sibling did not found a row for has
+the alone readings want the quiet box for the same reason. IT WAITED
+FOR THE SIBLING, which has landed (`RACE_P` measured at 5,
+`justfile:361`; the heavy step; five rows founded): step (d) is open
+to every lane from its start, and db, which has no row, has no leaving
+reading. A package the sibling did not found a row for has
 no leaving reading, nothing being there to remove, and its after
 reading closes its task (design 10).
 
@@ -536,7 +545,14 @@ RECORDED with its table and NOT ROUTED (the template would cut
 nothing a next reading could tell, and the lane does not edit a
 helper for a rounding), and its table goes to the owner as the
 advice's "what would change my mind" if the package is cut at 20 m:
-then its cost is its own fixture's, a change of its own. Auth and
+then its cost is its own fixture's, a change of its own. THE SHARE
+IS COUNTED OVER THE TESTS THE LANE CAN ROUTE: a package's routable
+share is the cluster's routable tests times the cluster's mean, over
+the wall time, and that is the share the bar reads, since an
+unroutable test's migration is cut by nothing this change does. Db's
+routable set is four tests of its forty-six (design 10, the cycle's
+ruling), so its table names both numbers, the cluster's share and the
+routable share. Auth and
 ingest (lane 2) are routed without a bar: the serial manifest already
 names the fixture as their cost. Triage (lane 1) is routed on 3.7's
 reading.
@@ -589,17 +605,19 @@ proposal's Impact, true of every task).
 
 THE ORDER (the advice): lanes 1 and 2 run together, two at a time;
 lane 3 starts when one of them has landed; its readings come first.
-THE ORDER AGAINST THE WORK IN FLIGHT (`fix-race-battery-shape`, the
-justfile's owner): steps (a) to (c) of each lane (the before reading,
-the routing, the after reading) may run BEFORE the sibling lands; they
+THE ORDER AGAINST THE SIBLING (`fix-race-battery-shape`, the
+justfile's owner, landed): steps (a) to (c) of each lane (the before
+reading, the routing, the after reading) may run before the sibling
+landed, and it has; they
 need `just testf`, a hand-taken slot and a quiet box, none of which
 the sibling edits. Step (d), the leaving reading, and the master's
-manifest edits WAIT for it (design 8: the measured `RACE_P`, the heavy
-step and the founded rows). A package the sibling did not found a row
-for has no leaving reading, and its after reading closes its task.
-Every reading wants a quiet box: a leaving reading holds both slots,
-the battery's and its holder's, so no vitest lane and no Playwright
-lane runs beside any reading. THE LINT LANES: the lint debt's zones Z4
+manifest edits waited for it; it has landed, so (d) is open (design
+8: the measured `RACE_P`, the heavy step and the founded rows). A
+package the sibling did not found a row for has no leaving reading,
+and its after reading closes its task. Every reading wants a quiet
+box: a leaving reading holds both slots, the battery's and its
+holder's, so no vitest lane and no Playwright lane runs beside any
+reading. THE LINT LANES: the lint debt's zones Z4
 (`internal/query`, `internal/snapshot`), Z5 (`internal/triage`,
 `internal/importfmt`) and Z7 (the rest: auth, ops and db among them;
 the advice's LINT (d)) cover these packages' test files, so a lint
@@ -635,24 +653,27 @@ master's).
   evidence seeder writes the database the owner asked for, into the
   owner's directory; that database is the product of the test, not a
   fixture.
-- ZONE D, db, lane 3 (task 5), admitted by its reading. ROUTED, four
-  helpers and eleven tests: `analytics_test.go` (`newAnalyticsTestDB`),
-  `milestones_test.go` (`newMilestoneTestDB`), `busy_test.go`
-  (`busyTestDB`), `orgs_stamp_test.go` (`runTenancySchemaGates` at
-  `:328`, whose `Migrate` stays for its Postgres caller at `:518`;
+- ZONE D, db, lane 3 (task 5), admitted by its reading. ROUTED, one
+  helper and four tests, all in its `package db_test` files:
+  `orgs_stamp_test.go` (`runTenancySchemaGates` at `:328`, whose
+  `Migrate` stays for its Postgres caller at `:518`;
   `TestSQLiteBINARYOrderingForIDs` at `:463`;
   `TestTenancySchemaGatesSQLite` at `:505`, which opens its file at
   `:507` and reaches the migration through that root; and
-  `TestDefaultOrgIDMatchesMigrationLiteral` at `:575`), `db_test.go`
-  (`TestFinishJobOwnerGuard`, its open at `:71`, the file's one routed
-  test), `backfill_messages_test.go` (`TestMessageSearchBackfill`,
-  `TestMessageSearchBackfillResume`), `storage_v2_test.go`
-  (`TestStorageV2ViewContract`, `TestStorageV2TieBreakParity`,
-  `TestStorageV2Backfill`, `TestStorageV2BackfillResume`),
+  `TestDefaultOrgIDMatchesMigrationLiteral` at `:575`),
   `defects_attach_cost_test.go` (`TestDefectsAttachCostSQLite` at
   `:311`; its Postgres twin at `:328` untouched), and a
   `dbtemplate_main_test.go` (`TestMain`). NOT ROUTED, the exceptions by
-  class. MIGRATION-PATH: `db_test.go:13` (`TestMigrateSQLite`),
+  class. INTERNAL-TEST (`import cycle not allowed in test`: the helper
+  imports `internal/db`, R-T3): `analytics_test.go`
+  (`newAnalyticsTestDB`), `milestones_test.go` (`newMilestoneTestDB`),
+  `busy_test.go` (`busyTestDB`), `db_test.go:71`
+  (`TestFinishJobOwnerGuard`), `backfill_messages_test.go`
+  (`TestMessageSearchBackfill`, `TestMessageSearchBackfillResume`) and
+  `storage_v2_test.go` (`TestStorageV2ViewContract`,
+  `TestStorageV2TieBreakParity`, `TestStorageV2Backfill`,
+  `TestStorageV2BackfillResume`). MIGRATION-PATH: `db_test.go:13`
+  (`TestMigrateSQLite`),
   `upgrade_00025_test.go:31` (`TestRequirementSourcesFreshInstall00025`),
   `migrate_specimen_test.go:14` (`TestMigrateSpecimenCopy`),
   `orgs_stamp_test.go:637` (`TestMigrationUpDownUpCycle`, a goose
@@ -692,9 +713,10 @@ master's).
   landing.
 - ZONE C, the docs (task 6): `docs-site/docs/developers/test-strategy.md`
   (the manifest's section gains the template's paragraph; this
-  change's own paragraph lands FIFTH among the changes in flight:
-  after `fix-lint-gate`, `fix-race-battery-shape`, `fix-load-class-reds`
-  and `quarantine-web-red-set`; the task waits its turn if another
+  change's own paragraph lands FOURTH among the changes in flight:
+  after `fix-lint-gate`, `fix-race-battery-shape` and
+  `fix-load-class-reds` (the quarantine's paragraph is on the page); the
+  task waits its turn if another
   holds the page), `DEVELOPMENT.md` (the battery rows).
 
 THE HAND-OFF OF `usage_perf_test.go` (2026-11-29): `fix-ops-budget-race-pin`
@@ -806,7 +828,7 @@ task (the pipeline law).
   `just test-saturated` this change does not schedule; a follow-up.
 - THE PACKAGES OUTSIDE THE SIX: they fit the sweep; a follow-up.
 - TIER 1 AND ITS RECIPES, THE JUSTFILE, THE RIG: untouched. The
-  justfile is the sibling's file until it lands; this change needs no
+  justfile was the sibling's file until it landed; this change needs no
   recipe (a reading goes through `just testf` and a hand-taken slot).
 - TRIAGE'S SHARDING: a change of its own (section 9), its zone the
   justfile and a `ci-release` delta of its own; this change edits no
@@ -852,6 +874,10 @@ task (the pipeline law).
   packages without the tag, so the driver is linked; in a `-tags srv`
   run the helper fails as any SQLite open there does ("unknown
   driver"), never silently.
+- AN INTERNAL TEST OF `internal/db`: Go refuses the cycle in test and
+  the helper imports `internal/db` (R-T3); the six `package db` files
+  keep their fresh migration, named in zone D, and the lane's reading
+  counts db's routable share over its four routable tests.
 
 ## 15. Open questions
 
