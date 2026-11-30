@@ -32,7 +32,7 @@ code drift to `2cacb53e`) and is re-read by task 1.
   on `p.runCtx.Done()`, `:251`, and only runs when a provider is
   configured, `:246`). The analytics loop is not in the source; it is
   the same asymmetry, found by the reading the source asked for, and
-  it is carried as a ruling (section 3, R-E3), never silently.
+  it is carried as a ruling (section 2, R-E3), never silently.
 
 ### 1.2 The plugin plane's goroutines and their ends
 
@@ -173,13 +173,23 @@ Deriving all of them through one helper at `:414`, `:507` and `:568` is
 carried to the owner as a follow-up question (section 6, Q-E5), not
 built here.
 
-THE RELOAD GUARD (review item 3). A config reload racing `Close` must
-not start a host after `Close` returned. `rebuildPlugins`
-(`routes_plugin.go:472`) takes `rebuildMu` first (`:463`); the rebuild
-returns EARLY, under `rebuildMu`, when the lifecycle is over:
-`p.runCtx.Err() != nil || s.baseCtx.Err() != nil` (the second term
-because the `AfterFunc` runs `cancelRun` in its own goroutine, a moment
-after `s.stop()`, so `runCtx` alone has a window). The idle watcher
+THE RELOAD GUARD (review items 3, round 2). A config reload racing
+`Close` must not start a host after `Close` returned. `rebuildPlugins`
+(`routes_plugin.go:462`) takes `rebuildMu` first (`:463`). THE PLACEMENT:
+the rebuild re-checks `p.runCtx.Err() != nil || s.baseCtx.Err() != nil`
+under `rebuildMu` AFTER the previous generation's reap (`<-rt.done`,
+`routes_plugin.go:481`) and BEFORE `ensurePluginTokens` (`:504`), the
+first write and spawn (and before the off branch's writes at `:484`
+to `:492`); an entry check may be added, never instead. A check only at
+the top fails: a reload that passed it before `Close` blocks in
+`<-rt.done` (up to 30 s while the old generation stops), `Close` runs
+and returns (the old watcher sees `runCtx` done, the drainers stop,
+`planeDone` closes), and the reload then resumes into
+`ensurePluginTokens` and `startPluginRuntime`: it loads a host, attaches
+transforms and spawns processes after `Close` returned, its teardown
+rows going to a drainer that has already exited. The check is on both
+terms because the `AfterFunc` runs `cancelRun` in its own goroutine, a
+moment after `s.stop()`, so `runCtx` alone has a window. The idle watcher
 (`:232` to `:239`) takes `rebuildMu` BEFORE it reads `p.runtime`, so
 the guard's check and a generation's publish are ordered with the
 watcher's decision (an attached runtime is stopped by its own watcher,
@@ -190,9 +200,11 @@ watcher, the runtime watcher and a mid-swap rebuild: each reaches
 `stopAuditDrainer`, so `planeDone` closes. The `OnReload` hook
 (`:243` to `:247`) stays registered (the config manager has no
 unregister); the guard makes it inert after `Close`. THE PIN: a test
-that closes the server, then drives a reload that would enable plugins
-(API or the hook directly), and asserts no host loaded, no process
-spawned and no generation attached.
+that boots with plugins off, calls `Close`, calls `onPluginsReload`
+directly, then asserts `!p.everRan && p.runtime == nil` (no host loaded,
+no process spawned, no generation attached); it fails deterministically
+when the guard is removed. The pin cannot tell a top check from the
+placement above, so the code review (task 4) checks the placement.
 
 `Close` then WAITS, bounded, for the plane: after the tus pool's wait,
 `select { case <-s.WaitPluginTeardown(): case <-time.After(
@@ -290,28 +302,40 @@ THE LAW'S PIN (static, in the manner of the design system's L-laws,
 `web/tests/designSystemLaw.spec.ts`): one Go test in `internal/server`
 parses the package's `*_test.go` files with `go/parser` and fails when
 a function constructs a server and does not close it. THE CONSTRUCTORS
-(review item 4): every function of the package's non-test files that
-returns a `*Server` by calling `New`, so the set is `New`,
-`NewWithOptions` and `NewWithVersions` (which calls `New`,
-`versioning.go:46` to `:48`, so it starts every plane: its sites are
+(review item 4): `NewWithOptions` and every function of the package's
+non-test files that returns a `*Server` through it, transitively (`New`,
+`server.go:224-225`, which calls `NewWithOptions`, `:230`;
+`NewWithVersions`, `versioning.go:46-48`, which calls `New`), so the set
+is `New`, `NewWithOptions` and `NewWithVersions` and it starts every
+plane (the sites of the last are
 `it_auth_test.go:352` and `it_version_test.go:87`, both unclosed),
 qualified (`server.`) or not; task 3 derives the set from the source,
 never from this list, so a new constructor is caught. THE LAW ACCEPTS,
 for a construction assigned to a variable `v`, exactly two things:
 
 - (a) in the function that constructs it, a `t.Cleanup` or `defer`
-  that calls `v.Close` (directly, or inside a cleanup closure);
-- (b) `v` handed to the shared helper, or to a closing helper whose OWN
-  body the law checks closes its parameter (`stopDetServer`).
+  that calls `v.Close` (directly, as the method value `t.Cleanup(v.Close)`,
+  which is the helper's own shape in R-E4 above, or inside a cleanup
+  closure);
+- (b) `v` handed to a helper, the shared one included, whose OWN body
+  the law checks closes its parameter by rule (a) (`stopDetServer`).
 
-Returning `v` to the caller does NOT count: the eight helpers that
-construct a server and return it (`bootNotifyEnv`, `newObsEnv`,
-`bootPluginEnv`, `newProjectCreateEnv`, `newSnapEnv`, `bootRoleServer`,
-`bootTokenEnv`, `bootDetPluginEnvTuned`) satisfy the law by rule (a) or
-(b) in their own body (`bootTokenEnv` is closed by a method,
-`it_tracker_token_host_internal_test.go:112` to `:116`: the law
-accepts a method on the env that closes the variable, checked in its
-body; `bootDetPluginEnvTuned` by `stopDetServer`). A construction that
+Returning `v` to the caller does NOT count, and there is NO third rule
+(round 2: a method on the env that closes the variable is NOT accepted;
+it would pass `bootTokenEnv` although its `e2`,
+`it_tracker_token_host_internal_test.go:226`, is never closed and its
+`e1` only on the success path, `:220`). The eight helpers that construct
+a server and return it (`bootNotifyEnv`, `newObsEnv`, `bootPluginEnv`,
+`newProjectCreateEnv`, `newSnapEnv`, `bootRoleServer`, `bootTokenEnv`,
+`bootDetPluginEnvTuned`) must satisfy rule (a) or (b) in their own body;
+today only `bootDetPluginEnvTuned` does (through `stopDetServer`,
+`it_plugin_detectors_test.go:253`); task 3 adds the `Close` to the other
+seven (`bootPluginEnv` `:198-202`, `bootNotifyEnv` `:284-288`,
+`newObsEnv`, `newProjectCreateEnv` and `newSnapEnv` close `ts`, or `ts`
+and the database; `bootRoleServer` registers only `cancel`;
+`bootTokenEnv` registers nothing, so it registers `t.Cleanup(srv.Close)`
+in its own body, safe beside its `close()` because `Close` is
+idempotent). A construction that
 is not assigned to a variable, or that the AST cannot classify, FAILS
 CLOSED. There is NO "allowed set" of helper names: a helper counts
 only if the law reads its body. The ratchet list is EMPTY and stays
@@ -347,7 +371,7 @@ test of the binary is running, the existing harness's own premise,
    afford it (the detectors' env), and finishes them by running their
    cleanups (subtests, so `t.Cleanup` fires at each subtest's end);
 3. polls the dump in ITS OWN bounded loop (as `stopDetServer` does,
-   `it_plugin_detectors_test.go:295` to `:301`; `pollFor`, `:365`, fails
+   `it_plugin_detectors_test.go:296` to `:303`; `pollFor`, `:365`, fails
    without printing stacks, so it is NOT used) until the count is AT
    MOST B, and on the bound failing prints `serverLoopStacks()` naming
    each surviving stack.
@@ -357,7 +381,7 @@ baseline, never equal to it: a `Close` that gave up waiting or an
 `AfterFunc` goroutine from an earlier test can still be finishing when
 B is read, so the count may legitimately DROP below B on a loaded box;
 "equals B" would flake. It is the "stopDetServer" loop-count check
-(`:299`, the same at-most rule), widened to the planes
+(`:297`, the same at-most rule; `:299` prints the stacks), widened to the planes
 (`serverLoopFrames` today lists the tracker, triage and live loops; the
 pin adds the plugin plane's and the tus pool's, and the existing check
 inherits them).
@@ -365,16 +389,25 @@ inherits them).
 THE TEARDOWN-ROWS PIN (review item 7, the second pin, defined): an
 internal test (zone T's file for the wait, in package `server`) that
 builds a server, slows the plane's `p.book` (`routes_plugin.go:170`, the
-field `initPlugins` sets to `s.bookDetectorDescribe`) or buffers audit
-rows on `p.auditCh`, calls `Close`, and reads the rows IMMEDIATELY after
-`Close` returns, with NO polling: the buffered rows are all written. It
-is the pin of "`Close` does not return before the plane settled".
+field `initPlugins` sets to `s.bookDetectorDescribe`; read at call time,
+`:1548`, `:1559`), sends a few describes (for example 3 at about 200 ms
+each, staying under `pluginCloseWait`), calls `Close`, and reads the
+bookings IMMEDIATELY after `Close` returns, with NO polling: every
+buffered describe is booked (`drainBuffered`, `:1487-1496`, books them
+only after the stop). Only the slowed `p.book` is deterministic: the
+audit drainer reads `p.auditCh` continuously and writes synchronously
+(`:183-186`) with nothing a test can slow, so buffering audit rows is
+green or flaky under the remove-the-wait mutant, never reliably red, and
+is NOT the pin. It is the pin of "`Close` does not return before the
+plane settled".
 
 THE MUTANTS (law L4: a gate is proven red under a named mutant), each
 caught by the pin that can see it:
 
-- remove the `AfterFunc` line of R-E2: the SERIAL pin fails and names
-  the plugin frames (the plane never ends);
+- remove the `AfterFunc` line of R-E2: the TEARDOWN-ROWS pin fails (the
+  plane never settles; `Close` gives up at the var-shortened bound with
+  the describes unbooked), and the SERIAL pin once it exists (task 3),
+  naming the plugin frames (the plane never ends);
 - remove `Close`'s wait: the serial pin does NOT fail (the `AfterFunc`
   still settles the plane and the pin polls); the TEARDOWN-ROWS pin
   fails, reliably, because it reads at `Close`'s return without
@@ -472,10 +505,15 @@ RULED by the opus review (round 1), none gating:
 
 THE OWNER'S, carried and not built here:
 
-- Q-E4 (BLOCKED, the review's own words): should the full server's stop
-  path, `internal/commands/full/serve.go:311-317`, call `srv.Close()`
-  after `httpSrv.Shutdown` so the plugin plane tears down on graceful
-  stop? A production behaviour change. (The one binary that runs
+- Q-E4 (BLOCKED; the master's question, from the review's item 1,
+  `_work/briefs/spec-review-env-planes-opus.round1.md:22`, where the
+  review wrote: "(a) add `srv.Close()` to `full/serve.go` after
+  `Shutdown`, as a new zone and task (a production behaviour change, so
+  it needs the owner's word); or (b) carry it to the owner as BLOCKED
+  and drop the production claim"): should the full server's stop path,
+  `internal/commands/full/serve.go:311-317`, call `srv.Close()` after
+  `httpSrv.Shutdown` so the plugin plane tears down on graceful stop? A
+  production behaviour change. (The one binary that runs
   plugins never calls `Close` today; `internal/offline/offline.go:382`
   is a second site that never closes its server, outside scope.)
 - Q-E5 (follow-up, not BLOCKED): should the jobs registry, the triage

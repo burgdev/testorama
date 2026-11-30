@@ -62,11 +62,19 @@ with this change beyond the ledger section carried verbatim in
       included with the `AfterFunc` note, Q-E3 a Go test beside the
       helper inside `just check`. THE RE-REVIEW is OWED (a fresh opus
       pass) on the logic items 1, 2, 3, 4, 6 and 7 before task 1
-      starts; items 5 and 8 are mechanical. BLOCKED, carried with the
-      review's own words: "should the full server's stop path,
-      internal/commands/full/serve.go:311-317, call srv.Close() after
-      httpSrv.Shutdown so the plugin plane tears down on graceful stop?
-      a production behaviour change".
+      starts; items 5 and 8 are mechanical. BLOCKED, carried as the
+      master's question, from the review's item 1 (round1.md:22, where
+      the review wrote: "(a) add `srv.Close()` to `full/serve.go` after
+      `Shutdown`, as a new zone and task (a production behaviour change,
+      so it needs the owner's word); or (b) carry it to the owner as
+      BLOCKED and drop the production claim"): "should the full
+      server's stop path, internal/commands/full/serve.go:311-317, call
+      srv.Close() after httpSrv.Shutdown so the plugin plane tears down
+      on graceful stop? a production behaviour change".
+      ROUND 2 (opus, fresh, 2026-11-30): items 2 and 6 RIGHT; FIX-FIRST
+      on 1a, 1b, 3, 4a to 4c, 7a, 7b, folded on the sonnet FALLBACK; a
+      short third confirmation of those spots owed. The review of
+      record is `_work/briefs/spec-review-env-planes-opus.round2.md`.
 - [ ] 1. THE INVENTORY (zone: none, a reading; design 1.3, R-E4). A
       list of EVERY server construction in the test files (`server.New`,
       `server.NewWithOptions`, `NewWithOptions`, `NewWithVersions` in `internal/server/
@@ -120,9 +128,12 @@ with this change beyond the ledger section carried verbatim in
       `WaitPluginTeardown` and the analytics `done` under one
       `pluginCloseWait` timer: a var, 10 s, so the worst case is 15 s)
       and the log-and-proceed warning; THE RELOAD GUARD: `rebuildPlugins`
-      returns early under `rebuildMu` when `p.runCtx.Err() != nil ||
-      s.baseCtx.Err() != nil`, and the idle watcher takes `rebuildMu`
-      before it reads `p.runtime`; `Close`'s DOC COMMENT
+      re-checks `p.runCtx.Err() != nil || s.baseCtx.Err() != nil` under
+      `rebuildMu` AFTER the previous generation's reap (`<-rt.done`,
+      `routes_plugin.go:481`) and BEFORE `ensurePluginTokens` (`:504`),
+      the first write and spawn, and returns early when it holds (an
+      entry check may be added, never instead), and the idle watcher
+      takes `rebuildMu` before it reads `p.runtime`; `Close`'s DOC COMMENT
       (`server.go:638` to `:645`) REWRITTEN to say the plugin plane and
       the analytics loop now also end on `Close` while the jobs, triage
       and tracker planes on an explicit `JobsCtx`, `TriageCtx` or
@@ -133,13 +144,17 @@ with this change beyond the ledger section carried verbatim in
       wedged-close warning (the tus pool's pin is the precedent: a
       var-shortened bound and a substituted never-settling plane), that
       a `Close` AFTER the caller's cancel returns at once, THE
-      TEARDOWN-ROWS PIN (design R-E5: slowed `p.book` or buffered audit
-      rows, rows read immediately after `Close` returns, no polling),
+      TEARDOWN-ROWS PIN (design R-E5: a slowed `p.book`, a few describes sent, for
+      example 3 at about 200 ms each and under `pluginCloseWait`, the
+      bookings read immediately after `Close` returns, no polling; not
+      buffered audit rows, which the drainer writes as they arrive),
       and THE RELOAD-AFTER-CLOSE PIN (a reload after `Close` loads no
       host, spawns no process, attaches no generation). ORACLE: `just
       testf '^Test(Plugin|Notify|Detector|ServerClose|Close)'
       ./internal/server`, with the named mutants red (remove the
-      `AfterFunc` line: the settle pin and the serial pin fail; remove
+      `AfterFunc` line: the teardown-rows pin fails (the plane never
+      settles; `Close` gives up at the var-shortened bound with the
+      describes unbooked), and task 3's serial pin once it exists; remove
       `Close`'s wait: the teardown-rows pin fails, and the serial pin
       does NOT; remove the reload guard: the reload-after-`Close` pin
       fails); the plugin, notify, detectors and storage-ops suites
@@ -155,13 +170,21 @@ with this change beyond the ledger section carried verbatim in
       servers over a shared database (the remote-import and
       auth-penetration simulations of a fresh process) close like the
       first; the STATIC LAW (`go/parser` over the package's test files,
-      the constructors read from the package source: `New`,
-      `NewWithOptions`, `NewWithVersions`, qualified or not; a function
-      that constructs a server and neither (a) calls its `Close` in a
-      `t.Cleanup` or `defer` in the same function nor (b) hands it to the
-      shared helper or to a closing helper whose own body closes its
-      parameter, such as `stopDetServer`, fails; returning the server
-      does not count; an unassigned or unclassifiable construction
+      the constructors read from the package source: `NewWithOptions`
+      and every function of the non-test files that returns a `*Server`
+      through it, transitively (`New`, `server.go:224-225`;
+      `NewWithVersions`, `versioning.go:46-48`), qualified or not; a
+      function that constructs a server and neither (a) calls its
+      `Close` in a `t.Cleanup` or `defer` in the same function (the
+      method value `t.Cleanup(v.Close)` counts) nor (b) hands it to a
+      helper, the shared one included, whose own body closes its
+      parameter by rule (a), such as `stopDetServer`, fails; there is no
+      third rule (no "a method on the env that closes it"); of the eight
+      helpers that return a server only `bootDetPluginEnvTuned` closes
+      today, and this task adds the `Close` to the other seven
+      (`bootTokenEnv` registers `t.Cleanup(srv.Close)` in its own body,
+      safe beside its `close()` since `Close` is idempotent); returning
+      the server does not count; an unassigned or unclassifiable construction
       fails closed; no "allowed set" of names; the ratchet EMPTY); the
       SERIAL PIN (no `t.Parallel`: boot E envs with and without
       `JobsCtx` and with a plugin runtime where the harness can afford
@@ -187,8 +210,11 @@ with this change beyond the ledger section carried verbatim in
       cancel on the plane's own teardown, no double close of a channel,
       no deadlock when `Close` is called from a cleanup that holds a
       lock), `Close`'s wait order (cancel first, tus and plane waits
-      sequential, 15 s worst case), the reload guard under `rebuildMu`
-      and the idle watcher's lock order (no deadlock), the nil plane,
+      sequential, 15 s worst case), the reload guard under `rebuildMu`,
+      ITS PLACEMENT (after the reap at `routes_plugin.go:481`, before
+      `ensurePluginTokens` at `:504`; the after-`Close` pin cannot tell
+      that from a check at the top) and the idle watcher's lock order
+      (no deadlock), the nil plane,
       the idempotence, every comment that said "production never
       cancels" and `Close`'s rewritten doc comment, THE HELPER'S ORDER at
       each adopted site (listener before server before database: the

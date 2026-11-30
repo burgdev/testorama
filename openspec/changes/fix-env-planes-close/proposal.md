@@ -139,9 +139,12 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree):
   (`internal/server/*_test.go`, the inline sites) and one new helper
   and one new law test in the same package.
 - No schema, no wire, no web change. No product behavior changes
-  while a server runs, and none at a graceful stop of either binary:
-  the full server never calls `Close` (BLOCKED question Q-E4) and
-  `cmd/testorama-srv` runs a hostless plane. Where `Close` runs (every
+  while a server runs. One change at `cmd/testorama-srv`'s graceful
+  stop: `Close` now also ends the analytics forward loop and the
+  hostless plugin plane and waits for them (bounded, at most 10 s); an
+  in-flight analytics event can hold it up to its 5 s client timeout
+  (`routes_analytics.go:134`). The full server never calls `Close`
+  (BLOCKED question Q-E4). Where `Close` runs (every
   test env), the plugin host and its processes are reaped before
   `Close` returns and the teardown audit rows land before the database
   closes.

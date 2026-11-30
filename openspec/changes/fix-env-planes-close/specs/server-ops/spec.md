@@ -25,9 +25,11 @@ row written, every reported detector describe booked, the host stopped)
 and the analytics forward loop, together for at most 10 s, so a `Close`
 that waits on both takes at most 15 s (5 s + 10 s); past a bound it logs
 that the plane did not settle and proceeds, as it does for the tus pool.
-A config reload that arrives after `Close` has begun SHALL start no
-plugin host and attach no generation: the rebuild checks the lifecycle
-under its own mutex.
+A config reload that arrives after `Close` has begun, or is in flight
+when it begins, SHALL start no plugin host, spawn no process and attach
+no generation: the rebuild checks the lifecycle under its mutex after
+the previous generation's reap and before anything is written or
+spawned.
 
 #### Scenario: A closed server leaves no plane behind
 - **WHEN** a server is built and then closed (with or without a
@@ -58,7 +60,8 @@ under its own mutex.
 
 #### Scenario: A reload after Close starts nothing
 - **WHEN** a config reload that would enable plugins arrives after
-  `Close` was called
+  `Close` was called, or is blocked reaping the previous generation
+  when `Close` begins
 - **THEN** no host is loaded, no process is spawned and no generation
   is attached, and the plane's teardown has not been undone
 

@@ -7,16 +7,19 @@
 Every test env in `internal/server` that constructs a `Server` SHALL
 call that server's `Close` in its cleanup, AFTER the test listener
 closes and BEFORE the database closes, so no env's planes outlive it.
-The constructors are every function that builds a server by calling
-`New`: `New`, `NewWithOptions` and `NewWithVersions`, qualified or not.
+The constructors are `NewWithOptions` and every function of the
+package's non-test files that returns a `*Server` through it,
+transitively (`New`, `server.go:224-225`; `NewWithVersions`,
+`versioning.go:46-48`), qualified or not.
 One shared helper SHALL state the order for the inline
 `httptest.NewServer(srv.Handler())` sites; THE ORDER IS THE HELPER'S
 CONTRACT, and the code review checks it at every adopted site (the
 static law checks that a `Close` is present, not the order). A static
 test SHALL refuse a test function that constructs a server without
 either (a) a `t.Cleanup` or `defer` calling that variable's `Close` in
-the same function, or (b) the variable handed to the shared helper or
-to a closing helper whose own body the law checks closes its parameter;
+the same function, or (b) the variable handed to a helper, the shared
+one included, whose own body the law checks closes its parameter by rule
+(a);
 returning the server to the caller does not count, and a construction
 that is not assigned to a variable fails closed. Its ratchet list is
 EMPTY and stays empty. A second server over the same database in one
@@ -46,9 +49,9 @@ cancel and its wait and ALSO calls `Close`.
 #### Scenario: A removed wait is a red teardown-rows pin
 - **WHEN** `Close`'s bounded wait on the plugin plane is removed (the
   named mutant)
-- **THEN** the teardown-rows pin fails, since it reads the buffered
-  rows immediately after `Close` returns without polling; the serial
-  pin alone does not catch this mutant
+- **THEN** the teardown-rows pin fails, since it reads the booked
+  describes (a slowed `p.book`) immediately after `Close` returns
+  without polling; the serial pin alone does not catch this mutant
 
 #### Scenario: Helpers that return a server are judged by their own body
 - **WHEN** a helper constructs a server and returns it (a boot helper
