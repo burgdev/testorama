@@ -43,8 +43,8 @@ that carries no reason or suppresses nothing (`nolintlint`, 37: the 30
 suppress nothing now that R-L3 takes `noctx` out of `_test.go` files, and
 became `unused` findings at the birth, as the gate's design 6.1
 foretold). The class also holds `staticcheck`'s SA findings beyond the
-dead stores (16: nine deprecations, one ineffectual `go:generate`
-directive, one loop that ends at its first turn, one empty branch, and
+dead stores (16: nine deprecations, one prose line the linter reads as an
+ineffectual `go:generate` directive, one loop that ends at its first turn, one empty branch, and
 four smaller ones): the advice's row names "QF and style", but the
 baseline key is the LINTER's name, so every `staticcheck` finding is this
 class's (RULING R-LM-2, design 3.3); the SA ones that are not dead
@@ -201,12 +201,15 @@ names the candidates, so that a sonnet lane does not rule them alone:
 - SA4004, `internal/config/cfgfile/file.go:631`: the surrounding loop is
   unconditionally terminated (a `return` or `break` at its first turn).
   A loop that was meant to search further is a product fault.
-- SA9009, `internal/plugin/protocol.go:29`: an ineffectual `go:generate`
-  directive (an extraneous space). Fixing it makes `go generate` run the
-  protocol reference renderer: the lane runs it in a scratch copy and
-  reads the diff; an empty diff is a mechanical fix, a non-empty one is
-  stale generated artifacts, regenerated and recorded (never a silent
-  change of the protocol reference).
+- SA9009, `internal/plugin/protocol.go:29`: a PROSE line that begins
+  `// go:generate renders ...` (the real directive stands at `:33`),
+  which the linter reads as an ineffectual directive. The lane rewords
+  the line so it does not start with `go:generate`; then
+  `go generate ./internal/plugin/` in a scratch copy runs once and its
+  diff is empty (mechanical, recorded). Closing the space instead
+  would add a second directive running a command named `renders` and
+  break `go generate` (the sonnet review of record, 2026-11-30); the
+  old "stale artifacts regenerated" branch is dropped.
 - The product dead stores (`SA4006` at `internal/server/routes_snapshot.go:288`
   and `internal/plugin/dispatch.go:122`, `events.go:94`; `ineffassign`
   at `internal/importfmt/listing.go`, `internal/triage/fingerprint_hook.go`,

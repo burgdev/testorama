@@ -240,7 +240,7 @@ JSON:
 | SA4001 | 1 | Z4 (`internal/query/service.go:3226`) | `*&x` to `x` |
 | SA4010, SA4017, SA4005 | 3 | Z2, Z5, Z6 (tests) | the append's result used or the append dropped; the ignored `Sprintf`'s value used or the call dropped; the ineffective field store removed |
 | SA9003 | 1 | Z6 (`plugins/examples/email/render.go:36`) | the empty branch: deleted, or given the body its comment promises (read; a promised behaviour missing is a product fault) |
-| SA9009 | 1 | Z7 (`internal/plugin/protocol.go:29`) | the `go:generate` directive's space removed; `go generate ./internal/plugin/` in a scratch copy, the diff read: empty (mechanical, recorded) or the stale artifacts regenerated and recorded as a change of the protocol reference |
+| SA9009 | 1 | Z7 (`internal/plugin/protocol.go:29`) | a PROSE line the linter reads as an ineffectual directive (`// go:generate renders ...`; the real directive stands at `:33`): the lane rewords the line so it does not start with `go:generate`, never closing the space (that would add a second directive running a command named `renders` and break `go generate`: the sonnet review of record, 2026-11-30); `go generate ./internal/plugin/` in a scratch copy runs once and its diff is empty (mechanical, recorded) or the stale artifacts regenerated and recorded as a change of the protocol reference |
 
 THE READING KEPT: every quickfix applied by hand records the linter's
 sentence in the task note with the line, so a reviewer reads what was
@@ -463,14 +463,15 @@ THE BOX. The box is under two measurements, and no lint lane starts, not
 even an inner loop, while either holds it. FIRST, the race battery's
 measurement of `RACE_P` (`fix-race-battery-shape`, design 2, task 2: two
 series of sweeps at the candidate parallelisms, each wanting a quiet box
-with the load average read before and after), which holds the box TODAY;
-the same law applies to it. SECOND, the template fixture's readings
+with the load average read before and after), which LANDED on
+2026-11-30 (`RACE_P` 5, its rule in the justfile) and holds the box no
+longer; the same law applies to any measurement that comes. SECOND, the template fixture's readings
 (`add-db-template-fixture`, designs 8 and 10: every reading wants a
 quiet box, and a leaving reading holds both slots and admits no lane
-beside it). The master starts wave 1 when the measurements' last reading
-is recorded and names that moment in task 1's note; a lane's `just testf`
-and its linter run (`golangci-lint run ./...`) are load without a slot
-and wait with its gate.
+beside it). The master names the moment wave 1 starts in task 1's note: no lane
+starts while a reading of the fixture or any measurement holds the box
+(the sonnet review of record, 2026-11-30: the old "when the last reading
+is recorded" could wait forever, the fixture's readings not begun).
 
 PRODUCT BEFORE TESTS. Within a zone that holds both (Z3 to Z7) the
 product files are fixed before the test files, so a test file's reading

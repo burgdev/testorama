@@ -28,13 +28,16 @@ while its lane is open (`internal/query/querycount_test.go`,
 `internal/db/orgs_stamp_test.go`, `internal/ops/jobs_test.go`: 12
 findings of this class, task 6); the
 web changes hold web spec files, not Go files; `fix-load-class-reds`
-and `fix-race-battery-shape` hold files with no finding of this class.
-THE BOX (design 5): no lane starts, not even an inner loop, while the
-race battery's `RACE_P` measurement (`fix-race-battery-shape`, design 2,
-which holds the box today) or the template fixture's readings
-(`add-db-template-fixture`, designs 8 and 10) hold the box; the master
-starts wave 1 when the measurements' last reading is recorded and names
-that moment in task 1's note; a lane's `just testf` and its linter run
+`fix-race-battery-shape` (landed) and the anatomy hold files with no
+finding of this class, EXCEPT `internal/triage/defects.go` (Z5, one
+QF1001 at `:540`), which the anatomy's task 2.B holds (the Go
+sub-zone, a lane of wave 2): the file waits for that task to land and
+is wave 3's residue, named in task 3.
+THE BOX (design 5): no lane starts, not even an inner loop, while a
+reading of `add-db-template-fixture` (designs 8 and 10) or any
+measurement holds the box (the race battery's `RACE_P` measurement
+landed on 2026-11-30 at 5, its rule in the justfile, and holds the box
+no longer); the master names the moment wave 1 starts in task 1's note; a lane's `just testf` and its linter run
 are load without a slot and wait with its gate. Within a zone that
 holds both (Z3 to Z7) the product files are fixed before the test files.
 A finding a lane reads as a product fault is BLOCKED with the finding in
@@ -165,6 +168,10 @@ and is better described.
       the error text, M-M5, M-M6; the evidence diff per key. REVIEW:
       sonnet.
 
+      (HELD BY ANOTHER CHANGE: `internal/triage/defects.go`, one QF1001
+      at `:540`, is the anatomy's task 2.B's; the file waits for that
+      task to land and is this wave's residue: the sonnet review of
+      record, 2026-11-30.)
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 77 findings, 48 files; the
       largest zone, one lane; the product files before the test files,
       design 5). THE PRODUCT FILES FIRST (60 findings), the `plainBackend`
