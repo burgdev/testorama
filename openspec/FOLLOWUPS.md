@@ -1378,3 +1378,28 @@ the quarantine's. **A1** (the spec's owner) and **E** (the report's
 `/testruns//results` with an empty segment) read it first. The OWED clause
 of fix-web-red-set's task 8 stays owed; the whole slice exits 1 on the
 seven until they land.
+
+## The committed tree after the anatomy's first landing: three harness readings (2026-11-30)
+
+The master's check of HEAD 53fc61c1 (the primitives lane's three steps
+landed), the clone cut from `git archive`:
+
+- The token lint, the vocabulary, the quarantine checker, the slices (369
+  passed, 2 expected fail, 3 skipped by name), vue-tsc and eslint all
+  green; the whole slice's six unhandled errors the red set's own, the
+  seventh (the scroll-tables spec's missing run parameter) not showing in
+  this run; its two failed tests unconverted instant toast reads in
+  `defectsUnifiedRegistry.spec.ts` (the registry bulk MERGE verb) and
+  `defectsWorkflows.spec.ts` ("#1 confirm-as-new"), the defects lane's
+  (B), the same shape as the nine reads lane H listed.
+- `just check-design-zones` REFUSES in a clone cut from an archive ("not
+  a git work tree: the check walks git-tracked web/src files"); in the
+  worktree at HEAD it reads 422 files all zoned. The committed-tree
+  check must use `git clone` for that gate, or run it in the worktree.
+- The visual suite's FIRST FOUR tests time out at 15 s against a cold
+  journey server on this box (a11y light, keyViews projects-overview,
+  the 60fps probe, the styleguide's light desktop), in two of the
+  master's runs alike; every test after them passes. The lanes' runs on
+  a warm server (the first step's run 4 and its fix round's run 4) are
+  the visual evidence. Owed to the visual suite's owner: a warm-up step
+  or a first-test timeout that admits a cold server.
