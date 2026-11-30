@@ -231,6 +231,13 @@ helpers (the sweep's); `scripts/check-quarantine.sh` (it needs
 nothing); the `justfile`; the archived change's files (the ledger is
 the master's record, not a lane edit).
 
+W1 AMENDMENT (the sonnet code review of record's N1, 2026-11-30): the
+eleven `onTestFinished` teardowns cover ten annotated tests and one
+unannotated, `reportV3List.spec.ts`'s "an SSE BURST coalesces into ONE
+settle" (row 221, lifted at HEAD, never annotated): the reporter's
+`qwr-exp7` attributes leaks to that test, its assertions are untouched,
+and the teardown is hygiene.
+
 ## 7. The strategy page's paragraph (zone D2, verbatim)
 
 Under L7 of the page (the quarantine's bounds):

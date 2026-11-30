@@ -1361,3 +1361,20 @@ ledgered with their owners:
   that 1px reading in its pixel gate.
 - The journey `ds-runs-filter.e2e.ts` does not cover `?saved=` (the
   vitest slice does): A1's, with the view.
+
+## A seventh unhandled error in the whole slice: the scroll-tables spec's missing run parameter (2026-11-30)
+
+The quarantine's sonnet code review of record read the whole slice at
+HEAD 53fc61c1 with seven unhandled errors, one more than the red set's
+six: `listsScrollTables.spec.ts`, "compact: the grouping trigger drops
+the muted 'nothing' filler ...", `Missing required param "testrunId"`.
+The master's probe: that spec run ALONE reads the same at HEAD and at
+the filter move's parent (`49d9524f^`), 11 passed and 4 expected fail
+with no such error in either, so the move did not cause it alone: it is
+a cross-spec interaction the move surfaced (a module-level state another
+spec leaves behind in the same worker). It is the sweep's by cause, never
+the quarantine's. **A1** (the spec's owner) and **E** (the report's
+`?saved=` navigation; lane H's finding named a hide landing on
+`/testruns//results` with an empty segment) read it first. The OWED clause
+of fix-web-red-set's task 8 stays owed; the whole slice exits 1 on the
+seven until they land.

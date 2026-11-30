@@ -186,6 +186,28 @@ its paragraph in it.
       empty manifest") STAYS OWED: the slice exits 1 on the nine
       errors until the sweep ends them. THE SONNET REVIEW IS OWED on
       the record.)
+
+      (THE SONNET CODE REVIEW OF RECORD, 2026-11-30, by mutation in a
+      clone at 53fc61c1 on the landed bb82dc29: APPROVED, no fix round.
+      Every count and form holding at the landing (the per-file counts
+      equal to table A less the four lifted rows and row 107; 241
+      declarations, eleven teardowns and the each's header among the
+      removals, zero assertion lines deleted; ten files un-quarantined
+      across seven clusters, all 53 Reason lines matching the tests'
+      own first error lines and all 53 still failing); the mutants: an
+      Owner line deleted red naming the file, a skip under the marker
+      red, the assertion set to its value red, a new failing assertion
+      before the old one the known cost, a test outside the list
+      annotated blind to the checker (the owner's per-file grep the
+      manual oracle); the flake ruling and the teardown's minimal form
+      CONFIRMED with the experiments named; the gates green. Two notes
+      recorded: N1, the SSE BURST test at reportV3List.spec.ts:478
+      (row 221, unannotated) carries an onTestFinished edit, a W1
+      amendment now in design 6; N2, at HEAD the whole slice carries a
+      seventh unhandled error the ledger never named, the scroll-tables
+      spec's missing run parameter, absent when that spec runs alone at
+      HEAD and at the filter move's parent: a cross-spec interaction the
+      move surfaced, the sweep's by cause, ledgered with A1 and E.)
 - [x] 7. THE NEXT CHANGE OPENED (the master's record, no file in this
       zone): `openspec/changes/fix-web-red-set/` starts from the
       proposal's Follow-ups: the lanes A and B with the appendix's per
