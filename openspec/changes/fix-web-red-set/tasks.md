@@ -360,7 +360,7 @@ owns the box: the master says when the box is free.
       checks the setup file against design 2's refusal; sonnet by
       mutation, per cluster.
 
-- [ ] 10. LANE X, THE NINE ERRORS (the sweep's own; it lands in wave
+- [x] 10. LANE X, THE NINE ERRORS (the sweep's own; it lands in wave
       1, beside the anatomy's P). ZONE:
       `defectsRoute.spec.ts`, a spec file outside the annotated 44
       (errors 5 and 6: the `@/api/client` mock exports `storedKey`; the
@@ -374,6 +374,32 @@ owns the box: the master says when the box is free.
       `Tests` line unchanged (no test fails, none newly passes); the
       owner's grep unchanged (no annotation in the file); sonnet
       by mutation.
+
+      (DONE 2026-11-29 by a GLM lane in its clone at 60359553: one line,
+      `defectsRoute.spec.ts:25`, the mock built with `importOriginal` so
+      `storedKey` is the real one, the mocked api kept. The file focused:
+      19 passed, no Errors line, exit 0; the whole slice's Errors line 9
+      before and 7 after in the clean run (the seven the other lanes'),
+      the Tests line unchanged in that run. THE MUTANT, the spread
+      removed: the two errors return with the design's stacks
+      (`CasesView.vue:699:75` from `:699:20` and from
+      `DefectsView.vue:1120:25`). The owner's grep 0 in the file, 244 in
+      the tree, before and after. THE SONNET REVIEW OF RECORD, by
+      mutation in a clone at 68f59da0 plus the patch: APPROVED, no
+      fix-first item; M1 killed (the two errors), M2 killed (the api key
+      dropped: 6 failed of 19, the spec's own apiMock still answering),
+      M3 HOLDS and should (the `<object>` parameter is harmless, the
+      runner's default already the module's type; `<unknown>` fails
+      vue-tsc as the proof); the house shape matched at
+      `defectsWorkflows.spec.ts:29` and `reportCompareView.spec.ts:26`;
+      eslint on the file clean but for two pre-existing harness warnings;
+      the cause true to the code. Rulings: the per-file oracle plus one
+      clean whole-slice reading ACCEPTED as this lane's evidence; lint
+      read on the file directly ACCEPTED, the gate on the whole tree the
+      master's. THE COUNT RECONCILED: the quarantine script's 247 are
+      the owner's 244 plus three journey skips that predate the change.
+      Two harness gaps ledgered: the web gate chains lint after a run
+      that exits on any unhandled error; no recipe takes a file filter.)
 
 - [ ] 11. LANE U, THE UNASSIGNED (the sweep's own; THE SAME LANE AS
       TASK 1, one lane with two tasks, design 5's one U row; it lands

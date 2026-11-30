@@ -22,7 +22,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent, nextTick } from 'vue'
 const apiMock = vi.fn()
-vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+vi.mock('@/api/client', async (importOriginal) => ({ ...(await importOriginal<object>()), api: (...a: unknown[]) => apiMock(...a) }))
 
 // real vue-router (createRouter/createMemoryHistory pass through; the
 // shell's useDefectsRoute reads the actual instance via the plugin)

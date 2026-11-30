@@ -1178,3 +1178,35 @@ alone-red; the fix-load-class-reds corpus limits do not cover it. Owed: a
 reading on a quiet box; if it is a timing pin, the Q15 ruling's shape (the
 non-race build asserts, the race build records and skips by name) or a
 corpus limit.
+
+## The web gate chains lint after a test run that exits on any unhandled error
+
+`just _web-test` runs `check`, then `test`, then `lint` (justfile, the
+recipe's chain). Vitest exits 1 on any unhandled error, so while the web
+red set's nine errors stand (seven after lane X), `lint` is unreachable
+through the gate and every lane of the change lints its file directly and
+says so. Owed to the change's closeout (task 12): either the chain runs
+lint whatever the test result, or the gate reads the three legs
+independently. Found by lane X, confirmed by its review (2026-11-29).
+
+## No web recipe takes a file filter for a focused run
+
+`just _web-vitest` and `just _web-test` run the whole tree; a focused
+run of one spec file is possible only through a direct vitest call in
+`web/` (the lanes disclosed it). Owed beside the Go gap already
+ledgered (no non-race focused recipe): a focused web recipe, named in the
+test strategy's page.
+
+## Load flakes outside lane X's file, seen in four whole-slice runs under three lanes' load (2026-11-29)
+
+For lane H and the ledger: `defectsWorkflows.spec.ts` toast reads at
+`:768`, `:892`, `:1188`, `:1195` and render races `null (reading
+'emitsOptions')` after unmount; `detectionPolicyForm.spec.ts:371`,
+`:626`; `src/components/defects/tabs/OverviewTab.vue:159`, an immediate
+watch reading `props.defect.id` before the first flush (`undefined
+(reading 'id')`), B's zone, a product line or the spec's mount;
+`src/components/ui/TorPopover.vue:329`, a close timer firing after jsdom
+teardown (`document is not defined` in `ui/layers.ts:356`, seen in
+`milestoneCombobox.spec.ts`); two 20 s timeouts (`lastRunsStrip.spec.ts:268`,
+`primitives.spec.ts:231`). The first two groups are design 2's listed
+sites; the rest are new readings.
