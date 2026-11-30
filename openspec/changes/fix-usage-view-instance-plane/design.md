@@ -28,7 +28,12 @@ Every line below is a reading of the tree, none of it a ruling.
   value, which serializes as `blob_bytes` 0.
 - THE WRITERS (`WriteUsageSnapshots`, `internal/ops/usage.go:197`): one
   upsert per project plus the `''` org row, per day, last write wins.
-  Three carriers call it: the quota job (`quota.go:444`), the
+  The upserts run ONE ROW AT A TIME, each committed on its own with no
+  enclosing transaction (`:246` to `:274`), the org row LAST (`:272`),
+  and parallel passes (quota, analytics, refresh) overwrite each other
+  row by row (`:254` to `:260`). A bucket is therefore not "written by
+  one pass" and is not complete until its last row lands (candidate C1,
+  design 3). Three carriers call it: the quota job (`quota.go:444`), the
   analytics-rollup job (`analytics.go:251`, through
   `RecomputeUsageRollup`) and the refresh verb
   (`routes_storage.go:190`). The `usage-refresh` job
@@ -38,11 +43,20 @@ Every line below is a reading of the tree, none of it a ruling.
   window (`DefaultUsageRefreshWindow`) behind a 15 s poll. In a 16 to
   17 s test it cannot be the writer of a first bucket.
 - THE BOOT PASSES (`internal/ops/jobs.go:281`, `bootSlots`): the
-  alphabetically i-th `RunOnStart` job waits `5 + 10*i` seconds, so
-  `analytics-rollup` fires at about +5 s, `audit-prune` at +15 s,
-  `quota` at +25 s after `Registry.Start`. `analytics-rollup` and
-  `quota` both write a usage bucket. Whether the sweep env starts the
-  registry at all is read in task 1, not assumed here.
+  alphabetically i-th `RunOnStart` job waits `5 + 10*i` seconds. Four
+  jobs take a slot, registered by `RegisterDefaults` and
+  `internal/server/jobs.go:66` to `:69`: `analytics-rollup` fires at
+  about +5 s, `audit-prune` at +15 s, `milestone-pull` (every 6 h) at
+  +25 s and `quota` at +35 s after `Registry.Start`. `notify.route` and
+  `schedule.tick` are `EnsureJob` jobs: they start separately and take
+  no slot (`ops/jobs.go:225` to `:226`). Only `analytics-rollup` and
+  `quota` write a usage bucket, so in a 16 to 17 s run the
+  `analytics-rollup` boot pass at +5 s is the only one that can write
+  one (`quota` at +35 s falls after the test). The sweep env DOES start
+  the registry: `bootSweepEnv` sets no `Roles`
+  (`it_security_sweep_internal_test.go:83` to `:98`), `RunsJobs("")` is
+  true (`internal/config/config.go:393`) and `server.go:413` to `:418`
+  starts the jobs. Task 1 confirms it, it does not discover it.
 - THE ARCHIVED LAW (`openspec/changes/archive/2026-11-12-add-usage-precompute`,
   its `specs/storage-ops/spec.md`, now `### Requirement: Usage
   snapshots and the storage analytics read` in
@@ -88,29 +102,38 @@ they do not. Exactly one of these is true, and the reading decides:
 
 ## 3. The candidate causes (CANDIDATES, none asserted)
 
-- C1, A ROLLUP ROW NEVER WRITTEN. The latest bucket lacks the `''` org
-  row (or the writer's `''` upsert fails silently), so
+- C1, A ROLLUP ROW NEVER WRITTEN, in two forms. The latest bucket lacks
+  the `''` org row (or the writer's `''` upsert fails), so
   `rollup.Org.BlobBytes` is the zero value. A reading shows it by
   listing the bucket's `project_id` values after a forced recompute.
-  Decides toward (Y).
+  A STANDING gap (the org row never lands) decides toward (Y). A
+  SHORT-LIVED gap is also possible by the writer's own shape: each
+  upsert commits on its own and the org row is written last
+  (`usage.go:246` to `:274`), so on a day's first write a read between
+  the first project row and the org row finds the new day with no org
+  row and answers `blob_bytes` 0. Parallel passes overwrite row by row,
+  last write wins. The short-lived form is a race between the writer
+  and the read, not a defect of one pass, and the product stands as is
+  (design 10, item 3, carries the one-transaction question).
 - C2, THE WRONG ROW OR DAY. The reader picks a bucket whose figures are
   not the newest (the `MAX(bucket_day)` is a string max over a UTC day
   key, the writer's day key is `now.UTC()`; a clock or a seed with a
   future or odd `bucket_day` would win). Decides toward (Y).
 - C3, READ BEFORE THE FIRST WRITE THAT COUNTS. A bucket exists, written
-  by a boot pass (analytics-rollup at about +5 s, or quota at +25 s)
-  before the test's seeds landed, so the view answers that bucket's 0
+  by a boot pass (analytics-rollup at about +5 s; quota at +35 s falls
+  after a 16 to 17 s run) before the test's seeds landed, so the view answers that bucket's 0
   while the test's expectation is read from the ledger after the seeds.
   The `usage-refresh` job's `Tick` is not this writer in a 16 to 17 s
   run (design 1). Decides toward (X).
-- C4, THE BUCKET IS RIGHT AT ITS PASS AND THE TEST'S SEED IS INVISIBLE
-  TO THE WRITER. The seeds insert `blobs` rows with `refcount = 1` and
-  no attachment row or project ref; if `GlobalUsage` reads the ledger
-  through a join that needs a ref, a forced recompute would also answer
-  0 or the boot bundle's 9 bytes only. Decides toward (Y) if a
-  recompute over the seeded ledger does not equal
-  `SUM(size) WHERE refcount > 0`; toward a test-fixture defect if the
-  law's own definition of "live" excludes the seeds.
+- C4, RULED OUT FOR `blob_bytes` BY READING THE CODE. `GlobalUsage`
+  (`quota.go:138` to `:145`) is `SELECT COALESCE(SUM(size), 0) FROM
+  blobs WHERE refcount > 0`, with no join, the test's own expected-value
+  query (`it_orgs_tenancy_test.go:905`) word for word, so the seeds
+  (`refcount = 1`, no attachment row) are visible to the writer. C4 could
+  only touch the per-project rows, which this test does not check. It
+  stays in the list only as a named, closed candidate; step 3 below
+  still compares the recompute with the ledger, and a mismatch there
+  would reopen it as a fifth candidate, not as C4.
 
 The reading that decides (task 1), in order, each step logged under
 `$HOME/.tmp-ci/` with the prefix `fu-` and the load at the first line:
@@ -134,7 +157,13 @@ The reading that decides (task 1), in order, each step logged under
    no bucket (the live path ran, then the red is something else, a
    fifth candidate to name), a bucket with the `''` row at 0 written
    before the seeds (C3), a bucket without the `''` row (C1), or a
-   bucket with a wrong day (C2).
+   bucket with a wrong day (C2). PREDICTION, written before the
+   reading: the observed `blob_bytes` is exactly 0, not at least the
+   boot bundle's comment-attachment bytes (`seedForeignBundle`,
+   `it_security_sweep_internal_test.go:321`). A 0 dates the bucket
+   before any blob landed, which fits C3 with a slow race-build boot; a
+   nonzero figure below 5009 would date it after the bundle and before
+   the seeds, and the prediction is then wrong and said so in the note.
 3. THE FORCED RECOMPUTE. Same clone: call `POST
    /api/v1/admin/usage/refresh` as the operator after the seeds, read
    `blob_bytes`, compare with the ledger. Equal is (X); unequal is (Y)
@@ -154,22 +183,29 @@ aggregation at open. THEREFORE:
   it reverts the owner's ruling of 11-12 and the 23 ms read it bought.
 - The law that holds, and that the fix restores or pins, is: (a) the
   instance plane's `blob_bytes` equals the `''` org row of the latest
-  bucket, and the bucket is a COMPLETE rollup (every project row AND
-  the org row, written by one pass); (b) a rollup pass writes the org
-  row from the ledger's distinct-hash live union at that pass;
-  therefore (c) after a forced recompute (the refresh verb, or a
-  direct `RecomputeUsageRollup`), the instance plane's `blob_bytes`
-  equals the ledger's union at that pass.
+  bucket; (b) a rollup pass writes the org row from the ledger's live
+  union at that pass (`SUM(size)` over live `blobs` rows, `refcount >
+  0`, `quota.go:138` to `:145`; a hash held by two orgs counts per
+  `(org_id, hash)` row, as the ledger keys it); therefore (c) after a
+  forced recompute (the refresh verb, or a direct
+  `RecomputeUsageRollup`), the instance plane's `blob_bytes` equals the
+  ledger's union at that pass, barring a concurrent pass's overwrite
+  (design 9). NOTHING here claims the bucket is complete at every
+  instant or written by one pass: the writer commits row by row, the org
+  row last, and parallel passes overwrite row by row (design 1, C1).
+  Whether a bucket should become atomic is the owner's question, design
+  10 item 3, BLOCKED, not decided here.
 - If the reading lands on (X): the product stays as is, and the fix is
   the test's: the instance-plane leg forces the rollup state (calls the
-  refresh verb after its seeds, asserts `as_of` advanced and
-  `blob_bytes` equals the ledger's union read after the refresh) and
-  never reads a state that depends on whether a boot pass has run. A
-  second leg, optional and cheap, pins the lag by design on this
-  endpoint too (the ledger moves after the refresh, the view does not).
+  refresh verb after its seeds, asserts on the refresh verb's OWN
+  response, `as_of` advanced and `blob_bytes` equal to the ledger's
+  union read after the recompute, AND on the read after it) and never
+  reads a state that depends on whether a boot pass has run. A second
+  leg, optional and cheap, pins the lag by design on this endpoint too
+  (the ledger moves after the refresh, the view does not).
 - If the reading lands on (Y): the fix is in the writer or the reader
-  (C1 to C4), the pin is the same test plus a unit test in
-  `internal/ops` on the defect's own shape, written red first.
+  (C1 to C3, or a named fifth), the pin is the same test plus a unit
+  test in `internal/ops` on the defect's own shape, written red first.
 - THE OWNER'S QUESTION, and whether it BLOCKS: none gates the fix.
   The question the brief raised (the figures must equal the live union,
   or the contract allows lag) is RULED by the archived spec and the
@@ -187,8 +223,11 @@ aggregation at open. THEREFORE:
   at open under another name. Rejected by the delta policy.
 - A TEST SLEEP PAST THE BOOT PASSES. The test would wait for the first
   boot pass to land before it seeds. It couples the test to the job
-  slots (`5 + 10*i` seconds), makes it 26 s longer under race, and does
-  not state the law. Rejected: the refresh verb is the law's own
+  slots (`5 + 10*i` seconds), and does not state the law. Waiting past
+  the last slot (`quota` at +35 s) would stretch a 16 to 17 s run to at
+  least 35 s, about 18 s longer, more on a loaded box; waiting only
+  past the first writing slot (+5 s) is cheap but leaves the test
+  coupled to a slot it does not own. Rejected: the refresh verb is the law's own
   deterministic hook.
 - DISABLING THE JOBS IN THE TEST ENV. Hides the race (the fallback then
   answers every time) and leaves the instance-plane leg pinning a path
@@ -202,14 +241,30 @@ aggregation at open. THEREFORE:
   `fu-recompute.log` under `$HOME/.tmp-ci/`, each with the load at its
   first line; the task's note names the commit or the timing boundary
   and the candidate (C1 to C4, or a named fifth) the reading decided.
-- O2, THE TEST PIN, red first: the leg's new assertions run RED against
-  the tip (or against the named mutant of the defect under (Y)) and
-  GREEN after the fix, alone under `-race`, 3 of 3, through
-  `just testf TestOrgsUsageViewOrgBound ./internal/server` in a
-  committed-tree clone; the logs `fu-pin-red.log` and `fu-pin-green.log`.
-  Under (X) the red is the old leg run beside a forced early bucket
-  (the mutant: a recompute fired before the seeds); under (Y) the red
-  is the defect's own mutant.
+- O2, THE TEST PIN, red first, in two shapes by outcome. Alone under
+  `-race`, 3 of 3 each (`just testf TestOrgsUsageViewOrgBound
+  './internal/server -count=3'`: `testf` forces `-count=1`, the repeat
+  rides the package argument), in a committed-tree clone; the logs
+  `fu-pin-red.log` and `fu-pin-green.log`, the load on the first line.
+  - Under (X) task 2 is empty, so the committed tip IS the pre-fix tree
+    and the new test is green on it: the red cannot be "the tip". The
+    red is the NEW test run against named PRODUCT MUTANTS of the tip,
+    each red 3 of 3: (a) the refresh verb without its recompute (the
+    `RecomputeUsageRollup` call at `routes_storage.go:190` removed; with
+    no bucket the live fallback answers the ledger's figure at `as_of`
+    0, so it is the `as_of` assertion, not `blob_bytes`, that catches
+    it);
+    (b) the org-total row never written (the `upsert("", ...)` at
+    `usage.go:272` removed). A test that stays green under either does
+    not pin the law and is rewritten. "The OLD leg beside a forced early
+    bucket" is task 1's REPRODUCTION of the race (it makes the old
+    assertion fail), not the pin's red.
+  - Under (Y) the red is the new test against the committed HEAD
+    itself: the red clone is HEAD plus the task-3 test file only, and
+    the "defect's own mutant" is not needed. Running the red (task 2's
+    absence, task 3's test) before the product fix is consistent with
+    the pipeline law because implementers never commit, so the committed
+    HEAD is the pre-fix tree.
 - O3, THE NEIGHBORS stay green: `TestUsageViewReadsRollupNotLedger`,
   `TestUsageViewLiveFallbackWhenNoRollup`, `TestUsageRefreshAuthBoundary`
   and the `internal/ops` usage tests, run through `just testf`.
@@ -256,6 +311,27 @@ shared files of `fix-lint-gate`, `fix-race-battery-shape`
 - THE FORCED RECOMPUTE IS SLOW under race on a shared box. Mitigation:
   the refresh verb at the test's ledger shape is a handful of rows; the
   verb's budget is the maintenance budget, not the view's.
+- THE STALE OVERWRITE WINDOW, NAMED AND NOT CLOSED. Rows are overwritten
+  by whichever write lands last (`usage.go:254` to `:260`). Suppose the
+  `analytics-rollup` boot pass reads the ledger (`quota.go:140`) before
+  the test's seeds and writes after the test's refresh: it overwrites
+  the refreshed org row with a stale figure. The `as_of` check does not
+  catch it: `as_of` is the newest `created_at` across the bucket's rows,
+  and the stale write is the newest. The test closes what the code
+  lets it close: it asserts on the refresh verb's own response
+  (`routes_storage.go:190` to `:195`, the view built right after the
+  recompute) AND on the read after it, so a stale write must land
+  inside the verb's own few milliseconds to hide, and a stale write
+  after the response shows as a failure of the second read, not as a
+  silent pass. It cannot close the window itself: that needs the pass
+  and the refresh serialized, which the writer does not do (design 10,
+  item 3) and which only the isolation of design 5 (no job registry in
+  the test env) removes. The window is the run time of one
+  `analytics-rollup` boot pass at about +5 s straddling the refresh; the
+  other boot slots write no bucket in a 16 to 17 s run (design 1). If
+  step 2's timestamps show a pass straddling the refresh, the isolation
+  becomes a task-3 addition, said in the note. The spec scenario does
+  not claim "every run".
 - A FIFTH CAUSE: no bucket at all at `:908` and the live path still
   answers 0. Mitigation: step 2 prints the bucket state before anything
   else, and the task's note names a fifth candidate rather than forcing
@@ -271,4 +347,21 @@ shared files of `fix-lint-gate`, `fix-race-battery-shape`
    a change to the rollup's contract (for example an org row that must
    count blobs without a ref): then the question goes to the owner with
    the reading's numbers, and the task comes back BLOCKED with that
+   wording, never dropped.
+3. BLOCKED, for the owner, carried from the opus review of round 1
+   (the master took option (a): the completeness claim is struck, the
+   question is not decided here). In the review's own words: make one
+   write transaction a requirement of `WriteUsageSnapshots`
+   (`internal/ops/usage.go:246` to `:274`), whatever the outcome of the
+   reading, with its own unit-test red. The question: "Today the usage
+   rollup is written one row at a time, each row committed on its own
+   with no enclosing transaction, the org-total row last (`:272`), and
+   parallel passes (quota, analytics, refresh) overwrite each other row
+   by row, last write wins (`:254` to `:260`). Should a bucket be
+   written in ONE transaction, every project row and the org-total row
+   together, so a read never finds a day with no org row? It changes the
+   rollup's contract (design 10, item 2: that needs the owner)." Until
+   the owner answers, the product stays as is, the short-lived gap is
+   named in C1, and the ledger names it too; if the reading finds the
+   gap standing in the failing read, task 2 comes back BLOCKED with this
    wording, never dropped.

@@ -27,17 +27,42 @@ testrun and testcase.
       'fix-usage-view-instance-plane' is valid`. The reviewer confirms
       the archived law as quoted (`openspec/specs/storage/spec.md:434`
       and the archive's task 1.4) and the line citations of design 1.
+      ROUND 1 (opus, fresh, 2026-11-30; the record is
+      `_work/briefs/spec-review-usage-view-opus.round1.md`): FIX-FIRST
+      on six items, folded on the sonnet FALLBACK (GLM's rate limit):
+      (1) the red-first pin under (X) is the new test against named
+      product mutants, and under (Y) against HEAD plus the test file
+      (design 6 O2); (2) the completeness wording is struck and the
+      short-lived gap named in C1, the one-transaction question carried
+      BLOCKED to the owner (design 10, item 3), the master's ruling (a);
+      (3) the spec delta is narrowed to the test's obligation and points
+      to the archived requirement for the law, the union as `SUM(size)`
+      over live `blobs` rows; (4) the boot slots are +5 / +15 / +25
+      (`milestone-pull`) / +35 s (`quota`); (5) the registry-started
+      answer and C4's closure are stated in design 1 and 3, with the
+      step-2 prediction (the observed value is 0); (6) the stale
+      overwrite window is named in design 9, the test asserts on the
+      refresh response and on the read after it, and the scenario is
+      softened, the master's ruling. The re-review (opus, fresh) is OWED
+      on the logic items (1, 2, 3, 6) before task 1 starts.
 - [ ] 1. THE READING (zone Z1: clones and logs only, no file of the
       tree edited). Three steps, design 3: (1) the bisect from
       `3cc630dc` to the tip, `just testf TestOrgsUsageViewOrgBound
       ./internal/server` alone under race in a committed-tree clone,
-      3 runs per probe, the box quiet and the load named; (2) the state
-      at the failing read, by temporary instrumentation in a discarded
-      clone: the bucket days, the `project_id` rows with `created_at`,
-      the registry's started state and the boot-pass timestamps;
+      3 runs per probe (`just testf` forces `-count=1`, so the repeat
+      rides the package argument, `'./internal/server -count=3'`, or
+      three separate runs), the box quiet and the load named; (2) the
+      state at the failing read, by temporary instrumentation in a
+      discarded clone: the bucket days, the `project_id` rows with
+      `created_at`, the registry's started state and the boot-pass
+      timestamps, against the PREDICTION of design 3 (the observed
+      `blob_bytes` is 0, not the bundle's comment-attachment bytes);
       (3) the forced recompute: the refresh verb after the seeds, its
-      `blob_bytes` against the ledger. Whether the sweep env starts the
-      registry is read, not assumed. ORACLE: the logs
+      `blob_bytes` against the ledger. The sweep env starts the registry
+      (design 1: no `Roles`, `RunsJobs("")` true), which the reading
+      confirms. Under (X) this task also records the REPRODUCTION of the
+      race: the OLD leg beside a bucket forced before the seeds fails
+      (design 6 O2). ORACLE: the logs
       `$HOME/.tmp-ci/fu-bisect.log`, `fu-state.log`, `fu-recompute.log`;
       the task's note names the commit or the timing boundary, the
       outcome (X) or (Y) of design 2, and the candidate (C1 to C4, or a
@@ -58,17 +83,21 @@ testrun and testcase.
       `internal/server/it_orgs_tenancy_test.go` at `:899` to `:931`, and
       an `internal/ops` unit test file only under (Y)). The
       instance-plane leg forces the rollup state: the refresh verb after
-      the seeds, then asserts `org_id` null, `as_of` advanced and
+      the seeds, then asserts on the refresh verb's OWN response and on
+      the read after it: `org_id` null, `as_of` advanced and
       `blob_bytes` equal to the ledger union read AFTER the refresh;
       the lag leg (the ledger moves after the refresh, the view does
-      not) is optional and cheap. The RED is recorded against the
-      pre-fix tree in a clone: under (X), the old leg beside a bucket
-      the test forces BEFORE the seeds (the mutant: a recompute before
-      the seeds), under (Y), the defect's own mutant. ORACLE: the
-      mutant's red and the fixed tree's green, alone under race, 3 of
-      3 each (`fu-pin-red.log`, `fu-pin-green.log`), the first line of
-      each carrying the load; the three scenarios of the spec delta
-      each map to an assertion.
+      not) is optional and cheap. The RED (design 6 O2): under (X),
+      task 2 is empty and the tip is the pre-fix tree, so the new test
+      runs against two named PRODUCT MUTANTS of it in a clone, (a) the
+      refresh verb without its recompute (`routes_storage.go:190`
+      removed), (b) the org-total row never written (`usage.go:272`
+      removed), each red; under (Y), the new test against the committed
+      HEAD (HEAD plus the task-3 test file only). ORACLE: the red and
+      the green, alone under race, 3 of 3 each (`fu-pin-red.log`,
+      `fu-pin-green.log`), the first line of each carrying the load; the
+      two scenarios of the spec delta each map to an assertion; the
+      stale overwrite window of design 9 is named in the task's note.
 - [ ] 4. THE CODE REVIEW (zone: none, a review): a fresh-context sonnet
       review (review-medium: a focused Go fix) of the diff of tasks 2
       and 3 against this spec. ORACLE: the review record; a fix-first

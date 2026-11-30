@@ -32,8 +32,9 @@ under `-race`, on the quiet box, 3 of 3, at 16 to 17 s.
 - The test pin (task 3), red first: `TestOrgsUsageViewOrgBound`'s
   instance-plane leg reads a rollup state it has forced, never a state
   that depends on whether a boot pass has run.
-- The spec delta states, for the storage capability, the instance-plane
-  figures' law and the test's obligation (design section 4).
+- The spec delta states, for the storage capability, the test's
+  obligation only; the instance-plane figures' law stays the archived
+  requirement's (design section 4), restated nowhere.
 
 ## Impact
 

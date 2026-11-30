@@ -2,42 +2,37 @@
 
 ## ADDED Requirements
 
-### Requirement: The usage view's instance plane serves a complete rollup, and its test forces the state it reads
+### Requirement: A test of the usage view's instance plane forces the rollup state it asserts
 
-The usage view SHALL answer an instance-plane principal's
-`GET /api/v1/admin/usage` figures (`blob_bytes`, `pinned_blob_bytes`,
-`db_bytes`, `result_rows`, `attachment_count`) from the org-total row
-(the `project_id = ''` row) of the latest `usage_snapshots` bucket, and
-SHALL NOT aggregate the ledger live at open; those figures MAY lag the
-ledger by design, stamped by `as_of`. A rollup pass SHALL write the
-bucket complete (every project's row and the org-total row, the org
-row's `blob_bytes` the distinct-hash live union of the ledger at that
-pass), so that after a recompute (the refresh verb, or a direct rollup
-recompute) the instance plane's `blob_bytes` equals the ledger's live
-union at that pass. A test that asserts the instance plane's usage
-figures SHALL force the rollup state it asserts (the refresh verb after
-its ledger seeds, or a snapshot written by the test) and SHALL NOT
-depend on whether a boot pass of the job registry has written a bucket
-before its read.
+A test of the instance plane's usage figures SHALL force the rollup
+state it asserts (`GET /api/v1/admin/usage`, `blob_bytes` and its
+siblings, read by an instance-plane principal: the refresh verb after
+its ledger seeds, or a snapshot written by the test), SHALL assert the figure on the refresh verb's own response and
+on the read after it, with an `as_of` that advanced, and SHALL compare
+`blob_bytes` with `SUM(size)` over the live `blobs` rows (`refcount >
+0`) read after the recompute. It SHALL NOT depend on whether a boot
+pass of the job registry has written a bucket before its read. The LAW
+of the instance plane's figures is the archived requirement `Usage
+snapshots and the storage analytics read`
+(`openspec/specs/storage/spec.md`, with its scenarios `The view reads
+the rollup, not the ledger` and `The manual refresh verb`): this
+requirement restates none of it and changes none of it.
 
-#### Scenario: The instance plane after a forced recompute
-- **WHEN** an instance-plane principal refreshes the usage rollup after
-  live blobs were added to the ledger, then reads
+#### Scenario: The test forces the rollup state
+- **WHEN** a test seeds live blobs into the ledger, calls the refresh
+  verb as an instance-plane principal, then reads
   `GET /api/v1/admin/usage?scope=org`
-- **THEN** `blob_bytes` equals the ledger's live union at the refresh,
-  `org_id` is null, and `as_of` is the refresh's stamp
-
-#### Scenario: The ledger moves after the pass
-- **WHEN** a live blob is added to the ledger after the last rollup pass
-  and the instance plane reads the view without refreshing
-- **THEN** `blob_bytes` is the bucket's figure, not the ledger's live
-  union, and the figure moves only after the next scheduled pass or the
-  refresh verb
+- **THEN** the refresh response and the read after it both carry an
+  `as_of` later than before the refresh, `org_id` null, and a
+  `blob_bytes` equal to `SUM(size)` over the live `blobs` rows read
+  after the refresh
 
 #### Scenario: The test does not race the boot passes
 - **WHEN** `TestOrgsUsageViewOrgBound` asserts the instance plane's
   `blob_bytes` in a race-built run whose boot takes longer than the
   registry's first boot slot
-- **THEN** the assertion holds in every run, because the test forced the
-  rollup state before its read, whether or not a boot pass wrote a
-  bucket first
+- **THEN** the assertion does not depend on whether a boot pass wrote a
+  bucket before the seeds, because the test forced the rollup state
+  first; the one residual window (a boot pass reading the ledger before
+  the seeds and writing after the refresh, overwriting the org row)
+  is named in the design, not claimed away
