@@ -1512,3 +1512,29 @@ Owed: each alone under race on the quiet box (which are order or timing,
 which real), then the shards' true wall with `SERVER_SHARD_TIMEOUT`
 widened; the battery's shape (the shard count or the timeout) follows
 that reading inside fix-race-battery-shape.
+
+### The eight server reds alone under race on the quiet box (2026-11-30)
+
+`just testf '<the eight>' './internal/server -count=1 -v'`, the log
+`$HOME/.tmp-ci/frb-server-reds/alone.log`: SIX pass alone (the four
+upload-lease ITs, `TestJSDetectorContractIT`,
+`TestTreeGroupModeParamsAndSettingDefault`): order or timing against their
+shard's neighbours, the lease four by the race with the finisher's sweep.
+TWO fail alone, and are real:
+
+- `TestAPIVersionFixtureGate` (both versions, `it_version_test.go:721`):
+  the case-history body carries a `defects` key the goldens lack. Read by
+  a regen in a scratch clone: one added line per golden, `"defects": []`.
+  The writer is `fillHistoryDefects` (`internal/query/service.go:1764`),
+  landed in `67f66bd7` on 2026-11-19 with the defect surfaces; the
+  goldens date `3ad0cc0c` (2026-11-12). The field is written into EVERY
+  version, the dated 2026-11-09 with the rest, which the API versioning
+  law (spec 10) forbids: a dated version is frozen. BLOCKED ON A RULING,
+  the owner's: cut a dated version for the defect surfaces (the field
+  served from it on), or gate `defects` by version so 2026-11-09 stays
+  as cut; then the goldens regenerate under review (`-update-golden` is
+  the test's own remedy only after that ruling). Until then the gate
+  reds wherever it runs.
+- `TestCompareAdversarialIT` (`it_compare_test.go:369`): "the maintainer
+  view must pair the hidden result". D's zone (the compare lanes, wave
+  4 of the anatomy); owed a reading with D.
