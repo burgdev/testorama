@@ -141,6 +141,8 @@ closeout is the opus cross-surface pass (task 5).
       tests green with a mutant each (a prop removed, the count
       mispluralized, a second `TorFilter` in the bar, a hand row
       class: each turns its test red).
+
+      (STEP 1 LANDED 2026-11-30 at 4bed73a6: 52 files, the six primitives with their helper, sections, chapters, table rows, twenty-four first baselines and their tests (nine mutants red at their lines). THE OPUS UI REVIEW OF RECORD: FIX-FIRST on four items, each shown in a cell (a section heading cut at phone width; the filter bar section's stand-ins not fully honest; a fixture's cfn prefix; the page header's actions on the description line), and every one of the eight rulings CONFIRMED; a fix round in the lane's clone paid all four and two nits, and a fresh opus pair of eyes APPROVED the pairs. THE OPUS CODE REVIEW OF RECORD: APPROVED (M1, M2, M5, M5b, M6, M8 killed; L5 imports read on the seven files). The master's verification on a pristine copy: 273 passed, 1 skipped, the token lint, the vocabulary, the zones, vue-tsc, eslint all green.)
    2. THE LAWS L26 TO L36 with `web/tests/designLaw/migratedViews.ts`
       (`MIGRATED_VIEWS`, each entry `{ path, rows }`, `ANATOMY_EXEMPT` with
       every reason of design 9, `KEPT_FILES` with every reason of
@@ -223,6 +225,8 @@ closeout is the opus cross-surface pass (task 5).
       exempt, minus NotFoundView) and does not fail until task 5
       turns it on. Opus review (the grammars, the reach and the kept
       files, the growth check, the closeout mechanics).
+
+      (STEP 2 LANDED 2026-11-30 at 83c093b1 with the chip's fix: six files, the eleven scans red-first (each plant naming its file and law, the look-alikes green), MIGRATED_VIEWS at NotFoundView alone, the growth check skipping by name, the closeout printing its eighteen unlisted views, fifteen fixture tests two-sided, the chip's lowercase key. THE OPUS CODE REVIEW OF RECORD: FIX-FIRST on two test-side items (the fill class untested though ruled; the growth check reading any swap as a rename, a hole the reviewer proved) and one strengthening (the pending licence's expiry), the master's F5 ruling AMENDED as objected; a fix round folded all three with their mutants red, a fresh opus pair of eyes CONFIRMED them and found the swap case naming a view a later lane lists (one word, two places, folded by the master in the lane's clone). The master's verification: 141 passed, 3 skipped.)
    3. D1, ATOMICALLY: `web/src/App.vue`'s topbar `TorFilter` block
       (`:1250` to `:1262`) and its `filterable` branch removed, the
       route meta key `filterable` retired (`web/src/router/routes.ts`
@@ -240,6 +244,8 @@ closeout is the opus cross-surface pass (task 5).
       vitest slice for the filter binding; a grep over `App.vue`
       finds no `TorFilter` element and no `filterable` read. Sonnet
       review by mutation (the binding removed: the journey red).
+
+      (STEP 3 LANDED 2026-11-30 at 49d9524f: nine files, the three edits atomically (App.vue's topbar filter and its coalescer gone; routes.ts's filterable retired; TestRunsView mounts TorFilterBar with the four bindings), the journey ds-runs-filter.e2e.ts, the vitest runsFilterBar.spec.ts with its mutant red, the two runs baselines refreshed with their diffs. THE OPUS UI REVIEW OF RECORD: APPROVED in all six cells (the top bar back to one row at 390; the bar holding crumbs, user and theme at 820, the filter under the header capped at the house token, which the reviewer confirms against the brief's full width; the filter the first row under the header at 1440; dark matching light). THE OPUS CODE REVIEW OF RECORD: APPROVED (M7, the four bindings severed: 6 failed | 1 passed).)
    4. THE ROUTE COMMENT: `web/src/router/routes.ts:92` gains the
       comment stating the route is the Projects overview (R-U5); no
       rename. ORACLE: the comment is present; the URL tests unchanged
