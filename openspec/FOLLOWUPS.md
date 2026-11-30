@@ -2147,3 +2147,33 @@ THE POPOVER ENGINE'S TWO FINDINGS, one owner (P, the primitives):
   round, its report's finding 4).
 Both are the engine's emit semantics around the exit fade; a spec of
 P's, routed, never side-fixed.
+
+## The env planes' fallback verdict (2026-11-30, 21:20): FIX-FIRST on two items, one a real hole
+
+THE CODE REVIEW ON THE FALLBACK (GLM, fresh, review-high; the record
+`_work/briefs/code-review-env-planes.round1.md`; THE OPUS CONFIRMATION
+OWED at 23:20 on the fold): the lifecycle logic right; FIX-FIRST on
+two. (1) A REAL HOLE the change introduced: `initAnalytics` publishes
+the plane and has two early returns (unknown provider; a Describe
+refusal) BEFORE the goroutine that closes `done` and releases the
+derivation, so a plane that boots OFF never settles and EVERY `Close`
+pays the whole 10 s bound with a spurious warning: proven on three real
+servers (Close 134 µs with no provider; 400 ms at a shortened bound on
+both refusals) and on the real test (`TestAnalyticsBootRefusal` 8.59 s
+at HEAD to 19.44 s on the lane's tree), invisible to the lane's oracle
+whose regex excluded `TestAnalytics*`; at `cmd/testorama-srv` a refused
+analytics config would make every graceful stop take 10 s. The fix in
+the review's exact text: a `settle()` method, THE ONE EXIT for the
+loop's own return and for a plane that booted OFF, with its pin (two
+real servers with the refused configs, `done` closed at boot). (2) The
+one-deadline pin cannot fail under the mutant it names (a per-wait
+timer costs 120 ms at a 60 ms bound and passes): made honest at a
+200 ms bound with a 300 ms threshold (the mutant 401 ms, red 3 of 3).
+RECOMMENDED, taken: two pins the lane's were blind to (the guard's
+PLACEMENT after the reap, parked in `<-rt.done` by TryLock; the idle
+watcher's `rebuildMu`), each with its mutant red. ONE RULING for the
+master, RULED: `it_detectors_test.go:193`'s cleanup closed the server
+before the listener against the delta's SHALL; the delta's order wins
+(listener, server, database), the three lines as written, the design's
+already-closing-sites sentence amended to name the site. The fix round
+dispatched (7c409618) with the oracle's regex widened to Analytics.
