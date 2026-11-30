@@ -1214,3 +1214,15 @@ teardown (`document is not defined` in `ui/layers.ts:356`, seen in
 `milestoneCombobox.spec.ts`); two 20 s timeouts (`lastRunsStrip.spec.ts:268`,
 `primitives.spec.ts:231`). The first two groups are design 2's listed
 sites; the rest are new readings.
+
+## The second quota outage of 2026-11-29: Claude's five-hour limit, resets 04:00
+
+At about 01:35 on 2026-11-30 Claude's FIVE-hour limit was spent (the
+weekly one had returned at 23:00); it resets at 04:00 Europe/Zurich. Two
+opus reviews of record died on arrival (the quarantine's spec and the
+template fixture's) and went to the GLM fallback under the review-fallback
+profile, each to be recorded on the FALLBACK with the opus confirmation
+owed at 04:00, as the day's first outage was. Owed at 04:00, in this
+order: the opus confirmations of those two specs; the sonnet code reviews
+of fix-load-class-reds and quarantine-web-red-set (the box too must be
+quiet); then the owed confirmations of the lint debt's four specs.
