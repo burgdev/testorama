@@ -1458,3 +1458,25 @@ if its long run has not returned.
   not followed automatically, but the cell fails LOUD. `PILLS_REF` keeps
   `audit-pills-rung2#1`: a rename would re-seed the batch on every
   scratch server; rename it when the fixture is next re-tuned.
+
+## GLM's five-hour limit spent at about 08:00 on 2026-11-30: the second wave waits for 17:30
+
+The anatomy's second wave (lanes A1, A1b and B) died on GLM's five-hour
+limit ("Usage limit reached for 5 hour; resets at 17:30:25"), an hour
+into their builds; their partial work stays in their clones
+(`$HOME/.tmp-ci/lane-a1`, `-a1b`, `-b`: 14, 7 and 31 changes), and
+continuation lanes resume it at 17:30 from those clones, never from a
+fresh start. Five journey and demo servers the dead lanes left on the
+18700 ports were stopped by their pids at 08:14. The implementation model
+stays the owner's ruling (glm-5.4): the lanes are not re-dispatched on
+another model without the owner.
+
+THE QUIET WINDOW this opened is spent on the battery's evidence leg, owed
+since midnight: the Tier 2 battery once quiet on a committed-tree clone
+of 7ee1054e (the log `$HOME/.tmp-ci/frb-quiet-t2/tier2.log`), then the
+slot-held leg (each heavy row under its ceiling beside a real second
+battery), the slot-held readings written into the manifest's rows before
+fix-race-battery-shape's task 8. Claude returns at 09:00 for the ledgered
+confirmations (U's sonnet review, the lint folds' third round, the lint
+debt's sonnet-tier pair, the quarantine's opus spec review); read-only
+reviews, they do not disturb the quiet box.
