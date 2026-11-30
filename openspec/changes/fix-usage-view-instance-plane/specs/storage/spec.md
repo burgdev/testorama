@@ -4,18 +4,16 @@
 
 ### Requirement: A test of the usage view's instance plane forces the rollup state it asserts
 
-A test that asserts the instance plane's usage figures (`GET
-/api/v1/admin/usage`, read by an instance-plane principal) EQUAL the
-ledger SHALL first force the rollup state by calling the refresh verb
-after its ledger seeds, SHALL assert the figure on the refresh verb's
-own response and on the read after it, each with an `as_of` not
-earlier than the wall-clock time (epoch ms) the test took immediately
-before the refresh, and SHALL compare `blob_bytes` with `SUM(size)`
-over the live `blobs` rows (`refcount > 0`) read after the refresh. It
-SHALL NOT depend on whether a boot pass of the job registry has
-written a bucket before its read. A test that pins the lag by design (a
-snapshot it writes, a ledger it moves) is the archived law's own pin
-and is not bound here. The LAW
+A test that asserts the instance plane's usage figures (`GET /api/v1/admin/usage`, read by an instance-plane principal) EQUAL the ledger SHALL
+first force the rollup state by calling the refresh verb after its
+ledger seeds, SHALL assert the figure on the refresh verb's own response
+and on the read after it, each with an `as_of` not earlier than the
+wall-clock time (epoch ms) the test took immediately before the refresh,
+and SHALL compare `blob_bytes` with `SUM(size)` over the live `blobs`
+rows (`refcount > 0`) read after the refresh. It SHALL NOT depend on
+whether a boot pass of the job registry has written a bucket before its
+read. A test that pins the lag by design (a snapshot it writes, a ledger
+it moves) is the archived law's own pin and is not bound here. The LAW
 of the instance plane's figures is the archived requirement `Usage
 snapshots and the storage analytics read`
 (`openspec/specs/storage/spec.md`, with its scenarios `The view reads
