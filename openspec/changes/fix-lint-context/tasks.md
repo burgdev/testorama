@@ -22,19 +22,22 @@ zero), wave 3 Z5 with Z6, wave 4 Z7 alone; two lanes at a time in
 different zones, each in its own worktree; the classes visit a zone in
 the order L2, L3, L4, L5, so each of this change's lanes starts when
 L3's lane has left its zone. THE START AGAINST THE WORK IN FLIGHT:
-THE BOX IS UNDER A MEASUREMENT (the race battery's `RACE_P` measurement
-today and the template fixture's readings later): no lane runs lint or
-a test until the master reads the measurement done; the anatomy's P
-lane and the sweep's lanes hold web test files only, so no file here,
-but the box until then. The product-file findings of a zone may start
+THE BOX IS A STANDING CONDITION: no lane runs lint or a test until the
+master records the box free (the race battery's `RACE_P` measurement
+and the template fixture's readings are what puts it there); the box
+was lifted on 2026-11-30, and a later measurement puts it back until
+the master records it free again; the anatomy's P lane and the
+sweep's lanes hold web test files only, so no file here, but the box
+until then. The product-file findings of a zone may start
 once task 0 is approved and L3 has left it; no test file is touched for
 the two linters (R-L3), so the template fixture's lanes block no
 finding here; the tests this change adds are new files or additions to
 a package's own test files and never edit the fixture's named files
-(`internal/auth`: `store_test.go`, `middleware_test.go`,
-`oidc_rs_test.go`, `sessions_bearer_test.go`; `internal/triage`:
-`consumer_test.go`, `defects_test.go`, `ingest_stamp_test.go`,
-`fingerprint_backfill_test.go`, `plugindetector_main_test.go`);
+(`internal/auth`: zone A is `store_test.go` plus the new
+`dbtemplate_main_test.go` exactly, while `middleware_test.go`,
+`oidc_rs_test.go` and `sessions_bearer_test.go` follow `testDB` and are
+not edited; `internal/triage`: `consumer_test.go`, `defects_test.go`,
+`ingest_stamp_test.go`, `fingerprint_backfill_test.go`, `plugindetector_main_test.go`);
 `add-retriage-hold-point` owns `internal/triage/retriage.go` when its
 lane opens (task 3 takes that file only when no lane holds it, else
 defers its four findings to task 6); a cross-zone edit (R-LC-8: the
@@ -57,8 +60,8 @@ backticks, and is better described.
       adds) and its stored-context clause (a registry's stored context
       is never request-derived: suppressed naming the storage), the
       shutdown path, the context-carrying APIs with the opener's and the
-      plugin process's exceptions, the `Store`
-      interface change), on the six files the advice names and their
+      plugin process's exceptions, the store
+      method), on the six files the advice names and their
       readings (design 1 and 3), design 4 (the zone rulings, R-LC-7),
       design 5 and 6 (the order, the route, R-LC-8's two conditions),
       the delta in `security` ("Hardened static analysis": the R-L3
@@ -80,8 +83,29 @@ backticks, and is better described.
       so. A re-review found every item folded and one the parallel rounds
       could not see: this delta still carried the resources class's close
       form from before its own fix; rebuilt on the LANDED letter, the
-      diff two hunks, the master's own count the same. THE OPUS REVIEW IS
-      OWED on the record against _work/briefs/spec-review-lint-debt.md.)
+      diff two hunks, the master's own count the same.
+
+      (THE OPUS REVIEW OF RECORD, 2026-11-30, after the quota returned:
+      every count matched the JSON to the finding, the zones
+      file-disjoint, the rulings lawful as written (the detach with
+      WithoutCancel, the stored-job ruling against EnsureJob, the
+      shutdown path, the opener detach, the comma-list directives, the
+      baseline route). FIX-FIRST on eight items, folded by a GLM round
+      with every citation verified at HEAD: the store interface that
+      does not exist (a sibling method on the concrete KeyStore pays the
+      finding without touching a test); the touch before any principal
+      is attached; the plugin supervisor's false premise (a scoped
+      suppression, not a thread); the letter's scope parenthetical moved
+      to its ruling and the lifecycle-owned child clause added; the
+      retriage kick's risk written; three rulings folded so the lanes do
+      not wait (bridge.go, oneshot.go, run.go, facts.go); the archive
+      order gated on the resources class; the stale box and the fixture
+      list. The master folded the round's leftovers: the detach premise
+      qualified at the touch site; the clause extended to a
+      lifecycle-ended goroutine; the EnsureJob ruling recorded lawful;
+      the two unrated sites (custom_backfill.go:101, offline.go:213) the
+      lane's to rule with their mutants. A fresh opus re-review of the
+      fold is owed.)
 - [ ] 1. WAVE 1, Z1 (`internal/server` product files; Z2's zero
       recorded; design 4.1 and 4.2). ZONE Z1 (16 findings, 9 files):
       `routes_plugin.go:398`, `:1050`, `:1074` (threads),
@@ -117,10 +141,10 @@ backticks, and is better described.
       `:479`, `:498` (the shutdown path's three scoped suppressions
       naming the reason; M-C5: the shutdown test, red under the mutant
       that hands the shutdown the signal's context), `internal/commands/run.go:292`
-      (the product question: the runner's stop path read; the context
-      threaded with its `WaitDelay` and tested (M-C6: a cancelled run
-      ends its child; the ledger's bug closed by it, recorded) or the
-      suppression naming the runner's own signal path; OPUS rules),
+      (RULED, design 3.4: the comma list `//nolint:gosec,noctx // opaque by design: the user's own command line; the runner ends the child through its own signal path (R-LC-4)`,
+      the standing reason kept and this change's added after it, one
+      directive on the line; no thread and no test here; the
+      `WaitDelay` bug stays with its own change),
       `internal/commands/full/offline.go:183`, `:185`, `:191` and
       `full/query.go:252`, `:254`, `:256` (the opener:
       `exec.CommandContext(context.WithoutCancel(ctx), ...)` with the
@@ -144,8 +168,9 @@ backticks, and is better described.
       read against `add-retriage-hold-point`'s lane: deferred to task 6
       if that lane holds the file), `custom_backfill.go:101` (the
       manual backfill's cancel: the suppression naming it, no root
-      derived), `facts.go:219` (the seed: thread or detach, OPUS
-      rules on the facts table's half-written question). ZONE Z6 (7
+      derived), `facts.go:219` (the seed, RULED design 3.2: `ctx`
+      threaded if `syncDetectorFacts` is compute-only, the lane
+      confirming it writes nothing; if it writes, the detach). ZONE Z6 (7
       findings, 3 files): `examples/synthetic/audit/harness.go:95`
       (the listener), `:132`, `:147` (the harness's own commands),
       `:168` (`NewRequestWithContext`), `explain.go:82`, `:117` and
@@ -166,18 +191,23 @@ backticks, and is better described.
       M-C3 through the store's recording seam or the row: the touch
       lands after the request's cancel and under the request's value;
       the mutant red, recorded), `internal/auth/middleware.go:441` (the
-      `Store` interface's `Authenticate(ctx, token)`: every
-      implementation read; the PAT scope monotonicity property test
-      re-run, M-C9), `internal/live/bridge.go:153` (the cleanup's fresh
-      context stays, suppressed with its reason, or
-      `WithoutCancel(ctx)` with the same timeout: OPUS rules). Then:
+      store method, RULED design 3.6: `(*KeyStore) AuthenticateContext(ctx, token)`
+      added, the middleware calls it, `Authenticate(token)` stays as
+      its wrapper over `context.Background()`; no test file and no Z1
+      file edited; the PAT scope monotonicity property test re-run,
+      M-C9), `internal/live/bridge.go:153` (RULED design 3.3:
+      `context.WithTimeout(context.WithoutCancel(ctx), 2s)`, the
+      existing comment kept, no directive). Then:
       `internal/tui/exec.go:114`, `:119`, `:158` (the opener, detached)
       and `:177` (the editor, threaded; M-C6: a cancelled context ends
       the editor the TUI started), `internal/offline/offline.go:213`
       (the heartbeat's lifetime, read) and `:383` (the listener),
-      `internal/ops/oneshot.go:152` (the release closure: detached or
-      suppressed), `internal/plugin/host.go:453` (the supervisor's
-      root context threaded), `cmd/gendocs-cli/main.go:142` and
+      `internal/ops/oneshot.go:152` (the release closure, RULED design
+      3.2: `context.WithTimeout(context.WithoutCancel(ctx), 5s)`, the
+      existing comment kept, no directive), `internal/plugin/host.go:453`
+      (the supervisor's lifetime, RULED design 3.2: no thread; the
+      scoped `//nolint:contextcheck // the supervisor's lifetime is the host's, ended by Stop's stopCh; Start's ctx bounds only the settle wait (fix-lint-context, R-LC-4)`,
+      of `process.go:120`'s family), `cmd/gendocs-cli/main.go:142` and
       `internal/plugin/testplugin/main.go:390` (`CommandContext` with
       the main context), `cmd/testorama-srv/serve.go:148` (the
       listener), `internal/plugin/process.go:120` (the lifecycle's
@@ -221,9 +251,20 @@ backticks, and is better described.
 - [ ] 7. THE ARCHIVE (the master's, after task 6's landing and its
       battery). The change cannot archive while a key of this class
       (`contextcheck`, `noctx`) remains in `scripts/lint-baseline.txt`,
-      or while a finding of the class is BLOCKED and unrouted. ORACLE:
+      or while a finding of the class is BLOCKED and unrouted; it
+      cannot archive before `fix-lint-resources` has archived (the
+      delta stands on L3's letter: archived first, the main spec would
+      get L3's close form early; archived after L4, L3 would silently
+      revert the context clause); at the archive, diff the delta's
+      block against the main block: only the R-L3 hunk and the two
+      scenarios differ. ORACLE:
       `grep -E ' (contextcheck|noctx) [0-9]+$' scripts/lint-baseline.txt`
       prints nothing; the file's header still names the four owner
-      changes; `npx --no-install openspec validate fix-lint-context
+      changes; `fix-lint-resources` is under
+      `openspec/changes/archive/`; the diff of the delta's block (in
+      `openspec/changes/fix-lint-context/specs/security/spec.md`)
+      against the main block (`openspec/specs/security/spec.md`) shows
+      only the R-L3 hunk and the two scenarios;
+      `npx --no-install openspec validate fix-lint-context
       --strict` passes; the archive commit carries the change under
       `openspec/changes/archive/` with the tasks' DONE notes whole.

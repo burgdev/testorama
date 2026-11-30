@@ -149,8 +149,9 @@ A goroutine or a callee whose work must complete after the response is
 written (a last-used touch, a cleanup after a dying context, an export
 job that must see the requester's standing filter) takes
 `context.WithoutCancel(parent)`, with a comment naming what outlives
-what: the VALUES are kept (the tenant, the principal, the actor) and
-the CANCELLATION is dropped. THE PREMISE, read at HEAD: the request
+what: the VALUES the parent carries are kept (a tenant, a principal,
+an actor, where the parent has them; at the session touch, 3.6, the
+parent carries none yet) and the CANCELLATION is dropped. THE PREMISE, read at HEAD: the request
 context's values are few and named (`internal/auth/principal.go:203`
 the principal; `:223` the org; `internal/server/middleware_orgurl.go:204`
 the URL org; `internal/server/versioning.go:122` the API version through
@@ -167,12 +168,16 @@ that move done completely. THE SITES, read at HEAD:
 - `internal/auth/sessions.go:320`: `touchLastUsed(ctx, id)`, its
   goroutine `context.WithTimeout(context.WithoutCancel(ctx), 5s)` with
   the comment ("best effort, off the request path; the request's
-  cancellation must not drop the touch, its principal stays for the
-  store's logging"). THE TESTS (M-C2, M-C3): a recording execer (or
+  cancellation must not drop the touch"). The touch runs inside
+  `SessionStore.Authenticate`, which the middleware calls before any
+  principal is attached (`middleware.go:405`, `:436`), and the
+  goroutine logs only the id (`sessions.go:371-378`): so the detached
+  context keeps the request's values as they are at that point, and
+  never a principal. THE TESTS (M-C2, M-C3): a recording execer (or
   the row's `last_used_at`) shows the UPDATE ran under a context that
-  carries the request's value and survived the request's cancel; the
-  mutant (the parent context passed instead of the detached one) turns
-  the second leg red.
+  carries a value the test planted on the request's context, and that
+  survived the request's cancel; the mutant (the parent context
+  passed instead of the detached one) turns the second leg red.
 - `internal/auth/sessions.go:305`, `:309`: the reap of an expired or
   idle session is hygiene and should complete whatever the client does
   next: `s.reap(context.WithoutCancel(ctx), sessionID)` with the
@@ -207,11 +212,13 @@ that move done completely. THE SITES, read at HEAD:
   already is a parameter). `triage.Service` has NO root context at
   HEAD, and giving it one is a lifecycle change in a file
   `add-retriage-hold-point` owns: a service with no root at HEAD is
-  not given one by this change (ledgered; the proposal's Follow-ups);
+  not given one by this change (ledgered; the proposal's Follow-ups
+  name `add-retriage-hold-point` as the owner that may give it one);
   the lawful move at these two sites is the scoped suppression naming
   the lifetime and the shutdown gap, of the shape
-  `//nolint:contextcheck // the retriage lane outlives the request and ends with its own pass; the service has no root context at HEAD, so the shutdown gap is named, not closed (fix-lint-context, R-LC-2)`;
-  the root-derived form only where a root exists. The lane reads
+  `//nolint:contextcheck // the retriage lane outlives the request and ends with its own pass, unreached by shutdown: the service has no root context at HEAD, so the shutdown gap is named, not closed (fix-lint-context, R-LC-2)`;
+  the root-derived form only where a root exists. THE RISK (design 10):
+  the kicked pass is unreached by shutdown. The lane reads
   `kickReTriageLane`'s goroutine and records the reading;
   `add-retriage-hold-point` (the ledger's item 10, after the template
   fixture) owns `retriage.go` when its lane is open: design 5.
@@ -225,19 +232,28 @@ that move done completely. THE SITES, read at HEAD:
   (`syncDetectorFacts(context.Background(), ...)` inside
   `shapesOfResultTx(ctx, ...)`: "a read failure must not fail the
   caller's release"): the seed is best effort; the thread (`ctx`) ends
-  the seed with the request, the detach completes it; the opus review
-  rules which the facts table needs (a half-written seed is the
-  question).
+  the seed with the request, the detach completes it. RULED (the opus
+  review of record, 2026-11-30): thread `ctx` if `syncDetectorFacts`
+  is compute-only; the lane confirms it writes nothing; if it writes,
+  the site takes the detach.
 - `internal/ops/oneshot.go:152` (the pass's release closure,
   `AcquireAdvisoryPass$2`): the release runs after the pass, which
-  outlives the caller's context: `context.WithoutCancel(ctx)` with the
-  comment, or the scoped suppression where the closure cannot take a
-  context (an interface's shape); read.
+  outlives the caller's context. RULED (the opus review of record,
+  2026-11-30): `context.WithTimeout(context.WithoutCancel(ctx), 5s)`,
+  the existing comment kept, no directive: a fix with the same
+  semantics.
 - `internal/plugin/host.go:453` (the supervisor goroutine of `Start`):
-  the supervisor's lifetime is the HOST's, so the root context `Start`
-  was given is threaded through the closure (`Start$1` takes `ctx`, the
-  goroutine uses it): the supervisor ends at the host's shutdown, as
-  `spawnAndHandshake`'s own lifecycle implies.
+  the supervisor's lifetime is the HOST's, and the premise that
+  `Start` was given the root context is false: `Start(ctx)` uses its
+  ctx only as the settle-wait budget ("or the context to give up");
+  `routes_plugin.go:389` passes `context.Background()`, and
+  `importfmt/pluginadapt.go:67` passes its caller's ctx; the supervisor
+  actually ends through `Host.Stop` closing `stopCh`. NO THREAD:
+  threading the ctx would kill a supervisor when a caller's budget
+  ends. RULED (the opus review of record, 2026-11-30): the scoped
+  suppression `//nolint:contextcheck // the supervisor's lifetime is the host's, ended by Stop's stopCh; Start's ctx bounds only the settle wait (fix-lint-context, R-LC-4)`,
+  of the same family as `process.go:120` (a lifecycle its owner ends,
+  3.4).
 - `internal/server/routes_notify.go:228`: the deliverer's goroutine
   (`dispatcherFor$1`) lives for the server's life: it takes the
   server's root explicitly (not a context built inside), and the
@@ -267,12 +283,14 @@ context is already canceled, so any upload attempted on it would fail
 with context canceled instead of landing", its own comment; the three
 directives name it: `//nolint:contextcheck // the shutdown path's
 fresh context is deliberate: the signal context is already canceled
-(watch.go shutdown)`); `internal/live/bridge.go:153` (the deferred
+(watch.go shutdown)`). NOT THE SHUTDOWN PATH, RULED by the opus review
+of record (2026-11-30): `internal/live/bridge.go:153` (the deferred
 UNLISTEN on a fresh two-second context: "the dying ctx must not cancel
-the cleanup itself"; the directive names it; `WithoutCancel(ctx)` with
-the same timeout is the equivalent form the lane may take, since a
-cleanup that keeps the values and drops the cancellation is what the
-comment describes). THE TEST (M-C5): the watch agent's shutdown test
+the cleanup itself") takes the DETACH's form,
+`context.WithTimeout(context.WithoutCancel(ctx), 2s)`, the existing
+comment kept, no directive: a fix with the same semantics (a cleanup
+that keeps the values and drops the cancellation is what the comment
+describes). THE TEST (M-C5): the watch agent's shutdown test
 (the signal context cancelled, the drain and the finish still run) is
 the existing one or one written: the mutant (the shutdown using the
 signal's context) fails it with "context canceled", recorded.
@@ -299,11 +317,14 @@ signal's context) fails it with "context canceled", recorded.
   group kill (start's cleanup), never by a context, which would end the
   child alone (fix-lint-context, R-LC-4)` (L5's G204 on the same line
   later extends it to the comma list, 3.5); the e2e suite's own
-  directive of this shape is the precedent. A PRODUCT QUESTION:
+  directive of this shape is the precedent. A CHILD THE RUNNER ENDS BY
+  ITS OWN SIGNAL PATH, RULED (the opus review of record, 2026-11-30):
   `internal/commands/run.go:292` (the user's own test command): the
-  proposal's Open questions; the lane reads the runner's stop path and
-  either threads the context with its `WaitDelay` (tested; the ledger's
-  bug closed by it) or suppresses naming the runner's own signal path.
+  runner ends its child through its own signal path (it forwards the
+  first signal and kills on the second, `run.go:310-335`), so the line
+  takes the comma list `//nolint:gosec,noctx // opaque by design: the user's own command line; the runner ends the child through its own signal path (R-LC-4)`;
+  no thread here, and the `WaitDelay` bug stays with its own change
+  (the proposal's Open questions).
 - R-LC-5 `(*net.ListenConfig).Listen(ctx, "tcp", addr)` with the
   server's context: `examples/synthetic/audit/harness.go:95`,
   `internal/commands/full/serve.go:259`, `:279`, `:371`,
@@ -331,15 +352,22 @@ this change's added after it (L5, which runs later, extends
 `process.go:120` the same way to `//nolint:noctx,gosec // <both reasons>`):
 one directive per line, every linter named, every reason kept.
 
-### 3.6 The interface change, read first
+### 3.6 The store method, read first
 
 `internal/auth/middleware.go:441`: the key store's `Authenticate(token)`
-takes no context. THE THREAD changes the `Store` interface and every
-implementation (the PAT scope monotonicity property test walks this
-middleware): the lane threads it, an implementation whose lookup is not
-a query (an in-memory cache) takes the context and documents that it
-does not use it, the property test and the auth suites are re-run, and
-the opus review reads the diff of every implementation.
+takes no context. There is no `Store` interface: `Config.Store` is a
+concrete `*KeyStore` (`middleware.go:31`). Threading `Authenticate(token)`
+would edit the auth test files that call it (`store_test.go` among
+them, the template fixture's zone A), `routes_reports.go:226` in Z1
+and `store.go:377`: that contradicts "no test file is touched" and
+the fixture exclusion. RULED (the opus review of record, 2026-11-30):
+the lane adds `(*KeyStore) AuthenticateContext(ctx, token)`, the
+stdlib's `*Context` sibling pattern; the middleware calls the new
+method, and `Authenticate(token)` stays as its wrapper over
+`context.Background()`, with no context in scope and so no finding. No
+test file and no Z1 file is edited. The PAT scope monotonicity
+property test walks this middleware: it and the auth suites are
+re-run, and the opus review reads the diff.
 
 ## 4. The zones and their files (from the JSON)
 
@@ -374,8 +402,8 @@ on its copy.
 path, suppressed with its reason), `internal/commands/full/offline.go`
 3 (`:183`, `:185`, `:191`) and `full/query.go` 3 (`:252`, `:254`,
 `:256`): the opener, detached, `full/serve.go` 3 (`:259`, `:279`,
-`:371`: the listeners), `internal/commands/run.go` 1 (`:292`: the
-product question). Keys: `internal/commands contextcheck` 3, `noctx` 1;
+`:371`: the listeners), `internal/commands/run.go` 1 (`:292`: the comma
+list, ruled, 3.4). Keys: `internal/commands contextcheck` 3, `noctx` 1;
 `internal/commands/full noctx` 9.
 
 ### 4.4 Z4, `internal/query`, `internal/snapshot` (0 findings)
@@ -405,10 +433,12 @@ noctx` 1.
 detached; `:177`: the editor, threaded), `internal/auth/sessions.go` 3
 (`:305`, `:309`, `:320`: the detach), `internal/offline/offline.go` 2
 (`:213` the heartbeat's lifetime, read; `:383` the listener), and one
-each: `internal/auth/middleware.go` (`:441`: the interface),
-`internal/live/bridge.go` (`:153`: the cleanup, suppressed or detached),
-`internal/ops/oneshot.go` (`:152`), `internal/plugin/host.go` (`:453`),
-`cmd/gendocs-cli/main.go` (`:142`), `cmd/testorama-srv/serve.go`
+each: `internal/auth/middleware.go` (`:441`: the store method, 3.6),
+`internal/live/bridge.go` (`:153`: the cleanup, the detach's form,
+ruled), `internal/ops/oneshot.go` (`:152`: the release, the detach's
+form, ruled), `internal/plugin/host.go` (`:453`: the scoped
+suppression, ruled), `cmd/gendocs-cli/main.go` (`:142`),
+`cmd/testorama-srv/serve.go`
 (`:148`), `internal/plugin/process.go` (`:120`: suppressed, the
 lifecycle), `internal/plugin/testplugin/main.go` (`:390`). Keys: 11
 (`internal/auth contextcheck` 4, `internal/tui noctx` 5, and nine of
@@ -430,21 +460,25 @@ the file's zone (the Z1 lane would enter `internal/plugin` at
 the second condition); otherwise the finding is the residue (task 6),
 the zone named.
 
-THE START, AGAINST THE WORK IN FLIGHT. THE BOX IS UNDER A MEASUREMENT:
-the race battery's `RACE_P` measurement today and the template
-fixture's readings later (`add-db-template-fixture`, design 8); no
-lane runs lint or a test until the master reads the measurement done.
-The anatomy's P lane and the sweep's lanes hold web test files only,
-so no file here, but the box until then. No test file is touched for
-the two linters (R-L3), so the template fixture's lanes block no
+THE START, AGAINST THE WORK IN FLIGHT. THE BOX IS A STANDING CONDITION:
+no lane runs lint or a test until the master records the box free (the
+race battery's `RACE_P` measurement and the template fixture's
+readings, `add-db-template-fixture` design 8, are what puts it
+there); the box was lifted on 2026-11-30, and a later measurement puts
+it back until the master records it free again. The anatomy's P lane
+and the sweep's lanes hold web test files only, so no file here, but
+the box until then. No test file is touched for the two linters
+(R-L3), so the template fixture's lanes block no
 finding here; the tests this change ADDS are new files or additions to
 a package's own test files (`internal/auth`: a new `*_context_test.go`;
 `internal/commands`: the watch agent's existing test file or a new
 one; the server package: the export job's tests, new files), and the
 added tests NEVER EDIT the fixture's named files (`internal/auth`:
-`store_test.go`, `middleware_test.go`, `oidc_rs_test.go`,
-`sessions_bearer_test.go`; `internal/triage`: `consumer_test.go`,
-`defects_test.go`, `ingest_stamp_test.go`, `fingerprint_backfill_test.go`,
+zone A is `store_test.go` plus the new `dbtemplate_main_test.go`
+exactly, while `middleware_test.go`, `oidc_rs_test.go` and
+`sessions_bearer_test.go` follow `testDB` and are not edited;
+`internal/triage`: `consumer_test.go`, `defects_test.go`,
+`ingest_stamp_test.go`, `fingerprint_backfill_test.go`,
 `plugindetector_main_test.go`). `add-retriage-hold-point` (the ledger's
 item 10) owns `internal/triage/retriage.go` when its lane opens: the
 Z5 lane takes that file only when no lane holds it, and otherwise
@@ -495,10 +529,11 @@ using.
 - M-C5 THE SHUTDOWN PATH: the watch agent's shutdown test (the signal
   context dead, the drain and the finish done); RED under the mutant
   (the shutdown on the signal's context), recorded.
-- M-C6 THE CHILD AND THE LISTENER: for the editor (`tui/exec.go:177`)
-  and the run's own command (`run.go:292`, where threaded): a test that
-  cancelling the context ends the child; for the listeners: the serve's
-  shutdown test that the listener closes; for the opener: the stated
+- M-C6 THE CHILD AND THE LISTENER: for the editor (`tui/exec.go:177`):
+  a test that cancelling the context ends the child (the run's own
+  command at `run.go:292` is suppressed, not threaded, 3.4, so no test
+  is owed there); for the listeners: the serve's shutdown test that
+  the listener closes; for the opener: the stated
   reading (the browser outlives the command) and a test where the
   opener's start can be observed (a fake opener binary in a temp dir:
   the child is started and the command returns without waiting for
@@ -511,7 +546,7 @@ using.
 - M-C9 THE PACKAGE IS GREEN: `just testf '.' ./<package>` for each
   touched package (the server package: the touched families, and the
   server battery at the landing); the property test of the PAT scope
-  monotonicity re-run for the `Store` interface change.
+  monotonicity re-run for the store method (3.6).
 
 ## 8. The review tiers (the advice's row L4)
 
@@ -549,8 +584,10 @@ using.
   suppression naming the lifecycle.
 - R-LC-5 The listener, the query, the request: the context-carrying API
   with the context the site has.
-- R-LC-6 The interface: a store method threaded through its interface,
-  every implementation read by the opus review.
+- R-LC-6 The store method: `(*KeyStore) AuthenticateContext(ctx, token)`,
+  the stdlib's `*Context` sibling, called by the middleware;
+  `Authenticate(token)` stays as its wrapper over
+  `context.Background()`; no test file and no Z1 file is edited.
 - R-LC-7 The zones (the four changes' shared ruling).
 - R-LC-8 The fix where the drop is: a cross-zone edit only where no
   open lane holds the file AND no lint lane of any class holds the
@@ -564,6 +601,14 @@ using.
   shape): the rule names it, the opus review reads every long-running
   site for it, and the shutdown test (M-C5's sibling where one exists)
   is the oracle.
+- THE RETRIAGE KICK UNREACHED BY SHUTDOWN (the ruling on
+  `retriage.go:172`, `:234`, 3.2, lawful as a NAMED gap): the kicked
+  pass is unreachable by shutdown; at HEAD it can run into a closed
+  database at server stop, or outlive a test's cleanup (a goroutine
+  leak, "sql: database is closed"). The suppression's reason says it
+  ("unreached by shutdown"); the gap closes when
+  `add-retriage-hold-point` gives `triage.Service` its root (the
+  proposal's Follow-ups).
 - A THREADED CONTEXT THAT CANCELS WORK THAT USED TO COMPLETE (a helper
   that now stops when the client disconnects): for the transaction
   helpers the transaction already carried the request's context; for a
@@ -587,12 +632,14 @@ using.
   (R-LC-2's clause); the four registry lines of 3.2 are suppressed,
   never detached, and the opus review reads each suppression against
   `EnsureJob`.
-- THE LEDGER'S `WaitDelay` BUG MET ON THE WAY: `run.go:292` is read
-  first (the proposal's Open questions); the fix that threads the
-  context carries the `WaitDelay` and closes the bug, recorded.
+- THE LEDGER'S `WaitDelay` BUG: `run.go:292` takes the comma list and
+  is not threaded here (3.4); the bug stays with its own change, the
+  one that threads the context with its `WaitDelay`, recorded.
 
 ## 11. Open questions
 
 None blocking. The product-fault candidates are listed in the proposal
 with their lines; each is BLOCKED with the finding when a lane meets
-it, and the opus review rules the six named files.
+it, and the opus review rules the six named files. The rulings the
+design left open are folded (`bridge.go:153`, `oneshot.go:152`,
+`run.go:292`, `facts.go:219`: 3.2, 3.3 and 3.4).
