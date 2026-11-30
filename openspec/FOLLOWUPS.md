@@ -1586,3 +1586,73 @@ Tier 2's exact shape (176 tests, the slow carve, parallel 6, -race,
 events, each with its Time), `-timeout 60m`; the stream
 `$HOME/.tmp-ci/frb-verbose-shard-1.json`, the names
 `frb-verbose-shard-1.names`. Its reading follows in its own entry.
+
+## The verbose shard read (2026-11-30): shard 1 alone finishes in 15.1 min, the wall is two phases, two reds are real, and the four-shard crawl is not the shard's shape
+
+Shard 1 of Tier 2's carve (176 tests, parallel 6, -race, -cover) on a
+clone of 22c527c9, slot 1 at 11:38:21, the box quiet (load 1.0), the
+stream `$HOME/.tmp-ci/frb-verbose-shard-1.json`: FINISHED at 11:53:48,
+906 s, every test terminal, no cut, no hang. TWO PHASES: from +0 to
++424 s the SERIAL phase, 57 tests without t.Parallel one at a time on
+ONE core while nineteen idled (their sum 424 s, the mean 7.4 s, the max
+85 s, TestLoginBcryptConcurrencyIsBounded); from +424 to +906 s the
+PARALLEL phase, 119 tests at 6-wide (their sum 2805 s, the floor at
+6-wide 467 s, the phase 482 s: packed). The slowest: TestLoginSessionPlane
+157.9 s, TestVisibilityMetricsIT 92.7 s, TestVisibilitySSEIT 92.3 s,
+TestOrgsLoginNoEnumeration 84.4 s. Where a serial test's seconds go (a
+probe: the same test alone with `-timeout 12s`, its dump at the twelfth
+second in `roundTrip` on the boot's admin call; `$HOME/.tmp-ci/frb-probe-blob.log`):
+the env's boot (the baseline copy and the migrate, "fresh database
+stamped v2" at +4.4 s: TestModeNoneLoopbackStillWorks IS the migrate at
+4.42 s), then the first-user bootstrap absorber's `POST
+/api/v1/admin/users`, one bcrypt hash at `PasswordBcryptCost` 12
+(`internal/auth/password.go:32`) at about 4.8 s under race
+(TestOrgsURLSpacesShapes, 9.23 s, is the migrate, one hash and a
+request), and every login attempt another hash (the two login budget
+tests at 43 and 46 s). 164 envs booted in the shard. Nothing in the
+tree moved since the green battery the ledger names on 2026-11-29: no
+server product file, no test file, go.mod, the cost (85f6eacd, 11-15),
+the recipe's shape (51754eda, 11-12), the toolchain (go 1.27.4 since
+11-02); the 11-29 log the ledger cited (`ats-battery-final.log`) is a
+lint fall-through, its 57 ok not in it, so that green is UNVERIFIED.
+
+THE 40 m CUT-DUMPS READ IN PLACE (`$HOME/.tmp-ci/dumpread.py` on
+`server-shard-1.log`): 1264 goroutines in one shard's binary; 73 of 80
+test-runners in `testing.(*testState).waitParallel`, paused behind the
+serial phase; the running ones inside modernc.org/sqlite under race or
+in `roundTrip` on a bcrypt-backed call. The job loops stop at Close
+(their "job loop stopping: database is closed" lines match the live
+envs), but `initPlugins`' four goroutines (`routes_plugin.go:180`,
+`:183`, `:213` to `:215`, `:232` to `:233`) and the tus plane's
+consumer and four workers (`tus.go:171` to `:174`, `:588` to `:597`) of
+every FINISHED env stay for the binary's life: 38 drainers and 80 pool
+consumers beside about fourteen live envs. Idle, but each holds its env.
+A hygiene defect for the server's lifecycle owner, its own entry below.
+
+THE FOUR-SHARD CRAWL IS NOT THE SHARD'S SHAPE: alone 906 s, yet the
+same shard in the 40 m run had about 110 of 190 finished at the cut,
+above four times slower beside three siblings where the CPU arithmetic
+(24 envs on 20 cores) says 1.2x. The candidates, unmeasured: memory
+(the leaked envs across four binaries; the box's zram held 6.3 GB after
+the runs, its holders the user's idle processes, compressed out under
+pressure), Docker (the IT names' containers, four shards at once), the
+race detector under twenty-four binaries. THE SHAPE CANDIDATE measured
+at once on the quiet box: 8 shards x parallel 3 (the env budget 24
+kept, the serial phase on eight cores) at the recipe's 20 m
+(`$HOME/.tmp-ci/frb-shape.sh`, its log `frb-shape-8x3/`); its reading
+follows. The battery's shape (the shard count, the parallelism, the
+timeout) follows THAT reading inside fix-race-battery-shape, design 5.
+
+TWO REAL REDS, each alone under race on the quiet box: the blocked
+`TestAPIVersionFixtureGate` (the ruling below), and
+`TestOrgsUsageViewOrgBound` (`it_orgs_tenancy_test.go:917`: "operator
+blob_bytes = 0, want the ledger union 5009"; 3 of 3 alone at 16 to 17 s,
+`$HOME/.tmp-ci/frb-usageview-alone.log`; in the 40 m run only in flight
+at the cut). The org-scoped usage view read by an instance-plane
+principal (`GET /api/v1/admin/usage?scope=org`) answers blob_bytes 0
+where the ledger's live union is 5009: the precomputed rollup (3cc630dc,
+11-12; the usage-refresh job's Tick, `internal/ops/usage_refresh.go`)
+has no instance-plane row at read time, or the view reads the wrong
+one. Nothing touched the writers since 11-20; since when it was last
+green is the fix lane's bisect. A product red in the usage view's zone;
+BLOCKED on GLM's return (17:30) for the lane, its spec first.
