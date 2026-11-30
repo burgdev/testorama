@@ -25,9 +25,13 @@ preset's known cost, an unchecked `Close` on a written resource, is
 paid by the code and by gosec's G104, which stays enabled: a `Close`
 on a resource that was written SHALL be checked, a `Close` on a
 resource that was only read SHALL be deferred or, where a defer is
-wrong, closed explicitly with the error discarded and the linter's
-finding suppressed inline with that reason, and a bare `Close`
-statement SHALL NOT be written); `gosec`, `bodyclose`, `sqlclosecheck`
+wrong, closed explicitly, by resource: a rows or statement closed outside a
+defer as `_ =` with an inline `//nolint:sqlclosecheck // <reason>`, any
+other read-side resource as `_ =` with a comment stating why the error
+has no meaning (the linter's finding suppressed only where it stands:
+a nolint on a `_ = f.Close()` has no finding behind it and nolintlint
+reports the directive as unused), and a bare `Close` statement SHALL
+NOT be written); `gosec`, `bodyclose`, `sqlclosecheck`
 and `rowserrcheck` stay on test files (a leak in a test hides a real
 leak signal); and no gosec exclusion for test files is added before
 the uncapped count by rule is read.
@@ -67,9 +71,18 @@ the uncapped count by rule is read.
 #### Scenario: A bare Close on a written resource
 
 - **WHEN** a change writes a file and then closes it with a bare
-  `Close` statement, or closes a read-only rows set outside a defer
-- **THEN** `just lint` reports the gosec G104 finding on the written
-  file and fails, where a checked `Close` on the written file reports
-  nothing; a deferred Close on the read-only rows reports nothing; an
-  explicitly discarded one outside a defer is reported by
-  sqlclosecheck and carries its inline reason
+  `Close` statement
+- **THEN** the finding is counted against the package's gosec key and
+  `just lint` fails when the key rises above its baseline (a bare
+  `Close` in a package whose key the lane lowered raises nothing: the
+  gate reads the key's net, so the diff's grep is the second oracle);
+  a checked `Close` on the written file reports nothing
+
+#### Scenario: A bare Close on a read-only rows set
+
+- **WHEN** a change closes a read-only rows set outside a defer with a
+  bare `Close` statement
+- **THEN** sqlclosecheck reports it and `just lint` fails; a deferred
+  `Close` on the read-only rows reports nothing; a `_ =` discard
+  outside a defer carries its inline `//nolint:sqlclosecheck` reason
+  and reports nothing

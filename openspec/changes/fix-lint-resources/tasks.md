@@ -30,15 +30,14 @@ has left its zone. THE START AGAINST THE WORK IN FLIGHT: the
 product-file findings of a zone may start once task 0 is approved and
 L2 has left it (no open lane holds a Go product file); a test file
 `add-db-template-fixture` holds is never touched while its lane is open
-(ten files, 28 findings of this class: task 6); the web changes hold web
+(nine files, 25 findings of this class: task 6); the web changes hold web
 spec files, not Go files; `fix-load-class-reds` and
 `fix-race-battery-shape` hold files with no finding of this class. THE
-BOX (design 5): no lane starts, not even an inner loop, while the race
-battery's `RACE_P` measurement (`fix-race-battery-shape`, design 2,
-which holds the box today) or the template fixture's readings
-(`add-db-template-fixture`, designs 8 and 10) hold the box; the master
-starts wave 1 when the measurements' last reading is recorded and names
-that moment in task 1's note; a lane's `just testf` and its linter run
+BOX (design 5): no lane starts, not even an inner loop, while a
+reading of `add-db-template-fixture` (designs 8 and 10) or any
+measurement holds the box (the race battery's `RACE_P` measurement
+landed on 2026-11-30 at 5, its rule in the justfile, and holds the box
+no longer); the master names the moment wave 1 starts in task 1's note; a lane's `just testf` and its linter run
 are load without a slot and wait with its gate. A
 finding a lane reads as a product fault is BLOCKED with the finding in
 its task note and routed (the proposal's Open questions); no lane rules
@@ -76,6 +75,23 @@ backticks, and is better described.
       counts corrected. A fresh re-review APPROVED, its one note on the
       Cleanup closure form carried by the design's own rule. THE OPUS
       REVIEW IS OWED on the record against _work/briefs/spec-review-lint-debt.md.)
+
+      (THE SONNET REVIEW OF RECORD, 2026-11-30 09:00 (sonnet tier, after
+      the quota): every count matched the JSON (the 808 class total, the
+      per-zone totals and files, the 75 keys); the close form split
+      correctly by resource; the baseline route sound; the delta the
+      main block plus the R-L4 amendment. FIX-FIRST on six items, folded
+      by the master: the letter split by resource (a nolint only where a
+      finding stands, or nolintlint reports the directive unused), the
+      split carried into the context and gosec deltas by the chain law;
+      the false G701 claim retired (a rows.Err check clears no taint
+      finding; the 2 G701, 8 G306 and 7 G301 stay L5's); the new
+      scenario made two with a THEN true under the baseline (the key's
+      net, the diff's grep the second oracle); the held count corrected
+      to nine files and 25 findings, storage_v2_test.go live in Z7 (the
+      fixture lists it NOT ROUTED); M-R5's grep taught the closure form;
+      THE BOX restated, the race battery's measurement landed. A fresh
+      sonnet re-review of the fold is owed.)
 - [ ] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
       Z2 the test files; design 4.1 and 4.2; two lanes, file-disjoint).
       THE START (design 5, THE BOX): this wave starts when the master's
@@ -203,21 +219,22 @@ backticks, and is better described.
       em-dash on an added line (a grep over the diff, zero).
 
 - [ ] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
-      lanes have landed, its design 10's rule): ten files, 28 findings:
+      lanes have landed, its design 10's rule): nine files, 25 findings
+      (`internal/db/storage_v2_test.go` is LIVE in Z7, not held: the
+      fixture lists it NOT ROUTED; its 3 findings are paid in Z7's wave):
       `internal/ingest/profile_harness_test.go` (3 errcheck),
       `internal/query/requirements_test.go` (3 errcheck),
       `internal/ops/usage_perf_test.go` (1 errcheck, 2 rowserrcheck),
       `internal/db/defects_attach_cost_test.go` (2 rowserrcheck, 2
       sqlclosecheck), `internal/db/orgs_stamp_test.go` (4 rowserrcheck,
       1 sqlclosecheck), `internal/query/readpaths_baseline_test.go` (1
-      rowserrcheck, 1 sqlclosecheck), `internal/db/storage_v2_test.go`
-      (2 rowserrcheck, 1 sqlclosecheck), `internal/ops/usage_rollup_test.go`
+      rowserrcheck, 1 sqlclosecheck), `internal/ops/usage_rollup_test.go`
       (1 rowserrcheck, 1 sqlclosecheck), `internal/ingest/service_test.go`
       (1 rowserrcheck, 1 sqlclosecheck),
       `internal/query/failures_census_plan_test.go` (1 rowserrcheck).
       The master schedules this task when the holder's lane on each file
       has landed; a file never held when its wave ran was paid there and
-      this task records it. ORACLE: M-R1 for the ten files; M-R8
+      this task records it. ORACLE: M-R1 for the nine files; M-R8
       (`just testf '.' ./internal/query`, the db, ingest and ops tests
       named in the note); the evidence diff; the master's lowering as in
       task 5. REVIEW: sonnet.

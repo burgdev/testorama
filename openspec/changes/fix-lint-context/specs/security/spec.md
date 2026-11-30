@@ -41,9 +41,13 @@ preset's known cost, an unchecked `Close` on a written resource, is
 paid by the code and by gosec's G104, which stays enabled: a `Close`
 on a resource that was written SHALL be checked, a `Close` on a
 resource that was only read SHALL be deferred or, where a defer is
-wrong, closed explicitly with the error discarded and the linter's
-finding suppressed inline with that reason, and a bare `Close`
-statement SHALL NOT be written); `gosec`, `bodyclose`, `sqlclosecheck`
+wrong, closed explicitly, by resource: a rows or statement closed outside a
+defer as `_ =` with an inline `//nolint:sqlclosecheck // <reason>`, any
+other read-side resource as `_ =` with a comment stating why the error
+has no meaning (the linter's finding suppressed only where it stands:
+a nolint on a `_ = f.Close()` has no finding behind it and nolintlint
+reports the directive as unused), and a bare `Close` statement SHALL
+NOT be written); `gosec`, `bodyclose`, `sqlclosecheck`
 and `rowserrcheck` stay on test files (a leak in a test hides a real
 leak signal); and no gosec exclusion for test files is added before
 the uncapped count by rule is read.

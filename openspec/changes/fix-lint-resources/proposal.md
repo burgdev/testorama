@@ -56,7 +56,9 @@ WHY SECOND. After L2 the dead code and the dead stores are gone, so no
 resource fix lands on a line L2 deletes; the classes that follow (L4
 context, L5 gosec) meet a tree where every `Close` on this class's lines is written in a
 form G104 does not report: this class removes the gosec findings on its
-198 shared lines (196 G104 and 2 G701) before L5's lanes start, and the
+198 shared lines (the 196 G104 leave with this class; the 2 G701, 8 G306
+and 7 G301 on shared lines stay L5's: a `rows.Err` check clears no taint
+finding) before L5's lanes start, and the
 330 bare closes on no line of this class are L5's, under the same form
 (design 1 and 6). The advice's (a) rules the file: "Only the
 master regenerates the baseline, and only downward, at landing. Lanes
@@ -188,7 +190,7 @@ single-finding files):
   named with its test or its reason; the findings that could read as a
   product fault are named (Open questions).
 - Zones: disjoint from every other open change's files except the test
-  files `add-db-template-fixture` holds (28 findings in ten files: the
+  files `add-db-template-fixture` holds (25 findings in nine files: the
   residue, tasks 6).
 - The docs: no paragraph is owed (the strategy page's section already
   names this change).

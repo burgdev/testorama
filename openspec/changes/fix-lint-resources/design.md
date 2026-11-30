@@ -38,8 +38,9 @@ wants deferred: 436 of gosec's 563 G104 findings are a BARE `x.Close()`
 statement (3.1); 106 of them sit on this class's lines (each beside a
 sqlclosecheck finding) and leave with its defers, the other 330 (185
 product, 145 test) sit on no line of this class and are L5's, under the
-same form. This class removes the gosec findings on its 198 shared lines,
-196 G104 and 2 G701, so its edits lower the gosec key of every package it
+same form. This class removes the 196 G104 findings on its 198 shared lines (the
+2 G701, 8 G306 and 7 G301 on shared lines stay L5's: a `rows.Err` check
+clears no taint finding), so its edits lower the gosec key of every package it
 touches, and L5 (`fix-lint-gosec`)
 starts from that lower number (design 6).
 
@@ -446,7 +447,7 @@ Three or more: `internal/auth/middleware_test.go` 17, `oidc_rs.go` 15,
 `internal/live/tail_cursor_test.go`, `internal/tracker/store.go`.
 Keys: 44, the largest `internal/auth sqlclosecheck` 7, `errorlint` 31;
 `internal/ops sqlclosecheck` 18; `internal/db rowserrcheck` 24,
-`sqlclosecheck` 14. The HELD files (ten, 28 findings) are the residue
+`sqlclosecheck` 14. The HELD files (nine, 25 findings) are the residue
 (task 6).
 
 ## 5. The order
@@ -461,22 +462,23 @@ on a line L2 deletes.
 THE START, AGAINST THE WORK IN FLIGHT. The product-file findings of a
 zone may start once this change's spec review is approved and L2 has
 left the zone; no open lane holds a Go product file. A test file the
-template fixture holds is NEVER touched while its lane is open: ten
-files of this class (28 findings, 4.4 and 4.7) are the residue, paid by
-task 6 once the holder lands. The docs page is not touched.
+template fixture holds is NEVER touched while its lane is open: nine
+files of this class (25 findings, 4.4 and 4.7) are the residue, paid by
+task 6 once the holder lands; `internal/db/storage_v2_test.go` (2
+rowserrcheck, 1 sqlclosecheck) is LIVE in Z7, not held: the fixture's
+design 10 lists it NOT ROUTED (the internal-test exception), so no
+fixture lane edits it (the sonnet review of record, 2026-11-30). The docs page is not touched.
 
-THE BOX. The box is under two measurements, and no lint lane starts, not
-even an inner loop, while either holds it. FIRST, the race battery's
-measurement of `RACE_P` (`fix-race-battery-shape`, design 2, task 2: two
-series of sweeps at the candidate parallelisms, each wanting a quiet box
-with the load average read before and after), which holds the box TODAY;
-the same law applies to it. SECOND, the template fixture's readings
+THE BOX. No lint lane starts, not even an inner loop, while a reading
+of the template fixture or any measurement holds the box. The race
+battery's measurement of `RACE_P` (`fix-race-battery-shape`, design 2)
+LANDED on 2026-11-30 at 5, its rule in the justfile, and holds the box
+no longer; the same law applies to any measurement that comes. FIRST, the template fixture's readings
 (`add-db-template-fixture`, designs 8 and 10: every reading wants a
 quiet box, and a leaving reading holds both slots and admits no lane
-beside it). The master starts wave 1 when the measurements' last reading
-is recorded and names that moment in task 1's note; a lane's `just testf`
-and its linter run (`golangci-lint run ./...`) are load without a slot
-and wait with its gate.
+beside it). The master names the moment wave 1 starts in task 1's note (the sonnet
+review of record, 2026-11-30: the old "when the last reading is
+recorded" could wait forever, the fixture's readings not begun).
 
 THE SLOT. The lanes' inner loops (`just testf`, the scratch-route lint)
 take no race slot but are load (THE BOX, above); a lane's gate takes one;
@@ -498,6 +500,10 @@ fixture is not using.
    of the lane's diff is a bare `Close` statement, `git diff`'s added
    lines matched against
    `^[[:space:]]*[A-Za-z_.()[\],*]+\.Close\(\)[[:space:]]*(//.*)?$`,
+   and against `\{[[:space:]]*[A-Za-z_.()]+\.Close\(\)[[:space:]]*\}` (the
+   `t.Cleanup(func() { d.Close() })` form, fourteen sites in design
+   3.1); the reviewer re-plants both forms (the sonnet review of
+   record, 2026-11-30),
    zero hits, recorded; the reviewer re-plants one. The lane answers for
    a refusal, never lowers the copy by hand.
 4. The gate: `LINT_BASELINE=$TMPDIR/fix-lint-resources-baseline.txt just check`.
@@ -510,8 +516,8 @@ fixture is not using.
    is the lane's own count, below the born 2487). The task note quotes
    the diff with both
    numbers per key, and names the gosec keys lowered by the cross-class
-   lines (the 196 G104 and 2 G701 that left with their sqlclosecheck or
-   errcheck neighbour) with their class, so L5's lanes read the lowered
+   lines (the 196 G104 that left with their sqlclosecheck or
+   errcheck neighbour; the G701, G306 and G301 on shared lines stay L5's) with their class, so L5's lanes read the lowered
    numbers.
 6. THE MASTER LOWERS THE COMMITTED FILE at landing (the code by strict
    pathspec, then `write` on the committed tree, the diff read against
@@ -552,6 +558,8 @@ from its first fix; the rule working, never a reason to edit the file.
   nothing; the second oracle is the DIFF'S GREP: no ADDED line of the
   lane's diff is a bare `Close` statement, `git diff`'s added lines
   matched against
+  `^[[:space:]]*[A-Za-z_.()[\],*]+\.Close\(\)[[:space:]]*(//.*)?$` and
+  `\{[[:space:]]*[A-Za-z_.()]+\.Close\(\)[[:space:]]*\}` (both forms),
   `^[[:space:]]*[A-Za-z_.()[\],*]+\.Close\(\)[[:space:]]*(//.*)?$`,
   zero hits, recorded; the reviewer re-plants one. The lane reads the
   gosec keys' numbers before and after on the copy.
