@@ -86,8 +86,9 @@ edited by any task.
       three items, folded by a GLM round and the master: (1) THE IMPORT
       CYCLE IN TEST, a mechanism no earlier round saw: Go refuses an
       internal test file's import of a package that imports the package
-      under test, and the helper imports internal/db by R-T3, so the
-      seven package db files cannot reach the template; a fourth
+      under test, and the helper imports internal/db by R-T3, so
+      seven of the eleven tests the design routed, in three `package db`
+      files, cannot reach the template; a fourth
       exception class, zone D routed down to its two package db_test
       files (one helper, four tests), the delta's clause widened, the
       bar's share counted over the routable tests, the risk listed;
@@ -99,7 +100,21 @@ edited by any task.
       order FOURTH with the quarantine's paragraph landed; (3) one cite
       re-pointed at its heading (test-strategy.md:638 at HEAD). The opus
       confirmation is OWED on the record at 04:00; a fresh fallback
-      re-review of the round is owed first.)
+      re-review of the round is owed first.
+
+      (THE SECOND FALLBACK RE-REVIEW, 2026-11-30, fresh: the fold faithful
+      in the three files; the cycle proven again in a five-file scratch
+      module; zone D's ten package db files classed six, two and two;
+      the callers as the code has them; the delta, the copy laws,
+      validate; some thirty citations sampled at HEAD, all standing.
+      FIX-FIRST on six items of text, folded by the master: the
+      record's count (seven tests in three files, not seven files),
+      the risk's six disambiguated as the INTERNAL-TEST class's, and
+      the proposal, which the round had not touched: the page's order
+      FOURTH in two places, the sibling landed, the fourth exception
+      class. A note for the db lane's brief: its dbtemplate_main_test.go
+      must be package db_test. The fallback chain closes here; the OPUS
+      REVIEW OF RECORD at 04:00 closes the spec's debt.)
 - [ ] 1. THE HELPER (zone H, `internal/testutil/dbtemplate/` only;
       design 2 to 7): the package with `Copy(t, dir, name) string` and
       `Remove() error`; under `sync.Once`, in this order: the sweep of

@@ -875,8 +875,8 @@ task (the pipeline law).
   run the helper fails as any SQLite open there does ("unknown
   driver"), never silently.
 - AN INTERNAL TEST OF `internal/db`: Go refuses the cycle in test and
-  the helper imports `internal/db` (R-T3); the six `package db` files
-  keep their fresh migration, named in zone D, and the lane's reading
+  the helper imports `internal/db` (R-T3); the six `package db` files of zone D's INTERNAL-TEST class
+  keep their fresh migration, named there, and the lane's reading
   counts db's routable share over its four routable tests.
 
 ## 15. Open questions

@@ -89,9 +89,10 @@ guard that keeps the directory test-only.
    subject is the migration path itself (the upgrade tests' pre-states,
    crash resumes and down walks), a test that opens a file with no
    schema for its own subject (the pool test, the one-shot pass that
-   migrates) and a test that opens a copy of an owner-shape specimen
-   (the evidence instruments) keep their own path and are named in
-   their lane's zone. Design 10.
+   migrates), a test that opens a copy of an owner-shape specimen
+   (the evidence instruments) and an internal test of `internal/db` (a
+   `package db` file, which Go refuses to wire to the helper) keep their
+   own path and are named in their lane's zone. Design 10.
 3. THE READINGS: each package's `-race -count=1` run before and after,
    on a quiet box, inside a race slot, its per-test fixture cost read
    by the test strategy's 3.7 method (the cluster of tests that pay
@@ -110,9 +111,9 @@ guard that keeps the directory test-only.
    (task 3) shows the package over, whose first act is its own delta;
    this change edits no justfile line.
 5. THE DOCS: the strategy page's manifest section gains the template's
-   paragraph and the page this change's paragraph, FIFTH among the
-   changes in flight (after `fix-lint-gate`, `fix-race-battery-shape`,
-   `fix-load-class-reds` and `quarantine-web-red-set`); `DEVELOPMENT.md`'s
+   paragraph and the page this change's paragraph, FOURTH among the
+   changes in flight (after `fix-lint-gate`, `fix-race-battery-shape`
+   and `fix-load-class-reds`; the quarantine's paragraph is on the page); `DEVELOPMENT.md`'s
    battery rows say the same in a clause.
 
 Out of scope, named with the reason (design 13): the Postgres suites
@@ -121,7 +122,7 @@ unavailable, and the static `it_postgres_rebind_sweep_test.go`, which
 opens no database); the server package (its own slice, its own bound,
 not among the six); the serial manifest's two rows (they leave by
 their own law, a rig reading); the justfile (the sibling's file until
-it lands); a template shared across runs (a sibling's state, design 2).
+it landed; this change needs no recipe); a template shared across runs (a sibling's state, design 2).
 
 ## Capabilities
 
@@ -164,7 +165,7 @@ it lands); a template shared across runs (a sibling's state, design 2).
 - `scripts/test-heavy.txt`: rows removed, one per package that fits;
   never a row added, never a ceiling raised.
 - `docs-site/docs/developers/test-strategy.md` (the manifest's section;
-  fifth in the page's order), `DEVELOPMENT.md` (the battery rows).
+  fourth in the page's order), `DEVELOPMENT.md` (the battery rows).
 - No product behaviour, no API, no migration, no schema change.
 
 ## Open questions
