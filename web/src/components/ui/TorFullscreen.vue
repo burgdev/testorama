@@ -329,11 +329,17 @@ const panelStyle = computed(() =>
   overscroll-behavior: contain;
   padding: var(--tor-space-4) var(--tor-space-4)
     calc(var(--tor-space-4) + env(safe-area-inset-bottom));
-  /* reading surfaces cap their prose at 75ch (§7.6); wide artifacts
-   * (images, charts) opt out through their own width */
-  max-width: fit-content;
+  /* NO width cap on the body: it is the viewport's width, and the
+   * content owns its measure. A reading surface caps its own column
+   * (the hosts' `min(760px, 100%)` and kin, the 75ch reading law of
+   * DESIGN.md's typography section) and an artifact takes the width it
+   * declares. A `fit-content` max-width here sized the body BY its
+   * content, so every `width: 100%` inside it was cyclic
+   * (a percentage of a box measured through that same percentage): the
+   * ECharts modal's body measured its padding alone, 24px, and its
+   * canvas drew 0 by 540 at 1440x900; a traceback's column shrank to
+   * its longest line. */
   min-width: 0;
   width: 100%;
-  margin: 0 auto;
 }
 </style>

@@ -55,3 +55,10 @@ The traceback fullscreen, the description fullscreen, the report's
 full-size result, the attachment preview, the run-globals full body —
 all view-state flags today (Back leaves the page on a phone); S6
 moves them onto `?fs=`.
+
+The body fills the modal: `.tor-fs-body` sets no max-width of its own
+(the reading cap is the prose column's, inside the body), so an
+attachment that sizes itself by a percentage of its host, an ECharts
+canvas at `width: 100%` or a `pre` at its designed measure, is no longer
+cyclic (the cap measured a 24px body and a 0 by 540 canvas at
+1440x900; add-ui-page-anatomy, step 5).

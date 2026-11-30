@@ -17,20 +17,7 @@
  */
 import { test, expect, appReady, expandGroup } from './helpers'
 
-// QUARANTINE (openspec add-test-strategy design 7.1, row 2; lifted the
-// moment this test passes, which fails the run naming it):
-// Reason: behind the stale chip selector (fixed below: the chip scoped to
-//   the Attachments panel) the fullscreen ECharts modal draws a 0-wide
-//   canvas. TorFullscreen's body caps at `max-width: fit-content`
-//   (`components/ui/TorFullscreen.vue`, `.tor-fs-body`), the artifact's
-//   `width: 100%` is cyclic inside it, so the modal body measures its
-//   padding alone (24px at 1440x900) and the canvas 0x540: the chart
-//   exists and nothing draws, the failure mode this journey exists for.
-//   Measured by task 5.7 (ats-57-evidence/echarts-probe.log); landed with
-//   the overlay routes (6da3ddfa, 2026-11-23).
-// Owner: the design system's fullscreen primitive (TorFullscreen
-//   `.tor-fs-body`: the reading cap vs the attachment artifact)
-test.fail('echarts attachment: opens and renders a live chart', async ({ page, clean }) => {
+test('echarts attachment: opens and renders a live chart', async ({ page, clean }) => {
   await page.goto('/projects/demo/testruns')
   await appReady(page)
   await page.locator('a.ref', { hasText: 'journey-charts#1' }).click()
