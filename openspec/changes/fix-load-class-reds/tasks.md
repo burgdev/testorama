@@ -232,3 +232,20 @@ their pids recorded.
       red at `:119` (`$TMPDIR/mvg-lease-verify.log`). LANDED `a7cc5a14`
       through the index, 5 paths, blobs compared. THE SONNET REVIEW IS
       OWED on the record.)
+
+      (THE SONNET CODE REVIEW OF RECORD, 2026-11-30, by mutation in a
+      clone at 53fc61c1 on the landed a7cc5a14: APPROVED, no fix-first
+      item. Never weaker, test by test (the same assertions on wider
+      clocks; the lease's two facts plus a no-finish-event check on each
+      of three rounds and exactly one finish event; the search bar's
+      exactness and size legs asserting in both builds, only its latency
+      subtest skipping under race, named and logged). Six mutants red on
+      the lines the design or the report names (M3, M3b, M4, M5 at
+      lease_test.go:119, M6 non-race at fts_test.go:553, M1). Five
+      deviations ACCEPTED with their reasons (the isolation job budget
+      twice the wall; the batch bound 10 s a runaway guard; the regex
+      oracle's comment; the stateful leg; M1's placement in classify).
+      The gates: gofmt, go vet on three packages and with the race tag,
+      no em dash, no launch, just lint green at 2487. Task 5's page
+      paragraph waits the page's order behind the lint gate's and the
+      battery's.)
