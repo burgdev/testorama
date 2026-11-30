@@ -165,6 +165,7 @@ live dot, expand and more controls on the top row, which leads with
 nothing, and the h1 with its count on the title row. The Settings
 family's topic headings SHALL use level 2 (an h2 above the `TorSection`
 sub-sections).
+The header SHALL take `meta` (the rows' text and task 2.B read count and meta) and its `level` SHALL be required (a pane header has no natural level); at level 2 a set live dot SHALL sit in the title row, one row staying one (ruled at the first landing).
 
 #### Scenario: The two rows across the Workspaces
 
@@ -228,6 +229,7 @@ a 32px row (`--tor-control-h`) with `--tor-filter-gap`, then the
 `quick` slot, then the `status` slot (`TorStatusCounts`). An empty slot
 SHALL render no row. Below 1024 the rows SHALL wrap per the filter
 geometry.
+The bar SHALL take `label`, the `role="search"` landmark's name, and in development SHALL echo L29 by counting the filter roots in its search slot and warning naming the law (ruled at the first landing).
 
 #### Scenario: The report's order
 
@@ -272,6 +274,7 @@ virtualized host passes the tier's value as `useVirtualList`'s
 Workspace rows today (the Cases row, `min-height` 36px with a measured
 pitch of 38px; the defect row, 52px above 640 and 44px at 640
 and below).
+The line mark SHALL be the `lines` recipe, one or two arrays of slot names in visual order, a slot left out following on line 1; the row SHALL carry `variant="tall"` (the defect row's 52px and its 44px at 640 and below, the chapter's variant), `separated` (the narrow List hairline), and under `as="tr"` a default slot for a table whose columns exceed the six names (ruled at the first landing).
 
 #### Scenario: A defect row keeps its order
 

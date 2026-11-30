@@ -1226,3 +1226,40 @@ owed at 04:00, as the day's first outage was. Owed at 04:00, in this
 order: the opus confirmations of those two specs; the sonnet code reviews
 of fix-load-class-reds and quarantine-web-red-set (the box too must be
 quiet); then the owed confirmations of the lint debt's four specs.
+
+## Lane P's first step: findings outside its zone (2026-11-30)
+
+The anatomy's lane P, step 1 (the six primitives), reported these; none
+is its zone's, each is owed to its owner:
+
+- The visual suite's `projects-overview-light` baseline differs from a
+  fresh run with nothing of the step on the page: the shell's build stamp
+  (`dev` in the baseline, a sha and time now, the journey recipe's
+  version ldflags) and the demo seed (runs count, ages, the Defects
+  badge, the sparkline). `just visual update` rewrites all twelve
+  keyViews baselines. Owed: a seed and a stamp the suite pins, or a mask.
+- `styleguide-TorEntityId-{light,dark}-390` baselines are stale (the
+  section renders `DET-JS7K3Y2` since add-js-detector-runtime; the 390
+  baselines predate it, the desktop twins carry it).
+- `TorEntityIdCard` is in the styleguide suite's `SECTIONS` with no
+  committed baseline (`web/tests/visual/styleguide.vis.ts:16`): the suite
+  fails on it at HEAD.
+- a11y: `key-runs-light` colour contrast, spring `#27ca85` on `#f6f8f8`
+  at 1.99:1 in the runs table. Perf: the 60fps probe over budget at 4x
+  throttle with the box at load 11 to 34 (a reading under load, not a
+  finding).
+- `web/STYLEGUIDE.md:13` reads L1 to L23 though `laws.ts` holds L1 to
+  L25.
+- The styleguide route at a real 390 viewport leaves a section about 115
+  to 150px wide behind its own 200px rail, so every 390 baseline is
+  squeezed; the lane's `-390-wide-` evidence hides the rail and says so.
+- The two-line row measures 37px where `CasesView.vue:402`'s comment
+  says 38 (the chapter states both).
+- `just visual update` on a running journey server shoots the binary
+  that was (the recipe warns); a line for the lane briefs.
+- L5's grammar does not read a combined `import X, { type Y } from`
+  (`scan.ts:423`); TorToolbarMore's existing section uses the form.
+- `TorStatusKey` (`TorStatusCount.vue:37`) lacks `unstable` and
+  `no-results`, which a run detail's verdict can be while `TorStatusChip`
+  takes any string: the palette owes both (lane P's step 2 reads the
+  chip).

@@ -55,6 +55,7 @@ ratchet record moves". So the anatomy's laws are **L26 to L36**:
 | L29 | L34 | the count line comes from the header's `count` prop |
 | L30 | L35 | one `TorEmptyState` per pane, no prose empty paragraphs |
 | L31 (added) | L36 | the status word's case |
+| the first landing's rulings | the spec left eight props open and lane P's step 1 filled them | ruled by the master at P1's first landing (design 2's closing paragraph; the three requirements' bodies), the opus reviews to confirm before the step lands |
 
 No `known/<slice>.json` record moves: the new laws take no known
 entries at all (design 3).
@@ -242,6 +243,27 @@ no fixed line form).
 | props | `title: string` (sentence case); `count?: number \| { n, noun }` (a muted `.tor-nums` badge after the label, the tabs' grammar; `0` renders nothing, which retires the stray "0" of D14); `card?: boolean = false` (a card frame only where the section is a unit) |
 | slots | `aside` (the action), default (the body) |
 | owns | ONE heading case: an h3 at `--tor-text-sm`/600, sentence case, never uppercased in the source; the rule between sections |
+
+THE FIRST LANDING'S RULINGS (lane P's step 1, 2026-11-30). The spec left
+eight props open and the lane filled them; the master rules each here,
+and the opus UI review and code review confirm before the step lands.
+(1) `TorPaneHeader` takes `meta`: its rows text and task 2.B read count
+and meta, the props table alone omitted it. (2) Its `level` is REQUIRED:
+a pane header has no natural level. (3) At level 2 a set live dot sits
+in the title row, one row staying one. (4) `TorFilterBar` takes `label`,
+the `role="search"` landmark's name. (5) In development the bar echoes
+L29 by counting the filter roots in its search slot and warns naming the
+law. (6) `TorListRow`'s line mark is the `lines` recipe, one or two
+arrays of slot names in visual order, a slot left out following on line
+1. (7) The row carries `variant="tall"` (the defect row's 52px and 44px
+at 640 and below, the chapter's variant, re-review 6's item), `separated`
+(the narrow List hairline), and under `as="tr"` a default slot for a
+table whose columns exceed the six names (Test runs' seven). (8)
+`MetaLineItem` is exported from `TorPageHeader.vue` (L5 reads only
+`ui/`). A ninth reading is ledgered, not ruled: `TorStatusKey`
+(`TorStatusCount.vue:37`) lacks `unstable` and `no-results`, which a run
+detail's verdict can be.
+
 
 ## 3. The laws (L26 to L36) and `MIGRATED_VIEWS`
 
