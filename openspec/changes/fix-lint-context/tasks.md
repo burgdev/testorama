@@ -51,7 +51,7 @@ the advice names. THE LINT FORM WITH A DASH may be quoted only inside
 backticks, and is better described.
 
 - [x] 0. THE OPUS SPEC REVIEW (the fallback reviewer first while the
-      Claude quota is out, the OPUS confirmation owed on the record once
+      Claude quota is out, the OPUS review of record once
       it returns, 23:00 Europe/Zurich, against the same brief). The
       review rules on design 3 (R-LC-1 to R-LC-6: the thread, the
       detach with its two shapes (post-response work under

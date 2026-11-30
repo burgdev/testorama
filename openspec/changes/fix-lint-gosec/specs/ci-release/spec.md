@@ -11,9 +11,10 @@
 
 ### Requirement: The lint gate is plain and guarded
 
-`just lint` SHALL run `golangci-lint run ./...` plainly and SHALL fail
-on any finding, with no baseline, ratchet or path-wide exclude in
-between. The dated debt list this requirement WAS named for (`scripts/lint-baseline.txt`)
+`just lint` SHALL run `golangci-lint run ./...` plainly when the linter
+is installed and SHALL fail on any finding, with no baseline, ratchet or
+path-wide exclude in between. The dated debt list this requirement WAS
+named for (`scripts/lint-baseline.txt`)
 WAS born 2026-11-29 at `91c6928c` with 2487 findings in 193 keys (a
 header naming the day of its birth, the sha and the owner changes,
 then one sorted line per key, `<package directory> <linter> <count>`),
@@ -103,7 +104,7 @@ SHALL be added for it.
 
 - **WHEN** a scratch file carries a finding in any package and linter
 - **THEN** `just lint` fails naming the package, the linter and the
-  finding, where before this change the leg was green
+  finding
 
 #### Scenario: The linter is not installed
 

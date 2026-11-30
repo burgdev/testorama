@@ -24,13 +24,15 @@ different zones, each in its own worktree; the classes visit a zone in
 the order L2, L3, L4, L5, so each of this change's lanes starts when
 L4's lane has left its zone, and reads ITS OWN numbers (the earlier
 classes removed the findings on their lines). THE START AGAINST THE
-WORK IN FLIGHT: THE BOX IS UNDER A MEASUREMENT (the race battery's
-`RACE_P` measurement today and the template fixture's readings later):
-no lane runs lint or a test until the master reads the measurement
-done; the anatomy's P lane and the sweep's lanes hold web test files
-only, so no file here, but the box until then. The ledger's order puts the template fixture before the
-lint debt, so the held test files are landed by these waves; a holder
-still open on a file blocks that file and its findings are the residue
+WORK IN FLIGHT: THE BOX IS A STANDING CONDITION: no lane runs lint or a
+test until the master records the box free (the race battery's `RACE_P`
+measurement held it and was lifted on 2026-11-30; the template
+fixture's readings, `add-db-template-fixture` design 8, hold it again
+when they run); the anatomy's P lane and the sweep's lanes hold web
+test files only, so no file here. The ledger's order puts the template
+fixture before the lint debt, so the held test files are landed by
+these waves; a holder still open on a file blocks that file and its
+findings are the residue
 (task 6); the docs page is shared and this change's correction is LAST
 in its order (task 7 waits its turn). A finding that names a real
 weakness is not suppressed: BLOCKED with the finding in the task note
@@ -76,6 +78,29 @@ backticks, and is better described.
       letter, two against the mechanical class's landed one, the master's
       own counts the same. THE OPUS REVIEW IS OWED on the record against
       _work/briefs/spec-review-lint-debt.md.)
+
+      (THE OPUS REVIEW OF RECORD, 2026-11-30, after the quota returned:
+      every count matched the JSON to the finding (1258 in 47 keys, the
+      per-rule product and test split, every zone's total and file
+      count, the 45 G115 sites, the 196 G104 on L3's lines), the zones
+      file-disjoint, the rulings lawful as written (R-LG-9 not an
+      amendment of SG-1; the G204 and G702 treatment; the baseline
+      route). FIX-FIRST on nine items, folded by a GLM round with every
+      citation verified at HEAD: the G115 table's wrong conversions
+      (the block size at free_unix.go:15, the already-guarded imports,
+      the unreachable refusal at ids.go:156, the uint32 bound and the
+      units wording); the held files recounted (eight, 37; two files
+      the fixture does not route, paid in wave 4); the archive order
+      gated on the three classes ahead; the L3 and L5 overlap (two G701
+      sites L5's) and three cross-references; the ci-release delta's
+      letter and scenario and the recipe's two statements; the stale
+      measurement text. The master folded the round's four leftovers:
+      this delta's copy of the context class's letter synced to its
+      amended form (the touch scenario by a planted value; the scope
+      parenthetical gone; the lifecycle clause); the slice's length
+      qualified into an int; the archive gate in design 6; the
+      linter's presence in the proposal. A fresh opus re-review of both
+      lint folds is owed.)
 - [ ] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
       Z2 the test files; design 4.1 and 4.2; two lanes,
       file-disjoint). ZONE Z1 (26 findings, 11 product files): the G115
@@ -187,9 +212,12 @@ backticks, and is better described.
       pathspecs of ONE worktree, never two lanes in the zone). THE
       PRODUCT SITES, by ruling: the G115 (24: `internal/auth/key.go:53`
       and `internal/tui/wash.go:68` the byte checks with tests;
-      `internal/db/free_unix.go:15` the negative count; `internal/model/ids.go:156`
-      the ULID range; `internal/script/imports.go:70`, `:183` the size
-      cap; `internal/db/db.go:323`, `internal/units/units.go:77`,
+      `internal/db/free_unix.go:15` the block size's bound stated (the
+      same as diskcap); `internal/model/ids.go:156` the stamp's bound
+      stated, or the clamp with a table test;
+      `internal/script/imports.go:70`, `:183` the guard moved into
+      `uint64` before the conversion; `internal/db/db.go:323`,
+      `internal/units/units.go:77`,
       `:80` read; `internal/ids/ids.go:94`, `:95` (6),
       `internal/offline/fixture.go:220`, `:222` (4), `:244`,
       `internal/ops/diskcap_unix.go:17` the bounds stated); the G701
@@ -216,8 +244,9 @@ backticks, and is better described.
       server's `ReadHeaderTimeout` set), ...); NOT the held files
       (task 6). ORACLE: M-G1 (Z7 by file; the thirty keys read zero on
       the copy); M-G2 for every product bounds check (the token byte,
-      the hex digit, the negative count, the ULID range, the import
-      sizes); M-G3; M-G4 for every product mode; M-G5; M-G6; M-G7
+      the hex digit; the import sizes by its existing-check clause: the
+      existing overrun tests and the mutant); M-G3; M-G4 for every
+      product mode; M-G5; M-G6; M-G7
       (`just testf '.' ./<package>` per touched package; the auth
       suites, the isolation and standing-filter sweeps at the landing,
       which prove every confinement a directive names); the evidence
@@ -242,19 +271,20 @@ backticks, and is better described.
       holds its header alone (no key): recorded, and task 7 starts.
 
 - [ ] 6. THE HELD FILES (the residue; the files a wave could not take
-      because a lane of another change held them: at the birth 39
-      findings in nine files the template fixture's design 10 routes
+      because a lane of another change held them: at the birth 37
+      findings in eight files the template fixture's design 10 routes
       (`internal/ingest/profile_harness_test.go` 13,
       `internal/db/defects_attach_cost_test.go` 5,
       `internal/triage/plugindetector_main_test.go` 5,
       `internal/query/readpaths_baseline_test.go` 4,
       `internal/ops/jobs_test.go` 3, `internal/ops/usage_rollup_test.go`
-      3, `internal/db/storage_v2_test.go` 2,
-      `internal/ops/usage_perf_test.go` 2, `internal/ingest/service_test.go`
-      2; NOT `internal/ops/oneshot_test.go` (2 findings): the fixture's
-      design 10 lists it NOT ROUTED, `sqlitePassDB`, NO-SCHEMA, so it is
-      paid in wave 4); by this change's time the
-      fixture has landed and most were paid in their waves). The master
+      3, `internal/ops/usage_perf_test.go` 2, `internal/ingest/service_test.go`
+      2; NOT `internal/ops/oneshot_test.go` (2 findings) and NOT
+      `internal/db/storage_v2_test.go` (2 findings): the fixture's
+      design 10 lists both NOT ROUTED (`sqlitePassDB`, NO-SCHEMA; and
+      `package db`, INTERNAL-TEST), so both are paid in wave 4); by
+      this change's time the fixture has landed and most were paid in
+      their waves). The master
       schedules this task when each holder has landed; a file never
       held was paid in its wave and this task records it. ORACLE: M-G1
       for the files; M-G7; the evidence diff; the master's lowering as
@@ -306,7 +336,12 @@ backticks, and is better described.
       (M-G13: its lint leg is the guard and the plain run, `0 issues`
       on the committed tree, the legs after it running; the battery's
       log under `$TMPDIR` with the `fls-` prefix). Then the change
-      archives: `grep -E ' gosec [0-9]+$' scripts/lint-baseline.txt`
+      archives, and it cannot archive before `fix-lint-mechanical`,
+      `fix-lint-resources` and `fix-lint-context` have archived (the
+      security delta stands on L3's and L4's letters, the ci-release
+      "honest" block on L2's); at the archive, each delta's block is
+      diffed against the main block, only this change's hunks differing;
+      `grep -E ' gosec [0-9]+$' scripts/lint-baseline.txt`
       is moot (the file is gone); `ls scripts/lint-baseline.*` prints
       nothing; `git log` shows the deletion commit and the archive
       commit consecutive or with only the battery's record between;

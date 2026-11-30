@@ -28,12 +28,15 @@ context, work that must outlive the request SHALL take
 what outlives what (the values kept, the cancellation dropped) or, when
 it must end at the service's shutdown, the service's root context
 where the service has one, and where it has none the line SHALL carry
-an inline suppression naming the lifetime and the shutdown gap (no
-root is added to pay a finding); a context a job registry stores for a
-loop's lifetime SHALL never be request-derived (the server's root is
-passed, and the line carries an inline suppression naming the storage);
-and a shutdown path's fresh context SHALL stay under an inline
-suppression naming the reason; errcheck runs
+an inline suppression naming the lifetime and the shutdown gap; a
+context a job registry stores for a loop's lifetime SHALL never be
+request-derived (the server's root is passed, and the line carries an
+inline suppression naming the storage); a shutdown path's fresh context
+SHALL stay under an inline suppression naming the reason; and a child
+process its owner ends by its own lifecycle, or a goroutine its owner
+ends by its own lifecycle (a supervisor its host's Stop closes), SHALL
+keep its command or its go statement under an inline suppression naming
+that lifecycle (R-LC-4); errcheck runs
 with golangci v2's `std-error-handling` exclusion preset (the standard
 unchecked-error exclusions: `Close`, `Flush`, the print family,
 `os.Remove`, `os.Setenv` and their like, in product code as well; the
@@ -102,9 +105,10 @@ bounded by construction SHALL be suppressed with the bound stated.
 - **WHEN** a session's last-used touch is detached from the request
   with `context.WithoutCancel` and the client disconnects before the
   write runs
-- **THEN** the write still lands under a context that carries the
-  request's principal, and a scratch edit that passes the request's
-  own context instead turns the test red
+- **THEN** the write lands under a context that carries a value the
+  test planted on the request's context, after that context was
+  cancelled, and a scratch edit that passes the request's own context
+  instead turns the test red
 
 #### Scenario: A shutdown path keeps its fresh context
 

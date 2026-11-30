@@ -54,7 +54,11 @@ G117 1 product, G706 1 product, G102 1 product, G112 1 test.)
 WHAT THE EARLIER CLASSES REMOVE FROM THIS ONE: 224 lines carry a finding
 of this class and one of another (L3 198, L4 19, L2 7): the 196 G104
 findings beside an errcheck handling or a sqlclosecheck defer (L3's
-lines; 106 and 90), the two G118 beside L4's `contextcheck`
+lines; 106 and 90), the two G701 on L3's other lines
+(`internal/db/specimen_message_evidence_test.go:86`,
+`internal/ingest/owner_shape_seed_test.go:200`: an errcheck fix does not
+change gosec's taint reading, so they STAY: L5's, paid in wave 4), the
+two G118 beside L4's `contextcheck`
 suppression on the rooted-run goroutines (L4 keeps the server's root
 there, its design 3.2: the two STAY, 3.8), seven beside a nolintlint
 directive (L2's, which stay: a directive that suppressed nothing
@@ -124,7 +128,7 @@ comparison moved into the wider type) and a TEST proves the over-range
 input is refused or handled (M-G2: RED before, where the crafted input
 passed; GREEN after; the mutant that removes the check turns it red
 again). A conversion bounded BY CONSTRUCTION (a shift that selects one
-byte of a wider value, a slice's length on a 64-bit host, a count a
+byte of a wider value, a slice's length into an int on a 64-bit host, a count a
 platform guarantees positive, a value a check on the line above already
 bounded) takes the directive that STATES the bound. THE SITES (45; the
 lane rules each, the opus review reads each product one):
@@ -134,25 +138,27 @@ lane rules each, the opus review reads each product one):
 | `internal/server/server.go:966` | `int64(f.UncompressedSize64) > MaxFileBytes` | BOUNDS CHECK: the comparison in `uint64` (a claimed size above `MaxInt64` converts negative today and passes the cap), a crafted entry refused: a test |
 | `internal/importfmt/archive.go:185` | `int64(zf.UncompressedSize64)` into a `FileInfo` | BOUNDS CHECK: a size above `MaxInt64` is a corrupt entry: a test |
 | `internal/importfmt/ziprange.go:256`, `:275`, `:276`, `:277`, `:294`, `:298`, `:302` | `int64(binary.LittleEndian.Uint64(...))`: an archive's offsets and sizes | BOUNDS CHECKS against the archive's size and `MaxInt64` (the zip64 records): the hostile archives of `adversarial_test.go` extended |
-| `internal/triage/fingerprint_types.go:288` | `uint32(len(sections))` | NOLINT: a slice's length, a few dozen entries, bounded by memory on a 64-bit host |
+| `internal/triage/fingerprint_types.go:288` | `uint32(len(sections))` | NOLINT stating the real bound: one message's assertion sections (the status, the message's lines, at most `cfg.lines()` frames, the kept literals' lines, one raw frame: `AssertionStrictSections`, `:257`) under the ingest size caps (`Limits.MaxFileBytes`, one file of an upload, default 50 MB; `Limits.MaxBodyBytes`, one request body, default 100 MB), far below 2^32; or a refusal above `math.MaxUint32` |
 | `internal/auth/key.go:53` | `byte(c)` of a rune before `isBase62` | BOUNDS CHECK: `c` must be one byte (`c < 0x80`), a token with a multi-byte rune whose low byte is a digit refused: a test |
 | `internal/tui/wash.go:68` | `hexVal(byte(c))` of a rune | BOUNDS CHECK: the same shape, a test |
 | `internal/db/db.go:323` | `uint64(pages * pageSize)` | READ: the page count of a PRAGMA, non-negative; NOLINT stating it, or a `pages > 0` check |
-| `internal/db/free_unix.go:15` | `uint64(st.Bavail) * uint64(st.Bsize)` | BOUNDS CHECK: a negative available count (reserved blocks) reads as zero; a test where the statfs values can be injected, else the stated reason |
+| `internal/db/free_unix.go:15` | `uint64(st.Bsize)` of `uint64(st.Bavail) * uint64(st.Bsize)` (`Bavail` is already `uint64` on linux) | NOLINT: the statfs block size is a positive small integer by construction, the same as diskcap (`ops/diskcap_unix.go:17`); a BSD build's signed `Bavail` gets its own check there if ever linted |
 | `internal/ids/ids.go:94` (3), `:95` (3) | `byte(s.ms>>40)` and its five siblings | NOLINT: the shift selects one byte of the millisecond stamp (bits 40 to 47, 32 to 39, and so on); the truncation is the encoding |
-| `internal/model/ids.go:156` | `uint64(ts)` of a millisecond timestamp | BOUNDS CHECK: `ts` in the ULID's range (`0 <= ts < 1<<48`), a pre-epoch or over-range time refused: a test, or the clamp the caller already applies named |
+| `internal/model/ids.go:156` | `uint64(ts)` of a millisecond timestamp | NOLINT stating the bound: `ts` is the ingest clock's UnixMilli (post-epoch, below 2^48), and the encoder takes its low 48 bits; or a clamp to `[0, 1<<48)` with a table test |
 | `internal/offline/fixture.go:220`, `:244` | `byte(sum >> (8 * k))` | NOLINT: the shift selects the k-th byte of a checksum |
 | `internal/offline/fixture.go:222` (4) | `byte(i)`, `byte(i>>8)`, `byte(seed)`, `byte(seed>>8)` | NOLINT: a fixture id, the low bytes of a loop index and a seed by construction |
 | `internal/ops/diskcap_unix.go:17` | `uint64(st.Bsize)` | NOLINT: the statfs block size, a positive small integer by construction |
-| `internal/script/imports.go:70`, `:183` | `int(size)`, `int(l)` of a script's import sizes | BOUNDS CHECK: above the engine's size cap is refused: a test |
-| `internal/units/units.go:77` | `uint64(math.MaxInt64 / int64(mul))` | READ: `mul` positive is checked on the line above; NOLINT stating the check, else the check |
+| `internal/script/imports.go:70`, `:183` | `int(size)`, `int(l)` of a script's import sizes | BOUNDS CHECK: both are already bounded on the next line (`end > len(...) || end < pos`), so the guard moves into `uint64` before the conversion (`if size > uint64(len(data)-pos)`), no directive; the existing overrun tests plus the mutant are the oracle |
+| `internal/units/units.go:77` | `uint64(math.MaxInt64 / int64(mul))` | READ: `mul` positive: the check is the `mul == 0` refusal at `:51` plus the unit table's constants (`unitSteps`); NOLINT stating the check, else the check |
 | `internal/units/units.go:80` | `int64(n) * mul` | NOLINT: `n` is bounded by the comparison at `:77` |
 | the 13 test sites (`cmd/testorama/upload_url_e2e_test.go:376`; `internal/query/compare_test.go:588` (2), `virtual_resolution_test.go:130`, `:131`; `internal/importfmt/estimate_test.go:387` to `:390`, `:393`; `ziprange_test.go:286`; `internal/model/ids_test.go:200`; `internal/script/worker_test.go:2460`) | fixture bytes, digit runes, zip constants, memory readings, an rlimit | NOLINT each, stating the fixture's bound (a digit below ten, a positive constant, a slice's length minus a smaller constant, a byte count far below `MaxInt64`) |
 
-THE TEST OF A BOUNDS CHECK (M-G2): the crafted input red before, green
-after, the mutant red. THE REVIEW: opus reads every product G115 and
-confirms the ruling (a check that is not needed is a review finding;
-a directive that states no bound is a review finding).
+THE TEST OF A BOUNDS CHECK (M-G2): red before only where the crafted
+input passes at HEAD; where a check exists, the existing test and the
+mutant are the oracle; green after; the mutant red. THE REVIEW: opus
+reads every product G115 and confirms the ruling (a check that is not
+needed is a review finding; a directive that states no bound is a
+review finding).
 
 ### 3.3 G104: the discarded error return (RULING R-LG-2)
 
@@ -311,10 +317,16 @@ G701 (29: 19 product in the three backfill files
 `internal/db/backfill.go`, `backfill_messages.go`, `backfill_props_num.go`,
 10 test), G201 (`internal/ops/usage.go:88` product;
 `internal/server/it_triage_test.go:643` test), G202
-(`internal/server/it_defectview_d0_test.go:66` test). THE RULE: each
-statement's VARIABLE PART is read: an IDENTIFIER from a package
-constant list (`dbAllocTables` at `ops/usage.go:88`; the backfills'
-column and table names) takes the directive naming the list ("G701: the
+(`internal/server/it_defectview_d0_test.go:66` test). OWNERSHIP: L3 owns
+the 196 G104 findings on its lines (the close form removes them); L5
+owns every G701, the two on L3's lines included
+(`internal/db/specimen_message_evidence_test.go:86`,
+`internal/ingest/owner_shape_seed_test.go:200`: an errcheck fix does not
+change gosec's taint reading, so they stay this class's, paid in wave
+4). THE RULE: each statement's VARIABLE PART is read: an IDENTIFIER
+from a package constant list (`dbAllocTables` at `ops/usage.go:88`; the
+backfills' column and table names) takes the directive naming the list
+("G701: the
 statement is a constant of this file through `d.Rebind` (the
 placeholder dialect); every value is bound; no user input reaches the
 text"); a statement whose text carries a USER VALUE is a SECURITY
@@ -550,9 +562,10 @@ findings): `cmd/devtool/report_test.go` 20, `cmd/testorama-srv/startup_test.go`
 `internal/tui/pipe_test.go` 11, `internal/config/vars_test.go` 11,
 `internal/offline/export_test.go` 10, `internal/plugin/host_test.go` 10,
 `internal/netguard/netguard_test.go` 9, and the rest with one to nine
-each; the HELD files (nine, 39 findings: `internal/ops/oneshot_test.go`
-is NOT ROUTED by the fixture's design 10, `sqlitePassDB`, NO-SCHEMA)
-are the residue (task 6).
+each; the HELD files (eight, 37 findings; `internal/ops/oneshot_test.go`
+and `internal/db/storage_v2_test.go` are NOT ROUTED by the fixture's
+design 10, `sqlitePassDB` NO-SCHEMA and `package db` INTERNAL-TEST, and
+are paid in wave 4) are the residue (task 6).
 Keys: 30 (`internal/db gosec` 67, `internal/ops gosec` 60,
 `internal/offline gosec` 43, `internal/tui gosec` 39, ...).
 
@@ -566,16 +579,17 @@ class's lane on a zone starts when L4's lane has LEFT it (the classes
 visit a zone in the order L2, L3, L4, L5), so the lane's JSON holds the
 numbers the earlier classes left, never the birth's.
 
-THE START, AGAINST THE WORK IN FLIGHT. THE BOX IS UNDER A MEASUREMENT:
-the race battery's `RACE_P` measurement today and the template
-fixture's readings later (`add-db-template-fixture`, design 8); no lane
-runs lint or a test until the master reads the measurement done. The
-anatomy's P lane and the sweep's lanes hold web test files only, so no
-file here, but the box until then. The ledger's order puts the
-template fixture (item 5) before the lint debt (item 7), so by this
-class's waves the held test files are landed; if a holder is still open
-on a file, the lane takes none of it and the finding is the residue
-(task 6). The docs page (`docs-site/docs/developers/test-strategy.md`)
+THE START, AGAINST THE WORK IN FLIGHT. THE BOX IS A STANDING CONDITION:
+no lane runs lint or a test until the master records the box free. The
+race battery's `RACE_P` measurement held it and was lifted on
+2026-11-30; the template fixture's readings (`add-db-template-fixture`,
+design 8) hold it again when they run. The anatomy's P lane and the
+sweep's lanes hold web test files only, so no file here. The ledger's
+order puts the template fixture (item 5) before the lint debt (item
+7), so by this class's waves the held test files are landed; if a
+holder is still open on a file, the lane takes none of it and the
+finding is the residue (task 6). The docs page
+(`docs-site/docs/developers/test-strategy.md`)
 is shared: this change's correction (design 9) is LAST in the page's
 order, after the six changes in flight have landed their paragraphs;
 the task waits its turn.
@@ -608,10 +622,13 @@ using.
   in the zone's files (Z1 and Z2 by file; the package's key reads zero
   once both have landed); the copy's gosec keys of the zone's packages
   lowered or dropped; `write` refused nothing.
-- M-G2 THE BOUNDS CHECK, RED FIRST: for every product G115 bounded: the
-  crafted input is accepted BEFORE (the overflow passes the cap or the
-  check) and refused AFTER; the mutant that removes the check turns the
-  test red again, recorded. The same shape for a real G602.
+- M-G2 THE BOUNDS CHECK, RED FIRST: for every product G115 bounded: red
+  before only where the crafted input passes at HEAD (accepted BEFORE:
+  the overflow passes the cap or the check) and refused AFTER; where a
+  check exists, the existing test and the mutant are the oracle
+  (`internal/script/imports.go:70`, `:183`); the mutant that removes the
+  check turns the test red again, recorded. The same shape for a real
+  G602.
 - M-G3 THE HANDLED ERROR: for a product G104 handled: a scratch edit
   that swallows the error turns the test red; the close form's read-side
   discards carry their reason (no mutant: a discard of a meaningless
@@ -686,12 +703,15 @@ is its header alone). Then, in one change of its own commit pair:
    is its oracle.
 2. THE RECIPE. `lint` (the shebang recipe) becomes: `set -euo pipefail;
    mkdir -p "$TMPDIR"; if command -v golangci-lint >/dev/null; then
-   bash scripts/lint-directives.sh && golangci-lint run ./...; else
+   bash scripts/lint-directives.sh; golangci-lint run ./...; else
    echo "lint: golangci-lint is not installed, running go vet (the
-   reduced leg)"; go vet ./...; fi`. The installed leg runs the plain
-   `golangci-lint run ./...`, which exits 1 on any finding: "any finding
-   is red again with no baseline in between" (the lint gate's own
-   scenario "The last key is paid").
+   reduced leg)"; go vet ./...; fi`. The installed leg runs the guard
+   and the plain `golangci-lint run ./...` as TWO STATEMENTS, so a guard
+   failure exits wherever it sits (a failing command of an `&&` list
+   does not trip `set -e`: the recipe failed only because the list
+   happened to be its last statement); the plain run exits 1 on any
+   finding: "any finding is red again with no baseline in between" (the
+   lint gate's own scenario "The last key is paid").
 3. THE BATTERY'S LINE. `_check-committed-full`'s
    `LINT_BASELINE=scripts/lint-baseline.txt just lint` becomes
    `just lint` (the archive carries the justfile and the new script; the
@@ -733,7 +753,7 @@ is its header alone). Then, in one change of its own commit pair:
    on the letters L3 and L4 left.
 8. THE BATTERY: the committed-tree battery, its lint leg the plain run
    (M-G13), `0 issues` on the committed tree (M-G11), the legs after it
-   running; then the archive.
+   running; then the archive, which cannot happen before `fix-lint-mechanical`, `fix-lint-resources` and `fix-lint-context` have archived (task 8's gate, each delta's block diffed against the main block at the archive), which cannot happen before `fix-lint-mechanical`, `fix-lint-resources` and `fix-lint-context` have archived (task 8's gate, each delta's block diffed against the main block at the archive).
 
 ## 10. Rulings
 

@@ -551,7 +551,7 @@ using.
 ## 8. The review tiers (the advice's row L4)
 
 - THE SPEC REVIEW: opus (the advice's tier; the fallback reviewer first
-  while the Claude quota is out, the opus confirmation owed on the
+  while the Claude quota is out, the opus review of record on the
   record once it returns, against the same brief).
 - THE CODE REVIEW, per wave: OPUS on every product file (the whole
   class is product files; the six the advice names are read line by

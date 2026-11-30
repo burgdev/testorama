@@ -61,8 +61,9 @@ WHAT THE CLASS MEANS. gosec is the CWE-classified security linter
 ways: (1) a DISCARDED ERROR RETURN (G104, 45 percent of the class: the
 436 bare `Close` statements the resource class's close form converts
 (`fix-lint-resources`, R-LR-1), the 11 `t.Cleanup(func() { x.Close() })`
-closures, and 116 other discarded returns; design 3.3 has the
-partition against L3's lines); (2) a LITERAL to change (G306, G301, G302:
+closures, and 116 other discarded returns (116 = 90 on L3's errcheck
+lines + 26); design 3.3 has the partition against L3's lines); (2) a
+LITERAL to change (G306, G301, G302:
 the mode of a file or directory the service owns, 249 findings, 196 in
 tests where a temp file is the test's own); (3) a PATH, a SUBPROCESS or
 a STATEMENT whose input the lane NAMES: the user's own argument, the
@@ -100,7 +101,7 @@ the docs page is corrected (design 9).
    form `//nolint:gosec // <rule>: <the reason> (fix-lint-gosec,
    R-LG-n)`, the reason naming the input's source and the fact that
    makes it safe. No path-wide exclude is added (RULING R-LG-9, design
-   3.10: the gosec test excludes the advice deferred are ruled NONE,
+   3.11: the gosec test excludes the advice deferred are ruled NONE,
    from the count by rule).
 2. G115 (RULING R-LG-1, design 3.2): each of the 45 sites is either a
    BOUNDS CHECK (the conversion of an untrusted input guarded, with a
@@ -110,7 +111,7 @@ the docs page is corrected (design 9).
    `internal/auth/key.go:53`, the hex digit at `internal/tui/wash.go:68`,
    the script import sizes) or a NOLINT THAT STATES THE BOUND (a
    conversion bounded by construction: the shift that selects a byte of
-   a stamp, a slice's length, a count the platform guarantees).
+   a stamp, a slice's length into an int, a count the platform guarantees).
 3. G104 (RULING R-LG-2, design 3.3): the close form of the resource
    class (`defer x.Close()`, `_ = x.Close()` with its reason on a
    read-side close, a checked `Close` on a written resource with a
@@ -152,7 +153,8 @@ zone starts when L4's lane has left it.
 - `ci-release`: "The lint baseline is a dated debt list" is RENAMED to
   "The lint gate is plain and guarded" (a RENAMED block) and modified
   to its final letter under the new name: the list was emptied by the
-  four debt changes and deleted with its script; `just lint` runs the plain
+  four debt changes and deleted with its script; `just lint` runs, when the
+  linter is installed, the plain
   `golangci-lint run ./...` and fails on any finding; the
   directive-form guard survives in `scripts/lint-directives.sh`; no
   baseline, ratchet or path-wide exclude is reintroduced. And "The lint
@@ -236,9 +238,10 @@ files):
   fix that is not this change's (it is L4's `run.go` reading). The
   findings that read as a product fault are named (Open questions).
 - Zones: disjoint from every other open change's files except the test
-  files `add-db-template-fixture` holds (39 findings in nine test
-  files: the residue, task 6; `internal/ops/oneshot_test.go` is NOT
-  ROUTED by the fixture's design 10 and is paid in its wave); by the
+  files `add-db-template-fixture` holds (37 findings in eight test
+  files: the residue, task 6; `internal/ops/oneshot_test.go` and
+  `internal/db/storage_v2_test.go` are NOT ROUTED by the fixture's
+  design 10 and are paid in wave 4); by the
   time this class runs, the template fixture
   has landed (the ledger's item 5 precedes item 7).
 - The docs: the lint section's correction (design 9), LAST in the page's
@@ -269,11 +272,15 @@ and the opus review rules each:
   parsed from an archive's bytes) and `internal/importfmt/archive.go:185`,
   `internal/script/imports.go:70`, `:183`: bounds checks against the
   file's size and `MaxInt64`, with tests (the hostile archives of
-  `adversarial_test.go` extended).
+  `adversarial_test.go` extended; the script's sizes are already bounded
+  on the next line, so the guard moves into `uint64` before the
+  conversion and the existing overrun tests are the oracle).
 - G115 at `internal/db/free_unix.go:15` (`uint64(st.Bavail) * uint64(st.Bsize)`):
-  a negative available-block count (reserved blocks on some
-  filesystems) converts to a huge capacity. A check, with a test where
-  the statfs values can be injected, or the stated reason.
+  the finding is `uint64(st.Bsize)`, the block size (`Bavail` is
+  already `uint64` on linux), so no check: the NOLINT stating the statfs
+  block size is a positive small integer by construction, the same as
+  diskcap; a BSD build's signed `Bavail` gets its own check there if
+  ever linted.
 - G705 at `internal/server/routes_reports.go:1005` (a stored artifact
   written to the response): the content type, the `Content-Disposition`
   and `nosniff` it is served under are named; an artifact served
