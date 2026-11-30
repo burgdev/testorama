@@ -223,6 +223,17 @@ with.
       server battery keeps its own bound). OWED, if
       the box is not quiet in the lane's window: written so in the
       task, never silently, and the master re-schedules.
+
+      (THE EVIDENCE LEG RESUMED, 2026-11-30, on the quiet box after the
+      web lanes: the query row read ALONE at 849.669 s (14.2 min;
+      `just testf '.' './internal/query -count=1' 30m`, the log
+      $HOME/.tmp-ci/quiet-query.log), its ceiling founded on a reading:
+      25 m, 1.76x, the floor's. The ops row read alone green at 1119 s
+      in the pin's committed-tree check ($HOME/.tmp-ci/quiet-ops.log),
+      its ceiling 1.34x. The rows' comments carry both. OWED STILL: the
+      server battery, then the slot-held leg (each heavy row under its
+      ceiling beside a real second battery), the slot-held readings
+      written into the rows before task 8.)
 - [x] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`:
       the tiers table's Tier 2 and Tier 3 rows (the sweep's bounds
       gain `-p RACE_P`; the heavy packages' row), the slots section

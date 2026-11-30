@@ -38,7 +38,7 @@ tree. Commands go through `just`.
 
       (THE SONNET REVIEW OF RECORD, 2026-11-29, by mutation in a clone at 7800f35a plus the patch: APPROVED, no fix-first item. O2 the log then the skip in design 2's words, SKIP, PASS (the read path 4.81 s, the gate 511 micros); O3 the non-race build PASS in 5.1 s, 84.0 ms, the gate 59 micros; M1 red at :196 (4.60 s); M2 red at :172 under race and red in the non-race build; M3 held under race and RED in the non-race build at :196 (92.3 ms against 0 s): the guard has teeth where it asserts; M4, the skip moved above the gate, SILENT under race (ledgered); M5, the constant renamed in the race half, go vet with the race tag red and the non-race build compiling; the order in the file read; the pair one form with the fts pair; gofmt and vet clean in three builds; the copy laws; just lint green at 2487 in 193. RULINGS A TO D ACCEPTED: the trailing log moved; the top block folded; the gate at 100 ms in both builds, 0.5 to 0.7 ms under the detector across four runs, no race budget owed; the Tier 1 sentence true of just test, whose sweep and server run plain. Stale citations folded by the master with this landing: M2 :172, M3 :196, the pre-edit lines marked, the fixture's two opens :101 and :206 and its hunk :160 to :197. The reviewer's logs kept under /tmp/rvkeep/.)
 
-- [ ] 3. THE MASTER LANDS by strict pathspec, re-checks the committed
+- [x] 3. THE MASTER LANDS by strict pathspec, re-checks the committed
       tree (the ops package under the race build, alone), records the
       before and after readings on this task, and resumes the battery's
       evidence leg (fix-race-battery-shape task 5: the query row, the
@@ -61,3 +61,14 @@ tree. Commands go through `just`.
       timeout widened past the row's 17.4 m alone reading. Two ledger
       lines follow: a focused recipe's default ceiling against a heavy
       row, and this test's red beside web lanes.)
+
+      (DONE 2026-11-30: THE COMMITTED-TREE CHECK, ALONE, the log
+      $HOME/.tmp-ci/quiet-ops.log: `just testf '.' './internal/ops
+      -count=1' 30m` on 204681f6 with the box at rest (load 1.06 at the
+      take): `ok github.com/burgdev/testorama/internal/ops 1119.161s`,
+      the row alone under race in 18.65 min, inside its 25 m row at
+      1.34x. The non-race quiet reading stands at 76.98 ms against the
+      2 s line (O3, 2026-11-29). The evidence leg resumed behind it: the
+      query row read alone at 849.669 s (the battery's task 5). ALL FOUR
+      TASKS DONE; the change archives with its requirement in the main
+      test-harness spec.)

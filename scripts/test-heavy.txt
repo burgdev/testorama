@@ -101,14 +101,18 @@ internal/ingest 25m
 # and beside a holder at 2; in the quiet run at 2 it failed at 1085 s
 # on the storage view's budget test (the pin that fix-ops-budget-race-pin
 # pays). 12.7 min alone at -race (763 s, the evidence leg,
-# $TMPDIR/frb-quiet.log), that run red on the same test; 25m is 1.97x.
+# $TMPDIR/frb-quiet.log), that run red on the same test; the green
+# alone readings are 1042 s (the pin's lane) and 1119 s (the pin's
+# committed-tree check, 2026-11-30, $HOME/.tmp-ci/quiet-ops.log); 25m
+# is 1.34x of the latter.
 # Owner: add-db-template-fixture. Founded by fix-race-battery-shape task
 # 4 (2026-11-29).
 internal/ops 25m
 # internal/query: cut at the sweep's 20 m in nine of the eleven runs of
 # the 2026-11-29 measurement ($TMPDIR/rbsm/*.log; green at 2, quiet and
-# beside a holder). No alone reading yet (the evidence leg stopped
-# before this row); the ceiling is the sweep's 20 m x1.25 placeholder
-# until the leg reaches it. Owner: add-db-template-fixture. Founded by
+# beside a holder). 14.2 min alone at -race (849.669 s, the evidence
+# leg, 2026-11-30, $HOME/.tmp-ci/quiet-query.log); 1.25x is 17.7 min,
+# under the guard's 20 m floor, so the ceiling is the floor's 25 m
+# (1.76x). Owner: add-db-template-fixture. Founded by
 # fix-race-battery-shape task 4 (2026-11-29).
 internal/query 25m
