@@ -2040,6 +2040,29 @@ audit-frontend *args: _demo-serve
 audit-composite *args:
     node scripts/screenshot-composite.mjs {{ args }}
 
+# The cross-surface SHEETS of a sweep run (add-ui-page-anatomy task 1.8;
+# carried in from the owner's _work/ script of 2026-11-29 so every lane's
+# clone regenerates them from its own run): the sweep's own compositor
+# groups PER ROUTE; these group pages of one KIND in one row, the same
+# viewport and theme, so a slot's position, size and style can be compared
+# neighbour to neighbour. Thirteen groups (list-1 to list-4, detail-1 to
+# detail-3, board-1 and board-2, settings-1 and settings-2, shell-1 and
+# shell-2), each at light and dark and 390, 820, 1440, composed from an
+# EXISTING run's base cells under .review/screens/<run-id>/ through a
+# file:// grid re-shot by Playwright (zero new deps). Output:
+# .review/sheets-<run-id>/ with the sheets and sheets-manifest.json (the
+# cell mapping and each sheet's size: two runs of the same cells are
+# compared by a diff of the manifests, never of the PNG bytes). A group
+# whose cell the run lacks skips with a line and is recorded in the
+# manifest, never a silent gap. No server needed. ON DEMAND, NEVER A
+# GATE. Args pass through (themes, then widths):
+#   just audit-sheets                        # the before run (ui-consistency-1)
+#   just audit-sheets p-after                # a lane's run
+#   just audit-sheets p-after light 1440,390 # one theme, two widths
+[group('audit')]
+audit-sheets run="ui-consistency-1" *args:
+    node scripts/ui-sheets.mjs {{ run }} {{ args }}
+
 # The visual regression suite (openspec add-design-system §8.4; the
 # skeleton lands in S1b): the six key views on the seeded journey
 # server, both themes, frozen clock (page.clock), volatile regions
