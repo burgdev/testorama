@@ -285,6 +285,26 @@ passes a rename, one path gone and one added, its reason in the message.
 licensed `.focus-title`. (F8) `reachOf` reports a listed view with no
 zones block, and a `rows` path outside its reach, as gate failures.
 
+THE THIRD STEP'S RULINGS (lane P's step 3, D1, 2026-11-30). The lane
+made the three edits atomically and met four places beyond them; the
+master rules each here, and the opus UI review and code review confirm
+before the step lands. (1) `torFilterSavedPatch.spec.ts` is DELETED with
+the shell's filter it mounted; its two laws, the coalescer's, are
+re-pinned by name in the new `runsFilterBar.spec.ts`. (2)
+`sidebarChrome.spec.ts`'s test that pinned the compact `.torf` rule
+(`:233` to `:254`) is retargeted to pin its absence; the file's two
+annotated rows, lane U's of fix-web-red-set, are untouched, and lane U
+is told so in its task. (3) The two new specs, `runsFilterBar.spec.ts`
+and the journey `ds-runs-filter.e2e.ts`, pass to A1 with the view.
+(4) Two stale comments in `TestRunsView.vue` (`:96`, `:453`) still name
+the top-bar filter: A1's, with the rest of the file. Ledgered, not ruled:
+`TorFilter.vue`'s immediate annotation watcher runs before `loadSaved()`
+resolves, so a `?filter=&saved=` deep link costs two extra replaces at
+load, the end state right (the primitive's owner); the keyViews
+baselines drift with the seed and the stamp on every run; the runs
+baselines moved three percent with the relocation and are refreshed
+with their diffs.
+
 
 ## 3. The laws (L26 to L36) and `MIGRATED_VIEWS`
 

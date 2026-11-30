@@ -164,7 +164,9 @@ owns the box: the master says when the box is free.
       current names, the lines cited), `navRailRound3.spec.ts` (2, A
       2: source scans over `App.vue`'s style), `shellNavOverhaul.spec.ts`
       (1, A 1: the Settings entry point's href), `sidebarChrome.spec.ts`
-      (2, A 1, S2 1), `spaceMarkLetter.spec.ts` (1, A 1: the rail's
+      (2, A 1, S2 1; its test at `:233` to `:254` was retargeted by the
+      anatomy's P3 to pin the removed compact filter rule's absence, the
+      annotated rows untouched), `spaceMarkLetter.spec.ts` (1, A 1: the rail's
       space options), `runTotals.spec.ts` (1, A 1: `TorCounterBar`
       mounted alone, the straddler over `ui/` that is U's). The product
       files (`App.vue`, `components/nav/**`, `components/ui/**`, the

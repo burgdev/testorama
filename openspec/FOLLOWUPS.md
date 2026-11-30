@@ -1302,3 +1302,22 @@ them:
   fact; the same facts 218 to 431 ms under load). Under a fake clock
   `vi.waitFor` advances fake time by the poll step on every probe,
   recorded in the helper.
+
+## Lane P's third step: findings outside its zone (2026-11-30)
+
+- `TorFilter.vue:303` to `:312`: the immediate annotation watcher runs
+  before `loadSaved()` resolves, so a `?filter=&saved=` deep link costs
+  two extra replaces at load (the end state right; pre-D1 too). The
+  filter primitive's owner.
+- `a11y.vis.ts:116`: the runs table's `live` label contrast, spring
+  `#27ca85` on `#f6f8f8` at 1.99:1, red on a fresh seed regardless of D1
+  (A1's table). Already ledgered from the first step; the same reading.
+- Every keyViews baseline drifts with the demo seed and the build stamp
+  on every run (`projects-overview` 1 percent, the report 3 to 4, the
+  cases 3, the board 16 light); the styleguide group is red at HEAD for
+  `TorEntityIdCard` (no committed baseline) and `TorEntityId-390` (stale).
+  Already ledgered; the sweep's harness gap.
+- `perf.vis.ts:95` red under load; `spaceRouting.spec.ts:182` order and
+  load dependent; `nav/primitives`' 20 s budget tight under the full
+  suite; `just audit-frontend` seeds `examples-huge` even for a filtered
+  run without `scale`, then fails its completeness check.

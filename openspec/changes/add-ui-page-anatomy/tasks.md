@@ -358,7 +358,7 @@ closeout is the opus cross-surface pass (task 5).
       re-quarantined under a PRODUCT owner with the reason), each
       with its mutant; `TestRunsView.vue` added to `MIGRATED_VIEWS`
       with `rows` naming `components/TestRunTable.vue` and
-      `components/runs/TestRunGroupedList.vue`. ORACLE, THE REAL-BASE
+      `components/runs/TestRunGroupedList.vue`. (P's step 3 hands A1 its two new specs with the view: `web/tests/runsFilterBar.spec.ts` and `web/tests/journey/ds-runs-filter.e2e.ts`, and two stale comments in `TestRunsView.vue` at `:96` and `:453` that still name the top-bar filter; design 2's closing rulings.) ORACLE, THE REAL-BASE
       GROWTH CHECK FIRST (the first lane whose base holds the list:
       `@{u}` carries P's `migratedViews.ts`): green on the clone, and
       a path removed from the working copy's `MIGRATED_VIEWS` turns it
