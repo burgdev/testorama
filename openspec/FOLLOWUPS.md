@@ -2018,3 +2018,68 @@ view's landing, running beside four lanes, reads the box's known cuts
 (internal/db at 1200 s under the load) with 37 ok so far; its result
 is ledgered when it ends, a reading of the box under load, not of the
 change.
+
+## A1b's fix round done, the env planes lane done, the usage view's gate read (2026-11-30, 20:30)
+
+LANE A1b FIX ROUND (GLM; the record `_work/briefs/impl-anatomy-a1b.fix1.md`
+and `-fix1-full.md`; clone `a8825584` on `31065d40`, the patch
+regenerated, 10 files, +2337 / -900): every item of both reviews done
+with its pin and its shot; SIXTEEN mutants planted, sixteen red, none
+survived. The Re-derive panel in the page flow under the tabs (the h1
+at y 72 to 72 at 1440 and 60 to 60 at 390 with it open); the narrow
+recipe [[title,status,meta],[counts]] with the names at one x; the
+four-digit year by a date-only `dayStamp()` with its unit test; the
+description "Group test runs into releases and iterations; verdicts
+freeze at release." (73 characters) pinned by the trigger's absence at
+820 and 1440; the six P2s; the never-both-tiers pin; the focus-law pin
+with the `update:open(false)` assertion; listsMobile's milestones
+block (the ledger's finding 4) green. A FIND OF THE ROUND, fixed
+in-zone: TorPopover emits `update:open(false)` at the end of its exit
+fade, so a fading row's deferred close cleared `menuFor` and closed
+the newly opened menu 120 ms after it opened, deterministically in the
+browser; the host honors a close only from the open row, pinned in the
+spec (`stale-close` red at :1117) and in the journey. Every gate green
+on the new commit; both journeys green. ITS RE-REVIEWS (opus UI, sonnet
+code) are owed at 23:20 with Claude's return.
+
+THE ENV PLANES LANE (`fix-env-planes-close`, tasks 1 to 3; the record
+`_work/briefs/impl-env-planes.report.md`, the inventory
+`impl-env-planes.inventory.md`; clone `41ecbf71` on `3eebee9f`, 31
+files, +1182 / -138; a trial merge onto the moved head clean): the
+inventory exact (42 constructions: 8 closed in their own function, 1
+through stopDetServer, 33 with no Close; 71 httptest servers, 46
+serving a Handler, 25 stubs); zone S: the lifecycle derived through
+`context.AfterFunc` on baseCtx and released on planeDone, the
+analytics loop's done channel, Close waiting both under ONE deadline
+(pluginCloseWait 10 s, the 15 s stated), the reload guard under
+rebuildMu after the reap and before the first write or spawn plus an
+entry check, the doc comments rewritten; three pins green with three
+mutants red at :239, :234, :267; zone T: `serveEnv` (listener, server,
+database; its order pinned), 33 adoptions, the law RED-FIRST at exactly
+33 lines on the unadopted tree and green after, its three mutants red;
+the helper's Close removed turns the law red on all 30 sites and the
+serial pin red (`19 plane loop(s) still running`); `TestFinishedEnvsLeaveNoPlane`
+PASS at 30.7 s. The oracle `just testf '^(TestPlugin|Notify|Detector|ServerClose|Close)'`
+ok at 1096 s under load. Its shard check A/B'd against HEAD: C ok; A
+(10 reds) and B (4) the box's class under load, HEAD failing the same
+class. Four flagged items and one question carried
+(`internal/tui/api_realroute_test.go:74`, never closed, outside
+scope); Q-E4 BLOCKED and Q-E5 the follow-up, verbatim. The code review
+(review-high) passed to the FALLBACK (GLM, 48b71da3); THE OPUS
+CONFIRMATION IS OWED at 23:20.
+
+THE USAGE VIEW'S LANE GATE on a clone of `45d31002` beside four lanes
+and the wave's builds: `just check` exit 1 at 20:02 after the race
+sweep, 54 ok and `internal/db` cut at 1200 s (the package fits at
+876 s quiet by the design's own ruling; the box's load, not the
+change's); the heavy rows and the server battery never ran, the
+change's one test file not in the part that did. The pin's own
+verification stands (the reviewer's 3 of 3, the master's once). The
+gate is owed a quiet-box rerun after the profile ruling, with every
+other gate of the day.
+
+RUNNING: A1's fix round (2ac2f7c8), B's code review on the fallback
+(93e32478), the env planes' on the fallback (48b71da3). OWED AT 23:20,
+in order: the sonnet confirmation of B's review; the opus confirmation
+of the env planes'; A1b's re-reviews (opus UI, sonnet code); then A1's
+and B's fix rounds' re-reviews as their rounds land.
