@@ -234,6 +234,31 @@ with.
       server battery, then the slot-held leg (each heavy row under its
       ceiling beside a real second battery), the slot-held readings
       written into the rows before task 8.)
+
+      (THE QUIET TIER 2 READING, 2026-11-30, on a committed-tree clone
+      of 7ee1054e with the box quiet of this workspace's lanes (GLM's
+      limit; one other workspace's lane idle), RACE_P 5, the rule's line
+      "RACE_P 5 x 2 slot(s) = 10 <= ncpu/2 = 10", slot 1 of 2 taken; the
+      log $HOME/.tmp-ci/frb-quiet-t2/tier2.log: the sweep 55 ok; the
+      heavy rows, each alone, ALL GREEN under their ceilings: triage
+      2131.8 s (35.5 min, 1.27x its ceiling; the alone reading 2050 s
+      holds within 4 percent), auth 831.0 s, ingest 890.8 s, ops 765.3 s
+      (GREEN under race where it was red before the storage pin), query
+      751.5 s (12.5 min; its ceiling 25 m carries 2.0x). THE SERVER
+      BATTERY: 702 tests in 4 shards of 175 at parallel 6, EVERY SHARD
+      CUT by go test's 20 m timeout (1201 s) on the quiet box, with 8
+      reds before the cut: TestUploadLeaseBeginAndRefusalShapes,
+      TestUploadLeaseStartedEvent, TestLeaseCarryingBatchStaysLive and
+      TestLeaseOutlivesBatchQuietPeriods (one cause: the begin refused,
+      testRun is finished, a race between the lease and the finisher's
+      sweep a loaded box hid), TestCompareAdversarialIT (the maintainer
+      view must pair the hidden result), TestJSDetectorContractIT's
+      lifecycle (2 skips for 1), TestTreeGroupModeParamsAndSettingDefault
+      (a suggestion open timed out), TestAPIVersionFixtureGate's
+      2026-11-09 (case-history body drift without a version bump). The
+      wall 08:14 to 10:27. OWED NOW: the eight alone under race on the
+      quiet box, the shards' true wall with SERVER_SHARD_TIMEOUT widened,
+      then the held leg.)
 - [x] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`:
       the tiers table's Tier 2 and Tier 3 rows (the sweep's bounds
       gain `-p RACE_P`; the heavy packages' row), the slots section

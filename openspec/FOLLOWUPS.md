@@ -1480,3 +1480,35 @@ fix-race-battery-shape's task 8. Claude returns at 09:00 for the ledgered
 confirmations (U's sonnet review, the lint folds' third round, the lint
 debt's sonnet-tier pair, the quarantine's opus spec review); read-only
 reviews, they do not disturb the quiet box.
+
+## The server battery's quiet reading (2026-11-30): every shard cut at 20 m, eight reds before the cut
+
+On the quiet Tier 2 run of 7ee1054e (`$HOME/.tmp-ci/frb-quiet-t2/`,
+the shard logs `$HOME/.tmp-ci/server-shard-{0..3}.log`): all four server
+shards (175 tests each, parallel 6) were killed by go test's 20 m
+timeout, the dumps mid-test (the tus pool, an MCP session sweeper), no
+product failure in the dumps. The server battery was green on
+2026-11-29 (the test strategy's committed-tree battery, 57 ok). Before
+the cut, eight reds:
+
+- `TestUploadLeaseBeginAndRefusalShapes`, `TestUploadLeaseStartedEvent`,
+  `TestLeaseCarryingBatchStaysLive`, `TestLeaseOutlivesBatchQuietPeriods`
+  (`it_upload_lease_test.go:35`, `:85`, `:122`, `:184`): the begin
+  answers 409 "testRun is finished". One cause: a race between the
+  test's lease begin and the finisher's idle sweep, which a loaded box
+  hid and a quiet one exposes. The lease law's owner (the archived
+  `add-upload-lease`; the lease test's drive in fix-load-class-reds).
+- `TestCompareAdversarialIT` (`it_compare_test.go:369`): the maintainer
+  view must pair the hidden result. D's zone.
+- `TestJSDetectorContractIT/lifecycle` (`it_detectors_test.go:917`): 2
+  skips for 1, a content role counted as the audience.
+- `TestTreeGroupModeParamsAndSettingDefault` (`it_tree_group_test.go:251`):
+  timed out waiting for a signature-B suggestion open.
+- `TestAPIVersionFixtureGate/2026-11-09` (`it_version_test.go:721`):
+  the case-history body drifted without a version bump. No landing of the
+  night touched a server response; owed a reading alone.
+
+Owed: each alone under race on the quiet box (which are order or timing,
+which real), then the shards' true wall with `SERVER_SHARD_TIMEOUT`
+widened; the battery's shape (the shard count or the timeout) follows
+that reading inside fix-race-battery-shape.
