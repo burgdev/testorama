@@ -1403,3 +1403,24 @@ landed), the clone cut from `git archive`:
   a warm server (the first step's run 4 and its fix round's run 4) are
   the visual evidence. Owed to the visual suite's owner: a warm-up step
   or a first-test timeout that admits a cold server.
+
+## Lane P's last five steps: findings and rulings (2026-11-30)
+
+- `web/tests/spaceRouting.spec.ts:182` ("the bare project landing
+  redirects through to the dashboards shell path") fails whenever it
+  runs with other files and passes alone, identically on the pristine
+  `routes.ts`: order and load dependent, an unhandled rejection from
+  `scrollLaw.spec.ts`'s `useLink` leftover beside it. The sweep's, by
+  cause.
+- Three exempt views are named by no anatomy zone (`DashboardsShell.vue`
+  in S6b; `ReportCompareView.vue` and `ReportRedirectView.vue` in S6):
+  LAWFUL by the opus review of record's reading, exempt and never
+  migrated, their phase-E buckets satisfying the orphan rule.
+- `--wave A1,` (a trailing comma) is accepted quietly (bash `read -a`
+  drops the empty field); `--wave A1,A1` goes red as "shared by A1 A1",
+  a confusing red. The zones script's owner.
+- The fullscreen fold widens every non-wrapping `<pre>` fullscreen from
+  its longest line to its designed measure (the traceback's slab to its
+  860px column): the same defect's cure, ACCEPTED by the master and the
+  sonnet review; a kept file's surface moved pixels, recorded as the
+  step's consequence.

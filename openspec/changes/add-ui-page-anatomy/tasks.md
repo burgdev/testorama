@@ -250,6 +250,8 @@ closeout is the opus cross-surface pass (task 5).
       comment stating the route is the Projects overview (R-U5); no
       rename. ORACLE: the comment is present; the URL tests unchanged
       and green.
+
+      (STEP 4 LANDED 2026-11-30 at 4a303e3d: the comment above the /projects route, five lines, all comment, no rename. THE SONNET CODE REVIEW OF RECORD (with steps 5, 7 and 8): APPROVED.)
    5. THE FULLSCREEN FOLD (`fix-fullscreen-echarts`, the advisor's
       fold): `web/src/components/ui/TorFullscreen.vue:334`,
       `.tor-fs-body { max-width: fit-content }`, opened so an ECharts
@@ -263,6 +265,8 @@ closeout is the opus cross-surface pass (task 5).
       (`web/tests/visual/` or a journey shot, both themes); the
       component test with its mutant (the cap restored: the test
       red). Sonnet review.
+
+      (STEP 5 LANDED 2026-11-30 at b69ca8ab: the body's cap and its dead margin gone with the law and the measured why in the comment; the attachments journey's quarantine lifted itself (the journey red with the annotation kept, Expected to fail, but passed; 2 passed without it; the six journeys that reach a fullscreen 12 passed); torFullscreen.spec.ts with its mutant red at two lines; the shots before and after in both themes. THE SONNET CODE REVIEW OF RECORD: APPROVED (the journey's self-expiring law proven on its own server; the prose widening to the designed measure ACCEPTED as the same defect's cure). The master folded the chapter's missing line, TorFullscreen.md stating the body's width law (the lane's finding 3).)
    6. THE ZONE MAP AND THE WAVE CHECK:
       `openspec/changes/archive/2026-11-24-add-design-system/zones.md`
       gains the anatomy lanes' blocks (design 6's table as `zone`
@@ -298,12 +302,16 @@ closeout is the opus cross-surface pass (task 5).
       second zone name on one file of A1b in a scratch copy of the
       map turns `--wave A1,A1b,B` red naming the file. Opus review
       (with step 2).
+
+      (STEP 6 LANDED 2026-11-30 at f78f111f: the nine blocks appended after the phase-E buckets (ruling F6), the corrections table, the wave table, the --wave mode beside the orphan rule; the three waves green; the mutant red naming the file. THE OPUS CODE REVIEW OF RECORD: FIX-FIRST on two sentences of the map's prose (the not-found view is the first migrated view, not an exempt one; none of the seven shell views sits in DONE), folded by the master into the patch before the landing; every oracle green, the map read against design 6 file by file, both rulings ACCEPTED, the three unzoned exempt views LAWFUL by the design's letter.)
    7. DOCS: root `DESIGN.md` gains the "Page anatomy" section
       (design 1 verbatim: the four archetypes, the Settings family,
       the primitives in order, the member table; no token value
       retyped), and its Components paragraph names the anatomy's
       laws. ORACLE: the section reads whole; `grep -c "Page anatomy"
       DESIGN.md` is one or more; no em dash in the added lines.
+
+      (STEP 7 LANDED 2026-11-30 at 4bbf6bff: the Page anatomy section verbatim with its three substitutions and no token value retyped; the Components paragraph naming L26 to L36; L1-L23 corrected to L1-L25. THE SONNET CODE REVIEW OF RECORD: APPROVED (diffed against design 1 by word).)
    8. THE SHEETS SCRIPT: `_work/ui-sheets.mjs` is carried into
       `scripts/ui-sheets.mjs` (its thirteen groups as constants, the
       two cells the audit asked for the sweeps to add named in its
@@ -333,6 +341,7 @@ closeout is the opus cross-surface pass (task 5).
    `ResultDefectLinks.vue:373` is B's (task 2.B), and `SpaceView.vue`'s
    D9 is F's (task 4.F): P touches neither.
 
+      (STEP 8 LANDED 2026-11-30 at 3993452c: scripts/ui-sheets.mjs with its thirteen groups as frozen constants, the audit-sheets recipe, the vocabulary gate's entry; 78 sheets byte-identical to the original's run; the gate's mutant red naming the script's line. THE SONNET CODE REVIEW OF RECORD: APPROVED. TASK 1 WHOLE: eight sub-steps, six commits, three opus and two sonnet reviews of record.)
 - [ ] 2. ZONES A1, A1b AND B (beside each other; design 6). All three
       wait for P's landing, for `quarantine-web-red-set`, and for the
       landing of `fix-web-red-set`'s lanes H, X and U (its tasks 1, 9,
