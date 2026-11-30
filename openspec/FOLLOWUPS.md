@@ -1691,3 +1691,24 @@ to show. The fix is one owner's: the plane's teardown on `Close` (or a
 test-only `JobsCtx` the env helpers cancel), and one shared env helper
 for the inline sites. BLOCKED on GLM's return (17:30) for the lane,
 its spec first; the server's lifecycle zone.
+
+### The shape candidate 8 x 3 (2026-11-30): every shard cut at 20 m again; the split is not the lever, the env budget is
+
+`$HOME/.tmp-ci/frb-shape.sh 8 3` on the same clone at 12:19's
+predecessor (started 11:57:40, slot 1, the box quiet at load 1.2): ALL
+EIGHT SHARDS cut at 1201 s, eight reds before the cut (the two lease
+ITs, TestAPIVersionFixtureGate, TestUIPathsSubsetOfGolden at 95.9 s,
+TestSecuritySweepForeignProjectIsolation at 229 s, the rest the
+order-and-time class), the load 31 to 35 on 20 cores through the
+parallel phase (the single shard at 6-wide read 9). So 24 envs cost
+about 1.4 cores each under race whichever way they are sharded, and
+the box's 20 carry fourteen: the shard split (4 x 6 or 8 x 3) moves
+the serial phase only; the parallel phase is the box's oversubscription
+by 1.65x. The total work is fixed (shard 1 alone: 3229 core-seconds
+for 176 tests, about 12,900 for the carve's 702, 645 s on 20 cores at
+perfect packing). THE NEXT CANDIDATE, measured at once: 7 x 2 (14
+envs, the box's own count; the serial phase 424 x 4 / 7 = 242 s on
+seven cores). If it fits 20 m, the recipe's env budget is re-sized by
+the CPU under race, from 24 to 14; if not, the timeout is the lever
+left, and that is the owner's (the 20 m keeps CI's failure semantics).
+The reading of 7 x 2 follows.
