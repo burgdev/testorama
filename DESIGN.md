@@ -30,8 +30,15 @@ model, which `ui/` primitive to reach for, one chapter per primitive, the
 patterns and the enforced laws (ids, popovers, copy, motion, breakpoints,
 focus, layers) — lives in **`web/STYLEGUIDE.md`** (normative, next to the
 code it governs) with the living `/_styleguide` route. The laws are gated by
-`web/tests/designSystemLaw.spec.ts` (L1–L23): the ratchet lists are EMPTY
-and stay empty (S7); a new violation fails with no list to land on.
+`web/tests/designSystemLaw.spec.ts` (L1–L25): the ratchet lists are EMPTY
+and stay empty (S7); a new violation fails with no list to land on. The
+page anatomy's laws, L26 to L36 (the "Page anatomy" section below), are
+gated by the same spec over the migrated views alone, each landing with
+its view: one header per page, no hand page-title rule, a filter inside
+`TorFilterBar` and one per bar, rows as `TorListRow`, a detail header's
+entity id, sections as `TorSection`, one `TorToolbarMore` per header, the
+count from the header, one empty state per pane, the status word in its
+anatomy's case.
 
 <!-- tokens -->
 ## Palette & semantic foundation (consumed, not copied)
@@ -200,6 +207,126 @@ before it is code).
   the type tokens (never a per-component px); ECharts fontSize multiplies in code
   (canvas cannot resolve CSS vars). Declared at the board/runtime root, so every
   descendant inherits; a component-local default keeps unset roots at `1`.
+
+## Page anatomy
+
+The page anatomy is the written answer to "the same": four
+archetypes, each a fixed set of `ui/` primitives in a fixed order, so
+that parity is a checklist on screenshots. The tokens are DESIGN.md's;
+the primitives are T2 under `web/src/components/ui/`; which surface is
+which archetype is the table at the end.
+
+**List (full page).** `TorPageHeader` (h1 `--tor-text-xl`/600/
+`--tor-tracking-tight`; the count "n noun" in `--tor-text-sm`
+secondary; the primary action in the accent at the right, then
+`TorToolbarMore`; the actions wrap under the title below 1024) →
+`TorFilterBar` (the search row at `--tor-control-h`,
+`--tor-filter-gap`; search →
+quick → status) → the body (a table at 1024 and up, `TorListRow`
+two-line rows below 1024; never a sideways-scrolled table; a
+virtualized table keeps its window below 1024: the same `useVirtualList`
+drives a `<ul>` of two-line rows with the tier's height as its
+`estimate`, design 2) → `TorNewItemsPill` (top) and `TorLoadMore`
+(bottom). States: `TorSkeleton` rows, `TorEmptyState` (one per page;
+the count line stays and reads "0 noun"), `TorErrorState`. Master:
+Test runs. Members: Milestones, Projects, Dashboards-manage, the
+dashboards landing when a project has no board (the zero-row List
+whose empty state is the create flow, design 9), Storage, Space.
+Storage's and Space's BODIES are List bodies too (the spec
+review's ruling, item 5): Storage's per-project table (`<tr v-for>`
+in a card, `StorageView.vue:312`, today with a sticky first column
+and a scroll fade) renders as `TorListRow as="tr"` at 1024 and up and
+as the two-line form below 1024, its sticky column and fade retired
+as for any List table (R-U6 forbids the sideways-scrolled table on
+every List); Space's member list (`<li v-for class="member">`,
+`SpaceView.vue:228`) renders as `TorListRow`. So L30 and R-U6 hold
+for both with no exemption, and lane F migrates them (the files are
+already F's). Chosen over "Storage and Space leave the List
+membership for the body laws" because an exemption per view is one
+more list to keep honest, and the sticky table at 390 is the very
+drift R-U6 retires.
+
+**Workspace (split).** Left pane: `TorPaneHeader` level 1 in TWO
+rows (the top row: the back link or the Overview verb, the live dot,
+⤢ and ⋮ in `actions`; the title row beneath: the page h1 at
+`--tor-text-md`/600 with its count) → `TorFilterBar` (Cases' Group by
+control rides `quick` and its "Show hidden" toggle the top row:
+design 2) → the `TorListRow` tree or list (two-line at every tier,
+the host's line form: design 2). `TorSplitDivider`.
+Right pane: `TorPaneHeader` level 2 (an h2 at the same rule, never
+larger than level 1, never repeating the left pane's title or count)
+→ the detail. Below 1024 the right pane is a `TorSheet`; it never
+stacks into the list's scroll. In the compare modes the level-1 header
+leads the split (the back slot, the title "Compare", the mode switch
+as tabs; the base trigger, Swap and the presentation switch in the
+actions slot) and the left pane is the mode's rail. Master: the
+report's left pane (the parity oracle). Members: Cases, Defects, the
+compare modes (history, matrix, defect; the run-pair compare).
+
+**Detail.** `TorDetailHeader` (the back link "‹ <Parent page name>"
+(the plural for an entity list: "‹ Test runs", "‹ Test cases"; the
+page's own name otherwise: "‹ Run report"); h1 xl, or h2 md when it
+sits in a pane; `TorEntityId` with the full id in `title`
+(AGENTS.md rule 7); `TorStatusChip` compact inline after the title;
+`TorMetaLine`; actions = one primary and `TorToolbarMore`) → tabs
+(the count badge after the label) → `TorSection` blocks (sentence-case
+heading, count, aside action; a card only where the section is a
+unit). Master: case detail, once D6 and D7 are paid. Members: defect
+detail (in the registry's right pane), case metrics.
+
+**Board.** The tab strip (`DashboardTabs`) stays mounted above
+everything, as any navigation sits above content: a per-board h1
+above a persistent strip would duplicate the active tab's label.
+Then `TorPageHeader` (the board's name; "Shared with project" as the
+meta; "n widgets · updated …" as the count/meta; NOTHING ELSE: the
+header carries the title, the meta and the count only, with no
+`actions` slot, because the ONE primary Edit stays the strip's (the
+delta's scenario "One Edit button, in the strip", the consultant's
+"Keep "More" and Edit where it is", task 3.C; the opus review of
+record, item 2); NO `TorToolbarMore` of its own: the strip's
+active-tab menu covers every verb the title-row menu had) →
+`TorFilterBar` (the
+`DashboardFilterBar`, which carries the view's `TorFilter`, inside it
+as the search row; Group by in the `quick` slot) → the widget grid
+(one card frame at `--tor-radius-card`). Master: the board (the
+only one). The order of the work is design 6's lane C.
+
+**Settings.** `TorPageHeader` carries the PAGE name ("Settings",
+"Preferences"); the scope switch (Settings only) sits under it; then
+the sub-nav (its group labels wear the muted caps form today, by size
+and tracking, as hand copies of it: Preferences' rail through its own
+`.rail-eyebrow` rule, `PreferencesView.vue:178`, which F moves onto
+the licensed `.tor-eyebrow` (item 3 of the re-review); Settings'
+`.nav-group`, `SettingsView.vue:390` and `:412` with its rule at
+`:861`, passes L32 by its form and STAYS, no task moves it (the fourth
+review, item 2: `.tor-eyebrow` is worn today only by `App.vue:1338`
+and the styleguide)) and the topic column. The TOPIC's heading is a `TorPaneHeader` level 2 (an h2
+at `--tor-text-md`/600, the contract design 2 already has): today it
+is an h1 xl (`.topic-header h1`, `PreferencesView.vue:130`) or an h2
+(`GlobalSettingsSection.vue:120`), visibly above the row-group labels
+on settings-1 and settings-2, and a `TorSection` h3 at sm/600 would
+flatten it to their size (the spec review, item 5). The ladder on both
+pages is then page h1 xl, topic h2 md, section h3 sm. The
+SUB-sections inside a topic are `TorSection`: Settings' h3s as they
+are, and Preferences' row-group headings (today `h2` at md/600,
+`preferences/{Appearance,ConnectionData,Defaults}Section.vue:119`) by
+a heading swap only (the element and its rule; the rows keep their
+grammar and spacing). The row grammar (label + hint on the left,
+control on the right, a rule between rows) is Preferences' and is NOT
+re-skinned onto Settings in this change; nor is the save model.
+Master: Preferences for the row grammar, Settings for the header
+placement.
+
+| Surface | Archetype |
+|---|---|
+| Test runs (`testruns`), Milestones, Projects (`dashboard`, `DashboardView.vue`), Dashboards-manage, the dashboards landing with no boards (`dashboards`, `DashboardsLanding.vue`), Storage, Space | List |
+| The report (`testrun-report`), Cases (`cases`), Defects (`defects`, `defect-detail`), compare (`testrun-compare`, `compare-mode`, `compare-results`, `compare-entry`) | Workspace |
+| Case detail (`case-detail`, full page), defect detail (the registry's right pane), case metrics (`case-metrics`) | Detail |
+| The board (`board`), board edit (`board-edit`) | Board |
+| Settings (`settings`), Preferences (`preferences`) | Settings |
+
+The report is a Workspace member for its pane head and filter bar
+only; its internals keep Allure parity (section 9).
 
 ## Dashboards: quick-access tabs, defaults, preferences
 
