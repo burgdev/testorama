@@ -1874,3 +1874,69 @@ the lane's wording:
   `TorPageHeader.vue:241` to one line of 72ch at every width, its second
   sentence behind the help trigger: the copy or the clamp, the opus UI
   review's ruling (finding 2).
+
+## The wave's continuations done and the usage view read (2026-11-30, 18:45): A1, B, the outcome X
+
+LANE A1 (clone `eff4055e`, 18 files, +1736 / -811, the patch `A1.patch`
+binary with the two refreshed `runs-*` baselines; the report
+`_work/briefs/impl-anatomy-a1.REPORT-full.md`): the dead lane's whole
+implementation verified by re-running every mutant and running the
+journeys for the first time (13 / 13 on ds-runs-*, 34 / 34 on the
+neighbours, listsMobile 1 / 1); the continuation's own six items (the
+narrow grouped note with its pin, the pill's noun "test runs / test
+run" with two pins, eleven em dashes off added lines, two journeys
+re-read, the two baselines refreshed at 41507 / 41272 px); THE
+STRADDLER REQUEST DONE: milestonesVue out of the geometry loop and the
+pin assertions in listsScrollTables.spec.ts, SCROLL_TABLES to Storage
+alone with a Milestones retirement test (scrollFadeOverlay.spec.ts:86)
+and a LEFT-the-family test (:342), green on the COMBINED tree (A1's
+commit plus A1b's patch), red on A1's alone by A1b's file, as expected.
+The owner's grep 185 to 180 (rows 122 to 126 fixed by their causes,
+their mutants red at intentTokenMigration:365 and listsScrollTables:380
+to :515; the owed contrast mutant red at :274). The law suite 94 passed
+with every L26 to L36 plant red at :514. Reviews: sonnet for the code
+(6848ec87), opus for the UI (0a8ab062).
+
+LANE B (clone `f191c6e5`, 33 files, +1973 / -1234, the patch `B.patch`;
+the report `_work/briefs/impl-anatomy-b.report.md`): the dead lane's 31
+changes verified (the Go sub-zone: `title` in `defectFields`, the
+`compileTextCmp` case with LIKE ? ESCAPE, never orderable, its mutant
+red at defects_test.go:105, :131, :171; the one TorFilter in a
+TorFilterBar with the rawGrammar hook; the two-row TorPaneHeader; the
+tall TorListRow rows; the narrow sheet; TorEmptyState, TorSection; D6's
+id chip on the detail header; the 13 red rows lifted, one re-quarantined
+under lane D with the reason: the owner's grep 185 to 172); the
+continuation's own five items (ds-defects-sheet rewritten to create its
+defect through the API, the zen journey's Backspace on the FOCUSED chip,
+two instant toast reads to waitForFact, fourteen em dashes off, the two
+`defects-*` baselines refreshed at 29813 / 29271 px); the three
+journeys 6 / 6, the neighbours 16 / 16. THE MASTER'S RULINGS on its
+findings: 1 (the defect header's swap onto TorDetailHeader, paid by
+neither lane) to the opus UI review's ruling, a swap or a recorded
+exception with the why; 2 (`web/src/lib/filterContexts.ts`, zone S6b,
+lacks the `title` field, so every bare-word chip reads "tok field
+unknown") a master-assigned WIDENING of B's fix round: one entry, with
+its mutant red; 3 to 8 the UI review's call or their owners'. Review:
+opus for the UI (e5daaae3); the sonnet code review when A1b's frees
+its slot.
+
+THE USAGE VIEW READ (clone `909dca2d`, 2 files; the report
+`_work/briefs/impl-usage-view.report.md`): outcome (X), candidate C3.
+The bisect over 763 commits, each probe three times under race:
+`66c0979e` green 3 of 3, `3cc630dc` RED 3 of 3 and every midpoint and
+the tip red: the rollup's read path is the first bad commit, and the
+figure is 0 or 9 at every red, never 5009, varying WITHIN one commit.
+The state at :908: the registry started, a bucket with its org row,
+written by the analytics-rollup boot pass at +5 s, 10 to 14 s BEFORE
+the seeds (under load the quota pass at +35 s overwrote it, also
+pre-seed); the figure 9 when the bundle's 9-byte blob landed before the
+pass's read (by 38 ms and 128 ms), 0 after. The design's step-2
+prediction (0) was wrong on the quiet box and said so: the quiet tip
+reads 9, 0 under load. The forced recompute EQUAL 3 of 3: the product
+stands; task 2 empty. The pin red-first: the leg at :899 to :958 (wall
+clock, the refresh verb, the ledger read after, one closure on the
+verb's response :942 and the read :948); mutant (a) the recompute
+removed, red 3 of 3 at :942 on as_of; mutant (b) the org row never
+written, red 3 of 3 at :942 on blob_bytes; green 3 of 3; the neighbours
+22 / 22. The code review (sonnet, review-medium) dispatched: b5e7f72d.
+The one-transaction question stays BLOCKED for the owner, untriggered.
