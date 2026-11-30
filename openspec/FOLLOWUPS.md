@@ -1538,3 +1538,29 @@ TWO fail alone, and are real:
 - `TestCompareAdversarialIT` (`it_compare_test.go:369`): "the maintainer
   view must pair the hidden result". D's zone (the compare lanes, wave
   4 of the anatomy); owed a reading with D.
+
+### The server battery with its timeout widened to 40 m (2026-11-30): every shard cut again, twenty other reds
+
+`SERVER_SHARD_TIMEOUT=40m just test-server` on the quiet box
+(`$HOME/.tmp-ci/frb-server-reds/server40.log`, the shard logs
+`$HOME/.tmp-ci/server-shard-{0..3}.log`): all four shards cut at 2401 s
+by go test's timeout, the dumps mid-test in the tus pool and an MCP
+session sweeper, the shape the disk guard's comment names (a cleanup
+waiting on a stream left open). Twenty reds before the cuts, MOSTLY OTHER
+NAMES than the eight of the 20 m run (TestHeartbeatKeepsTestRunAlive,
+TestTusPoolTeardownStress, TestRemoteImport*, TestDefectS0*,
+TestOrgsCrossOrgRouteSweep at 193 s, TestMCPHostedPreAuthRateLimitReplay
+at 93 s, TestExportJobLifecycle, TestExtLinksMergeMovesE2E, ...): reds
+that come and go between runs are order and timing among a shard's
+neighbours, not broken product. A CAVEAT: the direct run held 759 tests
+(190 a shard) without Tier 2's slow carve (702, 175 a shard), so it is
+not the shape of the cut it followed. THE FINDING STANDS: the server
+battery's shards did not finish in 20 m on the quiet box nor in 40, where
+yesterday's committed-tree battery finished them in 20; the suspects are
+the Docker-backed ITs' duration (testcontainers spinning Postgres
+containers, four shards at parallel six) and cleanup deadlocks after
+certain ITs. OWED, on the next quiet block: ONE shard of Tier 2's exact
+shape (the slow carve, `TESTORAMA_SKIP_SLOW=1`, four shards) run with -v
+and a 60 m timeout, to find the tests that do not finish; then the
+battery's shape (the shard count, the parallelism, or the timeout)
+follows that reading inside fix-race-battery-shape.
