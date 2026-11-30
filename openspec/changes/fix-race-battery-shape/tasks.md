@@ -259,6 +259,22 @@ with.
       wall 08:14 to 10:27. OWED NOW: the eight alone under race on the
       quiet box, the shards' true wall with SERVER_SHARD_TIMEOUT widened,
       then the held leg.)
+
+      (THE SLOT-HELD LEG HELD, 2026-11-30, on the owner's ruling of the
+      box: the diagnostic of the day (FOLLOWUPS, "The 7 x 2 candidate
+      and the diagnostic that named the cause") read the box as a
+      28 W laptop CPU (i7-1280P, 6 P-cores and 8 E-cores) whose clocks
+      collapse to 600 to 1100 MHz under 7 to 14 busy threads at the
+      `balanced` platform profile, every test 3x to 5x its alone cost
+      for every process alike; two batteries side by side are above
+      that budget by construction (the 11-29 measurement read them
+      1.3x slower beside a holder), so each heavy row's ceiling cannot
+      be PROVEN here as the box stands: the leg would read every row
+      cut, a reading of the box, not of the ceilings. Written so here,
+      never silently. Re-scheduled after the ruling: the profile set to
+      performance and one 4 x 6 server run on the quiet box first;
+      then the leg as written. The shards' true wall: 906 s for one
+      shard alone at 6-wide, the serial phase 424 s on one core.)
 - [x] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`:
       the tiers table's Tier 2 and Tier 3 rows (the sweep's bounds
       gain `-p RACE_P`; the heavy packages' row), the slots section
