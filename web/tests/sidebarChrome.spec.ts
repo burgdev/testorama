@@ -234,8 +234,9 @@ describe('THE COMPACT TIER (Block 0 R2, owner decision D1: the bottom bar owns t
     // jsdom lays nothing out — the CONTRACT lives in the component
     // source (the file's own precedent below): the compact block HIDES
     // the rail (one primary nav per tier — the bottom tab bar is it),
-    // the grid becomes one column × three rows, and the topbar's two
-    // rows are deliberate (the filter rides a full-width second row)
+    // the grid becomes one column × three rows, and the topbar is ONE
+    // row (the filter is the page's own since add-ui-page-anatomy D1:
+    // nothing rides a second row)
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const src = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
@@ -248,9 +249,11 @@ describe('THE COMPACT TIER (Block 0 R2, owner decision D1: the bottom bar owns t
     expect(compact).toMatch(/grid-template-areas:\s*'topbar' 'content' 'bottombar'/)
     // the crumbs shrink before the identity cluster wraps (§2.2)
     expect(compact).toMatch(/\.crumbs\s*\{[^}]*flex:\s*1 1 auto/)
-    // row 2: the filter block is ordered LAST and takes the full width
-    expect(compact).toMatch(/\.topbar\s*>\s*:deep\(\.torf\)\s*\{[^}]*order:\s*3/)
-    expect(compact).toMatch(/\.topbar\s*>\s*:deep\(\.torf\)\s*\{[^}]*flex:\s*1 1 100%/)
+    // one row: the compact block carries no filter rule at all (D1
+    // moved the filter into the page's TorFilterBar; the shell's top
+    // bar renders none on any route)
+    expect(compact).not.toMatch(/\.torf/)
+    expect(src).not.toMatch(/<TorFilter/)
   })
 })
 

@@ -30,9 +30,11 @@ import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { useLiveList } from '@/composables/useLiveList'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
+import TorFilterBar from '@/components/ui/TorFilterBar.vue'
 import { apiBase } from '@/lib/runtimeEnv'
 import { DOCS_LINKS } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
+import TorFilter from '@/components/filter/TorFilter.vue'
 import TorGroupByPicker from '@/components/filter/TorGroupByPicker.vue'
 import TestRunGroupedList from '@/components/runs/TestRunGroupedList.vue'
 import TestRunCard from '@/components/TestRunCard.vue'
@@ -1153,9 +1155,23 @@ onBeforeUnmount(() => loadSeq++)
       </div>
     </header>
 
-    <!-- the filter itself lives in the topbar (direction doc §3): the
-         one TorFilter surface; saved filters read as named tokens there
-         and the quick chips above are the fast path. -->
+    <!-- the filter is the page's own (add-ui-page-anatomy D1, the List
+         archetype, design 1): the first row under the header, the one
+         TorFilter in the bar's search slot (L29), bound to ?filter= and
+         ?saved= through the view's patchQuery (onQuickPatch coalesces a
+         filter edit and a saved-annotation edit into one navigation);
+         the quick chips in the header's toolbar above are the fast path -->
+    <TorFilterBar label="Test runs filters">
+      <template #search>
+        <TorFilter
+          :filter="filter"
+          :saved="savedId"
+          context="testruns"
+          @update:filter="(v) => onQuickPatch({ filter: v })"
+          @update:saved="(v) => onQuickPatch({ saved: v })"
+        />
+      </template>
+    </TorFilterBar>
 
     <!-- ux-overhaul blocker #2: a failed refresh KEEPS the loaded
          table/groups; the stale note rides above them (TorErrorState only

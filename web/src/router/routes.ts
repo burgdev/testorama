@@ -61,9 +61,8 @@
  * a testrun opens it directly; the legacy deep-route SPA mounts
  * redirect onto it).
  *
- * meta.filterable marks the routes whose list reads ?filter= — the topbar
- * filter (TorFilter) shows itself exactly there; meta.filterContext names
- * the filter context (lib/filterContexts) the surface runs — the component
+ * meta.filterContext names the filter context (lib/filterContexts) the
+ * surface runs — the component
  * never infers context from the route name.
  *
  * This module is PURE DATA (no createRouter call): tests rebuild a real
@@ -180,10 +179,9 @@ export const routes: RouteRecordRaw[] = [
     path: '/spaces/:spaceId/projects/:project/testcases',
     name: 'cases',
     component: () => import('@/views/CasesView.vue'),
-    // fix-case-view-parity: UNCAPPED like the report and NOT topbar-
-    // filterable — the run experience's shell carries its filter INSIDE
-    // the left pane's cluster (the report's law), so the topbar's
-    // TorFilter must not double it; the resizable split, not a page
+    // fix-case-view-parity: UNCAPPED like the report: the run
+    // experience's shell carries its filter INSIDE the left pane's
+    // cluster (the report's law); the resizable split, not a page
     // column, is the width governor (.content.uncapped's full-height
     // frame feeds the per-pane scroll)
     meta: { filterContext: 'cases', uncapped: true },
@@ -202,15 +200,15 @@ export const routes: RouteRecordRaw[] = [
     path: '/spaces/:spaceId/projects/:project/testruns',
     name: 'testruns',
     component: () => import('@/views/TestRunsView.vue'),
-    meta: { filterable: true, filterContext: 'testruns' },
+    meta: { filterContext: 'testruns' },
   },
   {
     // MILESTONES (openspec add-analytics-foundations §4): the release
     // entities list + the Unassigned bucket + Re-derive. Project-scoped
     // and shareable by URL like every section. ?tab=unassigned opens the
-    // bucket directly (meta.filterable stays off: the page's own tabs
-    // own the view state; the runs list itself filters by milestone==X
-    // through the testruns route's ?filter=).
+    // bucket directly (the page's own tabs own the view state; the
+    // runs list itself filters by milestone==X through the testruns
+    // route's ?filter=).
     path: '/spaces/:spaceId/projects/:project/milestones',
     name: 'milestones',
     component: () => import('@/views/MilestonesView.vue'),

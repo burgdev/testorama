@@ -3,9 +3,9 @@
  * App shell: left nav + top bar.
  *
  * Topbar (openspec add-ui-nav + direction doc §3): breadcrumb (All
- * projects → project → section), the GLOBAL filter builder in-box chips
- * (PoC FilterInput pattern; shown exactly on meta.filterable routes), the
- * theme toggle, and the user chip (keyed/anonymous → Settings).
+ * projects → project → section), the theme toggle, and the user chip
+ * (keyed/anonymous → Settings). It carries no filter (add-ui-page-anatomy
+ * D1): a list renders its TorFilter inside its own TorFilterBar.
  * Naive UI is themed through themeOverrides that point at the SAME CSS
  * vars the chrome uses (brand.css) — one source of truth per scheme.
  */
@@ -21,7 +21,6 @@ import {
 import TorIcon from '@/components/ui/TorIcon.vue'
 import IdentityCluster from '@/components/nav/IdentityCluster.vue'
 import ToastStack from '@/components/ToastStack.vue'
-import TorFilter from '@/components/filter/TorFilter.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
 import SpaceGlyph from '@/components/nav/SpaceGlyph.vue'
@@ -149,14 +148,6 @@ const prefsStore = usePrefsStore()
 const { wide, compact } = useViewport()
 const railMini = computed(() => navCollapsed.value || !wide.value)
 
-/** the topbar filter exists only on routes whose list reads ?filter=;
- *  the CONTEXT rides route meta — the component never infers it from
- *  the route name (the fix-filter-unification law) */
-const filterable = computed(() => route.meta.filterable === true)
-const filterContext = computed(
-  () => (route.meta.filterContext as 'testruns' | 'cases' | undefined) ?? 'testruns',
-)
-
 /** ONE SHELL (fix-one-shell, the audit's M4): the breadcrumb ALWAYS
  *  lives in the top bar — the split views (report, compare, defects)
  *  no longer hide it to carry their own in-pane trail; their panes
@@ -191,7 +182,7 @@ const zenActive = computed(() => zen.active.value && !embedMode.value)
 
 /* ── THE §8.3 GLOBAL KEYS (S-N) ─────────────────────────────────────
  * The registry + the grammar live in ui/keys.ts; the ACTIONS are
- * injected here (the shell owns the help dialog, the filter mount
+ * injected here (the shell owns the help dialog, the filter focus
  * and the router). installGlobalKeys registers `?` help, `/` filter,
  * `f` zen, the `g`-go places and the reserved Ctrl/Cmd+K.
  *
@@ -221,9 +212,9 @@ const LEGACY_KEYMAP_ROUTES = new Set<string>([])
 const helpOpen = ref(false)
 const helpGroups = computed(() => keyHelp())
 
-/** `/` focuses the surface filter — the topbar TorFilter on
- *  filterable routes (the surface-own filters adopt the binding as
- *  their zones migrate) */
+/** `/` focuses the surface filter: the page's own TorFilter, found by
+ *  its input's testid (add-ui-page-anatomy D1: the top bar carries no
+ *  filter; a surface without one has nothing to focus) */
 function focusSurfaceFilter(): void {
   const input = document.querySelector<HTMLInputElement>(
     '[data-testid="tor-filter-input"], [data-testid="filter-input"]',
@@ -256,48 +247,6 @@ installGlobalKeys({
   goTo: goToPlace,
   yieldSurface: () => LEGACY_KEYMAP_ROUTES.has(String(route.name ?? '')),
 })
-const filter = computed(() => (route.query.filter as string) ?? '')
-const savedIds = computed(() => (route.query.saved as string) ?? '')
-
-/** one navigation per filter change; filter + saved-annotation edits
- *  coalesce (TorFilter emits both synchronously — a setTimeout(0)
- *  flush keeps the single-navigation contract). */
-const pendingPatch: { filter?: string; saved?: string } = {}
-let patchTimer: ReturnType<typeof setTimeout> | null = null
-function patchFilterQuery(patch: { filter?: string; saved?: string }) {
-  if ('filter' in patch) pendingPatch.filter = patch.filter
-  if ('saved' in patch) pendingPatch.saved = patch.saved
-  if (patchTimer) return
-  patchTimer = setTimeout(() => {
-    patchTimer = null
-    const hasFilter = 'filter' in pendingPatch
-    const hasSaved = 'saved' in pendingPatch
-    const { filter: f, saved: s } = pendingPatch
-    delete pendingPatch.filter
-    delete pendingPatch.saved
-    const q: Record<string, string> = {}
-    for (const [k, val] of Object.entries(route.query)) {
-      if (val !== undefined && val !== '' && k !== 'filter' && k !== 'saved') q[k] = String(val)
-    }
-    // THE MIRROR LAW (fix-filter-round-2): a patch that carries ONLY
-    // ?saved= (an annotation dying because the query drifted) must
-    // keep the still-active ?filter= — exactly as a filter-only edit
-    // keeps a matching annotation. Dropping it emptied the URL and the
-    // whole filter vanished (the owner's combine finding)
-    if (hasFilter && f) q.filter = f
-    else if (!hasFilter && route.query.filter) q.filter = String(route.query.filter)
-    // a filter-only edit must NOT drop a still-matching ?saved=
-    // annotation (the topbar law; TestRunsView/CasesView pattern)
-    if (hasSaved ? !!s : route.query.saved) q.saved = String(hasSaved ? s : route.query.saved)
-    router.replace({ query: q })
-  })
-}
-function setFilter(v: string) {
-  patchFilterQuery({ filter: v })
-}
-function setSaved(v: string) {
-  patchFilterQuery({ saved: v })
-}
 
 // ── blocker #1 (ux-overhaul): Settings opens the CURRENT project ──────
 /** THE one project the shell acts on: the current route's :project, else
@@ -1247,24 +1196,9 @@ async function onUserMenu(key: string | number) {
           </template>
         </nav>
 
-        <!-- the global filter: THE one TorFilter, exactly on filterable
-             routes (URL state ?filter= + ?saved= is the single source of
-             truth; the context rides route meta). COMPACT (R2): row 2 of
-             the two-row topbar — layout=block is the in-flow wrapping
-             bar (§2.2), full-width below the crumb row -->
-        <TorFilter
-          v-if="filterable"
-          :filter="filter"
-          :saved="savedIds"
-          :context="filterContext"
-          :layout="compact ? 'block' : 'bar'"
-          @update:filter="setFilter"
-          @update:saved="setSaved"
-        />
-        <span
-          v-else
-          class="topbar-spacer"
-        />
+        <!-- no filter here (add-ui-page-anatomy D1): a list renders its
+             TorFilter inside its own TorFilterBar, under its header -->
+        <span class="topbar-spacer" />
 
         <IdentityCluster
           class="topbar-right"
@@ -1365,7 +1299,7 @@ async function onUserMenu(key: string | number) {
    * engines without animatable grid tracks snap; reduced motion snaps
    * everywhere) */
   transition: grid-template-columns var(--tor-motion-base) var(--tor-ease-out);
-  /* auto topbar: 48px at rest, grows when the filter's chips wrap */
+  /* auto topbar: 48px at rest; it grows only when the crumb trail wraps */
   grid-template-rows: auto 1fr;
   grid-template-areas: 'sidenav topbar' 'sidenav content';
   height: 100vh;
@@ -1676,7 +1610,7 @@ async function onUserMenu(key: string | number) {
    affordance, not two stacked (the wrapper block is deleted, and the
    flow-child defect it fixed went with it) */
 
-/* --- topbar: breadcrumb + global filter + user -------------------------------- */
+/* --- topbar: breadcrumb + user ------------------------------------------------ */
 .topbar {
   grid-area: topbar;
   display: flex;
@@ -1978,10 +1912,11 @@ async function onUserMenu(key: string | number) {
 
 /* the COMPACT tier (≤640, Block 0 R2 / owner decision D1): the rail
  * leaves the grid — nav/BottomBar.vue (the bottom tab bar) IS the
- * primary nav — and the topbar is TWO DELIBERATE ROWS: crumbs + the
- * identity/theme cluster, then the global filter as a full-width
- * block (layout=block), never an accidental wrap. Ordered AFTER the
- * narrow block so the single-column shell wins where both match. */
+ * primary nav — and the topbar is ONE row: the crumb trail (the
+ * identity/theme cluster leaves it for the bottom bar's More sheet,
+ * below; the filter is the page's own since add-ui-page-anatomy D1).
+ * Ordered AFTER the narrow block so the single-column shell wins
+ * where both match. */
 @media (max-width: 640px) {
   .shell,
   .shell.mini-nav {
@@ -1998,9 +1933,10 @@ async function onUserMenu(key: string | number) {
   .shell-bottombar {
     grid-area: bottombar;
   }
-  /* ROW 1: the compressed crumb trail + identity/theme. The crumbs
-   * shrink (min-width 0, flex-grow) BEFORE the identity cluster can
-   * wrap (§2.2 — the pre-R2 overflow: .crumbs { flex: none }) */
+  /* The one row (D1 retired the filter's): the compressed crumb
+   * trail. The crumbs shrink (min-width 0, flex-grow) so the trail
+   * never wraps the bar (§2.2 — the pre-R2 overflow: .crumbs {
+   * flex: none }) */
   .topbar {
     padding: var(--tor-space-1) var(--tor-space-3);
     row-gap: var(--tor-space-2);
@@ -2037,13 +1973,6 @@ async function onUserMenu(key: string | number) {
   }
   .chip-name {
     max-width: 96px;
-  }
-  /* ROW 2: the global filter as the full-width block (TorFilter's
-   * layout=block — the in-flow wrapping bar, §2.2) */
-  .topbar > :deep(.torf) {
-    order: 3;
-    flex: 1 1 100%;
-    min-width: 0;
   }
   .content {
     padding: var(--tor-space-3);
