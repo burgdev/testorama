@@ -1332,3 +1332,32 @@ reviewer's replacement (`waitForFact` through `toastsOf(w!)`), the same
 ruling as the workflows file's twin. **F** (the Settings family, task 7)
 is told: the file's remaining reads are F's; the nine other instant
 `toastWith` reads in `defectsWorkflows.spec.ts` stay B's.
+
+## The opus code review of P's three steps: holdings and notes (2026-11-30)
+
+The review approved steps 1 and 3 and found step 2 fix-first on two
+test-side items (both in the step's fix round). Its holdings and notes,
+ledgered with their owners:
+
+- L26 HOLDS for a `TorPageHeader` beside an UNCONDITIONAL
+  `TorResourceState`: the state counts only when there are no header
+  sites (design 3's own shape), so a page can show an error branch next
+  to its header; if both always render, that is two h1s L26 does not
+  see. The design's shape, not a defect of the scan; the lanes that
+  mount a state beside a header (A1, A2, B, F) read it.
+- `TorFilterBar`'s L29 dev guard counts `[data-testid="tor-filter"]`,
+  which the styleguide fixture's `.sg-filter` does not carry: the
+  fixture test's "no L29 warning" check can never fail there. The
+  primitive's owner (P's later steps or the closeout).
+- `TorStatusKey` (`TorStatusCount.vue:37`) lacks `unstable` and
+  `no-results`: to be resolved BEFORE a run detail uses
+  `TorDetailHeader`'s `status` (E's lane, task 8's oracle).
+- `TorFilter.vue:1728` still says "every filterable route" (the key is
+  retired): the primitive's owner.
+- The two-line row measures 37px against the Cases comment's 38: the
+  estimate is replaced by the measured height, so virtualization is
+  unaffected; the 1px comes from the content's line heights (the Cases
+  `.crow` has no hairline). A2's swap of Cases onto `TorListRow` owes
+  that 1px reading in its pixel gate.
+- The journey `ds-runs-filter.e2e.ts` does not cover `?saved=` (the
+  vitest slice does): A1's, with the view.

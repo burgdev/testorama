@@ -272,15 +272,26 @@ before the step lands. (F1) `KEPT_FILES` gains
 today, so `filter/**` is its reach, and the primitive renders itself; the
 `ui/` exception's own reason applies. (F2) `L28_LICENSED_FILES` holds a
 third, PENDING entry, `DashboardFilterBar.vue:429`, until lane C's wrapper
-wraps it; lane C removes it in that commit (task 3.C's letter). (F3)
+wraps it; lane C removes it in that commit (task 3.C's letter), and
+the fix round's check keeps the bridge honest: a licensed file whose
+PENDING entry remains must still hold a loose `TorFilter`, so the day
+lane C wraps it the check goes red and names the entry (F-3). (F3)
 `TorStatusChip` reads whatever it receives as the palette's key, a
 capitalized word lowercased, an unknown status keeping its raw string:
 ruled into the step as the primitives zone's own file, L36's component
-test demanding it; the fill class follows the same key. (F4) L26's
+test demanding it; the fill class and `data-status` follow the same
+key, TESTED since the code review's fix round (F-1: the reviewer's
+mutant `:class="status"` had passed every spec). (F4) L26's
 "TorResourceState alone" is read strictly: nothing outside the state's
 wrapper chain, one at a time; under a bare count three views would pass
-today on an error-branch state, and they do not. (F5) `missingSince`
-passes a rename, one path gone and one added, its reason in the message.
+today on an error-branch state, and they do not. (F5, AMENDED by the
+opus code review of record, which objected to the rule as built)
+`missingSince` passes a RENAME only when the gone path's file is gone
+too: one path gone, one added and the gone path's file absent. A gone
+path whose file still exists beside one added is a swap, named, never
+a rename; the first build read any swap as a rename, and the reviewer
+proved a dropped view passing beside an added one (the step's fix
+round, F-2).
 (F7) The design's L27 count of 21 is the twenty the gate finds plus the
 licensed `.focus-title`. (F8) `reachOf` reports a listed view with no
 zones block, and a `rows` path outside its reach, as gate failures.

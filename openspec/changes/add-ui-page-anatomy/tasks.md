@@ -210,8 +210,10 @@ closeout is the opus cross-surface pass (task 5).
       uppercase, `ImportPreviewDialog.vue`'s `.plane-chip`,
       `UnassignedRunsLane.vue`'s "No unassigned runs" paragraph beside
       the lane's siblings and `TestRunReportView.vue`'s eight `.rp-none`
-      notes, the two cap notes among them); `waivedCountOf` above zero fails (a
-      `design-law-ok L28` comment alone turns it red); the growth
+      notes, the two cap notes among them); `waivedCountOf` above zero fails
+      (the `design-law-ok L28` comment OVER a violation waives it and the
+      count turns it red; a comment with no violation under it is counted
+      by no one: the code review of record's reading); the growth
       check at P's own base prints skipped (the list is absent there),
       never green, and its unit tests with injected lists name a
       removed path and pass a grown, an equal and a renamed list;
