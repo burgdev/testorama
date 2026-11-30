@@ -375,19 +375,7 @@ the session touch's comment (R-LC-2, 3.2). Without this the finding
 moves into `store.go` and the key rises, and `write` refuses the rise.
 THE TESTS (M-C2, M-C3): the key touch is tested like the session touch,
 through a recording seam on `TouchAPIKeyLastUsed` or the `detachedFrom`
-helper's table test, with the mutant recorded. THE COMPLETION (the opus re-review
-of the fold, 2026-11-30): `AuthenticateContext` carries its `ctx`
-inward: the lookup takes it (`LookupAPIKeyByHash(ctx, hash)`,
-`store.go:336`), and the throttled touch takes it (`touchLastUsed(ctx,
-rec, now)`, `:320`, `:352`), whose goroutine (`:403`) takes
-`context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)` with
-the session touch's comment (R-LC-2, 3.2). Without this the finding
-moves into `store.go` and the key rises, and `write` refuses the rise.
-THE TESTS (M-C2, M-C3): the key touch is tested like the session touch,
-through a recording seam on `TouchAPIKeyLastUsed` or the `detachedFrom`
-helper's table test, with the mutant recorded. The PAT scope monotonicity
-property test walks this middleware: it and the auth suites are
-re-run, and the opus review reads the diff.
+helper's table test, with the mutant recorded.
 
 ## 4. The zones and their files (from the JSON)
 
