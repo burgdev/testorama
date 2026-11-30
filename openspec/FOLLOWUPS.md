@@ -1655,7 +1655,17 @@ where the ledger's live union is 5009: the precomputed rollup (3cc630dc,
 has no instance-plane row at read time, or the view reads the wrong
 one. Nothing touched the writers since 11-20; since when it was last
 green is the fix lane's bisect. A product red in the usage view's zone;
-BLOCKED on GLM's return (17:30) for the lane, its spec first.
+BLOCKED on GLM's return (17:30) for the lane, its spec first. THE
+WRITER'S SHAPE, from the spec's opus review (2026-11-30): the rollup is
+written one row at a time, each committed on its own with no enclosing
+transaction, the org-total row last (`internal/ops/usage.go:272`), and
+parallel passes (quota, analytics, refresh) overwrite each other row by
+row, last write wins (`:254` to `:260`): a read between the first
+project row and the org row finds the day with no org row, `blob_bytes`
+0, a short-lived form of the same red. BLOCKED, for the owner: should
+a bucket be written in ONE transaction, every row together? It changes
+the rollup's contract (`fix-usage-view-instance-plane`, design 10 item
+3, the question in full).
 
 ## Finished test envs keep their planes alive for the shard's life: the plugin plane by design, the tus pool where Close never ran (2026-11-30)
 

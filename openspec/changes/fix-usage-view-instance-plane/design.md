@@ -198,8 +198,9 @@ aggregation at open. THEREFORE:
 - If the reading lands on (X): the product stays as is, and the fix is
   the test's: the instance-plane leg forces the rollup state (calls the
   refresh verb after its seeds, asserts on the refresh verb's OWN
-  response, `as_of` advanced and `blob_bytes` equal to the ledger's
-  union read after the recompute, AND on the read after it) and never
+  response, `as_of` not earlier than the wall-clock time taken
+  immediately before the refresh, and `blob_bytes` equal to the
+  ledger's union read after the recompute, AND on the read after it) and never
   reads a state that depends on whether a boot pass has run. A second
   leg, optional and cheap, pins the lag by design on this endpoint too
   (the ledger moves after the refresh, the view does not).
@@ -315,20 +316,22 @@ shared files of `fix-lint-gate`, `fix-race-battery-shape`
   by whichever write lands last (`usage.go:254` to `:260`). Suppose the
   `analytics-rollup` boot pass reads the ledger (`quota.go:140`) before
   the test's seeds and writes after the test's refresh: it overwrites
-  the refreshed org row with a stale figure. The `as_of` check does not
-  catch it: `as_of` is the newest `created_at` across the bucket's rows,
-  and the stale write is the newest. The test closes what the code
-  lets it close: it asserts on the refresh verb's own response
-  (`routes_storage.go:190` to `:195`, the view built right after the
-  recompute) AND on the read after it, so a stale write must land
-  inside the verb's own few milliseconds to hide, and a stale write
-  after the response shows as a failure of the second read, not as a
-  silent pass. It cannot close the window itself: that needs the pass
-  and the refresh serialized, which the writer does not do (design 10,
-  item 3) and which only the isolation of design 5 (no job registry in
-  the test env) removes. The window is the run time of one
-  `analytics-rollup` boot pass at about +5 s straddling the refresh; the
-  other boot slots write no bucket in a 16 to 17 s run (design 1). If
+  the refreshed org row with a stale figure. Its effect is a RED, never
+  a silent pass: the stale row carries the pass's pre-seed figure, so
+  `blob_bytes` misses the seeds on every read after it, and its
+  `created_at` is the pass's own `now` (`analytics.go:251`, taken
+  before its ledger read at `usage.go:433`; stamped at `usage.go:261`),
+  earlier than the refresh's, so `as_of` against the wall clock taken
+  before the refresh catches it too. Asserting on the refresh response
+  and on the read after it does not narrow the window; it shows the
+  flake on whichever read the stale write precedes. The window is the
+  gap between one `analytics-rollup` boot pass's ledger read
+  (`usage.go:433`) and its org-row upsert (`usage.go:272`), straddling
+  both the seeds and the refresh; the other boot slots write no bucket
+  in a 16 to 17 s run (design 1). It cannot close the window itself:
+  that needs the pass and the refresh serialized, which the writer does
+  not do (design 10, item 3) and which only the isolation of design 5
+  (no job registry in the test env) removes. If
   step 2's timestamps show a pass straddling the refresh, the isolation
   becomes a task-3 addition, said in the note. The spec scenario does
   not claim "every run".
@@ -350,18 +353,20 @@ shared files of `fix-lint-gate`, `fix-race-battery-shape`
    wording, never dropped.
 3. BLOCKED, for the owner, carried from the opus review of round 1
    (the master took option (a): the completeness claim is struck, the
-   question is not decided here). In the review's own words: make one
-   write transaction a requirement of `WriteUsageSnapshots`
-   (`internal/ops/usage.go:246` to `:274`), whatever the outcome of the
-   reading, with its own unit-test red. The question: "Today the usage
-   rollup is written one row at a time, each row committed on its own
-   with no enclosing transaction, the org-total row last (`:272`), and
-   parallel passes (quota, analytics, refresh) overwrite each other row
-   by row, last write wins (`:254` to `:260`). Should a bucket be
-   written in ONE transaction, every project row and the org-total row
-   together, so a read never finds a day with no org row? It changes the
-   rollup's contract (design 10, item 2: that needs the owner)." Until
-   the owner answers, the product stays as is, the short-lived gap is
-   named in C1, and the ledger names it too; if the reading finds the
-   gap standing in the failing read, task 2 comes back BLOCKED with this
-   wording, never dropped.
+   question is not decided here). In the review's own words: "(b) make
+   one write transaction a task-2 requirement in Z3, whatever the
+   outcome, with its own unit-test red. That changes the rollup's
+   contract, which design 10 item 2 says needs the owner, so it would be
+   BLOCKED." The question, as put to the owner (the master's wording):
+   today the usage rollup is written one row at a time, each row
+   committed on its own with no enclosing transaction, the org-total
+   row last (`internal/ops/usage.go:272`), and parallel passes (quota,
+   analytics, refresh) overwrite each other row by row, last write wins
+   (`:254` to `:260`); should a bucket be written in ONE transaction,
+   every project row and the org-total row together, so a read never
+   finds a day with no org row? It changes the rollup's contract
+   (design 10, item 2: that needs the owner). Until the owner answers,
+   the product stays as is, the short-lived gap is named in C1, and the
+   ledger names it too (the `TWO REAL REDS` paragraph); if the reading
+   finds that the SHORT-LIVED gap (C1) caused the failing read, task 2
+   comes back BLOCKED with this wording, never dropped.

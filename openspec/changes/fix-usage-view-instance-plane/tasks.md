@@ -45,6 +45,20 @@ testrun and testcase.
       refresh response and on the read after it, and the scenario is
       softened, the master's ruling. The re-review (opus, fresh) is OWED
       on the logic items (1, 2, 3, 6) before task 1 starts.
+      (THE RE-REVIEW, opus, fresh, 2026-11-30: item 1 RIGHT; items 2,
+      3 and 6 each one text defect, folded by the master in the
+      reviewer's own words: design 10 item 3 now quotes round 1
+      verbatim and introduces the owner's question as the master's
+      wording, with the ledger line added under `TWO REAL REDS` and
+      the gap called SHORT-LIVED (C1); the delta's requirement now
+      binds only a test that asserts the figures EQUAL the ledger, with
+      `as_of` not earlier than the wall-clock time taken immediately
+      before the refresh (never later than: millisecond equality), in
+      the delta, design 4 and task 3; design 9's mechanism corrected:
+      a stale overwrite is a RED never a silent pass, its `created_at`
+      the pass's own `now`, earlier than the refresh's, so the
+      wall-clock `as_of` check catches it. Validate valid. A SHORT
+      THIRD CONFIRMATION of these three spots is owed.)
 - [ ] 1. THE READING (zone Z1: clones and logs only, no file of the
       tree edited). Three steps, design 3: (1) the bisect from
       `3cc630dc` to the tip, `just testf TestOrgsUsageViewOrgBound
@@ -84,7 +98,8 @@ testrun and testcase.
       an `internal/ops` unit test file only under (Y)). The
       instance-plane leg forces the rollup state: the refresh verb after
       the seeds, then asserts on the refresh verb's OWN response and on
-      the read after it: `org_id` null, `as_of` advanced and
+      the read after it: `org_id` null, `as_of` not earlier than the
+      wall-clock time taken immediately before the refresh, and
       `blob_bytes` equal to the ledger union read AFTER the refresh;
       the lag leg (the ledger moves after the refresh, the view does
       not) is optional and cheap. The RED (design 6 O2): under (X),
