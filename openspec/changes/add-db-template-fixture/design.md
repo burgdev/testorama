@@ -241,7 +241,7 @@ THE LIFECYCLE, in order:
      and the binary's pid is written into it, one line. The descriptor
      is never closed: the lock is held for the process's life and frees
      when the binary ends, by any path, SIGKILL included (R14's shape,
-     the race slot's, `justfile:373`; the docs lock's letter,
+     the race slot's, `justfile:377`; the docs lock's letter,
      `justfile:1090`). The lock guards no build: the once does. It is
      the OWNERSHIP fact the sweep reads.
    - THE BUILD: the digest of the migrations set (section 3) is
@@ -663,7 +663,8 @@ master's).
   `TestDefaultOrgIDMatchesMigrationLiteral` at `:575`),
   `defects_attach_cost_test.go` (`TestDefectsAttachCostSQLite` at
   `:311`; its Postgres twin at `:328` untouched), and a
-  `dbtemplate_main_test.go` (`TestMain`). NOT ROUTED, the exceptions by
+  `dbtemplate_main_test.go` (`TestMain`, `package db_test`: a `package db`
+  file cannot import the helper). NOT ROUTED, the exceptions by
   class. INTERNAL-TEST (`import cycle not allowed in test`: the helper
   imports `internal/db`, R-T3): `analytics_test.go`
   (`newAnalyticsTestDB`), `milestones_test.go` (`newMilestoneTestDB`),
@@ -720,8 +721,8 @@ master's).
   holds the page), `DEVELOPMENT.md` (the battery rows).
 
 THE HAND-OFF OF `usage_perf_test.go` (2026-11-29): `fix-ops-budget-race-pin`
-owns that file until it lands (its build pair and the storage view's
-4 s guard made a record-and-skip under the detector, `:160` to `:197`);
+owned that file until it landed at `2058c413` (its build pair and the storage view's
+4 s guard made a record-and-skip under the detector, `:175` to `:198`);
 lane 3 takes it over at its start and re-reads its two citations here
 (`:101`, `:206`, the lines after the pin's change landed). The two new files of
 that change, `usage_perf_race_test.go` and `usage_perf_norace_test.go`, are

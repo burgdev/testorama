@@ -115,6 +115,22 @@ edited by any task.
       class. A note for the db lane's brief: its dbtemplate_main_test.go
       must be package db_test. The fallback chain closes here; the OPUS
       REVIEW OF RECORD at 04:00 closes the spec's debt.)
+
+      (THE OPUS REVIEW OF RECORD, 2026-11-30, 04:00, after the five-hour
+      limit: the import cycle's ruling CONFIRMED with its two rejected
+      alternatives named (an injected builder would weaken R-T3's static
+      pin; moving the internal tests to db_test would rewrite tests that
+      use unexported API); the fallback's approval and every fold of its
+      three rounds CONFIRMED; the contract, the lane order and the zone
+      map, the delta standing on the main spec's letters; some thirty
+      citations sampled, all standing but the drifted comment blocks the
+      reviewer called tolerable. FIX-FIRST on two text items, folded by
+      the master: the usage_perf hand-off's range and tense (`:175` to
+      `:198`, the pin landed at 2058c413) and one justfile cite (`:377`);
+      the db lane's TestMain owed its package in the zone map and the
+      task, `package db_test`, the cycle's own reason. THE SPEC'S DEBT IS
+      CLOSED on the reviewer's own words; the lanes open when the box is
+      free, triage first.)
 - [ ] 1. THE HELPER (zone H, `internal/testutil/dbtemplate/` only;
       design 2 to 7): the package with `Copy(t, dir, name) string` and
       `Remove() error`; under `sync.Once`, in this order: the sweep of
@@ -314,7 +330,8 @@ edited by any task.
       routed, the owner-shape database would be an empty template and
       the suite would stay green because the test skips);
       `gc_postgres_test.go` untouched; a `dbtemplate_main_test.go` per
-      routed package. (c) THE AFTER READING per routed package, under
+      routed package (db's in `package db_test`, the cycle's reason). (c)
+      THE AFTER READING per routed package, under
       60 m or 1.25x its own before reading. (d) THE LEAVING READING,
       one sweep for the lane, AFTER `fix-race-battery-shape` has
       landed, both slots held; a package it founded no row for has
