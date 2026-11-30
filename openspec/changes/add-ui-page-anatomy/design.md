@@ -275,7 +275,11 @@ third, PENDING entry, `DashboardFilterBar.vue:429`, until lane C's wrapper
 wraps it; lane C removes it in that commit (task 3.C's letter), and
 the fix round's check keeps the bridge honest: a licensed file whose
 PENDING entry remains must still hold a loose `TorFilter`, so the day
-lane C wraps it the check goes red and names the entry (F-3). (F3)
+lane C wraps it the check goes red and names the entry (F-3; its
+check reads the licensed file's content under a synthetic path no
+licence names, `web/src/__licence_lifted__/`, a test-internal device
+that never touches a real file, ruled in by the master at the fix
+round). (F3)
 `TorStatusChip` reads whatever it receives as the palette's key, a
 capitalized word lowercased, an unknown status keeping its raw string:
 ruled into the step as the primitives zone's own file, L36's component
