@@ -1943,3 +1943,62 @@ removed, red 3 of 3 at :942 on as_of; mutant (b) the org row never
 written, red 3 of 3 at :942 on blob_bytes; green 3 of 3; the neighbours
 22 / 22. The code review (sonnet, review-medium) dispatched: b5e7f72d.
 The one-transaction question stays BLOCKED for the owner, untriggered.
+
+## The first verdicts on the wave, and the usage view landed (2026-11-30, 19:40)
+
+THE USAGE VIEW (`fix-usage-view-instance-plane`): the code review of
+record (sonnet, review-medium; `_work/briefs/code-review-usage-view.round1.md`)
+APPROVED, both mutants red 3 of 3 at `:942` in the reviewer's own
+clone; three text items folded by the master. LANDED at `14241fb0`
+(the test and the change's directory by strict pathspec; the pin green
+once under race on the worktree before the commit); the lane gate
+`just check` on a clone of `45d31002` runs in the background, its
+result to follow. The reading's outcome (X): the test was the stale
+spec; the one-transaction question BLOCKED, untriggered.
+
+THE THREE UI REVIEWS (opus, fresh; the records
+`_work/briefs/ui-review-anatomy-{a1b,a1,b}.round1.md`), each
+FIX-FIRST: A1b four P1s (the Re-derive panel inside the header's
+actions moves the h1 from y 90 to 165 at 1440 and splits the actions
+at 390: ruled IN THE PAGE FLOW under the tabs; the narrow row's slot
+order read as a breadcrumb with the names unaligned: ruled
+[[title,status,meta],[counts]]; the two-digit year: ruled a fix with a
+unit test; the description clamped at every width: ruled one sentence
+within 72ch, pinned by the trigger's absence at 820 and 1440) and
+four P2s riding; A1 seven P1s (the narrow rows three lines at a 59 px
+pitch against the Cases row's 38: ruled two lines with the estimate
+matched; the ref column ragged by the verdict word's width: ruled a
+fixed inline size; the narrow sort strip reading as a broken table
+header: ruled ONE control at the control height opening a TorPopover,
+a ruling to record in the spec; "TestRun" breaking the two-word copy
+law: ruled "Test run" with the baselines refreshed again; "0 test
+runs" during the first load: ruled no count until it resolves; the
+grouped narrow rows tab stops that do nothing: ruled they open like
+the flat list, pinned; the grouped list and role cells unshot: ruled
+shot) and four P2s (the 390 skeleton's six columns routed to P); B
+six P1s (D7 paid on the wrong file: the detail's OverviewTab.vue hand
+h3s, ruled onto TorSection; Provenance's note inside the dl's label
+column, ruled outside it; the empty state's four ills: the six-line
+hint, the registry and Overview showing the same state twice, a
+filtered miss titled "No defects yet", the dropped showExplainer
+checks; the Overview under a failed load: ruled no Overview while
+error is set; the sheet's back "‹ Back": ruled back-name="Defects";
+the bar's placeholder cut mid-promise: ruled the promise first) and
+its ruling on the defect header: A RECORDED EXCEPTION for this landing,
+the swap carried to after A2 (no master consumer yet; the lifecycle
+glyph is product truth, not the result palette; the close is selection
+state, not navigation; the id leads the title).
+
+THE THREE CODE REVIEWS (sonnet, fresh; the records
+`_work/briefs/code-review-anatomy-{a1b,a1}.round1.md`): A1b FIX-FIRST
+on two test edits (the never-both-tiers oracle unpinned: a v-else
+removed renders both bodies and all 75 zone tests stay green; the
+extracted menu's focus law without a pin, a scratch test offered); A1
+FIX-FIRST on two small items (scale.e2e.ts:459 and :495 wait on the
+subtitle A1 deleted: the count line replaces it; an aria-sort on the
+narrow strip's button, invalid there); B's dispatched (58ff6678). THE
+FIX ROUNDS, one per lane covering both its reviews, on the owner's
+model: A1b ec8ddf39 (with the ledger's finding 4, listsMobile's
+milestones block), A1 2ac2f7c8. B's follows its code review, with the
+master-assigned widening (the `title` field in filterContexts.ts, one
+entry, its mutant red).
