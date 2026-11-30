@@ -72,7 +72,9 @@ depend on, the seven laws of a test, the load contract and the rig's
 report line, the serial manifest, the one wait helper, the two race
 slots and their `-p` rule, the heavy-package manifest, the focused
 run's timeout, and the last gate. Read it before
-adding a timing bound, a wait or a kill.
+adding a timing bound, a wait, a kill or a product time bar: the bar
+asserts in the non-race build and is only recorded under the race
+detector (L3).
 
 First journey run on a machine: `cd web && pnpm exec playwright install
 chromium` once. `just journey-clean` stops the scratch server and wipes

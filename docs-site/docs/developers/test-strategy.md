@@ -145,6 +145,21 @@ import walk's budget header (`internal/importfmt/parallel_perf_test.go:8`)
 measures its shape lane by lane. Through the one wait helper the
 margin lives in the type (`internal/testutil/wait/wait.go:71`).
 
+A product time bar, a latency the product claims, is asserted in the
+build that measures the product: the non-race build (`just test`,
+Tier 1). A race build measures the detector's overhead, so a bar widened
+for it is an arbitrary number; under the detector the test records its
+reading with the build's name and skips, never passing on the
+unasserted bar. A non-race quiet reading above half the bar is the
+product's problem and goes to its owner as a product fix, never into a
+wider bar. The clause binds bars added or widened from
+`fix-load-class-reds` (2026-11-29) on; the race-build bars already in
+the tree (importfmt's perf smoke, the srv startup budget, the soaks) are
+ledgered, not swept. Precedent: `TestMessageSearchOwnerShapeEvidence`
+(`internal/query/fts_test.go:465`) reads its build from the race pair
+(`fts_race_test.go`, `fts_norace_test.go`) and asserts its 100 ms bar
+only where the detector is off.
+
 ### L4. A gate or a security-critical oracle is proven red under a named mutant
 
 The mutant is the defect the oracle exists for, planted in the test

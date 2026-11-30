@@ -154,7 +154,7 @@ their pids recorded.
       the battery cuts the package at its ceiling, in the design 6
       reproduction with the cut named.
 
-- [ ] 5. THE STRATEGY PAGE (zone D1, one paragraph in the L3 section of
+- [x] 5. THE STRATEGY PAGE (zone D1, one paragraph in the L3 section of
       `docs-site/docs/developers/test-strategy.md`, from design 5's
       ruling and the strategy spec's modified requirement; AFTER
       `fix-lint-gate` and `fix-race-battery-shape` have landed their
@@ -187,6 +187,16 @@ their pids recorded.
       sentence: read the page before adding a timing bound, a wait, a
       kill or a product time bar: the bar asserts in the non-race build
       and is only recorded under the race detector (L3).
+
+      (DONE 2026-11-30 by the master: the paragraph is in the page's L3
+      section, the task's own text checked against design 5;
+      DEVELOPMENT.md's sentence extended as the task asked. The strict
+      docs build green; the vocabulary gate OK; no em dash on the added
+      lines; the cited names exist (TestMessageSearchOwnerShapeEvidence
+      at fts_test.go:465, the race pair, just test). The two paragraphs
+      ahead of it in the page's order were landed by their changes (the
+      lint gate's debt list, the battery's manifest and slots). ALL SEVEN
+      TASKS DONE; the change archives.)
 - [x] 6. THE AFTER RUN AND THE CODE REVIEW. The after run: the three
       packages green twenty of twenty under the load class, each
       test's quiet and loaded times recorded in the task's DONE note;
