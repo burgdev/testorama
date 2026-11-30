@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, nextTick } from 'vue'
 import { registerTheme } from 'echarts/core'
 import { useTheme } from '@/composables/useTheme'
@@ -16,6 +17,11 @@ vi.mock('echarts/core', async (importOriginal) => {
  *  with zero coverage on this seam. */
 describe('chart theme flip (echartsCore + useChartTheme)', () => {
   beforeEach(() => {
+    // the Pinia shape (openspec fix-web-red-set, design 2): useTheme's
+    // first call inside a setup connects the preferences store through the
+    // active Pinia; the Host mounts install no plugin, so each test gets its
+    // own instance; never a Pinia for every spec file in setup.ts
+    setActivePinia(createPinia())
     document.documentElement.removeAttribute('data-theme')
     localStorage.clear()
     vi.mocked(registerTheme).mockClear()
@@ -27,12 +33,7 @@ describe('chart theme flip (echartsCore + useChartTheme)', () => {
     vi.restoreAllMocks()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 109):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [🍍]: "getActivePinia()" was called but there was no active Pinia. Are you trying to use a store before calling..., cluster P
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('useChartTheme registers the themes ON SETUP (not only on flip)', async () => {
+  it('useChartTheme registers the themes ON SETUP (not only on flip)', async () => {
     const { useChartTheme } = await import('@/lib/echartsCore')
     const Host = defineComponent({
       setup() {

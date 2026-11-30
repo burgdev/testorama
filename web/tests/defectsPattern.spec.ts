@@ -21,6 +21,7 @@ import { ApiError } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import type { Defect, Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
+import { toastsOf, waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -541,8 +542,14 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
     expect(saved.text()).toContain(
       'Saved. 1 detached, 3 also-match elsewhere · Runs tab updated',
     )
-    const toasts = useToastStore().toasts
-    expect(toasts.some((t) => t.kind === 'success' && t.text.includes('went to the Queue'))).toBe(true)
+    // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
+    // is read through the mount's own Pinia once the component published
+    // it, never at an instant behind one flush
+    await waitForFact('a success toast carrying "went to the Queue"', () => {
+      expect(toastsOf(wrapper).filter((t) => t.kind === 'success').map((t) => t.text)).toEqual(
+        expect.arrayContaining([expect.stringContaining('went to the Queue')]),
+      )
+    })
 
     // the reload shows the overridden defect: clear round-trips DELETE
     expect(wrapper.find('[data-testid="pattern-source-chip"]').text()).toBe('human pattern')
@@ -558,7 +565,7 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
       (c) => /\/custom-patterns\/pat_1$/.test(String(c[0])) && (c[1] as { method?: string }).method === 'DELETE',
     )
     expect(del).toBeTruthy()
-    expect(toasts.some((t) => t.kind === 'success' && t.text.includes('the results it routed return to normal matching'))).toBe(true)
+    expect(toastsOf(wrapper).some((t) => t.kind === 'success' && t.text.includes('the results it routed return to normal matching'))).toBe(true)
     wrapper.unmount()
   })
 

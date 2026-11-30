@@ -19,10 +19,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { Component } from 'vue'
+import { toastsOf, waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 const apiBlobMock = vi.mocked(apiBlob)
-vi.mock('@/api/client', () => ({
+// the client's ApiError class stays real: CaseDescriptionCard's immediate
+// watch runs `err instanceof ApiError` in its catch (openspec
+// fix-web-red-set, design 3: error 4), so the mocked functions ride on
+// top of the original module
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/client')>()),
   api: (...a: unknown[]) => apiMock(...a),
   apiBlob: vi.fn(),
   storedKey: () => '',
@@ -103,8 +109,13 @@ function installApiRouter() {
 
 let consoleWarn: ReturnType<typeof vi.spyOn> | null = null
 
+/** the Pinia each test activates: the one the header's mount installs, so
+ *  the mount's own instance is the one its stores are read back through */
+let pinia: ReturnType<typeof createPinia>
+
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   apiMock.mockReset()
   installApiRouter()
   routes.length = 0
@@ -444,7 +455,7 @@ describe('the case detail header owns responsibility (task 2.2 after fix-case-vi
       },
     })
     return mount(CaseDetailView, {
-      global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, routerLink: { template: '<a><slot /></a>' } } },
+      global: { plugins: [pinia], stubs: { RouterLink: { template: '<a><slot /></a>' }, routerLink: { template: '<a><slot /></a>' } } },
     })
   }
 
@@ -482,7 +493,12 @@ describe('the case detail header owns responsibility (task 2.2 after fix-case-vi
       expect.objectContaining({ method: 'PUT', body: { role: 'owner' } }),
     )
     expect(w.find('.badge.owner').text()).toBe('Zoe QA')
-    expect(useToastStore().toasts.at(-1)?.text).toContain('You now own')
+    // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
+    // is read through the mount's own Pinia after the PUT resolved, never
+    // at an instant behind one flush
+    await waitForFact('the toast store carries "You now own"', () => {
+      expect(toastsOf(w).map((t) => t.text)).toEqual(expect.arrayContaining([expect.stringContaining('You now own')]))
+    })
   })
 })
 

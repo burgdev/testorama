@@ -17,6 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { pastOwnTimer } from './helpers/stableFact'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -62,6 +63,10 @@ await import('@/views/ReportExternalView.vue')
 
 const TESTRUN = 'l3'
 const PROJECT = 'demo'
+/** the report's live settle, the product's own constant (LIVE_SETTLE_MS,
+ *  TestRunReportView.vue:2768): a fact behind it is passed on the fake
+ *  clock by one tick (openspec fix-web-red-set, design 2), never slept for */
+const LIVE_SETTLE_MS = 1200
 /** the CLEAN run (item-5 edges): all passed, no failing cases — the
  *  0-defects/0-attachments tab state + the late-response target */
 const CLEAN_RUN = 'l4c'
@@ -436,6 +441,14 @@ describe('item 7 — settle safety (review round)', () => {
   // Owner: fix-web-red-set
   // Lift: delete this annotation the moment the test passes.
   it.fails('a hide DURING a pending settle drops the timer: no refetch against the hidden run', { timeout: 15000 }, async () => {
+    // the fake clock goes before the mount (openspec fix-web-red-set,
+    // design 2: a fact behind the component's own timer is passed on the
+    // fake clock; mountReport's own macrotask yield is answered by the
+    // auto-tick) and dies with the test
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
     onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     const { useLiveStore } = await import('@/stores/live')
@@ -455,14 +468,22 @@ describe('item 7 — settle safety (review round)', () => {
     const runScoped = () =>
       apiMock.mock.calls.filter(([u]) => String(u).includes(`/testruns/${TESTRUN}`)).length
     const frozen = runScoped()
-    // past the debounce window: the timer died with the hide — the
-    // hidden run is never asked for anything again
-    await new Promise((r) => setTimeout(r, 1700))
-    await flushPromises()
+    // past the debounce window (LIVE_SETTLE_MS, the product's constant):
+    // the timer died with the hide, so the hidden run is never asked
+    // for anything again
+    await pastOwnTimer(LIVE_SETTLE_MS)
     expect(runScoped()).toBe(frozen)
   })
 
   it('an SSE BURST coalesces into ONE settle: one list refetch, one tree re-read', { timeout: 15000 }, async () => {
+    // the fake clock goes before the mount (openspec fix-web-red-set,
+    // design 2: a fact behind the component's own timer is passed on the
+    // fake clock; mountReport's own macrotask yield is answered by the
+    // auto-tick) and dies with the test
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const { w } = await mountReport()
     onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3): it runs when an assertion throws, so the wrapper never outlives the test
     const { useLiveStore } = await import('@/stores/live')
@@ -479,8 +500,9 @@ describe('item 7 — settle safety (review round)', () => {
         data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, batch: `b${i}`, files: 1, results: 1, counters: { total: 5 + i, passed: 4 + i, failed: 1, broken: 0, skipped: 0, unknown: 0, flaky: 0 } })],
       })
     }
-    await new Promise((r) => setTimeout(r, 1700))
-    await flushPromises()
+    // the burst's ONE settle fires with the product's own debounce
+    // (LIVE_SETTLE_MS); one read follows the pass
+    await pastOwnTimer(LIVE_SETTLE_MS)
     expect(listCalls()).toBe(before.list + 1) // ONE settle — not one per frame
     // the tree re-read = root + every OPEN level (here: one open group),
     // so one settle costs exactly two tree fetches
@@ -514,6 +536,14 @@ describe('item 7 — settle safety (review round)', () => {
   })
 
   it('open branches AND the selection survive an SSE tree refresh', { timeout: 15000 }, async () => {
+    // the fake clock goes before the mount (openspec fix-web-red-set,
+    // design 2: a fact behind the component's own timer is passed on the
+    // fake clock; mountReport's own macrotask yield is answered by the
+    // auto-tick) and dies with the test
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const { w } = await mountReport()
     // the suite group is open (first-failure expansion); pick a leaf
     const leaf = w.findAll('.tree .trow').find((r) => r.text().includes('test_zebra'))!
@@ -526,8 +556,9 @@ describe('item 7 — settle safety (review round)', () => {
       event: 'batch.ingested',
       data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, batch: 'b1', files: 1, results: 1, counters: { total: 5, passed: 4, failed: 1, broken: 0, skipped: 0, unknown: 0, flaky: 0 } })],
     })
-    await new Promise((r) => setTimeout(r, 1700))
-    await flushPromises()
+    // the settle fires with the product's own debounce (LIVE_SETTLE_MS);
+    // one read follows the pass
+    await pastOwnTimer(LIVE_SETTLE_MS)
     // the branch is still open and the leaf still selected — a stream
     // refresh must never yank the row the reader is on
     const groupAfter = w.findAll('.tree .trow').find((r) => r.text().includes('Suite'))!

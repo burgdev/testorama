@@ -24,6 +24,7 @@ import { useToastStore, type Toast } from '@/stores/toast'
 import type { CaseItem, Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import { DEFECTS_KEY_ROWS } from '@/components/defects/keymap'
+import { toastsOf, waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', async (importOriginal) => ({
@@ -764,8 +765,15 @@ describe('the T2 strips (exact §1.3 copy, the V3 words)', () => {
     expect(strip.text()).toContain('• To make this permanent, broaden the pattern on the defect.')
     await wrapper.find('[data-testid="queue-merge-strip-ok"]').trigger('click')
     await flushPromises()
-    const t = toastWith((x) => x.text.startsWith('Attached to "login 500s"'))
-    expect(t?.action?.label).toBe('Broaden pattern')
+    // the stable-fact wait (openspec fix-web-red-set, design 2; this site
+    // is the named sites' twin and flaked in lane H's whole-slice gate
+    // twice under load, defectsWorkflows.spec.ts:769 before the edit):
+    // the toast is read through the mount's own Pinia once the component
+    // published it, never at an instant behind one flush
+    const attachedToasts = () => toastsOf(wrapper).filter((x) => x.text.startsWith('Attached to "login 500s"'))
+    await waitForFact('the toast Attached to "login 500s" carrying the Broaden pattern action', () => {
+      expect(attachedToasts().map((x) => x.action?.label)).toEqual(['Broaden pattern'])
+    })
     wrapper.unmount()
   })
 
@@ -845,8 +853,14 @@ describe('the T2 strips (exact §1.3 copy, the V3 words)', () => {
     expect(strip.find('[data-testid="pattern-save-confirm-ok"]').text()).toBe('Save and split')
     await wrapper.find('[data-testid="pattern-save-confirm-ok"]').trigger('click')
     await flushPromises()
-    const t = toastWith((x) => x.text.startsWith('1 occurrence went to the Queue.'))
-    expect(t?.action?.label).toBe('Review')
+    // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
+    // is read through the mount's own Pinia once the component published
+    // it, never at an instant behind one flush
+    const queueToasts = () => toastsOf(wrapper).filter((x) => x.text.startsWith('1 occurrence went to the Queue.'))
+    await waitForFact('the toast "1 occurrence went to the Queue." carrying the Review action', () => {
+      expect(queueToasts().map((x) => x.action?.label)).toEqual(['Review'])
+    })
+    const t = queueToasts()[0]
     // Review selects the Queue chip (U1): the merged list shows the
     // detached rows' destination
     t!.action!.run()
@@ -888,8 +902,12 @@ describe('link/unlink (§1.3 #11/#12, T1)', () => {
     await wrapper.find('[data-testid="detail-tab-testcases"]').trigger('click')
     await wrapper.find('[data-testid="unlink-case-1"]').trigger('click')
     await flushPromises()
-    const t = toastWith((x) => x.text === 'Case Login flow unlinked. Its defect mute lifts.')
-    expect(t).toBeTruthy()
+    // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
+    // is read through the mount's own Pinia once the component published
+    // it, never at an instant behind one flush
+    await waitForFact('the toast "Case Login flow unlinked. Its defect mute lifts."', () => {
+      expect(toastsOf(wrapper).map((x) => x.text)).toContain('Case Login flow unlinked. Its defect mute lifts.')
+    })
     await vi.advanceTimersByTimeAsync(6100)
     await flushPromises()
     const call = apiMock.mock.calls.find(

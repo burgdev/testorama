@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { toastsOf, waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -135,13 +136,17 @@ describe('blocker 3: the leave bar saves ONCE', () => {
     await router.push('/projects/demo/dashboards/p2')
     await flushPromises()
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(true)
-    const { useToastStore } = await import('@/stores/toast')
     await w.find('[data-testid="unsaved-save"]').trigger('click')
     await flushPromises()
     await flushPromises()
     const puts = apiMock.mock.calls.filter(([p, o]) => p.includes('/dashboards/me1') && (o as { method?: string })?.method === 'PUT')
     expect(puts).toHaveLength(1) // ONE PUT (the old path double-saved)
-    expect(useToastStore().toasts.filter((t) => t.text === 'Dashboard saved')).toHaveLength(1)
+    // the stable-fact wait (openspec fix-web-red-set, design 2, lane H for
+    // lane C): the one toast is read through the mount's own Pinia once the
+    // component published it, never at an instant behind two flushes
+    await waitForFact('exactly one "Dashboard saved" toast', () => {
+      expect(toastsOf(w).filter((t) => t.text === 'Dashboard saved')).toHaveLength(1)
+    })
     expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'p2' })
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(false)
     w.unmount()

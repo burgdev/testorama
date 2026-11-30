@@ -1321,3 +1321,14 @@ them:
   load dependent; `nav/primitives`' 20 s budget tight under the full
   suite; `just audit-frontend` seeds `examples-huge` even for a filtered
   run without `scale`, then fails its completeness check.
+
+## The policy form's "Policy rewritten" read, folded at the helpers' landing (2026-11-30)
+
+The helpers lane's sonnet review of record failed once under load on
+`detectionPolicyForm.spec.ts`'s "read-only in product words until the
+dialog's confirm PUTs the server's recipe": an unconverted instant toast
+read, the named sites' twin. The master folded it at the landing with the
+reviewer's replacement (`waitForFact` through `toastsOf(w!)`), the same
+ruling as the workflows file's twin. **F** (the Settings family, task 7)
+is told: the file's remaining reads are F's; the nine other instant
+`toastWith` reads in `defectsWorkflows.spec.ts` stay B's.

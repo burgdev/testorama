@@ -323,7 +323,7 @@ owns the box: the master says when the box is free.
       under the anatomy's tier, the opus confirmation owed before the
       closeout whatever the fallback approved (the parity surface).
 
-- [ ] 9. LANE H, THE HELPERS: the stable-fact helper, the flake
+- [x] 9. LANE H, THE HELPERS: the stable-fact helper, the flake
       cluster, and the P cluster (the sweep's own; the ONE owner of
       the shared test helpers and `web/tests/setup*` while it is open,
       released at its landing; it lands in wave 1, beside the
@@ -362,6 +362,25 @@ owns the box: the master says when the box is free.
       checks the setup file against design 2's refusal; sonnet by
       mutation, per cluster.
 
+      (LANE H DONE 2026-11-30 by a GLM lane in its clone: the helper by
+      design 2's contract with its bound's quiet and loaded readings in
+      its comment and eight unit tests (both mutants as fixture modes);
+      the P shape in three files, 45 rows lifted, 2 kept for D with
+      their Reasons re-read; every flake site converted and proven by
+      its two mutants; error 4 ended; one conversion outside the named
+      lines, defectsWorkflows.spec.ts:767 to :769, the named sites'
+      twin, ACCEPTED by the master. The owner's grep 244 to 199, never
+      rose; the slice's Errors line down by its one. THE SONNET REVIEW OF
+      RECORD, by mutation per cluster: APPROVED, no fix-first item; the
+      shape's line removed kills exactly the 45; both re-planted sites
+      bite and pass as they should; error 4's mutant kills; the bound of
+      2000 ms ACCEPTED as the single bound; the fake-clock install and
+      the poll's advance ACCEPTED, masking nothing; the three
+      unprovable sites ACCEPTED for this landing, handed to E and C.
+      Its one load failure, detectionPolicyForm.spec.ts's "Policy
+      rewritten" read at an unconverted instant toast read, the same
+      twin, FOLDED BY THE MASTER at the landing with the reviewer's own
+      replacement; F is told in the ledger.)
 - [x] 10. LANE X, THE NINE ERRORS (the sweep's own; it lands in wave
       1, beside the anatomy's P). ZONE:
       `defectsRoute.spec.ts`, a spec file outside the annotated 44

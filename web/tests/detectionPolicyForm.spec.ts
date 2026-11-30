@@ -20,6 +20,7 @@ import TorErrorState from '@/components/ui/TorErrorState.vue'
 import type { DetectionPolicyRead, MeProfile, PolicyCandidate } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import type { PolicyDraft } from '@/components/settings/detectionPolicy'
+import { toastsOf, waitForFact } from './helpers/stableFact'
 
 const reads = vi.hoisted(() => ({ get: vi.fn(), candidates: vi.fn() }))
 vi.mock('@/api/detectionPolicy', () => ({ getDetectionPolicy: reads.get, listPolicyCandidates: reads.candidates }))
@@ -263,7 +264,12 @@ describe('the loop closes (the spec\'s first scenario)', () => {
     expect(opts.body).toEqual({
       values: { fingerprint_policy: { enabled: ['top', 'bottom', 'js:p.checkout-shapes'], primary: 'js:p.checkout-shapes' } },
     })
-    await settled(() => expect(toasts()).toContain('Detection policy saved for this project'))
+    // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
+    // is read through the mount's own Pinia, never through whatever Pinia
+    // is active at the moment
+    await waitForFact('the toast "Detection policy saved for this project"', () => {
+      expect(toastsOf(w!).map((t) => t.text)).toContain('Detection policy saved for this project')
+    })
     // the read is reloaded
     expect(reads.get).toHaveBeenCalledTimes(2)
   })
@@ -368,7 +374,12 @@ describe('the carried map and Stop overriding (design.md §10 item 3)', () => {
     expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
     await click('[data-testid="detection-policy-stop"]')
     await clickBody('[data-testid="detection-policy-stop-ok"]')
-    await settled(() => expect(toasts()).toContain('This project inherits the detection policy again'))
+    // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
+    // is read through the mount's own Pinia, never through whatever Pinia
+    // is active at the moment
+    await waitForFact('the toast "This project inherits the detection policy again"', () => {
+      expect(toastsOf(w!).map((t) => t.text)).toContain('This project inherits the detection policy again')
+    })
     expect(del()).toHaveLength(1)
     expect(del()[0]![0]).toBe('/api/v1/projects/checkout/settings/fingerprint_policy')
     expect(put()).toHaveLength(0)
@@ -623,7 +634,7 @@ describe('the older spelling', () => {
     await clickBody('[data-testid="detection-policy-rewrite-ok"]')
     await settled(() => expect(put()).toHaveLength(1))
     expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { primary: 'top', enabled: ['top', 'bottom', 'plugin:x'] } } } })
-    await settled(() => expect(toasts()).toContain('Policy rewritten to the current spelling'))
+    await waitForFact('the toast "Policy rewritten to the current spelling"', () => { expect(toastsOf(w!).map((t) => t.text)).toContain('Policy rewritten to the current spelling') })
   })
 
   it('the minimal rewrite: a legacy matching type alone carries no active types and pins nothing, so inheritance continues', async () => {
