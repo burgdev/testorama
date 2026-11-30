@@ -193,8 +193,11 @@ backticks, and is better described.
       the mutant red, recorded), `internal/auth/middleware.go:441` (the
       store method, RULED design 3.6: `(*KeyStore) AuthenticateContext(ctx, token)`
       added, the middleware calls it, `Authenticate(token)` stays as
-      its wrapper over `context.Background()`; no test file and no Z1
-      file edited; the PAT scope monotonicity property test re-run,
+      its wrapper over `context.Background()`; the new method threads
+      `ctx` into `LookupAPIKeyByHash` and detaches `touchLastUsed`'s
+      goroutine (`store.go:320`, `:336`, `:352`, `:403`; M-C2 and M-C3
+      for the key touch); no test file and no Z1 file edited; the PAT
+      scope monotonicity property test re-run,
       M-C9), `internal/live/bridge.go:153` (RULED design 3.3:
       `context.WithTimeout(context.WithoutCancel(ctx), 2s)`, the
       existing comment kept, no directive). Then:

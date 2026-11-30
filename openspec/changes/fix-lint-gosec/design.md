@@ -122,7 +122,8 @@ A directive is never written for a finding that is a product fault
 The advice's sentence, verbatim: "each G115 is either a bounds check or
 a nolint that states the bound." THE RULE: a conversion of an input
 that comes from OUTSIDE the function (an archive's bytes, a request's
-size, a token's bytes, a script's import sizes, a filesystem's counts)
+size, a token's bytes, a script's import sizes, a filesystem's signed
+counts (a BSD `Bavail`))
 is BOUNDED: the conversion is guarded (`if x > math.MaxInt64` or the
 comparison moved into the wider type) and a TEST proves the over-range
 input is refused or handled (M-G2: RED before, where the crafted input
@@ -148,7 +149,7 @@ lane rules each, the opus review reads each product one):
 | `internal/offline/fixture.go:220`, `:244` | `byte(sum >> (8 * k))` | NOLINT: the shift selects the k-th byte of a checksum |
 | `internal/offline/fixture.go:222` (4) | `byte(i)`, `byte(i>>8)`, `byte(seed)`, `byte(seed>>8)` | NOLINT: a fixture id, the low bytes of a loop index and a seed by construction |
 | `internal/ops/diskcap_unix.go:17` | `uint64(st.Bsize)` | NOLINT: the statfs block size, a positive small integer by construction |
-| `internal/script/imports.go:70`, `:183` | `int(size)`, `int(l)` of a script's import sizes | BOUNDS CHECK: both are already bounded on the next line (`end > len(...) || end < pos`), so the guard moves into `uint64` before the conversion (`if size > uint64(len(data)-pos)`), no directive; the existing overrun tests plus the mutant are the oracle |
+| `internal/script/imports.go:70`, `:183` | `int(size)`, `int(l)` of a script's import sizes | BOUNDS CHECK: both are already bounded on the next line (`end > len(...) || end < pos`), so the guard moves into `uint64` before the conversion (`if size > uint64(len(data[pos:]))`, and `uint64(len(b[start:]))` at `:183`), no directive; the existing overrun tests plus the mutant are the oracle |
 | `internal/units/units.go:77` | `uint64(math.MaxInt64 / int64(mul))` | READ: `mul` positive: the check is the `mul == 0` refusal at `:51` plus the unit table's constants (`unitSteps`); NOLINT stating the check, else the check |
 | `internal/units/units.go:80` | `int64(n) * mul` | NOLINT: `n` is bounded by the comparison at `:77` |
 | the 13 test sites (`cmd/testorama/upload_url_e2e_test.go:376`; `internal/query/compare_test.go:588` (2), `virtual_resolution_test.go:130`, `:131`; `internal/importfmt/estimate_test.go:387` to `:390`, `:393`; `ziprange_test.go:286`; `internal/model/ids_test.go:200`; `internal/script/worker_test.go:2460`) | fixture bytes, digit runes, zip constants, memory readings, an rlimit | NOLINT each, stating the fixture's bound (a digit below ten, a positive constant, a slice's length minus a smaller constant, a byte count far below `MaxInt64`) |
@@ -671,7 +672,7 @@ using.
 ## 8. The review tiers (the advice's row L5)
 
 - THE SPEC REVIEW: opus (the fallback reviewer first while the Claude
-  quota is out, the opus confirmation owed on the record once it
+  quota is out, the opus review of record on the record once it
   returns, against the same brief).
 - THE CODE REVIEW, per wave: OPUS on every product file (the G115
   rulings one by one: a check that is not needed and a directive that
@@ -753,7 +754,7 @@ is its header alone). Then, in one change of its own commit pair:
    on the letters L3 and L4 left.
 8. THE BATTERY: the committed-tree battery, its lint leg the plain run
    (M-G13), `0 issues` on the committed tree (M-G11), the legs after it
-   running; then the archive, which cannot happen before `fix-lint-mechanical`, `fix-lint-resources` and `fix-lint-context` have archived (task 8's gate, each delta's block diffed against the main block at the archive), which cannot happen before `fix-lint-mechanical`, `fix-lint-resources` and `fix-lint-context` have archived (task 8's gate, each delta's block diffed against the main block at the archive).
+   running; then the archive, which cannot happen before `fix-lint-mechanical`, `fix-lint-resources` and `fix-lint-context` have archived (task 8's gate, each delta's block diffed against the main block at the archive).
 
 ## 10. Rulings
 

@@ -55,7 +55,7 @@ dominant; a test file's gosec finding is paid under the same rulings
 as a product file's, its fixture suppressed inline with the fixture
 named). An integer conversion of an input from outside the function
 (an archive's bytes, a request's size, a token's bytes, a filesystem's
-counts) SHALL be bounded by a check with a test, and a conversion
+signed counts (a BSD `Bavail`)) SHALL be bounded by a check with a test, and a conversion
 bounded by construction SHALL be suppressed with the bound stated.
 
 #### Scenario: Unjustified suppression

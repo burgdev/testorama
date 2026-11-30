@@ -41,7 +41,7 @@ review rules each. THE LINT FORM WITH A DASH may be quoted only inside
 backticks, and is better described.
 
 - [x] 0. THE OPUS SPEC REVIEW (the fallback reviewer first while the
-      Claude quota is out, the OPUS confirmation owed on the record once
+      Claude quota is out, the OPUS review of record once
       it returns, 23:00 Europe/Zurich, against the same brief). The
       review rules on design 3 (R-LG-1 to R-LG-9: the G115 table and its
       45 rulings, the close form for G104, the mode literals and the
@@ -76,7 +76,7 @@ backticks, and is better described.
       main spec carries the final letters. Folded in a second round and
       proven by diff: three hunks against the context class's corrected
       letter, two against the mechanical class's landed one, the master's
-      own counts the same. THE OPUS REVIEW IS OWED on the record against
+      own counts the same. THE OPUS REVIEW IS OWED on the record against (taken 2026-11-30, the note below) (taken 2026-11-30, the note below)
       _work/briefs/spec-review-lint-debt.md.)
 
       (THE OPUS REVIEW OF RECORD, 2026-11-30, after the quota returned:
@@ -98,7 +98,7 @@ backticks, and is better described.
       this delta's copy of the context class's letter synced to its
       amended form (the touch scenario by a planted value; the scope
       parenthetical gone; the lifecycle clause); the slice's length
-      qualified into an int; the archive gate in design 6; the
+      qualified into an int; the archive gate in design 9.8; the
       linter's presence in the proposal. A fresh opus re-review of both
       lint folds is owed.)
 - [ ] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,

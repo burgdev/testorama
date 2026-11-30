@@ -365,7 +365,27 @@ the lane adds `(*KeyStore) AuthenticateContext(ctx, token)`, the
 stdlib's `*Context` sibling pattern; the middleware calls the new
 method, and `Authenticate(token)` stays as its wrapper over
 `context.Background()`, with no context in scope and so no finding. No
-test file and no Z1 file is edited. The PAT scope monotonicity
+test file and no Z1 file is edited. THE COMPLETION (the opus re-review
+of the fold, 2026-11-30): `AuthenticateContext` carries its `ctx`
+inward: the lookup takes it (`LookupAPIKeyByHash(ctx, hash)`,
+`store.go:336`), and the throttled touch takes it (`touchLastUsed(ctx,
+rec, now)`, `:320`, `:352`), whose goroutine (`:403`) takes
+`context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)` with
+the session touch's comment (R-LC-2, 3.2). Without this the finding
+moves into `store.go` and the key rises, and `write` refuses the rise.
+THE TESTS (M-C2, M-C3): the key touch is tested like the session touch,
+through a recording seam on `TouchAPIKeyLastUsed` or the `detachedFrom`
+helper's table test, with the mutant recorded. THE COMPLETION (the opus re-review
+of the fold, 2026-11-30): `AuthenticateContext` carries its `ctx`
+inward: the lookup takes it (`LookupAPIKeyByHash(ctx, hash)`,
+`store.go:336`), and the throttled touch takes it (`touchLastUsed(ctx,
+rec, now)`, `:320`, `:352`), whose goroutine (`:403`) takes
+`context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)` with
+the session touch's comment (R-LC-2, 3.2). Without this the finding
+moves into `store.go` and the key rises, and `write` refuses the rise.
+THE TESTS (M-C2, M-C3): the key touch is tested like the session touch,
+through a recording seam on `TouchAPIKeyLastUsed` or the `detachedFrom`
+helper's table test, with the mutant recorded. The PAT scope monotonicity
 property test walks this middleware: it and the auth suites are
 re-run, and the opus review reads the diff.
 
@@ -579,15 +599,19 @@ using.
 - R-LC-3 The shutdown path: the fresh context stays, the reported line
   suppressed with its reason.
 - R-LC-4 The child: `CommandContext` with the site's context; an opener
-  that outlives the command takes `WithoutCancel`; a child its owner
-  ends by its own lifecycle keeps `exec.Command` under a scoped
-  suppression naming the lifecycle.
+  that outlives the command takes `WithoutCancel`; a child process or
+  a goroutine its owner ends by its own lifecycle (the plugin process's
+  group kill; the supervisor that `Host.Stop`'s `stopCh` ends) keeps
+  its command or its go statement under a scoped suppression naming
+  the lifecycle.
 - R-LC-5 The listener, the query, the request: the context-carrying API
   with the context the site has.
 - R-LC-6 The store method: `(*KeyStore) AuthenticateContext(ctx, token)`,
   the stdlib's `*Context` sibling, called by the middleware;
   `Authenticate(token)` stays as its wrapper over
-  `context.Background()`; no test file and no Z1 file is edited.
+  `context.Background()`; `AuthenticateContext` threads `ctx` into the
+  lookup and detaches the throttled touch (`WithoutCancel`, R-LC-2);
+  no test file and no Z1 file is edited.
 - R-LC-7 The zones (the four changes' shared ruling).
 - R-LC-8 The fix where the drop is: a cross-zone edit only where no
   open lane holds the file AND no lint lane of any class holds the

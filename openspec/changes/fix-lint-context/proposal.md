@@ -250,7 +250,10 @@ review rules each of the six files the advice names:
   the lane adds `(*KeyStore) AuthenticateContext(ctx, token)`, the
   stdlib's `*Context` sibling; the middleware calls it, and
   `Authenticate(token)` stays as its wrapper over
-  `context.Background()`; no test file and no Z1 file is edited; the
+  `context.Background()`; the new method threads `ctx` into
+  `LookupAPIKeyByHash` and detaches `touchLastUsed`'s goroutine
+  (`store.go:320`, `:336`, `:352`, `:403`; M-C2 and M-C3 for the key
+  touch); no test file and no Z1 file is edited; the
   "PAT scope monotonicity" property test is re-run.
 - `internal/auth/sessions.go:320` (`touchLastUsed`): the detach the
   advice names: the UPDATE after the response takes
