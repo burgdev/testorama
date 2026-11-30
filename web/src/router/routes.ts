@@ -88,6 +88,11 @@ export const routes: RouteRecordRaw[] = [
   // project) — a redirect record cannot fetch, so `/` mounts the tiny
   // AppLanding resolver (§1.3, the ProjectHomeRedirect pattern)
   { path: '/', name: 'landing', component: () => import('@/views/AppLanding.vue') },
+  // THE PROJECTS OVERVIEW (R-U5, add-ui-page-anatomy): `/projects` IS
+  // the Projects overview, a List page of the anatomy (DESIGN.md, "Page
+  // anatomy"). The internal names stay (`dashboard`, DashboardView.vue):
+  // they are history, not the page's name; a rename is a later
+  // mechanical change, if ever.
   { path: '/projects', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
   {
     // space landing page (add-spaces 6.1, delivered by add-review-hygiene
