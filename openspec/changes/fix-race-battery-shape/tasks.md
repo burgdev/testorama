@@ -51,7 +51,7 @@ with.
       reading (1042 s, 25m at 1.44x) named for task 5's rewrite. The
       brief's number was wrong (the fallback answered gates-1, as task
       0's note says); the reviewer read the right one. A FRESH
-      RE-REVIEW OF THE FOLD is owed.
+      RE-REVIEW OF THE FOLD is owed.)
 
       (THE RE-REVIEW, 2026-11-29, opus, fresh: every item read in place,
       the citations on their attribute lines, the db ruling in its three
@@ -60,6 +60,11 @@ with.
       one leftover in design 4.4, "still uncommitted" beside the commit
       that contradicts it, folded now. A FOURTH SHORT RE-REVIEW of the
       fix is owed.)
+
+      (THE FOURTH CONFIRMATION, 2026-11-29, opus, fresh: the three fixes
+      right; one parenthesis missing in each of the two records, the
+      same slip as before, restored now; nothing else a lane would trip
+      on. THE SPEC'S DEBT IS CLOSED on the reviewer's own words.)
 - [x] 1. THE BEFORE RED, recorded from the lane gate's log (zone:
       none, a reading): `$TMPDIR/ats-gates-check.log`, the clone at
       `1974fc75`, the load at its first line, `race-slot: took slot 1
