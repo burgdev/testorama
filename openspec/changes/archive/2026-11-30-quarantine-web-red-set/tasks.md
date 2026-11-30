@@ -38,6 +38,21 @@ its paragraph in it.
       as a space); the file count 44, not 45, in the ledger and in task
       5's draft; the twenty-two errors' ends written under table C. The
       opus confirmation is OWED on the record at 04:00.)
+
+      (THE OPUS REVIEW OF RECORD, 2026-11-30 09:00, after two quota
+      outages and a stalled attempt: the fallback's approval and both its
+      rounds CONFIRMED; the quarantine law CONFIRMED from the runner's
+      source, the owner lines 244 to 185 through lanes U, H and X with no
+      orphan marker; the each-split a fix to the form; the teardowns
+      harness correctness masking no product defect, the one
+      product-suspected error named in the sweep's design; the nine's
+      hand-off complete; the delta's form CONFIRMED, the sweep's MODIFIED
+      block quoting this requirement whole, lawful once this change
+      archives first; the copy laws. FIX-FIRST on ONE item, folded by the
+      master: the page's L7 precedent cited audit-cells.e2e.ts:476, a line
+      lane U's Q16 lift moved to :506; and the optional sync taken, design
+      7's precedent now 244 tests, 44 files, the reading at 197c6946,
+      2026-11-29, as the page has it. THE CHANGE ARCHIVES on this verdict.)
 - [x] 1. THE HEAD RUN, AND THE LIST DATED (zone W1, read-only in this
       task): a `git archive` clone of HEAD under `$TMPDIR`, the web
       dependencies installed offline, `just _web-vitest` over the

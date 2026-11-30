@@ -254,8 +254,8 @@ day the test passes, and the owner change cannot archive while one
 remains. The cost is recorded: an expected failure also passes on a
 NEW failure mode, which is why every Reason line carries the error the
 quarantine was placed for, and the sweep compares before it lifts.
-Precedent: `openspec/changes/quarantine-web-red-set` (249 tests, 47
-files, 2026-11-28's reading).
+Precedent: `openspec/changes/quarantine-web-red-set` (244 tests, 44
+files, the reading at `197c6946`, 2026-11-29).
 
 ## 8. Risks and trade-offs
 

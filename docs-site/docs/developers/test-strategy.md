@@ -236,7 +236,7 @@ skill-links check), in the web gates (`just check web`, Tier 3's
 `_web-test`), and in the committed-tree battery; it fails on an
 annotation without its reason or its
 owner, and counts them; the quarantined journey at
-`web/tests/journey/audit-cells.e2e.ts:476` carries both, and fails by
+`web/tests/journey/audit-cells.e2e.ts:506` carries both, and fails by
 name the day it passes.
 
 A bulk quarantine is a dated, owned list that only shrinks. When a
