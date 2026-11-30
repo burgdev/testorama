@@ -1564,3 +1564,25 @@ shape (the slow carve, `TESTORAMA_SKIP_SLOW=1`, four shards) run with -v
 and a 60 m timeout, to find the tests that do not finish; then the
 battery's shape (the shard count, the parallelism, or the timeout)
 follows that reading inside fix-race-battery-shape.
+
+## The orchestrator's handover (2026-11-30, 11:35): lane U's sonnet confirmation died mid-build
+
+A fresh orchestrator took the board at 11:35 (the predecessor archived;
+its one running lane was the sonnet confirmation of lane U's fallback
+review, the Claude lane 3027ff0). THAT LANE CLOSED at about 11:34
+mid-task, its build interrupted: its eight spec files 58 passed in its
+clone (`$HOME/.tmp-ci/rv-u.470957`, at 22c527c9, left clean), its four
+mutants planted and read, Q16 never run against a built dist (its first
+journey run read six empty-page reds: the clone had no web dist; the
+`just web build` that followed was cut with the lane). THE SONNET
+CONFIRMATION OF LANE U'S RECORD IS STILL OWED; re-dispatched after the
+verbose shard, from that clone, its build first. The lane's partial
+logs stay under `$HOME/.tmp-ci/rvu-*` until then.
+
+The quiet block it opened was spent at once on the owed verbose shard:
+`$HOME/.tmp-ci/frb-verbose-shard.sh`, a clone of 22c527c9, shard 1 of
+Tier 2's exact shape (176 tests, the slow carve, parallel 6, -race,
+-cover), slot 1 taken at 11:38:21, `-json` in place of -v (the same
+events, each with its Time), `-timeout 60m`; the stream
+`$HOME/.tmp-ci/frb-verbose-shard-1.json`, the names
+`frb-verbose-shard-1.names`. Its reading follows in its own entry.
