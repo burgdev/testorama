@@ -476,9 +476,11 @@ green), T second; the master lands each by strict pathspec.
 
 - Worst case `Close` is now 15 s when both the tus pool and a wedged
   plugin host are wedged (5 s + 10 s, sequential waits; R-E2). Bounded
-  and logged. In production the effect is nil today: the full server
-  never calls `Close` (Q-E4) and `cmd/testorama-srv` runs a hostless
-  plane that settles at once.
+  and logged. One change at `cmd/testorama-srv`'s graceful stop:
+  `Close` now also ends the analytics forward loop and the hostless
+  plugin plane and waits for them (bounded); an in-flight event can
+  hold it up to 5 s (`routes_analytics.go:134`). The full server never
+  calls `Close` today (Q-E4).
 - A test that calls `Close` and then keeps using the plane (a pin of
   the idempotent `Close`, `it_test.go:152`) sees the plane stopped.
   Task 2's oracle runs the plugin, notify, detectors and `Close` pins

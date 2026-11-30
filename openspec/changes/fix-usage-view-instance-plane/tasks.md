@@ -56,9 +56,13 @@ testrun and testcase.
       before the refresh (never later than: millisecond equality), in
       the delta, design 4 and task 3; design 9's mechanism corrected:
       a stale overwrite is a RED never a silent pass, its `created_at`
-      the pass's own `now`, earlier than the refresh's, so the
-      wall-clock `as_of` check catches it. Validate valid. A SHORT
-      THIRD CONFIRMATION of these three spots is owed.)
+      the pass's own `now`, earlier than the refresh's; the wall-clock
+      `as_of` catches it only when the pass's writes all land after the
+      refresh, the `blob_bytes` assertion in every interleaving (the
+      third confirmation's one sentence, folded by the master). Validate
+      valid. (THE THIRD CONFIRMATION, opus, fresh, 2026-11-30: (a) and
+      (b) closed, (c) that one sentence; nothing else. THE SPEC'S DEBT
+      IS CLOSED on the reviewer's words.)
 - [ ] 1. THE READING (zone Z1: clones and logs only, no file of the
       tree edited). Three steps, design 3: (1) the bisect from
       `3cc630dc` to the tip, `just testf TestOrgsUsageViewOrgBound

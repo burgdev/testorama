@@ -321,8 +321,11 @@ shared files of `fix-lint-gate`, `fix-race-battery-shape`
   `blob_bytes` misses the seeds on every read after it, and its
   `created_at` is the pass's own `now` (`analytics.go:251`, taken
   before its ledger read at `usage.go:433`; stamped at `usage.go:261`),
-  earlier than the refresh's, so `as_of` against the wall clock taken
-  before the refresh catches it too. Asserting on the refresh response
+  earlier than the refresh's; `as_of` against the wall clock catches
+  it only when the pass's writes all land after the refresh (`as_of`
+  is the bucket's newest `created_at`, `usage.go:414`); in every
+  interleaving the `blob_bytes` assertion catches it. Asserting on the
+  refresh response
   and on the read after it does not narrow the window; it shows the
   flake on whichever read the stale write precedes. The window is the
   gap between one `analytics-rollup` boot pass's ledger read

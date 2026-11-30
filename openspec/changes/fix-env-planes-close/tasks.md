@@ -75,6 +75,15 @@ with this change beyond the ledger section carried verbatim in
       on 1a, 1b, 3, 4a to 4c, 7a, 7b, folded on the sonnet FALLBACK; a
       short third confirmation of those spots owed. The review of
       record is `_work/briefs/spec-review-env-planes-opus.round2.md`.
+      (THE THIRD CONFIRMATION, opus, fresh, 2026-11-30: every fixed
+      spot RIGHT (the guard's extra placement before the off branch's
+      writes at `:484` harmless, the delta's own words requiring it);
+      two text fixes folded by the master: the section 5 risk sentence
+      now the Impact wording (Close ends the analytics loop and the
+      hostless plane at `cmd/testorama-srv`'s stop, an in-flight event
+      up to 5 s), and `routes_analytics.go` in the proposal's zone
+      list. THE SPEC'S DEBT IS CLOSED on the reviewer's words, no
+      fourth review.)
 - [ ] 1. THE INVENTORY (zone: none, a reading; design 1.3, R-E4). A
       list of EVERY server construction in the test files (`server.New`,
       `server.NewWithOptions`, `NewWithOptions`, `NewWithVersions` in `internal/server/

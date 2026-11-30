@@ -133,7 +133,8 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree):
 
 ## Impact
 
-- `internal/server/routes_plugin.go` and `internal/server/server.go`
+- `internal/server/routes_plugin.go`, `routes_analytics.go` and
+  `internal/server/server.go`
   (the plane's context and `Close`'s wait), the server's lifecycle
   zone; the test files named by task 1's inventory
   (`internal/server/*_test.go`, the inline sites) and one new helper
