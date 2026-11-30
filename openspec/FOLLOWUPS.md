@@ -1807,3 +1807,24 @@ forced rung red at :249 by 201 pixels and an extra skip-rung mutant red
 at :270; the gates green; three journey servers stopped by pid, the
 scratch removed. The record stands in fix-web-red-set task 1's note.
 The handover's owed item is paid.
+
+## The 17:30 dispatch, prepared (2026-11-30, 13:25): the wave's continuations and the two approved specs' lanes
+
+When GLM's five-hour limit resets (17:30:25), five lanes open, in this
+order: the anatomy's second wave as CONTINUATIONS from their clones
+(the briefs `_work/briefs/continuation-{a1,a1b,b}.md`: each commits its
+clone's work in place, rebases onto the branch's HEAD, which has not
+moved under `web/src` or `web/tests` since the clones' base `7ee1054e`,
+then finishes the verification the original brief names; the three died
+in their verification, their implementations in the clones at 14, 7 and
+31 changes); then the two specs whose debt closed today, as worker
+lanes from task 1 (the reading, the inventory): `fix-usage-view-instance-plane`
+and `fix-env-planes-close`, each read-first, each BLOCKED question
+carried verbatim to the owner. Five is above the two-to-four of
+compute-heavy lanes: the two fix lanes' first tasks are readings (a
+bisect by focused `just testf`, a `go/parser` inventory), lighter than
+a build. The wave's lanes are reviewed after their reports (sonnet for
+the code, opus for the UI of each surface, glm-5.3-flash for the
+render checks the lanes shoot), the fix lanes after task 2 (sonnet,
+review-medium). The slot-held leg and the server battery's shape wait
+on the owner's profile ruling (above).
