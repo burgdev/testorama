@@ -55,7 +55,8 @@
 # THE LIST ONLY SHRINKS. A row is founded only by a reading, at the
 # founding (openspec fix-race-battery-shape task 4, from task 2's
 # measurements: the package cut at 20 m at the measured RACE_P on a
-# quiet box with the second slot held), and is removed by the change
+# quiet box with the second slot held, and not fitting the sweep
+# quiet: design 4.4's db ruling), and is removed by the change
 # that makes the package finish under 20 m at RACE_P on a quiet box with
 # the slot held. A ceiling is never raised, and a row is never added
 # after the founding: a new cut is a budget defect under the load

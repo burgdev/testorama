@@ -30,6 +30,28 @@ with.
       record; `npx --no-install openspec validate
       fix-race-battery-shape --strict` ends `Change
       'fix-race-battery-shape' is valid`. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, seven items and the pair's three, folded in one round; a fresh fallback re-review approved the fold and left two items, an unreadable confirmation line and a mutant count, which the master folded verbatim as that re-review wrote them and read once more. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-1.md and spec-rereview-gates-1.md.)
+
+      (THE OPUS REVIEW OF RECORD, 2026-11-29, after the quota returned:
+      the fallback's approval and its folds CONFIRMED; RACE_P 5 and the
+      base-ten rule CONFIRMED (08, 010, 0, 00 and a 20-digit value all
+      refused); the five ceilings as the sonnet review ruled them
+      CONFIRMED, with the cut counts across the eleven runs matching the
+      manifest; the two newest ledger lines (the focused recipe's
+      default, TestRunOneShotPassSQLite) reopening nothing; the deltas
+      whole, the ci-release delta standing after the lint gate's archive;
+      the copy laws. FIX-FIRST on three items of text, folded by the
+      master: the page's two citations (:368 and :581 were comment
+      blocks; :370 and :589 the attribute lines above their recipes);
+      the db ruling written into design 4.4, the manifest's header and
+      the ledger (a held cut founds a row only for a package that does
+      not also fit quiet; db fits at 876 s); task 5's re-founding
+      window closed as the landing closed it (the founding is this
+      change's until task 8; never a row after the founding binds later
+      changes). With the reviewer's note: the ops row's green alone
+      reading (1042 s, 25m at 1.44x) named for task 5's rewrite. The
+      brief's number was wrong (the fallback answered gates-1, as task
+      0's note says); the reviewer read the right one. A FRESH
+      RE-REVIEW OF THE FOLD is owed.)
 - [x] 1. THE BEFORE RED, recorded from the lane gate's log (zone:
       none, a reading): `$TMPDIR/ats-gates-check.log`, the clone at
       `1974fc75`, the load at its first line, `race-slot: took slot 1
@@ -174,9 +196,14 @@ with.
       IS EACH CEILING'S READING OF RECORD (design 4.4; law L3: the
       bound states what proves it): the slot-held time and its log's
       name are written into each row's reason beside the alone reading
-      before the landing, and a row cut here is re-founded from the
-      slot-held reading with its margin while the founding is still
-      the lane's, never a higher ceiling after it lands; a red that is
+      (the ops row's alone reading at this rewrite: the green 1042 s of
+      fix-ops-budget-race-pin's package run, 25m at 1.44x, beside the
+      763 s of its red run), before the landing, and a row cut here is re-founded from the
+      slot-held reading with its margin while the founding is still this
+      change's, that is until task 8, the master's landing of record (the
+      founding's commit `44524608` came before this leg; "never a row
+      after the founding" binds later changes), never a higher ceiling
+      after it; a red that is
       not a cut is read as `fix-load-class-reds`'s and named with its
       line; a server shard cut is a ledger item with its reading
       (design 5: the

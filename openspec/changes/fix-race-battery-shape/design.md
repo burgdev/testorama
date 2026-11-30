@@ -329,6 +329,14 @@ internal/triage 45m
   only when the package is cut at 20 m at the measured `RACE_P` on a
   quiet box with the second slot held (task 2's protocol, step 1b and
   step 2). A package that fits the sweep at `RACE_P` is not a row.
+- DB IS NOT A ROW (RULING, the founding's): `internal/db` was cut beside
+  a second battery at 5 (`rbsm/s1b-p5-measured.log`, 1200.499 s) but fits
+  the sweep in every quiet two-slot run, and the measured sweeps still
+  carried the five rows, each holding a slot for its 20 m cut. So the
+  founding reads a held cut as a row only for a package that does not
+  also fit quiet; db fits (876 s, `frb-quiet.log`). A db cut in task
+  5's held leg is a known red of the held condition, ledgered to
+  `add-db-template-fixture`'s db lane, never a row.
 - THE CEILING'S READING OF RECORD (law L3: the bound states what
   proves it). A row's NUMBER is founded on step 2's ALONE and QUIET
   reading (triage: 36 min, times 1.25, 45m), but the promise's
@@ -339,7 +347,10 @@ internal/triage 45m
   with its log, is the ceiling's READING OF RECORD, written into the
   row's reason beside the alone one. Before the founding lands, a row
   cut there is re-founded from the slot-held reading with its margin
-  (the founding is the lane's, still uncommitted); after it lands, a
+  (the founding is this change's, still uncommitted until task 8, the
+  landing of record: the founding's commit `44524608` came before this
+  leg, and "never a row after the founding" binds later changes); after
+  it lands, a
   cut at the ceiling is a budget defect to disposition (section 5),
   never a higher ceiling.
 - A ROW IS REMOVED by the change that makes the package finish under

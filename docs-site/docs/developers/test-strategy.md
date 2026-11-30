@@ -492,7 +492,7 @@ their quiet readings in the comments above them.
 
 The two heavy race batteries, `_test-tier2` and `_test-full`, each
 take a machine-wide slot before any of their work runs
-(`justfile:368`, `justfile:581`). Two race suites beside each other
+(`justfile:370`, `justfile:589`). Two race suites beside each other
 turned a five-minute suite into a fifteen-minute crawl, and the box's
 load reached 31 on 20 cores; the slots remove that one contention.
 The count is one variable, `RACE_SLOTS` (`justfile:340`), and the

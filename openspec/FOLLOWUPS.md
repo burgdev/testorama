@@ -1114,8 +1114,9 @@ fact or a driven sweep, never a wider timer). Behind the open tasks.
 From the same measurement: `internal/db` finished inside the sweep's 20 m in
 every quiet two-slot run (at 2, 4 and 5) and was cut at 1200 s beside a
 second battery (at 4 and 5, and in the measured run at 2) and in the
-one-slot run at 8. So it is not a row of the heavy manifest (which is founded
-on a package that does not fit alone); its cut beside a second battery is the
+one-slot run at 8. So it is not a row of the heavy manifest (design 4.4's db ruling:
+a held cut founds a row only for a package that does not also fit
+quiet); its cut beside a second battery is the
 template fixture's db lane to remove (`add-db-template-fixture`, lane 3),
 until then a known red of the held condition. Behind the open tasks.
 
