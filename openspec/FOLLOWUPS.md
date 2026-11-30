@@ -2177,3 +2177,49 @@ before the listener against the delta's SHALL; the delta's order wins
 (listener, server, database), the three lines as written, the design's
 already-closing-sites sentence amended to name the site. The fix round
 dispatched (7c409618) with the oracle's regex widened to Analytics.
+
+## The last two fix rounds done (2026-11-30, 21:45): the board waits on Claude's 23:20
+
+THE ENV PLANES' FIX ROUND (GLM; the record
+`_work/briefs/impl-env-planes.fix1.md`; clone `dd58e071` on
+`41ecbf71`): item 1 as written, the `settle()` method THE ONE EXIT for
+the loop's return and for a plane that booted OFF, its pin
+`TestServerCloseAnalyticsBootRefusalSettlesAtBoot` (two real servers
+with the refused configs, done closed at boot) PASS at 12.6 s, its
+mutant red at :471 on both subtests; item 2 the one-deadline pin honest
+at a 200 ms bound (the per-wait mutant 401 ms, red at :121); the two
+recommended pins as written, each catching what the lane's could not
+(the guard's placement: the entry-check-only mutant red at :363, the
+lane's own pin PASSING under it; the idle watcher's lock: the
+watcher-without-lock mutant red at :408, the lane's five pins PASSING
+under it); the ruling applied at `newJSDetectorEnv` (cancel, listener,
+server, database) with the design's sentence amended. The oracle with
+its regex widened to Analytics ok at 203 s on a quiet box; lint green
+against the baseline; the vocabulary 0; validate valid. Q-E4 BLOCKED
+and Q-E5 carried verbatim. THE OPUS CONFIRMATION AND RE-REVIEW of the
+fold owed at 23:20.
+
+LANE B'S FIX ROUND (GLM; the record `_work/briefs/impl-anatomy-b.fix1.md`
+and `-fix1-full.md`; clone `7b5e69b5` on `f191c6e5`, 17 files, +416 /
+-162): the six P1s each with its pins and mutants (D7 onto TorSection
+in the detail's OverviewTab at the six headings and Lifecycle, the
+Links count the section's badge, M2 and M12 red; Provenance's note the
+dl's sibling, M3 red; the empty state's four ills, the hint one
+sentence, a filtered miss "No matching rows", the four showExplainer
+checks restored, the Overview silent on a virgin registry; no Overview
+while error is set; back-name="Defects"; the placeholder in the
+fallback review's exact text); the P2s; the fallback review's two
+items; THE WIDENING: `filterContexts.ts` gains the `title` field for
+defects with its mutant red (the bare-word chip no longer "tok field
+unknown"); the baselines' record saying the refresh absorbs the nine
+landings' drift. THE SONNET CONFIRMATION of the fallback review and the
+RE-REVIEW of the fold, and the opus UI re-review, owed at 23:20.
+
+THE 23:20 QUEUE, in order: the two confirmations (B's code, the env
+planes'), which are also the folds' re-reviews; the three opus UI
+re-reviews (A1b, A1, B); the two sonnet code re-reviews (A1b, A1). Then
+the landings as trains: A1 and A1b together (the straddlers couple
+them), B, the env planes (server-affecting: the demo rebuilt after,
+stop-then-swap); each with its committed-tree check on a clone; the
+usage view's lane gate rerun on a quiet box; `fix-usage-view-instance-plane`
+archived when its gate reads.
