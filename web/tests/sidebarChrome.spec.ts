@@ -9,10 +9,25 @@
  * collapse toggle (bordered circle ON the rail/content divider).
  * jsdom lays nothing out, so the geometry assertions pin the DOM +
  * stylesheet CONTRACT in the component source (deterministic).
+ *
+ * THE MINI INFO POPOVER (openspec fix-web-red-set, lane U: two rows
+ * brought to the engine's truth, the move landed in 635e4877, S6b):
+ * the mini button's popover is TorPopover's `hover-click` engine
+ * (NavInfoItem.vue:79), so the facts the spec reads are the engine's
+ * publication: the trigger's aria-expanded (the trigger slot's props,
+ * TorPopover.vue:176) and the panel it teleports into its OWN layer
+ * container under body (never inside the wrapper; rendered only while
+ * open, through the 120 ms exit fade). The engine's own timers (the
+ * hover preview's 300 ms in and 150 ms out, TorPopover.vue:120 to :121;
+ * the exit fade's 120 ms, :124) ride the fake clock: installed before
+ * the mount, passed once by the product's constant through
+ * pastOwnTimer (helpers/stableFact.ts, design 2 clause 3), one read
+ * after each.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { pastOwnTimer } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -44,6 +59,24 @@ vi.mock('@/composables/useTheme', async () => {
 
 const App = (await import('@/App.vue')).default
 const { BUILD_SHA } = await import('@/generated/buildInfo')
+
+/** TorPopover's own timers, the product's constants cited by line (the
+ *  hover preview's in and out, the exit fade) */
+const HOVER_IN_MS = 300 // TorPopover.vue:120
+const HOVER_OUT_MS = 150 // TorPopover.vue:121
+const EXIT_MS = 120 // TorPopover.vue:124
+/** the engine's panel: the dialog it teleports into its own layer
+ *  container under body, found in the document (never in the wrapper) */
+const buildPanel = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Build info"]')
+/** the fake clock for a row that passes the engine's timers: installed
+ *  before the mount (the mount's own macrotask yield is answered by the
+ *  auto-tick) and dead with the test */
+function fakeClock() {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+}
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -116,81 +149,88 @@ describe('the info item (lane G3: expanded shows the text, not a button)', () =>
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 232):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call classes on an empty DOMWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('one gesture never opens-then-closes (fix round): touch taps, mouse clicks, and Enter all pin', async () => {
+  it('one gesture never opens-then-closes (fix round): touch taps, mouse clicks, and Enter all pin', async () => {
+    fakeClock()
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
     await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
     await flushPromises()
     const btn = w.find('[data-testid="nav-info-btn"]')
-    const tip = w.find('[data-testid="nav-build-tip"]')
+    const expanded = () => btn.attributes('aria-expanded')
+    const closing = () => buildPanel()?.classList.contains('tor-pop-closing') === true
 
-    // THE TOUCH REPRO: a tap arrives as pointerenter → focus → click;
-    // the old handlers showed on the first two and the click "toggle"
-    // closed what the same gesture opened
+    // THE TOUCH REPRO: a tap arrives as pointerenter → focus → click; the
+    // engine previews for the MOUSE pointer only (TorPopover.vue:188) and
+    // a click PINS, so the gesture opens it once and it stays open
     await btn.trigger('pointerdown', { pointerType: 'touch' })
     await btn.trigger('pointerenter', { pointerType: 'touch' })
     await btn.trigger('focus')
     await btn.trigger('click')
-    expect(tip.classes()).toContain('shown') // the tap OPENS, stays open
-    // the touch lift's pointerleave must not close a pinned popover
+    expect(expanded()).toBe('true') // the tap OPENS (pinned)
+    expect(buildPanel()).not.toBeNull()
+    // the touch lift's pointerleave must not close a pinned popover (the
+    // hover-out grace is for a preview only, TorPopover.vue:199)
     await btn.trigger('pointerleave', { pointerType: 'touch' })
-    expect(tip.classes()).toContain('shown')
-    // a second tap closes it (the toggle)
+    await pastOwnTimer(HOVER_OUT_MS)
+    expect(expanded()).toBe('true')
+    // a second tap closes it (the toggle): the exit fade, then gone
     await btn.trigger('pointerdown', { pointerType: 'touch' })
     await btn.trigger('click')
-    expect(tip.classes()).not.toContain('shown')
+    expect(closing()).toBe(true) // the 120 ms exit fade
+    await pastOwnTimer(EXIT_MS)
+    expect(expanded()).toBe('false')
+    expect(buildPanel()).toBeNull()
 
-    // THE MOUSE PATH: hover previews, the click PINS (never closes)
+    // THE MOUSE PATH: hover previews (the engine's 300 ms in), the click
+    // PINS the preview it lands on (never closes it, TorPopover.vue:281)
     await btn.trigger('pointerenter', { pointerType: 'mouse' })
-    expect(tip.classes()).toContain('shown')
+    expect(expanded()).toBe('false') // the preview waits out its 300 ms
+    await pastOwnTimer(HOVER_IN_MS)
+    expect(expanded()).toBe('true')
     await btn.trigger('pointerdown', { pointerType: 'mouse' })
     await btn.trigger('focus')
     await btn.trigger('click')
-    expect(tip.classes()).toContain('shown') // pinned: still shown
+    expect(expanded()).toBe('true') // pinned: still open
     await btn.trigger('pointerleave', { pointerType: 'mouse' })
-    expect(tip.classes()).toContain('shown') // pinned survives the leave
+    await pastOwnTimer(HOVER_OUT_MS) // the grace that closes a preview
+    expect(expanded()).toBe('true') // pinned survives the leave
 
-    // THE KEYBOARD PATH: Tab previews on focus, Enter PINS (the click
-    // stands in for the button's Enter activation, which jsdom does
-    // not synthesize)
+    // THE KEYBOARD PATH: Enter is the button's click (jsdom does not
+    // synthesize the key): one gesture opens AND pins, and blur closes
+    // nothing
     await btn.trigger('click') // close the pinned popover first
-    expect(tip.classes()).not.toContain('shown')
+    await pastOwnTimer(EXIT_MS)
+    expect(expanded()).toBe('false')
     await btn.trigger('focus')
-    expect(tip.classes()).toContain('shown') // focus preview
     await btn.trigger('click') // Enter
-    expect(tip.classes()).toContain('shown') // pinned
+    expect(expanded()).toBe('true') // pinned
     await btn.trigger('blur')
-    expect(tip.classes()).toContain('shown') // pinned survives blur
+    expect(expanded()).toBe('true') // pinned survives blur
 
     // ESCAPE WITHOUT FOCUS (fix round): a hover-opened popover has no
-    // focused element — the document-level capture listener answers
-    await btn.trigger('click') // close, then hover-open without focus
-    expect(tip.classes()).not.toContain('shown')
+    // focused element: the layer stack's ONE capture-phase listener
+    // answers (layers.ts:763), the exit fade follows, and the panel goes
+    await btn.trigger('click') // close the pinned popover, then hover-open without focus
+    await pastOwnTimer(EXIT_MS)
+    expect(expanded()).toBe('false')
     await btn.trigger('pointerenter', { pointerType: 'mouse' })
-    expect(tip.classes()).toContain('shown')
+    await pastOwnTimer(HOVER_IN_MS)
+    expect(expanded()).toBe('true')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await flushPromises()
-    expect(tip.classes()).not.toContain('shown')
+    await pastOwnTimer(EXIT_MS)
+    expect(expanded()).toBe('false')
+    expect(buildPanel()).toBeNull()
 
-    // round-trip the rail back to expanded (the pref cache leaks across
-    // tests in this file — later mounts must start open)
+    // round-trip the rail back to expanded (the collapsed state is the
+    // nav_collapsed device pref: the bucket is left as the test found it)
     await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
     await flushPromises()
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 233):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('mini: tap toggles the popover, tap-away closes, Escape closes (no hover-only path)', async () => {
+  it('mini: tap toggles the popover, tap-away closes, Escape closes (no hover-only path)', async () => {
+    fakeClock()
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
@@ -198,31 +238,43 @@ describe('the info item (lane G3: expanded shows the text, not a button)', () =>
     await flushPromises()
     const btn = w.find('[data-testid="nav-info-btn"]')
     expect(btn.exists()).toBe(true)
-    // always rendered for the aria-describedby contract, hidden until shown
-    const tip = w.find('[data-testid="nav-build-tip"]')
-    expect(tip.exists()).toBe(true)
-    expect(tip.classes()).not.toContain('shown')
-    expect(btn.attributes('aria-describedby')).toBe('nav-build-tip')
-    // TAP toggles open (the touch-first path)
+    const expanded = () => btn.attributes('aria-expanded')
+    // the engine wires the trigger (TorPopover.vue:174 to :178): the
+    // dialog semantics, the collapsed state, and no panel until it opens
+    expect(btn.attributes('aria-haspopup')).toBe('dialog')
+    expect(expanded()).toBe('false')
+    expect(btn.attributes('aria-controls')).toBeUndefined()
+    expect(buildPanel()).toBeNull()
+    // TAP opens (the touch-first path: a click pins): the panel rides the
+    // engine's own layer container under body, names the trigger's
+    // control, and carries the stamp
     await btn.trigger('click')
-    expect(tip.classes()).toContain('shown')
-    expect(btn.attributes('aria-expanded')).toBe('true')
-    expect(tip.text()).toContain(BUILD_SHA)
-    // tap toggles CLOSED again
+    expect(expanded()).toBe('true')
+    const panel = buildPanel()!
+    expect(panel.id).toBe(btn.attributes('aria-controls'))
+    expect(panel.querySelector('[data-testid="nav-build-tip"]')?.textContent).toContain(BUILD_SHA)
+    // TAP closes again (the toggle): the exit fade, then gone
     await btn.trigger('click')
-    expect(tip.classes()).not.toContain('shown')
-    // tap-away closes: a pointerdown outside the item
+    await pastOwnTimer(EXIT_MS)
+    expect(expanded()).toBe('false')
+    expect(buildPanel()).toBeNull()
+    // tap-away closes: a pointerdown outside the panel and its trigger
+    // (the engine's ONE document listener, TorPopover.vue:19 to :44)
     await btn.trigger('click')
-    expect(tip.classes()).toContain('shown')
+    expect(expanded()).toBe('true')
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    await flushPromises()
-    expect(tip.classes()).not.toContain('shown')
-    // Escape dismisses (keyboard access), keeping focus on the button
+    await pastOwnTimer(EXIT_MS)
+    expect(expanded()).toBe('false')
+    expect(buildPanel()).toBeNull()
+    // Escape dismisses (keyboard access): the layer stack's listener, the
+    // exit fade, and the focus back on the trigger (the pin's opener)
     await btn.trigger('click')
     await btn.trigger('keydown', { key: 'Escape' })
-    expect(tip.classes()).not.toContain('shown')
-    // round-trip the rail back to expanded (the pref cache leaks across
-    // tests in this file — later mounts must start open)
+    await pastOwnTimer(EXIT_MS)
+    expect(expanded()).toBe('false')
+    expect(document.activeElement).toBe(btn.element)
+    // round-trip the rail back to expanded (the collapsed state is the
+    // nav_collapsed device pref: the bucket is left as the test found it)
     await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
     await flushPromises()
     w.unmount()

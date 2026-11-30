@@ -68,12 +68,7 @@ describe('docs link registry (redo-docs task 13)', () => {
     ).toEqual([])
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 108):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: a guides page without a registry entry (or vice versa): expected [ '/guides/compare/', …(10) ] to..., cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('one registry entry per guides page (the deep-link contract)', () => {
+  it('one registry entry per guides page (the deep-link contract)', () => {
     const guidesDir = join(DOCS, 'guides')
     const pages = readdirSync(guidesDir)
       .filter((n) => n.endsWith('.md') && n !== 'index.md')

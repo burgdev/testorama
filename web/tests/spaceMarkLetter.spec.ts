@@ -134,24 +134,21 @@ describe('the rail’s space selector carries the mark grammar', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 234):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: the space selector mounts with its space options: expected undefined to be truthy, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the space options carry iconUrl: an iconed space renders the img, an iconless one the letter', async () => {
+  it('the space options carry iconUrl: an iconed space renders the img, an iconless one the letter', async () => {
     seedSpaces()
     routeState.params.project = 'b-proj'
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
-    // the prior test's toggle click lives in the pref cache: expand
-    // back through the same state machine (the pref composable holds
-    // module state across mounts in one file)
-    if (w.find('[data-testid="nav-collapse-toggle"]').exists()) {
-      await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
-      await flushPromises()
-    }
+    // the rail starts EXPANDED: since 01082288 the collapsed state is
+    // the nav_collapsed device pref through the preferences store
+    // (App.vue:127), and each mount's fresh store boots from the
+    // module's import-time snapshot of the bucket (prefs.ts prefBoot;
+    // empty in a fresh file), so nothing leaks across mounts in one
+    // file (the old expand-back click here collapsed an already-expanded
+    // rail, and the mini rail renders the dropdown, not the select:
+    // App.vue:852)
+    expect(w.find('nav.sidenav').classes()).not.toContain('mini')
     // the CONTRACT is the options array the NSelect receives (the
     // render-label grammar reads iconUrl per option): identify the
     // space switcher by its option VALUES (spc_* ids), never DOM order

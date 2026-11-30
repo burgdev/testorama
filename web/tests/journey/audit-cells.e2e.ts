@@ -11,13 +11,17 @@
  *           the props/CSS side; THIS is the measured side the audit
  *           owns). The 90vw-ceiling key never renders (S-C1) — no
  *           upper-bound assertion lives here.
- *   cell 2  THE PILLS NEVER DROP (fix-mobile-parity-2, report 2): the
- *           compact rung is driven FOR REAL — a self-seeded fixture
- *           whose report REACHES rung 2 at 390 (ci-nightly's counters
- *           stay at rung 1; the icon-only class lives only at rung 2),
+ *   cell 2  THE PILLS NEVER DROP (fix-mobile-parity-2, report 2; its
+ *           law re-cut by openspec fix-web-red-set, Q16): the measured
+ *           name ladder is driven FOR REAL by a self-seeded fixture
+ *           (Σ over 10k, a status under 10k: the owner's case shape),
  *           every pill's RENDERED figure proven by a real box + no
- *           clip-path, cross-checked against the run's API counters
- *           so a stale-or-capped figure fails, not only a missing one.
+ *           clip-path and cross-checked against the run's API counters
+ *           so a stale-or-capped figure fails, not only a missing one;
+ *           the row does not overflow at 390 and the rung it lands on
+ *           is the FIRST that fits (never a named rung: the fixture
+ *           once reached rung 2 and the product's own improvement,
+ *           8b5dd946, retired that premise).
  *   cell 3  THE DARK CONTRAST PAIR (fix-status-contrast's ink ruling,
  *           pinned at unit level in statusContrast.spec.ts): the
  *           capsule numeral's RESOLVED browser colors clear 4.5:1 on
@@ -63,17 +67,18 @@ async function nightlyRunId(page: Page): Promise<string> {
   return run!.id
 }
 
-/** THE RUNG-2 FIXTURE (the opus fix round): ci-nightly#1's counters
- *  keep its report at rung 1 at 390 — the icon-only class this cell
- *  pins lives ONLY at rung 2, so the cell seeds its own surface once
- *  (idempotent by ref): a DEDICATED audit-pills project, never demo
- *  (a 19.8k-result run would move every other journey's seeded
- *  surface), one 19,839-result batch under the server's 20k batch
- *  cap (~25s the first seed, ~0.2s after). The counts ARE the
- *  owner's case shape: Σ ≥ 10k trips the ladder to rung 2 while
- *  failed sits under 10k — at rung 2 failed's alias IS its full
- *  figure ("9,876") while Σ's truncates ("19.8k"), exactly the pair
- *  the icon-only regression would eat. */
+/** THE PILLS FIXTURE (the opus fix round, re-read by fix-web-red-set
+ *  Q16): the cell seeds its own surface once (idempotent by ref): a
+ *  DEDICATED audit-pills project, never demo (a 19.8k-result run would
+ *  move every other journey's seeded surface), one 19,839-result batch
+ *  under the server's 20k batch cap (~25s the first seed, ~0.2s after).
+ *  The counts ARE the owner's case shape: Σ over 10k with failed under
+ *  10k, so at the compact rung failed's alias IS its full figure ("9,876")
+ *  while Σ's truncates ("19.8k"), exactly the pair the icon-only
+ *  regression would eat. Which rung the row lands on at 390 is the
+ *  LADDER's measured answer, not the fixture's (it is rung 1 today: the
+ *  five pills fill the 374px row with names off), and the cell pins the
+ *  law, never the rung. */
 const PILLS_PROJECT = 'audit-pills'
 const PILLS_REF = 'audit-pills-rung2#1'
 const PILLS_COUNTS = [
@@ -215,86 +220,111 @@ test("the switcher at 390: the menu is CONTENT-SIZED on its 240px floor with 44p
   await context.close()
 })
 
-// QUARANTINE (openspec add-test-strategy, design 7.1 row 3; law L7; RULING R3):
-// the form below RUNS the test and FAILS the run when it passes.
-// Reason: the premise retired by the product's own improvement. The
-//   audit-pills fixture (sum 19,839) was built so its status pills need
-//   RUNG 2 at 390; since 8b5dd946 (2026-11-25) the selected sum chip no
-//   longer grows and the 44px pointer blanket left base.css, so the five
-//   pills (71/64/64/64/53 px) fill the 374px row to the pixel at RUNG 1
-//   (overflow 0) and useNameFit.measure() never probes rung 2. The owner's
-//   case shape improved; the fixture is 0px from the rung it expects.
-//   NOT state: settled alone by task 5.7's isolated run on a freshly
-//   seeded server (the probe: ~/.tmp-ci/ats-57-evidence/rung-probe.log).
-// Owner: the frontend audit's follow-up (add-frontend-audit is archived;
-//   the owner decides: re-tune the fixture so the premise holds with
-//   margin, or retire this cell for the unit pin statusCountsRung.spec.ts).
-//   Ledger: openspec/FOLLOWUPS.md, "The audit-pills fixture no longer
-//   needs the second rung".
-// Lift: delete this annotation the moment the test passes (the fixture
-//   re-tuned, or the product regressing); until then the run reports it
-//   as expected to fail, and an unexpected pass FAILS the run naming
-//   this test (the self-expiry the ruling promises).
-test.fail('the report status pills at 390: RUNG 2 — every pill keeps a real rendered figure, the figures match the API counters', async ({ browser }) => {
+// THE LAW (openspec fix-web-red-set, design 5, Q16; the quarantine's
+// rung-2 premise was retired by the product's own improvement, 8b5dd946:
+// the five pills fit the 374px row at rung 1 since the selected sum chip
+// stopped growing, so a cell that pins a rung pins the fixture, not the
+// product): at 390 the report's status row does not overflow, every pill
+// keeps a real rendered figure that reads the API counters, and the rung
+// the row lands on is the FIRST that fits.
+test('the report status pills at 390: every pill keeps a real rendered figure on the first rung that fits', async ({ browser }) => {
   test.setTimeout(180_000) // the one-time fixture seed measured ~30s (POST + counter settle); idempotent afterwards
   const { context, page, failures } = await auditContext(browser)
   const runId = await pillsRunId()
   await openReport(page, runId, PILLS_PROJECT)
 
-  // THE RUNG FIRST (the opus fix round): the icon-only class lives at
-  // rung 2 — a rung-1 surface (ci-nightly at 390) proves nothing
-  // about the compact alias. This fixture's Σ 19,839 overflows
-  // names-off at 390, so the ladder LANDS on 2; if that ever stops
-  // holding, the cell fails HERE instead of passing vacuously.
+  // The row is a TorStatusCounts group on the MEASURED name ladder
+  // (TestRunReportView.vue:3826: name auto, overflow scroll, so the
+  // allowed rungs are 0 names+full, 1 names off, 2 compact, never wrap;
+  // useNameFit.ts measure: the FIRST allowed rung whose overflow is at
+  // most 1px). The ladder's fact is the landed rung FITTING: the row is
+  // waited on that fact (a rung of 0 written before the ResizeObserver's
+  // probe is a transient, never the oracle)
   const row = page.locator('.rp-statusrow')
   await expect(row).toBeVisible()
-  await expect(row, 'the surface reaches the compact rung (rung 2) at this width').toHaveAttribute('data-rung', '2')
+  await expect
+    .poll(async () => row.evaluate((el) => el.scrollWidth - el.clientWidth), {
+      message: 'the ladder settled: the landed rung does not overflow at 390',
+    })
+    .toBeLessThanOrEqual(1)
+  const rung = Number(await row.getAttribute('data-rung'))
+  expect([0, 1, 2], `the landed rung is one of this host's allowed rungs (got ${rung})`).toContain(rung)
+  // THE FIRST THAT FITS, measured in the page the way the product measures
+  // it: the probe writes data-rung and reads scrollWidth against
+  // clientWidth, then restores the landed rung (one synchronous task:
+  // nothing paints in between, the shape useNameFit.measure runs in). The
+  // rung below overflows by more than the ladder's 1px tolerance, or the
+  // landed rung is the ladder's first
+  const fit = await row.evaluate((el, landed) => {
+    const overflowAt = (r: number) => {
+      el.dataset.rung = String(r)
+      return el.scrollWidth - el.clientWidth
+    }
+    const landedPx = overflowAt(landed)
+    const belowPx = landed > 0 ? overflowAt(landed - 1) : null
+    el.dataset.rung = String(landed)
+    return { landedPx, belowPx }
+  }, rung)
+  expect(fit.landedPx, `rung ${rung}: the row does not overflow at 390`).toBeLessThanOrEqual(1)
+  if (rung > 0) {
+    expect(fit.belowPx, `rung ${rung - 1} overflows at 390 by more than 1px, so rung ${rung} is the FIRST that fits`).toBeGreaterThan(1)
+  }
 
   const pills = row.locator('.pill')
   await expect(pills.first()).toBeVisible()
   const count = await pills.count()
   expect(count, 'the status row renders its pills').toBeGreaterThanOrEqual(5)
 
-  // every pill carries a RENDERED figure — proven as a REAL BOX, not
-  // a visibility technicality: Playwright counts a 1px clipped box as
-  // visible and toHaveText reads hidden text, so the DOM-level drop
-  // (the icon-only regression) is caught by GEOMETRY — the rendered
-  // figure at rung 2 is the compact alias (the full one is sr-only,
-  // still attached and still read; the unit tier's cascade pin in
-  // statusCountsRung.spec.ts owns that side)
-  for (let i = 0; i < count; i++) {
-    const fig = pills.nth(i).locator('.tsc-compact')
-    await expect(fig, `pill ${i}: the compact alias rides the pill`).toBeAttached()
-    await expect(fig, `pill ${i}: the figure is a number`).toHaveText(/\d/)
-    const box = await fig.boundingBox()
-    expect(box, `pill ${i}: the rendered figure has a real box`).toBeTruthy()
-    expect(box!.width, `pill ${i}: the figure's box is >=4px wide (a 1px sr-only clip-box is NOT a rendered figure)`).toBeGreaterThanOrEqual(4)
-    const geom = await fig.evaluate((el) => {
-      const cs = getComputedStyle(el)
-      return { display: cs.display, clipPath: cs.clipPath }
-    })
-    expect(geom.display, `pill ${i}: the figure is displayed`).not.toBe('none')
-    expect(geom.clipPath, `pill ${i}: no clip-path on the RENDERED figure (the sr-only recipe must never reach it)`).toBe('none')
-  }
-
-  // the VALUES cross-check against the run's own counters (the
-  // lane's can-fail proof: a stale or capped figure fails, not only a
-  // missing one). failed sits UNDER 10k — its VISIBLE alias IS the
-  // full figure (the owner's exact complaint); Σ is OVER 10k — its
-  // sr-only full figure still carries the API total while the alias
-  // truncates
+  // the run's counters: the cross-check that makes this cell able to fail
+  // (a stale or capped figure fails, not only a missing one)
   const detail = (await (await page.request.get(`/api/v1/projects/${PILLS_PROJECT}/testruns/${runId}`)).json()).data as {
-    counters: { failed: number; total: number }
+    counters: Record<string, number>
   }
-  const failed = row.locator('.pill.failed')
-  await expect(failed, 'the failed pill renders').toHaveCount(1)
-  // sub-10k: the VISIBLE alias IS the full (locale-formatted) figure —
-  // the owner's exact complaint, asserted on the text the eye sees
-  await expect(failed.locator('.tsc-compact')).toHaveText(detail.counters.failed.toLocaleString('en-US'))
-  const total = row.locator('.pill.total')
-  await expect(total, 'the Σ pill renders').toHaveCount(1)
-  await expect(total.locator('.tsc-full')).toHaveText(detail.counters.total.toLocaleString('en-US'))
-  await expect(total.locator('.tsc-compact'), 'the Σ alias truncates (it must differ from the full figure at this scale)').not.toHaveText(detail.counters.total.toLocaleString('en-US'))
+  const STATUS_OF: Record<string, string> = { total: 'total', failed: 'failed', broken: 'broken', passed: 'passed', skipped: 'skipped' }
+  /** the compact alias of a figure (lib/format.ts compactCount: truncate to
+   *  one decimal in thousands, never round; a sub-10k figure IS its full
+   *  numeral) */
+  const compactOf = (n: number) => (n < 10000 ? n.toLocaleString('en-US') : `${Math.floor((n / 1000) * 10) / 10}k`)
+
+  // EVERY PILL KEEPS A REAL RENDERED FIGURE, proven as a REAL BOX, not a
+  // visibility technicality: Playwright counts a 1px clipped box as visible
+  // and toHaveText reads hidden text, so the DOM-level drop (the icon-only
+  // regression) is caught by GEOMETRY. Since fix-mobile-parity-2 every pill
+  // carries TWO figures (TorStatusCount.vue:116 to :119): the full numeral
+  // and the compact alias, the alias aria-hidden; the rung CSS owns which
+  // one the eye sees (the full one at rungs 0 and 1, the alias at rung 2,
+  // the other in the sr-only recipe: 1px, clipped). Exactly one is
+  // rendered, and it reads the API counter.
+  for (let i = 0; i < count; i++) {
+    const pill = pills.nth(i)
+    const status = (await pill.getAttribute('class') ?? '').split(/\s+/).map((c) => STATUS_OF[c]).find(Boolean)
+    expect(status, `pill ${i} names a status`).toBeTruthy()
+    const apiCount = detail.counters[status!]
+    expect(typeof apiCount, `pill ${i} (${status}): the run's counter is a number`).toBe('number')
+    const rendered = await pill.evaluate((el) =>
+      Array.from(el.querySelectorAll<HTMLElement>('.tsc-full, .tsc-compact'))
+        .map((f) => {
+          const cs = getComputedStyle(f)
+          return { kind: f.classList.contains('tsc-full') ? 'full' : 'compact', text: f.textContent ?? '', w: f.getBoundingClientRect().width, cs }
+        })
+        .filter((f) => f.cs.display !== 'none' && f.cs.clipPath === 'none' && f.cs.visibility !== 'hidden' && f.w >= 4)
+        .map((f) => ({ kind: f.kind, text: f.text })),
+    )
+    expect(rendered, `pill ${i}: exactly one rendered figure at rung ${rung} (a 1px sr-only clip-box is NOT a rendered figure)`).toHaveLength(1)
+    expect(rendered[0]!.kind, `pill ${i}: the rendered figure is the ${rung === 2 ? 'compact alias' : 'full numeral'} at rung ${rung}`).toBe(rung === 2 ? 'compact' : 'full')
+    expect(rendered[0]!.text, `pill ${i} (${status}): the rendered figure reads the API counter ${apiCount}`).toBe(rung === 2 ? compactOf(apiCount) : apiCount.toLocaleString('en-US'))
+    // the full figure always carries the API counter (sr-only at rung 2,
+    // still attached and still read)
+    await expect(pill.locator('.tsc-full'), `pill ${i}: the full figure carries the API counter`).toHaveText(apiCount.toLocaleString('en-US'))
+  }
+  // the owner's exact case shape (fix-mobile-parity-2, report 2): a
+  // status UNDER 10k never truncates, whatever the rung; Σ over 10k
+  // truncates only on the compact rung
+  const failed = detail.counters.failed ?? 0
+  expect(failed, 'the fixture keeps failed under 10k').toBeLessThan(10000)
+  await expect(row.locator('.pill.failed .tsc-compact')).toHaveText(failed.toLocaleString('en-US'))
+  expect((detail.counters.total ?? 0), 'the fixture keeps Σ over 10k').toBeGreaterThanOrEqual(10000)
+  await expect(row.locator('.pill.total .tsc-compact'), 'the Σ alias is the truncated figure').toHaveText(compactOf(detail.counters.total))
 
   expect(failures, 'pills cell: zero failed fetches').toEqual([])
   await context.close()

@@ -427,7 +427,7 @@ web/src/composables/useScrollFold.ts   # landed unzoned by fix-mobile-parity-2 (
 web/src/composables/useStickyColumns.ts
 web/src/composables/useUserPref.ts
 web/src/styles/fonts.css
-web/src/docs-links.ts
+web/src/docs-links.ts   # the docs link registry: no zone's; edited ONCE outside this change by fix-web-red-set's lane U (the named exception below the OUT block)
 web/src/shims-vue.d.ts
 web/src/vite-env.d.ts
 ```
@@ -478,6 +478,18 @@ migration needs to touch an `OUT` file (for example a shared `lib/`
 helper), the lane stops and the file moves into its bucket by a spec
 update to this file. That is the "orphan" rule: no file is silently
 ownerless.
+
+THE NAMED EXCEPTION (openspec fix-web-red-set, task 11, lane U,
+2026-11-30): `web/src/docs-links.ts`, an `OUT` file, was edited by the
+sweep's own lane, not by a zone migration. Its row "one registry entry
+per guides page" (`web/tests/docsLinks.spec.ts`) was red because four
+guides pages (`metrics`, `quality-gates`, `spaces`, `web-navigation`;
+landed `de86035b` and `6da3ddfa`) had no entry while no bucket owned the
+registry; the lane added the four, each with the page's route and title.
+The file stays `OUT` (the registry is no zone's: a UI surface that
+deep-links a page edits it, and a later change gives it a bucket by a
+spec update to this file if one opens). This paragraph is the record the
+orphan rule asks for, never a silent edit.
 
 ## Phase F
 

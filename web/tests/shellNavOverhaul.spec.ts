@@ -21,6 +21,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NDropdown, NSelect } from 'naive-ui'
+import { waitForFact } from './helpers/stableFact'
+import { usePrefsStore } from '@/stores/prefs'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -132,32 +134,37 @@ describe('blocker #1 — every Settings entry point carries the current project'
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 231):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '/settings?project=demo' to be '/settings?project=beta' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('no route project: the remembered (known) LAST project rides the href', async () => {
+  it('no route project: the remembered (known) LAST project rides the href', async () => {
     setRoute('space', { spaceId: 's1' })
-    localStorage.setItem('testorama.lastProject', 'beta')
     // the memory must be a KNOWN project (a stale one is skipped, below)
     projectRows = [
       { id: 'demo', name: 'Project demo', createdAt: 1, testruns: 3 },
       { id: 'beta', name: 'Beta', createdAt: 2, testruns: 0 },
     ]
+    // the memory is the prefs store's device-bucket record (R1, since
+    // 01082288: App.vue:268 reads prefsStore.lastProject; the legacy
+    // testorama.lastProject key was migrated once at the module's boot
+    // and is never read again), written the way App.vue writes it on
+    // every project entry
+    usePrefsStore().setLastProject('beta')
     const w = await mountApp()
-    expect(settingsHref(w).attributes('href')).toBe('/settings?project=beta')
+    await waitForFact('the Settings href carries the remembered project', () =>
+      expect(settingsHref(w).attributes('href')).toBe('/settings?project=beta'))
     w.unmount()
-    // and without a memory, the first known project (never a bare push)
-    localStorage.removeItem('testorama.lastProject')
+    // and without a memory (the record gone from the device bucket), the
+    // first known project (never a bare push): a fresh store re-points
+    // the engine at the prepared world through reboot (prefs.ts)
+    setActivePinia(createPinia())
+    localStorage.removeItem('testorama.prefs.v1:device')
+    usePrefsStore().reboot()
     projectRows = [
       { id: 'alpha', name: 'Alpha', createdAt: 1, testruns: 0 },
       { id: 'beta', name: 'Beta', createdAt: 2, testruns: 0 },
     ]
     // a fresh store: the first mount already loaded (and cached) its list
-    setActivePinia(createPinia())
     const w2 = await mountApp()
-    expect(settingsHref(w2).attributes('href')).toBe('/settings?project=alpha')
+    await waitForFact('the Settings href carries the first known project', () =>
+      expect(settingsHref(w2).attributes('href')).toBe('/settings?project=alpha'))
     w2.unmount()
   })
 

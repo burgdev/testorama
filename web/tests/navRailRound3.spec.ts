@@ -114,18 +114,17 @@ describe('the selector trigger joins the one-line grid (the x30/cx42 defect)', (
     expect(sel).toContain('--n-padding-single-left: 0px')
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 135):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '.n-base-selection-label), so the\n * …' to contain '.n-base-selection-placeholder', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('source: the label AND the placeholder carry the whole 6px inset (16 − 2 wrap − 8 sidenav)', () => {
-    const block = AppSource.slice(AppSource.indexOf('.n-base-selection-label),'))
+  it('source: the label AND the placeholder carry the whole 6px inset (16 − 2 wrap − 8 sidenav)', () => {
+    // the rule at App.vue:1557, LINE-ANCHORED through the file's cssBlock
+    // (openspec fix-web-red-set, lane U: the old unanchored indexOf for
+    // the selector's tail matched the theme-override comment at :609
+    // first, since 32bc56bc, and read a comment as the rule)
+    const block = cssBlock(AppSource, '.space-select-control :deep(.n-base-selection .n-base-selection-label),')
     expect(block).toContain('padding-inline-start: 6px')
     // BOTH paths: an unselected rail (no space in scope) reads the
     // placeholder — it must sit on the same 16px column as a selected
     // trigger's glyph
-    expect(block.slice(0, block.indexOf('}'))).toContain('.n-base-selection-placeholder')
+    expect(block).toContain('.n-base-selection-placeholder')
   })
 
   it('dom: the expanded trigger renders the mark through the shared SpaceGlyph grammar', async () => {
@@ -144,17 +143,18 @@ describe('the state-constant rows (the 4.5px climb + the tail’s 8px ride)', ()
     expect(brand).toContain('padding: 6px 8px')
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 136):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '\n.nav-info-tip {\n display: block;\…' to contain 'position: absolute', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('source: the mini info button grows its row back to the one row height (4px block margins)', () => {
+  it('source: the mini info button grows its row back to the one row height (4px block margins)', () => {
     const btn = cssBlock(InfoSource, '.nav-info-btn {')
     expect(btn).toContain('margin-block: 4px')
     expect(btn).toContain('margin-inline-start: 4px')
-    // and the tip keeps the overlay law (never a flow child)
-    expect(cssBlock(InfoSource, '.nav-info-tip')).toContain('position: absolute')
+    // and the tip keeps the overlay law through the ENGINE (S6b, since
+    // 635e4877): TorPopover owns the surface and the reveal (its own
+    // layer container under body, NavInfoItem.vue:79 to :112), the tip
+    // is the popover's slot CONTENT, and nothing positions it locally
+    expect(InfoSource).toMatch(
+      /<TorPopover\b[\s\S]*?trigger="hover-click"[\s\S]*?kind="dialog"[\s\S]*?placement="right-end"[\s\S]*?>[\s\S]*?data-testid="nav-build-tip"[\s\S]*?<\/TorPopover>/,
+    )
+    expect(cssBlock(InfoSource, '.nav-info-tip')).not.toMatch(/position:/)
   })
 
   it('dom: the tail keeps the same row count and the info row mounts in both states', async () => {

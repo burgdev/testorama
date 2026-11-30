@@ -19,7 +19,10 @@
  *
  * Keys name the UI surface (screen or hint), not the docs page: a page
  * can move tabs without touching the UI, and a surface switches pages
- * in one line here.
+ * in one line here. The few guides pages no surface names yet are
+ * keyed by their subject (the deep-link contract is page for page:
+ * tests/docsLinks.spec.ts); a surface that links one renames its key
+ * here, never a raw href.
  */
 export const DOCS_LINKS = {
   // Get started
@@ -40,6 +43,14 @@ export const DOCS_LINKS = {
   // result links to its "Add the detector to a policy" section)
   jsDetectors: '/guides/js-detectors/',
   tui: '/guides/tui/',
+  // the guides pages no surface names yet (openspec fix-web-red-set,
+  // task 11: the deep-link contract holds page for page). Titles:
+  // "Metrics", "Quality gates", "Spaces and virtual projects",
+  // "Web navigation: open, Back, Esc"
+  metrics: '/guides/metrics/',
+  qualityGates: '/guides/quality-gates/',
+  spaces: '/guides/spaces/',
+  webNavigation: '/guides/web-navigation/',
   // Send results
   sendResults: '/send-results/',
   sendResultsCli: '/send-results/cli/',
