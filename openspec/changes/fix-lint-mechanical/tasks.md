@@ -78,12 +78,28 @@ and is better described.
       false comment outside the move's range (ui.go:41 to :44); both
       folded by the master as that re-review wrote them. THE OPUS
       REVIEW IS OWED on the record against _work/briefs/spec-review-lint-debt.md.)
+
+      (THE SONNET REVIEW OF RECORD, 2026-11-30 09:00 (sonnet tier, after
+      the quota): every count matched the JSON (the 319 class total, the
+      per-zone totals and files, the 53 keys); the plainBackend move right
+      with a scratch deletion failing just build thin as its proof; all of
+      staticcheck in scope; the baseline route sound; the delta the main
+      block plus one sentence and scenario. FIX-FIRST on three items,
+      folded by the master at ced925e1: the SA9009 line at
+      internal/plugin/protocol.go:29 REWORDED, never closed (closing the
+      space would add a second go:generate directive running a command
+      named renders); internal/triage/defects.go:540 named as the
+      anatomy's task 2.B's, wave 3's residue; THE BOX restated, the race
+      battery's measurement landed at RACE_P 5. A fresh sonnet re-review
+      of the fold was taken (2026-11-30: both folds faithful, six small
+      leftovers folded at this commit); the spec debt of this change is
+      CLOSED on the sonnet tier.)
 - [ ] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
       Z2 the test files; design 4.1 and 4.2; two lanes, file-disjoint,
       each in its own worktree). THE START (design 5, THE BOX): this
       wave starts when the master's note on this task names the moment
-      the measurements' last reading was recorded; until then no lane
-      starts, not even an inner loop. ZONE Z1 (11 findings, 9 files):
+      it starts, no reading of the fixture and no measurement holding the
+      box; until then no lane starts, not even an inner loop. ZONE Z1 (11 findings, 9 files):
       `routes_snapshot.go` 2, `routes_reports.go` 2, `handlers.go`,
       `routes_remoteimport.go`, `tus.go`, `routes_oidc.go` (`sameOrigin`: the superseded
       origin check, deleted with its comment, a call never restored),

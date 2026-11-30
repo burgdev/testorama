@@ -91,12 +91,15 @@ backticks, and is better described.
       to nine files and 25 findings, storage_v2_test.go live in Z7 (the
       fixture lists it NOT ROUTED); M-R5's grep taught the closure form;
       THE BOX restated, the race battery's measurement landed. A fresh
-      sonnet re-review of the fold is owed.)
+      sonnet re-review of the fold was taken (2026-11-30: both folds
+      faithful, six small leftovers folded at this commit); the spec debt
+      of this change is CLOSED on the sonnet tier.)
 - [ ] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
       Z2 the test files; design 4.1 and 4.2; two lanes, file-disjoint).
       THE START (design 5, THE BOX): this wave starts when the master's
-      note on this task names the moment the measurements' last reading
-      was recorded; until then no lane starts, not even an inner loop.
+      note on this task names the moment it starts, no reading of
+      the fixture and no measurement holding the box; until then no lane
+      starts, not even an inner loop.
       ZONE Z1 (13 findings, 9 product files): `routes_templates.go`
       (`:630` a `rows.Err` check with its test or reason; two rows sets
       deferred), `server.go` (two `%w`), `routes_storage.go` (two

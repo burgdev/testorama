@@ -413,7 +413,7 @@ Three or more: `internal/auth/middleware_test.go` 17, `oidc_rs.go` 15,
 `internal/ingest/profile_harness_test.go` 3 (HELD),
 `internal/ops/usage_perf_test.go` 3 (HELD), `internal/reports/synthesize_result_test.go`
 3, `internal/config/vars.go` 3, `internal/db/specimen_v2_evidence_test.go`
-3, `internal/db/storage_v2_test.go` 3 (HELD), `internal/db/milestones.go`
+3, `internal/db/storage_v2_test.go` 3 (LIVE in Z7, not held), `internal/db/milestones.go`
 3, `internal/metrics/extract.go` 3. Two each: `internal/auth/auth_pen_test.go`,
 `internal/plugin/dispatch_test.go`, `internal/apiversion/apiversion_test.go`,
 `internal/ingest/gates.go`, `internal/metrics/parse.go`,
@@ -504,7 +504,7 @@ fixture is not using.
    `t.Cleanup(func() { d.Close() })` form, fourteen sites in design
    3.1); the reviewer re-plants both forms (the sonnet review of
    record, 2026-11-30),
-   zero hits, recorded; the reviewer re-plants one. The lane answers for
+   zero hits, recorded; the reviewer re-plants both forms. The lane answers for
    a refusal, never lowers the copy by hand.
 4. The gate: `LINT_BASELINE=$TMPDIR/fix-lint-resources-baseline.txt just check`.
 5. THE EVIDENCE: the copy's diff against the committed file, every line a
@@ -560,8 +560,7 @@ from its first fix; the rule working, never a reason to edit the file.
   matched against
   `^[[:space:]]*[A-Za-z_.()[\],*]+\.Close\(\)[[:space:]]*(//.*)?$` and
   `\{[[:space:]]*[A-Za-z_.()]+\.Close\(\)[[:space:]]*\}` (both forms),
-  `^[[:space:]]*[A-Za-z_.()[\],*]+\.Close\(\)[[:space:]]*(//.*)?$`,
-  zero hits, recorded; the reviewer re-plants one. The lane reads the
+  zero hits, recorded; the reviewer re-plants both forms. The lane reads the
   gosec keys' numbers before and after on the copy.
 - M-R6 THE COMMITTED FILE IS UNCHANGED BY THE LANE: `git status` shows
   it untouched; the gate's verdict line names the copy.
