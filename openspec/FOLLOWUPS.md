@@ -1031,7 +1031,7 @@ touches no finding of that audit. Behind the open tasks.
 
 ## The web red set is quarantined (244 tests under fix-web-red-set); what the sweep owes, by cause
 
-Landed `bb82dc29` (2026-11-29): 244 tests in 45 files under the Owner
+Landed `bb82dc29` (2026-11-29): 244 tests in 44 files under the Owner
 `fix-web-red-set`, each with its first error line as the Reason; the
 checker counts 247 with the three journeys' own. The slice fails no test
 (266 files, 3560 tests pass, 244 expected failures) and exits 1 on NINE

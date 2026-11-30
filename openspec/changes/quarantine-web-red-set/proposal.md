@@ -226,7 +226,7 @@ view zone in the sweep's own spec.
 THE RENDERING OF TITLES: a test's title is quoted as the log prints it,
 `describe > test`, with the describe separator (an em-dash in the
 source) rendered here as a comma by the copy law, and a literal tab in
-one title rendered `\t`; the file and the test's own title identify
+one title rendered as a space; the file and the test's own title identify
 each row.
 
 ### A. The per-file counts (47 files, 249 tests)
@@ -280,6 +280,8 @@ each row.
 | `spaceMarkLetter.spec.ts` | 1 | C | A 1 |
 | `testRunReport.spec.ts` | 14 | B | A 12, S1 1, S2 1 |
 | `virtualProjectsSpaceBinding.spec.ts` | 1 | C | S2 1 |
+
+THE HEAD READING (`197c6946`, `qwr-vitest-head.log`: `Tests 245 failed`, `Test Files 45 failed`): four rows green and never annotated (67, 105, 106, 221) and row 107 lifted at the landing; the quarantined set is 244 tests in 44 files, the table above less `caseCollab.spec.ts`, `defectsWorkflows.spec.ts` and `detectionPolicyForm.spec.ts`, and `reportV3List.spec.ts` at 10.
 
 ### B. The enumerated tests (249)
 
@@ -351,7 +353,7 @@ each row.
 | 64 | `boardWidgetView.spec.ts` | the inherited URL filter grammar (§5.2) > ?v.*, ?filter, ?from/&to compose into the widget request (pinned AND quick AND ad-hoc) | A |
 | 65 | `boardWidgetView.spec.ts` | the inherited refresh cadence (?refresh=) > re-fetches the widget on the timer (the URL token overrides the doc default; a change re-arms) | A |
 | 66 | `boardWidgetView.spec.ts` | B1B-08 (fix-b1b-musts): the bare error states carry the design tokens > the not-found/loading states are token-styled AND centered in the embed viewport (no chrome) | A |
-| 67 | `caseCollab.spec.ts` | the case detail header owns responsibility (task 2.2 after fix-case-view) > performs the one-click assign-me from the header | A |
+| 67 | `caseCollab.spec.ts` | the case detail header owns responsibility (task 2.2 after fix-case-view) > performs the one-click assign-me from the header | A (LIFTED AT HEAD `197c6946`: green in the HEAD run, never annotated; a toast read at an instant, the sweep's, L1) |
 | 68 | `caseShellParity.spec.ts` | the split (the shared useSplitWidth model, the report's law) > the divider wears the bounds triad; ←/→ step ±32px, Home/End the bounds, keys persist | A |
 | 69 | `caseShellParity.spec.ts` | the split (the shared useSplitWidth model, the report's law) > a pointer drag persists on RELEASE only; the stored pick survives a remount | A |
 | 70 | `caseShellParity.spec.ts` | the split (the shared useSplitWidth model, the report's law) > double-click resets to the default AND FORGETS the stored pick (it follows the pane again) | A |
@@ -389,8 +391,8 @@ each row.
 | 102 | `defectsSuggestionLifecycle.spec.ts` | SuggestionOverview (the sticky dismiss ledger + the reopen) > renders the split lineage and the fold redirect | T |
 | 103 | `defectsSuggestionLifecycle.spec.ts` | SignatureTab claimed shapes (the fingerprint registry) > lists the claimed shapes with provenance (never the defect’s own) | T |
 | 104 | `defectsSuggestionLifecycle.spec.ts` | SignatureTab claimed shapes (the fingerprint registry) > removes a claim through the two-step verb and reports the split | T |
-| 105 | `defectsWorkflows.spec.ts` | the T2 strips (exact §1.3 copy, the V3 words) > #1 confirm-as-new: T2 over one occurrence, T0 at one | A |
-| 106 | `defectsWorkflows.spec.ts` | the T2 strips (exact §1.3 copy, the V3 words) > #2 merge: the old callout became the strip; the toast offers Broaden pattern | A |
+| 105 | `defectsWorkflows.spec.ts` | the T2 strips (exact §1.3 copy, the V3 words) > #1 confirm-as-new: T2 over one occurrence, T0 at one | A (LIFTED AT HEAD `197c6946`: green in the HEAD run, never annotated; a toast read at an instant, the sweep's, L1) |
+| 106 | `defectsWorkflows.spec.ts` | the T2 strips (exact §1.3 copy, the V3 words) > #2 merge: the old callout became the strip; the toast offers Broaden pattern | A (LIFTED AT HEAD `197c6946`: green in the HEAD run, never annotated; a toast read at an instant, the sweep's, L1) |
 | 107 | `detectionPolicyForm.spec.ts` | the older spelling > read-only in product words until the dialog's confirm PUTs the server's recipe | A (LIFTED AT NO SHA: a load-dependent toast read, red in 1 of 5 readings and green in 3 after-state readings of identical code; ledgered to the sweep as a flake that must wait on a stable fact, L1) |
 | 108 | `docsLinks.spec.ts` | docs link registry (redo-docs task 13) > one registry entry per guides page (the deep-link contract) | A |
 | 109 | `echartsCore.spec.ts` | chart theme flip (echartsCore + useChartTheme) > useChartTheme registers the themes ON SETUP (not only on flip) | P |
@@ -505,7 +507,7 @@ each row.
 | 218 | `reportV3List.spec.ts` | item 8, the flat view: per-case rows + the full-ID subtitle > the Retry quick filter reads the CASE level: only retried cases survive | S1 |
 | 219 | `reportV3List.spec.ts` | item 8, the flat view: per-case rows + the full-ID subtitle > the pager walks the COLLAPSED rows in flat mode (1/2, not 1/4) | S1 |
 | 220 | `reportV3List.spec.ts` | item 7, settle safety (review round) > a hide DURING a pending settle drops the timer: no refetch against the hidden run | S1 |
-| 221 | `reportV3List.spec.ts` | item 7, settle safety (review round) > an SSE BURST coalesces into ONE settle: one list refetch, one tree re-read | A |
+| 221 | `reportV3List.spec.ts` | item 7, settle safety (review round) > an SSE BURST coalesces into ONE settle: one list refetch, one tree re-read | A (LIFTED AT HEAD `197c6946`: green in the HEAD run, never annotated; a call count after a fixed sleep, the sweep's, L1) |
 | 222 | `reportV3List.spec.ts` | item 7, settle safety (review round) > selection survives a re-sort that MOVES the selected row (flat) | S1 |
 | 223 | `reportV3List.spec.ts` | item 2, tab-data edges (review round) > a clean run (no failures) settles the tabs: NO defects/attachments fetch, honest notes, no badges | A |
 | 224 | `reportV3List.spec.ts` | item 2, tab-data edges (review round) > a LATE defects response never clobbers the next run’s tabs (seq guard) | A |
@@ -575,3 +577,5 @@ are not: `reportV3List.spec.ts` 3 and `defectsWorkflows.spec.ts` 5
 | 20 | `:7424` | `defectsRunsPolish.spec.ts` | → expands a collapsed group and walks into its rows; → on a row opens its disclosure | `TypeError: Cannot read properties of undefined (reading 'query')` | row 97 |
 | 21 | `:7448` | `defectsRunsParity.spec.ts` | the retry law renders identically: the attempt list carries per-attempt match flags | `TypeError: Cannot read properties of undefined (reading 'query')` | row 96 |
 | 22 | `:7472` | `scrollLaw.spec.ts` | the report renders the two-panel grid with its own scrolling columns | `Error: Missing required param "spaceId"` | row 230 |
+
+THE ENDS AT THE LANDING: ended at the eleven teardowns of `reportV3List.spec.ts` (`qwr-exp2`: the file reads no Errors line), rows 2 to 8 and 10; ended with no edit in their file, rows 13, 14, 17, 18, 19 (`defectsWorkflows.spec.ts`, green at HEAD); ledgered to the sweep, rows 1, 9, 11, 12, 15, 16, 20, 21, 22 (`fix-web-red-set` design 3), of which 15 and 16 ended at `c44d5092`.

@@ -221,8 +221,23 @@ skill-links check), in the web gates (`just check web`, Tier 3's
 `_web-test`), and in the committed-tree battery; it fails on an
 annotation without its reason or its
 owner, and counts them; the quarantined journey at
-`web/tests/journey/audit-cells.e2e.ts:456` carries both, and fails by
+`web/tests/journey/audit-cells.e2e.ts:476` carries both, and fails by
 name the day it passes.
+
+A bulk quarantine is a dated, owned list that only shrinks. When a
+suite carries more reds than one change can disposition one by one,
+each red may take the quarantine form above with ONE owner, the change
+that will sweep them, on three bounds: the list of the quarantined
+tests is printed in the change's proposal (file and title, with each
+test's first error line), and only tests on it carry that owner; no
+new entry joins the list (a red found later gets its own disposition
+by its cause); the count only falls, since the form lifts itself the
+day the test passes, and the owner change cannot archive while one
+remains. The cost is recorded: an expected failure also passes on a
+NEW failure mode, which is why every Reason line carries the error the
+quarantine was placed for, and the sweep compares before it lifts.
+Precedent: `openspec/changes/quarantine-web-red-set` (244 tests, 44
+files, the reading at `197c6946`, 2026-11-29).
 
 ## The load contract
 

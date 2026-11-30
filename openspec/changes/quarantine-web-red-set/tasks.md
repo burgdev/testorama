@@ -27,6 +27,17 @@ its paragraph in it.
       review: sonnet. ORACLE: the review record; `npx --no-install
       openspec validate quarantine-web-red-set --strict` passes. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, four items, the larger being the twenty-two unhandled errors, ten of them from passing tests, folded in one round; a fresh fallback re-review APPROVED every item folded with its meaning intact. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-2.md and spec-rereview-gates-2.md.)
 
+      (THE FALLBACK REVIEW OF RECORD, 2026-11-30, Claude's five-hour limit
+      being spent until 04:00: every ruling CONFIRMED from the runner's
+      own source (the self-expiry at chunk-artifact.js:3040; the
+      teardowns by onTestFinished; the it.each split a form fix; the
+      nine's hand-off complete; the delta ADDED only). FIX-FIRST on
+      three items, folded by the master: the appendix amended as its
+      own design required (rows 67, 105, 106 and 221 lifted at HEAD,
+      never annotated; the HEAD reading under table A; one title rendered
+      as a space); the file count 44, not 45, in the ledger and in task
+      5's draft; the twenty-two errors' ends written under table C. The
+      opus confirmation is OWED on the record at 04:00.)
 - [x] 1. THE HEAD RUN, AND THE LIST DATED (zone W1, read-only in this
       task): a `git archive` clone of HEAD under `$TMPDIR`, the web
       dependencies installed offline, `just _web-vitest` over the
@@ -109,7 +120,7 @@ its paragraph in it.
       the checker's count line in the after run information only (it
       counts every owner and may lawfully rise).
 
-- [ ] 5. THE STRATEGY PAGE (zone D2, FOURTH in the page's order, design
+- [x] 5. THE STRATEGY PAGE (zone D2, FOURTH in the page's order, design
       6: after `fix-lint-gate`, `fix-race-battery-shape` and
       `fix-load-class-reds` have landed their paragraphs in the same
       file): the L7 paragraph of design 7, verbatim, with the
@@ -121,8 +132,11 @@ its paragraph in it.
       (landed `91c6928c`), race battery, load-class, then this
       paragraph FOURTH; it lands when the page's turn comes. The text
       is design 7 VERBATIM with one change, the precedent: "244 tests,
-      45 files, the reading at `197c6946`, 2026-11-29"; the short form
+      44 files, the reading at `197c6946`, 2026-11-29"; the short form
       the implementer drafted dropped bound 2's rule and is not used.)
+
+      (DONE 2026-11-30: the paragraph is in the page under L7, design 7 verbatim, its precedent the landed set (244 tests, 44 files, the reading at 197c6946, 2026-11-29); the page's L7 precedent citation corrected from a blank line to the test.fail at :476.)
+
 - [x] 6. THE CODE REVIEW AND THE LANDING. A fresh-context sonnet code
       review by mutation (task 4's four mutants replanted by the
       reviewer, at least two of them): the diff touches only the
@@ -172,7 +186,7 @@ its paragraph in it.
       empty manifest") STAYS OWED: the slice exits 1 on the nine
       errors until the sweep ends them. THE SONNET REVIEW IS OWED on
       the record.)
-- [ ] 7. THE NEXT CHANGE OPENED (the master's record, no file in this
+- [x] 7. THE NEXT CHANGE OPENED (the master's record, no file in this
       zone): `openspec/changes/fix-web-red-set/` starts from the
       proposal's Follow-ups: the lanes A and B with the appendix's per
       file lane column, the 22 lane C files assigned by view zone, the
@@ -183,3 +197,5 @@ its paragraph in it.
       its proposal citing this appendix; its tasks name the lanes and
       their files; `npx --no-install openspec validate fix-web-red-set
       --strict` passes once its spec is written.
+
+      (DONE 2026-11-30: the oracle met as the fallback review of record read it: the directory openspec/changes/fix-web-red-set/ exists with its spec approved through a review of record and five re-reviews, the proposal cites this appendix, lanes U, H and X are named, validate passes; lane X landed at c44d5092.)
