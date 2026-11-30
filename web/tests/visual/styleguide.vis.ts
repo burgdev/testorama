@@ -18,15 +18,22 @@ import { BASE } from './helpers'
 
 /** the S2 sections + S3's card section (S-N/S-L append theirs —
  *  the glob is the registry; this list is the deterministic
- *  enumeration of TODAY's) */
+ *  enumeration of TODAY's) + the anatomy's six (add-ui-page-anatomy,
+ *  task 1.1: their twenty-four baselines are the first of new files) */
 const SECTIONS = [
   { id: 'TorCopyButton', testid: 'sg-section-tor-copy-button' },
+  { id: 'TorDetailHeader', testid: 'sg-section-tor-detail-header' },
   { id: 'TorEntityId', testid: 'sg-section-tor-entity-id' },
   { id: 'TorEntityIdCard', testid: 'sg-section-tor-entity-id-card' },
+  { id: 'TorFilterBar', testid: 'sg-section-tor-filter-bar' },
+  { id: 'TorListRow', testid: 'sg-section-tor-list-row' },
   { id: 'TorLoadMore', testid: 'sg-section-tor-load-more' },
   { id: 'TorMetaLine', testid: 'sg-section-tor-meta-line' },
   { id: 'Motion', testid: 'sg-section-motion' },
+  { id: 'TorPageHeader', testid: 'sg-section-tor-page-header' },
+  { id: 'TorPaneHeader', testid: 'sg-section-tor-pane-header' },
   { id: 'TorPopover', testid: 'sg-section-tor-popover' },
+  { id: 'TorSection', testid: 'sg-section-tor-section' },
 ] as const
 
 type Theme = 'light' | 'dark'

@@ -22,7 +22,21 @@ text-opacity ban, the var() hex-fallback ban) — they landed with the
 out-of-zone audit debt LISTED on the owning slices' known files
 (shrink-only), so those zones' lanes burn it down; see the gate's
 closeout block for the exact scope and the [audit chapter](styleguide/audit.md)
-for the laws, the waiver licence and the standing suite's tiers.
+for the laws, the waiver licence and the standing suite's tiers. The
+anatomy's laws (add-ui-page-anatomy, L26 to L36) run BESIDE that loop,
+never in it: scoped to the migrated views (`designLaw/migratedViews.ts`,
+a list that only grows), over each migrated view's reach (its own file
+and its zone's components, minus the kept files), with zero violations,
+no known entries and no waivers: one header per migrated routed view
+(L26), no hand page-title rule outside `ui/` (L27), every `TorFilter`
+inside a `TorFilterBar` (L28) and at most one per bar (L29), list rows
+are `TorListRow` and no host sets a row's height (L30), a
+`TorDetailHeader` passes its entity id (L31), section headings are
+`TorSection` (L32), at most one `TorToolbarMore` per header (L33), the
+count line comes from the header's `count` prop (L34), one
+`TorEmptyState` per pane and no prose empty paragraph (L35), and the
+status word is the lowercase palette word outside the two named parity
+sites (L36).
 
 ## The tier model (one direction of dependency)
 
@@ -88,6 +102,12 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorCollapsible.vue` | [TorCollapsible](styleguide/TorCollapsible.md) | the one fold (titled, count badge, inert when closed) |
 | `ui/TorInlineForm.vue` | [TorInlineForm](styleguide/TorInlineForm.md) | the one inline-form well (audit I3: the duplicated `.form/.f/.in/em` family, muted-on-fill and opacity-hint debt closed at the root) |
 | `ui/TorCodeEditor.vue` | [TorCodeEditor](styleguide/TorCodeEditor.md) | the one code editor (CodeMirror 6 over untrusted text: parsed and linted, never evaluated in the browser; the JS detector authoring GUI's field) |
+| `ui/TorPageHeader.vue` | [TorPageHeader](styleguide/TorPageHeader.md) | the page title rule (the List master's header: the h1, the count line through one pluralize helper, the actions, the one-line description) |
+| `ui/TorPaneHeader.vue` | [TorPaneHeader](styleguide/TorPaneHeader.md) | the pane heads' title rules (the two-row Workspace head at level 1, the level-2 pane and Settings topic heading) |
+| `ui/TorDetailHeader.vue` | [TorDetailHeader](styleguide/TorDetailHeader.md) | the detail heads (the back link, the title, the id chip, the status chip, the meta line, the tabs) |
+| `ui/TorFilterBar.vue` | [TorFilterBar](styleguide/TorFilterBar.md) | the hand filter rows (search, quick, status in the report's order; one `TorFilter` per bar) |
+| `ui/TorListRow.vue` | [TorListRow](styleguide/TorListRow.md) | the thirteen native row tags of the nine row files (a slot container: the host's order, the host's lines, both heights stated) |
+| `ui/TorSection.vue` | [TorSection](styleguide/TorSection.md) | the uppercase eyebrow section cards (one heading case, the count badge, the rule between sections) |
 
 The layer stack (`ui/layers.ts`) and the router binding
 (`composables/useLayerRouter.ts`) are documented in the
@@ -117,6 +137,22 @@ adds files and edits no shared one.
 - **The fact line**: `TorMetaLine` — a typed "·" is a violation.
 - **The split**: `TorSplitDivider` (the one split; S7 relocated it
   from `report/`).
+- **The page anatomy** (add-ui-page-anatomy; DESIGN.md's "Page anatomy"
+  section): four archetypes, each a fixed order of these primitives, so
+  parity is a checklist on a screenshot. **List**: `TorPageHeader` →
+  `TorFilterBar` → the body (a table at 1024 and up, `TorListRow`
+  two-line rows below 1024) → the states of the ladder above. **Workspace**:
+  `TorPaneHeader` level 1 (two rows) → `TorFilterBar` → the `TorListRow`
+  list, `TorSplitDivider`, `TorPaneHeader` level 2 → the detail (a
+  `TorSheet` below 1024). **Detail**: `TorDetailHeader` → the tabs →
+  `TorSection` blocks. **Board**: the tab strip → `TorPageHeader` (no
+  actions: the one Edit is the strip's) → `TorFilterBar` → the grid.
+  **Settings**: `TorPageHeader` (the page name) → the scope switch → the
+  sub-nav → `TorPaneHeader` level 2 (the topic) → `TorSection`
+  sub-sections. The count line comes from the header's `count` prop
+  (the total first, then the breakdown); the status word is the
+  lowercase palette word on every chip; the copy reads "test runs" and
+  "test cases" in two words.
 
 ## The plugin state chips (the detection policy)
 
