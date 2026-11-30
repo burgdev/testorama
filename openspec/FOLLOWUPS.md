@@ -1263,3 +1263,42 @@ is its zone's, each is owed to its owner:
   `no-results`, which a run detail's verdict can be while `TorStatusChip`
   takes any string: the palette owes both (lane P's step 2 reads the
   chip).
+
+## Lane H's findings, handed to their owners (fix-web-red-set, 2026-11-30)
+
+The helpers lane (task 9) reported these; the master's rulings beside
+them:
+
+- ACCEPTED, converted outside the named lines: `defectsWorkflows.spec.ts`
+  `:767` to `:769`, the "#2 merge ... the toast offers Broaden pattern"
+  read, an instant toast read the named sites' twin; the lane's own gate
+  failed on it twice under load, and both its mutants bite
+  (`dv-attached-m1` red, `-m2` passed, `-nowait` red). The file's nine
+  other instant `toastWith` reads (`:336`, `:380`, `:738`, `:873`,
+  `:911`, `:965`, `:1030`, `:1068`, `:1151`, `:1162`) are the same shape
+  and stay **B's** (lane B, task 3). So is `toastWith` (`:315`) reading
+  the active Pinia rather than the mount's, harmless today, a clause 2
+  finding for **B**.
+- **E** (the report, task 8): `reportV3List.spec.ts:529` ("open branches
+  AND the selection survive an SSE tree refresh") never reads the settle
+  it sleeps for, so no mutant can touch it: assert the settle happened.
+  `reportV3List.spec.ts:472` (row 220) is an over-determined negative
+  fact: it passes with the live timer surviving both the hide and the
+  unmount, because the hide's navigation empties the run id the refetch
+  would read. A PRODUCT reading from its diag: the hide lands on the
+  list route with an empty segment (`/testruns//results`), `TestRunReportView.vue:2577`.
+- **C** (the dashboards, task 5): `dashboardsUxOverhaul.spec.ts` row 84's
+  body is unreachable past `:133`: it boots the legacy path, the
+  dashboards routes are space-scoped (`routes.ts:154`), and the board
+  surface renders empty under the spec's `world()` mock; the conversion
+  is hygiene and its two mutants were not run.
+- **D** (the compare, task 6): rows 24 and 27 of
+  `attachmentCompareViews.spec.ts` (`:375`, `:418`) stay annotated with
+  their Reason re-read: the spec reads the retired key
+  `tor.compare-mode.image`, the mode persists through the preferences
+  store (`compareModePrefs.ts:44`).
+- The helper's bound (2000 ms) carries its quiet reading in its comment
+  (10.2 ms median, 16.5 ms worst over 11 runs for the slowest converted
+  fact; the same facts 218 to 431 ms under load). Under a fake clock
+  `vi.waitFor` advances fake time by the poll step on every probe,
+  recorded in the helper.
