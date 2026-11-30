@@ -1665,7 +1665,10 @@ project row and the org row finds the day with no org row, `blob_bytes`
 0, a short-lived form of the same red. BLOCKED, for the owner: should
 a bucket be written in ONE transaction, every row together? It changes
 the rollup's contract (`fix-usage-view-instance-plane`, design 10 item
-3, the question in full).
+3, the question in full). LANDED 2026-11-30 at `14241fb0`
+(`fix-usage-view-instance-plane`, tasks 1 to 4): the reading (X, C3),
+the product stands, the test pinned on the forced rollup state, both
+mutants red at `:942`; the record in the change's tasks.
 
 ## Finished test envs keep their planes alive for the shard's life: the plugin plane by design, the tus pool where Close never ran (2026-11-30)
 

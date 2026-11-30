@@ -252,3 +252,13 @@ testrun and testcase.
       the ledger's `TWO REAL REDS` paragraph gets one line naming the
       change landed and the reading's outcome. ORACLE: the commit's
       file list equals the zones' union; the committed tree re-checked.
+      (LANDED 2026-11-30 at `14241fb0`: the two files by strict pathspec,
+      the zone Z4 test and this directory; the master's verification on
+      the worktree before the commit: the pin green once under race
+      through `just testf` (ok, 35 s), the vocabulary gate at 0 on the
+      added lines, validate valid. The lane gate `just check` on a
+      committed-tree clone runs after the landing, its result in the
+      ledger. THE CHANGE'S RECORD: the test was the stale spec (its
+      instance-plane leg predates the rollup), the product stands; the
+      one-transaction question stays BLOCKED for the owner, design 10
+      item 3.)
