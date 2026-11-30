@@ -1424,3 +1424,17 @@ landed), the clone cut from `git archive`:
   860px column): the same defect's cure, ACCEPTED by the master and the
   sonnet review; a kept file's surface moved pixels, recorded as the
   step's consequence.
+
+## The third quota outage of the night: the five-hour limit again, resets 09:00
+
+At about 06:35 on 2026-11-30 Claude's five-hour limit was spent a second
+time; it resets at 09:00 Europe/Zurich. Two lanes died on arrival and went
+to the GLM fallback under the review-fallback profile: the lint folds'
+third-round confirmation (six items after an opus re-review) and lane U's
+code review by mutation (fix-web-red-set tasks 1 and 11), each recorded on
+the FALLBACK with the opus or sonnet confirmation owed at 09:00. Owed at
+09:00, in order: the sonnet confirmation of lane U's review (the lane lands
+on the fallback's green; the confirmation closes its record); the opus
+confirmation of the lint folds' third round; the lint debt's sonnet-tier
+confirmations (mechanical, resources); the quarantine's opus spec review,
+if its long run has not returned.
