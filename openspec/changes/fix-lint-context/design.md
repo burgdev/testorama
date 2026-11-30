@@ -375,7 +375,9 @@ the session touch's comment (R-LC-2, 3.2). Without this the finding
 moves into `store.go` and the key rises, and `write` refuses the rise.
 THE TESTS (M-C2, M-C3): the key touch is tested like the session touch,
 through a recording seam on `TouchAPIKeyLastUsed` or the `detachedFrom`
-helper's table test, with the mutant recorded.
+helper's table test, with the mutant recorded. The PAT scope monotonicity
+property test walks this middleware: it and the auth suites are
+re-run, and the opus review reads the diff.
 
 ## 4. The zones and their files (from the JSON)
 

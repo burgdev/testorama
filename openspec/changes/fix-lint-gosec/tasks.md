@@ -76,8 +76,8 @@ backticks, and is better described.
       main spec carries the final letters. Folded in a second round and
       proven by diff: three hunks against the context class's corrected
       letter, two against the mechanical class's landed one, the master's
-      own counts the same. THE OPUS REVIEW IS OWED on the record against (taken 2026-11-30, the note below) (taken 2026-11-30, the note below)
-      _work/briefs/spec-review-lint-debt.md.)
+      own counts the same. THE OPUS REVIEW IS OWED on the record against
+      _work/briefs/spec-review-lint-debt.md; taken 2026-11-30, the note below.)
 
       (THE OPUS REVIEW OF RECORD, 2026-11-30, after the quota returned:
       every count matched the JSON to the finding (1258 in 47 keys, the
