@@ -24,6 +24,26 @@ their pids recorded.
       sonnet. ORACLE: the review record; `npx --no-install openspec
       validate fix-load-class-reds --strict` passes. (DONE 2026-11-29, on the FALLBACK: the Claude weekly quota ran out at about 10:30, so the GLM fallback reviewer took the brief; FIX-FIRST, five items, folded in one round; a fresh fallback re-review APPROVED every item folded with its meaning intact. THE OPUS CONFIRMATION IS OWED on the record once the quota returns, 23:00 Europe/Zurich, against the same briefs: _work/briefs/spec-review-gates-2.md and spec-rereview-gates-2.md.)
 
+      (THE OPUS REVIEW OF RECORD, 2026-11-29, after the quota returned:
+      the fallback's approval CONFIRMED in substance (the every-loop
+      mutant with the batch-bound line first; the grandfather clause
+      naming the three race bars; the reproduction with the six heavy
+      packages, a race_slots take and pids; the search mutant a product
+      edit; HEAD re-dated and the sibling widened; the LINT_BASELINE
+      line); the quiet preconditions R6 confirmed (cpuBusy reads
+      /proc/stat over a 200 ms window); the code review's ruled
+      deviations (60 s, 10 s, the comment fix) accepted, their text not
+      yet in the design. FIX-FIRST on five items, all text, folded by
+      the master: the isolation test's figures as built (the job budget
+      twice the wall, the batch bound 10 s); the lost always-on proof of
+      the reference script's 28 patterns said where the design said
+      nothing is weakened; "from this change on" given its referent; the
+      precedent's line; the ledger entry read answered. The reviewer
+      found two drifts in the master's brief (the brief's number, and the
+      isolation test grouped under corpusLimits where it has its own
+      Limits) and read the truth from the files. Counts: 4 requirements,
+      17 scenarios, two deltas, 7 tasks, 6 ticked. A FRESH RE-REVIEW OF
+      THE FOLD is owed.)
 - [x] 1. THE GOLDEN'S CLOCKS, AND ITS SIBLING'S (zone E1,
       `internal/script/engine_test.go`, `TestEngineMatchesSpikeGojaGolden`
       and `TestShuffledSecondPassAgrees`): the per-result wall and the
@@ -53,9 +73,14 @@ their pids recorded.
 
 - [x] 2. THE ISOLATION TEST'S WALL (zone E1, the same file,
       `TestOneSlowResultIsolation`): `Limits{Steps: 50000, ResultWall:
-      30 * time.Second, JobBudget: 30 * time.Second}` (the step budget
-      is the oracle and stays), the batch's two-second runaway guard
-      kept with its margin stated or widened with the same comment, by
+      30 * time.Second, JobBudget: 60 * time.Second}` (the step budget
+      is the oracle and stays; the job budget twice the wall: the slot's
+      deadline is taken at the batch's entry and the wall is armed per
+      result, so at an equal 30 s the every-loop mutant read
+      `slot_deadline`, the lane's reading of 2026-11-29), the batch's
+      two-second runaway guard kept with its margin stated or widened
+      with the same comment (widened to 10 s: at 2 s the battery's 1.52 s
+      left 1.3x), by
       a recorded reading (quiet and under the load class). The
       assertions unchanged: the batch bound, the stats (499 keys, one
       breach, no script error, no missing key), `got[250]` a
@@ -138,11 +163,11 @@ their pids recorded.
       build's name and skips, never passing on the unasserted bar. A
       non-race quiet reading above half the bar is the product's
       problem and goes to its owner as a product fix, never into a
-      wider bar. The clause binds bars added or widened from this
-      change on; the race-build bars already in the tree (importfmt's
+      wider bar. The clause binds bars added or widened from
+      `fix-load-class-reds` (2026-11-29) on; the race-build bars already in the tree (importfmt's
       perf smoke, the srv startup budget, the soaks) are ledgered, not
       swept. Precedent: `TestMessageSearchOwnerShapeEvidence`
-      (`internal/query/fts_test.go`) reads its build from the race pair
+      (`internal/query/fts_test.go:465`) reads its build from the race pair
       (`fts_race_test.go`, `fts_norace_test.go`) and asserts its 100 ms
       bar only where the detector is off. DEVELOPMENT.md gains the
       sentence: read the page before adding a timing bound, a wait, a

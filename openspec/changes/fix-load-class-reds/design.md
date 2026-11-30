@@ -59,7 +59,11 @@ reading (the sweep's quiet time on this box, and the battery's 29.33 s
 for the whole test), the multiple, and what the clock proves (nothing:
 it must never be the thing that ends a result). The regex oracle's own
 test, `TestRegexTimeoutOracle`, pins the DEFAULT match timeout with its
-own `Limits`, so nothing is weakened by the wider figure here.
+own `Limits`, so the regex oracle is not weakened; one incidental
+proof is lost: the golden no longer runs the reference script's 28
+patterns under the production 20 ms, ledgered in `openspec/FOLLOWUPS.md`
+("The reference script's 28 patterns have no gate under the production
+match timeout"), its only cover the on-demand `BenchmarkKeyReference`.
 
 NEVER WEAKER. The assertions are the same four: 1,000 results; every
 key equal to the golden's with no error; the count of mismatches zero;
@@ -112,11 +116,16 @@ budget widened far past it.
 
 THE FIX, shape (a). The test takes `stepOracleLimits`' wall for its
 spinner: `Limits{Steps: 50000, ResultWall: 30 * time.Second, JobBudget:
-30 * time.Second}` (the step budget stays 50,000: it is the oracle),
+60 * time.Second}` (the step budget stays 50,000: it is the oracle; the
+job budget twice the wall: the slot's deadline is taken at the batch's
+entry and the wall is armed per result, so at an equal 30 s the
+every-loop mutant read `slot_deadline`, the lane's reading of
+2026-11-29),
 with the L3 comment stating the readings (a step's quiet cost and its
 cost under the detector, the battery's 1.52 s for the whole test) and
 what the wall proves (nothing). The batch's two-second bound is a
-runaway guard, not the oracle: the lane measures the batch's time
+runaway guard, not the oracle (widened to 10 s by the lane's reading:
+at 2 s the battery's 1.52 s left 1.3x): the lane measures the batch's time
 quiet and under the load class and either keeps it, with its margin
 stated, or widens it with the same comment.
 
@@ -360,9 +369,10 @@ their oracles are met; task 5 waits its turn.
   checks that its comment says so (not red in the gate's log; widened
   by the law's sentence) and that its mutant is a product one.
 - The golden's wider match timeout could be read as a weaker regex
-  oracle: it is not, because `TestRegexTimeoutOracle` pins the default
-  with its own `Limits`, and the soak's precedent says the same in its
-  comment.
+  oracle: the regex oracle is not weaker (`TestRegexTimeoutOracle` pins
+  the default with its own `Limits`), but the always-on proof that the
+  reference script's 28 patterns finish under the production 20 ms is
+  gone; it is ledgered, a gate owed in the engine tests' owner's change.
 - The race pair adds two build-tagged files to one package: a constant
   unused in one build is legal Go; the review checks the constant is
   read by the test and nowhere else.

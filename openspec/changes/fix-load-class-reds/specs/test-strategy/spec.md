@@ -21,7 +21,7 @@ asserted in the build that measures the product, the non-race build,
 and under the race detector SHALL be recorded without assertion: a
 race build measures the detector's overhead, so a bar widened for it
 is an arbitrary number. The clause binds product bars added or widened
-from this change on; the race-build bars already in the tree
+from `fix-load-class-reds` (2026-11-29) on; the race-build bars already in the tree
 (importfmt's perf smoke, the srv startup budget, the soaks) are
 ledgered, not swept. The reading that turns the margin into the
 product's problem (half the bar, quiet, in the non-race build) SHALL
