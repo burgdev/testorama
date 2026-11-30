@@ -43,15 +43,26 @@ words that record a finding are spec content, not paraphrase):
 
 THE READING OF THE TREE (this spec lane, at the head of the worktree):
 
-- Production DOES call `Server.Close`: `cmd/testorama-srv/serve.go:248`
-  runs `srv.Close()` after `httpSrv.Shutdown` (its comment names the
-  live tailer, the SSE bridge, the triage consumer and the tus pool),
-  and `serve.go:169` closes the database by `defer` AFTER it. So the
-  plugin plane's "production never cancels" is not a fact about the
-  process's end: at a graceful stop the plane's drainers and its host
-  are simply never told to settle, and the teardown audit rows and
-  the buffered detector-describe bookings race the database close the
-  same way the test envs' did. The plane's own comments
+- Production and `Server.Close` (opus review round 1, item 1; the
+  source's "production never cancels" is a fact about the plane, not a
+  gap this change closes in production): plugins only start when the
+  server is given a config `Manager` (`routes_plugin.go:637` to
+  `:640`). Only the full server (`internal/commands/full/serve.go:166`
+  to `:169`) passes one, and its stop path (`serve.go:311` to `:317`)
+  returns `httpSrv.Shutdown(...)` and NEVER calls `srv.Close()`.
+  `cmd/testorama-srv/serve.go:248` does call `srv.Close()` after
+  `httpSrv.Shutdown` (with `d.Close` deferred at `:169`), but it passes
+  no `Manager`, so its plane never has a host, audit rows or describe
+  bookings. So the "buffered rows race the database close in
+  production" case exists in neither binary, and this change CLAIMS NO
+  production gain: it is a test-lifecycle change (the planes of every
+  finished env) plus one lawful teardown path on `Close`. Whether the
+  full server's stop path should call `Close` (a production behaviour
+  change) is the owner's question, carried BLOCKED (design 6, Q-E4).
+  `internal/offline/offline.go:382` builds a server with `server.New`
+  and never closes it (`Listener.Close`, `:394` to `:405`, shuts down
+  only the HTTP server): a known site OUTSIDE this change's scope,
+  listed so it is not lost. The plane's own comments
   (`routes_plugin.go:230` "Production (Background context) never
   cancels, so this path is test-lifecycle only", `:292` to `:300`
   `WaitPluginTeardown`, `:360` to `:363`) record the design intent of
@@ -70,26 +81,35 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree):
   and `bootSweepEnv` (`it_security_sweep_internal_test.go:100`, cleanup
   at `:109` to `:113`) close the server; `newAuthEnv`
   (`it_auth_test.go:75` to `:81`) closes the test server and the
-  database and not the server. By a file-level grep at the tree head:
-  71 `httptest.NewServer(` sites in `internal/server/*_test.go`, 46 of
-  them serving a server's `Handler()`; 40 constructions of a server
-  (`server.New`, `server.NewWithOptions`, `NewWithOptions`), 28 of them
-  with no `Close` of that variable seen in their file. Task 1 makes
-  the count exact.
+  database and not the server. By the reviewer's `go/parser` probe at
+  the tree head (round 1, item 5): 71 `httptest.NewServer(` sites in
+  `internal/server/*_test.go`, 46 of them serving a server's
+  `Handler()` and 25 a stub; 42 constructions of a server (`New`,
+  `NewWithOptions`, `NewWithVersions`, qualified or not), 8 closing in
+  their own function, 1 closing by `stopDetServer`, and 33 with no
+  `Close` there. These counts are a SEED, not a bound: task 1 makes the
+  count exact.
 
 ## What changes
 
-1. `Server.Close` settles every plane it started. The plugin plane's
+1. `Server.Close` settles the planes it owns. The plugin plane's
    lifecycle context becomes a child the plane owns: derived from
    `Options.JobsCtx` (nil = Background, as before), cancelled by the
    caller's cancel exactly as before AND by `Server.Close`. `Close`
    then waits, bounded, for `WaitPluginTeardown`'s channel (the
    drainers settled, the generation torn down, the teardown rows
-   written) BEFORE it returns, the same bounded-wait shape as the tus
-   pool's `tusCloseWait`: log and proceed when the bound passes.
-   Production, which calls `Close` at its graceful stop, gains the
-   settle it never had; a process that never calls `Close` keeps its
-   process-exit semantics.
+   written) and for the analytics forward loop BEFORE it returns, the
+   same bounded-wait shape as the tus pool's `tusCloseWait`: log and
+   proceed when the bound passes. The scope is NARROW (review item 2):
+   `Close` cancels and waits for the tus pool, the plugin plane and the
+   analytics forward loop; the jobs registry, the triage consumer and
+   the tracker plane keep the caller-owned lifetime of `JobsCtx`,
+   `TriageCtx` and `TrackerCtx` they have today (deriving them through
+   one helper is a follow-up question, design 6, Q-E5). A config reload
+   racing `Close` starts nothing: the rebuild checks the lifecycle
+   under its mutex (review item 3). A process that never calls `Close`
+   keeps its process-exit semantics, and this change CLAIMS NO
+   PRODUCTION GAIN (see the reading above).
 2. The test env law: every test env's cleanup calls the server's
    `Close` BEFORE the database closes. One shared helper owns the
    order at the inline `httptest.NewServer(srv.Handler())` sites, and
@@ -107,7 +127,7 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree):
 - None.
 
 ### Modified Capabilities
-- `server-ops`: ADDED, "Server.Close settles every plane it started".
+- `server-ops`: ADDED, "Server.Close settles the planes it owns".
 - `test-harness`: ADDED, "Every test env closes its server before its
   database".
 
@@ -119,9 +139,12 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree):
   (`internal/server/*_test.go`, the inline sites) and one new helper
   and one new law test in the same package.
 - No schema, no wire, no web change. No product behavior changes
-  while a server runs; at a graceful stop the plugin host and its
-  processes are reaped before `Close` returns, and the teardown audit
-  rows land before the database closes.
+  while a server runs, and none at a graceful stop of either binary:
+  the full server never calls `Close` (BLOCKED question Q-E4) and
+  `cmd/testorama-srv` runs a hostless plane. Where `Close` runs (every
+  test env), the plugin host and its processes are reaped before
+  `Close` returns and the teardown audit rows land before the database
+  closes.
 - `docs-site/docs/developers/test-strategy.md`: one sentence in the
   environments paragraph, if task 3's inventory shows the page names
   the env helpers (task 3 decides, read first).
