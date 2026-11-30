@@ -258,7 +258,10 @@ closeout is the opus cross-surface pass (task 5).
    6. THE ZONE MAP AND THE WAVE CHECK:
       `openspec/changes/archive/2026-11-24-add-design-system/zones.md`
       gains the anatomy lanes' blocks (design 6's table as `zone`
-      fences: P, A1, A1b, B, A2, C, D, F, E) with the corrections
+      fences: P, A1, A1b, B, A2, C, D, F, E; each block APPENDED after
+      the phase-E buckets, since `reachOf` takes the last block naming a
+      view and an earlier block makes a lane's reach a neighbour's: lane
+      P's step 2, ruling F6) with the corrections
       named (`StorageView.vue` to F, `SpaceView.vue` to F, the root
       `TestRunTable.vue` and `TestRunCard.vue` to A1,
       `MilestonesView.vue` and `milestones/**` to A1b, `Metric*.vue`
@@ -589,7 +592,10 @@ closeout is the opus cross-surface pass (task 5).
    edit mode under the edit bar, as the dashboards spec says); the
    edit surface's own pickers (`DashboardSettingsPanel.vue:151`,
    `WidgetConfigPanel.vue:186`) are L28's licensed sites and are not
-   wrapped (design 9); this reverses add-dashboard-refactoring 4.1
+   wrapped (design 9), and the PENDING third licence,
+   `DashboardFilterBar.vue:429` in `L28_LICENSED_FILES`, is REMOVED in
+   this step's commit (lane P's step 2 left it there until this wrapper:
+   design 2's closing rulings); this reverses add-dashboard-refactoring 4.1
    with the why in the
    report (the 390 cell: the title was the third row and truncated);
    if lane C runs long, step 3 is the first thing the master moves

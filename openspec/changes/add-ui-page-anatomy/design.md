@@ -264,6 +264,27 @@ table whose columns exceed the six names (Test runs' seven). (8)
 (`TorStatusCount.vue:37`) lacks `unstable` and `no-results`, which a run
 detail's verdict can be.
 
+THE SECOND STEP'S RULINGS (lane P's step 2, the laws, 2026-11-30). The
+lane built the eleven scans red-first and met eight places the spec left
+open; the master rules each here, and the opus code review confirms
+before the step lands. (F1) `KEPT_FILES` gains
+`web/src/components/filter/TorFilter.vue`: NotFoundView's zone is S6b
+today, so `filter/**` is its reach, and the primitive renders itself; the
+`ui/` exception's own reason applies. (F2) `L28_LICENSED_FILES` holds a
+third, PENDING entry, `DashboardFilterBar.vue:429`, until lane C's wrapper
+wraps it; lane C removes it in that commit (task 3.C's letter). (F3)
+`TorStatusChip` reads whatever it receives as the palette's key, a
+capitalized word lowercased, an unknown status keeping its raw string:
+ruled into the step as the primitives zone's own file, L36's component
+test demanding it; the fill class follows the same key. (F4) L26's
+"TorResourceState alone" is read strictly: nothing outside the state's
+wrapper chain, one at a time; under a bare count three views would pass
+today on an error-branch state, and they do not. (F5) `missingSince`
+passes a rename, one path gone and one added, its reason in the message.
+(F7) The design's L27 count of 21 is the twenty the gate finds plus the
+licensed `.focus-title`. (F8) `reachOf` reports a listed view with no
+zones block, and a `rows` path outside its reach, as gate failures.
+
 
 ## 3. The laws (L26 to L36) and `MIGRATED_VIEWS`
 
