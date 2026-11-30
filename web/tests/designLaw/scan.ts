@@ -17,7 +17,9 @@
  * waived — counted, never listed; the counts live in the owning
  * slice's `known/<slice>.json` "waivers" key and the test sums them.
  */
-import type { LawId } from './laws'
+import type { AnatomyLawId, LawId } from './laws'
+import type { MigratedView } from './migratedViews'
+import { L27_LICENSED_FILES, L28_LICENSED_FILES, L32_LICENSED_FILES, L36_LICENSED_FILES } from './migratedViews'
 
 export type Files = Map<string, string>
 
@@ -27,6 +29,8 @@ export type Files = Map<string, string>
  *  imports `allureIcons` from the package and hands the ids in. */
 export interface LawContext {
   allureIconIds?: readonly string[]
+  /** the reach's shape, for the anatomy laws (L26 to L36) */
+  anatomy?: AnatomyContext
 }
 
 /** a violation entry: file (repo-relative, web/-prefixed) + line */
@@ -159,7 +163,7 @@ function templateClassesUnderFill(content: string, fillSets: string[][]): Set<st
  *  EXACT waived count — no duplicated grammars to drift */
 let ignoreWaivers = false
 
-function lineIsWaived(lines: string[], idx: number, law: LawId): boolean {
+function lineIsWaived(lines: string[], idx: number, law: LawId | AnatomyLawId): boolean {
   if (ignoreWaivers) return false
   const lawN = Number(law.slice(1))
   for (const i of [idx, idx - 1]) {
@@ -932,13 +936,907 @@ export const LAW_SCANS: Record<LawId, Law> = {
   },
 }
 
-/** every law id, in order */
-export { LAW_IDS } from './laws'
+// ── the page anatomy's laws (L26 to L36; add-ui-page-anatomy, design 3) ──
+//
+// These laws read no corpus of their own. The gate hands them the REACH
+// of the views listed in migratedViews.ts (the view's file plus its
+// zone's components in zones.md, ui/ and KEPT_FILES excepted), already
+// filtered, and an AnatomyContext saying which view a file is in the
+// reach of and which files are a view's rows. Pure functions over that
+// map, like the ratchet's laws; the waiver filter and the exact waived
+// count are the same machinery (runLaw / waivedCountOf above). The
+// licensed sites by file are migratedViews.ts's data; the grammars here
+// follow design 3's table, and the fixtures pin both.
+
+/** the reach's shape, handed to the anatomy laws by the runner */
+export interface AnatomyContext {
+  /** the listed views, in list order */
+  views: readonly MigratedView[]
+  /** is `file` in the reach of `view`? */
+  inReachOf(view: MigratedView, file: string): boolean
+}
+
+type AnatomyLaw = (files: Files, reach: AnatomyContext) => Violation[]
+
+/** no views listed: the per-view arms read nothing, the reach-wide arms
+ *  still read the files handed in */
+const NO_VIEWS: AnatomyContext = { views: [], inReachOf: () => false }
+
+/** L21's CSS block reader, descended: EVERY rule at its own line, a rule
+ *  inside an at-rule included (cssBlocks inlines an at-rule's rules into
+ *  its body and so loses their selectors and lines, and a phone's
+ *  `.title` sits inside a media wall). An at-rule's own block is emitted
+ *  too, with its `@` selector: a container whose body is its rules' text,
+ *  which the arms skip. Comments are blanked, never cut, so the lines
+ *  stay true. */
+interface CssRule {
+  selector: string
+  body: string
+  line: number
+}
+
+function cssRules(css: string, lineOffset = 0): CssRule[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
+  const out: CssRule[] = []
+  const stack: { selector: string; body: string; line: number }[] = []
+  let buf = ''
+  let bufLine = 1
+  let line = 1
+  let started = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (ch === '\n') line++
+    if (ch === '{') {
+      stack.push({ selector: buf.trim(), body: '', line: bufLine })
+      buf = ''
+      started = false
+      continue
+    }
+    if (ch === '}') {
+      const b = stack.pop()
+      if (!b) continue
+      out.push({ selector: b.selector, body: b.body, line: lineOffset + b.line })
+      buf = ''
+      started = false
+      continue
+    }
+    buf += ch
+    // the rule's line is its selector's first character, never the blank
+    // line a previous rule closed on
+    if (!started && !/\s/.test(ch)) {
+      started = true
+      bufLine = line
+    }
+    if (stack.length > 0) stack[stack.length - 1]!.body += ch
+  }
+  return out
+}
+
+/** a file's style rules: a .vue's `<style>` sections alone (never the
+ *  braces of its template or script), a .css file whole */
+function styleRules(file: string, content: string): CssRule[] {
+  if (isCss(file)) return cssRules(content)
+  if (!isVue(file)) return []
+  const out: CssRule[] = []
+  for (const m of content.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+    const contentStart = m.index! + m[0].indexOf('>') + 1
+    const lineOffset = content.slice(0, contentStart).split('\n').length - 1
+    out.push(...cssRules(m[1]!, lineOffset))
+  }
+  return out
+}
+
+/** an at-rule's own block: a container, not a rule (its rules are emitted
+ *  on their own) */
+const isContainer = (r: CssRule): boolean => r.selector.startsWith('@')
+
+/** a compound's type selector and its class tokens (`h1.title:hover`
+ *  -> `h1`, [`title`]); attribute brackets are dropped first, so an
+ *  attribute's value never reads as a class */
+const typeOf = (compound: string): string => /^([a-zA-Z][\w-]*)/.exec(compound)?.[1]?.toLowerCase() ?? ''
+const classesOf = (compound: string): string[] => [...compound.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
+
+/** does a rule body declare `prop: <value>` as a whole declaration?
+ *  (`value` is a regex source) */
+const declares = (body: string, prop: string, value: string): boolean =>
+  new RegExp(`(?:^|[;{])\\s*${prop}\\s*:\\s*${value}\\s*(?:;|$)`, 'm').test(body)
+
+/** ── the template tree ───────────────────────────────────────────────────
+ *  A .vue's root template as elements: tag, attribute text, line,
+ *  children, parent. Comments and mustaches are blanked before the
+ *  walk (blankComments keeps every index and line; a `<` inside a
+ *  mustache is text, never a tag). The tags are read by a sequential
+ *  scanner, not by a tag regex: a quote is a quote only INSIDE a tag,
+ *  so an apostrophe in prose ("don't") never opens a value and swallows
+ *  the tags after it (the line a law names must be the line in the
+ *  file). Self-closing and void elements carry no children; a close
+ *  tag pops to its own open tag. */
+interface TplNode {
+  tag: string
+  /** the tag as a comparison key: lower case, no dashes, so
+   *  `<TorPaneHeader>` and `<tor-pane-header>` are one */
+  key: string
+  attrs: string
+  line: number
+  children: TplNode[]
+  parent: TplNode | null
+}
+
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
+const keyOf = (tag: string): string => tag.toLowerCase().replace(/-/g, '')
+const TAG_NAME = /^[a-zA-Z][\w-]*/
+
+function templateTree(file: string, content: string): TplNode | null {
+  if (!isVue(file)) return null
+  const view = blankComments(file, content)
+  const open = /(^|\n)<template\b/.exec(view)
+  if (!open) return null
+  const from = open.index + open[0].length
+  const to = view.lastIndexOf('</template>')
+  if (to <= from) return null
+  const tpl = view.slice(from, to).replace(/\{\{[\s\S]*?\}\}/g, (s) => s.replace(/[^\n]/g, ' '))
+  const root: TplNode = { tag: '#root', key: '#root', attrs: '', line: 1, children: [], parent: null }
+  const stack: TplNode[] = [root]
+  // the line counter: newlines are counted once, as the cursor moves forward
+  let line = view.slice(0, from).split('\n').length
+  let cursor = 0
+  const at = (pos: number): number => {
+    line += (tpl.slice(cursor, pos).match(/\n/g) ?? []).length
+    cursor = pos
+    return line
+  }
+  let i = 0
+  while (i < tpl.length) {
+    const lt = tpl.indexOf('<', i)
+    if (lt === -1) break
+    const closing = tpl[lt + 1] === '/'
+    const name = TAG_NAME.exec(tpl.slice(lt + (closing ? 2 : 1), lt + 202))?.[0]
+    if (closing) {
+      at(lt)
+      const gt = name ? tpl.indexOf('>', lt + 2 + name.length) : -1
+      if (!name || gt === -1) {
+        at(tpl.length)
+        break
+      }
+      at(gt + 1)
+      const key = keyOf(name)
+      for (let k = stack.length - 1; k > 0; k--) {
+        if (stack[k]!.key === key) {
+          stack.length = k
+          break
+        }
+      }
+      i = gt + 1
+      continue
+    }
+    if (!name) {
+      i = lt + 1
+      continue
+    }
+    const tagLine = at(lt)
+    // the attributes: up to `>` or `/>`, a quoted value taken whole
+    let j = lt + 1 + name.length
+    let selfClosing = false
+    let closed = false
+    while (j < tpl.length) {
+      const ch = tpl[j]!
+      if (ch === '"' || ch === "'") {
+        const e = tpl.indexOf(ch, j + 1)
+        j = e === -1 ? tpl.length : e + 1
+        continue
+      }
+      if (ch === '>') {
+        j++
+        closed = true
+        break
+      }
+      if (ch === '/' && tpl[j + 1] === '>') {
+        selfClosing = true
+        j += 2
+        closed = true
+        break
+      }
+      j++
+    }
+    at(j)
+    i = j
+    if (!closed) break
+    const key = keyOf(name)
+    const attrsEnd = j - (selfClosing ? 2 : 1)
+    const node: TplNode = { tag: name, key, attrs: tpl.slice(lt + 1 + name.length, attrsEnd), line: tagLine, children: [], parent: stack[stack.length - 1]! }
+    node.parent!.children.push(node)
+    if (!selfClosing && !VOID_TAGS.has(key)) stack.push(node)
+  }
+  return root
+}
+
+/** an element's attributes by name: `name="v"`, `name='v'` and a bare
+ *  `name` (value `''`); a bound `:id` / `v-bind:id` is its own name */
+function parseAttrs(attrs: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const re = /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+  for (const m of attrs.matchAll(re)) out.set(m[1]!, m[2] ?? m[3] ?? m[4] ?? '')
+  return out
+}
+
+function walkTree(root: TplNode, fn: (n: TplNode) => void): void {
+  for (const c of root.children) {
+    fn(c)
+    walkTree(c, fn)
+  }
+}
+
+/** the element's real ancestors, nearest first (the synthetic root is
+ *  not an element) */
+function hasAncestor(n: TplNode, pred: (a: TplNode) => boolean): boolean {
+  for (let a = n.parent; a && a.parent; a = a.parent) if (pred(a)) return true
+  return false
+}
+
+const licensedFor = (set: readonly { path: string }[], file: string): boolean => set.some((x) => x.path === file)
+
+/** the three headers and the resource state, by comparison key */
+const HEADER_KEYS = new Set(['TorPageHeader', 'TorPaneHeader', 'TorDetailHeader'].map(keyOf))
+const RESOURCE_STATE = keyOf('TorResourceState')
+const FILTER = keyOf('TorFilter')
+const FILTER_BAR = keyOf('TorFilterBar')
+const TOOLBAR_MORE = keyOf('TorToolbarMore')
+const LIST_ROW = keyOf('TorListRow')
+
+/** `level="2"` or `:level="2"` on the tag: a level-2 header, which
+ *  L26 never counts (any other value, a dynamic one included, is read
+ *  at level 1) */
+function isLevel2(n: TplNode): boolean {
+  const a = parseAttrs(n.attrs)
+  for (const name of ['level', ':level', 'v-bind:level']) {
+    const v = a.get(name)
+    if (v !== undefined && v.trim() === '2') return true
+  }
+  return false
+}
+
+/** L27's title-named compounds of a selector: an `h1`, or a class that
+ *  starts with `title` or ends in `-title` */
+function titleCompounds(selector: string): string[] {
+  const out: string[] = []
+  for (const part of selector.split(',')) {
+    for (const c of selectorCompounds(part)) {
+      if (typeOf(c) === 'h1' || classesOf(c).some((cls) => /^title/.test(cls) || /-title$/.test(cls))) out.push(c)
+    }
+  }
+  return out
+}
+
+/** L32's by-form license: `.tor-eyebrow`, a `th` or `[role=columnheader]`
+ *  selector, or a label at 2xs/xs with the caps tracking (keyed on SIZE
+ *  and TRACKING, never on the text colour) */
+function uppercaseLicensedByForm(rule: CssRule): boolean {
+  const compounds = rule.selector.split(',').flatMap(selectorCompounds)
+  if (compounds.some((c) => classesOf(c).includes('tor-eyebrow'))) return true
+  if (compounds.some((c) => typeOf(c) === 'th')) return true
+  if (/\[\s*role\s*=\s*["']?columnheader["']?\s*\]/.test(rule.selector)) return true
+  return (
+    declares(rule.body, 'font-size', String.raw`var\(--tor-text-(?:2xs|xs)\)`) &&
+    declares(rule.body, 'letter-spacing', String.raw`var\(--tor-tracking-caps\)`)
+  )
+}
+
+/** L36's two parity sites, named by the law: Allure's capitalized word
+ *  in the counts row (TorStatusCount) and in the report's result-status
+ *  line (ComposedResultDetail) */
+const L36_PARITY_FILES = ['web/src/components/ui/TorStatusCount.vue', 'web/src/components/report/ComposedResultDetail.vue']
+
+/** L30's structural arm: the row tags and the list containers */
+const ROW_KEYS = new Set(['tr', 'li', 'a', 'routerlink'])
+const LIST_TAGS = new Set(['tbody', 'ul', 'ol'])
+const LIST_ROLES = new Set(['list', 'tree', 'treegrid', 'table'])
+const isListContainer = (n: TplNode): boolean => {
+  if (LIST_TAGS.has(n.key)) return true
+  const role = parseAttrs(n.attrs).get('role')
+  return role !== undefined && LIST_ROLES.has(role)
+}
+
+/** L35: the branch an element takes in a v-if chain */
+function branchOf(n: TplNode): 'if' | 'else-if' | 'else' | null {
+  const a = parseAttrs(n.attrs)
+  if (a.has('v-if')) return 'if'
+  if (a.has('v-else-if')) return 'else-if'
+  if (a.has('v-else')) return 'else'
+  return null
+}
+
+const EMPTY_STATE = keyOf('TorEmptyState')
+
+/** a pane root: the element carries the pane's `role="region"` or
+ *  `role="group"`, or its `data-testid` */
+function isPaneRoot(n: TplNode): boolean {
+  const a = parseAttrs(n.attrs)
+  if (a.has('data-testid')) return true
+  const role = a.get('role')
+  return role === 'region' || role === 'group'
+}
+
+/** the pane root of an element: its nearest ancestor that is one, else
+ *  the file's root template */
+function paneRootOf(root: TplNode, n: TplNode): TplNode {
+  for (let a = n.parent; a && a !== root; a = a.parent) if (isPaneRoot(a)) return a
+  return root
+}
+
+/** a node's children in their v-if chains: one group per chain, one per
+ *  child outside any chain */
+function chainGroups(node: TplNode): TplNode[][] {
+  const groups: TplNode[][] = []
+  let chain: TplNode[] | null = null
+  for (const child of node.children) {
+    const b = branchOf(child)
+    if (b === 'if') {
+      chain = [child]
+      groups.push(chain)
+    } else if (chain && b !== null) {
+      chain.push(child)
+      if (b === 'else') chain = null
+    } else {
+      groups.push([child])
+      chain = null
+    }
+  }
+  return groups
+}
+
+const contains = (node: TplNode, s: TplNode): boolean => {
+  for (let a: TplNode | null = s; a; a = a.parent) if (a === node) return true
+  return false
+}
+
+/** the most `belongs` elements that can RENDER together inside `node`:
+ *  the node itself, plus per child either the child's own count or the
+ *  MAXIMUM over a v-if chain's branches (L35's ruling: tags in mutually
+ *  exclusive branches count once, so a pane whose states alternate on
+ *  one root holds one) */
+function renderedCount(node: TplNode, belongs: (n: TplNode) => boolean): number {
+  const groups = chainGroups(node)
+  let total = belongs(node) ? 1 : 0
+  for (const g of groups) total += Math.max(...g.map((c) => renderedCount(c, belongs)))
+  return total
+}
+
+/** the most `belongs` elements that render together WITH `s` rendered:
+ *  every chain on the path down to `s` takes the branch that holds `s`,
+ *  every other chain its maximum. A state is reported only when this is
+ *  above one, so a pane's legitimate alternating state (on the root's own
+ *  chain) is never named beside a planted second in another branch. */
+function renderedWith(node: TplNode, belongs: (n: TplNode) => boolean, s: TplNode): number {
+  if (!contains(node, s)) return renderedCount(node, belongs)
+  let total = belongs(node) ? 1 : 0
+  for (const g of chainGroups(node)) {
+    const onPath = g.find((c) => contains(c, s))
+    total += onPath ? renderedWith(onPath, belongs, s) : Math.max(...g.map((c) => renderedCount(c, belongs)))
+  }
+  return total
+}
+
+/** the overlays: a paragraph inside one is a menu's, a picker's or a
+ *  preview's "nothing here", not a pane's empty state (L35) */
+const OVERLAY_KEYS = new Set(['TorPopover', 'TorSheet', 'TorDialog', 'NPopover', 'NDropdown', 'NDrawer', 'NModal', 'NDialog', 'NTooltip'].map(keyOf))
+const OVERLAY_ROLES = new Set(['dialog', 'menu', 'listbox', 'tooltip'])
+
+/** L35's prose empty paragraph, the PINNED reading: a `<p>` with a
+ *  static `class` attribute naming empty, none or nothing (a `<p>` with
+ *  no class attribute is not read; a `:class` binding is invisible, as
+ *  in L21's template arm), carrying no `aria-busy`, outside every
+ *  overlay */
+function isEmptyProse(n: TplNode): boolean {
+  if (n.key !== 'p') return false
+  const a = parseAttrs(n.attrs)
+  const cls = a.get('class')
+  if (cls === undefined || a.has('aria-busy')) return false
+  if (!cls.split(/\s+/).some((t) => /(?:empty|none|nothing)/i.test(t))) return false
+  return !hasAncestor(n, (x) => OVERLAY_KEYS.has(x.key) || OVERLAY_ROLES.has(parseAttrs(x.attrs).get('role') ?? ''))
+}
+
+/** the anatomy laws, by id: each takes the reach (already filtered by
+ *  the runner) and the context saying which view a file belongs to */
+export const ANATOMY_SCANS: Record<AnatomyLawId, AnatomyLaw> = {
+  /** L26: every migrated routed view renders exactly one page header at
+   *  level 1 over its whole reach (the view AND its zone's components:
+   *  a Workspace's h1 lives in a lane component), or none when the view
+   *  is a resource-state page: it renders `TorResourceState` ALONE (its
+   *  template holds no element outside the state's own wrapper chain,
+   *  and one state renders at a time; an error branch beside a page's
+   *  content is no page header). A level-2 header never counts.
+   *  Anything else is the violation, every site named. */
+  L26: (files, reach) => {
+    const out: Violation[] = []
+    for (const view of reach.views) {
+      const sites: Violation[] = []
+      let alone = false
+      for (const [file, content] of files) {
+        if (!reach.inReachOf(view, file)) continue
+        const root = templateTree(file, content)
+        if (!root) continue
+        walkTree(root, (n) => {
+          if (HEADER_KEYS.has(n.key) && !isLevel2(n)) sites.push({ file, line: n.line, text: '' })
+        })
+        if (file === view.path) {
+          const all: TplNode[] = []
+          walkTree(root, (n) => all.push(n))
+          const states = all.filter((n) => n.key === RESOURCE_STATE)
+          const wraps = (n: TplNode): boolean => states.some((s) => hasAncestor(s, (a) => a === n))
+          alone =
+            states.length > 0 &&
+            renderedCount(root, (n) => n.key === RESOURCE_STATE) === 1 &&
+            all.every((n) => n.key === RESOURCE_STATE || wraps(n))
+        }
+      }
+      if (sites.length === 1 || (sites.length === 0 && alone)) continue
+      if (sites.length === 0) {
+        out.push({
+          file: view.path,
+          line: 1,
+          text: `L26: ${view.path} renders no page header at level 1 in its reach (exactly one of TorPageHeader, TorPaneHeader or TorDetailHeader at level 1, or TorResourceState alone)`,
+        })
+        continue
+      }
+      for (const s of sites) {
+        out.push({ ...s, text: `L26: a page header at level 1 in the reach of ${view.path}, ${sites.length} in all (exactly one)` })
+      }
+    }
+    return out
+  },
+
+  /** L27: no hand page-title rule outside ui/: an `h1` or a title-named
+   *  class at `--tor-text-xl` or `--tor-text-md` with weight 600. The
+   *  bare `h2` is not in the grammar (Preferences' row-group headings).
+   *  Licensed by file: DashboardRuntime.vue's `.focus-title`. */
+  L27: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (licensedFor(L27_LICENSED_FILES, file)) continue
+      const lines = content.split('\n')
+      for (const r of styleRules(file, content)) {
+        if (isContainer(r)) continue
+        const named = titleCompounds(r.selector)
+        if (!named.length) continue
+        if (!declares(r.body, 'font-size', String.raw`var\(--tor-text-(?:xl|md)\)`)) continue
+        if (!declares(r.body, 'font-weight', '600')) continue
+        if (lineIsWaived(lines, r.line - 1, 'L27')) continue
+        out.push({ file, line: r.line, text: `L27: ${named.join(', ')} is a hand page-title rule at the xl/md size with weight 600 (the header primitives own the page title)` })
+      }
+    }
+    return out
+  },
+
+  /** L28: a TorFilter in the reach sits inside a TorFilterBar (a
+   *  `<TorFilter` with no `<TorFilterBar` ancestor is the violation).
+   *  Licensed by file: the dashboards edit surface's pickers, and (until
+   *  lane C's wrapper) the board's own filter. */
+  L28: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (licensedFor(L28_LICENSED_FILES, file)) continue
+      const root = templateTree(file, content)
+      if (!root) continue
+      const lines = content.split('\n')
+      walkTree(root, (n) => {
+        if (n.key !== FILTER || hasAncestor(n, (a) => a.key === FILTER_BAR)) return
+        if (lineIsWaived(lines, n.line - 1, 'L28')) return
+        out.push({ file, line: n.line, text: 'L28: a TorFilter outside every TorFilterBar (a filter sits inside its surface\'s bar)' })
+      })
+    }
+    return out
+  },
+
+  /** L29: at most one TorFilter per TorFilterBar (the same walk, a count
+   *  per bar: the violation names the bar) */
+  L29: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      const root = templateTree(file, content)
+      if (!root) continue
+      walkTree(root, (bar) => {
+        if (bar.key !== FILTER_BAR) return
+        let filters = 0
+        walkTree(bar, (n) => {
+          // the nearest bar owns the count: a nested bar's filters are its own
+          if (n.key === FILTER && !hasAncestor(n, (a) => a !== bar && a.key === FILTER_BAR)) filters++
+        })
+        if (filters > 1) out.push({ file, line: bar.line, text: `L29: a TorFilterBar holding ${filters} TorFilter (at most one per bar)` })
+      })
+    }
+    return out
+  },
+
+  /** L30: list rows are TorListRow. The STRUCTURAL arm reads only the
+   *  files a view's entry names (`rows`): a native tr, li, a or
+   *  RouterLink carrying `v-for`, whose nearest list container is a
+   *  tbody, ul, ol or a list/tree/treegrid/table role, with no
+   *  TorListRow between, is a hand row root. The same element anywhere
+   *  else in the reach is a combobox option, a tab, a chip or a sub-nav
+   *  item and passes. The CSS arm stays reach-wide: no file outside ui/
+   *  redeclares `--tor-row-height` or declares `.tor-row-on`. */
+  L30: (files, reach) => {
+    const out: Violation[] = []
+    for (const view of reach.views) {
+      for (const rows of view.rows) {
+        if (!files.has(rows) || !reach.inReachOf(view, rows)) continue
+        const root = templateTree(rows, files.get(rows)!)
+        if (!root) continue
+        walkTree(root, (n) => {
+          if (!ROW_KEYS.has(n.key) || !parseAttrs(n.attrs).has('v-for')) return
+          for (let a = n.parent; a && a.parent; a = a.parent) {
+            if (a.key === LIST_ROW) return
+            if (!isListContainer(a)) continue
+            out.push({ file: rows, line: n.line, text: `L30: a hand row root (<${n.tag} v-for>) in ${rows}, a rows file of ${view.path} (rows are TorListRow)` })
+            return
+          }
+        })
+      }
+    }
+    for (const [file, content] of files) {
+      const lines = content.split('\n')
+      for (const r of styleRules(file, content)) {
+        if (isContainer(r)) continue
+        const redeclared = declares(r.body, '--tor-row-height', '[^;{}]+')
+        const rowOn = r.selector.split(',').some((part) => selectorCompounds(part).some((c) => classesOf(c).includes('tor-row-on')))
+        if (!redeclared && !rowOn) continue
+        if (lineIsWaived(lines, r.line - 1, 'L30')) continue
+        const what = redeclared ? 'redeclares --tor-row-height' : 'declares .tor-row-on'
+        out.push({ file, line: r.line, text: `L30: ${r.selector.trim()} ${what} outside ui/ (TorListRow owns the row height and its on state)` })
+      }
+    }
+    return out
+  },
+
+  /** L31: a TorDetailHeader passes its entity id (`id=` or `:id=` on
+   *  the tag; the chip renders the short form with the full id in its
+   *  title) */
+  L31: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      const root = templateTree(file, content)
+      if (!root) continue
+      const lines = content.split('\n')
+      walkTree(root, (n) => {
+        if (n.key !== 'tordetailheader') return
+        const a = parseAttrs(n.attrs)
+        if (a.has('id') || a.has(':id') || a.has('v-bind:id')) return
+        if (lineIsWaived(lines, n.line - 1, 'L31')) return
+        out.push({ file, line: n.line, text: 'L31: a TorDetailHeader without id (its subject has an entity id: pass id and kind, so the chip renders)' })
+      })
+    }
+    return out
+  },
+
+  /** L32: no `text-transform: uppercase` outside ui/, except the
+   *  licensed set: by form (the grammar) or by file (the list) */
+  L32: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (licensedFor(L32_LICENSED_FILES, file)) continue
+      const lines = content.split('\n')
+      for (const r of styleRules(file, content)) {
+        if (isContainer(r)) continue
+        if (!declares(r.body, 'text-transform', 'uppercase')) continue
+        if (uppercaseLicensedByForm(r)) continue
+        if (lineIsWaived(lines, r.line - 1, 'L32')) continue
+        out.push({ file, line: r.line, text: `L32: ${r.selector.trim()} declares text-transform: uppercase outside the licensed set (a section heading is TorSection; the one licensed uppercase style is .tor-eyebrow)` })
+      }
+    }
+    return out
+  },
+
+  /** L33: at most one TorToolbarMore per header (TorPageHeader,
+   *  TorPaneHeader, TorDetailHeader), and none beside a header in the
+   *  same row (a second page menu) */
+  L33: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      const root = templateTree(file, content)
+      if (!root) continue
+      walkTree(root, (n) => {
+        if (n.key !== TOOLBAR_MORE) return
+        const header = (() => {
+          for (let a = n.parent; a && a.parent; a = a.parent) if (HEADER_KEYS.has(a.key)) return a
+          return null
+        })()
+        if (header) {
+          // inside a header: the first is the header's own, each further one is a second menu
+          const more = [] as TplNode[]
+          walkTree(header, (x) => {
+            if (x.key === TOOLBAR_MORE && !hasAncestor(x, (a) => a !== header && HEADER_KEYS.has(a.key))) more.push(x)
+          })
+          if (more.indexOf(n) > 0) out.push({ file, line: n.line, text: `L33: a second TorToolbarMore inside <${header.tag}> (at most one per header)` })
+          return
+        }
+        const beside = !!n.parent && n.parent.children.some((c) => c !== n && HEADER_KEYS.has(c.key))
+        if (beside) out.push({ file, line: n.line, text: 'L33: a TorToolbarMore beside a header in the same row (a second page menu; the header holds the one)' })
+      })
+    }
+    return out
+  },
+
+  /** L34: the count line comes from the header's `count` prop. A hand
+   *  count line is a `.subtitle`, `.page-subtitle` or `.page-count` RULE
+   *  in the VIEW file's style blocks (never a template element, and
+   *  never a zone component's: a badge count and a row's meta line are
+   *  not count lines) */
+  L34: (files, reach) => {
+    const out: Violation[] = []
+    const COUNT_CLASSES = new Set(['subtitle', 'page-subtitle', 'page-count'])
+    for (const view of reach.views) {
+      const content = files.get(view.path)
+      if (content === undefined) continue
+      const lines = content.split('\n')
+      for (const r of styleRules(view.path, content)) {
+        if (isContainer(r)) continue
+        const named = r.selector.split(',').flatMap(selectorCompounds).flatMap((c) => classesOf(c)).filter((cls) => COUNT_CLASSES.has(cls))
+        if (!named.length) continue
+        if (lineIsWaived(lines, r.line - 1, 'L34')) continue
+        out.push({ file: view.path, line: r.line, text: `L34: .${named[0]} is a hand count line in the view (the header's count prop renders it)` })
+      }
+    }
+    return out
+  },
+
+  /** L35: at most one TorEmptyState RENDERS per pane root (the nearest
+   *  ancestor carrying the pane's role or its data-testid, else the
+   *  file's root; exclusive branches count once), and no prose empty
+   *  paragraph stands as a pane's empty state: by file, in the rows
+   *  files the entry names; by sole content, anywhere in the reach. */
+  L35: (files, reach) => {
+    const out: Violation[] = []
+    const treeOf = (file: string, content: string): TplNode | null => templateTree(file, content)
+    // the states, per pane root
+    for (const [file, content] of files) {
+      const root = treeOf(file, content)
+      if (!root) continue
+      const states: TplNode[] = []
+      walkTree(root, (n) => {
+        if (n.key === EMPTY_STATE) states.push(n)
+      })
+      for (const r of new Set(states.map((s) => paneRootOf(root, s)))) {
+        const belongs = (n: TplNode): boolean => n.key === EMPTY_STATE && paneRootOf(root, n) === r
+        // the states that render beside another: each is named with how many can render at once
+        for (const s of states.filter((x) => paneRootOf(root, x) === r)) {
+          const count = renderedWith(r, belongs, s)
+          if (count <= 1) continue
+          const where = r === root ? 'the file\'s root template' : `<${r.tag}> at line ${r.line}`
+          out.push({ file, line: s.line, text: `L35: TorEmptyState under one pane root (${where}) with ${count} rendered at once (one per pane)` })
+        }
+      }
+    }
+    // the prose: prong 1 reads the rows files whole, prong 2 every other
+    // file of the reach (a rows file is never read twice)
+    const rowsFiles = new Set<string>()
+    for (const view of reach.views) {
+      for (const rows of view.rows) {
+        if (!files.has(rows) || !reach.inReachOf(view, rows)) continue
+        rowsFiles.add(rows)
+        const root = treeOf(rows, files.get(rows)!)
+        if (!root) continue
+        walkTree(root, (n) => {
+          if (!isEmptyProse(n)) return
+          out.push({ file: rows, line: n.line, text: `L35: a prose empty paragraph (<p class="${parseAttrs(n.attrs).get('class')}">) in ${rows}, a rows file of ${view.path} (the empty state is TorEmptyState)` })
+        })
+      }
+    }
+    for (const [file, content] of files) {
+      if (rowsFiles.has(file)) continue
+      const root = treeOf(file, content)
+      if (!root) continue
+      walkTree(root, (n) => {
+        if (!isEmptyProse(n)) return
+        const r = paneRootOf(root, n)
+        if (r.children.length !== 1 || r.children[0] !== n) return
+        const where = r === root ? 'the file\'s root template' : `<${r.tag}> at line ${r.line}`
+        out.push({ file, line: n.line, text: `L35: a prose empty paragraph (<p class="${parseAttrs(n.attrs).get('class')}">) as the only child element of a pane root (${where}) (the empty state is TorEmptyState)` })
+      })
+    }
+    return out
+  },
+
+  /** L36: the status word's case, the CSS arm alone: any
+   *  `text-transform: capitalize` in the reach, outside the two parity
+   *  files the law names and the licensed plane chip. No JavaScript
+   *  arm: a capitalizing call cannot tell a status from a category
+   *  label, a sentence-case title or an id. */
+  L36: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (L36_PARITY_FILES.includes(file) || licensedFor(L36_LICENSED_FILES, file)) continue
+      const lines = content.split('\n')
+      for (const r of styleRules(file, content)) {
+        if (isContainer(r)) continue
+        if (!declares(r.body, 'text-transform', 'capitalize')) continue
+        if (lineIsWaived(lines, r.line - 1, 'L36')) continue
+        out.push({ file, line: r.line, text: `L36: ${r.selector.trim()} declares text-transform: capitalize (a status word is the palette's lowercase word; TorStatusChip owns it)` })
+      }
+    }
+    return out
+  },
+}
+
+/** zones.md's fenced `zone` blocks, as matchers (the glob grammar of the
+ *  file's rule 5 and of scripts/check-design-zones.sh: `**` any depth
+ *  including none, `*` within one segment, a leading `!` removes from
+ *  its own block, `#` starts a comment) */
+export interface ZoneBlock {
+  name: string
+  matches(path: string): boolean
+}
+
+function globToRe(glob: string): RegExp {
+  const DS = '\u0001' // the ** sentinel: never a path character
+  let g = glob.replace(/[\\.[\]^$(){}?+|]/g, '\\$&')
+  g = g.replace(/\*\*/g, DS).replace(/\*/g, '[^/]*').split(DS).join('.*')
+  return new RegExp(`^${g}$`)
+}
+
+export function parseZones(zonesMd: string): ZoneBlock[] {
+  const out: ZoneBlock[] = []
+  let pos: RegExp[] = []
+  let neg: RegExp[] = []
+  let open = false
+  const close = (): void => {
+    if (!open) return
+    const p = pos
+    const n = neg
+    out.push({ name, matches: (path) => p.some((re) => re.test(path)) && !n.some((re) => re.test(path)) })
+    open = false
+  }
+  let name = ''
+  for (const raw of zonesMd.split('\n')) {
+    if (raw.startsWith('```zone')) {
+      close()
+      name = raw.replace(/^```zone[ \t]+/, '').split(/[ \t]/)[0] || 'UNNAMED'
+      pos = []
+      neg = []
+      open = true
+      continue
+    }
+    if (raw.startsWith('```')) {
+      close()
+      continue
+    }
+    if (!open) continue
+    const line = raw.replace(/[ \t]*#.*$/, '').trim()
+    if (!line) continue
+    if (line.startsWith('!')) neg.push(globToRe(line.slice(1).trim()))
+    else pos.push(globToRe(line))
+  }
+  close()
+  return out
+}
+
+/** the reach of the anatomy laws, as predicates: a listed view's own
+ *  file, plus every web/src/components/** file its zone's block in
+ *  zones.md names (ui/ excepted: the primitives are the law's source),
+ *  minus the kept files. A view's zone is the LAST block naming it
+ *  (zones.md rule 4: a later bucket is the current owner, the earlier
+ *  one its hand-over); a view no block names has its file alone, which
+ *  the gate reports (the orphan rule: a zones.md update, never a silent
+ *  narrow reach). */
+export interface Reach {
+  /** the zones.md block a listed view resolves to, or null */
+  zoneOf(view: MigratedView): string | null
+  inReachOf(view: MigratedView, file: string): boolean
+  inReach(file: string): boolean
+}
+
+export function reachOf(views: readonly MigratedView[], zonesMd: string, kept: readonly { path: string }[] = []): Reach {
+  const blocks = parseZones(zonesMd)
+  const keptSet = new Set(kept.map((k) => k.path))
+  const zoneable = (f: string): boolean => f.startsWith('web/src/components/') && !f.startsWith('web/src/components/ui/') && !keptSet.has(f)
+  const blockOf = new Map<string, ZoneBlock | null>()
+  for (const v of views) {
+    const naming = blocks.filter((b) => b.matches(v.path))
+    blockOf.set(v.path, naming.length ? naming[naming.length - 1]! : null)
+  }
+  const inReachOf = (view: MigratedView, file: string): boolean =>
+    file === view.path || (zoneable(file) && (blockOf.get(view.path)?.matches(file) ?? false))
+  return {
+    zoneOf: (view) => blockOf.get(view.path)?.name ?? null,
+    inReachOf,
+    inReach: (file) => views.some((v) => inReachOf(v, file)),
+  }
+}
+
+/** the MIGRATED_VIEWS list as a migratedViews.ts text declares it: the
+ *  entries' `path` strings in order (strings and comments skipped, the
+ *  brackets walked), or null when the text declares no list */
+export function migratedPaths(text: string): string[] | null {
+  const open = /(?:export\s+)?const\s+MIGRATED_VIEWS\b[^=]*=\s*\[/.exec(text)
+  if (!open) return null
+  const from = open.index + open[0].length
+  let depth = 1
+  let i = from
+  let quote: string | null = null
+  // the list's text with its comments blanked: a `path:` in prose inside
+  // a comment is no entry
+  let clean = ''
+  for (; i < text.length; i++) {
+    const c = text[i]!
+    const d = text[i + 1]
+    if (quote) {
+      clean += c
+      if (c === '\\') {
+        clean += d ?? ''
+        i++
+      } else if (c === quote) quote = null
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      quote = c
+      clean += c
+      continue
+    }
+    if (c === '/' && d === '/') {
+      const e = text.indexOf('\n', i)
+      if (e === -1) break
+      clean += ' '
+      i = e
+      continue
+    }
+    if (c === '/' && d === '*') {
+      const e = text.indexOf('*/', i + 2)
+      if (e === -1) break
+      clean += ' '
+      i = e + 1
+      continue
+    }
+    clean += c
+    if (c === '[' || c === '{') depth++
+    else if (c === ']' || c === '}') {
+      depth--
+      if (depth === 0) break
+    }
+  }
+  return [...clean.matchAll(/\bpath\s*:\s*(['"])(.*?)\1/g)].map((m) => m[2]!)
+}
+
+/** THE GROWTH CHECK'S PURE COMPARISON (the list only grows): both texts
+ *  parsed as the list, returning the base paths the working list lacks.
+ *  A path that left with nothing added is named. ONE path gone and ONE
+ *  path added is a RENAME only when the gone path's FILE is gone too (a
+ *  removal and an addition in one commit, whose reason belongs in the
+ *  commit message, which no scan reads): a gone path whose file still
+ *  exists beside one added is a SWAP, never a rename, and is named. The
+ *  `exists` reader answers for the working tree (injected; by default
+ *  nothing exists, so the one-gone-one-added pair reads as a rename).
+ *  The unit tests pin every reading. Null when the base text declares
+ *  no list (the gate skips there, never green). No git read is involved. */
+export function missingSince(baseText: string, workingText: string, exists: (path: string) => boolean = () => false): string[] | null {
+  const base = migratedPaths(baseText)
+  if (!base) return null
+  const working = migratedPaths(workingText) ?? []
+  const gone = base.filter((p) => !working.includes(p))
+  const added = working.filter((p) => !base.includes(p))
+  // a rename: the one gone path's FILE is gone too; a gone path whose
+  // file still exists beside one added is a swap, never a rename
+  if (gone.length === 1 && added.length === 1 && !exists(gone[0]!)) return []
+  return gone
+}
+
+/** every law id, in order: the ratchet's (L1 to L25) and, beside them,
+ *  the page anatomy's (L26 to L36, never inside the ratchet loop) */
+export { ANATOMY_LAW_IDS, LAW_IDS } from './laws'
+
+/** the id of any law the runner can run */
+export type AnyLawId = LawId | AnatomyLawId
+
+/** the law behind an id: the anatomy registry's for L26 to L36, the
+ *  ratchet's for the rest */
+function lawScan(law: AnyLawId, files: Files, ctx?: LawContext): Violation[] {
+  const anatomy = (ANATOMY_SCANS as Partial<Record<string, AnatomyLaw>>)[law]
+  if (anatomy) return anatomy(files, ctx?.anatomy ?? NO_VIEWS)
+  return LAW_SCANS[law as LawId]!(files, ctx)
+}
 
 /** run one law; group violations per file */
-export function violationsOf(law: LawId, files: Files, ctx?: LawContext): Map<string, Violation[]> {
+export function violationsOf(law: AnyLawId, files: Files, ctx?: LawContext): Map<string, Violation[]> {
   const map = new Map<string, Violation[]>()
-  for (const v of LAW_SCANS[law]!(files, ctx)) {
+  for (const v of lawScan(law, files, ctx)) {
     const list = map.get(v.file) ?? []
     list.push(v)
     map.set(v.file, list)
@@ -948,11 +1846,11 @@ export function violationsOf(law: LawId, files: Files, ctx?: LawContext): Map<st
 
 /** run a law with the waiver filter on (violations) or off (every
  *  raw match) — the exactness mechanism behind the counts */
-export function runLaw(law: LawId, files: Files, waiveFilter = true, ctx?: LawContext): Violation[] {
+export function runLaw(law: AnyLawId, files: Files, waiveFilter = true, ctx?: LawContext): Violation[] {
   const prev = ignoreWaivers
   ignoreWaivers = !waiveFilter
   try {
-    return LAW_SCANS[law]!(files, ctx)
+    return lawScan(law, files, ctx)
   } finally {
     ignoreWaivers = prev
   }
@@ -960,6 +1858,6 @@ export function runLaw(law: LawId, files: Files, waiveFilter = true, ctx?: LawCo
 
 /** THE exact waived count: every raw match minus the surviving
  *  violations (the same matchers, the same lines — no second grammar) */
-export function waivedCountOf(law: LawId, files: Files, ctx?: LawContext): number {
+export function waivedCountOf(law: AnyLawId, files: Files, ctx?: LawContext): number {
   return runLaw(law, files, false, ctx).length - runLaw(law, files, true, ctx).length
 }

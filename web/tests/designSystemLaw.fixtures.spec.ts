@@ -11,8 +11,18 @@
  * optional-chaining dotted path `(row?.caseId || '').slice(0, 8)`.
  */
 import { describe, expect, it } from 'vitest'
-import { runLaw } from './designLaw/scan'
-import type { Files } from './designLaw/scan'
+import { runLaw, reachOf, missingSince, migratedPaths, waivedCountOf, type Files, type LawContext } from './designLaw/scan'
+import { ANATOMY_LAW_IDS, LAW_IDS, type AnatomyLawId } from './designLaw/laws'
+import {
+  ANATOMY_EXEMPT,
+  KEPT_FILES,
+  L27_LICENSED_FILES,
+  L28_LICENSED_FILES,
+  L32_LICENSED_FILES,
+  L36_LICENSED_FILES,
+  MIGRATED_VIEWS,
+  type MigratedView,
+} from './designLaw/migratedViews'
 
 const V = 'web/src/fixture/violating.vue'
 const C = 'web/src/fixture/clean.vue'
@@ -460,5 +470,623 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     // STYLEGUIDE.md link
     expect(hits.filter((h) => h.text.includes('TorOrphan')).length).toBe(3)
     expect(hits.filter((h) => h.text.includes('TorWidget'))).toHaveLength(0)
+  })
+})
+
+/**
+ * THE ANATOMY LAWS (add-ui-page-anatomy, L26 to L36): the same honesty
+ * test, two-sided per law, plus what each law pins beyond its grammar:
+ * its licensed set BY FILE (the fixtures name the files, so none grows
+ * silently), its reach (L30's rows scoping, L35's two prongs, the kept
+ * files, the ui/ exception) and the growth check's pure comparison.
+ * The laws take the reach's shape through the context, exactly as the
+ * gate hands it to them (the corpus is filtered before they run).
+ */
+describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed set and its reach pinned', () => {
+  // a miniature zone: the view and one of its components
+  const VIEW = 'web/src/views/FixtureView.vue'
+  const ZONE = 'web/src/components/fixture/ZonePane.vue'
+  const sfc = (body: string, style = ''): string =>
+    [
+      '<script setup lang="ts">',
+      "import TorPageHeader from '@/components/ui/TorPageHeader.vue'",
+      '</script>',
+      '<template>',
+      body,
+      '</template>',
+      style ? `<style scoped>\n${style}\n</style>` : '',
+    ].join('\n')
+  const view = (rows: readonly string[] = []): MigratedView => ({ path: VIEW, rows })
+  /** the context: the listed views, and (by default) every file handed
+   *  to the law is in the reach of each of them */
+  const anatomyOf = (views: readonly MigratedView[], inReachOf: (v: MigratedView, file: string) => boolean = () => true): LawContext => ({
+    anatomy: { views, inReachOf },
+  })
+  const run = (law: AnatomyLawId, files: Files, ctx: LawContext): string[] =>
+    runLaw(law, files, true, ctx).map((h) => `${h.file}:${h.line} ${h.text}`)
+  const both = (inView: string, inZone: string): Files => new Map([[VIEW, sfc(inView)], [ZONE, sfc(inZone)]])
+
+  it('the registries: ANATOMY_LAW_IDS is L26 to L36 beside a LAW_IDS that stays L1 to L25, and every anatomy id has a scan', () => {
+    expect(ANATOMY_LAW_IDS).toEqual(['L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36'])
+    expect(LAW_IDS).toEqual(Array.from({ length: 25 }, (_, i) => `L${i + 1}`))
+    expect(LAW_IDS.filter((l) => ANATOMY_LAW_IDS.includes(l as AnatomyLawId))).toEqual([])
+    for (const law of ANATOMY_LAW_IDS) {
+      expect(() => runLaw(law, new Map(), true, anatomyOf([])), law).not.toThrow()
+      expect(runLaw(law, new Map(), true, anatomyOf([])), law).toEqual([])
+    }
+  })
+
+  it('L26: one header per migrated routed view, counted over the whole reach; a level-2 header never counts; a resource-state page passes only alone', () => {
+    // a second header at level 1, in the view itself: both sites named
+    const two = both(
+      ['  <TorPageHeader title="Test runs" />', '    <TorDetailHeader title="Second" />'].join('\n'),
+      '  <div class="pane" />',
+    )
+    expect(run('L26', two, anatomyOf([view()]))).toEqual([
+      `${VIEW}:5 L26: a page header at level 1 in the reach of ${VIEW}, 2 in all (exactly one)`,
+      `${VIEW}:6 L26: a page header at level 1 in the reach of ${VIEW}, 2 in all (exactly one)`,
+    ])
+    // the second in a ZONE component (a Workspace's h1 may live in one)
+    const zoned = both(
+      '  <TorPageHeader title="Defects" />',
+      '  <TorPaneHeader\n    level="1"\n    title="Registry"\n  />',
+    )
+    expect(run('L26', zoned, anatomyOf([view()]))).toEqual([
+      `${VIEW}:5 L26: a page header at level 1 in the reach of ${VIEW}, 2 in all (exactly one)`,
+      `${ZONE}:5 L26: a page header at level 1 in the reach of ${VIEW}, 2 in all (exactly one)`,
+    ])
+    // no header at all (a hand h1 is no header): named at the view
+    expect(run('L26', both('  <div class="hand"><h1>Runs</h1></div>', ''), anatomyOf([view()]))).toEqual([
+      `${VIEW}:1 L26: ${VIEW} renders no page header at level 1 in its reach (exactly one of TorPageHeader, TorPaneHeader or TorDetailHeader at level 1, or TorResourceState alone)`,
+    ])
+    // exactly one, with level-2 headers around it (a right pane, a nested
+    // header) and kebab-case spellings: passes
+    const one = both(
+      ['  <TorPageHeader title="Runs" />', '  <tor-pane-header :level="2" title="Right pane" />'].join('\n'),
+      '  <TorDetailHeader\n    level="2"\n    title="Nested"\n  />',
+    )
+    expect(run('L26', one, anatomyOf([view()]))).toEqual([])
+    // the resource-state page: TorResourceState ALONE passes (NotFoundView's shape)
+    const alone = new Map([[VIEW, sfc('  <TorResourceState\n    title="Nothing at this address"\n    hint="The link may be stale."\n  />')]])
+    expect(run('L26', alone, anatomyOf([view()]))).toEqual([])
+    // two exclusive states on one root: one renders, still alone
+    const alternates = new Map([[VIEW, sfc(['  <TorResourceState v-if="a" title="A" />', '  <TorResourceState v-else title="B" />'].join('\n'))]])
+    expect(run('L26', alternates, anatomyOf([view()]))).toEqual([])
+    // an error branch BESIDE the page's content is no page header (the
+    // reading is pinned: CaseDetailView's shape today)
+    const errorBranch = new Map([[VIEW, sfc(['  <div v-if="c" class="case">', '    <h1>{{ c.title }}</h1>', '  </div>', '  <TorResourceState v-else-if="error" kind="Test case" :error="error" />'].join('\n'))]])
+    expect(run('L26', errorBranch, anatomyOf([view()]))).toHaveLength(1)
+    // two states rendered at once under one root: not a resource-state page, and no page header
+    const twice = new Map([[VIEW, sfc(['  <TorResourceState title="A" />', '  <TorResourceState title="B" />'].join('\n'))]])
+    expect(run('L26', twice, anatomyOf([view()]))).toEqual([
+      `${VIEW}:1 L26: ${VIEW} renders no page header at level 1 in its reach (exactly one of TorPageHeader, TorPaneHeader or TorDetailHeader at level 1, or TorResourceState alone)`,
+    ])
+    // a level-2 header in the view alone (no level 1 anywhere): no page header
+    const l2only = new Map([[VIEW, sfc('  <TorPaneHeader level="2" title="Only" />')]])
+    expect(run('L26', l2only, anatomyOf([view()]))).toHaveLength(1)
+    // a file outside the view's reach is never counted: the zone's second header is out, the view's one stands
+    expect(run('L26', zoned, anatomyOf([view()], (_v, f) => f === VIEW))).toEqual([])
+  })
+
+  it('L27: no hand page-title rule outside ui/ (an h1 or a title-named class at xl/md with weight 600); the h2, another size and the licensed focus title pass', () => {
+    const xl = (sel: string): string => `${sel} {\n  font-size: var(--tor-text-xl);\n  font-weight: 600;\n  letter-spacing: var(--tor-tracking-tight);\n}`
+    // the planted violations: .title at xl/600, CaseOverview's .ov-title, a
+    // .topic-header h1 at md/600, the .*-title arm, and one inside a media wall
+    const bad = new Map([
+      [ZONE, sfc('  <div />', [xl('.title'), xl('.ov-title'), '.topic-header h1 {\n  font-size: var(--tor-text-md);\n  font-weight: 600;\n}', xl('.rl-title')].join('\n'))],
+      [VIEW, sfc('  <div />', '@media (max-width: 639px) {\n  .title {\n    font-size: var(--tor-text-md);\n    font-weight: 600;\n  }\n}')],
+    ])
+    const hits = runLaw('L27', bad, true, anatomyOf([view()]))
+    expect(hits.map((h) => h.text.split(' is ')[0])).toEqual(['L27: .title', 'L27: .ov-title', 'L27: h1', 'L27: .rl-title', 'L27: .title'])
+    expect(hits.map((h) => h.line)).toEqual([8, 13, 18, 22, 9])
+    // the look-alikes: another size, another weight, the bare h2, a -title-less class
+    const ok = new Map([
+      [ZONE, sfc('  <div />', ['.title-note { font-size: var(--tor-text-sm); font-weight: 600; }', '.title { font-size: var(--tor-text-xl); font-weight: 500; }', '.title { font-size: var(--tor-text-sm); font-weight: 600; }', '.subtitle { font-size: var(--tor-text-md); font-weight: 600; }'].join('\n'))],
+      // Preferences' row-group heading, as the tree declares it
+      ['web/src/components/preferences/AppearanceSection.vue', sfc('  <h2>Appearance</h2>', 'h2 {\n  font-size: var(--tor-text-md);\n  font-weight: 600;\n  margin: 0;\n}')],
+    ])
+    expect(run('L27', ok, anatomyOf([view()]))).toEqual([])
+    // the licensed site by file: DashboardRuntime.vue's .focus-title passes,
+    // the same rule in any other file fails
+    const FOCUS = 'web/src/components/dashboards/DashboardRuntime.vue'
+    const focus = xl('.focus-title')
+    expect(L27_LICENSED_FILES.map((x) => x.path)).toEqual([FOCUS])
+    expect(run('L27', new Map([[FOCUS, sfc('  <div />', focus)]]), anatomyOf([view()]))).toEqual([])
+    // the same rule in any other file of the reach fails (the licensed files themselves are handed in too, empty)
+    const licensedEmpty: [string, string][] = L27_LICENSED_FILES.map((x) => [x.path, ''])
+    expect(run('L27', new Map<string, string>([[ZONE, sfc('  <div />', focus)], ...licensedEmpty]), anatomyOf([view()]))).toHaveLength(1)
+    // the primitive's own rule (ui/) is never read: the reach, not the
+    // grammar, keeps it out
+    expect(reachOf([view()], '```zone S2\nweb/src/views/FixtureView.vue\nweb/src/components/ui/**\n```').inReach('web/src/components/ui/TorPageHeader.vue')).toBe(false)
+  })
+
+  it('L28: a TorFilter sits inside a TorFilterBar; the edit surface\'s two pickers are licensed by file, and the board\'s own filter pending lane C', () => {
+    // planted: a TorFilter directly in the view's header row, no bar above it
+    const loose = both(['  <div class="row">', '    <h1>Test runs</h1>', '    <TorFilter', '      :filter="f"', '      context="testruns"', '    />', '  </div>'].join('\n'), '  <div />')
+    expect(run('L28', loose, anatomyOf([view()]))).toEqual([
+      `${VIEW}:7 L28: a TorFilter outside every TorFilterBar (a filter sits inside its surface's bar)`,
+    ])
+    // the look-alike: the bar above it (a slot template between is fine)
+    const wrapped = both('  <TorFilterBar>\n    <template #search>\n      <TorFilter :filter="f" />\n    </template>\n  </TorFilterBar>', '')
+    expect(run('L28', wrapped, anatomyOf([view()]))).toEqual([])
+    // the licensed set, pinned: the two pickers, then the pending board filter
+    expect(L28_LICENSED_FILES.map((x) => x.path)).toEqual([
+      'web/src/components/dashboards/DashboardSettingsPanel.vue',
+      'web/src/components/dashboards/WidgetConfigPanel.vue',
+      'web/src/components/dashboards/DashboardFilterBar.vue',
+    ])
+    expect(L28_LICENSED_FILES.slice(0, 2).every((x) => /edit surface's picker/.test(x.reason))).toBe(true)
+    expect(L28_LICENSED_FILES[2]?.reason).toMatch(/^PENDING lane C's step 3 \(task 3\.C\)/)
+    // each licensed file passes with its loose TorFilter; the same tag in any other file fails
+    const licensed = new Map(L28_LICENSED_FILES.map((x) => [x.path, sfc('  <div class="adhoc-pop">\n    <TorFilter :filter="q" context="dashboard" />\n  </div>')] as [string, string]))
+    expect(run('L28', licensed, anatomyOf([view()]))).toEqual([])
+    expect(run('L28', new Map([...licensed, [ZONE, sfc('  <TorFilter :filter="q" />')]] as [string, string][]), anatomyOf([view()]))).toEqual([
+      `${ZONE}:5 L28: a TorFilter outside every TorFilterBar (a filter sits inside its surface's bar)`,
+    ])
+  })
+
+  it('L29: at most one TorFilter per TorFilterBar (a count per bar, the bar named; a nested bar\'s filter is its own)', () => {
+    const two = both('  <TorFilterBar>\n    <template #search>\n      <TorFilter :filter="a" />\n      <TorFilter :filter="b" />\n    </template>\n  </TorFilterBar>', '')
+    expect(run('L29', two, anatomyOf([view()]))).toEqual([`${VIEW}:5 L29: a TorFilterBar holding 2 TorFilter (at most one per bar)`])
+    // the one bar passes: one filter with its words and tokens; a nested
+    // bar's filter belongs to the nested bar
+    const ok = both(
+      ['  <TorFilterBar>', '    <TorFilter v-model="words" :tokens="tokens" />', '    <TorFilterBar v-if="nested">', '      <TorFilter :filter="n" />', '    </TorFilterBar>', '  </TorFilterBar>'].join('\n'),
+      '',
+    )
+    expect(run('L29', ok, anatomyOf([view()]))).toEqual([])
+    // an empty bar is no violation
+    expect(run('L29', both('  <TorFilterBar><template #status><span /></template></TorFilterBar>', ''), anatomyOf([view()]))).toEqual([])
+  })
+
+  it('L30: list rows are TorListRow: the structural arm reads ONLY the rows files the entry names; the CSS arm stays reach-wide', () => {
+    const hand = [
+      '  <ul class="members">',
+      '    <li v-for="m in members" :key="m.id" class="member">',
+      '      <span>{{ m.name }}</span>',
+      '    </li>',
+      '  </ul>',
+      '  <table>',
+      '    <tbody>',
+      '      <tr v-for="r in rows" :key="r.id">',
+      '        <td>{{ r.name }}</td>',
+      '      </tr>',
+      '    </tbody>',
+      '  </table>',
+    ].join('\n')
+    const li = `${VIEW}:6 L30: a hand row root (<li v-for>) in ${VIEW}, a rows file of ${VIEW} (rows are TorListRow)`
+    const tr = `${VIEW}:12 L30: a hand row root (<tr v-for>) in ${VIEW}, a rows file of ${VIEW} (rows are TorListRow)`
+    // the entry names the view: both hand rows fail (the planted violation)
+    expect(run('L30', both(hand, ''), anatomyOf([view([VIEW])]))).toEqual([li, tr])
+    // the same elements in a file the entry's rows does not name: passes
+    expect(run('L30', both(hand, ''), anatomyOf([view([ZONE])]))).toEqual([])
+    expect(run('L30', both(hand, ''), anatomyOf([view()]))).toEqual([])
+    // a rows file outside the view's reach (another zone's) is never read
+    expect(run('L30', both(hand, ''), anatomyOf([view([VIEW])], (_v, f) => f === ZONE))).toEqual([])
+    // the non-row sites: a TorListRow (any as), a row inside one, a thead's
+    // tr, the virtual window's spacer tbody, a link list with no container
+    const ok = [
+      '  <tbody>',
+      '    <TorListRow v-for="r in rows" :key="r.id" as="tr" />',
+      '  </tbody>',
+      '  <ul>',
+      '    <TorListRow v-for="m in items" :key="m" as="li">',
+      '      <li v-for="c in m.children" :key="c">{{ c }}</li>',
+      '    </TorListRow>',
+      '  </ul>',
+      '  <table>',
+      '    <thead><tr><th>Test run</th></tr></thead>',
+      '    <tbody v-for="s in spacers" :key="s" class="spacer" />',
+      '  </table>',
+      '  <nav class="subnav">',
+      '    <a v-for="l in links" :key="l.to" :href="safeHref(l.to)">{{ l.name }}</a>',
+      '  </nav>',
+    ].join('\n')
+    expect(run('L30', both(ok, ''), anatomyOf([view([VIEW])]))).toEqual([])
+    // the other containers: an ol, a treegrid and a table role
+    const roles = ['  <ol><li v-for="a in as">{{ a }}</li></ol>', '  <div role="table"><div role="rowgroup"><a v-for="b in bs" :key="b">{{ b }}</a></div></div>', '  <div role="tree"><RouterLink v-for="n in nodes" :key="n" :to="n.to">{{ n }}</RouterLink></div>'].join('\n')
+    expect(runLaw('L30', both(roles, ''), true, anatomyOf([view([VIEW])])).map((h) => [h.line, /\(<(\S+)/.exec(h.text)![1]])).toEqual([[5, 'li'], [6, 'a'], [7, 'RouterLink']])
+    // the CSS arm, reach-wide: a redeclared row height and a .tor-row-on
+    // rule fail in ANY file of the reach; a reference and a host's own
+    // min-height pass
+    const cssBad = new Map([
+      [ZONE, sfc('  <div />', '.x {\n  --tor-row-height: 40px;\n}')],
+      [VIEW, sfc('  <div />', '.list .tor-row-on {\n  background: red;\n}')],
+    ])
+    expect(run('L30', cssBad, anatomyOf([view()]))).toEqual([
+      `${ZONE}:8 L30: .x redeclares --tor-row-height outside ui/ (TorListRow owns the row height and its on state)`,
+      `${VIEW}:8 L30: .list .tor-row-on declares .tor-row-on outside ui/ (TorListRow owns the row height and its on state)`,
+    ])
+    const cssOk = sfc('  <div />', '.hand-row {\n  height: var(--tor-row-height);\n  min-height: 56px;\n  border-bottom: 1px solid var(--color-border-subtle);\n}\n.tor-row-on-x { color: red; }')
+    expect(run('L30', new Map([[ZONE, cssOk]]), anatomyOf([view()]))).toEqual([])
+  })
+
+  it('L31: a TorDetailHeader passes its entity id (id= or :id= on the tag); a reasoned marker counts, never lists', () => {
+    const why = 'L31: a TorDetailHeader without id (its subject has an entity id: pass id and kind, so the chip renders)'
+    // planted: a header with a title but no id, in the view and in a zone component
+    expect(run('L31', both('  <TorDetailHeader title="Case" />', '  <TorDetailHeader\n    title="Nested"\n    level="2"\n  />'), anatomyOf([view()]))).toEqual([
+      `${VIEW}:5 ${why}`,
+      `${ZONE}:5 ${why}`,
+    ])
+    // the id renders through the chip: static, bound and v-bind
+    const ok = both(
+      '  <TorDetailHeader title="Case" id="01JVV9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9" kind="case" />',
+      ['  <TorDetailHeader :title="c.title" :id="c.id" kind="case" />', '  <TorDetailHeader v-bind:id="run.id" title="Run" />'].join('\n'),
+    )
+    expect(run('L31', ok, anatomyOf([view()]))).toEqual([])
+    // the waiver: the marker on the previous line waives the one site, counted
+    const waived = new Map([[VIEW, sfc(['  <!-- design-law-ok L31: the subject is a new unsaved item, no entity id yet -->', '  <TorDetailHeader title="New" />'].join('\n'))]])
+    expect(run('L31', waived, anatomyOf([view()]))).toEqual([])
+    expect(waivedCountOf('L31', waived, anatomyOf([view()]))).toBe(1)
+  })
+
+  it('L32: no text-transform uppercase outside ui/, minus the licensed set: by form (size and tracking, never the colour) and by file (seven files)', () => {
+    const up = (sel: string, decls: string): string => `${sel} {\n${decls}\n  text-transform: uppercase;\n}`
+    const why = 'declares text-transform: uppercase outside the licensed set (a section heading is TorSection; the one licensed uppercase style is .tor-eyebrow)'
+    // planted: a section title class uppercased
+    expect(run('L32', new Map([[ZONE, sfc('  <div />', up('.sec-title', '  font-size: var(--tor-text-sm);\n  font-weight: 600;'))]]), anatomyOf([view()]))).toEqual([`${ZONE}:8 L32: .sec-title ${why}`])
+    // by form: the tables' column heads, the eyebrow, the strip's More menu's
+    // group heading, and a 2xs/xs label with the caps tracking (a secondary
+    // label and a rule declaring no colour both pass: the form reads SIZE and TRACKING)
+    const form = [
+      up('th', '  text-align: left;\n  font-size: var(--tor-text-xs);'),
+      up('.tor-eyebrow', '  font-size: var(--tor-text-2xs);'),
+      up('[role=columnheader]', '  font-size: var(--tor-text-xs);'),
+      up('.owner-label', '  font-size: var(--tor-text-xs);\n  font-weight: 500;\n  letter-spacing: var(--tor-tracking-caps);\n  color: var(--color-text-muted);'),
+      // a secondary label (CompareModeView.vue's .cmv-pdelta-title) and a rule declaring no colour (AttachmentCompare.vue's .att-cmp-same-hint)
+      up('.cmv-pdelta-title', '  font-size: var(--tor-text-xs);\n  font-weight: 600;\n  letter-spacing: var(--tor-tracking-caps);\n  color: var(--color-text-secondary);'),
+      up('.att-cmp-same-hint', '  margin-left: auto;\n  font-size: var(--tor-text-2xs);\n  letter-spacing: var(--tor-tracking-caps);'),
+      up('.card-title', '  font-size: var(--tor-text-2xs);\n  letter-spacing: var(--tor-tracking-caps);\n  color: var(--color-text-muted);'),
+      up('.more-h', '  margin: 0;\n  font-size: var(--tor-text-2xs);\n  font-weight: 600;\n  letter-spacing: var(--tor-tracking-caps);'),
+    ].join('\n')
+    expect(run('L32', new Map([[ZONE, sfc('  <div />', form)]]), anatomyOf([view()]))).toEqual([])
+    // the form's refusals: 2xs without the caps tracking (the origin badge's
+    // shape), xs with another tracking
+    const refused = [up('.origin-chip', '  font-size: var(--tor-text-2xs);\n  color: var(--color-text-muted);'), up('.x-label', '  font-size: var(--tor-text-xs);\n  letter-spacing: var(--tor-tracking-tight);')].join('\n')
+    expect(runLaw('L32', new Map([[ZONE, sfc('  <div />', refused)]]), true, anatomyOf([view()])).map((h) => h.line)).toEqual([8, 13])
+    // by file, pinned: the four compare label files, the two origin-chip files, the report's view file
+    expect(L32_LICENSED_FILES.map((x) => x.path)).toEqual([
+      'web/src/components/report/compare/AttachmentPairView.vue',
+      'web/src/components/report/compare/AttachmentsSection.vue',
+      'web/src/components/report/compare/ChangeList.vue',
+      'web/src/components/report/compare/TextCompare.vue',
+      'web/src/components/analytics/MilestoneSourcesCard.vue',
+      'web/src/components/settings/RequirementsSourcesSection.vue',
+      'web/src/views/TestRunReportView.vue',
+    ])
+    // the origin badges pass by name, and the same rule in any other file of the zone fails
+    const chip = up('.origin-chip', '  font-size: var(--tor-text-2xs);\n  color: var(--color-text-muted);')
+    const byFile = new Map(L32_LICENSED_FILES.map((x) => [x.path, sfc('  <div />', chip)] as [string, string]))
+    expect(run('L32', byFile, anatomyOf([view()]))).toEqual([])
+    expect(runLaw('L32', new Map([...byFile, [ZONE, sfc('  <div />', chip)]] as [string, string][]), true, anatomyOf([view()])).map((h) => h.file)).toEqual([ZONE])
+  })
+
+  it('L33: at most one TorToolbarMore per header, and none beside a header in the same row', () => {
+    // planted: two in one header's actions (the second named), and one beside a header
+    const two = both(
+      ['  <TorPageHeader title="Test runs">', '    <template #actions>', '      <TorToolbarMore :items="a" />', '      <TorToolbarMore :items="b" />', '    </template>', '  </TorPageHeader>'].join('\n'),
+      ['  <div class="row">', '    <TorPageHeader title="Test runs" />', '    <TorToolbarMore :items="a" />', '  </div>'].join('\n'),
+    )
+    expect(run('L33', two, anatomyOf([view()]))).toEqual([
+      `${VIEW}:8 L33: a second TorToolbarMore inside <TorPageHeader> (at most one per header)`,
+      `${ZONE}:7 L33: a TorToolbarMore beside a header in the same row (a second page menu; the header holds the one)`,
+    ])
+    // passes: the header's own menu; the strip's own menu (no header in its
+    // row); a body row's menu under a header; nested headers, each with its own
+    const ok = both(
+      [
+        '  <TorPageHeader title="Test runs">',
+        '    <template #actions>',
+        '      <TorToolbarMore :items="a" />',
+        '    </template>',
+        '  </TorPageHeader>',
+        '  <div class="strip"><DashboardTabs /><TorToolbarMore :items="tabs" /></div>',
+        '  <div class="body"><TorToolbarMore :items="rows" /></div>',
+      ].join('\n'),
+      [
+        '  <TorPageHeader title="Test runs">',
+        '    <template #nav>',
+        '      <TorPaneHeader level="2" title="Pane">',
+        '        <template #actions><TorToolbarMore :items="p" /></template>',
+        '      </TorPaneHeader>',
+        '    </template>',
+        '    <template #actions><TorToolbarMore :items="a" /></template>',
+        '  </TorPageHeader>',
+      ].join('\n'),
+    )
+    expect(run('L33', ok, anatomyOf([view()]))).toEqual([])
+  })
+
+  it('L34: the count line comes from the header\'s count prop: a hand .subtitle, .page-subtitle or .page-count RULE in the VIEW file; a badge count and a zone\'s rule pass', () => {
+    const why = (cls: string): string => `L34: .${cls} is a hand count line in the view (the header's count prop renders it)`
+    // planted: the hand count line's rule in the view's style block (never a template element)
+    const bad = new Map([
+      [VIEW, sfc('  <div />', '.subtitle {\n  margin: 0;\n  color: var(--color-text-muted);\n  font-size: var(--tor-text-sm);\n}\n.view .page-subtitle { color: red; }\n.page-count.bold { color: red; }')],
+      [ZONE, sfc('  <div />', '.tab-count { color: red; }')],
+    ])
+    expect(run('L34', bad, anatomyOf([view()]))).toEqual([`${VIEW}:8 ${why('subtitle')}`, `${VIEW}:13 ${why('page-subtitle')}`, `${VIEW}:14 ${why('page-count')}`])
+    // passes: every badge count and a row's meta line, a template element with
+    // no rule behind it, and the same .subtitle rule in a zone component
+    const ok = new Map([
+      [VIEW, sfc('  <p class="subtitle">7 test runs</p>', ['.tab-count { color: red; }', '.rl-count, .retry-count, .lt-group-count { color: red; }', '.subtitles, .x-subtitle { color: red; }', '.row-meta.tor-nums { color: red; }'].join('\n'))],
+      [ZONE, sfc('  <div />', '.subtitle { color: red; }')],
+    ])
+    expect(run('L34', ok, anatomyOf([view()]))).toEqual([])
+    // no view listed: no file is the view
+    expect(run('L34', bad, anatomyOf([]))).toEqual([])
+  })
+
+  it('L35: one TorEmptyState RENDERS per pane root (exclusive branches count once), and no prose empty paragraph: by file, then by sole content', () => {
+    // planted: two under one pane root, both rendered at once
+    const two = new Map([[ZONE, sfc(['  <section data-testid="plant">', '    <div>', '      <TorEmptyState title="A" />', '      <TorEmptyState title="B" />', '    </div>', '  </section>'].join('\n'))]])
+    expect(runLaw('L35', two, true, anatomyOf([view()])).map((h) => [h.line, h.text.slice(h.text.indexOf('L35:'))])).toEqual([
+      [7, 'L35: TorEmptyState under one pane root (<section> at line 5) with 2 rendered at once (one per pane)'],
+      [8, 'L35: TorEmptyState under one pane root (<section> at line 5) with 2 rendered at once (one per pane)'],
+    ])
+    // MetricHistoryPanel's shape: two states under ONE root, in exclusive branches (the look-alike)
+    const panel = (extra: string): string =>
+      [
+        '  <section class="mhp" data-testid="metric-history-panel">',
+        '    <TorSkeleton v-if="loading && !series" />',
+        '    <TorErrorState v-else-if="error" :message="error.message" />',
+        '    <TorEmptyState v-else-if="!registry.length" title="No metrics extracted" hint="Upload attachments carrying metrics." />',
+        '    <template v-else>',
+        '      <div class="controls"><span>Metric</span></div>',
+        '      <MetricPlot v-if="option" :option="option" />',
+        '      <TorEmptyState v-else-if="series && series.total === 0" title="No points in this window" hint="Widen the time window." />',
+        extra,
+        '    </template>',
+        '  </section>',
+      ]
+          .filter(Boolean)
+          .join('\n')
+    expect(run('L35', new Map([[ZONE, sfc(panel(''))]]), anatomyOf([view()]))).toEqual([])
+    // planted: a second state in the SAME branch as the panel's (both rendered
+    // at once): the two that render together are named, the root's own
+    // alternating state (line 8) is not
+    expect(runLaw('L35', new Map([[ZONE, sfc(panel('      <TorEmptyState v-if="planted" title="Second" />'))]]), true, anatomyOf([view()])).map((h) => h.line)).toEqual([12, 13])
+    // DualReport's shape: one state per side under four roots, the roots exclusive
+    const side = (which: string): string[] => [
+      '    <div class="dr-col-body">',
+      `      <ResultPane v-if="${which}Result" />`,
+      `      <div v-else-if="${which}Counterpart" data-testid="pane-counterpart-${which}">`,
+      '        <TorEmptyState title="Counterpart" />',
+      '      </div>',
+      `      <div v-else data-testid="pane-empty-${which}">`,
+      `        <TorEmptyState title="No ${which}" />`,
+      '      </div>',
+      '    </div>',
+    ]
+    const dual = ['  <div class="dr">', '    <section class="dr-col">', ...side('base'), '    </section>', '    <section class="dr-col">', ...side('current'), '    </section>', '  </div>'].join('\n')
+    expect(run('L35', new Map([[ZONE, sfc(dual)]]), anatomyOf([view()]))).toEqual([])
+    // two panes with one state each; two exclusive states on a root with no testid
+    const panes = ['  <section data-testid="a"><TorEmptyState title="A" /></section>', '  <section data-testid="b"><TorEmptyState title="B" /></section>', '  <div class="c"><TorEmptyState v-if="x" title="C" /><TorEmptyState v-else title="D" /></div>'].join('\n')
+    expect(run('L35', new Map([[ZONE, sfc(panes)]]), anatomyOf([view()]))).toEqual([])
+
+    // the prose, prong 1 (by file): a rows file's paragraph fails wherever it sits
+    const rows = new Map([[VIEW, sfc(['  <div class="lane">', '    <p class="lane-empty">Nothing here yet. Adjust the filter.</p>', '    <span class="hint">Or clear it</span>', '  </div>'].join('\n'))]])
+    const whyRows = `${VIEW}:6 L35: a prose empty paragraph (<p class="lane-empty">) in ${VIEW}, a rows file of ${VIEW} (the empty state is TorEmptyState)`
+    expect(run('L35', rows, anatomyOf([view([VIEW])]))).toEqual([whyRows])
+    // the same paragraph in a file the rows do not name, beside its siblings: passes
+    expect(run('L35', rows, anatomyOf([view()]))).toEqual([])
+    expect(run('L35', rows, anatomyOf([view([ZONE])]))).toEqual([])
+    // prong 2 (by sole content): fails in any file of the reach (LinksTab's shape)
+    const sole = sfc([
+      '  <div class="lks">',
+      '    <div',
+      '      v-else',
+      '      class="lks-empty"',
+      '      data-testid="links-empty"',
+      '    >',
+      '      <p class="lks-empty-line">',
+      '        No links yet. Paste a URL<template v-if="firstTrackerName">, or create an issue</template>.',
+      '      </p>',
+      '    </div>',
+      '  </div>',
+    ].join('\n'))
+    expect(run('L35', new Map([[ZONE, sole]]), anatomyOf([view()]))).toEqual([
+      `${ZONE}:11 L35: a prose empty paragraph (<p class="lks-empty-line">) as the only child element of a pane root (<div> at line 6) (the empty state is TorEmptyState)`,
+    ])
+    // the look-alikes, in a non-rows file: UnassignedRunsLane's paragraph beside
+    // its siblings; ChangeList's beside the section v-for; a loading line with
+    // aria-busy; a paragraph inside a popover or a sheet (even a sole one); a
+    // paragraph with no class; a class naming none of the three
+    const lookalikes = [
+      '  <div class="lane" data-testid="unassigned-lane">',
+      '    <p class="hint">Runs stay here by design.</p>',
+      '    <TorSkeleton v-if="loading && !runs.length" />',
+      '    <TorErrorState v-else-if="error" />',
+      '    <p v-else-if="!runs.length" class="empty">No unassigned runs: every run resolves to a milestone.</p>',
+      '    <table v-else><tbody><tr><td>run</td></tr></tbody></table>',
+      '  </div>',
+      '  <div class="clist" data-testid="compare-change-list">',
+      '    <div class="clist-body">',
+      '      <p v-if="!groups.length" class="clist-empty" data-testid="cmp-list-empty">No pairs in this view.</p>',
+      '      <section v-for="g in groups" :key="g.key" class="clist-group"><span>{{ g.label }}</span></section>',
+      '    </div>',
+      '  </div>',
+      '  <div data-testid="picker">',
+      '    <p class="cpick-empty" aria-busy="true">Loading pairs</p>',
+      '    <p class="cpick-empty">Nothing selected</p>',
+      '    <span class="cpick-head">Pick a pair</span>',
+      '  </div>',
+      '  <TorPopover>',
+      '    <div class="more-menu" data-testid="dashboard-more">',
+      '      <input v-model="q" type="search">',
+      '      <p v-if="!sections.length" class="more-empty">Nothing matches.</p>',
+      '    </div>',
+      '  </TorPopover>',
+      '  <TorSheet :open="open">',
+      '    <div data-testid="sheet-body"><p class="empty">Nothing in the sheet</p></div>',
+      '  </TorSheet>',
+      '  <div data-testid="no-class"><p>Nothing here, no class</p></div>',
+      '  <div data-testid="other-class"><p class="hint">A hint</p></div>',
+      '  <section class="rp-sec" data-testid="rp-results">',
+      '    <h3 class="rp-h">Tests in this test run</h3>',
+      '    <p v-if="loading" class="rp-none" aria-busy="true">Loading</p>',
+      '    <p v-else-if="resultsTotal > results.length" class="rp-none rp-deflist-cap">Capped</p>',
+      '    <p v-else class="rp-none">No results</p>',
+      '  </section>',
+    ].join('\n')
+    expect(run('L35', new Map([[ZONE, sfc(lookalikes)]]), anatomyOf([view()]))).toEqual([])
+    // the reading is pinned: the sheet's paragraph, taken out of its overlay, is a sole content
+    const bare = sfc('  <div data-testid="sheet-body"><p class="empty">Nothing in the sheet</p></div>')
+    expect(run('L35', new Map([[ZONE, bare]]), anatomyOf([view()]))).toHaveLength(1)
+  })
+
+  it('L36: the status word\'s case: any text-transform capitalize in the reach, outside the two parity files and the licensed plane chip; no JavaScript arm', () => {
+    // planted: the report overview's verdict pill, capitalized
+    expect(run('L36', new Map([[ZONE, sfc('  <div />', '.ov-verdict {\n  text-transform: capitalize;\n}')]]), anatomyOf([view()]))).toEqual([
+      `${ZONE}:8 L36: .ov-verdict declares text-transform: capitalize (a status word is the palette's lowercase word; TorStatusChip owns it)`,
+    ])
+    // the two parity files, named by the law: the counts row's labels and the report's result-status line
+    const cap = sfc('  <div />', '.x {\n  text-transform: capitalize;\n}')
+    const parity = ['web/src/components/ui/TorStatusCount.vue', 'web/src/components/report/ComposedResultDetail.vue']
+    expect(run('L36', new Map(parity.map((p) => [p, cap] as [string, string])), anatomyOf([view()]))).toEqual([])
+    // the licensed plane chip by file, pinned; the same rule in another settings file fails
+    expect(L36_LICENSED_FILES.map((x) => x.path)).toEqual(['web/src/components/settings/ImportPreviewDialog.vue'])
+    const chip = sfc('  <div />', '.plane-chip {\n  display: inline-flex;\n  text-transform: capitalize;\n}')
+    expect(run('L36', new Map(L36_LICENSED_FILES.map((x) => [x.path, chip])), anatomyOf([view()]))).toEqual([])
+    expect(run('L36', new Map([['web/src/components/settings/ReportDefaultsForm.vue', chip]]), anatomyOf([view()]))).toHaveLength(1)
+    // no JavaScript arm: a capitalizing call is never read
+    const js = "<script setup lang=\"ts\">\nconst cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)\n</script>\n<template>\n  <span>{{ cap(status) }}</span>\n</template>\n"
+    expect(run('L36', new Map([[ZONE, js]]), anatomyOf([view()]))).toEqual([])
+  })
+
+  it('the reach: a view\'s file plus its zone\'s components (the LAST block naming it is its zone); ui/ and the kept files never; a kept file is never scanned while its zone is', () => {
+    const ZONES = [
+      '```zone S4',
+      'web/src/components/defects/**',
+      'web/src/views/DefectsView.vue',
+      '```',
+      '```zone S6',
+      'web/src/components/report/**',
+      '!web/src/components/report/TreeNodeRow.vue',
+      'web/src/views/Compare*View.vue',
+      '```',
+      '```zone B',
+      'web/src/components/defects/**',
+      'web/src/views/DefectsView.vue',
+      '```',
+    ].join('\n')
+    const defects: MigratedView = { path: 'web/src/views/DefectsView.vue', rows: ['web/src/components/defects/RegistryLane.vue'] }
+    const compare: MigratedView = { path: 'web/src/views/CompareResultsView.vue', rows: [] }
+    const orphan: MigratedView = { path: 'web/src/views/OrphanView.vue', rows: [] }
+    const reach = reachOf([defects, compare, orphan], ZONES, KEPT_FILES)
+    // the zone is the LATER block naming the view (zones.md rule 4)
+    expect(reach.zoneOf(defects)).toBe('B')
+    expect(reach.zoneOf(compare)).toBe('S6')
+    expect(reach.zoneOf(orphan)).toBeNull()
+    // a kept file is never scanned: CompareFilterBar.vue (kept) is out while
+    // RegistryLane.vue, the same zone, is in
+    expect(reach.inReachOf(defects, 'web/src/components/defects/compare/CompareFilterBar.vue')).toBe(false)
+    expect(reach.inReachOf(defects, 'web/src/components/defects/RegistryLane.vue')).toBe(true)
+    expect(reach.inReachOf(defects, defects.path)).toBe(true)
+    expect(reach.inReachOf(defects, compare.path)).toBe(false)
+    // the glob grammar: ** any depth including none, * within one segment, ! removes from its own block
+    expect(reach.inReachOf(compare, 'web/src/components/report/SomePane.vue')).toBe(true)
+    expect(reach.inReachOf(compare, 'web/src/components/report/compare/CompareShell.vue')).toBe(true)
+    expect(reach.inReachOf(compare, 'web/src/components/report/compare/PairHeader.vue')).toBe(false)
+    expect(reach.inReachOf(compare, 'web/src/components/report/TreeNodeRow.vue')).toBe(false)
+    expect(reach.inReachOf(compare, 'web/src/components/reportX/A.vue')).toBe(false)
+    // ui/ is never in the reach (the primitives are the law's source)
+    expect(reach.inReach('web/src/components/ui/TorPageHeader.vue')).toBe(false)
+    // a view no block names: its file alone (the gate reports it)
+    expect(reach.inReach(orphan.path)).toBe(true)
+    expect(reach.inReachOf(orphan, 'web/src/components/defects/RegistryLane.vue')).toBe(false)
+    // the union
+    expect(reach.inReach('web/src/components/defects/RegistryLane.vue')).toBe(true)
+    expect(reach.inReach('web/src/components/report/compare/CompareShell.vue')).toBe(true)
+    expect(reach.inReach('web/src/components/cases/CaseLinksTab.vue')).toBe(false)
+    // end to end: the kept file's loose TorFilter is not read, the lane's is
+    const corpus = new Map<string, string>([
+      ['web/src/components/defects/compare/CompareFilterBar.vue', sfc('  <div class="bar"><TorFilter :filter="f" /></div>')],
+      ['web/src/components/defects/RegistryLane.vue', sfc('  <div class="lane"><TorFilter :filter="f" /></div>')],
+      [defects.path, sfc('  <div />')],
+    ])
+    const handed = new Map([...corpus].filter(([p]) => reach.inReach(p)))
+    expect([...handed.keys()].sort()).toEqual([defects.path, 'web/src/components/defects/RegistryLane.vue'].sort())
+    expect(runLaw('L28', handed, true, { anatomy: { views: [defects], inReachOf: reach.inReachOf } }).map((h) => h.file)).toEqual(['web/src/components/defects/RegistryLane.vue'])
+  })
+
+  it('the lists, pinned: the non-pages by name with their reasons, the kept files by name with their reasons, and no path in two lists', () => {
+    expect(ANATOMY_EXEMPT.map((x) => x.path)).toEqual([
+      'web/src/views/ReportCompareView.vue',
+      'web/src/views/LoginView.vue',
+      'web/src/views/StyleguideView.vue',
+      'web/src/views/ReportExternalView.vue',
+      'web/src/views/BareAttachmentView.vue',
+      'web/src/views/AppLanding.vue',
+      'web/src/views/ProjectHomeRedirect.vue',
+      'web/src/views/ProjectSpaceRedirect.vue',
+      'web/src/views/ReportRedirectView.vue',
+      'web/src/views/DashboardsShell.vue',
+      'web/src/components/dashboards/BoardWidgetView.vue',
+      'web/src/views/CompareEntryView.vue',
+    ])
+    const kept = KEPT_FILES.map((x) => x.path)
+    // design 3's: the awesome report's own anatomy (nineteen files), its tab and its overview, the ruling's compare keep; design 9's pair header
+    expect(kept.slice(0, 19).every((p) => /^web\/src\/components\/report\/\w+\.vue$/.test(p))).toBe(true)
+    expect(kept.slice(19, 23)).toEqual([
+      'web/src/components/report/ResultDefectsTab.vue',
+      'web/src/components/report/RunOverviewView.vue',
+      'web/src/components/defects/compare/CompareFilterBar.vue',
+      'web/src/components/report/compare/PairHeader.vue',
+    ])
+    // step 2's own finding, by name: the filter primitive (the ui/ exception's reason)
+    expect(kept.slice(23)).toEqual(['web/src/components/filter/TorFilter.vue'])
+    expect(KEPT_FILES.every((x) => x.reason.length >= 40)).toBe(true)
+    expect(ANATOMY_EXEMPT.every((x) => x.reason.length >= 40)).toBe(true)
+    // no product page is in the exemption list: none of the listed views is exempt, none of the exempt is listed
+    const listed = new Set(MIGRATED_VIEWS.map((v) => v.path))
+    for (const x of ANATOMY_EXEMPT) expect(listed.has(x.path), `${x.path} is both listed and exempt`).toBe(false)
+    // a kept file is inside a zone, never the view itself: no listed view is kept
+    for (const k of KEPT_FILES) expect(listed.has(k.path), `${k.path} is both listed and kept`).toBe(false)
+  })
+
+  it('missingSince: the growth check\'s pure comparison on injected lists (a removed path named; a grown, an equal and a renamed list pass; a swap is named)', () => {
+    const list = (paths: string[]): string =>
+      `export const MIGRATED_VIEWS: readonly MigratedView[] = [\n${paths.map((p) => `  { path: '${p}', rows: [] },`).join('\n')}\n]\n`
+    const a = 'web/src/views/A.vue'
+    const b = 'web/src/views/B.vue'
+    const c = 'web/src/views/C.vue'
+    // a path that left with nothing added is named
+    expect(missingSince(list([a, b]), list([a]))).toEqual([b])
+    expect(missingSince(list([a, b, c]), list([c]))).toEqual([a, b])
+    // a grown list, an equal list: nothing
+    expect(missingSince(list([a, b]), list([a, b, c]))).toEqual([])
+    expect(missingSince(list([a, b]), list([a, b]))).toEqual([])
+    // a renamed list (one path gone, one path added, the gone path's file gone too: the default reader): nothing (its reason belongs in the commit message)
+    expect(missingSince(list([a, b]), list([a, c]))).toEqual([])
+    // a swap is never a rename (the code review's F-2): one path gone whose
+    // FILE still exists beside one added is a dropped view passing beside an
+    // added one, and the gone path is named; the same two lists with the file
+    // gone are the rename. The reader is asked about the gone path alone.
+    const nf = 'web/src/views/NotFoundView.vue'
+    const cases = 'web/src/views/CasesView.vue'
+    const milestones = 'web/src/views/MilestonesView.vue'
+    const asked: string[] = []
+    const onDisk = (p: string): boolean => {
+      asked.push(p)
+      return true
+    }
+    expect(missingSince(list([nf, cases]), list([nf, milestones]), onDisk)).toEqual([cases])
+    expect(asked).toEqual([cases])
+    expect(missingSince(list([nf, cases]), list([nf, milestones]), () => false)).toEqual([])
+    // no list at the base: null, never an empty pass (the gate skips there)
+    expect(missingSince('export const OTHER = 1\n', list([a]))).toBeNull()
+    // the reader: a prose mention before the declaration, a comment inside the
+    // list, double quotes, a nested rows array and a bracket in a trailing comment
+    const odd = [
+      "/** MIGRATED_VIEWS: the list. A comment may say path: 'not/an/entry' */",
+      'export const MIGRATED_VIEWS: readonly MigratedView[] = [',
+      "  // path: 'still/not/an/entry'",
+      `  { path: "${a}", rows: ['web/src/components/x/X.vue'] },`,
+      `  { path: '${b}', rows: [] }, // a trailing comment with a bracket ]`,
+      ']',
+    ].join('\n')
+    expect(migratedPaths(odd)).toEqual([a, b])
+    expect(missingSince(odd, list([a, b]))).toEqual([])
+    expect(missingSince(odd, list([a]))).toEqual([b])
   })
 })

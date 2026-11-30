@@ -24,14 +24,24 @@
  * from the actual scan, mapping every violator to its zones.md
  * bucket. A violator with no bucket FAILS the seed — an ownerless
  * violation is a zones.md update, never a silent listing.
+ *
+ * THE ANATOMY LAWS (add-ui-page-anatomy, L26 to L36): a separate block
+ * BESIDE the ratchet, never inside it (the loop iterates LAW_IDS alone,
+ * and SEED writes nothing for them). They scan the reach of the views
+ * listed in designLaw/migratedViews.ts and assert zero violations and
+ * zero waivers per law, with no known list to land on; a growth check
+ * reads the base's list (skipped, never green, where the base cannot be
+ * read or holds no list); the closeout pins that no known file carries
+ * an anatomy entry and prints the page views still to be listed.
  */
 import { describe, expect, it } from 'vitest'
-import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, relative } from 'node:path'
 import { allureIcons } from '@allurereport/web-components/core'
-import { LAW_IDS } from './designLaw/laws'
-import { runLaw, violationsOf, waivedCountOf, type Files, type LawContext, type Violation } from './designLaw/scan'
+import { ANATOMY_LAW_IDS, LAW_IDS } from './designLaw/laws'
+import { ANATOMY_EXEMPT, KEPT_FILES, L28_LICENSED_FILES, MIGRATED_VIEWS } from './designLaw/migratedViews'
+import { runLaw, violationsOf, waivedCountOf, reachOf, missingSince, migratedPaths, type Files, type LawContext, type Violation } from './designLaw/scan'
 
 const webRoot = join(import.meta.dirname, '..')
 
@@ -376,6 +386,271 @@ describe('the design-system law ratchet (L1–L25, §4.3)', () => {
   it('the corpus is non-empty and the laws all ran', () => {
     expect(corpus.size).toBeGreaterThan(300)
     for (const law of LAW_IDS) expect(() => runLaw(law, corpus, true, LAW_CTX)).not.toThrow()
+  })
+})
+
+/** a line printed in EVERY run, whatever the reporter: vitest 4 hides the
+ *  console output of passing tests and shows neither a skip's note nor an
+ *  annotation under the default reporter (probed on 4.1.12), and a gate's
+ *  skips and open tasks must be read where the gate runs. */
+const say = (line: string): void => {
+  process.stderr.write(`${line}\n`)
+}
+
+/** THE GROWTH CHECK (add-ui-page-anatomy, design 3): MIGRATED_VIEWS only
+ *  grows. The base is the branch the lanes land on: `@{u}` when set, else
+ *  the constant below. The reason for the constant: never `origin/main`,
+ *  which sits at the Initial commit (a1ec62be), 1450 commits behind this
+ *  branch when the spec was written, a base where migratedViews.ts does
+ *  not exist, so a read there throws and the check would print skipped
+ *  for the change's whole life (the re-review, item 1). */
+const GROWTH_BASE_FALLBACK = 'origin/design-testorama-allure-architecture'
+const GROWTH_LIST_PATH = 'web/tests/designLaw/migratedViews.ts'
+
+/** what ONE `git show <base>:<path>` says when it fails: the ref itself
+ *  is unreadable (a shallow clone, the `git archive` of task 6), or the
+ *  ref reads but the path is absent at it (P's own base: it predates
+ *  the file). Told apart by git's own words, so the skip names its cause. */
+const BASE_UNREADABLE = null
+const LIST_ABSENT = ''
+
+/** the base text's reader: ONE `git show <base>:<path>`; BASE_UNREADABLE
+ *  when the ref cannot be read, LIST_ABSENT when the path is not at it.
+ *  Injected, so the verdicts are unit-tested without git
+ *  (trackedPlusS2Untracked is not reused: its cwd is hard-wired to the
+ *  repo, and it lists files). */
+type BaseReader = (base: string, path: string) => string | null
+const gitShow: BaseReader = (base, path) => {
+  try {
+    return execFileSync('git', ['show', `${base}:${path}`], {
+      cwd: join(webRoot, '..'),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch (err) {
+    const stderr = String((err as { stderr?: unknown }).stderr ?? '')
+    // git's own words: a path missing at a readable ref (either wording),
+    // anything else an unreadable ref
+    return /does not exist in |exists on disk, but not in /.test(stderr) ? LIST_ABSENT : BASE_UNREADABLE
+  }
+}
+
+/** the upstream of the checked-out branch, or null (a detached clone, CI) */
+function upstreamRef(): string | null {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], {
+      cwd: join(webRoot, '..'),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+    return out && !out.includes('@{u}') && !out.startsWith('HEAD') ? out : null
+  } catch {
+    return null
+  }
+}
+
+type GrowthVerdict =
+  | { kind: 'pass'; base: string }
+  | { kind: 'skip'; base: string; why: string }
+  | { kind: 'fail'; base: string; missing: string[] }
+
+/** the verdict from the base text and the working text: the pure comparison
+ *  (missingSince) and the two skips, nothing else */
+function growthVerdict(read: BaseReader, base: string, workingText: string): GrowthVerdict {
+  const baseText = read(base, GROWTH_LIST_PATH)
+  if (baseText === BASE_UNREADABLE) {
+    return { kind: 'skip', base, why: `the base cannot be read (git show ${base}:${GROWTH_LIST_PATH} failed on the ref: a shallow clone, or the ref is absent)` }
+  }
+  if (baseText === LIST_ABSENT || migratedPaths(baseText) === null) {
+    return { kind: 'skip', base, why: `the list is absent at the base (${GROWTH_LIST_PATH} declares no MIGRATED_VIEWS there: the base predates the list)` }
+  }
+  // the gone path's file on the working tree tells a rename from a swap (missingSince)
+  const missing = missingSince(baseText, workingText, (p) => existsSync(join(webRoot, '..', p))) ?? []
+  return missing.length ? { kind: 'fail', base, missing } : { kind: 'pass', base }
+}
+
+/** the page views (design 3's closeout set): every web/src/views/*.vue file
+ *  plus every routed component outside views/, DERIVED from routes.ts's
+ *  imports rather than named */
+function pageViews(): { views: string[]; routed: string[] } {
+  const views = readdirSync(join(webRoot, 'src', 'views'))
+    .filter((name) => name.endsWith('.vue'))
+    .map((name) => `web/src/views/${name}`)
+    .sort()
+  const routes = readFileSync(join(webRoot, 'src', 'router', 'routes.ts'), 'utf8')
+  const routed = [...new Set([...routes.matchAll(/import\(\s*['"]@(\/(?!views)[^'"]+)['"]\s*\)/g)].map((m) => `web/src${m[1]}`))].sort()
+  return { views, routed }
+}
+
+describe('the anatomy laws, scoped to the migrated views (L26 to L36)', () => {
+  const zonesMd = readFileSync(join(webRoot, '..', 'openspec/changes/archive/2026-11-24-add-design-system/zones.md'), 'utf8')
+  /** the reach corpus: reachOf(MIGRATED_VIEWS, zones.md) minus KEPT_FILES
+   *  (reachOf applies the ui/ exception and the kept files itself) */
+  const reach = reachOf(MIGRATED_VIEWS, zonesMd, KEPT_FILES)
+  const anatomyFiles: Files = new Map([...corpus].filter(([path]) => reach.inReach(path)))
+  const ANATOMY_CTX: LawContext = { anatomy: { views: MIGRATED_VIEWS, inReachOf: reach.inReachOf } }
+
+  it('the registries: ANATOMY_LAW_IDS is L26 to L36, LAW_IDS stays L1 to L25, and the two never meet', () => {
+    expect(ANATOMY_LAW_IDS).toEqual(['L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36'])
+    expect(LAW_IDS).toEqual(Array.from({ length: 25 }, (_, i) => `L${i + 1}`))
+  })
+
+  it('the reach is whole: every listed view has a zones.md block, and every rows file exists and sits in its view\'s reach', () => {
+    const noZone = MIGRATED_VIEWS.filter((v) => reach.zoneOf(v) === null).map((v) => v.path)
+    expect(noZone, 'listed views that no zones.md block names (the orphan rule: a zones.md update, never a silently narrow reach)').toEqual([])
+    const badRows = MIGRATED_VIEWS.flatMap((v) =>
+      v.rows.filter((r) => !corpus.has(r) || !reach.inReachOf(v, r)).map((r) => `${v.path} names rows file ${r}`),
+    )
+    expect(badRows, 'rows files that do not exist, or sit outside their view\'s reach').toEqual([])
+    say(
+      `[design-law] the anatomy's reach: ${MIGRATED_VIEWS.map((v) => `${v.path.split('/').pop()} (zone ${reach.zoneOf(v)})`).join(', ')}; ${anatomyFiles.size} file(s) read by L26 to L36`,
+    )
+  })
+
+  for (const law of ANATOMY_LAW_IDS) {
+    it(`${law}: the reach of the migrated views holds no violation (no list to land on)`, () => {
+      const hits = runLaw(law, anatomyFiles, true, ANATOMY_CTX)
+      if (hits.length) {
+        throw new Error(
+          [
+            `${law}: ${hits.length} violation(s) in the reach of ${MIGRATED_VIEWS.map((v) => v.path).join(', ')} (the anatomy laws take no known entries and no waivers: fix the file, or its lane's task names it):`,
+            ...hits.map((h) => `    ${h.file}:${h.line}  ${h.text}`),
+          ].join('\n'),
+        )
+      }
+    })
+
+    it(`${law}: no waiver (the count is exactly zero; a design-law-ok comment fails by construction)`, () => {
+      expect(
+        waivedCountOf(law, anatomyFiles, ANATOMY_CTX),
+        `${law}: a design-law-ok marker in the reach waives a violation, which the anatomy laws forbid`,
+      ).toBe(0)
+    })
+  }
+
+  it('a PENDING licence still earns its keep: its file holds the loose TorFilter the entry defers (the day its lane wraps it, the entry goes)', () => {
+    // the licence is by path, so the law reads the file's content under a
+    // path no licence names: the same grammar on the same lines, raw (the
+    // reach skips a licensed file whole, so a waiver inside it is never
+    // counted, and none may stand in for the filter the entry is for)
+    const pending = L28_LICENSED_FILES.filter((x) => /^PENDING\b/.test(x.reason))
+    const spent = pending.flatMap((x) => {
+      const content = corpus.get(x.path)
+      if (content === undefined) return [`${x.path}: not in the corpus (the entry names a file the tree does not hold): remove it from L28_LICENSED_FILES`]
+      const lifted = x.path.replace(/^web\/src\//, 'web/src/__licence_lifted__/')
+      const loose = runLaw('L28', new Map([[lifted, content]]), false, ANATOMY_CTX)
+      say(`[design-law] PENDING licence ${x.path}: ${loose.length} loose TorFilter (${loose.map((l) => `:${l.line}`).join(', ')}), its entry ${loose.length ? 'still earned' : 'SPENT'}`)
+      return loose.length ? [] : [`${x.path}: L28 reads no TorFilter outside a TorFilterBar any more, so its PENDING entry is spent: remove it from L28_LICENSED_FILES (${x.reason})`]
+    })
+    say(`[design-law] PENDING licences: ${pending.length} to expire, ${spent.length} spent`)
+    expect(spent, 'PENDING entries whose file no longer needs them').toEqual([])
+  })
+
+  it('the list only grows: missingSince against the base (skipped, never green, where the base cannot be read or the list is absent at it)', (ctx) => {
+    const base = upstreamRef() ?? GROWTH_BASE_FALLBACK
+    const workingText = readFileSync(join(webRoot, 'tests', 'designLaw', 'migratedViews.ts'), 'utf8')
+    const verdict = growthVerdict(gitShow, base, workingText)
+    if (verdict.kind === 'skip') {
+      say(`[design-law] growth check SKIPPED at base ${verdict.base}: ${verdict.why}`)
+      ctx.skip(`growth check skipped at base ${verdict.base}: ${verdict.why}`)
+    }
+    if (verdict.kind === 'fail') {
+      throw new Error(
+        [
+          `the MIGRATED_VIEWS list shrank against ${verdict.base} (the list only grows; a rename is a removal and an addition in one commit, with its reason in the message):`,
+          ...verdict.missing.map((p) => `    ${p}`),
+        ].join('\n'),
+      )
+    }
+    say(`[design-law] growth check passed at base ${verdict.base}`)
+  })
+
+  it('the growth check\'s three verdicts, with an injected reader and the working list', () => {
+    const working = readFileSync(join(webRoot, 'tests', 'designLaw', 'migratedViews.ts'), 'utf8')
+    expect(working).toContain('MIGRATED_VIEWS')
+    // the base cannot be read: skipped, never green
+    expect(growthVerdict(() => BASE_UNREADABLE, 'some/ref', working)).toMatchObject({ kind: 'skip', base: 'some/ref', why: expect.stringContaining('cannot be read') })
+    // the list is absent at the base (P's own base): skipped, by git's own word
+    expect(growthVerdict(() => LIST_ABSENT, 'some/ref', working)).toMatchObject({ kind: 'skip', why: expect.stringContaining('absent at the base') })
+    expect(growthVerdict(() => 'export const OTHER = 1\n', 'some/ref', working)).toMatchObject({ kind: 'skip', why: expect.stringContaining('absent at the base') })
+    // equal: passed
+    expect(growthVerdict(() => working, 'some/ref', working)).toMatchObject({ kind: 'pass' })
+    // grown (the working list has one more than the base): passed
+    const grown = working.replace(/^\]\n/m, "  { path: 'web/src/views/GrownView.vue', rows: [] },\n]\n")
+    expect(grown).not.toBe(working)
+    expect(growthVerdict(() => working, 'some/ref', grown)).toMatchObject({ kind: 'pass' })
+    // a path of the base list missing from the working tree: fails naming it
+    expect(growthVerdict(() => grown, 'some/ref', working)).toEqual({
+      kind: 'fail',
+      base: 'some/ref',
+      missing: ['web/src/views/GrownView.vue'],
+    })
+    // a rename (one path gone, one path added; the gone path's file is gone too): passed, its reason in the message
+    const renamed = working.replace('web/src/views/NotFoundView.vue', 'web/src/views/RenamedView.vue')
+    expect(renamed).not.toBe(working)
+    expect(growthVerdict(() => renamed, 'some/ref', working)).toMatchObject({ kind: 'pass' })
+    // a swap (one path gone whose file still exists, one added): fails naming the gone path (an exempt view: on disk, and never a MIGRATED_VIEWS entry)
+    const swapped = working.replace('web/src/views/NotFoundView.vue', 'web/src/views/LoginView.vue')
+    expect(swapped).not.toBe(working)
+    expect(growthVerdict(() => swapped, 'some/ref', working)).toEqual({
+      kind: 'fail',
+      base: 'some/ref',
+      missing: ['web/src/views/LoginView.vue'],
+    })
+  })
+})
+
+/** task 5 turns this on: until then the list-equals assertion is the
+ *  change's open task, printed as the views still missing, and never a
+ *  ratchet (the missing set is not pinned: a lane adds its views without
+ *  touching this file) */
+const CLOSEOUT_ASSERTS_THE_LIST = false
+
+describe('the anatomy closeout (L26 to L36): no known entry, and the list against the page views', () => {
+  it('no known/<slice>.json carries an entry or a waiver for L26 to L36 (the lists are empty and stay empty)', () => {
+    const offenders: string[] = []
+    for (const slice of KNOWN_SLICES) {
+      const file: KnownFile = known.get(slice) ?? {}
+      for (const law of ANATOMY_LAW_IDS) {
+        const entry = file[law]
+        if (entry !== undefined) offenders.push(`${slice}.json ${law}: ${JSON.stringify(entry)}`)
+        const waived = file.waivers?.[law]
+        if (waived !== undefined) offenders.push(`${slice}.json waivers.${law}: ${String(waived)}`)
+      }
+    }
+    expect(offenders, 'the anatomy laws take no known entries and no waiver counts').toEqual([])
+  })
+
+  it('every listed path is a page view, and in exactly one list', () => {
+    const { views, routed } = pageViews()
+    const pages = new Set([...views, ...routed])
+    expect(routed.length, 'routes.ts imports at least one component outside views/ (the derivation reads its import() paths)').toBeGreaterThan(0)
+    const listed = [...MIGRATED_VIEWS.map((v) => v.path), ...ANATOMY_EXEMPT.map((x) => x.path)]
+    const notPages = listed.filter((p) => !pages.has(p))
+    expect(notPages, 'listed, but no page view (a typo, or a file the views directory and the routes do not name)').toEqual([])
+    const twice = listed.filter((p, i) => listed.indexOf(p) !== i)
+    expect(twice, 'in MIGRATED_VIEWS and ANATOMY_EXEMPT both').toEqual([])
+    // every exemption carries its reason (design 9: never silently)
+    expect(ANATOMY_EXEMPT.filter((x) => x.reason.trim().length < 20).map((x) => x.path)).toEqual([])
+    expect(KEPT_FILES.filter((x) => x.reason.trim().length < 20).map((x) => x.path)).toEqual([])
+  })
+
+  it('MIGRATED_VIEWS plus ANATOMY_EXEMPT equals the page views (printed as the open tasks until task 5 turns the assertion on)', (ctx) => {
+    const { views, routed } = pageViews()
+    const pages = [...new Set([...views, ...routed])].sort()
+    const listed = new Set([...MIGRATED_VIEWS.map((v) => v.path), ...ANATOMY_EXEMPT.map((x) => x.path)])
+    const missing = pages.filter((p) => !listed.has(p))
+    say(
+      [
+        `[design-law] the anatomy's open tasks: ${missing.length} of ${pages.length} page view(s) not yet in MIGRATED_VIEWS or ANATOMY_EXEMPT${CLOSEOUT_ASSERTS_THE_LIST ? '' : ' (the assertion is off until task 5)'}:`,
+        ...missing.map((p) => `    ${p}`),
+      ].join('\n'),
+    )
+    if (!CLOSEOUT_ASSERTS_THE_LIST) {
+      ctx.skip(`${missing.length} page view(s) still to list: printed above (task 5 turns the assertion on)`)
+    }
+    expect(missing, 'page views in neither list').toEqual([])
+    expect([...listed].filter((p) => !pages.includes(p)), 'listed, but no page view').toEqual([])
   })
 })
 
