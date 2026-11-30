@@ -104,8 +104,7 @@ backticks, and is better described.
       qualified at the touch site; the clause extended to a
       lifecycle-ended goroutine; the EnsureJob ruling recorded lawful;
       the two unrated sites (custom_backfill.go:101, offline.go:213) the
-      lane's to rule with their mutants. A fresh opus re-review of the
-      fold is owed.)
+      lane's to rule with their mutants. A fresh opus re-review of the fold was taken (2026-11-30, replicated-cerf: FIX-FIRST on six small items, folded; the fallback confirmed the fold; THE OPUS CONFIRMATION OF THE THIRD ROUND, 2026-11-30 09:00: CONTEXT and GOSEC both APPROVED, every item read as folded, no duplicated sentence in either change, the chained letter equal, the spec debt of this change CLOSED.)
 - [ ] 1. WAVE 1, Z1 (`internal/server` product files; Z2's zero
       recorded; design 4.1 and 4.2). ZONE Z1 (16 findings, 9 files):
       `routes_plugin.go:398`, `:1050`, `:1074` (threads),
