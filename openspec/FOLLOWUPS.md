@@ -2408,3 +2408,61 @@ one new P2 to ride along (the latest-per-group header's "last run —"
 against its row's "1m ago": the row's `startedAt ?? createdAt` fallback
 for the header, the master's fold at the landing). The heartbeat
 (b385de96) checked after the restart.
+
+## The train and the env planes landed; the lint gate red by B's Go sub-zone (2026-12-01, 16:10)
+
+THE A1 AND A1B TRAIN LANDED at `6aaed1e2` (31 files, +5283 / -1747; the
+sonnet code re-reviews of both rounds APPROVED, the opus UI re-reviews
+APPROVED with the pre-commit met): A1's narrow rows two lines with the
+title keeping a minimum (104 px token-built), every grouped cell a
+table cell on its header's left edge, the multi-key count summing the
+runs, the narrow sort ONE control of six keys with an arrow direction,
+the grouped narrow rows opening; A1b's Re-derive panel in the page
+flow, the recipe [title, status, meta], [counts], the four-digit year,
+the one-sentence description, the row menu one surface with the host
+guarding the engine's deferred close. THE MASTER'S FOLDS at landing:
+`refreshStates.spec.ts:594` to the two-word form (E's file, one
+string); design 5's copy rows (the Milestones description, the Test
+runs header word, the narrow sort) and WAVE TWO'S LANDING RULINGS (the
+second measured pitch 41.89 against 38, the title's minimum, the 85 px
+rows accepted, the recipe, the menu); the latest-per-group header's
+`startedAt ?? createdAt` P2 NOT folded: `SummaryRow` carries no
+createdAt (the row's fallback lives on the run prop), DEFERRED to the
+Test runs' owner. The master's verification on the worktree: the zone
+slice 7 files 111 passed, the law 137, vue-tsc, eslint on the 12
+files, the token lint, the quarantine 169, the zones, the vocabulary 0;
+the vitest project's type-check 0 errors (the lens's findings in the
+two specs marked false positives: the LSP's VNodeProps view of
+findComponent(...).props()). The committed-tree check on a clone (the
+journeys from the clone's own server) runs; its result follows.
+
+THE ENV PLANES LANDED at `5139e546` (34 files, +1938 / -159; the opus
+re-confirmation of round 3 APPROVED: the change's code debt closed;
+the round-3 pin guards the setter, the setter-deleted mutant red at
+:571, the clear-at-detach mutant red at :586): the master's
+verification before the commit: the twelve pins PASS under race, the
+serial pin PASS at 17.6 s, gofmt, the vocabulary, validate. THE BEFORE
+AND AFTER: 38 plugin drainers and 80 tus pool consumers alive beside
+fourteen envs at the 40 m cut; the plane loops after three finished
+envs at most the baseline now. Q-E4 BLOCKED (the full server's stop
+path calling srv.Close after Shutdown), Q-E5 the follow-up (the jobs,
+triage and tracker contexts through the same helper); the archive waits
+on the owner's word.
+
+THE LINT GATE RED AT HEAD, ATTRIBUTED: `just lint` reads `internal/server
+contextcheck 18 against 16` on the branch WITHOUT the env planes (a
+clone of 6aaed1e2) and GREEN at 16 on the env planes' own base
+3eebee9f; the two findings (`routes_plugin.go:1270`
+ResetPluginProducer->...->breakerClose; `routes_query.go:954`
+NewExportJob$1 writing on the hand-built jobCtx) SURFACED WITH LANE B'S
+GO SUB-ZONE (compile.go and fields.go made the chains reachable to
+contextcheck's interprocedural eye), and no gate ran `just lint` on B's
+tree: THE MASTER'S MISS at B's landing, whose Go verification ran the
+two packages through `just testf` and not the lint. The four lint
+classes (context, gosec, mechanical, resources) are APPROVED SPECS with
+every implementation wave open, their GLM lanes never dispatched after
+the morning's spec close; the two findings sit in fix-lint-context's
+zone Z1, whose inventory predates them. ITS WAVE 1 DISPATCHED
+(a2d67270) with the two named as the master's addition, its oracle the
+key at zero. The other three classes' first waves follow, two heavy
+lanes at a time, after the context lane's shape is read.
