@@ -102,7 +102,24 @@ backticks, and is better described.
       linter's presence in the proposal. A fresh opus re-review of both lint folds was taken (2026-11-30, replicated-cerf: FIX-FIRST on six small items, folded; the fallback confirmed the fold; THE OPUS CONFIRMATION OF THE THIRD ROUND, 2026-11-30 09:00: CONTEXT and GOSEC both APPROVED, every item read as folded, no duplicated sentence in either change, the chained letter equal, the spec debt of this change CLOSED.)
 - [ ] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
       Z2 the test files; design 4.1 and 4.2; two lanes,
-      file-disjoint). ZONE Z1 (26 findings, 11 product files): the G115
+      file-disjoint). (THE MASTER'S NOTE, 2026-12-02 00:25: WAVE 1
+      STARTS NOW, both zones: L2, L3 and L4 (the context class out of
+      order by the master's note in its own change) have LANDED on Z1
+      and Z2, so the zone is L5's; the box free (the race battery's
+      measurement landed 2026-11-30, the fixture's readings not begun,
+      no lane holding a slot); the born JSON (`flg-R4.json`,
+      2026-11-29) predates FOUR landings that edited this package
+      (the env planes 5139e546, the context class a0a4b9c9, mechanical
+      2638c98c, resources 817ee904): each lane reads the born JSON,
+      then its OWN JSON on the current tree, and reconciles the two by
+      file and line in its record; `just lint` at HEAD reads GREEN at
+      1972 findings in 184 keys, the package's one key its own
+      `gosec 176` (lowered by the resources class's cross-class lines
+      from 229); the G118 pair's lines (`routes_remoteimport.go`,
+      `routes_schedules.go`) carry the context class's
+      `//nolint:contextcheck` directives already: the comma-list
+      extension design 3.1 names is this wave's, read as they stand.)
+      ZONE Z1 (26 findings, 11 product files): the G115
       at `server.go:966` FIRST (the cap compared in `uint64`; M-G2: a
       zip entry claiming a size above `MaxInt64` refused, red before),
       the G705 sites (`middleware_compress.go:206`, `routes_admin.go:378`,
