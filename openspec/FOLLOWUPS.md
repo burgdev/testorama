@@ -2590,3 +2590,39 @@ probe value: the value kept, Err nil, the deadline the budget's own,
 the helper's cancel ending it), green ok 1.15 s, two mutants red. THE
 FIX ROUND dispatched (676ecb1d) from the prototype diff; a short opus
 re-confirmation after it, then the landing and mechanical's Z1.
+
+## The context class's wave 1 landed; the lint gate green again (2026-12-01, 19:10)
+
+LANDED at `a0a4b9c9` (the code: nine product files, the test file, the
+change's directory; +630 / -71) and `4b96f619` (the lowered baseline:
+`internal/server contextcheck 16` to `1`, consecutive, two lines),
+recorded in task 5 at `d49230a3`. The opus product review of record
+FIX-FIRST on one item, THE TWO CLEANUP DETACHES UNPINNED, fixed from
+the reviewer's own prototype (`cleanupContext`, a no-seam helper shared
+by stopRuntime and the notify drain; `TestCleanupContextDetachesFromParent`),
+the fold byte-identical to the prototype (42 lines of 42) and so
+master-verified under the law; the sonnet tests review's fold approved.
+`just lint` on the committed tree GREEN: 2472 findings in 193 keys,
+none above the baseline, THE LANE GATE'S LINT LEG GREEN AGAIN after a
+day red; the residue for task 6 at routes_plugin.go:1292. THE
+COMMITTED-TREE BATTERY launched on a clone of d49230a3 beside two
+lanes (mechanical's Z1 and the Z2 review); its result follows, the
+server shards' cuts on this box the known reading. THE DEMO not
+rebuilt: the change threads contexts and names lifetimes with no
+visible surface; the next server-affecting landing rebuilds for both.
+
+MECHANICAL'S Z2 (`_work/briefs/impl-lint-mechanical-z2.report.md`;
+clone f716d048 on 3f7ee6df: the code 75b88854, 31 test files, +91 /
+-130): the born JSON and the lane's own reconciled (122 and 122; 120
+on their lines, 2 moved, 0 gone, 0 new); every dead store read per
+R-LM-3 (dropped to `_` where the body's read turns a wrong status red;
+RESTORED at ten sites where a wrong status left the claim green, M-M4
+each); the seven unused helpers deleted; the quickfixes by hand; the
+package's keys before and after: ineffassign 53 to 1, staticcheck 66
+to 5, unused 12 to 5, govet 2 to 0, the eleven left Z1's in the nine
+product files; the zone's files at zero (M-M2); M-M1 28 of 31 families
+green first pass, two re-run green, three reds on unedited lines the
+lane attributed (TestExportJobLifecycle :1247 want 429 among them).
+The sonnet review by mutation dispatched (2607f869); MECHANICAL'S Z1
+dispatched (1bbf169c) on the clone of HEAD d49230a3, rebased on the
+context landing as the master's note of 17:30 said.
