@@ -585,7 +585,7 @@ and is better described.
       mutation over M-M3 and
       M-M5 (the reviewer re-plants both).
 
-- [ ] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (zone C,
+- [x] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (zone C,
       the master alone). The wave's code lands by strict pathspec; on
       the committed tree the master runs `bash scripts/lint-baseline.sh
       write` (which refuses any rise or new key), reads the file's diff
@@ -601,6 +601,25 @@ and is better described.
       diff is lowered counts and dropped keys only; the vocabulary gate
       on the committed tree; no em-dash on an added line (a grep over
       the diff, zero).
+      (DONE FOR WAVE 1, 2026-12-01: the code at 2638c98c (Z1's ten
+      product files and Z2's thirty-one test files by strict pathspec,
+      with two web-tree doc pointers that named the deleted
+      uiBaseCSPWith corrected in the same commit, the sonnet Z1
+      review's one non-blocking item), THE FILE at f22387de,
+      consecutive: `internal/server ineffassign 53`, `staticcheck
+      66`, `unused 12` and `govet 2` DROPPED (zero), nothing risen, no
+      new key, 193 keys to 189, 2472 findings to 2339; `just lint` on
+      the committed tree GREEN. THE REVIEWS OF RECORD: the sonnet Z2
+      review (2607f869) APPROVED, the ten restored dead stores each
+      proven under a 500, the three reds ruled not Z2's, one harness
+      finding routed (the shared cleanup's ts.Close() blocking on an
+      open SSE connection); the sonnet Z1 review (63b809c6) APPROVED,
+      sameOrigin already dead and the live lanes stricter, the
+      equivalence rewrites proven by a scratch test. The master's
+      verification before the commit: the build, gofmt, vet, the OIDC
+      and settings families green under race, the vocabulary gate (a
+      repair of two ledger lines of the master's own, 8cfccfd2),
+      validate.)
 
 - [ ] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
       lanes have landed, its design 10's rule): `internal/query/querycount_test.go`
