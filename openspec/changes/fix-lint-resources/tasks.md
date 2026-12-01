@@ -99,8 +99,21 @@ backticks, and is better described.
       THE START (design 5, THE BOX): this wave starts when the master's
       note on this task names the moment it starts, no reading of
       the fixture and no measurement holding the box; until then no lane
-      starts, not even an inner loop.
-      ZONE Z1 (13 findings, 9 product files): `routes_templates.go`
+      starts, not even an inner loop. (THE MASTER'S NOTE, 2026-12-01
+      21:25: WAVE 1 STARTS NOW, both zones: L2 (mechanical) and L4
+      (context, out of order by the master's note in its own change)
+      have LANDED on Z1 and Z2, so the zone is L3's; the box free (the
+      race battery's measurement landed 2026-11-30, the fixture's
+      readings not begun, no lane holding a slot; mechanical's wave 2
+      waits for these two lanes); the born JSON (`flg-R4.json`,
+      2026-11-29) predates THREE landings that edited this package's
+      files (the env planes at 5139e546, the context class at a0a4b9c9,
+      mechanical at 2638c98c): each lane reads the born JSON, then its
+      OWN JSON on the current tree, and reconciles the two by file and
+      line in its record; `just lint` at HEAD reads GREEN at 2339
+      findings in 189 keys, the package's four mechanical keys and its
+      contextcheck residue at 1 all that remain of the five classes
+      there.) ZONE Z1 (13 findings, 9 product files): `routes_templates.go`
       (`:630` a `rows.Err` check with its test or reason; two rows sets
       deferred), `server.go` (two `%w`), `routes_storage.go` (two
       defers), `routes_notify.go`, `routes_plugin.go`, `routes_tracker.go`,
