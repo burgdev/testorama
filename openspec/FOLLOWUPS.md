@@ -2223,3 +2223,18 @@ them), B, the env planes (server-affecting: the demo rebuilt after,
 stop-then-swap); each with its committed-tree check on a clone; the
 usage view's lane gate rerun on a quiet box; `fix-usage-view-instance-plane`
 archived when its gate reads.
+
+## The 23:20 queue, dispatched at 13:08 the next day: the box slept (2026-12-01)
+
+The orchestrator paced its waits with in-turn sleeps, which do not
+survive the laptop suspending: the box slept through Claude's reset
+(23:20) and the seven reviews waited until the owner's word at 13:08 on
+2026-12-01. THE LESSON, paid: a Paseo heartbeat (b385de96, hourly at
+:07, 72 h) now paces the board, the owner's instrument, never a sleep.
+Dispatched: the sonnet confirmation of B's fallback review with its
+fold's re-review (6abb5f91); the opus confirmation of the env planes'
+with its fold's (ee58fb18); the opus UI re-reviews of A1b (84ee5e9a),
+A1 (a649e489) and B (dadb33a0); the sonnet code re-reviews of A1b
+(7b9cbf6c) and A1 (8d6cfe49). Nothing else moved overnight: the tree
+clean at 23ab4fb3, the clones at a8825584, fd24c119, 7b5e69b5 and
+dd58e071.
