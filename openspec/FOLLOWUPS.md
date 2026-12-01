@@ -2387,3 +2387,24 @@ the primitive, interim for P (with the id rule); the 85 px fourth-line
 rows at 390, the opus UI re-review's ruling. Both re-reviews
 dispatched (opus UI ef542c40, sonnet code eea836d7); then the A1 and
 A1b train lands.
+
+## The daemon restarted at 15:10 and killed the lanes (2026-12-01)
+
+Paseo's daemon restarted at 15:10 (a new daemon log; the worker on
+0.16.1, the daemon on 0.16.2): every running lane died with it, the two
+Claude reviewers among them. The env planes' opus re-confirmation
+(ee316c1c) had FINISHED ITS EVIDENCE and died before its verdict: its
+logs survive under `$HOME/.tmp-ci/rv-epc2.CTFM/logs/` (ALLDONE; the
+corrected oracle ok at 307 s with 54 PASS; ^TestJSDetector 4 PASS; the
+pin's fix and its three mutants; validate; vocab). A1's sonnet code
+re-review of round 2 (eea836d7) died building its combined tree; its
+scratch removed. RE-DISPATCHED: the env planes' confirmation reads the
+surviving logs and re-plants the two mutants itself (8f774a3a); A1's
+code re-review starts fresh, told that migratedViews.ts now carries B's
+entry on the branch (51a8b563). The A1 UI re-review of round 2 had
+landed before the restart: APPROVED, the three P1s and five P2s right,
+the 85 px rows accepted as they are (recorded in the spec at landing),
+one new P2 to ride along (the latest-per-group header's "last run —"
+against its row's "1m ago": the row's `startedAt ?? createdAt` fallback
+for the header, the master's fold at the landing). The heartbeat
+(b385de96) checked after the restart.
