@@ -541,6 +541,9 @@ closeout is the opus cross-surface pass (task 5).
       mutation for the Go and the UI; the UI review on the pairs by
       opus before the lane lands (the fallback with vision may
       pre-read).
+      (2.B DONE 2026-12-01 at 4e4773fa: the record in fix-web-red-set
+      task 3's note; the defect header's swap onto TorDetailHeader PAID
+      AS A RECORDED EXCEPTION, design 9, the swap carried to after A2.)
 
 - [ ] 3. ZONES A2 AND C (beside each other; design 6). Both wait for
       wave 2's landing.

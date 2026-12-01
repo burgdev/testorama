@@ -234,7 +234,7 @@ owns the box: the master says when the box is free.
       lines; the review under the anatomy's tier for the landing, the
       red-spec record read by this change's master.
 
-- [ ] 3. ZONE B, Defects (design 5; the anatomy's wave 2). The spec
+- [x] 3. ZONE B, Defects (design 5; the anatomy's wave 2). The spec
       files: `defectCompareGroups.spec.ts` (2: A 1, S1 1),
       `defectsFloorsFx.spec.ts` (2, A 2: a product line in D's
       `report/compare/BaseTrigger.vue` is D's, routed, or a product
@@ -256,6 +256,28 @@ owns the box: the master says when the box is free.
       files reads 0 (or the re-quarantined rows by their new owner);
       the slice's count per file; the review under the anatomy's tier,
       the red-spec record read by this change's master.
+      (LANE B DONE 2026-12-01 at 4e4773fa by a GLM lane in its clone on
+      the landed P, H, X and U, continued after GLM's limit and fixed
+      once: 13 rows lifted by their causes with their mutants red (the
+      compare spec's teleported read, the router missing from three
+      mounts, the class list read as a substring, the legacy prefs key,
+      the T cluster's router), one RE-QUARANTINED under lane D
+      (defectsFloorsFx row 94: BaseTrigger's weight 500 is lane D's
+      file); the owner's grep 185 to 172; the fallback code review's
+      two items and the opus UI review's six P1s folded (D7 onto
+      TorSection in the detail's own OverviewTab, Provenance's note
+      outside the dl, the empty state's four ills, no Overview under a
+      failed load, back-name Defects, the placeholder in the closed
+      vocab's form) and the master-assigned widening (filterContexts
+      gains the title field: the bare-word chip no longer "tok field
+      unknown"); the defect header a RECORDED EXCEPTION (design 9). The
+      sonnet confirmation of the fallback review CONFIRMED, APPROVED,
+      every fold mutant red; the opus UI re-review APPROVED. The
+      baselines' refresh absorbs nine landings' drift since dcdd7d9c,
+      said in the record. The master's verification on the worktree:
+      the zone slice 17 files 319 passed, the law 137, vue-tsc, eslint
+      on the 12 files, the token lint, the quarantine 174, the zones
+      422, the Go sub-zone ok twice.)
 
 - [ ] 4. ZONE A2, Cases (design 5; the anatomy's wave 3). The spec
       file: `caseShellParity.spec.ts` (3, A 3: the divider's value and

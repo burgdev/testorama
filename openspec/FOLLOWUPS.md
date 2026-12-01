@@ -2282,3 +2282,49 @@ the latest-per-group header's second line; "Show all" on the ref x;
 the group value as the palette word). THE SECOND ROUND dispatched
 (9cd2a4be) with the reviewer's pre-commit: it approves when the three
 land and are re-shot with localStorage cleared.
+
+## Lane B landed; the env planes corrected to a second round (2026-12-01, 14:00)
+
+LANE B LANDED at `4e4773fa` (39 files: 38 of the lane's and the
+design's section 9 ruling; +2381 / -1366): the sonnet confirmation of
+the fallback code review CONFIRMED, APPROVED (every fold mutant red:
+the widening's two, D7's two, the note, the empty state's two, the
+error branch, the back name, the placeholder; the fallback's four
+re-planted; the baseline ruling verified against git log: nine landings
+since dcdd7d9c); the opus UI re-review APPROVED with the master's
+condition met in the same commit: the defect header's swap onto
+TorDetailHeader a RECORDED EXCEPTION in design 9 with its four reasons
+and what the primitive must grow. The master's verification on the
+worktree before the commit: the zone slice 17 files 319 passed, the
+law 137, vue-tsc, eslint on the 12 files, the token lint, the
+quarantine 174, the zones 422, the Go sub-zone ok twice, the vocabulary
+gate 0 on the added lines; the vitest project's type-check 0 errors on
+HEAD and on the tree (the lens's one finding there marked a false
+positive: the repo's own check of that project is clean). The optional
+P2 (the placeholder in the Cases form) the designer's, deferred. The
+committed-tree web gates on a clone and the lane gate follow with the
+train's.
+
+THE ENV PLANES' OPUS CONFIRMATION (`_work/briefs/code-review-env-planes.round2.md`):
+CORRECTED, FIX-FIRST. The fallback read the lifecycle, the guard and
+the law rightly and the fold is right (the four mutants red at their
+lines); but (1) it MISSED A REAL HOLE: with a plugin host attached,
+Close can return before host.Stop finishes and the teardown audit row
+is lost, because detachRuntime nils p.runtime BEFORE stopRuntime and
+the idle watcher, waking on the same runCtx.Done(), reads idle and
+calls stopAuditDrainer while the host still stops: 4 of 8 Closes on
+the lane's tree, 1 of 8 at HEAD (the race older than the change, this
+change making Close promise it away, the added rebuildMu lock
+plausibly widening the window); the fix direction verified by the
+reviewer (a lastGen field; the watcher waits <-last.done outside both
+locks before stopAuditDrainer: 0 of 8, every Close 1.0 to 1.7 ms with
+its row at return) with a deterministic pin; (2) THE ORACLE REGEX WAS
+VOID: `^(TestPlugin|Notify|Detector|ServerClose|Close|Analytics)`
+anchors every alternative, so the fallback's O1 and round 1's "widened"
+oracle ran TestPlugin* alone (34 PASS): the record's claims resting on
+it are corrected, the form `^Test(Plugin|Notify|...)` run. The second
+round dispatched (05850065) with both; a short opus re-confirmation
+after it.
+
+RUNNING: A1's second round (9cd2a4be), the env planes' second
+(05850065). A1b waits for A1 as a train.
