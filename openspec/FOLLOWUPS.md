@@ -2626,3 +2626,16 @@ lane attributed (TestExportJobLifecycle :1247 want 429 among them).
 The sonnet review by mutation dispatched (2607f869); MECHANICAL'S Z1
 dispatched (1bbf169c) on the clone of HEAD d49230a3, rebased on the
 context landing as the master's note of 17:30 said.
+
+THE CONTEXT LANDING'S BATTERY, STOPPED BY THE MASTER (2026-12-01,
+19:28): launched on a clone of d49230a3 beside mechanical's Z1 lane and
+its Z2 review, it saturated the box (load 22 to 27: the race sweep at
+RACE_P 5 beside two lanes' `just testf`), the condition the lint
+designs' THE BOX forbids for a measurement; its sweep read one cut
+(`internal/db` at 1200 s, the box under load, the known reading) by the
+moment the master stopped it by its process group, the slots freed.
+ITS LINT LEG, task 5's first oracle, GREEN in its log: `lint-baseline:
+green: 2472 findings in 193 keys, none above the baseline
+(scripts/lint-baseline.txt, 2026-12-01)`. THE LAW FOR THE MASTER: never
+a committed-tree battery beside two lanes; the sweep's rerun waits for
+a quiet box (the owner's profile ruling), as every battery of the day.
