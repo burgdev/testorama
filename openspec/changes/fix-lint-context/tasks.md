@@ -116,7 +116,7 @@ backticks, and is better described.
       lifecycle-ended goroutine; the EnsureJob ruling recorded lawful;
       the two unrated sites (custom_backfill.go:101, offline.go:213) the
       lane's to rule with their mutants. A fresh opus re-review of the fold was taken (2026-11-30, replicated-cerf: FIX-FIRST on six small items, folded; the fallback confirmed the fold; THE OPUS CONFIRMATION OF THE THIRD ROUND, 2026-11-30 09:00: CONTEXT and GOSEC both APPROVED, every item read as folded, no duplicated sentence in either change, the chained letter equal, the spec debt of this change CLOSED.)
-- [ ] 1. WAVE 1, Z1 (`internal/server` product files; Z2's zero
+- [x] 1. WAVE 1, Z1 (`internal/server` product files; Z2's zero
       recorded; design 4.1 and 4.2). ZONE Z1 (16 findings, 9 files):
       `routes_plugin.go:398`, `:1050`, `:1074` (threads),
       `routes_reports.go:420`, `:464`, `:614` (a non-inherited new
@@ -144,6 +144,290 @@ backticks, and is better described.
       OPUS on the product files (the six named files of this zone:
       `routes_oidc.go`, `tus.go`; `bridge.go` is Z7's), sonnet on the
       added tests.
+
+      (DONE 2026-12-01, on a clone of `24420fc5` (the parent
+      `5139e546` plus one ledger commit; no product file differs), in the
+      one lane commit this note rides in. THE COUNT: 18, the spec's 16
+      plus the master's two (lane B's Go sub-zone made the chains
+      reachable); the lines below are HEAD's where the spec's moved:
+      `routes_plugin.go` `:398` is `:462`, `:1050` is `:1156`, `:1074` is
+      `:1180`. THE ORACLE
+      LINES, both recorded: BEFORE `lint-baseline: RED: internal/server
+      contextcheck: counted 18, recorded 16` (`$TMPDIR/flx-lint-before.log`,
+      the committed file on a pristine `git archive` extract of HEAD);
+      AFTER `lint-baseline: green: 2472 findings in 193 keys, none above
+      the baseline (/home/tobias/.tmp-ci/fix-lint-context-baseline.txt,
+      2026-12-01)` (`$TMPDIR/flx-lint-after.log`). THE EVIDENCE DIFF (the
+      copy against the committed file, one line): `internal/server
+      contextcheck 16` -> `1`; `write` on the lane's tree refused
+      nothing (`flx-write.log`: 2472 = 2489 minus 17); no other key
+      moved, no gosec key lowered by the cross-class lines (G118 stays
+      on `routes_remoteimport.go:639` and `routes_schedules.go:633`, L5's,
+      named); `Report.Warnings` empty; no nolintlint finding in the zone
+      (every directive specific, explained and used). THE KEY READS ONE,
+      NOT ZERO: 17 of 18 paid; the eighteenth is R-LC-8's residue, below.
+
+      THE SEVENTEEN, by HEAD line. THREADS (R-LC-1): `routes_plugin.go:462`
+      `s.detachRuntime(watchCtx, rt)` -> `detachRuntime(ctx, rt)` ->
+      `stopRuntime(ctx, rt)`; the teardown runs after the context that
+      triggered it died (the lifecycle ended, or a rebuild swapped the
+      generation out), so inside `stopRuntime` it takes the DETACH's
+      cleanup form ruled for `bridge.go:153` and `oneshot.go:152`:
+      `context.WithTimeout(context.WithoutCancel(ctx), 30s)`, the same
+      budget, a fix with the same semantics (a threaded `watchCtx` alone
+      would have ended the drain and the graceful stop at once: the
+      product fault the design warns of, not taken); `routes_plugin.go:1156`,
+      `:1180` `buildPluginViews(ctx, rt, tokens)`, `tokens.List(ctx)`, the
+      two handlers pass `r.Context()`; `routes_oidc.go:288` `fail :=
+      func(ctx, reason)`, the nine call sites pass `r.Context()` (the
+      lifetime unchanged: the closure read `r.Context()` before);
+      `tus.go:1223`, `:1237` `Enabled(ctx)` and `Handle(ctx)` forward the
+      context tusd hands in (the `_` becomes `ctx`);
+      `middleware_orgurl.go:379` ONE derivation
+      `r.Clone(auth.WithOrg(withURLOrg(r.Context(), res.OrgID), res.OrgID))`,
+      the second `WithContext` gone (the code now says what its comment
+      said). THE DETACH (R-LC-2): `routes_query.go:934` `jobCtx :=
+      context.WithoutCancel(r.Context())`, the hand-attached principal
+      replaced, the comment kept and completed (the request's values ride
+      the job, the cancellation alone is dropped). THE STORED LIFETIME
+      (R-LC-2, suppressed, never detached, the design's own directive on
+      each line): `routes_remoteimport.go:615`, `:630`,
+      `routes_schedules.go:604`, `:625`, all four keeping `s.imports.ctx`.
+
+      THE THREE `routes_reports.go` LINES (`:420`, `:464`, `:614`), THE
+      TRACE: the lane's own JSON names NO package: the "non-inherited
+      new context" is `r.Context()` on the request `viewerProjectGate`
+      RETURNED (`r, ok = s.viewerProjectGate(w, r, va, project)`, the
+      gate's `r.WithContext(auth.WithOrg(..., org))` at `:266` and
+      `:294`, both derived from this request's own `r.Context()`), which
+      contextcheck's request-following does not traverse through a call's
+      result (its `getHttpReqCtx` follows the parameter, phis, loads and
+      stores only): an inheritance the linter cannot see, in correct code,
+      not a drop in any package, so R-LC-8 names nothing. THE RULING
+      (the spec silent on a trace that lands in no package; recorded for
+      the review): the thread made visible IN Z1, same semantics.
+      `viewerProjectGate(ctx, w, r, va, project) (context.Context, bool)`
+      takes the request's context first and returns the derived one
+      (`auth.WithOrg(ctx, org)` / `auth.WithOrg(auth.WithPrincipal(ctx, p),
+      org)`); each of the three callers does `ctx, ok :=
+      s.viewerProjectGate(r.Context(), ...)`, then `r = r.WithContext(ctx)`
+      (the sub-handlers keep reading the re-parented request), and the
+      three reported sites pass `ctx` (`ReportArtifact(ctx, testRun)`
+      twice, `ResultSnapshotFor(ctx, ...)`). The values below the gate
+      are the same as before (the principal, the org, the request's
+      cancellation); `viewerAuthenticate`'s contract line updated.
+
+      `routes_notify.go:228` (`dispatcherFor(rt)`), THE PREMISE CORRECTED:
+      the goroutine (`dispatcherFor$1`) is in THIS file (`:184`), not
+      inside `internal/plugin`, and it is the PREVIOUS host generation's
+      bounded drain on a swap (`old.Stop`), not a deliverer living for the
+      server's life; no Z7 file is entered. THE RULING: a thread plus the
+      detach's cleanup form, both in Z1: `dispatcherFor(ctx, rt)`,
+      `Deliver` passes `ctx`, the drain runs under
+      `context.WithTimeout(context.WithoutCancel(ctx),
+      plugin.DefaultEventDrainTimeout)`: the delivery that found the swap
+      must not cut the in-flight deliveries short, the budget is the same.
+
+      THE MASTER'S TWO ADDITIONS. `routes_query.go:954` (HEAD; `:957`
+      after): "Function `NewExportJob->NewExportJob$1` should pass the
+      context parameter" VERIFIED: `WithoutCancel(r.Context())` pays `:934`
+      alone; `$1` is `internal/query`'s OWN closure
+      (`service.go:2890-2891`: `write(context.Background(), &j.buf)`, the
+      job runner's bare context, Z4), reached through the call at `:954`
+      whatever the server passes. RULING: the scoped suppression on the
+      reported line, of `routes_notify.go:228`'s precedent (the lifetime
+      named where the line is reported, when the cross-zone thread is not
+      taken): the export job outlives the request (R-LC-2), its writer
+      runs on `jobCtx` and never reads the runner's bare context. THE
+      RESIDUE (task 6, Z4 named): `NewExportJob(ctx, ...)` ->
+      `createExport` -> `write(ctx, &j.buf)`, after which the server
+      passes `jobCtx` explicitly, the closure uses its `ctx`, and the
+      directive goes (nolintlint flags it unused the moment it is).
+      `routes_plugin.go:1270` (HEAD; `:1283` after): "Function
+      `ResetPluginProducer->resetPluginProducerRecords->breakerClose`
+      should pass the context parameter". RULING: the THREAD is the right
+      lifetime (the enable's `detector.breaker.reset` rows are the
+      operator's action, written before the handler returns, like the
+      `plugin.enable` row on the next line, already under `r.Context()`);
+      the drop is `breakerClose`'s `context.Background()`
+      (`internal/triage/breaker.go:137`, reached through
+      `plugindetector.go:348` -> `:315` -> `:333`), Z5, the SAME callee
+      Z5's own `breaker.go:82` finding threads; R-LC-8's cross-zone edit
+      was not confirmed at the dispatch, so the line is THE RESIDUE (task
+      6, Z5 named), left visible (the key's 1): no suppression, because
+      the lifetime at that line is the request's and a directive would
+      name a lifetime the code does not have. The thread for task 6:
+      `ResetPluginProducer(ctx, pluginID)` -> `resetPluginProducerRecords(ctx,
+      producer, path)` -> `breakerClose(ctx, org, producer, path)`;
+      `breakerBlocks` passes its `ctx` at `:82` (Z5's finding paid with
+      it); the four `plugindetector_records_test.go` call sites follow the
+      signature (a package's own test file, compile-forced).
+
+      ZONE Z2: the recorded zero (the lane's JSON holds no `contextcheck`
+      or `noctx` finding in any `internal/server` test file; the copy
+      carries no such key). THE FILES TOUCHED: `internal/server/
+      routes_plugin.go`, `routes_query.go`, `routes_reports.go`,
+      `routes_notify.go`, `routes_oidc.go`, `routes_remoteimport.go`,
+      `routes_schedules.go`, `tus.go`, `middleware_orgurl.go` (nine
+      product files) and the NEW `internal/server/context_threads_test.go`
+      (package `server`, the unexported seams); this file. Nothing
+      outside Z1 edited.
+
+      THE TESTS (M-C2, M-C3, M-C4), `context_threads_test.go`:
+      `TestExportJobRunsDetachedFromRequest` (M-C2 the writer's context
+      carries the requester's principal and org; M-C3 the request's
+      cancel, landed after the 202 and before the writer runs, does not
+      reach it; the order forced through a gate channel, never raced),
+      `TestBuildPluginViewsReadsOnRequestContext` (M-C4: a cancelled
+      context stops the registrations' read at `TokenStore.List`'s
+      `QueryContext`; the live context reads on),
+      `TestViewerProjectGateDerivesFromGivenContext` (the gate's returned
+      context carries the principal and the org, and the caller's
+      cancellation; the cancellation leg hands a dead ctx beside a live
+      request, since the org gate's own read refuses 503 under a dead
+      request before any derivation). GREEN under race: `just testf` the
+      three, `ok ... 26.816s` (`$TMPDIR/flx-tests-green.log`). RED UNDER
+      THE MUTANTS, each planted alone and reverted byte-identical
+      (`cmp` against pre-mutant copies): `jobCtx := r.Context()` ->
+      `M-C3: ... got context canceled` (`flx-mutant-mc3-parentctx.log`);
+      `jobCtx := context.Background()` -> `M-C2: ... got <nil>`
+      (`flx-mutant-mc2-barectx.log`); `tokens.List(context.Background())`
+      -> `M-C4: ... got err=<nil>` (`flx-mutant-mc4-views-barectx.log`);
+      the gate deriving from `context.Background()` -> `the caller's
+      cancellation must reach ... got err=<nil>`
+      (`flx-mutant-gate-barectx.log`). M-C4's STATED REASONS where no
+      test is owed: `fail(ctx, ...)`, the viewer gate and the tus adapter
+      change no lifetime (the context was the request's own before);
+      `stopRuntime` and `dispatcherFor` end in a drain that must NOT stop
+      (the detach), no query.
+
+      M-C7: `git diff scripts/lint-baseline.txt` empty; the gate's verdict
+      names the copy. M-C8: a scratch void directive (`//nolint:contextcheck
+      - void probe`, `internal/server/tus.go:1225`) failed the guard
+      before the linter ran (`lint-baseline: RED: 1 void //nolint
+      directive(s), nothing linted`, `$TMPDIR/flx-guard.log`), the file
+      restored byte-identical; every directive the lane wrote parses.
+      M-C9: `just testf` the touched families in four batches, 177 tests
+      (`flx-mc9-batch{1,2,3,4}.log`): the plugin plane with the close
+      pins (32, `ok 216.9s`), imports, schedules and tus (71, `ok 135.9s`),
+      orgs URL, notify, OIDC (29, `ok 307.6s`) GREEN; query, export,
+      visibility, reports and the sweep (45) TWO FAILINGS, BOTH
+      PRE-EXISTING BY A/B, not this lane's: `TestSecuritySweepForeignProjectIsolation`
+      fails IDENTICALLY on a pristine `git archive` extract of HEAD
+      (`flx-ab-sweep-head.log`: `sweep incomplete: no seed for {fingerprint}`
+      and `{defect}`, and `mounted param route "GET /api/v1/spaces/{id}/icon"
+      has no probe class`: the sweep's seed and mux tables lag the routes
+      other lanes landed; no route was added here);
+      `TestExportJobLifecycle` (`export B while A is live: want 429, got
+      202`) is the test's own 750 ms `ExportJobTTL` window read under
+      race and a loaded box: alone on this tree `ok 6.7s`
+      (`flx-ab-export-lane.log`); this lane touched neither the TTL nor
+      the job cap (the first request answered its 202). The vocabulary
+      gate over the diff and the new file: 0; no em-dash on an added
+      line; gofmt and vet clean. THE SERVER BATTERY is the master's at the
+      landing.
+
+      THE TESTS REVIEW'S FOLD (2026-12-01, the sonnet review of task 1's
+      tests: FIX-FIRST on one small test fix, one optional hardening,
+      both taken in the fix round's commit on top of `0cc03994`).
+      ITEM 1, `TestViewerProjectGateDerivesFromGivenContext`: the review
+      planted the bare-context mutant and the value legs stayed green, so
+      the comment's claim was false; the gate stamps the principal and
+      the org itself (`va.principal`, `viewerOrgGate`), and those two
+      legs pin its OWN stamping, which the comment now says. The
+      derivation is pinned by a new leg: the file-scope type
+      `gateProbeKey` (a type, not a global), a value placed on the
+      context handed to the gate (`context.WithValue(live.Context(),
+      gateProbeKey{}, "carried")`, `:145`), asserted back after the org
+      leg (`:155`: the derived context must keep the values of the
+      context it was GIVEN). ITEM 2,
+      `TestExportJobRunsDetachedFromRequest`: the unbounded `got :=
+      <-seen` is a bounded select (30 s, "the export job's writer never
+      ran", `:68` to `:75`; the `time` import). GREEN, the three through
+      `just testf` with `-v`: `ok ... 114.602s`, three PASS
+      (`$TMPDIR/flx-r1-green.log`; a loaded box, 29 to 45 s a test
+      against 7 to 11 s in the mutant runs). RED UNDER THE FIVE MUTANTS,
+      each planted alone and restored byte-identical (`cmp` against
+      pre-mutant copies): M-C3 `routes_query.go:952` `jobCtx :=
+      r.Context()` -> `:83: M-C3: ... got context canceled`
+      (`flx-r1-mutant-mc3-parentctx.log`); M-C2 `jobCtx :=
+      context.Background()` -> `:77: M-C2: ... got <nil>`
+      (`flx-r1-mutant-mc2-barectx.log`); M-C4 `routes_plugin.go:1131`
+      `tokens.List(context.Background())` -> `:101: M-C4: ... got
+      err=<nil>` (`flx-r1-mutant-mc4-views-barectx.log`); the gate's
+      bare context (`routes_reports.go:276`, `:304`) -> `:156: the
+      derived context must keep the values of the context it was GIVEN,
+      got ""` (the NEW leg, `flx-r1-mutant-gate-barectx.log`); the
+      gate's `r.Context()` -> `:156` the same
+      (`flx-r1-mutant-gate-reqctx.log`). THE CANCELLATION LEG (`:166`,
+      the review's `:144`) under each gate mutant: unreached in those
+      two runs because the probe leg's `Fatalf` ends the test first, so
+      each mutant ran a second time with that one `Fatalf` softened to
+      `Errorf` in a scratch edit (the test file restored byte-identical
+      after): BOTH legs red in each, `:156 ... got ""` and `:166: the
+      caller's cancellation must reach ... got err=<nil>`
+      (`flx-r1-mutant-gate-barectx-diag.log`,
+      `flx-r1-mutant-gate-reqctx-diag.log`). In every run only the
+      targeted test failed. `just lint` through the lane's copy: `green:
+      2472 findings in 193 keys`, the key at 1 (`routes_plugin.go:1283`,
+      the residue; `flx-r1-lint.log`); the vocabulary gate `OK: 3007
+      files walked` (`flx-r1-vocab.log`), 0 over the diff; no em dash on
+      an added line; gofmt and vet clean. No Go battery, no race slot,
+      no `pkill`, no `pgrep`.
+
+      THE PRODUCT REVIEW'S FOLD (2026-12-01, ROUND 1: the opus review of
+      task 1's nine product files at `c8182938`, FIX-FIRST on ONE item,
+      item 8, every other ruling APPROVED as written; taken in the fix
+      round's commit on top of `c8182938`). ITEM 8: the two cleanup
+      detaches were UNPINNED. The review planted each mutant alone in its
+      clone: `stopRuntime`'s `WithoutCancel` dropped
+      (`context.WithTimeout(ctx, 30*time.Second)`) with the whole batch-1
+      family green under it, `ok ... 285.775s`
+      (`~/.tmp-ci/rvlc3-mutA-stopruntime-batch1.log`); the notify drain's
+      dropped with `TestNotify*`, `TestOrgGovernanceNotifyAudience`,
+      `TestVisibilityNotifyDeliveryIT` and `TestPluginsTransformE2E` green,
+      `ok ... 105.040s` (`rvlc3-mutB-notifydrain.log`). `watchCtx` is
+      always dead when `stopRuntime` runs, so under the first mutant the
+      dispatcher drain and the host's graceful stop end at once: the fault
+      the lane's own comment describes. No seam exists at either site (a
+      live host, an in-flight delivery), so the pin takes design 3.2's
+      no-seam shape, the review's prototype applied byte-identical: the
+      helper `cleanupContext(parent, budget)` (`routes_plugin.go:541`,
+      `context.WithTimeout(context.WithoutCancel(parent), budget)`, the
+      form in ONE place), called at `routes_plugin.go:528` (`stopRuntime`,
+      30 s) and `routes_notify.go:191` (`dispatcherFor`'s old-generation
+      drain, `plugin.DefaultEventDrainTimeout`), the budgets and the
+      semantics unchanged; and `TestCleanupContextDetachesFromParent`
+      (`context_threads_test.go:176`, the review's text): a parent
+      carrying a probe value under a 1 ms timeout, cancelled BEFORE the
+      call; M-C2 the value kept; M-C3 `ctx.Err()` nil; the deadline the
+      budget's own (`time.Hour`: `ok`, and not before
+      `before.Add(budget-time.Minute)`); the helper's own `cancel()` ends
+      it. THE PIN'S RED LINES, each mutant planted alone in the helper
+      and restored byte-identical (`cmp`), only the targeted test red:
+      the helper returning `context.WithTimeout(parent, budget)` ->
+      `:188: M-C3: a dead parent must not reach the cleanup, got context
+      canceled` (`flx-r2-mutant1-parent.log`); the helper with no budget
+      (`WithCancel(WithoutCancel(parent))`) -> `:191: the cleanup runs on
+      its own budget, never the parent's deadline: got 0001-01-01 00:00:00
+      +0000 UTC (ok=false)` (`flx-r2-mutant2-nobudget.log`). GREEN: the
+      three earlier tests and the new one through `just testf` with `-v`,
+      `ok ... 22.964s`, four PASS (`flx-r2-green.log`); the batch-1
+      family under the fix, `just testf
+      '^(TestPlugin|ServerClose|ServerReload|Notify)'`, `ok ... 194.344s`
+      (34 tests by name, `flx-r2-batch1.log`). `just lint` through the
+      lane's copy: `green: 2472 findings in 193 keys`, the key at 1, the
+      residue moved to `routes_plugin.go:1292` (the helper's nine lines
+      above it; `flx-r2-lint.log`); no finding added or removed (the
+      same 2472); M-C7, the committed file untouched. The vocabulary
+      gate `OK` (3007 files walked, `flx-r2-vocab.log`), 0 over the diff;
+      no em dash on an added line; gofmt and vet clean; `openspec
+      validate --strict` valid. The logs: `~/.tmp-ci/flx-r2-*.log`. THE
+      LIMIT, plainly: the no-seam shape pins the HELPER, not its call
+      sites; a site written inline (`context.WithTimeout(ctx, ...)`
+      beside the helper) stays green under the family, as the review's
+      two mutants showed before the fix. No Go battery, no race slot,
+      no `pkill`, no `pgrep`.
 
 - [ ] 2. WAVE 2, Z3 (`cmd/testorama`, `internal/commands`,
       `internal/commands/full`; Z4's zero recorded; design 4.3 and

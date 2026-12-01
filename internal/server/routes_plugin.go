@@ -459,7 +459,11 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Hos
 		defer close(rt.done)
 		defer hbCancel()
 		<-watchCtx.Done()
-		s.detachRuntime(rt)
+		// The generation's own context is dead by now (the lifecycle
+		// ended, or a rebuild swapped this generation out): the teardown
+		// takes it and drops its cancellation inside stopRuntime, so the
+		// drain and the host's graceful stop still run to their budget.
+		s.detachRuntime(watchCtx, rt)
 		if p.runCtx.Err() != nil {
 			// The server lifecycle (not a rebuild swap) ended this
 			// generation: it was the final one, so settle the audit drainer
@@ -480,7 +484,7 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Hos
 // the idle watcher waits for the generation's done (p.lastGen) before it
 // stops the drainers, so they outlive stopRuntime and the teardown rows
 // it emits are written (pluginPlane.lastGen, the detach race).
-func (s *Server) detachRuntime(rt *pluginRuntime) {
+func (s *Server) detachRuntime(ctx context.Context, rt *pluginRuntime) {
 	p := s.plugins
 	p.mu.Lock()
 	if p.runtime == rt {
@@ -495,14 +499,14 @@ func (s *Server) detachRuntime(rt *pluginRuntime) {
 		}
 	}
 	p.mu.Unlock()
-	s.stopRuntime(rt)
+	s.stopRuntime(ctx, rt)
 }
 
 // stopRuntime tears one generation down in the safe order: detach the
 // ingest source first (no new batch resolves plugin hooks), drain the
 // dispatcher (admitted jobs settle on their per-call budgets), then stop
 // the host (graceful shutdown → grace → kill).
-func (s *Server) stopRuntime(rt *pluginRuntime) {
+func (s *Server) stopRuntime(ctx context.Context, rt *pluginRuntime) {
 	if rt == nil {
 		return
 	}
@@ -515,12 +519,27 @@ func (s *Server) stopRuntime(rt *pluginRuntime) {
 	// (which would be an immediate fallback). The nil unwire belongs where
 	// the plane ends up OFF with a host it must not keep (rebuildPlugins's
 	// two off exits: plugins disabled, and a failed rebuild).
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// The teardown runs after the context that triggered it has died (the
+	// lifecycle ended, or a rebuild swapped this generation out), so the
+	// drain keeps that context's values and drops its cancellation: a dead
+	// context would end the dispatcher drain and the host's graceful stop
+	// at once, before either ran (fix-lint-context, R-LC-2). Bounded at
+	// the same 30 s as before.
+	ctx, cancel := cleanupContext(ctx, 30*time.Second)
 	defer cancel()
 	if err := rt.disp.Stop(ctx); err != nil {
 		s.log.Warn("plugins: dispatcher drain timed out; deferred reaper finishing teardown", "err", err.Error())
 	}
 	rt.host.Stop(ctx)
+}
+
+// cleanupContext is the detach's cleanup form (fix-lint-context, R-LC-2,
+// design 3.2's no-seam helper): a teardown that runs after, or while, the
+// context that triggered it dies keeps that context's values, drops its
+// cancellation and its deadline, and runs under its own budget. Shared by
+// stopRuntime and the notify plane's old-generation drain.
+func cleanupContext(parent context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(parent), budget)
 }
 
 // rebuildPlugins swaps generations on a config reload that CHANGED the
@@ -1098,7 +1117,7 @@ type tokenView struct {
 	LastUsedAt string   `json:"last_used_at,omitempty"` // "" = never verified
 }
 
-func (s *Server) buildPluginViews(rt *pluginRuntime, tokens *plugin.TokenStore) ([]pluginStatusView, error) {
+func (s *Server) buildPluginViews(ctx context.Context, rt *pluginRuntime, tokens *plugin.TokenStore) ([]pluginStatusView, error) {
 	byID := map[string]*pluginStatusView{}
 	order := []string{}
 	for _, st := range rt.host.Statuses() {
@@ -1115,7 +1134,10 @@ func (s *Server) buildPluginViews(rt *pluginRuntime, tokens *plugin.TokenStore) 
 		byID[st.ID] = v
 		order = append(order, st.ID)
 	}
-	recs, err := tokens.List(context.Background())
+	// The registrations are read on the request's context: the listing is
+	// the requester's work, and a client that went away stops the read
+	// (fix-lint-context, R-LC-1).
+	recs, err := tokens.List(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1153,7 +1175,7 @@ func (s *Server) handlePluginList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	views, err := s.buildPluginViews(rt, tokens)
+	views, err := s.buildPluginViews(r.Context(), rt, tokens)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -1177,7 +1199,7 @@ func (s *Server) handlePluginGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	views, err := s.buildPluginViews(rt, tokens)
+	views, err := s.buildPluginViews(r.Context(), rt, tokens)
 	if err != nil {
 		s.writeErr(w, err)
 		return

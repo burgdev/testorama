@@ -13,6 +13,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -99,10 +100,14 @@ func (s *Server) handleBareAttachmentShell(w http.ResponseWriter, r *http.Reques
 		s.handleViewerBuildErr(w, err)
 		return
 	}
-	r, ok = s.viewerProjectGate(w, r, va, project)
+	ctx, ok := s.viewerProjectGate(r.Context(), w, r, va, project)
 	if !ok {
 		return
 	}
+	// The principal and the org ride the request below the gate (the
+	// sub-handlers read r.Context() and s.org(r)); the handler's own reads
+	// of the tree pass ctx itself.
+	r = r.WithContext(ctx)
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
@@ -172,8 +177,8 @@ type viewerAuthState struct {
 // admin-token constant-time digest, login session, key-store principal — and
 // refuses 401/400 with no dependency on the request's run id. The
 // project-dependent gates (org, isolation, scope) live in viewerProjectGate;
-// run visibility below both. Callers must use the request returned by
-// viewerProjectGate (the principal rides its context).
+// run visibility below both. Callers must re-parent their request with the
+// context viewerProjectGate returns (the principal rides it).
 func (s *Server) viewerAuthenticate(w http.ResponseWriter, r *http.Request) (*viewerAuthState, bool) {
 	if s.authmw == nil || s.authmw.Mode() == auth.ModeNone {
 		// loopback/dev none mode (the bind guard refuses non-loopback):
@@ -252,29 +257,34 @@ func (s *Server) viewerAuthenticate(w http.ResponseWriter, r *http.Request) (*vi
 // middleware's rules. project is the testRun's project (the handler
 // resolves it between the two phases); unknown testRuns 404 in that
 // gap, so a foreign testRun id is indistinguishable from a missing
-// one. The returned request carries the resolved principal IN CONTEXT
-// — the standing-filter boundary (slice 3) reads it downstream
-// (viewerRunVisible); callers must use the returned request.
-func (s *Server) viewerProjectGate(w http.ResponseWriter, r *http.Request, va *viewerAuthState, project string) (*http.Request, bool) {
+// one. It takes the request's context and returns the context the viewer
+// tree rides below the gate: the resolved principal IN CONTEXT and the
+// org stamp, derived from the context it was given (the standing-filter
+// boundary, slice 3, reads them downstream: viewerRunVisible); the caller
+// re-parents its request with the result and passes it where it reads
+// the tree (fix-lint-context, R-LC-1: the derivation is the request's
+// own, made where the request's context is in hand). ok false means the
+// caller refused and answered.
+func (s *Server) viewerProjectGate(ctx context.Context, w http.ResponseWriter, r *http.Request, va *viewerAuthState, project string) (context.Context, bool) {
 	if va.principal == nil {
 		// The operator legs (none-mode bind, single-admin anonymous
 		// read, admin digest): org-stamped through the project chain.
 		org, ok := s.viewerOrgGate(w, r, nil, project)
 		if !ok {
-			return r, false
+			return nil, false
 		}
-		return r.WithContext(auth.WithOrg(r.Context(), org)), true
+		return auth.WithOrg(ctx, org), true
 	}
 	p := va.principal
 	if !p.AllowedProject(project) {
 		s.viewerNoLeak(w)
-		return r, false
+		return nil, false
 	}
 	// ORG GATE (fix round): an org-bound principal NEVER reads a foreign
 	// org's report tree — byte-identical no-leak 404.
 	org, ok := s.viewerOrgGate(w, r, p, project)
 	if !ok {
-		return r, false
+		return nil, false
 	}
 	if va.keyLane {
 		if !p.Grants(viewerScope) {
@@ -282,16 +292,16 @@ func (s *Server) viewerProjectGate(w http.ResponseWriter, r *http.Request, va *v
 				"status": 403, "error": "forbidden",
 				"message":  "missing scope: testRuns:read",
 				"guidance": "this principal does not carry testRuns:read; ask an admin to extend the key's scopes"})
-			return r, false
+			return nil, false
 		}
 	} else if !p.GrantsIn(project, viewerScope) {
 		s.writeJSON(w, http.StatusForbidden, map[string]any{
 			"status": 403, "error": "forbidden",
 			"message":  "missing scope: testRuns:read",
 			"guidance": "this principal does not carry testRuns:read in this project; ask an admin for a role with read access"})
-		return r, false
+		return nil, false
 	}
-	return r.WithContext(auth.WithOrg(auth.WithPrincipal(r.Context(), p), org)), true
+	return auth.WithOrg(auth.WithPrincipal(ctx, p), org), true
 }
 
 func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
@@ -378,10 +388,14 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
-	r, ok = s.viewerProjectGate(w, r, va, project)
+	ctx, ok := s.viewerProjectGate(r.Context(), w, r, va, project)
 	if !ok {
 		return
 	}
+	// The principal and the org ride the request below the gate (the
+	// sub-handlers read r.Context() and s.org(r)); the handler's own reads
+	// of the tree pass ctx itself.
+	r = r.WithContext(ctx)
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
@@ -417,7 +431,7 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 		// redirect. The takeover applies ONLY to the base: the named
 		// styles stay available beside it (awesome is the escape hatch
 		// onto the vendored app, testorama reads through the API).
-		if art, aerr := s.reports.ReportArtifact(r.Context(), testRun); aerr == nil {
+		if art, aerr := s.reports.ReportArtifact(ctx, testRun); aerr == nil {
 			s.serveReportArtifact(w, r, art, p)
 			return
 		} else if errors.Is(aerr, reports.ErrArtifactStale) {
@@ -461,7 +475,7 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 		// an artifact it is simply an unknown style: 404 naming the
 		// namespace (future styles are additive route segments, never a
 		// silent fallback onto a default).
-		if art, aerr := s.reports.ReportArtifact(r.Context(), testRun); aerr == nil {
+		if art, aerr := s.reports.ReportArtifact(ctx, testRun); aerr == nil {
 			s.serveReportArtifact(w, r, art, p)
 			return
 		} else if errors.Is(aerr, reports.ErrArtifactStale) {
@@ -604,14 +618,18 @@ func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
-	r, ok = s.viewerProjectGate(w, r, va, project)
+	ctx, ok := s.viewerProjectGate(r.Context(), w, r, va, project)
 	if !ok {
 		return
 	}
+	// The principal and the org ride the request below the gate (the
+	// sub-handlers read r.Context() and s.org(r)); the handler's own reads
+	// of the tree pass ctx itself.
+	r = r.WithContext(ctx)
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
-	snap, err := s.reports.ResultSnapshotFor(r.Context(), "", testRun, result)
+	snap, err := s.reports.ResultSnapshotFor(ctx, "", testRun, result)
 	if err != nil {
 		if errors.Is(err, reports.ErrResultNotFound) {
 			// No oracle: a foreign-project testRun resolves the same way.

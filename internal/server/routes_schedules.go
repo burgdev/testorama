@@ -601,7 +601,12 @@ func (s *Server) fireScheduleImport(ctx context.Context, sc *schedule.Schedule) 
 	job := importJobName(id)
 	body := remoteImportBody{URL: sc.Action.URL, Format: sc.Action.Format, Ref: sc.Action.Ref,
 		Credential: sc.Action.Credential, Finish: sc.Action.Finish}
-	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{
+	// The job rides the server's root, never this fire's context: the
+	// registry STORES the context it is handed as the loop's lifetime
+	// (ops.Registry.EnsureJob), so a request-derived context would park one
+	// requester's principal and org on the job for the server's life
+	// (fix-lint-context, R-LC-2).
+	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{ //nolint:contextcheck // a job's context is a stored lifetime, never request-derived: the registry owns the loop's cancel (ops.Registry.EnsureJob)
 		Name:     job,
 		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop only re-claims after a crash
 		// Scheduled fires carry no per-run max_files override (the schedule
@@ -622,7 +627,10 @@ func (s *Server) fireScheduleImport(ctx context.Context, sc *schedule.Schedule) 
 		After: map[string]any{"url": sc.Action.URL, "project": sc.ProjectID, "ref": sc.Action.Ref,
 			"format": sc.Action.Format, "schedule": sc.ID},
 	})
-	go func() {
+	// The run rides the same stored lifetime as the registration above
+	// (s.imports.ctx, the server's root; the bare fallback when no root is
+	// set is gosec G118's, its own class), never the fire's.
+	go func() { //nolint:contextcheck // a job's context is a stored lifetime, never request-derived: the registry owns the loop's cancel (ops.Registry.EnsureJob)
 		jctx := s.imports.ctx
 		if jctx == nil {
 			jctx = context.Background()

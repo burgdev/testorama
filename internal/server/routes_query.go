@@ -929,8 +929,8 @@ func (s *Server) handleFilterDelete(w http.ResponseWriter, r *http.Request) {
 
 // exportOrStreamCSV streams directly under the cap, else starts an async
 // export job and answers 202 with status + download links (spec 04). The
-// job is detached: it must outlive the request, so it runs on
-// context.Background().
+// job is detached: it must outlive the request, so it runs on the
+// request's context WITHOUT its cancellation (context.WithoutCancel).
 func (s *Server) exportOrStreamCSV(w http.ResponseWriter, r *http.Request, filename string,
 	write func(ctx context.Context, jw io.Writer) (int, *ingest.APIError), count func(ctx context.Context) (int64, *ingest.APIError)) {
 	if count != nil {
@@ -940,18 +940,21 @@ func (s *Server) exportOrStreamCSV(w http.ResponseWriter, r *http.Request, filen
 			return
 		}
 		if total > int64(s.q.ExportCap()) {
-			// The detached job must outlive the request, but the CSV
-			// builder resolves the standing-filter boundary from the CONTEXT
-			// principal (server/visibility.go standingResolver): the runner's
-			// bare context.Background() drops the boundary and exports rows
-			// the requester cannot see interactively (run-3 fix). Re-attach
-			// the authenticated principal so the async WHERE is bounded
-			// exactly like the synchronous stream.
-			jobCtx := context.Background()
-			if p := auth.PrincipalFromContext(r.Context()); p != nil {
-				jobCtx = auth.WithPrincipal(jobCtx, p)
-			}
-			j, jerr := s.q.NewExportJob(s.org(r), filename, func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
+			// The detached job must outlive the request, but the CSV builder
+			// resolves the standing-filter boundary from the CONTEXT principal
+			// (server/visibility.go standingResolver): a bare context would drop
+			// the boundary and export rows the requester cannot see
+			// interactively (run-3 fix). The request's context WITHOUT its
+			// cancellation is that move done completely: every value the
+			// request carried (the principal, the org, the request id) rides
+			// the job, and only the client's disconnect is dropped, so the
+			// export completes after the response (fix-lint-context, R-LC-2).
+			jobCtx := context.WithoutCancel(r.Context())
+			// The writer runs on jobCtx (closed over), never on the bare
+			// context the job runner hands the closure: the runner's own
+			// context-taking shape (query.NewExportJob hands its writer a
+			// bare context, unused here) is internal/query's to thread.
+			j, jerr := s.q.NewExportJob(s.org(r), filename, func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) { //nolint:contextcheck // the export job outlives the request (R-LC-2): its writer runs on jobCtx, this request's context without its cancellation; the bare context the job runner hands the closure (query.NewExportJob) is never read here, and its thread is fix-lint-context's residue (internal/query)
 				return write(jobCtx, jw)
 			})
 			if jerr != nil {

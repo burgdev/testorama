@@ -612,7 +612,13 @@ func (s *Server) enqueueImportJob(w http.ResponseWriter, r *http.Request, st *im
 	s.imports.put(st)
 	job := importJobName(st.ID)
 	s.pruneImportJobRows(r.Context())
-	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{
+	// The job rides the server's root, never this request's context: the
+	// registry STORES the context it is handed as the loop's lifetime
+	// (ops.Registry.EnsureJob: one cancel per job name, deduplicated to the
+	// first requester's), so a request-derived context, detached or not,
+	// would park one requester's principal and org on the job for the
+	// server's life (fix-lint-context, R-LC-2).
+	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{ //nolint:contextcheck // a job's context is a stored lifetime, never request-derived: the registry owns the loop's cancel (ops.Registry.EnsureJob)
 		Name:     job,
 		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop only re-claims after a crash
 		Run:      s.runRemoteImport(st, body, view, gate, maxFiles, cred),
@@ -627,7 +633,10 @@ func (s *Server) enqueueImportJob(w http.ResponseWriter, r *http.Request, st *im
 	// Execute once off the request path; the registry lease + heartbeat
 	// own the run, and the terminal state lands in memory + DB rows. (The
 	// response no longer reads st — the job goroutine owns it from here.)
-	go func() {
+	// The run rides the same stored lifetime as the registration above
+	// (s.imports.ctx, the server's root; the bare fallback when no root is
+	// set is gosec G118's, its own class), never the request's.
+	go func() { //nolint:contextcheck // a job's context is a stored lifetime, never request-derived: the registry owns the loop's cancel (ops.Registry.EnsureJob)
 		ctx := s.imports.ctx
 		if ctx == nil {
 			ctx = context.Background()

@@ -33,6 +33,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -285,15 +286,19 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := s.clientIP(r)
-	fail := func(reason string) {
-		s.audit.Record(r.Context(), auth.AuditEntry{
+	// The refusal's audit row rides the request's context, handed in at
+	// each call: the closure takes ctx instead of reaching for the
+	// captured request (fix-lint-context, R-LC-1; the lifetime is the
+	// request's own, unchanged).
+	fail := func(ctx context.Context, reason string) {
+		s.audit.Record(ctx, auth.AuditEntry{
 			Actor: "oidc:" + ip, Action: "user.login.failed", Target: "auth.oidc", SourceIP: ip,
 		})
 		s.oidcFinish(w, r, reason, "")
 	}
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
-		fail("idp")
+		fail(r.Context(), "idp")
 		return
 	}
 	code, stateParam := q.Get("code"), q.Get("state")
@@ -307,13 +312,13 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, auth.ErrOIDCState):
-			fail("state")
+			fail(r.Context(), "state")
 		case errors.Is(err, auth.ErrOIDCExchange):
-			fail("exchange")
+			fail(r.Context(), "exchange")
 		case errors.Is(err, auth.ErrOIDCDiscovery):
-			fail("idp")
+			fail(r.Context(), "idp")
 		default:
-			fail("idp")
+			fail(r.Context(), "idp")
 		}
 		return
 	}
@@ -329,7 +334,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	u, err := s.users.UserByOIDCIdentity(r.Context(), issuer, ident.Sub)
 	if err != nil && !errors.Is(err, auth.ErrNotFound) {
 		s.log.Error("oidc identity lookup failed", "err", err.Error(), "sub", ident.Sub)
-		fail("idp")
+		fail(r.Context(), "idp")
 		return
 	}
 	if errors.Is(err, auth.ErrNotFound) {
@@ -338,19 +343,19 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		// bootstraps (ident.EmailVerified folds in the explicit-false and
 		// missing-claim policy from the provider).
 		if ident.Email == "" || !ident.EmailVerified {
-			fail("email-unverified")
+			fail(r.Context(), "email-unverified")
 			return
 		}
 		u, err = s.users.GetUserByEmail(r.Context(), ident.Email)
 		if err != nil || u.Disabled {
 			// One honest shape for unknown, duplicate-email and disabled —
 			// no account oracle, and never an arbitrary row.
-			fail("no-account")
+			fail(r.Context(), "no-account")
 			return
 		}
 		if lerr := s.users.LinkOIDCIdentity(r.Context(), issuer, ident.Sub, u.ID, ident.Email); lerr != nil {
 			s.log.Error("oidc identity link failed", "err", lerr.Error(), "sub", ident.Sub)
-			fail("idp")
+			fail(r.Context(), "idp")
 			return
 		}
 		s.audit.Record(r.Context(), auth.AuditEntry{

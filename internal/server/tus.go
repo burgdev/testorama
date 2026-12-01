@@ -1218,13 +1218,17 @@ func newTusLogger(server *slog.Logger) *xslog.Logger {
 	return xslog.New(tusLogHandler{inner: server.With("plane", "tus")})
 }
 
-// Enabled reports whether the inner logger handles the mapped level.
-func (h tusLogHandler) Enabled(_ context.Context, lvl xslog.Level) bool {
-	return h.inner.Enabled(context.Background(), mapTusLevel(lvl))
+// Enabled reports whether the inner logger handles the mapped level. The
+// context is the one tusd handed in, forwarded as is: a handler may read
+// a trace or a request id off it, and a bare context would hide them
+// (fix-lint-context, R-LC-1).
+func (h tusLogHandler) Enabled(ctx context.Context, lvl xslog.Level) bool {
+	return h.inner.Enabled(ctx, mapTusLevel(lvl))
 }
 
-// Handle converts one x/exp record into a log/slog record.
-func (h tusLogHandler) Handle(_ context.Context, r xslog.Record) error {
+// Handle converts one x/exp record into a log/slog record, under the
+// context tusd handed in (see Enabled).
+func (h tusLogHandler) Handle(ctx context.Context, r xslog.Record) error {
 	out := slog.NewRecord(r.Time, mapTusLevel(r.Level), r.Message, r.PC)
 	var attrs []any
 	r.Attrs(func(a xslog.Attr) bool {
@@ -1234,7 +1238,7 @@ func (h tusLogHandler) Handle(_ context.Context, r xslog.Record) error {
 	if len(attrs) > 0 {
 		out.Add(attrs...)
 	}
-	return h.inner.Handler().Handle(context.Background(), out)
+	return h.inner.Handler().Handle(ctx, out)
 }
 
 // WithAttrs keeps the adapter through slog's With (the wrapper's attrs

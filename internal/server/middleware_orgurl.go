@@ -373,10 +373,13 @@ func (s *Server) orgURL(h http.Handler) http.Handler {
 				w.WriteHeader(http.StatusMovedPermanently)
 				return
 			}
-			// Clone onto the stamped context (Clone carries the ctx — one
-			// derivation, no re-parented second WithContext).
-			r2 := r.Clone(withURLOrg(r.Context(), res.OrgID))
-			r2 = r2.WithContext(auth.WithOrg(r2.Context(), res.OrgID))
+			// Clone onto the stamped context: both derivations (the URL org
+			// the sub-tree's org resolution reads, and the org stamp itself)
+			// ride ONE context built from this request's own, and Clone
+			// carries it: no re-parented second WithContext, whose context
+			// the reader could no longer trace to the request
+			// (fix-lint-context, R-LC-1).
+			r2 := r.Clone(auth.WithOrg(withURLOrg(r.Context(), res.OrgID), res.OrgID))
 			r2.URL.Path = rest
 			r2.URL.RawPath = "" // rest derives from the decoded path; re-escape cleanly
 			r2.RequestURI = r2.URL.RequestURI()

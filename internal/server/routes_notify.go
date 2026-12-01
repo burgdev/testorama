@@ -173,7 +173,7 @@ func (s *Server) NotifyRouter() *notify.Router {
 // generation's in the background on a swap (lanes pin hooks at first
 // sight - the D-S2a.1 stale-hook trap; a rebuild swaps the whole
 // dispatcher, never reuses lanes across hosts).
-func (n *notifyPlane) dispatcherFor(rt *pluginRuntime) *plugin.EventDispatcher {
+func (n *notifyPlane) dispatcherFor(ctx context.Context, rt *pluginRuntime) *plugin.EventDispatcher {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.disp != nil && n.dispHost == rt.host {
@@ -181,8 +181,14 @@ func (n *notifyPlane) dispatcherFor(rt *pluginRuntime) *plugin.EventDispatcher {
 	}
 	if n.disp != nil {
 		old := n.disp
+		// The previous host generation's dispatcher is drained off the
+		// delivery's path, so the swap never waits on it: the drain keeps
+		// the delivery context's values and drops its cancellation, under
+		// its own bounded budget (a delivery that ended, or a caller that
+		// went away, must not cut the in-flight deliveries short)
+		// (fix-lint-context, R-LC-2).
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), plugin.DefaultEventDrainTimeout)
+			ctx, cancel := cleanupContext(ctx, plugin.DefaultEventDrainTimeout)
 			defer cancel()
 			_ = old.Stop(ctx)
 		}()
@@ -225,7 +231,7 @@ func (d pluginEventDeliverer) Deliver(ctx context.Context, channel string, dl no
 		return d.refuseUnavailable(ctx, channel, dl,
 			fmt.Sprintf("plugin %s is not a running subscriber for %s", channel, dl.Event.Type))
 	}
-	disp := d.s.notify.dispatcherFor(rt)
+	disp := d.s.notify.dispatcherFor(ctx, rt)
 	res, err := disp.Deliver(ctx, channel, plugin.EventDeliverParams{
 		Event: plugin.EventMessage{
 			ID: dl.Event.ID, Type: dl.Event.Type, Project: dl.Event.ProjectID,
