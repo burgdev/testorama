@@ -632,7 +632,13 @@ describe('the V3 state presentation (§3): the pill, the next-step sentence, the
     await openDetail(wrapper, 'd1')
     const rail = wrapper.find('[data-testid="defect-view"] .ov-lifecycle')
     expect(rail.exists()).toBe(true)
-    expect(rail.find('h2').text()).toBe('Lifecycle')
+    // the section is a TorSection (D7, the fix round): ONE heading case,
+    // the primitive's h3; the hand h2 is gone
+    expect(rail.element.tagName).toBe('SECTION')
+    expect(rail.classes()).toContain('tor-section')
+    expect(rail.find('h3.tor-section-title').text()).toBe('Lifecycle')
+    expect(rail.find('h2').exists()).toBe(false)
+    expect(rail.attributes('aria-labelledby')).toBe(rail.find('h3').attributes('id'))
     expect(rail.find('[data-testid="lifecycle-track"]').exists()).toBe(true)
     // read-only: no control ever renders inside it
     expect(rail.findAll('button, a, [role="button"]').length).toBe(0)
@@ -736,9 +742,14 @@ describe('the T2 strips (exact §1.3 copy, the V3 words)', () => {
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/triage/queue/sug-1/confirm'))).toBe(true)
     // Q9: the open view transforms in place — NO Open action rides the
     // toast, and the attached count is stated
-    const t = toastWith((x) => x.text.startsWith('Defect "expected 200, got 500" created.'))
-    expect(t?.text).toBe('Defect "expected 200, got 500" created. 3 failures attached.')
-    expect(t?.action?.label).toBeUndefined()
+    // the toast is a fact the component publishes after the POST resolved:
+    // awaited (the stable-fact shape), never read at an instant (the
+    // instant read flaked under load in this lane's continuation run)
+    await waitForFact('the "created. 3 failures attached." toast in the store', () => {
+      const t = toastWith((x) => x.text.startsWith('Defect "expected 200, got 500" created.'))
+      expect(t?.text).toBe('Defect "expected 200, got 500" created. 3 failures attached.')
+      expect(t?.action?.label).toBeUndefined()
+    })
     // sug-2 has ONE occurrence: T0, immediate, no strip — since V3-A
     // the row button is gone and the `c` KEY fires it straight from
     // the cursor (focusing a row sets the cursor; c confirms)
@@ -1014,7 +1025,8 @@ describe('the keyboard map (§2.5)', () => {
   it('/ focuses the search box; keys stay inert inside inputs', async () => {
     const wrapper = await mountDefects()
     await key('/')
-    const search = wrapper.find('[data-testid="defect-search-input"]').element as HTMLInputElement
+    // the ONE bar's input is the search box (the text-mode shell is retired)
+    const search = wrapper.find('[data-testid="filter-input"]').element as HTMLInputElement
     expect(document.activeElement).toBe(search)
     // a keydown born inside the input never reaches the map
     await key('j', search)
@@ -1202,8 +1214,12 @@ describe('the keyboard map (§2.5)', () => {
     // the button itself is the Enter path (the browser's native
     // activation, simulated here by its click)
     await wrapper.find('[data-testid="defect-view"] [data-testid="action-known"]').trigger('click')
-    await flushPromises()
-    expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
+    // the toast is a fact the component publishes after the PUT resolved:
+    // awaited (the stable-fact shape, helpers/stableFact.ts), never read
+    // at an instant (the instant read flaked under load in this lane's run)
+    await waitForFact('the acknowledged toast in the store', () => {
+      expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
+    })
     wrapper.unmount()
   })
 

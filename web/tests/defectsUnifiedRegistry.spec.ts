@@ -45,6 +45,7 @@ vi.mock('vue-router', async (importOriginal) => {
 })
 
 import DefectsView from '@/views/DefectsView.vue'
+import { waitForFact } from './helpers/stableFact'
 import { useToastStore } from '@/stores/toast'
 import type { Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
@@ -564,11 +565,15 @@ describe('the registry bulk MERGE verb', () => {
     expect(intoTargets).toEqual(['d-known', 'd-known'])
     const mergedIds = merges.map((c) => String(c[0]).split('/').slice(-2, -1)[0]).sort()
     expect(mergedIds).toEqual(['d-fixed', 'd-new'])
-    // consequence-first toast, no em-dash anywhere
-    const toast = useToastStore().toasts.find((t) => t.text.includes('Merged 2 defects'))
-    expect(toast).toBeTruthy()
-    expect(toast!.text).toContain('occurrences carried')
-    expect(toast!.text).not.toContain('—')
+    // consequence-first toast, no em-dash anywhere: a fact the component
+    // publishes after the POSTs resolved, awaited (the stable-fact shape,
+    // helpers/stableFact.ts; the instant read flaked under load in this
+    // lane's continuation run, the same class as defectsWorkflows' read)
+    await waitForFact('the "Merged 2 defects" toast in the store', () => {
+      const toast = useToastStore().toasts.find((t) => t.text.includes('Merged 2 defects'))
+      expect(toast?.text).toContain('occurrences carried')
+      expect(toast?.text).not.toContain('—')
+    })
     w.unmount()
   })
 
@@ -611,7 +616,11 @@ describe('the registry bulk MERGE verb', () => {
       (c) => /\/triage\/queue\/[^/]+\/confirm$/.test(String(c[0])) && (c[1] as { method?: string })?.method === 'POST',
     )
     expect(confirms.map((c) => String(c[0]).split('/').slice(-2, -1)[0]).sort()).toEqual(['sug-m1', 'sug-m2'])
-    expect(useToastStore().toasts.some((t) => t.text.includes('Merged 2 suggestions'))).toBe(true)
+    // the toast is a fact the component publishes after the POSTs
+    // resolved: awaited (the stable-fact shape), never read at an instant
+    await waitForFact('the merged toast in the store', () => {
+      expect(useToastStore().toasts.some((t) => t.text.includes('Merged 2 suggestions'))).toBe(true)
+    })
     w.unmount()
   })
 

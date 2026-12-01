@@ -23,8 +23,6 @@
  */
 import { computed, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
-import { PreactIsland } from '@/lib/preactIsland'
-import { Counter } from '@allurereport/web-components/core'
 import { api } from '@/api/client'
 import type {
   DefectOccurrence,
@@ -43,6 +41,7 @@ import { fetchResultDoc } from '@/components/report/resultDoc'
 import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import type { DefectLinkView, LinkTypeView } from '@/components/defects/links'
 import { linkLabel, openIssueCount } from '@/components/defects/links'
@@ -358,15 +357,16 @@ const mutesSummary = computed(() => {
 <template>
   <div class="ov">
     <!-- ══ MAIN column ══ -->
-    <!-- the latest failure: the report's own traceback surface -->
-    <section
+    <!-- the latest failure: the report's own traceback surface.
+         D7 (add-ui-page-anatomy task 2.B): every section of this tab is
+         a TorSection (ONE heading case, sm/600, sentence case; the rule
+         between sections and the 16px rhythm are the primitive's); the
+         section is named for assistive tech by its heading -->
+    <TorSection
       class="ov-sec"
-      aria-label="Latest failure"
+      title="Latest failure"
       data-testid="overview-latest-failure"
     >
-      <h3 class="ov-h">
-        Latest failure
-      </h3>
       <p
         v-if="failureLoading"
         class="ov-note"
@@ -423,17 +423,15 @@ const mutesSummary = computed(() => {
           >the result</router-link> in its run report
         </template>.
       </p>
-    </section>
+    </TorSection>
 
-    <!-- the compact timeline strip (§2.4) -->
-    <section
+    <!-- the compact timeline strip (§2.4): the head states BOTH numbers
+         it draws (FX-2), so the section's name is that same sentence -->
+    <TorSection
       class="ov-sec"
-      aria-label="Occurrences by run"
+      :title="stripHead"
       data-testid="overview-timeline"
     >
-      <h3 class="ov-h">
-        {{ stripHead }}
-      </h3>
       <p
         v-if="timelineLoading"
         class="ov-note"
@@ -463,20 +461,21 @@ const mutesSummary = computed(() => {
       >
         No recent runs exercised this defect's cases.
       </p>
-    </section>
+    </TorSection>
 
     <!-- ══ the FACTS RAIL sections (top-to-bottom in one column;
          two columns at ≥ 1100px container width, the v2 law) ══ -->
 
     <!-- provenance as RESULT links (A6) -->
-    <section
+    <TorSection
       class="ov-sec ov-rail"
-      aria-label="Provenance"
+      title="Provenance"
       data-testid="overview-provenance"
     >
-      <h3 class="ov-h">
-        Provenance
-      </h3>
+      <!-- the two ends in the report's Labels grid; the no-ends note
+           stands OUTSIDE the dl (a p inside a dl is invalid HTML, and
+           inside the grid it landed in the 140px label column and
+           wrapped onto three lines: the UI review's P1-2) -->
       <dl class="ov-ends">
         <template v-if="created">
           <dt>Created from</dt>
@@ -530,25 +529,22 @@ const mutesSummary = computed(() => {
             > · {{ lastFound.when }}</span>
           </dd>
         </template>
-        <p
-          v-if="!created && !lastFound"
-          class="ov-note"
-        >
-          No retained occurrences for this defect.
-        </p>
       </dl>
-    </section>
+      <p
+        v-if="!created && !lastFound"
+        class="ov-note"
+      >
+        No retained occurrences for this defect.
+      </p>
+    </TorSection>
 
     <!-- the Closes-when sentence (A5) + the Edit popover -->
-    <section
+    <TorSection
       v-if="closesWhen"
       class="ov-sec ov-rail"
-      aria-label="Close rule"
+      title="Closes when"
       data-testid="overview-closes-when"
     >
-      <h3 class="ov-h">
-        Closes when
-      </h3>
       <div class="ov-sentence-row">
         <p class="ov-sentence">
           <template
@@ -638,17 +634,14 @@ const mutesSummary = computed(() => {
           </div>
         </details>
       </div>
-    </section>
+    </TorSection>
 
     <!-- the SIGNATURE teaser (v2 §3.1: replaces the clipped chip) -->
-    <section
+    <TorSection
       class="ov-sec ov-rail"
-      aria-label="Signature"
+      title="Signature"
       data-testid="overview-signature"
     >
-      <h3 class="ov-h">
-        Signature
-      </h3>
       <p
         v-if="firstMessageLine"
         class="ov-sig-line tor-mono"
@@ -666,23 +659,17 @@ const mutesSummary = computed(() => {
       >
         Open signature →
       </button>
-    </section>
+    </TorSection>
 
     <!-- the LINKS line (v2 §3.1 reborn typed: chips or the honest empty
-         state; the counter obeys the count law — open issue-type only) -->
-    <section
+         state; the counter obeys the count law: open issue-type only,
+         and it is the section's own count badge, nothing at 0) -->
+    <TorSection
       class="ov-sec ov-rail"
-      aria-label="Links"
+      title="Links"
+      :count="openIssueCount(links ?? [])"
       data-testid="overview-links"
     >
-      <h3 class="ov-h">
-        Links
-        <PreactIsland
-          v-if="openIssueCount(links ?? []) > 0"
-          :comp="Counter"
-          :island-props="{ count: openIssueCount(links ?? []), size: 's' }"
-        />
-      </h3>
       <ul
         v-if="links?.length"
         class="ov-issues"
@@ -731,30 +718,31 @@ const mutesSummary = computed(() => {
       >
         No links yet. Add one →
       </button>
-    </section>
+    </TorSection>
 
-    <!-- mutes summary -->
-    <section class="ov-sec ov-rail">
-      <p
-        class="ov-mutes"
-        data-testid="overview-mutes-summary"
-      >
-        {{ mutesSummary }}
-      </p>
-    </section>
+    <!-- mutes summary: a bare fact line with no heading of its own (it
+         stands in the rail's flow, one section rhythm under Links) -->
+    <p
+      class="ov-mutes ov-rail"
+      data-testid="overview-mutes-summary"
+    >
+      {{ mutesSummary }}
+    </p>
   </div>
 </template>
 
 <style scoped>
 /* two columns at ≥ 1100px CONTAINER width (the v2 law: container
  * queries on the view root, never viewport media); the rail sections
- * flow top-to-bottom in the narrow case. R12: the section rhythm is
- * the .tabpanel law — 12px between sections, 6px head to content; the
- * panel's outer padding lives on the shared .tabpanel */
+ * flow top-to-bottom in the narrow case. D7: the section rhythm is
+ * TorSection's own (16px and the rule between two plain sections, the
+ * primitive's margin and padding), so the grid carries NO gap of its
+ * own: a second rhythm under the first doubled the room (the head to
+ * content is the primitive's 8px, the old R12 12/6 retired here) */
 .ov {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--tor-space-3);
+  gap: 0;
   align-items: start;
 }
 @container (min-width: 1100px) {
@@ -765,26 +753,10 @@ const mutesSummary = computed(() => {
     grid-column: 2;
   }
 }
-.ov-sec {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-/* R12: section heads in sentence case, sm/600, with a Counter where
- * something is counted — NO uppercase small caps */
-.ov-h {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.ov-h :deep(.preact-island) {
-  display: inline-flex;
-}
+/* a section is the primitive's: its root is the grid child (the head,
+ * the body, the rule and the min-width are TorSection's own; no host
+ * heading or section rule: L32's one heading case. .ov-sec stays a
+ * hook, .ov-rail the rail's column) */
 .ov-note {
   margin: 0;
   color: var(--color-text-muted);
@@ -994,6 +966,11 @@ const mutesSummary = computed(() => {
   font: inherit;
   font-size: var(--tor-text-sm);
   cursor: pointer;
+  /* the verb hugs its own text at the section's left edge: never the
+   * width of its container (a flex column stretched it and centred
+   * its label: the UI review's P2-2; the primitive's body is a block,
+   * the line holds it there if a body ever flexes again) */
+  align-self: flex-start;
 }
 .ov-signature-link:hover {
   text-decoration: underline;
@@ -1036,9 +1013,10 @@ const mutesSummary = computed(() => {
   color: var(--color-text-primary);
   border-color: var(--color-border-default);
 }
-/* mutes row */
+/* the mutes line: a bare fact, one section rhythm under the section
+ * before it (TorSection's 16px, no rule: it is a line, not a section) */
 .ov-mutes {
-  margin: 0;
+  margin: var(--tor-space-4) 0 0;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
 }

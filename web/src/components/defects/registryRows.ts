@@ -52,6 +52,7 @@ import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import { shortId } from '@/lib/entityId'
+import { fromRsqlChains, isChip, isGroup, quoteValue, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
 
 /** the four filter chips; the run view's grammar (Total = the empty set) */
 export type RegistryChip = 'open' | 'closed' | 'queue' | 'dismissed' | 'muted'
@@ -304,6 +305,83 @@ export function rowSearchText(row: UnifiedRow): string {
   if (row.kind === 'queue')
     return `${row.suggestion!.sampleMessage ?? ''} ${row.suggestion!.sampleTrace ?? ''} ${row.suggestion!.caseId}`
   return `${row.mute!.caseName ?? ''} ${row.mute!.caseId} ${row.mute!.reason}`
+}
+
+/** the registry's search field: the one bar's rawGrammar maps each bare
+ *  word to a `title~=` term (the report's searchGrammar hook shape) */
+export const TITLE_FIELD = 'title'
+
+/** THE TITLE-ONLY READING of a structured filter (openspec
+ *  add-ui-page-anatomy, task 2.B; the opus review of record, item 1):
+ *  the filter's chains back when EVERY term is a `title~=` chip (a bare
+ *  word's mapping through the bar's rawGrammar, or a typed `title~=`),
+ *  and null when any term sits on another field, is raw, or sits in a
+ *  group with either. The host reads the committed chips' FIELDS, never
+ *  the raw text: the bar has already turned the words into chips before
+ *  the host sees them, so the rule is the term's field, not the word's
+ *  origin (the re-review 6, F1). An empty filter reads as the empty
+ *  chain list. */
+export function titleOnlyChains(filter: string): FilterToken[][] | null {
+  const trimmed = filter.trim()
+  if (!trimmed) return []
+  const chains = fromRsqlChains(trimmed)
+  let other = false
+  walkTerms(chains, (t) => {
+    if (isGroup(t)) return // the bracket is visited before its leaves: only a term decides
+    if (!isChip(t) || t.key !== TITLE_FIELD || t.op !== '~=') other = true
+  })
+  return other ? null : chains
+}
+
+/** the client text pass over the title-only chains: each term's value is
+ *  its own word (unquoted, case-insensitive), so `card form` keeps a
+ *  suggestion whose message holds "form card" and never demands the
+ *  phrase (the old pass matched the whole string as one). The chain
+ *  grammar is the server's: `;` ANDs inside a chain, `,` ORs the
+ *  chains, a bracket recurses. */
+export function matchesTitleChains(text: string, chains: FilterToken[][]): boolean {
+  const hay = text.toLowerCase()
+  const term = (t: FilterToken): boolean => {
+    if (isChip(t)) return hay.includes(unquoteValue(t.value).toLowerCase())
+    if (isGroup(t)) return t.group.some((chain) => chain.every(term))
+    return false // raw never reaches here: titleOnlyChains refused it
+  }
+  return chains.some((chain) => chain.every(term))
+}
+
+/** does the text parse STRUCTURALLY as RSQL (every term a chip or a
+ *  group)? An operator or a bracket inside an ordinary name (`foo(bar)`,
+ *  `testFoo()`) is not a predicate and must reach the wire as a word */
+function parsesAsRsql(text: string): boolean {
+  let raw = false
+  walkTerms(fromRsqlChains(text), (t) => {
+    if (!raw && !isChip(t) && !isGroup(t)) raw = true
+  })
+  return !raw
+}
+
+/** THE ONE BAR'S GRAMMAR HOOK (TorFilter's rawGrammar; the report's
+ *  searchGrammar shape, TestRunReportView.vue): maps the free-typed
+ *  text onto RSQL BEFORE the commit, so the tokens land as real,
+ *  individually removable chips. Each bare word is its own `title~=`
+ *  term joined with the grammar's AND: `card form` reads
+ *  `title~=card;title~=form` and narrows to the titles holding both
+ *  words in any position, never the phrase (the web-ui-defects delta's
+ *  scenario "Free words match titles"). Explicit RSQL rides through
+ *  verbatim only when it parses structurally. The words keep the
+ *  search's promise: on the server they narrow the defect feeds'
+ *  titles (the SAME predicate ?q= applies); on the client the pass
+ *  above keeps the suggestions (by message, trace, case) and the mutes
+ *  (by case, reason) the words match. */
+export function defectsSearchGrammar(text: string): string {
+  const trimmed = text.trim()
+  if (!trimmed) return ''
+  if (/(==|!=|=gt=|=ge=|=lt=|=le=|=in=|=out=|~=|[()])/.test(trimmed) && parsesAsRsql(trimmed)) return trimmed
+  return trimmed
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => `${TITLE_FIELD}~=${quoteValue(word)}`)
+    .join(';')
 }
 
 /** the merged sort: one menu, every kind answers every key (absent

@@ -245,8 +245,11 @@ describe('ask 4: a suggestion titles from its message head, never a bare hash', 
 
   it('the search covers the trace head (a trace-titled suggestion is findable)', async () => {
     const w = await mountDefects()
-    const input = w.find('[data-testid="defect-search-input"]')
+    // the ONE bar: the word commits as its own title~= chip, and the
+    // client pass keeps a suggestion whose TRACE holds it
+    const input = w.find('[data-testid="filter-input"]')
     await input.setValue('loginflow.submit')
+    await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(w.find('[data-suggestion="6922e4af09851e6435cf5b12aaabbbcccddd"]').exists()).toBe(true)
     expect(w.find('[data-suggestion="sug-bare"]').exists()).toBe(false)
@@ -260,11 +263,14 @@ describe('ask 1: the row (badge chip + facts line 1, title line 2)', () => {
   it('line 1 carries the DFC badge chip and the facts; line 2 the title', async () => {
     const w = await mountDefects()
     const row = w.find('[data-defect="dfc_01AAAAAAAAAAAAAAAAA1"]')
-    const body = row.find('.dopen')
-    const line1 = body.find('.line1')
-    const line2 = body.find('.line2')
-    expect(line1.exists()).toBe(true)
-    expect(line2.exists()).toBe(true)
+    // the row is TorListRow's (add-ui-page-anatomy task 2.B): two lines
+    // by the host's recipe (status · id · meta · counts, then title)
+    expect(row.classes()).toContain('tor-list-row')
+    expect(row.classes()).toContain('tor-list-row-tall')
+    const lines = row.findAll('.tor-list-row-line')
+    expect(lines).toHaveLength(2)
+    const line1 = lines[0]!
+    const line2 = lines[1]!
     // the badge chip: the ULID display law's short form + the full id
     // in the title (never raw text, never a wrapping id)
     const chip = line1.find('.idc')
@@ -282,7 +288,7 @@ describe('ask 1: the row (badge chip + facts line 1, title line 2)', () => {
 
   it('a suggestion carries its SUG- chip as the line-1 identity mark (the ULID law)', async () => {
     const w = await mountDefects()
-    const line1 = w.find('[data-suggestion="sug-bare"] .line1')
+    const line1 = w.find('[data-suggestion="sug-bare"] .tor-list-row-line')
     // fix-suggestion-lifecycle S2: queue rows mint sug_ ids; the chip is
     // prefix + last 7, the full id rides the title
     expect(line1.find('.idc').exists()).toBe(true)
@@ -294,8 +300,8 @@ describe('ask 1: the row (badge chip + facts line 1, title line 2)', () => {
     const w = await mountDefects()
     const row = w.find('[data-mute="mu-1"]')
     // mu-1 HAS a case name: the badge leads line 1, the name line 2
-    expect(row.find('.line1 .idc').text()).toBe('CASE-B29BC54')
-    expect(row.find('.line2 .dname').text()).toBe('ui/smoke')
+    expect(row.findAll('.tor-list-row-line')[0]!.find('.idc').text()).toBe('CASE-B29BC54')
+    expect(row.findAll('.tor-list-row-line')[1]!.find('.dname').text()).toBe('ui/smoke')
     w.unmount()
   })
 })

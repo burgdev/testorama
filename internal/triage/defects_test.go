@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
@@ -171,5 +172,76 @@ func TestListDefectsStateClosedPagesPastCap(t *testing.T) {
 	}
 	if total != int64(n) {
 		t.Fatalf("capped page: total must be the whole closed set (%d), got %d", n, total)
+	}
+}
+
+// The title text field beside the search (openspec add-ui-page-anatomy,
+// task 2.B's Go sub-zone): `?filter=title~=card` compiles, in
+// internal/query (CompileDefectFilter; this package cannot import it
+// without a cycle), to exactly `defects.title LIKE ? ESCAPE '\'` with
+// the term between two percent signs: the SAME predicate ListDefects
+// applies for ?q= (defects.go: `title LIKE ?`), so the registry's two
+// reads of the feed (the bar's title~= chips and the legacy search)
+// list the same ids in the same order. The fragment below is that
+// SQL, by hand; the query test TestDefectFilterTitleContains pins
+// the compiler's letter.
+func TestDefectListTitleFilterMatchesSearch(t *testing.T) {
+	e := newDefectsEnv(t)
+	ctx := context.Background()
+	seed := func(id, title, state string) {
+		t.Helper()
+		now := int64(1_700_000_000_000)
+		if _, err := e.d.Write.ExecContext(ctx,
+			`INSERT INTO defects (id, project_id, title, state, category, created_by, created_at, updated_at, occurrences)
+			 VALUES (?, 'p1', ?, ?, 'product', 'tester', ?, ?, 1)`, id, title, state, now, now); err != nil {
+			t.Fatalf("seed %s: %v", id, err)
+		}
+	}
+	seed("dfc_card_form", "Card form rejects a valid card", "known")
+	seed("dfc_form_card", "Validation of the form card", "new")
+	seed("dfc_card_pay", "card payment times out", "known")
+	seed("dfc_login", "Login flow breaks on an empty password", "known")
+	seed("dfc_other_project", "card in another project", "known")
+	if _, err := e.d.Write.ExecContext(ctx,
+		`UPDATE defects SET project_id = 'p2' WHERE id = 'dfc_other_project'`); err != nil {
+		t.Fatal(err)
+	}
+
+	ids := func(rows []Defect) []string {
+		out := make([]string, 0, len(rows))
+		for _, d := range rows {
+			out = append(out, d.ID)
+		}
+		return out
+	}
+
+	// the search's read
+	bySearch, _, err := e.svc.ListDefects(ctx, "p1", "", "", "card", "", "", 50, 0, "", nil)
+	if err != nil {
+		t.Fatalf("q=card: %v", err)
+	}
+	// the filter's read: the fragment the compiler emits for title~=card
+	byFilter, _, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0,
+		`defects.title LIKE ? ESCAPE '\'`, []any{"%card%"})
+	if err != nil {
+		t.Fatalf("title~=card: %v", err)
+	}
+	if len(bySearch) != 3 {
+		t.Fatalf("q=card: want the three project-1 titles holding card, got %v", ids(bySearch))
+	}
+	if got, want := strings.Join(ids(byFilter), ","), strings.Join(ids(bySearch), ","); got != want {
+		t.Fatalf("the two reads must list the same ids in the same order:\nfilter %s\nsearch %s", got, want)
+	}
+
+	// the composition with a structured term: title~=card;status==known
+	// (the grammar's AND), the compiled shape of compileCmp's andNode
+	both, _, err := e.svc.ListDefects(ctx, "p1", "", "", "", "", "", 50, 0,
+		`(defects.title LIKE ? ESCAPE '\') AND (defects.state = ?)`, []any{"%card%", "known"})
+	if err != nil {
+		t.Fatalf("title~=card;status==known: %v", err)
+	}
+	want := []string{"dfc_card_form", "dfc_card_pay"}
+	if got := ids(both); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("only the known defects whose title holds card: got %v, want %v", got, want)
 	}
 }

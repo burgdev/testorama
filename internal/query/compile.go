@@ -125,6 +125,12 @@ func compileCmp(cmp *cmpNode, resolve resolver) (string, []any, error) {
 		return compileIsNullCmp(cmp, def)
 	case kFTS:
 		return compileFtsCmp(cmp, def)
+	case kText:
+		if len(cmp.values) > 1 {
+			return "", nil, filterErr(cmp.pos, cmp.field,
+				"field %q takes one search term (value lists are not supported)", cmp.field)
+		}
+		return compileTextCmp(cmp, def)
 	case kSet:
 		if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
 			return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
@@ -401,6 +407,29 @@ func compileSubCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 		probe = "NOT " + probe
 	}
 	return probe, []any{"%" + term + "%"}, nil
+}
+
+// compileTextCmp builds the kText predicate (a plain column's contains
+// arm, add-ui-page-anatomy task 2.B): ~= only, one term, and the
+// predicate the defects search's ?q= applies today (internal/triage/
+// defects.go: `title LIKE ?`, the term between two percent signs), so
+// the filter's read of the feed and the search's agree on every plain
+// word on each dialect (LIKE is case-insensitive on SQLite and
+// case-sensitive on Postgres: per dialect, exactly as ?q= is; never
+// ILIKE, which would diverge from ?q= on Postgres). The one honest
+// difference: the TERM's LIKE wildcards are escaped here (the user's %
+// is literal), where ?q= would read them as wildcards. An empty term
+// matches nothing (0 = 1), never an error and never a scan.
+func compileTextCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	if cmp.op != OpContains {
+		return "", nil, filterErr(cmp.pos, cmp.op,
+			"unsupported operator %q for field %q (want ~=, a contains search)", cmp.op, cmp.field)
+	}
+	term := cmp.values[0]
+	if strings.TrimSpace(term) == "" {
+		return "0 = 1", nil, nil
+	}
+	return def.expr + " LIKE ? ESCAPE '" + likeEsc + "'", []any{"%" + escapeLike(term) + "%"}, nil
 }
 
 // escapeLike neutralizes LIKE wildcards and the escape char itself so a
@@ -905,7 +934,7 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("ordering by property %q is not supported yet; order by a built-in field", field)}
 		}
-		if def.kind == kSet || def.kind == kSub || def.kind == kFTS {
+		if def.kind == kSet || def.kind == kSub || def.kind == kFTS || def.kind == kText {
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("ordering by %q is not supported (it is a set/substring/full-text filter, not a column)", field)}
 		}

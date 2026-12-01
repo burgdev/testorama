@@ -19,7 +19,9 @@
  *   escape          Escape closes the same way (the URL law's close)
  *   focus-return    the opener (the registry row) gets focus back
  *   side-rows      ?s= suggestions open the same sheet (every kind)
- *   tiers          compact ONLY: narrow keeps the landed stack, wide
+ *   tiers          compact AND narrow (everything below 1024: openspec
+ *                   add-ui-page-anatomy R-U1, the narrow tier's stacked
+ *                   detail retired with its m10 scroll-into-view); wide
  *                   keeps the split pane (desktop never regresses)
  *
  * jsdom computes no media queries — the tiers are driven by stubbed
@@ -258,12 +260,17 @@ describe('the sheet close laws (§4 gate 4)', () => {
     w.unmount()
   })
 
-  it('the sheet\'s Back button dismisses via the URL law (the in-app back, never a dead button)', async () => {
+  it('the sheet\'s Back button reads "\u2039 Defects" (design 5: "\u2039 <Parent page name>", the fix round\u2019s P1-5) and dismisses via the URL law (the in-app back, never a dead button)', async () => {
     stubTiers(true, false)
     const { w, router } = await boot(DEFECTS)
     await openFirstDefect(w)
     const back = sheet()?.querySelector<HTMLButtonElement>('[data-testid="detail-sheet-back"]')
     expect(back).toBeTruthy()
+    // the copy ruling: the parent page\u2019s name after the chevron, never the bare "Back"
+    expect(back!.textContent?.trim()).toBe('Defects')
+    expect(back!.querySelector('span')?.textContent?.trim()).toBe('Defects')
+    expect(back!.getAttribute('aria-label')).toBe('Back to Defects')
+    expect(back!.getAttribute('title')).toBe('Back to Defects')
     back!.click()
     await settle()
     expect(router.currentRoute.value.name).toBe('defects')
@@ -273,16 +280,23 @@ describe('the sheet close laws (§4 gate 4)', () => {
 })
 
 describe('the tier law (§2.1: compact ≤640 · narrow 641–1023 · wide ≥1024)', () => {
-  it('NARROW keeps the landed STACK: no sheet, the detail pane renders below the list', async () => {
+  it('NARROW opens the SHEET over the list (R-U1): the detail never stacks, no scroll-into-view fires', async () => {
+    // add-ui-page-anatomy R-U1: the narrow tier (641 to 1023) adopts
+    // the compact posture; the one-column stack of the DETAIL is gone
+    Element.prototype.scrollIntoView = vi.fn()
     stubTiers(false, true)
     const { w, router } = await boot(DEFECTS)
     expect(w.find('[data-testid="defect-right"]').exists()).toBe(true)
     await openFirstDefect(w)
     expect(router.currentRoute.value.params.defectId).toBe('d1')
-    expect(sheet()).toBeNull()
-    // the detail renders in the stacked pane, not an overlay
-    expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-right"] .rp-rightbar').exists()).toBe(true)
+    // the sheet is the detail (an overlay over the list)...
+    expect(sheet()).toBeTruthy()
+    expect(closed()).toBe(false)
+    // ...and the stacked pane never renders it: the overview pane
+    // stays the page column's second block, with no detail inside
+    expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(false)
+    // the m10 scroll-into-view of a stacked detail is RETIRED
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
     w.unmount()
   })
 
@@ -319,7 +333,7 @@ describe('the tier law (§2.1: compact ≤640 · narrow 641–1023 · wide ≥10
     w.unmount()
   })
 
-  it('a live flip into NARROW keeps the stacked pane (the tier the law keeps)', async () => {
+  it('a live flip into NARROW keeps the sheet (R-U1: the sheet posture holds below 1024)', async () => {
     const tiers = stubTiers(true, false)
     const { w } = await boot(DEFECTS)
     await openFirstDefect(w)
@@ -327,8 +341,9 @@ describe('the tier law (§2.1: compact ≤640 · narrow 641–1023 · wide ≥10
     tiers.compact.fire(false)
     tiers.narrow.fire(true)
     await settle()
-    await vi.waitFor(() => expect(closed()).toBe(true))
-    expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(true)
+    // still the sheet, never the stacked pane
+    expect(closed()).toBe(false)
+    expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(false)
     w.unmount()
   })
 })

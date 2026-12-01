@@ -36,8 +36,13 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import TorFilterBar from '@/components/ui/TorFilterBar.vue'
+import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import Breadcrumbs, { type CrumbSegment } from '@/components/nav/Breadcrumbs.vue'
+import type { MetaLineItem } from '@/components/ui/TorPageHeader.vue'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useScrollFold } from '@/composables/useScrollFold'
 import { projectLabel } from '@/lib/nav'
@@ -63,6 +68,7 @@ import {
   GROUP_BY_OPTIONS,
   REGISTRY_CHIPS,
   defaultExpandedKeys,
+  defectsSearchGrammar,
   describeChips,
   groupRegistryRows,
   rowSelectable,
@@ -139,7 +145,6 @@ const emit = defineEmits<{
   chip: [c: RegistryChip]
   /** Total clicked: clear the set back to the empty selection */
   'chip-clear': []
-  'update:search': [v: string]
   /** the structured filter changed (the shell writes ?filter=) */
   'update:filter': [v: string]
   /** R6: the Category quick filter ('' clears) */
@@ -194,31 +199,44 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
   { label: 'Defects' },
 ])
 
-/** the count line: one honest sentence over the chip counts (the
- *  non-zero segments in lifecycle order; zeros stay unsaid) */
-const countLine = computed(() => {
-  const parts: string[] = []
-  if (props.chipCounts.open) parts.push(`${props.chipCounts.open} open`)
-  if (props.chipCounts.closed) parts.push(`${props.chipCounts.closed} closed`)
-  if (props.chipCounts.queue) parts.push(`${props.chipCounts.queue} suggested`)
-  if (props.chipCounts.dismissed) parts.push(`${props.chipCounts.dismissed} dismissed`)
-  if (props.chipCounts.muted) parts.push(`${props.chipCounts.muted} muted`)
-  return parts.join(' · ') || 'no rows yet'
+/** the count line through the pane header (add-ui-page-anatomy task
+ *  2.B; design 5: "the total first, then the breakdown"): the count is
+ *  the whole registry ("4 defects", every row kind is a registry row),
+ *  the meta the non-zero segments in lifecycle order (zeros stay
+ *  unsaid). The List's state ladder keeps the count line at zero: it
+ *  reads "0 defects" */
+const countMeta = computed<MetaLineItem[]>(() => {
+  const c = props.chipCounts
+  return [
+    c.open ? `${c.open} open` : false,
+    c.closed ? `${c.closed} closed` : false,
+    c.queue ? `${c.queue} suggested` : false,
+    c.dismissed ? `${c.dismissed} dismissed` : false,
+    c.muted ? `${c.muted} muted` : false,
+  ]
 })
 
-// --- R8: the ⋯ menu (the List|Table toggle's new home) -----------------------
+// --- R8: the ⋯ menu (the List|Table toggle's home) on TorToolbarMore: the
+// --- engine is TorPopover's (Esc, outside-close and the focus return ride
+// --- the layer stack), so the lane's own Esc ladder no longer names it ---
 
-const moreMenuOpen = ref(false)
-const moreItemEls = useTemplateRef<HTMLButtonElement[]>('moreItemEls')
-
-watch(moreMenuOpen, (on) => {
-  if (on) void nextTick(() => moreItemEls.value?.[0]?.focus())
-})
-
-function onMorePick(v: 'list' | 'table') {
-  moreMenuOpen.value = false
-  emit('view', v)
-}
+const moreItems = computed<TorToolbarMoreItem[]>(() => [
+  props.view === 'list'
+    ? {
+        key: 'table',
+        label: 'Show as table',
+        title: 'The full-width sortable table',
+        testid: 'view-table',
+        action: () => emit('view', 'table'),
+      }
+    : {
+        key: 'list',
+        label: 'Show as list',
+        title: 'Two-line rows beside the detail or overview',
+        testid: 'view-list',
+        action: () => emit('view', 'list'),
+      },
+])
 
 // --- the shared popover-key law (arrows rove; Esc/outside belong to
 //     TorPopover's layer — the stack consumes Esc at capture phase and
@@ -237,8 +255,6 @@ function popoverKey(items: () => HTMLButtonElement[]) {
     }
   }
 }
-
-const onMoreKey = popoverKey(() => moreItemEls.value ?? [])
 
 // --- R6: the quick row — Category ▾ · Override · Sort ------------------------
 
@@ -411,17 +427,17 @@ function focusRow(id: string) {
 
 // --- the ONE keymap's lane hooks (keymap.ts) ----------------------------------
 
-const searchModel = computed({
-  get: () => props.search,
-  set: (v: string) => emit('update:search', v),
-})
-
-/** THE unified filter shell (fix-filter-round-2, task 6a): the
- *  defects search is TorFilter mode="text" — the same 32px shell as
- *  every filterable surface (search glyph, input, clear), the ?q=
- *  behavior unchanged. RSQL mode arrives when the server exposes
- *  defect fields (the recorded follow-up). */
-const searchFilter = ref<InstanceType<typeof TorFilter> | null>(null)
+/** THE ONE BAR (add-ui-page-anatomy task 2.B, R-U3): the registry's
+ *  search IS the structured filter, one TorFilter in RSQL mode,
+ *  context=defects, inside the TorFilterBar's search slot (L28, L29).
+ *  The words are the search: the rawGrammar hook maps each bare word to
+ *  its own `title~=` chip before the commit (defectsSearchGrammar), the
+ *  server narrows the defect feeds by the same predicate ?q= applies,
+ *  and the shell's client pass keeps the suggestions and mutes the
+ *  words match. The tokens are the filter: status, category, test case
+ *  and test run, as before. The text-mode bar is gone. `?q=` deep links
+ *  keep their behaviour (the shell still reads them; no bar writes them). */
+const theFilter = ref<InstanceType<typeof TorFilter> | null>(null)
 
 /* ── fix-mobile-report (the owner's ask 9: "similar issues for defect
  * view"): the compact filter band — the quick row and the status
@@ -462,7 +478,6 @@ function overlayOpen(): boolean {
   return (
     filterEdit.editing ||
     sortMenuOpen.value ||
-    moreMenuOpen.value ||
     catMenuOpen.value ||
     !!stripTo.value ||
     !!queueBulkStrip.value ||
@@ -474,7 +489,7 @@ function overlayOpen(): boolean {
 }
 
 defineExpose({
-  focusSearch: () => searchFilter.value?.focus(),
+  focusSearch: () => theFilter.value?.focus(),
   focusRow,
   overlayOpen,
   escClose,
@@ -490,7 +505,6 @@ function escClose(): boolean {
   let closed = false
   for (const close of [
     () => (sortMenuOpen.value ? ((sortMenuOpen.value = false), true) : false),
-    () => (moreMenuOpen.value ? ((moreMenuOpen.value = false), true) : false),
     () => (catMenuOpen.value ? ((catMenuOpen.value = false), true) : false),
     () => (stripTo.value ? ((stripTo.value = ''), true) : false),
     () => (queueBulkStrip.value ? ((queueBulkStrip.value = ''), true) : false),
@@ -512,7 +526,6 @@ function escClose(): boolean {
 function escAvailable(): boolean {
   return !!(
     sortMenuOpen.value ||
-    moreMenuOpen.value ||
     catMenuOpen.value ||
     stripTo.value ||
     queueBulkStrip.value ||
@@ -706,22 +719,34 @@ const pageNote = computed(() => {
   return parts.join(' · ')
 })
 
-/** the empty state names the composition honestly (U1) */
-const emptyText = computed(() => {
+/** the empty state (D12: one TorEmptyState, no prose empty paragraph;
+ *  add-ui-page-anatomy task 2.B): the title names the composition
+ *  honestly (U1), the hint is ONE guidance sentence (the TorEmptyState
+ *  chapter's law: what to DO next, once; the R1 explainer's three
+ *  sentences live in the ? sheet, never here). With no filter, search,
+ *  category or override active the registry is empty ("No defects yet",
+ *  design 5's copy); with any of them active the state is a filtered
+ *  MISS, and its title says so ("No matching rows"): an empty page under
+ *  a search never claims the registry holds nothing (the UI review's
+ *  P1-3, the old showExplainer's four checks restored) */
+const emptyState = computed<{ title: string; hint: string }>(() => {
   const set = describeChips(props.chips)
-  if (!props.chips.size)
-    return 'Nothing here yet: defects appear when a suggestion is confirmed, mutes when cases are muted.'
-  if (props.chips.has('muted') && props.chips.has('closed') && !props.chips.has('queue') && !props.chips.has('open'))
-    return 'No rows: a defect-driven mute lifts the moment its defect closes, so a mute can never be closed.'
   const via = `${props.search ? ' the search' : ''}${props.filter ? ' the filter' : ''}` || ' the filters'
-  return `No ${set} rows match${via}.`
+  if (!props.chips.size) {
+    if (!props.search && !props.filter && !props.cat && !props.override)
+      return {
+        title: 'No defects yet',
+        hint: 'Defects appear when a suggestion is confirmed, mutes when cases are muted.',
+      }
+    return { title: 'No matching rows', hint: `No rows match${via}.` }
+  }
+  if (props.chips.has('muted') && props.chips.has('closed') && !props.chips.has('queue') && !props.chips.has('open'))
+    return {
+      title: 'No rows',
+      hint: 'A defect-driven mute lifts the moment its defect closes, so a mute can never be closed.',
+    }
+  return { title: `No ${set} rows match${via}.`, hint: 'Clear a filter to see more rows.' }
 })
-
-/** R1: with no filters active, the empty state also carries the
- *  explainer the canvas subtitle used to hold */
-const showExplainer = computed(
-  () => !props.rows.length && !props.chips.size && !props.search && !props.cat && !props.override,
-)
 </script>
 
 <template>
@@ -737,7 +762,7 @@ const showExplainer = computed(
          only on the bare mount — with the app shell the top bar
          carries Projects › project › Defects and the pane starts
          below it. -->
-    <header class="rl-head">
+    <div class="rl-head">
       <div
         v-if="bare"
         class="rl-crumbbar"
@@ -747,288 +772,260 @@ const showExplainer = computed(
           :segments="crumbSegments"
         />
       </div>
-      <div class="rl-headrow">
-        <h1
-          class="rl-title"
-          title="Defects"
-        >
-          Defects
-        </h1>
-        <span class="rl-head-spacer" />
-        <!-- THE ONE LIVE DOT (S4, §8.5): the SSE connection's state on
-             the pane head — spring pulse = live, muted = retrying; no
-             second dot anywhere on the surface -->
-        <TorLiveDot
-          v-if="liveState"
-          :state="liveState as never"
-        />
-        <!-- the zen toggle (§7.6's enter rule — a toolbar button beside
-             the help trigger; the shell owns useZen) -->
-        <button
-          class="rl-iconbtn"
-          type="button"
-          :class="{ on: zen }"
-          :title="zen ? 'Exit zen (f)' : 'Zen: hide app chrome (f)'"
-          :aria-label="zen ? 'Exit zen' : 'Zen'"
-          :aria-pressed="zen"
-          data-testid="registry-zen"
-          @click="emit('toggle-zen')"
-        >
-          <TorIcon
-            name="fullscreen"
-            :size="14"
-          />
-        </button>
-        <!-- the cheat sheet's visible trigger (X11: the sheet is the
-             explainer's other home); `?` stays the keyboard path -->
-        <button
-          class="rl-iconbtn"
-          type="button"
-          title="Keyboard shortcuts (?)"
-          aria-label="Keyboard shortcuts"
-          aria-keyshortcuts="?"
-          data-testid="registry-help"
-          @click="emit('toggle-help')"
-        >
-          <TorIcon
-            name="help"
-            :size="14"
-          />
-        </button>
-        <!-- R8: the ⋯ menu — the List|Table toggle's new home -->
-        <TorPopover
-          v-model:open="moreMenuOpen"
-          kind="menu"
-          label="Registry actions"
-          placement="bottom-end"
-        >
-          <template #trigger="{ props: tp }">
-            <button
-              v-bind="tp"
-              type="button"
-              class="rl-iconbtn"
-              data-testid="registry-menu"
-              aria-label="Registry menu"
-              title="More actions"
-            >
-              <TorIcon
-                name="more"
-                :size="16"
-              />
-            </button>
-          </template>
-          <div @keydown="onMoreKey">
-            <button
-              v-if="view === 'list'"
-              ref="moreItemEls"
-              type="button"
-              class="rl-menu-item tor-ring-inset"
-              role="menuitem"
-              data-testid="view-table"
-              title="The full-width sortable table"
-              @click="onMorePick('table')"
-            >
-              Show as table
-            </button>
-            <button
-              v-else
-              ref="moreItemEls"
-              type="button"
-              class="rl-menu-item tor-ring-inset"
-              role="menuitem"
-              data-testid="view-list"
-              title="Two-line rows beside the detail or overview"
-              @click="onMorePick('list')"
-            >
-              Show as list
-            </button>
-          </div>
-        </TorPopover>
-      </div>
-      <p
-        class="rl-count tor-nums"
-        data-testid="registry-count-line"
+      <!-- THE PANE HEAD on TorPaneHeader level 1 (add-ui-page-anatomy
+           task 2.B; design 2's two rows): the TOP row leads with
+           nothing (Defects has no back link and no Overview verb) and
+           carries the live dot, zen, the help trigger and the one
+           TorToolbarMore; the TITLE row beneath holds the h1 with its
+           count ("4 defects") and the breakdown ("2 open · 2
+           suggested"), so the h1 sits at the report's y (glance
+           question 1). The count line reads through the header's
+           count and meta (L34). THE HEAD FOLD (useScrollFold) stays
+           this wrapper's: the whole head block snaps away once the
+           rows scroll past 32px and unfolds under 8px (§6.2's
+           collapse law: the height SNAPS, only the content fades). -->
+      <TorPaneHeader
+        class="rl-pane-head"
+        title="Defects"
+        :level="1"
+        :count="{ n: totalCount, noun: 'defect' }"
+        :meta="countMeta"
       >
-        {{ countLine }}
-      </p>
-    </header>
-
-    <!-- R6: the FILTER CLUSTER in the report's order — search, quick
-         row, then the status chips (all fixed; the rows scroll) -->
-    <div class="rl-controls">
-      <!-- 1. the search: THE one filter shell, text mode (the report's
-           rp-search grammar — 32px, glyph + input + clear) -->
-      <TorFilter
-        ref="searchFilter"
-        class="rl-search"
-        :filter="searchModel"
-        mode="text"
-        placeholder="Search defects, messages, test cases…"
-        label="Find by title, message or case"
-        testid="defect-search"
-        aria-keyshortcuts="/"
-        @update:filter="searchModel = $event"
-      />
-
-      <!-- 1b. THE STRUCTURED FILTER BESIDE THE SEARCH
-           (fix-defects-surfaces task 2): the same TorFilter in RSQL
-           mode, context=defects — status, category, test case and the
-           TESTRUN dimension (only defects from one test run), the
-           picker + named tokens + expert lane every filter surface
-           shares. The status pills below stay the status quick shape
-           (the design decision); this bar carries the full grammar.
-           One row under the search: the pane's width law (240-560px)
-           leaves no room for two half-width bars to carry chips. -->
-      <TorFilter
-        class="rl-filter"
-        :filter="filter"
-        :error="filterError"
-        context="defects"
-        :project="project"
-        placeholder="Filter defects: status, category, test case, test run"
-        label="Filter defects by status, category, test case or test run"
-        testid="defect-filter"
-        @update:filter="emit('update:filter', $event)"
-      />
-
-      <!-- 2. the quick row: select-all · Category ▾ · Override · Sort -->
-      <div
-        ref="rlQuickEl"
-        class="rl-quick"
-        :data-scroll="rlQuickFade"
-      >
-        <label
-          v-if="view === 'list' && rows.length"
-          class="rl-bulk tor-hit"
-        >
-          <input
-            type="checkbox"
-            class="checkbox"
-            :checked="allShownSelected"
-            aria-label="Select all shown rows"
-            data-testid="bulk-all"
-            @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
+        <template #actions>
+          <!-- THE ONE LIVE DOT (S4, §8.5): the SSE connection's state
+               on the pane head: spring pulse = live, muted = retrying;
+               no second dot anywhere on the surface. The primitive's
+               `live` prop is a boolean; the registry's connection is
+               the store's five states, so the dot rides the actions
+               slot with its own state (ledgered for the primitive's
+               owner) -->
+          <TorLiveDot
+            v-if="liveState"
+            :state="liveState as never"
+          />
+          <!-- the zen toggle (§7.6's enter rule: a toolbar button beside
+               the help trigger; the shell owns useZen) -->
+          <button
+            class="rl-iconbtn"
+            type="button"
+            :class="{ on: zen }"
+            :title="zen ? 'Exit zen (f)' : 'Zen: hide app chrome (f)'"
+            :aria-label="zen ? 'Exit zen' : 'Zen'"
+            :aria-pressed="zen"
+            data-testid="registry-zen"
+            @click="emit('toggle-zen')"
           >
-        </label>
-        <!-- S4: the menus ride TorPopover (the ONE popover engine):
+            <TorIcon
+              name="fullscreen"
+              :size="14"
+            />
+          </button>
+          <!-- the cheat sheet's visible trigger (X11: the sheet is the
+               explainer's other home); `?` stays the keyboard path -->
+          <button
+            class="rl-iconbtn"
+            type="button"
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+            aria-keyshortcuts="?"
+            data-testid="registry-help"
+            @click="emit('toggle-help')"
+          >
+            <TorIcon
+              name="help"
+              :size="14"
+            />
+          </button>
+          <!-- R8: the ⋯ menu, the List|Table toggle's home (the one
+               TorToolbarMore of this header, L33) -->
+          <TorToolbarMore
+            label="Registry menu"
+            :items="moreItems"
+            testid="registry-menu"
+          />
+        </template>
+      </TorPaneHeader>
+    </div>
+
+    <!-- R6 + D3 (add-ui-page-anatomy task 2.B): THE FILTER BAR on
+         TorFilterBar, the report's order: SEARCH (the ONE TorFilter:
+         words and tokens in the same bar, the text-mode bar retired,
+         L28/L29), then the QUICK row, then the STATUS chips (the
+         registry's own chip grammar: Total, Open, Closed, Suggested,
+         Dismissed and Muted are not palette statuses, so they ride the
+         status slot as the surface's own capsules). All fixed; the
+         rows scroll under them. -->
+    <div class="rl-controls">
+      <TorFilterBar
+        class="rl-filterbar"
+        label="Filter defects"
+      >
+        <template #search>
+          <!-- THE ONE BAR: TorFilter in RSQL mode, context=defects
+               (status, category, test case, test run and the title
+               field). The rawGrammar hook maps each bare word to its own
+               title~= chip before the commit (defectsSearchGrammar), so
+               `card form` narrows to the titles holding both words in
+               any position, and the client pass keeps the suggestions
+               and mutes the words match. The placeholder keeps the
+               search's promise (titles, messages, test cases), never
+               titles alone (design 5). While its popovers/editing
+               overlay are open the shared filterEdit store carries the
+               signal (overlayOpen below). -->
+          <TorFilter
+            ref="theFilter"
+            class="rl-filter"
+            :filter="filter"
+            :error="filterError"
+            context="defects"
+            :project="project"
+            :raw-grammar="defectsSearchGrammar"
+            placeholder="Search defects: words (titles, messages, test cases), status==known, category==product"
+            label="Search defects (words match titles, messages and test cases; tokens match the defect fields)"
+            testid="defect-search"
+            aria-keyshortcuts="/"
+            @update:filter="emit('update:filter', $event)"
+          />
+        </template>
+        <template #quick>
+          <div
+            ref="rlQuickEl"
+            class="rl-quick"
+            :data-scroll="rlQuickFade"
+          >
+            <label
+              v-if="view === 'list' && rows.length"
+              class="rl-bulk tor-hit"
+            >
+              <input
+                type="checkbox"
+                class="checkbox"
+                :checked="allShownSelected"
+                aria-label="Select all shown rows"
+                data-testid="bulk-all"
+                @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
+              >
+            </label>
+            <!-- S4: the menus ride TorPopover (the ONE popover engine):
              the trigger slot carries the aria pair, the panel is the
              engine's own (teleported, viewport-clamped, outside-close,
              Esc + focus return through the layer stack) -->
-        <TorPopover
-          v-model:open="catMenuOpen"
-          kind="menu"
-          label="Filter by category"
-        >
-          <template #trigger="{ props: tp }">
+            <TorPopover
+              v-model:open="catMenuOpen"
+              kind="menu"
+              label="Filter by category"
+            >
+              <template #trigger="{ props: tp }">
+                <button
+                  v-bind="tp"
+                  type="button"
+                  class="rl-qbtn tor-hit"
+                  :class="{ on: !!cat }"
+                  :title="cat ? `Category: ${cat}` : 'Filter by category'"
+                  data-testid="registry-category"
+                >
+                  {{ catLabel }}
+                  <TorIcon
+                    class="rl-caret"
+                    name="chevron-down"
+                    :size="12"
+                  />
+                </button>
+              </template>
+              <div
+                class="rl-pop-items"
+                @keydown="onCatKey"
+              >
+                <button
+                  v-for="c in [''].concat(categories)"
+                  :key="c || 'all'"
+                  ref="catItemEls"
+                  type="button"
+                  class="rl-pop-item tor-ring-inset"
+                  role="menuitemradio"
+                  :aria-checked="cat === c"
+                  :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
+                  @click="pickCategory(c)"
+                >
+                  <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
+                  <span
+                    v-if="cat === c"
+                    class="rl-pop-check"
+                    aria-hidden="true"
+                  >✓</span>
+                </button>
+              </div>
+            </TorPopover>
             <button
-              v-bind="tp"
               type="button"
               class="rl-qbtn tor-hit"
-              :class="{ on: !!cat }"
-              :title="cat ? `Category: ${cat}` : 'Filter by category'"
-              data-testid="registry-category"
+              :class="{ on: override }"
+              :aria-pressed="override"
+              title="Only defects matching through a human pattern override"
+              data-testid="registry-override"
+              @click="emit('toggle-override')"
             >
-              {{ catLabel }}
-              <TorIcon
-                class="rl-caret"
-                name="chevron-down"
-                :size="12"
-              />
+              Override
             </button>
-          </template>
-          <div
-            class="rl-pop-items"
-            @keydown="onCatKey"
-          >
-            <button
-              v-for="c in [''].concat(categories)"
-              :key="c || 'all'"
-              ref="catItemEls"
-              type="button"
-              class="rl-pop-item tor-ring-inset"
-              role="menuitemradio"
-              :aria-checked="cat === c"
-              :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
-              @click="pickCategory(c)"
-            >
-              <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
-              <span
-                v-if="cat === c"
-                class="rl-pop-check"
-                aria-hidden="true"
-              >✓</span>
-            </button>
-          </div>
-        </TorPopover>
-        <button
-          type="button"
-          class="rl-qbtn tor-hit"
-          :class="{ on: override }"
-          :aria-pressed="override"
-          title="Only defects matching through a human pattern override"
-          data-testid="registry-override"
-          @click="emit('toggle-override')"
-        >
-          Override
-        </button>
-        <span class="rl-quick-spacer" />
-        <!-- the split-mode sort menu (A2): the report's link-style
+            <span class="rl-quick-spacer" />
+            <!-- the split-mode sort menu (A2): the report's link-style
              trigger; same key re-clicked flips the direction -->
-        <TorPopover
-          v-model:open="sortMenuOpen"
-          kind="menu"
-          label="Sort the registry"
-          placement="bottom-end"
-        >
-          <template #trigger="{ props: tp }">
-            <button
-              v-bind="tp"
-              type="button"
-              class="sortbtn"
-              :aria-label="`Sort: ${SORT_LABELS[sortKey]}`"
-              :title="`Sort: ${SORT_LABELS[sortKey]}`"
-              data-testid="registry-sort"
+            <TorPopover
+              v-model:open="sortMenuOpen"
+              kind="menu"
+              label="Sort the registry"
+              placement="bottom-end"
             >
-              <TorIcon
-                class="sort-ico"
-                :name="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
-                :size="12"
-              />
-              <span class="sort-text"><span class="sort-dim">Sort:</span> {{ SORT_LABELS[sortKey] }}</span>
-              <TorIcon
-                class="rl-caret"
-                name="chevron-down"
-                :size="12"
-              />
-            </button>
-          </template>
-          <div
-            class="rl-pop-items"
-            @keydown="onSortKey"
-          >
-            <button
-              v-for="k in SORT_MENU"
-              :key="k"
-              ref="sortItemEls"
-              type="button"
-              class="rl-pop-item tor-ring-inset"
-              role="menuitemradio"
-              :aria-checked="sortKey === k"
-              :data-testid="`registry-sort-${k}`"
-              @click="emit('sort', k); sortMenuOpen = false"
-            >
-              <span class="rl-pop-label">{{ SORT_LABELS[k] }}</span>
-              <span
-                v-if="sortKey === k"
-                class="rl-pop-check"
-                aria-hidden="true"
-              >✓</span>
-            </button>
+              <template #trigger="{ props: tp }">
+                <button
+                  v-bind="tp"
+                  type="button"
+                  class="sortbtn"
+                  :aria-label="`Sort: ${SORT_LABELS[sortKey]}`"
+                  :title="`Sort: ${SORT_LABELS[sortKey]}`"
+                  data-testid="registry-sort"
+                >
+                  <TorIcon
+                    class="sort-ico"
+                    :name="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
+                    :size="12"
+                  />
+                  <span class="sort-text"><span class="sort-dim">Sort:</span> {{ SORT_LABELS[sortKey] }}</span>
+                  <TorIcon
+                    class="rl-caret"
+                    name="chevron-down"
+                    :size="12"
+                  />
+                </button>
+              </template>
+              <div
+                class="rl-pop-items"
+                @keydown="onSortKey"
+              >
+                <button
+                  v-for="k in SORT_MENU"
+                  :key="k"
+                  ref="sortItemEls"
+                  type="button"
+                  class="rl-pop-item tor-ring-inset"
+                  role="menuitemradio"
+                  :aria-checked="sortKey === k"
+                  :data-testid="`registry-sort-${k}`"
+                  @click="emit('sort', k); sortMenuOpen = false"
+                >
+                  <span class="rl-pop-label">{{ SORT_LABELS[k] }}</span>
+                  <span
+                    v-if="sortKey === k"
+                    class="rl-pop-check"
+                    aria-hidden="true"
+                  >✓</span>
+                </button>
+              </div>
+            </TorPopover>
           </div>
-        </TorPopover>
-      </div>
-
-      <!-- 3. the STATUS CHIP row (U1): the ratified rp-statusrow
+        </template>
+        <template #status>
+          <!-- 3. the STATUS CHIP row (U1): the ratified rp-statusrow
            grammar — label + filled count badge, the accent band ON,
            Total IS the empty set. The badges are WHOLE-SET numbers
            (owner round 2026-11-10, item 4): they never narrow with
@@ -1036,65 +1033,67 @@ const showExplainer = computed(
            disables only at whole-set zero — an honest empty, never a
            filter artifact. DROPS under Group by Status (R7 +
            advisor Q3: one control per dimension) -->
-      <div
-        v-if="groupBy !== 'status'"
-        ref="chipRowEl"
-        class="chiprow"
-        role="group"
-        aria-label="Filter by status"
-        data-testid="registry-chips"
-        :data-scroll="chipRowFade"
-      >
-        <button
-          type="button"
-          class="chipbtn tor-hit"
-          :class="{ on: !chips.size }"
-          :aria-pressed="!chips.size"
-          aria-label="Total (every row)"
-          data-testid="status-total"
-          title="Every row: defects, suggestions and mutes in one list"
-          @click="emit('chip-clear')"
-        >
-          <!-- m5 (the sweep): under a narrow filter cluster the word
+          <div
+            v-if="groupBy !== 'status'"
+            ref="chipRowEl"
+            class="chiprow"
+            role="group"
+            aria-label="Filter by status"
+            data-testid="registry-chips"
+            :data-scroll="chipRowFade"
+          >
+            <button
+              type="button"
+              class="chipbtn tor-hit"
+              :class="{ on: !chips.size }"
+              :aria-pressed="!chips.size"
+              aria-label="Total (every row)"
+              data-testid="status-total"
+              title="Every row: defects, suggestions and mutes in one list"
+              @click="emit('chip-clear')"
+            >
+              <!-- m5 (the sweep): under a narrow filter cluster the word
                drops (badge only, the report's own N2 collapse law for
                triggers that stop fitting) so "Muted 0" never wraps
                alone onto a second line; aria-label keeps the name -->
-          <span class="chip-word">Total</span> <b class="chipbadge tor-nums total">{{ totalCount }}</b>
-        </button>
-        <button
-          v-for="c in REGISTRY_CHIPS"
-          :key="c"
-          type="button"
-          class="chipbtn tor-hit"
-          :class="[c, { on: chips.has(c) }]"
-          :aria-pressed="chips.has(c)"
-          :disabled="!chipCounts[c] && !chips.has(c)"
-          :data-testid="`status-${c}`"
-          @click="emit('chip', c)"
-        >
-          {{ CHIP_LABELS[c] }} <b class="chipbadge tor-nums">{{ chipCounts[c] }}</b>
-        </button>
-      </div>
-      <!-- the review round's MUST 3: under Status grouping the chips
+              <span class="chip-word">Total</span> <b class="chipbadge tor-nums total">{{ totalCount }}</b>
+            </button>
+            <button
+              v-for="c in REGISTRY_CHIPS"
+              :key="c"
+              type="button"
+              class="chipbtn tor-hit"
+              :class="[c, { on: chips.has(c) }]"
+              :aria-pressed="chips.has(c)"
+              :disabled="!chipCounts[c] && !chips.has(c)"
+              :data-testid="`status-${c}`"
+              @click="emit('chip', c)"
+            >
+              {{ CHIP_LABELS[c] }} <b class="chipbadge tor-nums">{{ chipCounts[c] }}</b>
+            </button>
+          </div>
+          <!-- the review round's MUST 3: under Status grouping the chips
            drop, but an active chip set (picked before grouping, or a
            ?status= deep link) still filters the rows. The filter never
            goes invisible: one quiet line names it, Clear is the way
            out (the shell owns the chip set) -->
-      <div
-        v-if="groupBy === 'status' && chips.size"
-        class="rl-fnote"
-        data-testid="registry-filter-note"
-      >
-        <span class="rl-fnote-text">Filtered: {{ describeChips(chips) }}.</span>
-        <button
-          type="button"
-          class="rl-fnote-x"
-          data-testid="registry-filter-clear"
-          @click="emit('chip-clear')"
-        >
-          Clear
-        </button>
-      </div>
+          <div
+            v-if="groupBy === 'status' && chips.size"
+            class="rl-fnote"
+            data-testid="registry-filter-note"
+          >
+            <span class="rl-fnote-text">Filtered: {{ describeChips(chips) }}.</span>
+            <button
+              type="button"
+              class="rl-fnote-x"
+              data-testid="registry-filter-clear"
+              @click="emit('chip-clear')"
+            >
+              Clear
+            </button>
+          </div>
+        </template>
+      </TorFilterBar>
     </div>
 
     <!-- the bulk bar (§1.3), kind-aware: defect verbs / queue verbs /
@@ -1343,9 +1342,10 @@ const showExplainer = computed(
           pattern covers both shapes honestly).
         </p>
         <div class="mstrip-pick">
-          <label class="tor-hit"
+          <label
             v-for="d in mergePair"
             :key="d.id"
+            class="tor-hit"
           >
             <input
               v-model="mergeSurvivor"
@@ -1374,10 +1374,13 @@ const showExplainer = computed(
       @cancel="queueMergeStrip = ''"
     />
 
-    <!-- the bulk Mute cases… strip: the union of linked cases -->
+    <!-- the bulk Mute cases… strip: the union of linked cases. The
+         loading line wears the loading grammar (aria-busy): L35's
+         prose arm never reads a paragraph that carries it -->
     <p
       v-if="bulkMuteLoading"
       class="lane-empty"
+      aria-busy="true"
     >
       loading linked cases…
     </p>
@@ -1456,25 +1459,18 @@ const showExplainer = computed(
           </button>
         </div>
       </div>
-      <!-- quiet lane empty (ux-overhaul P2): NO second watermark —
-           the right pane's overview/empty state is the one illustration;
-           R1: the explainer lives here now (with no filters active) -->
-      <p
+      <!-- THE LANE'S EMPTY STATE (D12: one TorEmptyState per pane, the
+           prose paragraph retired, L35): the title names the
+           composition, the hint is the one guidance sentence (the R1
+           explainer lives in the ? sheet). The right pane's overview
+           carries NO state of its own: this is the one empty state of
+           the page (the UI review's P1-3) -->
+      <TorEmptyState
         v-if="!rows.length"
-        class="lane-empty"
         data-testid="defect-lane-empty"
-      >
-        {{ emptyText }}
-      </p>
-      <p
-        v-if="showExplainer"
-        class="lane-explainer"
-        data-testid="defect-lane-explainer"
-      >
-        One registry: defects, triage suggestions and mutes, filtered by status.
-        Confirm suggestions, move defects through their states, demute cases:
-        every action states its consequence first.
-      </p>
+        :title="emptyState.title"
+        :hint="emptyState.hint"
+      />
       <ul
         v-else-if="view === 'list'"
         class="reg-list"
@@ -1731,7 +1727,8 @@ const showExplainer = computed(
   overflow: hidden;
 }
 
-/* ── R1: the pane head (the report's rp-head grammar) ───────────── */
+/* ── R1: the pane head's wrapper (the head itself is TorPaneHeader's;
+   the bare mount's crumbbar rides above it) ───────────────────── */
 .rl-head {
   flex: none;
   border-bottom: 1px solid var(--color-border-subtle);
@@ -1759,33 +1756,10 @@ const showExplainer = computed(
   border-bottom: 1px solid var(--color-border-subtle);
   overflow: hidden;
 }
-.rl-headrow {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  min-height: 44px;
-  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-3);
-}
-.rl-head-spacer,
+/* the pane head is TorPaneHeader's (the two rows, the md/600 title
+ * rule, the count line): the host paints no title of its own (L27) */
 .rl-quick-spacer {
   flex: 1;
-}
-.rl-title {
-  margin: 0;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rl-count {
-  margin: 0;
-  padding: 0 var(--tor-space-3) var(--tor-space-2);
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-  overflow: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
   .rl-head {
@@ -1820,14 +1794,18 @@ const showExplainer = computed(
   background: var(--color-bg-raised);
   container-type: inline-size;
 }
-/* the unified filter shell (fix 6a): TorFilter text mode brings its
- * own 32px shell — the column cluster only neutralizes the bar-row
- * flex law and takes the full cluster width */
-.rl-search,
+/* THE ONE BAR: the TorFilterBar's search row is the 32px control
+ * height; the cluster only neutralizes the bar-row flex law and takes
+ * the full cluster width (the bar sits in the search slot, L28) */
+.rl-filterbar {
+  width: 100%;
+  min-width: 0;
+}
 .rl-filter {
-  flex: none;
+  flex: 1 1 auto;
   width: 100%;
   max-width: none;
+  min-width: 0;
 }
 
 /* the quick row: THE FADE LAW (fix-report-overview, the owner:
@@ -2311,8 +2289,9 @@ li.group[aria-expanded='true'] .chev {
   overflow-x: hidden;
   padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-3);
 }
-/* QUIET LANE EMPTY (ux-overhaul P2): a muted inline note — the ONE
- * watermark per view lives in the right pane */
+/* the loading line (the bulk Mute… strip's "loading linked cases"):
+ * a muted inline note wearing aria-busy; the pane's EMPTY state is
+ * TorEmptyState's (D12, L35) */
 .lane-empty {
   margin: 0;
   padding: var(--tor-space-4) var(--tor-space-3);
@@ -2321,14 +2300,6 @@ li.group[aria-expanded='true'] .chev {
 }
 /* R1: the explainer's empty-state home (once the registry fills it
  * lives in the ? sheet alone) */
-.lane-explainer {
-  margin: 0;
-  padding: 0 var(--tor-space-3) var(--tor-space-4);
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-  line-height: var(--tor-lh-body);
-  max-width: 60ch;
-}
 .lane-note {
   margin: var(--tor-space-2) 0 0;
   color: var(--color-text-muted);
@@ -2501,10 +2472,6 @@ li.group[aria-expanded='true'] .chev {
  * the defects lane's own diet — tighter head rows, taller touch
  * targets on the strips, the filter cluster's padding halves ══ */
 @media (max-width: 640px) {
-  .rl-headrow {
-    min-height: 40px;
-    padding: 2px var(--tor-space-1) 2px var(--tor-space-2);
-  }
   .rl-controls {
     padding: var(--tor-space-1) var(--tor-space-2);
     gap: var(--tor-space-1);

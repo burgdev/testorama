@@ -692,6 +692,28 @@ evidence. Never a refresh without its diff images; never in CI.
   addition is recorded as a ruling (kept under E's pixel gate in this
   change; its size is a later change's, with E's finding), never as
   parity and never as silent drift (AGENTS.md rule 6).
+- **The defect header** (`components/defects/DefectHeader.vue`): task
+  2.B's letter said "onto `TorDetailHeader` level 2"; PAID AS A
+  RECORDED EXCEPTION for this landing, the swap carried to after A2
+  (the opus UI review of record, 2026-11-30,
+  `_work/briefs/ui-review-anatomy-b.round1.md`, ruling 3; landed
+  2026-12-01). The why, four reasons: `TorDetailHeader` has no master
+  consumer yet (the styleguide only; case detail adopts it in A2), and
+  swapping a member before the master settles the primitive's shape
+  shapes it twice; the defect's status is the lifecycle glyph pill
+  (New / Open / Fixed, verifying / Closed: fixed / Closed: not a
+  defect, `DEFECT_STATE_GLYPH`, DESIGN.md:772), product truth that
+  `TorStatusChip`'s L36 result palette would drop or render raw; the
+  header's close is selection state through `useDefectsRoute`'s
+  push/replace grammar (hardware Back and Esc close it), which a
+  `RouterLink` back would break by pushing a history entry; and the
+  id leads the title, the row's id-first order (D5), where the
+  primitive puts the id after the title. The visual letter is met as
+  it stands: an h2 at md / 600 / 1.3 (`DefectHeader.vue:991`) and the
+  DFC- chip with the full id (D6 paid at `:509`). What the primitive
+  must grow before the swap, A2's or a later change's: a `back` that
+  is a button (an emitted close), a `status` slot for the glyph pill,
+  the id before the title.
 - **`CompareFilterBar`** (`components/defects/compare/CompareFilterBar.vue`,
   B's directory by the glob, imported by `TestRunCompareView`): it
   filters pairs by transition class, not a `TorFilter` grammar; D

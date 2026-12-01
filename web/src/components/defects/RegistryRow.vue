@@ -40,6 +40,7 @@
  * a private band variant.
  */
 import { computed, ref } from 'vue'
+import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
 import DefectBars from '@/components/defects/overview/DefectBars.vue'
 import { sparkBars, type DefectTimelines } from '@/components/defects/overview/defectOverview'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
@@ -87,6 +88,12 @@ const emit = defineEmits<{
   /** U2 (table anatomy): the row's primary verb (queue confirm / mute demute) */
   primary: [row: UnifiedRow]
 }>()
+
+/** THE LINE RECIPE (TorListRow's `lines`, design 2's binding, the
+ *  chapter's): line 1 the state icon + the badge chip + the facts + the
+ *  sparkline, line 2 the title. The Workspace row's own line form at
+ *  every tier (it never switches) */
+const ROW_LINES: readonly (readonly TorListRowSlot[])[] = [['status', 'id', 'meta', 'counts'], ['title']]
 
 const title = computed(() => rowTitle(props.row))
 const status = computed(() => rowStatus(props.row))
@@ -345,25 +352,39 @@ defineExpose({
     </td>
   </tr>
 
-  <!-- LIST anatomy (R5): the 36px single-line TreeNodeRow anatomy.
+  <!-- LIST anatomy (R5) on TorListRow (add-ui-page-anatomy task 2.B,
+       D5; design 2): the primitive's two-line form, the tall variant
+       (52px, 44px at 640 and below: the owner's ask 9, the chapter's
+       variant, never a height rule of its own: L30's CSS arm), the host's own
+       line form at every tier (a Workspace row never switches):
+       LINE 1 the state icon + the BADGE CHIP + the facts (state ·
+       occurrences · last-seen · cases · category) + the sparkline, LINE
+       2 the title as the reading line (the owner's id-first order,
+       fix-defect-list-ux ask 1). The selected row wears the primitive's
+       `selected` (the ONE shared .tor-row-on band, the test-selection
+       law) with the row's own status accent.
        M11 (FX-3): with NO grouping (depth 0) the checkbox is an
        OVERLAY on the icon slot, never a reserved column.
-       fix-defect-list-ux (the owner's ask 1 + 2): the row wears the
-       TWO-LINE anatomy in the owner's own order — line 1 the BADGE
-       CHIP + the facts, line 2 the title — and the selected row
-       wears the ONE shared list-activation style (.tor-row-on, the
-       test-selection law) with the row's own status accent -->
-  <li
+       THE OPEN VERB: one button covers both lines (one click target,
+       one focus ring), stretched over the row from inside the title
+       slot (the primitive's own stretched-link technique, a button
+       because opening a row is the shell's push-or-replace route law,
+       never a static href); the checkbox overlay and the focus ring sit
+       above it. The treeitem's role, level, selection and data marks
+       ride the primitive's root (the attribute fallthrough). -->
+  <TorListRow
     v-else
-    class="row"
+    class="reg-row"
     :class="{
       on: current,
-      'tor-row-on': current,
       cursor,
       flat: (depth ?? 0) === 0,
       pick: (depth ?? 0) === 0 && selectable,
       bulkon: (depth ?? 0) === 0 && !!anySelected,
     }"
+    :selected="current"
+    variant="tall"
+    :lines="ROW_LINES"
     :style="{
       paddingLeft: `${(depth ?? 0) * 30 + 8}px`,
       '--tor-row-accent': accentVar,
@@ -377,103 +398,110 @@ defineExpose({
     :data-suggestion="row.suggestion ? row.id : undefined"
     :data-mute="row.mute ? row.id : undefined"
   >
-    <!-- the bulk checkbox slot: revealed on hover/focus-within and once
-         any row is checked. M11 (FX-3): the slot ALWAYS holds its space
-         under a GROUP (titles align under the group heads); with no
-         grouping it is an OVERLAY on the icon slot, reserving nothing -->
-    <span class="mark">
-      <label
-        v-if="selectable"
-        class="tor-hit tor-hit-box"
-      >
-        <input
-          type="checkbox"
-          class="checkbox"
-          :class="{ revealed: anySelected }"
-          :checked="selected"
-          :aria-label="`Select ${title}`"
-          aria-keyshortcuts="x Shift+X"
-          @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
+    <template #status>
+      <!-- the bulk checkbox slot: revealed on hover/focus-within and once
+           any row is checked. M11 (FX-3): the slot ALWAYS holds its space
+           under a GROUP (titles align under the group heads); with no
+           grouping it is an OVERLAY on the icon slot, reserving nothing -->
+      <span class="mark">
+        <label
+          v-if="selectable"
+          class="tor-hit tor-hit-box"
         >
-      </label>
-    </span>
-    <!-- the state icon: 20px slot (TreeItemIcon-sized), the glyph's own
-         icon; the word rides line 2 and the accessible name; DROPS
-         under Group by Status -->
-    <span
-      v-if="showStateIcon !== false"
-      class="sicon"
-    >
-      <DefectStatusGlyph :status="status" />
-    </span>
-    <span
-      v-else
-      class="sicon"
-      aria-hidden="true"
-    />
-    <!-- TWO LINES, THE OWNER'S OWN ORDER (fix-defect-list-ux, ask 1:
-         "[DFC-XXYYZZ] Open * 1x * last seen * …" / "Defect
-         description…"): line 1 the BADGE CHIP + the supporting facts
-         (state · occurrences · last-seen · cases · category), line 2
-         the title as the reading line. ONE button covers both lines
-         (one click target, one focus ring); suggestions carry the
-         kind chip as their identity mark, mutes the CASE badge when
-         a name rides line 2 -->
-    <button
-      ref="openBtn"
-      class="dopen tor-ring-inset"
-      type="button"
-      :title="titleAttr"
-      aria-keyshortcuts="Enter"
-      @click.stop="emit('open', row)"
-      @focus="emit('set-cursor', row.id)"
-    >
-      <span class="line1">
-        <span
-          v-if="idChip"
-          class="idc tor-mono"
-          :title="row.defect ? row.defect.id : (row.suggestion?.id ?? row.mute?.caseId)"
-        >{{ idChip }}</span>
-        <span
-          v-if="kindChip"
-          class="kind"
-        >{{ kindChip }}</span>
-        <span class="facts tor-nums">
-          <span
-            v-for="(f, fi) in facts"
-            :key="fi"
-            class="fact"
-            :class="f.drop ? `f-${f.drop}` : undefined"
-          >{{ f.text }}</span>
-        </span>
+          <input
+            type="checkbox"
+            class="checkbox"
+            :class="{ revealed: anySelected }"
+            :checked="selected"
+            :aria-label="`Select ${title}`"
+            aria-keyshortcuts="x Shift+X"
+            @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
+          >
+        </label>
       </span>
-      <span class="line2">
-        <span
-          class="dname"
-          :class="{ 'tor-mono': titleMono }"
-        ><span class="end-bidi">{{ title }}</span></span>
-        <span
-          v-if="row.defect?.matchSource === 'override'"
-          class="ovr"
-          title="Human pattern override: overrides match first, computed fingerprints after"
-        >override</span>
-        <span
-          v-else-if="row.defect?.matchSource === 'fallback'"
-          class="ovr fb"
-          title="Matched via the declared fallback while the primary was down"
-        >fallback</span>
+      <!-- the state icon: 20px slot (TreeItemIcon-sized), the glyph's own
+           icon; the word rides line 1's facts and the accessible name;
+           DROPS under Group by Status -->
+      <span
+        v-if="showStateIcon !== false"
+        class="sicon"
+      >
+        <DefectStatusGlyph :status="status" />
       </span>
-    </button>
-    <span
-      v-if="bars.length"
-      class="spark"
-    >
-      <DefectBars
-        :points="bars.map((v) => ({ v }))"
-        :aria="sparkAria"
+      <span
+        v-else
+        class="sicon"
+        aria-hidden="true"
       />
-    </span>
-  </li>
+    </template>
+    <!-- LINE 1's identity: the BADGE CHIP + the kind chip (suggestions carry
+         the kind chip as their identity mark, mutes the CASE badge when a
+         name rides line 2) -->
+    <template #id>
+      <span
+        v-if="idChip"
+        class="idc tor-mono"
+        :title="row.defect ? row.defect.id : (row.suggestion?.id ?? row.mute?.caseId)"
+      >{{ idChip }}</span>
+      <span
+        v-if="kindChip"
+        class="kind"
+      >{{ kindChip }}</span>
+    </template>
+    <!-- LINE 1's facts (state · occurrences · last-seen · cases ·
+         category), the flexible member: it ellipsizes whole facts -->
+    <template #meta>
+      <span class="facts tor-nums">
+        <span
+          v-for="(f, fi) in facts"
+          :key="fi"
+          class="fact"
+          :class="f.drop ? `f-${f.drop}` : undefined"
+        >{{ f.text }}</span>
+      </span>
+    </template>
+    <!-- LINE 1's tail: the sparkline, right-aligned next to the facts
+         (the sweep's m2: one cluster), hidden below a 420px pane -->
+    <template #counts>
+      <span
+        v-if="bars.length"
+        class="spark"
+      >
+        <DefectBars
+          :points="bars.map((v) => ({ v }))"
+          :aria="sparkAria"
+        />
+      </span>
+    </template>
+    <!-- LINE 2: the title as the reading line + the override suffix, and
+         the stretched open verb over the whole row -->
+    <template #title>
+      <span
+        class="dname"
+        :class="{ 'tor-mono': titleMono }"
+      ><span class="end-bidi">{{ title }}</span></span>
+      <span
+        v-if="row.defect?.matchSource === 'override'"
+        class="ovr"
+        title="Human pattern override: overrides match first, computed fingerprints after"
+      >override</span>
+      <span
+        v-else-if="row.defect?.matchSource === 'fallback'"
+        class="ovr fb"
+        title="Matched via the declared fallback while the primary was down"
+      >fallback</span>
+      <button
+        ref="openBtn"
+        class="dopen tor-ring-inset"
+        type="button"
+        :title="titleAttr"
+        :aria-label="rowAria"
+        aria-keyshortcuts="Enter"
+        @click.stop="emit('open', row)"
+        @focus="emit('set-cursor', row.id)"
+      />
+    </template>
+  </TorListRow>
 </template>
 
 <style scoped>
@@ -562,65 +590,38 @@ defineExpose({
   cursor: default;
 }
 
-/* ── the LIST row (R5): the TreeNodeRow anatomy — TWO lines, no
- *    dividers, hierarchy by indentation only (30px/level + 8px).
- *    fix-defect-list-ux (the owner's ask 1): line 1 the badge chip +
- *    the facts, line 2 the title; the row's floor rises to 52 (two
- *    20px lines + rhythm) — still one tree row, still the 34px table
- *    anatomy's denser cousin. The title slot is the flexible element
- *    with min-width: 0 (nothing else claims a min-width) ── */
-.row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 52px;
-  padding: 3px 12px 3px 0;
+/* ── the LIST row (R5) on TorListRow (add-ui-page-anatomy task 2.B):
+   the primitive owns the box (the column of two lines, the Cases row's
+   padding and gap) and BOTH HEIGHTS through the tall variant (52px,
+   44px at 640 and below: the owner's ask 9, the chapter's variant);
+   NO height rule of the host's lives here (L30's CSS arm: a host never
+   sets its rows' height). The host paints its own parts only: the lifted facts
+   on hover and selection, the chips, the checkbox overlay, the title's
+   reading rules, the cursor mark. The title slot is the flexible
+   element on its line; the facts shrink on theirs (the :deep below:
+   the primitive's meta part does not shrink on its own, ledgered for
+   its owner). ── */
+.reg-row {
   cursor: pointer;
   user-select: none;
   outline: none;
 }
-.row:hover {
-  background: var(--color-row-bg-hover);
+/* the facts and the title lift on hover and on the selected band */
+.reg-row:hover .fact,
+.reg-row.on .fact {
+  color: var(--color-text-secondary);
 }
-/* fix-defect-list-ux (the owner's ask 2): the selected row wears the
- * ONE shared list-activation style (.tor-row-on, base.css — the
- * test-selection law: the selected band + the row's own status
- * accent, hover alive through it). Local laws only: the lifted
- * facts. NO weight bump (review fix round 2): the law's source (the
- * tree) keeps its label at 400 — the band + accent mark selection,
- * and a weight shift would also move the ellipsis */
 /* the j/k cursor: a quiet focus-adjacent mark (never a selection).
  * OUTLINE, not box-shadow: the shared .tor-row-on band carries the
  * status accent in its box-shadow, and a cursor row can be selected
  * too — the two marks must compose, never replace each other */
-.row.cursor {
+.reg-row.cursor {
   outline: 1px solid var(--color-focus-ring);
   outline-offset: -1px;
 }
-/* the open button IS the two-line body (one click target, one focus
- * ring): line 1 the badge + facts, line 2 the title */
-.dopen {
+/* the facts: the flexible member of line 1, ellipsizing whole facts */
+.reg-row :deep(.tor-list-row-meta) {
   flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-/* LINE 1: the badge chip + the kind chip + the facts; the facts row
- * is the flexible member and ellipsizes whole facts */
-.line1 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
   min-width: 0;
 }
 /* THE BADGE CHIP (the owner's ask 1: "The ID is not a badge"): the
@@ -657,37 +658,28 @@ defineExpose({
   color: var(--color-text-muted);
   opacity: 0.7;
 }
-.row:hover .fact,
-.row.on .fact {
-  color: var(--color-text-secondary);
-}
-/* LINE 2: the title as the reading line + the override suffix */
-.line2 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-width: 0;
-}
 /* review fix round 2: the chips' hairline border sits ON the selected
  * band, where light's --color-border-subtle measures nearly identical
  * to the band itself — the selected row lifts both chips to the
  * default border so the badge stays a chip, never a smudge. Sits
  * AFTER the base blocks so the kind chip's own rule keeps first
  * match in any source-text anchor */
-.row.on .kind,
-.row.on .idc {
+.reg-row.on .kind,
+.reg-row.on .idc {
   border-color: var(--color-border-default);
 }
 /* the checkbox slot: fixed width so the titles align whether or not a
  * checkbox renders; revealed on hover/focus-within and once any row
- * is checked (the bulk-select pattern) */
+ * is checked (the bulk-select pattern). It sits ABOVE the stretched
+ * open verb (z-index 1), like the primitive's actions slot */
 .mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 22px;
   flex: none;
+  position: relative;
+  z-index: 1;
 }
 .mark .checkbox {
   accent-color: var(--color-intent-primary-bg);
@@ -698,14 +690,14 @@ defineExpose({
 .mark .tor-hit-box {
   pointer-events: none;
 }
-.row:hover .mark .tor-hit-box,
-.row:focus-within .mark .tor-hit-box,
+.reg-row:hover .mark .tor-hit-box,
+.reg-row:focus-within .mark .tor-hit-box,
 .mark .tor-hit-box:has(.checkbox.revealed),
 .mark .tor-hit-box:has(.checkbox:focus-visible) {
   pointer-events: auto;
 }
-.row:hover .mark .checkbox,
-.row:focus-within .mark .checkbox,
+.reg-row:hover .mark .checkbox,
+.reg-row:focus-within .mark .checkbox,
 .mark .checkbox.revealed,
 .mark .checkbox:focus-visible {
   opacity: 1;
@@ -717,7 +709,7 @@ defineExpose({
  * reserving 22px plus its gap, so titles start at the 8px indent.
  * left matches the depth-0 inline padding (8px), where the icon slot
  * begins; grouped rows keep the reserved slot above */
-.row.flat .mark {
+.reg-row.flat .mark {
   position: absolute;
   left: 8px;
   top: 0;
@@ -727,9 +719,9 @@ defineExpose({
 }
 /* the icon hides only while ITS overlay checkbox is showing
  * (selectable rows only; a mute's icon never disappears) */
-.row.flat.pick:hover .sicon,
-.row.flat.pick:focus-within .sicon,
-.row.flat.bulkon .sicon {
+.reg-row.flat.pick:hover .sicon,
+.reg-row.flat.pick:focus-within .sicon,
+.reg-row.flat.bulkon .sicon {
   visibility: hidden;
 }
 /* the state icon slot: TreeItemIcon-sized (20px); the glyph renders
@@ -756,8 +748,9 @@ defineExpose({
   white-space: nowrap;
   border: 0;
 }
-/* the title slot: the one flexible element, min-width 0 so the
- * ellipsis lives here and nowhere else */
+/* the title slot: the one flexible element of its line (the
+ * primitive's), min-width 0 so the ellipsis lives here and nowhere
+ * else */
 .dname {
   color: var(--color-text-primary);
   font-weight: 500;
@@ -766,7 +759,7 @@ defineExpose({
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dopen:hover .dname {
+.reg-row:hover .dname {
   color: var(--color-link-text);
 }
 /* m11 (the Opus sweep, dark selection): a SELECTED row's label stays
@@ -776,10 +769,23 @@ defineExpose({
  * tree rows never paint their labels at all; ours keep the hover
  * affordance on UNSELECTED rows only. The shared band + status
  * accent (tor-row-on) already marks the row */
-.row.on .dopen:hover .dname,
-.row.on .dopen:focus-visible .dname,
-.row.on .dname {
+.reg-row.on .dname {
   color: var(--color-text-primary);
+}
+/* THE STRETCHED OPEN VERB: one button covers the whole row (one click
+ * target, one focus ring, the primitive's stretched-link technique
+ * from inside the title slot: its containing block is the row, the
+ * primitive's positioned root). The box paints nothing; the global
+ * focus ring draws around the row through tor-ring-inset. The
+ * checkbox overlay (z-index 1) stays its own control above it */
+.dopen {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
 }
 /* the M10 kind suffix chip: an AUXILIARY mark at the licensed 11px
  * step (the sweep's own license: ids and auxiliary chips), a quiet
@@ -835,28 +841,26 @@ defineExpose({
 }
 
 /* ── the COMPACT row (Block 0 R6 / B0-10, §2.4 defects row): the
- *    title is PRIMARY content — it takes the full first line and
+ *    title is PRIMARY content: it takes the full second line and
  *    wraps to a second (line-clamped at 2) instead of ellipsizing at
  *    ~20 chars, and the kind chip + override mark flow onto the
  *    title's last line with the occurrence count docked at the
  *    row's foot ("chip + count on line 2"). The state icon keeps its
- *    20px slot beside the title's first line; the tier literal is
- *    the law's (§2.1 — only 640/1023 under web/src).
- *    fix-defect-list-ux: the two lines keep their order (badge +
- *    facts / title); line 1 never wraps (a chip must not break), the
- *    title clamps at 2 lines ── */
+ *    20px slot centered on line 1 (the primitive centers each line);
+ *    the tier literal is the law's (§2.1: only 640/1023 under
+ *    web/src). fix-defect-list-ux: the two lines keep their order
+ *    (badge + facts / title); line 1 never wraps (a chip must not
+ *    break), the title clamps at 2 lines. The HEIGHT is the
+ *    primitive's tall variant (44px here) ── */
 @media (max-width: 640px) {
-  .row {
-    align-items: flex-start;
-  }
-  .sicon {
-    margin-top: 3px; /* the icon centers on line 1 */
-  }
-  .line1 {
-    white-space: nowrap;
+  .reg-row :deep(.tor-list-row-line) {
+    flex-wrap: nowrap;
   }
   .facts {
     font-size: var(--tor-text-2xs);
+  }
+  .reg-row :deep(.tor-list-row-title) {
+    white-space: normal;
   }
   .dname {
     white-space: normal;
@@ -873,16 +877,10 @@ defineExpose({
 }
 
 /* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
- * the owner's ask 9 ("similar issues for defect view"): the two-line
- * row diets to 44px and the title clips the FRONT (...long_title —
- * the same rtl/plaintext pair the tree rows use; the kind chip and
- * the counts keep their slots) ══ */
+ * the owner's ask 9 ("similar issues for defect view"): the title
+ * clips the FRONT (...long_title: the same rtl/plaintext pair the
+ * tree rows use; the kind chip and the counts keep their slots) ══ */
 @media (max-width: 640px) {
-  .row {
-    min-height: 44px;
-    padding: 2px 8px 2px 0;
-    gap: 4px;
-  }
   .dname {
     direction: rtl;
     text-align: left;

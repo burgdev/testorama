@@ -69,19 +69,28 @@ test('zen on the registry: the button, f, Esc, Back — the root never remounts,
   await expect(page).toHaveURL(/zen=1/)
 
   // FLAGS SURVIVE THE SURFACE'S OWN WRITERS (§7.4): `j` moves the
-  // cursor (a selection-adjacent press, no URL write), the search
-  // writes ?q=, and both keep zen in the URL — every query writer
-  // starts from withFlags
+  // cursor (a selection-adjacent press, no URL write), the ONE bar
+  // writes ?filter= (a bare word commits as its own title~= chip:
+  // openspec add-ui-page-anatomy task 2.B, R-U3; the text-mode
+  // ?q= bar is retired), and both keep zen in the URL: every query
+  // writer starts from withFlags
   await page.keyboard.press('j')
   await expect(page.locator('[data-testid="registry-list"] li.cursor')).toHaveCount(1)
   await expect(page).toHaveURL(/zen=1/)
-  await page.getByTestId('defect-search-input').fill('a')
+  const bar = page.getByTestId('filter-input')
+  await bar.fill('a')
+  await bar.press('Enter')
   await expect(page).toHaveURL(/zen=1/)
-  await expect(page).toHaveURL(/q=a/)
-  await page.getByTestId('defect-search-input').fill('')
-  // leave the field first: the registry's field suppression is live
-  // (a typed f is TEXT, not a command — §8.3)
-  await page.getByTestId('defect-search-input').blur()
+  await expect(page).toHaveURL(/filter=title/)
+  // the chip goes again: Backspace on the empty input focuses the last
+  // token (locator.press focuses the input first), and the second press
+  // goes to the FOCUSED chip (page.keyboard: the input stays blurred),
+  // which removes it; then leave the field: the registry's field
+  // suppression is live (a typed f is TEXT, not a command: §8.3)
+  await bar.press('Backspace')
+  await page.keyboard.press('Backspace')
+  await expect(page).not.toHaveURL(/filter=/)
+  await bar.blur()
 
   // `f` exits zen on the BARE registry (no subject open: the surface
   // binding is inert, the global f answers)

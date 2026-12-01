@@ -1,11 +1,14 @@
 /**
- * The registry's STRUCTURED filter (openspec fix-defects-surfaces,
- * task 2): the defects context rides the TorFilter BESIDE the search —
- * one ?filter= URL state, the defect feeds narrow server-side, the
- * badges keep their whole-set counts (the owner round law), and the
- * non-defect kinds leave the list under an active filter (the filter
- * speaks the DEFECT grammar — a suggestion or a mute cannot match it;
- * the empty state names the filter honestly).
+ * The registry's ONE FILTER (openspec fix-defects-surfaces task 2, then
+ * add-ui-page-anatomy task 2.B, R-U3): the defects context rides the
+ * ONE TorFilter inside its TorFilterBar (the text-mode search bar is
+ * retired: words and tokens share the bar, the rawGrammar maps each
+ * bare word to its own title~= chip): one ?filter= URL state, the
+ * defect feeds narrow server-side, the badges keep their whole-set
+ * counts (the owner round law), and the non-defect kinds leave the list
+ * under a filter holding a term on another field (a suggestion or a
+ * mute cannot match the grammar; the title-only words keep them: the
+ * client text pass, defectsTitlePass.spec.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -107,36 +110,75 @@ async function mountDefects() {
 describe('the defects filter context', () => {
   const emptyRegistries: FieldRegistries = { labelKinds: [], propertyKeys: [] }
 
-  it('offers the defect grammar: status, category, test case, test run', () => {
+  it('offers the defect grammar: title, status, category, test case, test run', () => {
     const groups = pickerGroups('defects', emptyRegistries)
-    expect(groups.map((g) => g.label)).toEqual(['Status', 'Category', 'Test case', 'Test run'])
+    expect(groups.map((g) => g.label)).toEqual(['Title', 'Status', 'Category', 'Test case', 'Test run'])
     const keys = groups.flatMap((g) => g.fields.map((f) => f.key))
-    expect(keys).toEqual(['status', 'category', 'testcase', 'testrun'])
+    expect(keys).toEqual(['title', 'status', 'category', 'testcase', 'testrun'])
     expect(contextNoun('defects')).toBe('defects')
   })
 
-  it('the closed vocabularies carry the server registry\u2019s law', () => {
+  it('the closed vocabularies carry the server registry\u2019s law; title is a plain text field', () => {
     const groups = pickerGroups('defects', emptyRegistries)
-    const status = groups[0]!.fields[0]!
-    const category = groups[1]!.fields[0]!
+    expect(groups[0]!.fields[0]).toEqual({ key: 'title', name: 'title', kind: 'text' })
+    const status = groups[1]!.fields[0]!
+    const category = groups[2]!.fields[0]!
     expect(status.values).toEqual(['new', 'known', 'fixed', 'verified', 'invalid'])
     expect(category.values).toEqual(['product', 'test', 'env', 'known'])
-    expect(groups[2]!.fields[0]!.kind).toBe('text')
     expect(groups[3]!.fields[0]!.kind).toBe('text')
+    expect(groups[4]!.fields[0]!.kind).toBe('text')
+  })
+
+  it('the Title group is the defects context\u2019s alone: no other context carries that group (the testrun grammar\u2019s own `title` is the Run group\u2019s run title)', () => {
+    const registries: FieldRegistries = { labelKinds: [], propertyKeys: [] }
+    for (const ctx of ['testruns', 'dashboard', 'dashboard-results', 'cases', 'case-history', 'run-results', 'run-history', 'compare'] as const) {
+      expect(pickerGroups(ctx, registries).map((g) => g.key), ctx).not.toContain('title')
+    }
+    expect(pickerGroups('defects', registries).map((g) => g.key)).toEqual(['title', 'defect-status', 'defect-category', 'testcase', 'testrun'])
   })
 })
 
 // ── the lane + the feeds ────────────────────────────────────────────────────
 
 describe('the registry filter beside the search', () => {
-  it('the lane renders BOTH bars: the search and the structured filter', async () => {
+  it('the lane renders ONE bar: the structured filter IS the search (L28, L29)', async () => {
     const w = await mountDefects()
     const lane = w.findComponent(RegistryLane)
-    expect(lane.find('[data-testid="defect-search-input"]').exists()).toBe(true)
-    // two TorFilter shells ride the cluster: the text search + the
-    // structured defects filter (the RSQL bar's own testid)
-    expect(lane.findAllComponents(TorFilter)).toHaveLength(2)
+    // the text-mode shell is gone; ONE TorFilter rides the TorFilterBar
+    expect(lane.find('[data-testid="defect-search-input"]').exists()).toBe(false)
+    expect(lane.findAllComponents(TorFilter)).toHaveLength(1)
     expect(lane.find('[data-testid="tor-filter-bar"]').exists()).toBe(true)
+    // its root carries the search slot's law: inside the bar's search row
+    // (the `tor-filter-bar` testid is TorFilter's own inner bar; the
+    // TorFilterBar primitive carries no testid: the lane's class finds it)
+    const bar = lane.find('.rl-filterbar')
+    expect(bar.find('[role="search"] [data-testid="tor-filter"]').exists()).toBe(true)
+    // the bar's grammar hook: a bare word maps to its own title~= chip
+    const input = bar.find('[data-testid="filter-input"]')
+    await input.setValue('card form')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(routerReplace).toHaveBeenCalled()
+    const last = routerReplace.mock.calls.at(-1)![0] as { query: Record<string, string> }
+    expect(last.query.filter).toBe('title~=card;title~=form')
+    w.unmount()
+  })
+
+  it('a bare word\u2019s title~= chip is a KNOWN field: never the unknown-key mark (the S6b widening: filterContexts gains `title`)', async () => {
+    // before the widening the defects context offered no `title`, so
+    // every word the bar committed rendered `tok field unknown` with
+    // the help icon and "Not defined in project settings" (the live
+    // effect the first lane\u2019s report saw)
+    routeQuery.filter = 'title~=card;title~=form'
+    const w = await mountDefects()
+    const chips = w.findAll('button.tok.field')
+    expect(chips.map((c) => c.find('.fieldkey').text())).toEqual(['title', 'title'])
+    for (const c of chips) {
+      expect(c.classes()).not.toContain('unknown')
+      expect(c.find('.tok-unknown').exists()).toBe(false)
+      expect(c.attributes('title')).toBe('title. Shift-click to select for grouping')
+    }
+    expect(w.text()).not.toContain('Not defined in project settings')
     w.unmount()
   })
 
@@ -155,7 +197,7 @@ describe('the registry filter beside the search', () => {
     w.unmount()
   })
 
-  it('under an active filter only defect rows list (the filter speaks the defect grammar)', async () => {
+  it('under a filter on another field only defect rows list (the filter speaks the defect grammar)', async () => {
     routeQuery.filter = 'testrun==run-1'
     const w = await mountDefects()
     expect(w.findAll('li[data-defect]').length).toBeGreaterThan(0)

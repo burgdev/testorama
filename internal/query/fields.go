@@ -59,6 +59,14 @@ const (
 	// dialect picks the engine lane (FTS5 MATCH on SQLite, dictionary
 	// JOIN + ILIKE on Postgres). ~= only, one term, never orderable.
 	kFTS
+	// kText (add-ui-page-anatomy, task 2.B): a plain column's contains
+	// arm: `title~=card` compiles to `defects.title LIKE ? ESCAPE
+	// '\'`, the SAME predicate the defects search's ?q= applies per
+	// dialect (case-insensitive on SQLite, case-sensitive on Postgres;
+	// never ILIKE, which would diverge from ?q=). The term's own % and _
+	// are literal under the filter (escaped), where ?q= reads them as
+	// wildcards. ~= only, one term, never orderable.
+	kText
 )
 
 var statusVocab = []string{"passed", "failed", "broken", "skipped", "unknown"}
@@ -308,6 +316,12 @@ var defectFields = map[string]fieldDef{
 		label: "new | known | fixed | verified | invalid"},
 	"category": {expr: "defects.category", kind: kVocab, vocab: defectCategoryVocab,
 		label: "product | test | env | known"},
+	// title: the search's words as a structured term (add-ui-page-anatomy,
+	// task 2.B): the registry's one bar maps each bare word to its own
+	// title~= term through rawGrammar, so `card form` narrows to the
+	// titles holding both words, in any position (never the phrase).
+	// The predicate is ?q='s own, so the server reads of the feed agree.
+	"title": {expr: "defects.title", kind: kText, label: "title contains"},
 	// testcase: the defect's case universe — linked (defect_links) or
 	// occurring (defect_occurrences, MATCH links only — review fix 12:
 	// evidence rows are not occurrences) — matched by case ID or STABLE

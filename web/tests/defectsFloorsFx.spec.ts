@@ -317,11 +317,16 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
     )
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 94):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: components/report/compare/BaseTrigger.vue .bt-label {: expected '.bt-label {\n color..., cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
+  // QUARANTINE (openspec fix-web-red-set task 3, lane B, re-quarantined
+  // under the owner of the one red line): the form below RUNS the test
+  // and FAILS the run when it passes.
+  // Reason: components/report/compare/BaseTrigger.vue's `.bt-label`
+  //   rule reads font-weight 500 where the R12 head law reads 600; the
+  //   other seven heads are lane B's and pass. The file is lane D's
+  //   (add-ui-page-anatomy zone D: report/compare/**), routed per the
+  //   brief ("a product line in D's BaseTrigger.vue is D's, routed").
+  // Owner: lane D (add-ui-page-anatomy), the BaseTrigger .bt-label weight
+  // Lift: delete this annotation the moment lane D lands the weight.
   it.fails('M6: the swept heads read the R12 head law (sm 600, sentence case, no tracking)', () => {
     const heads: [file: string, sel: string][] = [
       ['components/defects/KeyboardHelp.vue', '.khelp-sec h4 {'],
@@ -345,12 +350,7 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
     }
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 95):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: em-dashes are banned in copy: use a period or colon: expected..., cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('m8: no em-dashes in visible copy (comment-stripped zone scan)', () => {
+  it('m8: no em-dashes in visible copy (comment-stripped zone scan)', () => {
     const offenders: string[] = []
     for (const f of zoneFiles()) {
       const code = stripComments(readFileSync(f, 'utf8'))

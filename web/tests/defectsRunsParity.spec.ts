@@ -12,10 +12,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import RunsSurface from '@/components/defects/runs/RunsSurface.vue'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+/** THE MOUNT INSTALLS A ROUTER (fix-web-red-set design 3, error 8):
+ *  RunsSurface renders TracebackView, whose setup calls useOverlayRoute
+ *  and reads route.query at once; useRoute() is undefined under a mount
+ *  with no router. A memory router with one catch-all route is the
+ *  product's truth (the app always installs a router); the product is
+ *  untouched. The RouterLink stub stays the test's own (its data-to). */
+function testRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', name: 'test', component: { template: '<i />' } }],
+  })
+}
 
 const now = Date.now()
 const RUN_B = 'run_01M6VZA2NM02VB4BP69STV7QT7'
@@ -86,7 +100,7 @@ function mountSurface(
       ...(subjectKind === 'mute' ? { subjectCaseId: 'case-9' } : {}),
     },
     global: {
-      plugins: [pinia],
+      plugins: [pinia, testRouter()],
       components: {
         RouterLink: {
           props: ['to'],
@@ -185,12 +199,7 @@ describe('the ONE runs surface: suggestion-vs-confirmed DOM parity', () => {
     ws.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 96):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: TypeError: Cannot read properties of null (reading 'type'), cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the retry law renders identically: the attempt list carries per-attempt match flags', async () => {
+  it('the retry law renders identically: the attempt list carries per-attempt match flags', async () => {
     for (const kind of ['defect', 'suggestion'] as const) {
       const w = await mountSurface(kind)
       await byTid(w, 'runs-retry-res_b1matched0000000000000000').trigger('click')

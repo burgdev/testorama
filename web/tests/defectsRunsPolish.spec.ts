@@ -13,12 +13,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import RunsSurface from '@/components/defects/runs/RunsSurface.vue'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+/** THE MOUNT INSTALLS A ROUTER (fix-web-red-set design 3, error 7):
+ *  RunsSurface renders TracebackView, whose setup calls useOverlayRoute
+ *  and reads route.query at once; useRoute() is undefined under a mount
+ *  with no router. A memory router with one catch-all route is the
+ *  product's truth (the app always installs a router); the product is
+ *  untouched. The RouterLink stub stays the test's own (its data-to). */
+function testRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', name: 'test', component: { template: '<i />' } }],
+  })
+}
 
 const now = Date.now()
 
@@ -86,7 +100,7 @@ function mountTab(page: unknown = PAGE, extraProps: Record<string, unknown> = {}
   const wrapper = mount(RunsSurface, {
     props: { project: 'p1', subjectKind: 'defect', subjectId: 'd1', ...extraProps },
     global: {
-      plugins: [pinia],
+      plugins: [pinia, testRouter()],
       components: {
         RouterLink: {
           props: ['to'],
@@ -298,12 +312,7 @@ describe('the roving keyboard tree (item 8)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 97):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: TypeError: Cannot read properties of null (reading 'emitsOptions'), cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('→ expands a collapsed group and walks into its rows; → on a row opens its disclosure', async () => {
+  it('→ expands a collapsed group and walks into its rows; → on a row opens its disclosure', async () => {
     const w = await mountTab()
     await byTid(w, 'runs-collapse-all').trigger('click')
     await flushPromises()
@@ -326,12 +335,7 @@ describe('the roving keyboard tree (item 8)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 98):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [ 'r-main tor-ring-inset' ] to include 'r-main', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Enter OPENS: a group toggles its band, a row follows its result link', async () => {
+  it('Enter OPENS: a group toggles its band, a row follows its result link', async () => {
     const w = await mountTab()
     // a group band toggles
     const band = w.find(`[data-tree-key="${RUN_A}"]`)
@@ -347,7 +351,9 @@ describe('the roving keyboard tree (item 8)', () => {
     document.addEventListener('click', rec)
     await w.find(`[data-tree-key="${RID_B1}"]`).trigger('keydown', { key: 'Enter' })
     document.removeEventListener('click', rec)
-    expect(clicks).toContain('r-main')
+    // the anchor carries the focus ring class beside its own (L14:
+    //  `class="r-main tor-ring-inset"`, RunsRow.vue): read the class LIST
+    expect(clicks.some((c) => c.split(/\s+/).includes('r-main'))).toBe(true)
     w.unmount()
   })
 })

@@ -50,6 +50,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { useToastStore } from '@/stores/toast'
 import { canTriageDefects } from '@/lib/collab'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
@@ -362,280 +363,282 @@ async function detach(link: ResultDefectLink) {
     data-testid="result-defect-links"
     :aria-label="scoped ? `Defect links for the case's latest failure, in ${runRef}` : 'Defect links for this failure'"
   >
-    <header class="rdl-head">
-      <h4 class="rdl-h">
-        <template v-if="scoped">
-          Latest failure in <span class="rdl-run">{{ runRef }}</span>
-        </template>
-        <template v-else>
-          This failure
-        </template>
-        <span class="rdl-count tor-nums">{{ links.length }}</span>
-      </h4>
-      <TorPopover
-        v-if="canTriage"
-        v-model:open="pickerOpen"
-        kind="listbox"
-        label="Defects to attach"
-        placement="bottom-end"
-        :width="420"
-      >
-        <template #trigger="{ props: tp, pin }">
-          <button
-            v-bind="tp"
-            type="button"
-            class="tor-btn ghost small tor-ring-inset"
-            data-testid="result-defect-links-attach"
-            :title="scoped
-              ? `Attach another defect by hand: it lands as evidence on the case's latest failure in ${runRef}, beside the primary (it survives re-triage)`
-              : 'Attach another defect by hand: it lands as evidence beside the primary (it survives re-triage)'"
-            @keydown.down.prevent="pin()"
-            @keydown.up.prevent="pin()"
-          >
-            <TorIcon
-              name="plus"
-              :size="12"
-            />
-            Attach another defect
-          </button>
-        </template>
-        <div
-          ref="popEl"
-          class="rdl-pop"
-          data-testid="result-defect-links-picker"
-        >
-          <!-- THE CASE SCOPE'S CONFIRM (fix-caseview-verb): picking arms
-               the strip IN PLACE of the search (one armed surface); its
-               copy NAMES THE RUN so the implicit target is never a
-               guess. The strip owns its keys: Enter fires the focused
-               verb, Esc cancels back to the picker -->
-          <ConsequenceStrip
-            v-if="pending"
-            class="rdl-confirm-strip"
-            :label="`Attach ${pending.title} as evidence`"
-            :copy="`The link lands on the case's latest failure — the one in ${runRef} — as evidence beside the primary, and survives re-triage.`"
-            verb="Attach"
-            tone="plain"
-            :busy="attaching === pending.id"
-            testid="result-defect-links-attach-confirm"
-            verb-testid="result-defect-links-attach-confirm-verb"
-            @confirm="attach(pending)"
-            @cancel="cancelPending()"
-          />
-          <template v-else>
-            <label class="rdl-search">
-              <span class="rdl-sr">Search defects to attach</span>
-              <input
-                ref="filterEl"
-                v-model="query"
-                type="search"
-                role="combobox"
-                aria-autocomplete="list"
-                :aria-expanded="options.length > 0"
-                :aria-controls="`${uid}-list`"
-                :aria-activedescendant="activeId"
-                aria-label="Search defects to attach"
-                placeholder="Search by title or paste a defect id (dfc_…)"
-                data-testid="result-defect-links-picker-input"
-                @input="onQuery"
-                @keydown="onFilterKey"
-              >
-            </label>
-            <p
-              v-if="searching"
-              class="rdl-note"
-            >
-              Searching…
-            </p>
-            <p
-              v-else-if="displayFormPasted"
-              class="rdl-note"
-              data-testid="result-defect-links-picker-display-form"
-            >
-              That is a short display id; there is no lookup by it. Search
-              the title, or paste the full id (dfc_…).
-            </p>
-            <p
-              v-else-if="query.trim().length >= 2 && !candidates.length"
-              class="rdl-note"
-            >
-              No matching defect.
-            </p>
-            <ul
-              v-if="candidates.length"
-              :id="`${uid}-list`"
-              class="rdl-cands"
-              role="listbox"
-              aria-label="Defects to attach"
-              data-testid="result-defect-links-picker-rows"
-            >
-              <li
-                v-for="(d, i) in candidates"
-                :id="`${uid}-opt-${i}`"
-                :key="d.id"
-                role="option"
-                :aria-selected="i === active"
-                class="rdl-cand"
-                :class="{ active: i === active }"
-                :data-testid="`result-defect-links-pick-${d.id}`"
-                :aria-disabled="linkedIds.has(d.id) || undefined"
-                @click="!linkedIds.has(d.id) && pick(d)"
-                @mousemove="onOptionMove(i)"
-              >
-                <DefectStatusGlyph :status="d.state" />
-                <TorEntityId
-                  :id="d.id"
-                  kind="defect"
-                  class="rdl-cand-id"
-                />
-                <span class="rdl-cand-title">{{ d.title }}</span>
-                <span class="rdl-meta tor-nums">{{ stateLabel(d.state) }} · {{ d.occurrences }}×</span>
-                <span
-                  v-if="linkedIds.has(d.id)"
-                  class="rdl-linked"
-                >linked</span>
-                <button
-                  v-else
-                  type="button"
-                  class="tor-btn ghost small rdl-cand-btn tor-ring-inset"
-                  :disabled="!!attaching"
-                  tabindex="-1"
-                  @click.stop="pick(d)"
-                >
-                  {{ attaching === d.id ? 'Attaching…' : 'Attach' }}
-                </button>
-              </li>
-            </ul>
-          </template>
-        </div>
-      </TorPopover>
-    </header>
-
-    <p
-      v-if="loading && !links.length"
-      class="rdl-note"
-      aria-busy="true"
+    <!-- THE SECTION HEAD on TorSection (add-ui-page-anatomy task 2.B,
+           D7/D14): one heading case (sm/600, sentence case), the count
+           as the muted badge after the label, and 0 RENDERS NOTHING
+           (the stray "0" of "Latest failure in <run> 0" retires here);
+           the attach picker is the section's aside action -->
+    <TorSection
+      class="rdl-section"
+      :title="scoped ? `Latest failure in ${runRef}` : 'This failure'"
+      :count="links.length"
     >
-      Loading links…
-    </p>
-    <TorErrorState
-      v-else-if="error"
-      :message="error"
-      guidance="The defect links for this failure could not be loaded."
-      @retry="() => void load()"
-    />
-    <p
-      v-else-if="!links.length"
-      class="rdl-note"
-      data-testid="result-defect-links-empty"
-    >
-      <template v-if="scoped">
-        No defect routed to the latest failure in {{ runRef }} yet.
-      </template>
-      <template v-else>
-        No defect routed to this failure yet.
-      </template>
-      <span class="rdl-dim">Automatic matching picks one primary; attach evidence by hand beside it.</span>
-    </p>
-
-    <template v-else>
-      <!-- THE defect: the match row (the primary automation chose) -->
-      <router-link
-        v-if="primary"
-        class="rdl-primary tor-ring-inset"
-        :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: primary.defectId } }"
-        :data-testid="`result-defect-links-primary-${primary.defectId}`"
-        :title="`${primary.title}\n${primary.defectId} · ${LINK_KIND_TITLES.match}`"
-      >
-        <DefectStatusGlyph :status="primary.state" />
-        <TorEntityId
-          :id="primary.defectId"
-          kind="defect"
-          :state="primary.state"
-          class="rdl-id"
-        />
-        <span class="rdl-title">{{ primary.title }}</span>
-        <span class="rdl-kind">the defect</span>
-        <!-- round 3's P2: the state word rides the glyph beside the id —
-             the meta never repeats it (the "New · New · linked" double) -->
-        <span class="rdl-meta tor-nums">linked {{ relTime(primary.createdAt) }}</span>
-      </router-link>
-
-      <!-- the evidence rows: manual secondaries + custom links, chips
-           with their title (a step quieter than the primary) + their
-           kind in words + the detach verb (the match row is
-           automation's, never offered here) -->
-      <ul
-        v-if="evidence.length"
-        class="rdl-evi"
-        data-testid="result-defect-links-evidence"
-      >
-        <li
-          v-for="l in evidence"
-          :key="l.defectId + l.kind"
-          class="rdl-chiprow"
-          :data-testid="`result-defect-links-chip-${l.defectId}`"
-          :title="`${l.title}\n${l.defectId} · ${LINK_KIND_TITLES[l.kind]}`"
+      <template #aside>
+        <TorPopover
+          v-if="canTriage"
+          v-model:open="pickerOpen"
+          kind="listbox"
+          label="Defects to attach"
+          placement="bottom-end"
+          :width="420"
         >
-          <TorEntityId
-            :id="l.defectId"
-            kind="defect"
-            :state="l.state"
-            variant="chip"
-            glyph
-            :project="project"
-            class="rdl-chipid"
-          />
-          <span class="rdl-evi-title">{{ l.title }}</span>
-          <span class="rdl-kind">{{ LINK_KIND_LABELS[l.kind] }}</span>
-          <span class="rdl-when tor-nums">{{ relTime(l.createdAt) }}</span>
-          <span
-            v-if="canTriage && detachArmed !== l.defectId"
-            class="rdl-x-wrap"
-          >
+          <template #trigger="{ props: tp, pin }">
             <button
-              type="button"
-              class="tor-btn ghost small rdl-x tor-ring-inset"
-              :aria-label="`Detach ${l.title} from this failure`"
-              :data-testid="`result-defect-links-detach-${l.defectId}`"
-              title="Detach this evidence link (the primary is not detachable here)"
-              @click="detachArmed = l.defectId"
-            >
-              <TorIcon
-                name="x"
-                :size="12"
-              />
-            </button>
-          </span>
-          <span
-            v-else-if="detachArmed === l.defectId"
-            class="rdl-confirm"
-            :data-testid="`result-defect-links-detach-confirm-${l.defectId}`"
-          >
-            <span class="rdl-confirm-copy">Detach {{ l.title }} from this failure?</span>
-            <button
-              ref="detachOkEls"
-              type="button"
-              class="tor-btn ghost small rdl-x tor-ring-inset"
-              :disabled="detaching === l.defectId"
-              :data-testid="`result-defect-links-detach-ok-${l.defectId}`"
-              @click="detach(l)"
-            >
-              {{ detaching === l.defectId ? 'Detaching…' : 'Detach' }}
-            </button>
-            <button
+              v-bind="tp"
               type="button"
               class="tor-btn ghost small tor-ring-inset"
-              :disabled="detaching === l.defectId"
-              data-testid="result-defect-links-detach-cancel"
-              @click="detachArmed = ''"
+              data-testid="result-defect-links-attach"
+              :title="scoped
+                ? `Attach another defect by hand: it lands as evidence on the case's latest failure in ${runRef}, beside the primary (it survives re-triage)`
+                : 'Attach another defect by hand: it lands as evidence beside the primary (it survives re-triage)'"
+              @keydown.down.prevent="pin()"
+              @keydown.up.prevent="pin()"
             >
-              Keep
+              <TorIcon
+                name="plus"
+                :size="12"
+              />
+              Attach another defect
             </button>
-          </span>
-        </li>
-      </ul>
-    </template>
+          </template>
+          <div
+            ref="popEl"
+            class="rdl-pop"
+            data-testid="result-defect-links-picker"
+          >
+            <!-- THE CASE SCOPE'S CONFIRM (fix-caseview-verb): picking arms
+                   the strip IN PLACE of the search (one armed surface); its
+                   copy NAMES THE RUN so the implicit target is never a
+                   guess. The strip owns its keys: Enter fires the focused
+                   verb, Esc cancels back to the picker -->
+            <ConsequenceStrip
+              v-if="pending"
+              class="rdl-confirm-strip"
+              :label="`Attach ${pending.title} as evidence`"
+              :copy="`The link lands on the case's latest failure (the one in ${runRef}) as evidence beside the primary, and survives re-triage.`"
+              verb="Attach"
+              tone="plain"
+              :busy="attaching === pending.id"
+              testid="result-defect-links-attach-confirm"
+              verb-testid="result-defect-links-attach-confirm-verb"
+              @confirm="attach(pending)"
+              @cancel="cancelPending()"
+            />
+            <template v-else>
+              <label class="rdl-search">
+                <span class="rdl-sr">Search defects to attach</span>
+                <input
+                  ref="filterEl"
+                  v-model="query"
+                  type="search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  :aria-expanded="options.length > 0"
+                  :aria-controls="`${uid}-list`"
+                  :aria-activedescendant="activeId"
+                  aria-label="Search defects to attach"
+                  placeholder="Search by title or paste a defect id (dfc_…)"
+                  data-testid="result-defect-links-picker-input"
+                  @input="onQuery"
+                  @keydown="onFilterKey"
+                >
+              </label>
+              <p
+                v-if="searching"
+                class="rdl-note"
+              >
+                Searching…
+              </p>
+              <p
+                v-else-if="displayFormPasted"
+                class="rdl-note"
+                data-testid="result-defect-links-picker-display-form"
+              >
+                That is a short display id; there is no lookup by it. Search
+                the title, or paste the full id (dfc_…).
+              </p>
+              <p
+                v-else-if="query.trim().length >= 2 && !candidates.length"
+                class="rdl-note"
+              >
+                No matching defect.
+              </p>
+              <ul
+                v-if="candidates.length"
+                :id="`${uid}-list`"
+                class="rdl-cands"
+                role="listbox"
+                aria-label="Defects to attach"
+                data-testid="result-defect-links-picker-rows"
+              >
+                <li
+                  v-for="(d, i) in candidates"
+                  :id="`${uid}-opt-${i}`"
+                  :key="d.id"
+                  role="option"
+                  :aria-selected="i === active"
+                  class="rdl-cand"
+                  :class="{ active: i === active }"
+                  :data-testid="`result-defect-links-pick-${d.id}`"
+                  :aria-disabled="linkedIds.has(d.id) || undefined"
+                  @click="!linkedIds.has(d.id) && pick(d)"
+                  @mousemove="onOptionMove(i)"
+                >
+                  <DefectStatusGlyph :status="d.state" />
+                  <TorEntityId
+                    :id="d.id"
+                    kind="defect"
+                    class="rdl-cand-id"
+                  />
+                  <span class="rdl-cand-title">{{ d.title }}</span>
+                  <span class="rdl-meta tor-nums">{{ stateLabel(d.state) }} · {{ d.occurrences }}×</span>
+                  <span
+                    v-if="linkedIds.has(d.id)"
+                    class="rdl-linked"
+                  >linked</span>
+                  <button
+                    v-else
+                    type="button"
+                    class="tor-btn ghost small rdl-cand-btn tor-ring-inset"
+                    :disabled="!!attaching"
+                    tabindex="-1"
+                    @click.stop="pick(d)"
+                  >
+                    {{ attaching === d.id ? 'Attaching…' : 'Attach' }}
+                  </button>
+                </li>
+              </ul>
+            </template>
+          </div>
+        </TorPopover>
+      </template>
+
+      <p
+        v-if="loading && !links.length"
+        class="rdl-note"
+        aria-busy="true"
+      >
+        Loading links…
+      </p>
+      <TorErrorState
+        v-else-if="error"
+        :message="error"
+        guidance="The defect links for this failure could not be loaded."
+        @retry="() => void load()"
+      />
+      <p
+        v-else-if="!links.length"
+        class="rdl-note"
+        data-testid="result-defect-links-empty"
+      >
+        <template v-if="scoped">
+          No defect routed to the latest failure in {{ runRef }} yet.
+        </template>
+        <template v-else>
+          No defect routed to this failure yet.
+        </template>
+        <span class="rdl-dim">Automatic matching picks one primary; attach evidence by hand beside it.</span>
+      </p>
+
+      <template v-else>
+        <!-- THE defect: the match row (the primary automation chose) -->
+        <router-link
+          v-if="primary"
+          class="rdl-primary tor-ring-inset"
+          :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: primary.defectId } }"
+          :data-testid="`result-defect-links-primary-${primary.defectId}`"
+          :title="`${primary.title}\n${primary.defectId} · ${LINK_KIND_TITLES.match}`"
+        >
+          <DefectStatusGlyph :status="primary.state" />
+          <TorEntityId
+            :id="primary.defectId"
+            kind="defect"
+            :state="primary.state"
+            class="rdl-id"
+          />
+          <span class="rdl-title">{{ primary.title }}</span>
+          <span class="rdl-kind">the defect</span>
+          <!-- round 3's P2: the state word rides the glyph beside the id —
+                 the meta never repeats it (the "New · New · linked" double) -->
+          <span class="rdl-meta tor-nums">linked {{ relTime(primary.createdAt) }}</span>
+        </router-link>
+
+        <!-- the evidence rows: manual secondaries + custom links, chips
+               with their title (a step quieter than the primary) + their
+               kind in words + the detach verb (the match row is
+               automation's, never offered here) -->
+        <ul
+          v-if="evidence.length"
+          class="rdl-evi"
+          data-testid="result-defect-links-evidence"
+        >
+          <li
+            v-for="l in evidence"
+            :key="l.defectId + l.kind"
+            class="rdl-chiprow"
+            :data-testid="`result-defect-links-chip-${l.defectId}`"
+            :title="`${l.title}\n${l.defectId} · ${LINK_KIND_TITLES[l.kind]}`"
+          >
+            <TorEntityId
+              :id="l.defectId"
+              kind="defect"
+              :state="l.state"
+              variant="chip"
+              glyph
+              :project="project"
+              class="rdl-chipid"
+            />
+            <span class="rdl-evi-title">{{ l.title }}</span>
+            <span class="rdl-kind">{{ LINK_KIND_LABELS[l.kind] }}</span>
+            <span class="rdl-when tor-nums">{{ relTime(l.createdAt) }}</span>
+            <span
+              v-if="canTriage && detachArmed !== l.defectId"
+              class="rdl-x-wrap"
+            >
+              <button
+                type="button"
+                class="tor-btn ghost small rdl-x tor-ring-inset"
+                :aria-label="`Detach ${l.title} from this failure`"
+                :data-testid="`result-defect-links-detach-${l.defectId}`"
+                title="Detach this evidence link (the primary is not detachable here)"
+                @click="detachArmed = l.defectId"
+              >
+                <TorIcon
+                  name="x"
+                  :size="12"
+                />
+              </button>
+            </span>
+            <span
+              v-else-if="detachArmed === l.defectId"
+              class="rdl-confirm"
+              :data-testid="`result-defect-links-detach-confirm-${l.defectId}`"
+            >
+              <span class="rdl-confirm-copy">Detach {{ l.title }} from this failure?</span>
+              <button
+                ref="detachOkEls"
+                type="button"
+                class="tor-btn ghost small rdl-x tor-ring-inset"
+                :disabled="detaching === l.defectId"
+                :data-testid="`result-defect-links-detach-ok-${l.defectId}`"
+                @click="detach(l)"
+              >
+                {{ detaching === l.defectId ? 'Detaching…' : 'Detach' }}
+              </button>
+              <button
+                type="button"
+                class="tor-btn ghost small tor-ring-inset"
+                :disabled="detaching === l.defectId"
+                data-testid="result-defect-links-detach-cancel"
+                @click="detachArmed = ''"
+              >
+                Keep
+              </button>
+            </span>
+          </li>
+        </ul>
+      </template>
+    </TorSection>
   </section>
 </template>
 
@@ -649,29 +652,13 @@ async function detach(link: ResultDefectLink) {
   border-radius: var(--tor-radius-control);
   background: var(--color-bg-canvas);
 }
-.rdl-head {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-}
-.rdl-h {
-  margin: 0;
-  flex: 1;
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
-.rdl-count {
-  margin-left: 4px;
-  color: var(--color-text-secondary);
-  font-weight: 400;
-}
-/* the case scope's run name (fix-caseview-verb): the section's scope
- * statement — secondary ink, wraps anywhere (run refs can be long) */
-.rdl-run {
-  color: var(--color-text-secondary);
-  font-weight: 400;
+/* the section head is TorSection's (add-ui-page-anatomy task 2.B, D7/
+   D14): the one heading case, the count badge (nothing at 0), the
+ * attach picker as the aside; the run ref of the case scope is the
+ * title's own text and wraps anywhere (run refs can be long) */
+.rdl-section :deep(.tor-section-label) {
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 .rdl-confirm-strip {
   margin: 0;

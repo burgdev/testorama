@@ -33,7 +33,7 @@
  *   — not the full table; the full-width sortable table stays one
  *   toggle away, because the ruling replaced only the default).
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api/client'
 import type { ListEnvelope, Mute } from '@/api/types'
@@ -53,12 +53,14 @@ import KeyboardHelp from '@/components/defects/KeyboardHelp.vue'
 import {
   matchesChips,
   matchesQuick,
+  matchesTitleChains,
   queueConfirmNeedsStrip,
   rowSearchText,
   rowTitle,
   sortValueOf,
   buildUnifiedRows,
   suggestionTitle,
+  titleOnlyChains,
   type RegistryChip,
   type UnifiedRow,
 } from '@/components/defects/registryRows'
@@ -114,7 +116,6 @@ const {
   setFull,
   setChips,
   toggleChip,
-  setQ,
   setFilter,
   setCat,
   setMatchOverride,
@@ -130,19 +131,25 @@ const deferred = useDeferredAction()
 deferred.install()
 provide(DEFERRED_ACTION_KEY, deferred)
 
-// --- the tier (Block 0 §2.1, R6): compact adopts the SHEET for the
-//     registry's master-detail — the list is the page, the selection
+// --- the tier (Block 0 §2.1, R6; add-ui-page-anatomy R-U1): compact
+//     AND narrow (everything below 1024) adopt the SHEET for the
+//     registry's master-detail: the list is the page, a selection
 //     pushes the detail as the full-screen DetailSheet (§2.4 defects
-//     row: "the list is the page, /defects/:id is the sheet — replaces
-//     the stack at compact for consistency with the report"). The
-//     NARROW tier keeps the landed stack; WIDE keeps the split -------
+//     row: "the list is the page, /defects/:id is the sheet"). The
+//     narrow tier's landed one-column STACK of the DETAIL is retired
+//     (the Opus sweep's m10 scroll-into-view went with it: the sheet
+//     brings itself into view; the list never scrolls); the stacked
+//     OVERVIEW with nothing selected stays, as at compact. WIDE keeps
+//     the split -------------------------------------------------------------
 const { compact, narrow } = useViewport()
+/** the tiers below wide: the sheet posture's */
+const belowWide = computed(() => compact.value || narrow.value)
 
 /** the sheet posture: open exactly when the URL says a row is
  *  selected (the §2.3 URL law — the existing push/replace grammar in
  *  useDefectsRoute already carries it: opening PUSHES, hardware Back
  *  closes with zero new state) */
-const compactSheet = computed(() => compact.value && !!selectionId.value)
+const compactSheet = computed(() => belowWide.value && !!selectionId.value)
 
 const loading = ref(true)
 /** skeleton rows only on the FIRST load: action-triggered reloads swap
@@ -197,7 +204,7 @@ const standalone = computed(() => zen.active.value)
  *  separate facts) */
 const legacyNavFull = computed(() => route.name === 'defect-detail' && route.query.nav === '0')
 const fullLayout = computed(
-  () => !!selectionId.value && (full.value || legacyNavFull.value) && !compact.value,
+  () => !!selectionId.value && (full.value || legacyNavFull.value) && !belowWide.value,
 )
 /** the lane's anatomy: a selection forces the two-line rows (the table
  *  cannot live in a 240px pane) */
@@ -286,16 +293,26 @@ const qRows = computed(() => {
   return allRows.value.filter((r) => rowSearchText(r).toLowerCase().includes(needle))
 })
 
-/** the structured filter's pass (fix-defects-surfaces task 2): the
- *  filter speaks the DEFECT grammar — the server narrows the defect
- *  feeds (?filter= rides them). A suggestion or a mute is not a
- *  defect and cannot match the grammar, so under an active filter
- *  those kinds leave the list (the empty state names the filter; the
- *  badges keep their whole-set counts — the filter narrows rows, not
- *  the status truths). */
+/** the structured filter's pass (fix-defects-surfaces task 2;
+ *  add-ui-page-anatomy task 2.B, the opus review of record, item 1):
+ *  the filter speaks the DEFECT grammar: the server narrows the defect
+ *  feeds (?filter= rides them). A suggestion or a mute is not a defect
+ *  and cannot match the grammar, so under a filter holding a term on
+ *  any field other than `title` those kinds leave the list. But the one
+ *  bar's words ARE `title~=` terms (the rawGrammar maps each bare word
+ *  to its own chip before the commit), and the owner asked for BOTH:
+ *  "We need both, search and filter". So while EVERY term of the filter
+ *  is a `title~=` term the client text pass stays over the suggestions
+ *  and the mutes, each term's value its own word (rowSearchText: a
+ *  suggestion by message, trace and case, a mute by case and reason).
+ *  The pass reads the committed chips' fields, never the raw text. */
 const filterRows = computed(() => {
-  if (!filter.value) return qRows.value
-  return qRows.value.filter((r) => r.kind === 'defect')
+  const titleChains = titleOnlyChains(filter.value)
+  if (titleChains === null) return qRows.value.filter((r) => r.kind === 'defect')
+  if (!titleChains.length) return qRows.value
+  return qRows.value.filter(
+    (r) => r.kind === 'defect' || matchesTitleChains(rowSearchText(r), titleChains),
+  )
 })
 
 /** the quick-filtered pass (R6): Category ▾ and Override narrow the
@@ -1036,26 +1053,11 @@ function openStandalone() {
   })
 }
 
-/** the right pane element: m10 (the Opus sweep) — in the NARROW stack
- *  (the tier the law keeps) the detail lays out BELOW the list, so a
- *  selection from the list must bring it into view or the tap reads
- *  as dead (the sweep's finding). At COMPACT the sheet owns the
- *  detail (the overlay brings itself into view; the list never
- *  scrolls), at WIDE the pane is beside the list. Motion-safe:
- *  instant under prefers-reduced-motion; row-to-row switches
- *  (prev/next, ←/→) do not re-scroll — the pane is already on screen */
-const rightEl = ref<HTMLElement | null>(null)
-watch(selectionId, (id, prev) => {
-  if (!id || prev) return
-  if (!narrow.value) return
-  void nextTick(() => {
-    const el = rightEl.value
-    if (el && typeof el.scrollIntoView === 'function') {
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      el.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
-    }
-  })
-})
+/** RETIRED (add-ui-page-anatomy R-U1): the Opus sweep's m10
+ *  scroll-into-view of the stacked detail pane at the narrow tier. The
+ *  detail is the sheet below 1024 (it brings itself into view; the
+ *  list never scrolls), so no scroll of a stacked detail fires; the
+ *  design's scenario "selecting a row below 1024" pins its absence. */
 
 // ── THE LIVE LAYER (S4, DESIGN §8.5 — the registry adopts it) ────────
 //
@@ -1194,7 +1196,6 @@ watch(project, (p, old) => {
         :timelines="timelines"
         @chip="onChipToggle"
         @chip-clear="onChipClear"
-        @update:search="setQ"
         @update:filter="setFilter"
         @update:cat="setCat"
         @toggle-override="setMatchOverride(match !== 'override')"
@@ -1241,14 +1242,14 @@ watch(project, (p, old) => {
          the OVERVIEW shows when nothing is selected (the owner's
          ruling). At full width (?full=1, F2) this pane spans the whole
          content area — the list hides, the shell stays.
-         At COMPACT (R6) the pane NEVER carries the detail — the sheet
-         owns it — so the pane stays the stacked OVERVIEW under the
-         overlay: the page column's layout is IDENTICAL open and
-         closed, which is what keeps the list scroll alive (an
-         overlay, not a swap — §2.3) ══ -->
+         Below 1024 (R6 at compact; add-ui-page-anatomy R-U1 at narrow)
+         the pane NEVER carries the detail (the sheet owns it), so
+         the pane stays the stacked OVERVIEW under the overlay: the
+         page column's layout is IDENTICAL open and closed, which is
+         what keeps the list scroll alive (an overlay, not a swap:
+         §2.3) ══ -->
     <section
       v-if="splitLayout"
-      ref="rightEl"
       class="def-right"
       :class="{ 'def-right-full': fullLayout }"
       aria-label="Defect details"
@@ -1256,7 +1257,7 @@ watch(project, (p, old) => {
       @keydown="onRightKeydown"
     >
       <DefectView
-        v-if="selectionId && !compact"
+        v-if="selectionId && !belowWide"
         ref="detailRef"
         :project="project"
         :defect-id="selectedDefectId"
@@ -1287,8 +1288,12 @@ watch(project, (p, old) => {
         @close="closeDetail()"
         @toggle-full="setFull(!full)"
       />
+      <!-- the OVERVIEW waits for a loaded registry: under a failed load
+           it rendered all zeros and, before the fix round, "No defects
+           yet", a claim the error state in the lane contradicts (the UI
+           review's P1-4): the TorErrorState is the page's one message -->
       <div
-        v-else
+        v-else-if="!error"
         class="def-scroll"
         data-testid="defect-detail-scroll"
       >
@@ -1309,15 +1314,17 @@ watch(project, (p, old) => {
       </div>
     </section>
 
-    <!-- ══ the COMPACT detail SHEET (R6, §2.3/§2.4): the registry is the
+    <!-- ══ the detail SHEET below 1024 (R6 at compact, §2.3/§2.4;
+         add-ui-page-anatomy R-U1 at narrow): the registry is the
          page; a selection pushes the detail as the full-screen drawer
          whose header is Back · title · the rightbar's pager cluster.
          Open = the URL (the composable's push/replace law); every
          close path routes to closeDetail() so hardware Back, the Back
          button and Escape all land in the same place; the list under
          the overlay never unmounts, so its scroll survives ══ -->
+    <!-- the sheet's back reads "‹ Defects" (design 5's copy ruling: "‹ <Parent page name>", the report's sheet reads "‹ Tests": the UI review's P1-5) -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --><!-- L19: route-bound rides the tag line (the sheet's open state rides the URL/navigation, never a URL key of its own) -->
-    <TorSheet v-if="compact" route-bound :open="compactSheet" :title="sheetTitle" label="Defect details" @close="onSheetClose" @pane-keydown="onRightKeydown">
+    <TorSheet v-if="belowWide" route-bound back-name="Defects" :open="compactSheet" :title="sheetTitle" label="Defect details" @close="onSheetClose" @pane-keydown="onRightKeydown">
       <template #actions>
         <template v-if="selectionId">
           <span
@@ -1484,9 +1491,10 @@ watch(project, (p, old) => {
  * is the surface, the divider has no pane pair. FX-3 (M1): the route
  * is UNCAPPED like the report's, so .content no longer scrolls
  * (overflow: hidden, padding 0), and at the NARROW tier (<=1023) the
- * VIEW owns the scroll: the stacked list-above-detail posture stays
- * reachable (at wide widths nothing changes: the panes still scroll
- * themselves, the page never scrolls).
+ * VIEW owns the scroll: the page column stacks the LIST above the
+ * OVERVIEW (add-ui-page-anatomy R-U1: the DETAIL is never stacked
+ * here, it is the sheet over the list; at wide widths nothing
+ * changes: the panes still scroll themselves, the page never scrolls).
  *
  * THE STACK LAW (fix-mobile-defects-comments, the owner's report: the
  * open-defect row clipped mid-height by a hard seam where the

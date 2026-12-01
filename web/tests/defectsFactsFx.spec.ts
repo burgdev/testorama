@@ -255,8 +255,15 @@ describe('M3: one feed, one story — the counts agree', () => {
 
   it('the Overview strip head reads "Last N runs, H with this defect"', async () => {
     const w = await mountDetail()
-    const head = w.find('[data-testid="overview-timeline"] .ov-h')
+    // the head is TorSection's own heading (D7, the fix round): the
+    // section's title is the sentence, no host h3
+    const head = w.find('[data-testid="overview-timeline"] .tor-section-title')
     expect(head.text()).toBe('Last 4 runs, 2 with this defect')
+    expect(w.find('[data-testid="overview-timeline"] h3.tor-section-title').exists()).toBe(true)
+    expect(w.find('[data-testid="overview-timeline"] .ov-h').exists()).toBe(false)
+    // the section is named by its heading (aria-labelledby to the h3)
+    const section = w.find('[data-testid="overview-timeline"]')
+    expect(section.attributes('aria-labelledby')).toBe(head.attributes('id'))
     // the strip's aria name carries the same two numbers
     expect(w.find('[data-testid="overview-timeline"] .ov-strip').attributes('aria-label')).toBe(
       'Last 4 runs, 2 with this defect',
@@ -266,19 +273,21 @@ describe('M3: one feed, one story — the counts agree', () => {
 
   it('singular feeds read "Last 1 run"; an empty feed keeps the plain label', async () => {
     const one = await mountDetail(timeline([{ occurrences: 1 }]))
-    expect(one.find('[data-testid="overview-timeline"] .ov-h').text()).toBe('Last 1 run, 1 with this defect')
+    expect(one.find('[data-testid="overview-timeline"] .tor-section-title').text()).toBe('Last 1 run, 1 with this defect')
     one.unmount()
     const none = await mountDetail([])
-    expect(none.find('[data-testid="overview-timeline"] .ov-h').text()).toBe('Occurrences by run')
+    expect(none.find('[data-testid="overview-timeline"] .tor-section-title').text()).toBe('Occurrences by run')
     none.unmount()
   })
 
   it('source gate: the head owns both numbers (no Counter beside them)', () => {
     // a third number on the head re-opened the 11-vs-2 disagreement
-    const at = OverviewTabRaw.indexOf("data-testid=\"overview-timeline\"")
-    const section = OverviewTabRaw.slice(at, OverviewTabRaw.indexOf('</section>', at))
-    expect(section).toContain('{{ stripHead }}')
+    const testid = OverviewTabRaw.indexOf('data-testid="overview-timeline"')
+    const at = OverviewTabRaw.lastIndexOf('<TorSection', testid)
+    const section = OverviewTabRaw.slice(at, OverviewTabRaw.indexOf('</TorSection>', testid))
+    expect(section).toContain(':title="stripHead"')
     expect(section).not.toContain('Counter')
+    expect(section).not.toContain(':count=')
   })
 })
 

@@ -63,6 +63,7 @@ vi.mock('vue-router', async (importOriginal) => {
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import DefectsView from '@/views/DefectsView.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import { routes } from '@/router/routes'
 import { usePrefsStore } from '@/stores/prefs'
 import type { Mute } from '@/api/types'
@@ -78,6 +79,7 @@ const DefectsViewRaw = src('../src/views/DefectsView.vue')
 const DefectViewRaw = src('../src/components/defects/DefectView.vue')
 const RegistryRowRaw = src('../src/components/defects/RegistryRow.vue')
 const RegistryLaneRaw = src('../src/components/defects/RegistryLane.vue')
+const TorListRowRaw = src('../src/components/ui/TorListRow.vue')
 
 const now = Date.now()
 
@@ -252,13 +254,21 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
     // trail lives in the top bar (Projects › project › Defects) — the
     // pane head carries NO second breadcrumb
     expect(w.find('[data-testid="defects-breadcrumb"]').exists()).toBe(false)
-    // the title block: md/600 in the pane (the rp-title grammar)
-    const title = w.find('.rl-title')
-    expect(title.exists()).toBe(true)
-    expect(title.text()).toBe('Defects')
-    // the count line: the non-zero segments in lifecycle order
-    const line = w.find('[data-testid="registry-count-line"]')
-    expect(line.text()).toBe('2 open · 3 closed · 4 suggested · 2 muted')
+    // the pane head is TorPaneHeader level 1 (add-ui-page-anatomy task
+    // 2.B): the h1 "Defects" at the primitive's md/600 rule (L27: no hand
+    // .rl-title rule), the two rows (top row, then the title row)
+    const head = w.findComponent(TorPaneHeader)
+    expect(head.exists()).toBe(true)
+    expect(head.props('level')).toBe(1)
+    expect(head.find('h1.tor-pane-header-title').text()).toBe('Defects')
+    expect(w.find('.rl-title').exists()).toBe(false)
+    expect(head.find('.tor-pane-header-top').exists()).toBe(true)
+    expect(head.find('.tor-pane-header-titlerow').exists()).toBe(true)
+    // the count line: the total first, then the non-zero segments in
+    // lifecycle order (design 5), through the header's count and meta
+    // (L34); TorMetaLine's separators are elements, the text has no room
+    const line = w.find('[data-testid="tor-pane-header-count"]')
+    expect(line.text()).toBe('11 defects·2 open·3 closed·4 suggested·2 muted')
     // the canvas h1 + subtitle are GONE (the page starts at the pane)
     expect(w.find('.def-head').exists()).toBe(false)
     expect(w.text()).not.toContain('One registry: defects, triage suggestions and mutes')
@@ -280,11 +290,84 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
     routeName.value = undefined
   })
 
-  it('the explainer moved: the empty state carries it when no filter is active', async () => {
+  it('the explainer moved: the empty state is ONE guidance sentence; the explainer itself lives in the ? sheet (D12: TorEmptyState, L35)', async () => {
     mockApi({ open: [], closed: [], queue: [], mutes: [] })
     const w = await mountDefects()
-    expect(w.find('[data-testid="defect-lane-explainer"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-lane-empty"]').text()).toContain('Nothing here yet')
+    // ONE TorEmptyState per page (the lane's), no prose empty paragraph
+    const state = w.find('[data-testid="defect-lane-empty"]')
+    expect(state.exists()).toBe(true)
+    expect(state.find('img.watermark').exists()).toBe(true)
+    expect(w.find('[data-testid="defect-lane-explainer"]').exists()).toBe(false)
+    expect(w.find('p.lane-explainer').exists()).toBe(false)
+    // the copy ruling: "No defects yet" (design 5); the hint is the ONE
+    // guidance sentence (the TorEmptyState chapter: what to DO next,
+    // once; the UI review's P1-3: the three-sentence explainer ran six
+    // lines at 390 and rides the ? sheet alone)
+    expect(state.find('.state-title').text()).toBe('No defects yet')
+    const hint = state.find('.state-hint').text()
+    expect(hint).toBe('Defects appear when a suggestion is confirmed, mutes when cases are muted.')
+    expect(hint.match(/[.?!](\s|$)/g)).toHaveLength(1)
+    expect(w.text()).not.toContain('One registry: defects, triage suggestions and mutes')
+    expect(w.text()).not.toContain('Nothing here yet')
+    w.unmount()
+  })
+
+  it('a filtered MISS is never titled like an empty registry: "No matching rows" under a search, a filter, a category or the override toggle (P1-3)', async () => {
+    mockApi({ open: [], closed: [], queue: [], mutes: [] })
+    for (const query of [
+      { q: 'card' },
+      { filter: 'title~=card' },
+      { cat: 'product' },
+      { match: 'override' },
+    ]) {
+      routeQuery.value = { ...query }
+      const w = await mountDefects()
+      const state = w.find('[data-testid="defect-lane-empty"]')
+      expect(state.exists(), JSON.stringify(query)).toBe(true)
+      expect(state.find('.state-title').text(), JSON.stringify(query)).toBe('No matching rows')
+      expect(state.find('.state-hint').text()).toMatch(/^No rows match the (search|filter|filters)\.$/)
+      w.unmount()
+    }
+    routeQuery.value = {}
+  })
+
+  it('the right pane\'s Overview is SILENT while the registry is empty: its head and facts line only, no second empty state (P1-3)', async () => {
+    mockApi({ open: [], closed: [], queue: [], mutes: [] })
+    const w = await mountDefects()
+    const overview = w.find('[data-testid="defects-overview"]')
+    expect(overview.exists()).toBe(true)
+    // the pane head (TorPaneHeader level 2) and the facts line stay
+    expect(overview.find('h2.tor-pane-header-title').text()).toBe('Overview')
+    expect(overview.find('[aria-label="Defect counts"]').exists()).toBe(true)
+    // no watermark, no "No defects yet" under the lane's own state, no sections
+    expect(overview.find('img.watermark').exists()).toBe(false)
+    expect(overview.text()).not.toContain('No defects yet')
+    expect(overview.findAllComponents({ name: 'TorEmptyState' })).toHaveLength(0)
+    expect(overview.findAll('.tor-section')).toHaveLength(0)
+    // the page holds exactly ONE empty state: the lane's
+    expect(w.findAll('[data-testid="defect-lane-empty"]')).toHaveLength(1)
+    expect(w.findAll('img.watermark')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('a failed load shows NO Overview: all zeros under an outage read as a registry with nothing in it (P1-4)', async () => {
+    // the list feeds fail; every other call answers as usual (the
+    // view's other fetchers are not this test's subject)
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: { method?: string }) => {
+      const method = o?.method ?? 'GET'
+      if (method === 'GET' && /\/(defects|triage\/queue|mutes)$/.test(path))
+        return Promise.reject(new Error('server unreachable'))
+      return healthy(path, o)
+    })
+    const w = await mountDefects()
+    // the lane shows the error state with its Retry; the right pane
+    // holds no Overview (it used to render zeros and "No defects yet"
+    // whatever the error)
+    expect(w.find('[data-testid="defect-lane-empty"]').exists()).toBe(false)
+    expect(w.find('[data-testid="defects-overview"]').exists()).toBe(false)
+    expect(w.find('[data-testid="defect-detail-scroll"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('No defects yet')
     w.unmount()
   })
 
@@ -391,17 +474,19 @@ describe('FX-3 M1: the flush frame (the parity pair is the gate)', () => {
 
 describe('FX-3 M11: flat rows keep the 8px indent, the checkbox is an overlay', () => {
   it('the row CSS: the flat mark is an absolute 20px overlay; grouped rows keep the reserved slot', () => {
+    // the row root is TorListRow's (add-ui-page-anatomy task 2.B): the
+    // host's class on it is .reg-row
     const css = RegistryRowRaw.slice(RegistryRowRaw.indexOf('<style'))
     // the overlay: the mark reserves nothing at depth 0 (left matches
     // the 8px depth-0 inline padding, the icon slot's start)
-    expect(css).toMatch(/\.row\.flat \.mark \{[^}]*position: absolute;/s)
-    expect(css).toMatch(/\.row\.flat \.mark \{[^}]*width: 20px;/s)
+    expect(css).toMatch(/\.reg-row\.flat \.mark \{[^}]*position: absolute;/s)
+    expect(css).toMatch(/\.reg-row\.flat \.mark \{[^}]*width: 20px;/s)
     // the reserved 22px column stays for grouped rows: their titles
     // align under the group heads
     expect(css).toMatch(/\.mark \{[^}]*width: 22px;/s)
     // the icon hides only while ITS overlay checkbox shows (a mute's
     // icon never disappears)
-    expect(css).toMatch(/\.row\.flat\.pick:hover \.sicon,[^}]*visibility: hidden;/s)
+    expect(css).toMatch(/\.reg-row\.flat\.pick:hover \.sicon,[^}]*visibility: hidden;/s)
   })
 
   it('flat rows carry the overlay classes; rows under a group keep the reserved anatomy', async () => {
@@ -438,16 +523,21 @@ describe('FX-3 M11: flat rows keep the 8px indent, the checkbox is an overlay', 
 describe('R6: the report filter order (search → quick row → chips)', () => {
   it('the DOM order is search, quick row, then the chips; the Queue chip reads Suggested (X2)', async () => {
     const w = await mountDefects()
+    // the cluster is TorFilterBar: the search slot (the ONE TorFilter),
+    // then the quick slot, then the status slot (the report's order)
     const controls = w.find('.rl-controls')
-    const order = [
-      controls.find('.rl-search').exists(),
-      controls.find('.rl-quick').exists(),
-      controls.find('.chiprow').exists(),
-    ]
-    expect(order).toEqual([true, true, true])
-    const searchAt = controls.element.innerHTML.indexOf('defect-search')
-    const quickAt = controls.element.innerHTML.indexOf('registry-category')
-    const chipsAt = controls.element.innerHTML.indexOf('registry-chips')
+    // (the `tor-filter-bar` testid is TorFilter's own inner bar; the
+    // TorFilterBar primitive carries no testid: the lane's class finds it)
+    const bar = controls.find('.rl-filterbar')
+    expect(bar.exists()).toBe(true)
+    expect(bar.find('[role="search"] [data-testid="tor-filter"]').exists()).toBe(true)
+    expect(bar.find('.tor-filter-bar-quick .rl-quick').exists()).toBe(true)
+    expect(bar.find('.tor-filter-bar-status .chiprow').exists()).toBe(true)
+    const html = controls.element.innerHTML
+    const searchAt = html.indexOf('tor-filter-bar-search')
+    const quickAt = html.indexOf('tor-filter-bar-quick')
+    const chipsAt = html.indexOf('tor-filter-bar-status')
+    expect(searchAt).toBeGreaterThanOrEqual(0)
     expect(searchAt).toBeLessThan(quickAt)
     expect(quickAt).toBeLessThan(chipsAt)
     // X2: the chip names what the triager acts on (the URL key stays queue)
@@ -634,11 +724,19 @@ describe('R8: the List|Table toggle lives in the ⋯ menu', () => {
 // ── R5 + R13 + the advisor's fit mitigations (CSS-pinned) ───────────────────
 
 describe("R5/R13: the two-line row anatomy (fix-defect-list-ux: the owner's asks 1+2)", () => {
-  it('the row CSS: 52px two lines at desktop, the title slot keeps its width, no 40px count minimum', () => {
+  it('the row height is the primitive\'s tall variant (52px, 44px at 640), the host sets none, the title slot keeps its width, no 40px count minimum', () => {
     const css = RegistryRowRaw.slice(RegistryRowRaw.indexOf('<style'))
-    // the two-lane anatomy (the owner's ask 1): 52px = the badge +
-    // facts line, the title line, rhythm — still one tree row
-    expect(css).toContain('min-height: 52px')
+    // the two-lane anatomy (the owner's ask 1) on TorListRow: the host
+    // binds the tall variant and declares NO height of its own (the
+    // task's grep: a min-height in RegistryRow.vue finds nothing; L30's
+    // CSS arm); the PRIMITIVE owns 52px and 44px at 640 and below
+    expect(RegistryRowRaw).toContain('variant="tall"')
+    expect(RegistryRowRaw).not.toContain('min-height')
+    const prim = TorListRowRaw.slice(TorListRowRaw.indexOf('<style'))
+    expect(prim).toMatch(/\.tor-list-row\.tor-list-row-tall \{[^}]*min-height: 52px;/s)
+    const compactPrim = prim.indexOf('@media (max-width: 640px)')
+    expect(compactPrim).toBeGreaterThan(0)
+    expect(prim.slice(compactPrim)).toMatch(/\.tor-list-row\.tor-list-row-tall \{[^}]*min-height: 44px;/s)
     // the clamp is COMPACT-ONLY (≤640: titles wrap to 2 lines there);
     // the desktop anatomy stays a single unclamped line — assert it
     // by cutting the css at the compact tier block
@@ -646,14 +744,18 @@ describe("R5/R13: the two-line row anatomy (fix-defect-list-ux: the owner's asks
     expect(compactAt).toBeGreaterThan(0)
     expect(css.slice(0, compactAt)).not.toContain('-webkit-line-clamp')
     expect(css.slice(compactAt)).toContain('-webkit-line-clamp: 2')
-    // the open button (both lines) is the ONE flexible element
-    // (min-width: 0) — nothing else claims a minimum width
-    expect(css).toContain('flex: 1 1 auto;\n  min-width: 0')
+    // the facts are line 1's flexible element (min-width: 0) through
+    // the host's :deep on the primitive's meta part: nothing else
+    // claims a minimum width
+    expect(css).toMatch(/\.reg-row :deep\(\.tor-list-row-meta\) \{[^}]*flex: 1 1 auto;\n {2}min-width: 0;/s)
     expect(css).not.toContain('min-width: 40px')
     // the selected row wears the ONE shared list-activation class
-    // (the owner's ask 2: the test-selection law) — the private band
-    // + ring variant is GONE from this file (it lives once, base.css)
-    expect(RegistryRowRaw).toContain("'tor-row-on': current")
+    // through the primitive's `selected` prop (the owner's ask 2: the
+    // test-selection law; the band lives once, base.css, painted by
+    // ui/TorListRow): the private band + ring variant is GONE here
+    expect(RegistryRowRaw).toContain(':selected="current"')
+    // (the comments may name the band; no RULE does)
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toContain('tor-row-on')
     expect(css).not.toContain('--tor-row-selected')
     expect(css).not.toContain('inset 0 0 0 1.5px')
     // NO selection weight bump (review fix round 2): the law's source
@@ -1026,7 +1128,9 @@ describe('the cheap minors (folded)', () => {
     // a search fires a reload; 'expected' keeps the two fingerprint
     // suggestions (the Suggested group returns with 2 rows)
     vi.useFakeTimers()
-    await w.find('[data-testid="defect-search-input"]').setValue('expected')
+    const input = w.find('[data-testid="filter-input"]')
+    await input.setValue('expected')
+    await input.trigger('keydown', { key: 'Enter' })
     vi.advanceTimersByTime(300)
     await flushPromises()
     vi.useRealTimers()

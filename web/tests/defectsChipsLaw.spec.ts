@@ -105,7 +105,15 @@ beforeEach(() => {
     if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env(mutes))
     if (path.endsWith('/defects/timeline') && method === 'GET') return Promise.resolve({ data: {} })
     if (path.endsWith('/defects') && method === 'GET') {
-      const q = typeof p.q === 'string' ? p.q : undefined
+      // the one bar's words ride the feeds as `title~=` terms (the same
+      // predicate ?q= applies; add-ui-page-anatomy task 2.B), so the mock
+      // reads either spelling as the search's word
+      const q =
+        typeof p.q === 'string'
+          ? p.q
+          : typeof p.filter === 'string'
+            ? (/^title~=(.+)$/.exec(p.filter)?.[1] ?? undefined)
+            : undefined
       if (p.state === 'open') return Promise.resolve(env(q ? searchedOpen : openDefects, q ? OPEN_SEARCHED : OPEN_WHOLE))
       if (p.state === 'closed') return Promise.resolve(env(q ? [] : closedDefects, q ? 0 : CLOSED_WHOLE))
       return Promise.reject(new Error(`unmocked defects state ${String(p.state)}`))
@@ -172,7 +180,11 @@ describe('the whole-set chip law, live (MUST 1: the search never moves a badge)'
       four.reduce((a, b) => a + b, 0),
     )
     // the count line carries the same whole-set numbers
-    expect(w.find('[data-testid="registry-count-line"]').text()).toBe('2 open · 3 closed · 4 suggested · 2 muted')
+    // the count line (through the pane header's count and meta, L34):
+    // the total first, then the breakdown (design 5)
+    // TorMetaLine separates the facts with its own element: the text
+    // reads "11 defects·2 open·…", the separator's room is CSS
+    expect(w.find('[data-testid="tor-pane-header-count"]').text()).toBe('11 defects·2 open·3 closed·4 suggested·2 muted')
     // the request shapes: the two limit-1 count fetches exist and
     // carry NO q (whole-set truth, never a searched count)
     const mounted = callsSince(0)
@@ -190,15 +202,18 @@ describe('the whole-set chip law, live (MUST 1: the search never moves a badge)'
     w.unmount()
   })
 
-  it('a typed search narrows the ROW feeds (they carry q) but the count fetches and every badge stay whole-set', async () => {
+  it('a typed search narrows the ROW feeds (they carry the title~= term) but the count fetches and every badge stay whole-set', async () => {
     const w = await mountDefects()
     const before = ['open', 'closed', 'queue', 'muted'].map((c) => badgeOf(w, c))
     expect(before).toEqual(['2', '3', '4', '2'])
     const mountedCalls = apiMock.mock.calls.length
 
-    // type a search; flush the 300ms debounce
+    // type the word into the ONE bar and commit it (Enter: the rawGrammar
+    // maps the bare word to its own title~= chip); flush the 300ms debounce
     vi.useFakeTimers()
-    await w.find('[data-testid="defect-search-input"]').setValue('login')
+    const input = w.find('[data-testid="filter-input"]')
+    await input.setValue('login')
+    await input.trigger('keydown', { key: 'Enter' })
     vi.advanceTimersByTime(300)
     await flushPromises()
     vi.useRealTimers()
@@ -207,7 +222,7 @@ describe('the whole-set chip law, live (MUST 1: the search never moves a badge)'
     // the badges NEVER move: whole-set numbers under an active search
     expect(['open', 'closed', 'queue', 'muted'].map((c) => badgeOf(w, c))).toEqual(before)
     expect(Number(w.find('[data-testid="status-total"] .chipbadge').text())).toBe(11)
-    expect(w.find('[data-testid="registry-count-line"]').text()).toBe('2 open · 3 closed · 4 suggested · 2 muted')
+    expect(w.find('[data-testid="tor-pane-header-count"]').text()).toBe('11 defects·2 open·3 closed·4 suggested·2 muted')
 
     // the reload really happened and its shapes are the law:
     const reload = callsSince(mountedCalls)
@@ -220,9 +235,13 @@ describe('the whole-set chip law, live (MUST 1: the search never moves a badge)'
     expect(closedCount).toBeTruthy()
     expect(openCount!.params.q).toBeUndefined()
     expect(closedCount!.params.q).toBeUndefined()
-    // 2. the ROW feeds DO carry q (the list narrows server-side)
-    expect(rowFeedOf(reload, 'open', 30)!.params.q).toBe('login')
-    expect(rowFeedOf(reload, 'closed', 60)!.params.q).toBe('login')
+    expect(openCount!.params.filter).toBeUndefined()
+    expect(closedCount!.params.filter).toBeUndefined()
+    // 2. the ROW feeds DO carry the word as a title~= term (the list
+    //    narrows server-side by the same predicate ?q= applies)
+    expect(rowFeedOf(reload, 'open', 30)!.params.q).toBeUndefined()
+    expect(rowFeedOf(reload, 'open', 30)!.params.filter).toBe('title~=login')
+    expect(rowFeedOf(reload, 'closed', 60)!.params.filter).toBe('title~=login')
     // 3. the list narrowed to the searched server set (the searched
     //    totals differ from the whole set, so the badges above are not
     //    vacuous): d-new stays, d-known does not return

@@ -19,9 +19,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { NSelect } from 'naive-ui'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import DefectView from '@/components/defects/DefectView.vue'
 import type { Mute } from '@/api/types'
 import type { SignatureDefect } from '@/components/defects/signature'
+
+/** the Overview tab's source (vitest stubs SFC styles: read the bytes
+ *  off disk, the scrollLaw.spec precedent) */
+const OverviewTabRaw = readFileSync(
+  join(import.meta.dirname, '..', 'src', 'components', 'defects', 'tabs', 'OverviewTab.vue'),
+  'utf8',
+)
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -698,6 +707,82 @@ describe('the Overview (A6 result links + the latest failure)', () => {
     const wrapper = await mountDetail()
     expect(wrapper.find('[data-testid="overview-mutes-summary"]').text()).toBe('2 test cases muted until fixed')
     wrapper.unmount()
+  })
+
+  it('D7 (the fix round, P1-1): every Overview section is a TorSection, one heading case, named by its heading', async () => {
+    const wrapper = await mountDetail()
+    const tab = wrapper.find('[data-testid="detail-tab-panel-overview"]')
+    const titles = tab.findAll('h3.tor-section-title').map((h) => h.find('.tor-section-label').text())
+    expect(titles.slice(0, 2)).toEqual(['Lifecycle', 'Latest failure'])
+    expect(titles.slice(3)).toEqual(['Provenance', 'Closes when', 'Signature', 'Links'])
+    // the timeline's title is its own two-number sentence (M3's law)
+    expect(titles[2]).toMatch(/^Last \d+ runs?, \d+ with this defect$/)
+    // no host heading survives: no h2, no h3 outside the primitive
+    expect(tab.findAll('h2')).toHaveLength(0)
+    expect(tab.findAll('h3:not(.tor-section-title)')).toHaveLength(0)
+    expect(tab.findAll('.ov-h')).toHaveLength(0)
+    // each section is named for assistive tech by its heading
+    const sections = tab.findAll('section.tor-section')
+    expect(sections).toHaveLength(7)
+    for (const s of sections) expect(s.attributes('aria-labelledby')).toBe(s.find('h3').attributes('id'))
+    // the section rhythm is the primitive's: no host gap rule on the grid
+    const css = OverviewTabRaw.slice(OverviewTabRaw.indexOf('<style scoped>'))
+    expect(css).toMatch(/\.ov \{[^}]*gap: 0;/)
+    wrapper.unmount()
+  })
+
+  it('P1-2 (the fix round): the Provenance no-ends note stands OUTSIDE the dl, as its sibling', async () => {
+    // no enriched ends: both limit-1 fetches answer empty, no embedded
+    // occurrences either (the defect carries none)
+    detailOver = { occurrences: [] }
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string | number> }) => {
+      if (path.endsWith('/occurrences') && Number(opts?.params?.limit) === 1) return Promise.resolve({ data: [] })
+      return healthy(path, opts)
+    })
+    const wrapper = await mountDetail()
+    const prov = wrapper.find('[data-testid="overview-provenance"]')
+    expect(prov.find('dl.ov-ends').exists()).toBe(true)
+    // invalid HTML retired: a p inside a dl is gone (it also landed in
+    // the 140px label column and wrapped onto three lines)
+    expect(prov.find('dl p').exists()).toBe(false)
+    expect(prov.find('dl.ov-ends + p.ov-note').text()).toBe('No retained occurrences for this defect.')
+    wrapper.unmount()
+  })
+
+  it('P1-1 (the fix round): the Links count is the section\u2019s own count badge, nothing at 0, no Counter island', async () => {
+    /** the old head counter was a PreactIsland rendering a bare figure;
+     *  TorIcon rides an island too (the package's SvgIcon), so the
+     *  read is "an island whose text is a bare number" */
+    const counters = (scope: ReturnType<typeof none.find>) =>
+      scope.findAll('.preact-island').filter((i) => /^\d+$/.test(i.text().trim()))
+    const none = await mountDetail()
+    const linksSection = () => none.find('[data-testid="overview-links"]')
+    expect(linksSection().find('h3.tor-section-title').text()).toBe('Links')
+    expect(linksSection().find('[data-testid="tor-section-count"]').exists()).toBe(false)
+    expect(counters(linksSection())).toHaveLength(0)
+    none.unmount()
+    // the typed links ride the view's own /extlinks feed (one open and
+    // one closed issue: the count law counts open issue-type only)
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string | number> }) => {
+      if (path.endsWith('/extlinks') && (opts?.method ?? 'GET') === 'GET')
+        return Promise.resolve({
+          data: {
+            links: [
+              { id: 'lnk_open', typeKey: 'issue', state: 'open', url: 'https://github.com/a/b/issues/1', ref: 'a/b#1' },
+              { id: 'lnk_closed', typeKey: 'issue', state: 'closed', url: 'https://github.com/a/b/issues/2', ref: 'a/b#2' },
+            ],
+            types: [{ key: 'issue', label: 'Issue', icon: 'link', hasState: true }],
+          },
+        })
+      return healthy(path, opts)
+    })
+    const some = await mountDetail()
+    const sec = some.find('[data-testid="overview-links"]')
+    expect(sec.find('[data-testid="tor-section-count"]').text()).toBe('1')
+    expect(counters(sec)).toHaveLength(0)
+    some.unmount()
   })
 })
 

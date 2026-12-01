@@ -15,6 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import DismissSuggestionAsk from '@/components/defects/DismissSuggestionAsk.vue'
 import SuggestionOverview from '@/components/defects/tabs/SuggestionOverview.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
@@ -26,6 +27,20 @@ import { shortId } from '@/lib/entityId'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+/** THE MOUNT INSTALLS A ROUTER (fix-web-red-set design 3, the cluster T
+ *  cause, errors 7 and 8's sibling): SuggestionOverview renders
+ *  ResultErrorBlock -> TracebackView, whose setup calls useOverlayRoute,
+ *  and that reads route.query at once; useRoute() is undefined under a
+ *  mount with no router. A memory router with one catch-all route is
+ *  the product's truth (a composable that reads the route is lawful
+ *  under a router the app always installs); the product is untouched. */
+function testRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', name: 'test', component: { template: '<i />' } }],
+  })
+}
 
 const baseSuggestion: TriageSuggestion = {
   id: 'sug_01M7XRVC2FJZRSXH6BEFT4F2YH',
@@ -186,27 +201,18 @@ describe('SuggestionOverview (the sticky dismiss ledger + the reopen)', () => {
   function mountOverview(s: Partial<TriageSuggestion>) {
     return mount(SuggestionOverview, {
       props: { project: 'p1', suggestion: { ...baseSuggestion, ...s } as SignatureSuggestion },
+      global: { plugins: [testRouter()] },
     })
   }
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 100):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('shows the quiet counter and the until rule on a dismissed row', () => {
+  it('shows the quiet counter and the until rule on a dismissed row', () => {
     const w = mountOverview({ state: 'dismissed', dismissedSeen: 4, dismissedUntil: 1893456000000 })
     const ledger = w.find('[data-testid="suggestion-quiet-ledger"]').text()
     expect(ledger).toContain('resurfaces after')
     expect(ledger).toContain('4 quiet failures since dismissal')
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 101):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('states the indefinite rule and offers the reopen verb', async () => {
+  it('states the indefinite rule and offers the reopen verb', async () => {
     const w = mountOverview({ state: 'dismissed', dismissedSeen: 2 })
     expect(w.find('[data-testid="suggestion-quiet-ledger"]').text()).toContain('until reopened')
     nextResolve({ data: baseSuggestion })
@@ -218,12 +224,7 @@ describe('SuggestionOverview (the sticky dismiss ledger + the reopen)', () => {
     expect(w.emitted('changed')).toBeTruthy()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 102):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('renders the split lineage and the fold redirect', () => {
+  it('renders the split lineage and the fold redirect', () => {
     const w = mountOverview({
       state: 'open',
       splitFromDefect: 'dfc_01M7XRVC02DRKHN6N2J471Q0NB',
@@ -297,6 +298,7 @@ describe('SignatureTab claimed shapes (the fingerprint registry)', () => {
         mergeHint: 0,
       },
       global: {
+        plugins: [testRouter()],
         stubs: { PreactIsland: true, PatternEditor: true, RegexField: true, RegexHelper: true, teleport: true },
       },
     })
@@ -316,12 +318,7 @@ describe('SignatureTab claimed shapes (the fingerprint registry)', () => {
     ],
   }
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 103):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('lists the claimed shapes with provenance (never the defect’s own)', async () => {
+  it('lists the claimed shapes with provenance (never the defect’s own)', async () => {
     nextResolve(claimsAnswer)
     const w = mountTab()
     await flushPromises()
@@ -332,12 +329,7 @@ describe('SignatureTab claimed shapes (the fingerprint registry)', () => {
     await evidence('signature-tab-claims', w.find('[data-testid="signature-fingerprint-claims"]').html())
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 104):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: TypeError: Cannot read properties of undefined (reading 'query'), cluster T
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('removes a claim through the two-step verb and reports the split', async () => {
+  it('removes a claim through the two-step verb and reports the split', async () => {
     nextResolve(claimsAnswer)
     const w = mountTab()
     await flushPromises()

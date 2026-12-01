@@ -437,15 +437,20 @@ describe('m9: the Closes-when select binds the project default option', () => {
   })
 })
 
-// ── m10: one-column select scrolls the detail into view ───────────────
+// ── m10 RETIRED (openspec add-ui-page-anatomy R-U1): the one-column
+//    stack of the detail at the narrow tier is gone; the detail is the
+//    sheet over the list at every tier below 1024, so no scroll-into-view
+//    of a stacked detail pane fires. The compact-sheet spec carries the
+//    sheet's own laws (defectsCompactSheet.spec.ts, "NARROW opens the
+//    SHEET over the list"). ─────────────────────────────────────────
 
-describe('m10: one-column mode scrolls the detail into view on select', () => {
+describe('m10 retired: no scroll-into-view of a detail at any tier (R-U1)', () => {
   beforeEach(() => {
-    // jsdom has no scrollIntoView; the component feature-checks it
+    // jsdom has no scrollIntoView; the feature check would find it
     Element.prototype.scrollIntoView = vi.fn()
   })
 
-  it('a fresh selection at the NARROW tier (641–1023) scrolls the detail in, motion-safe', async () => {
+  it('a fresh selection at the NARROW tier (641–1023) opens the sheet and never scrolls a pane', async () => {
     const restore = stubMatchMedia({ '(min-width: 641px) and (max-width: 1023px)': true })
     const w = await mountDefects()
     const scroll = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
@@ -453,27 +458,22 @@ describe('m10: one-column mode scrolls the detail into view on select', () => {
     await w.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
     await nextTick()
-    expect(scroll).toHaveBeenCalledTimes(1)
-    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' })
+    expect(scroll).not.toHaveBeenCalled()
+    // the detail is the sheet's payload, never a stacked pane
+    expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(false)
     w.unmount()
     restore()
   })
 
-  it('reduced motion scrolls instantly; wide viewports never scroll', async () => {
+  it('reduced motion and wide viewports never scroll either', async () => {
     const restore = stubMatchMedia({
-      '(min-width: 641px) and (max-width: 1023px)': true,
+      '(min-width: 641px) and (max-width: 1023px)': false,
       '(prefers-reduced-motion: reduce)': true,
     })
     const w = await mountDefects()
     const scroll = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
     scroll.mockClear()
     await w.find('[data-defect="d1"] .dopen').trigger('click')
-    await flushPromises()
-    await nextTick()
-    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
-    // row-to-row switches do not re-scroll (the pane is already seen)
-    scroll.mockClear()
-    await w.find('[data-suggestion="sug-plain"] .dopen').trigger('click')
     await flushPromises()
     await nextTick()
     expect(scroll).not.toHaveBeenCalled()
@@ -497,13 +497,14 @@ describe('m10: one-column mode scrolls the detail into view on select', () => {
 describe('m11: selection stays neutral (a green label on a failed row reads passed)', () => {
   it('the selected row pins its label to text-primary under hover and focus (both anatomies)', () => {
     const css = src('components/defects/RegistryRow.vue')
-    expect(css).toContain('.row.on .dopen:hover .dname')
-    expect(css).toContain('.row.on .dopen:focus-visible .dname')
+    // the list row is TorListRow's (add-ui-page-anatomy task 2.B): the
+    // open verb is stretched over the row, so the selected row's
+    // neutral label is ONE rule on the row, hover and focus alike
+    expect(css).toContain('.reg-row.on .dname')
     expect(css).toContain('.reg tbody tr.on .dopen:hover .dname')
     // every one of those guards resolves to the neutral primary text
     for (const sel of [
-      '.row.on .dopen:hover .dname',
-      '.row.on .dopen:focus-visible .dname',
+      '.reg-row.on .dname',
       '.reg tbody tr.on .dopen:hover .dname',
     ]) {
       const i = css.indexOf(sel)
@@ -512,5 +513,60 @@ describe('m11: selection stays neutral (a green label on a failed row reads pass
       expect(block, sel).toContain('color: var(--color-text-primary)')
       expect(block, sel).not.toContain('link-text')
     }
+  })
+})
+
+// ── the anatomy fix round (add-ui-page-anatomy task 2.B, the UI review's
+//    P1-6 and the P2s): source laws jsdom cannot see ────────────────────
+
+describe('the fix round: the bar\\u2019s promise and the two P2 geometry pins', () => {
+  it('P1-6: the placeholder leads with the promise, its tokens are field forms the bar accepts (source law)', () => {
+    const tmpl = src('components/defects/RegistryLane.vue').split('<template>')[1]!
+    const at = tmpl.indexOf('placeholder="Search defects:')
+    const line = tmpl.slice(at, tmpl.indexOf('\n', at))
+    expect(line).toBe(
+      'placeholder="Search defects: words (titles, messages, test cases), status==known, category==product"',
+    )
+    // the promise leads: the words and what they match sit before any
+    // token example (a 368px pane and 390 truncate what follows); no
+    // `field:value` form the hook would map to a title term, no value
+    // outside the closed vocabularies
+    const text = line.slice('placeholder="'.length, -1)
+    expect(text.startsWith('Search defects: words (titles, messages, test cases), ')).toBe(true)
+    expect(text.indexOf('words (titles, messages, test cases)')).toBeLessThan(text.indexOf('status==known'))
+    expect(line).not.toMatch(/\w+:\w/)
+    expect(line).not.toContain('status==open')
+    // the full label keeps the whole promise
+    expect(tmpl).toContain('label="Search defects (words match titles, messages and test cases; tokens match the defect fields)"')
+  })
+
+  it('P2-2: the two Overview verbs hug their text at the section\\u2019s left edge (align-self, source law)', () => {
+    const css = src('components/defects/tabs/OverviewTab.vue')
+    const i = css.indexOf('.ov-signature-link {')
+    expect(i).toBeGreaterThan(-1)
+    const block = css.slice(i, css.indexOf('}', i))
+    expect(block).toContain('align-self: flex-start')
+    // the section body is a block (TorSection's), never a stretching flex column
+    expect(css).not.toMatch(/\.ov-sec \{[^}]*flex-direction:\s*column/)
+  })
+
+  it('P2-1: the right pane\\u2019s h2 hangs into the gutter by the primitive\\u2019s own inline padding, flush with the body (source law)', () => {
+    const css = src('components/defects/overview/DefectsOverview.vue')
+    const pane = css.slice(css.indexOf('.ov {'), css.indexOf('}', css.indexOf('.ov {')))
+    expect(pane).toContain('padding: var(--tor-space-4) var(--tor-space-5) var(--tor-space-6)')
+    const i = css.indexOf('.ov-head {')
+    expect(i).toBeGreaterThan(-1)
+    const block = css.slice(i, css.indexOf('}', i))
+    expect(block).toContain('margin-inline: calc(-1 * var(--tor-space-3))')
+    // the primitive itself is untouched: the reach never reaches into its rows
+    expect(css).not.toContain('tor-pane-header-titlerow')
+  })
+
+  it('P1-3: the Overview owns no empty state of its own (source law)', () => {
+    const sfc = src('components/defects/overview/DefectsOverview.vue')
+    expect(sfc).not.toContain('TorEmptyState')
+    const tmpl = sfc.slice(sfc.indexOf('<template>'))
+    expect(tmpl).not.toContain('No defects yet')
+    expect(tmpl).not.toContain('watermark')
   })
 })

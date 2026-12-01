@@ -288,7 +288,7 @@ export function breadthNumbers(p: CustomPatternPreview): string {
     bits.push(`${p.matched} past failure${p.matched === 1 ? '' : 's'} (${pct}%) look${p.matched === 1 ? 's' : ''} like this. Saving changes none of them; new matching failures route here.`)
     if (!p.needsConfirm && pct > 10) {
       bits.push(
-        `Above the 10% breadth line without a confirm ask: the project carries fewer than ${MIN_SAMPLE_FAILURES} failures, too little history for a percentage to mean anything — the confirm waits for more.`,
+        `Above the 10% breadth line without a confirm ask: the project carries fewer than ${MIN_SAMPLE_FAILURES} failures, too little history for a percentage to mean anything: the confirm waits for more.`,
       )
     }
     const moves: string[] = []

@@ -26,6 +26,7 @@ import { relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import { NSelect } from 'naive-ui'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import { safeHref } from '@/lib/safeUrl'
 import { shortId } from '@/lib/entityId'
 
@@ -423,18 +424,16 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
       </section>
     </div>
 
-    <!-- the empty state (teaches; the add bar above is the teal action) -->
-    <div
+    <!-- the empty state on TorEmptyState (add-ui-page-anatomy task 2.B,
+         D12/L35: the paragraph was the root's only child); it teaches:
+         the add bar above is the teal action. The testid stays -->
+    <TorEmptyState
       v-else
       class="lks-empty"
       data-testid="links-empty"
-    >
-      <p class="lks-empty-line">
-        No links yet. Paste a URL<template v-if="firstTrackerName">
-          , or create an issue in {{ firstTrackerName }}
-        </template>.
-      </p>
-    </div>
+      title="No links yet"
+      :hint="firstTrackerName ? `Paste a URL, or create an issue in ${firstTrackerName}.` : 'Paste a URL.'"
+    />
   </div>
 </template>
 
@@ -716,12 +715,6 @@ a.lks-ref:hover {
   cursor: default;
 }
 /* the empty state */
-.lks-empty {
-  padding: var(--tor-space-4) 0;
-}
-.lks-empty-line {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
+/* the empty state is TorEmptyState's (its own padding, watermark and
+ * copy rules): the host adds nothing */
 </style>

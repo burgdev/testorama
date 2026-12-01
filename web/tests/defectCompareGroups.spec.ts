@@ -388,35 +388,36 @@ describe('selection + the right pane', () => {
 // ── the base selector ──────────────────────────────────────────────────────────
 
 describe('the base selector (B3/S3: the endpoint stays authoritative, the trigger is the ONE anatomy)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 92):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('lists the loaded matches, marks the resolved base, pushes ?base=', async () => {
+  it('lists the loaded matches, marks the resolved base, pushes ?base=', async () => {
     const w = await mountView([envelope([sketchGroup()])])
     const btn = w.find('[data-testid="cmp-base-trigger"]')
     expect(btn.exists()).toBe(true)
     expect(btn.text()).toContain('RUN-DDDDDDD') // the resolved base, short-id form
     await btn.trigger('click') // open the unified popover
-    const opt = w.find('[data-testid="cmp-base-cr-fail2"]')
-    expect(opt.exists()).toBe(true)
-    await opt.trigger('click')
+    // the panel is TorPopover's: teleported into the layer's own
+    // container under body, OUTSIDE the wrapper (fix-web-red-set rows 92
+    // and 93's cause: the spec read the options inside the wrapper).
+    // The document is the document, as defectsFrameV3 reads its menus
+    const opt = document.querySelector<HTMLElement>('[data-testid="cmp-base-cr-fail2"]')
+    expect(opt).not.toBeNull()
+    opt!.click()
+    await flushPromises()
     expect(routerPush).toHaveBeenCalledWith(
       expect.objectContaining({ query: expect.objectContaining({ base: 'cr-fail2' }) }),
     )
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 93):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the Oldest default entry clears ?base', async () => {
+  it('the Oldest default entry clears ?base', async () => {
     route.query = { defect: 'd1', base: 'cr-base' }
     const w = await mountView([envelope([sketchGroup()])])
     await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
-    await w.find('[data-testid="cmp-base-oldest"]').trigger('click')
+    await flushPromises()
+    // the panel teleports into the layer's container under body (see
+    // the row above): the document reads it
+    const oldest = document.querySelector<HTMLElement>('[data-testid="cmp-base-oldest"]')
+    expect(oldest).not.toBeNull()
+    oldest!.click()
+    await flushPromises()
     const call = routerPush.mock.calls.at(-1)?.[0] as { query: Record<string, string> }
     expect(call.query.base).toBeUndefined()
   })

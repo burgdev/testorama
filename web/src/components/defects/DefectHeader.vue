@@ -31,6 +31,8 @@ import { relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import type { DefectTimelineTick, EffectiveResolution, Mute } from '@/api/types'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorEntityId from '@/components/ui/TorEntityId.vue'
+import type { EntityKind } from '@/lib/entityId'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import DefectLifecycleTrack from '@/components/defects/DefectLifecycleTrack.vue'
@@ -129,6 +131,16 @@ const crumbGroup = computed(() => stateGroup(glyphStatus.value))
 /** the title per kind: the defect title (renameable), the
  *  suggestion's message head (suggestionTitle — NEVER a bare id
  *  hash, the merge-stray law), the test case name */
+/** the subject's entity id for the title row's chip (D6): a defect is
+ *  DFC-, a suggestion SUG- (fix-suggestion-lifecycle S2 minted ids), a
+ *  mute's subject is its CASE-; nothing before the body lands */
+const entity = computed<{ id: string; kind: EntityKind } | null>(() => {
+  if (props.kind === 'defect') return props.defect?.id ? { id: props.defect.id, kind: 'defect' } : null
+  if (props.kind === 'suggestion') return props.suggestion?.id ? { id: props.suggestion.id, kind: 'suggestion' } : null
+  const caseId = props.mute?.caseId
+  return caseId ? { id: caseId, kind: 'case' } : null
+})
+
 const title = computed(() => {
   if (props.kind === 'defect') return props.defect?.title ?? ''
   if (props.kind === 'suggestion')
@@ -489,6 +501,18 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
     </div>
 
     <div class="dtitle-row">
+      <!-- D6 (the opus UX audit; add-ui-page-anatomy task 2.B): the
+           subject's entity id rides the title row as the TorEntityId chip
+           (prefix + last 7, the FULL id in its title: the display law,
+           AGENTS.md rule 7): a defect DFC-, a suggestion SUG-, a mute's
+           case CASE-; the detail header never showed one before -->
+      <TorEntityId
+        v-if="!editing && entity"
+        :id="entity.id"
+        :kind="entity.kind"
+        variant="chip"
+        class="dtitle-id"
+      />
       <template v-if="!editing">
         <!-- R10's heading law (the sweep's M9): the subject title is an
              h2 wearing the report's .rp-title 2-line clamp — a stray
@@ -954,6 +978,11 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   align-items: center;
   gap: var(--tor-space-1);
   min-width: 0;
+}
+/* the id chip leads the title row (D6): the 18px chip, its own hit
+ * area; never squeezes the title (flex: none) */
+.dtitle-id {
+  flex: none;
 }
 .dtitle-main {
   margin: 0;

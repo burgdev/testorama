@@ -22,7 +22,8 @@
  * derivation lives in defectOverview.ts (jsdom-testable).
  */
 import { computed } from 'vue'
-import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import DefectBars, { type BarPoint } from '@/components/defects/overview/DefectBars.vue'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import {
@@ -103,7 +104,11 @@ const plotCaption = computed(() => {
   return `Occurrences in the ${freq.value.length} most recent runs that fired, across ${set}.`
 })
 
-/** no defects anywhere: the teaching empty state (the one watermark) */
+/** no defects anywhere: the pane shows its head and its facts line
+ *  ONLY (the one empty state of the page is the registry's, beside
+ *  this pane: a second "No defects yet" with its watermark under the
+ *  lane's own read as two empty pages at the narrow tier, the UI
+ *  review's P1-3); the sections need rows, so they wait */
 const virgin = computed(
   () => props.openTotal === 0 && props.closedTotal === 0 && props.queueTotal === 0,
 )
@@ -114,9 +119,16 @@ const virgin = computed(
     class="ov"
     data-testid="defects-overview"
   >
-    <h2 class="ov-title">
-      Overview
-    </h2>
+    <!-- THE RIGHT PANE'S TITLE (add-ui-page-anatomy task 2.B): a
+         TorPaneHeader level 2, an h2 at the pane rule (md/600, never
+         larger than the page's h1 "Defects", never repeating its title
+         or count: the Workspace right-pane law); the hand .ov-title at
+         lg is gone (L27's .ov-title finding) -->
+    <TorPaneHeader
+      class="ov-head"
+      title="Overview"
+      :level="2"
+    />
     <p class="ov-sub">
       Every number opens the list it counts.
     </p>
@@ -199,20 +211,16 @@ const virgin = computed(
       </span>
     </div>
 
-    <TorEmptyState
-      v-if="virgin"
-      title="No defects yet"
-      hint="Confirm a failure-signature suggestion and it becomes a defect here."
-    />
-    <template v-else>
-      <section
+    <!-- the sections on TorSection (D7: one heading case, sm/600,
+         sentence case; the strip's verb is the aside action); both wait
+         for rows: a virgin registry shows the head and the facts line
+         only, no empty state of this pane's own (the UI review's P1-3) -->
+    <template v-if="!virgin">
+      <TorSection
         v-if="freq.length"
         class="ov-plot"
-        aria-label="Occurrences per run"
+        title="Occurrences per run"
       >
-        <h3 class="ov-h">
-          Occurrences per run
-        </h3>
         <DefectBars
           interactive
           :points="plotPoints"
@@ -227,16 +235,13 @@ const virgin = computed(
         >
           {{ plotCaption }}
         </p>
-      </section>
+      </TorSection>
 
-      <section
+      <TorSection
         class="ov-latest"
-        aria-label="Latest defects"
+        :title="lifecycle === 'open' ? 'Latest open defects' : 'Recently closed defects'"
       >
-        <div class="ov-sechead">
-          <h3 class="ov-h">
-            {{ lifecycle === 'open' ? 'Latest open defects' : 'Recently closed defects' }}
-          </h3>
+        <template #aside>
           <button
             type="button"
             class="ov-table"
@@ -245,7 +250,7 @@ const virgin = computed(
           >
             Show the table
           </button>
-        </div>
+        </template>
 
         <p
           v-if="!rows.length"
@@ -316,7 +321,7 @@ const virgin = computed(
         >
           {{ cappedNote }}.
         </p>
-      </section>
+      </TorSection>
     </template>
   </div>
 </template>
@@ -329,11 +334,16 @@ const virgin = computed(
   max-width: 72ch;
   padding: var(--tor-space-4) var(--tor-space-5) var(--tor-space-6);
 }
-.ov-title {
-  margin: 0;
-  font-size: var(--tor-text-lg);
-  font-weight: 600;
-  color: var(--color-text-primary);
+/* THE HEAD AND THE SECTIONS ARE THE PRIMITIVES' (TorPaneHeader level
+   2, TorSection): the host paints no title rule of its own (L27) */
+/* the head's title row carries the primitive's own 12px inline padding
+   (the report's titleblock, there to meet the list rows' inset); inside
+   this pane's 20px inset it pushed the h2 12px PAST the body's left
+   edge (the UI review's P2-1). The head hangs into the pane's gutter by
+   that padding, the tab strip's own bleed idiom, so the h2's first
+   glyph and the facts line share one x */
+.ov-head {
+  margin-inline: calc(-1 * var(--tor-space-3));
 }
 .ov-sub {
   margin: calc(-1 * var(--tor-space-2)) 0 0; /* tighten under the title */
@@ -403,24 +413,12 @@ const virgin = computed(
   flex-direction: column;
   gap: var(--tor-space-2);
 }
-.ov-h {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
 .ov-cap {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
 }
 
-.ov-sechead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
-}
 .ov-table {
   border: 0;
   background: none;

@@ -48,6 +48,10 @@ export interface MigratedView {
 export const MIGRATED_VIEWS: readonly MigratedView[] = [
   // lane P, step 2: the catch-all page, TorResourceState alone
   { path: 'web/src/views/NotFoundView.vue', rows: [] },
+  // lane B (add-ui-page-anatomy task 2.B): the Defects Workspace; its
+  // rows render through RegistryRow inside RegistryLane (the rows file
+  // L30's structural arm and L35's file prong read)
+  { path: 'web/src/views/DefectsView.vue', rows: ['web/src/components/defects/RegistryLane.vue'] },
 ]
 
 /**

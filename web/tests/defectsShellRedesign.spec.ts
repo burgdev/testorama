@@ -41,6 +41,7 @@ vi.mock('vue-router', async (importOriginal) => {
 })
 
 import DefectsView from '@/views/DefectsView.vue'
+import { usePrefsStore } from '@/stores/prefs'
 import { T1_HOLD_MS } from '@/composables/useDeferredAction'
 import { TIMELINE_IDS_CAP } from '@/components/defects/overview/defectOverview'
 import type { Defect, Mute, TriageSuggestion } from '@/api/types'
@@ -118,7 +119,9 @@ function mockApi(opts?: {
   apiMock.mockImplementation((path: string, o?: { method?: string; params?: Record<string, string>; body?: { ids?: string[] } }) => {
     const method = o?.method ?? 'GET'
     const state = o?.params?.state
-    const q = o?.params?.q
+    // the one bar's words ride the feeds as `title~=` terms (the same
+    // predicate ?q= applies); the mock reads either spelling
+    const q = o?.params?.q ?? (/^title~=(.+)$/.exec(String(o?.params?.filter ?? ''))?.[1] ?? undefined)
     if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions))
     if (path.endsWith('/defects/timeline') && method === 'GET') {
       // the real endpoint answers only for the ids it was fed
@@ -130,9 +133,12 @@ function mockApi(opts?: {
       return Promise.resolve({ data })
     }
     if (path.endsWith('/defects') && method === 'GET') {
-      if (state === 'closed') return Promise.resolve(env(closed, opts?.closedTotal))
-      const hits = q ? open.filter((d) => d.title.includes(q)) : open
-      return Promise.resolve(env(hits, opts?.openTotal))
+      // the server narrows EVERY defect feed by the word (title LIKE,
+      // the same predicate for ?q= and the title~= filter): the mock
+      // reads like it, so the client never has to filter a defect
+      const byWord = <T extends { title: string }>(rows: T[]) => (q ? rows.filter((d) => d.title.includes(q)) : rows)
+      if (state === 'closed') return Promise.resolve(env(byWord(closed), opts?.closedTotal))
+      return Promise.resolve(env(byWord(open), opts?.openTotal))
     }
     if (path.endsWith('/defects/bulk') && method === 'POST')
       return Promise.resolve({ data: { applied: o?.body?.ids?.length ?? 0, failed: 0 } })
@@ -164,9 +170,13 @@ afterEach(() => {
  *  close through a 120ms exit fade; settle before a reopen */
 const settle = (ms = 170) => new Promise((r) => setTimeout(r, ms))
 
-async function mountDefects() {
+async function mountDefects(opts: { rebootPrefs?: boolean } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
+  // the prefs engine's boot snapshot froze at import; a test that seeds
+  // a stored pick in localStorage re-points the store at its prepared
+  // world before the mount (the FrameV3 precedent)
+  if (opts.rebootPrefs) usePrefsStore().reboot()
   const wrapper = mount(DefectsView, {
     global: {
       plugins: [pinia],
@@ -214,10 +224,16 @@ describe('the 36px list rows (V3-A R5, the TreeNodeRow anatomy)', () => {
     // fix-defect-list-ux: the two-lane order is the owner's ask 1 — the
     // badge + facts lane, then the title lane (still one ellipsized
     // line, never a clamp)
-    const body = w.find('[data-defect="d1"] .dopen')
-    expect(body.find('.idc').exists()).toBe(true)
-    expect(body.find('.facts').exists()).toBe(true)
-    expect(body.find('.dname').exists()).toBe(true)
+    // the row is TorListRow's (add-ui-page-anatomy task 2.B): the
+    // parts are the primitive's lines, the open verb is stretched
+    // over the row from the title slot
+    const row = w.find('[data-defect="d1"]')
+    const lines = row.findAll('.tor-list-row-line')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]!.find('.idc').exists()).toBe(true)
+    expect(lines[0]!.find('.facts').exists()).toBe(true)
+    expect(lines[1]!.find('.dname').exists()).toBe(true)
+    expect(row.find('.dopen').exists()).toBe(true)
     w.unmount()
   })
 
@@ -485,11 +501,14 @@ describe('the right pane pager (A1: prev/next + n / total over the filtered list
 
   it('the pager follows the FILTERED list (search narrows the total)', async () => {
     const w = await mountDefects()
-    await w.find('[data-testid="defect-search-input"]').setValue('login')
+    // the word goes into the ONE bar and commits as a title~= chip
+    const input = w.find('[data-testid="filter-input"]')
+    await input.setValue('login')
+    await input.trigger('keydown', { key: 'Enter' })
     // the debounced reload lands the filtered page
     await vi.waitFor(async () => {
       await flushPromises()
-      expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects') && c[1]?.params?.q === 'login')).toBe(true)
+      expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects') && c[1]?.params?.filter === 'title~=login')).toBe(true)
     })
     await w.find('[data-defect="d1"] .dopen').trigger('click')
     await flushPromises()
@@ -603,18 +622,20 @@ describe('the split width on load (V3-A R3: the report px model, key tor.defects
   // live-only states noted for the record: the 240px/560px list bounds
   // and the container-query sparkline drop (<420px pane) need a real
   // layout engine — jsdom can only pin the clamp math itself
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 99):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '340' to be '560' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('clamps a saved out-of-bounds width on mount, exactly as a resize would', async () => {
+  it('clamps a saved out-of-bounds width on mount, exactly as a resize would', async () => {
     // 900px was savable at a wider window; in jsdom clientWidth is 0,
-    // so the bounds fall back to the 1200px model: max = 560.
+    // so the bounds fall back to the innerWidth model: max = 560.
     // The divider's aria-valuenow carries the clamped PX width (the
-    // v-bind CSS var itself needs a real style engine — live-only)
-    localStorage.setItem('tor.defects.listWidth', '900')
-    const w = await mountDefects()
+    // v-bind CSS var itself needs a real style engine; live-only).
+    // The stored pick is the DEVICE PREF `split.defects` in the prefs
+    // store's bucket (fix-web-red-set row 99's cause: the row seeded the
+    // legacy `tor.defects.listWidth` key, which the product no longer
+    // reads; the way the product stores it, as defectsFrameV3 does)
+    localStorage.setItem(
+      'testorama.prefs.v1:device',
+      JSON.stringify({ v: 1, values: { 'split.defects': 900 }, pending: {} }),
+    )
+    const w = await mountDefects({ rebootPrefs: true })
     expect(w.find('[data-testid="defects-split"]').attributes('aria-valuenow')).toBe('560')
     expect(w.find('[data-testid="defects-split"]').attributes('aria-valuemin')).toBe('240')
     w.unmount()

@@ -45,7 +45,7 @@ export interface PickerField {
 export type GroupKey =
   | 'saved' | 'status' | 'run' | 'milestone' | 'build' | 'executor'
   | 'env' | 'label' | 'result' | 'text' | 'case' | 'people'
-  | 'defect-status' | 'defect-category' | 'testcase' | 'testrun'
+  | 'title' | 'defect-status' | 'defect-category' | 'testcase' | 'testrun'
 
 export interface PickerGroup {
   key: GroupKey
@@ -61,7 +61,11 @@ export type FilterContext =
  * The defects context (fix-defects-surfaces) speaks the DEFECT
  * grammar (the /defects list's RSQL registry): status, category,
  * test case, test run — the registry's status pills stay the quick
- * shape, the builder carries the full dimensions. */
+ * shape, the builder carries the full dimensions. add-ui-page-anatomy
+ * task 2.B adds `title`, the one bar's own words: each bare word
+ * commits as a `title~=` chip through the lane's rawGrammar hook, and
+ * offered here that chip reads as a known field, never as a key "not
+ * defined in project settings". */
 const CONTEXT_GROUPS: Record<FilterContext, GroupKey[]> = {
   testruns: ['saved', 'status', 'run', 'milestone', 'build', 'executor', 'env'],
   dashboard: ['saved', 'status', 'run', 'milestone', 'build', 'executor', 'env'],
@@ -71,7 +75,7 @@ const CONTEXT_GROUPS: Record<FilterContext, GroupKey[]> = {
   'run-results': ['saved', 'label', 'result', 'text'],
   'run-history': ['milestone', 'build', 'executor', 'env', 'result'],
   compare: ['label', 'result'],
-  defects: ['saved', 'defect-status', 'defect-category', 'testcase', 'testrun'],
+  defects: ['saved', 'title', 'defect-status', 'defect-category', 'testcase', 'testrun'],
 }
 
 /** the context noun for copy ("Filter test runs") — fragments, no em dashes */
@@ -170,7 +174,12 @@ const BUILTINS: Partial<Record<GroupKey, BuiltinDef[]>> = {
   // RSQL registry — the five defect states and the four categories are
   // the schema's closed vocabularies (the server 400s on anything
   // else); testcase/testrun are free refs (ids a triager pastes or a
-  // link prefills, never a suggestion list).
+  // link prefills, never a suggestion list); title is the words' own
+  // field (add-ui-page-anatomy task 2.B: `title~=word`, the search's
+  // ?q= predicate as a term, ~= only on the server).
+  title: [
+    { key: 'title', name: 'title', kind: 'text' },
+  ],
   'defect-status': [
     { key: 'status', name: 'defect status', kind: 'enum', values: [{ value: 'new' }, { value: 'known' }, { value: 'fixed' }, { value: 'verified' }, { value: 'invalid' }] },
   ],
@@ -291,6 +300,7 @@ const GROUP_LABELS: Record<GroupKey, string> = {
   text: 'Text',
   case: 'Case',
   people: 'People',
+  title: 'Title',
   'defect-status': 'Status',
   'defect-category': 'Category',
   testcase: 'Test case',
@@ -300,7 +310,7 @@ const GROUP_LABELS: Record<GroupKey, string> = {
 export const GROUP_ORDER: GroupKey[] = [
   'saved', 'status', 'run', 'milestone', 'build', 'executor',
   'env', 'label', 'result', 'text', 'case', 'people',
-  'defect-status', 'defect-category', 'testcase', 'testrun',
+  'title', 'defect-status', 'defect-category', 'testcase', 'testrun',
 ]
 
 /** In result contexts (case-history, run-history, dashboard-results)

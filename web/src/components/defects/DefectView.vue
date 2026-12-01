@@ -56,6 +56,7 @@ import { migrateDetailTab } from '@/composables/useDefectsRoute'
 import { useScrollFades } from '@/composables/useScrollFades'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorResourceState from '@/components/ui/TorResourceState.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import DefectHeader from '@/components/defects/DefectHeader.vue'
 import DefectComparePicker from '@/components/defects/compare/DefectComparePicker.vue'
@@ -1652,17 +1653,16 @@ function openStandalone() {
         :data-testid="`detail-tab-panel-${activeTab}`"
       >
         <!-- the read-only Lifecycle track (§3.4): the path can be learned
-             without opening a menu; it is never an affordance -->
-        <section
+             without opening a menu; it is never an affordance. On
+             TorSection (D7, add-ui-page-anatomy task 2.B): the same one
+             heading case as the Overview tab's sections under it -->
+        <TorSection
           v-if="activeTab === 'overview' && kind === 'defect' && detail"
           class="ov-lifecycle"
-          aria-label="Lifecycle"
+          title="Lifecycle"
         >
-          <h2 class="ov-lifecycle-h">
-            Lifecycle
-          </h2>
           <DefectLifecycleTrack :state="detail.defect?.state ?? ''" />
-        </section>
+        </TorSection>
         <OverviewTab
           v-if="activeTab === 'overview' && kind === 'defect' && detail"
           :project="project"
@@ -1917,20 +1917,13 @@ function openStandalone() {
   margin: 0 6px;
   background: var(--color-border-subtle);
 }
-/* the Overview's Lifecycle rail head (§3.4): sentence case, sm/600,
- * the .tabpanel section rhythm (R12's law lands with V3-C) */
+/* the Overview's Lifecycle section (§3.4) is a TorSection (D7: its
+ * head and body are the primitive's); the rule under it stays the
+ * host's: the track closes above the tab's own sections, and the
+ * first of those wears no rule of its own */
 .ov-lifecycle {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   padding-bottom: var(--tor-space-3);
   border-bottom: 1px solid var(--color-border-subtle);
-}
-.ov-lifecycle-h {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
 }
 /* the shared chrome's tab strip bleeds −24px against the report's
  * 24px-padded frame; this pane's container padding is 16px, so the
