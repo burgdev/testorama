@@ -2724,3 +2724,48 @@ of 21:25 on its task 1 (5f0a89b3): Z1 the nine product files
 helpers first (06ffa903), each reconciling the born JSON with its own
 on a tree three landings past it; mechanical's wave 2 (Z3 and Z4)
 waits for these two. Two heavy lanes, the box free.
+
+## Resources' wave 1 done on both zones, in review (2026-12-01, 22:30)
+
+Z1 (clone `8efeea68` + the note `723de9dd`; the report
+`_work/briefs/impl-lint-resources-z1.report.md`): the born JSON
+reconciled 13 = 13, four moved by the three landings; four defers
+replacing four bare `rows.Close()`; `resolveLinks`' `rows.Err` returning
+nil instead of a partial list, RED FIRST 3 of 3 then green, the mutant
+red through a driver wrapper on the read pool (a first seam that read
+as a false green discarded); ONE SUPPRESSION RULED, `decodeMultipart`'s
+`==` on the multipart error: `mime/multipart.nextPart` wraps `io.EOF`
+for a truncated body, the handler's 400 today, and an `errors.Is` would
+accept a truncated upload as complete; `previewRun`'s `rows.Err` with
+its stated reason (the function fails closed on every path); the
+`%w: %w` forms with the no-consumer reason. The keys on the copy:
+errorlint 14 to 6, rowserrcheck 31 to 29, sqlclosecheck 8 to 5, gosec
+229 to 225 (cross-class, lowered); green at 2322. A DISCREPANCY the
+task's letter carries: its "server.go (two %w)" reads on both JSONs as
+a type assertion and an `==`, converted per design 3.6's rules. The
+sonnet review dispatched (bf6676df).
+
+Z2 (clone `417387c0` + the note `6d0de485`; 35 of the 49 test files,
++302 / -108; the report `_work/briefs/impl-lint-resources-z2.report.md`):
+301 and 301 reconciled, 265 on their lines, 36 moved by the env planes'
+and mechanical's landings, none gone, none new. A SPEC PREMISE
+CORRECTED, the review's first item: bodyclose skips every function
+returning `*http.Response` and holds each CALLER to the close, so
+design 3.2's close-in-the-helper-once was ALREADY the state at the
+birth (`e.do` read and closed since 91c6928c) and the 232 findings
+stood anyway; the design's one-edit-per-helper shape is bodyclose's
+own `//bodyclose:handled` directive, thirteen placed and each listed
+(the alternative, 232 defers at the callers, ruled against). ONE REAL
+LEAK found and closed: `e.get`, documented "(closed)", closed nothing.
+The three SSE helpers pass the body to their goroutine and close at
+t.Cleanup; 29 `rows.Err` checks each with its stated reason; two
+sqlclosecheck suppressions with the loop named; 29 errcheck fixes
+through `drainBody`, `writeTestConfig`, `writePart`; six errorlint.
+The keys: bodyclose 232 DROPPED, errcheck 29 DROPPED, errorlint 14 to
+8, rowserrcheck 31 to 2, sqlclosecheck 8 to 3, gosec 229 to 180
+(G104 108 to 60, cross-class); green at 1989 in 187 keys. M-R8: 34 of
+35 families green, the one red `TestExportJobLifecycle` green alone
+(HEAD's known flake). The sonnet review dispatched (9fc2a90c). THE
+WAVE LANDS AS ONE after both: Z1 and Z2 by pathspec, the design's 3.2
+premise recorded as the lane corrected it, the baseline lowered once
+more.
