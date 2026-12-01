@@ -637,13 +637,37 @@ func (s *Server) Handler() http.Handler {
 	return s.securityHeaders(s.contentDomain(s.cors(s.errorsMiddleware(core))))
 }
 
+// pluginCloseWait bounds how long Server.Close waits, after the tus pool's
+// own tusCloseWait, for the plugin plane to settle (WaitPluginTeardown:
+// the last generation torn down, every buffered lifecycle audit row
+// written, every reported detector describe booked) and for the
+// analytics forward loop to return, BOTH under ONE deadline: the worst
+// case is tusCloseWait + pluginCloseWait, 5 s + 10 s = 15 s. A healthy
+// Close is far below it (a hostless plane is three channel closes). A
+// var (not a const) so the wedged-close pin can run fast (the
+// tusCloseWait precedent).
+var pluginCloseWait = 10 * time.Second
+
 // Close stops the server's background planes - the loops NewWithOptions
 // started on the server's DEFAULT context (live tailer, triage consumer,
-// tracker plane, jobs registry). Loops started on an explicit
-// Options.*Ctx keep their caller-owned lifetime; the DB, storage and
-// HTTP mux stay owned by their constructors. Idempotent. Tests call it
-// before closing the DB (add-review-hygiene task 1: closed test DBs used
-// to leave tracker pollers spinning ~forever); production keeps its
+// tracker plane, jobs registry) - AND, since fix-env-planes-close, the
+// two planes whose default parent used to be Background: the plugin
+// plane (its audit and generation drainers, its watchers, the attached
+// generation's host and processes) and the analytics forward loop. Both
+// end when EITHER the caller's Options.JobsCtx or the server's own
+// lifecycle is done. Close WAITS, bounded, for the planes that write to
+// the database: the tus completion pool (at most tusCloseWait), then the
+// plugin plane's teardown and the analytics loop together (at most
+// pluginCloseWait, one deadline); past a bound it logs that the plane did
+// not settle and proceeds. The jobs registry, the triage consumer and
+// the tracker plane on an EXPLICIT Options.JobsCtx, TriageCtx or
+// TrackerCtx keep their caller-owned lifetime, which Close does not
+// end; with no explicit context they too end here. The DB, storage and
+// HTTP mux stay owned by their constructors. Idempotent; a second call,
+// or a call after the caller cancelled JobsCtx (the plane already
+// settled), returns at once. Tests call it before closing the DB
+// (add-review-hygiene task 1: closed test DBs used to leave tracker
+// pollers spinning ~forever); a server that is never closed keeps its
 // process-exit semantics.
 func (s *Server) Close() {
 	s.closeOnce.Do(func() {
@@ -673,7 +697,46 @@ func (s *Server) Close() {
 					"waited", tusCloseWait.String())
 			}
 		}
+		// fix-env-planes-close R-E2/R-E3: the plugin plane and the analytics
+		// forward loop were cancelled by s.stop() above (each derives its
+		// lifecycle from baseCtx through an AfterFunc), and their teardown
+		// runs concurrently with the tus drain; the WAITS are sequential,
+		// so the worst case is the sum (tusCloseWait + pluginCloseWait).
+		// Both wait under ONE bound, a deadline started here and read as the
+		// REMAINING time by each wait (a single-shot timer channel would be
+		// consumed by the first wait and hang the second on a wedged pair).
+		// The plugin plane's buffered audit rows and describe bookings are
+		// written by its drainers before planeDone closes, so a database
+		// closed right after Close loses none of them.
+		deadline := time.Now().Add(pluginCloseWait)
+		if ch := s.WaitPluginTeardown(); ch != nil && !waitUntil(ch, deadline) {
+			s.log.Warn("plugins: plane did not settle at close; proceeding",
+				"waited", pluginCloseWait.String())
+		}
+		if ch := s.analyticsLoopDone(); ch != nil && !waitUntil(ch, deadline) {
+			s.log.Warn("analytics: forward loop did not settle at close; proceeding",
+				"waited", pluginCloseWait.String())
+		}
 	})
+}
+
+// waitUntil waits for ch or the deadline, whichever comes first: true
+// when ch closed, false at the deadline (at once when it already
+// passed: a wait after one that spent the whole bound warns immediately).
+func waitUntil(ch <-chan struct{}, deadline time.Time) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+	}
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	select {
+	case <-ch:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 func (s *Server) routes() {

@@ -573,8 +573,7 @@ func TestRemoteImportIdentityStatusBinding(t *testing.T) {
 	// Durability): a fresh process answers done from the durable
 	// fallbacks for this late-bound job.
 	srv2 := server.New(importEnvConfig(), e.dbh, e.store, e.svc, nil)
-	ts2 := httptest.NewServer(srv2.Handler())
-	t.Cleanup(ts2.Close)
+	ts2 := serveEnv(t, srv2)
 	resp4, err := http.Get(ts2.URL + "/api/v1/projects/imp/remote-import/" + jobID)
 	if err != nil {
 		t.Fatal(err)

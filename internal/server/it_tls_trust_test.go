@@ -7,7 +7,6 @@ package server_test
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -63,8 +62,7 @@ func TestTrustedProxiesHotReloadLimiterFollows(t *testing.T) {
 	// observable in a handful of requests.
 	srv := server.NewWithOptions(cfg, e.dbh, st, svc, nil,
 		server.Options{Manager: mgr, IPRatePerMin: 3})
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 
 	// get issues one admin request carrying the given X-Forwarded-For
 	// (the httptest client always connects from 127.0.0.1 — the loopback

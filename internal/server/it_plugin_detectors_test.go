@@ -310,13 +310,35 @@ func stopDetServer(t *testing.T, srv *server.Server, ts *httptest.Server, d *db.
 
 // serverLoopFrames are the goroutine frames of the server's background
 // loops (the tracker plane's two, the triage consumer's two, the live
-// manager's three): what serverLoops counts and serverLoopStacks shows.
+// manager's three), and — fix-env-planes-close, design R-E5 — the
+// plugin plane's and the tus completion pool's: what serverLoops counts
+// and serverLoopStacks shows. Read from a real goroutine dump, never
+// from a design's list: the plane's four own goroutines are
+// initPlugins.func1 (the audit drainer), func2 (the planeDone closer),
+// func3 (the idle watcher) and runGenerationDrainer; a runtime attached
+// adds startPluginRuntime.func2 (its watcher); the tus pool prints as
+// poolConsume[...] (the dispatcher; a generic instantiation, so the
+// frame carries the bracket) and poolConsume[...].func1 (each worker).
+// Each string matches a FRAME line only — the "created by" lines carry
+// no parenthesis or call suffix after the name — so a count is a count
+// of live goroutines, not of their parents.
 var serverLoopFrames = []string{
 	"tracker.(*Plane).loop(",
 	"triage.(*Consumer).loop(",
 	"live.(*Manager).tailLoop(",
 	"live.(*Manager).loop(",
 	"live.(*Manager).bridge(",
+	// the plugin plane (routes_plugin.go initPlugins)
+	"server.(*Server).initPlugins.func1()",
+	"server.(*Server).initPlugins.func2()",
+	"server.(*Server).initPlugins.func3()",
+	"server.(*pluginPlane).runGenerationDrainer(",
+	// a generation's watcher (startPluginRuntime)
+	"server.(*Server).startPluginRuntime.func2()",
+	// the tus completion pool (tus.go poolConsume): the dispatcher and
+	// every worker
+	"server.poolConsume[...](",
+	"server.poolConsume[...].func1()",
 }
 
 // serverLoops counts the goroutines running one of the server's loops

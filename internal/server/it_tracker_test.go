@@ -155,11 +155,8 @@ func newTrackerEnv(t *testing.T, cfgOpts func(*config.Config), configDir string)
 		TrackerPoll:  20 * time.Millisecond,
 		IPRatePerMin: -1,
 	})
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	t.Cleanup(cancel) // LIFO: stop loops before pools close
 	return &trackerEnv{ts: ts, dbh: d, client: ts.Client(), dir: configDir, cancel: cancel}
 }

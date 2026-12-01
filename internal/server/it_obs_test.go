@@ -65,11 +65,8 @@ func newObsEnv(t *testing.T, cfg func(*config.Config)) *obsEnv {
 	}
 	svc := ingest.NewService(d, st, ingest.Options{AutoCreateProjects: true, DiskCapRatio: 0.9})
 	srv := server.New(base, d, st, svc, nil)
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	return &obsEnv{ts: ts, dbh: d, srv: srv, client: ts.Client()}
 }
 
@@ -312,8 +309,7 @@ func TestObsReadyzStorageFailureInjection(t *testing.T) {
 	}
 	svc := ingest.NewService(d, failingStore(), ingest.Options{})
 	srv := server.New(cfg, d, failingStore(), svc, nil)
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 
 	resp, err := ts.Client().Get(ts.URL + "/readyz")
 	if err != nil {

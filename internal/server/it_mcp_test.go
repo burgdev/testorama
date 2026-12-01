@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -83,11 +82,8 @@ func newMCPEnvIPRate(t *testing.T, opts func(*config.Config), ipRatePerMin int) 
 		Disk:               ops.NewChecker(dir + "/objects"),
 	})
 	srv := server.NewWithOptions(cfg, d, st, svc, nil, server.Options{IPRatePerMin: ipRatePerMin})
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	e := &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
 	// FIRST-USER BOOTSTRAP ABSORBER (add-rbac-model — the newAuthEnv
 	// comment): without it this env's "viewer" fixtures would be the

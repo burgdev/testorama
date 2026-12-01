@@ -73,11 +73,8 @@ func newAuthEnv(t *testing.T, opts func(*config.Config)) *authEnv {
 		Disk:               ops.NewChecker(filepath.Join(dir, "objects")),
 	})
 	srv := server.New(cfg, d, st, svc, nil)
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	e := &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
 	// FIRST-USER BOOTSTRAP ABSORBER (add-rbac-model task 1.4): an empty
 	// install's first API-created user is forced to instance_admin + org
@@ -354,8 +351,7 @@ func TestResolutionOrderMatrixWithKeyPins(t *testing.T) {
 		AutoCreateProjects: true, AuthMode: config.AuthKeys, AdminToken: adminToken,
 		KeyPepper: "integration-pepper", EnvSet: map[string]bool{},
 	}, e.dbh, st, svc, nil, reg, "2024-03-01")
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 
 	mint := func(name, pin string) string {
 		t.Helper()
@@ -573,8 +569,7 @@ func TestConfigExportExcludesSecretsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := server.NewWithOptions(cfg, e.dbh, st, svc, nil, server.Options{Manager: mgr})
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 
 	req, _ := http.NewRequest("GET", ts.URL+"/api/v1/admin/config/export", nil)
 	req.Header.Set("Authorization", "Bearer "+adminToken)
@@ -619,8 +614,7 @@ func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := server.NewWithOptions(cfg, e.dbh, st, svc, nil, server.Options{Manager: mgr})
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 
 	do := func(method, path string, body io.Reader) (int, map[string]any) {
 		req, _ := http.NewRequest(method, ts.URL+path, body)

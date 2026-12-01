@@ -112,7 +112,15 @@ type analyticsPlane struct {
 	// call IS the connect signal).
 	tuiSeen atomic.Bool
 
-	runCtx context.Context // lifecycle for the worker (JobsCtx in tests)
+	runCtx context.Context // lifecycle for the worker: JobsCtx or Background, AND the server's own (Close)
+
+	// done closes when forwardLoop returned (also on its no-provider early
+	// return) or when the plane refused at boot (settle: the loop never
+	// started): Close's bounded wait reads it. cancelRun and afterStop are
+	// the derived lifecycle's releases (initAnalytics).
+	done      chan struct{}
+	cancelRun context.CancelFunc
+	afterStop func() bool
 }
 
 // initAnalytics resolves the plane from config at boot. Failures are
@@ -125,14 +133,26 @@ type analyticsPlane struct {
 // user ruling); this plane only renders its DSN into the shell meta.
 func (s *Server) initAnalytics() {
 	cfg := s.cfg.Analytics
-	runCtx := s.opt.JobsCtx
-	if runCtx == nil {
-		runCtx = context.Background()
+	// THE DERIVED LIFECYCLE (fix-env-planes-close R-E3, the plugin plane's
+	// R-E2): Options.JobsCtx (nil = Background) as the parent AND the
+	// server's own lifecycle — Close cancels s.baseCtx, the AfterFunc
+	// cancels runCtx a moment later — so either ends the loop. Both
+	// releases run when the loop returns (the goroutine below) or when
+	// the plane refuses at boot (settle, before each early return), so a
+	// loop that exited early (no provider) or never started holds nothing.
+	parent := s.opt.JobsCtx
+	if parent == nil {
+		parent = context.Background()
 	}
+	runCtx, cancelRun := context.WithCancel(parent)
+	afterStop := context.AfterFunc(s.baseCtx, cancelRun)
 	p := &analyticsPlane{
-		queue:  make(chan analytics.Event, analyticsQueueCap),
-		client: &http.Client{Timeout: 5 * time.Second},
-		runCtx: runCtx,
+		queue:     make(chan analytics.Event, analyticsQueueCap),
+		client:    &http.Client{Timeout: 5 * time.Second},
+		runCtx:    runCtx,
+		done:      make(chan struct{}),
+		cancelRun: cancelRun,
+		afterStop: afterStop,
 	}
 	s.analytics = p
 
@@ -141,6 +161,8 @@ func (s *Server) initAnalytics() {
 		if !ok {
 			s.analyticsOffAlarm("analytics",
 				"unknown provider "+cfg.Provider+" (native: "+strings.Join(analytics.Names(), ", ")+"; every other tool is a plugin build)")
+			// the loop never starts on a boot refusal: done closes here, or Close pays the bound for it
+			p.settle()
 			return
 		}
 		// analytics.describe (the plugin-protocol seam): render the
@@ -149,6 +171,8 @@ func (s *Server) initAnalytics() {
 		desc, err := prov.Describe(analytics.DescribeInput{ScriptURL: cfg.ScriptURL, SiteID: cfg.SiteID})
 		if err != nil {
 			s.analyticsOffAlarm("analytics", err.Error())
+			// the loop never starts on a boot refusal: done closes here, or Close pays the bound for it
+			p.settle()
 			return
 		}
 		p.provider, p.describe = prov, desc
@@ -168,7 +192,30 @@ func (s *Server) initAnalytics() {
 	// config (restart to apply).
 	p.headHTML = s.renderHeadInjection()
 	p.csp = s.renderExtendedCSP()
-	go p.forwardLoop()
+	go func() {
+		defer p.settle()
+		p.forwardLoop()
+	}()
+}
+
+// settle marks the loop returned (done closes: Close's bounded wait reads
+// it) and releases the derived lifecycle — the AfterFunc registration and
+// the context. THE ONE EXIT for the loop's own return (also its no-provider
+// early return) and for a plane that booted OFF (initAnalytics' two boot
+// refusals), so Close never waits the bound for a loop that never ran.
+func (p *analyticsPlane) settle() {
+	close(p.done)
+	p.afterStop()
+	p.cancelRun()
+}
+
+// analyticsLoopDone exposes the forward loop's done channel for Close's
+// bounded wait (nil when the plane was never built).
+func (s *Server) analyticsLoopDone() <-chan struct{} {
+	if s.analytics == nil {
+		return nil
+	}
+	return s.analytics.done
 }
 
 // analyticsOffAlarm surfaces an analytics/errors half going dark at
@@ -241,7 +288,9 @@ func (s *Server) renderExtendedCSP() string {
 
 // forwardLoop drains the forwarding queue: one worker, per-event
 // timeout, drop-counting on failure. Runs until the server lifecycle
-// context ends (Background in production: the process exit stops it).
+// context ends (the caller's JobsCtx or Close — initAnalytics derives
+// both); its goroutine closes done on return, also on this function's
+// no-provider early return, which Close waits on (bounded).
 func (p *analyticsPlane) forwardLoop() {
 	if p.provider == nil {
 		return // nothing configured: the loop never even listens

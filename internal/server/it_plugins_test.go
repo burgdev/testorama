@@ -199,6 +199,7 @@ transforms:
 		jobsCancel()               // plugin plane teardown (drain + reap)
 		<-srv.WaitPluginTeardown() // teardown audit rows written before the server closes
 		ts.Close()
+		srv.Close() // fix-env-planes-close: the tus pool and the base-context loops end with the env too
 	})
 	return &pluginEnv{t: t, url: ts.URL, client: ts.Client(), dbh: d, dbPath: dbPath,
 		cfgDir: cfgDir, pluginRoot: pluginRoot, mgr: mgr, srv: srv, jobsCancel: jobsCancel}

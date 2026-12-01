@@ -285,6 +285,7 @@ credentials:
 		jobsCancel()
 		<-srv.WaitPluginTeardown()
 		ts.Close()
+		srv.Close() // fix-env-planes-close: the tus pool and the base-context loops end with the env too
 	})
 	return &notifyEnv{t: t, url: ts.URL, client: ts.Client(), dbh: d, srv: srv, cfgDir: cfgDir}
 }

@@ -73,7 +73,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,8 +140,9 @@ type jsEnv struct {
 // newJSDetectorEnv boots the server with the kill switch on or off and
 // fast triage loops (the seed job's sweep discovers an activation within
 // a few ticks). The cleanup order is LIFO: cancel the consumer, close
-// the server (the triage service ends the sandbox pool — every worker
-// child exits), then the HTTP server and the database.
+// the HTTP listener, close the server (the triage service ends the
+// sandbox pool — every worker child exits), then the database — the test
+// env's law (listener, server, database) through serveEnv.
 func newJSDetectorEnv(t *testing.T, on bool) *jsEnv {
 	t.Helper()
 	dir := t.TempDir()
@@ -195,12 +195,8 @@ func newJSDetectorEnv(t *testing.T, on bool) *jsEnv {
 		TriageCtx:    triCtx,
 		IPRatePerMin: -1, // poll loops exceed the 120/min pre-auth cap
 	})
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	t.Cleanup(cancel) // runs FIRST: the consumer stops before the pools close
 	e := &jsEnv{authEnv: &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}, router: router}
 	// FIRST-USER BOOTSTRAP ABSORBER (it_auth_test.go): instance_admin + org

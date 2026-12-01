@@ -12,7 +12,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -68,11 +67,8 @@ func newPGAuthEnv(t *testing.T) *authEnv {
 		Disk: ops.NewChecker(filepath.Join(dir, "objects")),
 	})
 	srv := server.New(cfg, d, st, svc, nil)
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	e := &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
 	// The bootstrap absorber, pg-shaped (the SQLite env's contract).
 	if status, _, body := e.call("POST", "/api/v1/admin/users", adminToken,

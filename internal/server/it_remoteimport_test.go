@@ -419,8 +419,7 @@ func TestRemoteImportCredentialMatrix(t *testing.T) {
 	}
 	srv2 := server.NewWithOptions(importEnvConfig(), e.dbh, e.store, e.svc, nil,
 		server.Options{Manager: mgr})
-	ts2 := httptest.NewServer(srv2.Handler())
-	t.Cleanup(ts2.Close)
+	ts2 := serveEnv(t, srv2)
 	c2 := importClient{t: t, base: ts2.URL, client: ts2.Client()}
 	runID := createImportRun(t, c2, "imp", "cred#2")
 
@@ -722,8 +721,7 @@ func TestRemoteImportStatusBinding(t *testing.T) {
 	// After a restart (empty in-memory plane) the durable fallbacks are
 	// bound the same way through the accepted audit row.
 	srv2 := server.New(importEnvConfig(), e.dbh, e.store, e.svc, nil)
-	ts2 := httptest.NewServer(srv2.Handler())
-	t.Cleanup(ts2.Close)
+	ts2 := serveEnv(t, srv2)
 	c2 := importClient{t: t, base: ts2.URL, client: ts2.Client()}
 	if status, d, _ := getImportStatus(t, c2, "imp", "bind#1", jobID); status != 200 || d["status"] != "done" {
 		t.Fatalf("durable owning read = %d: %v", status, d)
@@ -766,8 +764,7 @@ func TestRemoteImportFailedAuditFallback(t *testing.T) {
 
 	// Fresh process: the jobs-table row answers error while it lives.
 	srv2 := server.New(importEnvConfig(), e.dbh, e.store, e.svc, nil)
-	ts2 := httptest.NewServer(srv2.Handler())
-	t.Cleanup(ts2.Close)
+	ts2 := serveEnv(t, srv2)
 	c2 := importClient{t: t, base: ts2.URL, client: ts2.Client()}
 	if s, d, _ := getImportStatus(t, c2, "imp", "fail#1", jobID); s != 200 || d["status"] != "error" {
 		t.Fatalf("durable failed status = %d: %v", s, d)

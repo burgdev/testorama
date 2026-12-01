@@ -105,6 +105,10 @@ func bootTokenEnv(t *testing.T, dbPath, objDir string) *tokenEnv {
 		Disk: ops.NewChecker(objDir),
 	})
 	srv := NewWithOptions(cfg, d, st, svc, nil, Options{IPRatePerMin: -1})
+	// The env's close() is the caller's (the restart test closes e1 by
+	// hand); a failed test must still end the server's planes, so Close is
+	// registered here too — idempotent beside close() (fix-env-planes-close).
+	t.Cleanup(srv.Close)
 	ts := httptest.NewServer(srv.Handler())
 	return &tokenEnv{ts: ts, srv: srv, dbh: d, client: ts.Client()}
 }

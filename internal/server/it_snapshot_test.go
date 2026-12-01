@@ -54,11 +54,8 @@ func newSnapEnv(t *testing.T) *snapEnv {
 	}
 	svc := ingest.NewService(d, st, ingest.Options{AutoCreateProjects: true, DiskCapRatio: 0.9})
 	srv := server.New(cfg, d, st, svc, nil)
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	return &snapEnv{ts: ts, dbh: d, srv: srv, client: ts.Client()}
 }
 

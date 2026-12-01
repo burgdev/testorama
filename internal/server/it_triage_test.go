@@ -95,11 +95,8 @@ func newTriageEnvRaw(t *testing.T, cfgOpts func(*config.Config), triOpts func(*t
 		TriageCtx:    triCtx,
 		IPRatePerMin: -1, // poll loops exceed the 120/min pre-auth cap
 	})
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	// Registered after the server/db cleanup so it runs FIRST (LIFO):
 	// stop the consumer loops before the pools close, or they log a burst
 	// of closed-database errors on every test teardown.
@@ -980,6 +977,9 @@ func TestTriageConsumerCatchUpAfterRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The database closes LAST: registered before the boots, so it runs
+	// after both servers' Close (a defer would run before every cleanup).
+	t.Cleanup(func() { _ = d.Close() })
 	boot := func() (*httptest.Server, context.CancelFunc) {
 		settings := triage.DefaultSettings()
 		settings.PollInterval = 40 * time.Millisecond
@@ -991,7 +991,7 @@ func TestTriageConsumerCatchUpAfterRestart(t *testing.T) {
 		}}
 		srv := server.NewWithOptions(cfg, d, st, svc, nil,
 			server.Options{Triage: &settings, TriageCtx: triCtx, IPRatePerMin: -1})
-		ts := httptest.NewServer(srv.Handler())
+		ts := serveEnv(t, srv)
 		return ts, cancel
 	}
 
@@ -1053,7 +1053,6 @@ func TestTriageConsumerCatchUpAfterRestart(t *testing.T) {
 	// Phase 2: fresh server on the same DB → the consumer catches up on
 	// the events that arrived while it was down (persisted cursor).
 	ts2, cancel2 := boot()
-	defer func() { _ = d.Close() }()
 	t.Cleanup(func() { cancel2(); ts2.Close() })
 	t.Cleanup(func() { ts1.Close() })
 	waitFor(ts2, 2, "catch-up processed the offline failure")

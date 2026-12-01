@@ -89,8 +89,7 @@ func streamingEnv(t *testing.T, cfgFn func(*config.Config)) (*env, importClient)
 	cfg := importEnvConfig()
 	cfgFn(cfg)
 	srv := server.NewWithOptions(cfg, e.dbh, e.store, e.svc, nil, server.Options{IPRatePerMin: -1})
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(ts.Close)
+	ts := serveEnv(t, srv)
 	return e, importClient{t: t, base: ts.URL, client: e.client}
 }
 

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,8 +118,7 @@ func TestAdminTokenRotationDigestRoundTripIntegration(t *testing.T) {
 		KeyPepper: "integration-pepper",
 	}
 	srv2 := server.New(cfg2, e.dbh, st, svc, ops.NewChecker(objDir))
-	ts2 := httptest.NewServer(srv2.Handler())
-	defer ts2.Close()
+	ts2 := serveEnv(t, srv2)
 	do := func(token string) int {
 		req, _ := http.NewRequest("GET", ts2.URL+"/api/v1/admin/keys", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -188,8 +186,7 @@ func TestConfigReloadRejectAlarmIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := server.NewWithOptions(cfg, e.dbh, st, svc, nil, server.Options{Manager: mgr})
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 
 	outboxCount := func() int {
 		var n int

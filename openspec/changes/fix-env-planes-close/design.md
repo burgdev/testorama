@@ -206,6 +206,55 @@ no process spawned, no generation attached); it fails deterministically
 when the guard is removed. The pin cannot tell a top check from the
 placement above, so the code review (task 4) checks the placement.
 
+THE DETACH RACE (code review round 2, item 1, folded). The idle watcher's
+"idle" can be a DETACH in flight: `detachRuntime` clears `p.runtime`
+BEFORE `stopRuntime` runs (the dispatcher drain, `host.Stop` and the
+teardown rows it emits, `plugin.stopped` among them), and the generation's
+own watcher stops the audit drainer only AFTER all of that. The idle
+watcher wakes on the same `runCtx.Done()`, so when it reads the runtime in
+that window it finds the plane idle and stops the drainers under the
+running teardown: both drainers exit, `planeDone` closes, `Close` returns,
+and the rows emitted afterwards stay buffered for good — against the
+server-ops delta's "every buffered lifecycle audit row written, … the host
+stopped", and against the runtime watcher's own comment. The race
+predates this change (the old path, `jobsCancel(); <-
+WaitPluginTeardown()`, lost the row 1 of 8 at `3eebee9f`; 4 of 8 on the
+lane's tree, the added `rebuildMu` a suggested, unmeasured widening);
+this change makes `Close` promise it away, so it is fixed here. THE FIX:
+the plane keeps `lastGen`, the newest generation `startPluginRuntime`
+published, never cleared (`p.runtime` clears at the detach; `lastGen`
+does not). The idle watcher reads it under `p.mu` together with `idle`;
+when idle, it waits for `<-last.done` OUTSIDE both locks, then stops the
+drainers. It cannot deadlock: `rt.done` closes after that generation's own
+`stopAuditDrainer`, whose watcher takes only `p.mu` (inside
+`detachRuntime`, released before `stopRuntime`), and the wait holds
+neither lock; a generation an earlier reload reaped has its `done` closed
+already; a plane that never attached one (`lastGen == nil`) stops the
+drainers at once, as before. `Close`'s bounded wait absorbs the teardown's
+duration, and a wedged host is the ruled give-up below. THE PIN:
+`TestServerCloseWaitsOutADetachInFlight` (`server_close_internal_test.go`),
+the record's deterministic shape: a stub generation with an open `done` on
+the plane, `rebuildMu` held, `Close` on a goroutine, the lifecycle ended,
+the detach simulated (`p.runtime = nil` under `p.mu`), the lock released;
+the plane must stay unsettled for 300 ms while the teardown "runs"; then
+the teardown's end SETTLES it, well inside Close's bound (a `Close` that
+merely returned could have given up at the bound — the first draft of the
+pin let the stop-dropped mutant escape that way), as the runtime watcher
+runs it and, in a second subtest, by `done` alone: the watcher's own stop
+after its wait. Red 3 of 3 on the unfixed tree at the still-open check;
+red under the wait-removed mutant (3 of 3, both subtests) and under the
+stop-after-the-wait-dropped mutant (the done-alone subtest at the settle
+check); green 9 of 9 after (three runs of three). THE REAL-HOST SCRATCH (the
+`hello` plugin through `bootPluginEnv`, running, `srv.Close()`, the
+`plugin.stopped` rows counted at return and 2 s later): 3 of 8 Closes
+returned before the row on the unfixed tree (the record saw 4 of 8; those
+Closes 44–108 µs, the rows `0` at return and `0` two seconds later, lost
+for good), 0 of 24 after (three runs of 8; every `Close` 1.3–3.3 ms with
+the row present at return). The lane's pins plus the law, order and serial
+pins under the fix: `^(TestServerClose|TestServerReload|
+TestFinishedEnvsLeaveNoPlane|TestEveryTestEnvClosesItsServer|
+TestServeEnvOrder)` `ok 113.491s`, 12 PASS, no race.
+
 `Close` then WAITS, bounded, for the plane: after the tus pool's wait,
 `select { case <-s.WaitPluginTeardown(): case <-time.After(
 pluginCloseWait): log "plugins: plane did not settle at close;
@@ -246,11 +295,18 @@ Background as the parent, `AfterFunc` on `s.baseCtx`), the same ending
 `:248`). `Close` waits for it, inside the one bounded wait of R-E2,
 through a `done` channel the loop closes on return. The loop writes
 nothing to the database; an event in flight holds a 5 s HTTP deadline of
-its own, inside the bound. NOTE (review R-E3): when the loop exits
-early (no provider), nothing releases the `AfterFunc` until `Close`
-runs; that is harmless (one parked registration on `baseCtx`, which
-`Close` cancels), and the lane may instead parent a nil `JobsCtx` on
-`s.baseCtx` directly. It is in the requirement's scope because the
+its own, inside the bound. NOTE (review R-E3; its first sentence,
+"nothing releases the `AfterFunc` until `Close` runs", STRUCK by the code
+review's round 2 — stale against the code, since `settle` releases it at
+the boot refusals, below): the lane may instead parent a nil `JobsCtx` on
+`s.baseCtx` directly. (CODE REVIEW ROUND 1, item 1, folded: the lane's
+`done` closed only when the loop returned, so a plane that refused at
+boot — the unknown provider, the refused describe — never started the
+loop, `done` stayed open, and EVERY `Close` paid the whole bound with
+the spurious warning; `settle` is now the ONE exit, called at both boot
+refusals and deferred by the loop's goroutine, and
+`TestServerCloseAnalyticsBootRefusalSettlesAtBoot` reads `done` closed
+and `afterStop` false BEFORE `Close`.) It is in the requirement's scope because the
 plane must have no named exception, and it is an addition to the source
 (Q-E2, ruled: include it): the source's two causes are the evidence;
 this one is the same cause found while reading.
@@ -291,7 +347,13 @@ tests: a second server over the SAME database is a second plane).
 
 Sites whose cleanup already calls `Close` (`newEnv`, `bootSweepEnv`,
 the detectors' `stopDetServer`) keep their shape: the law is satisfied
-by them, and a rewrite for taste is out of scope. The envs that
+by them, and a rewrite for taste is out of scope; the one site that is
+NOT a matter of taste, `newJSDetectorEnv` (`it_detectors_test.go`),
+whose `srv.Close` ran BEFORE its listener against the delta's "AFTER
+the test listener closes", ADOPTS the helper (the code review's round
+1 found it; the master ruled the delta's order wins): its database
+cleanup registered first, then `serveEnv`, then its `cancel`, so its
+run order is cancel, listener, server, database. The envs that
 cancel `JobsCtx` without a `Close` (`it_plugins_test.go:196`,
 `it_notify_test.go:282`, `it_storage_ops_test.go:50`; the detectors'
 `stopDetServer` already closes) keep their cancel and wait, and

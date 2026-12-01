@@ -79,16 +79,32 @@ const (
 // pluginPlane is the server-owned plugin subsystem state. The zero plane
 // (subsystem off) still answers HTTP — with 503 + reason.
 type pluginPlane struct {
-	mu        sync.Mutex // guards runtime/offReason swap
+	mu        sync.Mutex // guards runtime/offReason/lastGen swap
 	runtime   *pluginRuntime
 	tokens    *plugin.TokenStore // plane-stable: rebuilds never re-pepper
 	offReason string             // "" while a runtime is attached
 
-	// runCtx is the server lifecycle context (Options.JobsCtx, or
-	// Background); everRan records whether a generation ever attached —
-	// together they let the audit drainer settle on teardown.
-	runCtx  context.Context
-	everRan bool
+	// lastGen is the newest generation startPluginRuntime published, kept
+	// after it detached (p.runtime clears at the detach, BEFORE the
+	// generation's teardown runs; this never clears). The idle watcher waits
+	// for its done before it stops the drainers (fix-env-planes-close, code
+	// review round 2: otherwise it finds the plane "idle" in the window
+	// between the detach and the end of stopRuntime, stops the drainers under
+	// the running teardown, and the teardown rows emitted afterwards —
+	// plugin.stopped — stay buffered for good). Guarded by mu.
+	lastGen *pluginRuntime
+
+	// runCtx is the plane's lifecycle context: derived from Options.JobsCtx
+	// (or Background) AND cancelled when the server's own lifecycle ends
+	// (Close cancels baseCtx; the AfterFunc below bridges it), so EITHER
+	// ends the plane. cancelRun and afterStop release the derivation once
+	// the plane settled (planeDone): a settled plane holds nothing.
+	// everRan records whether a generation ever attached — together they
+	// let the audit drainer settle on teardown.
+	runCtx    context.Context
+	cancelRun context.CancelFunc
+	afterStop func() bool
+	everRan   bool
 
 	// auditCh carries lifecycle audit rows to the drainer goroutine (see
 	// pluginAuditSink for why the emitting path must never write). Drops
@@ -153,10 +169,20 @@ type pluginRuntime struct {
 // initPlugins constructs the plane: settings → pepper → host → dispatcher
 // → heartbeat → lifecycle watcher. Called once from NewWithOptions.
 func (s *Server) initPlugins() {
-	runCtx := s.opt.JobsCtx
-	if runCtx == nil {
-		runCtx = context.Background()
+	// THE DERIVED LIFECYCLE (fix-env-planes-close R-E2): the same parent as
+	// before (Options.JobsCtx; nil = Background) AND the server's own
+	// lifecycle — Close cancels s.baseCtx, and the AfterFunc cancels runCtx
+	// a moment later in its own goroutine. The caller's JobsCtx cancel keeps
+	// ending the plane exactly as it did; Close now ends it too. Both the
+	// cancel and the AfterFunc registration are released once the plane
+	// settled (the planeDone closer below), the internal/script/pool.go
+	// slotRun idiom.
+	parent := s.opt.JobsCtx
+	if parent == nil {
+		parent = context.Background()
 	}
+	runCtx, cancelRun := context.WithCancel(parent)
+	afterStop := context.AfterFunc(s.baseCtx, cancelRun)
 	p := &pluginPlane{
 		auditCh:   make(chan auth.AuditEntry, 256),
 		auditStop: make(chan struct{}),
@@ -170,6 +196,8 @@ func (s *Server) initPlugins() {
 		book:      s.bookDetectorDescribe,
 		log:       s.log,
 		runCtx:    runCtx,
+		cancelRun: cancelRun,
+		afterStop: afterStop,
 	}
 	s.plugins = p
 	// Lifecycle-audit drainer: rows are handed off through the buffered
@@ -215,6 +243,11 @@ func (s *Server) initPlugins() {
 		<-p.auditDone
 		<-p.genDone
 		close(p.planeDone)
+		// The plane settled: release the derived lifecycle (the AfterFunc's
+		// registration and the context's resources), whichever side ended
+		// it — the caller's JobsCtx or Close. Both are idempotent.
+		p.afterStop()
+		p.cancelRun()
 	}()
 	// A plane that is OFF when the lifecycle context dies still settles.
 	// With a runtime attached, its own watcher tears it down and stops the
@@ -225,16 +258,45 @@ func (s *Server) initPlugins() {
 	// ran: their watchers exited at the rebuild swap, while the lifecycle
 	// context was still alive, so the drainers they did not stop would
 	// otherwise keep WaitPluginTeardown open forever. A reload racing the
-	// shutdown could still attach a late generation; its rows would go
-	// unwritten at process death, never a panic (the channel is never
-	// closed). Production (Background context) never cancels, so this
-	// path is test-lifecycle only.
+	// shutdown cannot attach a late generation: rebuildPlugins re-checks
+	// the lifecycle under rebuildMu AFTER the previous generation's reap
+	// and BEFORE anything is written or spawned (the reload guard), so a
+	// rebuild that passed its own check and blocked in the reap resumes
+	// into nothing. The watcher takes rebuildMu BEFORE it reads p.runtime
+	// so its idle decision is ordered with a rebuild in flight: either the
+	// rebuild attached a generation (its own watcher tears it down) or it
+	// did not (this watcher stops the drainers — after the last generation's
+	// done when one detached and is still tearing down: THE DETACH RACE, the
+	// comment at the wait). No deadlock: a rebuild's reap (<-rt.done) never
+	// needs rebuildMu, the runtime watcher takes only p.mu (released before
+	// stopRuntime), and the wait on a generation's done holds neither lock.
+	// This path runs for every closed server, production included: Close
+	// ends the lifecycle for all of them.
 	go func() {
 		<-p.runCtx.Done()
+		p.rebuildMu.Lock()
 		p.mu.Lock()
-		idle := p.runtime == nil
+		idle, last := p.runtime == nil, p.lastGen
 		p.mu.Unlock()
+		p.rebuildMu.Unlock()
 		if idle {
+			// THE DETACH RACE (code review round 2, item 1): "idle" can mean
+			// the last generation DETACHED and is still tearing down —
+			// detachRuntime clears p.runtime before stopRuntime runs the
+			// dispatcher drain, host.Stop and the plugin.stopped rows it emits
+			// — and that generation's own watcher stops the drainers only after
+			// all of that. Stopping them here would close planeDone under the
+			// running teardown: Close would return, and the rows emitted
+			// afterwards would never be written. So wait for that generation's
+			// done, which closes after its watcher's own stopAuditDrainer. The
+			// wait holds neither lock (both released above), and the watcher it
+			// waits for takes only p.mu, inside detachRuntime, before its
+			// teardown: it always proceeds, and a generation an earlier reload
+			// reaped has its done closed already. No generation ever attached
+			// (last == nil): nothing to wait for, the drainers stop at once.
+			if last != nil {
+				<-last.done
+			}
 			p.stopAuditDrainer()
 		}
 	}()
@@ -290,13 +352,13 @@ func (p *pluginPlane) stopAuditDrainer() {
 }
 
 // WaitPluginTeardown returns a channel closed once the plugin plane has
-// fully settled after the server lifecycle context (Options.JobsCtx) is
-// cancelled: the last generation torn down (dispatcher drained, host
-// stopped, processes reaped), every buffered lifecycle audit row
+// fully settled after the server lifecycle ended — the caller's
+// Options.JobsCtx cancelled, or Server.Close (the plane's context is
+// derived from both): the last generation torn down (dispatcher drained,
+// host stopped, processes reaped), every buffered lifecycle audit row
 // written and every reported detector describe booked. Tests use it to
-// close the DB without racing the drainers; production (Background
-// context) never cancels, so the channel never closes — teardown there
-// happens at process exit. A nil plane (servers built outside
+// close the DB without racing the drainers; Close itself waits on it,
+// bounded (pluginCloseWait). A nil plane (servers built outside
 // NewWithOptions) reports an already-settled channel.
 func (s *Server) WaitPluginTeardown() <-chan struct{} {
 	if s.plugins == nil {
@@ -357,10 +419,11 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Hos
 	rt := &pluginRuntime{host: host, disp: disp, settings: ps, dir: ps.Dir, dirFP: dirFP}
 
 	// Lifecycle: the plane rides the server's background-loops context
-	// (JobsCtx — the same test-lifecycle role TriageCtx plays for the
-	// triage consumer). Production (nil) = Background: teardown happens at
-	// process exit — plugin subprocesses exit on stdin EOF when the host
-	// dies, and the process-group kill covers deaf ones.
+	// (runCtx: Options.JobsCtx — the same test-lifecycle role TriageCtx
+	// plays — derived with the server's own lifecycle, so Close ends it
+	// for every server). Teardown runs when either ends: plugin
+	// subprocesses exit on stdin EOF when the host dies, and the
+	// process-group kill covers deaf ones.
 	hbCtx, hbCancel := context.WithCancel(p.runCtx)
 	watchCtx, watchCancel := context.WithCancel(p.runCtx)
 	rt.cancel = watchCancel
@@ -372,6 +435,7 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Hos
 	}
 	p.mu.Lock()
 	p.runtime = rt
+	p.lastGen = rt // kept past the detach: the idle watcher waits for its done (pluginPlane.lastGen)
 	p.everRan = true
 	p.offReason = ""
 	p.mu.Unlock()
@@ -412,6 +476,10 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Hos
 // generation already swapped out by a rebuild is left alone) and tears
 // its components down. The 503 the handlers then serve is correct: the
 // lifecycle context cancelled, the host is stopped, nothing may ride it.
+// The runtime clears BEFORE the teardown runs, and that order is safe:
+// the idle watcher waits for the generation's done (p.lastGen) before it
+// stops the drainers, so they outlive stopRuntime and the teardown rows
+// it emits are written (pluginPlane.lastGen, the detach race).
 func (s *Server) detachRuntime(rt *pluginRuntime) {
 	p := s.plugins
 	p.mu.Lock()
@@ -463,6 +531,13 @@ func (s *Server) rebuildPlugins(next *config.PluginsSettings) {
 	s.plugins.rebuildMu.Lock()
 	defer s.plugins.rebuildMu.Unlock()
 	p := s.plugins
+	// THE RELOAD GUARD, entry check (fix-env-planes-close R-E2; defense in
+	// depth — the load-bearing check is the one after the reap below,
+	// which this never replaces): a reload that arrives after the server's
+	// lifecycle ended starts nothing.
+	if p.lifecycleEnded(s) {
+		return
+	}
 	p.mu.Lock()
 	rt := p.runtime
 	p.mu.Unlock()
@@ -479,6 +554,29 @@ func (s *Server) rebuildPlugins(next *config.PluginsSettings) {
 		prevHost = rt.host
 		rt.cancel()
 		<-rt.done // previous generation fully reaped before the next spawns
+	}
+	// THE RELOAD GUARD (fix-env-planes-close R-E2), under rebuildMu, AFTER
+	// the previous generation's reap and BEFORE ensurePluginTokens, the
+	// off branch's writes and any spawn: a reload that passed the entry
+	// check and then blocked in the reap (up to 30 s while the old
+	// generation stopped) while Close ran must not resume into a new host,
+	// transforms and processes started after Close returned, their
+	// teardown rows going to a drainer that already exited. Both terms:
+	// the AfterFunc cancels runCtx a moment after s.stop(), so runCtx
+	// alone leaves a window. The idle watcher takes rebuildMu before it
+	// decides, so it runs after this return and finds no runtime: it stops
+	// the drainers. Nothing was written or spawned; the reaped generation
+	// was detached by its own watcher.
+	if p.lifecycleEnded(s) {
+		p.mu.Lock()
+		p.runtime = nil
+		p.offReason = "plugins stopped (server lifecycle context cancelled)"
+		p.mu.Unlock()
+		// the nil host unwires the stopped generation's hooks (the off
+		// exits' rule): its types read unregistered, not down.
+		s.attachPluginDetectors(nil)
+		s.log.Info("plugins: reload after the server's lifecycle ended; nothing started")
+		return
 	}
 	if next == nil || !next.Enabled {
 		p.mu.Lock()
@@ -643,6 +741,14 @@ func (s *Server) pluginsSettings() *config.PluginsSettings {
 		return nil
 	}
 	return snap.Dir.Plugins
+}
+
+// lifecycleEnded reports whether the server's lifecycle ended under the
+// plane's two terms: its derived context (the caller's JobsCtx or Close's
+// bridge) or the server's base context (Close's own cancel, a moment
+// before the bridge runs). Called under rebuildMu.
+func (p *pluginPlane) lifecycleEnded(s *Server) bool {
+	return p.runCtx.Err() != nil || s.baseCtx.Err() != nil
 }
 
 // onPluginsReload is the manager hook: rebuild only when the effective

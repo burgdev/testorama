@@ -393,8 +393,7 @@ func TestAdminTokenCorruptDigestReMintsIntegration(t *testing.T) {
 		KeyPepper: "integration-pepper",
 	}
 	srv2 := server.New(cfg2, e.dbh, st, svc, nil)
-	ts2 := httptest.NewServer(srv2.Handler())
-	defer ts2.Close()
+	ts2 := serveEnv(t, srv2)
 
 	var stored string
 	if err := e.dbh.Read.QueryRow(
@@ -457,8 +456,7 @@ func TestConfigExportRedactsDSNCredentialsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := server.NewWithOptions(cfg, e.dbh, st, svc, nil, server.Options{Manager: mgr})
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 
 	req, _ := http.NewRequest("GET", ts.URL+"/api/v1/admin/config/export", nil)
 	req.Header.Set("Authorization", "Bearer "+adminToken)

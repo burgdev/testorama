@@ -171,8 +171,7 @@ func rgFilesServer(t *testing.T, e *authEnv, st storage.Storage) *httptest.Serve
 		KeyPepper: "integration-pepper",
 	}
 	srv := server.New(cfg, e.dbh, st, svc, nil)
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(ts.Close)
+	ts := serveEnv(t, srv)
 	return ts
 }
 

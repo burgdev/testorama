@@ -159,8 +159,13 @@ with this change beyond the ledger section carried verbatim in
       buffered audit rows, which the drainer writes as they arrive),
       and THE RELOAD-AFTER-CLOSE PIN (a reload after `Close` loads no
       host, spawns no process, attaches no generation). ORACLE: `just
-      testf '^Test(Plugin|Notify|Detector|ServerClose|Close)'
-      ./internal/server`, with the named mutants red (remove the
+      testf '^Test(Plugin|Notify|Detector|ServerClose|Close|Analytics)'
+      ./internal/server` (the `^Test(…)` grouping anchors `Test` once for
+      every family; the `^(TestPlugin|…)` form the round-1 runs used
+      anchors every alternative and ran only `TestPlugin*` — code review
+      round 2, item 2) and `just testf '^TestJSDetector'
+      ./internal/server` (the env the fold edited, matched by neither
+      form), with the named mutants red (remove the
       `AfterFunc` line: the teardown-rows pin fails (the plane never
       settles; `Close` gives up at the var-shortened bound with the
       describes unbooked), and task 3's serial pin once it exists; remove
@@ -168,6 +173,212 @@ with this change beyond the ledger section carried verbatim in
       does NOT; remove the reload guard: the reload-after-`Close` pin
       fails); the plugin, notify, detectors and storage-ops suites
       green; `just check` is the master's, after the review.
+      CODE REVIEW ROUND 1 (the GLM FALLBACK, review-high; the record is
+      `_work/briefs/code-review-env-planes.round1.md`; the opus
+      confirmation is owed at 23:20 on the fold): FIX-FIRST on two
+      items, both folded in the fix round, plus the two recommended
+      pins and the widened oracle. ITEM 1 (`routes_analytics.go`): a
+      plane that booted OFF on either boot refusal (an unknown
+      provider; a refused describe, plausible's auto-tracking script)
+      never started its loop, so `done` stayed open and the AfterFunc
+      registration live, and EVERY `Close` paid the whole
+      `pluginCloseWait` with the spurious "forward loop did not settle"
+      warning, a cost this change introduced (`TestAnalyticsBootRefusal`
+      8.59 s at `3eebee9f` against 19.44 s on the lane's tree; 10 s at
+      every graceful stop of a refused config at `cmd/testorama-srv`).
+      Folded as written: `p.settle()` before each of the two early
+      boot-refusal returns, the goroutine's three defers replaced by
+      `defer p.settle()`, and the `settle` method (done closes,
+      afterStop, cancelRun) with its comment. PIN:
+      `TestServerCloseAnalyticsBootRefusalSettlesAtBoot` (two real
+      servers, `Analytics{Provider: "nope", ...}` and the plausible
+      auto-tracking script; `analyticsLoopDone()` closed and
+      `afterStop()` false, read BEFORE `Close`; `bootClosePinServer`
+      gained a `mutate func(*config.Config)` parameter), green, and RED
+      at `:471` on both subtests under the mutant that removes the two
+      settle calls (each subtest then takes 15 s: its own cleanup's
+      `Close` pays the bound). ITEM 2 (`server_close_internal_test.go`):
+      the "both wedged, one deadline" assertion could not fail under
+      the mutant it names (at the 60 ms bound a per-wait deadline costs
+      120 ms and passes). Folded as written: `pluginCloseWait = 200ms`
+      before `s4`, the threshold 300 ms, 60 ms restored after; RED at
+      `:121: two wedged planes took 401.13ms` under the two-deadline
+      mutant, green as written. THE TWO RECOMMENDED PINS, in the same
+      round as written: `TestServerReloadParkedInTheReapStartsNothingAfterClose`
+      (THE GUARD'S-PLACEMENT PIN: a stub runtime with a done channel,
+      `onPluginsReload` with plugins enabled, parked in `<-rt.done` by
+      `rebuildMu.TryLock()` failing, `Close` in a goroutine,
+      `close(rt.done)` 200 ms later; asserts `!everRan && runtime ==
+      nil`, no pepper row, `planeDone` closed; RED at `:363:
+      everRan=true runtime=0x0` under the entry-check-only mutant, while
+      the lane's `TestServerReloadAfterCloseStartsNothing` PASSES under
+      it) and `TestServerCloseWaitsOutARebuildInFlight` (THE
+      IDLE-WATCHER-LOCK PIN: `rebuildMu` held, `Close` in a goroutine,
+      `planeDone` NOT closed after 150 ms, a runtime published and the
+      lock released, still not closed, then `stopAuditDrainer()` and
+      `close(rt.done)` and `Close` returns; RED at `:408` under the
+      watcher-without-the-lock mutant, the five lane pins PASS under
+      it). ORACLE, the regex WIDENED to Analytics (the review's point):
+      `just testf '^(TestPlugin|Notify|Detector|ServerClose|Close|
+      Analytics)' ./internal/server` on the quiet box `ok 202.861s`,
+      no race [CORRECTED BY ROUND 2: that regex anchors every
+      alternative and ran only `TestPlugin*` — NO Notify, Detector,
+      ServerClose, Close or Analytics test ran in it; the corrected
+      oracle and its result are in the round 2 note]; the pins `ok
+      75.208s`; `just lint` on the scratch baseline `green: 2487 findings in 193 keys, none above the
+      baseline`; the vocabulary gate 0 on the diff; `openspec validate
+      --strict` valid. Logs: `$HOME/.tmp-ci/ep-fix-logs/`.
+      CODE REVIEW ROUND 2 (the opus confirmation of 2026-12-01, fresh;
+      the record is `_work/briefs/code-review-env-planes.round2.md`,
+      CORRECTED, FIX-FIRST on two items; this round folds both). ITEM 1,
+      THE DETACH RACE (`routes_plugin.go`, the idle watcher): with a
+      host attached, `Close` could return before `host.Stop` finished
+      and the `plugin.stopped` row was lost — `detachRuntime` clears
+      `p.runtime` BEFORE `stopRuntime`, and the idle watcher, waking on
+      the same `runCtx.Done()`, read "idle" in that window and stopped
+      the drainers under the running teardown. The race predates the
+      change (1 of 8 at `3eebee9f` on the old path; 4 of 8 on the
+      lane's tree); the change makes `Close` promise it away (the
+      server-ops delta's "every buffered lifecycle audit row written, …
+      the host stopped"), so it is fixed here. FOLDED as the record
+      directs (design R-E2, THE DETACH RACE): a `lastGen *pluginRuntime`
+      field on `pluginPlane`, set beside `p.runtime = rt` in
+      `startPluginRuntime` and never cleared; the idle watcher reads it
+      under `p.mu` with `idle` and, when idle, waits `<-last.done`
+      OUTSIDE both locks before `stopAuditDrainer()` (deadlock-free:
+      `rt.done` closes after that generation's own `stopAuditDrainer`,
+      whose watcher takes only `p.mu` and releases it before
+      `stopRuntime`). PIN: `TestServerCloseWaitsOutADetachInFlight` (THE
+      DETACH-RACE PIN, the record's deterministic shape: a stub
+      generation with an open `done` on the plane, `rebuildMu` held,
+      `Close` on a goroutine, `<-p.runCtx.Done()`, the detach simulated
+      `p.runtime = nil` under `p.mu`, the lock released,
+      `stillOpen(planeDone, 300 ms)`; then the teardown's end —
+      `stopAuditDrainer()` and `close(rt.done)` as the runtime watcher
+      runs it, and in a second subtest `close(rt.done)` alone, the
+      watcher's own stop after its wait — must SETTLE the plane inside a
+      2 s bound, far under `pluginCloseWait`, and `Close` returns. The
+      settle assertion is load-bearing: the pin's first draft asserted
+      only that `Close` returned, and the stop-after-the-wait-dropped
+      mutant escaped it by giving up at the 10 s bound). RED 3 of 3 on
+      the unfixed tree at the still-open check (`:495`, both subtests;
+      `detach-pin-unfixed.log`); RED under the wait-removed mutant 3 of 3
+      (`:510`, both subtests; `detach-pin-mutant-nowait.log`) and under
+      the stop-after-the-wait-dropped mutant (`:520`, the done-alone
+      subtest; `detach-pin-mutant-nostop.log`); GREEN 9 of 9 after
+      (three runs of `-count=3`; `detach-pin-fix.run1-3.log`). THE
+      REAL-HOST SCRATCH (`TestZZRVCloseHostfulTeardownRows`: the `hello`
+      plugin via `bootPluginEnv`, running, `srv.Close()`, the
+      `plugin.stopped` rows counted at return and 2 s later; a scratch,
+      never committed): `RV: 3 of 8 Closes returned before the teardown
+      row was written` on the unfixed tree (the three 44–108 µs, rows 0
+      and 0; `race-hostful-unfixed.log`); `RV: 0 of 8` in each of three
+      runs after (0 of 24; every `Close` 1.3–3.3 ms, the row present at
+      return; `race-hostful-fix.run1-3.log`). The lane's pins plus the
+      law, order and serial pins under the fix: `ok 113.491s`, 12 PASS,
+      no race (`lane-pins-under-fix.log`). The two existing stub
+      generations (`TestServerReloadParkedInTheReapStartsNothingAfterClose`,
+      `TestServerCloseWaitsOutARebuildInFlight`) now also set
+      `p.lastGen`, as every real generation carries it — behaviour-
+      neutral there (an `idle == false` read; an already-closed `done`),
+      flagged for the re-read. Design R-E3's stale first NOTE sentence
+      struck as the confirmation invited ("could be struck in the same
+      round"). ITEM 2, THE VOID ORACLE (a record correction, no code):
+      `^(TestPlugin|Notify|Detector|ServerClose|Close|Analytics)` anchors
+      every alternative and every test name starts with `Test`, so it
+      ran only `TestPlugin*` (34 PASS: 25 `TestPlugin` + 9 `TestPlugins`;
+      the record's re-run `ok 179.070s`). CORRECTED to
+      `^Test(Plugin|Notify|Detector|ServerClose|Close|Analytics)` and RUN
+      (this round, on this tree with the fold of item 1, the box at load
+      ~1–3): `just testf '^Test(Plugin|Notify|Detector|ServerClose|Close|
+      Analytics)' ./internal/server -v` `ok 374.780s`, 54 PASS / 0 FAIL /
+      0 races — 5 Analytics, 1 Close, 7 Notify, 25 TestPlugin, 9
+      TestPlugins, 7 ServerClose (the record's 6 plus this round's
+      `TestServerCloseWaitsOutADetachInFlight`); `TestAnalyticsBootRefusal`
+      5.72 s (the record's 5.56 s; 19.44 s before the round-1 fold); no
+      race (`oracle-corrected.log`).
+      `^TestJSDetector` (the env the fold edited, `newJSDetectorEnv`; it
+      matches neither form): `just testf '^TestJSDetector' ./internal/server
+      -v` `ok 70.768s`, 4 PASS / 0 FAIL (the record's `ok 49.792s`; the
+      box at load ~4) (`jsdetector.log`). CORRECTED
+      CLAIMS: the fallback review's O1 (`^(TestPlugin|…)` + `-v`, `ok …
+      358.896s`, 34 PASS) and round 1's "widened" oracle above (`ok
+      202.861s`, no race) ran NO Notify, Detector, ServerClose, Close or
+      Analytics test; task 2's ORACLE line now quotes the corrected regex
+      plus `^TestJSDetector`. GATES: `just lint` `lint-baseline: green:
+      2487 findings in 193 keys, none above the baseline
+      (scripts/lint-baseline.txt, 2026-11-29)` — the round-1 count,
+      nothing added (`lint.log`); the vocabulary gate `vocab: OK — 2998
+      files walked, no stray L-word outside the 36 allowlisted legitimate
+      uses`, and 0 in the diff's added lines (`vocab.log`); `npx
+      --no-install openspec validate fix-env-planes-close --strict`
+      `Change 'fix-env-planes-close' is valid` (`validate.log`).
+      BLOCKED, carried verbatim: Q-E4 and Q-E5 (design 6), unchanged.
+      Logs: `$HOME/.tmp-ci/ep-r2-logs/`.
+      CODE REVIEW ROUND 3 (the opus re-confirmation of 2026-12-01, fresh;
+      the record is `_work/briefs/code-review-env-planes.round3.md`,
+      FIX-FIRST, one item; this round folds it). THE SETTER: the
+      detach-race fix of round 2 rests on ONE production line,
+      `p.lastGen = rt` in `startPluginRuntime` (`routes_plugin.go:438`),
+      and no committed test failed when it was deleted — the three pins
+      that read the field
+      (`TestServerReloadParkedInTheReapStartsNothingAfterClose`,
+      `TestServerCloseWaitsOutARebuildInFlight`,
+      `TestServerCloseWaitsOutADetachInFlight`) set it themselves, as a
+      real generation carries it, so they passed whether or not
+      production set it (the dead lane's `pin-mut-nolastgen.log`: all 7
+      `^TestServerClose` PASS with the setter gone); with the setter gone
+      `last` is nil at Close and the idle watcher stops the drainers at
+      once — the old race (that lane's removed real-host scratch read 6
+      of 8 Closes early). FOLDED as the record directs: ONE deterministic
+      pin on a REAL start, `TestServerCloseKeepsLastGenPastTheDetach`
+      (THE SETTER PIN, `server_close_internal_test.go:536-588`; the
+      file's named-mutants header gains its entry): a hostless
+      `bootClosePinServer`, the token store resolved as the reload path
+      does (`ensurePluginTokens` — the start refuses a half-on generation
+      without it), then `startPluginRuntime` ITSELF over an EMPTY plugin
+      dir (a host loads zero plugins, a generation attaches: the
+      reload-after-Close pin's shape); under `p.mu` at the start's
+      return, `lastGen` IS the runtime and is set; then `Close`, the
+      plane settled (`WaitPluginTeardown`), under `p.mu` the runtime is
+      nil (the detach) and `lastGen` is STILL the generation that ran —
+      never cleared, which is what lets the idle watcher wait for its
+      `done` once the plane reads idle. GREEN 3 of 3 (`-count=3`, `ok
+      13.771s`, each run 4.2 s = the boot: the cheapest existing pin,
+      `TestServerCloseAfterCallerCancelReturnsAtOnce`, boots in 4.0 s;
+      `setter-pin-green.log`, `boot-cost-reference.log`). RED under the
+      SETTER-DELETED mutant 3 of 3 at `:571`, the first check
+      (`runtime=0xc000846e60 lastGen=0x0`;
+      `setter-pin-mutant-nolastgen.log`); RED under a CLEAR AT THE DETACH
+      (`p.lastGen = nil` after `p.runtime = nil` in `detachRuntime`,
+      `:487`) 3 of 3 at `:586`, the second check, the first PASSing
+      (`setter-pin-mutant-clear-at-detach.log`). The production file
+      restored byte-identical after each mutant (sha256 `f0546b71…db49f`,
+      HEAD's blob; a pathspec'd checkout of that one committed file,
+      never against the uncommitted test). ORACLE (this tree, the box at
+      load ~1.2): `just testf
+      '^Test(Plugin|Notify|Detector|ServerClose|Close|Analytics)'
+      './internal/server -v'` `ok 298.787s`, 55 PASS / 0 FAIL / 0
+      races — 5 Analytics, 1 Close, 7 Notify, 25 TestPlugin, 9
+      TestPlugins, 8 ServerClose (the round-2 record's 7 plus this
+      round's `TestServerCloseKeepsLastGenPastTheDetach`, 4.89 s); the
+      one SKIP is the pre-existing `TestAnalyticsInjectionAndCSP` (its
+      web bundle is not built into a local test binary)
+      (`oracle-round3.log`). GATES:
+      `just lint` `lint-baseline: green: 2487 findings in 193 keys,
+      none above the baseline (scripts/lint-baseline.txt, 2026-11-29)`
+      on this clone (golangci-lint 2.15.0; `lint.log`) — the round-3
+      record's red (`contextcheck: counted 18, recorded 16`, measured
+      in the reviewer's clone) did not reproduce here; the vocabulary gate `vocab: OK — 2998 files
+      walked, no stray L-word outside the 36 allowlisted legitimate
+      uses` (`just _web-test`; its web leg then stops at the clone's
+      missing `web/node_modules` — `vue-tsc: not found`, not this
+      change's zone — while the three gate scripts before it pass:
+      token-lint OK, vocab OK, quarantine OK; `vocab.log`), 0 in the
+      diff's added lines; `npx --no-install openspec validate
+      fix-env-planes-close --strict` `Change 'fix-env-planes-close' is
+      valid` (`validate.log`). BLOCKED, carried verbatim: Q-E4 and Q-E5
+      (design 6), unchanged. Logs: `$HOME/.tmp-ci/ep-r3-logs/`.
 - [ ] 3. THE TEST-SIDE CONSOLIDATION (zone T: `internal/server/*_test.go`
       the inventory lists, one new helper file, one new law test file).
       R-E4: the shared helper (`serveEnv` or the lane's name; the order
@@ -213,7 +424,25 @@ with this change beyond the ledger section carried verbatim in
       tests in `internal/server`; the grep-0 vocabulary gate; `just
       check` is the master's. THE SHARD READING is the master's, in task
       5.
-- [ ] 4. THE CODE REVIEW (sonnet, `review-medium`, fresh context,
+      CODE REVIEW ROUND 1 (the same record): THE RULING at
+      `it_detectors_test.go` (`newJSDetectorEnv`, the lane's flag 3):
+      its `srv.Close` ran BEFORE its listener (registered after the
+      listener-and-database cleanup, so it ran first), against the
+      test-harness delta's "AFTER the test listener closes"; the
+      master ruled the delta's order wins and the site ADOPTS the
+      helper, the three lines as the review wrote them:
+      `t.Cleanup(func() { _ = d.Close() })`, then `ts := serveEnv(t,
+      srv)`, then `t.Cleanup(cancel)` (the `newTriageEnvRaw` shape:
+      run order cancel, listener, server, database); the unused
+      `httptest` import dropped, the env's doc comment made truthful,
+      and design R-E4's "already-closing sites" sentence names the site
+      as adopted. The law green with the site by rule (b), 30
+      `serveEnv` sites; `TestServeEnvOrder`,
+      `TestEveryTestEnvClosesItsServer` and `TestFinishedEnvsLeaveNoPlane`
+      green in the pins' `ok 75.208s`; no stub site touched, no file
+      outside `internal/server` and this change's directory, no web
+      file.
+- [x] 4. THE CODE REVIEW (sonnet, `review-medium`, fresh context,
       against the diff of tasks 2 and 3 and this spec). It reads: the
       derived context's ownership (no leak of the `AfterFunc` or the
       cancel on the plane's own teardown, no double close of a channel,
@@ -233,7 +462,38 @@ with this change beyond the ledger section carried verbatim in
       (no file outside S and T). Fix-first verdicts get a fix round,
       then a short re-read. ORACLE: the review record and, if fixes,
       the re-read's note.
-- [ ] 5. THE MASTER LANDS (zone: strict pathspec, the files of tasks 2
+      the re-read's note.
+      (THE REVIEW OF RECORD, 2026-11-30 to 2026-12-01, on the FALLBACK
+      and confirmed by opus, review-high: the GLM fallback (fresh,
+      `_work/briefs/code-review-env-planes.round1.md`) FIX-FIRST on two
+      items (a plane that boots OFF never settled `done`, every Close
+      paying the bound; a one-deadline pin that could not fail under
+      its mutant), two recommended pins taken, one ruling
+      (`newJSDetectorEnv`'s order: the delta's); round 1 folded
+      (dd58e071); THE OPUS CONFIRMATION (`code-review-env-planes.round2.md`)
+      CORRECTED, FIX-FIRST: a REAL HOLE the fallback missed (with a
+      host attached, Close could return before host.Stop and lose its
+      teardown row: detachRuntime nils the runtime before stopRuntime
+      and the idle watcher settles early; 4 of 8 Closes on the lane's
+      tree, 1 of 8 at HEAD) and THE ORACLE REGEX VOID
+      (`^(TestPlugin|Notify|...)` anchored every alternative: 34 PASS
+      of TestPlugin* alone); round 2 folded (f17ded7b: `lastGen` and
+      the watcher's wait outside both locks, the pin
+      `TestServerCloseWaitsOutADetachInFlight` red 3 of 3 unfixed,
+      green 9 of 9, the real-host scratch 0 of 24; the corrected
+      oracle 54 PASS across every family); the opus re-confirmation
+      (round 3, after the daemon's restart killed the first) FIX-FIRST
+      on ONE item (no committed test guarded the setter `p.lastGen =
+      rt`: the three pins set the field themselves); round 3 folded
+      (d5f6fee2: `TestServerCloseKeepsLastGenPastTheDetach` on a real
+      start, the setter-deleted mutant red at :571, the clear-at-detach
+      mutant red at :586, the oracle 55 PASS); THE OPUS RE-CONFIRMATION
+      of round 3 APPROVED: the change's code debt closed. The lane's
+      own finding about its pin (the first draft's stop-dropped mutant
+      escaped because Close gave up at its bound and returned; the pin
+      now reads the plane within 2 s of the teardown's end, never the
+      bound) ruled right.)
+- [x] 5. THE MASTER LANDS (zone: strict pathspec, the files of tasks 2
       and 3 and this change's directory, nothing else). `just check`
       on the working tree; commit; the committed tree re-checked (the
       pipeline's check, commit, review, check, commit); THE SHARD
@@ -247,3 +507,25 @@ with this change beyond the ledger section carried verbatim in
       `test-harness`. ORACLE: the committed tree green, the DONE note's
       before and after counts, `npx --no-install openspec validate
       fix-env-planes-close --strict` valid until the archive.
+      (LANDED 2026-12-01: the 34 files by strict pathspec (31 of
+      internal/server and this directory). THE BEFORE, from the 40 m
+      cut-dump of the server battery (FOLLOWUPS, 2026-11-30): 38 plugin
+      drainers and 80 tus pool consumers alive beside about fourteen
+      live envs. THE AFTER: the serial pin `TestFinishedEnvsLeaveNoPlane`
+      PASS at 17.6 s on the committed tree (the plane loops after three
+      finished envs at most the baseline read before them, the stacks
+      printed on failure); the static law over the 42 constructions
+      green with its EMPTY ratchet; the master's verification before
+      the commit: the twelve pins PASS (126 s under race), the serial
+      pin PASS, gofmt clean, the vocabulary 0, validate valid; the
+      oracle `^Test(Plugin|Notify|Detector|ServerClose|Close|Analytics)`
+      read 55 PASS on the lane's committed tree and 54 on the dead
+      reviewer's. `just lint` on the committed tree reads RED on ONE
+      key, `internal/server contextcheck 18 against 16`, which is NOT
+      this change's: the same red stands on the branch without it
+      (measured on a clone of 6aaed1e2) and this change's tree lints
+      GREEN at its own base 3eebee9f; the two findings
+      (`ResetPluginProducer->...->breakerClose`, `NewExportJob->NewExportJob$1`)
+      surfaced with lane B's Go sub-zone and are ledgered for a fix of
+      their own. Q-E4 BLOCKED and Q-E5 the follow-up, carried verbatim
+      in the ledger. The archive waits for the owner's word on Q-E4.)

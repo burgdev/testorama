@@ -9,7 +9,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -75,11 +74,8 @@ func newPGEnv(t *testing.T) *env {
 			MaxMultipartParts: 20000, ZipBombFactor: 10}}
 	svc := ingest.NewService(d, st, ingest.Options{AutoCreateProjects: true, DiskCapRatio: 0.9})
 	srv := server.New(cfg, d, st, svc, nil)
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	return &env{ts: ts, dbh: d, store: st, svc: svc, client: ts.Client()}
 }
 

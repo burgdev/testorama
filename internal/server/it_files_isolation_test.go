@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,8 +80,7 @@ func TestFilesNamespaceIsolationIntegration(t *testing.T) {
 		KeyPepper: "integration-pepper",
 	}
 	srv := server.New(cfg, e.dbh, st, svc, ops.NewChecker(objDir))
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 
 	get := func(token, path string) (int, string) {
 		req, err := http.NewRequest("GET", ts.URL+path, nil)
@@ -187,8 +185,7 @@ func TestFilesCacheControlPrivateNoStore(t *testing.T) {
 		KeyPepper: "integration-pepper",
 	}
 	srv := server.New(cfg, e.dbh, st, svc, ops.NewChecker(objDir))
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
+	ts := serveEnv(t, srv)
 	_, key := e.createKey(keyBody("files-cc", []string{"cc"}, []string{"read:*"}, ""))
 	// fix-b4-musts B4-03: seed the LIVE reference the serve-time check
 	// needs (the cc project's own attachment row for the hash).

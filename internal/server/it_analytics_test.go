@@ -70,11 +70,8 @@ func analyticsEnv(t *testing.T, mutate func(*config.Config)) *env {
 		Disk:               ops.NewChecker(filepath.Join(dir, "objects")),
 	})
 	srv := server.New(cfg, d, st, svc, nil)
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() {
-		ts.Close()
-		_ = d.Close()
-	})
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
+	ts := serveEnv(t, srv)
 	return &env{ts: ts, dbh: d, store: st, svc: svc, client: ts.Client()}
 }
 
