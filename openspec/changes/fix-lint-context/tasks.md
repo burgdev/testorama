@@ -21,7 +21,18 @@ note's evidence; the lane never edits the committed file. THE ORDER
 zero), wave 3 Z5 with Z6, wave 4 Z7 alone; two lanes at a time in
 different zones, each in its own worktree; the classes visit a zone in
 the order L2, L3, L4, L5, so each of this change's lanes starts when
-L3's lane has left its zone. THE START AGAINST THE WORK IN FLIGHT:
+L3's lane has left its zone. (THE MASTER'S NOTE, 2026-12-01: WAVE 1
+STARTED OUT OF THAT ORDER, L4 before L2 and L3 on Z1, because the lane
+gate's lint leg read RED at HEAD on this class's own key
+(`internal/server contextcheck 18 against 16`, two latent chains lane
+B's Go sub-zone made reachable, FOLLOWUPS 2026-12-01) and the key had
+to be paid before any other class's lane could read its gate on the
+package; NO lane held Z1 at the moment (the one-owner law kept), the
+BOX free (the race battery's measurement landed, the fixture's readings
+not begun); mechanical's and resources' Z1 lanes therefore rebase on
+THIS wave's landing and read their findings on the born JSON against
+the tree as it stands, tus.go shared by all four classes as their
+designs already say.) THE START AGAINST THE WORK IN FLIGHT:
 THE BOX IS A STANDING CONDITION: no lane runs lint or a test until the
 master records the box free (the race battery's `RACE_P` measurement
 and the template fixture's readings are what puts it there); the box
