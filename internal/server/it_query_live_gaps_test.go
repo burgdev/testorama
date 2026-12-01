@@ -164,13 +164,10 @@ func TestCSVExportFullStreamIgnoresPaging(t *testing.T) {
 	e := newEnv(t, nil)
 	ensureProject(t, e, "csvfull")
 	base := time.Now().UnixMilli()
-	var wantRefs []string
-	_ = wantRefs // refs asserted via row parity + order below
 	for i := 0; i < 30; i++ {
 		id := directTestRun(t, e, "csvfull", i, base+int64(i)*1000, 0)
 		if i%2 == 0 { // 15 keep + 15 drop
 			setProp(t, e, id, "export_flag", "keep")
-			wantRefs = append(wantRefs, fmt.Sprintf("cur-%d", i))
 		} else {
 			setProp(t, e, id, "export_flag", "drop")
 		}

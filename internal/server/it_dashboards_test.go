@@ -78,7 +78,7 @@ func TestDashboardsCRUDHTTP(t *testing.T) {
 		t.Fatalf("update: %d %v", status, body)
 	}
 	// update persisted the doc
-	status, _, body = e.admin("GET", "/api/v1/projects/alpha/dashboards/"+id, nil)
+	_, _, body = e.admin("GET", "/api/v1/projects/alpha/dashboards/"+id, nil)
 	doc := body["data"].(map[string]any)["doc"].(map[string]any)
 	if doc["name"] != "Mine 2" || len(doc["widgets"].([]any)) != 1 {
 		t.Fatalf("persisted doc: %v", doc)

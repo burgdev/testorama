@@ -170,21 +170,15 @@ func (s *Server) serveUIIndex(w http.ResponseWriter, r *http.Request) {
 
 // uiBaseCSP is the shell document's Content-Security-Policy baseline:
 // the locked-down policy every shell response carries when no analytics
-// is configured. uiBaseCSPWith re-renders it with parameterized
-// script-src / connect-src for the analytics injection (routes_
-// analytics.go); a test pins uiBaseCSPWith("'self'", "'self'") ==
-// uiBaseCSP so the two renderings can never drift.
+// is configured. uiCSPWith re-renders it with parameterized script-src /
+// connect-src for the analytics injection (routes_analytics.go); a test
+// pins uiCSP("'self'", "'self'") == uiBaseCSP on a server with no content
+// domain (it_security_usercontent_test.go) so the two renderings can
+// never drift.
 const uiBaseCSP = "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; " +
 	"style-src 'self' 'unsafe-inline'; script-src 'self'; " +
 	"connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'self'; " +
 	"base-uri 'none'; form-action 'self'"
-
-// uiBaseCSPWith renders the base CSP with parameterized script-src /
-// connect-src source lists (the two directives an analytics provider
-// legitimately extends; callers pass "'self'" plus origins).
-func uiBaseCSPWith(scriptSrc, connectSrc string) string {
-	return uiCSPWith(scriptSrc, connectSrc, "", "")
-}
 
 // uiCSPWith renders the CSP with parameterized source lists plus the
 // user-content-domain extras (add-security-gates 8.14): imgExtra and

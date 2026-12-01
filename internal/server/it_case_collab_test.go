@@ -137,7 +137,7 @@ func TestCaseCommentsLifecycleIT(t *testing.T) {
 	if status, _ := reqDo(e, http.MethodPatch, delURL, map[string]any{"body": "zombie"}); status != 409 {
 		t.Fatalf("edit deleted = %d, want 409", status)
 	}
-	status, list = reqGet(t, e, "/api/v1/projects/acme/testcases/"+caseID+"/comments")
+	_, list = reqGet(t, e, "/api/v1/projects/acme/testcases/"+caseID+"/comments")
 	rows, _ = list["data"].([]any)
 	if len(rows) != 2 {
 		t.Fatalf("placeholder missing: %v", rows)
@@ -352,7 +352,7 @@ func TestCaseMembershipIT(t *testing.T) {
 		map[string]any{"role": "owner"}); status != 200 {
 		t.Fatalf("re-own after demote: %d", status)
 	}
-	status, cases = reqGet(t, e, "/api/v1/projects/acme/testcases?limit=50")
+	_, cases = reqGet(t, e, "/api/v1/projects/acme/testcases?limit=50")
 	for _, r := range cases["data"].([]any) {
 		if m, _ := r.(map[string]any); m["id"] == caseID {
 			ownerID = m["ownerId"]
@@ -370,6 +370,9 @@ func TestCaseMembershipIT(t *testing.T) {
 		t.Fatalf("remove absent = %d, want 404", status)
 	}
 	status, cases = reqGet(t, e, "/api/v1/projects/acme/testcases?limit=50")
+	if status != 200 {
+		t.Fatalf("cases after release: %d %v", status, cases)
+	}
 	for _, r := range cases["data"].([]any) {
 		if m, _ := r.(map[string]any); m["id"] == caseID {
 			if _, has := m["ownerId"]; has {

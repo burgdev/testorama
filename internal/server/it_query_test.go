@@ -711,7 +711,7 @@ func TestQueryCasesAndHistory(t *testing.T) {
 	if status != 200 || len(listItems(t, body)) != 1 {
 		t.Fatalf("case name filter: %d %v", status, body)
 	}
-	status, _, body = getJSON(t, e, "/api/v1/projects/acme/testcases?filter="+url.QueryEscape("duration_p50=gt=1"))
+	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/testcases?filter="+url.QueryEscape("duration_p50=gt=1"))
 	if status != 400 {
 		t.Fatalf("duration_p50 filter must 400: %d", status)
 	}
@@ -933,7 +933,7 @@ func TestSavedFiltersCRUD(t *testing.T) {
 	}
 
 	// Get one + 404.
-	status, _, body = getJSON(t, e, "/api/v1/projects/acme/filters/"+fid)
+	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/filters/"+fid)
 	if status != 200 {
 		t.Fatalf("get filter: %d", status)
 	}

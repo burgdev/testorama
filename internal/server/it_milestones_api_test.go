@@ -204,7 +204,7 @@ func TestMilestonesCRUDHTTP(t *testing.T) {
 	if status != http.StatusOK || body["data"].(map[string]any)["name"] != "v2.0" {
 		t.Fatalf("rename: %d %v", status, body)
 	}
-	status, _, body = e.admin("GET", "/api/v1/projects/alpha/milestones/"+id1, nil)
+	_, _, body = e.admin("GET", "/api/v1/projects/alpha/milestones/"+id1, nil)
 	if al, _ := body["aliases"].([]any); len(al) != 1 || al[0] != "v1.0" {
 		t.Fatalf("rename alias: %v", body["aliases"])
 	}
@@ -315,7 +315,7 @@ func TestMilestonesMergeHTTP(t *testing.T) {
 	if status != http.StatusNotFound {
 		t.Fatalf("merged source still served: %d", status)
 	}
-	status, _, body = e.admin("GET", "/api/v1/projects/alpha/milestones/"+b, nil)
+	_, _, body = e.admin("GET", "/api/v1/projects/alpha/milestones/"+b, nil)
 	aliases := map[string]bool{}
 	for _, al := range body["aliases"].([]any) {
 		aliases[al.(string)] = true
@@ -671,7 +671,7 @@ func TestPropertyKeysHTTP(t *testing.T) {
 	if samples["build"] != "int" || samples["version"] != "semver" || samples["gitsha"] != "commit" {
 		t.Fatalf("scan samples: %v", samples)
 	}
-	status, _, body = e.admin("GET", "/api/v1/projects/alpha/property-keys", nil)
+	_, _, body = e.admin("GET", "/api/v1/projects/alpha/property-keys", nil)
 	rows := map[string]map[string]any{}
 	for _, r := range body["data"].([]any) {
 		rm := r.(map[string]any)
@@ -714,13 +714,19 @@ func TestPropertyKeysHTTP(t *testing.T) {
 
 	// confirmed-never-reinferred: build's values are all ints, but the
 	// operator confirmed text — the scan must not revise it
-	status, _, _ = e.admin("PUT", "/api/v1/projects/alpha/property-keys/build/type",
+	status, _, body = e.admin("PUT", "/api/v1/projects/alpha/property-keys/build/type",
 		jsonBody(t, map[string]any{"type": "text"}))
+	if status != http.StatusOK {
+		t.Fatalf("confirm build type: %d %v", status, body)
+	}
 	status, _, body = e.admin("POST", "/api/v1/projects/alpha/property-keys/scan", nil)
 	if status != http.StatusOK {
 		t.Fatalf("scan 2: %d %v", status, body)
 	}
 	status, _, body = e.admin("GET", "/api/v1/projects/alpha/property-keys", nil)
+	if status != http.StatusOK {
+		t.Fatalf("registry after confirm: %d %v", status, body)
+	}
 	for _, r := range body["data"].([]any) {
 		rm := r.(map[string]any)
 		if rm["key"] == "build" && (rm["type"] != "text" || rm["status"] != "confirmed") {
@@ -734,7 +740,7 @@ func TestPropertyKeysHTTP(t *testing.T) {
 	if status != http.StatusNoContent {
 		t.Fatalf("label kind type: %d %v", status, body)
 	}
-	status, _, body = e.admin("GET", "/api/v1/projects/alpha/settings/label-kinds", nil)
+	_, _, body = e.admin("GET", "/api/v1/projects/alpha/settings/label-kinds", nil)
 	found := false
 	for _, r := range body["data"].([]any) {
 		rm := r.(map[string]any)

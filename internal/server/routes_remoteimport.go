@@ -1368,7 +1368,7 @@ func normalizeImportURL(rawURL string) string {
 	scheme := strings.ToLower(u.Scheme)
 	host := strings.ToLower(u.Hostname())
 	if port := u.Port(); port != "" &&
-		!((scheme == "http" && port == "80") || (scheme == "https" && port == "443")) {
+		((scheme != "http" || port != "80") && (scheme != "https" || port != "443")) {
 		host = net.JoinHostPort(host, port)
 	}
 	u.Scheme, u.Host, u.User, u.Fragment = scheme, host, nil, ""

@@ -148,7 +148,7 @@ func TestSnapshotExportImportRoundTrip(t *testing.T) {
 	}
 
 	// store=1 persists the next meta version; the stored lanes read it back.
-	status, raw, hdr := env.do(t, "GET", "/api/v1/projects/p1/snapshot?store=1", "")
+	status, _, hdr := env.do(t, "GET", "/api/v1/projects/p1/snapshot?store=1", "")
 	if status != 200 || hdr.Get("X-Testorama-Snapshot-Version") != "1" {
 		t.Fatalf("store lane: status=%d version=%q", status, hdr.Get("X-Testorama-Snapshot-Version"))
 	}

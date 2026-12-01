@@ -116,7 +116,7 @@ func TestServingCacheCommentAttachmentClass(t *testing.T) {
 	if etag := hdr.Get("ETag"); etag != `"`+hash+`"` {
 		t.Errorf("comment attachment ETag = %q, want %q", etag, hash)
 	}
-	if st, _, body = attachmentGet(t, e, url, `"`+hash+`"`); st != http.StatusNotModified {
+	if st, _, _ = attachmentGet(t, e, url, `"`+hash+`"`); st != http.StatusNotModified {
 		t.Errorf("If-None-Match re-fetch = %d, want 304", st)
 	}
 }
@@ -270,7 +270,7 @@ func TestServingCachePropertyEditInvalidates(t *testing.T) {
 		id); err != nil {
 		t.Fatal(err)
 	}
-	status, hdr, _ = attachmentGet(t, e, url, "")
+	status, _, _ = attachmentGet(t, e, url, "")
 	if status != 200 {
 		t.Fatalf("embedded-pinned fetch = %d", status)
 	}
@@ -279,7 +279,7 @@ func TestServingCachePropertyEditInvalidates(t *testing.T) {
 		id); err != nil {
 		t.Fatal(err)
 	}
-	status, hdr, body = attachmentGet(t, e, url, first)
+	status, hdr, _ = attachmentGet(t, e, url, first)
 	if status != 200 {
 		t.Fatalf("stale If-None-Match after property edit = %d, want 200", status)
 	}
@@ -296,7 +296,7 @@ func TestServingCachePropertyEditInvalidates(t *testing.T) {
 		id); err != nil {
 		t.Fatal(err)
 	}
-	status, hdr, body = attachmentGet(t, e, url, "")
+	status, _, body = attachmentGet(t, e, url, "")
 	if status != 404 {
 		t.Fatalf("post-link-mode fetch = %d: %s — stale memoized snapshot survived the property edit", status, body)
 	}

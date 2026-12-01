@@ -169,7 +169,7 @@ func TestVarsSetIsAtomic(t *testing.T) {
 	if st != 409 {
 		t.Fatalf("locked name should 409: %d %v", st, body)
 	}
-	st, body = doJSON(t, e, http.MethodGet, "/api/v1/config/vars", nil)
+	_, body = doJSON(t, e, http.MethodGet, "/api/v1/config/vars", nil)
 	d := dataMap(t, body)
 	for _, v := range d["vars"].([]any) {
 		if name := v.(map[string]any)["name"].(string); name == "a_ok" || name == "b_ok" {
@@ -281,7 +281,7 @@ func TestLinkTemplatesCRUDAndValidationE2E(t *testing.T) {
 	}
 
 	// the failed PUTs were all-or-nothing: "commit" is still there
-	st, body = doJSON(t, e, http.MethodGet, "/api/v1/config/links", nil)
+	_, body = doJSON(t, e, http.MethodGet, "/api/v1/config/links", nil)
 	links = dataMap(t, body)["links"].([]any)
 	if len(links) != 1 {
 		t.Fatalf("rejected puts must not half-apply: %v", links)
@@ -547,7 +547,7 @@ func TestLinksYamlLayeringE2E(t *testing.T) {
 		t.Fatalf("links put: %d %v", st, body)
 	}
 
-	st, body = doJSON(t, e, http.MethodGet, "/api/v1/config/links", nil)
+	_, body = doJSON(t, e, http.MethodGet, "/api/v1/config/links", nil)
 	d := dataMap(t, body)
 	byName := map[string]map[string]any{}
 	for _, l := range d["links"].([]any) {
@@ -567,7 +567,7 @@ func TestLinksYamlLayeringE2E(t *testing.T) {
 	}
 
 	// render: file entry wins (deploy + apirow; no "issue" — triage scope)
-	st, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
+	_, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
 	links := listLinks(t, dataMap(t, body))
 	got := map[string]string{}
 	for _, l := range links {

@@ -131,18 +131,6 @@ func nextLink(r *http.Request, after string) string {
 	return r.URL.Path + "?" + v.Encode()
 }
 
-func writeListMeta(w http.ResponseWriter, r *http.Request, items any, total int64, limit, offset int, after string) {
-	next := ""
-	if after != "" {
-		next = nextLink(r, after)
-	}
-	writeJSONRaw(w, http.StatusOK, map[string]any{
-		"data":  items,
-		"page":  map[string]any{"limit": limit, "offset": offset, "total": total},
-		"links": map[string]any{"next": next},
-	})
-}
-
 func writeJSONRaw(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -153,7 +141,7 @@ func writeJSONRaw(w http.ResponseWriter, status int, v any) {
 // and MUST be quoted on the wire (RFC 7232 §2.3).
 func quoteETag(v string) string { return `"` + v + `"` }
 
-// writeListEnvelope is writeListMeta plus the visibility hint: when a
+// writeListEnvelope is the list envelope plus the visibility hint: when a
 // standing-filter boundary shaped this response the envelope says so
 // (visibility_active) - the UI's "filtered by your groups' visibility"
 // badge, honest totals included (they are computed post-AND).

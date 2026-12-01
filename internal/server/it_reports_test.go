@@ -174,7 +174,7 @@ func TestReportViewerShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, asset := range []string{js, css, "brand.css", "fonts/ibm-plex-sans-400.woff2"} {
-		status, hdr, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/"+asset)
+		status, hdr, _ = getRaw(t, e, "/testruns/"+id+"/report/awesome/"+asset)
 		if status != 200 {
 			t.Errorf("asset %s: status %d", asset, status)
 			continue
@@ -439,7 +439,7 @@ func TestReportViewerAttachments(t *testing.T) {
 	if err := e.store.Delete(context.Background(), ref); err != nil {
 		t.Fatalf("prune blob: %v", err)
 	}
-	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/data/attachments/"+hash)
+	status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/awesome/data/attachments/"+hash)
 	if status != 404 {
 		t.Fatalf("pruned attachment = %d", status)
 	}

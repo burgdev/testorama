@@ -133,7 +133,7 @@ func TestSchedulesCRUDHTTP(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("disable: %d", status)
 	}
-	status, parsed = schedCall(t, e, "GET", "/api/v1/projects/alpha/schedules/"+id, "")
+	_, parsed = schedCall(t, e, "GET", "/api/v1/projects/alpha/schedules/"+id, "")
 	got, _ := parsed["data"].(map[string]any)
 	if got["enabled"] != false {
 		t.Fatalf("not disabled: %v", got)
@@ -247,25 +247,6 @@ func importOutcomeDB(t *testing.T, e *authEnv, job string) string {
 		return "" // no row yet (not claimed)
 	}
 	return out
-}
-
-// pollScheduleStatus polls the schedule row until its pending import
-// reaches want (via the API view), returning the row.
-func pollScheduleStatus(t *testing.T, e *authEnv, project, id, want string, timeout time.Duration) map[string]any {
-	t.Helper()
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		_, parsed := schedCall(t, e, "GET", "/api/v1/projects/"+project+"/schedules/"+id, "")
-		d, _ := parsed["data"].(map[string]any)
-		if d != nil {
-			if pj, _ := d["pendingJob"].(string); pj == "" && want == "" {
-				return d
-			}
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatalf("schedule %s never reached %q", id, want)
-	return nil
 }
 
 // TestScheduleTickFiresImport — THE fire path: a due schedule's tick

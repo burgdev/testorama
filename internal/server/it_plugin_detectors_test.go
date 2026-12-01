@@ -174,18 +174,12 @@ func bootDetectorEnvTuned(t *testing.T, dir, dbPath string, reuseDB *db.DB, tune
 	return e
 }
 
-// bootDetPluginEnv is bootPluginEnv's (it_plugins_test.go) body over a
-// plugin root the caller already populated: the same db, storage,
+// bootDetPluginEnvTuned is bootPluginEnv's (it_plugins_test.go) body over
+// a plugin root the caller already populated: the same db, storage,
 // config manager, key-pepper and admin-token shape, minus the hello
 // plugin, with the pre-auth rate cap off (the scenarios poll the
-// candidates read faster than 600 requests a minute).
-func bootDetPluginEnv(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot string, reuseDB *db.DB) *pluginEnv {
-	t.Helper()
-	return bootDetPluginEnvTuned(t, dir, dbPath, pluginsYAML, pluginRoot, reuseDB, nil)
-}
-
-// bootDetPluginEnvTuned is bootDetPluginEnv over a triage-settings hook
-// (detTune; nil = the harness's fast default loops).
+// candidates read faster than 600 requests a minute), over a
+// triage-settings hook (detTune; nil = the harness's fast default loops).
 func bootDetPluginEnvTuned(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot string, reuseDB *db.DB, tune detTune) *pluginEnv {
 	t.Helper()
 	ctx := context.Background()

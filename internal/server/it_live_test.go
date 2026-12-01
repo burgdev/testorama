@@ -149,11 +149,12 @@ func (c *sseConn) waitBoth(t *testing.T, d time.Duration, aEvent, aSub, bEvent, 
 			if !ok {
 				t.Fatalf("sse stream closed while waiting for %q/%q (got %v)", aEvent, bEvent, keysOf(got))
 			}
-			if f.event == aEvent {
+			switch f.event {
+			case aEvent:
 				if _, have := got[aEvent]; !have && (aSub == "" || strings.Contains(f.data, aSub)) {
 					got[aEvent] = f
 				}
-			} else if f.event == bEvent {
+			case bEvent:
 				if _, have := got[bEvent]; !have && (bSub == "" || strings.Contains(f.data, bSub)) {
 					got[bEvent] = f
 				}

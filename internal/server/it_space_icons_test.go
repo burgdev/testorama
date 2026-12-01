@@ -103,7 +103,7 @@ func TestSpaceIconPipeline(t *testing.T) {
 
 	// ── 1. the png lane: set, serve shape, ETag, the API field ─────────
 	pngBytes := iconTestPNG(t, 16, 16)
-	st, hdr, _ := e.iconRaw("PUT", iconPath, sweepAdminToken, "image/png", pngBytes)
+	st, _, _ = e.iconRaw("PUT", iconPath, sweepAdminToken, "image/png", pngBytes)
 	if st != http.StatusOK {
 		t.Fatalf("png set: %d", st)
 	}
@@ -174,11 +174,11 @@ func TestSpaceIconPipeline(t *testing.T) {
 		`<rect width="24" height="24" onmouseover="steal()" fill="red"/>` +
 		`<image href="https://evil.example/pixel.png" xlink:href="https://evil.example/x" width="1" height="1"/>` +
 		`<path d="M0 0h24v24H0z" fill="#0f0"/></svg>`
-	st, hdr, servedSVG := e.iconRaw("PUT", iconPath, sweepAdminToken, "image/svg+xml", []byte(evil))
+	st, _, _ = e.iconRaw("PUT", iconPath, sweepAdminToken, "image/svg+xml", []byte(evil))
 	if st != http.StatusOK {
 		t.Fatalf("svg set: %d", st)
 	}
-	st2, hdr, servedSVG = e.iconRaw("GET", servePath, sweepAdminToken, "", nil)
+	st2, hdr, servedSVG := e.iconRaw("GET", servePath, sweepAdminToken, "", nil)
 	if st2 != http.StatusOK {
 		t.Fatalf("svg serve: %d", st2)
 	}
@@ -237,6 +237,9 @@ func TestSpaceIconPipeline(t *testing.T) {
 		t.Fatalf("live icon refcount: %d, want 1", n)
 	}
 	st, body = e.admin("GET", "/api/v1/admin/spaces/"+space, nil)
+	if st != http.StatusOK {
+		t.Fatalf("space after replace: %d %v", st, body)
+	}
 	newURL, _ := body["data"].(map[string]any)["iconUrl"].(string)
 	if newURL == iconURL {
 		t.Fatalf("the icon URL must rotate on replace (%q)", newURL)
@@ -290,6 +293,9 @@ func TestSpaceIconPipeline(t *testing.T) {
 		t.Errorf("cleared icon serve: %d, want 404", st)
 	}
 	st, body = e.admin("GET", "/api/v1/admin/spaces/"+space, nil)
+	if st != http.StatusOK {
+		t.Fatalf("space after clear: %d %v", st, body)
+	}
 	if _, has := body["data"].(map[string]any)["iconUrl"]; has {
 		t.Fatalf("iconUrl survived the clear: %v", body["data"])
 	}

@@ -53,7 +53,7 @@ func TestGroupingPresetsHTTP(t *testing.T) {
 	}
 
 	// validation: 4 keys refuse
-	status, _, body = e.admin("POST", "/api/v1/projects/alpha/grouping-presets",
+	status, _, _ = e.admin("POST", "/api/v1/projects/alpha/grouping-presets",
 		jsonBody(t, map[string]any{"name": "bad", "groupBy": "a,b,c,d"}))
 	if status != http.StatusBadRequest {
 		t.Fatalf("4 keys accepted: %d", status)

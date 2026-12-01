@@ -294,7 +294,7 @@ func TestLoginSessionPlane(t *testing.T) {
 	}
 	tok2 := loginAs(t, e, "login.er", "password-one")
 	tok3 := loginAs(t, e, "login.er", "password-one")
-	status, _, body = e.call("GET", "/api/v1/auth/sessions", tok2, nil, nil)
+	_, _, body = e.call("GET", "/api/v1/auth/sessions", tok2, nil, nil)
 	sessions, _ := body["data"].([]any)
 	if len(sessions) != 3 {
 		t.Fatalf("sessions after third login = %d", len(sessions))

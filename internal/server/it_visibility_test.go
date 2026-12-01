@@ -175,7 +175,7 @@ func TestVisibilitySurfacesIT(t *testing.T) {
 	}
 
 	// User predicate ANDs on top of the group boundary: finished only.
-	ids, page = listRuns(t, e, userPred.token, "")
+	ids, _ = listRuns(t, e, userPred.token, "")
 	if len(ids) != 1 || ids[0] != "run-im910" {
 		t.Fatalf("user-pred list: %v", ids)
 	}

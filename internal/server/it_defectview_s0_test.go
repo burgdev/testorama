@@ -153,13 +153,6 @@ func (e *triageEnv) patch(t *testing.T, url string, body any) (int, map[string]a
 	return e.do(t, req)
 }
 
-// s0ConfirmDefect confirms the needle suggestion and returns its defect id.
-func (e *triageEnv) s0ConfirmDefect(t *testing.T, needle string) string {
-	t.Helper()
-	out := e.s0Confirm(t, needle)
-	return mstr(t, out, "defectId")
-}
-
 // --- occurrences: paging, context, differs, adversarial ----------------------------
 
 func TestDefectS0Occurrences(t *testing.T) {
@@ -1048,22 +1041,6 @@ func TestDefectS0Compare(t *testing.T) {
 	if code, ob := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/compare?order=down", nil); code != 400 {
 		t.Fatalf("bad order: %d %v", code, ob)
 	}
-}
-
-// s0ConfirmSuggResult returns the result id of the suggestion's
-// triggering occurrence (the confirmed attach's rid).
-func (e *triageEnv) s0ConfirmSuggResult(t *testing.T, needle string) string {
-	t.Helper()
-	var sugg map[string]any
-	eventually(t, "open suggestion "+needle, func() bool {
-		for _, s := range e.queueSuggestions(t, "open") {
-			if strings.Contains(mstr(t, s, "sampleMessage"), needle) {
-				sugg = s
-			}
-		}
-		return sugg != nil
-	})
-	return mstr(t, sugg, "resultId")
 }
 
 // --- the defects:write scope boundary (content-plane law) -----------------------------------

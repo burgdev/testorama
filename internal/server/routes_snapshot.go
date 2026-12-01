@@ -285,7 +285,7 @@ func (s *Server) handleSnapshotExport(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Testorama-Snapshot-Version", strconv.Itoa(version))
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	name := "state-" + project
+	var name string
 	if version > 0 {
 		name = fmt.Sprintf("state-%s-v%d", project, version)
 	} else {

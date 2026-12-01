@@ -171,6 +171,9 @@ func TestSettingsLabelDiscoveryAtIngest(t *testing.T) {
 
 	// drafts stay out of group_by options until confirmed
 	st, body = reqGet(t, e, "/api/v1/projects/proj/results/group-by")
+	if st != 200 {
+		t.Fatalf("group-by options: %d %v", st, body)
+	}
 	for _, o := range settingEntries(t, body) {
 		if o["key"] == "band" {
 			t.Fatalf("draft in group-by options: %v", o)
@@ -182,7 +185,7 @@ func TestSettingsLabelDiscoveryAtIngest(t *testing.T) {
 		"status": "confirmed"}); st != 200 {
 		t.Fatalf("confirm: %d %v", st, body)
 	}
-	st, body = reqGet(t, e, "/api/v1/projects/proj/results/group-by")
+	_, body = reqGet(t, e, "/api/v1/projects/proj/results/group-by")
 	hasBand := false
 	for _, o := range settingEntries(t, body) {
 		if o["key"] == "band" {
@@ -197,6 +200,9 @@ func TestSettingsLabelDiscoveryAtIngest(t *testing.T) {
 	reqUpload(t, e, "proj", "ci#2", "labeled-2", "case-l2", "passed",
 		[][2]string{{"band", "low"}}, nil)
 	st, body = reqGet(t, e, "/api/v1/projects/proj/settings/label-kinds")
+	if st != 200 {
+		t.Fatalf("label-kinds: %d %v", st, body)
+	}
 	for _, k := range settingEntries(t, body) {
 		if k["kind"] == "band" && k["status"] != "confirmed" {
 			t.Fatalf("re-ingest rewrote the confirmed row: %v", k)
@@ -255,13 +261,13 @@ func TestSettingsProjectVarsResolution(t *testing.T) {
 	if st, _ := reqDo(e, http.MethodDelete, "/api/v1/projects/acme/config/vars/gitlab_host", nil); st != 200 {
 		t.Fatalf("project var delete: %d", st)
 	}
-	st, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
+	_, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
 	links = listLinks(t, dataMap(t, body))
 	if len(links) == 0 || links[0]["url"] != "https://global.git/x/main" {
 		t.Fatalf("global fallback broken: %v", links)
 	}
 	// a SECOND project with no rows keeps rendering the global value
-	st, _, body = getJSON(t, e, "/api/v1/projects/other/testruns/"+otherID)
+	_, _, body = getJSON(t, e, "/api/v1/projects/other/testruns/"+otherID)
 	links = listLinks(t, dataMap(t, body))
 	if len(links) == 0 || links[0]["url"] != "https://global.git/x/main" {
 		t.Fatalf("cross-project fallback broken: %v", links)
@@ -311,6 +317,9 @@ func TestSettingsExportImportProjectAPI(t *testing.T) {
 	}
 	// nothing landed yet
 	st, body = reqGet(t, e, "/api/v1/projects/proj2/settings/filter-groups")
+	if st != 200 {
+		t.Fatalf("filter-groups after preview: %d %v", st, body)
+	}
 	if len(settingEntries(t, body)) != 0 {
 		t.Fatalf("preview wrote groups: %v", body)
 	}
@@ -319,12 +328,12 @@ func TestSettingsExportImportProjectAPI(t *testing.T) {
 	if st, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj2/settings/import", importBody); st != 200 {
 		t.Fatalf("apply: %d %v", st, body)
 	}
-	st, body = reqGet(t, e, "/api/v1/projects/proj2/settings/filter-groups")
+	_, body = reqGet(t, e, "/api/v1/projects/proj2/settings/filter-groups")
 	entries := settingEntries(t, body)
 	if len(entries) != 1 || entries[0]["name"] != "Nightly" {
 		t.Fatalf("applied groups: %v", entries)
 	}
-	st, body = reqGet(t, e, "/api/v1/projects/proj2/config/vars")
+	_, body = reqGet(t, e, "/api/v1/projects/proj2/config/vars")
 	payload := dataMap(t, body)
 	if len(payload["project"].([]any)) != 1 {
 		t.Fatalf("applied vars: %v", payload)
@@ -396,7 +405,7 @@ func TestSettingsUserPrefsAndGlobalPlane(t *testing.T) {
 			"settings": map[string]any{"density": "compact"}}}), nil); st != 200 {
 		t.Fatalf("user import: %d %v", st, body)
 	}
-	st, _, body = ae.call(http.MethodGet, "/api/v1/me/prefs", sess, nil, nil)
+	_, _, body = ae.call(http.MethodGet, "/api/v1/me/prefs", sess, nil, nil)
 	entries := settingEntries(t, body)
 	if len(entries) != 3 { // theme + default_project survived; density added
 		t.Fatalf("prefs after import: %v", entries)
@@ -531,7 +540,7 @@ func TestSettingsGlobalPlaneSecretVars(t *testing.T) {
 	}
 
 	// apply landed the plain var but never the secret-shaped one
-	st, body = reqGet(t, e, "/api/v1/config/vars")
+	_, body = reqGet(t, e, "/api/v1/config/vars")
 	names := map[string]bool{}
 	for _, v := range dataMap(t, body)["vars"].([]any) {
 		names[v.(map[string]any)["name"].(string)] = true
@@ -719,7 +728,7 @@ func TestSettingsExportImportRequirementSources(t *testing.T) {
 
 	// Legacy doc (pre-sources exports): requirements_config maps to the
 	// project 'requirement' source and hides the global DEFAULT.
-	st, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj/requirements/config",
+	st, _ = reqDo(e, http.MethodPost, "/api/v1/projects/proj/requirements/config",
 		map[string]any{"label_name": "story"})
 	_ = st // (warm coverage of PUT outside the assertions)
 	legacy := map[string]any{
@@ -731,6 +740,9 @@ func TestSettingsExportImportRequirementSources(t *testing.T) {
 		t.Fatalf("legacy apply: %d %v", st, body)
 	}
 	st, body = reqGet(t, e, "/api/v1/projects/proj2/requirements/sources")
+	if st != 200 {
+		t.Fatalf("sources after legacy apply: %d %v", st, body)
+	}
 	for _, it := range body["data"].([]any) {
 		m := it.(map[string]any)
 		if m["name"] == "requirement" && m["origin"] == "project" && m["labelName"] != "legacy" {

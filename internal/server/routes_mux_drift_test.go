@@ -43,7 +43,7 @@ func muxPatterns(t *testing.T, mux *http.ServeMux) []string {
 			return
 		}
 		// Leaf: pattern is *pattern with a str field ("METHOD /path").
-		if p := node.FieldByName("pattern"); p.IsValid() && p.Kind() == reflect.Ptr && !p.IsNil() {
+		if p := node.FieldByName("pattern"); p.IsValid() && p.Kind() == reflect.Pointer && !p.IsNil() {
 			if s := p.Elem().FieldByName("str"); s.IsValid() && s.Kind() == reflect.String {
 				patterns = append(patterns, s.String())
 			}
@@ -65,7 +65,7 @@ func muxPatterns(t *testing.T, mux *http.ServeMux) []string {
 			}
 		}
 		for _, name := range []string{"multiChild", "emptyChild"} {
-			if c := node.FieldByName(name); c.IsValid() && c.Kind() == reflect.Ptr && !c.IsNil() {
+			if c := node.FieldByName(name); c.IsValid() && c.Kind() == reflect.Pointer && !c.IsNil() {
 				walk(c.Elem())
 			}
 		}

@@ -196,7 +196,7 @@ func TestRequirementAPIEndToEnd(t *testing.T) {
 	}
 	reqUpload(t, e, "proj", "ci#2", "login2", "case-login3", "passed",
 		[][2]string{{"requirement", "REQ-42"}}, nil)
-	code, dbody = reqDo(e, http.MethodGet, "/api/v1/projects/proj/requirements/REQ-42", nil)
+	_, dbody = reqDo(e, http.MethodGet, "/api/v1/projects/proj/requirements/REQ-42", nil)
 	got := dbody["data"].(map[string]any)
 	if got["title"] != "Login requirement" || got["status"] != "active" {
 		t.Fatalf("manual edits must survive re-provision: %v", got)
@@ -263,7 +263,7 @@ func TestRequirementAPIEndToEnd(t *testing.T) {
 	if code != 204 {
 		t.Fatalf("delete: %d", code)
 	}
-	code, lbody = reqDo(e, http.MethodGet, "/api/v1/projects/proj/requirements", nil)
+	_, lbody = reqDo(e, http.MethodGet, "/api/v1/projects/proj/requirements", nil)
 	if len(lbody["data"].([]any)) != 1 {
 		t.Fatalf("after delete: %v", lbody)
 	}
@@ -361,7 +361,7 @@ func TestRequirementLinkSourceAPI(t *testing.T) {
 	}
 
 	// The pair now carries both claims; the import claim deletes freely.
-	code, dbody = reqDo(e, http.MethodGet, "/api/v1/projects/proj/requirements/REQ-7", nil)
+	_, dbody = reqDo(e, http.MethodGet, "/api/v1/projects/proj/requirements/REQ-7", nil)
 	srcs := dbody["data"].(map[string]any)["cases"].([]any)[0].(map[string]any)["sources"].([]any)
 	if len(srcs) != 2 {
 		t.Fatalf("claim sources on the pair: %v", srcs)

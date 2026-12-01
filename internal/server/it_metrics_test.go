@@ -336,7 +336,7 @@ func TestMetricsChartPrefsE2E(t *testing.T) {
 	if resp2.StatusCode != 200 {
 		t.Fatalf("chart PUT = %d: %v", resp2.StatusCode, m)
 	}
-	status, _, view = getJSON(t, e, "/api/v1/projects/mlab/metrics/boot_ms/chart")
+	_, _, view = getJSON(t, e, "/api/v1/projects/mlab/metrics/boot_ms/chart")
 	data, _ = view["data"].(map[string]any)
 	if data["stored"] == nil {
 		t.Fatalf("stored pref missing: %v", data)

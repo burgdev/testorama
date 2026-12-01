@@ -94,7 +94,7 @@ and is better described.
       of the fold was taken (2026-11-30: both folds faithful, six small
       leftovers folded at this commit); the spec debt of this change is
       CLOSED on the sonnet tier.)
-- [ ] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
+- [x] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
       Z2 the test files; design 4.1 and 4.2; two lanes, file-disjoint,
       each in its own worktree). THE START (design 5, THE BOX): this
       wave starts when the master's note on this task names the moment
@@ -144,6 +144,344 @@ and is better described.
       per key with both numbers. REVIEW: sonnet, by mutation over
       M-M1, M-M2 and M-M4.
 
+      (THE Z2 HALF, DONE 2026-12-01 on the clone `$HOME/.tmp-ci/lm-clone`,
+      branch `design-testorama-allure-architecture`, commit `75b88854`
+      over `3f7ee6df` (the brief's `d9194dd3` plus the master's ledger
+      commit of 17:27, `openspec/FOLLOWUPS.md` only); 31 files, 91 lines
+      added, 130 removed; nothing outside `internal/server/*_test.go`.
+      THE RECONCILIATION: the born JSON (`flg-R4.json`) holds 122
+      findings of the five linters in 31 test files (`ineffassign` 52,
+      `staticcheck` 61, `unused` 7, `govet` 2); the lane's own JSON on the
+      current tree before any edit (`$TMPDIR/flm-z2-before.json`, 2489
+      findings) holds 122 in the same 31 files: 120 on the born line, 2
+      MOVED (`it_snapshot_test.go:154` to `:151`, the `ineffassign` and
+      `SA4006` pair on `raw`), 0 gone, 0 new; the package's keys read the
+      born numbers (`ineffassign` 53, `staticcheck` 66, `unused` 12,
+      `govet` 2) and `contextcheck` 18 against the born 16 (the context
+      class's, all 18 in product files, named below). THE READING RULE
+      APPLIED PER DEAD STORE (R-LM-3): DROPPED means the store became `_`
+      because the body's read turns a wrong status red anyway (a positive
+      compare, a `dataMap`/`listLinks` fatal, an index panic); RESTORED
+      means a wrong status left the claim green (a negative loop, a
+      discarded status, a rotate or clear check a nil body passes) and
+      the assertion is back with its M-M4 mark. THE FIXES BY FILE (the
+      born line): `it_settings_test.go` 24: `:173` RESTORED (MA), `:185`
+      dropped, `:199` RESTORED (MB), `:258` dropped, `:264` dropped,
+      `:313` RESTORED (MC), `:322` dropped, `:327` dropped, `:399`
+      dropped, `:534` dropped, `:722` the finding was on `body` and the
+      author's `_ = st` with its warm-coverage comment kept (`st, _ =`),
+      `:733` RESTORED (MD2); `it_milestones_api_test.go` 12: `:207`,
+      `:318`, `:674`, `:737` dropped; `:717` RESTORED (ME: the PUT's status
+      discarded and no body read, the comment's claim that the operator
+      confirmed text depending on it, `handlePropertyKeyType` answering
+      200); `:723` RESTORED (MF, a negative loop); `it_requirements_sources_test.go`
+      9: `reqSrcID` deleted (`:18` to `:30`, no doc comment, no reference
+      by grep), `:127`, `:162`, `:209` dropped; `:298` RESTORED (MD1, two
+      negative loops); `it_case_collab_test.go` 6: `:140`, `:355` dropped;
+      `:372` RESTORED (MG, the owner must be gone); `it_space_icons_test.go`
+      8: `:106` the `hdr` SA4006 alone (`st, _, _ =`, `st` declared at
+      `:88`); `:177` the `ineffassign` on `servedSVG` with two SA4006
+      (`hdr`, `servedSVG`): `st, _, _ =` and `:181`'s `=` made `:=`
+      (`st2, hdr, servedSVG :=`); `:239` RESTORED (MH, the URL must
+      rotate: a nil body read as the empty string and passed); `:292`
+      RESTORED (MI, iconUrl survived the clear); `it_templates_test.go`
+      8: `:172` dropped (`dataMap` fatals on a nil body before the
+      negative loop), `:284`, `:550`, `:570` dropped; `it_requirements_test.go`
+      6: `:199`, `:266`, `:364` dropped; `it_serving_cache_test.go` 6:
+      `:119` `if st, _, _ = attachmentGet(...)`, `:273` the `hdr` SA4006
+      alone (`status, _, _ =`), `:282` `status, hdr, _ =`, `:299` the
+      `hdr` SA4006 alone (`status, _, body =`); `it_query_test.go` 4:
+      `:714`, `:936` the finding on `body` with the status read
+      (`status, _, _ =`); `it_reports_test.go` 4: `:177` `status, hdr, _ =`,
+      `:442` `status, _, _ =`; `it_casedesc_test.go` 2 (`:135` dropped),
+      `it_dashboards_test.go` 2 (`:81` dropped), `it_gates_test.go` 2
+      (`:90`, `body` dropped, the status read), `it_grouping_presets_test.go`
+      2 (`:56`, the same), `it_metrics_test.go` 2 (`:339` dropped),
+      `it_report_settings_test.go` 2 (`:58` dropped), `it_result_viewer_test.go`
+      2 (`:378`, `body` dropped, the status read), `it_snapshot_test.go`
+      2 (`:151` `status, _, hdr :=`), `it_users_test.go` 2 (`:297`
+      dropped), `it_visibility_test.go` 2 (`:178` `ids, _ = listRuns(...)`,
+      `page` overwritten at `:185`, `listRuns` asserting 200 itself),
+      `it_schedules_test.go` 3 (`pollScheduleStatus` deleted at `:252` to
+      `:266` with its comment; `:136` dropped), `it_defectview_s0_test.go`
+      2 (`s0ConfirmDefect` at `:156` to `:161` and `s0ConfirmSuggResult`
+      at `:1053` to `:1066` deleted with their comments; `s0Confirm` is
+      used at `:890`, `mstr`, `eventually` and `queueSuggestions`
+      elsewhere), `it_plugin_detectors_test.go` 1 (`bootDetPluginEnv` at
+      `:177` to `:185` deleted; its comment's facts folded into
+      `bootDetPluginEnvTuned`'s, the function that carries the body and
+      the `IPRatePerMin: -1`), `it_conservation_test.go` 1 (`attempt`, a
+      local type at `:39` to `:42` never used), `it_tus_test.go` 1
+      (`strconvParse` at `:178` deleted; `strconv` keeps four uses),
+      `it_query_live_gaps_test.go` 1 (SA4010 at `:173`: `wantRefs` never
+      read, its own `_ = wantRefs` line saying so; the append, the
+      declaration at `:167` and the discard at `:168` deleted, the refs
+      asserted by the parity and order checks below), `it_defect_issues_test.go`
+      1 (QF1001 at `:619`, "could apply De Morgan's law", by hand: `if
+      (a != 201 || b != 409) && (a != 409 || b != 201)`), `it_live_test.go`
+      1 (QF1003 at `:152`, "could use tagged switch on f.event", the two
+      branches unchanged; `waitBoth`'s one caller is `it_gates_test.go:184`,
+      green), `it_results_tree_test.go` 1 (QF1003 at `:612`, "could use
+      tagged switch on c.Type", `switch c.Type { case "group": ... case
+      "result": ... }`), `it_remoteimport_test.go` 1 (ST1013 at `:406`,
+      "should use constant http.StatusUnauthorized instead of numeric
+      literal 401"; M-M7: the same 401 on the wire, the family green),
+      `routes_mux_drift_test.go` 2 (govet at `:46` and `:68`, "Constant
+      reflect.Ptr should be inlined", `reflect.Pointer`). THE KEYS, before
+      and after, read from the lane's JSONs on the current tree
+      (`flm-z2-before.json` 2489 findings; `flm-z2-final.json` 2367 on the
+      committed tree; `Report.Warnings` empty on both):
+      `internal/server ineffassign` 53 to 1, `staticcheck` 66 to 5,
+      `unused` 12 to 5, `govet` 2 to 0 (dropped); the 11 left are Z1's,
+      in the nine product files the spec names (`handlers.go`,
+      `routes_oidc.go`, `routes_query.go`, `routes_remoteimport.go`,
+      `routes_reports.go`, `routes_settings.go`, `routes_snapshot.go`,
+      `routes_ui.go`, `tus.go`); by file the zone reads ZERO (M-M2).
+      THE ROUTE, AND ITS REFUSAL (named, not fixed): `write` on the copy
+      REFUSED (`$TMPDIR/flm-write.log`: "RED: internal/server contextcheck:
+      counted 18, recorded 16", "write: refused, 1 key(s) would rise;
+      nothing written"): the rise is the context class's, present in the
+      lane's JSON before any edit and all in product files, and the
+      script refuses any rise, so the copy (`$TMPDIR/fix-lint-mechanical-baseline.txt`)
+      still equals the committed file and could not be lowered by the
+      tool; no count was moved by hand. The gate against the copy
+      (`$TMPDIR/flm-lint-gate.log`, `LINT_BASELINE=$TMPDIR/fix-lint-mechanical-baseline.txt just lint`):
+      "RED: internal/server contextcheck: counted 18, recorded 16", then
+      the four fell-without-lowering lines that ARE this lane's lowering,
+      each with both numbers, `govet: counted 0, recorded 2`,
+      `ineffassign: counted 1, recorded 53`, `staticcheck: counted 5,
+      recorded 66`, `unused: counted 5, recorded 12`, and "5 key(s) above
+      the baseline (/home/tobias/.tmp-ci/fix-lint-mechanical-baseline.txt,
+      2026-11-29)": the rule working as design 6 says, and no other key
+      moved (a sixth line would name it). M-M6: `git status` shows
+      `scripts/lint-baseline.txt` untouched; the verdict line names the
+      copy. THE MASTER'S `write` AT LANDING MEETS THE SAME RISE: routed.
+      M-M1 (`just testf`, one run per file, 223 test functions, the logs
+      `$TMPDIR/flm-m1-<file>.log`): 28 families green on the first pass,
+      with `it_requirements_test.go` and `routes_mux_drift_test.go` re-run
+      green on the final tree (`ok` 5.685s, `ok` 1.121s); three families
+      carried a red each, all on lines this lane did not touch, each
+      attributed: `it_query_test.go` 22 tests, `TestExportJobLifecycle
+      :1247` "export B while A is live: want 429, got 202" under the
+      family's parallel load, RED ON HEAD TOO with the same message
+      (`flm-m1-ab-head-query-family.log`), green alone 3 of 3 on both trees
+      interleaved (`flm-ab-export-*`); `it_live_test.go` 8 tests,
+      `TestHeartbeatKeepsTestRunAlive :422` "heartbeat: 409 testRun-not-live"
+      red on the first pass and on one re-run under load,
+      `TestSSEProgressCoalescing :364` "no testrun.progress frame arrived"
+      (a 3 s window) red on that same re-run (`flm-m1-it_live_test.go.rerun.log`),
+      both green 3 of 3 on both trees interleaved on the quiet box
+      (`flm-ab-MINE-*`, `flm-ab-HEAD-*`); one earlier re-run of that family
+      was killed by the lane's own 900 s limit with no verdict line, its
+      log overwritten by the next (a stall the lane does not explain);
+      `it_defectview_s0_test.go` 8 tests, `TestDefectS0MergeAtomic :557`
+      "timed out waiting for src2's occurrence re-enters the queue" twice
+      on the lane's tree, RED ON HEAD at `:549` "database is locked (5)
+      (SQLITE_BUSY)" (`flm-m1-ab-head-mergeatomic.log`): the ledger's
+      timing reds of 2026-11-30 (FOLLOWUPS: TestHeartbeatKeepsTestRunAlive,
+      TestDefectS0*, TestExportJobLifecycle). M-M4 (each restored
+      assertion RED under a scratch status-only mutant of its handler, the
+      handler's success write answering 500 with its body intact, and the
+      ORIGINAL test GREEN under the same mutant; six mutants fire on the
+      Nth success write of the handler because an earlier call in the same
+      test asserts that route's status; the scratch edits lived in Z1's
+      files for the run only and were reverted by name; the logs
+      `$TMPDIR/flm-m4-<id>-{after,before}.log`): MA `routes_settings.go:308`
+      (`handleGroupByOptions`, plain): after `it_settings_test.go:175`
+      "group-by options: 500", before ok; MB `:185` (`handleLabelKindsList`,
+      call 2): `:204` "label-kinds: 500", before ok; MC `:230`
+      (`handleFilterGroupsList`, plain): `:321` "filter-groups after preview:
+      500", before ok; MD1 `routes_requirements.go:151`
+      (`handleReqSourcesProjectList`, plain): `it_requirements_sources_test.go:286`
+      "sources after compat PUT: 500", before ok; MD2 the same handler,
+      call 2: `it_settings_test.go:744` "sources after legacy apply: 500",
+      before ok; ME `routes_milestones.go:333` (`handlePropertyKeyType`,
+      call 2, `:686` asserting the first): `it_milestones_api_test.go:720`
+      "confirm build type: 500", before ok; MF `:279`
+      (`handlePropertyKeysList`, call 3): `:728` "registry after confirm:
+      500", before ok; MG `routes_query.go:749` (`handleCasesList`, call
+      4: `collabSeedCase` lists first, then `:331`, `:355`, `:372`):
+      `it_case_collab_test.go:374` "cases after release: 500", before ok;
+      MH `routes_spaces.go:106` (`handleSpaceGet`, call 2, `:145` asserting
+      the first): `it_space_icons_test.go:241` "space after replace: 500",
+      before ok; MI the same handler, call 3: `:297` "space after clear:
+      500", before ok. THE PASS COUNT: MA to MD2, MH and MI stand in the
+      first two passes (`flm-m4-summary.txt`, `flm-m4-summary2.txt`); ME's
+      first attempt (a plain mutant) tripped `:689`'s own assertion and
+      was re-taken as call 2; MF's and MG's first attempts sat on a wrong
+      line and a wrong call number (the handler's printed sequence:
+      `flm-m4-MG-probe*.log`) and MH was re-taken clean, all three in the
+      third pass (`flm-m4-summary3.txt`). TWO LANE SLIPS, NAMED: a scratch
+      revert's glob (`routes_*.go`) also reverted `routes_mux_drift_test.go`,
+      and a probe's checkout reverted `it_requirements_test.go`; both
+      re-applied byte for byte (the diffs re-read) and their families
+      re-run green on the final tree. M-M5: a scratch void directive
+      planted at `internal/server/it_tus_test.go:2` failed
+      `lint-baseline.sh check` in 2.6 s before the linter ("void //nolint
+      directive at internal/server/it_tus_test.go:2: the linter list is read
+      up to the first //", "RED: 1 void //nolint directive(s), nothing
+      linted", `flm-m5-planted.log`); removed, the guard passes (the gate's
+      run above walked past it); `Report.Warnings` empty on every JSON.
+      OUTSIDE THE ZONE, NAMED, NOT FIXED: `internal/server contextcheck`
+      16 to 18 (the context class's residue, the env planes' landing; it
+      refuses `write` for every lane on this tree until that class pays
+      it); the three timing reds above (the race battery's and the load
+      class's). STOPPED BEFORE THE REVIEW (sonnet by mutation is the
+      master's).)
+
+      (THE Z1 HALF, DONE 2026-12-01 20:05, in the clone
+      `$HOME/.tmp-ci/lm1-clone` on `design-testorama-allure-architecture`,
+      cut from `481857d6` (the briefed `d49230a3` plus the ledger commit,
+      which touched `openspec/FOLLOWUPS.md` alone: the Go tree, the
+      baseline and the justfile identical); the code at `059368cc`. THE
+      COPY: `$TMPDIR/fix-lint-mechanical-baseline-z1.txt`, under its own
+      name because Z2's lane's copy sits at the design's path and must
+      survive its review. THE RECONCILIATION: the born JSON
+      (`flg-R4.json`, 2026-11-29) holds 11 class findings in Z1's nine
+      files; the lane's own JSON on the cut (`flm-z1-before.json`, 19:05,
+      `Report.Warnings` empty, 2472 findings, the package's keys
+      identical to the committed file: `unused 12`, `ineffassign 53`,
+      `staticcheck 66`, `govet 2`) holds 11 in the same nine files, the
+      same linter and text for every one, zero added, zero removed: 7 on
+      their born line (`handlers.go:439`, `routes_query.go:134`,
+      `routes_settings.go:381`, `routes_snapshot.go:288` twice,
+      `routes_ui.go:185`, `tus.go:475`) and 4 moved by the context class's
+      wave: `sameOrigin` 456 to 461, the `normalizeImportURL` condition
+      1362 to 1371, `quote` 297 to 307, the `TestRunItem` selector 1077
+      to 1095. THE FIXES BY FILE: `routes_snapshot.go:288` (`name`,
+      SA4006 and ineffassign, one edit): read as a product site first;
+      both arms of the if/else overwrite it unconditionally and nothing
+      between reads it, every download's name carrying a version or a
+      millisecond stamp (no test pins an un-suffixed name, grepped): truly
+      overwritten, `name := "state-" + project` to `var name string`.
+      `routes_reports.go:307` (`quote`, unused): no build tag on the
+      file, a package func, no reflection or glue in its reach (3.1(a) to
+      (c) read), no doc comment; the grep over every Go file shows no
+      caller in any tagged file (the one other hit a comment in
+      `internal/template/template.go` about Python's quote); deleted;
+      `json` keeps three users, the import stays. `routes_reports.go:1095`
+      (QF1008): `d.TestRunItem.KnownFailsResolvedSince` to
+      `d.KnownFailsResolvedSince`; the field is declared once, on the
+      embedded `TestRunItem` (`internal/query/service.go:219`), and
+      `TestRunDetail` (`:713`) has none of its own; `&d.TestRunItem` on
+      the line above stays (`renderStatusLinks` wants the embedded type).
+      `handlers.go:439` (QF1001): `!(p.Kind == auth.KindKey &&
+      len(p.Projects) == 0)` to `(p.Kind != auth.KindKey ||
+      len(p.Projects) != 0)`. `routes_remoteimport.go:1371` (QF1001): the
+      default-port test to `(scheme != "http" || port != "80") &&
+      (scheme != "https" || port != "443")`; the reading kept: the port
+      stays unless it is the scheme's default. `tus.go:475` (QF1001):
+      `isHexString`'s test to `(c < '0' || c > '9') && (c < 'a' ||
+      c > 'f') && (c < 'A' || c > 'F')`: outside every hex range.
+      `routes_oidc.go:456` (`sameOrigin`, unused): deleted with its
+      comment, a call never restored (the ruling); the reading: the lenient
+      backstop its comment said backs the cookie lanes (an absent Origin
+      passes), superseded by the strict allowlist `originAllowed`
+      (`middleware_browserauth.go:103`, security-gates 8.9 and 8.10) and
+      the missing-Origin-rejects form on both lanes (`routes_oidc.go:413`
+      to `:421`, `routes_mcp.go:153` to `:167`); `strings` and `url` keep
+      their other users. `routes_query.go:134` (`writeListMeta`, unused):
+      deleted; superseded by the method `writeListEnvelope`, whose doc
+      sentence named it ("is writeListMeta plus the visibility hint") and
+      now reads "is the list envelope plus the visibility hint"
+      (`:144`); `nextLink` and `writeJSONRaw` keep their callers.
+      `routes_settings.go:378` (`importBody`, unused): the wire shape
+      grepped before it went: the web tree POSTs `{doc, apply}`
+      (`web/src/components/settings/ExportImportCard.vue:111` and `:124`,
+      `ImportPreviewDialog.vue:4` to `:7`), the docs name apply=false
+      (`openspec/specs/web-ui-settings/spec.md:216`); the wire is decoded
+      by `decodeImportBody`'s own anonymous struct (`:381` to `:384`
+      after the edit: `Apply bool` and `Doc json.RawMessage`, the raw form
+      strict validation needs), the type reached by nothing (the test's
+      `importBody` at `it_settings_test.go:300` is a local
+      `map[string]any`); deleted with its comment: no byte on the wire
+      changes; `query` keeps its users. `routes_ui.go:185`
+      (`uiBaseCSPWith`, unused): THE RULING RECORDED: the helper and its
+      doc go, the pin NOT restored, because the parity its comment
+      promised is pinned already by `it_security_usercontent_test.go:344`
+      (`(&Server{}).uiCSP("'self'", "'self'") != uiBaseCSP`, in
+      `TestSecurityUserContentDefaultOff`, green), and `uiCSP` renders
+      through the very `uiCSPWith(scriptSrc, connectSrc, "", "")` call
+      the wrapper made (`routes_ui.go:207` after the edit): restoring
+      would add a Z2 test file (outside this lane's zone) to pin a
+      redundant wrapper; the parity claim being tested, nothing is
+      routed. THE TWO SENTENCES: the false one in `uiBaseCSP`'s doc
+      (`:174` to `:177`) replaced by the true pin reference, and the
+      parenthetical in `routes_analytics.go:282` ("not bare
+      uiBaseCSPWith") to "never the bare rendering": THE TENTH FILE,
+      outside the task's nine and inside Z1 (R-LM-6: every product file
+      of the package), one comment line, named for the master's
+      pathspec. THE KEYS, before and after on the copy (the evidence
+      diff `flm-z1-evidence.diff`: every line a lowered count plus the
+      one header): `internal/server ineffassign 53` to `52`;
+      `internal/server staticcheck 66` to `61`; `internal/server unused
+      12` to `7`; the header line `# Regenerated 2026-12-01 at 481857d6:
+      2461 findings in 193 keys.` named as the header, never a rise
+      (2461 below the born 2472); no other key moved: the fifteen
+      non-class findings in the touched files (fourteen gosec, one
+      rowserrcheck) are the same fifteen, three re-numbered by the
+      deletions above them (`routes_reports.go:1023` to `:1021`,
+      `routes_ui.go:269` to `:263` and `:431` to `:425`), the gosec keys
+      unchanged. M-M2: the lane's AFTER JSON (`flm-z1-after.json`,
+      warnings empty, 2461 findings) holds ZERO class finding in the
+      nine files; the package's keys on it read `unused 7`, `ineffassign
+      52`, `staticcheck 61`, `govet 2` (Z2's 122 remain: the keys read
+      zero when both zones have landed). M-M1, one `just testf` per
+      touched file, the family named, the logs `flm-z1-testf-<file>.log`:
+      `TestSnapshot` ok 72.6s;
+      `TestReport|TestVerdict|TestResultViewer|TestResultAttachments` ok
+      115.9s; `TestBlob` ok 145.5s; `TestRemoteImport` ok 83.5s;
+      `TestTus` ok 50.8s;
+      `TestOIDC|TestMCPOIDC|TestLoginDoor|TestMCPHostedCredentialMatrix`
+      ok 363.0s; `TestQuery` ok 64.7s; `TestSettings` ok 48.7s; the UI
+      family (the three UIShell, the five SecurityHeaders, the
+      JSDetector and the fourteen SecurityUserContent tests the two HEAD
+      reds below excluded by name) ok 131.6s;
+      `TestZeroTelemetry|TestAnalytics` ok 64.3s; `just build` green
+      (`flm-z1-build.log`). TWO LOAD REDS, green on the re-run and
+      proven not this change's: the remoteimport family (five tests one
+      pass, two another) and `TestTusPoolTeardownStress` failed while
+      another lane's race family (`TestSSE...`) ran under them (load 5.8
+      and 7.9 on the 5 and 15 minute averages), every red one shape: an
+      import job "never reached done within 20s" whose counts were
+      already imported, or a 503 `org-resolution-unavailable` at the tus
+      create; both families green on the quieter box
+      (`flm-z1-testf-routes_remoteimport.go.log`, `flm-z1-testf-tus.go.log`),
+      the stress test green alone in 28.7s
+      (`flm-z1-reds-MINE-tus-alone.log`); the remoteimport family on
+      HEAD in the same window: green (`flm-z1-testf-routes_remoteimport-HEAD.log`).
+      TWO PRE-EXISTING REDS in the UI family, attributed by the HEAD A/B
+      on `481857d6` with zero changed files, the messages byte-identical
+      (`flm-z1-reds-HEAD.log` against `flm-z1-reds-MINE.log`):
+      `TestSecurityUserContentCSPExtras` (`it_security_usercontent_test.go:785`
+      and `:794`: the shell CSPs carry no content origin though the
+      domain is ON) and `TestUIPathsSubsetOfGolden`
+      (`it_ui_paths_golden_test.go:829`: web/src call sites absent from
+      the golden: `DELETE /api/v1/projects/*/grouping-presets` at
+      `lib/groupingPresets.ts:21`, `GET /api/v1/login` at
+      `views/styleguide/fixtures.ts:79`, `:132`, `:171`): neither in this
+      class, both ROUTED. M-M4: not owed (no assertion restored in Z1).
+      M-M5 (`flm-z1-m-m5.log`): a scratch void directive (the dashed
+      form) planted in `routes_snapshot.go` fails
+      `scripts/lint-baseline.sh check` before the linter runs, naming file
+      and line (`void //nolint directive at
+      internal/server/routes_snapshot.go:93` to `:406`, then `RED: 406
+      void //nolint directive(s), nothing linted`, rc=1: the plant landed
+      on every line, the same mutant at scale); removed, the diff's
+      sha256 identical before and after, and the gate green below. M-M6:
+      `scripts/lint-baseline.txt` untouched (`git diff --quiet` rc=0).
+      THE GATE: `LINT_BASELINE=$TMPDIR/fix-lint-mechanical-baseline-z1.txt
+      just lint` rc=0, `lint-baseline: green: 2461 findings in 193 keys,
+      none above the baseline
+      (/home/tobias/.tmp-ci/fix-lint-mechanical-baseline-z1.txt,
+      2026-12-01)` (`flm-z1-lint.log`). OUTSIDE THE ZONE, named, not
+      fixed: the vocabulary gate is red at HEAD on
+      `openspec/FOLLOWUPS.md:2608` (the ledger commit `481857d6`'s own
+      line, by the stash A/B); the orphaned comment in
+      `routes_query.go` (`// writeJSONRaw writes a JSON response body.`
+      standing after the function it describes, `:170` after the edit),
+      no finding of this class. The lane stops here: the review is the
+      master's.)
 - [ ] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). ZONE Z3
       (52 findings, 15 files; the product files first, design 5):
       `discovery.go:77` (the unused `gosec` directive; the lane's JSON

@@ -452,20 +452,3 @@ func (s *Server) handleOIDCClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeJSON(w, http.StatusOK, resp)
 }
-
-// sameOrigin reports whether the request is same-origin from the
-// browser's perspective: an absent Origin (curl, agents, older tools)
-// passes; a present Origin must name this host. It backs the cookie
-// lanes (the claim exchange and the /mcp cookie fallback) as the
-// cross-site backstop on top of SameSite=Lax.
-func (s *Server) sameOrigin(r *http.Request) bool {
-	o := strings.TrimSpace(r.Header.Get("Origin"))
-	if o == "" {
-		return true
-	}
-	u, err := url.Parse(o)
-	if err != nil || u.Host == "" {
-		return false // "null" and malformed origins never ride the cookie lanes
-	}
-	return u.Host == r.Host
-}

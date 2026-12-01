@@ -436,7 +436,7 @@ func (s *Server) blobServedFor(r *http.Request, refOrg, hash string) bool {
 	// an org-unrestricted key likewise; otherwise the principal's
 	// scoped list decides (project key, project-scoped PAT).
 	where, args := "hash = ? AND deleted_at IS NULL AND org_id = ?", []any{hash, org}
-	if p.OrgRole == "" && !(p.Kind == auth.KindKey && len(p.Projects) == 0) {
+	if p.OrgRole == "" && (p.Kind != auth.KindKey || len(p.Projects) != 0) {
 		if len(p.Projects) == 0 {
 			return false // role-less user with no overrides: nothing to read
 		}

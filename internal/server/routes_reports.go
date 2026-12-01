@@ -304,8 +304,6 @@ func (s *Server) viewerProjectGate(ctx context.Context, w http.ResponseWriter, r
 	return auth.WithOrg(auth.WithPrincipal(ctx, p), org), true
 }
 
-func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
-
 // reportUnavailable is the clear fallback payload (spec 06): a synthesis
 // miss NEVER renders a broken report.
 func reportUnavailable(w http.ResponseWriter, status int, reason, guidance string) {
@@ -1092,7 +1090,7 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 	// from StatusOf.
 	if d, _, aerr := s.q.GetTestRunDetail(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun")); aerr == nil {
 		st.Links = append(st.Links, s.renderStatusLinks(r.Context(), &d.TestRunItem, d.Properties)...)
-		st.KnownFailsResolvedSince = d.TestRunItem.KnownFailsResolvedSince
+		st.KnownFailsResolvedSince = d.KnownFailsResolvedSince
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": st})
 }

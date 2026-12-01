@@ -132,7 +132,7 @@ func TestCaseDescriptionRoutesIT(t *testing.T) {
 		t.Fatalf("reset sourceAt = %v, want %d", d["sourceAt"], newer)
 	}
 	// The reset appended revision 2 (kind pin).
-	status, body = reqGet(t, e, base+"/description")
+	_, body = reqGet(t, e, base+"/description")
 	if body["data"].(map[string]any)["revisionCount"] != float64(2) {
 		t.Fatalf("reset revision count: %v", body["data"])
 	}

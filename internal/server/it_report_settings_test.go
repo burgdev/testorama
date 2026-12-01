@@ -55,7 +55,7 @@ func TestReportSettingsEndToEndAndAuth(t *testing.T) {
 		t.Fatalf("bogus grouper not 400: %d %v", st, body)
 	}
 	// the rejected write never landed
-	st, _, body = e.call(http.MethodGet, "/api/v1/projects/proj/report/settings", viewer, nil, nil)
+	_, _, body = e.call(http.MethodGet, "/api/v1/projects/proj/report/settings", viewer, nil, nil)
 	if data, _ := body["data"].(map[string]any); data["defaultGroupBy"] != "behaviors" {
 		t.Fatalf("rejected write leaked: %v", body)
 	}

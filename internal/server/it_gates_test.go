@@ -87,7 +87,7 @@ func TestGatePolicyCRUDOverWire(t *testing.T) {
 	}
 
 	// Valid PUT → the view answers with the stored policy.
-	status, _, body = getJSON(t, e, "/api/v1/projects/acme/gates") // re-check 404 stands (no partial writes)
+	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/gates") // re-check 404 stands (no partial writes)
 	if status != 404 {
 		t.Fatalf("failed PUTs left a policy: %d", status)
 	}

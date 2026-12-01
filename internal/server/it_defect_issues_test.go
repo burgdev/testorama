@@ -616,7 +616,7 @@ func TestDefectIssueMarkerLawAndDoubleClickE2E(t *testing.T) {
 		}()
 	}
 	a, b := <-codes, <-codes
-	if !((a == 201 && b == 409) || (a == 409 && b == 201)) {
+	if (a != 201 || b != 409) && (a != 409 || b != 201) {
 		t.Fatalf("double click: want one 201 + one 409, got %d + %d", a, b)
 	}
 	stub2.mu.Lock()

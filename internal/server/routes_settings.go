@@ -375,14 +375,6 @@ func (s *Server) handleProjectVarsDelete(w http.ResponseWriter, r *http.Request)
 
 // --- export / import ----------------------------------------------------------------------
 
-// importBody is the shared import request shape: the document plus the
-// apply flag — apply=false (default) previews the diff, apply=true applies
-// it. The doc itself is strictly validated (unknown shapes refused).
-type importBody struct {
-	Apply bool                     `json:"apply"`
-	Doc   *query.SettingsExportDoc `json:"doc"`
-}
-
 // decodeImportBody parses and validates an import request; the doc must
 // match the endpoint's plane.
 func (s *Server) decodeImportBody(w http.ResponseWriter, r *http.Request, plane string) (*query.SettingsExportDoc, bool, *ingest.APIError) {

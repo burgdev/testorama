@@ -226,10 +226,11 @@ for (const mode of ['none', 'go'] as const) {
 
 // Coverage note (review fix 9): these pin the two SHIPPED STATIC
 // variants (the go shell + the docker nginx header). The analytics-
-// CONFIGURED variant (uiBaseCSPWith — script-src/connect-src widened by
-// a configured provider) is pinned Go-side by it_analytics_test.go's
-// uiBaseCSPWith("'self'", "'self'") == uiBaseCSP equality test; the
-// browser harness deliberately does not need an analytics fixture.
+// CONFIGURED variant (uiCSPWith, script-src/connect-src widened by
+// a configured provider) is pinned Go-side by it_security_usercontent_test.go's
+// uiCSP("'self'", "'self'") == uiBaseCSP equality test, which renders
+// through the identical uiCSPWith call; the browser harness deliberately
+// does not need an analytics fixture.
 for (const mode of ['go', 'nginx'] as const) {
   test(`standing CSP: served header is byte-equal to the shipped ${mode} policy, script-src 'self'`, async ({
     request,

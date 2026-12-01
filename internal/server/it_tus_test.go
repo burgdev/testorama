@@ -175,8 +175,6 @@ func tusResource(project, testRun, id string) string {
 	return tusMount(project, testRun) + "/" + id
 }
 
-func strconvParse(s string) (int64, error) { return strconv.ParseInt(s, 10, 64) }
-
 // --- fixtures ------------------------------------------------------------------
 
 // seedResultWithAttachmentRef uploads a live testRun + one result JSON that

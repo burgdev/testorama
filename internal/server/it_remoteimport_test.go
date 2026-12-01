@@ -403,7 +403,7 @@ func TestRemoteImportCredentialMatrix(t *testing.T) {
 	inner := http.StripPrefix("/report/", http.FileServer(http.Dir("../importfmt/testdata/report")))
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Ci-Token") != "s3cret-value" {
-			http.Error(w, "missing auth", 401)
+			http.Error(w, "missing auth", http.StatusUnauthorized)
 			return
 		}
 		inner.ServeHTTP(w, r)

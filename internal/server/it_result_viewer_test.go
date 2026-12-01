@@ -375,7 +375,7 @@ func TestResultAttachmentsAPI(t *testing.T) {
 		t.Errorf("unknown result attachments: status %d body %s", status, body)
 	}
 	// Foreign project: testRun not found from that scope.
-	status, _, body = getRaw(t, e, "/api/v1/projects/other/testruns/"+id+"/results/"+withAtt+"/attachments")
+	status, _, _ = getRaw(t, e, "/api/v1/projects/other/testruns/"+id+"/results/"+withAtt+"/attachments")
 	if status != 404 {
 		t.Errorf("foreign project attachments: status %d, want 404", status)
 	}

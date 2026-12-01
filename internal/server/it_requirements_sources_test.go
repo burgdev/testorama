@@ -15,20 +15,6 @@ import (
 	"testing"
 )
 
-func reqSrcID(t *testing.T, e *env, url string) string {
-	t.Helper()
-	code, body := reqGet(t, e, url)
-	if code != 200 && code != 201 {
-		t.Fatalf("%s: %d %v", url, code, body)
-	}
-	d, _ := body["data"].(map[string]any)
-	id, _ := d["id"].(string)
-	if id == "" {
-		t.Fatalf("no id in %v", body)
-	}
-	return id
-}
-
 // TestRequirementSourcesLifecycle: G1-G4 end to end — global base list,
 // project inheritance with provenance, hide/unhide, never-modify, and
 // default-empty on a fresh project.
@@ -124,7 +110,7 @@ func TestRequirementSourcesLifecycle(t *testing.T) {
 		t.Fatalf("hide is idempotent, got %d", code)
 	}
 	// The view carries hidden=true (still listed, provenance intact).
-	code, body = reqGet(t, e, "/api/v1/projects/proj/requirements/sources")
+	_, body = reqGet(t, e, "/api/v1/projects/proj/requirements/sources")
 	items = body["data"].([]any)
 	if items[0].(map[string]any)["hidden"] != true {
 		t.Fatalf("hidden flag in the project view: %v", items[0])
@@ -159,7 +145,7 @@ func TestRequirementSourcesLifecycle(t *testing.T) {
 		t.Fatalf("hide on an unknown project must 404, got %d %v", code, body)
 	}
 	// Hiding a PROJECT source is refused — disable or delete it instead.
-	code, body = reqGet(t, e, "/api/v1/projects/proj/requirements/sources")
+	_, body = reqGet(t, e, "/api/v1/projects/proj/requirements/sources")
 	projID := body["data"].([]any)[2].(map[string]any)["id"].(string)
 	code, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj/requirements/sources/"+projID+"/hide", nil)
 	if code != 400 {
@@ -206,7 +192,7 @@ func TestRequirementSourcesLifecycle(t *testing.T) {
 	if code != 204 {
 		t.Fatalf("global source delete: %d", code)
 	}
-	code, body = reqGet(t, e, "/api/v1/projects/proj/requirements/sources")
+	_, body = reqGet(t, e, "/api/v1/projects/proj/requirements/sources")
 	if len(body["data"].([]any)) != 1 {
 		t.Fatalf("after deletes: %v", body)
 	}
@@ -296,6 +282,9 @@ func TestRequirementSourcesExtractionEndToEnd(t *testing.T) {
 		t.Fatalf("compat PUT: %d", code)
 	}
 	code, body = reqGet(t, e, "/api/v1/projects/proj/requirements/sources")
+	if code != 200 {
+		t.Fatalf("sources after compat PUT: %d %v", code, body)
+	}
 	for _, it := range body["data"].([]any) {
 		m := it.(map[string]any)
 		if m["name"] == "requirement" {

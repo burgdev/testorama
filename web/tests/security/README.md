@@ -61,10 +61,11 @@ test rides the warm cache.
 
 **CSP coverage note:** the standing assertion pins the two SHIPPED
 STATIC variants (the go shell `uiBaseCSP` and the docker nginx
-`add_header`). The analytics-CONFIGURED variant (`uiBaseCSPWith`,
+`add_header`). The analytics-CONFIGURED variant (`uiCSPWith`,
 script-src/connect-src widened by a configured provider) is pinned
-Go-side (`it_analytics_test.go`'s `uiBaseCSPWith("'self'", "'self'") ==
-uiBaseCSP` equality test); the browser harness deliberately needs no
+Go-side (`it_security_usercontent_test.go`'s `uiCSP("'self'", "'self'")
+== uiBaseCSP` equality test, which renders through the identical
+`uiCSPWith` call); the browser harness deliberately needs no
 analytics fixture.
 
 File-suffix law: this directory's Playwright config matches `*.e2e.ts`

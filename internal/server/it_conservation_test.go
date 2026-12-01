@@ -36,10 +36,6 @@ func conservedCounters(t *testing.T, e *authEnv, runID string) (counts map[strin
 		t.Fatalf("conservation query: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
-	type attempt struct {
-		status string
-		flaky  bool
-	}
 	order := []string{}
 	byCase = map[string]string{}
 	statuses := map[string][]string{}

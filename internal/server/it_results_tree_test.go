@@ -609,9 +609,10 @@ func TestResultsTreeUnknownLevelsNeverRender(t *testing.T) {
 	var rootGroups int
 	rootLeafNames := map[string]bool{}
 	for _, c := range suiteRoot2.Children {
-		if c.Type == "group" {
+		switch c.Type {
+		case "group":
 			rootGroups++
-		} else if c.Type == "result" {
+		case "result":
 			rootLeafNames[c.Result.Name] = true
 		}
 	}
