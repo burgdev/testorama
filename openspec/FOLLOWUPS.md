@@ -2238,3 +2238,47 @@ A1 (a649e489) and B (dadb33a0); the sonnet code re-reviews of A1b
 (7b9cbf6c) and A1 (8d6cfe49). Nothing else moved overnight: the tree
 clean at 23ab4fb3, the clones at a8825584, fd24c119, 7b5e69b5 and
 dd58e071.
+
+## Six verdicts on the folds (2026-12-01, 13:40): A1b landing-ready, B's UI approved with a condition, A1 to a second round
+
+A1b: the opus UI re-review (`_work/briefs/ui-review-anatomy-a1b.round2.md`)
+APPROVED, all four P1s and six P2s right, the TorPopover host guard
+accepted and kept after P fixes the engine; the sonnet code re-review
+(`code-review-anatomy-a1b.round2.md`) APPROVED, every mutant red
+(tier-both, focusinto, if-v, stale-close, panel-in-toolbar, no-reset,
+verdict-leads, two-digit-year, long-description), the zone suites 81
+and the law 137 green. A1b IS LANDING-READY, as a TRAIN with A1 (alone
+it turns A1's three straddler specs red on the committed tree). OWED at
+landing: a line in design 5's copy table for the milestones
+description; the optional polish named (ReDerivePanel's close-reset
+during an apply, the old behaviour, not a regression).
+
+B: the opus UI re-review (`ui-review-anatomy-b.round2.md`) APPROVED,
+the six P1s and three P2s fixed and visible; THE CONDITION IS THE
+MASTER'S: the defect header's recorded exception is not yet in
+`add-ui-page-anatomy/design.md` section 9, to be written at landing.
+The optional P2 (the placeholder in the Cases form, "Search defects:
+words, status==known, category==product", its first 37 characters
+showing a token) the designer's call, deferred. The sonnet confirmation
+of the fallback code review with the fold's re-review runs (6abb5f91).
+
+A1: the sonnet code re-review of round 1
+(`code-review-anatomy-a1.round2.md`) APPROVED, every mutant red; the
+baselines' second refresh justified by pixel diff (the header word and
+the footer stamp alone, both themes); `refreshStates.spec.ts:594`
+expects "testrun list" where the view says "test run list": E's file,
+one string, the master folds it by pathspec at the landing. The opus
+UI re-review (`ui-review-anatomy-a1.round2.md`) FIX-FIRST: P1-1 right
+at 820, WRONG at 390, where the round itself broke the row (the human
+title, now the shrinking part with no lower limit, collapses to nothing
+under the counts group, capped as it is at the whole row); TWO NEW P1s
+from the first look at the grouped list (P1-A: the grouped wide grid's
+columns misaligned, two adjacent display: flex tds ceasing to be table
+cells, every value one column left, the rows 68 px against 45;
+predates the lane; P1-B: the multi-key header count "4 test runs" over
+16 runs in 4 groups, a false fact in A1's own header); five P2s (the
+direction as an arrow glyph, never the caret chevrons; a gap token;
+the latest-per-group header's second line; "Show all" on the ref x;
+the group value as the palette word). THE SECOND ROUND dispatched
+(9cd2a4be) with the reviewer's pre-commit: it approves when the three
+land and are re-shot with localStorage cleared.
