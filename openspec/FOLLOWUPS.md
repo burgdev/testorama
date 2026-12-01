@@ -2807,3 +2807,15 @@ on a transient read error, misleading, the tus plane's owner.
 NEXT, in the classes' order: gosec's wave 1 on Z1 and Z2 (L5, the
 last class on that zone), then mechanical's wave 2 on Z3 and Z4, then
 the later zones as the earlier classes leave them.
+
+GOSEC'S WAVE 1 STARTED (2026-12-02, 00:30) under the master's note of
+00:25 on its task 1 (9be80db2): Z1 the eleven product files with the
+G115 cap first and the G705 and G124 rulings (07e13aa3), Z2 the
+forty-nine test files with the mode literals, the temp paths, the
+closes and the fake IdP's cookies (1e7528f5), each reconciling the born
+JSON with its own on a tree four landings past it; opus on the product
+files and sonnet on the tests when they report. The last class on
+internal/server's first two zones; mechanical's wave 2 (Z3 and Z4)
+waits for these two. Two AST advisories on pre-existing product code
+(a loop with a query at routes_plugin.go:1920, a Sprintf at :708) are
+the gosec class's or their owners', named for the lanes' JSONs.
