@@ -2769,3 +2769,41 @@ The keys: bodyclose 232 DROPPED, errcheck 29 DROPPED, errorlint 14 to
 WAVE LANDS AS ONE after both: Z1 and Z2 by pathspec, the design's 3.2
 premise recorded as the lane corrected it, the baseline lowered once
 more.
+
+## Resources' wave 1 landed; three of four classes through on internal/server (2026-12-02, 00:20)
+
+THE Z2 REVIEW (sonnet, a continuation after the first turn's monitors;
+the record `_work/briefs/code-review-lint-resources-z2.round1.md`):
+FIX-FIRST on ONE misplaced doc comment (writePart glued between a
+test's doc and its func), folded by the master at landing by the
+review's lines; THE RULING: the thirteen `//bodyclose:handled`
+directives are the LAWFUL form of design 3.2 (the tool skips every
+function returning a response and flags each caller; the directive is
+its own mechanism, read from the doc group directly above the func; the
+mutant stripping all thirteen brings bodyclose back at 222), a
+deviation RECORDED in the design at landing, with secLogin's and
+getRaw's cleanup-close accepted as a second; the e.get leak fixed, the
+SSE helpers sound (no double close, the cleanup ending the read), the
+rows.Err reasons true. THE Z1 PIN taken from its review's own table
+(`49858683`: two truncated bodies 400 under the suppression, the
+`errors.Is` mutant red on both, a complete control row). LANDED at
+`817ee904` (Z1's nine product files and the pin, Z2's thirty-five test
+files, the doc move, design 3.2's note, the directory) and `c40119cb`
+(the lowered file, consecutive): bodyclose, errcheck, errorlint,
+rowserrcheck and sqlclosecheck DROPPED, gosec 229 LOWERED to 176 by the
+cross-class lines, 189 keys to 184, 2339 findings to 1972; `just lint`
+GREEN. The master's verification: the build, gofmt, vet, the pin with
+the tus and blob families and the OIDC family green under race, the
+vocabulary 0. THE DEMO REBUILT on edge-c40119cb (pid 2864224, *:8670,
+healthz 200), the fourth stop-then-swap. THE LINT GATE at HEAD: 1972
+findings in 184 keys, the package's keys one, gosec 176, L5's own.
+
+ROUTED: a body cut right after a full delimiter line is accepted by
+the multipart decode on both trees (the stdlib's bare EOF there), a
+pre-existing observation of the Z1 review's, the upload surface's
+owner; resolveLinks' "no result references this attachment" log text
+on a transient read error, misleading, the tus plane's owner.
+
+NEXT, in the classes' order: gosec's wave 1 on Z1 and Z2 (L5, the
+last class on that zone), then mechanical's wave 2 on Z3 and Z4, then
+the later zones as the earlier classes leave them.

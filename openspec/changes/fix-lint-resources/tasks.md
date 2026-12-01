@@ -625,7 +625,7 @@ backticks, and is better described.
       fixture's bound); the evidence diff per key. REVIEW: sonnet, by
       mutation over M-R2, M-R3 and M-R5.
 
-- [ ] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (the
+- [x] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (the
       master alone). The wave's code lands by strict pathspec; on the
       committed tree the master runs `bash scripts/lint-baseline.sh
       write` (which refuses any rise or new key), reads the file's diff
@@ -640,6 +640,27 @@ backticks, and is better described.
       the code commit and the file commit consecutive; the file's diff
       is lowered counts and dropped keys only; the vocabulary gate; no
       em-dash on an added line (a grep over the diff, zero).
+      (DONE FOR WAVE 1, 2026-12-02: the code at 817ee904 (Z1's nine
+      product files and their pin test, Z2's thirty-five test files,
+      one misplaced doc comment moved by the review's lines, design
+      3.2's deviation recorded, this directory; the vocabulary gate 0,
+      no em dash on an added line), THE FILE at c40119cb, consecutive:
+      `internal/server bodyclose 232`, `errcheck 29`, `errorlint 14`,
+      `rowserrcheck 31` and `sqlclosecheck 8` DROPPED, `gosec 229`
+      LOWERED to 176 by the cross-class lines (G104 beside the defers
+      and the drains), nothing risen, 189 keys to 184, 2339 findings
+      to 1972; `just lint` on the committed tree GREEN. THE REVIEWS OF
+      RECORD: the sonnet Z1 review (bf6676df) APPROVED with the
+      suppression's pin taken from its own table (the errors.Is mutant
+      red on both truncated bodies, 49858683) and the stated reason's
+      wording folded; the sonnet Z2 review (b5b3e0a8, a continuation
+      after the first turn's monitors) FIX-FIRST on one misplaced doc
+      comment, folded by the master at landing, and THE RULING: the
+      thirteen bodyclose directives the lawful form of design 3.2, the
+      secLogin and getRaw cleanup-close accepted as a deviation. The
+      master's verification before the commit: the build, gofmt, vet,
+      the pin with the tus and blob families and the OIDC family green
+      under race.)
 
 - [ ] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
       lanes have landed, its design 10's rule): nine files, 25 findings
