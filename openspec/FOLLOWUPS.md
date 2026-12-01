@@ -2328,3 +2328,10 @@ after it.
 
 RUNNING: A1's second round (9cd2a4be), the env planes' second
 (05850065). A1b waits for A1 as a train.
+
+THE DEMO REBUILT for B's landing (2026-12-01, 14:10): `just _demo-rebuild`
+in the worktree (the live demo's cwd), the stop-then-swap: pid 4086331
+(up since 11-30 05:38) stopped through the verified pidfile, the web
+dist and HEAD's binary built, pid 1805547 serving at 8670, healthz 200,
+the title Testorama, the version edge-7358aa41. One more rebuild after
+the env planes land (server-affecting too).
