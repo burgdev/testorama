@@ -2466,3 +2466,15 @@ zone Z1, whose inventory predates them. ITS WAVE 1 DISPATCHED
 (a2d67270) with the two named as the master's addition, its oracle the
 key at zero. The other three classes' first waves follow, two heavy
 lanes at a time, after the context lane's shape is read.
+
+THE TRAIN'S COMMITTED-TREE CHECK (2026-12-01, 16:11): on a clone of
+24420fc5 with the web dist built, vue-tsc 0, the law 137, the zone
+slice 104 passed with 10 expected fail, and the journeys from the
+clone's own server on 18760: ds-runs-filter, ds-runs-live, ds-runs-narrow,
+ds-runs-grid, ds-milestones-list, listsMobile, hiding, live-merge, nav,
+history, xss, attachmentBack, ds-nav: 55 passed (1.4 min). A FIRST RUN
+READ 55 FAILED, THE SCRIPT'S OWN FAULT: the journey server embeds the
+web dist and the script had installed the web without building it,
+every page empty; built, every journey green. THE DEMO REBUILT for the
+train and the env planes (the second stop-then-swap of the day), its
+version in the line after this entry.
