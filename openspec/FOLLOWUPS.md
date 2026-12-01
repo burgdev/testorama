@@ -2639,3 +2639,45 @@ green: 2472 findings in 193 keys, none above the baseline
 (scripts/lint-baseline.txt, 2026-12-01)`. THE LAW FOR THE MASTER: never
 a committed-tree battery beside two lanes; the sweep's rerun waits for
 a quiet box (the owner's profile ruling), as every battery of the day.
+
+## Mechanical's Z2 approved; its Z1 done and in review (2026-12-01, 20:50)
+
+THE Z2 REVIEW (sonnet, by mutation; the record
+`_work/briefs/code-review-lint-mechanical-z2.round1.md`) APPROVED, no
+fix-first item: all 31 families (223 tests) through `just testf` on HEAD
+plus Z2; THE TEN RESTORED DEAD STORES each proven (a 500 where a 200 is
+asserted: AFTER red at the restored line, the pre-lane file green with
+the message absent: MA to MG at it_settings:175, :204, :321, :744,
+it_requirements_sources:286, it_milestones_api:720, :728, and the
+rest); M-M2 zero finding of the five linters in any test file, the 11
+left all in Z1's nine product files; the three reds RULED not Z2's
+(TestExportJobLifecycle :1247 want 429 red on HEAD alike;
+TestHeartbeatKeepsTestRunAlive flaky on both trees in a three-round
+interleave; TestDefectS0MergeAtomic red at the same assertion on HEAD;
+two load reds on unedited lines, green on a quiet box). ONE HARNESS
+FINDING, ROUTED: `it_test.go:99`'s `t.Cleanup` calls `ts.Close()`,
+which blocks FOREVER on a still-open SSE connection when a test fails
+before its `conn.close()` (TestSSEResumeReset :279's 5 s wait, then a
+611 s family hang; a SIGQUIT dump named it; the same code at HEAD; the
+lane's unexplained 900 s stall the same): the fix is a `t.Cleanup`
+closing the SSE connection, registered by `openSSE`; the shape the
+disk guard's comment names ("a cleanup waiting on a stream left open").
+FOR THE HARNESS'S OWNER: a spec of its own or a task under
+fix-env-planes-close's successor; the server battery's 40 m cuts may
+owe to it as much as to the box's clocks.
+
+MECHANICAL'S Z1 (clone lm1-clone at 80650fe3 on 481857d6: the code
+059368cc, 10 Go files, +12 / -57, the tenth routes_analytics.go ONE
+comment line named for the pathspec): the born JSON reconciled 11 =
+11, four findings moved by the context wave's threads; the fixes as
+the task ruled them (sameOrigin deleted with its comment, no call
+restored; writeListMeta, importBody, quote deleted; uiBaseCSPWith
+DELETED WITH THE PIN NOT RESTORED, recorded: the promised parity
+already pinned at it_security_usercontent_test.go:344 through the
+identical uiCSPWith call; three QF1001 by hand; QF1008's selector
+flattened; `var name string`); the keys ineffassign 53 to 52,
+staticcheck 66 to 61, unused 12 to 7 on its copy (2461 green); M-M5
+planted red; the build green. THE SONNET REVIEW dispatched (63b809c6).
+THE WAVE LANDS AS ONE after it: Z2 and Z1 by pathspec, then the
+baseline lowered once both are on the tree (the package's four keys to
+zero, the oracle the task names).
