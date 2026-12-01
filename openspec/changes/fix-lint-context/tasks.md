@@ -517,7 +517,7 @@ backticks, and is better described.
       named), sonnet on the added tests; the reviewer re-plants the
       detach's mutant and the shutdown's.
 
-- [ ] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (the
+- [x] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (the
       master alone). The wave's code lands by strict pathspec; on the
       committed tree the master runs `bash scripts/lint-baseline.sh
       write` (which refuses any rise or new key), reads the file's diff
@@ -532,6 +532,25 @@ backticks, and is better described.
       consecutive; the file's diff is lowered counts and dropped keys
       only; the vocabulary gate; no em-dash on an added line (a grep
       over the diff, zero).
+      (DONE FOR WAVE 1, 2026-12-01: the code at a0a4b9c9 (the eleven
+      paths by strict pathspec: nine product files, the test file, this
+      directory; no em dash on an added line, 0; the vocabulary gate
+      0), THE FILE at 4b96f619, consecutive: `internal/server
+      contextcheck 16` to `1`, the one key the wave lowered, nothing
+      risen, no new key, the diff two lines (the count and the
+      regenerated header); `just lint` on the committed tree GREEN:
+      2472 findings in 193 keys. THE REVIEWS OF RECORD: the opus product
+      review (4072ac28) FIX-FIRST on one item, the two cleanup detaches
+      unpinned, fixed from the reviewer's own prototype
+      (`cleanupContext`, `TestCleanupContextDetachesFromParent`),
+      byte-identical to it (42 lines of 42), the two mutants red at
+      :188 and :191, the batch-1 family green at 194 s; the sonnet
+      tests review (5c331c18) FIX-FIRST on one item, the gate test's
+      probe-value leg, folded (c8182938) and re-reviewed APPROVED
+      (04298e40). The master's verification before the commit: the
+      four tests PASS, gofmt, vet, validate. THE COMMITTED-TREE BATTERY
+      follows in the ledger. The residue for task 6 at
+      routes_plugin.go:1292 (the breaker-close chain, Z5's).)
 
 - [ ] 6. THE HELD FILES (the residue): the files a wave could not take
       because another lane held them (`internal/triage/retriage.go`'s
