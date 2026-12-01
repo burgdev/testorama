@@ -2681,3 +2681,39 @@ planted red; the build green. THE SONNET REVIEW dispatched (63b809c6).
 THE WAVE LANDS AS ONE after it: Z2 and Z1 by pathspec, then the
 baseline lowered once both are on the tree (the package's four keys to
 zero, the oracle the task names).
+
+## Mechanical's wave 1 landed; the lint gate green at 2339 (2026-12-01, 21:20)
+
+THE Z1 REVIEW (sonnet, by mutation; 63b809c6) APPROVED: sameOrigin
+already dead since c673037e and add-security-gates 8.9, the live
+cookie lanes stricter through auth.CookieOriginAllowed (a missing
+Origin refused where sameOrigin let it pass); the three De Morgan
+rewrites proven equivalent by a scratch test over every rune below
+0x3000, the scheme-by-port table and the Kind table; uiBaseCSPWith's
+deletion with its pin not restored accepted (the task's letter, the
+parity pinned at it_security_usercontent_test.go:344 through the
+identical uiCSPWith call); ONE NON-BLOCKING ITEM for the pathspec, two
+web-tree doc pointers already false at HEAD (naming the deleted
+wrapper and a pin in it_analytics_test.go that never existed),
+corrected with the exact text. LANDED at `2638c98c` (Z1's ten product
+files, Z2's thirty-one test files, the two doc pointers, the change's
+directory: +398 / -201) and `f22387de` (the lowered baseline,
+consecutive): `internal/server ineffassign 53`, `staticcheck 66`,
+`unused 12` and `govet 2` DROPPED to nothing, 193 keys to 189, 2472
+findings to 2339, nothing risen; `just lint` on the committed tree
+GREEN: 2339 findings in 189 keys, none above the baseline. BEFORE IT,
+`8cfccfd2`: THE VOCABULARY GATE REPAIRED, two ledger lines of the
+master's own having said the word that does not exist (the gate red at
+HEAD from fe563a24 to 8cfccfd2's parent, a day's ledger commits made
+without the gate re-run: the law for the master, every ledger commit
+runs the gate). The master's verification before the commit: the
+build, gofmt, vet, the OIDC and settings families green under race
+(133 s and 34 s), the em dash struck from the fold. THE DEMO REBUILT on
+edge-f22387de (pid 2569988, healthz 200), the third stop-then-swap of
+the day, covering the context and the mechanical landings.
+
+THE NEXT WAVES, in the classes' order on each zone: resources (L3)
+wave 1 on Z1 and Z2 now that L2 and L4 have left them (two lanes, the
+product files before the test files within a file); mechanical wave 2
+on Z3 and Z4 after (two lanes at a time); then gosec's wave 1 (L5),
+then each class's later zones as the earlier classes leave them.
