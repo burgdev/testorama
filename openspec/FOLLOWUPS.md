@@ -2528,3 +2528,37 @@ later zones as the earlier classes leave them, two lanes at a time.
 The lane gate's lint leg reads RED until the last class lands on
 internal/server; until then the Go lanes read their gate with the
 context key's residue named.
+
+## The fifth quota outage, and mechanical's Z2 started (2026-12-01, 17:35)
+
+Claude's five-hour limit spent again at about 17:25, the reset at 18:00:
+the fresh opus review of the context wave's product files died on
+arrival (3d8c9240); its first turn (040b07ac) had ended waiting on
+background logs with a partial finding (the two cleanup detaches the
+lane introduced are unpinned). THE TWO CLAUDE REVIEWS OWED AT 18:00:
+the opus product review (dispatched again, synchronous), the sonnet
+re-review of the test fold. NOT passed to the fallback: the reset is
+half an hour out, and a fallback review plus its confirmation costs
+two reviews to the one owed.
+
+THE TEST FOLD (`_work/briefs/impl-lint-context-1.fix1.md`; clone
+c8182938 on 0cc03994): both items as the review wrote them (the gate
+test's probe-value leg with the file-scope `gateProbeKey` type and the
+doc comment's claim corrected; the bounded 30 s wait on the export
+job's writer), every named mutant red again including the new leg at
+:156; `just lint` green with the key at 1 (the :1283 residue, task
+6's); the vocabulary 0; gofmt and vet clean. The lane's one decision
+RULED SOUND: under a gate mutant the probe leg's Fatalf ends the test
+before the cancellation leg, so it recorded both by a scratch softening;
+the committed test keeps both guards. A NOTE for the harness: the
+lane's commits carry the author tbxy-agent[bot], the identity
+environment overriding the dispatched `-c user.name` flags; harmless,
+recorded.
+
+MECHANICAL'S Z2 STARTED (f813b0ec) under the master's note of 17:30
+on its task 1: the test files of internal/server, 122 findings in 31
+files on the born JSON, the lane reconciling it with its own JSON on
+the current tree (the env planes' landing having edited 24 of the
+package's test files since); Z1 waits for the context wave's landing;
+the box free. The lane gate's lint leg stays red until the context
+residue and this class's keys are paid.
