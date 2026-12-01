@@ -34,6 +34,13 @@ func headerEnv(t *testing.T) *sweepEnv {
 	return bootSweepEnv(t, nil)
 }
 
+// getRaw issues a GET and returns the raw response (headers intact); the
+// body is left open for the caller to read and closed at the test's
+// cleanup. The directive tells bodyclose the helper is the one that
+// closes (it skips a function that returns *http.Response and would
+// otherwise hold every caller to it).
+//
+//bodyclose:handled
 func (e *sweepEnv) getRaw(path, token string, hdr map[string]string) *http.Response {
 	e.t.Helper()
 	req, err := http.NewRequestWithContext(e.t.Context(), http.MethodGet, e.ts.URL+path, nil)

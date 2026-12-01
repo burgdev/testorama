@@ -346,10 +346,16 @@ func TestScheduleTickFiresImport(t *testing.T) {
 	var fires int
 	qr, err := e.dbh.Read.QueryContext(context.Background(),
 		`SELECT COUNT(*) FROM audit_log WHERE action IN ('schedule.fire','schedule.settle')`)
-	if err != nil || !qr.Next() || qr.Scan(&fires) != nil || fires < 2 {
-		t.Fatalf("audit rows: %v (%v)", fires, err)
+	if err != nil {
+		t.Fatalf("audit rows: %v", err)
 	}
-	_ = qr.Close()
+	defer qr.Close()
+	if !qr.Next() || qr.Scan(&fires) != nil || fires < 2 {
+		t.Fatalf("audit rows: %v (%v)", fires, qr.Err())
+	}
+	if err := qr.Err(); err != nil {
+		t.Fatalf("audit rows: %v", err)
+	}
 }
 
 // TestScheduleTickFailureAlerts: a dead URL fails the import; repeated

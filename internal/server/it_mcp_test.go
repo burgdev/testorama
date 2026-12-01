@@ -526,8 +526,7 @@ func mcpInitializeRaw(t *testing.T, e *authEnv, token string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("initialize = %d", resp.StatusCode)
 	}

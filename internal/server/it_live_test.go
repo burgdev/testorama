@@ -65,15 +65,16 @@ func openSSE(t *testing.T, e *env, topics, lastEventID string) *sseConn {
 	}
 	frames := make(chan sseFrame, 1024)
 	done := make(chan struct{})
+	body := resp.Body
 	c := &sseConn{frames: frames, resp: resp,
 		close: func() {
-			_ = resp.Body.Close()
+			_ = body.Close()
 			<-done
 		}}
-	go func() {
+	go func(body io.Reader) {
 		defer close(done)
 		defer close(frames)
-		r := bufio.NewReader(resp.Body)
+		r := bufio.NewReader(body)
 		var id, event string
 		var data []string
 		for {
@@ -104,7 +105,12 @@ func openSSE(t *testing.T, e *env, topics, lastEventID string) *sseConn {
 				data = append(data, strings.TrimPrefix(line, "data: "))
 			}
 		}
-	}()
+	}(body)
+	// The stream is read by the goroutine until the conn is closed; the
+	// test's cleanup closes the body too (idempotent) so a test that fails
+	// before conn.close() cannot hold the stream open. The read reached no
+	// end the test asserts, so the close's error is discarded.
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	return c
 }
 

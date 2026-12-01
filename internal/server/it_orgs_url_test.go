@@ -60,7 +60,13 @@ func bootOrgURLEnv(t *testing.T, mode string) *sweepEnv {
 
 // urlReq issues a request with an explicit Host (the client's req.Host
 // replaces the Host header the wire carries) and does NOT follow
-// redirects — 301 Location assertions need the raw response.
+// redirects: 301 Location assertions need the raw response. It reads the
+// body to its end, closes it and returns it as a string; the directive
+// tells bodyclose the helper is the one that closes (it skips a function
+// that returns *http.Response and would otherwise hold every caller to a
+// close of the already-closed body).
+//
+//bodyclose:handled
 func (e *sweepEnv) urlReq(t *testing.T, method, host, path, token string) (*http.Response, string) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), method, e.ts.URL+path, nil)
@@ -86,6 +92,15 @@ func (e *sweepEnv) urlReq(t *testing.T, method, host, path, token string) (*http
 		t.Fatalf("%s %s%s: read body: %v", method, host, path, readErr)
 	}
 	return resp, string(body)
+}
+
+// urlGet is urlReq for GET. It returns urlReq's response, whose body
+// urlReq read to its end and closed (see urlReq).
+//
+//bodyclose:handled
+func (e *sweepEnv) urlGet(t *testing.T, host, path, token string) (*http.Response, string) {
+	t.Helper()
+	return e.urlReq(t, http.MethodGet, host, path, token)
 }
 
 // urlOrgCreate mints an org through the root plane and returns its id.
@@ -134,10 +149,6 @@ func TestOrgsURLHostModeConformance(t *testing.T) {
 	acmeSess := e.urlMoveUser(t, "url.acme.user", acme)
 	defSess := e.login(t, "sweep.installer") // the default org's instance admin
 
-	get := func(host, path, tok string) (*http.Response, string) {
-		return e.urlReq(t, http.MethodGet, host, path, tok)
-	}
-
 	// RESOLUTION: the org host serves; DNS case and ports fold (Host
 	// grammar is DNS law, not path law); the FQDN TRAILING DOT folds too
 	// (acme.testorama.io. is the same host — the dot must never demote an
@@ -146,7 +157,7 @@ func TestOrgsURLHostModeConformance(t *testing.T) {
 		"acme.testorama.io", "ACME.TESTORAMA.IO", "acme.testorama.io:8443",
 		"acme.testorama.io.", "acme.testorama.io.:8080", "Acme.Testorama.IO.",
 	} {
-		resp, _ := get(host, "/api/v1/me", acmeSess)
+		resp, _ := e.urlGet(t, host, "/api/v1/me", acmeSess)
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("host %q /me: got %d want 200", host, resp.StatusCode)
 		}
@@ -158,7 +169,7 @@ func TestOrgsURLHostModeConformance(t *testing.T) {
 		"www.testorama.io", "api.testorama.io", "admin.testorama.io", "mcp.testorama.io",
 		"testorama.io", "a.b.testorama.io", "not-testorama.example.com", "127.0.0.1",
 	} {
-		resp, _ := get(host, "/api/v1/health", "")
+		resp, _ := e.urlGet(t, host, "/api/v1/health", "")
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("platform host %q health: got %d want 200", host, resp.StatusCode)
 		}
@@ -168,7 +179,7 @@ func TestOrgsURLHostModeConformance(t *testing.T) {
 	// fall-through to the default org's surfaces. The trailing-dot forms
 	// too (ghost.testorama.io. was the review's hole: the unshed dot
 	// failed HasSuffix and answered a platform 200).
-	missResp, missBody := get("ghost.testorama.io", "/api/v1/health", "")
+	missResp, missBody := e.urlGet(t, "ghost.testorama.io", "/api/v1/health", "")
 	if missResp.StatusCode != http.StatusNotFound {
 		t.Fatalf("ghost host health: got %d want 404", missResp.StatusCode)
 	}
@@ -179,7 +190,7 @@ func TestOrgsURLHostModeConformance(t *testing.T) {
 		t.Fatalf("ghost host must not redirect, got Location %q", missResp.Header.Get("Location"))
 	}
 	for _, host := range []string{"ghost.testorama.io.", "Ghost.Testorama.IO.:8443"} {
-		resp, body := get(host, "/api/v1/health", "")
+		resp, body := e.urlGet(t, host, "/api/v1/health", "")
 		if resp.StatusCode != http.StatusNotFound || !strings.Contains(body, `"org-not-found"`) {
 			t.Fatalf("ghost host %q: got %d %q want the miss 404", host, resp.StatusCode, body)
 		}
@@ -188,7 +199,7 @@ func TestOrgsURLHostModeConformance(t *testing.T) {
 		}
 	}
 	// …on the SPA lane too (no token, no API path).
-	if resp, _ := get("ghost.testorama.io", "/", ""); resp.StatusCode != http.StatusNotFound {
+	if resp, _ := e.urlGet(t, "ghost.testorama.io", "/", ""); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("ghost host SPA lane: got %d want 404", resp.StatusCode)
 	}
 
@@ -199,17 +210,17 @@ func TestOrgsURLHostModeConformance(t *testing.T) {
 	// operations plane reaches every org's host), the matching org passes.
 	e.createUser(t, "url.foreign.user", false) // a plain default-org member
 	foreignSess := e.login(t, "url.foreign.user")
-	foreignResp, foreignBody := get("acme.testorama.io", "/api/v1/me", foreignSess)
+	foreignResp, foreignBody := e.urlGet(t, "acme.testorama.io", "/api/v1/me", foreignSess)
 	if foreignResp.StatusCode != http.StatusNotFound {
 		t.Fatalf("foreign-org credential on acme host: got %d want 404", foreignResp.StatusCode)
 	}
 	if foreignBody != missBody {
 		t.Fatalf("foreign-credential 404 (%q) must be byte-identical to the host miss (%q)", foreignBody, missBody)
 	}
-	if resp, _ := get("acme.testorama.io", "/api/v1/me", sweepAdminToken); resp.StatusCode != http.StatusOK {
+	if resp, _ := e.urlGet(t, "acme.testorama.io", "/api/v1/me", sweepAdminToken); resp.StatusCode != http.StatusOK {
 		t.Errorf("instance-scope token on acme host: got %d want 200", resp.StatusCode)
 	}
-	if resp, _ := get("acme.testorama.io", "/api/v1/me", defSess); resp.StatusCode != http.StatusOK {
+	if resp, _ := e.urlGet(t, "acme.testorama.io", "/api/v1/me", defSess); resp.StatusCode != http.StatusOK {
 		t.Errorf("instance-admin session on acme host: got %d want 200 (the operations plane)", resp.StatusCode)
 	}
 
@@ -218,7 +229,7 @@ func TestOrgsURLHostModeConformance(t *testing.T) {
 	// mode; the host seam passes it through untouched and the SHELL's
 	// own unknown-path 404 answers (a different, org-blind error —
 	// proof the path seam never ran).
-	resp, body := get("acme.testorama.io", "/o/ghost/api/v1/health", "")
+	resp, body := e.urlGet(t, "acme.testorama.io", "/o/ghost/api/v1/health", "")
 	if resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "no such path") || strings.Contains(body, "org-not-found") {
 		t.Fatalf("host-over-path precedence: got %d %q", resp.StatusCode, body)
 	}
@@ -563,13 +574,14 @@ func TestOrgsURLProjectSegmentResolution(t *testing.T) {
 	e.urlSeedProject(t, "pro_urlalpha001", "web-shop", model.DefaultOrgID)
 	const proID = "pro_urlalpha001"
 
-	shell := func(path string) (*http.Response, string) {
+	shell := func(path string) {
 		t.Helper()
-		resp, body := e.urlReq(t, http.MethodGet, "", path, "")
+		// The body is urlReq's to close (it reads it to its end); only
+		// the status and the content type are asserted here.
+		resp, _ := e.urlReq(t, http.MethodGet, "", path, "")
 		if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
 			t.Errorf("%s: got %d %q want the SPA shell", path, resp.StatusCode, resp.Header.Get("Content-Type"))
 		}
-		return resp, body
 	}
 	redirect := func(path, want string) {
 		t.Helper()
@@ -731,7 +743,11 @@ func TestOrgsURLSpacesShapes(t *testing.T) {
 // --- 9: every mode × every surface + cookie scope (task 4.4) ------------------------
 
 // urlReqHdr is urlReq with arbitrary headers and a body (the
-// cookie-lane probes: login needs Origin + a JSON body).
+// cookie-lane probes: login needs Origin + a JSON body). Like urlReq it
+// reads the body to its end and closes it; the directive tells bodyclose
+// the helper is the one that closes (see urlReq).
+//
+//bodyclose:handled
 func (e *sweepEnv) urlReqHdr(t *testing.T, method, host, path, body string, hdr map[string]string) (*http.Response, string) {
 	t.Helper()
 	var rd io.Reader

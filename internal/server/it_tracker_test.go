@@ -497,6 +497,9 @@ func TestDefectTrackerRoundTripE2E(t *testing.T) {
 		var n int
 		_ = rows.Next()
 		_ = rows.Scan(&n)
+		if err := rows.Err(); err != nil {
+			t.Fatalf("triage notes: %v", err)
+		}
 		return n
 	}
 	if noteCount() != 1 {

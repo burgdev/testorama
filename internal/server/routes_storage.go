@@ -545,16 +545,15 @@ func (s *Server) usageRowCounts(ctx context.Context) (results, attachments map[s
 	if qerr != nil {
 		return nil, nil, qerr
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var p string
 		var n int64
 		if serr := rows.Scan(&p, &n); serr != nil {
-			rows.Close()
 			return nil, nil, serr
 		}
 		results[p] = n
 	}
-	rows.Close()
 	if rerr := rows.Err(); rerr != nil {
 		return nil, nil, rerr
 	}
@@ -563,16 +562,15 @@ func (s *Server) usageRowCounts(ctx context.Context) (results, attachments map[s
 	if qerr != nil {
 		return nil, nil, qerr
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var p string
 		var n int64
 		if serr := rows.Scan(&p, &n); serr != nil {
-			rows.Close()
 			return nil, nil, serr
 		}
 		attachments[p] = n
 	}
-	rows.Close()
 	if rerr := rows.Err(); rerr != nil {
 		return nil, nil, rerr
 	}

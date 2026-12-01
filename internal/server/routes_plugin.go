@@ -1066,7 +1066,7 @@ func (s *Server) validatePluginDir(rt *pluginRuntime, id, dir string) error {
 	}
 	m, err := plugin.LoadManifest(dir)
 	if err != nil {
-		return fmt.Errorf("manifest: %v", err)
+		return fmt.Errorf("manifest: %w", err)
 	}
 	if id != "" && m.ID != id {
 		return fmt.Errorf("manifest id %q does not match the registered id %q", m.ID, id)

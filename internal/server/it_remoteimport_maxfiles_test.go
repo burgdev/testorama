@@ -127,6 +127,9 @@ func TestRemoteImportProgressSurfacesFetchFrames(t *testing.T) {
 			fetchFrames++
 		}
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("import.progress events: %v", err)
+	}
 	if fetchFrames < 1 {
 		t.Fatalf("expected ≥1 fetch-progress SSE frame carrying filesFetched, got %d", fetchFrames)
 	}

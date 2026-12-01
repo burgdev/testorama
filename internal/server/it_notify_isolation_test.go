@@ -146,6 +146,9 @@ func (n *notifyIsoEnv) auditCount(t *testing.T, subID, eventID string, actions .
 	if rows.Next() {
 		_ = rows.Scan(&cnt)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("audit count: %v", err)
+	}
 	return cnt
 }
 
@@ -174,6 +177,9 @@ func (n *notifyIsoEnv) auditCountQuiet(t *testing.T, subID, eventID string, acti
 	var cnt int
 	if rows.Next() {
 		_ = rows.Scan(&cnt)
+	}
+	if err := rows.Err(); err != nil {
+		return 0 // the quiet variant never fails the test: a broken read polls as zero
 	}
 	return cnt
 }

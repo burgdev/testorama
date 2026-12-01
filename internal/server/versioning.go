@@ -173,8 +173,8 @@ func upgradeRequestBody(r *http.Request, u apiversion.Upgrader) error {
 const maxUpgradeBody = 16 << 20
 
 func writeVersionErr(w http.ResponseWriter, err error) {
-	apiErr, ok := err.(*ingest.APIError)
-	if !ok {
+	var apiErr *ingest.APIError
+	if !errors.As(err, &apiErr) {
 		apiErr = &ingest.APIError{Status: 500, Code: "internal", Message: "internal error"}
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

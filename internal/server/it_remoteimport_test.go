@@ -852,6 +852,9 @@ func TestRemoteImportSnapshotVersionRace(t *testing.T) {
 		}
 		versions = append(versions, v)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("snapshot versions: %v", err)
+	}
 	if len(versions) != 2 || versions[0] != 1 || versions[1] != 2 {
 		t.Fatalf("snapshot versions after race: %v", versions)
 	}

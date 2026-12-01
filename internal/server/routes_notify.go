@@ -246,7 +246,7 @@ func (d pluginEventDeliverer) Deliver(ctx context.Context, channel string, dl no
 	})
 	if err != nil {
 		if errors.Is(err, plugin.ErrDropped) {
-			return notify.Ack{}, fmt.Errorf("%w: %v", notify.ErrDropped, err)
+			return notify.Ack{}, fmt.Errorf("%w: %w", notify.ErrDropped, err)
 		}
 		// A generation swap between the pre-check and the dispatcher call
 		// can still surface the dispatcher's own not-a-subscriber refusal;

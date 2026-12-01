@@ -143,9 +143,9 @@ func penSubscribe(t *testing.T, ts *httptest.Server, client *http.Client, path, 
 		t.Fatalf("subscribe %s = %d, want 200", path, resp.StatusCode)
 	}
 	frames := make(chan penFrame, 256)
-	go func() {
+	go func(body io.Reader) {
 		defer close(frames)
-		br := bufio.NewReader(resp.Body)
+		br := bufio.NewReader(body)
 		var ev string
 		for {
 			line, err := br.ReadString('\n')
@@ -161,8 +161,12 @@ func penSubscribe(t *testing.T, ts *httptest.Server, client *http.Client, path, 
 				ev = ""
 			}
 		}
-	}()
-	t.Cleanup(func() { resp.Body.Close() })
+	}(resp.Body)
+	// The stream is read by the goroutine until the test ends; the body is
+	// closed here, at the test's cleanup (a defer in this helper would end
+	// the stream at its return). The read reached no end the test asserts,
+	// so the close's error is discarded.
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	return frames
 }
 

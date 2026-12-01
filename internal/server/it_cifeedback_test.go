@@ -51,7 +51,7 @@ func buildCIFeedbackPlugin(t *testing.T) string {
 		cmd := exec.Command("go", "build", "-o", out, "./plugins/examples/ci-feedback")
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
-			ciFeedbackBuildErr = fmt.Errorf("build ci-feedback plugin: %v: %s", err, raw)
+			ciFeedbackBuildErr = fmt.Errorf("build ci-feedback plugin: %w: %s", err, raw)
 			return
 		}
 		ciFeedbackBuiltPath = out

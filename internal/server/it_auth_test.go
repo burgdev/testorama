@@ -551,11 +551,22 @@ func TestSettingsSecretWriteOnlyIntegration(t *testing.T) {
 	}
 }
 
+// writeTestConfig writes testorama.yaml under dir for the config tests: a
+// config that failed to write would test nothing, so both errors fail
+// the test.
+func writeTestConfig(t *testing.T, dir, content string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", dir, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "testorama.yaml"), []byte(content), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+}
+
 func TestConfigExportExcludesSecretsIntegration(t *testing.T) {
 	dir := t.TempDir()
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "testorama.yaml"),
-		[]byte("auth:\n  mode: keys\n  admin_token: tor_exportsecret\nlimits:\n  max_body_mb: 12\n"), 0o600)
+	writeTestConfig(t, dir, "auth:\n  mode: keys\n  admin_token: tor_exportsecret\nlimits:\n  max_body_mb: 12\n")
 
 	e := newAuthEnv(t, nil)
 	// rebuild server with a manager (the default New() has none)
@@ -597,9 +608,7 @@ func TestConfigExportExcludesSecretsIntegration(t *testing.T) {
 
 func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 	dir := t.TempDir()
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "testorama.yaml"),
-		[]byte("limits:\n  max_body_mb: 64\n"), 0o600)
+	writeTestConfig(t, dir, "limits:\n  max_body_mb: 64\n")
 
 	e := newAuthEnv(t, nil)
 	st, _ := storage.NewFS(filepath.Join(dir, "objects"))
@@ -630,8 +639,7 @@ func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 	}
 
 	// hot reload applies limits live: 1 MB cap
-	os.WriteFile(filepath.Join(dir, "testorama.yaml"),
-		[]byte("limits:\n  max_body_mb: 1\n"), 0o600)
+	writeTestConfig(t, dir, "limits:\n  max_body_mb: 1\n")
 	if status, body := do("POST", "/api/v1/admin/config/reload", nil); status != http.StatusOK {
 		t.Fatalf("reload = %d %v", status, body)
 	}
@@ -648,8 +656,7 @@ func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 	}
 
 	// invalid reload keeps last good + raises the drift alarm
-	os.WriteFile(filepath.Join(dir, "testorama.yaml"),
-		[]byte("limits:\n  max_body_mb: banana\n"), 0o600)
+	writeTestConfig(t, dir, "limits:\n  max_body_mb: banana\n")
 	if status, _ := do("POST", "/api/v1/admin/config/reload", nil); status != http.StatusConflict {
 		t.Fatal("invalid reload must 409")
 	}

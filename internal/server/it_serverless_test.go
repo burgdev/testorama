@@ -118,6 +118,9 @@ func TestTusCrossInstanceRecovery(t *testing.T) {
 			}
 		}
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("outbox events: %v", err)
+	}
 	if !found {
 		t.Errorf("no attachment.stored (via tus) event in the shared outbox after cross-instance recovery")
 	}

@@ -108,7 +108,13 @@ func TestUIShell(t *testing.T) {
 	}
 }
 
-// get is a plain GET returning the response and full body (closed).
+// get is a plain GET returning the response and full body. It reads the
+// body to its end and closes it (the close's error adds nothing to a
+// body read whole); the directive tells bodyclose the helper is the one
+// that closes (it skips a function that returns *http.Response and would
+// otherwise hold every caller to a close of the already-closed body).
+//
+//bodyclose:handled
 func (e *env) get(t *testing.T, path string) (*http.Response, string) {
 	t.Helper()
 	resp, err := e.client.Get(e.ts.URL + path)
@@ -116,6 +122,7 @@ func (e *env) get(t *testing.T, path string) (*http.Response, string) {
 		t.Fatalf("GET %s: %v", path, err)
 	}
 	raw, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
 	return resp, string(raw)
 }
 

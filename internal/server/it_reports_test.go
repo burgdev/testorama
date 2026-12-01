@@ -338,12 +338,15 @@ func TestReportViewerDataFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var rid string
 		_ = rows.Scan(&rid)
 		ids = append(ids, rid)
 	}
-	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatalf("fixture result ids: %v", err)
+	}
 	if len(ids) != 3 {
 		t.Fatalf("fixture results = %d, want 3", len(ids))
 	}

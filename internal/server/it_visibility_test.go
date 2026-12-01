@@ -509,10 +509,10 @@ func openVisSSE(t *testing.T, e *authEnv, token, topics string) *sseReader {
 		t.Fatalf("sse connect: %v", err)
 	}
 	r := &sseReader{resp: resp, lines: make(chan string, 256), closed: make(chan struct{})}
-	go func() {
+	go func(body io.Reader) {
 		defer cancel()
 		defer close(r.closed)
-		sc := bufio.NewScanner(resp.Body)
+		sc := bufio.NewScanner(body)
 		for sc.Scan() {
 			select {
 			case r.lines <- sc.Text():
@@ -520,7 +520,12 @@ func openVisSSE(t *testing.T, e *authEnv, token, topics string) *sseReader {
 				return
 			}
 		}
-	}()
+	}(resp.Body)
+	// The stream is read by the goroutine until close(); the test's cleanup
+	// closes the body too (idempotent) so a test that fails before it cannot
+	// hold the stream open. The read reached no end the test asserts, so the
+	// close's error is discarded.
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	// wait for the connected comment
 	deadline := time.After(5 * time.Second)
 	for {
@@ -1131,6 +1136,9 @@ func TestVisibilityNotifyDeliveryIT(t *testing.T) {
 		if rows.Next() {
 			_ = rows.Scan(&n)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("notify.skipped audit count: %v", err)
+		}
 		return n
 	}
 	if n := skips("visibility"); n == 0 {
@@ -1148,6 +1156,9 @@ func TestVisibilityNotifyDeliveryIT(t *testing.T) {
 	if rows.Next() {
 		_ = rows.Scan(&delivered)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("delivery audit count: %v", err)
+	}
 	if delivered == 0 {
 		t.Fatal("visible event never reached the channel layer")
 	}
@@ -1164,6 +1175,9 @@ func TestVisibilityNotifyDeliveryIT(t *testing.T) {
 	var again int
 	if rows2.Next() {
 		_ = rows2.Scan(&again)
+	}
+	if err := rows2.Err(); err != nil {
+		t.Fatalf("redelivery audit count: %v", err)
 	}
 	if again != delivered {
 		t.Fatalf("re-delivery after terminal skip: %d vs %d", again, delivered)

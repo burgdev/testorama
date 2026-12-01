@@ -56,7 +56,7 @@ func buildHelloPlugin(t *testing.T) string {
 		cmd := exec.Command("go", "build", "-o", out, "./examples/plugins/hello")
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
-			helloBuildErr = fmt.Errorf("build hello: %v: %s", err, raw)
+			helloBuildErr = fmt.Errorf("build hello: %w: %s", err, raw)
 			return
 		}
 		helloBuiltPath = out
@@ -81,7 +81,7 @@ func buildTestPlugin(t *testing.T) string {
 		cmd := exec.Command("go", "build", "-o", out, "./internal/plugin/testplugin")
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
-			testPluginBuildErr = fmt.Errorf("build testplugin: %v: %s", err, raw)
+			testPluginBuildErr = fmt.Errorf("build testplugin: %w: %s", err, raw)
 			return
 		}
 		testPluginBuiltPath = out
@@ -300,6 +300,9 @@ func (e *pluginEnv) pluginLabels(ref string) []string {
 			e.t.Fatal(err)
 		}
 		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("plugin labels: %v", err)
 	}
 	return out
 }

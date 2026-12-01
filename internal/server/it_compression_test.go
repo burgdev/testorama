@@ -24,8 +24,13 @@ import (
 // document for the static-asset probe.
 var assetSrcRe = regexp.MustCompile(`(?:src|href)="(/assets/[^"]+)"`)
 
-// gzGET fetches path with an explicit Accept-Encoding: gzip and returns
-// the raw response plus its undecoded body.
+// gzGET fetches path with an explicit Accept-Encoding: gzip, reads the
+// body to its end, closes it and returns the raw response plus the
+// undecoded body. The directive tells bodyclose the helper is the one
+// that closes (it skips a function that returns *http.Response and would
+// otherwise hold every caller to a close of the already-closed body).
+//
+//bodyclose:handled
 func gzGET(t *testing.T, e *env, path string) (*http.Response, []byte) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, e.ts.URL+path, nil)
@@ -45,7 +50,10 @@ func gzGET(t *testing.T, e *env, path string) (*http.Response, []byte) {
 	return resp, raw
 }
 
-// identityGET fetches path without content negotiation.
+// identityGET fetches path without content negotiation; like gzGET it
+// reads the body to its end and closes it (see gzGET).
+//
+//bodyclose:handled
 func identityGET(t *testing.T, e *env, path string) (*http.Response, []byte) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, e.ts.URL+path, nil)

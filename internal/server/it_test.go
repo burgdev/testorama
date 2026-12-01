@@ -161,7 +161,12 @@ func TestServerCloseLifecycle(t *testing.T) {
 	}
 }
 
-// postMultipart uploads files as a curl-style directory batch.
+// postMultipart uploads files as a curl-style directory batch. It returns
+// e.do's response, whose body e.do read to its end and closed; the
+// directive tells bodyclose, which skips a helper that returns
+// *http.Response and would otherwise hold every caller to the close.
+//
+//bodyclose:handled
 func (e *env) postMultipart(t *testing.T, url string, files map[string][]byte, hdr map[string]string) (*http.Response, map[string]any) {
 	t.Helper()
 	payload, contentType := multipartBody(t, files)
@@ -260,6 +265,13 @@ func assertRegistryBytesMatch(t *testing.T, e *env, testRunID string) {
 	}
 }
 
+// do sends the request, reads the body to its end and closes it, and
+// returns the response (status, headers) with the body decoded as JSON.
+// The directive tells bodyclose the helper is the one that closes: it
+// skips a function that returns *http.Response and would otherwise hold
+// every caller to a close of the already-closed body.
+//
+//bodyclose:handled
 func (e *env) do(t *testing.T, req *http.Request) (*http.Response, map[string]any) {
 	t.Helper()
 	resp, err := e.client.Do(req)
@@ -1308,16 +1320,11 @@ func TestFinishEndpointBodySemantics(t *testing.T) {
 		}
 		return lbody["id"].(string)
 	}
-	finish := func(testRunID, payload string) (*http.Response, map[string]any) {
-		return e.do(t, mustRequest(t, http.MethodPost,
-			e.ts.URL+"/api/v1/projects/finlab/testruns/"+testRunID+"/finish",
-			strings.NewReader(payload)))
-	}
 
 	// {status:"passed"} is an informational hint, NOT finish_reason: 200 with
 	// finish_reason explicit, and the executor context from the body lands.
 	id1 := mk("fin#1")
-	resp, fbody := finish(id1, `{"status":"passed","executor":{"name":"gha","type":"ci","buildName":"main","buildOrder":7}}`)
+	resp, fbody := e.finishTestRun(t, "finlab", id1, `{"status":"passed","executor":{"name":"gha","type":"ci","buildName":"main","buildOrder":7}}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("finish with status hint = %d: %v", resp.StatusCode, fbody)
 	}
@@ -1333,7 +1340,7 @@ func TestFinishEndpointBodySemantics(t *testing.T) {
 
 	// finish_reason outside the normative enum → 400.
 	id2 := mk("fin#2")
-	resp2, b2 := finish(id2, `{"finish_reason":"all-done"}`)
+	resp2, b2 := e.finishTestRun(t, "finlab", id2, `{"finish_reason":"all-done"}`)
 	if resp2.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid finish_reason = %d, want 400: %v", resp2.StatusCode, b2)
 	}
@@ -1346,7 +1353,7 @@ func TestFinishEndpointBodySemantics(t *testing.T) {
 
 	// Valid enum values pass through.
 	id3 := mk("fin#3")
-	resp3, b3 := finish(id3, `{"finish_reason":"timeout"}`)
+	resp3, b3 := e.finishTestRun(t, "finlab", id3, `{"finish_reason":"timeout"}`)
 	if resp3.StatusCode != http.StatusOK {
 		t.Fatalf("timeout finish = %d: %v", resp3.StatusCode, b3)
 	}
@@ -1562,6 +1569,10 @@ func mustRequest(t *testing.T, method, url string, r io.Reader) *http.Request {
 	return req
 }
 
+// postZip uploads a zip archive. It returns e.do's response, whose body
+// e.do read to its end and closed (see postMultipart).
+//
+//bodyclose:handled
 func (e *env) postZip(t *testing.T, url string, zipBytes []byte, hdr map[string]string) (*http.Response, map[string]any) {
 	t.Helper()
 	req := mustRequest(t, http.MethodPost, e.ts.URL+url, bytes.NewReader(zipBytes))
@@ -1570,6 +1581,18 @@ func (e *env) postZip(t *testing.T, url string, zipBytes []byte, hdr map[string]
 		req.Header.Set(k, v)
 	}
 	return e.do(t, req)
+}
+
+// finishTestRun posts a finish payload for one of project's testruns. It
+// returns e.do's response, whose body e.do read to its end and closed
+// (see postMultipart).
+//
+//bodyclose:handled
+func (e *env) finishTestRun(t *testing.T, project, testRunID, payload string) (*http.Response, map[string]any) {
+	t.Helper()
+	return e.do(t, mustRequest(t, http.MethodPost,
+		e.ts.URL+"/api/v1/projects/"+project+"/testruns/"+testRunID+"/finish",
+		strings.NewReader(payload)))
 }
 
 // buildZip packs files into an in-memory zip archive (entry order sorted

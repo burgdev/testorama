@@ -251,6 +251,9 @@ func TestRequirementAPIEndToEnd(t *testing.T) {
 		_ = rows.Scan(&typ)
 		evs = append(evs, typ)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("requirement events: %v", err)
+	}
 	joined := strings.Join(evs, ",")
 	for _, want := range []string{"requirement.created", "requirement.linked", "requirement.updated"} {
 		if !strings.Contains(joined, want) {

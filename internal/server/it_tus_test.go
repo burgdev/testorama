@@ -381,8 +381,9 @@ func TestTusResumeAfterKill(t *testing.T) {
 	req.Header.Set("Tus-Resumable", "1.0.0")
 	req.Header.Set("Upload-Offset", "0")
 	req.Header.Set("Content-Type", "application/offset+octet-stream")
-	_, err = e.client.Do(req) // transport fails mid-body
+	resp, err := e.client.Do(req) // transport fails mid-body
 	if err == nil {
+		_ = resp.Body.Close() // the test fails right after: the close's error adds nothing
 		t.Fatal("expected the killed PATCH to fail client-side")
 	}
 
@@ -459,6 +460,15 @@ func TestTusChecksumMismatchRejected(t *testing.T) {
 	}
 }
 
+// writePart writes one multipart part: a part that failed to write would
+// hand the server a broken fixture, so the error fails the test.
+func writePart(t *testing.T, w io.Writer, b []byte) {
+	t.Helper()
+	if _, err := w.Write(b); err != nil {
+		t.Fatalf("write multipart part: %v", err)
+	}
+}
+
 // TestTusBatchLaneParity: identical bytes through the BATCH lane and the
 // tus lane land in ONE blob (content-addressed dedup across planes — the
 // parity pin for blobKeyTus vs the ingest lane's key) and the second store
@@ -475,9 +485,9 @@ func TestTusBatchLaneParity(t *testing.T) {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	rj, _ := mw.CreateFormFile("file", "parity-batch-result.json")
-	rj.Write([]byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-batch000001","name":"batch parity","status":"passed","stage":"finished","attachments":[{"name":"parity-attachment.mp4","source":"parity-attachment.mp4","type":"video/mp4"}]}`))
+	writePart(t, rj, []byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-batch000001","name":"batch parity","status":"passed","stage":"finished","attachments":[{"name":"parity-attachment.mp4","source":"parity-attachment.mp4","type":"video/mp4"}]}`))
 	fw, _ := mw.CreateFormFile("file", "parity-attachment.mp4")
-	fw.Write(content)
+	writePart(t, fw, content)
 	mw.Close()
 	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/ci/uploads?live=1", bytes.NewReader(buf.Bytes()))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
@@ -798,9 +808,9 @@ func TestTusMimeParityWithBatchLane(t *testing.T) {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	rj, _ := mw.CreateFormFile("file", "mime-parity-result.json")
-	rj.Write([]byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-mimeparity01","name":"mime parity","status":"passed","stage":"finished","attachments":[{"name":"mime-parity.png","source":"mime-parity.png"}]}`))
+	writePart(t, rj, []byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-mimeparity01","name":"mime parity","status":"passed","stage":"finished","attachments":[{"name":"mime-parity.png","source":"mime-parity.png"}]}`))
 	fw, _ := mw.CreateFormFile("file", "mime-parity.png")
-	fw.Write(png)
+	writePart(t, fw, png)
 	mw.Close()
 	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/ci/uploads?live=1", bytes.NewReader(buf.Bytes()))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
@@ -838,6 +848,9 @@ func TestTusMimeParityWithBatchLane(t *testing.T) {
 			t.Fatal(err)
 		}
 		mimes = append(mimes, m)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("attachment mimes: %v", err)
 	}
 	if len(mimes) != 2 || mimes[0] != mimes[1] {
 		t.Fatalf("lanes disagree on mime: %v", mimes)
@@ -968,6 +981,9 @@ func declaredRefCount(t *testing.T, e *env, runID, source string) int {
 		}
 		n += strings.Count(refs, source)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("attachment refs: %v", err)
+	}
 	return n
 }
 
@@ -1008,9 +1024,9 @@ func TestTusRetiresDeclaredRefs(t *testing.T) {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	rj, _ := mw.CreateFormFile("file", "retire-batch-result.json")
-	rj.Write([]byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-retire00001","name":"retire parity","status":"passed","stage":"finished","attachments":[{"name":"retire-batch.log","source":"retire-batch.log","type":"text/plain"}]}`))
+	writePart(t, rj, []byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-retire00001","name":"retire parity","status":"passed","stage":"finished","attachments":[{"name":"retire-batch.log","source":"retire-batch.log","type":"text/plain"}]}`))
 	fw, _ := mw.CreateFormFile("file", "retire-batch.log")
-	fw.Write(content)
+	writePart(t, fw, content)
 	mw.Close()
 	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/ci/uploads", bytes.NewReader(buf.Bytes()))
 	req.Header.Set("Content-Type", mw.FormDataContentType())

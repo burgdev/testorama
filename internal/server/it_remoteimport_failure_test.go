@@ -202,5 +202,8 @@ func lastBatchFrameCounts(t *testing.T, e *env) map[string]any {
 			last = counts
 		}
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("import.progress events: %v", err)
+	}
 	return last
 }

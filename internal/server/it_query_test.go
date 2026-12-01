@@ -1444,7 +1444,10 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 				durs = append(durs, d)
 			}
 		}
-		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatalf("case %s durations: %v", name, err)
+		}
+		_ = rows.Close() //nolint:sqlclosecheck // closed inside the cases loop: a defer would hold every case's rows open until the function returns
 		wantP50, wantP95 := ref(durs, 50), ref(durs, 95)
 		num := func(v any) int64 {
 			if f, ok := v.(float64); ok {

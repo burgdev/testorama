@@ -60,7 +60,7 @@ func globalCfgBytes(t *testing.T, e *authEnv) string {
 				ptrs[i] = &vals[i]
 			}
 			if err := rows.Scan(ptrs...); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // closed inside the loop: a defer would hold the five queries' rows open until the function returns
 				t.Fatal(err)
 			}
 			for _, c := range vals {
@@ -73,7 +73,11 @@ func globalCfgBytes(t *testing.T, e *authEnv) string {
 			}
 			b.WriteByte('\n')
 		}
-		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatalf("dump %s: %v", q, err)
+		}
+		// Closed before the next query opens (the loop's reason, as above).
+		_ = rows.Close()
 	}
 	return b.String()
 }

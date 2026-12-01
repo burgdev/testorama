@@ -861,6 +861,11 @@ func (p *tusPlane) resolveLinks(ctx context.Context, testRun, base, resultFile s
 			}
 		}
 	}
+	// The scan's own failure ends the linkage: a partial list would link
+	// only the results read before it.
+	if err := rows.Err(); err != nil {
+		return nil
+	}
 	return links
 }
 

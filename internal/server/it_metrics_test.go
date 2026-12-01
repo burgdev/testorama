@@ -419,6 +419,7 @@ func TestMetricsServingTransparencyE2E(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var name, hash string
 		_ = rows.Scan(&name, &hash)
@@ -429,7 +430,9 @@ func TestMetricsServingTransparencyE2E(t *testing.T) {
 			hashPlain = hash
 		}
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatalf("attachment hashes: %v", err)
+	}
 	stM, hdrM := getAtt(hashMarker)
 	stP, hdrP := getAtt(hashPlain)
 	if stM != 200 || stP != 200 {

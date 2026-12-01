@@ -51,7 +51,7 @@ func buildEmailPlugin(t *testing.T) string {
 		cmd := exec.Command("go", "build", "-o", out, "./plugins/examples/email")
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
-			emailBuildErr = fmt.Errorf("build email plugin: %v: %s", err, raw)
+			emailBuildErr = fmt.Errorf("build email plugin: %w: %s", err, raw)
 			return
 		}
 		emailBuiltPath = out
@@ -567,6 +567,9 @@ func TestNotifyEmailEndToEnd(t *testing.T) {
 		if rows.Next() {
 			_ = rows.Scan(&n)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("notify.sent audit count: %v", err)
+		}
 		return n >= 1
 	})
 }
@@ -583,6 +586,9 @@ func (e *notifyEnv) countAuditRows(t *testing.T, action string) int {
 	var n int
 	if rows.Next() {
 		_ = rows.Scan(&n)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("audit rows: %v", err)
 	}
 	return n
 }
@@ -601,6 +607,9 @@ func (e *notifyEnv) countAlarms(t *testing.T) (int, string) {
 	var payload string
 	if rows.Next() {
 		_ = rows.Scan(&n, &payload)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("alarm rows: %v", err)
 	}
 	return n, payload
 }
@@ -669,6 +678,9 @@ func TestNotifyChannelUnavailableRefusedAndAlarmed(t *testing.T) {
 	var cur string
 	if rows.Next() {
 		_ = rows.Scan(&cur)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("consumer cursor: %v", err)
 	}
 	if cur == "" {
 		t.Fatal("cursor never advanced past the refused event")

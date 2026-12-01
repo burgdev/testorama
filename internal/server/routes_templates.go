@@ -304,7 +304,7 @@ func validateLink(l linkTemplate) error {
 	}
 	if l.Condition != "" {
 		if _, _, err := query.TestRunWhere(l.Condition); err != nil {
-			return fmt.Errorf("bad condition %q: %v", l.Condition, err)
+			return fmt.Errorf("bad condition %q: %w", l.Condition, err)
 		}
 	}
 	return nil
@@ -632,11 +632,16 @@ func (s *Server) previewRun(ctx context.Context, id string) (*query.TestRunItem,
 		if err != nil {
 			return nil, nil, false
 		}
+		defer rows.Close()
 		var latest string
-		if rows.Next() {
+		for rows.Next() {
 			_ = rows.Scan(&latest)
 		}
-		_ = rows.Close()
+		// The iteration's error is read, not dropped: the preview fails
+		// closed (nil, nil, false) like every other read of this function.
+		if err := rows.Err(); err != nil {
+			return nil, nil, false
+		}
 		if latest == "" {
 			return nil, nil, false
 		}

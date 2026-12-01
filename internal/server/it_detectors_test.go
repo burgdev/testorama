@@ -352,6 +352,9 @@ func jsFactsOf(t *testing.T, e *jsEnv, fpType string) []jsFactRow {
 		}
 		out = append(out, f)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("fingerprint rows: %v", err)
+	}
 	return out
 }
 
@@ -379,6 +382,9 @@ func jsActivationEvents(t *testing.T, e *jsEnv, detectorID string) []jsOutboxEve
 		if json.Unmarshal(payload, &pl) == nil && pl.DetectorID == detectorID {
 			out = append(out, ev)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("activation events: %v", err)
 	}
 	return out
 }

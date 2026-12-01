@@ -111,6 +111,9 @@ func latestDurations(t *testing.T, e *env, project, stableKey string) []int64 {
 		}
 		out = append(out, d)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("durations: %v", err)
+	}
 	return out
 }
 
@@ -554,6 +557,9 @@ func statusChangedPayloads(t *testing.T, e *env) []string {
 			t.Fatalf("scan payload: %v", err)
 		}
 		out = append(out, payload)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("status changes: %v", err)
 	}
 	return out
 }

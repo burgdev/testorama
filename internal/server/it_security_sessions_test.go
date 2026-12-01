@@ -27,7 +27,12 @@ import (
 
 // secLogin fires a login with an explicit Origin ("" = none) and
 // returns the raw response — Set-Cookie parsing needs the real
-// headers, which e.call folds away.
+// headers, which e.call folds away. The body is left open for the
+// caller to read and closed at the test's cleanup; the directive tells
+// bodyclose the helper is the one that closes (it skips a function that
+// returns *http.Response and would otherwise hold every caller to it).
+//
+//bodyclose:handled
 func secLogin(e *authEnv, login, password, origin string) *http.Response {
 	e.t.Helper()
 	req, err := http.NewRequest("POST", e.ts.URL+"/api/v1/auth/login",

@@ -187,8 +187,7 @@ func oidcStart(t *testing.T, e *authEnv, next string) (*url.URL, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("oidc/login = %d, want 302", resp.StatusCode)
 	}
@@ -234,8 +233,7 @@ func oidcCompleteAs(t *testing.T, idp *idpStub, au *url.URL, who string, extra u
 	if err2 != nil {
 		t.Fatal(err2)
 	}
-	io.Copy(io.Discard, r2.Body)
-	r2.Body.Close()
+	drainBody(r2)
 	if r2.StatusCode != http.StatusFound {
 		t.Fatalf("authorize = %d, want the callback 302", r2.StatusCode)
 	}
@@ -246,8 +244,22 @@ func oidcCompleteAs(t *testing.T, idp *idpStub, au *url.URL, who string, extra u
 	return cb
 }
 
-// oidcCallback hits the callback with the browser's state cookie and
-// returns the response (not followed).
+// drainBody reads resp's body to its end and closes it: a drained body
+// lets the client reuse the connection, and neither error changes what a
+// test asserts (the status, the headers, the cookies). bodyclose reads
+// the close inside a function the response is passed to.
+func drainBody(resp *http.Response) {
+	_, _ = io.Copy(io.Discard, resp.Body) // drained: the copy's error has no meaning here
+	_ = resp.Body.Close()                 // read to its end: the close's error adds nothing
+}
+
+// oidcCallback hits the callback with the browser's state cookie,
+// drains and closes the body, and returns the response (not followed).
+// The directive tells bodyclose the helper is the one that closes (it
+// skips a function that returns *http.Response and would otherwise hold
+// every caller to a close of the already-closed body).
+//
+//bodyclose:handled
 func oidcCallback(t *testing.T, e *authEnv, cb *url.URL, stateCookie string) *http.Response {
 	t.Helper()
 	req, _ := http.NewRequest("GET", e.ts.URL+cb.RequestURI(), nil)
@@ -256,8 +268,7 @@ func oidcCallback(t *testing.T, e *authEnv, cb *url.URL, stateCookie string) *ht
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	return resp
 }
 
@@ -289,8 +300,7 @@ func mcpInitializeStatus(e *authEnv, token string) int {
 	if err != nil {
 		return -1
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	return resp.StatusCode
 }
 
@@ -305,8 +315,7 @@ func mcpInitCookie(e *authEnv, cookieName, cookieValue string) int {
 	if err != nil {
 		return -1
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	return resp.StatusCode
 }
 
@@ -323,8 +332,7 @@ func mcpInitCookieOrigin(e *authEnv, cookieValue, origin string) int {
 	if err != nil {
 		return -1
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	return resp.StatusCode
 }
 
@@ -439,8 +447,7 @@ func TestOIDCOffIsHonest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /login with SSO off = %d, want the SPA shell", resp.StatusCode)
 	}
@@ -671,8 +678,7 @@ func TestOIDCHygiene(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp2.Body)
-	resp2.Body.Close()
+	drainBody(resp2)
 	if resp2.StatusCode != http.StatusForbidden {
 		t.Fatalf("cross-origin claim = %d, want 403", resp2.StatusCode)
 	}
@@ -760,8 +766,7 @@ func TestOIDCProxySecureCookies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("login = %d, want 302", resp.StatusCode)
 	}
@@ -784,8 +789,7 @@ func TestOIDCProxySecureCookies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	var sess *http.Cookie
 	for _, c := range resp.Cookies() {
 		if c.Name == auth.HostSessionCookie && c.Value != "" {
@@ -941,8 +945,7 @@ func TestLoginDoorAutoRedirect(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
+		drainBody(resp)
 		if resp.StatusCode != http.StatusFound {
 			t.Fatalf("GET %s = %d, want the 302 into the SSO flow", target, resp.StatusCode)
 		}
@@ -955,8 +958,7 @@ func TestLoginDoorAutoRedirect(t *testing.T) {
 		if err2 != nil {
 			t.Fatal(err2)
 		}
-		io.Copy(io.Discard, resp2.Body)
-		resp2.Body.Close()
+		drainBody(resp2)
 		if resp2.StatusCode != http.StatusFound {
 			t.Fatalf("flow start = %d, want 302 to the issuer", resp2.StatusCode)
 		}
@@ -975,8 +977,7 @@ func TestLoginDoorAutoRedirect(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
+		drainBody(resp)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("GET %s = %d, want the SPA shell (no redirect)", target, resp.StatusCode)
 		}
@@ -1022,8 +1023,7 @@ func TestLoginDoorAutoRedirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	drainBody(resp)
 	if loc := resp.Header.Get("Location"); !strings.Contains(loc, url.QueryEscape("/dashboard")) {
 		t.Fatalf("good next dropped by the door: %q", loc)
 	}

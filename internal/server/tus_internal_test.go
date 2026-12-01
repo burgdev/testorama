@@ -112,8 +112,12 @@ func TestTusSweepStaged(t *testing.T) {
 
 	write := func(name string, at time.Time) {
 		fp := filepath.Join(dir, name)
-		os.WriteFile(fp, []byte("x"), 0o644)
-		os.Chtimes(fp, at, at)
+		if err := os.WriteFile(fp, []byte("x"), 0o644); err != nil {
+			t.Fatalf("write %s: %v", fp, err)
+		}
+		if err := os.Chtimes(fp, at, at); err != nil {
+			t.Fatalf("chtimes %s: %v", fp, err)
+		}
 	}
 	write("old1", old)      // abandoned data file
 	write("old1.info", old) // its info

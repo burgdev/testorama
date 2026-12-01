@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -215,7 +216,7 @@ func TestRemoteImportStreamingBatches(t *testing.T) {
 		batchFrames++
 		lastImported = float64(payload.Counts["imported"])
 	}
-	if rerr := rows.Err(); rerr != nil && rerr != sql.ErrNoRows {
+	if rerr := rows.Err(); rerr != nil && !errors.Is(rerr, sql.ErrNoRows) {
 		t.Fatal(rerr)
 	}
 	if batchFrames < 2 {

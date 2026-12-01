@@ -221,6 +221,7 @@ func TestSecurityDenyAuditOriginGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	body := readAll(t, resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("login: %d %s", resp.StatusCode, rlTrunc(body, 160))

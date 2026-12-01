@@ -45,7 +45,7 @@ func buildDefectAutoPlugin(t *testing.T) string {
 		cmd := exec.Command("go", "build", "-o", out, "./plugins/examples/defect-automation")
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
-			defectAutoBuildErr = fmt.Errorf("build defect-automation plugin: %v: %s", err, raw)
+			defectAutoBuildErr = fmt.Errorf("build defect-automation plugin: %w: %s", err, raw)
 			return
 		}
 		defectAutoBuiltPath = out
@@ -253,6 +253,9 @@ func (e *defectAutoEnv) auditActors(t *testing.T, action, target string) []strin
 		if err := rows.Scan(&actor); err == nil {
 			out = append(out, actor)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("audit actors: %v", err)
 	}
 	return out
 }

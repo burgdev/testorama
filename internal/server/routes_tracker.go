@@ -106,7 +106,8 @@ func (s *Server) handleTrackersReplace(w http.ResponseWriter, r *http.Request) {
 	for i, m := range body.Trackers {
 		d, err := tracker.ParseBodyDef(m)
 		if err != nil {
-			if apiErr, ok := err.(*ingest.APIError); ok {
+			var apiErr *ingest.APIError
+			if errors.As(err, &apiErr) {
 				apiErr.Message = fmt.Sprintf("trackers[%d]: %s", i, apiErr.Message)
 				s.writeJSON(w, apiErr.Status, apiErr)
 				return

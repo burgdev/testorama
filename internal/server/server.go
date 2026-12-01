@@ -839,9 +839,7 @@ func (s *Server) writeJSON(w http.ResponseWriter, status int, v any) {
 
 func (s *Server) writeErr(w http.ResponseWriter, err error) {
 	var apiErr *ingest.APIError
-	if e, ok := err.(*ingest.APIError); ok {
-		apiErr = e
-	} else {
+	if !errors.As(err, &apiErr) {
 		// Opaque 500 with a correlation id: the real error (driver/SQL/path
 		// text included) is logged internally, never leaked (spec 02).
 		corr := ids.New()[:12]
@@ -935,7 +933,10 @@ func (s *Server) decodeMultipart(w http.ResponseWriter, r *http.Request, form *f
 	var parts int64
 	for {
 		part, err := mr.NextPart()
-		if err == io.EOF {
+		// Only the bare sentinel ends the loop: mime/multipart's nextPart
+		// wraps io.EOF ("multipart: NextPart: %w") for a body cut before
+		// its final boundary, and that truncation is a 400 below.
+		if err == io.EOF { //nolint:errorlint // R-LR-6: the wrapped io.EOF is the truncation, not the clean end
 			break
 		}
 		if err != nil {

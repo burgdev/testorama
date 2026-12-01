@@ -148,6 +148,25 @@ findings gone), and the package's tests green; a test that closes a
 body needs no mutant of its own (it changes what the test leaks, not
 what it asserts).
 
+THE DEVIATION, RECORDED AT WAVE 1'S LANDING (2026-12-01, the sonnet
+review of record's ruling): design 3.2's premise that closing in the
+helper makes the findings leave with one edit could not hold, because
+bodyclose skips every function returning `*http.Response` (its
+FuncLoop) and flags each CALLER instead; `e.do` had read and closed
+since the birth (91c6928c) and the 232 findings stood anyway. THE
+LAWFUL FORM of the one-edit-per-helper shape is the tool's own
+`//bodyclose:handled` doc directive (read from the function's doc
+group, directly above the func, the text exactly `bodyclose:handled`
+after `//` and trimming): it excuses calls to the marked helper, is
+scoped to one helper each, and is not a `//nolint`. Thirteen placed in
+internal/server's suites, each listed with its line in task 1's Z2
+record (e.do, postMultipart, postZip, finishTestRun, urlReq, urlReqHdr,
+urlGet, oidcCallback, e.get, gzGET, identityGET, secLogin, getRaw); the
+mutant that strips all thirteen brings bodyclose back at 222. A second
+deviation, accepted: secLogin and getRaw close at `t.Cleanup` rather
+than before returning (weaker than the tool's README asks), the helper
+still owning the close and its callers reading the body afterwards.
+
 ### 3.3 `sqlclosecheck`: the rows and the statements (RULING R-LR-3)
 
 121 product sites, the bulk of the class's product weight: `internal/ops/gc.go`
