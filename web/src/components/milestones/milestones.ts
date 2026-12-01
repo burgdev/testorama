@@ -197,6 +197,18 @@ export function reDeriveAppliedLine(r: ReDeriveReport): string {
   return line
 }
 
+// ── dates ────────────────────────────────────────────────────────────────────
+
+/** a day for the Dates column: the locale's DATE-ONLY form with a
+ *  four-digit year ("Nov 16, 2026"). Before the anatomy's fix round the
+ *  column cut `absTime()` to its first ten characters, and en-US reads
+ *  "Nov 16, 20" there: a two-digit year that reads as 2020 (the opus UI
+ *  review's P1-3). lib/format's shortDate is DESIGN.md's "Nov 28"
+ *  (no year); a milestone's window spans years, so the year stays. */
+export function dayStamp(ms: number): string {
+  return new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
 // ── typed dimensions ─────────────────────────────────────────────────────────
 
 /** the per-type badge glyph (text|#|dec|sem|date|enum|cmt) — badges are

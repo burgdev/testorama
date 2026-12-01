@@ -117,8 +117,11 @@ describe("the Test runs filter bar (D1: the filter is the page's own)", { timeou
   it('the bar is the first row under the header, with one TorFilter in its named search landmark', async () => {
     const { wrapper } = await mountView()
     const root = wrapper.find('section.testruns')
-    const head = root.find('header.head')
+    // the List master's header is the primitive (add-ui-page-anatomy,
+    // task 2.A1): TorPageHeader, never the view's own hand header
+    const head = root.find('header.tor-page-header')
     expect(head.exists(), 'the view header').toBe(true)
+    expect(root.find('header.head').exists(), 'no hand header').toBe(false)
     const children = Array.from(root.element.children)
     const afterHead = children[children.indexOf(head.element) + 1]
     expect(afterHead?.classList.contains('tor-filter-bar'), 'the element after the header is the TorFilterBar').toBe(true)
@@ -129,6 +132,11 @@ describe("the Test runs filter bar (D1: the filter is the page's own)", { timeou
     // L29: exactly one filter root, and it sits inside the landmark
     expect(wrapper.findAll('[data-testid="tor-filter"]')).toHaveLength(1)
     expect(wrapper.find('[role="search"][aria-label="Test runs filters"] [data-testid="tor-filter"]').exists()).toBe(true)
+    // the List order (design 1): search, then quick. The quick chips are
+    // the bar's second row, no longer the header's toolbar
+    const quick = wrapper.find('.tor-filter-bar-quick [data-testid="tor-quick-chips"]')
+    expect(quick.exists(), 'the quick chips ride the bar\'s quick slot').toBe(true)
+    expect(head.find('[data-testid="tor-quick-chips"]').exists(), 'no chips in the header').toBe(false)
     wrapper.unmount()
   })
 

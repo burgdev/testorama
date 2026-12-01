@@ -484,6 +484,24 @@ of `TestRunReportView.vue`.
 | the Defects bar's placeholder | "Search defects, messages, test cases…" (the text bar, `RegistryLane.vue:866`) and "Filter defects: status, category, test c…" (the structured bar, `:888`) | ONE placeholder, in the Cases form ("Search cases: words, milestone:v1.2, owner:u-alice"), that keeps today's promise: the words match titles, messages and test cases, the tokens the defect fields; never titles alone (the opus review of record, item 1) |
 | status word case | "Failed" (the report chip, the count capsules) against "failed"/"passed" elsewhere | L36: Allure's word in the count capsules, the stat labels and the report's result-status line; the lowercase palette word everywhere else, owned by `TorStatusChip` (it maps whatever it receives to the palette's word) |
 | the em dash | five copy strings carry an em dash: `CaseDetailView`'s "Unhide lives in the ⋮ menu" note (`:523`), three in `StorageView` (the subtitle "rollup, every figure" at `:147`, the refresh error template `:129`, the `:title` of the as-of stamp at `:157`; the last two the audit missed, the spec review found them) and the Preferences topic sentence "Theme, density and motion, how Testorama looks to you" (`:43`, the dash shown as a comma here) | a colon or a full stop (DESIGN.md's copy law, L6); the oracle is a grep over the `<template>` blocks and the string literals with the comment lines removed (4.F) |
+| the Milestones description | "Track milestones across releases. Each milestone freezes verdicts at r…" (130 characters, clamped by `TorPageHeader` to one line of 72ch at every width, its second sentence behind the help trigger) | "Group test runs into releases and iterations; verdicts freeze at release." (73 characters, whole on one line at 820 and 1440; at 390 the clamp and the trigger are the guard doing its job): the opus UI review of A1b's round 1, P1-4 |
+| the Test runs header word | "TESTRUN" (the wide column header and the narrow strip) | "Test run", the two-word copy law (the opus UI review of A1's round 1, P1-4); the narrow strip itself is retired for ONE sort control |
+| the narrow sort | a strip of uppercase tracked labels on a canvas band, styled like the table's head, nothing below it lining up, 26 px buttons, no current sort shown at the default order | ONE control at `--tor-control-h` (32 measured), sentence case ("Sort: Created ↓"), opening a `TorPopover` menu of SIX keys (the five plus Created, the default order `created:desc` having been unnamed and unreachable before) and a direction pair; the direction an ARROW glyph, never the caret chevrons: the opus UI review of A1's rounds 1 and 2, P1-3 and the P2 |
+
+WAVE TWO'S LANDING RULINGS (2026-12-01, the master's, from the opus UI
+reviews of record): the List chapter's SECOND measured pitch, Test runs'
+narrow two-line rows at 41.89 px against Cases' 38 (the chip's line
+against a text line; the DEFAULT variant kept, no host height, the
+window's estimate 42), the tall variant not ruled (52 px rows read
+taller than Cases); the narrow row's title keeps a MINIMUM readable
+width (`calc(var(--tor-text-xs) * 8)`, 104 px), the counts group moving
+to its own right-aligned line when it cannot fit beside it, and a row
+carrying two triage chips and a four-segment bar may run to 85 px at
+390 by that rule (the chips' words kept: status is never shown by colour
+alone); the Milestones narrow recipe reads [[title, status, meta],
+[counts]] so every name starts at one x; the Milestones row menu is ONE
+surface, TorPopover's, its content in TorToolbarMore's grammar; the
+defect header's exception is design 9's.
 
 ## 6. The zone map (who owns which file when)
 

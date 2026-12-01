@@ -4,28 +4,62 @@
  * Rows are links to detail (click or Enter on the focused row);
  * grouped mode renders one aggregate row per group (group_by API).
  *
+ * THE PAGE ANATOMY (add-ui-page-anatomy, lane A1; design 2): the rows
+ * are `TorListRow as="tr"` (L30: the window rows and the multi-key
+ * group rows, dense, the group as the row's title), the cells the
+ * host's own through the primitive's default slot (the table's seven
+ * columns exceed the six slot names). BELOW 1024 THE TIER SWITCH (the
+ * List tables' only, D4 / R-U6): the table becomes a `<ul>` of two-line
+ * `TorListRow` rows (runs/RunListRow.vue: the verdict, the run's ref and
+ * the started time on the first line, the human title with the triage
+ * chips, the totals and the rate on the second), with no sideways
+ * scroll: the pinned identity column, the scroll-fade scroller and the
+ * sticky-column composable are RETIRED (a phone never scrolls a table).
+ * The sortable headers stay the table's; below 1024 ONE sort control
+ * replaces them (the opus UI review's P1-3, the master's ruling): a
+ * control at the control's height, sentence case ("Sort: Started ↓"),
+ * opening a TorPopover menu with the sort keys (Created, the list's
+ * default order, then the five column verbs) and the direction; the
+ * direction is an ARROW on the closed control (the second fix round's
+ * P2: "Sort: Started ↓", ascending ↑; the chevrons read as carets, the
+ * Group by trigger's dropdown and the open menu's state).
+ *
+ * THE VIRTUAL WINDOW STAYS at every tier (add-web-scale): the flat
+ * table mounts only the rows inside the pane's scroll viewport (+
+ * overscan), spacer <tbody> rows standing in for the rest; below 1024
+ * the SAME count drives a SECOND `useVirtualList` over the `<ul>` with
+ * the two-line tier's estimate (the row's measured pitch), the tier's
+ * body mounted alone (`v-if` on the tier) so the two measurement caches
+ * never mix; `lib/virtualList.ts` is untouched. The walk's 10k rows
+ * browse at O(viewport) DOM cost on every device.
+ *
  * STABILITY TAGS (add-analytics-foundations §4): every row carries its
- * run's smart tags — new fails / flaky from the run counters, and the
- * duration-deviation chip against the median of the finished runs in
- * view. Glyph + label, never hue-only; the pure helpers live in
- * @/lib/runStability (re-exported below for existing importers).
+ * run's smart tags through runs/RunTriage.vue (new fails / flaky from
+ * the run counters, the duration-deviation chip against the median of
+ * the finished runs in view); the pure helpers live in @/lib/runStability
+ * (re-exported below for existing importers).
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { useViewport } from '@/lib/viewport'
 
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
 
-import { stabilityTags, windowMedianMs, type StabilityTag } from '@/lib/runStability'
+import { windowMedianMs } from '@/lib/runStability'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
-import { useScrollFades } from '@/composables/useScrollFades'
-import { useStickyColumns } from '@/composables/useStickyColumns'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
+import TorListRow from '@/components/ui/TorListRow.vue'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
+import RunTriage from '@/components/runs/RunTriage.vue'
+import RunListRow from '@/components/runs/RunListRow.vue'
 import { shortId } from '@/lib/entityId'
+import { pluralize } from '@/lib/plural'
+import { statusLabel } from '@/styles/statusPalette'
 
 const props = defineProps<{
   project: string
@@ -47,6 +81,9 @@ const props = defineProps<{
 }>()
 
 const { projectParams } = useSpaceNav()
+/** the tier (L8): wide (1024 and up) renders the table; compact and
+ *  narrow (below 1024) the two-line rows */
+const { wide } = useViewport()
 
 const emit = defineEmits<{
   'update:order': [value: string]
@@ -62,9 +99,17 @@ const SORT_LABEL: Record<SortKey, string> = {
   start: 'Started',
   total: 'Run totals',
   verdict: 'Verdict',
-  external_ref: 'TestRun',
+  external_ref: 'Test run',
   success_ratio: 'Pass rate',
 }
+
+/** THE SORT MENU (the narrow tier's one control, the opus UI review's
+ *  P1-3): Created first, the list's default order (created:desc), then
+ *  the five column keys in the table's order. The control must be able
+ *  to NAME the default (the review's finding: the strip showed no
+ *  current sort there) and the reader must be able to come back to it,
+ *  which the table's columns never offered */
+const SORT_MENU: readonly SortKey[] = ['created', 'verdict', 'external_ref', 'start', 'total', 'success_ratio']
 
 const currentSort = computed<{ key: string; dir: 'asc' | 'desc' } | null>(() => {
   const m = props.order.match(/^([a-z_]+):(asc|desc)$/)
@@ -83,11 +128,48 @@ function sortAria(key: SortKey): string {
   return cur.dir === 'desc' ? `${SORT_LABEL[key]}, sorted descending` : `${SORT_LABEL[key]}, sorted ascending`
 }
 
+function sortOf(key: SortKey): 'ascending' | 'descending' | undefined {
+  const cur = currentSort.value
+  if (cur?.key !== key) return undefined
+  return cur.dir === 'desc' ? 'descending' : 'ascending'
+}
+
+// ── THE NARROW TIER'S SORT CONTROL (the opus UI review's P1-3) ────────────
+const sortOpen = ref(false)
+/** the current key: the order's (an unknown key reads as the default) */
+const sortKey = computed<SortKey>(() => {
+  const k = currentSort.value?.key
+  return k && k in SORT_LABEL ? (k as SortKey) : 'created'
+})
+const sortDir = computed<'asc' | 'desc'>(() => currentSort.value?.dir ?? 'desc')
+/** the control's name (its aria-label and tooltip): the key, then the
+ *  direction in words; the visible arrow (the registry's `back` glyph,
+ *  turned: .sortctl-dir below) is the direction */
+const sortName = computed(
+  () => `Sort: ${SORT_LABEL[sortKey.value]}, ${sortDir.value === 'asc' ? 'ascending' : 'descending'}`,
+)
+
+/** a menu pick: a new key opens descending (the th's first click), the
+ *  current key flips (its second); the menu is a means, not a place */
+function pickSort(key: SortKey) {
+  sortOpen.value = false
+  const cur = currentSort.value
+  const dir = cur?.key === key && cur.dir === 'desc' ? 'asc' : 'desc'
+  emit('update:order', `${key}:${dir}`)
+}
+
+/** the direction pair: the current key, the chosen way */
+function setSortDir(dir: 'asc' | 'desc') {
+  sortOpen.value = false
+  emit('update:order', `${sortKey.value}:${dir}`)
+}
+
 /** keyboard roving: ArrowUp/Down move focus between rows (DESIGN.md
  *  a11y: arrow-key tables), Enter/Space opens the testrun like a click.
  *  VIRTUAL WINDOW (add-web-scale): a step beyond the mounted window
  *  scrolls first (full-DOM focus just worked; the window must be told),
- *  the row focuses once it mounts. */
+ *  the row focuses once it mounts. The roving reads the mounted tier's
+ *  window: the table's at the wide tier, the list's below it. */
 async function onRowKeydown(e: KeyboardEvent, id: string) {
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
@@ -96,10 +178,11 @@ async function onRowKeydown(e: KeyboardEvent, id: string) {
   }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
+    const win = wide.value ? vlist : nlist
     const next = focusedRow.value + (e.key === 'ArrowDown' ? 1 : -1)
     if (next >= 0 && next < props.items.length) {
       focusedRow.value = next
-      if (!vlist.isVisible(next)) vlist.scrollToIndex(next)
+      if (!win.isVisible(next)) win.scrollToIndex(next)
       await nextTick()
       void nextTick(() => rowEls.value[next]?.focus())
     }
@@ -107,7 +190,18 @@ async function onRowKeydown(e: KeyboardEvent, id: string) {
 }
 
 const focusedRow = ref(-1)
-const rowEls = ref<HTMLTableRowElement[]>([])
+/** the mounted rows by ABSOLUTE index (a <tr> at the wide tier, an <li>
+ *  below it): the function refs on the windowed slices write them */
+const rowEls = ref<HTMLElement[]>([])
+
+/** the DOM node of a windowed row's function ref: a component instance
+ *  (TorListRow, RunListRow) hands its root element, a native element
+ *  itself */
+function rowNode(el: unknown): HTMLElement | null {
+  if (el == null) return null
+  const node = (el as { $el?: unknown }).$el ?? el
+  return node instanceof HTMLElement ? node : null
+}
 
 /** identifier rendered ONCE: ref as the title line, with the human title
  *  as a secondary line only when it actually differs; tooltip carries the
@@ -125,20 +219,6 @@ const hasDistinctTitle = (l: TestRunItem) =>
  *  shortId FALLBACK the FULL id — rule 9's “full id in the title” */
 function testrunTitle(l: TestRunItem): string {
   return l.externalRef || l.title || l.id
-}
-
-/** live lifecycle WITH an ended_at is normal (ended_at is the last
- *  result time, not "testrun over"); what IS inconsistent is a live testrun
- *  whose last activity is over an hour stale — the seeded 10316h bug.
- *  Surfaced as a quiet inline flag instead of trusting either half.
- *  ADD-UPLOAD-LEASE: a warm lease is a POSITIVE in-flight signal — an
- *  uploading run is exactly what it looks like, never `ended?`. The
- *  flag stays reserved for genuinely inconsistent rows (live, no warm
- *  lease, stale ended_at). */
-const LIVE_STALE_MS = 3_600_000
-
-function lifecycleInconsistent(l: TestRunItem): boolean {
-  return l.lifecycle === 'live' && !l.uploading && !!l.endedAt && Date.now() - l.endedAt > LIVE_STALE_MS
 }
 
 function duration(l: TestRunItem): string {
@@ -165,14 +245,22 @@ function flashOf(id: string): number {
 // ── stability tags (§4): the window median drives the slow chip ─────────
 const median = computed(() => windowMedianMs(props.items))
 
-const TAG_ICON: Record<StabilityTag['kind'], string> = {
-  'new-fails': 'status-new',
-  flaky: 'flaky',
-  slow: 'clock',
+/** one group key's value as the row reads it: the palette's word for
+ *  the verdict key ("no results", never the raw key: the opus UI
+ *  review's P2, the grouped list's own rule), the value itself */
+function keyValue(k: string, g: TestRunGroup): string {
+  const v = g.group[k] ?? EMPTY_VALUE
+  return k === 'verdict' ? statusLabel(v) : v
 }
-
-function tagsOf(l: TestRunItem): StabilityTag[] {
-  return stabilityTags(l, median.value ?? undefined)
+/** the multi-key group rows' identity: the group's key values in the
+ *  header's order (the group is the row's title, D5) */
+function groupTitle(g: TestRunGroup): string {
+  return (props.groupKeys ?? []).map((k) => keyValue(k, g)).join(' · ')
+}
+function groupRate(g: TestRunGroup): string {
+  return g.successRatio === null || g.successRatio === undefined
+    ? EMPTY_VALUE
+    : `${Math.round(g.successRatio * 100)}%`
 }
 
 const showLoadMore = computed(() => (props.groups ? props.groups.length < props.total : props.items.length < props.total))
@@ -190,77 +278,82 @@ const vlist = useVirtualList({
   count: computed(() => (props.groups ? 0 : props.items.length)),
   estimate: 35, // the 34px row-height token + hairline; measured rows replace it
 })
+// THE NARROW TIER'S WINDOW (add-ui-page-anatomy, design 2): a SECOND
+// call over the <ul>, the two-line row's estimate: the MEASURED pitch of
+// RunListRow, 41.89px on the journey server at 390 and at 820 (the fix
+// round's P1-1 record: line 1 is the ref at 14px on the table's leading,
+// 18.89; line 2 the counter chip's 20px; the 2px line gap; the
+// `separated` hairline's 1px). That is 3.89 over the Cases row's 38, the
+// chip's line against a text line: the row's content is its height (the
+// primitive's default variant, its 36px floor never reached, no host
+// height, L30's CSS arm); the delta is the master's to record in the
+// spec. The tier's body is mounted alone (v-if on the tier), so the two
+// measurement caches never mix. The estimate is a plain number at call
+// time, hence the second call.
+const listEl = ref<HTMLElement | null>(null)
+const nlist = useVirtualList({
+  container: listEl,
+  count: computed(() => (props.groups ? 0 : props.items.length)),
+  estimate: 42,
+})
+
 // STALE-HEIGHT GUARD (opus minor): a non-tail change to the loaded rows
 // (a live merge prepending arrivals, a filter's replacement) reindexes
-// rows under the per-index height cache — reset it; the walk's tail
-// appends keep indexes stable and keep the cache (a page landing used
-// to leave shifted heights behind when anything reordered the list)
+// rows under the per-index height cache: reset both windows; the
+// walk's tail appends keep indexes stable and keep the caches (a page
+// landing used to leave shifted heights behind when anything reordered
+// the list)
 let prevItems: TestRunItem[] = []
 watch(
   () => props.items,
   (rows) => {
     const tail = isTailAppend(prevItems, rows, (r) => r.id)
     prevItems = rows
-    if (!tail) vlist.reset()
+    if (!tail) {
+      vlist.reset()
+      nlist.reset()
+    }
   },
 )
 
-/** the flat table's windowed slice — the rows that actually mount */
+/** the windowed slices: the rows that actually mount, per tier */
 const windowedItems = computed(() =>
   props.groups ? [] : props.items.slice(vlist.start.value, vlist.end.value),
 )
+const narrowItems = computed(() =>
+  props.groups ? [] : props.items.slice(nlist.start.value, nlist.end.value),
+)
 
-// ── the scroll-fade scroller (fable Block 0 R5, §2.3 + D3) ────────────────
-// Narrow/compact keeps the TABLE (D3, the owner's leaning: scrolling
-// with fades, cards only if the scroll proves awkward) — the tables
-// scroll inside [data-scroll] with edge fades (useScrollFades: the
-// masks appear ONLY while there is more content past an edge, never
-// at rest) and pin the identity columns (§2.6: verdict + testrun at
-// narrow — §2.4's law; the testrun alone at compact, D6's
-// mobile-shows-less). useStickyColumns measures the verdict column
-// so the ref cell's pin offset tracks its real width.
-const scrollEl = ref<HTMLElement | null>(null)
-const fade = useScrollFades(scrollEl)
-useStickyColumns(scrollEl)
-
-/** the vlist scroller, exposed for the host's live probes (§8.5: the
- *  at-top/hover verdict + the reveal scroll bind the REAL scroller) */
-defineExpose({ scrollEl })
+/** the body the live probes resolve their scroll host from (§8.5: the
+ *  at-top/hover verdict + the reveal scroll bind the REAL scroller): the
+ *  mounted tier's root, whatever it is */
+const bodyEl = computed<HTMLElement | null>(() => (wide.value ? (tableEl.value ? tableEl.value.parentElement : null) : listEl.value))
+defineExpose({ scrollEl: bodyEl })
 </script>
 
 <template>
   <div
     class="tablewrap"
-    :data-fade="fade === 'start' || fade === 'middle' ? 'right' : undefined"
+    data-testid="testrun-table-wrap"
   >
-    <!-- B0R2-02: the RIGHT-EDGE FADE OVERLAY — the old mask keyed the
-         right edge correctly but revealed the pane's OWN background
-         under the rows (same color), so at scroll-0 the sampled pixels
-         stayed flat to the border: no affordance ever rendered. The
-         overlay (::after on the wrap) paints the pane color OVER the
-         scrolled content, so the fade reads on plain rows and colored
-         chips alike; it rides the WRAP (never scrolls with content)
-         and stays out of pointer events. -->
     <!-- THE NEW-ITEMS PILL (S5, §8.5 row 2): sticky at the pane's top
          — arrivals from a live true-up wait here while the reader is
-         anywhere but the top of a newest-first order. Hoisted OUT of
-         .tscroll (a sibling inside the wrap): .tscroll's
-         overflow-x:auto forces its computed overflow-y:auto, so a
-         sticky inside anchors to a box that never scrolls vertically
-         — the pill would ride away with the page exactly when the
-         reader is scrolled down. The wrap has no overflow, so the
-         sticky walks up to the shell <main> — the SAME host the
-         verticalScrollHost probes resolve (the §8.5 ruling). -->
+         anywhere but the top of a newest-first order. A sibling of the
+         table and of the list (never inside a scroller): the sticky
+         walks up to the shell <main>, the host the verticalScrollHost
+         probes resolve (the §8.5 ruling). -->
     <TorNewItemsPill
       :count="pendingCount ?? 0"
-      noun="testruns"
+      noun="test runs"
+      noun-singular="test run"
       testid="runs-new-items"
       @reveal="emit('reveal')"
     />
+
+    <!-- ── THE WIDE TIER (1024 and up): the semantic table ──────────── -->
     <div
-      ref="scrollEl"
+      v-if="wide"
       class="tscroll"
-      :data-scroll="fade"
     >
       <table
         ref="tableEl"
@@ -274,8 +367,8 @@ defineExpose({ scrollEl })
           <tr v-if="!groups">
             <th
               scope="col"
-              class="sortable pin pin-1"
-              :aria-sort="currentSort?.key === 'verdict' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+              class="sortable"
+              :aria-sort="sortOf('verdict')"
             >
               <button
                 type="button"
@@ -290,15 +383,15 @@ defineExpose({ scrollEl })
             </th>
             <th
               scope="col"
-              class="sortable pin pin-2 pin-last"
-              :aria-sort="currentSort?.key === 'external_ref' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+              class="sortable"
+              :aria-sort="sortOf('external_ref')"
             >
               <button
                 type="button"
                 :aria-label="sortAria('external_ref')"
                 @click="toggleSort('external_ref')"
               >
-                TestRun <TorIcon
+                Test run <TorIcon
                   name="chevron-down"
                   :size="12"
                 />
@@ -315,7 +408,7 @@ defineExpose({ scrollEl })
             <th
               scope="col"
               class="sortable"
-              :aria-sort="currentSort?.key === 'start' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+              :aria-sort="sortOf('start')"
             >
               <button
                 type="button"
@@ -337,7 +430,7 @@ defineExpose({ scrollEl })
             <th
               scope="col"
               class="sortable"
-              :aria-sort="currentSort?.key === 'total' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+              :aria-sort="sortOf('total')"
             >
               <button
                 type="button"
@@ -353,7 +446,7 @@ defineExpose({ scrollEl })
             <th
               scope="col"
               class="sortable num"
-              :aria-sort="currentSort?.key === 'success_ratio' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+              :aria-sort="sortOf('success_ratio')"
             >
               <button
                 type="button"
@@ -369,10 +462,9 @@ defineExpose({ scrollEl })
           </tr>
           <tr v-else>
             <th
-              v-for="(k, ki) in groupKeys"
+              v-for="k in groupKeys"
               :key="k"
               scope="col"
-              :class="ki === 0 ? 'pin pin-1 pin-last' : undefined"
             >
               {{ k }}
             </th>
@@ -390,10 +482,14 @@ defineExpose({ scrollEl })
             </th>
           </tr>
         </thead>
+        <!-- the multi-key aggregate: one dense row per group, the group
+             (its key values) as the row's title (D5) -->
         <tbody v-if="groups">
-          <tr
+          <TorListRow
             v-for="(g, i) in groups"
             :key="i"
+            as="tr"
+            dense
             class="grow"
             :class="{ focused: focusedRow === i }"
             tabindex="0"
@@ -402,18 +498,18 @@ defineExpose({ scrollEl })
               v-for="(k, ki) in groupKeys"
               :key="k"
               class="tor-mono groupkey"
-              :class="ki === 0 ? 'pin pin-1 pin-last' : undefined"
+              :class="{ 'group-title': ki === 0 }"
             >
-              {{ g.group[k] ?? EMPTY_VALUE }}
+              {{ keyValue(k, g) }}
             </td>
             <td class="tor-nums">
               {{ g.testruns }}
             </td>
             <td><TorCounterBar :counts="g.counters" /></td>
             <td class="tor-nums num">
-              {{ g.successRatio === null || g.successRatio === undefined ? EMPTY_VALUE : `${Math.round(g.successRatio * 100)}%` }}
+              {{ groupRate(g) }}
             </td>
-          </tr>
+          </TorListRow>
         </tbody>
         <!-- THE VIRTUAL WINDOW (add-web-scale): spacer tbody rows stand
              in for the loaded-but-unmounted rows (their td carries the
@@ -436,10 +532,11 @@ defineExpose({ scrollEl })
           v-if="!groups"
           class="vwin"
         >
-          <tr
+          <TorListRow
             v-for="(l, i) in windowedItems"
             :key="l.id"
-            :ref="(el) => { if (el) { rowEls[vlist.start.value + i] = el as HTMLTableRowElement; vlist.measure(vlist.start.value + i, el as HTMLElement | null) } }"
+            :ref="(el) => { const n = rowNode(el); if (n) { rowEls[vlist.start.value + i] = n; vlist.measure(vlist.start.value + i, n) } }"
+            as="tr"
             class="row"
             :class="{ focused: focusedRow === vlist.start.value + i }"
             tabindex="0"
@@ -448,10 +545,10 @@ defineExpose({ scrollEl })
             @keydown="onRowKeydown($event, l.id)"
             @focus="focusedRow = vlist.start.value + i"
           >
-            <td class="pin pin-1">
+            <td>
               <TorStatusLabel :status="l.verdict || 'unknown'" />
             </td>
-            <td class="refcell pin pin-2 pin-last">
+            <td class="refcell">
               <div class="refstack">
                 <RouterLink
                   class="tor-mono ref"
@@ -466,50 +563,12 @@ defineExpose({ scrollEl })
                 >{{ l.title }}</span>
               </div>
             </td>
+            <!-- TRIAGE: exceptions only (runs/RunTriage.vue) -->
             <td>
-              <!-- LIFECYCLE NOISE (ux-overhaul P2): 'finished' is the resting
-                 state: spelling it on every row was noise. Only the
-                 EXCEPTIONS render: the live/uploading badge, stale/hidden
-                 flags, a non-explicit finish reason — and the row's STABILITY
-                 TAGS (new fails / flaky / duration deviation), the same
-                 exceptions-first family (glyph + label, never hue-only).
-                 UPLOADING (add-upload-lease): the live grammar's word for a
-                 warm-leased run — the pulsing dot + 'uploading', replacing
-                 both the bare live guess and the ended? flag. -->
-              <span
-                v-if="l.lifecycle === 'live'"
-                class="lifecycle live"
-                :data-testid="l.uploading ? 'run-uploading' : 'run-live'"
-              ><span
-                class="tor-live-dot"
-                aria-hidden="true"
-              /> {{ l.uploading ? 'uploading' : 'live' }}</span>
-              <span
-                v-if="lifecycleInconsistent(l)"
-                class="lifecycle-flag"
-                title="lifecycle says live but an end time is recorded: data inconsistency"
-              >ended?</span>
-              <span
-                v-if="l.hidden"
-                class="lifecycle-flag hidden-flag"
-                :title="`hidden by ${l.hiddenBy || 'unknown'}${l.hiddenReason ? `: ${l.hiddenReason}` : ''}${l.purge ? ': purge pending (GC after the grace window)' : ''}`"
-              >{{ l.purge ? 'deleted†' : 'hidden' }}</span>
-              <span
-                v-else-if="l.finishReason && l.lifecycle !== 'live' && l.finishReason !== 'explicit'"
-                class="lifecycle-flag"
-                :title="`finished by ${l.finishReason}`"
-              >{{ l.finishReason }}</span>
-              <span
-                v-for="t in tagsOf(l)"
-                :key="t.kind"
-                class="stag"
-                :class="t.kind"
-                :title="t.title"
-                :data-testid="`stag-${t.kind}-${l.id}`"
-              ><TorIcon
-                :name="TAG_ICON[t.kind]"
-                :size="12"
-              /><span class="stag-label tor-nums">{{ t.label }}</span></span>
+              <RunTriage
+                :run="l"
+                :window="median ?? undefined"
+              />
             </td>
             <td class="muted tor-nums">
               {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
@@ -529,7 +588,7 @@ defineExpose({ scrollEl })
             >
               {{ passRate(l.counters) }}
             </td>
-          </tr>
+          </TorListRow>
         </tbody>
         <tbody
           v-if="!groups"
@@ -542,7 +601,7 @@ defineExpose({ scrollEl })
             <td :colspan="8" />
           </tr>
           <!-- the walk's in-table note: pages still landing (the
-               subtitle carries the N-of-M; this is the local
+               count line carries the N-of-M; this is the local
                affordance now the button is gone) -->
           <tr v-if="walking && showLoadMore">
             <td
@@ -554,6 +613,192 @@ defineExpose({ scrollEl })
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- ── BELOW 1024 (D4, R-U6): two-line rows, never a sideways table.
+         ONE sort control (the opus UI review's P1-3, the master's ruling)
+         replaces the strip: at the control's height, sentence case
+         ("Sort: Started ↓"), a TorPopover menu with the sort keys
+         (menuitemradio: the five column verbs plus Created, the default)
+         and the direction pair; the SAME window count drives the <ul>
+         through the second useVirtualList, the tier's body mounted alone.
+         The <ul> is an inline-size container so a row's second line caps
+         itself at the row's own width (RunListRow) and wraps, never
+         widens the page. -->
+    <div
+      v-else
+      ref="listEl"
+      class="rlist"
+      data-testid="testrun-list"
+      :data-vstart="nlist.start.value"
+      :data-vend="nlist.end.value"
+    >
+      <div
+        class="sortbar"
+        data-testid="testrun-sort"
+      >
+        <TorPopover
+          v-model:open="sortOpen"
+          kind="menu"
+          label="Sort the test runs"
+          placement="bottom-start"
+        >
+          <template #trigger="{ props: sp }">
+            <button
+              v-bind="sp"
+              type="button"
+              class="sortctl tor-hit"
+              :aria-label="sortName"
+              :title="sortName"
+              data-testid="testrun-sort-trigger"
+            >
+              <TorIcon
+                name="sort"
+                :size="14"
+              />
+              <span class="sortctl-text">Sort: <span class="sortctl-key">{{ SORT_LABEL[sortKey] }}</span></span>
+              <!-- THE DIRECTION IS AN ARROW (the second fix round's P2): the
+                   registry's `back` glyph turned by the direction (the
+                   cv-swap-icon pattern); a plain down or up arrow is not
+                   in the registry and TorIcon is frozen, named for S7 -->
+              <TorIcon
+                class="sortctl-dir"
+                :class="{ asc: sortDir === 'asc' }"
+                name="back"
+                :size="12"
+              />
+            </button>
+          </template>
+          <div
+            class="pop menu"
+            data-testid="testrun-sort-menu"
+          >
+            <button
+              v-for="key in SORT_MENU"
+              :key="key"
+              type="button"
+              class="menu-item tor-ring-inset"
+              role="menuitemradio"
+              :aria-checked="sortKey === key"
+              :data-testid="`sort-${key}`"
+              @click="pickSort(key)"
+            >
+              <span class="mi-label">{{ SORT_LABEL[key] }}</span>
+              <TorIcon
+                v-if="sortKey === key"
+                class="mi-check"
+                name="check"
+                :size="14"
+              />
+            </button>
+            <!-- the direction pair: the current key, the chosen way (the
+                 check glyph carries the state, never hue alone) -->
+            <div
+              class="sort-dir"
+              role="group"
+              aria-label="Direction"
+            >
+              <button
+                type="button"
+                class="menu-item dir-item tor-ring-inset"
+                :aria-pressed="sortDir === 'desc'"
+                data-testid="sort-dir-desc"
+                @click="setSortDir('desc')"
+              >
+                <TorIcon
+                  class="dir-ico"
+                  name="back"
+                  :size="12"
+                />
+                <span class="mi-label">Descending</span>
+                <TorIcon
+                  v-if="sortDir === 'desc'"
+                  class="mi-check"
+                  name="check"
+                  :size="14"
+                />
+              </button>
+              <button
+                type="button"
+                class="menu-item dir-item tor-ring-inset"
+                :aria-pressed="sortDir === 'asc'"
+                data-testid="sort-dir-asc"
+                @click="setSortDir('asc')"
+              >
+                <TorIcon
+                  class="dir-ico asc"
+                  name="back"
+                  :size="12"
+                />
+                <span class="mi-label">Ascending</span>
+                <TorIcon
+                  v-if="sortDir === 'asc'"
+                  class="mi-check"
+                  name="check"
+                  :size="14"
+                />
+              </button>
+            </div>
+          </div>
+        </TorPopover>
+      </div>
+      <div
+        v-if="nlist.padTop.value > 0"
+        :style="{ height: `${nlist.padTop.value}px` }"
+        aria-hidden="true"
+      />
+      <ul
+        class="rrows"
+        data-testid="testrun-rows"
+      >
+        <template v-if="groups">
+          <TorListRow
+            v-for="(g, i) in groups"
+            :key="i"
+            as="li"
+            dense
+            separated
+            class="grow"
+            :lines="[['title', 'meta'], ['counts']]"
+          >
+            <template #title>
+              <span class="tor-mono groupkey">{{ groupTitle(g) }}</span>
+            </template>
+            <template #meta>
+              {{ pluralize(g.testruns, 'test run') }}
+            </template>
+            <template #counts>
+              <TorCounterBar :counts="g.counters" />
+              <span class="tor-nums num grow-rate">{{ groupRate(g) }}</span>
+            </template>
+          </TorListRow>
+        </template>
+        <RunListRow
+          v-for="(l, i) in narrowItems"
+          v-else
+          :key="l.id"
+          :ref="(el) => { const n = rowNode(el); if (n) { rowEls[nlist.start.value + i] = n; nlist.measure(nlist.start.value + i, n) } }"
+          :run="l"
+          :project="project"
+          :window="median ?? undefined"
+          :flash="flashOf(l.id)"
+          @focus="focusedRow = nlist.start.value + i"
+          @keydown="onRowKeydown($event, l.id)"
+          @open="(id) => emit('open', id)"
+        />
+      </ul>
+      <div
+        v-if="nlist.padBottom.value > 0"
+        :style="{ height: `${nlist.padBottom.value}px` }"
+        aria-hidden="true"
+      />
+      <p
+        v-if="!groups && walking && showLoadMore"
+        class="walk-note tor-nums"
+        aria-busy="true"
+      >
+        loading {{ items.length.toLocaleString() }} of {{ total.toLocaleString() }} runs…
+      </p>
     </div>
   </div>
 </template>
@@ -580,11 +825,21 @@ export type { DurationWindow, StabilityKind, StabilityTag } from '@/lib/runStabi
 </script>
 
 <style scoped>
+/* the wide tier's scrollport: contain: paint is load-bearing (Block 0
+ * R5, measured: Chromium lets a wide table's auto-layout box leak into
+ * the document's scrollable overflow through the flex/grid chain even
+ * under an overflow clip, docSW 850 at 390 with the wrap alone); a
+ * 1024px pane can still be narrower than seven nowrap columns, and the
+ * wrap scrolls them without the page ever growing a scrollbar */
+.tscroll {
+  contain: paint;
+}
 .tablewrap {
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-pane);
-  /* QA5: narrow viewports scroll the table horizontally instead of
-   * clipping columns (white-space: nowrap cells need the room). */
+  /* QA5 at the wide tier: a table that still overflows its pane (1024
+   * up, seven nowrap columns) scrolls inside its own wrap, never the
+   * document; below 1024 the two-line rows need no scroll (R-U6) */
   overflow-x: auto;
   background: var(--color-bg-primary);
   /* the list pane lifts off the canvas gutter (DESIGN.md v2 elevation) */
@@ -626,12 +881,11 @@ th button {
 th button:hover {
   color: var(--color-text-primary);
 }
+/* the cells: the row's height is the primitive's (--tor-row-height on
+ * the TorListRow tr); a cell is a real table-cell, so the row still
+ * grows to fit its tallest content (the two-line testrun cell) */
 td {
   padding: 6px 12px;
-  /* min-height hint, NOT a cap: as a real table-cell the row still grows
-   * to fit its tallest content (review P1 — a flex td lost that and
-   * clipped the two-line testrun cell; the flex lives on .refstack now). */
-  height: var(--tor-row-height);
   border-bottom: 1px solid var(--color-border-subtle);
   white-space: nowrap;
   vertical-align: middle;
@@ -639,16 +893,12 @@ td {
 tbody tr:last-child td {
   border-bottom: 0;
 }
+/* the window rows: the pointer over a link row, the roving focus tint
+ * (the hover token; the ring is the global focus ring's) */
 .row {
   cursor: pointer;
 }
-.row:hover,
-.grow:hover {
-  background: var(--color-row-bg-hover);
-}
 .row.focused:focus-visible {
-  
-  
   background: var(--color-row-bg-hover);
 }
 .refcell {
@@ -682,62 +932,6 @@ tbody tr:last-child td {
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
-.lifecycle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-text-secondary);
-}
-.lifecycle.live {
-  color: var(--tor-live-pulse);
-  font-weight: 500;
-}
-.lifecycle-flag {
-  margin-left: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--color-status-failed-border);
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
-  color: var(--color-status-failed-text);
-}
-.hidden-flag {
-  border-color: var(--color-border-default);
-  color: var(--color-text-secondary);
-  cursor: help;
-}
-/* STABILITY TAGS (§4): glyph + label chips in the lifecycle cell —
- * new fails read the failed family (they ARE failures needing triage),
- * flaky the amber unstable family, slow stays NEUTRAL (a duration
- * observation is data, not a verdict — never a status hue). */
-.stag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-.stag :deep(svg) {
-  display: inline-flex;
-  flex: none;
-}
-.stag-label {
-  line-height: 1;
-}
-.stag.flaky {
-  border-color: var(--tor-status-unstable-border);
-  background: var(--tor-status-unstable-bg-subtle);
-  color: var(--tor-status-unstable-text);
-}
-.stag.new-fails {
-  border-color: var(--color-status-failed-border);
-  background: var(--color-status-failed-bg-subtle);
-  color: var(--color-status-failed-text);
-}
 .num {
   text-align: right;
 }
@@ -746,6 +940,10 @@ td.num.ok {
 }
 .groupkey {
   color: var(--color-text-primary);
+}
+/* the multi-key group rows: the group is the row's title (D5) */
+.group-title {
+  font-weight: 600;
 }
 /* ── THE VIRTUAL WINDOW's chrome (add-web-scale): the spacer rows are
  * inert height carriers (borderless — the hairline rhythm belongs to
@@ -763,88 +961,131 @@ td.walk-note {
   text-align: center;
 }
 
-/* ── narrow + compact: the scroll-fade table (Block 0 R5, D3) ────────────
- * The pane keeps its border/radius/shadow; the INNER .tscroll is the
- * scrollport: bar hidden, the useScrollFades masks key on data-scroll
- * and mark the edge that holds more (only while it does — 'none' at
- * rest renders no mask). contain: paint is load-bearing: Chromium
- * lets a wide table's auto-layout box leak into the document's
- * scrollable overflow through the flex/grid chain even under an
- * overflow clip (measured: docSW 850 at 390 with the QA5 wrap alone)
- * — containment closes the leak; the document gate passes at 390.
- *
- * Pinned identity (§2.6): verdict + ref at narrow (§2.4's first-two
- * law; --pin-1 from useStickyColumns tracks the verdict column's real
- * width); at compact the verdict chip unpins and the TESTRUN — the
- * identity column — pins to the edge alone (D6: mobile shows less).
- * Wide (≥1024) never enters this block: the 1440 posture is
- * byte-identical. */
-@media (max-width: 1023px) {
-  .tablewrap {
-    overflow: hidden;
-    /* B0R2-02: the wrap anchors the right-edge fade overlay (::after);
-     * relative keeps the overlay pinned to the pane, never the
-     * scrolled content */
-    position: relative;
-  }
-  /* the RIGHT edge fade (B0R2-02): painted OVER the scrolled content,
-   * fading it into the pane's own color — visible on plain rows (the
-   * old mask's same-color trap measured flat pixels at scroll-0),
-   * keyed to data-fade on the wrap. The left affordance stays the
-   * pinned column's own border (§2.6; a left mask would fade the
-   * pinned identity itself). */
-  .tablewrap[data-fade='right']::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    z-index: 3;
-    width: 24px;
-    pointer-events: none;
-    background: linear-gradient(to right, transparent, var(--color-bg-canvas));
-  }
-  .tscroll {
-    overflow-x: auto;
-    scrollbar-width: none;
-    contain: paint;
-  }
-  .tscroll::-webkit-scrollbar {
-    display: none;
-  }
-  .tscroll .pin {
-    position: sticky;
-    z-index: 2;
-    background: var(--color-bg-primary);
-  }
-  .tscroll th.pin {
-    background: var(--color-bg-canvas);
-  }
-  .tscroll .pin-1 {
-    left: 0;
-  }
-  .tscroll .pin-2 {
-    left: var(--pin-1, 0px);
-  }
-  .tscroll .pin-last {
-    border-right: 1px solid var(--color-border-subtle);
-  }
-  tbody tr:hover .pin,
-  .row.focused:focus-visible .pin {
-    background: var(--color-row-bg-hover);
-  }
+/* ── BELOW 1024 (D4, R-U6): the two-line rows ──────────────────────────
+ * The wrap keeps the pane's border, radius and shadow; inside, the one
+ * sort control over the rows, then the <ul> (an inline-size container:
+ * a row's second line caps itself at the row's width and wraps) with
+ * the window's spacers above and below it (a <ul> takes only <li>). */
+.rlist {
+  container-type: inline-size;
+  min-width: 0;
 }
-@media (max-width: 640px) {
-  /* compact: the verdict chip rides with the scroll (D6); the ref is
-   * the identity that stays, capped so the scroll window keeps room */
-  .ltable:not(.grouped) .pin-1 {
-    position: static;
-  }
-  .ltable:not(.grouped) .pin-2 {
-    left: 0;
-  }
-  .refcell {
-    max-width: 46vw;
-  }
+.sortbar {
+  display: flex;
+  align-items: center;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-canvas);
+}
+/* the control: the toolbar cluster grammar (one height, radius and
+ * padding with every control; TorGroupByPicker's trigger), sentence
+ * case, the key in the primary word; the gap is the space token (the
+ * opus UI review's P2: never a raw 7px) */
+.sortctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  height: var(--tor-control-h);
+  padding: 0 var(--tor-control-pad-x);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sortctl:hover,
+.sortctl:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.sortctl-key {
+  color: var(--color-text-primary);
+}
+/* THE DIRECTION ARROW (the second fix round's P2): the registry's `back`
+ * glyph is a plain arrow pointing left; turned a quarter it is the
+ * direction: down for descending (the default), up for ascending. The
+ * island is display: contents (TorIcon), so the turn applies to the
+ * glyph (the cv-swap-icon pattern). INTERIM: a plain arrow of its own
+ * (`arrow-down` / `arrow-up`, Lucide's ArrowDown / ArrowUp: Allure has
+ * no such glyph) belongs in TorIcon's registry, which is frozen (S7's);
+ * the two names replace `back` and the turns then */
+.sortctl-dir,
+.dir-ico {
+  color: var(--color-text-muted);
+  flex: none;
+}
+.sortctl-dir :deep(svg),
+.dir-ico :deep(svg) {
+  transform: rotate(-90deg);
+}
+.sortctl-dir.asc :deep(svg),
+.dir-ico.asc :deep(svg) {
+  transform: rotate(90deg);
+}
+/* the menu CONTENT (the house menu rows, TorToolbarMore's .pop.menu
+ * grammar verbatim: TorPopover owns the surface and the engine; the
+ * negative margin eats the panel's padding so the row inset reads as
+ * the house grammar) */
+.pop.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 200px;
+  margin: calc(var(--tor-space-3) * -1);
+  padding: var(--tor-space-1);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  color: var(--color-text-primary);
+  background: none;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  cursor: pointer;
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--color-control-bg-hover);
+}
+.mi-label {
+  flex: 1;
+}
+.mi-check {
+  color: var(--color-nav-item-text-active);
+  flex: none;
+}
+/* the direction pair under the keys: separated by the hairline, the
+ * same rows */
+.sort-dir {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: var(--tor-space-1);
+  padding-top: var(--tor-space-1);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.rrows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.grow-rate {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+p.walk-note {
+  margin: 0;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  text-align: center;
 }
 </style>

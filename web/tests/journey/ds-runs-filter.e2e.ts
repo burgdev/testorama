@@ -27,8 +27,9 @@ async function pageFilter(page: Page) {
   // the shell's top bar carries no filter on this route
   await expect(page.locator('.topbar [data-testid="tor-filter"]')).toHaveCount(0)
   // the bar is the first row under the header, a named search landmark
+  // the header is TorPageHeader since task 2.A1 (the List master)
   const first = await page.evaluate(() => {
-    const head = document.querySelector('.testruns > header.head')
+    const head = document.querySelector('.testruns > header.tor-page-header')
     return head?.nextElementSibling?.classList.contains('tor-filter-bar') ?? false
   })
   expect(first, 'the TorFilterBar is the first row under the header').toBe(true)
@@ -45,8 +46,9 @@ test('a shared ?filter= deep link restores the chips in the page bar (the top ba
   await expect(bar.locator('.tok.value .tok-text')).toHaveText(['failed'])
   await expect(page).toHaveURL(/filter=verdict(%3D%3D|==)failed/)
 
-  // and the list read the same filter: the subtitle counts the matching runs
-  await expect(page.getByTestId('testruns-subtitle')).toContainText('matching')
+  // and the list read the same filter: the header's count line (its
+  // count prop, task 2.A1) reads the matching runs
+  await expect(page.getByTestId('tor-page-header-count')).toContainText('matching')
   clean('the deep link restored the chips in the page bar')
 })
 

@@ -23,6 +23,34 @@
  * Latest-per-group (task 4): the group summary describes the SELECTED
  * run — the newest row's counters, rate and start — with the honest
  * "latest" scope label; the aggregate stays for the all-runs mode.
+ *
+ * THE PAGE ANATOMY (add-ui-page-anatomy, lane A1; design 2): the run
+ * rows are `TorListRow as="tr"` (L30), the cells the host's own through
+ * the primitive's default slot; the triage chips ride runs/RunTriage.vue
+ * (the flat table's own family). EVERY CELL IS A TABLE CELL (the second
+ * fix round's P1-A): two adjacent `td`s styled `display: flex` stop
+ * being cells, and the browser's table fixup wraps them into ONE
+ * anonymous cell (the triage chips stacked under the ref in the first
+ * column, every value after one column left, the rows 68 against the
+ * flat table's 45). The identity and triage cells keep `table-cell` and
+ * lay their content out through an INNER wrapper; the identity cell
+ * reads the flat table's refcell rhythm (4px vertical), so a run row is
+ * the flat table's height. BELOW 1024 (D4, R-U6) the grid becomes
+ * a `<ul>` of two-line rows: each group a two-line `TorListRow` (the
+ * group as the title, its run count and scope as the meta, the toggle
+ * leading the title), its runs the shared two-line RunListRow, the notes
+ * plain list items AT THE REF'S X (the widest-verdict sizer under each
+ * note, the same fixed size the rows' status part takes:
+ * runs/widestVerdict.ts). Under latest-per-group the group header's
+ * second line is the recency ALONE ("last run …"): the newest run's
+ * counters and rate are the row beneath, never repeated above it (the
+ * opus UI review's P2). The group's value reads as the palette's word
+ * where the dimension is the verdict ("no results", never the raw key).
+ * Never a sideways-scrolled table (a plain table, not
+ * virtualized: no window to keep; bounded by top N). A run row OPENS ITS
+ * REPORT like the flat list's (the opus UI review's P1-6: a click on the
+ * row body, Enter or Space on the focused row): the grouped list emits
+ * `open` and the view routes, as it does for the flat table.
  */
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -31,12 +59,19 @@ import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
 
 import { groupSummary } from '@/lib/groupDims'
-import { stabilityTags, type DurationWindow, type StabilityTag } from '@/lib/runStability'
+import type { DurationWindow } from '@/lib/runStability'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { useViewport } from '@/lib/viewport'
+import { statusLabel } from '@/styles/statusPalette'
+import TorListRow from '@/components/ui/TorListRow.vue'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import RunTriage from '@/components/runs/RunTriage.vue'
+import RunListRow from '@/components/runs/RunListRow.vue'
 import { shortId } from '@/lib/entityId'
+import { pluralize } from '@/lib/plural'
+import { WIDEST_VERDICT } from './widestVerdict'
 
 const props = defineProps<{
   project: string
@@ -57,9 +92,16 @@ const props = defineProps<{
   total: number
 }>()
 
-const emit = defineEmits<{ toggle: [g: TestRunGroup]; retry: [g: TestRunGroup] }>()
+const emit = defineEmits<{ toggle: [g: TestRunGroup]; retry: [g: TestRunGroup]; open: [id: string] }>()
 
 const { projectParams } = useSpaceNav()
+/** the tier (L8): wide (1024 and up) renders the grid; below it the
+ *  two-line rows */
+const { wide } = useViewport()
+
+/** the narrow group header's recipe: the toggle and the group on the
+ *  first line with its run count, the summary numbers on the second */
+const GROUP_LINES = [['title', 'meta'], ['counts']] as const
 
 /** the group's header value for display (missing value reads as no value) */
 function groupValue(g: TestRunGroup): string {
@@ -109,13 +151,14 @@ function duration(l: TestRunItem): string {
   return humanDuration(end - l.startedAt)
 }
 
-const TAG_ICON: Record<StabilityTag['kind'], string> = {
-  'new-fails': 'status-new',
-  flaky: 'flaky',
-  slow: 'clock',
-}
-function tagsOf(l: TestRunItem): StabilityTag[] {
-  return stabilityTags(l, props.medianWindow)
+/** the group's header value for display: the palette's word where the
+ *  dimension is the verdict (the row beneath reads "no results", never
+ *  the raw key), the value itself otherwise; a missing value reads as no
+ *  value. The KEY (data-group, aria-controls, the test ids) stays raw */
+function groupLabel(g: TestRunGroup): string {
+  const v = groupValue(g)
+  if (!v) return 'no value'
+  return props.groupBy === 'verdict' ? statusLabel(v) : v
 }
 
 function runTo(l: TestRunItem) {
@@ -123,6 +166,22 @@ function runTo(l: TestRunItem) {
     name: 'testrun-report',
     params: { ...projectParams(props.project), testrunId: l.id },
     query: l.hidden ? { show: 'hidden' } : undefined,
+  }
+}
+
+/** the group's run count through the one helper ("1 test run", "2 test
+ *  runs"), the headers' count law */
+function runCount(n: number): string {
+  return pluralize(n, 'test run')
+}
+
+/** a run row opens like the flat list's: Enter or Space on the focused
+ *  row (the flat table's own roving handler does the same); the click
+ *  rides the row's own `open` */
+function onRunKeydown(e: KeyboardEvent, l: TestRunItem) {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    emit('open', l.id)
   }
 }
 
@@ -134,7 +193,11 @@ const showTopNote = computed(() => props.groups.length < props.total)
     class="gtable"
     data-testid="grouped-runs"
   >
-    <table class="gtable-inner">
+    <!-- ── THE WIDE TIER (1024 and up): the semantic grid ──────────── -->
+    <table
+      v-if="wide"
+      class="gtable-inner"
+    >
       <colgroup>
         <col class="col-exp">
         <col class="col-id">
@@ -150,7 +213,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
             <span class="tor-sr">Expand the group</span>
           </th>
           <th scope="col">
-            TestRun
+            Test run
           </th>
           <th scope="col">
             Triage
@@ -193,12 +256,12 @@ const showTopNote = computed(() => props.groups.length < props.total)
                 :name="expanded.has(groupKey(g)) ? 'chevron-down' : 'chevron-right'"
                 :size="12"
               />
-              <span class="tor-sr">{{ expanded.has(groupKey(g)) ? 'Collapse' : 'Expand' }} {{ groupValue(g) || 'no value' }}</span>
+              <span class="tor-sr">{{ expanded.has(groupKey(g)) ? 'Collapse' : 'Expand' }} {{ groupLabel(g) }}</span>
             </button>
           </td>
           <td class="gid">
-            <span class="gval tor-mono">{{ groupValue(g) || 'no value' }}</span>
-            <span class="gcount tor-nums">{{ g.testruns }} test run{{ g.testruns === 1 ? '' : 's' }}</span>
+            <span class="gval tor-mono">{{ groupLabel(g) }}</span>
+            <span class="gcount tor-nums">{{ runCount(g.testruns) }}</span>
             <span
               v-if="summary(g).scope === 'latest'"
               class="gscope"
@@ -247,64 +310,50 @@ const showTopNote = computed(() => props.groups.length < props.total)
             >
               <td colspan="7">
                 <p class="gnote">
-                  no testruns match in this group
+                  no test runs match in this group
                 </p>
               </td>
             </tr>
-            <tr
+            <TorListRow
               v-for="l in visibleRows(g)!"
               :key="l.id"
+              as="tr"
               class="grow"
               :data-testrun="l.id"
             >
               <td class="gexp" />
+              <!-- EVERY CELL IS A TABLE CELL (P1-A): the flex layout lives on
+                   the INNER wrapper; a td styled display: flex is no cell,
+                   and two adjacent ones are wrapped into one anonymous cell
+                   (the browser's table fixup) -->
               <td class="idcell">
-                <TorStatusLabel :status="l.verdict || 'unknown'" />
-                <span class="idstack">
-                  <RouterLink
-                    class="tor-mono ref"
-                    :to="runTo(l)"
-                    :title="`${runTitle(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
-                  >{{ runRef(l) }}</RouterLink>
-                  <span
-                    v-if="hasDistinctTitle(l)"
-                    class="reftitle"
-                    :title="l.title"
-                  >{{ l.title }}</span>
+                <span class="idcell-in">
+                  <TorStatusLabel :status="l.verdict || 'unknown'" />
+                  <span class="idstack">
+                    <RouterLink
+                      class="tor-mono ref"
+                      :to="runTo(l)"
+                      :title="`${runTitle(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
+                    >{{ runRef(l) }}</RouterLink>
+                    <span
+                      v-if="hasDistinctTitle(l)"
+                      class="reftitle"
+                      :title="l.title"
+                    >{{ l.title }}</span>
+                  </span>
                 </span>
               </td>
               <!-- TRIAGE: the fixed badge slot — exceptions only
-                   ('finished' is the resting state), the same family as
-                   the flat table; the cell wraps, columns never shift -->
+                   ('finished' is the resting state), the flat table's
+                   own family (runs/RunTriage.vue); the INNER wrapper
+                   wraps, the cell never moves, columns never shift -->
               <td class="triage">
-                <span
-                  v-if="l.lifecycle === 'live'"
-                  class="lifecycle live"
-                ><span
-                  class="tor-live-dot"
-                  aria-hidden="true"
-                /> {{ l.uploading ? 'uploading' : 'live' }}</span>
-                <span
-                  v-if="l.hidden"
-                  class="flag"
-                  :title="`hidden by ${l.hiddenBy || 'unknown'}${l.hiddenReason ? `: ${l.hiddenReason}` : ''}`"
-                >{{ l.purge ? 'deleted†' : 'hidden' }}</span>
-                <span
-                  v-else-if="l.finishReason && l.lifecycle !== 'live' && l.finishReason !== 'explicit'"
-                  class="flag quiet"
-                  :title="`finished by ${l.finishReason}`"
-                >{{ l.finishReason }}</span>
-                <span
-                  v-for="t in tagsOf(l)"
-                  :key="t.kind"
-                  class="stag"
-                  :class="t.kind"
-                  :title="t.title"
-                  :data-testid="`gstag-${t.kind}-${l.id}`"
-                ><TorIcon
-                  :name="TAG_ICON[t.kind]"
-                  :size="12"
-                /><span class="stag-label tor-nums">{{ t.label }}</span></span>
+                <span class="triage-in">
+                  <RunTriage
+                    :run="l"
+                    :window="medianWindow"
+                  />
+                </span>
               </td>
               <td class="muted tor-nums">
                 {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
@@ -321,7 +370,7 @@ const showTopNote = computed(() => props.groups.length < props.total)
               >
                 {{ passRatePct(l.counters) === null ? EMPTY_VALUE : `${passRatePct(l.counters)}%` }}
               </td>
-            </tr>
+            </TorListRow>
             <tr
               v-if="latest && !expanded.has(groupKey(g)) && g.testruns > 1"
               class="gnote-row"
@@ -363,6 +412,153 @@ const showTopNote = computed(() => props.groups.length < props.total)
         </template>
       </tbody>
     </table>
+
+    <!-- ── BELOW 1024 (D4, R-U6): the two-line rows, group by group ────
+         The <ul> is an inline-size container (a row's second line caps
+         itself at the row's width, RunListRow); each group a two-line
+         TorListRow whose title leads with the toggle, its runs the
+         shared RunListRow, the notes plain list items. -->
+    <ul
+      v-else
+      class="grows"
+      data-testid="grouped-rows"
+    >
+      <template
+        v-for="g in groups"
+        :key="groupKey(g) || '(no value)'"
+      >
+        <TorListRow
+          as="li"
+          separated
+          class="ghead-li"
+          :class="{ open: latest || expanded.has(groupKey(g)) }"
+          :lines="GROUP_LINES"
+          :data-group="groupKey(g)"
+          :data-testid="`group-${groupKey(g)}`"
+        >
+          <template #title>
+            <button
+              class="ghead-toggle"
+              type="button"
+              :aria-expanded="expanded.has(groupKey(g))"
+              :aria-controls="`grows-${groupKey(g)}`"
+              :data-testid="`group-toggle-${groupKey(g)}`"
+              @click="emit('toggle', g)"
+            >
+              <TorIcon
+                :name="expanded.has(groupKey(g)) ? 'chevron-down' : 'chevron-right'"
+                :size="12"
+              />
+              <span class="tor-sr">{{ expanded.has(groupKey(g)) ? 'Collapse' : 'Expand' }} {{ groupLabel(g) }}</span>
+            </button>
+            <span class="gval tor-mono">{{ groupLabel(g) }}</span>
+            <span
+              v-if="summary(g).scope === 'latest'"
+              class="gscope"
+            >latest</span>
+          </template>
+          <template #meta>
+            {{ runCount(g.testruns) }}
+          </template>
+          <template #counts>
+            <!-- under latest-per-group the second line is the recency
+                 ALONE (the opus UI review's P2): the newest run's
+                 counters and rate are the row beneath, never repeated
+                 above it; the aggregate rides until the rows land -->
+            <span
+              v-if="summary(g).scope === 'latest'"
+              class="glast tor-nums"
+            >last run {{ summary(g).lastStart ? relTime(summary(g).lastStart) : EMPTY_VALUE }}</span>
+            <template v-else>
+              <TorCounterBar :counts="summary(g).counters" />
+              <span
+                class="tor-nums grate"
+                data-testid="group-rate"
+              >{{ rateOf(summary(g)) }}</span>
+            </template>
+          </template>
+        </TorListRow>
+        <template v-if="latest || expanded.has(groupKey(g))">
+          <li
+            v-if="loading[groupKey(g)] && visibleRows(g) === null"
+            class="gnote-li"
+          >
+            <span
+              class="gnote-fit"
+              aria-hidden="true"
+            ><TorStatusLabel :status="WIDEST_VERDICT" /></span>
+            <p class="gnote">
+              loading runs…
+            </p>
+          </li>
+          <template v-else-if="visibleRows(g) !== null">
+            <li
+              v-if="!visibleRows(g)!.length"
+              class="gnote-li"
+            >
+              <span
+                class="gnote-fit"
+                aria-hidden="true"
+              ><TorStatusLabel :status="WIDEST_VERDICT" /></span>
+              <p class="gnote">
+                no test runs match in this group
+              </p>
+            </li>
+            <RunListRow
+              v-for="l in visibleRows(g)!"
+              :key="l.id"
+              :run="l"
+              :project="project"
+              :window="medianWindow"
+              class="grow"
+              @open="(id) => emit('open', id)"
+              @keydown="onRunKeydown($event, l)"
+            />
+            <li
+              v-if="latest && !expanded.has(groupKey(g)) && g.testruns > 1"
+              class="gnote-li more"
+            >
+              <span
+                class="gnote-fit"
+                aria-hidden="true"
+              ><TorStatusLabel :status="WIDEST_VERDICT" /></span>
+              <p class="gnote">
+                <button
+                  type="button"
+                  class="tor-verb"
+                  data-testid="group-show-all"
+                  @click="emit('toggle', g)"
+                >
+                  Show all {{ g.testruns }} in this group
+                </button>
+              </p>
+            </li>
+          </template>
+          <li
+            v-else-if="failed.has(groupKey(g))"
+            class="gnote-li"
+          >
+            <span
+              class="gnote-fit"
+              aria-hidden="true"
+            ><TorStatusLabel :status="WIDEST_VERDICT" /></span>
+            <p
+              class="gnote"
+              data-testid="group-load-failed"
+            >
+              could not load this group's runs
+              <button
+                type="button"
+                class="tor-verb"
+                @click="emit('retry', g)"
+              >
+                Retry
+              </button>
+            </p>
+          </li>
+        </template>
+      </template>
+    </ul>
     <p
       v-if="showTopNote"
       class="gnote topnote"
@@ -510,12 +706,23 @@ td {
   color: var(--color-link-text);
   text-decoration: underline;
 }
+/* EVERY CELL IS A TABLE CELL (the second fix round's P1-A): the td
+ * carries the column's size and the flat table's refcell rhythm (4px
+ * vertical: the two-line identity makes the row the flat table's 45);
+ * the flex layout is the INNER wrapper's. A td styled display: flex is
+ * no table cell: the browser's fixup wrapped it and its flex neighbour
+ * into ONE anonymous cell */
 .idcell {
+  min-width: 200px;
+  max-width: 340px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.idcell-in {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
-  min-width: 200px;
-  max-width: 340px;
+  min-width: 0;
 }
 .idstack {
   display: flex;
@@ -536,61 +743,12 @@ td {
 .triage {
   min-width: 140px;
   max-width: 260px;
-  white-space: normal;
+}
+.triage-in {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--tor-space-1-5);
   flex-wrap: wrap;
-}
-.lifecycle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-text-secondary);
-}
-.lifecycle.live {
-  color: var(--tor-live-pulse);
-  font-weight: 500;
-}
-.flag {
-  padding: 0 6px;
-  border: 1px solid var(--color-status-failed-border);
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
-  color: var(--color-status-failed-text);
-}
-.flag.quiet {
-  border-color: var(--color-border-default);
-  color: var(--color-text-secondary);
-}
-/* stability tags: the flat table's chip family, inside the FIXED slot */
-.stag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-.stag :deep(svg) {
-  display: inline-flex;
-  flex: none;
-}
-.stag-label {
-  line-height: 1;
-}
-.stag.flaky {
-  border-color: var(--tor-status-unstable-border);
-  background: var(--tor-status-unstable-bg-subtle);
-  color: var(--tor-status-unstable-text);
-}
-.stag.new-fails {
-  border-color: var(--color-status-failed-border);
-  background: var(--color-status-failed-bg-subtle);
-  color: var(--color-status-failed-text);
 }
 td.countercell :deep(.counters) {
   max-width: 260px;
@@ -622,12 +780,64 @@ td.num.ok {
   border-top: 1px solid var(--color-border-subtle);
 }
 
-/* ── narrow (Block 0 §2.4): the 2-line fold — identity + badges wrap,
- * the numeric columns keep their slots (the table itself scrolls in
- * the pane at the tiers below) ── */
-@media (max-width: 1023px) {
-  .gtable {
-    overflow-x: auto;
-  }
+/* ── BELOW 1024 (D4, R-U6): the two-line rows ──────────────────────────
+ * The pane keeps its border, radius and shadow; the <ul> is an
+ * inline-size container (RunListRow's second line caps itself at the
+ * row's width and wraps). The group header row reads as the table's:
+ * the raised surface, the toggle leading the group's value, the scope
+ * chip after it; an open group's header loses its bottom hairline to
+ * its first run. The notes are plain list items at the table's rhythm. */
+.grows {
+  container-type: inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--color-bg-primary);
+}
+.ghead-li {
+  background: var(--color-bg-raised);
+  border-top: 2px solid var(--color-border-subtle);
+}
+.ghead-li:first-child {
+  border-top: 0;
+}
+.ghead-li .gval {
+  font-weight: 600;
+  color: var(--color-text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ghead-li .ghead-toggle {
+  flex: none;
+}
+.ghead-li.open + .tor-list-row,
+.ghead-li.open + .gnote-li {
+  border-top: 0;
+}
+.ghead-li .glast {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+/* the notes START AT THE REF'S X (the opus UI review's P2: "Show all N
+ * in this group" matched neither the status x nor the ref x): the
+ * widest-verdict label laid invisibly under the note is the SAME sizer
+ * the rows' status part takes (runs/widestVerdict.ts), so the note's
+ * text begins where every ref begins, by construction */
+.gnote-li {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-1-5);
+  padding: 6px var(--tor-space-3) 6px var(--tor-space-2);
+}
+.gnote-li .gnote-fit {
+  flex: none;
+  visibility: hidden;
+}
+.gnote-li .gnote {
+  padding: 0;
+}
+.gnote-li.more {
+  padding-bottom: 10px;
 }
 </style>

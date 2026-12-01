@@ -591,7 +591,7 @@ describe('TestRunsView: a failed refresh keeps the loaded table (B4)', () => {
     expect(w.find('.state').exists()).toBe(false) // no ErrorState swap
     const note = w.find('[data-testid="stale-note"]')
     expect(note.exists()).toBe(true)
-    expect(note.text()).toContain('Could not refresh the testrun list')
+    expect(note.text()).toContain('Could not refresh the test run list')
     expect(note.text()).toContain('endpoint down')
 
     failLists = false

@@ -22,6 +22,18 @@ const milestonesTableSrc = readFileSync(
   resolve(process.cwd(), 'src/components/milestones/MilestonesTable.vue'),
   'utf8',
 )
+// the row menu (both tier forms' ⋮ and its popover) is its own component
+// since the List anatomy (task 2.A1b)
+const milestoneRowMenuSrc = readFileSync(
+  resolve(process.cwd(), 'src/components/milestones/MilestoneRowMenu.vue'),
+  'utf8',
+)
+// the view (the Re-derive placement, P1-1) and the panel's own source
+const milestonesViewSrc = readFileSync(resolve(process.cwd(), 'src/views/MilestonesView.vue'), 'utf8')
+const reDerivePanelSrc = readFileSync(
+  resolve(process.cwd(), 'src/components/milestones/ReDerivePanel.vue'),
+  'utf8',
+)
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -39,6 +51,7 @@ vi.mock('vue-router', async () => {
 
 const {
   confidenceText,
+  dayStamp,
   enumSuggestionText,
   groupPropertyKeys,
   readinessOf,
@@ -53,7 +66,9 @@ const {
 } = await import('@/components/milestones/milestones')
 const ReDerivePanel = (await import('@/components/milestones/ReDerivePanel.vue')).default
 const MilestonesTable = (await import('@/components/milestones/MilestonesTable.vue')).default
+const MilestoneRowMenu = (await import('@/components/milestones/MilestoneRowMenu.vue')).default
 const MilestonesView = (await import('@/views/MilestonesView.vue')).default
+const TorIcon = (await import('@/components/ui/TorIcon.vue')).default
 import type { MilestoneItem, PropertyKeyItem, TestRunItem } from '@/api/types'
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -62,6 +77,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -212,6 +228,15 @@ describe('milestones view models', () => {
     expect(SEMVER_PRESET).toContain('(?P<minor>')
     expect(SEMVER_PRESET).toContain('(?P<patch>')
   })
+
+  it('dayStamp is the locale\'s date-only form with a FOUR-DIGIT YEAR (never absTime cut to ten characters: "Nov 16, 20")', () => {
+    const nov16 = new Date(2026, 10, 16).getTime()
+    expect(dayStamp(nov16)).toBe('Nov 16, 2026')
+    expect(dayStamp(nov16)).toMatch(/^\w{3} \d{1,2}, \d{4}$/)
+    expect(dayStamp(nov16)).not.toContain(':')
+    // across a year boundary the two ends keep their own year
+    expect(dayStamp(new Date(2027, 0, 2).getTime())).toBe('Jan 2, 2027')
+  })
 })
 
 // ── the view + table wiring ──────────────────────────────────────────────
@@ -300,6 +325,29 @@ describe('MilestonesView', () => {
     expect(posts[0]!.body.name).toBe('1.5.0')
     expect(posts[0]!.url).toContain('/api/v1/projects/demo/milestones')
   })
+
+  it('the create toggle\'s icon follows its label (plus to open, x to close), and the hint spells the property key as code, not as literal backticks (the opus UI review\'s P2s)', async () => {
+    stubApi({
+      '/milestones': { data: [milestone()] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    const toggle = w.find('[data-testid="milestone-create-toggle"]')
+    expect(toggle.text()).toBe('New milestone')
+    expect(toggle.findComponent(TorIcon).props('name')).toBe('plus')
+    await toggle.trigger('click')
+    expect(toggle.text()).toBe('Close')
+    expect(toggle.findComponent(TorIcon).props('name')).toBe('x')
+    // the hint reads the key as code (the old empty state\'s grammar)
+    const hint = w.find('.create-hint')
+    expect(hint.find('code.tor-mono').text()).toBe('milestone')
+    expect(hint.text()).not.toContain('`')
+    await toggle.trigger('click')
+    expect(w.find('[data-testid="milestone-create-form"]').exists()).toBe(false)
+    expect(toggle.findComponent(TorIcon).props('name')).toBe('plus')
+    w.unmount()
+  })
 })
 
 describe('MilestonesTable', () => {
@@ -321,6 +369,8 @@ describe('MilestonesTable', () => {
     await flushPromises()
     expect(w.find('[data-testid="milestone-census"]').exists()).toBe(true)
     expect(w.find('[data-testid="milestone-census"]').text()).toContain('demo#login')
+    // the case name\'s full key rides the link\'s title (one line, ellipsized: P2)
+    expect(w.find('[data-testid="milestone-census"] .casename').attributes('title')).toBe('demo#login')
     expect(w.find('[data-testid="milestone-census"]').text()).toContain('known')
     expect(w.find('[data-testid="milestone-census"]').text()).toContain('1.4.0-rc1')
     // the status chips RE-FILTER the census server-side (the transition
@@ -480,7 +530,10 @@ describe('MilestonesTable', () => {
       '/milestones/mst_0': { data: milestone({ id: 'mst_0' }) },
     })
     const w = mount(MilestonesTable, {
-      props: { project: 'demo', milestones: [milestone(), milestone({ id: 'mst_0', name: '1.3.0', runCount: 0 })] },
+      props: {
+        project: 'demo',
+        milestones: [milestone(), milestone({ id: 'mst_0', name: '1.3.0', runCount: 0 }), milestone({ id: 'mst_s', name: 'Sprint 43', runCount: 1 })],
+      },
       global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
     })
     await flushPromises()
@@ -490,13 +543,22 @@ describe('MilestonesTable', () => {
     const withRuns = w.findAll('.tor-pop:not(.tor-pop-closing) .menu-item').find((b) => b.text().includes('Delete'))!
     expect(withRuns.attributes('disabled')).toBeDefined()
     expect(withRuns.attributes('title')).toContain('merge it instead')
+    // the count is spelled through pluralize (the opus UI review's P2:
+    // "1 runs are assigned")
+    expect(withRuns.attributes('title')).toBe('3 test runs are assigned: merge it instead')
+    await new Promise((r) => setTimeout(r, 140))
+    await w.find('[data-testid="milestone-menu-Sprint 43"]').trigger('click')
+    const oneRun = w.findAll('.tor-pop:not(.tor-pop-closing) .menu-item').find((b) => b.text().includes('Delete'))!
+    expect(oneRun.attributes('title')).toBe('1 test run is assigned: merge it instead')
     // runless: allowed
+    await new Promise((r) => setTimeout(r, 140))
     await w.find('[data-testid="milestone-menu-1.3.0"]').trigger('click')
     const runless = w.findAll('.tor-pop:not(.tor-pop-closing) .menu-item').find((b) => b.text().includes('Delete'))!
     expect(runless.attributes('disabled')).toBeUndefined()
+    expect(runless.attributes('title')).toBe('delete the milestone')
   })
 
-  it('the pinned identity column is ONE line (B0R2-11/B0R3-02, fix-ledger-web): names never wrap, ellipsis + the full name on the title', async () => {
+  it('the name is ONE line, always (B0R2-11/B0R3-02, fix-ledger-web): names never wrap, ellipsis + the full name on the title; the pin and the fade are retired (R-U6)', async () => {
     stubApi({})
     const w = mount(MilestonesTable, {
       props: { project: 'demo', milestones: [milestone({ name: 'Release 1.3' })] },
@@ -517,8 +579,20 @@ describe('MilestonesTable', () => {
     expect(ruleHas('.name', 'white-space: nowrap')).toBe(true)
     expect(ruleHas('.name', 'text-overflow: ellipsis')).toBe(true)
     expect(ruleHas('.name', 'max-width: 340px')).toBe(true)
-    // the ledger's compact identity floor (~110px at ≤640)
-    expect(ruleHas('.namecell', 'min-width: 110px')).toBe(true)
+    // R-U6 (add-ui-page-anatomy): the pinned identity column and the
+    // edge fade are GONE with the sideways scroll they served; the
+    // narrow tier is the two-line TorListRow form, never a scroller
+    for (const src of [milestonesTableSrc, milestoneRowMenuSrc]) {
+      expect(src).not.toMatch(/useScrollFades/)
+      expect(src).not.toMatch(/data-fade/)
+      expect(src).not.toMatch(/\.pin\b/)
+      expect(src).not.toMatch(/position: sticky/)
+    }
+    // the wide table keeps its overflow guard (a List table may still
+    // overflow from 1024 up: the shell spec's letter); the narrow body
+    // is no scroller
+    expect(milestonesTableSrc).toMatch(/\.tbl-wrap\s*\{[^}]*overflow-x: auto;/)
+    expect(milestonesTableSrc).toMatch(/\.tbl-wrap\.narrow\s*\{\s*overflow: visible;/)
   })
 
   it('offers only the legal census transitions per status and PATCHes the archive freeze', async () => {
@@ -568,6 +642,9 @@ describe('MilestonesTable', () => {
       .findAll('.tor-pop:not(.tor-pop-closing) .menu-item')
       .find((b) => b.text().includes('Merge into'))!
     expect(mergeOnArchived.attributes('disabled')).toBeDefined()
+    // the disabled verb says why (the opus UI review's P2: before it
+    // was disabled with no reason)
+    expect(mergeOnArchived.attributes('title')).toBe('an archived milestone cannot merge: unarchive it first')
     // the archive transition PATCHes the freeze
     await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
     await w
@@ -597,8 +674,8 @@ describe('ReDerivePanel', () => {
         return { data: { examined: 60, wouldMove: 7, wouldUnassign: 2, capped: 0, skipped: 51, truncated: true, milestonesFilled: 3 } }
       },
     })
-    const w = mount(ReDerivePanel, { props: { project: 'demo' } })
-    await w.find('[data-testid="rederive-toggle"]').trigger('click')
+    // the panel is the BODY (the view owns the trigger, P1-1): mounted open
+    const w = mount(ReDerivePanel, { props: { project: 'demo', open: true } })
     await w.find('[data-testid="rederive-preview"]').trigger('click')
     await flushPromises()
     const prev = w.find('[data-testid="rederive-preview-result"]')
@@ -621,8 +698,8 @@ describe('ReDerivePanel', () => {
       're-derive/preview': () => ({ data: { examined: 60, wouldMove: 7, wouldUnassign: 2, capped: 0, skipped: 51, truncated: false } }),
       're-derive': () => new Promise((res) => { resolveApply = res }),
     })
-    const w = mount(ReDerivePanel, { props: { project: 'demo' } })
-    await w.find('[data-testid="rederive-toggle"]').trigger('click')
+    // the panel is the BODY (the view owns the trigger, P1-1): mounted open
+    const w = mount(ReDerivePanel, { props: { project: 'demo', open: true } })
     await w.find('[data-testid="rederive-preview"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="rederive-apply"]').trigger('click')
@@ -648,8 +725,8 @@ describe('ReDerivePanel', () => {
         throw Object.assign(new Error('not found'), { status: 404 })
       },
     })
-    const w = mount(ReDerivePanel, { props: { project: 'demo' } })
-    await w.find('[data-testid="rederive-toggle"]').trigger('click')
+    // the panel is the BODY (the view owns the trigger, P1-1): mounted open
+    const w = mount(ReDerivePanel, { props: { project: 'demo', open: true } })
     await w.find('[data-testid="rederive-preview"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="rederive-apply"]').trigger('click')
@@ -662,7 +739,7 @@ describe('ReDerivePanel', () => {
 })
 
 describe('B1B-01/B1B-05 (fix-b1b-musts): the styled verbs + the empty table header', () => {
-  it('the show-archived toggle is a STYLED check (the house accent + focus), not a raw native checkbox', async () => {
+  it('the show-archived toggle is an aria-pressed button of the button law (design 5: sentence case, one toggle shape), not a raw native checkbox', async () => {
     stubApi({
       '/milestones': { data: [milestone()] },
       '/testruns': { data: [], page: { limit: 1, total: 0 } },
@@ -671,32 +748,519 @@ describe('B1B-01/B1B-05 (fix-b1b-musts): the styled verbs + the empty table head
     await flushPromises()
     const box = w.find('[data-testid="milestones-show-archived"]')
     expect(box.exists()).toBe(true)
-    // the house check grammar: the ONE shared class (the .tor-ghost-chip
-    // precedent), styled in base.css with the intent accent — the global
-    // :focus-visible rule carries the ring
-    expect(box.attributes('class')).toContain('tor-check')
-    const { readFileSync } = await import('node:fs')
-    const { join } = await import('node:path')
-    const css = readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'base.css'), 'utf8')
-    const block = css.slice(css.indexOf('.tor-check'))
-    expect(block).toContain('accent-color')
-    expect(block).toContain('--color-intent-primary-bg')
+    // the toggle lives in the page header's toolbar (the List's
+    // actions), reads sentence case, and carries the pressed state
+    expect(box.element.tagName).toBe('BUTTON')
+    expect(box.attributes('aria-pressed')).toBe('false')
+    expect(box.text()).toBe('Show archived')
+    expect(w.find('[role="toolbar"] [data-testid="milestones-show-archived"]').exists()).toBe(true)
+    // the ONE shared button vocabulary carries it (the tor-btn carrier;
+    // its focus is the global ring)
+    expect(box.attributes('class')).toContain('tor-btn')
     w.unmount()
   })
 
-  it('B1B-05: an EMPTY list renders no table header (the empty paragraph is the state)', async () => {
+  it('B1B-05: an EMPTY list renders no table at all; the TorEmptyState is the state', async () => {
     stubApi({
       '/milestones': { data: [] },
       '/testruns': { data: [], page: { limit: 1, total: 0 } },
     })
     const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
     await flushPromises()
-    expect(w.find('[data-testid="milestones-table"]').exists()).toBe(true)
-    // no header row over an empty body: the 6-column overhang at 390
+    // no table, so no header row over an empty body (the 6-column
+    // overhang at 390)
+    expect(w.find('[data-testid="milestones-table"]').exists()).toBe(false)
+    expect(w.find('thead').exists()).toBe(false)
+    // the empty rung of the state ladder IS the state (L35: one
+    // TorEmptyState, its verb opens the create form)
+    const empty = w.find('[data-testid="milestones-empty"]')
+    expect(empty.exists()).toBe(true)
+    expect(empty.text()).toContain('No milestones yet')
+    expect(w.findAllComponents({ name: 'TorEmptyState' })).toHaveLength(1)
+    await w.find('[data-testid="milestones-empty-create"]').trigger('click')
+    expect(w.find('[data-testid="milestone-create-form"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// ── the List anatomy (add-ui-page-anatomy, task 2.A1b) ─────────────────────
+
+/** steer the viewport tiers (the viewport.spec / listsScrollTables
+ *  precedent: one mql per query, so a blanket matches:true never
+ *  asserts two tiers at once); lib/viewport defaults wide when
+ *  matchMedia is absent, which is every other mount in this file */
+function stubTier(tier: 'compact' | 'narrow' | 'wide') {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => {
+      const compact = tier === 'compact'
+      const narrow = tier === 'narrow'
+      const matches = query.includes('max-width: 640px') ? compact : narrow
+      return { matches, addEventListener: () => {}, removeEventListener: () => {} }
+    }),
+  )
+}
+
+describe('MilestonesView on the List anatomy', () => {
+  it('the header is TorPageHeader: the page name, the count with the status breakdown, the actions on the count line, the description on one line; the tabs sit under it', async () => {
+    stubApi({
+      '/milestones': {
+        data: [
+          milestone(),
+          milestone({ id: 'mst_2', name: '1.3.0', status: 'released', releasedAt: 900 }),
+          milestone({ id: 'mst_3', name: '1.2.0', status: 'archived' }),
+        ],
+      },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    // ONE page header (L26): exactly one h1, the primitive's, and no
+    // hand title rule or hand count line in the view (L27, L34)
+    const header = w.find('[data-testid="milestones-view"] > header.tor-page-header')
+    expect(header.exists()).toBe(true)
+    expect(w.findAll('h1')).toHaveLength(1)
+    expect(w.find('h1').text()).toBe('Milestones')
+    // the count: the total first, then the breakdown (design 5)
+    expect(w.find('[data-testid="tor-page-header-count"]').findAll('.tor-meta-item').map((i) => i.text())).toEqual([
+      '3 milestones',
+      '1 open',
+      '1 released',
+      '1 archived',
+    ])
+    // the description, one sentence, in its slot; the hand subtitle is gone
+    const desc = header.find('.tor-page-header-desc').text().trim()
+    expect(desc).toBe('Group test runs into releases and iterations; verdicts freeze at release.')
+    // the copy FITS the primitive's 72ch measure whole (the opus UI review's
+    // P1-4: before it the 130-character text was cut at every width, the
+    // guard the clamp is became the normal state): one sentence, at most
+    // 74 characters ("about 70 to 74": 72ch of the digit glyph holds the
+    // narrower lowercase), "test runs", no em dash. jsdom measures no
+    // width; the ds-milestones-list journey asserts the trigger's ABSENCE
+    // at 820 and 1440 for real
+    expect(desc.length).toBeLessThanOrEqual(74)
+    expect(desc).toContain('test runs')
+    expect(desc).not.toContain('\u2014')
+    expect(desc.match(/[.!?]/g)).toHaveLength(1)
+    expect(w.find('[data-testid="tor-page-header-desc-more"]').exists()).toBe(false)
+    expect(w.find('.subtitle').exists()).toBe(false)
+    // the actions, in the header's toolbar: Re-derive, the toggle, the
+    // one primary last
+    const toolbar = header.find('[role="toolbar"]')
+    expect(toolbar.exists()).toBe(true)
+    expect(toolbar.find('[data-testid="rederive-toggle"]').exists()).toBe(true)
+    expect(toolbar.find('[data-testid="milestones-show-archived"]').exists()).toBe(true)
+    const actions = toolbar.findAll('button').map((b) => b.text().trim())
+    expect(actions.indexOf('New milestone')).toBe(actions.length - 1)
+    // the tabs are the header's next sibling, under it (D9)
+    expect(header.element.nextElementSibling?.getAttribute('role')).toBe('tablist')
+    expect(w.find('[role="tablist"] [data-testid="milestones-tab-list"]').text()).toContain('Milestones')
+    w.unmount()
+  })
+
+  it('the Re-derive trigger is the toolbar\'s alone (aria-expanded); its panel sits in the page flow under the tabs, never inside the toolbar (the opus UI review\'s P1-1)', async () => {
+    stubApi({
+      '/milestones': { data: [milestone(), milestone({ id: 'mst_2', name: '1.3.0' })] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    const toolbar = w.find('[role="toolbar"]')
+    const trigger = toolbar.find('[data-testid="rederive-toggle"]')
+    expect(trigger.exists()).toBe(true)
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(trigger.attributes('aria-controls')).toBeUndefined()
+    expect(w.find('[data-testid="rederive-body"]').exists()).toBe(false)
+    // the toolbar holds the three triggers and nothing else (the panel
+    // inside it grew the cluster and pushed the title down 75px at 1440)
+    expect(toolbar.element.children).toHaveLength(3)
+    await trigger.trigger('click')
+    const body = w.find('[data-testid="rederive-body"]')
+    expect(body.exists()).toBe(true)
+    expect(body.element.closest('[role="toolbar"]')).toBeNull()
+    expect(body.element.closest('header')).toBeNull()
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    expect(trigger.attributes('aria-controls')).toBe('rederive-body')
+    expect(body.attributes('id')).toBe('rederive-body')
+    // in the page flow under the tabs: the tablist's next sibling, the
+    // rows after it (where the create form sits: inline, never a modal)
+    expect(body.element.previousElementSibling?.getAttribute('role')).toBe('tablist')
+    expect(body.element.compareDocumentPosition(w.find('[data-testid="milestones-table"]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // closing: the body leaves, the trigger says so
+    await trigger.trigger('click')
+    expect(w.find('[data-testid="rederive-body"]').exists()).toBe(false)
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(trigger.attributes('aria-controls')).toBeUndefined()
+    // closing RESETS the walk\'s state: a dry run seen before is not
+    // the truth on reopen (the old toggle\'s reset, now the open watch)
+    stubApi({
+      '/milestones': { data: [milestone()] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+      're-derive/preview': () => ({ data: { examined: 9, wouldMove: 3, wouldUnassign: 1, capped: 0, skipped: 5, truncated: false } }),
+    })
+    await trigger.trigger('click')
+    await w.find('[data-testid="rederive-preview"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="rederive-preview-result"]').text()).toContain('3 runs would move')
+    await trigger.trigger('click')
+    await trigger.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="rederive-preview-result"]').exists()).toBe(false)
+    await trigger.trigger('click')
+    // at source: the view's actions slot holds no panel, and the panel
+    // component carries no trigger of its own
+    const actions = milestonesViewSrc.slice(milestonesViewSrc.indexOf('<template #actions>'), milestonesViewSrc.indexOf('</template>'))
+    expect(actions).not.toContain('ReDerivePanel')
+    const panelTemplate = reDerivePanelSrc.slice(reDerivePanelSrc.indexOf('<template>'))
+    expect(panelTemplate).not.toContain('rederive-toggle')
+    expect(panelTemplate).not.toMatch(/aria-expanded/)
+    w.unmount()
+  })
+
+  it('the singular count reads "1 milestone" and the empty page keeps "0 milestones" (the count line stays)', async () => {
+    stubApi({
+      '/milestones': { data: [milestone()] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    expect(w.find('[data-testid="tor-page-header-count"]').findAll('.tor-meta-item').map((i) => i.text())).toEqual(['1 milestone', '1 open'])
+    w.unmount()
+
+    stubApi({
+      '/milestones': { data: [] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const e = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    expect(e.find('[data-testid="tor-page-header-count"]').text()).toBe('0 milestones')
+    e.unmount()
+  })
+
+  it('"Show archived" is an aria-pressed toggle that lets the archived rows into the list; the all-archived page has its own empty state with the toggle as its verb', async () => {
+    stubApi({
+      '/milestones': { data: [milestone(), milestone({ id: 'mst_3', name: '1.2.0', status: 'archived' })] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    // archived rows stay out by default; the tab badge counts the visible
+    expect(w.find('[data-testid="milestone-row-1.4.0"]').exists()).toBe(true)
+    expect(w.find('[data-testid="milestone-row-1.2.0"]').exists()).toBe(false)
+    expect(w.find('[data-testid="milestones-tab-list"]').text()).toContain('1')
+    const toggle = w.find('[data-testid="milestones-show-archived"]')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="milestone-row-1.2.0"]').exists()).toBe(true)
+    expect(w.find('[data-testid="milestones-tab-list"]').text()).toContain('2')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    w.unmount()
+
+    // only archived milestones: the list is empty while the toggle is
+    // off, and the empty state's verb turns the toggle on
+    stubApi({
+      '/milestones': { data: [milestone({ id: 'mst_3', name: '1.2.0', status: 'archived' })] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const e = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    const archived = e.find('[data-testid="milestones-empty-archived"]')
+    expect(archived.exists()).toBe(true)
+    expect(archived.text()).toContain('No milestones to show')
+    expect(e.find('[data-testid="milestones-empty"]').exists()).toBe(false)
+    expect(e.find('[data-testid="milestones-table"]').exists()).toBe(false)
+    await e.find('[data-testid="milestones-empty-show-archived"]').trigger('click')
+    expect(e.find('[data-testid="milestones-show-archived"]').attributes('aria-pressed')).toBe('true')
+    expect(e.find('[data-testid="milestone-row-1.2.0"]').exists()).toBe(true)
+    expect(e.find('[data-testid="milestones-empty-archived"]').exists()).toBe(false)
+    e.unmount()
+  })
+})
+
+describe('MilestonesTable on the List anatomy: the tier switch', () => {
+  it('the wide tier (the default in jsdom) is the table: TorListRow as="tr" per milestone with the nine cells, and the head returns with the first row', async () => {
+    stubApi({})
+    const w = mount(MilestonesTable, {
+      props: { project: 'demo', milestones: [milestone(), milestone({ id: 'mst_2', name: '1.3.0' })] },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+    })
+    await flushPromises()
+    const table = w.find('[data-testid="milestones-table"] table.tbl')
+    expect(table.exists()).toBe(true)
+    // never both tiers (v-if alone on useViewport().wide): no list body beside the table
+    expect(w.find('[data-testid="milestones-table"] ul').exists()).toBe(false)
+    expect(table.findAll('thead th')).toHaveLength(9)
+    const rows = table.findAll('tbody tr.tor-list-row')
+    expect(rows).toHaveLength(2)
+    // each row is TorListRow's tr form: the host's nine cells through
+    // the default slot (a table whose columns exceed the six names)
+    expect(rows[0]!.findAll('td')).toHaveLength(9)
+    expect(rows[0]!.find('.namecell .name').text()).toBe('1.4.0')
+    expect(rows[0]!.find('[data-testid="milestone-menu-1.4.0"]').exists()).toBe(true)
+    // no hand row root (L30): no native tr or li carries v-for in the
+    // table or the row (the census's case rows are TorListRow as="tr")
+    for (const src of [milestonesTableSrc, milestoneRowMenuSrc]) {
+      expect(src).not.toMatch(/<tr[^>]*v-for/)
+      expect(src).not.toMatch(/<li[^>]*v-for/)
+    }
+    // the census's case rows: TorListRow as="tr" in both bodies
+    expect(milestonesTableSrc.match(/<TorListRow[\s\S]*?v-for="c in cases"[\s\S]*?as="tr"/g)).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('below 1024 (the narrow tier) the same rows are two-line TorListRow as="li": the name is the title and leads line 1 (every name at one x), the verdict follows as the status, the lifecycle word the meta, the counts on line 2; no table, no head', async () => {
+    stubTier('narrow')
+    stubApi({})
+    const w = mount(MilestonesTable, {
+      props: { project: 'demo', milestones: [milestone(), milestone({ id: 'mst_2', name: '1.3.0', status: 'released', releasedAt: 900 })] },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+    })
+    await flushPromises()
+    // the body is a <ul>, never a table
+    expect(w.find('[data-testid="milestones-table"] table').exists()).toBe(false)
     expect(w.find('[data-testid="milestones-table"] thead').exists()).toBe(false)
-    expect(w.find('[data-testid="milestones-table"] th').exists()).toBe(false)
-    // the empty paragraph IS the state
-    expect(w.find('.empty').text()).toContain('No milestones yet')
+    const rows = w.findAll('[data-testid="milestones-table"] ul > li.tor-list-row')
+    expect(rows).toHaveLength(2)
+    const first = rows[0]!
+    // the recipe: the List table's narrow form, two lines, hairlines
+    expect(first.classes()).toContain('is-two-line')
+    expect(first.classes()).toContain('tor-list-row-sep')
+    expect(first.findAll(':scope > .tor-list-row-line')).toHaveLength(2)
+    // line 1: title (the chevron and the name), status (the verdict
+    // pill), meta (the lifecycle word), then the actions slot. The NAME
+    // leads (the opus UI review's P1-2): the verdict led before, a pill
+    // of varying width before the name read as a breadcrumb and the
+    // names started at different x
+    expect(first.find('.tor-list-row-title [data-testid="milestone-expand-1.4.0"]').exists()).toBe(true)
+    expect(first.find('.tor-list-row-title .name').attributes('title')).toBe('1.4.0')
+    expect(first.find('.tor-list-row-status [data-testid="milestone-verdict-1.4.0"]').text()).toContain('new failed')
+    expect(first.find('.tor-list-row-meta .statusword').text()).toBe('open')
+    expect(first.find('.tor-list-row-actions [data-testid="milestone-menu-1.4.0"]').exists()).toBe(true)
+    // the visual order, pinned: title, status, meta, actions on line 1
+    expect(first.findAll(':scope > .tor-list-row-line')[0]!.findAll(':scope > .tor-list-row-part').map((p) => p.classes().find((c) => c.startsWith('tor-list-row-') && c !== 'tor-list-row-part'))).toEqual([
+      'tor-list-row-title',
+      'tor-list-row-status',
+      'tor-list-row-meta',
+      'tor-list-row-actions',
+    ])
+    // the recipe at source
+    expect(milestonesTableSrc).toMatch(/const NARROW_LINES[^\n]*\[\['title', 'status', 'meta'\], \['counts'\]\]/)
+    // line 2: the counts with their nouns (a bare figure means nothing
+    // without a column head), and the date line at this tier
+    const counts = first.find('.tor-list-row-counts').text()
+    expect(counts).toContain('10')
+    expect(counts).toContain('3 runs')
+    expect(counts).toContain('2 open defects')
+    expect(counts).toContain('created')
+    // the released row: the lifecycle word in meta, the relative stamp
+    expect(rows[1]!.find('.tor-list-row-meta .statusword').text()).toBe('released')
+    expect(rows[1]!.find('.tor-list-row-counts .datestamp').text()).toContain('released')
+    w.unmount()
+  })
+
+  it('the narrow rows keep every verb: the row menu arms the release strip in place under the row', async () => {
+    stubTier('narrow')
+    const patches: { body: Record<string, unknown> }[] = []
+    stubApi({
+      '/milestones/mst_1': (_url: string, opts?: { body?: unknown; method?: string }) => {
+        if (opts?.method === 'PATCH') patches.push({ body: (opts?.body ?? {}) as Record<string, unknown> })
+        return { data: milestone({ status: 'released', releasedAt: 300 }) }
+      },
+    })
+    const w = mount(MilestonesTable, {
+      props: { project: 'demo', milestones: [milestone()] },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+    })
+    await flushPromises()
+    await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
+    await w.findAll('.menu-item').find((b) => b.text().includes('Release'))!.trigger('click')
+    await flushPromises()
+    // the strip is the NEXT list item, in place under its row
+    const strip = w.find('[data-testid="milestone-confirm-mst_1"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.element.closest('li')?.previousElementSibling).toBe(w.find('[data-testid="milestone-row-1.4.0"]').element)
+    await w.find('[data-testid="milestone-confirm-verb-mst_1"]').trigger('click')
+    await flushPromises()
+    expect(patches[0]?.body.status).toBe('released')
+    expect(w.emitted('changed')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('the row menu\'s focus law, in both tiers: opening moves focus INTO the menu, one menu is open at a time, a cancelled strip returns focus to its ⋮, and the popover\'s close (update:open false) clears the host (Esc and outside-click)', async () => {
+    // the exit fade lingers a closing panel 120ms: the open panel is
+    // read scoped (the file's idiom), and each switch lets the fade settle
+    const fade = () => new Promise((r) => setTimeout(r, 140))
+    for (const tier of ['wide', 'narrow'] as const) {
+      stubTier(tier)
+      stubApi({})
+      const w = mount(MilestonesTable, {
+        attachTo: document.body,
+        props: { project: 'demo', milestones: [milestone(), milestone({ id: 'mst_2', name: '1.3.0' })] },
+        global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+      })
+      await flushPromises()
+      const a = w.find('[data-testid="milestone-menu-1.4.0"]')
+      const b = w.find('[data-testid="milestone-menu-1.3.0"]')
+      const openPanels = () => w.findAll('.tor-pop:not(.tor-pop-closing)')
+      // opening A: one panel, and focus moved into it (the popover law:
+      // the panel lives far from the trigger in tab order)
+      await a.trigger('click')
+      await flushPromises()
+      expect(openPanels()).toHaveLength(1)
+      expect((document.activeElement as HTMLElement)?.classList.contains('menu-item')).toBe(true)
+      expect(a.attributes('aria-expanded')).toBe('true')
+      // opening B closes A (the one-open grammar: one menuFor ref)
+      await b.trigger('click')
+      await flushPromises()
+      expect(a.attributes('aria-expanded')).toBe('false')
+      expect(b.attributes('aria-expanded')).toBe('true')
+      expect(openPanels()).toHaveLength(1)
+      // A's exit fade ends 120ms after B opened, and TorPopover emits its
+      // update:open(false) THEN: the stale close must not take B's menu
+      // down with it (the host honors a close only from the open row)
+      await fade()
+      expect(b.attributes('aria-expanded')).toBe('true')
+      expect(a.attributes('aria-expanded')).toBe('false')
+      expect(openPanels()).toHaveLength(1)
+      // the popover's close (Esc, an outside pointerdown, the stack) arrives
+      // as update:open(false): the host clears menuFor, so the trigger
+      // says closed (the `if (v) menuFor = id` form would leave it stuck)
+      const menuB = w.findAllComponents(MilestoneRowMenu).find((c) => c.props('milestone').id === 'mst_2')!
+      menuB.vm.$emit('update:open', false)
+      await flushPromises()
+      expect(b.attributes('aria-expanded')).toBe('false')
+      expect(openPanels()).toHaveLength(0)
+      // reopen B, arm Release on it, cancel: focus returns to B\'s ⋮
+      await fade()
+      await b.trigger('click')
+      await flushPromises()
+      const release = w.findAll('.tor-pop:not(.tor-pop-closing) .menu-item').find((x) => x.text().includes('Release'))!
+      await release.trigger('click')
+      await flushPromises()
+      const strip = w.find('[data-testid="milestone-confirm-mst_2"]')
+      expect(strip.exists()).toBe(true)
+      const cancel = strip.findAll('button').find((x) => /cancel/i.test(x.text()))!
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      await cancel.trigger('click')
+      await flushPromises()
+      expect(document.activeElement).toBe(b.element)
+      w.unmount()
+      await fade()
+    }
+  })
+
+  it('the narrow form\'s second line keeps the "manual" origin chip (the wide meta names every origin; before this the chip silently dropped below 1024), and the census case name is one line with its full key on the title', async () => {
+    stubTier('narrow')
+    stubApi({
+      'milestones/mst_1/cases': {
+        data: [{ caseId: 'demo#tests#login#with-a-long-key', fullName: 'demo#tests#login#with-a-long-key', status: 'failed', known: false, testrunId: 'run_01M6XG48XXW9SS9FB7G3EWQYHM', updatedAt: 5 }],
+      },
+      '/milestones/': { data: milestone() },
+    })
+    const w = mount(MilestonesTable, {
+      props: { project: 'demo', milestones: [milestone({ origin: 'manual' }), milestone({ id: 'mst_2', name: '1.3.0', origin: 'ingest' })] },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+    })
+    await flushPromises()
+    const rows = w.findAll('[data-testid="milestones-table"] ul > li.tor-list-row')
+    expect(rows[0]!.find('.tor-list-row-counts .origin').text()).toBe('manual')
+    expect(rows[0]!.find('.tor-list-row-counts .origin').attributes('title')).toContain('Re-derive never touches')
+    // the derived origin is the wide meta\'s fact, not repeated here
+    expect(rows[1]!.find('.tor-list-row-counts .origin').exists()).toBe(false)
+    // the census case name: one line, the full key on the title (the opus
+    // UI review\'s P2: a 25-character key broke over two lines at 390)
+    await w.find('[data-testid="milestone-expand-1.4.0"]').trigger('click')
+    await flushPromises()
+    const caseLink = w.find('[data-testid="milestone-census"] .casename')
+    expect(caseLink.attributes('title')).toBe('demo#tests#login#with-a-long-key')
+    const firstChild = milestonesTableSrc.slice(milestonesTableSrc.indexOf('.narrow .census-table td:first-child {'))
+    const rule = firstChild.slice(0, firstChild.indexOf('}'))
+    expect(rule).not.toContain('white-space: normal')
+    expect(rule).not.toContain('overflow-wrap')
+    w.unmount()
+  })
+
+  it('the Dates column is a date-only stamp with a FOUR-DIGIT YEAR in all three branches (the opus UI review\'s P1-3: "Nov 16, 20" read as 2020)', async () => {
+    stubApi({})
+    const starts = new Date(2026, 10, 16).getTime()
+    const ends = new Date(2026, 11, 14).getTime()
+    const w = mount(MilestonesTable, {
+      props: {
+        project: 'demo',
+        milestones: [
+          milestone({ startsAt: starts, endsAt: ends }),
+          milestone({ id: 'mst_2', name: '1.3.0', startsAt: starts }),
+          milestone({ id: 'mst_3', name: '1.2.0', endsAt: ends }),
+        ],
+      },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+    })
+    await flushPromises()
+    const dates = w.findAll('td.dates').map((d) => d.text())
+    expect(dates).toHaveLength(3)
+    expect(dates[0]).toBe('Nov 16, 2026 → Dec 14, 2026')
+    expect(dates[1]).toBe('from Nov 16, 2026')
+    expect(dates[2]).toBe('until Dec 14, 2026')
+    for (const line of dates) {
+      expect(line).toMatch(/\b2026\b/)
+      expect(line).not.toMatch(/\b20\b/)
+      expect(line).not.toContain(':')
+    }
+    w.unmount()
+  })
+
+  it('the compact tier (390) drops the date stamp from the counts line by CSS (the line\'s budget: D6, mobile shows less)', () => {
+    const media = milestonesTableSrc.slice(milestonesTableSrc.indexOf('@media (max-width: 640px)'))
+    expect(media).toMatch(/\.datestamp\s*\{\s*display: none;/)
+    // and the tiers are the two house lines only (the token-lint law)
+    for (const src of [milestonesTableSrc, milestoneRowMenuSrc])
+      for (const m of src.match(/@media[^{]+/g) ?? []) {
+      expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion')).toBe(true)
+    }
+  })
+})
+
+describe('MilestoneRowMenu: TorPopover is the ONE surface', () => {
+  /** the content rule's block, pinned at source (jsdom computes no CSS:
+   *  the listsScrollTables precedent) */
+  function contentRule(): string {
+    const i = milestoneRowMenuSrc.indexOf('.pop.menu {')
+    expect(i, 'the content rule exists').toBeGreaterThanOrEqual(0)
+    return milestoneRowMenuSrc.slice(i, milestoneRowMenuSrc.indexOf('}', i))
+  }
+
+  it('the menu content carries the house menu grammar and NO placement or surface of its own (the primitive places and paints the panel)', () => {
+    const rule = contentRule()
+    // the house grammar (TorToolbarMore's .pop.menu, S6b): a column of
+    // rows, the negative margin eating the panel's padding
+    expect(rule).toMatch(/display: flex;/)
+    expect(rule).toMatch(/flex-direction: column;/)
+    expect(rule).toMatch(/min-width: 180px;/)
+    expect(rule).toMatch(/margin: calc\(var\(--tor-space-3\) \* -1\);/)
+    // NOT the hand-rolled teleport's placement and surface: inside the
+    // primitive those emptied the panel (26px) and floated the rows
+    // below it as a second surface (the ix-menu cells of 2.A1b)
+    for (const decl of ['position:', 'top:', 'right:', 'z-index', 'background', 'border', 'box-shadow']) {
+      expect(rule, `.pop.menu re-declares "${decl}"`).not.toContain(decl)
+    }
+  })
+
+  it('the open menu is one panel: role="menu" is TorPopover\'s .tor-pop and the rows sit inside it', async () => {
+    stubApi({})
+    const w = mount(MilestoneRowMenu, {
+      props: { milestone: milestone(), open: true },
+      global: { stubs: { teleport: true } },
+    })
+    await flushPromises()
+    const panel = w.find('.tor-pop[role="menu"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.attributes('aria-label')).toBe('Milestone actions')
+    expect(panel.find('.pop.menu').exists()).toBe(true)
+    expect(panel.findAll('.pop.menu .menu-item').length).toBeGreaterThan(0)
+    // the rows are the panel's own flow: nothing between the panel and
+    // the rows places itself (the content is a plain child)
+    expect(panel.find('.pop.menu').element.parentElement).toBe(panel.element)
     w.unmount()
   })
 })

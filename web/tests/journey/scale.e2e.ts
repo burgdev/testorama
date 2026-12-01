@@ -454,13 +454,15 @@ test.describe.serial('the 10k scale proof (add-web-scale)', () => {
     test.setTimeout(300_000)
     await page.goto(`/projects/${SCALE_RUNS_PROJECT}/testruns`)
     await appReady(page)
-    // THE WALK settles: the subtitle carries the server total, then the
-    // loading note clears (page two of the 2,000 landed)
-    const subtitle = page.locator('[data-testid="testruns-subtitle"]')
-    await expect(subtitle).toContainText(
+    // THE WALK settles: the count line carries the server total, then the
+    // loading note clears (page two of the 2,000 landed). The header's
+    // count line (TorPageHeader's, add-ui-page-anatomy A1) renders once
+    // the first load resolves: its arrival IS the wait
+    const countLine = page.locator('[data-testid="tor-page-header-count"]')
+    await expect(countLine).toContainText(
       `${SCALE_RUNS_TARGET.toLocaleString('en-US')} test runs`,
     )
-    await expect(subtitle).not.toContainText('loading')
+    await expect(countLine).not.toContainText('loading')
     await page.locator('[data-testid="testrun-table"]').waitFor()
     await expect(page.locator('.more-btn, [data-testid="cards-load-more"]')).toHaveCount(0)
     clean('the 2k-run list opened + walked')
@@ -492,11 +494,11 @@ test.describe.serial('the 10k scale proof (add-web-scale)', () => {
     test.setTimeout(300_000)
     await page.goto(`/projects/${SCALE_RUNS_PROJECT}/testruns`)
     await appReady(page)
-    const subtitle = page.locator('[data-testid="testruns-subtitle"]')
-    await expect(subtitle).toContainText(
+    const countLine = page.locator('[data-testid="tor-page-header-count"]')
+    await expect(countLine).toContainText(
       `${SCALE_RUNS_TARGET.toLocaleString('en-US')} test runs`,
     )
-    await expect(subtitle).not.toContainText('loading')
+    await expect(countLine).not.toContainText('loading')
     await page.locator('[data-testid="runs-view-cards"]').click()
     await page.locator('[data-testid="runs-cards"]').waitFor()
     clean('the 2k-run cards view opened')

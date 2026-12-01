@@ -1,6 +1,12 @@
 <script setup lang="ts">
 /**
- * Test runs: the core query view (spec 04 UX).
+ * Test runs: the core query view (spec 04 UX), THE LIST MASTER of the
+ * page anatomy (add-ui-page-anatomy, design 1 and 4): TorPageHeader
+ * (the title, the count line through `count` and its facts through
+ * `meta`, the toolbar in `actions` with the one TorToolbarMore at
+ * compact), then TorFilterBar (the search row, the quick chips under
+ * it), then the body: the virtualized table at 1024 and up, the
+ * two-line rows below it (TestRunTable's tier switch), or the cards.
  * URL state (shareable deep links): ?filter= &order= &group_by= &top= &saved=
  *
  * Live table (add-ui-complete): rides the live store's shared SSE
@@ -17,7 +23,7 @@ import { api, downloadUrl, storedKey } from '@/api/client'
 import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
 import { quoteValue } from '@/lib/rsql'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { EMPTY_VALUE, relTime } from '@/lib/format'
+import { relTime } from '@/lib/format'
 import { copyText } from '@/lib/clipboard'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
@@ -25,12 +31,12 @@ import { useFilterEditStore } from '@/stores/filterEdit'
 import { useAuthStore } from '@/stores/auth'
 import { useViewport } from '@/lib/viewport'
 import { useUserPref } from '@/composables/useUserPref'
-import { useScrollFades } from '@/composables/useScrollFades'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { useLiveList } from '@/composables/useLiveList'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorFilterBar from '@/components/ui/TorFilterBar.vue'
+import TorPageHeader, { type MetaLineItem } from '@/components/ui/TorPageHeader.vue'
 import { apiBase } from '@/lib/runtimeEnv'
 import { DOCS_LINKS } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
@@ -57,14 +63,6 @@ const toast = useToastStore()
 // heartbeat, §2.5's always-visible law) and the grouping select stay
 // inline; narrow/wide keep the full toolbar
 const { compact } = useViewport()
-
-// the ONE-ROW law (B0R2-05/B0R3-01): .actions never wraps — the
-// saved-filter chips ride the row's single shrinkable member, a
-// scroller with the chip-row edge fades (useScrollFades, §2.4), so a
-// long chip row scrolls in place instead of stranding controls (and
-// orphaned dividers) across a second line
-const chipsSlotEl = ref<HTMLElement | null>(null)
-const chipsFade = useScrollFades(chipsSlotEl)
 
 const project = computed(() => (route.params.project as string) ?? '')
 
@@ -95,8 +93,9 @@ function patchQuery(patch: Record<string, string | undefined>) {
   // testruns<->detail transition stays a push, so back still works there.
   router.replace({ query: q })
 }
-// (filter edits themselves now flow through the topbar builder — App.vue's
-// setFilter clears the saved pill in the same single navigation)
+// (filter edits themselves flow through the page's TorFilterBar (D1) and
+// the quick chips: onQuickPatch clears the saved pill in the same single
+// navigation)
 const setOrder = (v: string) => patchQuery({ order: v === 'created:desc' ? undefined : v })
 const setGroupBy = (v: string) =>
   patchQuery({
@@ -452,7 +451,7 @@ const groupedMedian = computed(() => windowMedianMs(Object.values(groupRows.valu
 // --- live testruns table (add-ui-complete) -----------------------------------
 const live = useLiveStore()
 /** Auto pill: default ON — patches/refetches pause when the tab hides or
- *  the topbar filter builder has focus (row churn under the cursor is
+ *  the page's filter bar has focus (row churn under the cursor is
  *  worse than a stale counter for the moment it takes to blur); the user
  *  can also toggle it off. */
 const auto = ref(true)
@@ -817,41 +816,81 @@ watch(
 // outgrows the pane) — the host follows the loaded length
 watch(() => items.value.length, () => rebindLiveHost())
 
-// --- THE HONEST SUBTITLE (overhaul-grouping task 2 + 4): counts RUNS,
-// never groups-as-runs; under latest-per-group the global count and
-// the last-run recency describe the SELECTED runs only (spec
-// ui-shell: latest-per-group drives the statistics).
-const subtitle = computed(() => {
-  const match = filter.value ? ' matching' : ''
-  // THE WALK HONESTY (add-web-scale): while the fetch-all walk still
-  // pulls pages, the meta line says so — same law as the case view; a
-  // walk that ended SHORT keeps the partial count visible (the opus
-  // fix round: the note used to clear and the list sat quietly
-  // incomplete under a true total)
-  const walkNote = !groupBy.value
-    ? walking.value && items.value.length < total.value
-      ? ` · loading ${items.value.length.toLocaleString()} of ${total.value.toLocaleString()}`
-      : walkFailedAt.value
-        ? ` · loaded ${walkFailedAt.value.loaded.toLocaleString()} of ${walkFailedAt.value.total.toLocaleString()} — load interrupted`
-        : ''
-    : ''
-  if (!singleKeyGroup.value || !groups.value) {
-    return `${total.value.toLocaleString()} test run${total.value === 1 ? '' : 's'}${match}${walkNote}`
+// --- THE HONEST COUNT LINE (overhaul-grouping task 2 + 4; the anatomy's
+// count prop, design 5): counts RUNS, never groups-as-runs; the total
+// first ("7 test runs", "7 matching test runs"), then the facts through
+// the header's meta (TorMetaLine: a separator only between two present
+// facts). Under latest-per-group the count and the last-run recency
+// describe the SELECTED runs only (spec ui-shell: latest-per-group
+// drives the statistics).
+const count = computed(() => {
+  if (groupBy.value && groups.value) {
+    const match = filter.value ? 'matching ' : ''
+    if (singleKeyGroup.value && latestPerGroup.value) {
+      // every group shows its newest run: the selected runs, one per
+      // group; past the top-N window the scope narrows to the groups shown
+      return groups.value.length >= total.value
+        ? { n: groups.value.length, noun: `${match}test run` }
+        : { n: total.value, noun: `${match}group` }
+    }
+    // ANY grouping counts RUNS, never groups as runs (the second fix
+    // round's P1-B): the envelope's total is the GROUP count under a
+    // group_by (the top-N window's denominator), so the multi-key form
+    // used to read it as test runs ("4 test runs" over sixteen runs in
+    // four groups); the runs are the shown groups' own sums, the single-
+    // key form's rule since task 2
+    const runsSum = groups.value.reduce((n, g) => n + g.testruns, 0)
+    return { n: runsSum, noun: `${match}test run` }
+  }
+  return { n: total.value, noun: filter.value ? 'matching test run' : 'test run' }
+})
+
+/** THE COUNT WAITS FOR THE FIRST LOAD (the opus UI review's P1-5): the
+ *  count always fed `total`, so the header claimed "0 test runs" while
+ *  the first fetch was still in flight (a regression the anatomy
+ *  introduced: the hand count line read nothing until the list landed).
+ *  No count until the first load resolves: the skeleton's and the
+ *  error state's header carry none; "0 test runs" is the EMPTY state's
+ *  sentence alone. A refresh over a loaded list keeps its count. */
+const countPending = computed(
+  () => !items.value.length && !groups.value && (loading.value || !!error.value),
+)
+const headerCount = computed(() => (countPending.value ? undefined : count.value))
+
+/** the facts after the count: the walk's honesty (add-web-scale: while
+ *  the fetch-all walk still pulls pages, the line says so; a walk that
+ *  ended SHORT keeps the partial count visible, the opus fix round),
+ *  the grouping scope, the latest-per-group recency */
+const meta = computed<MetaLineItem[]>(() => {
+  const out: MetaLineItem[] = []
+  if (!groupBy.value || !groups.value) {
+    if (walking.value && items.value.length < total.value)
+      out.push(`loading ${items.value.length.toLocaleString()} of ${total.value.toLocaleString()}`)
+    else if (walkFailedAt.value) {
+      out.push(`loaded ${walkFailedAt.value.loaded.toLocaleString()} of ${walkFailedAt.value.total.toLocaleString()}`)
+      out.push('load interrupted')
+    }
+    return out
   }
   const rendered = groups.value.length
   const allShown = rendered >= total.value
-  const runsSum = groups.value.reduce((n, g) => n + g.testruns, 0)
-  if (latestPerGroup.value) {
-    const scope = allShown
-      ? `${rendered.toLocaleString()} test run${rendered === 1 ? '' : 's'}, latest per group`
-      : `latest run of the top ${rendered} of ${total.value} groups`
+  // the latest-per-group facts are the single-key form's (the toggle
+  // exists there alone); the multi-key aggregate reads its grouping scope
+  // like the single-key form does (the second fix round's P1-B: "16 test
+  // runs · in 4 groups", never a bare count over groups)
+  if (singleKeyGroup.value && latestPerGroup.value) {
+    if (allShown) out.push('latest per group')
+    else out.push(`latest run of the top ${rendered.toLocaleString()}`)
     const last = globalLastStart.value
-    return `${scope}${match} · last run ${last ? relTime(last) : EMPTY_VALUE}`
+    if (last) out.push(`last run ${relTime(last)}`)
+    return out
   }
-  const scope = allShown
-    ? `${runsSum.toLocaleString()} test run${runsSum === 1 ? '' : 's'} in ${total.value.toLocaleString()} group${total.value === 1 ? '' : 's'}`
-    : `${runsSum.toLocaleString()} test run${runsSum === 1 ? '' : 's'} in the top ${rendered} of ${total.value} groups`
-  return `${scope}${match}`
+  out.push(
+    allShown
+      ? `in ${total.value.toLocaleString()} ${total.value === 1 ? 'group' : 'groups'}`
+      : `in the top ${rendered.toLocaleString()} of ${total.value.toLocaleString()} groups`,
+  )
+  return out
 })
 
 /** the newest START among the groups' loaded newest rows — the
@@ -913,8 +952,10 @@ const toolbarMore = computed<TorToolbarMoreItem[]>(() => [
     action: () => setView(view.value === 'cards' ? 'table' : 'cards'),
   },
   {
+    // the copy ruling (design 5): "Show hidden", sentence case, ONE toggle
+    // shape; the state rides `on` (the check glyph), never the label
     key: 'show-hidden',
-    label: showHidden.value ? 'Showing hidden' : 'Show hidden',
+    label: 'Show hidden',
     icon: 'eye',
     on: showHidden.value,
     title:
@@ -952,27 +993,21 @@ onBeforeUnmount(() => loadSeq++)
 
 <template>
   <section class="testruns">
-    <header class="head">
-      <div>
-        <h1 class="title">
-          Test runs
-        </h1>
-        <p
-          v-if="hasAny"
-          class="subtitle tor-nums"
-          data-testid="testruns-subtitle"
-        >
-          {{ subtitle }}
-        </p>
-      </div>
-      <!-- Toolbar clusters (DESIGN.md control tokens): one height/radius/
-           padding for every control; thin dividers between the clusters
-           [live/refresh | saved/grouping | export]. -->
-      <div
-        class="actions"
-        role="toolbar"
-        aria-label="Test runs toolbar"
-      >
+    <!-- THE LIST MASTER's header (design 1 and 4): TorPageHeader owns the
+         title, the count line (the count through `count`, its facts
+         through `meta`: L34) and the spacing under it; the toolbar is
+         the `actions` slot (the primary controls first, the one
+         TorToolbarMore at compact: L33). Below 1024 the primitive wraps
+         the actions under the title, right-aligned. -->
+    <TorPageHeader
+      title="Test runs"
+      :count="headerCount"
+      :meta="meta"
+    >
+      <template #actions>
+        <!-- Toolbar clusters (DESIGN.md control tokens): one height/radius/
+             padding for every control; thin dividers between the clusters
+             [live/refresh | grouping | view/export]. -->
         <div class="cluster">
           <button
             class="live-pill"
@@ -1008,8 +1043,10 @@ onBeforeUnmount(() => loadSeq++)
               name="refresh"
               :size="14"
             />
-            <span class="tor-sr">Refresh testruns</span>
+            <span class="tor-sr">Refresh test runs</span>
           </button>
+          <!-- the hidden-runs toggle (design 5): "Show hidden", sentence
+               case, one aria-pressed shape; the state is the button's -->
           <button
             v-if="!compact"
             class="live-pill"
@@ -1020,7 +1057,7 @@ onBeforeUnmount(() => loadSeq++)
             data-testid="show-hidden"
             @click="setShowHidden(!showHidden)"
           >
-            {{ showHidden ? 'Showing hidden' : 'Show hidden' }}
+            Show hidden
           </button>
           <span
             v-if="!compact"
@@ -1028,35 +1065,10 @@ onBeforeUnmount(() => loadSeq++)
             aria-hidden="true"
           />
         </div>
-        <!-- the filters cluster IS the row's shrinkable member (the
-             one-row law): the chips scroll inside their slot — bar
-             hidden, the data-scroll fades mark the edge with more -->
-        <div
-          ref="chipsSlotEl"
-          class="chips-slot"
-          data-testid="testruns-chips-slot"
-          :data-scroll="chipsFade"
-        >
-          <!-- quick favorite chips OUTSIDE the input (design §4.1): they
-               replace the SavedFiltersMenu slot — one click from the table -->
-          <TorFilterQuickChips
-            context="testruns"
-            :filter="filter"
-            :saved="savedId"
-            @update:filter="(v) => onQuickPatch({ filter: v })"
-            @update:saved="(v) => onQuickPatch({ saved: v })"
-          />
-        </div>
-        <span
-          v-if="!compact"
-          class="cluster-sep"
-          aria-hidden="true"
-        />
         <!-- THE GROUPING CLUSTER (overhaul-grouping task 1): the dimension
              picker the TorFilter way (two-pane browse + typed autocomplete
              over the property/label/env registries) + the latest-per-group
-             toggle — grouping reads as one coherent control family, apart
-             from the saved-filter chips -->
+             toggle: grouping reads as one coherent control family -->
         <div class="cluster">
           <TorGroupByPicker
             :model-value="groupBy"
@@ -1088,9 +1100,10 @@ onBeforeUnmount(() => loadSeq++)
           aria-hidden="true"
         />
         <div class="cluster">
-          <!-- THE VIEW TOGGLE (task 3): table (today's grid, the default)
-               or cards (the run summary tiles), persisted per user — the
-               projects landing's segmented-control vocabulary -->
+          <!-- THE VIEW TOGGLE (task 3): table (the default) or cards (the
+               run summary tiles), persisted per user. From 1024 up the
+               toggle rides; below it the body is the two-line rows
+               whatever the choice (R-U6) -->
           <div
             v-if="!groupBy && !compact"
             class="viewtoggle"
@@ -1133,6 +1146,7 @@ onBeforeUnmount(() => loadSeq++)
             v-if="!compact"
             class="csv"
             type="button"
+            data-testid="export-csv"
             :disabled="exporting || (!hasAny && !groupBy)"
             @click="exportCsv"
           >
@@ -1144,7 +1158,8 @@ onBeforeUnmount(() => loadSeq++)
           </button>
           <!-- compact (R5 §2.4): the secondary actions collapse behind
                the ⋯ More — the shell's grammar; Auto + refresh (the live
-               state, §2.5) and the grouping select stay inline -->
+               state, §2.5) and the grouping select stay inline. The ONE
+               TorToolbarMore of this header (L33) -->
           <TorToolbarMore
             v-if="compact"
             label="Test runs toolbar, more actions"
@@ -1152,21 +1167,33 @@ onBeforeUnmount(() => loadSeq++)
             :items="toolbarMore"
           />
         </div>
-      </div>
-    </header>
+      </template>
+    </TorPageHeader>
 
     <!-- the filter is the page's own (add-ui-page-anatomy D1, the List
          archetype, design 1): the first row under the header, the one
          TorFilter in the bar's search slot (L29), bound to ?filter= and
          ?saved= through the view's patchQuery (onQuickPatch coalesces a
          filter edit and a saved-annotation edit into one navigation);
-         the quick chips in the header's toolbar above are the fast path -->
+         the quick chips are the bar's second row (its quick slot: the
+         List order search, quick, status) -->
     <TorFilterBar label="Test runs filters">
       <template #search>
         <TorFilter
           :filter="filter"
           :saved="savedId"
           context="testruns"
+          @update:filter="(v) => onQuickPatch({ filter: v })"
+          @update:saved="(v) => onQuickPatch({ saved: v })"
+        />
+      </template>
+      <template #quick>
+        <!-- quick favorite chips OUTSIDE the input (design §4.1): they
+             replace the SavedFiltersMenu slot: one click from the table -->
+        <TorFilterQuickChips
+          context="testruns"
+          :filter="filter"
+          :saved="savedId"
           @update:filter="(v) => onQuickPatch({ filter: v })"
           @update:saved="(v) => onQuickPatch({ saved: v })"
         />
@@ -1178,7 +1205,7 @@ onBeforeUnmount(() => loadSeq++)
          when NOTHING is loaded) -->
     <RefreshStaleNote
       v-if="error && (items.length || groups)"
-      subject="the testrun list"
+      subject="the test run list"
       :reason="error.message"
       @retry="fetchTestruns(true)"
     />
@@ -1191,8 +1218,8 @@ onBeforeUnmount(() => loadSeq++)
     />
     <TorEmptyState
       v-else-if="filteredEmpty"
-      :title="filter ? 'No testruns match this filter' : 'No testruns yet'"
-      :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results for this project and testruns appear here.'"
+      :title="filter ? 'No test runs match this filter' : 'No test runs yet'"
+      :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results for this project and test runs appear here.'"
     >
       <button
         v-if="filter"
@@ -1256,6 +1283,7 @@ onBeforeUnmount(() => loadSeq++)
       :total="total"
       @toggle="toggleGroup"
       @retry="(g) => fetchGroupRows(g, latestPerGroup && !expandedGroups.has(groupKey(g)))"
+      @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
     />
     <!-- THE CARD VIEW (task 3): the run summary tiles — the persisted
          per-user presentation choice; the table stays the default.
@@ -1275,7 +1303,8 @@ onBeforeUnmount(() => loadSeq++)
              of a newest-first order; Show merges + scrolls to them -->
         <TorNewItemsPill
           :count="liveList.pendingCount.value"
-          noun="testruns"
+          noun="test runs"
+          noun-singular="test run"
           testid="runs-new-items"
           @reveal="onRevealPending"
         />
@@ -1336,38 +1365,24 @@ onBeforeUnmount(() => loadSeq++)
 .testruns {
   display: flex;
   flex-direction: column;
+  /* the page's one rhythm: the header's spacing under it is the page's
+   * gap (TorPageHeader's chapter: a page that stacks its rows with a
+   * gap sets none between the header and the row under it), so the
+   * primitive's margin is zeroed here and the gap is the one space */
   gap: var(--tor-space-4);
 }
-.head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--tor-space-4);
-  flex-wrap: wrap;
+.testruns > .tor-page-header {
+  margin-block-end: 0;
 }
-.title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
-}
-.subtitle {
-  margin: 2px 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-control-gap);
-  /* B0R2-05/B0R3-01: ONE coherent row. The bar itself never wraps
-   * (the two-row strand with orphaned dividers is the defect); the
-   * whole row may still move under the title (.head wraps), and the
-   * chips cluster below is the shrinkable member that scrolls in
-   * place — nothing ever clips off the viewport edge (the QA5 law,
-   * kept, at a row grammar). */
-  flex-wrap: nowrap;
-  justify-content: flex-end;
+/* INTERIM (a finding for the primitives' owner, lane A1's report): the
+ * bar renders a row for a provided slot, and TorFilterQuickChips keeps
+ * its root when the project has no quick chips, so the bar's column gap
+ * bought an 8px empty band between the search row and the body. The
+ * host hides the quick row while the chips root is empty; the day the
+ * bar (or the chips) collapses an empty quick row itself, this rule
+ * goes. */
+.testruns > .tor-filter-bar > :deep(.tor-filter-bar-quick:has(> .tqc:empty)) {
+  display: none;
 }
 
 /* ── THE CARD VIEW (overhaul-grouping task 3): the run summary tiles —
@@ -1430,37 +1445,6 @@ onBeforeUnmount(() => loadSeq++)
   width: 1px;
   height: 20px;
   background: var(--color-border-default);
-}
-/* the row's shrinkable member (the one-row law): the saved-filter
- * chips scroll inside their slot — bar hidden, the data-scroll fades
- * mark the edge(s) that hold more (the DashboardTabs chip-row law
- * §2.4). min-width: 0 lets the row keep its height while every other
- * cluster holds its content. */
-.chips-slot {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.chips-slot::-webkit-scrollbar {
-  display: none;
-}
-.chips-slot[data-scroll='start'] {
-  /* the EDGE LAW (fix-report-overview): 'start' = more to the RIGHT,
-   * so the RIGHT edge dissolves — the old pair faded the edge that
-   * held nothing */
-  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
-}
-.chips-slot[data-scroll='end'] {
-  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
-}
-.chips-slot[data-scroll='middle'] {
-  mask-image:
-    linear-gradient(to right, transparent 0, #fff 20px),
-    linear-gradient(to left, transparent 0, #fff 20px);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
 }
 .live-pill {
   display: inline-flex;

@@ -143,7 +143,7 @@ test('runs list: an arrival while scrolled down waits in the pill; Show reveals 
   // pill's own height — the CONTENT offset never moves)
   const pill = page.getByTestId('runs-new-items')
   await expect(pill, 'the held arrival surfaces in the pill').toBeVisible({ timeout: 15_000 })
-  await expect(pill).toContainText('1 new testrun')
+  await expect(pill).toContainText('1 new test run')
   // an immediate read: the reader must STILL be where the wheel left
   // them (nothing shifted under them); polling here would wait for a
   // move that must never come

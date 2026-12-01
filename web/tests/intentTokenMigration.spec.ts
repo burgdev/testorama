@@ -117,10 +117,21 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.pc-ring.v-broken .ring-arc': 'the overview ring: the arc hue names the latest run verdict',
     '.pc-ring.v-passed .ring-arc': 'the overview ring: the arc hue names the latest run verdict',
   },
-  'src/components/TestRunTable.vue': {
+  // add-ui-page-anatomy (A1): the run row's triage chips moved whole
+  // into runs/RunTriage.vue (the flat table, the grouped list and the
+  // narrow two-line row share them); the rules and their reasons
+  // followed, the tables keep their pass-rate cell
+  'src/components/runs/RunTriage.vue': {
     '.lifecycle-flag':
-      'abnormal-end flags (ended?, finishReason) on a run row — run-state condition',
+      'abnormal-end flags (ended?, finishReason, hidden) on a run row: run-state condition',
     '.stag.new-fails': 'review-verified: new-failure staging counts',
+  },
+  // the narrow two-line run row (below 1024): its pass-rate figure is
+  // the tables' td.num.ok in the List's row form: the same reason
+  'src/components/runs/RunListRow.vue': {
+    '.rl-rate.ok': 'the pass-rate figure on the narrow run row: green carries the run PASS verdict (the tables\' td.num.ok)',
+  },
+  'src/components/TestRunTable.vue': {
     'td.num.ok': 'review-verified: pass-rate cell — green carries the run PASS verdict',
   },
   // fix-mobile-report (the owner's ask 5): the compact tier's status
@@ -255,14 +266,21 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
   'src/views/CompareResultsView.vue': {
     '.cmp-marker.flaky': 'the ⟳ flaky-status marker beside each side status',
   },
-  // THE GROUPED GRID (overhaul-grouping): the grouped rows carry the
-  // flat table's own status-family selectors (the styles moved here
-  // from TestRunsView's inline grouped markup — same reasons)
+  // THE GROUPED GRID (overhaul-grouping): the grouped rows keep their
+  // pass-rate cell; their flags and tags are RunTriage's (add-ui-page-
+  // anatomy, A1: one chip family for the run row's four forms)
   'src/components/runs/TestRunGroupedList.vue': {
-    '.flag':
-      'abnormal-end flags (ended?, finishReason, hidden) on a grouped run row — run-state condition',
-    '.stag.new-fails': 'review-verified: new-failure staging counts',
     'td.num.ok': 'review-verified: pass-rate cell — green carries the run PASS verdict',
+  },
+  // fix-web-red-set row 122 (lane A1): the report's tab strip carries the
+  // Defects lane chip: the lane glyph rides inside, the count and the
+  // sr word name it, the same grammar as NavBadge's ledgered
+  // defect-open pair and the same owner ruling (fix-defect-icon-system
+  // §2c, DESIGN.md Color semantics: the Defects lane's own color, never
+  // color alone). Landed at 22769b05 (2026-11-24) after this ledger
+  'src/components/report/PaneTabStrip.vue': {
+    '.rp-tab-lane.defects':
+      'the Defects lane chip on the report tab strip: the fill names the defects lane (the owner ruling; the lane glyph rides inside, the count and the sr word beside)',
   },
 }
 
@@ -316,15 +334,22 @@ const ZONE_CONFLICT: Record<string, number> = {
   'src/views/DashboardBoardView.vue': 1,
   'src/components/defects/tabs/LinksTab.vue': 1, // .lks-err (the add-bar failure line — the IssuesTab carryover)
   'src/components/defects/compare/CaseRunGroups.vue': 7,
+  // fix-web-red-set row 122 (lane A1's reading, 2026-11-30): the
+  // preferences foundation (01082288) landed after this ledger with
+  // status-hue readers the gate never saw under quarantine's first
+  // error line. The files are lane F's (add-ui-page-anatomy, wave 4:
+  // preferences/**): whether the connection state chips and the
+  // test-connection line are status-TRUE (a state the hue names) or
+  // intent debt (the token each should become) is F's classification,
+  // made when its lane touches the files; the pin makes any drift a
+  // deliberate edit. The ok line (.field-ok, the field's validation
+  // success) reads as intent by the audit major #9's own words
+  'src/components/preferences/ConnectionDataSection.vue': 5,
+  'src/components/preferences/ProfilePasswordSection.vue': 1,
 }
 
 describe('status hues never carry UI intent (explicit-allowlist gate)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 122):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: a selector reads a status hue without a ledger entry., cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('every --color-status-* reader is explicitly ledgered (status-TRUE, pending, or zone-conflict)', () => {
+  it('every --color-status-* reader is explicitly ledgered (status-TRUE, pending, or zone-conflict)', () => {
     const offenders = scan().filter(
       (r) =>
         !(STATUS_TRUE[r.file]?.[r.selector] ?? false) &&

@@ -52,6 +52,19 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
   // rows render through RegistryRow inside RegistryLane (the rows file
   // L30's structural arm and L35's file prong read)
   { path: 'web/src/views/DefectsView.vue', rows: ['web/src/components/defects/RegistryLane.vue'] },
+  // lane A1 (task 2.A1): the List master, Test runs, on TorPageHeader;
+  // its rows: the flat virtualized table (and its two-line narrow form)
+  // and the single-key grouped grid
+  {
+    path: 'web/src/views/TestRunsView.vue',
+    rows: ['web/src/components/TestRunTable.vue', 'web/src/components/runs/TestRunGroupedList.vue'],
+  },
+  // lane A1b (task 2.A1b): the Milestones page on the List anatomy; its
+  // one rows file is the table (the milestone rows and the nested case
+  // rows of the census expand, both tier bodies). The Unassigned lane's
+  // own table is not among the nine row files (design 3, row L30) and is
+  // not named here
+  { path: 'web/src/views/MilestonesView.vue', rows: ['web/src/components/milestones/MilestonesTable.vue'] },
 ]
 
 /**

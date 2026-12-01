@@ -5,6 +5,20 @@
  * census, dates) + the Unassigned bucket + create/rename/merge +
  * release/archive transitions + Re-derive with its dry-run preview.
  *
+ * ON THE LIST ANATOMY (add-ui-page-anatomy, task 2.A1b; design 1, D9):
+ * TorPageHeader carries the page name, the count ("2 milestones", the
+ * total) with the status breakdown after it (design 5's count line: the
+ * total first, then the breakdown), the actions on the count line (the
+ * Re-derive TRIGGER, the "Show archived" toggle, the one primary "New
+ * milestone") and a one-sentence description on one line (the opus UI
+ * review's P1-4: the clamp is the guard, never the normal state, so the
+ * copy fits 72ch at the wide tiers); the lane tabs sit under the
+ * header; the Re-derive panel and the create form sit inline in the
+ * page flow under the tabs; the body is the List's (the table at 1024
+ * and up, two-line TorListRow rows below 1024: MilestonesTable) with
+ * the state ladder (TorSkeleton, TorErrorState, TorEmptyState). No hand
+ * page-title rule and no hand count line live here (L27, L34).
+ *
  * Route: /projects/{p}/milestones (routes.ts; no nav item yet — the
  * nav rail is another lane's zone; the runs list and the report
  * header's combobox link here).
@@ -14,6 +28,8 @@ import { useRoute } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import type { MilestoneItem } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
+import TorPageHeader from '@/components/ui/TorPageHeader.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -50,6 +66,26 @@ const error = ref('')
 const showArchived = ref(false)
 
 const visible = computed(() => milestones.value.filter((m) => showArchived.value || m.status !== 'archived'))
+
+/** the Re-derive panel's open state: the TRIGGER lives in the header's
+ *  toolbar (aria-expanded), the PANEL in the page flow under the tabs
+ *  (the opus UI review's P1-1: inside the toolbar it grew the actions
+ *  cluster and pushed the title down) */
+const rederiveOpen = ref(false)
+
+/** the count line's breakdown (design 5: the total first, then the
+ *  breakdown): the milestones by status, only the statuses that count */
+const STATUS_ORDER: readonly MilestoneItem['status'][] = ['open', 'released', 'archived']
+const statusBreakdown = computed(() =>
+  STATUS_ORDER.map((s) => {
+    const n = milestones.value.filter((m) => m.status === s).length
+    return n ? `${n} ${s}` : null
+  }),
+)
+
+/** the empty state's truth: no milestone at all, or only archived ones
+ *  hidden by the toggle (its verb turns the toggle on) */
+const allArchived = computed(() => !visible.value.length && milestones.value.length > 0)
 
 async function load() {
   if (!project.value) return
@@ -145,71 +181,108 @@ async function commitCreate() {
     class="milestones"
     data-testid="milestones-view"
   >
-    <header class="head">
-      <div class="titles">
-        <h1 class="title">
-          Milestones
-        </h1>
-        <p class="subtitle">
-          Release entities runs group into: verdicts and readiness from
-          the case census, frozen at release. Unassigned runs stay
-          first-class.
-        </p>
-      </div>
-      <div class="actions">
-        <ReDerivePanel
-          :project="project"
-          @applied="load"
-        />
+    <!-- THE LIST HEADER (design 1): the page name, the count with the
+         status breakdown, the actions on the count line (the primary
+         last, at the right), the description on one line under both -->
+    <TorPageHeader
+      title="Milestones"
+      :count="{ n: milestones.length, noun: 'milestone' }"
+      :meta="statusBreakdown"
+    >
+      <template #actions>
+        <!-- the Re-derive TRIGGER alone (aria-expanded): its panel is in
+             the page flow under the tabs, never inside the toolbar -->
+        <button
+          type="button"
+          class="tor-btn ghost small"
+          :aria-expanded="rederiveOpen"
+          :aria-controls="rederiveOpen ? 'rederive-body' : undefined"
+          data-testid="rederive-toggle"
+          @click="rederiveOpen = !rederiveOpen"
+        >
+          <TorIcon
+            name="refresh"
+            :size="14"
+          />
+          Re-derive
+        </button>
+        <!-- the hidden toggle (design 5): sentence case, one shape, an
+             aria-pressed button whose label stays put -->
+        <button
+          type="button"
+          class="tor-btn ghost small archived-toggle"
+          :aria-pressed="showArchived"
+          data-testid="milestones-show-archived"
+          @click="showArchived = !showArchived"
+        >
+          Show archived
+        </button>
         <button
           type="button"
           class="tor-btn primary small"
           data-testid="milestone-create-toggle"
           @click="creating ? (creating = false) : openCreate()"
         >
+          <!-- the icon follows the label: plus to open, x to close (the
+               opus UI review's P2: a plus on a button reading Close) -->
           <TorIcon
-            name="plus"
+            :name="creating ? 'x' : 'plus'"
             :size="14"
           />
           {{ creating ? 'Close' : 'New milestone' }}
         </button>
-      </div>
-      <!-- the lane tabs (the Defects pattern: count-badged tabs) -->
-      <div
-        class="tabs"
-        role="tablist"
-        aria-label="Milestones sections"
+      </template>
+      <template #description>
+        Group test runs into releases and iterations; verdicts freeze at
+        release.
+      </template>
+    </TorPageHeader>
+
+    <!-- the lane tabs under the header (the Defects pattern:
+         count-badged tabs) -->
+    <div
+      class="tabs"
+      role="tablist"
+      aria-label="Milestones sections"
+    >
+      <button
+        type="button"
+        class="tab tor-ring-inset"
+        role="tab"
+        :aria-selected="tab === 'milestones'"
+        data-testid="milestones-tab-list"
+        @click="setTab('milestones')"
       >
-        <button
-          type="button"
-          class="tab tor-ring-inset"
-          role="tab"
-          :aria-selected="tab === 'milestones'"
-          data-testid="milestones-tab-list"
-          @click="setTab('milestones')"
-        >
-          Milestones
-          <span
-            class="tab-count tor-nums"
-            :class="{ zero: !visible.length }"
-          >{{ visible.length }}</span>
-        </button>
-        <button
-          type="button"
-          class="tab tor-ring-inset"
-          role="tab"
-          :aria-selected="tab === 'unassigned'"
-          data-testid="milestones-tab-unassigned"
-          @click="setTab('unassigned')"
-        >
-          Unassigned runs
-          <span
-            class="tab-count tor-nums"
-            :class="{ zero: !unassignedTotal }"
-          >{{ unassignedTotal ?? '·' }}</span>
-        </button>
-      </div>
-    </header>
+        Milestones
+        <span
+          class="tab-count tor-nums"
+          :class="{ zero: !visible.length }"
+        >{{ visible.length }}</span>
+      </button>
+      <button
+        type="button"
+        class="tab tor-ring-inset"
+        role="tab"
+        :aria-selected="tab === 'unassigned'"
+        data-testid="milestones-tab-unassigned"
+        @click="setTab('unassigned')"
+      >
+        Unassigned runs
+        <span
+          class="tab-count tor-nums"
+          :class="{ zero: !unassignedTotal }"
+        >{{ unassignedTotal ?? '·' }}</span>
+      </button>
+    </div>
+
+    <!-- the Re-derive panel: inline in the page flow under the tabs
+         (where the create form sits), never a modal, never inside the
+         header's toolbar (the opus UI review's P1-1) -->
+    <ReDerivePanel
+      :project="project"
+      :open="rederiveOpen"
+      @applied="load"
+    />
 
     <!-- create form (inline, never a modal — DESIGN.md) -->
     <form
@@ -278,8 +351,8 @@ async function commitCreate() {
       </button>
       <p class="create-hint">
         Ingest auto-materializes milestones from source rules on first
-        sight (the {{ '`milestone`' }} property key by default); creating
-        here is the operator path (origin manual).
+        sight (the <code class="tor-mono">milestone</code> property key by
+        default); creating here is the operator path (origin manual).
       </p>
     </form>
 
@@ -294,35 +367,46 @@ async function commitCreate() {
         guidance="The milestones service methods are committed; when the HTTP routes are mounted (the server lane's follow-up) this page lights up without changes."
         @retry="load"
       />
+      <!-- the List's state ladder: the body when it has rows, the one
+           TorEmptyState per truth when it has none (L35: the exclusive
+           branches count once) -->
       <template v-else-if="tab === 'milestones'">
-        <div class="listbar">
-          <p class="listhint">
-            {{ milestones.length }} milestone{{ milestones.length === 1 ? '' : 's' }} ·
-            verdicts recompute as runs finish, freeze at release
-          </p>
-          <label class="archived-toggle tor-hit">
-            <input
-              v-model="showArchived"
-              type="checkbox"
-              class="tor-check"
-              data-testid="milestones-show-archived"
-            >
-            show archived
-          </label>
-        </div>
         <MilestonesTable
+          v-if="visible.length"
           :project="project"
           :milestones="visible"
           @changed="load"
         />
-        <p
-          v-if="!visible.length"
-          class="empty"
+        <TorEmptyState
+          v-else-if="allArchived"
+          title="No milestones to show"
+          :hint="`Every milestone of this project is archived (${milestones.length} in all).`"
+          data-testid="milestones-empty-archived"
         >
-          No milestones yet: they appear automatically once a run carries
-          a source-rule property (key <code class="tor-mono">milestone</code>),
-          or create the first above.
-        </p>
+          <button
+            type="button"
+            class="tor-verb"
+            data-testid="milestones-empty-show-archived"
+            @click="showArchived = true"
+          >
+            Show archived
+          </button>
+        </TorEmptyState>
+        <TorEmptyState
+          v-else
+          title="No milestones yet"
+          hint="They appear automatically once a run carries the milestone source-rule property, or create the first one here."
+          data-testid="milestones-empty"
+        >
+          <button
+            type="button"
+            class="tor-verb"
+            data-testid="milestones-empty-create"
+            @click="openCreate()"
+          >
+            New milestone
+          </button>
+        </TorEmptyState>
       </template>
       <UnassignedRunsLane
         v-else
@@ -334,46 +418,19 @@ async function commitCreate() {
 </template>
 
 <style scoped>
+/* the page: a column of the header, the tabs, (the create form) and
+ * the body. The header owns the space below it (--tor-space-4, its
+ * chapter): no gap of the page's between the header and the tabs */
 .milestones {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  row-gap: var(--tor-space-3);
-  height: 100%;
-  min-height: 0;
-}
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--tor-space-3) var(--tor-space-4);
-}
-.titles {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
-}
-.subtitle {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-  max-width: 72ch;
-}
-.actions {
-  display: flex;
-  gap: var(--tor-space-2);
-  align-items: center;
-  margin-left: auto;
+  height: 100%;
+  min-height: 0;
 }
 .tabs {
   display: flex;
   gap: var(--tor-space-1);
-  flex-basis: 100%;
+  margin-block-end: var(--tor-space-3);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .tab {
@@ -409,11 +466,19 @@ async function commitCreate() {
 .tab-count.zero {
   opacity: 0.6;
 }
+/* the "Show archived" toggle's pressed state: the nav's active pair (the
+ * pressed toggle grammar Cases' quiet toggle reads) */
+.archived-toggle[aria-pressed='true'] {
+  color: var(--color-nav-item-text-active);
+  background: var(--color-nav-item-bg-active);
+  border-color: var(--color-accent-border);
+}
 .create {
   display: flex;
   flex-wrap: wrap;
   gap: var(--tor-space-2) var(--tor-space-3);
   align-items: flex-end;
+  margin-block-end: var(--tor-space-3);
   padding: var(--tor-space-3);
   background: var(--color-bg-raised);
   border: 1px solid var(--color-border-subtle);
@@ -452,38 +517,11 @@ async function commitCreate() {
   color: var(--color-text-muted);
 }
 .body {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-}
-.listbar {
-  display: flex;
-  align-items: baseline;
-  gap: var(--tor-space-3);
-}
-.listhint {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-}
-.archived-toggle {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  /* one unit: the box and its words never break apart at compact
-   * (the flex row may move the whole label to its own line) */
-  white-space: nowrap;
-}
-.empty {
-  margin: 0;
-  padding: var(--tor-space-8) 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
 }
 </style>

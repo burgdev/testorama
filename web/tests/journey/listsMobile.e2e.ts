@@ -4,6 +4,15 @@
  * edge fades, pin the identity column, and collapse the toolbars'
  * secondary actions behind the ⋯ More at compact.
  *
+ * RE-READ for the page anatomy (openspec add-ui-page-anatomy, lane A1,
+ * task 2.A1): TEST RUNS, the List master, LEFT the scroll-fade family.
+ * Below 1024 its table is two-line TorListRow rows (D4 / R-U6): no
+ * table, no scroller, no pinned column, no fade, and the document gate
+ * holds with nothing to contain. Milestones (lane A1b) and Storage
+ * (lane F) keep the scroll-fade posture until their own lanes, which
+ * re-read their blocks here in their commits (the straddler's one
+ * owner at a time: A1's edit touches the Test runs block alone).
+ *
  * This is the lane's Playwright leg of THE MOBILE LAW gates:
  *   §4.3  document.documentElement.scrollWidth <= 390 AND no element
  *         crossing the viewport's right edge except inside a
@@ -21,6 +30,10 @@
  * precedent). Milestones need data to scroll: the journey seed has
  * none, so the journey creates one via the API (the dashboards
  * journeys' create-and-clean pattern).
+ *
+ * Milestones is the exception since add-ui-page-anatomy task 2.A1b (R-U6):
+ * on the List anatomy its body below 1024 is the two-line rows, no
+ * scroller, no fade, no pinned column; its block asserts that form.
  */
 import { test, expect } from './helpers'
 import type { Page } from '@playwright/test'
@@ -109,12 +122,19 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
   page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
   page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
 
-  // ── TEST RUNS (the 850px offender this lane closes) ────────────────────
+  // ── TEST RUNS (the 850px offender this lane closed; add-ui-page-
+ //    anatomy A1: below 1024 the two-line rows, never a sideways table:
+ //    no [data-scroll] scroller, no pinned identity, no fade; the
+ //    document gate holds with nothing to contain) ─────────────────────
   await page.goto('/projects/demo/testruns')
-  await page.waitForSelector('[data-testid="testrun-table"]')
+  await page.waitForSelector('[data-testid="testrun-list"]')
   await page.waitForTimeout(600) // the live SSE settles
   await assertScrollGate(page, 'testruns')
-  await assertScrollFade(page, 'testruns', '.tablewrap .tscroll[data-scroll]', 'td.refcell')
+  await expect(page.locator('.testruns table'), 'testruns: no table below 1024').toHaveCount(0)
+  await expect(page.locator('.testruns [data-scroll]'), 'testruns: no scroll-fade scroller').toHaveCount(0)
+  await expect(page.locator('.testruns .pin'), 'testruns: no pinned identity column').toHaveCount(0)
+  await expect(page.locator('.testruns [data-fade]'), 'testruns: no edge fade').toHaveCount(0)
+  await expect(page.locator('ul[data-testid="testrun-rows"] > li.tor-list-row[data-testrun]').first(), 'testruns: the two-line rows').toHaveClass(/is-two-line/)
 
   // the compact toolbar (§2.4 + §2.5): Auto + refresh inline, the
   // secondary actions behind the ⋯, a menu verb drives the URL
@@ -149,6 +169,11 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
   await expect(page.getByTestId('cases-toolbar-more')).toBeVisible()
 
   // ── MILESTONES (the seed has none: create one, verify, clean up) ───────
+  // Milestones is on the List anatomy (add-ui-page-anatomy, task 2.A1b,
+  // R-U6): below 1024 its body is the <ul> of two-line TorListRow rows,
+  // never a scroller. The fade and the pinned identity column the runs
+  // and storage tables keep above are RETIRED here (the ledger's finding
+  // 4: this block asserted them until the fix round).
   const msName = `r5-scroll-${Date.now()}`
   const created = await page.request.post('/api/v1/projects/demo/milestones', {
     data: { name: msName, kind: 'milestone' },
@@ -159,7 +184,17 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
     await page.goto('/projects/demo/milestones')
     await page.waitForSelector('[data-testid="milestones-table"]')
     await assertScrollGate(page, 'milestones')
-    await assertScrollFade(page, 'milestones', '.tbl-wrap[data-testid="milestones-table"] .tscroll[data-scroll]', 'td.namecell')
+    await expect(page.locator('[data-testid="milestones-table"] table')).toHaveCount(0)
+    await expect(page.locator('[data-testid="milestones-table"] .tscroll[data-scroll]')).toHaveCount(0)
+    await expect(page.locator('[data-fade]')).toHaveCount(0)
+    await expect(page.locator('.pin, .pin-1, .pin-last')).toHaveCount(0)
+    const msRows = page.locator('[data-testid="milestones-table"] ul > li.tor-list-row')
+    await expect(msRows.first()).toBeVisible()
+    await expect(msRows.first()).toHaveClass(/is-two-line/)
+    await expect(msRows.first().locator(':scope > .tor-list-row-line')).toHaveCount(2)
+    // the body's container holds its content (no sideways scroll)
+    const wrap = await page.locator('[data-testid="milestones-table"]').evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }))
+    expect(wrap.sw, 'milestones: the body container does not scroll sideways').toBe(wrap.cw)
     // the row ⋮ menu ESCAPES the contained scroller: TorPopover
     // teleports its panel into its own layer container
     // (`components/ui/TorPopover.vue`), so the last row's menu renders

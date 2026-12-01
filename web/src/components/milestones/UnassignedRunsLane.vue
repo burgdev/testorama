@@ -12,6 +12,7 @@ import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import MilestoneCombobox from './MilestoneCombobox.vue'
 import { fetchUnassignedRuns } from './api'
@@ -77,12 +78,15 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
       guidance="The runs list API serves this view (milestone=isnull=true); a failure here is a query-plane issue."
       @retry="load"
     />
-    <p
+    <!-- the List's state ladder: the empty rung is TorEmptyState (the
+         page's own state, add-ui-page-anatomy task 2.A1b), never a
+         prose paragraph -->
+    <TorEmptyState
       v-else-if="!runs.length"
-      class="empty"
-    >
-      No unassigned runs: every run resolves to a milestone.
-    </p>
+      title="No unassigned runs"
+      hint="Every run resolves to a milestone."
+      data-testid="unassigned-empty"
+    />
     <table
       v-else
       class="tbl"
@@ -163,12 +167,6 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
   max-width: 68ch;
-}
-.empty {
-  margin: 0;
-  padding: var(--tor-space-4) 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
 }
 .tbl {
   width: 100%;
