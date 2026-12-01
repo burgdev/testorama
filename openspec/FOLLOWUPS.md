@@ -2717,3 +2717,10 @@ wave 1 on Z1 and Z2 now that L2 and L4 have left them (two lanes, the
 product files before the test files within a file); mechanical wave 2
 on Z3 and Z4 after (two lanes at a time); then gosec's wave 1 (L5),
 then each class's later zones as the earlier classes leave them.
+
+RESOURCES' WAVE 1 STARTED (2026-12-01, 21:30) under the master's note
+of 21:25 on its task 1 (5f0a89b3): Z1 the nine product files
+(3ef9b2d3), Z2 the forty-nine test files with the two suites' request
+helpers first (06ffa903), each reconciling the born JSON with its own
+on a tree three landings past it; mechanical's wave 2 (Z3 and Z4)
+waits for these two. Two heavy lanes, the box free.
