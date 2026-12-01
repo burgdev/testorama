@@ -99,7 +99,23 @@ and is better described.
       each in its own worktree). THE START (design 5, THE BOX): this
       wave starts when the master's note on this task names the moment
       it starts, no reading of the fixture and no measurement holding the
-      box; until then no lane starts, not even an inner loop. ZONE Z1 (11 findings, 9 files):
+      box; until then no lane starts, not even an inner loop. (THE MASTER'S
+      NOTE, 2026-12-01 17:30: WAVE 1's Z2 STARTS NOW, Z1 WAITS: the
+      context class's wave 1 (L4) ran first on Z1 out of the classes'
+      order, the lane gate's red key being its own (its preamble's note
+      and FOLLOWUPS 2026-12-01), and mechanical's Z1 lane starts when
+      that wave has LANDED, rebased on it (the four routes files and
+      tus.go shared); Z2's test files share no file with it or with any
+      open lane. THE BOX IS FREE: the race battery's measurement landed
+      2026-11-30, the template fixture's readings have not begun, no
+      lane holds a slot. ONE FACT FOR THE READING: the born JSON
+      (`flg-R4.json`, 2026-11-29) predates the env planes' landing
+      (`5139e546`, 2026-12-01), which adopted 33 server constructions
+      across 24 test files of this package; the lane reads the born
+      JSON, then its OWN JSON on the current tree, and reconciles the
+      two by file and line in its record; `just lint` at HEAD names one
+      key above the baseline only, `internal/server contextcheck`, the
+      context class's residue, not this class's.) ZONE Z1 (11 findings, 9 files):
       `routes_snapshot.go` 2, `routes_reports.go` 2, `handlers.go`,
       `routes_remoteimport.go`, `tus.go`, `routes_oidc.go` (`sameOrigin`: the superseded
       origin check, deleted with its comment, a call never restored),
