@@ -2478,3 +2478,53 @@ web dist and the script had installed the web without building it,
 every page empty; built, every journey green. THE DEMO REBUILT for the
 train and the env planes (the second stop-then-swap of the day), its
 version in the line after this entry.
+
+## The context class's wave 1 and the lint program (2026-12-01, 17:20)
+
+FIX-LINT-CONTEXT TASK 1 (Z1, internal/server; the record
+`_work/briefs/impl-lint-context-1.report.md`; clone `0cc03994` on
+24420fc5, 11 files, +468 / -71): the count 18 at HEAD (the spec's 16
+and the master's 2); SEVENTEEN PAID, the key `internal/server
+contextcheck` 16 to 1, the committed baseline file untouched (M-C7):
+nine threads (the detach's `WithTimeout(WithoutCancel(ctx), 30s)`,
+buildPluginViews, the OIDC fail closure, tusd's Enabled and Handle,
+the org-URL middleware's one derivation, the export job's
+WithoutCancel(r.Context()) with the hand-attached principal gone, the
+viewer gate's signature so the thread is made visible, the notify
+dispatcher's premise corrected and drained under a bounded detached
+context), the design's two stored-lifetime suppressions, the :954
+suppression naming the lifetime with its residue carried to Z4 (the
+closure is internal/query's); the :1270 chain LEFT VISIBLE (the key's
+last 1): its drop is breakerClose's Background() in
+internal/triage/breaker.go:137, zone Z5's, no truthful suppression,
+the thread named for task 6. THREE TESTS red-first
+(`context_threads_test.go`: the export job's detach M-C2 and M-C3, the
+views' query M-C4, the viewer gate's cancellation) with their mutants
+red. THE REVIEWS: the sonnet review of the tests FIX-FIRST on one item
+(the gate test's value legs pass under any derivation, the gate
+stamping principal and org itself: a probe-value leg owed) and one
+optional bound on a wait, the fix round running (3025bdb9); the opus
+review of the product files' first turn ended waiting on background
+logs (040b07ac, its partial finding: the two cleanup detaches the lane
+introduced are unpinned), re-dispatched fresh and synchronous
+(3d8c9240). A DEVIATION RECORDED in the change's preamble: this wave
+started before L2's and L3's lanes on Z1 (the classes visit a zone in
+the order L2 mechanical, L3 resources, L4 context, L5 gosec), because
+the gate's red key was this class's own; the one-owner law kept, the
+box free; mechanical's and resources' Z1 lanes rebase on this landing.
+
+THE LINT PROGRAM, from the four designs (section 5 of each): two zones
+at a time, file-disjoint, a zone holding one lane of any class at a
+time, the classes visiting each zone in the order L2, L3, L4, L5; THE
+BOX a standing condition (no lane while a measurement or the template
+fixture's readings hold it; the race battery's measurement landed, the
+fixture's readings not begun); the master names each wave's start in
+its task's note. The Z1 overlaps: tus.go in all four classes; gosec and
+resources share five files; mechanical and the context wave share the
+four routes files. THE ORDER FROM HERE: context Z1 lands (reviews
+pending) → mechanical wave 1 (Z1 and Z2, two lanes, rebased on it) →
+resources wave 1 (Z1 and Z2) → gosec wave 1 (Z1 and Z2) → each class's
+later zones as the earlier classes leave them, two lanes at a time.
+The lane gate's lint leg reads RED until the last class lands on
+internal/server; until then the Go lanes read their gate with the
+context key's residue named.
