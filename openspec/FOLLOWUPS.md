@@ -2562,3 +2562,31 @@ the current tree (the env planes' landing having edited 24 of the
 package's test files since); Z1 waits for the context wave's landing;
 the box free. The lane gate's lint leg stays red until the context
 residue and this class's keys are paid.
+
+## The context wave's verdicts at 18:00 (2026-12-01): the tests approved, the product FIX-FIRST on one pin
+
+THE TEST FOLD's sonnet re-review (04298e40; the record
+`_work/briefs/code-review-lint-context-1-tests.round2.md`) APPROVED:
+every mutant red where the fold said, the probe and cancellation legs
+catching different faults (an extra mutant keeping the values but
+dropping the cancellation red only at :166), the lane's recorded
+decision ruled sound, both guards committed. THE OPUS PRODUCT REVIEW
+of record (4072ac28, synchronous; the record
+`_work/briefs/code-review-lint-context-1-product.round1.md`): every
+ruling APPROVED as written except item 8, FIX-FIRST: the two cleanup
+detaches the lane introduced (stopRuntime's and the notify drain's
+`WithTimeout(WithoutCancel(ctx), ...)`) are UNPINNED, and design 3.2's
+THE TEST OF A DETACH (M-C2, M-C3) applies per R-LC-2 site; the
+stopRuntime mutant is a real fault (watchCtx is always dead when
+stopRuntime runs: under the mutant TransformDispatcher.Stop takes its
+ctx.Done() path at once and Host.Stop goes straight to the kill with
+no graceful stop), proven: mutant A passing the lane's whole batch-1
+family (32 tests, ok 285 s), mutant B passing TestNotify* and the
+neighbours (ok 105 s). THE FIX the reviewer prototyped and verified
+(`$HOME/.tmp-ci/rvlc3-pin-prototype.diff`): a `cleanupContext(parent,
+budget)` helper (the no-seam helper design 3.2 names) shared by both
+sites, and `TestCleanupContextDetachesFromParent` (a dead parent with a
+probe value: the value kept, Err nil, the deadline the budget's own,
+the helper's cancel ending it), green ok 1.15 s, two mutants red. THE
+FIX ROUND dispatched (676ecb1d) from the prototype diff; a short opus
+re-confirmation after it, then the landing and mechanical's Z1.
