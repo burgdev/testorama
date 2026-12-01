@@ -2335,3 +2335,55 @@ in the worktree (the live demo's cwd), the stop-then-swap: pid 4086331
 dist and HEAD's binary built, pid 1805547 serving at 8670, healthz 200,
 the title Testorama, the version edge-7358aa41. One more rebuild after
 the env planes land (server-affecting too).
+
+## The two second rounds done (2026-12-01, 14:40): the env planes' hole closed, A1's three P1s landed
+
+THE ENV PLANES' ROUND 2 (`_work/briefs/impl-env-planes.fix2.md`; clone
+`f17ded7b` on `dd58e071`): the detach race closed as the record
+directed, a `lastGen` field set in startPluginRuntime and never
+cleared, the idle watcher reading idle and last together under p.mu and
+waiting `<-last.done` outside both locks before stopAuditDrainer, with
+the interleavings traced (the rebuild parked in the reap, the late
+publish after the guard, the reload turned off, the wedged host); THE
+PIN `TestServerCloseWaitsOutADetachInFlight` red 3 of 3 on the unfixed
+tree at :495, green 9 of 9 after, its two mutants red at :510 and :520;
+A FINDING ABOUT THE PIN ITSELF, recorded: the lane's first draft
+asserted only that Close returns, and the stop-dropped mutant escaped
+because Close gave up at its bound and returned with the drainers
+running; the pin now asserts the plane settles within 2 s of the
+teardown's end, never the bound. The real-host scratch: 3 of 8 Closes
+returning early on the unfixed tree, 0 of 24 after, every Close 1.3 to
+3.3 ms with its row at return. THE CORRECTED ORACLE run:
+`^Test(Plugin|Notify|Detector|ServerClose|Close|Analytics)` ok at 375 s,
+54 PASS across every family (5 Analytics, 1 Close, 7 Notify, 25
+TestPlugin, 9 TestPlugins, 7 ServerClose); `^TestJSDetector` 4 PASS;
+tasks.md's claims resting on the void regex corrected in place. The
+short opus re-confirmation dispatched (ee316c1c); then the landing and
+the demo's second rebuild.
+
+LANE A1'S SECOND ROUND (`_work/briefs/impl-anatomy-a1.fix2.md` and
+`-fix2-full.md`; clone `7a605eb9` on `fd24c119`, 9 files): the title's
+minimum (`--rl-title-min: calc(var(--tor-text-xs) * 8)`, 104 px
+token-built; the title part `flex: 1 0` the minimum, an untitled row
+claiming none; the counts group on its own right-aligned line when it
+cannot fit; measured at 390: 14 titled rows, the smallest title 130; 5
+rows carry their group under the title, two at 85 px where the group is
+wider than the row); every grouped cell a table cell with the flex on
+inner wrappers (measured at 1440: every row's cell lefts equal the
+header's; the heights the flat table's); the multi-key count summing
+the groups' runs ("16 test runs in 4 groups"; the envelope's total is
+the GROUP count under group_by, service.go:97); the P2s (the arrow
+glyph, the gap token, the latest header's second line, the notes at
+the ref x through a shared widest-word sizer `runs/widestVerdict.ts`,
+the palette word for the group value). FIFTEEN mutants red (13 vitest,
+2 journey); the law 94 on the combined tree, the zone slice 352 (the
+one E red at refreshStates:594, the master's string fold at landing);
+the journeys 17 / 17 and listsMobile 1 / 1; the baselines NOT refreshed
+(the strict diff the build stamp alone). THE LANE'S OWN DISCLOSURE: a
+mutant run's `git checkout` reverted four source files mid-run,
+repaired byte-identical from its stash; the code re-review verifies
+the patch against the record. Named for the master: two :deep rules on
+the primitive, interim for P (with the id rule); the 85 px fourth-line
+rows at 390, the opus UI re-review's ruling. Both re-reviews
+dispatched (opus UI ef542c40, sonnet code eea836d7); then the A1 and
+A1b train lands.
