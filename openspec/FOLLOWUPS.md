@@ -3337,3 +3337,46 @@ nothing BLOCKED. THE REVIEWS dispatched, each writing its record to a
 file: the three small (667d2e36, opus), R9b (a9aa654e, opus), the
 autosave fold (33c3e36a, opus), Z6 (1f35727a, sonnet); Z5's (6ee0433b)
 running.
+
+## The rulings' changes into implementation; two reviews back (2026-12-02, 10:50)
+
+THE THREE SMALL SPECS' RE-REVIEW (667d2e36; the record
+`_work/briefs/spec-review-three-small.round2.md`): ALL THREE APPROVED,
+every round-1 item fixed in place and holding against the code; three
+doc-consistency notes passed to the master by grep. THE IMPLEMENTATION
+LANES dispatched (GLM, visible): add-full-server-close (72475f1a: the
+helper and the three planes red-first, the stop path's one deferred
+close with its two pins on TESTORAMA_DB and TESTORAMA_STORAGE, the
+offline listener bind-then-build), fix-api-version-gate (822156bc: the
+regen read line by line, the tests' and the registry's and the docs'
+words), fix-usage-rollup-transaction (b42ad56b: the seam and the pins
+red first, the transaction around the upserts alone).
+
+THE AUTOSAVE FOLD'S OPUS REVIEW (33c3e36a; the record
+`_work/briefs/spec-review-autosave-fold.round1.md`): FIX-FIRST on SIX
+doc items, the fold carrying the owner's word correctly and every
+named surface and pin checked into the tree: the deferral still
+standing in the proposal's four places and one design sentence; THE
+LAW'S "NO SAVE BUTTON" against the letter keeping five create forms'
+Save commits RULED: keeping them is correct (each opens on an explicit
+act and commits one entity whole; Preferences keeps the same kind), a
+scope sentence for all three files and the "written by the lane as a
+ruling" clause struck; NO RULE for when free text saves (the reviewer's:
+on blur or Enter; an invalid value never written, the error at the
+field, the last saved value standing; a refused write keeping the
+user's text; the per-save toast's fate said) and an invalid value; a
+missing pin (COPY.unsaved and COPY.discard); zone F not owning the
+specs the letter has it edit (groupingSettings.spec.ts:410 E's beside F
+in wave 4; caseDescription.spec.ts shared with A2); red-first worded two
+ways. THE FIX ROUND dispatched (5c0a9fa6).
+
+MECHANICAL'S Z6 REVIEW (1f35727a; the record
+`_work/briefs/code-review-lint-mechanical-z6.round1.md`): APPROVED, one
+non-blocking nit (a comment at engine_test.go:842 repeating the
+falsehood the lane fixed on the type's doc: the master folds it at
+landing); every deletion proven, the dead store's removal with its
+never-true guard ruled correct by a scratch call counter. THE R9B
+RE-REVIEW (a9aa654e) mid-work with a REAL FINDING in its own fold:
+turning the switch OFF dismisses suggestions in a way that can
+permanently silence a human's open triage questions; its verdict
+follows. Z5's review (6ee0433b) running.
