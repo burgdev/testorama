@@ -3838,3 +3838,46 @@ plus four P2s: C's second fix round on GLM (d7fe9ec7), then C's sonnet
 code review, then the land. The gosec Z3 and Z4 reviews resumed by
 prompt; resources Z5's sonnet review dispatched (5b47695e). Queued: the
 R9b round 4, A2's opus UI round 2 and sonnet code review.
+
+## The limit again at 23:40; gosec Z4 landed; three fix rounds in (2026-12-02, 23:45)
+
+GOSEC Z4 LANDED (c088ff1d, its note fafcb982; the review
+`_work/briefs/code-review-lint-gosec-z4.round1.md` APPROVED, two
+non-blocking notes). THE R9B ROUND 4 (8ce18715; the record
+`_work/briefs/spec-review-plugin-supplied-rules.round4.md`): FIX-FIRST
+on ONE item (leg 2 of `TestPluginRuleOverrideVerbsNeverReachAMergedRow`
+not red under the mutant the spec named: the shared helper widened
+makes leg 1 fail so X stays gate-less and the DELETE answers 409; leg
+2's mutant is the widening at the DELETE's call alone; leg 1 drives two
+pairs in turn), everything else sound (the MISS and ATTACHED split
+checked against the code; A9 once); FOLDED at the commit above; the
+opus round 5 owed.
+
+GOSEC Z3's FIX ROUND IN (abefb160 at 66650b0c on 5151ef06: the note's
+split 97/44/3, the test immune to the ambient config dir (`t.Setenv`
+first; red at HEAD's config.go, green after, also green beside a broken
+`TESTORAMA_CONFIG_DIR`), the two comments corrected (a lost stdout is
+ENOSPC or EIO; a closed pipe on fd 1 ends the process by SIGPIPE);
+named, left: `full/groups.go:401` carries the same prose, the resources
+class's). RESOURCES Z5's FIX ROUND IN (4ae428fb at e3136071, the note
+ba0a5d49, on 5151ef06: `subject_runs.go:167-168` the probe row's rows
+released before the reads below; THE PIN
+`TestSubjectRunsProbeRowReleasesReadConn` RED (`a full page (the probe
+row's break) starved its own follow-up reads: run properties: context
+deadline exceeded`, 35.9 s) and GREEN (10.3 s, count=3 23.3 s); a
+nuance the lane found and pinned: `SetMaxOpenConns` leaves already-idle
+connections alone, so the pin's helper drains the idle list to exactly
+one or the cap alone is vacuous).
+
+THE FIVE-HOUR LIMIT cut C's sonnet code review (cb0088aa) and the
+resources Z5 re-read (954d1ac2) at 23:40; it resets at midnight. The
+lint-cache implementation's review (fd46bc3c) and the gosec Z3 re-read
+(4875050e) were still running. The queue after midnight: those two
+resumed by prompt; the lint-cache LANDING with the ONE fresh `write`
+(the lane reads 1480 findings in 119 keys at HEAD plus its edits, red on
+49 keys: the three named and 46 from the deferred landings of mechanical
+waves 3 and 4, resources Z6 and gosec Z4: every line of that write must
+be one of the three or a DOWNWARD lowering of a landed wave's key, the
+master guards it against the four lanes' copies); then resources Z5's
+and gosec Z3's landings; the R9b round 5; A2's opus UI round 2 and
+sonnet code review.
