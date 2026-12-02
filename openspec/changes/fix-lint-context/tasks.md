@@ -642,6 +642,20 @@ backticks, and is better described.
       zone's. No Go battery, no race slot, no `pkill`, no `pgrep`.)
 
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
+
+      STARTED (2026-12-03, the master): mechanical's and resources' Z5
+      and Z6 on the tree (3064a196, 75111c36, 30c9c974; the order law
+      kept); two lanes on GLM, visible, in their own clones on
+      2c445619. The lanes read their class findings on a FRESH linter
+      cache (the gate does so itself since f0cf01dc); note the R-S1
+      routing in the ledger: `TestQueriesRebindSweep` reads five query
+      sites in `internal/triage` (`fpolicy_read.go:268`, `:270`,
+      `jsdetector_service.go:166`, `:170`, `:174`) as dynamic and not
+      Rebound: the Z5 lane reads them FIRST and says in its report
+      whether each is a real Postgres hazard or the sweep's reader
+      missing a hoisted literal (fixing nothing outside its class). The
+      reports owed at `_work/briefs/impl-lint-context-z5.report.md` and
+      `impl-lint-context-z6.report.md`.
       (48 findings, 13 files): the two helpers take `ctx` first
       (`triageRow`, `emit`), the 43 call sites pass theirs (ten files;
       the counts in design 3.1), `breaker.go:82` (a thread),

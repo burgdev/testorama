@@ -1730,6 +1730,11 @@ backticks, and is better described.
       before the re-review.
 
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 308 findings, 99 files; the
+
+      STARTED (2026-12-03, the master): mechanical's Z7 on the tree
+      (76ecc458); one lane on GLM, visible, in its own clone on
+      2c445619. The report owed at
+      `_work/briefs/impl-lint-resources-z7.report.md`.
       largest zone, one lane; it starts when L2's Z7 lane has landed).
       THE PRODUCT SITES FIRST: the twelve rollbacks (ten bare on the
       backfills' error paths discarded explicitly with the reason of
