@@ -80,7 +80,7 @@ func (g *stubGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-const whSecret = "whsec_e2e"
+const whSigningKey = "whsec_e2e"
 
 func signedBody(t *testing.T, payload map[string]any) ([]byte, string) {
 	t.Helper()
@@ -88,7 +88,7 @@ func signedBody(t *testing.T, payload map[string]any) ([]byte, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mac := hmac.New(sha256.New, []byte(whSecret))
+	mac := hmac.New(sha256.New, []byte(whSigningKey))
 	mac.Write(raw)
 	return raw, "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
@@ -208,7 +208,7 @@ func (e *trackerEnv) writeTrackersYAML(t *testing.T, yaml string) {
 	if e.dir == "" {
 		t.Fatal("env has no config dir")
 	}
-	if err := os.WriteFile(filepath.Join(e.dir, "trackers.yaml"), []byte(yaml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(e.dir, "trackers.yaml"), []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -325,7 +325,7 @@ func TestTrackerConfigLayeringE2E(t *testing.T) {
   type: github
   repo: acme/app
   token: ghp_topsecret
-  webhook_secret: `+whSecret+`
+  webhook_secret: `+whSigningKey+`
   issue_title: "[{defect.category}] {defect.title} (locked)"
 `)
 
@@ -427,7 +427,7 @@ func TestDefectTrackerRoundTripE2E(t *testing.T) {
   base_url: `+stubTS.URL+`
   repo: acme/app
   token: ghp_topsecret
-  webhook_secret: `+whSecret+`
+  webhook_secret: `+whSigningKey+`
   issue_title: "[{defect.category}] {defect.title}"
 `)
 
@@ -638,7 +638,7 @@ func TestTrackerWebhookFloodGuardE2E(t *testing.T) {
 - name: locked-gh
   type: github
   repo: acme/app
-  webhook_secret: `+whSecret+"\n")
+  webhook_secret: `+whSigningKey+"\n")
 
 	// Unmapped-issue close payloads: 200 applied=false, no side effects —
 	// cheap, legal deliveries for the flood.
@@ -695,7 +695,7 @@ func TestTrackerScopeEnforcementE2E(t *testing.T) {
 - name: locked-gh
   type: github
   repo: acme/app
-  webhook_secret: `+whSecret+`
+  webhook_secret: `+whSigningKey+`
 `)
 
 	mint := func(name string, scopes ...string) string {

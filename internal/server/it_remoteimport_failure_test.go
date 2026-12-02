@@ -46,7 +46,7 @@ func failingAfterSource(t *testing.T, dir string, failAfter int64) (*httptest.Se
 	var healed atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() { //nolint:gosec // G703: the test's own fixture server: r.URL.Path is confined under the fixture dir by the leading-slash Clean join, and its only client is the server under test fetching the fixture's own listing (fix-lint-gosec, R-LG-4)
 			if strings.HasSuffix(p, "-result.json") && !healed.Load() {
 				if n := atomic.AddInt64(&bodyFetches, 1); n > failAfter && healed.CompareAndSwap(false, true) {
 					// the mid-stream break: one NON-transient failure, then
@@ -56,7 +56,7 @@ func failingAfterSource(t *testing.T, dir string, failAfter int64) (*httptest.Se
 					return
 				}
 			}
-			http.ServeFile(w, r, p)
+			http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own fixture server: r.URL.Path is confined under the fixture dir by the leading-slash Clean join, and its only client is the server under test fetching the fixture's own listing (fix-lint-gosec, R-LG-4)
 			return
 		}
 		entries, err := os.ReadDir(p)

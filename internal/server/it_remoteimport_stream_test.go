@@ -30,13 +30,13 @@ import (
 // with the importfmt package's own generator by content shape).
 func genImportResultsDir(t *testing.T, dir string, n int) {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < n; i++ {
 		body := fmt.Sprintf(`{"uuid":"uid-%04d","name":"case %d","status":"passed","start":%d,"stop":%d,"labels":[{"name":"suite","value":"gen"}]}`,
 			i, i, 1700000000000+i, 1700000001000+i)
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("uid-%04d-result.json", i)), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("uid-%04d-result.json", i)), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,11 +50,11 @@ func listingSource(t *testing.T, dir string) (*httptest.Server, *int64) {
 	var bodyFetches int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() { //nolint:gosec // G703: the test's own fixture server: r.URL.Path is confined under the fixture dir by the leading-slash Clean join, and its only client is the server under test fetching the fixture's own listing (fix-lint-gosec, R-LG-4)
 			if strings.HasSuffix(p, "-result.json") {
 				atomic.AddInt64(&bodyFetches, 1)
 			}
-			http.ServeFile(w, r, p)
+			http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own fixture server: r.URL.Path is confined under the fixture dir by the leading-slash Clean join, and its only client is the server under test fetching the fixture's own listing (fix-lint-gosec, R-LG-4)
 			return
 		}
 		entries, err := os.ReadDir(p)
@@ -245,7 +245,7 @@ func TestRemoteImportStreamingZipBoundedDisk(t *testing.T) {
 	zw := zip.NewWriter(&buf)
 	for i := 0; i < 6; i++ {
 		name := fmt.Sprintf("allure-results/uid-%04d-result.json", i)
-		body, _ := os.ReadFile(filepath.Join(dir, fmt.Sprintf("uid-%04d-result.json", i)))
+		body, _ := os.ReadFile(filepath.Join(dir, fmt.Sprintf("uid-%04d-result.json", i))) //nolint:gosec // G304: the test's own generated fixture, a file genImportResultsDir wrote under t.TempDir() (fix-lint-gosec, R-LG-4)
 		w, cerr := zw.Create(name)
 		if cerr != nil {
 			t.Fatal(cerr)

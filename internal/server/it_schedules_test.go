@@ -72,7 +72,7 @@ func TestSchedulesCRUDHTTP(t *testing.T) {
 	}
 
 	// validation matrix → 400 with honest codes.
-	bad := map[string]string{
+	bad := map[string]string{ //nolint:gosec // G101: gosec reads the "url userinfo" case's https://u:p@x.test/ as a password in a URL: the hostile input the validator must refuse with a 400, a fixture and not a credential (fix-lint-gosec, R-LG-9)
 		"both cadences":   `{"name":"x","cron":"* * * * *","every":"1h","action":{"type":"import","url":"https://x.test/"}}`,
 		"no cadence":      `{"name":"x","action":{"type":"import","url":"https://x.test/"}}`,
 		"bad cron":        `{"name":"x","cron":"99 * * * *","action":{"type":"import","url":"https://x.test/"}}`,

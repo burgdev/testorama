@@ -55,7 +55,7 @@ func TestMilestoneFieldCutPinned(t *testing.T) {
 	// Every supported version's golden pins BOTH wire legs.
 	for _, code := range reg.Codes() {
 		path := gateGoldenPath(code)
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own golden file: gateGoldenPath's constant testdata path per supported version (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Errorf("version %s: golden missing (%s): %v — the fixture gate needs it; regenerate with -update-golden", code, path, err)
 			continue

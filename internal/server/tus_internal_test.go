@@ -112,7 +112,7 @@ func TestTusSweepStaged(t *testing.T) {
 
 	write := func(name string, at time.Time) {
 		fp := filepath.Join(dir, name)
-		if err := os.WriteFile(fp, []byte("x"), 0o644); err != nil {
+		if err := os.WriteFile(fp, []byte("x"), 0o600); err != nil {
 			t.Fatalf("write %s: %v", fp, err)
 		}
 		if err := os.Chtimes(fp, at, at); err != nil {
@@ -447,13 +447,13 @@ func TestTusRecoverableUploadScan(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, id+".info"), raw, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, id+".info"), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	writeData := func(id string, n int) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, id), make([]byte, n), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, id), make([]byte, n), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -523,7 +523,7 @@ func TestTusRecoverableUploadScan(t *testing.T) {
 	}
 
 	// Corrupt .info: skipped loudly, no panic.
-	if err := os.WriteFile(filepath.Join(dir, "corrupt1.info"), []byte("{not json"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "corrupt1.info"), []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if info, why := recoverableUpload(dir, "corrupt1"); info != nil || !strings.Contains(why, "corrupt") {

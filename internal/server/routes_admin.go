@@ -375,7 +375,7 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 	})
 	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(out)
+	_, _ = w.Write(out) //nolint:gosec // G705: the config export, a YAML document (config.ExportYAML's line template over the effective config, secrets never exported) served as application/yaml; charset=utf-8 under the securityHeaders nosniff baseline: a data document a browser never renders as HTML (fix-lint-gosec, R-LG-8)
 }
 
 func (s *Server) handleConfigStatus(w http.ResponseWriter, r *http.Request) {

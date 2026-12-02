@@ -625,7 +625,7 @@ func compareGate(got, want map[string]*gateResp) []string {
 // of the DeepEqual carry identical Go types.
 func loadGateGolden(t *testing.T, path string) map[string]*gateResp {
 	t.Helper()
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own golden file: the path gateGoldenPath builds under this package's testdata (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("read golden %s: %v", path, err)
 	}
@@ -699,10 +699,10 @@ func TestAPIVersionFixtureGate(t *testing.T) {
 				if err := enc.Encode(doc); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: the repository's testdata directory, created by -update-golden: 0755 is the tree's directory mode (fix-lint-gosec, R-LG-3)
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+				if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: a golden file committed to the tree, written by -update-golden: 0644 is the repository's file mode (fix-lint-gosec, R-LG-3)
 					t.Fatal(err)
 				}
 				t.Logf("golden updated: %s", path)

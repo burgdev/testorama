@@ -29,7 +29,7 @@ import (
 	"github.com/burgdev/testorama/internal/storage"
 )
 
-const adminToken = "tor_admin_integration_token_0123456789abcdef"
+const adminToken = "tor_admin_integration_token_0123456789abcdef" //nolint:gosec // G101: a fixture credential for the local test server this package starts, never deployed (fix-lint-gosec, R-LG-9)
 
 // newAuthEnv boots a full server in keys mode with a fixed admin token
 // (no bootstrap print) and a stable key pepper.
@@ -389,7 +389,7 @@ func TestResolutionOrderMatrixWithKeyPins(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				rr.Body.Close()
+				defer rr.Body.Close() // the loop returns right after: the defer runs at once
 				return
 			}
 		}
@@ -444,7 +444,7 @@ func TestResolutionOrderMatrixWithKeyPins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest || resp.Header.Get("Supported-Versions") == "" {
 		t.Fatalf("unknown version = %d", resp.StatusCode)
 	}
@@ -556,7 +556,7 @@ func TestSettingsSecretWriteOnlyIntegration(t *testing.T) {
 // the test.
 func writeTestConfig(t *testing.T, dir, content string) {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatalf("mkdir %s: %v", dir, err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "testorama.yaml"), []byte(content), 0o600); err != nil {
@@ -650,7 +650,7 @@ func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("hot-reloaded 1MB cap not enforced: %d", resp.StatusCode)
 	}
@@ -673,7 +673,7 @@ func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp2.Body.Close()
+	defer resp2.Body.Close()
 	if resp2.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("last-good cap lost after invalid reload: %d", resp2.StatusCode)
 	}

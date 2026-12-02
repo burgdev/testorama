@@ -630,7 +630,7 @@ func (s *Server) fireScheduleImport(ctx context.Context, sc *schedule.Schedule) 
 	// The run rides the same stored lifetime as the registration above
 	// (s.imports.ctx, the server's root; the bare fallback when no root is
 	// set is gosec G118's, its own class), never the fire's.
-	go func() { //nolint:contextcheck // a job's context is a stored lifetime, never request-derived: the registry owns the loop's cancel (ops.Registry.EnsureJob)
+	go func() { //nolint:contextcheck,gosec // a job's context is a stored lifetime, never request-derived: the registry owns the loop's cancel (ops.Registry.EnsureJob); G118: the run's context is the server's root (s.imports.ctx), the background fallback a lifetime the registry's job owns under its lease and heartbeat (fix-lint-gosec, R-LG-8)
 		jctx := s.imports.ctx
 		if jctx == nil {
 			jctx = context.Background()

@@ -962,7 +962,7 @@ func (s *Server) decodeMultipart(w http.ResponseWriter, r *http.Request, form *f
 		} else {
 			// Form fields ride along (testrun_ref, title).
 			val, err := io.ReadAll(io.LimitReader(part, 1<<20))
-			part.Close()
+			_ = part.Close() // a read-side close inside the loop: a broken stream surfaces at the next NextPart (fix-lint-resources, R-LR-1)
 			if err == nil {
 				switch strings.ToLower(name) {
 				case "testrun_ref", "external_ref":
@@ -982,7 +982,7 @@ func (s *Server) decodeMultipart(w http.ResponseWriter, r *http.Request, form *f
 			continue
 		}
 		content, err := io.ReadAll(io.LimitReader(part, s.cfg.Limits.MaxFileBytes+1))
-		part.Close()
+		_ = part.Close() // a read-side close inside the loop: a broken stream surfaces at the next NextPart (fix-lint-resources, R-LR-1)
 		if err != nil {
 			var maxBytes *http.MaxBytesError
 			if errors.As(err, &maxBytes) {
@@ -1026,8 +1026,11 @@ func (s *Server) decodeZip(w http.ResponseWriter, r *http.Request) ([]ingest.Fil
 		}
 		name := sanitizeUploadName(f.Name)
 		// Zip guards (spec 02): no ../, no absolute paths (sanitize), zip-bomb
-		// guard - total uncompressed ≤ factor × body cap.
-		if int64(f.UncompressedSize64) > s.cfg.Limits.MaxFileBytes {
+		// guard - total uncompressed ≤ factor × body cap. The claimed size
+		// is compared in uint64: through int64 a claim above MaxInt64
+		// turned negative and passed the cap (the cap itself is positive:
+		// config.applyEnv refuses a non-positive limit; fix-lint-gosec, R-LG-1).
+		if f.UncompressedSize64 > uint64(s.cfg.Limits.MaxFileBytes) { //nolint:gosec // G115: the cap is positive by construction (config.applyEnv refuses a non-positive upload limit on every load path), so the widening cannot wrap (fix-lint-gosec, R-LG-1)
 			s.writeJSON(w, 413, &ingest.APIError{
 				Status: 413, Code: "file-too-large",
 				Message: fmt.Sprintf("%s exceeds per-file limit", name)})
@@ -1039,7 +1042,7 @@ func (s *Server) decodeZip(w http.ResponseWriter, r *http.Request) ([]ingest.Fil
 			return nil, false
 		}
 		content, err := io.ReadAll(io.LimitReader(rc, s.cfg.Limits.MaxFileBytes+1))
-		rc.Close()
+		_ = rc.Close() // a read-side close inside the loop: a defer would hold every entry open until the function returns (fix-lint-resources, R-LR-1)
 		if err != nil {
 			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-zip", Message: err.Error()})
 			return nil, false

@@ -471,7 +471,7 @@ func extractUIPaths(t *testing.T, root string) []uiUse {
 		default:
 			return nil
 		}
-		raw, rerr := os.ReadFile(path)
+		raw, rerr := os.ReadFile(path) //nolint:gosec // G304: the test's own path, a file of the repository's web sources it walks; G122: the walked path of the test's own WalkDir over a directory no network client writes (fix-lint-gosec, R-LG-4, R-LG-5)
 		if rerr != nil {
 			return rerr
 		}

@@ -240,7 +240,7 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 	// do not), scoped to the flow's own paths, 10-minute life. The
 	// callback requires parameter == cookie == a live store entry — the
 	// state-fixation guard.
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is conditional by design: set whenever the externally visible scheme is https (oidcSecure: the operator's base_url when set, else the request's own TLS), off only for the http development mode; HttpOnly and SameSite=Lax are set (fix-lint-gosec, R-LG-8)
 		Name: auth.OIDCStateCookie, Value: login.State, Path: "/api/v1/auth/oidc",
 		MaxAge: oidcStateTTLSeconds, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: s.oidcSecure(r),
@@ -262,13 +262,17 @@ func (s *Server) oidcFinish(w http.ResponseWriter, r *http.Request, outcome stri
 		}
 	}
 	// The state cookie is single-use and the flow is over either way.
-	// DELETION cookie (MaxAge: -1, empty value): the Secure-parity
-	// follow-up for clears is tracked in add-security-gates; HttpOnly
-	// is set, the value carries nothing (semgrep triage).
+	// DELETION cookie (MaxAge: -1, empty value) with the SAME conditional
+	// Secure as the state cookie above (the parity follow-up add-security-gates
+	// tracked, closed by fix-lint-gosec: an https response never sets a
+	// cookie without Secure, and the http development mode keeps it off,
+	// since a browser refuses a Secure cookie from an http origin);
+	// HttpOnly is set, the value carries nothing (semgrep triage).
 	// nosemgrep: go-http-cookie-flags
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is the state cookie's own conditional by design (oidcSecure), the parity the comment above names (fix-lint-gosec, R-LG-8)
 		Name: auth.OIDCStateCookie, Value: "", Path: "/api/v1/auth/oidc",
 		MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: s.oidcSecure(r),
 	})
 	http.Redirect(w, r, "/login?"+q.Encode(), http.StatusFound)
 }

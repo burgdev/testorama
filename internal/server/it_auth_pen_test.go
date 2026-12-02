@@ -112,7 +112,7 @@ func TestSSEStarShapesAllowedForUnrestrictedPrincipalsIntegration(t *testing.T) 
 			status, ctype := resp.StatusCode, resp.Header.Get("Content-Type")
 			buf := make([]byte, 16)
 			n, _ := resp.Body.Read(buf)
-			resp.Body.Close()
+			_ = resp.Body.Close() // closed inside the loop: a defer would hold every iteration's body open until the test returns; the body was read for the assertion, the close's error has no meaning
 			if status != http.StatusOK || !strings.Contains(ctype, "text/event-stream") || n == 0 {
 				t.Errorf("unrestricted principal on %s = %d %q (bytes %d), want 200 event-stream", q, status, ctype, n)
 			}
@@ -139,7 +139,7 @@ func penSubscribe(t *testing.T, ts *httptest.Server, client *http.Client, path, 
 		t.Fatal(err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		_ = resp.Body.Close() // the failure path: on the success path the body goes to the reader goroutine below, so the close cannot be deferred; the error has no meaning
 		t.Fatalf("subscribe %s = %d, want 200", path, resp.StatusCode)
 	}
 	frames := make(chan penFrame, 256)
@@ -427,7 +427,7 @@ func TestAdminTokenCorruptDigestReMintsIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != 401 {
 		t.Fatalf("post-repair admin surface = %d, want 401 for unknown tokens", resp.StatusCode)
 	}
@@ -438,7 +438,7 @@ func TestAdminTokenCorruptDigestReMintsIntegration(t *testing.T) {
 func TestConfigExportRedactsDSNCredentialsIntegration(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "testorama.yaml"),
@@ -448,7 +448,7 @@ func TestConfigExportRedactsDSNCredentialsIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil)
 	st, _ := storage.NewFS(filepath.Join(dir, "objects"))
 	svc := ingest.NewService(e.dbh, st, ingest.Options{AutoCreateProjects: true})
-	cfg := &config.Config{
+	cfg := &config.Config{ //nolint:gosec // G101: the redaction test's fixture: a DSN with a password and a storage URL with a secret key, which the export must redact; never deployed (fix-lint-gosec, R-LG-9)
 		Addr:         ":0",
 		DBURL:        "postgres://testorama:dsn-supersecret@db.internal:5432/testorama",
 		StorageURL:   "s3://reports?region=eu-west-1&secret_key=STORAGEKEYEXAMPLE",

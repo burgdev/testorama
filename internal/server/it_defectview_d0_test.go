@@ -63,7 +63,7 @@ func (e *triageEnv) d0Snapshot(t *testing.T) map[string]string {
 // d0Checksum folds every column of every row into one sha256 digest.
 func (e *triageEnv) d0Checksum(t *testing.T, table, order string) string {
 	t.Helper()
-	rows, err := e.dbh.Read.Query(`SELECT * FROM ` + table + ` ORDER BY ` + order)
+	rows, err := e.dbh.Read.Query(`SELECT * FROM ` + table + ` ORDER BY ` + order) //nolint:gosec // G202: the table and the order clause come from this test's own callers, a constant list of table names and column lists (fix-lint-gosec, R-LG-7)
 	if err != nil {
 		t.Fatalf("checksum %s: %v", table, err)
 	}

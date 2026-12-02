@@ -637,8 +637,8 @@ func TestTriageMuteExpiryAutoLifts(t *testing.T) {
 	// (the raw DELETE it replaced wrote none).
 	eventually(t, "expiry lift history in the triage log", func() bool {
 		var n int64
-		q := fmt.Sprintf("SELECT COUNT(*) FROM triage WHERE note LIKE 'mute expired (case %s)%%'", caseID)
-		if err := e.dbh.Read.QueryRowContext(context.Background(), q).Scan(&n); err != nil {
+		q := e.dbh.Rebind("SELECT COUNT(*) FROM triage WHERE note LIKE ?")
+		if err := e.dbh.Read.QueryRowContext(context.Background(), q, "mute expired (case "+caseID+")%").Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n == 1
@@ -754,7 +754,7 @@ func TestTriagePrefillLinksCarryMarkers(t *testing.T) {
 
 func writeFileT(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

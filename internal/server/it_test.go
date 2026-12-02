@@ -115,7 +115,7 @@ func allureFixture(t *testing.T) map[string][]byte {
 
 func junitFixture(t *testing.T, name string) map[string][]byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "ingest", "testdata", "junit", name))
+	data, err := os.ReadFile(filepath.Join("..", "ingest", "testdata", "junit", name)) //nolint:gosec // G304: the test's own committed junit fixture, a file name the caller passes under internal/ingest/testdata (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("read junit fixture: %v", err)
 	}
@@ -133,7 +133,7 @@ func loadDir(t *testing.T, dir string) map[string][]byte {
 		if e.IsDir() {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		data, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // G304: the test's own fixture directory the caller names, a child name from ReadDir (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("read %s: %v", e.Name(), err)
 		}

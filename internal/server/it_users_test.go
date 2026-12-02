@@ -378,7 +378,7 @@ func TestLoginRefusesInNoneMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("login in none mode = %d, want 503", resp.StatusCode)
 	}

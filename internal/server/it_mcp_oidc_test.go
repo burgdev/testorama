@@ -214,8 +214,8 @@ func TestMCPOIDCBearerHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(raw), `"serverInfo"`) {
 		t.Fatalf("initialize = %d: %s", resp.StatusCode, raw)
 	}
@@ -271,8 +271,8 @@ func TestMCPOIDCMissingAndInvalidTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("missing token = %d, want 401", resp.StatusCode)
 	}
@@ -300,8 +300,8 @@ func TestMCPOIDCMissingAndInvalidTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	raw, _ = io.ReadAll(resp.Body)
-	resp.Body.Close()
 	chal = resp.Header.Get("WWW-Authenticate")
 	if !strings.Contains(chal, `error="invalid_token"`) {
 		t.Fatalf("invalid-token challenge = %q, want RFC 6750 invalid_token", chal)

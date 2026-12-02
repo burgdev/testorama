@@ -242,16 +242,16 @@ func TestResultDocumentWireGolden(t *testing.T) {
 	got := canonicalJSON(t, body)
 	path := filepath.Join("testdata", "result-document.golden.json")
 	if *updateGolden {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: the repository's testdata directory, created by -update-golden: 0755 is the tree's directory mode (fix-lint-gosec, R-LG-3)
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, append(got, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(path, append(got, '\n'), 0o644); err != nil { //nolint:gosec // G306: a golden file committed to the tree, written by -update-golden: 0644 is the repository's file mode (fix-lint-gosec, R-LG-3)
 			t.Fatal(err)
 		}
 		t.Logf("golden updated: %s", path)
 		return
 	}
-	want, err := os.ReadFile(path)
+	want, err := os.ReadFile(path) //nolint:gosec // G304: the test's own golden file, a constant testdata path of this package (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("read golden (regenerate with -update-golden): %v", err)
 	}

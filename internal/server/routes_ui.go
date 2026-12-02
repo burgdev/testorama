@@ -260,7 +260,7 @@ func (s *Server) serveUIFile(w http.ResponseWriter, r *http.Request, name string
 	if r.Method == http.MethodHead {
 		return
 	}
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) //nolint:gosec // G705: the embedded UI bundle's own bytes (web.Dist, an embed.FS: only build-time bytes exist behind the name the catch-all resolved; the operator's configured analytics head on index.html), under the suffix allowlist's content type, nosniff and the shell CSP: nothing of the request reaches the body (fix-lint-gosec, R-LG-8)
 }
 
 // injectHead splices tags before the document's </head> (case-insensitive
@@ -422,5 +422,5 @@ overflow-wrap:anywhere;word-break:break-word}
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 	h.Set("Content-Security-Policy", uiBaseCSP)
 	w.WriteHeader(http.StatusNotFound)
-	_, _ = w.Write([]byte(body))
+	_, _ = w.Write([]byte(body)) //nolint:gosec // G705: the 404 page's two request-derived parts (the path, the JSON payload) each pass htmlTextEsc before the template; served as text/html under nosniff, no-store and the shell's uiBaseCSP (fix-lint-gosec, R-LG-8)
 }

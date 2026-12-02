@@ -139,13 +139,13 @@ func bootDetectorEnvTuned(t *testing.T, dir, dbPath string, reuseDB *db.DB, tune
 	y.WriteString("enabled: true\ndir: " + pluginRoot + "\ndefaults:\n  timeout: 2s\n  fail: fail-open\nplugins:\n")
 	for _, sp := range specs {
 		d := filepath.Join(pluginRoot, sp.id)
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o750); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte(detectorPluginManifest(sp.id, sp.slug, sp.role)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(d, "testplugin"), raw, 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(d, "testplugin"), raw, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 			t.Fatal(err)
 		}
 		mode := sp.mode
@@ -203,7 +203,7 @@ func bootDetPluginEnvTuned(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot st
 		t.Fatalf("open storage: %v", err)
 	}
 	cfgDir := filepath.Join(dir, "conf")
-	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfgDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(cfgDir, "plugins.yaml"), []byte(pluginsYAML), 0o600); err != nil {
@@ -455,7 +455,7 @@ func logWALSize(t *testing.T, when, dbPath string) {
 		wal = st.Size()
 	}
 	frames := ""
-	if raw, err := os.ReadFile(dbPath + "-shm"); err == nil && len(raw) >= 20 && binary.LittleEndian.Uint32(raw[0:4]) == 3007000 {
+	if raw, err := os.ReadFile(dbPath + "-shm"); err == nil && len(raw) >= 20 && binary.LittleEndian.Uint32(raw[0:4]) == 3007000 { //nolint:gosec // G304: the test's own SQLite database's shm file, a path under the dir bootDetectorEnv received, the test's temp dir (fix-lint-gosec, R-LG-4)
 		frames = fmt.Sprintf(", %d live frames", binary.LittleEndian.Uint32(raw[16:20]))
 	}
 	t.Logf("sqlite files %s: db %d bytes, wal %d bytes%s", when, db, wal, frames)
@@ -679,7 +679,7 @@ func (e *detEnv) enableType(t *testing.T, project, typ string) {
 func (e *detEnv) editPluginsYAML(t *testing.T, fn func(string) string) {
 	t.Helper()
 	path := filepath.Join(e.cfgDir, "plugins.yaml")
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own path, plugins.yaml under the env's config dir, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}

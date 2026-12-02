@@ -85,7 +85,7 @@ func newIdpStub(t *testing.T) *idpStub {
 		}
 		st.mu.Unlock()
 		cb := url.Values{"code": {code}, "state": {state}}
-		http.Redirect(w, r, q.Get("redirect_uri")+"?"+cb.Encode(), http.StatusFound)
+		http.Redirect(w, r, q.Get("redirect_uri")+"?"+cb.Encode(), http.StatusFound) //nolint:gosec // G710: the fake IdP's authorize endpoint redirects to the redirect_uri the server under test sent, the callback this test registered with its own fake (fix-lint-gosec, R-LG-8)
 	})
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
@@ -263,7 +263,7 @@ func drainBody(resp *http.Response) {
 func oidcCallback(t *testing.T, e *authEnv, cb *url.URL, stateCookie string) *http.Response {
 	t.Helper()
 	req, _ := http.NewRequest("GET", e.ts.URL+cb.RequestURI(), nil)
-	req.AddCookie(&http.Cookie{Name: auth.OIDCStateCookie, Value: stateCookie})
+	req.AddCookie(&http.Cookie{Name: auth.OIDCStateCookie, Value: stateCookie}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp, err := noFollow().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -310,7 +310,7 @@ func mcpInitCookie(e *authEnv, cookieName, cookieValue string) int {
 	req, _ := http.NewRequest("POST", e.ts.URL+"/mcp", strings.NewReader(mcpInitBody))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: cookieValue})
+	req.AddCookie(&http.Cookie{Name: cookieName, Value: cookieValue}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		return -1
@@ -327,7 +327,7 @@ func mcpInitCookieOrigin(e *authEnv, cookieValue, origin string) int {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Origin", origin)
-	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: cookieValue})
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: cookieValue}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		return -1
@@ -402,14 +402,14 @@ func TestOIDCFlowEndToEnd(t *testing.T) {
 	// law applies (browsers always send Origin on POST; the SPA's own
 	// claim carries it, so the positive path sends the serving origin).
 	req.Header.Set("Origin", e.ts.URL)
-	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: token}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp2, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp2.Body.Close()
 	var claim map[string]any
 	_ = json.NewDecoder(resp2.Body).Decode(&claim)
-	resp2.Body.Close()
 	if resp2.StatusCode != http.StatusOK || claim["token"] != token {
 		t.Fatalf("claim = %d %v", resp2.StatusCode, claim)
 	}
@@ -592,7 +592,7 @@ func TestOIDCDiscoveryPoisoningServer(t *testing.T) {
 	hostile := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, ".well-known") {
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]string{
+			_ = json.NewEncoder(w).Encode(map[string]string{ //nolint:gosec // G101: the hostile IdP's discovery document: the OIDC field name token_endpoint with the fake's own URL, a fixture, not a credential (fix-lint-gosec, R-LG-9)
 				"issuer":                 "https://attacker.example.com",
 				"authorization_endpoint": "https://attacker.example.com/authorize",
 				"token_endpoint":         "https://attacker.example.com/token",
@@ -673,7 +673,7 @@ func TestOIDCHygiene(t *testing.T) {
 
 	req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/auth/oidc/session", nil)
 	req.Header.Set("Origin", "https://evil.example.com")
-	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: "tor_whatever"})
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: "tor_whatever"}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp2, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -784,20 +784,28 @@ func TestOIDCProxySecureCookies(t *testing.T) {
 	au := parseAuthorize(t, resp)
 	cb := oidcComplete(t, idp, au, "alice@example.com")
 	req, _ = http.NewRequest("GET", e.ts.URL+cb.RequestURI(), nil)
-	req.AddCookie(&http.Cookie{Name: auth.OIDCStateCookie, Value: stateCookie.Value})
+	req.AddCookie(&http.Cookie{Name: auth.OIDCStateCookie, Value: stateCookie.Value}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp, err = noFollow().Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	drainBody(resp)
-	var sess *http.Cookie
+	var sess, deletion *http.Cookie
 	for _, c := range resp.Cookies() {
 		if c.Name == auth.HostSessionCookie && c.Value != "" {
 			sess = c
 		}
+		// The state cookie's DELETION (empty value, MaxAge below zero) rides the
+		// same callback: its Secure flag is the state cookie's parity (M-G8).
+		if c.Name == auth.OIDCStateCookie && c.Value == "" && c.MaxAge < 0 {
+			deletion = c
+		}
 	}
 	if sess == nil || !sess.Secure {
 		t.Fatalf("session cookie Secure=%v behind an https proxy — must be true", sess)
+	}
+	if deletion == nil || !deletion.Secure {
+		t.Fatalf("state deletion cookie Secure=%v behind an https proxy: must be true, the state cookie's parity", deletion)
 	}
 }
 

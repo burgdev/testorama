@@ -24,7 +24,7 @@ import (
 	"github.com/burgdev/testorama/internal/storage"
 )
 
-const scrapeToken = "tor_metrics_scrape_token_0123456789"
+const scrapeAuth = "tor_metrics_scrape_token_0123456789"
 
 // obsEnv is a dedicated boot (the shared newEnv/authEnv harnesses predate
 // the obs knobs and keep their configs minimal).
@@ -55,7 +55,7 @@ func newObsEnv(t *testing.T, cfg func(*config.Config)) *obsEnv {
 		DBURL:      "sqlite://" + filepath.Join(dir, "test.db"),
 		StorageURL: "fs://" + filepath.Join(dir, "objects"),
 		AuthMode:   config.AuthKeys, AdminToken: adminToken,
-		KeyPepper: "obs-pepper", MetricsToken: scrapeToken,
+		KeyPepper: "obs-pepper", MetricsToken: scrapeAuth,
 		AutoCreateProjects: true, DiskCapRatio: 0.9,
 		Limits: config.Limits{MaxBodyBytes: 1 << 20, MaxFileBytes: 1 << 20,
 			MaxMultipartParts: 100, ZipBombFactor: 10},
@@ -143,7 +143,7 @@ func TestObsMetricsScrapeAuth(t *testing.T) {
 		{"project key denied (cross-project leak)", projectKey, http.StatusUnauthorized, ""},
 		{"garbage token denied", "tor_not_a_real_key_000000000000000000", http.StatusUnauthorized, ""},
 		{"no token denied", "", http.StatusUnauthorized, ""},
-		{"scrape token allowed", scrapeToken, http.StatusOK, "testorama_up"},
+		{"scrape token allowed", scrapeAuth, http.StatusOK, "testorama_up"},
 		{"admin token allowed", adminToken, http.StatusOK, "testorama_up"},
 	}
 	for _, c := range cases {
@@ -220,7 +220,7 @@ func TestObsMetricsCardinalityCapOverHTTP(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		m.IngestResults.Inc("proj", "device-"+string(rune('a'+i)))
 	}
-	status, body := e.get("/metrics", scrapeToken)
+	status, body := e.get("/metrics", scrapeAuth)
 	if status != http.StatusOK {
 		t.Fatalf("scrape = %d", status)
 	}
@@ -315,8 +315,8 @@ func TestObsReadyzStorageFailureInjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("readyz = %d, want 503: %s", resp.StatusCode, truncate(string(body), 300))
 	}
@@ -462,7 +462,7 @@ func TestObsAuditActionsMetric(t *testing.T) {
 	// Minting a key writes an audit row (key.create) — the same action
 	// must surface on the product plane, scrape-visible.
 	e.mintKey(t, `{"name":"ci","projects":["proj"],"scopes":["results:write"]}`)
-	status, body := e.get("/metrics", scrapeToken)
+	status, body := e.get("/metrics", scrapeAuth)
 	if status != http.StatusOK {
 		t.Fatalf("scrape = %d", status)
 	}

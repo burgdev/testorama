@@ -404,7 +404,7 @@ func TestExtLinksTrackerRoundTripAdversarial(t *testing.T) {
   base_url: `+stubTS.URL+`
   repo: acme/app
   token: ghp_extlinks
-  webhook_secret: `+whSecret+`
+  webhook_secret: `+whSigningKey+`
   create_on: invalid
 `)
 	defectID := e.seedDefect(t)

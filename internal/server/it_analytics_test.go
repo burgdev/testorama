@@ -195,13 +195,13 @@ func TestAnalyticsProxyActiveAndForward(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	second, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/analytics/active", nil)
 	second.Header.Set("User-Agent", "testorama-tui/1.0 (linux)")
 	if r, err := e.client.Do(second); err != nil {
 		t.Fatal(err)
 	} else {
-		r.Body.Close()
+		defer r.Body.Close()
 	}
 
 	// A TUI view event through the proxy.
@@ -356,10 +356,10 @@ func newConnCapture(t *testing.T) *connCapture {
 			c.mu.Lock()
 			c.conns++
 			c.mu.Unlock()
-			conn.Close()
+			_ = conn.Close() // a connection the capture listener counts and never reads: the close's error has no meaning
 		}
 	}()
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() { _ = ln.Close() })
 	return c
 }
 

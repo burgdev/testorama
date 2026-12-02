@@ -698,7 +698,7 @@ func pluginDirFingerprint(root string) (string, error) {
 	sort.Strings(names)
 	h := sha256.New()
 	for _, n := range names {
-		manifest, err := os.ReadFile(filepath.Join(root, n, plugin.ManifestFile))
+		manifest, err := os.ReadFile(filepath.Join(root, n, plugin.ManifestFile)) //nolint:gosec // G304: the operator's configuration: root is plugins.yaml's dir (an absolute path validated at load), n a directory entry's own single-segment name, the manifest a constant name (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue // not a plugin directory (the host skips it too)

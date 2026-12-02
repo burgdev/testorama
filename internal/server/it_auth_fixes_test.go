@@ -126,7 +126,7 @@ func TestAdminTokenRotationDigestRoundTripIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		defer resp.Body.Close()
 		return resp.StatusCode
 	}
 	if got := do(rotatedAdminToken); got != http.StatusOK {
@@ -168,7 +168,7 @@ func TestIPRateLimitHammerIntegration(t *testing.T) {
 func TestConfigReloadRejectAlarmIntegration(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "testorama.yaml"),
@@ -203,7 +203,7 @@ func TestConfigReloadRejectAlarmIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		defer resp.Body.Close()
 		return resp.StatusCode
 	}
 

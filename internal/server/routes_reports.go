@@ -1018,7 +1018,7 @@ func (s *Server) serveSynthesized(w http.ResponseWriter, r *http.Request, snap *
 		return
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) //nolint:gosec // G705: the synthesizer's own JSON (json.Marshal output over the run's snapshot: every user string JSON-escaped) served as application/json; charset=utf-8 under the securityHeaders nosniff baseline; no Content-Disposition on this data plane (the attachment download plane serves the stored bytes with attachment and nosniff) (fix-lint-gosec, R-LG-8)
 }
 
 // synthesisProject resolves the project id the synthesis planes key

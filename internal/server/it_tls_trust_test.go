@@ -31,7 +31,7 @@ import (
 func TestTrustedProxiesHotReloadLimiterFollows(t *testing.T) {
 	t.Parallel()
 	cfgDir := t.TempDir()
-	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfgDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	writeYAML := func(body string) {

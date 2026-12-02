@@ -48,7 +48,7 @@ func buildCIFeedbackPlugin(t *testing.T) string {
 			return
 		}
 		out := filepath.Join(dir, "ci-feedback")
-		cmd := exec.Command("go", "build", "-o", out, "./plugins/examples/ci-feedback")
+		cmd := exec.Command("go", "build", "-o", out, "./plugins/examples/ci-feedback") //nolint:gosec // G204: the suite's own command, go build of this repository's plugin into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
 			ciFeedbackBuildErr = fmt.Errorf("build ci-feedback plugin: %w: %s", err, raw)
@@ -163,7 +163,7 @@ func bootCIFeedbackEnv(t *testing.T, sink *ciSink, credentialExtra string) *ciFe
 
 	root := filepath.Join(filepath.Dir(e.cfgDir), "plugins")
 	cifDir := filepath.Join(root, "ci-feedback")
-	if err := os.MkdirAll(cifDir, 0o755); err != nil {
+	if err := os.MkdirAll(cifDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	manifest := `id: testorama.ci-feedback
@@ -187,7 +187,7 @@ subscriptions:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cifDir, "ci-feedback"), raw, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(cifDir, "ci-feedback"), raw, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 

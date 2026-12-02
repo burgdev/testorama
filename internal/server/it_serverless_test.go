@@ -51,10 +51,10 @@ func stageCompletedUpload(t *testing.T, dir, id, filename, project, testRun stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, id+".info"), raw, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, id+".info"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, id), content, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, id), content, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

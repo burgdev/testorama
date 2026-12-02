@@ -100,7 +100,7 @@ backticks, and is better described.
       parenthetical gone; the lifecycle clause); the slice's length
       qualified into an int; the archive gate in design 9.8; the
       linter's presence in the proposal. A fresh opus re-review of both lint folds was taken (2026-11-30, replicated-cerf: FIX-FIRST on six small items, folded; the fallback confirmed the fold; THE OPUS CONFIRMATION OF THE THIRD ROUND, 2026-11-30 09:00: CONTEXT and GOSEC both APPROVED, every item read as folded, no duplicated sentence in either change, the chained letter equal, the spec debt of this change CLOSED.)
-- [ ] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
+- [x] 1. WAVE 1, Z1 WITH Z2 (`internal/server`: Z1 the product files,
       Z2 the test files; design 4.1 and 4.2; two lanes,
       file-disjoint). (THE MASTER'S NOTE, 2026-12-02 00:25: WAVE 1
       STARTS NOW, both zones: L2, L3 and L4 (the context class out of
@@ -156,7 +156,312 @@ backticks, and is better described.
       at the landing); the evidence diff per key with both numbers.
       REVIEW: OPUS on the product files (the G115 and the G705 ruling
       by ruling), sonnet on the test files.
+      (THE Z2 HALF DONE, 2026-12-02 02:20, BY THE Z2 LANE, in its own
+      clone of the branch, HEAD 48571b22 (one ledger commit past the
+      9be80db2 the brief names); the code at 94c28c59 in the clone (the
+      worktree never edited, nothing pushed): 47 test files, 164
+      insertions and 148 deletions, no product file. THE READING BEFORE,
+      on the lane's OWN JSON (`$TMPDIR/fls-issues-before.json`, at
+      48571b22): 154 gosec findings in 47 test files (the born
+      `flg-R4.json`: 203 in 49), RECONCILED by file and line through
+      the diff hunks of the five landings that touched the package's
+      test files since the birth (14241fb0 the usage-view plane,
+      5139e546 the env planes, a0a4b9c9 the context class, 2638c98c
+      mechanical, 817ee904 resources; `fls-z2-reconcile.txt`): STAYED
+      69 (the same line), MOVED 84 (line shifts; every file's tally
+      closed on both sides), GONE 50 (48 G104 and 2 G301, every one
+      removed by 817ee904: the 14 `io.Copy` plus `Close` pairs of
+      `it_oidc_test.go` behind its `drainBody`, the bare `MkdirAll`
+      plus `WriteFile` pairs of `it_auth_test.go` behind its
+      `writeTestConfig`, the `rows.Close()` of `it_metrics_test.go` and
+      `it_snapshot_security_test.go`, the `rj.Write` and `fw.Write` of
+      `it_tus_test.go` behind `writePart`, two lines of
+      `tus_internal_test.go`; `fls-z2-gone-attribution.txt`), NEW 1
+      (the G301 of `writeTestConfig` itself, `it_auth_test.go:559`):
+      203 = 69 + 84 + 50 and 154 = 69 + 84 + 1; two files left the
+      list (`it_metrics_test.go`, `it_snapshot_security_test.go`). By
+      rule on the lane's reading: G104 51, G306 25, G301 22, G304 15,
+      G703 14, G124 10, G101 7, G204 6, G122 1, G201 1, G202 1, G710
+      1. THE FIXES (154 = 87 fixed plus 67 under 59 directives): G104
+      51 in the close form: 39 `defer x.Body.Close()` right after the
+      error check (at the three `it_case_collab_test.go` sites, whose
+      `Do` error the code discards, in the bare close's place after
+      the status check: govet's httpresponse refuses a defer that is
+      the next statement after the `Do`); 6 explicit discards with
+      their reason (inside loops: `it_auth_pen_test.go:115`,
+      `it_mode_none_gate_test.go:166`, `it_tus_test.go:623`; where a
+      defer would be wrong: `penSubscribe` at `it_auth_pen_test.go:142`,
+      the body going to a reader goroutine; the capture listener's
+      accept loop at `it_analytics_test.go:359`; the MCP listening
+      stream at `it_mcp_test.go:209`, closed at once because it stays
+      open server-side and a defer would hold it through the
+      full-client flow); 2 in `t.Cleanup` closures (`_ = ln.Close()`,
+      `_ = d.Close()`), 1 in the `once` closure (`sseReader.close`),
+      3 CHECKED closes of the written multipart writer (`mw.Close()`
+      in `it_tus_test.go`, the file's `writePart` precedent: the
+      boundary is part of the fixture). G306 15 and G301 20 as the
+      literals 0600 and 0750 (the test's own temp files and
+      directories; no product code of the package or of the plugin
+      host reads a mode, read). G201 1 BOUND, not suppressed
+      (`it_triage_test.go:640`: the case id through `e.dbh.Rebind` and
+      a placeholder; the spec was silent on a test's bound value, and
+      a real fix outranks a directive). THE 59 DIRECTIVES, each in the
+      parsed form with its rule id, its fact and its ruling: G304 15
+      (the test's own path: a `t.TempDir()` child, a committed
+      fixture or golden), G703 14 (the seven plugin-binary lines,
+      naming G306 too; `plugins.yaml`; the six fixture-server lines
+      of the three remoteimport files, the leading-slash Clean join
+      named), G124 10 (a request's cookie, no attributes on the wire
+      side), G101 7 (`adminToken`, `scrapeToken`, `whSecret`: fixture
+      credentials for the local test server, never deployed; the
+      redaction test's DSN config, which must carry a password; the
+      hostile IdP's discovery document; the "url userinfo" case's
+      https://u:p@x.test/ in the validation matrix, read by gosec as a
+      password in a URL, the hostile input the validator refuses; the
+      "plugin grants" census label's directive REMOVED by the review,
+      the key renamed), G204 6 (five `go build` of a
+      plugin of this repository into the test's temp dir; chromium
+      found on PATH by name), G306 7 (the plugin binaries, written
+      executable so the host can run them) and 3 (the committed
+      goldens: 0644 the repository's file mode), G301 2 (the testdata
+      directories the goldens live in), G202 1 (the test's own table
+      list), G710 1 (the fake IdP's redirect to the callback the
+      server under test sent), G122 1 (the test's own `WalkDir` over
+      the repository's web sources). M-G8, THE TEST HALF:
+      `TestOIDCProxySecureCookies` finds the callback's deletion
+      cookie (empty value, MaxAge below zero) and asserts its Secure
+      flag: RED on this copy alone, as it must be (the product half
+      is Z1's `routes_oidc.go:268`; `fls-testf-D-oidc-mcp.log`, the
+      batch's one red at `it_oidc_test.go:808`), GREEN with that line
+      applied on a SCRATCH edit of the clone, reverted at once and
+      never committed (`fls-testf-MG8-pair-scratch.log`: ok
+      30.800s). THE ORACLES: M-G1 the lane's JSON after
+      (`fls-issues-after.json`) reads ZERO gosec findings in the
+      zone's files; the package key reads 22, Z1's residue alone in
+      ten product files (the same 22 as before the lane: 176 minus
+      154); the JSON's total 1972 to 1818, exactly the zone's 154, so
+      no other key moved. M-G5 no `Report.Warnings`, no nolintlint
+      finding in the zone (the nine listed are the e2e files' own,
+      outside it), every directive carrying its rule id and its
+      ruling; the guard RED under a planted void directive, naming
+      file and line before the linter runs (`fls-guard-planted.log`:
+      `it_obs_test.go:486`, "nothing linted"), the file restored
+      byte-identical; the guard alone over the tree: 0 void. M-G6 the
+      committed `scripts/lint-baseline.txt` untouched by the lane;
+      the copy `$TMPDIR/fix-lint-gosec-baseline.txt` lowered by
+      `write` (refused nothing: `fls-baseline-write.log`) by the one
+      line `internal/server gosec 176` to `22`, 1972 to 1818 findings
+      in 184 keys; `LINT_BASELINE=<the copy> just lint` GREEN
+      (`fls-lint-gate.log`: "lint-baseline: green: 1818 findings in
+      184 keys, none above the baseline (the copy, 2026-12-02)").
+      M-G7 the touched families through `just testf`, the web bundle
+      built first (`just web`, `fls-web-build.log`), every log under
+      `$TMPDIR/fls-testf-*.log`: A `ok 149.273s` (`it_analytics_test.go`,
+      `it_auth_fixes_test.go`, `it_auth_pen_test.go`, `TestMain`);
+      B `ok 512.684s` (`it_auth_test.go`, `it_case_collab_test.go`,
+      `it_users_test.go`); C `ok 124.137s` (`it_cifeedback_test.go`,
+      `it_defectauto_test.go`, `it_notify_test.go`, `it_plugins_test.go`:
+      the plugin binaries ran from their 0750 directories); D
+      `FAIL 264.720s`, its one red the M-G8 line (`it_mcp_oidc_test.go`
+      and `it_mcp_test.go` green, `it_oidc_test.go` otherwise green);
+      E `ok 131.105s` (`it_milestone_field_drift_test.go`,
+      `it_milestones_api_test.go`, `it_mode_none_gate_test.go`);
+      `it_obs_test.go` alone `ok 63.448s`; Fb `ok 53.232s`
+      (`it_detectors_test.go`, `it_documents_test.go`,
+      `it_files_isolation_test.go`, `it_prefill_isolation_test.go`,
+      `it_reports_test.go`); F6 `ok 31.039s` (`it_defectview_d0_test.go`,
+      five of its six); G red on three pre-existing reds, its other
+      tests green (`it_remoteimport_failure_test.go`,
+      `it_remoteimport_identity_test.go`,
+      `it_remoteimport_stream_test.go`, `it_remoteimport_test.go`,
+      eight of `it_orgs_tenancy_test.go`); H `ok 119.427s`
+      (`it_plugin_detectors_test.go`, `routes_plugin_gen_test.go`); I
+      `ok 286.815s` (`it_schedules_test.go`,
+      `it_security_sessions_test.go`, `it_security_usercontent_test.go`,
+      `it_tls_trust_test.go`); J `ok 44.522s` (`it_serverless_test.go`,
+      `it_storage_ops_test.go`, `it_templates_test.go`, `it_test.go`,
+      `tus_internal_test.go`); K red on five waits under the box's
+      load (load average 5.9, the other lanes' runs), `it_tus_test.go`
+      and the rest green; the five ALONE `ok 12.131s`
+      (`fls-testf-K2-triage-tracker-alone.log`:
+      `TestTriagePrefillValueCannotInjectURLStructure`,
+      `TestTriageVerifyWindowIgnoresPreFixFailures`,
+      `TestTriageScopeOnlyVerifiedWindow`, `TestTrackerWebhookFloodGuardE2E`,
+      `TestTrackerConfigLayeringE2E`): attributed to the load; L red
+      on two pre-existing golden drifts, `it_visibility_test.go` and
+      `openapi_test.go` green. THE PRE-EXISTING REDS, each proven by
+      the HEAD A/B (the lane's diff stashed, the same test alone, the
+      same message; named, not fixed, outside the zone):
+      `TestDefectD0AbsorbAttach` HANGS at HEAD and on the lane's tree
+      alike (`fls-testf-F3-d0-HEAD-ab.log`: the 8m timeout at
+      48571b22; `fls-testf-F2-d0-alone.log`: 25m on the lane's tree;
+      the test's goroutine sits in `triageEnv.put` on `client.Do`, a
+      server goroutine on `database/sql.(*DB).conn`: a request
+      blocked on the pool; the lane's edit in that file is one
+      trailing comment), and its two siblings' reds in the same
+      batches appeared only while it ran in parallel (the pair green
+      alone on both trees: HEAD `ok 6.207s`, the lane's `ok 6.572s`);
+      `TestOrgStampLaneInventory` (the inventory gap on
+      `/api/v1/config/link-types`, unclassified),
+      `TestOrgsCrossOrgRouteSweep` (no sweep seed for
+      `/defects/{id}/fingerprints/{fingerprint}`) and
+      `TestOrgsAttachmentRefOrgStampSweepSurvival` (org-B usage
+      `blob_bytes` without the attachment's 37 bytes), the same three
+      at HEAD (`fls-testf-G2-orgstenancy-HEAD-ab.log`);
+      `TestAPIVersionFixtureGate/2026-11-09` (the case-history body
+      drifts without a version bump) and `TestUIPathsSubsetOfGolden`
+      (`DELETE /api/v1/projects/*/grouping-presets` and the
+      styleguide's `GET /api/v1/login`: UI paths absent from the
+      golden), identical messages on both trees (`fls-testf-L2-...`,
+      `fls-testf-L3-...`). ALSO OUTSIDE THE ZONE, named: `internal/server
+      contextcheck 1` (`routes_plugin.go:1292`, a product line, not
+      this class's); the lint gate's standing `//nolint:gosec // see
+      the comment above` at `it_detectors_test.go:251` (parsed,
+      lawful, not the lane's: left as found) and the older `// #nosec
+      G304 --` at `baseline_db_test.go:91` (not a `//nolint`, the
+      guard does not read it: left as found); the linter's lock
+      collided with the lane beside it ("parallel golangci-lint is
+      running"), retried until free, nothing killed. `gofmt -l` clean
+      on the 47 files, `go vet ./internal/server/` clean, the
+      vocabulary gate OK (3008 files), no em-dash on an added line
+      (0). STOPPED BEFORE THE REVIEW (sonnet on the test files, the
+      master's.)
 
+      (THE Z1 DONE NOTE, 2026-12-02, on the clone `lg1-clone` over
+      `48571b22`: two commits, `ac986ab4` the ten product files and
+      `a1eb3876` one NEW test file outside the zone (named below), the
+      lane identity Tobias Burgherr with the bot's GIT_ variables unset.
+      THE RECONCILIATION: the born JSON's 26 in 11 files read 22 in 10
+      files on this tree (`fls-z1-before.json`, 1972 in 184 keys, the
+      master's HEAD reading; the table `fls-z1-reconciliation.txt`):
+      `routes_storage.go`'s four G104 (born :552, :557, :570, :575) GONE,
+      paid by the resources class on its cross-class lines; fourteen
+      MOVED by the four landings' line shifts (`routes_oidc.go` +1,
+      `routes_plugin.go` +117, `routes_remoteimport.go` +9,
+      `routes_reports.go` +16, `routes_schedules.go` +8, `routes_ui.go`
+      -6, `server.go` +64, `tus.go` :948 and :1081 +5); eight at the
+      born line (`middleware_compress.go:206`, `routes_admin.go:378`,
+      `tus.go` :217, :228, :688, :695, :744, :750); none new. By rule:
+      G104 9 to 5, the rest as born. THE FIXES, by file, each directive
+      on its reported line with its rule id and `(fix-lint-gosec,
+      R-LG-n)`: `server.go` :1033 the G115 FIRST, the cap compared in
+      `uint64` (`f.UncompressedSize64 > uint64(s.cfg.Limits.MaxFileBytes)`),
+      the widening itself under `G115: the cap is positive by
+      construction (config.applyEnv refuses a non-positive upload limit
+      on every load path)` (R-LG-1); :968 and :988 `_ = part.Close()`
+      and :1045 `_ = rc.Close()`, read-side closes inside loops, the
+      reason on the line (R-LR-1). `tus.go` :217 and :228 the staging
+      directories 0750 (R-LG-3); :688, :744, :953 `G304: id is tusd's
+      own minted upload id (filestore uid.Uid; the hook's FileInfo, or
+      the .info beside a directory entry recoverStaged filtered through
+      tusIDRe)`, :1086 `G304: id is the staging directory's own entry
+      name after recoverStaged's tusIDRe check` (R-LG-4);
+      :695 and :750 `_ = f.Close()`, read-side (R-LR-1). `routes_oidc.go`
+      :243 the state cookie `G124: Secure is conditional by design:
+      set whenever the externally visible scheme is https (oidcSecure:
+      the operator's base_url when set, else the request's own TLS), off
+      only for the http development mode`; :271 the DELETION cookie
+      GIVEN `Secure: s.oidcSecure(r)` (the add-security-gates parity
+      follow-up closed), `G124: Secure is the state cookie's own
+      conditional by design` (R-LG-8). `middleware_compress.go` :206
+      `G705: buf holds the handler's own response bytes buffered below
+      the threshold, passed on byte for byte`; `routes_admin.go` :378
+      `G705: the config export, a YAML document served as
+      application/yaml; charset=utf-8 under the securityHeaders nosniff
+      baseline`; `routes_ui.go` :263 `G705: the embedded UI bundle's own
+      bytes (web.Dist, an embed.FS) under the suffix allowlist's
+      content type, nosniff and the shell CSP`, :425 `G705: the 404
+      page's two request-derived parts (the path, the JSON payload)
+      each pass htmlTextEsc before the template; text/html under
+      nosniff, no-store and the shell's uiBaseCSP`; `routes_reports.go`
+      :1021 `G705: the synthesizer's own JSON (json.Marshal output over
+      the run's snapshot) served as application/json; charset=utf-8
+      under the securityHeaders nosniff baseline; no
+      Content-Disposition on this data plane (the attachment download
+      plane serves the stored bytes with attachment and nosniff)`
+      (R-LG-8). `routes_remoteimport.go` :639 and `routes_schedules.go`
+      :633 L4's line extended to `//nolint:contextcheck,gosec // <L4's
+      reason verbatim>; G118: the run's context is the server's root
+      (s.imports.ctx), the background fallback a lifetime the
+      registry's job owns under its lease and heartbeat` (R-LG-8).
+      `routes_plugin.go` :701 `G304: the operator's configuration: root
+      is plugins.yaml's dir (an absolute path validated at load), n a
+      directory entry's own single-segment name, the manifest a
+      constant name` (R-LG-4). THE KEYS: `internal/server gosec` 176
+      to 154 on the copy `fix-lint-gosec-baseline-z1.txt` (the lane's
+      own name beside Z2's); the 154 left are Z2's, every one in a
+      test file; the evidence diff (`fls-z1-evidence.diff`) is that
+      one line. THE ORACLES, logs under `$HOME/.tmp-ci/fls-z1-`:
+      M-G1 the final full run reads 0 gosec in the zone's eleven files
+      (`fls-z1-final-lint.log`). M-G2 `TestZipClaimedSizeAboveMaxInt64Refused`
+      RED at HEAD, `claimed-size zip = 400, want 413: map[error:bad-zip
+      message:unexpected EOF status:400]` (the claim passed the cap and
+      fell to the reader's EOF; `fls-z1-mg2-red-HEAD.log`), GREEN after
+      (`ok 6.048s`, again `5.819s`; `fls-z1-mg2-green.log`), RED again
+      under the mutant that restores the int64 comparison
+      (`fls-z1-mg2-mutant.log`); `TestZipClaimedSizeMaxInt64Refused`,
+      the signed-boundary control, passed at HEAD too. M-G4 `just
+      testf '.' ./cmd/testorama-srv` `ok 18.652s` (`fls-z1-mg4-srv-startup.log`).
+      M-G5 the package after: `Report.Warnings` empty, no nolintlint
+      finding (`fls-z1-after-pkg.json`); the tree's nolintlint 37
+      before and after; the void form planted at `tus.go:657` fails the
+      guard in 3s naming file and line, `nothing linted`
+      (`fls-z1-m5-guard-void.log`), the file without it green
+      (`fls-z1-m5-guard-clean.log`); gosec's G124 reads at the
+      composite literal's brace, so the two G124 directives sit on the
+      `http.SetCookie` lines (:243, :271), where nolintlint finds them
+      used. M-G6 the committed file and script unchanged by the lane
+      (`git diff --quiet 48571b22 HEAD`); the verdict names the copy.
+      M-G7, each `just testf` on `./internal/server`: server-upload
+      `ok 8.818s`; oidc `ok 101.483s`; ui-shell ten `ok 30.977s`;
+      config-export `ok 24.268s`; compress `ok 1.118s`; plugin-reload
+      `ok 52.928s`; reports-documents `ok 37.550s`; tus `ok 67.713s`
+      (the third run at load 2.95, HEAD's `ok 70.760s` beside it; the
+      first two runs red under the Z2 lane's concurrent race run at
+      951 percent CPU: `TestTusPoolTeardownStress`,
+      `TestTusPoolShutdownMidDrain`, 503 org-resolution-unavailable,
+      and all four red tests `ok 34.450s` in isolation,
+      `fls-z1-testf-ab-mine.log`); PRE-EXISTING, attributed by the HEAD
+      A/B: `TestUIPathsSubsetOfGolden` red at HEAD too (the web lane's
+      path drift: `grouping-presets`, the styleguide fixtures'
+      `/api/v1/login`), and the remoteimport-schedule family red at
+      HEAD as a whole (5 tests, `never reached "done" within 20s`,
+      `fls-z1-testf-remoteimport-schedule-HEAD.log`), red at mine
+      twice with a shifting set, this machine's load, never the two
+      comment-only edits. M-G8's product half: the parity test
+      `TestOIDCProxySecureCookies` extended in a SCRATCH edit (the
+      callback's `OIDCStateCookie` with the empty value and `MaxAge < 0`
+      must be Secure behind the https proxy) RED at HEAD (`state
+      deletion cookie Secure=... Max-Age=0; HttpOnly; SameSite=Lax
+      ... must be true`, `fls-z1-mg8-HEAD.log`), GREEN at mine (`ok
+      24.106s`, `fls-z1-mg8-mine.log`); the scratch reverted, the test
+      half is Z2's, the extension's text kept for it in
+      `fls-z1-mg8-scratch-it_oidc_test.go`. THE ROUTE: `write` on the
+      copy refused nothing (`1950 findings in 184 keys`, `48571b22`
+      then `a1eb3876`), `LINT_BASELINE=<the copy> just lint` `green:
+      1950 findings in 184 keys, none above the baseline` naming the
+      copy (`fls-z1-final-gates.log`); the vocabulary gate `OK`; no
+      em-dash on an added line; gofmt clean. BLOCKED: none. ONE READING
+      CORRECTED for the opus review: `routes_reports.go:1021` (born
+      :1005) is NOT a stored artifact's response, as design 3.8 reads
+      it; it is `serveSynthesized`'s JSON data file (`snap.Data`'s
+      marshal output) under `application/json; charset=utf-8`, the
+      `securityHeaders` nosniff baseline (middleware_headers.go, mounted
+      outermost at server.go:637), and no Content-Disposition, which
+      this data plane never sets (the attachment download plane sets
+      attachment and nosniff for the stored bytes, routes_reports.go
+      :570 to :574). No XSS reaches a browser from it: ruled a
+      directive naming what is served, not a security fault; the
+      review rules it. OUTSIDE THE ZONE, named and not fixed: (1) the
+      NEW test file `internal/server/it_zip_claim_test.go` (commit
+      `a1eb3876`), M-G2's oracle, lint-clean on every linter (its two
+      field-width conversions under R-LG-1's directive), disjoint from
+      Z2's 49 files: the master lands it by pathspec or hands it to
+      Z2; (2) `internal/storage/fs.go:85` creates the SAME tus staging
+      directory, the fs-rooted default, at 0755 while tus.go's override
+      and TMPDIR fallback now read 0750: Z7's site (design 3.4 names
+      `:85`), wave 4's; (3) `routes_storage.go`: zero findings on this
+      tree, untouched.)
 - [ ] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). ZONE Z3
       (144 findings, 43 files; 20 product, 23 test): the G602 at
       `internal/commands/verbosity.go:283` (read: a real index or a

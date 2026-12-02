@@ -30,7 +30,7 @@ func bootRoleServer(t *testing.T, role string) (*server.Server, *db.DB, context.
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() }) // the env's database, closed when the test ends: nothing is read back after it, the error has no meaning
 	if err := d.Migrate(ctx); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

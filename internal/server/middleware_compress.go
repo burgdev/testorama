@@ -203,7 +203,7 @@ func (c *compressWriter) Write(p []byte) (int, error) {
 		}
 		return len(p), nil
 	}
-	if _, err := c.w.Write(buf); err != nil {
+	if _, err := c.w.Write(buf); err != nil { //nolint:gosec // G705: buf holds the handler's own response bytes buffered below the threshold, passed on byte for byte (the identity commit: never re-typed, the handler's Content-Type stands) (fix-lint-gosec, R-LG-8)
 		return 0, err
 	}
 	return len(p), nil

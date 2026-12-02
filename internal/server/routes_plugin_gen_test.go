@@ -774,7 +774,7 @@ func genTestAttachHost(t *testing.T, s *Server, ids ...string) {
 	root := t.TempDir()
 	for _, id := range ids {
 		d := filepath.Join(root, id)
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o750); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte(genTestManifest(id, "failing-file")), 0o600); err != nil {

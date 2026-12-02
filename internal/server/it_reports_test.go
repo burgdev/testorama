@@ -815,7 +815,7 @@ func TestReportViewerHeadlessBoot(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin,
+	cmd := exec.CommandContext(ctx, bin, //nolint:gosec // G204: the suite's own command, a chromium binary found on PATH by name: every argument a constant, the test's temp dir or its own server's URL (fix-lint-gosec, R-LG-6)
 		"--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
 		"--user-data-dir="+t.TempDir(),
 		"--virtual-time-budget=30000",

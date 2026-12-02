@@ -525,7 +525,7 @@ func TestLinksYamlLayeringE2E(t *testing.T) {
   scope: test
   url: https://tracker.example/new?title={test.name}
 `
-	if err := os.WriteFile(filepath.Join(dir, "links.yaml"), []byte(yaml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "links.yaml"), []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {

@@ -53,7 +53,7 @@ func buildHelloPlugin(t *testing.T) string {
 			return
 		}
 		out := filepath.Join(dir, "hello")
-		cmd := exec.Command("go", "build", "-o", out, "./examples/plugins/hello")
+		cmd := exec.Command("go", "build", "-o", out, "./examples/plugins/hello") //nolint:gosec // G204: the suite's own command, go build of this repository's plugin into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
 			helloBuildErr = fmt.Errorf("build hello: %w: %s", err, raw)
@@ -78,7 +78,7 @@ func buildTestPlugin(t *testing.T) string {
 			return
 		}
 		out := filepath.Join(dir, "testplugin")
-		cmd := exec.Command("go", "build", "-o", out, "./internal/plugin/testplugin")
+		cmd := exec.Command("go", "build", "-o", out, "./internal/plugin/testplugin") //nolint:gosec // G204: the suite's own command, go build of this repository's plugin into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
 			testPluginBuildErr = fmt.Errorf("build testplugin: %w: %s", err, raw)
@@ -133,7 +133,7 @@ func bootPluginEnv(t *testing.T, dir, dbPath, pluginsYAML string, reuseDB *db.DB
 	// Plugin root: the reference hello plugin (manifest + binary).
 	pluginRoot := filepath.Join(dir, "plugins")
 	helloDir := filepath.Join(pluginRoot, "hello")
-	if err := os.MkdirAll(helloDir, 0o755); err != nil {
+	if err := os.MkdirAll(helloDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	manifest := `id: testorama.hello
@@ -154,12 +154,12 @@ transforms:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(helloDir, "hello"), raw, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(helloDir, "hello"), raw, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 
 	cfgDir := filepath.Join(dir, "conf")
-	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfgDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if pluginsYAML != "" {
@@ -639,7 +639,7 @@ func TestPluginsFailClosedHungPlugin(t *testing.T) {
 	pluginRoot := filepath.Join(dir, "plugins")
 	// hello (fail-open) AND a hung fail-closed testplugin in one root.
 	helloDir := filepath.Join(pluginRoot, "hello")
-	if err := os.MkdirAll(helloDir, 0o755); err != nil {
+	if err := os.MkdirAll(helloDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	helloYAML := `id: testorama.hello
@@ -660,11 +660,11 @@ transforms:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(helloDir, "hello"), helloBin, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(helloDir, "hello"), helloBin, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 	tpDir := filepath.Join(pluginRoot, "hung")
-	if err := os.MkdirAll(tpDir, 0o755); err != nil {
+	if err := os.MkdirAll(tpDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	tpYAML := `id: testorama.testplugin
@@ -685,7 +685,7 @@ transforms:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(tpDir, "testplugin"), tpBin, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(tpDir, "testplugin"), tpBin, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 	pluginsYAML := "enabled: true\ndir: " + pluginRoot + "\ndefaults:\n  timeout: 2s\n  fail: fail-open\nplugins:\n  - id: testorama.testplugin\n    env:\n      TESTPLUGIN_MODE: hang\n    timeout: 1s\n    fail: fail-closed\n"

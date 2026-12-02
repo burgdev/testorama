@@ -879,7 +879,7 @@ func TestRemoteImportSnapshotOverCapUnblocks(t *testing.T) {
 	// zip re-fetches it in full — far past the cap.
 	dir := t.TempDir()
 	for _, rel := range []string{"data/test-cases", "data/attachments", "widgets"} {
-		if err := os.MkdirAll(filepath.Join(dir, rel), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, rel), 0o750); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -888,7 +888,7 @@ func TestRemoteImportSnapshotOverCapUnblocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	write := func(rel string, b []byte) {
-		if err := os.WriteFile(filepath.Join(dir, rel), b, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, rel), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -965,7 +965,7 @@ func importEnvConfig() *config.Config {
 
 func writeImportFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {

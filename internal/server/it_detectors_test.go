@@ -238,12 +238,12 @@ func jsSandboxBinary(t *testing.T) string {
 	}
 	root := filepath.Dir(filepath.Dir(filepath.Dir(thisFile))) // it_detectors_test.go -> server -> internal -> root
 	stub := filepath.Join(t.TempDir(), "dist_none.go")
-	if err := os.WriteFile(stub, []byte("package web\n"), 0o644); err != nil {
+	if err := os.WriteFile(stub, []byte("package web\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ov := filepath.Join(t.TempDir(), "overlay.json")
 	body := fmt.Sprintf(`{"Replace":{%q:%q}}`, filepath.Join(root, "web", "distembed_gen.go"), stub)
-	if err := os.WriteFile(ov, []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(ov, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(t.TempDir(), "testo-server")

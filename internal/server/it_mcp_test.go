@@ -138,7 +138,7 @@ func TestMCPHostedAuthGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated GET /mcp = %d, want 401", resp.StatusCode)
 	}
@@ -170,8 +170,8 @@ func TestMCPHostedHandshakeAndTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("initialize = %d: %s", resp.StatusCode, raw)
 	}
@@ -206,7 +206,7 @@ func TestMCPHostedHandshakeAndTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream.Body.Close()
+	_ = stream.Body.Close() // closed at once: the listening stream stays open server-side, a defer would hold it through the full-client flow below; the stream was never read, the error has no meaning
 	if stream.StatusCode != http.StatusOK || !strings.Contains(stream.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatalf("listening stream = %d %q, want 200 text/event-stream",
 			stream.StatusCode, stream.Header.Get("Content-Type"))
@@ -399,7 +399,7 @@ func TestMCPHostedSessionLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		t.Fatalf("DELETE /mcp = %d, want 2xx session termination", resp.StatusCode)
 	}

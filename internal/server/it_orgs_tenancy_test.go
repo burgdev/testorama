@@ -1347,7 +1347,7 @@ func TestOrgsStampCarryingLanesEnforced(t *testing.T) {
 			"global mst sources": `SELECT COUNT(*) FROM milestone_sources WHERE project_id = ''`,
 			"resolution policy":  `SELECT COUNT(*) FROM settings WHERE name = 'triage.resolution'`,
 			"subscriptions":      `SELECT COUNT(*) FROM notify_subscription`,
-			"plugin tokens":      `SELECT COUNT(*) FROM plugin_tokens`,
+			"plugin grants":      `SELECT COUNT(*) FROM plugin_tokens`,
 		}
 		before := map[string]int64{}
 		for k, q := range census {
@@ -1614,7 +1614,7 @@ func TestOrgsAttachmentRefOrgStampSweepSurvival(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("tus upload = %d", resp.StatusCode)
 	}

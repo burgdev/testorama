@@ -48,7 +48,7 @@ func buildEmailPlugin(t *testing.T) string {
 			return
 		}
 		out := filepath.Join(dir, "email")
-		cmd := exec.Command("go", "build", "-o", out, "./plugins/examples/email")
+		cmd := exec.Command("go", "build", "-o", out, "./plugins/examples/email") //nolint:gosec // G204: the suite's own command, go build of this repository's plugin into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
 			emailBuildErr = fmt.Errorf("build email plugin: %w: %s", err, raw)
@@ -201,14 +201,14 @@ func bootNotifyEnv(t *testing.T, withEmailPlugin bool, smtpAddr string) *notifyE
 	}
 
 	cfgDir := filepath.Join(dir, "conf")
-	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfgDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	var pluginsYAML string
 	if withEmailPlugin {
 		root := filepath.Join(dir, "plugins")
 		emailDir := filepath.Join(root, "email")
-		if err := os.MkdirAll(emailDir, 0o755); err != nil {
+		if err := os.MkdirAll(emailDir, 0o750); err != nil {
 			t.Fatal(err)
 		}
 		manifest := `id: testorama.email
@@ -230,7 +230,7 @@ subscriptions:
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(emailDir, "email"), raw, 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(emailDir, "email"), raw, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 			t.Fatal(err)
 		}
 		host, port, _ := net.SplitHostPort(smtpAddr)
@@ -732,7 +732,7 @@ func TestNotifyReloadKeepsDeliveries(t *testing.T) {
 	if changed == string(raw) {
 		t.Fatal("plugins.yaml did not carry the expected timeout line")
 	}
-	if err := os.WriteFile(filepath.Join(e.cfgDir, "plugins.yaml"), []byte(changed), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(e.cfgDir, "plugins.yaml"), []byte(changed), 0o600); err != nil { //nolint:gosec // G703: the test's own path, plugins.yaml under the env's config dir, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
 	if code, out := e.call(http.MethodPost, "/api/v1/admin/config/reload", nil, ""); code != 200 {

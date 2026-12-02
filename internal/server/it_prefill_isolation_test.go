@@ -28,7 +28,7 @@ func TestPrefillTestRunParamProjectBound(t *testing.T) {
   title: "run {testrun.title} ref {testrun.external_ref}"
   body: "case {test.name} secret={props.secret}"
 `
-	if err := os.WriteFile(filepath.Join(dir, "links.yaml"), []byte(yaml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "links.yaml"), []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	e := newAuthEnv(t, func(cfg *config.Config) { cfg.ConfigDir = dir })

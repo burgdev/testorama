@@ -215,7 +215,7 @@ func ucFixture(t *testing.T) map[string][]byte {
 		if en.IsDir() || en.Name() == "executor.json" {
 			continue
 		}
-		data, rerr := os.ReadFile(filepath.Join(dir, en.Name()))
+		data, rerr := os.ReadFile(filepath.Join(dir, en.Name())) //nolint:gosec // G304: the test's own committed allure2 fixture directory, a child name from ReadDir (fix-lint-gosec, R-LG-4)
 		if rerr != nil {
 			t.Fatalf("read %s: %v", en.Name(), rerr)
 		}

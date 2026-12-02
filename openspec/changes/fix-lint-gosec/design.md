@@ -349,10 +349,12 @@ the test's own list: the directive names it.
   those: the 404 page, built from the request's path and an error
   payload, each through `htmlTextEsc`, under `text/html`, `nosniff` and
   the shell's CSP): the directive names the bytes' source, and at
-  `:431` the ESCAPE; `routes_reports.go:1005` (a
-  STORED artifact written to the response): the content type,
-  `Content-Disposition` and `nosniff` it is served under are named, or
-  the finding is a SECURITY fault (the proposal's Open questions);
+  `:431` the ESCAPE; `routes_reports.go:1005` (read
+  at the lane: not a stored artifact but `serveSynthesized`'s JSON
+  data file, `json.Marshal` output under `application/json;
+  charset=utf-8` and the nosniff baseline, no Content-Disposition on
+  this data plane): the directive names what is served (the opus
+  review of record, 2026-12-02);
   `internal/importfmt/synthesize_roundtrip_test.go:108` (an
   `httptest` recorder): the test's own.
 - G710 (3): `internal/commands/full/serve.go:388` (the http to https

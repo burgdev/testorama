@@ -93,7 +93,7 @@ func copyMigratedBaseline(t *testing.T, dst string) {
 		t.Fatalf("open baseline db: %v", err)
 	}
 	defer func() { _ = src.Close() }()
-	out, err := os.Create(dst)
+	out, err := os.Create(dst) //nolint:gosec // G304: the test's own database file: the path newEnv builds under its t.TempDir(), the only caller (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("create test db: %v", err)
 	}

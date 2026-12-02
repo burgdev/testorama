@@ -83,7 +83,7 @@ func secWithCookie(e *authEnv, method, path string, body io.Reader, origin strin
 	if origin != "" {
 		req.Header.Set("Origin", origin)
 	}
-	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: e.cookieVal})
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: e.cookieVal}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
@@ -168,12 +168,12 @@ func TestSecurityCookieMiddlewareAcceptance(t *testing.T) {
 	// 401s (the header owns the request, spec law).
 	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/me", nil)
 	req.Header.Set("Authorization", "Bearer tor_definitely_not_valid_0000")
-	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: c.Value})
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: c.Value}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("invalid header + valid cookie = %d, want 401 (Authorization header wins)", resp.StatusCode)
 	}
@@ -206,13 +206,13 @@ func TestSecurityCookieLogout(t *testing.T) {
 
 	req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/auth/logout", nil)
 	req.Header.Set("Origin", e.ts.URL)
-	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: c.Value})
+	req.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: c.Value}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("logout via cookie = %d %s", resp.StatusCode, raw)
 	}
@@ -345,7 +345,7 @@ func TestSecurityCORSFromAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("preflight = %d, want 204 (answered before auth)", resp.StatusCode)
 	}
@@ -366,7 +366,7 @@ func TestSecurityCORSFromAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp2.Body.Close()
+	defer resp2.Body.Close()
 	if ao := resp2.Header.Get("Access-Control-Allow-Origin"); ao != "https://ui.example.com" {
 		t.Fatalf("actual-response Allow-Origin = %q", ao)
 	}
@@ -382,7 +382,7 @@ func TestSecurityCORSFromAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp3.Body.Close()
+	defer resp3.Body.Close()
 	if ao := resp3.Header.Get("Access-Control-Allow-Origin"); ao != "" {
 		t.Fatalf("foreign origin got Allow-Origin %q — fail-closed means no header", ao)
 	}
@@ -446,7 +446,7 @@ func TestSecurityBearerModeAllowlistedSPA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("login preflight = %d, want 204 (answered before auth)", resp.StatusCode)
 	}
@@ -617,8 +617,8 @@ func TestSecurityTokensNeverInURLsOrBodies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
 		t.Fatal("?token= authenticated — tokens must never travel in URLs")
 	}
@@ -630,13 +630,13 @@ func TestSecurityTokensNeverInURLsOrBodies(t *testing.T) {
 	// the deletion cookies (empty values).
 	req2, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/auth/logout", nil)
 	req2.Header.Set("Origin", e.ts.URL)
-	req2.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: c.Value})
+	req2.AddCookie(&http.Cookie{Name: auth.HostSessionCookie, Value: c.Value}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	resp2, err := e.client.Do(req2)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp2.Body.Close()
 	lraw, _ := io.ReadAll(resp2.Body)
-	resp2.Body.Close()
 	if strings.Contains(resp2.Request.URL.String(), c.Value) || strings.Contains(string(lraw), c.Value) {
 		t.Fatal("logout leaks the token into the URL or body")
 	}

@@ -214,7 +214,9 @@ func (s *Server) buildTus(opts tusOptions) *tusPlane {
 // is often small and volatile).
 func (s *Server) tusStagingDir(override string) (string, error) {
 	if override != "" {
-		if err := os.MkdirAll(override, 0o755); err != nil {
+		// The service's own staging directories: 0750 (nothing but this
+		// process reads the staging plane; fix-lint-gosec, R-LG-3).
+		if err := os.MkdirAll(override, 0o750); err != nil {
 			return "", fmt.Errorf("tus: create TESTORAMA_TUS_STAGING_DIR %q: %w", override, err)
 		}
 		return override, nil
@@ -225,7 +227,7 @@ func (s *Server) tusStagingDir(override string) (string, error) {
 	fallback := filepath.Join(os.TempDir(), "testorama-"+tusStagingDir)
 	s.log.Warn("tus: storage backend has no local root; staging in the OS temp dir "+
 		"(set TESTORAMA_TUS_STAGING_DIR for a durable location)", "dir", fallback)
-	if err := os.MkdirAll(fallback, 0o755); err != nil {
+	if err := os.MkdirAll(fallback, 0o750); err != nil {
 		return "", fmt.Errorf("tus: create temp staging dir: %w", err)
 	}
 	return fallback, nil
@@ -685,14 +687,14 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 
 	// Hash the finished staged file (streaming; large artifacts never
 	// buffer) and verify the declared checksum when present.
-	f, err := os.Open(path.Join(p.stagingDir, id))
+	f, err := os.Open(path.Join(p.stagingDir, id)) //nolint:gosec // G304: id is tusd's own minted upload id (filestore uid.Uid; the hook's FileInfo, or the .info beside a directory entry recoverStaged filtered through tusIDRe), never a client path (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		log.Error("tus: staged file unreadable at completion", "id", id, "err", err.Error())
 		return
 	}
 	h := sha256.New()
 	size, err := io.Copy(h, f)
-	f.Close()
+	_ = f.Close() // a read-side close: the staged file was only read (hashed); released before the promote reopens it below (fix-lint-resources, R-LR-1)
 	if err != nil {
 		log.Error("tus: staged file unreadable at completion", "id", id, "err", err.Error())
 		return
@@ -741,13 +743,13 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 		return // shutdown raced the promote: too late to START it cleanly —
 		// the deferred guard keeps the staged bytes for boot recovery
 	}
-	f, err = os.Open(path.Join(p.stagingDir, id))
+	f, err = os.Open(path.Join(p.stagingDir, id)) //nolint:gosec // G304: the same minted id as the hash read above (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		log.Error("tus: staged file vanished before promote", "id", id, "err", err.Error())
 		return
 	}
 	obj, existed, err := p.srv.store.PutIfAbsent(ctx, blobKeyTus(org, hash), f)
-	f.Close()
+	_ = f.Close() // a read-side close: the staged file was only read into the blob store (fix-lint-resources, R-LR-1)
 	if err != nil {
 		log.Error("tus: blob promote failed (staged file kept until TTL sweep)", "id", id, "err", err.Error())
 		p.emit(ctx, "tus.upload_rejected", project, testRun,
@@ -950,7 +952,7 @@ const tusMimeSniffLen = 512
 // value verbatim (the promote below re-opens the file and fails loudly
 // if it is truly gone).
 func (p *tusPlane) effectiveMimeOf(id, declared string) string {
-	f, err := os.Open(path.Join(p.stagingDir, id))
+	f, err := os.Open(path.Join(p.stagingDir, id)) //nolint:gosec // G304: finish's minted id, the same as its two reads of the staged file (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return declared
 	}
@@ -1083,7 +1085,7 @@ func (p *tusPlane) recoverStaged(ctx context.Context, log *slog.Logger) {
 // one log line, and a FileInfo (binding + checksum metadata from the
 // .info, offset derived like GetUpload) to feed through finish.
 func recoverableUpload(stagingDir, id string) (*tusd.FileInfo, string) {
-	raw, err := os.ReadFile(filepath.Join(stagingDir, id+".info"))
+	raw, err := os.ReadFile(filepath.Join(stagingDir, id+".info")) //nolint:gosec // G304: id is the staging directory's own entry name after recoverStaged's tusIDRe check; stagingDir the service's own plane (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return nil, "" // vanished/unreadable .info: the sweep owns the remains
 	}

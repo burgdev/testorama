@@ -355,8 +355,8 @@ func TestRunMilestoneAssignHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if !strings.Contains(string(raw), `"milestone":null`) {
 		t.Fatalf("unassigned detail must carry milestone:null, got %s", truncateStr(string(raw), 300))
 	}
@@ -623,8 +623,8 @@ func TestMilestonesReDeriveHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer cresp.Body.Close()
 	raw, _ := io.ReadAll(cresp.Body)
-	cresp.Body.Close()
 	if cresp.StatusCode != http.StatusOK {
 		t.Fatalf("empty chunked re-derive: %d %s", cresp.StatusCode, truncateStr(string(raw), 200))
 	}

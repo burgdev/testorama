@@ -263,12 +263,12 @@ func TestVisibilitySurfacesIT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	lines := 0
 	sc := bufio.NewScanner(resp.Body)
 	for sc.Scan() {
 		lines++
 	}
-	resp.Body.Close()
 	if lines != 3 {
 		t.Fatalf("csv rows: %d", lines)
 	}
@@ -541,7 +541,9 @@ func openVisSSE(t *testing.T, e *authEnv, token, topics string) *sseReader {
 	}
 }
 
-func (r *sseReader) close() { r.once.Do(func() { r.resp.Body.Close() }) }
+func (r *sseReader) close() {
+	r.once.Do(func() { _ = r.resp.Body.Close() }) // the stream was read to its lines or abandoned on the deadline: the close's error has no meaning
+}
 
 // waitFor reads lines until fn matches one (or times out).
 func (r *sseReader) waitFor(t *testing.T, d time.Duration, fn func(line string) bool) string {

@@ -27,13 +27,13 @@ func TestOpenAPIGolden(t *testing.T) {
 		t.Fatalf("render openapi: %v", err)
 	}
 	if *updateGolden {
-		if werr := os.WriteFile(goldenOpenAPIPath, append(doc, '\n'), 0o644); werr != nil {
+		if werr := os.WriteFile(goldenOpenAPIPath, append(doc, '\n'), 0o644); werr != nil { //nolint:gosec // G306: the OpenAPI golden committed to the tree, written by -update-golden: 0644 is the repository's file mode (fix-lint-gosec, R-LG-3)
 			t.Fatalf("write golden: %v", werr)
 		}
 		t.Logf("golden updated: %s", goldenOpenAPIPath)
 		return
 	}
-	want, err := os.ReadFile(goldenOpenAPIPath)
+	want, err := os.ReadFile(goldenOpenAPIPath) //nolint:gosec // G304: the test's own committed artifact: goldenOpenAPIPath, a constant path of the repository's api directory (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("read committed artifact (run `just openapi`): %v", err)
 	}

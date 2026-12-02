@@ -193,7 +193,7 @@ func TestCaseCommentAttachmentsIT(t *testing.T) {
 	if _, err := resp.Body.Read(buf); err != nil && string(buf) != string(png) {
 		t.Fatalf("attachment bytes mismatch: %v", err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "image/png") {
 		t.Fatalf("attachment content type: %q", resp.Header.Get("Content-Type"))
 	}
@@ -221,7 +221,7 @@ func TestCaseCommentAttachmentsIT(t *testing.T) {
 	if resp.StatusCode != 404 {
 		t.Fatalf("stream after blob death = %d, want 404", resp.StatusCode)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 
 	// Malformed hash never reaches storage.
 	req, _ = http.NewRequest(http.MethodGet,
@@ -230,7 +230,7 @@ func TestCaseCommentAttachmentsIT(t *testing.T) {
 	if resp.StatusCode == 200 {
 		t.Fatal("path-ish hash served")
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 
 	// Delete the comment: refs drop and the ledger decrements — a dead
 	// comment pins no storage.

@@ -100,13 +100,13 @@ func enqueueProjectImport(t *testing.T, c importClient, project, body string) (s
 // 256-file default — the shape a per-batch executor peek would miss.
 func genIdentityResultsDir(t *testing.T, dir, pattern string, n int, executor string) {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < n; i++ {
 		body := fmt.Sprintf(`{"uuid":"uid-%04d","name":"case %d","status":"passed","start":%d,"stop":%d,"labels":[{"name":"suite","value":"gen"}]}`,
 			i, i, 1700000000000+i, 1700000001000+i)
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf(pattern, i)), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf(pattern, i)), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -376,8 +376,8 @@ func flakyExecutorSource(t *testing.T, dir string, failN int64) *httptest.Server
 				return
 			}
 		}
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			http.ServeFile(w, r, p)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() { //nolint:gosec // G703: the test's own fixture server: r.URL.Path is confined under the fixture dir by the leading-slash Clean join, and its only client is the server under test fetching the fixture's own listing (fix-lint-gosec, R-LG-4)
+			http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own fixture server: r.URL.Path is confined under the fixture dir by the leading-slash Clean join, and its only client is the server under test fetching the fixture's own listing (fix-lint-gosec, R-LG-4)
 			return
 		}
 		entries, err := os.ReadDir(p)

@@ -163,7 +163,7 @@ func TestModeNoneLoopbackStillWorks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Host %s: %v", host, err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close() // closed inside the loop: a defer would hold every iteration's body open until the test returns; the body was never read, the close's error has no meaning
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("Host %s on /api/v1/me = %d, want 200 (loopback always works)", host, resp.StatusCode)
 		}

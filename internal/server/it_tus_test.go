@@ -315,7 +315,7 @@ func TestTusRoundTrip(t *testing.T) {
 	// Sharded blob layout: {org}/blobs/{hash[:2]}/{hash} under the fs root
 	// (add-orgs-tenancy rule 7b — the org owns its objects).
 	blobPath := filepath.Join(e.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)
-	got, err := os.ReadFile(blobPath)
+	got, err := os.ReadFile(blobPath) //nolint:gosec // G304: the test's own storage root (the env's temp objects dir): the sharded blob path built from the attachment's hash (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("sharded blob: %v", err)
 	}
@@ -401,7 +401,7 @@ func TestTusResumeAfterKill(t *testing.T) {
 		return ok
 	})
 	blobPath := filepath.Join(e.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)
-	got, err := os.ReadFile(blobPath)
+	got, err := os.ReadFile(blobPath) //nolint:gosec // G304: the test's own storage root (the env's temp objects dir): the sharded blob path built from the attachment's hash (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("resumed blob: %v", err)
 	}
@@ -488,7 +488,9 @@ func TestTusBatchLaneParity(t *testing.T) {
 	writePart(t, rj, []byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-batch000001","name":"batch parity","status":"passed","stage":"finished","attachments":[{"name":"parity-attachment.mp4","source":"parity-attachment.mp4","type":"video/mp4"}]}`))
 	fw, _ := mw.CreateFormFile("file", "parity-attachment.mp4")
 	writePart(t, fw, content)
-	mw.Close()
+	if err := mw.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
 	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/ci/uploads?live=1", bytes.NewReader(buf.Bytes()))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("X-Testrun-Ref", "parity")
@@ -496,7 +498,7 @@ func TestTusBatchLaneParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("batch upload = %d", resp.StatusCode)
 	}
@@ -582,7 +584,7 @@ func TestTusDiscoveryAndLocationShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("OPTIONS = %d", resp.StatusCode)
 	}
@@ -620,7 +622,7 @@ func TestTusTraversalShapedIdsRejected(t *testing.T) {
 			// "x/y" cannot match the single-segment route: 404 before us.
 			continue
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close() // closed inside the loop: a defer would hold every iteration's body open until the test returns; the body was never read, the close's error has no meaning
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("PATCH id %q = %d, want 404", id, resp.StatusCode)
 		}
@@ -647,7 +649,7 @@ func TestTusBindingIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("cross-testRun HEAD = %d, want 404", resp.StatusCode)
 	}
@@ -661,7 +663,7 @@ func TestTusBindingIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("creation on closed testRun = %d, want 409", resp.StatusCode)
 	}
@@ -811,7 +813,9 @@ func TestTusMimeParityWithBatchLane(t *testing.T) {
 	writePart(t, rj, []byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-mimeparity01","name":"mime parity","status":"passed","stage":"finished","attachments":[{"name":"mime-parity.png","source":"mime-parity.png"}]}`))
 	fw, _ := mw.CreateFormFile("file", "mime-parity.png")
 	writePart(t, fw, png)
-	mw.Close()
+	if err := mw.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
 	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/ci/uploads?live=1", bytes.NewReader(buf.Bytes()))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("X-Testrun-Ref", "mime-parity")
@@ -819,7 +823,7 @@ func TestTusMimeParityWithBatchLane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("batch upload = %d", resp.StatusCode)
 	}
@@ -954,7 +958,7 @@ func TestTusResumeAcrossServerRestart(t *testing.T) {
 		return ok
 	})
 	blobPath := filepath.Join(e2.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)
-	got, err := os.ReadFile(blobPath)
+	got, err := os.ReadFile(blobPath) //nolint:gosec // G304: the test's own storage root (the env's temp objects dir): the sharded blob path built from the attachment's hash (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("resumed blob: %v", err)
 	}
@@ -1027,7 +1031,9 @@ func TestTusRetiresDeclaredRefs(t *testing.T) {
 	writePart(t, rj, []byte(`{"uuid":"9a0f6c3e-4242-4ddd-9004-retire00001","name":"retire parity","status":"passed","stage":"finished","attachments":[{"name":"retire-batch.log","source":"retire-batch.log","type":"text/plain"}]}`))
 	fw, _ := mw.CreateFormFile("file", "retire-batch.log")
 	writePart(t, fw, content)
-	mw.Close()
+	if err := mw.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
 	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/ci/uploads", bytes.NewReader(buf.Bytes()))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("X-Testrun-Ref", "retire-parity")
@@ -1035,8 +1041,8 @@ func TestTusRetiresDeclaredRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("batch upload = %d: %s", resp.StatusCode, body)
 	}
